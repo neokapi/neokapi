@@ -12,6 +12,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { DecisionNotices } from "../../../components/DecisionNotices";
 import { FixSheet } from "../../../components/FixSheet";
 import { InContextView, reviewContainerKey } from "../../../components/InContextView";
 import { SafeAreaView } from "../../../components/SafeArea";
@@ -22,6 +23,7 @@ import {
   holdDecision,
   lastDecision,
   planUndo,
+  readStanding,
   undoDecision,
   useDecisionLog,
   WITHDRAW_KEY,
@@ -137,6 +139,12 @@ export default function PageScreen() {
   return (
     <SafeAreaView className="bg-background flex-1" edges={["bottom", "left", "right"]}>
       <Stack.Screen options={title ? { title } : {}} />
+      <DecisionNotices
+        scope={scope}
+        locale={locale}
+        loadStanding={(v, signal) => readStanding(client.with({ signal }), v)}
+        onSave={(c, runs, reasons) => record(c, "fix", { runs, reasons })}
+      />
       <InContextView
         key={current}
         card={card}

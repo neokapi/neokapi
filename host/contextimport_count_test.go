@@ -32,9 +32,40 @@ func TestImportDecisionRecord_CountsTheDecisionsItRecords(t *testing.T) {
 		ContentHash: state.SourceHash("Goodbye"), TargetHash: state.TargetHash("Ha det")}
 	require.NoError(t, state.WriteCommitted(committed, []state.UnitState{produced, decided}))
 
-	n, err := importDecisionRecord(t.Context(), st, committed)
+	n, left, err := importDecisionRecord(t.Context(), st, committed)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n)
+	assert.Zero(t, left)
+}
+
+// The report says how many older decisions an import left out and why, also when it
+// left out all of them.
+func TestImportProjectContext_SaysWhatItLeftOut(t *testing.T) {
+	a, root, recipe := writePortableProject(t)
+	recordDir := project.LayoutAt(root).Export().UnitStateDir()
+	read := func(verdict, at string) (ContextImport, string) {
+		t.Helper()
+		status := model.TargetStatusEstablished
+		if verdict == ReviewDecisionRejected {
+			status = model.TargetStatusDraft
+		}
+		require.NoError(t, state.WriteCommitted(recordDir, []state.UnitState{{Unit: "greeting", Variant: model.Variant("nb"), Scope: "d-1",
+			Status: status, Decision: state.Decision{ReviewState: verdict, By: "reviewer", At: at}, Updated: at,
+			ContentHash: state.SourceHash("Hello"), TargetHash: state.TargetHash("Hei")}}))
+		res, err := a.ImportProjectContext(t.Context(), recipe, ContextImportRequest{})
+		require.NoError(t, err)
+		var out bytes.Buffer
+		require.NoError(t, res.FormatText(&out))
+		return res, out.String()
+	}
+	res, out := read(ReviewDecisionRejected, "2026-03-02T10:00:00Z")
+	assert.Equal(t, []int{1, 0}, []int{res.Decisions, res.DecisionsLeftOut})
+	assert.NotContains(t, out, "left out")
+
+	res, out = read(ReviewDecisionApproved, "2026-03-01T10:00:00Z")
+	assert.Equal(t, []int{0, 1}, []int{res.Decisions, res.DecisionsLeftOut})
+	assert.Contains(t, out, "  1 older decision left out, because this project has decided again since or withdrawn the decision\n")
+	assert.NotContains(t, out, "holds no context")
 }
 
 // An import stamps the decision record by a digest over its shards, the way
@@ -93,4 +124,79 @@ func TestImportProjectContext_IndexesImportedEntries(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, hits, 1)
 	assert.Equal(t, "shop:Add to cart", hits[0].ID)
+}
+
+// `kapi store import` takes a snapshot that is older than what the ledger has. A
+// later rejection stays, a withdrawn approval stays withdrawn, and each of two equal
+// texts keeps its own decision, in the other checkout too.
+func TestImportDecisionRecord_AnOlderSnapshot(t *testing.T) {
+	const scope = "d-1"
+	line := func(unit, verdict, at string) state.UnitState {
+		u := state.UnitState{Unit: unit, Variant: model.Variant("nb"), Scope: scope, Status: model.TargetStatusEstablished,
+			Decision: state.Decision{ReviewState: verdict, By: "ada", At: at}, Updated: at,
+			ContentHash: state.SourceHash("Open"), TargetHash: state.TargetHash("Åpen")}
+		if verdict == ReviewDecisionRejected {
+			u.Status = model.TargetStatusDraft
+		}
+		return u
+	}
+	const early, later, last = "2026-03-01T10:00:00Z", "2026-03-02T10:00:00Z", "2026-03-03T10:00:00Z"
+	first, second := line("p", ReviewDecisionApproved, early), line("p#2", ReviewDecisionRejected, later)
+	verdicts := func(st *state.WorkStore, units ...string) []string {
+		var out []string
+		for _, unit := range units {
+			u, _ := st.Get(t.Context(), state.Key{Scope: scope, Unit: unit, Variant: model.Variant("nb")})
+			out = append(out, u.Decision.ReviewState)
+		}
+		return out
+	}
+	open := func(t *testing.T) (here, there *state.WorkStore, snapshot func(left int, lines ...state.UnitState)) {
+		dir := t.TempDir()
+		var err error
+		here, err = state.OpenWork(t.Context(), filepath.Join(dir, "work.db"), filepath.Join(dir, "here"))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = here.Close() })
+		there, err = state.OpenWork(t.Context(), filepath.Join(dir, "work.db"), filepath.Join(dir, "there"))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = there.Close() })
+		return here, there, func(left int, lines ...state.UnitState) {
+			t.Helper()
+			other := t.TempDir()
+			require.NoError(t, state.WriteCommitted(other, lines))
+			took, out, err := importDecisionRecord(t.Context(), here, other)
+			require.NoError(t, err)
+			assert.Equal(t, []int{len(lines) - left, left}, []int{took, out}, "taken, and left out")
+		}
+	}
+
+	t.Run("a later rejection stays", func(t *testing.T) {
+		here, there, snapshot := open(t)
+		require.NoError(t, here.Put(t.Context(), first))
+		require.NoError(t, there.Put(t.Context(), first))
+		snapshot(0, line("p", ReviewDecisionRejected, last))
+		assert.Equal(t, []string{ReviewDecisionRejected}, verdicts(here, "p"))
+		snapshot(1, first)
+		assert.Equal(t, []string{ReviewDecisionRejected}, verdicts(here, "p"))
+		assert.Equal(t, []string{ReviewDecisionRejected}, verdicts(there, "p"))
+	})
+	t.Run("a withdrawn approval stays withdrawn", func(t *testing.T) {
+		here, there, snapshot := open(t)
+		require.NoError(t, there.Put(t.Context(), first))
+		require.NoError(t, here.Put(t.Context(), first))
+		require.NoError(t, here.Delete(t.Context(), first.Key()))
+		snapshot(1, first)
+		assert.Equal(t, []string{""}, verdicts(here, "p"))
+		assert.Equal(t, []string{""}, verdicts(there, "p"))
+	})
+	t.Run("equal texts keep their own", func(t *testing.T) {
+		here, there, snapshot := open(t)
+		require.NoError(t, there.PutAll(t.Context(), []state.UnitState{first, second}))
+		// The snapshot is from a document with a paragraph above both.
+		moved := []state.UnitState{first, second}
+		moved[0].Unit, moved[1].Unit = "p#2", "p#3"
+		snapshot(0, moved...)
+		want := []string{ReviewDecisionApproved, ReviewDecisionRejected}
+		assert.Equal(t, want, verdicts(here, "p#2", "p#3"))
+		assert.Equal(t, want, verdicts(there, "p", "p#2"))
+	})
 }

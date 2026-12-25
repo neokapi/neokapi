@@ -118,7 +118,7 @@ func (s *Server) readDocuments(c *echo.Context, proj *store.Project, stream stri
 	case strings.ContainsRune(req.Text, 0) || len(q.Words) > maxDocumentWords:
 		return nil, &change.Error{Code: change.CodeInvalid, Message: "text is at most ten words of a path"}
 	case req.Standing != "" && !slices.Contains(passage.Standings(), req.Standing):
-		return nil, &change.Error{Code: change.CodeInvalid, Message: "standing is untranslated, waiting or rejected"}
+		return nil, &change.Error{Code: change.CodeInvalid, Message: "standing is untranslated, waiting, rejected or failing"}
 	case req.Standing != "" && req.Locale == "":
 		return nil, &change.Error{Code: change.CodeInvalid, Message: "how a text stands is asked of a language; name a locale"}
 	}
@@ -144,6 +144,11 @@ func (s *Server) readDocuments(c *echo.Context, proj *store.Project, stream stri
 		// What is in no collection is kept in the default one.
 		if col.IsDefault && req.Collection != nil && *req.Collection == "" {
 			q.Collections = append(q.Collections, col.ID)
+		}
+	}
+	if q.Locale != "" {
+		if q.Verdicts, _, err = s.verdictsHeld(ctx, proj, stream, q.SourceOnly); err != nil {
+			return nil, err
 		}
 	}
 	page, err := lister.ListDocuments(ctx, q)

@@ -1713,6 +1713,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       new_count: 0,
     }),
     listFeed: async () => ({ entries: [] }),
+    getFeedLedTo: async () => ({ led_to: { checked: 0 }, total: 0, items: [] }),
     listStoppedDrafting: async () => [],
 
     // --- Convergence runs (Bowrain AD-022) ------------------------------------------

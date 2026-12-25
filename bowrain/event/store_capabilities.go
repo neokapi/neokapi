@@ -668,6 +668,15 @@ func (s *EventEmittingStore) ShipGateRollup(ctx context.Context, q store.ShipGat
 	return c.ShipGateRollup(ctx, q)
 }
 
+// RatedLanguages forwards the optional ShipVerdictStore capability.
+func (s *EventEmittingStore) RatedLanguages(ctx context.Context, projectID, stream string, languages, sourceOnly []string) ([]string, error) {
+	c, err := capability[store.ShipVerdictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.RatedLanguages(ctx, projectID, stream, languages, sourceOnly)
+}
+
 // StaleShipGate forwards the optional ShipVerdictStore capability.
 func (s *EventEmittingStore) StaleShipGate(ctx context.Context, q store.ShipGateQuery, after store.ShipGateRef, limit int) ([]store.ShipGateStale, error) {
 	c, err := capability[store.ShipVerdictStore](s)

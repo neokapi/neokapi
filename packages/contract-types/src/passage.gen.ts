@@ -60,9 +60,11 @@ export const PASSAGE_EXTENTS: readonly PassageExtent[] = ["container", "document
  *   document's own with no status recorded.
  * - `waiting`: the edition waits for a reviewer (Text.Waiting).
  * - `rejected`: a reviewer rejected the wording (Text.Rejected).
+ * - `failing`: the edition fails a check, by the verdict its host keeps of it.
+ *   A host that keeps no verdicts says it of no edition.
  */
-export type PassageStanding = "untranslated" | "waiting" | "rejected";
-export const PASSAGE_STANDINGS: readonly PassageStanding[] = ["untranslated", "waiting", "rejected"];
+export type PassageStanding = "untranslated" | "waiting" | "rejected" | "failing";
+export const PASSAGE_STANDINGS: readonly PassageStanding[] = ["untranslated", "waiting", "rejected", "failing"];
 
 /**
  * OwnerKind says what kind of place an owner is.
@@ -273,6 +275,7 @@ export interface PassageCounts {
   untranslated: number;
   waiting: number;
   rejected: number;
+  failing: number;
 }
 
 /**

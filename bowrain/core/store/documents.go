@@ -33,7 +33,10 @@ type DocumentQuery struct {
 	Standing passage.Standing
 	// SourceOnly are the collections with no target language. No translation of
 	// their documents counts as missing or waiting.
-	SourceOnly    []string
+	SourceOnly []string
+	// Verdicts are the checks' verdicts that hold, which tell the translations
+	// that fail one. Nil is none.
+	Verdicts      *ShipGateQuery
 	Limit, Offset int
 }
 

@@ -6,7 +6,7 @@
 //
 // The host draws the links, so that each place has an address of its own: the
 // card opens its entry, and a text or a language in it opens that.
-import { useState, type ReactElement, type ReactNode } from "react";
+import { Fragment, useState, type ReactElement, type ReactNode } from "react";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import {
   CONTEXT_OPERATIONS,
@@ -22,6 +22,7 @@ import {
   type FeedActor,
   type FeedCard as Card,
   type FeedEntry,
+  type FeedLedShow,
   type FeedSample,
   type FeedText as Text,
 } from "@neokapi/bowrain-client";
@@ -42,11 +43,13 @@ import {
   suggestedByLine,
 } from "./labels";
 
-/** What a link of the feed opens: an entry, or a text or a language of it. */
+/** What a link of the feed opens: an entry, or a text, a language or a number of it. */
 export interface FeedTarget {
   entry: FeedEntry;
   text?: Text;
   locale?: string;
+  /** The texts behind one of the numbers of what the entry led to. */
+  show?: FeedLedShow;
 }
 
 export interface FeedLinkProps {
@@ -469,6 +472,47 @@ function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): React
   }
 }
 
+/** What a decision about the terms or the voice led to. Each number opens its texts. */
+function LedTo({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }) {
+  const { checked, drafted = 0, waiting = 0, uncounted } = entry.led_to!;
+  const parts: [FeedLedShow, number, string][] = [
+    [
+      "checked",
+      checked,
+      t("{count, plural, one {# text checked} other {# texts checked}}", { count: checked }),
+    ],
+    ["drafted", drafted, t("{count, number} drafted again", { count: drafted })],
+    [
+      "waiting",
+      waiting,
+      t("{count, plural, one {# waits for you} other {# wait for you}}", { count: waiting }),
+    ],
+  ];
+  return (
+    <p data-slot="feed-led-to" className="text-[13px] text-muted-foreground tabular-nums">
+      {uncounted && t("Checked with later changes")}
+      {parts
+        .filter(([, n]) => n > 0)
+        .map(([show, , children], i) => (
+          <Fragment key={show}>
+            {i > 0 && ", "}
+            {link(
+              { entry, show },
+              {
+                className: cn(
+                  ABOVE,
+                  FOCUS,
+                  "rounded-sm underline decoration-border underline-offset-2 hover:decoration-current",
+                ),
+                children,
+              },
+            ) ?? children}
+          </Fragment>
+        ))}
+    </p>
+  );
+}
+
 const CARD = "relative w-full rounded-2xl border border-border bg-card shadow-sm";
 
 /** The card's own link, which covers it: a press anywhere opens the entry. */
@@ -570,6 +614,8 @@ export function FeedCard({ card, showProject = false, link = noLink }: FeedCardP
   const entry = cardEntry(card);
   const name = actorName(entry);
   const earlier = card.entries.slice(1);
+  // One step of a change set put it into effect.
+  const decision = card.entries.find((e) => e.led_to);
   // Other members may have suggested the earlier ones.
   const byline =
     coAuthorLine(entry) ?? (earlier.length > 0 ? undefined : suggestedByLine(entry, locale));
@@ -603,6 +649,7 @@ export function FeedCard({ card, showProject = false, link = noLink }: FeedCardP
             </Meta>
           </div>
           <Preview entry={entry} link={link} />
+          {decision && <LedTo entry={decision} link={link} />}
           {earlier.length > 0 && (
             <div className={ABOVE}>
               {expanded && (

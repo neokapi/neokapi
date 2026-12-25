@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
 	coreproj "github.com/neokapi/neokapi/core/project"
@@ -65,4 +68,41 @@ func TestDaemonTakesTheServerIdentityOnlyOnRoutesThatExchange(t *testing.T) {
 
 	_, _ = d.Pull(t.Context(), &pb.PullRequest{Project: project})
 	assert.Equal(t, key, recipeID(), "a pull from the server takes the project's identity")
+}
+
+// A push of a project with a redaction rule is answered with the refusal
+// alone, before the server is asked for anything.
+func TestDaemonRefusesToPushARedactedProject(t *testing.T) {
+	daemonTestApp(t)
+	t.Setenv("KAPI_DATA_DIR", t.TempDir())
+	t.Setenv("KAPI_SERVER_PROJECT_URL", "")
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("KAPI_SERVER_URL", srv.URL)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	_, err = bproject.InitProject(t.Context(), root, &bproject.Recipe{
+		Version:  coreproj.CurrentVersion,
+		Name:     "site",
+		Defaults: coreproj.Defaults{SourceLanguage: "en", Redaction: &coreproj.RedactionSpec{Enabled: true, Rules: "no-such-file.yaml"}},
+		Server:   &bproject.ServerSpec{URL: srv.URL + "/harbour/rest01"},
+	})
+	require.NoError(t, err)
+
+	d := newDaemonService(nil)
+	for _, req := range []*pb.PushRequest{{}, {DryRun: true}, {Force: true}, {Preview: true, Stream: "try"}} {
+		req.Project = &pb.ProjectRef{Root: root}
+		_, err := answerAlone(t.Context(), req, nil, func(ctx context.Context, _ any) (any, error) { return d.Push(ctx, req) })
+		require.Error(t, err)
+		st, ok := status.FromError(err)
+		require.True(t, ok)
+		assert.Equal(t, codes.FailedPrecondition, st.Code(), "kapi prints the message alone")
+		assert.Contains(t, st.Message(), "defaults.redaction")
+	}
+	assert.Zero(t, asked.Load(), "the server received a request")
 }

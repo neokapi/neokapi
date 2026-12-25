@@ -180,7 +180,26 @@ func (g *genericSourceConnectorDispatcher) Prepare(op string, args []string) (So
 		return call, err
 	}
 	call.ProjectRoot = root
+	if op == "push" {
+		return call, refuseRedactedPush(root)
+	}
 	return call, nil
+}
+
+// refuseRedactedPush refuses a push of the project at root, a directory or a
+// recipe, while it declares a redaction policy. The plugin asks the same
+// question. kapi asks it first, since the plugin is installed on its own and
+// can be older.
+func refuseRedactedPush(root string) error {
+	layout, err := project.LayoutFor(root)
+	if err != nil {
+		return err
+	}
+	p, err := project.LoadWithOptions(layout.RecipePath, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		return err
+	}
+	return p.RefuseRedactedPush()
 }
 
 // sourceConnectorFlags returns the flags call.Op takes, bound to call, and

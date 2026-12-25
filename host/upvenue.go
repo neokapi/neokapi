@@ -109,6 +109,15 @@ func (a *App) ResolveUpVenue(projectPath string, opts UpVenueOptions) (UpVenueDe
 	case problem != "":
 		return dec, unservedError("up", problem+". To run the loop on this machine and push nothing, pass --local")
 	}
+	// Both a server run and a Local one push. The plumbing refuses this too,
+	// and an older plugin does not.
+	proj, err := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		return dec, err
+	}
+	if err := proj.RefuseRedactedPush(); err != nil {
+		return dec, err
+	}
 	dec.Venue, dec.Route = UpVenueServer, a.PluginHost.CommandRoute(serverUpCommand)
 	return dec, nil
 }

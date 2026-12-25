@@ -51,7 +51,13 @@ const project = (id: string, over: object = {}) => ({
 });
 const stats = {
   locale_stats: [
-    { locale: "de", total_blocks: 100, translated_blocks: 90, approved_blocks: 40 },
+    {
+      locale: "de",
+      total_blocks: 100,
+      translated_blocks: 90,
+      approved_blocks: 40,
+      failing_checks: 3,
+    },
     { locale: "nb", total_blocks: 100, translated_blocks: 100, approved_blocks: 100 },
   ],
 };
@@ -235,7 +241,10 @@ describe("Home", () => {
     open("/acme?project=p1", { may: ["view_content", "translate"] });
     const german = await screen.findByRole("link", { name: "German" });
     expect(href(german)).toBe("/acme/content?project=p1&locale=de");
-    expect(screen.getByText("40 of 100 approved")).toBeInTheDocument();
+    expect(href(screen.getByRole("link", { name: "3 fail a check" }))).toBe(
+      "/acme/content?project=p1&locale=de&show=failing",
+    );
+    expect(screen.getByText(/^40 of 100 approved/)).toBeInTheDocument();
     expect(await screen.findByText("10 texts to draft")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Run now" })).toBeInTheDocument();
   });

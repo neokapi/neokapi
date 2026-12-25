@@ -22,6 +22,12 @@ reaches. A run reads the marks for its stream, works them, and clears the rows
 it found current. A mark made after that read survives, so no change is lost to
 a race with a run.
 
+A mark made by a decision about the terms or the voice names the decision, and
+the run records what it led to: how many translations it checked, which of them
+failed for the decision, and which were drafted again. The feed shows those
+numbers with the decision, and each opens its texts. A translation counts for
+the latest decision it failed for, and for no other.
+
 ## One server per stream {#one-server-per-stream}
 
 Every server runs a **reconciler**. It looks for streams with marks, main
@@ -74,6 +80,8 @@ them by. It counts only while both are the present ones. When the words, a term
 or a voice changes, the verdict stops counting until the translation is judged
 again.
 
+- **A number opens the texts it counts.** The translations that fail a check are
+  listed by the same verdicts that count them.
 - **One rule for the voice.** Every surface resolves the voice at an item's
   place through the same function: a collection's own voice before the
   stream's. The same words can pass in one collection and fail in another.

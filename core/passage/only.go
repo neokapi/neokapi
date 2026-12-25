@@ -29,11 +29,14 @@ const (
 	StandingWaiting Standing = "waiting"
 	// StandingRejected: a reviewer rejected the wording (Text.Rejected).
 	StandingRejected Standing = "rejected"
+	// StandingFailing: the edition fails a check, by the verdict its host keeps
+	// of it. A host that keeps no verdicts says it of no edition.
+	StandingFailing Standing = "failing"
 )
 
 // Standings returns every standing a document can be narrowed to.
 func Standings() []Standing {
-	return []Standing{StandingUntranslated, StandingWaiting, StandingRejected}
+	return []Standing{StandingUntranslated, StandingWaiting, StandingRejected, StandingFailing}
 }
 
 // Counts are how many units of a document stand how. A unit can count for more
@@ -43,6 +46,7 @@ type Counts struct {
 	Untranslated int `json:"untranslated"`
 	Waiting      int `json:"waiting"`
 	Rejected     int `json:"rejected"`
+	Failing      int `json:"failing"`
 }
 
 // canonical is o as an answer names it, and nil where it narrows nothing.
@@ -69,7 +73,7 @@ func (o *Only) validate(q Request) error {
 	case strings.ContainsRune(o.Text, 0):
 		return invalid("only/text", "a text holds no NUL character")
 	case o.Standing != "" && !slices.Contains(Standings(), o.Standing):
-		return invalid("only/standing", "a translation stands untranslated, waiting or rejected, not "+string(o.Standing))
+		return invalid("only/standing", "a translation stands untranslated, waiting, rejected or failing, not "+string(o.Standing))
 	case o.Standing != "" && q.Ref.Edition.IsZero():
 		return noStanding()
 	case q.Cursor == "" && q.Extent != ExtentDocument:

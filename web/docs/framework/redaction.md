@@ -1,7 +1,7 @@
 ---
 sidebar_position: 18
 title: Redaction
-description: Redaction replaces sensitive spans (people, product names, internal roles, secrets) with protected placeholders before external translation, then restores originals afterward. Sensitive values never leave the local machine.
+description: Redaction replaces sensitive spans (people, product names, internal roles, secrets) with protected placeholders before external translation, then restores the originals afterward.
 keywords: [redaction, sensitive content, privacy, placeholders, translation, data protection]
 ---
 
@@ -12,8 +12,9 @@ import { PipelineDiagram, RedactionDiagram } from "@neokapi/docs-shared";
 Redaction replaces sensitive content (people, unreleased product names,
 internal roles, secrets) with protected placeholders before a document is
 sent for AI translation or handed to an external translator, then restores the
-originals once the translation comes back. The sensitive value never leaves the
-local machine.
+originals once the translation comes back. The originals are kept in a vault on
+your machine. [What redaction doesn't cover](#what-redaction-does-not-cover)
+names the ways content is read without it.
 
 <RedactionDiagram
   original="Email Sarah Chen the Project Halcyon launch date."
@@ -100,6 +101,22 @@ The rules cover text only, so they do not apply to the image crop or speech clip
 `media-refine` sends. A machine-translation engine from a plugin reads
 the redacted block, each withheld value as a placeholder element it keeps in
 place, and nothing else from the project.
+
+## What redaction doesn't cover {#what-redaction-does-not-cover}
+
+- **A server.** kapi can't keep a withheld value out of everything a push
+  sends yet, so it sends nothing. While a `redaction:` in `kapi.yaml` is
+  enabled, `kapi push`, `kapi push --dry-run`, `kapi context sync`, and
+  `kapi up` in a project connected to a server stop before the first request.
+  See [Redaction and a connected project](#redaction-and-a-connected-project).
+- **An agent that reads your files.** An agent with access to the project's
+  files reads the originals in them. kapi's MCP tools for reading and editing
+  content (`read_blocks`, `context_search` and the others) return the originals
+  too. The policy applies to what a kapi tool sends to a model, and not to what
+  kapi returns to the agent that called it.
+- **The files and the stores on your machine.** Your source files, the
+  translations kapi writes, the content memory and the terms store contain the
+  originals.
 
 ## How it stays local {#how-it-stays-local}
 
@@ -228,10 +245,9 @@ redaction in `kapi.yaml` (below) so plain `kapi extract` redacts. Use
 
 ## Redaction in `kapi.yaml` {#recipe-configuration}
 
-Declare redaction in `kapi.yaml`, and kapi applies it wherever content
-leaves the project: `kapi push`, `kapi exec`, `kapi extract`, **Deeper look
-with AI** and the record kept of each edit. A policy can be declared in three
-places:
+Declare redaction in `kapi.yaml`, and kapi applies it in `kapi exec`,
+`kapi extract`, **Deeper look with AI** and the record kept of each edit. A
+policy can be declared in three places:
 
 - `defaults.redaction`, for every file of the project;
 - `redaction:` on a collection, named or bare, for the files it holds;
@@ -282,6 +298,27 @@ kapi rejects a flow that sends source to a remote provider without one.
 A project flow runs over every file of the run, so it needs the step when any
 declaration in `kapi.yaml` turns redaction on. A built-in flow run on one file
 needs it when a policy covers that file.
+
+### Redaction and a connected project {#redaction-and-a-connected-project}
+
+A project whose `kapi.yaml` names a server and enables a redaction policy sends
+the server nothing. The commands that would send content or context stop before
+the first request and name the policy:
+
+- `kapi push`, with `--dry-run` and `--preview` too, and for named files no
+  policy covers, because a push also carries the decisions and the context of
+  the whole project;
+- `kapi up`, with `--local` too, because it pushes the results when its loop
+  ends;
+- `kapi context sync`; with `--no-push` it reads what others shared and sends
+  nothing.
+
+The same holds in Kapi Desktop, for the MCP tools, and for a push an automation
+runs. `kapi pull`, `kapi up --plan`, `kapi exec` and `kapi extract` work.
+
+If the server may hold the values, set `enabled: false`, or remove the
+`redaction:` block. If it may not, remove the `server:` block and work on your
+machine: `kapi up` then runs its loop there.
 
 ## Where the originals live {#where-the-originals-live}
 

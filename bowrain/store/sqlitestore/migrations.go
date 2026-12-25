@@ -1826,6 +1826,17 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     75,
+		Description: "the decisions a check mark answers",
+		// Mirrors the first statement of bowrain/store/migrations.go version 122.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "convergence_work", []string{
+				"decisions TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

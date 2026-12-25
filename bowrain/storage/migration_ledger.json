@@ -524,6 +524,11 @@
       "identity": "ea4fe26747fabb6cdf0607832d3705d3",
       "names": ["how the last delivery to a repository went"]
     },
+    "75": {
+      "description": "the decisions a check mark answers",
+      "identity": "cf0be323eadd464d375e6e7a732f0ae7",
+      "names": ["the decisions a check mark answers"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -647,6 +652,11 @@
       "description": "the texts a feed entry about review or editing counts",
       "identity": "95da878d806eba5708336e2e9d9fcba1",
       "names": ["the texts a feed entry about review or editing counts"]
+    },
+    "122": {
+      "description": "what a decision led to, and the translations that fail a check",
+      "identity": "8edf9c34a8a5e47137d4d420e79e0336",
+      "names": ["what a decision led to, and the translations that fail a check"]
     },
     "123": {
       "description": "which projects' earlier answers about rules changed the terms",

@@ -7,6 +7,7 @@ import type {
   PassageCounts,
   PassageMark,
   PassageRequest,
+  PassageStanding,
   PassageText,
   PassageUnit,
 } from "@neokapi/contract-types";
@@ -89,6 +90,7 @@ export interface SampleReader {
 function narrow(
   units: readonly PassageUnit[],
   { ref, only }: PassageRequest,
+  marks: readonly PassageMark[],
 ): { kept: readonly PassageUnit[]; counts: PassageCounts } {
   const words = only?.text?.toLowerCase() ?? "";
   const says = units.filter((u) =>
@@ -98,8 +100,9 @@ function narrow(
         .includes(words),
     ),
   );
-  const how = (standing: "untranslated" | "waiting" | "rejected") =>
-    ref.edition ? says.filter((u) => standsSo(u.edition, standing)) : [];
+  const of = (u: PassageUnit) => marks.filter((m) => m.ref.block === u.ref.block);
+  const how = (standing: PassageStanding) =>
+    ref.edition ? says.filter((u) => standsSo(u.edition, standing, of(u))) : [];
   const kept = new Set(only?.standing ? how(only.standing) : says);
   return {
     kept: units.filter((u) => kept.has(u) || u.ref.block === ref.block),
@@ -108,6 +111,7 @@ function narrow(
       untranslated: how("untranslated").length,
       waiting: how("waiting").length,
       rejected: how("rejected").length,
+      failing: how("failing").length,
     },
   };
 }
@@ -158,7 +162,7 @@ export function readerOf(
     });
   };
   const answer = (request: PassageRequest): Passage => {
-    const { kept: units, counts } = narrow(all, request);
+    const { kept: units, counts } = narrow(all, request, marks);
     const [side, at] = request.cursor?.split(":") ?? [];
     if (side === "before") return page(units, Number(at) - size, Number(at), request);
     if (side === "after") return page(units, Number(at), Number(at) + size, request);

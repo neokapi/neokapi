@@ -180,6 +180,23 @@ type ContextChange struct {
 	Extra map[string]string
 }
 
+// Merge adds what another change by the same actor did. The change then names no
+// single item.
+func (c *ContextChange) Merge(o ContextChange) {
+	c.ItemKind, c.Operation, c.ItemID = "", "", ""
+	if c.Counts == nil {
+		c.Counts = ContextCounts{}
+	}
+	for kind, ops := range o.Counts {
+		for op, n := range ops {
+			c.Counts.Add(kind, op, n)
+		}
+	}
+	for _, s := range o.Samples {
+		c.AddSample(s)
+	}
+}
+
 // Data renders the change as an event's Data map.
 func (c ContextChange) Data() map[string]string {
 	data := map[string]string{}

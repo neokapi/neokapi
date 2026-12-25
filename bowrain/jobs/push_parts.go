@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -390,6 +391,12 @@ func publishPushParts(deps *WorkerDeps, projectID, workspaceID, slug, actor stri
 	}
 	now := time.Now().UTC()
 	if terms != nil {
+		// The feed tells of the terms with the context change, which is part of
+		// the same decision.
+		if decision := knowledge.OneDecision(terms.Events); decision != "" && len(contextEvent) > 0 {
+			contextEvent = maps.Clone(contextEvent)
+			contextEvent["decision_id"] = decision
+		}
 		for _, ev := range terms.Events {
 			var digest *knowledge.ChangeSetDigest
 			if terms.Submitted != nil && ev.ChangesetID == terms.Submitted.ID {

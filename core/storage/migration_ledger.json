@@ -288,6 +288,13 @@
         "unit working set"
       ]
     },
+    "10": {
+      "description": "a view row can name its entry",
+      "identity": "c801af67dabb7c1be284759e7ac77736",
+      "names": [
+        "a view row can name its entry"
+      ]
+    },
     "2": {
       "description": "document identity",
       "identity": "606a470388c23de9ef137d088ce32166",

@@ -207,8 +207,15 @@ processing:
 1. **Extract.** `kapi extract` redacts each source before memory pre-fill and
    writes the batch sidecar. Merge always restores the incoming source. It
    restores the target unless configured otherwise.
-2. **Ingest.** The push to a server redacts each file as it reads it, and
-   stores the originals in the project vault.
+2. **A server.** Everything that sends a project's content or context to a
+   server refuses while any declaration enables redaction
+   (`KapiProject.RefuseRedactedPush`): a push, a dry run of one, an `up` that
+   ends in a push, and the sending half of a context sync. The refusal comes
+   before the first request. It does not depend on which files are sent,
+   because a push also carries the project's decisions and context, and it does
+   not read the rules file. The reason: a pushed block carries more than its
+   text (its translations, properties, notes, name and the editor's rendering),
+   and the redact step rewrites the text.
 3. **The flow placement gate.** In a project that declares redaction, the
    gate rejects two kinds of flow: a flow that sends source to a remote
    destination without a `redact` step before it, and a flow that sends

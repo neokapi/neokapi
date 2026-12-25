@@ -60,14 +60,14 @@ func (s *Server) newPointChecks(ctx context.Context, proj *platstore.Project, st
 	}
 }
 
-// fails reports whether the block's target for the locale fails the checks at
-// the item's point. Checks that cannot be resolved fall back to the standard
-// set, and the failure to resolve them is logged once per derive.
-func (c *derivePointChecks) fails(ctx context.Context, item string, block *model.Block, loc model.LocaleID) bool {
+// verdict is what the checks at the item's point say of the block's target for
+// the locale. Checks that cannot be resolved fall back to the standard set, and
+// the failure to resolve them is logged once per derive.
+func (c *derivePointChecks) verdict(ctx context.Context, item string, block *model.Block, loc model.LocaleID) jobs.PointVerdict {
 	if c == nil {
-		return blockFailsChecks(ctx, block, loc, nil)
+		return jobs.CheckAtPoint(ctx, block, jobs.PointChecks{TargetLocale: loc})
 	}
-	return jobs.FailsChecks(ctx, block, c.checks(ctx, item, loc))
+	return jobs.CheckAtPoint(ctx, block, c.checks(ctx, item, loc))
 }
 
 // resolvedChecks are the checks at one point, or why they could not be
@@ -250,25 +250,27 @@ func (o *convergenceOrchestrator) newRedraftsOwed(ctx context.Context, projectID
 	return r
 }
 
-// note counts the block's target in loc when it is owed its redraft. The
-// caller has found it failing the checks at its point.
-func (r *redraftsOwed) note(ctx context.Context, checks *derivePointChecks, sb *venue.StoredBlock, loc model.LocaleID) {
+// note counts the block's target in loc when it is owed its redraft, and reports
+// whether it is. The caller has found it failing the checks at its point.
+func (r *redraftsOwed) note(ctx context.Context, checks *derivePointChecks, sb *venue.StoredBlock, loc model.LocaleID) bool {
 	if r == nil {
-		return
+		return false
 	}
 	pc := jobs.PointChecks{TargetLocale: loc}
 	if checks != nil {
 		pc = checks.checks(ctx, sb.ItemName, loc)
 	}
 	if _, owed, _ := jobs.CheckRedraftOwed(ctx, sb.Block, pc); !owed {
-		return
+		return false
 	}
 	key := platstore.CheckRedraftKey{ItemName: sb.ItemName, Unit: jobs.CheckRedraftUnit(sb), Variant: jobs.CheckRedraftVariant(loc), Basis: sb.SourceRevision}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.done[key] {
-		r.n++
+	if r.done[key] {
+		return false
 	}
+	r.n++
+	return true
 }
 
 // count is how many redrafts the derive found owed.

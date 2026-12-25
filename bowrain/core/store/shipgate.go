@@ -237,6 +237,10 @@ type ShipVerdictStore interface {
 	// the basis it judged, so a later rollup can tell whether it still holds.
 	// It returns how many it recorded: a pair whose content moved since is not.
 	PutShipGateVerdicts(ctx context.Context, projectID, stream string, verdicts []ShipGateVerdict) (int, error)
+	// RatedLanguages are those of the languages that a text of the stream has a
+	// translation in, sorted. sourceOnly are the collections with no language to
+	// be translated into. The verdicts are judged for these languages together.
+	RatedLanguages(ctx context.Context, projectID, stream string, languages, sourceOnly []string) ([]string, error)
 	// ItemCollections names the items that sit in the given collections, each
 	// with its collection. Whoever judges a translation needs it for the
 	// collections that have rules of their own, a single edit included, so it

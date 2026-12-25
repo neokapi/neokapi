@@ -38,6 +38,33 @@ func conceptEdited(t knowledge.EventType, workspaceID, actor string, op platev.C
 	return ev
 }
 
+// termsKept publishes the events of terms kept in one go as one decision. An event
+// goes out when the next one comes, and the last carries what all of them changed,
+// so the feed tells of it in one entry.
+type termsKept struct {
+	decision string
+	publish  func(knowledge.MergeEvent)
+	last     *knowledge.MergeEvent
+}
+
+func (k *termsKept) add(ev knowledge.MergeEvent) {
+	ev.DecisionID = k.decision
+	if k.last != nil {
+		k.last.Change.Merge(*ev.Change)
+		ev.Change, k.last.Change = k.last.Change, nil
+		k.publish(*k.last)
+	}
+	k.last = &ev
+}
+
+// done publishes the last event. It is called once, also when keeping the terms
+// stopped part-way.
+func (k *termsKept) done() {
+	if k.last != nil {
+		k.publish(*k.last)
+	}
+}
+
 // conceptChange is what op did to concept, as the feed shows it, and the project
 // it is filed under. Whoever may view that project reads it. A concept limited to
 // one project is filed there. One limited to several is filed under none of them

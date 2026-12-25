@@ -82,6 +82,9 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if !flagBool(cmd, "plan") {
+		if err := refuseRedactedUp(projectPath); err != nil {
+			return err
+		}
 		if _, err := AdoptServerIdentity(cmd.Context(), cmd.OutOrStdout(), projectPath); err != nil {
 			return err
 		}
@@ -132,6 +135,20 @@ func runUp(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	return runServerUp(cmd, proj)
+}
+
+// refuseRedactedUp refuses a run that would push: in a connected project every
+// run does, --local after its own loop. Without a server the loop stays on
+// this machine and nothing is refused.
+func refuseRedactedUp(projectPath string) error {
+	proj, err := project.Load(projectPath)
+	if err != nil {
+		return fmt.Errorf("load project: %w", err)
+	}
+	if server := proj.Recipe.Server; server == nil || server.URL == "" {
+		return nil
+	}
+	return proj.Recipe.RefuseRedactedPush()
 }
 
 // ServerRunFlags are the flags a server run of server-up reads. The manifest

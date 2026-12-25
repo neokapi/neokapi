@@ -119,6 +119,9 @@ type FeedEntry struct {
 	TextCount int        `json:"text_count,omitempty"`
 	// Change is what a change set changes, for a reader who may read it.
 	Change *FeedChange `json:"change,omitempty"`
+	// LedTo is what a decision about the terms or the voice led to, once the
+	// translations it reaches are checked. The workspace's feed has it alone.
+	LedTo *bstore.LedTo `json:"led_to,omitempty"`
 	// Activity is what a stream's convergence activity did over its period
 	// and the state the stream reached.
 	Activity *FeedStreamActivity `json:"activity,omitempty"`
@@ -245,8 +248,9 @@ func (s *Server) HandleProjectFeed(c *echo.Context) error {
 // project with ?project_id. It holds the entries of the projects the caller may
 // view that are not archived, and the ones about what the workspace shares, such
 // as its terms, for a caller who may view the workspace. Entries that tell a
-// reader nothing are left out (ActivityQuery.News), and an entry about review or
-// editing carries the last texts of it. feedQuery reads the other filters.
+// reader nothing are left out (ActivityQuery.News), an entry about review or
+// editing carries the last texts of it, and one about a decision what that led
+// to. feedQuery reads the other filters.
 func (s *Server) HandleFeed(c *echo.Context) error {
 	q, err := feedQuery(c)
 	if err != nil {
@@ -281,6 +285,9 @@ func (s *Server) HandleFeed(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	if err := s.withFeedChanges(c, view, resp.Entries); err != nil {
+		return serverErr(c, err)
+	}
+	if err := s.withLedTo(c, resp.Entries, rows); err != nil {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, resp)

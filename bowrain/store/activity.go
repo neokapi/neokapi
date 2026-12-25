@@ -578,7 +578,7 @@ func (s *ActivityStore) EditedTexts(ctx context.Context, projectID, correlationI
 // Get returns the activity with the id, or nil when there is none.
 func (s *ActivityStore) Get(ctx context.Context, id string) (*Activity, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, workspace_id, project_id, stream, actor_id, actor_name,
+		`SELECT id, event_id, workspace_id, project_id, stream, actor_id, actor_name,
 		 type, entity_type, entity_id, summary, data, created_at,
 		 kind, actor_kind, session, array_to_json(locales)::text, coordinates::text, counts::text
 		 FROM activities WHERE id = $1`, id)
@@ -608,7 +608,7 @@ func (s *ActivityStore) List(ctx context.Context, q ActivityQuery) (*ActivityRes
 	}
 
 	query := fmt.Sprintf(
-		`SELECT id, workspace_id, project_id, stream, actor_id, actor_name,
+		`SELECT id, event_id, workspace_id, project_id, stream, actor_id, actor_name,
 		 type, entity_type, entity_id, summary, data, created_at,
 		 kind, actor_kind, session, array_to_json(locales)::text, coordinates::text, counts::text
 		 FROM activities %s ORDER BY created_at DESC, id DESC LIMIT %s`, whereClause, ph())
@@ -792,7 +792,7 @@ func scanActivity(row scanner) (*Activity, error) {
 	var typ, dataJSON, kind, localesJSON, coordsJSON, countsJSON string
 
 	err := row.Scan(
-		&a.ID, &a.WorkspaceID, &a.ProjectID, &a.Stream,
+		&a.ID, &a.EventID, &a.WorkspaceID, &a.ProjectID, &a.Stream,
 		&a.ActorID, &a.ActorName, &typ, &a.EntityType,
 		&a.EntityID, &a.Summary, &dataJSON, &a.CreatedAt,
 		&kind, &a.ActorKind, &a.Session, &localesJSON, &coordsJSON, &countsJSON,

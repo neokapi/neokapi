@@ -3604,6 +3604,50 @@ var Migrations = []storage.Migration{
 		`,
 	},
 	{
+		Version:     122,
+		Description: "what a decision led to, and the translations that fail a check",
+		SQL: `
+			-- The decisions a check mark answers, comma-separated, so that the
+			-- run that reads the mark can count for them. A server of the
+			-- previous release leaves the column alone.
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS decisions TEXT NOT NULL DEFAULT '';
+			-- One row per stream whose translations a decision asks to check
+			-- (Decision). concepts are the terms it changed; everything says it
+			-- can reach any text. checked and texts are how many translations the
+			-- run checked for it and the first of them, once checked_at is set.
+			-- uncounted says later decisions were checked with it and counted.
+			CREATE TABLE IF NOT EXISTS decision_checks (
+				decision   TEXT NOT NULL,
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				decided_at TIMESTAMPTZ NOT NULL,
+				concepts   TEXT[] NOT NULL DEFAULT '{}',
+				everything BOOLEAN NOT NULL DEFAULT FALSE,
+				checked_at TIMESTAMPTZ,
+				checked    INTEGER NOT NULL DEFAULT 0,
+				texts      JSONB NOT NULL DEFAULT '[]',
+				uncounted  BOOLEAN NOT NULL DEFAULT FALSE,
+				PRIMARY KEY (decision, project_id, stream)
+			);
+			-- The translations that failed the check a decision asked for. A
+			-- translation has one row, for the last decision it failed for, so
+			-- nothing is counted for two. drafted is set once it is drafted again.
+			CREATE TABLE IF NOT EXISTS decision_texts (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				block_id   TEXT COLLATE "C" NOT NULL,
+				locale     TEXT NOT NULL,
+				decision   TEXT NOT NULL,
+				drafted    BOOLEAN NOT NULL DEFAULT FALSE,
+				PRIMARY KEY (project_id, stream, block_id, locale)
+			);
+			CREATE INDEX IF NOT EXISTS idx_decision_texts_decision ON decision_texts(decision);
+			-- The translations that fail a check are few among the verdicts.
+			CREATE INDEX IF NOT EXISTS idx_ship_verdicts_failing
+				ON ship_verdicts(project_id, stream, locale, block_id) WHERE fails;
+		`,
+	},
+	{
 		Version:     123,
 		Description: "which projects' earlier answers about rules changed the terms",
 		SQL: `

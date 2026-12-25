@@ -216,9 +216,10 @@ const (
 	EventLanguageFellBehind EventType = "language.fell_behind"
 	// EventConvergenceActivitySummarized summarizes a stream's views since
 	// its last summary. Its data: views, run_id (the last view's), state and
-	// stall_reason, standing (each language's state, JSON), passes,
-	// produced_count, locales, locales_count, the counts of the events
-	// above, languages_passed, languages_behind, and deliver. State and
+	// stall_reason, standing (each language's state and how many translations
+	// were produced in it, JSON), passes, produced_count, locales (the languages
+	// something was produced in, or else the ones worked on or behind),
+	// locales_count, the counts of the events above, languages_passed, languages_behind, and deliver. State and
 	// stall_reason give the stream's state worded as a run outcome:
 	// converged, parked, failed, or running at the cap. Deliver is "true"
 	// when an item of main converged since main last went quiet, and main

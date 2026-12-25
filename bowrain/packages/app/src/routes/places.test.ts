@@ -35,6 +35,7 @@ describe("pageFromPath", () => {
   it.each([
     ["/acme/", "home", "overview"],
     ["/acme/activity/e-1", "home", "activity"],
+    ["/acme/activity/e-1/led-to", "home", "activity"],
     ["/acme/review", "review", "queue"],
     ["/acme/p/proj-1/s/main/at/docs/review.md", "content", "documents"],
     ["/acme/context/terms/c-1", "context", "terms"],

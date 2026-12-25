@@ -98,8 +98,9 @@ yourself. Another reviewer does that.
 ### Correct a translation {#fix-a-translation}
 
 Tap **Fix**, and choose what is wrong: the term, the meaning, the tone, a placeholder or
-the grammar. Bowrain then offers corrections it has ready, such as the right term or an
-earlier translation. **Suggest a rewrite** asks the AI for another, which uses credits.
+the grammar. Bowrain then offers the corrections it has ready: the right term, and a
+translation approved before for the same words or for an earlier version of this text.
+**Suggest a rewrite** asks the AI for another, which uses credits.
 
 Take one with **Use this fix**, or tap **Edit the translation** to write your own.
 Placeholders and codes are locked, so you change only the words. A text with plural forms
@@ -115,6 +116,10 @@ Your approval is recorded with your name, and later drafts reuse the wording. Se
 
 Your decision applies to the text you read. If someone changed it in the meantime, nothing
 is recorded. The app says so, and the new version comes back as a card.
+
+A correction keeps its words when that happens. Tap **See your correction** for the
+current text above your version, then **Save my version** or **Keep the current
+text**. Your version stays on the phone for a day.
 
 ## Without a connection {#without-a-connection}
 

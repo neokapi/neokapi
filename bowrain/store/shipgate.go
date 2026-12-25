@@ -222,6 +222,45 @@ func (s *PostgresStore) PutShipGateVerdicts(ctx context.Context, projectID, stre
 	return int(stored), nil
 }
 
+// RatedLanguages implements platstore.ShipVerdictStore. It asks for one
+// translation in each language, and stops there. The answer is the languages
+// GetBlockStats finds a translation in.
+func (s *PostgresStore) RatedLanguages(ctx context.Context, projectID, stream string, languages, sourceOnly []string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT l.locale FROM unnest($3::text[]) AS l(locale) WHERE EXISTS (
+			SELECT 1 FROM translations t
+			JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
+			JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.name = b.item_name
+			WHERE t.project_id = $1 AND t.stream = $2 AND t.locale = l.locale AND NOT (`+pgUnwritten+`)
+				AND COALESCE(i.collection_id, '') <> ALL(COALESCE($4::text[], '{}')) AND `+storeutil.PgAsksForTranslation+`)
+		 ORDER BY l.locale COLLATE "C"`, projectID, storeutil.DefaultStream(stream), languages, sourceOnly)
+	if err != nil {
+		return nil, fmt.Errorf("list the languages with a translation: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var locale string
+		if err := rows.Scan(&locale); err != nil {
+			return nil, fmt.Errorf("scan a language with a translation: %w", err)
+		}
+		out = append(out, locale)
+	}
+	return out, rows.Err()
+}
+
+// pgFailing joins v, the verdict that translation t of block b fails a check, to a
+// query over the project ($1) and the stream ($2). locale is the expression of
+// the language. pgFails says the verdict holds: it was judged for what the text
+// and its translation say now, under gate.
+func pgFailing(locale string) string {
+	return ` LEFT JOIN ship_verdicts v ON v.project_id = $1 AND v.stream = $2 AND v.locale = ` + locale + ` AND v.block_id = b.id AND v.fails`
+}
+
+func pgFails(gate string) string {
+	return `(v.gate = ` + gate + ` AND v.basis = ` + pgShipBasis + `)`
+}
+
 // ItemCollections implements platstore.ShipVerdictStore.
 func (s *PostgresStore) ItemCollections(ctx context.Context, projectID, stream string, collectionIDs []string) (map[string]string, error) {
 	out := map[string]string{}

@@ -1,6 +1,7 @@
 package filehome_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -173,7 +174,14 @@ func TestFileHome_TwoProcessesEditingDifferentBlocksLoseNoEdit(t *testing.T) {
 				raceChildEnv+"=1", raceDirEnv+"="+dir, dataroot.EnvDir+"="+data, raceNameEnv+"="+name,
 				raceBlockEnv+"="+block, raceRevEnv+"="+rev, raceFindEnv+"="+find, raceTextEnv+"="+text,
 				raceWaitForEnv+"="+waitFor)
-			out, err := cmd.CombinedOutput()
+			// Built with coverage, both processes write the same coverage file, and
+			// the one that comes second can say on stderr that it couldn't.
+			var notes bytes.Buffer
+			cmd.Stderr = &notes
+			out, err := cmd.Output()
+			if err != nil {
+				err = fmt.Errorf("%w: %s", err, notes.String())
+			}
 			outs[i], errs[i] = string(out), err
 		}
 		wg.Add(2)
