@@ -72,9 +72,10 @@ var passageContentTypes = map[reflect.Type]string{
 var passageFieldTypes = map[fieldKey]string{
 	// Passage.Schema is always passage.Schema.
 	{reflect.TypeFor[passage.Passage](), "Schema"}: "typeof PASSAGE_SCHEMA_ID",
-	// A unit's reference always names its block, so it is what an operation's
+	// A unit's references always name a block, so they are what an operation's
 	// at takes.
-	{reflect.TypeFor[passage.Unit](), "Ref"}: "ChangeRef",
+	{reflect.TypeFor[passage.Unit](), "Ref"}:     "ChangeRef",
+	{reflect.TypeFor[passage.Unit](), "Repeats"}: "ChangeRef",
 	// A fix is the one kind of operation check.Fix writes.
 	{reflect.TypeFor[passage.Mark](), "Fix"}: "ReplaceTextOp",
 }

@@ -234,7 +234,7 @@ This section implements
 | Column | Meaning |
 | --- | --- |
 | `source_revision` | the source runs with their codes (`venue.SourceRevision`), under the project's source language |
-| `content_hash`, `context_hash`, `translatable` | the rest of what the block's record hash covers, so the server can compute the record a file that holds the base would send. The hash of the place in a table and of the look is the `@layout` property of the stored block. |
+| `content_hash`, `context_hash`, `translatable` | the rest of what the block's record hash covers, so the server can compute the record a file that holds the base would send. The hash of the place in a table, of the look and of what is not shown is the `@layout` property of the stored block. |
 | `gone` | the file no longer holds the block, and the server keeps it because of a change made there |
 
 Two source texts are the same text when their `source_revision` is. The digest

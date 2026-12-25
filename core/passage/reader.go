@@ -68,6 +68,9 @@ func (r *Reader) Read(ctx context.Context, q Request) (*Passage, error) {
 	}
 
 	doc := st.Document
+	for i, b := range st.Blocks {
+		st.Blocks[i] = b.asShown()
+	}
 	edition := q.Ref.Edition.Canonical()
 	if edition.IsZero() {
 		edition = st.Edition
@@ -97,12 +100,9 @@ func (r *Reader) Read(ctx context.Context, q Request) (*Passage, error) {
 		},
 		Only: q.Only, Counts: st.Counts,
 	}
-	fallback := RoleParagraph
-	if r.Keyed != nil && r.Keyed(doc.Format) {
-		fallback = RoleText
-	}
+	keyed := r.Keyed != nil && r.Keyed(doc.Format)
 	for _, b := range st.Blocks {
-		p.Units = append(p.Units, unitOf(doc, b, edition, fallback))
+		p.Units = append(p.Units, unitOf(doc, b, edition, keyed))
 	}
 	boundSpans(p.Units)
 	if st.At >= 0 {
@@ -257,11 +257,9 @@ func answersTo(b Block, key string) bool {
 	return key != "" && (key == b.Key || key == b.Name || key == b.Block.ID || key == b.ID)
 }
 
-// unitOf is b as an answer shows it. fallback is the role of a block whose
-// reader recorded none.
-func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit {
-	role, level := recordedRole(b.Block)
-	role = cmp.Or(role, fallback)
+// unitOf is b as an answer shows it. keyed is RoleIn's.
+func unitOf(doc Document, b Block, edition model.EditionKey, keyed bool) Unit {
+	role, level := RoleIn(b.Block, keyed)
 	src, _ := b.Edition(model.EditionKey{})
 	u := Unit{
 		Ref:    change.Ref{Doc: doc.Doc, Block: change.BlockKey(b.Block)},
@@ -271,7 +269,7 @@ func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit
 		Level:  level,
 		Cell:   cellOf(b.Block),
 		Markup: MarkupOf(doc.Doc, model.RunsText(b.SourceRuns())),
-		Fixed:  !b.Translatable,
+		Fixed:  !b.Translatable, Hidden: b.Visibility() == model.VisibilityHidden, Outside: Outside(b.Block),
 		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status), Access: b.SourceAccess},
 	}
 	u.TablesBefore, u.TablesAfter = emptyTables(b.Block)
@@ -283,9 +281,16 @@ func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit
 	if u.Source.Rev == "" {
 		u.Source.Rev = sourceRevision(b.Block, model.LocaleID(doc.Language))
 	}
+	if b.Shows != nil {
+		u.Repeats = &change.Ref{Doc: doc.Doc, Block: change.BlockKey(b.Shows)}
+	}
 	var shown []model.Run
 	if !edition.IsZero() {
 		t := editionText(b, edition)
+		if u.Fixed {
+			// Nobody has anything to decide here.
+			t.Status, t.Waiting = "", false
+		}
 		shown = t.Runs
 		u.Edition = &t
 	}
@@ -323,7 +328,7 @@ func cellOf(b *model.Block) *Cell {
 		at = model.LimitPlace(at.Row, at.Column, int(min(g.BBox.W, model.MaxTableColumns)), int(min(g.BBox.H, model.MaxTableRows)))
 	}
 	c := &Cell{Table: s.Cell.Table, Row: at.Row, Column: at.Column, Header: s.Role == model.RoleTableHeader,
-		RowSpan: at.Rows, ColumnSpan: at.Columns, First: s.Cell.Table == b.Name,
+		RowSpan: at.Rows, ColumnSpan: at.Columns, First: s.Cell.Table == b.Name, Others: max(s.Cell.Others, 0),
 		Blanks: model.CheckedBlanks(s.Cell.Blanks)}
 	if n := s.Cell.Columns; n >= c.Column && n <= model.MaxTableColumns {
 		c.Columns = n

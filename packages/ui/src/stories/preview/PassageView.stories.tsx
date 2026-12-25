@@ -28,6 +28,7 @@ import {
   looseCells,
   passage,
   pluralForms,
+  repeatedCell,
   rightToLeft,
   stacked,
   tableStart,
@@ -37,6 +38,7 @@ import {
   unread,
   wordsAt,
   wordsGone,
+  workbook,
 } from "./passages";
 import type { Run } from "../../components/preview/types";
 
@@ -96,6 +98,12 @@ export const Plural: Story = { args: { passage: pluralForms } };
 
 /** A long table scrolls in a box of its own, and opens on its cell. */
 export const LongTable: Story = { args: { passage: longTable } };
+
+/** A sheet of cells, one text in three of them, and what is hidden or on no sheet. */
+export const Workbook: Story = { args: { passage: workbook, onPlace: () => {} } };
+
+/** A link to a cell that shows the text of another. */
+export const RepeatedCell: Story = { args: { passage: repeatedCell, onPlace: () => {} } };
 
 /** The middle of a table: its headings are not in the answer, so none are drawn. */
 export const PartOfATable: Story = { args: { passage: tableWindow } };
@@ -295,6 +303,10 @@ export const PhoneWidthColours: Story = { args: { passage: form }, decorators: o
 export const PhoneWidth: Story = { args: { passage: translated }, decorators: onAPhone };
 
 /** A table on a phone scrolls in its box, and the page does not. */
+export const PhoneWidthWorkbook: Story = {
+  args: { passage: workbook, onPlace: () => {} },
+  decorators: onAPhone,
+};
 export const PhoneWidthTable: Story = { args: { passage: longTable }, decorators: onAPhone };
 
 /** A catalog on a phone puts each key above its text. */

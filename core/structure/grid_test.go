@@ -81,14 +81,10 @@ func runsText(rs []model.Run) string {
 }
 
 func TestSpreadsheetGridToTables(t *testing.T) {
-	// A worksheet with two header cells (row 0) and one data row, plus the
-	// deduplicated shared-string source blocks and an Excel table-column name —
-	// both of which the grid already represents and must be dropped.
+	// A worksheet with two header cells (row 0) and one data row, plus an Excel
+	// table-column name, which repeats the header, and a text of the workbook that
+	// no cell shows.
 	parts := []*model.Part{
-		layerStart("xl/sharedStrings.xml"),
-		blockPart(block("ss0", "Name", "shared-string", map[string]string{"siIndex": "0"})),
-		blockPart(block("ss1", "City", "shared-string", map[string]string{"siIndex": "1"})),
-		layerEnd("xl/sharedStrings.xml"),
 		layerStart("xl/worksheets/sheet1.xml"),
 		blockPart(gridBlock("cA1", "Name", "A1", "0", 0, 0)),
 		blockPart(gridBlock("cB1", "City", "B1", "1", 1, 0)),
@@ -96,6 +92,9 @@ func TestSpreadsheetGridToTables(t *testing.T) {
 		blockPart(gridBlock("cB2", "Oslo", "B2", "", 1, 1)),
 		blockPart(block("tc0", "Name", "table-column", map[string]string{"partPath": "xl/tables/table1.xml"})),
 		layerEnd("xl/worksheets/sheet1.xml"),
+		layerStart("xl/sharedStrings.xml"),
+		blockPart(block("ss2", "Harbour", "shared-string", map[string]string{"siIndex": "2"})),
+		layerEnd("xl/sharedStrings.xml"),
 	}
 
 	counter := 0
@@ -107,14 +106,15 @@ func TestSpreadsheetGridToTables(t *testing.T) {
 	assert.Equal(t, 1, headerRows, "the first row is the header")
 	assert.Equal(t, []string{"Name", "City", "Ada", "Oslo"}, cells, "cells in row-major order")
 
-	// The deduplicated shared-string blocks and the table-column name must not
-	// survive as loose blocks (they would render as stray paragraphs).
+	// The column's name would be drawn as a stray paragraph. The text that is in
+	// no cell is one.
+	var loose []string
 	for _, p := range out {
-		if p.Type == model.PartBlock {
-			b := p.Resource.(*model.Block)
-			require.NotContains(t, []string{"ss0", "ss1", "tc0"}, b.ID, "redundant block %s should be dropped", b.ID)
+		if b := blockResource(p); b != nil && !isGridCell(b) {
+			loose = append(loose, b.ID)
 		}
 	}
+	assert.Equal(t, []string{"ss2"}, loose)
 
 	// Header cells carry the table-header role; data cells the table-cell role.
 	var headerCells, dataCells int

@@ -135,7 +135,13 @@ A text of a table has its place in `StructureAnnotation.Cell`, a `CellPosition`:
 | `Row`, `Column` | The place from the start of the table, counted from one with empty and covered cells |
 | `Columns` | How many columns the table has, where the format states it |
 | `Rows` | How many rows it has, on the last text of a table that ends in empty rows |
+| `Others` | How many other cells of the document show the same text |
+| `Repeats` | The name of the block whose text the cell shows, on each of those other cells |
 | `Blanks` | The colours of the empty cells before the text, and after it at the end of the table. Neighbours of one colour in a row are one entry. |
+
+A cell with `Repeats` is not translatable, and its own runs are the source text. A
+consumer that takes the blocks in order gets the words of every language from
+`model.CellTexts` and `Block.Showing`.
 
 `TablesBefore` and `TablesAfter` on the same annotation hold the sizes of the
 tables without any text that stand beside the block, and the colours of their
@@ -239,10 +245,10 @@ background is 4.5 to 1, and otherwise makes it lighter or darker. A light, pale
 background becomes its dark counterpart in the dark theme. A strong colour, such as
 the yellow of a highlighter, stays.
 
-**On a server.** `model.ComputeLayoutHash` covers the place in the table and the
-appearance. The server records it for each block when a file is pushed, under the
+**On a server.** `model.ComputeLayoutHash` covers the place in the table, the
+appearance, and whether the block is hidden or on no page. The server records it for each block when a file is pushed, under the
 advisory property `@layout`, and compares it with the next push. A server filled by
-a kapi that did not read the appearance gets each such block once.
+a kapi that did not record one of these gets each such block once.
 
 ## Run projections {#run-projections}
 
