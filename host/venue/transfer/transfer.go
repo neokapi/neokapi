@@ -137,6 +137,10 @@ type PushResult struct {
 	Returned []string
 	Kept     []string
 	Outside  *venue.PushOutside
+
+	// Translations says what became of the translations the project's files
+	// hold and the venue lacked (connector.PushResult.Translations).
+	Translations *connector.PushedTranslations
 }
 
 // PullResult holds the structured result of a pull.
@@ -287,10 +291,11 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		Returned:              result.Returned,
 		Kept:                  result.Kept,
 		Outside:               result.Outside,
+		Translations:          result.Translations,
 	}
 	if opts.DryRun {
 		pr.DryRun = true
-	} else if result.BlocksPushed == 0 && len(result.Gone) == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
+	} else if result.BlocksPushed == 0 && (result.Translations == nil || venue.CountTranslations(result.Translations.Sent) == 0) && len(result.Gone) == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
 		pr.UpToDate = true
 	}
 	if pushCtx != nil {

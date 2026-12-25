@@ -396,7 +396,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 	}
 
-	staged, err := stagePush(ctx, deps, job, &manifest, projectID, stream, itemMetaMap, chunkKey)
+	staged, translations, err := stagePush(ctx, deps, job, &manifest, projectID, stream, itemMetaMap, chunkKey)
 	if err != nil {
 		return err
 	}
@@ -454,9 +454,10 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// A preview carries content only. The commit refuses one that carries
 	// decisions or writes; the worker refuses it again, so no decision record
 	// a client names, decider included, reaches an overlay through a push.
-	if manifest.Preview && (len(decisions) > 0 || len(writes) > 0) {
+	// Main's translations stand under an overlay, so a preview brings none.
+	if manifest.Preview && (len(decisions) > 0 || len(writes) > 0 || len(translations) > 0) {
 		markJobFailed(ctx, deps, job.ID, "a preview push carries content only")
-		return fmt.Errorf("preview push to %q carries decisions or writes", stream)
+		return fmt.Errorf("preview push to %q carries decisions, writes or translations", stream)
 	}
 
 	// The platform is authoritative for review governance. The workspace
@@ -464,7 +465,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// names are looked up here, before the transition opens. The rest of what
 	// the gate needs is read in the transition, once the push has moved and
 	// returned its files (pushGovernor.judge).
-	gov := preparePushGovernor(ctx, deps, projectID, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions)
+	gov := preparePushGovernor(ctx, deps, projectID, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions, languagesOf(translations))
 
 	// 3. Apply the whole transition on one transaction. Blocks, items, the
 	// prune and the decisions ledger land together or not at all; a worker that
@@ -517,7 +518,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		var aerr error
 		outcome, aerr = applyStagedPush(ctx, tx, deps, job, projectID, stream,
-			staged, plan, manifest.Tree, decisions, writes, manifest.ExpectedRef, gov)
+			staged, translations, plan, manifest.Tree, decisions, writes, manifest.ExpectedRef, gov)
 		if aerr != nil {
 			return aerr
 		}
@@ -562,6 +563,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		parts.VoiceLeft = contextResult.VoiceLeft
 		parts.Retired, parts.Returned = outcome.Retired, outcome.Returned
 		parts.Merges = outcome.Merges
+		parts.Translations = outcome.Translations
 		if manifest.WholeRecipe {
 			parts.Outside = plan.Outside
 		}
@@ -682,6 +684,10 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		emitLog(deps, job.StepID, "info",
 			fmt.Sprintf("Brought back %d file(s) with their translations: %s",
 				len(outcome.Returned), strings.Join(outcome.Returned, ", ")), nil)
+	}
+	if t := outcome.Translations; !t.Empty() {
+		emitLog(deps, job.StepID, "info",
+			fmt.Sprintf("Stored %d translation(s) the project's files already had; %d refused", venue.CountTranslations(t.Taken), venue.CountTranslations(t.Refused)), nil)
 	}
 	if summary := mergeSummary(outcome.Merges); summary != "" {
 		emitLog(deps, job.StepID, "info", summary, nil)

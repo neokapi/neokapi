@@ -112,7 +112,12 @@ type Overlaid struct {
 // those keys and never by place. The items of a list in it are counted, and pair
 // as the texts of any other format do.
 func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sourceBlocks, targetBlocks []*model.Block) Overlaid {
-	paired, _ := a.pairRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks, nil)
+	return a.overlayRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
+}
+
+// overlayRecorded is OverlayRecordedTargets for a document in language source.
+func (a *App) overlayRecorded(ctx context.Context, tf TranslatedFile, source model.LocaleID, sourceBlocks, targetBlocks []*model.Block) Overlaid {
+	paired, _ := a.pairRecorded(ctx, tf, source, sourceBlocks, targetBlocks, nil)
 	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale, a.holdsTranslations(a.formatOf(tf)))
 	over := Overlaid{Outdated: paired.Outdated, Guessed: map[*model.Block]bool{}}
 	for t, i := range paired.At {

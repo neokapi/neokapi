@@ -853,9 +853,15 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// of the diff", never "re-key everything": without priors, resolution below
 	// would mint a fresh unit for every block and the declared tree would ask
 	// the venue to drop every translation it holds.
+	translated, err := c.translatedFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var serverTree *apiclient.TreeResponse
 	if c.client != nil {
-		fetch := c.client.Tree
+		fetch := func(ctx context.Context, scope venue.Scope) (*apiclient.TreeResponse, error) {
+			return c.client.TreeLacking(ctx, scope, languagesHeld(translated, blockMap))
+		}
 		if c.preview {
 			fetch = c.client.OverlayTree
 		}
@@ -948,6 +954,13 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		}
 	}
 
+	// The translations the project's files hold and the venue lacks.
+	carried, err := c.fileTranslations(ctx, translated, serverTree, blockMap, localKeys)
+	if err != nil {
+		return nil, err
+	}
+	sentTranslations := carried.sent()
+
 	pushWords := 0
 	for _, ib := range changed {
 		pushWords += ib.block.WordCount()
@@ -992,7 +1005,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	ours := venue.DecisionsComponent(decisions)
 	venueHoldsRecord := ours == "" ||
 		(serverTree != nil && serverTree.Ref != nil && serverTree.Ref.Decisions == ours)
-	sendRecord := recordChangedHere || !venueHoldsRecord
+	sendRecord := recordChangedHere || !venueHoldsRecord || decided(sentTranslations, decisions)
 	if !sendRecord {
 		decisions = nil // the venue holds these decisions, and none changed here
 	}
@@ -1002,13 +1015,14 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// was made from and who wrote it. A run that wrote translations and
 	// changed no source block still has these to send. Each goes until the
 	// venue applied a push that carried it, and again when it changes.
-	current, werr := c.projectEditionWrites(ctx, blockMap, localKeys)
+	current, made, werr := c.projectEditionWrites(ctx, blockMap, localKeys)
 	if werr != nil {
 		return nil, werr
 	}
+	carried.stampOrigins(made)
 	writes := current
 	if !opts.Force {
-		writes = c.unsentWrites(current)
+		writes = c.unsentWrites(current, sentTranslations)
 	}
 	sendWrites := len(writes) > 0
 	if c.preview {
@@ -1023,6 +1037,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			Gone:         missing.gone,
 			Retired:      missing.gone,
 			Kept:         missing.kept,
+			Translations: carried.settled(nil),
 		}, nil
 	}
 
@@ -1038,13 +1053,13 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// comparing the two trees is how it is seen. A push whose tree fetch failed
 	// cannot make that comparison and does not pretend to: it stays additive.
 	if len(changed) == 0 && len(missing.gone) == 0 && !missing.moved && !venueHoldsMoreBlocks(serverTree, localTree) &&
-		!c.PushContextChanged() && !sendRecord && !sendWrites && !c.pushPartsPending() {
+		!c.PushContextChanged() && !sendRecord && !sendWrites && len(carried.send) == 0 && !c.pushPartsPending() {
 		if serverTree != nil && !c.preview && len(opts.Paths) == 0 {
 			if err := c.noteAllSent(ctx, hashMap); err != nil {
 				return nil, err
 			}
 		}
-		return &venueconn.PushResult{FilesScanned: len(hashMap), Kept: missing.kept}, nil
+		return &venueconn.PushResult{FilesScanned: len(hashMap), Kept: missing.kept, Translations: carried.settled(nil)}, nil
 	}
 
 	// Generate per-item editor metadata (BlockIndex + PreviewHTML) for changed items.
@@ -1073,6 +1088,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		apiclient.DeclareBlockProperties(venue.BlockPropertyKeys(allScannedBlocks(blockMap))),
 		apiclient.DeclareTree(scope, localTree),
 		apiclient.CarryEditionWrites(writes),
+		apiclient.CarryTranslations(carried.send),
 		apiclient.CarryTerms(c.pushTerms),
 		apiclient.CarryContextObjects(c.pushLedger),
 	}
@@ -1236,6 +1252,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		Terms:                 parts.Terms,
 		Ledger:                parts.Ledger,
 		VoiceLeft:             parts.VoiceLeft,
+		Translations:          carried.settled(parts.Translations),
 		Gone:                  missing.gone,
 		Retired:               removed,
 		Returned:              parts.Returned,

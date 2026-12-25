@@ -1249,19 +1249,37 @@ func (a *App) pairedRecordBlocks(ctx context.Context, u recordUnit, sourceLocale
 	if !samePath(u.sourcePath, u.targetPath) {
 		held = "" // the source file holds none of its translations
 	}
-	sourceBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.sourcePath, sourceLocale, held, u.config)
+	sourceBlocks, err := a.recordSource(ctx, u, sourceLocale, held)
 	if err != nil {
-		return nil, Overlaid{}, fmt.Errorf("read source %s: %w", u.sourceRel, err)
+		return nil, Overlaid{}, err
 	}
+	over, err := a.pairRecordTarget(ctx, u, sourceLocale, sourceBlocks)
+	if err != nil {
+		return nil, Overlaid{}, err
+	}
+	return sourceBlocks, over, nil
+}
+
+// recordSource reads the source of u, with the translations into held where the
+// file holds them itself.
+func (a *App) recordSource(ctx context.Context, u recordUnit, sourceLocale, held model.LocaleID) ([]*model.Block, error) {
+	blocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.sourcePath, sourceLocale, held, u.config)
+	if err != nil {
+		return nil, fmt.Errorf("read source %s: %w", u.sourceRel, err)
+	}
+	fileUnderSource(blocks, sourceLocale)
+	return blocks, nil
+}
+
+// pairRecordTarget puts the translations of u's target onto its source blocks.
+func (a *App) pairRecordTarget(ctx context.Context, u recordUnit, sourceLocale model.LocaleID, sourceBlocks []*model.Block) (Overlaid, error) {
 	targetBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.targetPath, sourceLocale, u.locale, u.config)
 	if err != nil {
-		return nil, Overlaid{}, fmt.Errorf("%w: %s: %w", errTargetUnreadable, u.targetRel, err)
+		return Overlaid{}, fmt.Errorf("%w: %s: %w", errTargetUnreadable, u.targetRel, err)
 	}
-	fileUnderSource(sourceBlocks, sourceLocale)
-	over := a.OverlayRecordedTargets(ctx, TranslatedFile{
+	return a.overlayRecorded(ctx, TranslatedFile{
 		Root: u.root, Source: u.sourcePath, Path: u.targetPath, Format: u.format, Locale: u.locale,
-	}, sourceBlocks, targetBlocks)
-	return sourceBlocks, over, nil
+	}, sourceLocale, sourceBlocks, targetBlocks), nil
 }
 
 // recordUnits enumerates the (source, target, locale) triples whose target the

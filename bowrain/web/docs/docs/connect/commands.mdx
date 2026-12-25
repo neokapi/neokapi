@@ -70,7 +70,9 @@ The command ends when the server has stored them, and exits `1` when it
 
 With `--json`, `ingest` holds what the server did: `applied`, `failed` with a
 `reason`, `queued` while it is still storing the push, or `unknown` when it
-could not be asked. `push_id` names the push.
+could not be asked. `push_id` names the push. `translations` counts, for each
+language, [the translations your files already had](/connect/push-and-pull#translations-you-already-have)
+that it sent (`sent`) and those you may not write (`refused`).
 
 | Option | Effect |
 | --- | --- |

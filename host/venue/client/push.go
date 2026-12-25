@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"net/http"
+	"slices"
 	"sort"
 
 	"google.golang.org/protobuf/proto"
@@ -212,12 +214,14 @@ type pushSettings struct {
 	preview        bool
 	origin         venue.OverlayOrigin
 	head           string
+	translations   []venue.FileTranslation
 }
 
 // AsPreview makes the push a preview: content only, into an overlay stream
 // of the given origin, built from the given head commit ("" when none is
 // known). The context, decisions, writes, terms and context objects the
-// other options and arguments name are left out of it.
+// other options and arguments name are left out of it, and so are the
+// translations of the project's files.
 func AsPreview(origin venue.OverlayOrigin, head string) PushOption {
 	return func(s *pushSettings) { s.preview, s.origin, s.head = true, origin, head }
 }
@@ -280,6 +284,14 @@ func ForWholeRecipe() PushOption {
 // holds every block it sends.
 func CarryEditionWrites(writes []venue.EditionWrite) PushOption {
 	return func(s *pushSettings) { s.writes = writes }
+}
+
+// CarryTranslations sends translations the project's files hold for texts the
+// venue said have none (TreeResponse.Languages), beside the blocks. The venue
+// writes one only where it still has none, for a pusher who may translate into
+// its language, and says how many it took (venue.PushTranslations).
+func CarryTranslations(translations []venue.FileTranslation) PushOption {
+	return func(s *pushSettings) { s.translations = translations }
 }
 
 // TransferUnder names the project's source language, the language a venue
@@ -408,6 +420,7 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 	if settings.preview {
 		pushCtx, decisions = nil, nil
 		settings.writes, settings.terms, settings.ledger = nil, nil, nil
+		settings.translations = nil
 	}
 	// Guard a nil client: callers build the client from the recipe's server:
 	// block, which is absent until the project is connected. Return a clear
@@ -432,6 +445,21 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		itemHashes[itemName] = venue.ComputeItemHash(blockHashes)
 	}
 	rootHash := venue.ComputeRootHash(itemHashes)
+
+	// A venue answers "unchanged" by the hashes of the blocks, which say
+	// nothing of a translation, so a push that brings one asks for no such
+	// answer.
+	translations := make([]*pb.SyncTranslation, 0, len(settings.translations))
+	for _, t := range settings.translations {
+		sent, err := venue.TranslationToProto(t)
+		if err != nil {
+			return nil, fmt.Errorf("translation of %s in %s: %w", t.Unit, t.Item, err)
+		}
+		translations = append(translations, sent)
+	}
+	if len(translations) > 0 {
+		rootHash = ""
+	}
 
 	// 2. Init: send item hashes and the declared context.
 	initResp, err := c.pushInit(ctx, PushInitRequest{
@@ -509,7 +537,7 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 
 	// 4. Stage and write the pack.
 	var chunks []ChunkRef
-	chunkIndex := 0
+	chunkIndex, blocksUploaded := 0, 0
 
 	// Sorted, so a push's chunks are the same bytes on every run and a retry
 	// re-uploads to the same content-addressed keys.
@@ -538,8 +566,8 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		return nil
 	}
 
-	seal := func(blocks []*pb.SyncBlock) error {
-		staged, err := c.stageChunk(chunkIndex, "blocks", blocks)
+	seal := func(chunk *pb.SyncChunk) error {
+		staged, err := c.stageChunk(chunkIndex, chunk)
 		if err != nil {
 			return fmt.Errorf("stage chunk %d: %w", chunkIndex, err)
 		}
@@ -552,52 +580,33 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 	}
 
 	for _, itemName := range sendItems {
-		blocks := blocksByItem[itemName]
-		var chunkBlocks []*pb.SyncBlock
-		chunkBytes := 0
-
-		for _, b := range blocks {
-			sb := venue.BlockToProto(b, itemName)
-			// Skeleton is format scaffolding that belongs at the connector edge,
-			// not durably in the content store: the standing invariant keeps it
-			// off the default push wire. The proto field stays reserved for the
-			// future opt-in (backlog 014); until that exists, the default push
-			// drops it so skeleton bytes never land in the staging chunk blobs.
-			// The converter still round-trips it losslessly for the parity guard.
-			sb.SkeletonJson = nil
-			// Estimate the boundary from the block's full marshaled proto size
-			// (source + targets + annotations + runs), not from SourceText alone.
-			// Seal the current chunk *before* appending a block that would push
-			// the marshaled size over the threshold. A single block larger than
-			// the threshold still rides in its own chunk.
-			sbSize := proto.Size(sb)
-			if len(chunkBlocks) > 0 && chunkBytes+sbSize > chunkLimit {
-				if err := seal(chunkBlocks); err != nil {
-					return nil, err
+		err := inChunks(func(yield func(*pb.SyncBlock) bool) {
+			for _, b := range blocksByItem[itemName] {
+				sb := venue.BlockToProto(b, itemName)
+				// Skeleton is format scaffolding that belongs at the connector edge,
+				// not durably in the content store: the standing invariant keeps it
+				// off the default push wire. The proto field stays reserved for the
+				// future opt-in (backlog 014); until that exists, the default push
+				// drops it so skeleton bytes never land in the staging chunk blobs.
+				// The converter still round-trips it losslessly for the parity guard.
+				sb.SkeletonJson = nil
+				if !yield(sb) {
+					return
 				}
-				chunkBlocks = nil
-				chunkBytes = 0
 			}
-
-			chunkBlocks = append(chunkBlocks, sb)
-			chunkBytes += sbSize
-
-			// Also cap by record count to keep chunks bounded for tiny blocks.
-			if len(chunkBlocks) >= maxChunkRecords {
-				if err := seal(chunkBlocks); err != nil {
-					return nil, err
-				}
-				chunkBlocks = nil
-				chunkBytes = 0
-			}
+		}, chunkLimit, func(blocks []*pb.SyncBlock) error {
+			blocksUploaded += len(blocks)
+			return seal(&pb.SyncChunk{ContentType: "blocks", RecordCount: int32(len(blocks)), Blocks: blocks})
+		})
+		if err != nil {
+			return nil, err
 		}
-
-		// Flush remaining blocks.
-		if len(chunkBlocks) > 0 {
-			if err := seal(chunkBlocks); err != nil {
-				return nil, err
-			}
-		}
+	}
+	err = inChunks(slices.Values(translations), chunkLimit, func(run []*pb.SyncTranslation) error {
+		return seal(&pb.SyncChunk{ContentType: venue.TranslationsChunk, RecordCount: int32(len(run)), Translations: run})
+	})
+	if err != nil {
+		return nil, err
 	}
 	if err := flushWindow(); err != nil {
 		return nil, err
@@ -637,12 +646,32 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		commitResp.UndeclaredCollections = initResp.UndeclaredCollections
 		commitResp.ServerRef = initResp.Ref
 		commitResp.ChunkCount = len(chunks)
-		for _, ch := range chunks {
-			commitResp.BlocksUploaded += ch.RecordCount
-		}
+		commitResp.BlocksUploaded = blocksUploaded
 	}
 
 	return commitResp, nil
+}
+
+// inChunks hands records to seal in runs that stay under the two limits of a
+// chunk: limit marshaled bytes, the full size of each record rather than its
+// text, and maxChunkRecords records. A record larger than the limit goes alone.
+func inChunks[T proto.Message](records iter.Seq[T], limit int, seal func([]T) error) error {
+	var run []T
+	size := 0
+	for r := range records {
+		n := proto.Size(r)
+		if len(run) >= maxChunkRecords || len(run) > 0 && size+n > limit {
+			if err := seal(run); err != nil {
+				return err
+			}
+			run, size = nil, 0
+		}
+		run, size = append(run, r), size+n
+	}
+	if len(run) == 0 {
+		return nil
+	}
+	return seal(run)
 }
 
 // contextHashOf returns the push's negotiated context hash, or "" when the

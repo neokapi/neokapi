@@ -1151,6 +1151,24 @@ func ListVerdicts(ctx context.Context, cs any, projectID, stream string) ([]Unit
 	return out, nil
 }
 
+// UntranslatedUnit is a text that asks for a translation, with the languages
+// it has none in.
+type UntranslatedUnit struct {
+	ItemName string
+	// Unit is the block's durable key (BlockHashRow.Key).
+	Unit      string
+	Languages []string
+}
+
+// UntranslatedReader reads which texts of a stream have no translation. It is
+// an optional capability of a server's store.
+type UntranslatedReader interface {
+	// ListUntranslated returns the texts that ask for a translation and have
+	// none in one or more of languages. A translation somebody emptied is
+	// still one.
+	ListUntranslated(ctx context.Context, projectID, stream string, languages []string) ([]UntranslatedUnit, error)
+}
+
 // DecisionBasisTally is one (item, variant) scope's standing of recorded
 // decisions against the source the project holds now.
 type DecisionBasisTally struct {

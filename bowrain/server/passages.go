@@ -194,7 +194,7 @@ func (p *streamPassages) access(a store.BlockAccess, locale model.LocaleID) *pas
 		return nil
 	}
 	return &passage.Access{State: passage.AccessState(a.State),
-		Yours: accessPermits(a.State, a.OwnerID, p.reader.userID, string(locale), p.reader.holds)}
+		Yours: bstore.AccessPermits(a, p.reader.userID, string(locale), p.reader.holds)}
 }
 
 // document reads the item doc names. A generated item answers to its source

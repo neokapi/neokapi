@@ -346,6 +346,12 @@ type PushApplier interface {
 	// itemName) would write it, read on the push's transaction. A push writes
 	// only the blocks it reports false for.
 	UnchangedBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) ([]bool, error)
+	// WriteBackBlocks is BlockStore.WriteBackBlocks on the push's transaction.
+	// A push writes a translation this way onto a block it did not send.
+	WriteBackBlocks(ctx context.Context, projectID, stream string, reads []*venue.StoredBlock) (WriteBackResult, error)
+	// LimitedBlocks is BlockAccessStore.LimitedBlocks on the push's
+	// transaction.
+	LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]BlockAccess, error)
 	SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error
 	PruneItemBlocks(ctx context.Context, projectID, stream, itemName string, keep []string) (int, error)
 	UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error)

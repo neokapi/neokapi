@@ -73,7 +73,19 @@ func TestTranslationStale(t *testing.T) {
 		})
 	}
 
-	b := &model.Block{ID: "b", SourceLocale: "en"}
+	// The record of a push names the source under no language, and a block
+	// whose format declares none does not say that the project's is en.
+	b := &model.Block{ID: "b", Translatable: true}
+	b.SetSourceText("Done")
+	for _, tc := range []struct {
+		madeFrom string
+		want     bool
+	}{{now, false}, {earlier, true}} {
+		b.SetTargetEdition(nb, model.Edition{Runs: runs, Derived: &model.Derivation{Rev: tc.madeFrom}})
+		assert.Equal(t, tc.want, venue.TranslationStale(b, nb, venue.UnitDecision{}, now))
+	}
+
+	b = &model.Block{ID: "b", SourceLocale: "en"}
 	b.SetSourceText("Done")
 	assert.False(t, venue.TranslationStale(b, nb, venue.UnitDecision{}, now), "a block without the translation")
 	assert.False(t, venue.TranslationStale(b, model.EditionKey{}, venue.UnitDecision{}, now), "its source")

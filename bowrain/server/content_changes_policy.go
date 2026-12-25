@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -266,7 +267,7 @@ func takingBackRefusal(standing, locale string) string {
 	return "taking back an approval takes the review permission for " + locale
 }
 
-// access judges an edit by the block's access state (accessPermits). A state
+// access judges an edit by the block's access state (AccessPermits). A state
 // that cannot be read refuses the operation (unread).
 func (p *streamPolicy) access(op change.Op, locale model.LocaleID) *change.Error {
 	as, ok := p.s.ContentStore.(store.BlockAccessStore)
@@ -285,7 +286,7 @@ func (p *streamPolicy) access(op change.Op, locale model.LocaleID) *change.Error
 		return p.unread(op, err)
 	}
 	var refusal *change.Error
-	accessPermits(state, owner, p.sender.userID, string(locale), func(perm platauth.Permission, l string) bool {
+	bstore.AccessPermits(store.BlockAccess{State: state, OwnerID: owner}, p.sender.userID, string(locale), func(perm platauth.Permission, l string) bool {
 		refusal = p.need(perm, model.LocaleID(l), "edit a "+state+" block")
 		return refusal == nil
 	})
