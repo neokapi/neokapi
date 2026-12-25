@@ -303,10 +303,12 @@ jobs:
       # wasm_exec.js, versioned by commit sha) to the S3 CDN origin via the OIDC
       # deploy role, then drop it from the site artifact so GitHub Pages stays
       # small. The site is built below pointing at /kapi/wasm/<sha>/ on the CDN
-      # (DOCS_CDN_VERSION). PRs can't assume the deploy role (its trust pins the
-      # subject to main / the prod environment), so they skip this and serve
-      # their own wasm same-origin: config.ts falls back when the version is
-      # unset, while videos/models/images still resolve from the CDN by URL.
+      # (DOCS_CDN_VERSION), and the published site at /kapi/engine/<sha>/: the CDN
+      # deletes the builds under wasm/ after 30 days, and a published site has to
+      # work until the next release. PRs can't assume the deploy role (its trust
+      # pins the subject to main / the prod environment), so they skip this and
+      # serve their own wasm same-origin: config.ts falls back when the version
+      # is unset, while videos/models/images still resolve from the CDN by URL.
       - name: Configure AWS credentials (OIDC)
         if: ${{ github.event_name != 'pull_request' && env.CDN_URL != '' }}
         uses: aws-actions/configure-aws-credentials@v6
@@ -319,6 +321,7 @@ jobs:
         env:
           CDN_BUCKET: ${{ vars.CDN_BUCKET }}
           CDN_VERSION: ${{ env.BUILD_SHA }}
+          CDN_WASM_DIR: ${{ needs.resolve.outputs.channel == 'stable' && 'engine' || 'wasm' }}
         run: |
           bash scripts/publish-cdn-assets.sh wasm
           rm -rf web/static/wasm
@@ -399,6 +402,7 @@ jobs:
           # config.ts serves wasm same-origin while other assets use the CDN.
           DOCS_CDN_URL: ${{ env.CDN_URL }}
           DOCS_CDN_VERSION: ${{ github.event_name != 'pull_request' && env.BUILD_SHA || '' }}
+          DOCS_CDN_WASM_DIR: ${{ needs.resolve.outputs.channel == 'stable' && 'engine' || 'wasm' }}
           # Cookieless analytics (see web/src/clientModules/analytics.ts). The
           # key is the PUBLIC client-side key already hardcoded in
           # _build-web.yml; set only on push so PR previews and forks never

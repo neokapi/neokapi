@@ -11,7 +11,9 @@
 // One bucket backs both sites, so each scopes its objects under a per-site
 // prefix (`cdnSitePrefix`: "kapi" | "bowrain"). The per-build wasm is additionally
 // versioned (`cdnWasmVersion`, a git sha) so it can be served immutably without
-// a new deploy serving a stale binary.
+// a new deploy serving a stale binary. The published site keeps its engine in a
+// directory of its own (`cdnWasmDir`), because the CDN deletes the per-build ones
+// after 30 days and a published site can stay up longer than that.
 
 export interface CdnConfig {
   /** CDN origin without a trailing slash, e.g. "https://cdn.bowrain.cloud". Empty = disabled. */
@@ -20,6 +22,11 @@ export interface CdnConfig {
   sitePrefix: string;
   /** Cache-busting path segment for per-build assets (the wasm engine), e.g. a git sha. */
   version: string;
+  /**
+   * Directory of the versioned engine: "wasm", whose builds the CDN deletes after
+   * 30 days, or "engine", whose builds it keeps, for a published site.
+   */
+  wasmDir: string;
   /**
    * Version segment for the Vision Lab ONNX model set, e.g. "v1" — pinned in
    * web/models.version and committed, so bumping it is a reviewable diff and the
@@ -45,6 +52,7 @@ export function readCdnConfig(siteConfig: SiteConfigLike): CdnConfig {
     base: str(cf.cdnBaseUrl).replace(/\/+$/, ""),
     sitePrefix: str(cf.cdnSitePrefix),
     version: str(cf.cdnWasmVersion) || "dev",
+    wasmDir: str(cf.cdnWasmDir) || "wasm",
     modelsVersion: str(cf.cdnModelsVersion) || "v1",
   };
 }
