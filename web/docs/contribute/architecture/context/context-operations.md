@@ -128,6 +128,10 @@ appearing in the content. Three kinds count **against** the rule: a
 correction away from it, a withdrawal, and content changing to a rejected form
 ([Settling](../../implementation/context/context-operations.md#settling)).
 
+Evidence names a file by its path in the project. The log is shared, and an
+absolute path means something on one machine alone. kapi accepts either form of
+a path, records the path in the project, and refuses a file outside it.
+
 Evidence that quotes a file names the block that holds the quote, so a surface
 can show the sentence in its document. The block is recorded when the operation
 is, as `Evidence.Unit`, and a push shares it with the rest of the log. A quote
