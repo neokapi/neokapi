@@ -106,6 +106,11 @@ type LocaleCoverage struct {
 	// single number sent everyone to `kapi up` for units the loop was done with.
 	StaleAwaitingDraft  int `json:"stale_awaiting_draft,omitempty"`
 	StaleAwaitingReview int `json:"stale_awaiting_review,omitempty"`
+	// StaleDecisions counts the approvals and the rejections among Stale, by source
+	// document. They were made for source wording that the document does not have
+	// now, so none of them applies. The document can read differently without an
+	// edit, when a reader finds text in it that an earlier version left out.
+	StaleDecisions []StaleDecisions `json:"stale_decisions,omitempty"`
 	// RejectedAwaitingDraft counts units a reviewer turned down that the loop
 	// has not drafted again since. Their basis may well name the source the
 	// project still holds, so Stale does not count them and the two never
@@ -155,6 +160,15 @@ type LocaleCoverage struct {
 	// it keeps its rung and the scope ships: the count is what makes that
 	// assumption visible rather than silent.
 	BasisUnknown int `json:"basis_unknown,omitempty"`
+}
+
+// StaleDecisions is how many decisions on the translations of one source document
+// no longer apply, because the source reads differently now.
+type StaleDecisions struct {
+	// File is the source document, relative to the project.
+	File     string `json:"file"`
+	Approved int    `json:"approved,omitempty"`
+	Rejected int    `json:"rejected,omitempty"`
 }
 
 // SourceCoverage is the source-readiness view for the project: how far its source

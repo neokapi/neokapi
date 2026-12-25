@@ -68,7 +68,7 @@ func TestFormatPlanLine_PricesTheRedraft(t *testing.T) {
 			plan: UpPlanOutput{FlowDrafts: true, Totals: UpPlanScope{Stale: 1, AIRemaining: 1, TokenEstimate: 7}},
 			contains: []string{
 				"re-drafting 1 stale block(s)",
-				"their source changed since the translation was made",
+				"their source reads differently now than when the translation was made",
 				"1 AI", "≈7 tokens",
 			},
 		},
@@ -95,7 +95,7 @@ func TestFormatPlanLine_PricesTheRedraft(t *testing.T) {
 			name: "a run that drafts nothing says what it leaves",
 			plan: UpPlanOutput{Totals: UpPlanScope{Stale: 2, Unanswered: 1, MemoryExact: 1, OutOfReach: 2}},
 			contains: []string{
-				"2 stale block(s): their source changed since the translation was made",
+				"2 stale block(s): their source reads differently now than when the translation was made",
 				"1 block(s) the content memory does not answer",
 				"1 recycled", "2 left as they are: this run drafts nothing",
 			},
@@ -136,7 +136,7 @@ func TestConvergeOutput_ReportsRedraftsBesideStale(t *testing.T) {
 	assert.Contains(t, text, "the earlier approval is not restored")
 	assert.Contains(t, text, "3 block(s) stale")
 	assert.Contains(t, text, "1 still hold the earlier translation")
-	assert.Contains(t, text, "2 have been re-drafted and await re-review")
+	assert.Contains(t, text, "2 have another translation than the recorded one and await review")
 	assert.Equal(t, 2, out.RedraftedUnits())
 
 	// The two lines are not interchangeable: the loop's half is done, the

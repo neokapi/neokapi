@@ -12,5 +12,6 @@ export {
     ReviewQueueItem,
     ShipState,
     SourceCoverage,
+    StaleDecisions,
     StallReason
 } from "./models.js";

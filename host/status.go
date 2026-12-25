@@ -385,6 +385,7 @@ func (o StatusOutput) writeCoverageGrid(w io.Writer) {
 func (o StatusOutput) writeBasisLines(w io.Writer) {
 	stale, unknown, failing, termsNotChecked, outdated := 0, 0, 0, 0, 0
 	var unpaired []string
+	var decisions staleByFile
 	// A locale is named as ungoverned only when terms govern none of its scopes.
 	var locales []string
 	scopes, ungovernedScopes := map[string]int{}, map[string]int{}
@@ -400,6 +401,7 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		termsNotChecked += lc.TermsNotChecked
 		outdated += lc.OutdatedFiles
 		unpaired = append(unpaired, lc.UnpairedFiles...)
+		decisions.add(lc)
 		if scopes[lc.Locale] == 0 {
 			locales = append(locales, lc.Locale)
 		}
@@ -415,9 +417,10 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		}
 	}
 	if stale > 0 {
-		fmt.Fprintf(w, "\n%d block(s) stale: the source changed since the translation was made. "+
+		fmt.Fprintf(w, "\n%d block(s) stale: the source reads differently now than when the translation was made. "+
 			"They do not ship.\n", stale)
 		writeStaleSplit(w, awaitingDraft, awaitingReview)
+		decisions.write(w, o.limit)
 	}
 	if outdated > 0 {
 		fmt.Fprintf(w, "\n%d translated file(s) hold a text the source no longer has, or hold its texts in another order. "+
@@ -458,6 +461,69 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		fmt.Fprintf(w, "\n%d block(s) hold a decision recorded before its source basis; they count as current "+
 			"until the block is decided again.\n", unknown)
 	}
+}
+
+// staleDecisions is LocaleCoverage.StaleDecisions of one document over the languages
+// that have some.
+type staleDecisions struct {
+	convergence.StaleDecisions
+	locales []string
+}
+
+// staleByFile lists the documents that have some, in the order they came.
+type staleByFile struct {
+	files []staleDecisions
+	at    map[string]int // the index of each document in files
+}
+
+// add adds what lc has to the documents of the languages before it.
+func (b *staleByFile) add(lc LocaleCoverage) {
+	for _, d := range lc.StaleDecisions {
+		i, ok := b.at[d.File]
+		if !ok {
+			if b.at == nil {
+				b.at = map[string]int{}
+			}
+			i = len(b.files)
+			b.at[d.File] = i
+			b.files = append(b.files, staleDecisions{File: d.File})
+		}
+		f := &b.files[i]
+		f.Approved += d.Approved
+		f.Rejected += d.Rejected
+		if !slices.Contains(f.locales, lc.Locale) {
+			f.locales = append(f.locales, lc.Locale)
+		}
+	}
+}
+
+// write names the documents with decisions that no longer count, so a person knows
+// where to decide again. The document can be the same file as before: a newer kapi can
+// read text in it that an earlier one left out.
+func (b *staleByFile) write(w io.Writer, limit int) {
+	decisions := b.files
+	if len(decisions) == 0 {
+		return
+	}
+	fmt.Fprint(w, "  Decisions that no longer count, by source file:\n")
+	rest := 0
+	if output.Summarized(limit, len(decisions)) {
+		rest, decisions = len(decisions)-limit, decisions[:limit]
+	}
+	for _, d := range decisions {
+		var counts []string
+		if d.Approved > 0 {
+			counts = append(counts, fmt.Sprintf("%d approved", d.Approved))
+		}
+		if d.Rejected > 0 {
+			counts = append(counts, fmt.Sprintf("%d rejected", d.Rejected))
+		}
+		fmt.Fprintf(w, "    %s: %s (%s)\n", termtext.Path(d.File), strings.Join(counts, ", "), strings.Join(d.locales, ", "))
+	}
+	if rest > 0 {
+		fmt.Fprintf(w, "    and %d more file(s): `kapi status --all`\n", rest)
+	}
+	fmt.Fprint(w, "  If nobody edited a file, this version of kapi reads it differently than the one before.\n")
 }
 
 // writeUnpairedFiles names the translated files kapi cannot pair with their

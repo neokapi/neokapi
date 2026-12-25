@@ -1685,6 +1685,9 @@ export interface LocaleCoverage {
   stale_awaiting_draft?: number;
   /** Translations redrafted after a source change, waiting for review. */
   stale_awaiting_review?: number;
+  /** Decisions that no longer count, by source file: the source reads differently
+   *  now than when they were made. */
+  stale_decisions?: { file: string; approved?: number; rejected?: number }[];
   /** Translations a reviewer turned down, not yet redrafted. */
   rejected_awaiting_draft?: number;
   /** Translations failing one of the project's bound checks. */
