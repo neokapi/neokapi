@@ -574,6 +574,8 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 		Force:   req.GetForce(),
 		DryRun:  req.GetDryRun(),
 		Preview: req.GetPreview(),
+
+		ReplaceSettings: req.GetReplaceSettings(),
 		// The report below reaches the terminal when the call returns. That a
 		// push waits is said while it waits, on the stderr kapi shares.
 		Waiting: func(pushID string) { fmt.Fprintln(os.Stderr, output.WaitingLine(pushID)) },
@@ -749,10 +751,12 @@ func (d *daemonService) Health(ctx context.Context, req *pb.HealthRequest) (*pb.
 		// PushRequest.preview and its overlay origin. "push.preview" stays
 		// for a kapi that predates origins: its preview reaches the daemon,
 		// which refuses it for naming no origin, rather than being refused
-		// as a feature the plugin lacks. "pull.collections"
+		// as a feature the plugin lacks. "push.replace_settings"
+		// (host/pluginhost.FeaturePushReplaceSettings): this daemon acts on
+		// PushRequest.replace_settings. "pull.collections"
 		// (host/pluginhost.FeaturePullCollections): this daemon acts on
 		// PullRequest.collections.
-		Features: []string{"push.preview", "push.preview.origin", "pull.collections"},
+		Features: []string{"push.preview", "push.preview.origin", "push.replace_settings", "pull.collections"},
 	}, nil
 }
 
