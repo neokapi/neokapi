@@ -123,8 +123,8 @@ const MOVE_KEYS = new Set(["j", "k", "ArrowDown", "ArrowUp"]);
 
 const NONE: ReadonlySet<string> = new Set();
 
-/** What an operation kind did, in the active UI language. */
-function kindLabel(kind: string): string {
+/** What an operation did, in the active UI language. */
+function kindLabel({ kind, signal }: Pick<ContextFeedEntry, "kind" | "signal">): string {
   switch (kind) {
     case "observe":
       return t("recorded", "context operation kind");
@@ -144,8 +144,26 @@ function kindLabel(kind: string): string {
       return t("reset", "context operation kind");
     case "widen":
       return t("widened", "context operation kind");
+    case "establish":
+      return t("in force from now on", "context operation kind");
+    case "attest":
+      return t("read and left as it is", "context operation kind");
+    case "signal":
+      return signalLabel(signal);
     default:
-      return kind;
+      return t("changed", "context operation kind");
+  }
+}
+
+/** What was found out about a suggestion, by where the evidence came from. */
+function signalLabel(source: string | undefined): string {
+  switch (source) {
+    case "merge":
+      return t("merged into the main branch", "context operation kind");
+    case "applied":
+      return t("used in an assistant's edit", "context operation kind");
+    default:
+      return t("counted in the files", "context operation kind");
   }
 }
 
@@ -875,7 +893,7 @@ function FeedEntryRow({
               <SubjectLine entry={entry} />
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
-              <span>{kindLabel(entry.kind)}</span>
+              <span>{kindLabel(entry)}</span>
               <StatusWord
                 status={entry.status}
                 kind={entry.kind}
@@ -1173,7 +1191,7 @@ const OPERATION_ICONS: Record<string, React.ComponentType<{ className?: string }
 function OperationMark({ entry }: { entry: ContextFeedEntry }) {
   if (entry.subject.kind) return <KindIcon kind={digestKind(entry)} />;
   const Icon = OPERATION_ICONS[entry.kind] ?? Circle;
-  const label = kindLabel(entry.kind);
+  const label = kindLabel(entry);
   return (
     <SimpleTooltip content={label}>
       <span
@@ -1301,9 +1319,22 @@ export function WidenPicker({
   );
 }
 
-/** The rule or fact an operation is about, on one line. */
+/**
+ * The rule or fact an operation is about, on one line: its own, or that of the
+ * operation it acts on.
+ */
 function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
-  const { subject, correction } = entry;
+  const { about, correction } = entry;
+  if (entry.kind === "reset") {
+    return about ? (
+      <>
+        <span className="text-muted-foreground">Back to before</span>{" "}
+        <SubjectText subject={about} />
+      </>
+    ) : (
+      <span className="text-muted-foreground">Back to an earlier state</span>
+    );
+  }
   if (correction) {
     return (
       <>
@@ -1316,6 +1347,11 @@ function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
       </>
     );
   }
+  return <SubjectText subject={entry.subject.kind || !about ? entry.subject : about} />;
+}
+
+/** One rule or fact. A subject this version cannot read gets a sentence of its own. */
+function SubjectText({ subject }: { subject: ContextFeedEntry["subject"] }) {
   if (subject.kind === "memory") {
     return (
       <>
@@ -1367,28 +1403,11 @@ function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
   if (subject.kind === "note") {
     return <span translate="no">{subject.text}</span>;
   }
-  if (entry.kind === "reset" && entry.before) {
-    return (
-      <span className="text-muted-foreground">
-        back to before{" "}
-        <span className="font-mono" translate="no">
-          #{entry.before}
-        </span>
-      </span>
-    );
-  }
-  if (entry.target) {
-    return (
-      <span className="text-muted-foreground">
-        operation{" "}
-        <span className="font-mono" translate="no">
-          #{entry.target}
-        </span>
-      </span>
-    );
-  }
-  return null;
+  return <span className="text-muted-foreground">A change to the project's context</span>;
 }
+
+/** The kinds of operation that state a rule or a fact themselves. */
+const STATES_A_RULE: ReadonlySet<string> = new Set(["observe", "correct", "import", "edit"]);
 
 /** What became of a subject-bearing operation, as a word in a badge. */
 function StatusWord({
@@ -1400,17 +1419,9 @@ function StatusWord({
   kind: string;
   contestedBy?: string[];
 }) {
-  if (
-    // A record of where terms came from has no standing.
-    !status ||
-    kind === "keep" ||
-    kind === "drop" ||
-    kind === "withdraw" ||
-    kind === "reset" ||
-    kind === "widen"
-  ) {
-    return null;
-  }
+  // A record of where terms came from has no standing, and an operation that
+  // acts on a rule has none of its own: the rule's row shows the rule's.
+  if (!status || !STATES_A_RULE.has(kind)) return null;
   let word: React.ReactNode;
   let variant: "secondary" | "outline" = "outline";
   if (status === "contested") {

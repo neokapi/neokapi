@@ -1299,14 +1299,18 @@ export interface ContextFeedEntry {
   short: string;
   project_key: string;
   project_name?: string;
-  /** observe, correct, import, edit, keep, drop, withdraw, reset, widen, signal, establish. */
+  /** observe, correct, import, edit, keep, drop, withdraw, reset, widen, signal, establish, attest. */
   kind: string;
+  /** Where a signal's evidence came from: merge, usage, applied. */
+  signal?: string;
   /** suggested, established, contested, withdrawn, dropped, reset. */
   status: string;
   /** The operations on the other side of a disagreement, for a contested entry. */
   contested_by?: string[];
   actor: ContextActor;
   subject: ContextSubject;
+  /** What the operation this one acts on states, or the first one a reset set aside. */
+  about?: ContextSubject;
   correction?: ContextCorrection;
   evidence: ContextEvidence[];
   scope: ContextScope;
