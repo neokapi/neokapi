@@ -247,9 +247,6 @@ export interface ClaimProjectResponse {
   workspace_slug: string;
 }
 
-/** Stream visibility */
-export type StreamVisibility = "public" | "private" | "shared";
-
 /** Stream info */
 export interface StreamInfo {
   name: string;
@@ -259,11 +256,9 @@ export interface StreamInfo {
   locked?: boolean;
   locked_by?: string;
   locked_at?: string;
-  visibility: StreamVisibility;
   description: string;
   created_at: string;
   created_by: string;
-  shared_with?: string[];
   /** Extensible metadata, e.g. the stream-level voice binding under `voice_profile_id`. */
   properties?: Record<string, string>;
 }
@@ -295,7 +290,6 @@ export interface StreamMergeResult {
 export interface CreateStreamRequest {
   name: string;
   parent?: string;
-  visibility?: StreamVisibility;
   description?: string;
   /** Extensible metadata, e.g. `voice_profile_id` for the stream-level voice binding. */
   properties?: Record<string, string>;

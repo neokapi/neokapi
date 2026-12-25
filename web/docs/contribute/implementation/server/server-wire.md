@@ -446,8 +446,8 @@ Changes to `kapi.yaml` approved on the server:
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/streams` | GET, `?include_archived=true` | `[{name, parent, base_cursor, archived, visibility, description, created_at, created_by, shared_with}]` |
-| `<P>/streams` | POST | `{name, parent?, visibility?, description?}` |
+| `<P>/streams` | GET, `?include_archived=true` | `[{name, parent, base_cursor, archived, description, created_at, created_by}]` |
+| `<P>/streams` | POST | `{name, parent?, description?}` |
 | `<P>/streams/<name>/diff` | GET | `{stream_name, parent_name, changes: [{block_id, change_type, old_hash, new_hash}]}` |
 | `<P>/streams/<name>/merge` | POST | `{dry_run}` → `{merged_blocks, added_blocks, modified_blocks, removed_blocks}` |
 | `<P>/streams/<name>` | DELETE | archives the stream; its history stays |

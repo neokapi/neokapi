@@ -29,6 +29,9 @@ type reviewedDocument struct {
 	at       map[*model.Block]int
 	readings []state.Reading
 	read     []bool
+	// held lists the texts by their translation, once a write was looked for
+	// under another name (write).
+	held *heldTexts
 
 	// decisions says which decision each block answers to.
 	decisions state.Names
@@ -62,9 +65,15 @@ func (d *reviewedDocument) reading(b *model.Block) state.Reading {
 }
 
 // write is the recorded change that left the block's translation
-// (loopWrites.wrote).
+// (loopWrites.wroteIn).
 func (d *reviewedDocument) write(b *model.Block) (history.Row, bool) {
-	return d.index.loop.wrote(d.scope, blockKey(b), d.locale, d.reading(b))
+	read := d.reading(b)
+	return d.index.loop.wroteIn(d.scope, blockKey(b), localeEdition(d.locale), read, func() *heldTexts {
+		if d.held == nil {
+			d.held = textsIn(d.blocks, d.reading)
+		}
+		return d.held
+	})
 }
 
 // written lists the latest flow write of each translation of a document as the

@@ -241,7 +241,7 @@ func TestPull_RecordsTheBasisTheVenueGaveATranslation(t *testing.T) {
 			sent.SetTargetEdition(fr, made)
 			blocks := []apiclient.SyncBlock{apiclient.BlockToSyncBlock(sent, "locales/en.json")}
 			gate := newPullGateFor(blocks, "fr")
-			gate.record = conn.recordedHolds(ctx, blocks, "fr", nil, false)
+			gate.record = conn.recordedHolds(ctx, blocks, "fr", nil, false, nil)
 			greeting := func() change.BlockRead {
 				svc, err := conn.app.ChangeService(ctx, host.ChangeServiceOptions{Project: conn.project.RecipePath(), SourceLocale: "en"})
 				require.NoError(t, err)

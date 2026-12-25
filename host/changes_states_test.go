@@ -102,8 +102,8 @@ func statesFixture(tb testing.TB, blocks, langs, writes int) (*history.Store, []
 // rest of the document's history, and a longer one reads the editions a block
 // holds in one query the first time it asks about one of them. The answers
 // are the same either way. A translation its own block's history does not
-// explain is looked for in the document's, which either read asks for once in a
-// language, and only then.
+// explain, or calls outdated, as every one here is, is looked for in the
+// document's, which either read asks for once in a language, and only then.
 func TestDocumentStates_ReadsWhatTheReadShows(t *testing.T) {
 	hist, blocks, keys := statesFixture(t, 300, 3, 4)
 	// lead holds the first language alone and has no recorded change.
@@ -121,13 +121,13 @@ func TestDocumentStates_ReadsWhatTheReadShows(t *testing.T) {
 		made             int
 		wantBasisMissing int
 	}{
-		{name: "one block named", shows: 1, blocks: 1, editions: keys[1:2], byBlock: 1},
+		{name: "one block named", shows: 1, blocks: 1, editions: keys[1:2], byBlock: 1, made: 1},
 		{name: "a page of 20 blocks in one of three languages", shows: 20, blocks: 20, editions: keys[:1], byBlock: 20, made: 1, wantBasisMissing: 1},
 		{name: "a page as long as a short read", shows: shortRead, blocks: shortRead, editions: keys[:1], byBlock: shortRead, made: 1, wantBasisMissing: 1},
 		{name: "a page longer than a short read", shows: shortRead + 1, blocks: shortRead + 1, editions: keys[:1], whole: 1, made: 1, wantBasisMissing: 1},
 		{name: "the whole document in one language", blocks: 300, editions: keys[:1], whole: 1, made: 1, wantBasisMissing: 1},
-		{name: "the whole document in three languages", blocks: 300, editions: keys, whole: 1, made: 1, wantBasisMissing: 1},
-		{name: "languages the first block does not hold", blocks: 300, lead: true, editions: keys, whole: 2, made: 1, wantBasisMissing: 2},
+		{name: "the whole document in three languages", blocks: 300, editions: keys, whole: 1, made: 3, wantBasisMissing: 1},
+		{name: "languages the first block does not hold", blocks: 300, lead: true, editions: keys, whole: 2, made: 3, wantBasisMissing: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

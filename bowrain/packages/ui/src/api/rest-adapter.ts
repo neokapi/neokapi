@@ -997,7 +997,7 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     streamName: string,
-    data: { description?: string; visibility?: string; properties?: Record<string, string> },
+    data: { description?: string; properties?: Record<string, string> },
   ): Promise<StreamInfo> {
     return this.fetchJSON(
       `${this.streamEp(workspaceSlug, projectId)}/${encodeURIComponent(streamName)}`,

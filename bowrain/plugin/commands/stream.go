@@ -79,7 +79,6 @@ kapi.yaml, or the current git branch) is used.`,
 func init() {
 	streamListCmd.Flags().Bool("all", false, "Include archived streams")
 	streamCreateCmd.Flags().String("parent", "main", "Parent stream to branch from")
-	streamCreateCmd.Flags().String("visibility", "public", "Stream visibility (public, private, shared)")
 	streamCreateCmd.Flags().String("description", "", "Stream description")
 	streamMergeCmd.Flags().Bool("dry-run", false, "Show what would be merged without merging")
 
@@ -114,15 +113,13 @@ func runStreamList(cmd *cobra.Command, args []string) error {
 	out := output.StreamListOutput{Streams: make([]output.StreamEntry, 0, len(streams)+1)}
 	// Always include "main" as implicit first entry.
 	out.Streams = append(out.Streams, output.StreamEntry{
-		Name:       "main",
-		Visibility: "public",
-		Active:     conn.Stream() == "main" || conn.Stream() == "",
+		Name:   "main",
+		Active: conn.Stream() == "main" || conn.Stream() == "",
 	})
 	for _, s := range streams {
 		out.Streams = append(out.Streams, output.StreamEntry{
 			Name:        s.Name,
 			Parent:      s.Parent,
-			Visibility:  s.Visibility,
 			Description: s.Description,
 			Archived:    s.Archived,
 			Active:      conn.Stream() == s.Name,
@@ -143,13 +140,11 @@ func runStreamCreate(cmd *cobra.Command, args []string) error {
 	defer conn.Close()
 
 	parent, _ := cmd.Flags().GetString("parent")
-	visibility, _ := cmd.Flags().GetString("visibility")
 	description, _ := cmd.Flags().GetString("description")
 
 	stream, err := conn.Client().CreateStream(cmd.Context(), client.CreateStreamRequest{
 		Name:        args[0],
 		Parent:      parent,
-		Visibility:  visibility,
 		Description: description,
 	})
 	if err != nil {
@@ -159,7 +154,6 @@ func runStreamCreate(cmd *cobra.Command, args []string) error {
 	out := output.StreamCreateOutput{
 		Name:        stream.Name,
 		Parent:      stream.Parent,
-		Visibility:  stream.Visibility,
 		Description: stream.Description,
 	}
 	return output.Print(cmd, out)
@@ -296,7 +290,7 @@ func runStreamStatus(cmd *cobra.Command, args []string) error {
 		Behind: 0,
 	}
 
-	// Look the stream up among server streams to learn its parent/visibility/state.
+	// Look the stream up among server streams to learn its parent and state.
 	streams, err := conn.Client().ListStreams(cmd.Context(), true)
 	if err != nil {
 		return err
@@ -305,7 +299,6 @@ func runStreamStatus(cmd *cobra.Command, args []string) error {
 		if s.Name == target {
 			out.Exists = true
 			out.Parent = s.Parent
-			out.Visibility = s.Visibility
 			out.Description = s.Description
 			out.Archived = s.Archived
 			break

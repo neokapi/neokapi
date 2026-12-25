@@ -104,3 +104,26 @@ func createTestProject(t *testing.T, e http.Handler, token, name string) string 
 	require.NotEmpty(t, created.ID)
 	return created.ID
 }
+
+// A stream has no visibility of its own: whoever can open the project sees each
+// of its streams. A request that sends the field is answered as for any field
+// the server does not know, and no answer names it.
+func TestStreams_HaveNoVisibility(t *testing.T) {
+	srv, token := newTestServer(t)
+	pid := createProject(t, srv, token)
+	streams := "/api/v1/test/" + pid + "/streams"
+	for _, field := range []string{"visibility", "no_such_field"} {
+		created := serve(t, srv, http.MethodPost, streams, token, map[string]any{"name": field, "parent": "main", field: "private"})
+		require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
+		changed := serve(t, srv, http.MethodPatch, streams+"/"+field, token, map[string]any{"description": "work", field: "shared"})
+		require.Equal(t, http.StatusOK, changed.Code, changed.Body.String())
+		for _, answer := range []string{created.Body.String(), changed.Body.String()} {
+			assert.NotContains(t, answer, "private")
+			assert.NotContains(t, answer, "shared")
+		}
+	}
+	listed := serve(t, srv, http.MethodGet, streams, token, nil)
+	require.Equal(t, http.StatusOK, listed.Code)
+	assert.NotContains(t, listed.Body.String(), `"visibility":`)
+	assert.NotContains(t, listed.Body.String(), "shared_with")
+}

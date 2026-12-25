@@ -586,6 +586,7 @@ this checkout reads:
 | `source` | the server's source is not the checkout's source |
 | `stale` | the server has the checkout's source, and its record says the translation was made from an earlier one |
 | `rejected` | the latest decision on this wording is a rejection, or a rejection that does not say which wording it was made on |
+| `approved` | the file holds another wording, approved for the source as it is now, and a machine made the server's |
 | `codes` | it drops or changes an inline code, or the plural or select used by its source |
 | `placeholders` | it drops an interpolation placeholder |
 | `markup` | its text adds or drops a tag, link or template action that is not in the source |
@@ -608,6 +609,16 @@ translation with no record is written. A pull of a release tag or a bundle reads
 only what the release says itself, so every build of it gets the same
 translations. The pull tries a skipped translation again each time, and writes
 the new one when the server has it.
+
+The `approved` rule reads the checkout's record, after the server's decisions
+are merged into it. A push sends an approval and not the wording it approves, so
+the server may hold no translation of the text and draft one. The latest
+decision counts: when somebody approves the draft later, the pull writes it. An
+approval for an earlier source ends the rule. What a person wrote on the server,
+or an agent working for one, is newer work on the text, and the pull writes it.
+So does a translation whose record does not say who made it. A pull of a release
+or a bundle does not ask, and neither does a target in another format than its
+source, because nobody can approve a translation there.
 
 ### Targets in another format {#targets-in-another-format}
 
