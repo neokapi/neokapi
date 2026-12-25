@@ -271,10 +271,7 @@ export type {
 } from "./preview/toContentTree";
 export { PreProcessSurface } from "./components/PreProcessSurface";
 export { ShipStateBadge, type ShipStateBadgeProps } from "./components/ShipStateBadge";
-export {
-  ConnectorDelivery,
-  type DeliveryConnectorStatus,
-} from "./components/ConnectorDelivery";
+export { ConnectorDelivery, type DeliveryConnectorStatus } from "./components/ConnectorDelivery";
 export { TargetEditor } from "./components/TargetEditor";
 export type {
   TargetEditorProps,
