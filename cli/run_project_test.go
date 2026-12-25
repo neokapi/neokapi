@@ -110,7 +110,7 @@ func TestRunFromProject_FlowNotFound(t *testing.T) {
 func TestRunFromProject_ProjectFileNotFound(t *testing.T) {
 	_, err := project.Load("/nonexistent/project.kapi")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "read project file")
+	assert.Contains(t, err.Error(), "read project manifest")
 }
 
 func TestToolFromStep_BuiltinTool(t *testing.T) {

@@ -81,7 +81,7 @@ func (b ContextBackendInfo) travelsWithContent() bool {
 // FormatText renders the backend for a reader.
 func (b ContextBackendInfo) FormatText(w io.Writer) error {
 	if b.Kind == project.ContextBackendVenue {
-		fmt.Fprintf(w, "Context: connected to %s, where the recipe connects the project.\n", b.Location)
+		fmt.Fprintf(w, "Context: connected to %s, where kapi.yaml connects the project.\n", b.Location)
 	} else {
 		fmt.Fprintln(w, "Context: on this machine only. Connect the project to a server with `kapi init --server` to share it.")
 	}
@@ -612,7 +612,7 @@ func (r ContextSyncResult) formatSync(w io.Writer) error {
 		return r.Push.FormatText(w)
 	}
 	if r.Pull == nil && r.Settle != nil {
-		_, err := fmt.Fprintln(w, "The recipe declares no context backend, so the context stays on this machine.")
+		_, err := fmt.Fprintln(w, "kapi.yaml declares no context backend, so the context stays on this machine.")
 		return err
 	}
 	return nil

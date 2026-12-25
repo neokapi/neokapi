@@ -50,7 +50,7 @@ export function ContextScanAxes({ axes }: ContextScanAxesProps) {
       <div className="space-y-1">
         <h2 className="text-sm font-semibold">Where this content varies</h2>
         <p className="text-xs text-muted-foreground">
-          Dimensions the corpus distinguishes. Approving one proposes a coordinate for your recipe;
+          Dimensions the corpus distinguishes. Approving one proposes a coordinate for your project;
           it lands in <code>kapi.yaml</code> on your next pull, where you review it in git like any
           other change.
         </p>

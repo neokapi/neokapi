@@ -26,7 +26,7 @@ Your whole team reads the same record from the server.
 These pages read the project's context: the suggestions assistants
 recorded and the decisions people made about them. When that context is stored
 on the server, every checkout of the project reads the same decisions. A
-recipe with a `server:` block keeps the context there.
+`kapi.yaml` with a `server:` block keeps the context there.
 
 ```yaml
 server:
@@ -35,7 +35,7 @@ server:
 
 <SwimlaneDiagram
   actors={[
-    { label: "Your checkout", sub: "recipe and local context", role: "io" },
+    { label: "Your checkout", sub: "kapi.yaml and local context", role: "io" },
     { label: "Bowrain", sub: "the project's context", role: "qa" },
     { label: "A teammate", sub: "browser or desktop", role: "annotate" },
   ]}
@@ -234,6 +234,6 @@ applies, newest first.
 
 ## Related {#related}
 
-- [Connect a repository](/connect): what the recipe records, and what a push may change
+- [Connect a repository](/connect): what `kapi.yaml` records, and what a push may change
 - [Members and roles](/server/members-and-roles): the permissions named above
 - [Review](/server/review): deciding on translations

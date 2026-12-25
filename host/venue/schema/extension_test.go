@@ -89,7 +89,7 @@ func TestRetiredProjectKeys_RejectTheRecipe(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal([]byte("version: v1\nname: t\n"+key+":\n  pre-push: [qa]\n"), &p))
 			err := p.Validate()
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), key+": is no longer a recipe key")
+			assert.Contains(t, err.Error(), key+": is no longer a key of kapi.yaml")
 			assert.Contains(t, err.Error(), replacement)
 		})
 	}
@@ -101,7 +101,7 @@ func TestRetiredProjectKeys_RejectTheRecipe(t *testing.T) {
 func TestCheckRetiredProjectKeys(t *testing.T) {
 	err := CheckRetiredProjectKeys([]byte("version: v1\nhooks:\n  pre-push: [qa]\n"))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "hooks: is no longer a recipe key. Use automations:")
+	assert.Contains(t, err.Error(), "hooks: is no longer a key of kapi.yaml. Use automations:")
 
 	assert.NoError(t, CheckRetiredProjectKeys([]byte("version: v1\nautomations: []\n")))
 	assert.NoError(t, CheckRetiredProjectKeys([]byte("")))

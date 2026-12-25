@@ -10,13 +10,13 @@ const governance: RecipeGovernance = {
       axis: "product",
       declarable: false,
       refusal:
-        "recipe: \"product\" is derived from a collection's channel, not declared: remove it from the point or set the collection's channel instead",
+        "kapi.yaml: \"product\" is derived from a collection's channel, not declared: remove it from the point or set the collection's channel instead",
     },
     {
       axis: "channel",
       declarable: false,
       refusal:
-        "recipe: \"channel\" is derived from a collection's channel, not declared: remove it from the point or set the collection's channel instead",
+        "kapi.yaml: \"channel\" is derived from a collection's channel, not declared: remove it from the point or set the collection's channel instead",
     },
     { axis: "brand", declarable: true, used: "northsea" },
     {

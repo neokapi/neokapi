@@ -1,7 +1,7 @@
 ---
 sidebar_position: 8
 title: Voice profile
-description: "The voice profile: a YAML document describing tone, style measures, pattern rules and worked examples, how the recipe binds one, the word rules a voice file may carry as terms, and the locale, channel and persona overrides."
+description: "The voice profile: a YAML document describing tone, style measures, pattern rules and worked examples, how kapi.yaml binds one, the word rules a voice file may carry as terms, and the locale, channel and persona overrides."
 keywords:
   [
     voice profile,
@@ -49,8 +49,8 @@ you save, and reads it back into the store as one recorded change.
 When a command needs a profile and no `--profile`, `--profile-file`, or
 `--pack` flag is given, kapi resolves one in this order:
 
-1. **The recipe binding**: `defaults.voice` in `kapi.yaml`, naming a `profile`
-   in the project's voice store or a `pack`. A recipe does not reference a profile file.
+1. **The project's binding**: `defaults.voice` in `kapi.yaml`, naming a `profile`
+   in the project's voice store or a `pack`. `kapi.yaml` never names a profile file.
 2. **The profile's own name**: a profile under `profiles:` that binds no
    `voice:` of its own resolves to the profile stored under its
    name, before the project default is; see

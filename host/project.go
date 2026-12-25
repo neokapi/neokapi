@@ -26,7 +26,7 @@ const projectFlagName = "project"
 // resolve the flag via ResolveProjectPath so every command uses the same
 // semantics: explicit flag > env var > git-style upward walk.
 func AddProjectFlag(cmd Command) {
-	cmd.Flags().StringP(projectFlagName, "p", "", "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)")
+	cmd.Flags().StringP(projectFlagName, "p", "", "path to kapi.yaml or its directory (auto-discovered from cwd if omitted)")
 }
 
 // ResolveProjectPath resolves the effective project recipe path for a

@@ -73,7 +73,7 @@ func registerBowrainTools(server *mcp.Server, a *cli.App) {
 	// name.
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "project_config",
-		Description: "Read project configuration from the .kapi recipe",
+		Description: "Read project configuration from kapi.yaml",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input MCPProjectInput) (*mcp.CallToolResult, MCPConfigOutput, error) {
 		return handleProjectConfig(ctx, a, input)
 	})
@@ -110,7 +110,7 @@ func registerBowrainTools(server *mcp.Server, a *cli.App) {
 // MCPProjectInput is the input of a tool that takes nothing but the project it
 // acts on.
 type MCPProjectInput struct {
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 // loadProject loads the project a call acts on, resolved the way every kapi MCP
@@ -145,7 +145,7 @@ type MCPProjectInfo struct {
 }
 
 type MCPPushInput struct {
-	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	Paths   []string `json:"paths,omitempty" jsonschema:"Specific file paths to push (default: all)"`
 	Force   bool     `json:"force,omitempty" jsonschema:"Re-upload everything even if unchanged"`
 	DryRun  bool     `json:"dry_run,omitempty" jsonschema:"Show what would be uploaded without sending"`
@@ -169,7 +169,7 @@ type MCPPushOutput struct {
 }
 
 type MCPPullInput struct {
-	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	Locales []string `json:"locales,omitempty" jsonschema:"Languages to download (e.g. fr or de)"`
 	Force   bool     `json:"force,omitempty" jsonschema:"Re-download everything even if unchanged"`
 	DryRun  bool     `json:"dry_run,omitempty" jsonschema:"Show what would change without writing files"`
@@ -188,7 +188,7 @@ type MCPPullOutput struct {
 }
 
 type MCPLsInput struct {
-	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	Paths   []string `json:"paths,omitempty" jsonschema:"Filter by path prefixes"`
 	Stats   bool     `json:"stats,omitempty" jsonschema:"Include block and word counts"`
 	Dirty   bool     `json:"dirty,omitempty" jsonschema:"Show only files with local changes"`

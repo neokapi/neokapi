@@ -173,7 +173,7 @@ func TestResolveUpVenue(t *testing.T) {
 		},
 		{
 			name: "server demanded without a venue fails", plumbing: true,
-			opts: UpVenueOptions{ForceServer: true}, wantErr: "needs a recipe connected",
+			opts: UpVenueOptions{ForceServer: true}, wantErr: "needs a project connected",
 		},
 		{
 			name: "server demanded without plumbing fails", connected: true,

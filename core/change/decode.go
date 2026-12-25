@@ -446,7 +446,7 @@ func validateBody(op Op, ptr string) *Error {
 		}
 	case *Recipe:
 		if b.Path == "" {
-			return invalidAt(ptr+"/path", "names no recipe field")
+			return invalidAt(ptr+"/path", "names no field of kapi.yaml")
 		}
 	}
 	return nil

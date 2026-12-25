@@ -277,7 +277,7 @@ func frameworkToolInputSchema(name string, s *schema.ComponentSchema, policy tar
 	if _, exists := props["project"]; !exists {
 		props["project"] = map[string]any{
 			"type": "string",
-			"description": "The project whose first target language this call defaults to: its kapi.yaml recipe, " +
+			"description": "The project whose first target language this call defaults to: its kapi.yaml, " +
 				"its root directory, or any path inside it. Defaults to the project the MCP server started in. " +
 				"An explicit target_lang wins.",
 		}

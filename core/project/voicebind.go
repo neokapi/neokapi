@@ -14,7 +14,7 @@ import (
 
 // ErrVoiceAlreadyBound reports a voice binding that is already declared where
 // BindVoice was asked to add one.
-var ErrVoiceAlreadyBound = errors.New("recipe: a voice is already bound here")
+var ErrVoiceAlreadyBound = errors.New("kapi.yaml: a voice is already bound here")
 
 // BindVoice declares `voice: {profile: <id>}` in the recipe at path: under
 // `defaults:` when profile is empty, or under `profiles.<profile>:`.
@@ -33,14 +33,14 @@ var ErrVoiceAlreadyBound = errors.New("recipe: a voice is already bound here")
 // whatever it binds, so a binding a person wrote is never replaced.
 func BindVoice(ctx context.Context, path, profile, id string) error {
 	if id == "" {
-		return errors.New("recipe: a voice binding needs a profile id")
+		return errors.New("kapi.yaml: a voice binding needs a profile id")
 	}
 	// The read, the insertion and the write hold the lock every commit of the
 	// recipe takes, so no other writer lands between them.
 	return filehome.WithLock(ctx, path, func(ctx context.Context) error {
 		data, err := readRecipeFile(path)
 		if err != nil {
-			return fmt.Errorf("read project file: %w", err)
+			return fmt.Errorf("read project manifest: %w", err)
 		}
 		out, ok, err := insertVoiceBinding(data, profile, id)
 		if err != nil {
@@ -52,14 +52,14 @@ func BindVoice(ctx context.Context, path, profile, id string) error {
 		// The result must still be a recipe, and must bind what was asked.
 		var check KapiProject
 		if err := yaml.Unmarshal(out, &check); err != nil {
-			return fmt.Errorf("recipe: binding the voice would leave an unreadable recipe: %w", RecipeYAMLError(err))
+			return fmt.Errorf("kapi.yaml: binding the voice would leave an unreadable file: %w", RecipeYAMLError(err))
 		}
 		if got := voiceAt(&check, profile); got == nil || got.Profile != id {
 			return bindVoiceBySave(ctx, path, profile, id)
 		}
 		before, err := filehome.Digest(path)
 		if err != nil {
-			return fmt.Errorf("read project file: %w", err)
+			return fmt.Errorf("read project manifest: %w", err)
 		}
 		return commitRecipeLocked(ctx, path, before, out)
 	})
@@ -82,7 +82,7 @@ func (b *VoiceBinding) NamedFile() string {
 func DeclaredDefaultVoice(path string) (*VoiceBinding, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("read project file: %w", err)
+		return nil, fmt.Errorf("read project manifest: %w", err)
 	}
 	var head struct {
 		Defaults struct {
@@ -90,7 +90,7 @@ func DeclaredDefaultVoice(path string) (*VoiceBinding, error) {
 		} `yaml:"defaults"`
 	}
 	if err := yaml.Unmarshal(data, &head); err != nil {
-		return nil, fmt.Errorf("parse project file %s: %w", path, RecipeYAMLError(err))
+		return nil, fmt.Errorf("parse project manifest %s: %w", path, RecipeYAMLError(err))
 	}
 	return head.Defaults.Voice, nil
 }
@@ -117,7 +117,7 @@ func bindVoiceBySave(ctx context.Context, path, profile, id string) error {
 	} else {
 		pr, ok := proj.Profiles[profile]
 		if !ok {
-			return fmt.Errorf("recipe: this project declares no profile %q", profile)
+			return fmt.Errorf("kapi.yaml: this project declares no profile %q", profile)
 		}
 		pr.Voice = binding
 		proj.Profiles[profile] = pr
@@ -130,10 +130,10 @@ func bindVoiceBySave(ctx context.Context, path, profile, id string) error {
 func insertVoiceBinding(data []byte, profile, id string) ([]byte, bool, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, false, fmt.Errorf("parse project file: %w", RecipeYAMLError(err))
+		return nil, false, fmt.Errorf("parse project manifest: %w", RecipeYAMLError(err))
 	}
 	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, false, errors.New("recipe: the project file is not a mapping")
+		return nil, false, errors.New("kapi.yaml: the file is not a mapping")
 	}
 	root := doc.Content[0]
 	scalar, err := yamlScalar(id)
@@ -145,11 +145,11 @@ func insertVoiceBinding(data []byte, profile, id string) ([]byte, bool, error) {
 	if profile != "" {
 		_, profiles := mappingValue(root, "profiles")
 		if profiles == nil || profiles.Kind != yaml.MappingNode {
-			return nil, false, fmt.Errorf("recipe: this project declares no profile %q", profile)
+			return nil, false, fmt.Errorf("kapi.yaml: this project declares no profile %q", profile)
 		}
 		parentKey, parent = mappingValue(profiles, profile)
 		if parentKey == nil {
-			return nil, false, fmt.Errorf("recipe: this project declares no profile %q", profile)
+			return nil, false, fmt.Errorf("kapi.yaml: this project declares no profile %q", profile)
 		}
 	}
 
@@ -234,7 +234,7 @@ func yamlScalar(s string) (string, error) {
 	}
 	v := strings.TrimRight(string(out), "\n")
 	if strings.Contains(v, "\n") {
-		return "", fmt.Errorf("recipe: a profile id must be one line, got %q", s)
+		return "", fmt.Errorf("kapi.yaml: a profile id must be one line, got %q", s)
 	}
 	return v, nil
 }

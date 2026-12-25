@@ -37,7 +37,7 @@ func RecipeConfigGet(projectPath, key string) (string, error) {
 	}
 	node, found := proj.Extras[head]
 	if !found {
-		return "", fmt.Errorf("recipe key %q is not set (no %s: block in the recipe)", key, head)
+		return "", fmt.Errorf("key %q is not set (no %s: block in kapi.yaml)", key, head)
 	}
 	var m map[string]any
 	if err := node.Decode(&m); err != nil {
@@ -45,7 +45,7 @@ func RecipeConfigGet(projectPath, key string) (string, error) {
 	}
 	v, found := lookupPath(m, rest)
 	if !found {
-		return "", fmt.Errorf("recipe key %q is not set", key)
+		return "", fmt.Errorf("key %q is not set in kapi.yaml", key)
 	}
 	return fmt.Sprintf("%v", v), nil
 }
@@ -174,7 +174,7 @@ func unknownRecipeKeyError(key string) error {
 	sort.Strings(exts)
 	hint := "name, source_language, preset"
 	if len(exts) > 0 {
-		hint += ", or <block>.<field> for a registered recipe block (" + strings.Join(exts, ", ") + ")"
+		hint += ", or <block>.<field> for a registered block of it (" + strings.Join(exts, ", ") + ")"
 	}
-	return fmt.Errorf("unknown recipe key %q. Accepted keys: %s (app configuration lives under 'kapi config get/set')", key, hint)
+	return fmt.Errorf("unknown kapi.yaml key %q. Accepted keys: %s (app configuration lives under 'kapi config get/set')", key, hint)
 }

@@ -893,7 +893,7 @@ func (a *App) persistProject(tabID string, snapshot *project.KapiProject, path s
 		return nil, fmt.Errorf("tab %q not found", tabID)
 	}
 	if op.contextOnly {
-		return nil, errors.New("open a project folder to save its recipe")
+		return nil, errors.New("open a project folder to save its kapi.yaml")
 	}
 	if path == "" {
 		path = op.Path

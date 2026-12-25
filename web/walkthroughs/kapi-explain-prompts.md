@@ -25,7 +25,7 @@ for an HTML block.
 Every step uses `--provider demo`, the deterministic offline provider. You can
 inspect the assembled prompt without an API key or an external request.
 
-Terms and voice guidance come from the project's recipe bindings. See
+Terms and voice guidance come from the bindings in the project's `kapi.yaml`. See
 [Prompts](/framework/prompts) for those sections.
 
 ## Scene 1 — explain-prompts (terminal)

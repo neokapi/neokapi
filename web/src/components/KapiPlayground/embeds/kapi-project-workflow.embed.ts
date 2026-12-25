@@ -23,12 +23,12 @@ const config: WalkthroughEmbedConfig = {
     {
       command: "kapi init --name demo --source-locale en --target-locale fr",
       narration:
-        "init writes the recipe with a collection for each kind of content it recognises, an MCP entry and one short skill for coding agents. Run again on an existing project, it leaves the collections as they are.",
+        "init writes kapi.yaml with a collection for each kind of content it recognises, an MCP entry and one short skill for coding agents. Run again on an existing project, it leaves the collections as they are.",
     },
     {
       command: "kapi ls",
       narration:
-        "ls lists the files the recipe's content tracks. Here one JSON catalog, mapped to a messages.{lang}.json target per locale.",
+        "ls lists the files kapi.yaml tracks. Here one JSON catalog, mapped to a messages.{lang}.json target per locale.",
     },
     {
       command: "kapi memory import project.memory.json",

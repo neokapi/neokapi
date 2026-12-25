@@ -180,7 +180,7 @@ and check what it changed.
 
 Project scoping applies on top. Started inside a kapi project (discovered by a
 git-style upward walk, exactly as the CLI discovers it), the tool set is
-narrowed to the sources the recipe declares and the project's first target
+narrowed to the sources `kapi.yaml` declares and the project's first target
 language becomes the default for the translating tools.
 
 ### Tools from installed plugins {#tools-from-installed-plugins}
@@ -433,7 +433,7 @@ placeholder stands for, and `structures` lists the branches of a plural or a
 select with the `path` to each. Pass `next` back as `cursor` for the
 following page. Inside a project, `doc` is a path relative to the project's
 root, and the file of a translation reads that edition of its source. The
-format is the one the project's recipe binds to the file, or the one kapi
+format is the one the project's `kapi.yaml` binds to the file, or the one kapi
 detects, and `apply_edits` writes the file in the same format. A source code
 file whose comments kapi checks is refused as `unsupported` with the
 capability `comment`: edit a comment in the file itself, then run

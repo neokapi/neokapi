@@ -64,7 +64,7 @@ func (a *App) RunPack(cmd Command) error {
 			fmt.Fprintf(os.Stderr, "Note: pack: %s stays behind, because a package travels inert\n", termtext.Path(r))
 		}
 	} else {
-		fmt.Fprintf(os.Stderr, "Warning: pack: load recipe %s: %s (packing content only)\n", termtext.Path(projectPath), termtext.Error(lerr))
+		fmt.Fprintf(os.Stderr, "Warning: pack: load %s: %s (packing content only)\n", termtext.Path(projectPath), termtext.Error(lerr))
 	}
 
 	// Collect one record per source path. Include raw bytes only with --with-source.
@@ -139,7 +139,7 @@ func (a *App) RunPack(cmd Command) error {
 	// nothing worth packing; its intent is the .kapi recipe, which is shared via
 	// git, not a .kpz.
 	if !pkg.HasContent() {
-		return fmt.Errorf("pack: %s has no extracted content, content memory, or terminology yet, so there is nothing to pack; run `kapi extract` (and translate) first, or share the kapi.yaml recipe directly", termtext.Path(filepath.Base(projectPath)))
+		return fmt.Errorf("pack: %s has no extracted content, content memory, or terminology yet, so there is nothing to pack; run `kapi extract` (and translate) first, or share kapi.yaml directly", termtext.Path(filepath.Base(projectPath)))
 	}
 
 	if err := saveWorkspace(pkg, outPath); err != nil {
@@ -356,7 +356,7 @@ func (a *App) reconstituteProject(cmd Command, snapshotPath string, pkg *kpz.Pac
 	base := filepath.Base(snapshotPath)
 	if pkg.Recipe == nil {
 		return project.Layout{}, fmt.Errorf(
-			"unpack: no project here and %s carries no recipe to reconstitute one from. Run this inside a project, or name one with --project",
+			"unpack: no project here and %s carries no kapi.yaml to reconstitute one from. Run this inside a project, or name one with --project",
 			base)
 	}
 
@@ -374,7 +374,7 @@ func (a *App) reconstituteProject(cmd Command, snapshotPath string, pkg *kpz.Pac
 	}
 	if !ok {
 		return project.Layout{}, fmt.Errorf(
-			"unpack: no project here, and the recipe %s carries was not adopted, so there is nowhere to unpack into",
+			"unpack: no project here, and the kapi.yaml %s carries was not adopted, so there is nowhere to unpack into",
 			base)
 	}
 
@@ -382,7 +382,7 @@ func (a *App) reconstituteProject(cmd Command, snapshotPath string, pkg *kpz.Pac
 		return project.Layout{}, fmt.Errorf("unpack: create project directory: %w", err)
 	}
 	if err := project.Save(recipePath, pkg.Recipe); err != nil {
-		return project.Layout{}, fmt.Errorf("unpack: write recipe: %w", err)
+		return project.Layout{}, fmt.Errorf("unpack: write kapi.yaml: %w", err)
 	}
 	return project.LayoutFor(recipePath)
 }
@@ -406,12 +406,12 @@ func (a *App) confirmAdoptRecipe(cmd Command, snapshotPath string) (bool, error)
 	}
 	w := cmd.ErrOrStderr()
 	if !isTTY() {
-		fmt.Fprintf(w, "Note: %s carries its own project recipe; this directory has none.\n"+
-			"      Not adopting it. Re-run with --yes to use the packaged recipe as %s.\n",
+		fmt.Fprintf(w, "Note: %s carries its own project manifest; this directory has none.\n"+
+			"      Not adopting it. Re-run with --yes to use the packaged one as %s.\n",
 			filepath.Base(snapshotPath), project.RecipeFileName)
 		return false, nil
 	}
-	fmt.Fprintf(w, "\n%s carries its own project recipe, and this directory has none.\n"+
+	fmt.Fprintf(w, "\n%s carries its own project manifest, and this directory has none.\n"+
 		"Adopting it means later `kapi run` invocations here execute the flows it declares.\n",
 		filepath.Base(snapshotPath))
 	return Confirm(cmd.Context(), cmd.InOrStdin(), w, fmt.Sprintf("Use it as %s? [Y/n] ", project.RecipeFileName))
@@ -521,7 +521,7 @@ func reconstitutedProjectPath(snapshotPath string, pkg *kpz.Package) string {
 	dir := filepath.Dir(snapshotPath)
 	name := format.Stem(snapshotPath)
 	if pkg != nil && pkg.Recipe != nil && pkg.Recipe.Name != "" {
-		if err := checkPathSegment(pkg.Recipe.Name, "unpack: recipe name"); err == nil {
+		if err := checkPathSegment(pkg.Recipe.Name, "unpack: project name"); err == nil {
 			name = pkg.Recipe.Name
 		}
 	}

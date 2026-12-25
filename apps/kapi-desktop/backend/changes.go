@@ -53,7 +53,7 @@ func (a *App) changeServiceFor(ctx context.Context, tabID string, editions []mod
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("project has no recipe loaded")
+		return nil, errors.New("project has no kapi.yaml loaded")
 	}
 	source := project.NewProjectContext(op.Project, op.Path).SourceLocale
 	return a.hostEngine().ChangeService(ctx, host.ChangeServiceOptions{

@@ -37,7 +37,7 @@ cannot establish a removal. A later put clears it.
 | --- | --- |
 | Terms | `terms.PostgresStore` checks the write against the rows. Its recorder in `termslog/termslog.go` writes `terms.write` operations in the same transaction, including scope changes where needed. `projector.FoldTerms` reads the admitted operations. `Replace` stores the combined result. |
 | Voice | `voicewrite.Apply` records `voice.write` for bound projects. Once all projects are bound, `voicelog` folds the logs. For each profile slug it takes the newest admitted version in server acceptance order. |
-| Governance | `governlog.Materialize` projects the admitted head of the project's `governance.write` chain into the governance document and recipe settings, including the `converge:` policy and term rules. |
+| Governance | `governlog.Materialize` projects the admitted head of the project's `governance.write` chain into the governance document and the settings of `kapi.yaml`, including the `converge:` policy and term rules. |
 
 A change in role affects future admission. If a rebuild appears to lose
 a term, inspect the project binding, scope, operation and recorded verdict

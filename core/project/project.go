@@ -90,7 +90,7 @@ func CheckRetiredKeys(path string, data []byte) error {
 		return nil // the caller's decode reports the parse error
 	}
 	if err := refuseRetiredKeys(top); err != nil {
-		return fmt.Errorf("invalid project file %s: %w", path, err)
+		return fmt.Errorf("invalid project manifest %s: %w", path, err)
 	}
 	return nil
 }
@@ -103,7 +103,7 @@ func refuseRetiredKeys(top map[string]yaml.Node) error {
 	}
 	for _, key := range sortedKeys(top) {
 		if replacement, retired := retiredProjectKeys[key]; retired {
-			return fmt.Errorf("%s: is no longer a recipe key. Use %s", key, replacement)
+			return fmt.Errorf("%s: is no longer a key of kapi.yaml. Use %s", key, replacement)
 		}
 	}
 	return nil
@@ -487,7 +487,7 @@ func (b *VoiceBinding) validate(field string) error {
 		if field == DefaultVoiceField {
 			then = "which binds the voice it brings here by name"
 		}
-		return retiredFileBinding(field, b.namedFile, "a recipe binds a voice by name", then)
+		return retiredFileBinding(field, b.namedFile, "kapi.yaml binds a voice by name", then)
 	}
 	switch {
 	case b.Profile == "" && b.Pack == "":
@@ -525,11 +525,11 @@ var renamedDefaultsKeys = map[string]string{
 // would load and carry nothing.
 var retiredDefaultsKeys = map[string]struct{ binds, then string }{
 	"terms_source": {
-		"a recipe names no terms file",
+		"kapi.yaml names no terms file",
 		"and the project's own terms govern with nothing bound (a profile binds a named store with `termstore: <name>`)",
 	},
 	"memory_source": {
-		"a recipe names no content-memory file",
+		"kapi.yaml names no content-memory file",
 		"and the project's content memory holds it with nothing bound",
 	},
 }
@@ -903,7 +903,7 @@ func validateTargetInside(field, target string) error {
 	}
 	t := filepath.FromSlash(target)
 	if filepath.IsAbs(t) || filepath.VolumeName(t) != "" || strings.HasPrefix(target, "/") || !filepath.IsLocal(filepath.Clean(t)) {
-		return fmt.Errorf("%s: %q lies outside the project. Move the recipe or the target so the target lies inside the project", field, target)
+		return fmt.Errorf("%s: %q lies outside the project. Move kapi.yaml or the target so the target lies inside the project", field, target)
 	}
 	return nil
 }
@@ -917,7 +917,7 @@ func validateInside(field, p, what string) error {
 	}
 	t := filepath.FromSlash(p)
 	if filepath.IsAbs(t) || filepath.VolumeName(t) != "" || strings.HasPrefix(p, "/") || !filepath.IsLocal(filepath.Clean(t)) {
-		return fmt.Errorf("%s: %q lies outside the project. Move the recipe or %s so %s lies inside the project", field, p, what, what)
+		return fmt.Errorf("%s: %q lies outside the project. Move kapi.yaml or %s so %s lies inside the project", field, p, what, what)
 	}
 	return nil
 }
@@ -1269,20 +1269,20 @@ func Load(path string) (*KapiProject, error) {
 func LoadWithOptions(path string, opts LoadOptions) (*KapiProject, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("read project file: %w", err)
+		return nil, fmt.Errorf("read project manifest: %w", err)
 	}
 
 	var proj KapiProject
 	if err := yaml.Unmarshal(data, &proj); err != nil {
-		return nil, fmt.Errorf("parse project file %s: %w", path, RecipeYAMLError(err))
+		return nil, fmt.Errorf("parse project manifest %s: %w", path, RecipeYAMLError(err))
 	}
 	proj.basis = newBasis(path, data)
 
 	if err := proj.validate(opts); err != nil {
-		return nil, fmt.Errorf("invalid project file %s: %w", path, err)
+		return nil, fmt.Errorf("invalid project manifest %s: %w", path, err)
 	}
 	if err := proj.checkPlaceShapes(filepath.Dir(path)); err != nil {
-		return nil, fmt.Errorf("invalid project file %s: %w", path, err)
+		return nil, fmt.Errorf("invalid project manifest %s: %w", path, err)
 	}
 	if !opts.SkipContextFiles {
 		if err := proj.LoadContextFilesAt(filepath.Dir(path)); err != nil {
@@ -1312,11 +1312,11 @@ func Edit(ctx context.Context, path string, opts LoadOptions, edit func(*KapiPro
 	err := filehome.WithLock(ctx, path, func(ctx context.Context) error {
 		data, err := readRecipeFile(path)
 		if err != nil {
-			return fmt.Errorf("read project file: %w", err)
+			return fmt.Errorf("read project manifest: %w", err)
 		}
 		var proj KapiProject
 		if err := yaml.Unmarshal(data, &proj); err != nil {
-			return fmt.Errorf("parse project file %s: %w", path, RecipeYAMLError(err))
+			return fmt.Errorf("parse project manifest %s: %w", path, RecipeYAMLError(err))
 		}
 		if err := edit(&proj); err != nil {
 			return err
@@ -1325,10 +1325,10 @@ func Edit(ctx context.Context, path string, opts LoadOptions, edit func(*KapiPro
 			proj.Version = CurrentVersion
 		}
 		if err := proj.validate(opts); err != nil {
-			return fmt.Errorf("invalid project file %s: %w", path, err)
+			return fmt.Errorf("invalid project manifest %s: %w", path, err)
 		}
 		if err := proj.checkPlaceShapes(filepath.Dir(path)); err != nil {
-			return fmt.Errorf("invalid project file %s: %w", path, err)
+			return fmt.Errorf("invalid project manifest %s: %w", path, err)
 		}
 		if err := writeRecipeLocked(ctx, path, &proj, &proj); err != nil {
 			return err
@@ -1410,10 +1410,10 @@ func SaveDocument(ctx context.Context, path string, doc Document) error {
 func LoadDocument(path string, doc Document) ([]byte, error) {
 	data, err := readRecipeFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("read project file: %w", err)
+		return nil, fmt.Errorf("read project manifest: %w", err)
 	}
 	if err := yaml.Unmarshal(data, doc); err != nil {
-		return nil, fmt.Errorf("parse project file %s: %w", path, RecipeYAMLError(err))
+		return nil, fmt.Errorf("parse project manifest %s: %w", path, RecipeYAMLError(err))
 	}
 	doc.recipeProject().basis = newBasis(path, data)
 	return data, nil
@@ -1430,10 +1430,10 @@ func EditDocument(ctx context.Context, path string, opts LoadOptions, doc Docume
 	return filehome.WithLock(ctx, path, func(ctx context.Context) error {
 		data, err := readRecipeFile(path)
 		if err != nil {
-			return fmt.Errorf("read project file: %w", err)
+			return fmt.Errorf("read project manifest: %w", err)
 		}
 		if err := yaml.Unmarshal(data, doc); err != nil {
-			return fmt.Errorf("parse project file %s: %w", path, RecipeYAMLError(err))
+			return fmt.Errorf("parse project manifest %s: %w", path, RecipeYAMLError(err))
 		}
 		if err := edit(data); err != nil {
 			return err
@@ -1442,10 +1442,10 @@ func EditDocument(ctx context.Context, path string, opts LoadOptions, doc Docume
 			proj.Version = CurrentVersion
 		}
 		if err := proj.validate(opts); err != nil {
-			return fmt.Errorf("invalid project file %s: %w", path, err)
+			return fmt.Errorf("invalid project manifest %s: %w", path, err)
 		}
 		if err := proj.checkPlaceShapes(filepath.Dir(path)); err != nil {
-			return fmt.Errorf("invalid project file %s: %w", path, err)
+			return fmt.Errorf("invalid project manifest %s: %w", path, err)
 		}
 		if err := writeRecipeLocked(ctx, path, proj, doc); err != nil {
 			return err
@@ -1475,20 +1475,20 @@ func SaveNew(ctx context.Context, path string, template []byte, proj *KapiProjec
 			}
 			var err error
 			if next, err = yamledit.Marshal(template, proj); err != nil {
-				return fmt.Errorf("write project file: %w", err)
+				return fmt.Errorf("write project manifest: %w", err)
 			}
 		}
 		// What is written is checked as a load checks a recipe, so the
 		// template and the project cannot make a recipe nobody meant.
 		var check KapiProject
 		if err := yaml.Unmarshal(next, &check); err != nil {
-			return fmt.Errorf("write project file %s: %w", path, RecipeYAMLError(err))
+			return fmt.Errorf("write project manifest %s: %w", path, RecipeYAMLError(err))
 		}
 		if err := check.validate(LoadOptions{SkipRequiresCheck: true}); err != nil {
-			return fmt.Errorf("write project file %s: %w", path, err)
+			return fmt.Errorf("write project manifest %s: %w", path, err)
 		}
 		if err := check.checkPlaceShapes(filepath.Dir(path)); err != nil {
-			return fmt.Errorf("write project file %s: %w", path, err)
+			return fmt.Errorf("write project manifest %s: %w", path, err)
 		}
 		if err := commitRecipeLocked(ctx, path, "", next); err != nil {
 			return err
@@ -1507,15 +1507,15 @@ func refuseExisting(path string) error {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
 	case err != nil:
-		return fmt.Errorf("read project file: %w", err)
+		return fmt.Errorf("read project manifest: %w", err)
 	default:
-		return fmt.Errorf("write project file %s: %w; read it and save that, or choose another path", path, ErrRecipeExists)
+		return fmt.Errorf("write project manifest %s: %w; read it and save that, or choose another path", path, ErrRecipeExists)
 	}
 }
 
 // ErrRecipeExists is what Save returns for a project that was not read from
 // path when path already holds a recipe.
-var ErrRecipeExists = errors.New("already holds a recipe this project was not read from")
+var ErrRecipeExists = errors.New("already holds a kapi.yaml this project was not read from")
 
 // save writes proj to path under the file's lock. A project read from path
 // is written only while the file still holds what was read. Any other
@@ -1536,9 +1536,9 @@ func save(ctx context.Context, path string, proj *KapiProject, doc any) error {
 		case errors.Is(err, fs.ErrNotExist):
 			// The file is gone: there is nothing to lose by writing it.
 		case err != nil:
-			return fmt.Errorf("read project file: %w", err)
+			return fmt.Errorf("read project manifest: %w", err)
 		case sha256.Sum256(current) != proj.basis.sum:
-			return fmt.Errorf("write project file %s: %w; read it again and repeat the change", path, ErrRecipeChanged)
+			return fmt.Errorf("write project manifest %s: %w; read it again and repeat the change", path, ErrRecipeChanged)
 		}
 		return writeRecipeLocked(ctx, path, proj, doc)
 	})
@@ -1564,11 +1564,11 @@ func writeRecipeLocked(ctx context.Context, path string, proj *KapiProject, doc 
 	original, err := readRecipeFile(path)
 	exists := err == nil
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read project file: %w", err)
+		return fmt.Errorf("read project manifest: %w", err)
 	}
 	next, err := yamledit.Marshal(original, doc)
 	if err != nil {
-		return fmt.Errorf("write project file: %w", err)
+		return fmt.Errorf("write project manifest: %w", err)
 	}
 	if exists && bytes.Equal(original, next) {
 		removeLeftoverStage(path)
@@ -1578,7 +1578,7 @@ func writeRecipeLocked(ctx context.Context, path string, proj *KapiProject, doc 
 	before := ""
 	if exists {
 		if before, err = filehome.Digest(path); err != nil {
-			return fmt.Errorf("read project file: %w", err)
+			return fmt.Errorf("read project manifest: %w", err)
 		}
 	}
 	if err := commitRecipeLocked(ctx, path, before, next); err != nil {
@@ -1598,11 +1598,11 @@ func commitRecipeLocked(ctx context.Context, path, before string, next []byte) e
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("write project file: %w", err)
+		return fmt.Errorf("write project manifest: %w", err)
 	}
 	defer func() { _ = produced.Release() }()
 	if err := produced.Commit(ctx); err != nil {
-		return fmt.Errorf("write project file: %w", err)
+		return fmt.Errorf("write project manifest: %w", err)
 	}
 	removeLeftoverStage(path)
 	return nil
@@ -1657,7 +1657,7 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 	}
 	for _, key := range sortedKeys(p.Defaults.Extras) {
 		if replacement, renamed := renamedDefaultsKeys[key]; renamed {
-			return fmt.Errorf("defaults.%s: is no longer a recipe key. Use defaults.%s", key, replacement)
+			return fmt.Errorf("defaults.%s: is no longer a key of kapi.yaml. Use defaults.%s", key, replacement)
 		}
 		if r, retired := retiredDefaultsKeys[key]; retired {
 			var path string
@@ -1838,7 +1838,7 @@ func (p *KapiProject) validateEngines() error {
 		if _, declared := p.Plugins[engine]; declared {
 			return nil
 		}
-		return fmt.Errorf("%s: %q is not an engine this recipe can use. Use native, or the name of a plugin the recipe declares under plugins", field, engine)
+		return fmt.Errorf("%s: %q is not an engine this project can use. Use native, or the name of a plugin kapi.yaml declares under plugins", field, engine)
 	}
 	if err := check("defaults.engine", p.Defaults.Engine); err != nil {
 		return err
@@ -1949,7 +1949,7 @@ func (p *KapiProject) validateRequiresSyntax() error {
 func (p *KapiProject) validateRequiresExtensionsRegistered() error {
 	for name, constraint := range p.Requires {
 		if !HasExtensionGroup(name) {
-			return fmt.Errorf("recipe requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)", name, constraint, name)
+			return fmt.Errorf("kapi.yaml requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)", name, constraint, name)
 		}
 	}
 	return nil

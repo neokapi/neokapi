@@ -18,7 +18,7 @@ func (a *App) WarnInertRecipeFields(cmd Command, proj *project.KapiProject) {
 		return
 	}
 	for _, in := range proj.InertProjectExtras() {
-		msg := fmt.Sprintf("warning: recipe field %q has no effect without a %q block", in.Name, in.DependsOn)
+		msg := fmt.Sprintf("warning: kapi.yaml field %q has no effect without a %q block", in.Name, in.DependsOn)
 		if project.IsVenueKey(in.DependsOn) {
 			msg += ". Connect the project (kapi init --server <url>) to activate it"
 		}

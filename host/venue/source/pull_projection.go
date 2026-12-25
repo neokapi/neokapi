@@ -329,7 +329,7 @@ func (c *Connector) readProjected(ctx context.Context, p projection, data []byte
 	}
 	defer reader.Close()
 	if err := c.configureReaderFor(reader, name, p.source); err != nil {
-		return nil, fmt.Errorf("apply the recipe's format config for %s: %w", name, err)
+		return nil, fmt.Errorf("apply the format config in kapi.yaml for %s: %w", name, err)
 	}
 	body := bytes.NewReader(data)
 	doc := &model.RawDocument{URI: p.out, FormatID: name, Reader: io.NopCloser(body), ReaderAt: body, Size: body.Size(), TargetLocale: model.LocaleID(p.locale)}
@@ -385,10 +385,10 @@ func (c *Connector) renderProjection(ctx context.Context, p projection, give fun
 	// other way offers the pull leaves the recipe never declared translatable
 	// and the write puts a translation on the document's structure.
 	if err := c.configureReaderFor(reader, p.format, p.source); err != nil {
-		return fmt.Errorf("apply the recipe's format config for %s: %w", p.format, err)
+		return fmt.Errorf("apply the format config in kapi.yaml for %s: %w", p.format, err)
 	}
 	if err := c.configureWriterFor(writer, string(writerFormat), p.source); err != nil {
-		return fmt.Errorf("apply the recipe's writer config for %s: %w", writerFormat, err)
+		return fmt.Errorf("apply the writer config in kapi.yaml for %s: %w", writerFormat, err)
 	}
 
 	// A skeleton store lets a SAME-format writer reconstruct non-translatable

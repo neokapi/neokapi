@@ -44,7 +44,7 @@ export function ChannelProposalsPanel({ className }: { className?: string }) {
         </h2>
         <p className="max-w-2xl text-sm text-muted-foreground">
           Two projects spell what looks like one channel differently. Accepting records that they
-          name the same surface; it changes no recipe, because each project resolves its own
+          name the same surface; it changes no project, because each one resolves its own
           coordinates.
         </p>
       </div>

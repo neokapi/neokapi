@@ -76,7 +76,7 @@ kapi supports the AI providers listed under [Translation](/framework/translation
 kapi translate i18n/ --target-lang fr --provider anthropic
 ```
 
-API keys are never written into the committed recipe. Supply one, in precedence order, with `--api-key`, a saved keychain credential (`kapi credentials add`, then `--credential <name>`), or the provider's standard environment variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, …). Local Ollama needs no key.
+API keys are never written into the committed `kapi.yaml`. Supply one, in precedence order, with `--api-key`, a saved keychain credential (`kapi credentials add`, then `--credential <name>`), or the provider's standard environment variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, …). Local Ollama needs no key.
 
 See [Translation](/framework/translation) for the full provider and configuration surface.
 
@@ -164,7 +164,7 @@ A complete package-scripts setup for a multi-locale app:
 ## Drive it from a project {#drive-it-from-a-project}
 
 The commands above take their flags on every call, which suits a quick run. For
-an app you translate every release, a [`kapi.yaml` project file](/reference/project-file)
+an app you translate every release, a [project manifest](/reference/project-manifest), `kapi.yaml`,
 records the content patterns, target languages, flows and defaults once. You then
 run named flows instead of repeating flags, and the project store keeps content
 memory and terminology across releases.
@@ -219,14 +219,14 @@ run `kapi store import context` again. See [Context portability](/kapi/context-p
 }
 ```
 
-`kapi up` discovers the nearest `kapi.yaml` recipe (or pass `-p kapi.yaml`) and
+`kapi up` discovers the nearest `kapi.yaml` (or pass `-p kapi.yaml`) and
 runs the project's default flow over every declared target language: content
 memory reuse, then AI translation, then the bound checks, looping until each
 locale clears its ship gate or waits for review by a person. `kapi merge` writes the
-per-locale catalogs the recipe maps. `kapi status` reports the coverage per
+per-locale catalogs `kapi.yaml` maps. `kapi status` reports the coverage per
 locale without running anything, and `kapi run <flow>` runs one named flow for a
 single pass. See [The kapi loop](/kapi/convergence), [Flows](/framework/flows) and
-the [project file reference](/reference/project-file).
+the [project manifest reference](/reference/project-manifest).
 
 ## Drive it from Claude {#drive-it-from-claude}
 

@@ -71,7 +71,7 @@ travel small is what `zip` and `gzip` are for.
 
 The suffix identifies a bundle wherever it sits: a project puts one
 wherever it likes and may keep several. An import reads the bundles in the
-layout it is given ([Context files](/reference/project-file#context-files)),
+layout it is given ([Context files](/reference/project-manifest#context-files)),
 and an explicit `-o` path names one outright.
 
 ### Where a bundle sits when nothing binds it {#where-a-bundle-sits-when-nothing-binds-it}
@@ -114,13 +114,13 @@ suffix, so unzipping a package by hand gives you the spelling the rest of the
 tooling teaches. Member names are cosmetic: unpacking routes each member by the
 manifest's `contentType`, never by its filename.
 
-(A `.kpz` also carries the project **recipe** in `manifest.json` (flows, plugins,
+(A `.kpz` also carries the **project manifest**, as the `recipe` block of its own `manifest.json` (flows, plugins,
 defaults, content), kept out of the `rootHash`, so the package is a *runnable
-project in a file*. Side-effecting recipe (the server block, `automations:`) is included but inert.)
+project in a file*. The parts with side effects (the server block, `automations:`) are included but inert.)
 
 The same container serves **two profiles**, set by the manifest `kind`:
 
-- `kind: kapi-project`: the whole project (all locales, full recipe, content
+- `kind: kapi-project`: the whole project (all locales, the full project manifest, content
   memory, terms, overlays, source identity + skeletons). The snapshot / transport
   parcel, moved by `pack` / `unpack`.
 - `kind: kapi-interchange`: a task-scoped **bilingual** slice for one locale
@@ -152,7 +152,7 @@ but not the originals, so it doesn't duplicate git-tracked source. Pass
 `--with-source` to `kapi extract` / `kapi pack` to embed the raw bytes too (needed
 to re-extract offline). And `kapi pack` **exits with an error instead of writing a content-less `.kpz`**
 (a project with nothing extracted/translated yet), like `git bundle` failing on an
-empty bundle; share the `kapi.yaml` recipe via git instead.
+empty bundle; share `kapi.yaml` via git instead.
 
 ### Redacted packages {#redacted-packages}
 
@@ -182,7 +182,7 @@ where it left off. There are two routes, and neither needs per-step CLI verbs:
   required. The `.kpz` is a portable *bundle*; the runtime is a persistent shadow
   cache keyed to the file, so transforms are fast and incremental and the `.kpz`
   is rewritten only when you **`pack`** (or pass `--pack`). `extract` ingests
-  sources (+ a recipe), running a tool/flow on the `.kpz` transforms it in place,
+  sources (+ the settings of the run), running a tool/flow on the `.kpz` transforms it in place,
   and `merge` emits the finished files. `unpack --list` shows whether the cache is dirty.
 
   ```bash
@@ -193,7 +193,7 @@ where it left off. There are two routes, and neither needs per-step CLI verbs:
   kapi merge work.kpz -o locales/                             # emit → locales/<lang>/<name>
   ```
 
-  A small **recipe** (target locales + output layout) is included in the file, so
+  A small `recipe` block (target locales + output layout) is included in the file, so
   `merge` needs no flags. Transforming reuses work already done instead of
   recomputing it, and each document's work stays isolated.
 
@@ -213,7 +213,7 @@ The working-state members are `source/<name>` (the ingested documents) and
 `overlays.json` (the in-progress overlays: `targets/<locale>`,
 `annotations/<name>`, segmentation, … keyed by `(kind, blockHash)`). Overlays in a
 multi-document package are scoped per source, since block ids are only unique
-within one document. A `recipe` block in the manifest (not a content member, so
+within one document. The `recipe` block in the package's manifest (not a content member, so
 out of the `rootHash`) carries the workspace's target locales and output layout.
 
 ### Progress is derived from content {#progress-is-derived-from-content}

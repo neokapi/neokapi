@@ -157,12 +157,12 @@ func TestKapiProject_RetiredKeys(t *testing.T) {
 		{
 			"a stray content: key is rejected by name",
 			"version: v1\ncontent:\n  - path: a.md\n",
-			"content: is no longer a recipe key. Use collections",
+			"content: is no longer a key of kapi.yaml. Use collections",
 		},
 		{
 			"a stray coordinates: block names what replaced it",
 			"version: v1\ncoordinates:\n  product: [a]\n",
-			"coordinates: is no longer a recipe key. Use profiles",
+			"coordinates: is no longer a key of kapi.yaml. Use profiles",
 		},
 		{
 			"a translate_after level outside the ladder is rejected",
@@ -172,7 +172,7 @@ func TestKapiProject_RetiredKeys(t *testing.T) {
 		{
 			"defaults.source_gate names translate_after",
 			"version: v1\ndefaults:\n  source_gate: written\n",
-			"defaults.source_gate: is no longer a recipe key. Use defaults.translate_after",
+			"defaults.source_gate: is no longer a key of kapi.yaml. Use defaults.translate_after",
 		},
 		{
 			"a flow step naming source-gate names translate-after",
@@ -182,12 +182,12 @@ func TestKapiProject_RetiredKeys(t *testing.T) {
 		{
 			"a verified_gate: names the established gate",
 			"version: v1\nverified_gate:\n  established: 100\n",
-			"verified_gate: is no longer a recipe key. Use established_gate",
+			"verified_gate: is no longer a key of kapi.yaml. Use established_gate",
 		},
 		{
 			"a bowrain: block names the server block that replaced it",
 			"version: v1\nbowrain:\n  url: https://app.example/acme/p1\n",
-			"bowrain: is no longer a recipe key. Use server",
+			"bowrain: is no longer a key of kapi.yaml. Use server",
 		},
 	}
 	for _, tt := range tests {

@@ -4,7 +4,7 @@ import "./diagram.css";
 
 // A chain runs from the widest place to the narrowest. Places on the same row share
 // a parent. A dashed outline groups the members of a composite place. A solid accent
-// marks a place declared in the recipe.
+// marks a place declared in kapi.yaml.
 
 export interface PlaceGraphNode {
   /** The place id, as a geo axis takes it ("no-03"). */
@@ -225,7 +225,7 @@ export function PlaceGraphDiagram({
               </text>
               <rect x={204} y={2} width={22} height={16} rx={4} className="kdx-box kdx-box--io" />
               <text x={234} y={14} fontSize={10} className="kdx-note">
-                declared in the recipe
+                declared in kapi.yaml
               </text>
             </g>
           </svg>

@@ -13,7 +13,7 @@ YAML (`--profile-file`), or the local store (`--profile`). List options with
 `technical-docs`, `marketing-blog`, `customer-support`.
 
 **Inside a project, the profile is part of the context; don't pass a flag.** When
-the project binds a voice profile (a `defaults.voice` recipe entry, or a profile
+the project binds a voice profile (`defaults.voice` in `kapi.yaml`, or a profile
 the store holds under a profile's own name), run `kapi voice check
 <file>` and `kapi context <file>` with **no**
 `--profile`/`--profile-file`/`--pack`: kapi resolves the project's voice. Pass a
@@ -80,7 +80,7 @@ kapi voice show --profile-file voice.yaml    # confirm it renders as intended
 echo "We utilize synergies." | kapi voice check --json
 ```
 
-Bind the id it printed under `defaults.voice.profile` in the recipe. The scratch
+Bind the id it printed under `defaults.voice.profile` in `kapi.yaml`. The scratch
 `voice.yaml` has done its job; from then on **`kapi voice edit`** is how the
 profile changes. It opens the stored profile in the user's editor as the same
 YAML, validates what they save, and reads it back as one recorded change. The

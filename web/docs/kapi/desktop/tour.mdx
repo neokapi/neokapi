@@ -136,7 +136,7 @@ change, so no step reads them in by hand.
 
 A project that translates nothing is complete without this. **Languages** then
 offers the source language and the languages to translate into, and
-**Translations** and **Content memory** appear once the saved recipe declares
+**Translations** and **Content memory** appear once the saved `kapi.yaml` declares
 the first one.
 
 ## Context {#context}
@@ -193,7 +193,7 @@ tabs follow.
 
 **Files** opens on the project's status: the blocks its files contain, the voice
 profile and the terms that apply, and the languages. **Where content sits** gives
-one row for each part of the project the recipe declares, with the collections
+one row for each part of the project `kapi.yaml` declares, with the collections
 there and the voice that applies to them. A project with one voice for
 everything is one row.
 
@@ -242,7 +242,7 @@ assistant](/kapi/desktop/recipes/connect-an-assistant).
 
 **Flows** lists the flows a project runs over its content: a plain AI
 translation, a translation followed by quality checks, a pseudo-translation for
-testing. Each is a named sequence of steps saved in the recipe and shared
+testing. Each is a named sequence of steps saved in `kapi.yaml` and shared
 through version control. Open one to edit its steps, and run it with live
 progress for each file. See [Build a flow
 visually](/kapi/desktop/recipes/build-a-flow-visually).
@@ -277,9 +277,9 @@ team](/kapi/desktop/recipes/share-context-with-your-team).
 The second rung is **Managed on Bowrain**: a team queue, who kept what, the
 same screens in a browser, and a copy of the context that every machine
 syncs. **Preview** opens the project as a Bowrain project
-page renders it. When the recipe sets a server and this Mac is signed in to it,
+page renders it. When `kapi.yaml` sets a server and this Mac is signed in to it,
 Preview reads the server and is labelled **As Bowrain shows it**; otherwise it
-reads this Mac and is labelled **As this Mac shows it**. When the recipe sets
+reads this Mac and is labelled **As this Mac shows it**. When `kapi.yaml` sets
 a server this Mac is not signed in to, the sheet also shows **Not signed in
 to** that server with the `kapi auth login` command. A read the server
 rejects shows its message with **Sign in** and the `kapi auth login` command,
@@ -297,7 +297,7 @@ opens the Bowrain topic in **Help** (the full story is [How Bowrain and kapi fit
 together](https://bowrain.cloud/docs/getting-started/kapi-vs-bowrain)), and the
 command that connects it, `kapi init --server`, which needs
 the **kapi-bowrain** plugin (`brew install neokapi/tap/bowrain-cli`). A
-project whose recipe declares a `server:` block is on the second rung, which
+project whose `kapi.yaml` declares a `server:` block is on the second rung, which
 then shows the server and the workspace, for example
 `app.bowrain.cloud` and `acme`, and offers **Open the project** beside
 **Preview**. Once Bowrain keeps the context, the rung shows the number of
@@ -310,7 +310,7 @@ push and to pull, and **Sync now**.
 **App settings**, at the end of the row of tabs, opens the settings of the app
 itself. **Settings** opens the same page with **All projects** picked. **General**
 is for appearance and language, **AI Models** for the providers and models kapi
-runs with (keys stay in your OS keychain, never in the project file),
+runs with (keys stay in your OS keychain, never in `kapi.yaml`),
 **Plugins** for the formats and tools that extend it, **Formats** for the
 formats kapi reads and your settings for each, and **Languages** for the
 languages you pick from.

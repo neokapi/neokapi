@@ -267,7 +267,7 @@ function InfoView({ info }: { info: WorkspaceInfo }): React.ReactElement {
       <div className={s.kv}>
         <span className={s.kvKey}>documents</span>
         <span>{info.documents.join(", ")}</span>
-        <span className={s.kvKey}>recipe</span>
+        <span className={s.kvKey}>languages</span>
         <span>
           {info.sourceLang} → {locales.join(", ") || "—"}
         </span>

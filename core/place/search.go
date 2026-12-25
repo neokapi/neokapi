@@ -124,7 +124,7 @@ func Hint(g *Gazetteer, value string) string {
 		}
 		return "Did you mean " + strings.Join(names, ", ") + "? " + look
 	}
-	return "A place is world, a UN M49 region (northern-europe), an ISO 3166-1 country in lower case (no), an ISO 3166-2 subdivision (no-03), or a place the recipe declares under `places:`. " + look
+	return "A place is world, a UN M49 region (northern-europe), an ISO 3166-1 country in lower case (no), an ISO 3166-2 subdivision (no-03), or a place kapi.yaml declares under `places:`. " + look
 }
 
 // shellWord quotes a query that a shell would split.

@@ -16,7 +16,7 @@ files: []
 steps:
   - comment: A .kpz is a portable content workspace. Extract the source file.
   - command: kapi extract messages.json -o work.kpz --target-lang qps
-    narration: extract reads the source into a portable .kpz and records a recipe (locales + output layout).
+    narration: extract reads the source into a portable .kpz and records the settings of the run (locales + output layout).
   - comment: Run tools ON the workspace — it transforms in place.
   - command: kapi pseudo-translate work.kpz
     narration: The tool stores its changes in the working cache. The .kpz file is updated when you pack it.

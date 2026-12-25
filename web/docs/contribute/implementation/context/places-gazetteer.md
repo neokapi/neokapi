@@ -102,7 +102,7 @@ one. It checks the rules below. Each error message includes the recipe key
   it.
 
 When kapi loads the recipe, it then checks that the shape file exists. The
-[project file reference](/reference/project-file#places) lists the messages.
+[project file reference](/reference/project-manifest#places) lists the messages.
 
 ## Paths, ancestors, children and search {#paths-ancestors-children-and-search}
 

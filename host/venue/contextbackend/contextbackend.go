@@ -24,7 +24,7 @@ func init() {
 // `server:` block.
 func open(_ context.Context, spec project.ContextBackend) (workspace.Remote, error) {
 	if spec.Venue == nil {
-		return nil, errors.New("bowrain: the backend was not resolved from the recipe's server: block")
+		return nil, errors.New("bowrain: the backend was not resolved from the server: block of kapi.yaml")
 	}
 	return contextremote.New(contextremote.Options{URL: spec.Venue.URL})
 }

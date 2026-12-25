@@ -165,7 +165,7 @@ func (a *App) ProjectVoice(tabID string) (*ProjectVoiceResult, error) {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("the tab has no project recipe on disk")
+		return nil, errors.New("the tab has no kapi.yaml on disk")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), contextExplorerTimeout)
 	defer cancel()
@@ -343,7 +343,7 @@ func (a *App) SaveVoiceProfile(tabID, profileName string, profile coreprofile.Vo
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("the tab has no project recipe on disk")
+		return nil, errors.New("the tab has no kapi.yaml on disk")
 	}
 	root := filepath.Dir(op.Path)
 	ctx, cancel := context.WithTimeout(context.Background(), contextExplorerTimeout)
@@ -457,7 +457,7 @@ func (a *App) RecipeGovernance(tabID string) (*RecipeGovernanceDTO, error) {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil {
-		return nil, errors.New("the tab has no project recipe")
+		return nil, errors.New("the tab has no kapi.yaml")
 	}
 	proj := op.Project
 

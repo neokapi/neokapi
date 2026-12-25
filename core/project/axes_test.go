@@ -272,7 +272,7 @@ func TestAxes_ShapeFileIsCheckedAtLoad(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(recipe), 0o644))
 	_, err := Load(path)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "places.bergen.shape: places/bergen.geojson: no such file beside the recipe")
+	assert.Contains(t, err.Error(), "places.bergen.shape: places/bergen.geojson: no such file beside kapi.yaml")
 
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "places"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "places", "bergen.geojson"), []byte(`{"type":"Polygon","coordinates":[]}`), 0o644))

@@ -1397,7 +1397,7 @@ repository's own documentation: every Markdown and MDX file under `web/docs`,
 to each block they name:
 
 - **paragraph**: one block;
-- **document**: every block of the largest document, `reference/project-file.mdx`
+- **document**: every block of the largest document, `reference/project-manifest.mdx`
   (510 blocks);
 - **translations**: the Norwegian translation of each of those 510 blocks;
 - **docs sweep**: every block of every document.

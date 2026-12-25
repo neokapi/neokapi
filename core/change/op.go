@@ -313,7 +313,7 @@ type Memory struct {
 
 // Recipe sets one field of the recipe through its allowlist.
 type Recipe struct {
-	Path  string          `json:"path" jsonschema:"the recipe field, as a dotted path"`
+	Path  string          `json:"path" jsonschema:"the field of kapi.yaml, as a dotted path"`
 	Value json.RawMessage `json:"value" jsonschema:"the new value"`
 }
 
@@ -397,7 +397,7 @@ var specs = []opSpec{
 	{KindMemory, func() Body { return &Memory{} }, atNone, ifMatchNone, false, true,
 		"Add or delete a content-memory pair."},
 	{KindRecipe, func() Body { return &Recipe{} }, atNone, ifMatchNone, false, true,
-		"Set one recipe field through its allowlist."},
+		"Set one field of kapi.yaml through its allowlist."},
 	{KindProvenance, func() Body { return &Provenance{} }, atEdition, ifMatchNone, false, false,
 		"Record how a tool produced an edition."},
 }

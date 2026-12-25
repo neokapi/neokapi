@@ -18,7 +18,9 @@ describe("VoicePage", () => {
     render(<VoicePage tabID="t1" result={voiceFixture} />);
     // The binding sits on its own quiet line as a plain phrase; the recipe key
     // and the store path are its tooltip.
-    expect(screen.getByTestId("voice-binding")).toHaveTextContent("Bound in the recipe's defaults");
+    expect(screen.getByTestId("voice-binding")).toHaveTextContent(
+      "Bound in the project's defaults",
+    );
   });
 
   it("draws the shared coordinates once and each row's differences", () => {

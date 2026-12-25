@@ -294,13 +294,13 @@ func TestContextAnswersRefuseAnUnreadableRecipe(t *testing.T) {
 	defer done()
 	_, err = ResolveContextAt(t.Context(), src, ContextPointRequest{Path: "docs/guide.md"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "recipe could not be read")
+	assert.Contains(t, err.Error(), "kapi.yaml could not be read")
 
 	searchSrc, cleanup := app.ContextSearchSourcesFor(bindingsCmd(t, recipe), "", "")
 	defer cleanup()
 	_, err = SearchContext(t.Context(), searchSrc, ContextSearchRequest{Query: "utilise"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "recipe could not be read")
+	assert.Contains(t, err.Error(), "kapi.yaml could not be read")
 }
 
 // TestContextSearchFindsAWidenedRule: a rule widened to the workspace answers

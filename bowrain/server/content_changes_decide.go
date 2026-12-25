@@ -101,7 +101,7 @@ var _ change.Assets = (*streamDecisions)(nil)
 func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change.Op, target *change.DecisionTarget) *change.Error {
 	if op.Kind != change.KindDecide {
 		return &change.Error{Code: change.CodeUnsupported, Capability: string(op.Kind),
-			Message: fmt.Sprintf("a stream takes no %s operation: terms, content memory and the recipe are kept outside the stream", op.Kind)}
+			Message: fmt.Sprintf("a stream takes no %s operation: terms, content memory and kapi.yaml are kept outside the stream", op.Kind)}
 	}
 	body := op.Body.(*change.Decide)
 	switch {

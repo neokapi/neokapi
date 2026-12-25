@@ -66,7 +66,7 @@ Inside a GitHub Actions or GitLab CI job for a pull or merge request, kapi
 names the preview after the request, such as `pr/142`. Elsewhere, name it with
 `--pr 142` (or `--pr owner/repo#142`), or give any name with `--stream`. A
 preview push carries the content only. Terms edits, recorded decisions and
-recipe settings travel with an ordinary push, never with a preview.
+`kapi.yaml` settings travel with an ordinary push, never with a preview.
 
 Bowrain keeps the preview as a **stream** over main. The stream holds only the
 files the pull request changes. Reading it shows main as it is now, with the

@@ -26,7 +26,7 @@ A node is named kind:id:
   block:<content key>      a block, as the other answers name it
   concept:<id>             a concept in the terms store (term:<id> works too)
   point:<profile/channel>  a point; point: alone is the project default
-  collection:<name>        a collection the recipe declares
+  collection:<name>        a collection kapi.yaml declares
   document:<path>          a file
   voice:<name>             a voice profile
   decision:<doc|unit|loc>  a recorded decision
@@ -224,7 +224,7 @@ Name one change:
 An approval goes stale when its governing context no longer matches the one in
 force, which is what the staleness gate in kapi verify checks. The token
 estimate prices each block as kapi up --plan does, before content-memory reuse.
-The recipe, the voice and the terms are changed in memory only.
+kapi.yaml, the voice and the terms are changed in memory only.
 
 The text output is a summary. --json lists every collection and language.`,
 		Example: "  kapi context impact --move Docs=support/web\n" +

@@ -88,14 +88,14 @@ type NotAProjectError struct {
 
 func (e *NotAProjectError) Error() string {
 	if e.NotRecipe {
-		return fmt.Sprintf("%s %s is not a kapi recipe. Pass the path to a %s recipe or the directory that holds it",
+		return fmt.Sprintf("%s %s is not a project manifest. Pass the path to a %s or the directory that holds it",
 			e.Source, e.Given, RecipeFileName)
 	}
 	if e.Dir {
-		return fmt.Sprintf("%s %s is not a kapi project: the directory holds no %s. Pass the directory that holds the recipe, or run kapi init there",
+		return fmt.Sprintf("%s %s is not a kapi project: the directory holds no %s. Pass the directory that holds kapi.yaml, or run kapi init there",
 			e.Source, e.Given, RecipeFileName)
 	}
-	return fmt.Sprintf("%s %s does not exist. Pass the path to a %s recipe or the directory that holds it",
+	return fmt.Sprintf("%s %s does not exist. Pass the path to a %s or the directory that holds it",
 		e.Source, e.Given, RecipeFileName)
 }
 

@@ -132,7 +132,7 @@ instead.
 `kapi run <flow>` runs a named [flow](/framework/flows) (an ordered
 composition of tools) for one pass. Built-in flows cover the common
 compositions (`translate`, `translate-qa`, `secure-translate`; `kapi flows`
-lists what your build ships), and a project recipe defines its own under
+lists what your build ships), and a `kapi.yaml` defines its own under
 `flows:`.
 
 ```bash
@@ -141,7 +141,7 @@ kapi run secure-translate -i notes.md --target-lang de # redact â†’ translate â†
 kapi run pseudo -p kapi.yaml                           # a project-defined flow
 ```
 
-A flow the recipe defines runs over the project's files, so given a `.kpz` package it stops: `kapi exec <tool> work.kpz` runs one tool on the package, and `kapi merge work.kpz` brings it into the project first.
+A flow `kapi.yaml` defines runs over the project's files, so given a `.kpz` package it stops: `kapi exec <tool> work.kpz` runs one tool on the package, and `kapi merge work.kpz` brings it into the project first.
 
 A flow is also what `kapi up` loops: `defaults.flow` names the project's
 default, and without one `up` runs the built-in default: content-memory reuse

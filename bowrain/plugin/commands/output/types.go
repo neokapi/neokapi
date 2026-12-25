@@ -35,14 +35,14 @@ type ProjectInfo struct {
 
 func (s StatusOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "Project root: %s\n", s.Project.Root)
-	fmt.Fprintf(w, "Recipe:       %s\n", s.Project.ConfigDir)
+	fmt.Fprintf(w, "Manifest:     %s\n", s.Project.ConfigDir)
 	if s.Stream != "" && s.Stream != "main" {
 		fmt.Fprintf(w, "Stream:       %s\n", s.Stream)
 	}
 
 	if s.Project.Server == "" {
 		fmt.Fprintln(w, "\nNot connected to a server.")
-		fmt.Fprintf(w, "  Run 'kapi init' with a server, or add a `%s:` block to the recipe.\n", schema.VenueKey)
+		fmt.Fprintf(w, "  Run 'kapi init' with a server, or add a `%s:` block to kapi.yaml.\n", schema.VenueKey)
 		return nil
 	}
 
@@ -119,7 +119,7 @@ type InitOutput struct {
 
 func (o InitOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "Initialized kapi project in: %s\n", o.Root)
-	fmt.Fprintf(w, "Recipe: %s\n", o.ConfigDir)
+	fmt.Fprintf(w, "Project manifest: %s\n", o.ConfigDir)
 	for _, c := range o.Collections {
 		fmt.Fprintf(w, "  collection: %s\n", c)
 	}
@@ -152,7 +152,7 @@ func (o InitOutput) FormatText(w io.Writer) error {
 		}
 	} else {
 		fmt.Fprintln(w, "Next steps:")
-		fmt.Fprintln(w, "  1. Edit the .kapi recipe to configure your project")
+		fmt.Fprintln(w, "  1. Edit kapi.yaml to configure your project")
 		fmt.Fprintln(w, "  2. Add file mappings to sync with Bowrain Server")
 		fmt.Fprintln(w, "  3. Run: kapi auth login")
 		fmt.Fprintln(w, "  4. Run: kapi pull to sync translations")
@@ -270,9 +270,9 @@ func (o PullOutput) FormatText(w io.Writer) error {
 		if len(listed) == 0 {
 			listed = o.GovernanceDiverged
 		}
-		fmt.Fprintf(w, "The server governs these collections differently from this recipe: %s\n",
+		fmt.Fprintf(w, "The server governs these collections differently from this project's kapi.yaml: %s\n",
 			strings.Join(listed, "; "))
-		fmt.Fprintln(w, "The recipe still decides locally. Reconcile them in kapi.yaml rather than by pulling.")
+		fmt.Fprintln(w, "kapi.yaml still decides locally. Reconcile them there rather than by pulling.")
 	}
 	return nil
 }
@@ -436,10 +436,10 @@ func (o PushOutput) FormatRecipeGovernance(w io.Writer) {
 	switch g.State {
 	case "written":
 		if g.DryRun {
-			fmt.Fprintln(w, "Would send the recipe's governance and project settings.")
+			fmt.Fprintln(w, "Would send the governance and project settings in kapi.yaml.")
 			return
 		}
-		fmt.Fprintf(w, "Sent the recipe's governance and project settings (write %s). The server applies it for a member who may manage the project, and keeps anyone else's as a suggestion.\n",
+		fmt.Fprintf(w, "Sent the governance and project settings in kapi.yaml (write %s). The server applies it for a member who may manage the project, and keeps anyone else's as a suggestion.\n",
 			workspace.ShortOpID(g.Write))
 	case "behind":
 		fmt.Fprintf(w, "kapi.yaml does not hold the server's governance (write %s). The server keeps its own, and kapi.yaml sent nothing.\n",
@@ -583,7 +583,7 @@ func (o PushOutput) formatUndeclared(w io.Writer) {
 	if len(o.UndeclaredCollections) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "Collections on the server this recipe no longer declares (kept, with their content): %s\n",
+	fmt.Fprintf(w, "Collections on the server that kapi.yaml no longer declares (kept, with their content): %s\n",
 		strings.Join(o.UndeclaredCollections, ", "))
 }
 

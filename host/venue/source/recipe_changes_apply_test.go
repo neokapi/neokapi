@@ -90,7 +90,7 @@ func TestPendingRecipeChangesStayPendingWhenTheRecipeCannotBeWritten(t *testing.
 	require.Len(t, out, 1)
 	assert.False(t, out[0].Applied)
 	require.Error(t, out[0].Err)
-	assert.Contains(t, out[0].Err.Error(), "write recipe")
+	assert.Contains(t, out[0].Err.Error(), "write kapi.yaml")
 	assert.Empty(t, settled(), "a change the recipe does not hold is not settled")
 
 	got, err := os.ReadFile(proj.RecipePath())

@@ -18,7 +18,7 @@ import (
 // nothing in the run says so.
 var ErrDetachedHEAD = errors.New(
 	"this checkout is on a detached HEAD, so there is no branch to take the stream from: " +
-		"pass --stream, or set " + StreamEnvVar + ", or name one under the recipe's server stream")
+		"pass --stream, or set " + StreamEnvVar + ", or name one under server.stream in kapi.yaml")
 
 // StreamEnvVar names the environment variable that states the stream when no
 // --stream flag does. It is the second link of the ResolveStream chain.

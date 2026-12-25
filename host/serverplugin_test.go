@@ -66,7 +66,7 @@ func TestUpVenue_NoPluginServesAConnectedProject(t *testing.T) {
 		want  []string
 	}{
 		{"the plugin reads an older recipe key", true, []string{
-			"bowrain plugin 1.5.0-rc8", "does not read the recipe's `server:` block", "it reads `bowrain:`",
+			"bowrain plugin 1.5.0-rc8", "does not read the `server:` block of kapi.yaml", "it reads `bowrain:`",
 			"kapi plugin install bowrain@1.5.0-rc9 --channel beta",
 		}},
 		{"no plugin is installed", false, []string{

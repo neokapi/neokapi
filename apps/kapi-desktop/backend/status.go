@@ -306,7 +306,7 @@ func (a *App) RunExtract(tabID string) (*ExtractResult, error) {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil {
-		return nil, errors.New("project has no recipe loaded")
+		return nil, errors.New("project has no kapi.yaml loaded")
 	}
 
 	pctx := project.NewProjectContext(op.Project, op.Path)

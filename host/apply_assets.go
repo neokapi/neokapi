@@ -561,10 +561,10 @@ func (a *App) applyRecipeEntry(ctx context.Context, cmd Command, e changeEntry) 
 	res := assetResult{Kind: e.Kind, Op: e.Op, Target: e.Path}
 
 	if e.Op != "" && e.Op != "set" {
-		return errResult(res, fmt.Sprintf("recipe: unsupported op %q (want \"set\")", e.Op))
+		return errResult(res, fmt.Sprintf("kapi.yaml: unsupported op %q (want \"set\")", e.Op))
 	}
 	if e.Path == "" {
-		return errResult(res, "recipe: empty path")
+		return errResult(res, "kapi.yaml: empty path")
 	}
 
 	recipePath, _, err := a.resolveProjectRoot(cmd)

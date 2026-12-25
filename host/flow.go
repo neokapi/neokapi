@@ -2149,7 +2149,7 @@ func (b *ProjectBindings) unresolved(what string, err error) {
 	if w == nil {
 		w = os.Stderr
 	}
-	fmt.Fprintf(w, "Warning: this run goes ahead without the recipe's %s: %v\n", what, err)
+	fmt.Fprintf(w, "Warning: this run goes ahead without the project's %s: %v\n", what, err)
 }
 
 // resolveProjectBindings resolves the standing voice + terminology context
@@ -2905,12 +2905,12 @@ func (a *App) resolveRunBindings(inputPath string, cmd ...Command) *ProjectBindi
 
 	projectPath, rerr := ResolveProjectPath(c)
 	if rerr != nil {
-		fmt.Fprintf(c.ErrOrStderr(), "Warning: this run applies no recipe: %v\n", rerr)
+		fmt.Fprintf(c.ErrOrStderr(), "Warning: this run applies no kapi.yaml: %v\n", rerr)
 	}
 	if rerr == nil && projectPath != "" {
 		proj, err := project.Load(projectPath)
 		if err != nil {
-			fmt.Fprintf(c.ErrOrStderr(), "Warning: the recipe %s does not load, so this run applies none of it: %v\n", projectPath, err)
+			fmt.Fprintf(c.ErrOrStderr(), "Warning: %s does not load, so this run applies none of it: %v\n", projectPath, err)
 		} else {
 			point := a.GovernancePointFor("", "")
 			if inputPath != "" {
@@ -2930,7 +2930,7 @@ func (a *App) resolveRunBindings(inputPath string, cmd ...Command) *ProjectBindi
 			// pseudo-translation, has nothing to say about one.
 			b, err := a.resolveBindingParts(c, proj, projectPath, point, a.TargetLang)
 			if err != nil {
-				fmt.Fprintf(c.ErrOrStderr(), "Warning: this run applies the recipe's tool settings without its voice and terms: %v\n", err)
+				fmt.Fprintf(c.ErrOrStderr(), "Warning: this run applies the tool settings in kapi.yaml without its voice and terms: %v\n", err)
 				return recipePresets(proj)
 			}
 			if b != nil {

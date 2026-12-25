@@ -397,10 +397,10 @@ export interface MemoryOp {
   to: MemoryText;
 }
 
-/** Set one recipe field through its allowlist. */
+/** Set one field of kapi.yaml through its allowlist. */
 export interface RecipeOp {
   op: "recipe";
-  /** the recipe field, as a dotted path */
+  /** the field of kapi.yaml, as a dotted path */
   path: string;
   /** the new value */
   value: unknown;
@@ -766,7 +766,7 @@ export type PluralForm = "zero" | "one" | "two" | "few" | "many" | "other" | `=$
  *   sends only prereview.
  * - `term`: Write or delete a term in the terms store.
  * - `memory`: Add or delete a content-memory pair.
- * - `recipe`: Set one recipe field through its allowlist.
+ * - `recipe`: Set one field of kapi.yaml through its allowlist.
  */
 export type ChangeOpKind =
   | "set_content"

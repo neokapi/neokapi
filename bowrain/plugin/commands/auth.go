@@ -265,7 +265,7 @@ func findClaimed(ctx context.Context, signIn *config.StoredAuth, projectID strin
 	var refused *apiclient.StatusError
 	if errors.As(err, &refused) && (refused.StatusCode == http.StatusNotFound || refused.StatusCode == http.StatusForbidden) {
 		return output.AuthClaimOutput{}, fmt.Errorf(
-			"the project has been claimed or deleted, or its claim has expired, and none of your workspaces on %s holds it. If someone else claimed project %s, ask them to add you to it, then run `kapi auth claim` again. The server deletes a project that nobody claims in time: to start again, remove the `%s:` block from the recipe and run `kapi init --server %s --anonymous`",
+			"the project has been claimed or deleted, or its claim has expired, and none of your workspaces on %s holds it. If someone else claimed project %s, ask them to add you to it, then run `kapi auth claim` again. The server deletes a project that nobody claims in time: to start again, remove the `%s:` block from kapi.yaml and run `kapi init --server %s --anonymous`",
 			signIn.ServerURL, projectID, schema.VenueKey, signIn.ServerURL)
 	}
 	if err != nil {
@@ -284,7 +284,7 @@ func pointRecipeAtClaim(ctx context.Context, recipePath, serverURL, workspace, p
 	want := project.FormatProjectURL(serverURL, workspace, projectID)
 	_, err := project.EditRecipe(ctx, recipePath, func(r *project.Recipe) error {
 		if !r.HasServer() {
-			return fmt.Errorf("the recipe no longer has a %s.url", schema.VenueKey)
+			return fmt.Errorf("kapi.yaml no longer has a %s.url", schema.VenueKey)
 		}
 		r.Server.URL = project.FormatProjectURL(r.Server.ServerURL(), workspace, projectID)
 		want = r.Server.URL

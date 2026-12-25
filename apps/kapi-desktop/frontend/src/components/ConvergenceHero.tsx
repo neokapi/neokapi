@@ -498,7 +498,7 @@ export function ConvergenceHero({
                 {upToDate &&
                   (hasGates
                     ? t("Every block is translated and every gated language ships.")
-                    : t("Every block is translated. This recipe declares no ship gates."))}
+                    : t("Every block is translated. This project declares no ship gates."))}
                 {upToDate && hasGates && notGatedLanguages.length > 0 && (
                   <span data-slot="hero-not-gated">
                     {" "}

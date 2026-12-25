@@ -31,7 +31,7 @@ func (a *App) Passage(tabID, request string) (string, error) {
 		return "", fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return "", errors.New("project has no recipe loaded")
+		return "", errors.New("project has no kapi.yaml loaded")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()

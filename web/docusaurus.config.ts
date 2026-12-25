@@ -275,6 +275,7 @@ const config: Config = {
           // The engine service is retired; the channels an application drives
           // kapi through are listed on the scripting contract.
           { from: "/reference/engine-service", to: "/reference/cli-contract" },
+          { from: "/reference/project-file", to: "/reference/project-manifest" },
           { from: "/kapi/modes", to: "/kapi/projects" },
           { from: "/kapi/get-started/use-with-skills", to: "/kapi/get-started/use-with-claude" },
           { from: "/kapi/get-started/use-with-mcp", to: "/kapi/get-started/use-with-claude" },
@@ -1416,7 +1417,7 @@ const config: Config = {
             { label: "Formats", to: "/formats" },
             { label: "Tools", to: "/tools" },
             { label: "AI Models", to: "/models" },
-            { label: "Project file", to: "/reference/project-file" },
+            { label: "Project manifest", to: "/reference/project-manifest" },
             { label: "kapi serialization formats", to: "/reference/serialization/overview" },
             { label: "MCP Server", to: "/reference/mcp" },
             { label: "Scripting & JSON contract", to: "/reference/cli-contract" },

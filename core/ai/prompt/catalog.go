@@ -524,7 +524,7 @@ func (p Segment) Turns(text string) []Turn {
 	if instr := strings.TrimSpace(p.Instruction); instr != "" {
 		system = append(system, Section{
 			Kind:    KindInstruction,
-			Origin:  "--instruction / recipe",
+			Origin:  "--instruction / kapi.yaml",
 			Heading: "Additional instruction:",
 			Text:    instr,
 		})

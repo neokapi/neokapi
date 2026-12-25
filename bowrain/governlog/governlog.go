@@ -90,7 +90,7 @@ func Materialize(ctx context.Context, r termslog.ObjectReader, w platstore.Gover
 		return len(out.Settings) > 0, nil
 	})
 	if err != nil {
-		return out, fmt.Errorf("write the recipe settings of project %s: %w", projectID, err)
+		return out, fmt.Errorf("write the kapi.yaml settings of project %s: %w", projectID, err)
 	}
 	return out, nil
 }

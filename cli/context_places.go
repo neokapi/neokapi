@@ -14,11 +14,11 @@ func newContextPlacesCmd(a *App) *cobra.Command {
 		Short: "Look up the places a geo axis takes",
 		Long: `Look up places in this project's gazetteer: the world, the UN M49
 regions, the ISO 3166-1 countries and ISO 3166-2 subdivisions, and the places
-the recipe declares under places:. A geo axis takes a place's id as its value.
+kapi.yaml declares under places:. A geo axis takes a place's id as its value.
 
 With a query, list the places whose id or name matches it, ignoring case and
 accents. With --within, list the places directly below a place. With neither,
-list the places the recipe declares. Each line shows the id, the name, the
+list the places kapi.yaml declares. Each line shows the id, the name, the
 type and the path from the world down to the place.`,
 		Example: "  kapi context places oslo\n" +
 			"  kapi context places --within no\n" +

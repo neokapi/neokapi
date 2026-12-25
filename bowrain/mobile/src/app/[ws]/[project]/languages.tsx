@@ -176,7 +176,7 @@ export default function ReviewLanguagesScreen() {
       enabled
         ? t("Turn on {language}?", { language: lang(locale) })
         : t("Turn off {language}?", { language: lang(locale) }),
-      t("This files a recipe change. It applies on the next sync."),
+      t("This files a change to the project settings. It applies on the next sync."),
       [
         { text: t("Cancel"), style: "cancel" },
         {
@@ -246,7 +246,9 @@ export default function ReviewLanguagesScreen() {
         {canManage ? (
           <Section
             header={t("Project languages")}
-            footer={t("A change goes to the recipe on the next sync and shows in the feed.")}
+            footer={t(
+              "A change goes to the project settings on the next sync and shows in the feed.",
+            )}
           >
             {projectRows.map((locale) => {
               const on = after.includes(locale);

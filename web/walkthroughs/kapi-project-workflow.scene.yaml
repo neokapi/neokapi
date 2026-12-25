@@ -118,12 +118,12 @@ files:
             - tool: recycle
 
 steps:
-  - comment: A kapi project keeps config-as-code (languages, content, flows) in a committed recipe; .kapi/ beside it is a cache that version control ignores.
+  - comment: A kapi project keeps config-as-code (languages, content, flows) in a committed kapi.yaml; .kapi/ beside it is a cache that version control ignores.
   - command: kapi init --name demo --source-locale en --target-locale fr
-    narration: init writes the recipe with a collection for each kind of content it recognises, an MCP entry and one short skill for coding agents. Run again on an existing project, it leaves the collections as they are.
+    narration: init writes kapi.yaml with a collection for each kind of content it recognises, an MCP entry and one short skill for coding agents. Run again on an existing project, it leaves the collections as they are.
     smoke: true
   - command: kapi ls
-    narration: ls lists the files the recipe's content tracks. Here one JSON catalog, mapped to a messages.{lang}.json target per locale.
+    narration: ls lists the files kapi.yaml tracks. Here one JSON catalog, mapped to a messages.{lang}.json target per locale.
     smoke: true
   - comment: Seed the project content memory so the flow has matches to reuse.
   - command: kapi memory import project.memory.json

@@ -129,7 +129,7 @@ func TestEmptyMergeNoteNamesASourceOnlyProject(t *testing.T) {
 	assert.Equal(t, "Every collection is source-only (it names no target:), so there is no target file to write.",
 		emptyMergeNote(materializeScope{SourceOnly: 2}, false))
 	assert.Contains(t, emptyMergeNote(materializeScope{WithoutEngine: 1}, false), "without the engine")
-	assert.Equal(t, "The project store holds translations for nb, but none of the 3 file(s) the recipe declares.",
+	assert.Equal(t, "The project store holds translations for nb, but none of the 3 file(s) kapi.yaml declares.",
 		emptyMergeNote(materializeScope{Files: 3, Held: []model.LocaleID{"nb"}}, false))
 }
 

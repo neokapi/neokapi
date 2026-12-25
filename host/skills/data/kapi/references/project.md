@@ -24,7 +24,7 @@ become rules, and shares them by connecting the project to a server with
   terminology checks need none.
 - `kapi formats --json` reports whether a format is editable and round-trips
   faithfully. Check that before relying on preservation. `kapi formats explain
-  <file>` reports which format reads a file under the project's recipe, from
+  <file>` reports which format reads a file under the project's `kapi.yaml`, from
   which engine (native or a plugin) and by which rule.
 
 ## When to set one up
@@ -59,26 +59,26 @@ kapi init --name my-app --source-locale en --target-locale fr --target-locale de
 # --framework <preset>  writes a known stack's catalog layout; kapi init --list-presets shows them all
 ```
 
-This writes `kapi.yaml` (the recipe) with a collection for each kind of content
+This writes the project manifest (`kapi.yaml`) with a collection for each kind of content
 kapi found in the tree, each under a comment saying what it matched. Read the
 list back to the user and adjust it with them; `kapi add <pattern>` adds one.
 A collection `kapi init` wrote has no `target:`, so nothing is written for a
 target language until it has one: `kapi add <pattern> --target
 "{lang}/{relpath}"` on the same pattern sets it, and refuses an entry that
-already declares a different target. A file belongs to the first entry in the
-recipe whose pattern matches it, so a target applies to the files its entry
+already declares a different target. A file belongs to the first entry in
+`kapi.yaml` whose pattern matches it, so a target applies to the files its entry
 claims; the output names the others and the entry that claims each. On
-a project that already has a recipe, `kapi init` leaves the collections alone
+a project that already has a `kapi.yaml`, `kapi init` leaves the collections alone
 and prints the content no collection reads yet, with the lines to add.
 
-The recipe is the configuration, and it is committed. The project's **context**
+`kapi.yaml` is the configuration, and it is committed. The project's **context**
 (its terms, its voice profiles, its content memory and its decisions) lives in
 the user's workspace, one store per project, shared by every checkout. Never
 tell the user to commit their context. To share it with their team, the user
 connects the project to a Bowrain server with `kapi init --server` (it needs
 the kapi-bowrain plugin), which writes the `server:` block. After that,
 `kapi pull`, `kapi push` and `kapi up` exchange the context with the content,
-and `kapi context sync` exchanges it alone. The recipe takes no `context:`
+and `kapi context sync` exchanges it alone. `kapi.yaml` takes no `context:`
 block: one fails to load, and the fix is to remove it.
 
 `kapi init` also writes the project's rules where agents load them without a
@@ -101,14 +101,14 @@ since they commit them.
 
 `kapi init` also writes the MCP entry that starts `kapi mcp` for this project
 (`.mcp.json` for Claude Code, `.cursor/mcp.json`, `.vscode/mcp.json`,
-`.codex/config.toml`), naming `--tools writing,translation` when the recipe
+`.codex/config.toml`), naming `--tools writing,translation` when `kapi.yaml`
 declares target languages, and the short kapi skill (one `SKILL.md`) in the
 host's skills directory. It names every file it writes and leaves an entry
 someone else put there alone. `--agents <list|all|none>` chooses; tell the user
 which files landed, since they commit them.
 
 `kapi connect` writes the same files for the assistants found in the folder,
-and the recipe first when there is none (`kapi connect codex` names one;
+and `kapi.yaml` first when there is none (`kapi connect codex` names one;
 `--dry-run` lists the files and writes nothing).
 
 - **The checkout's state directory**, under the user's data directory and
@@ -145,7 +145,7 @@ Deleting:
   backend (`kapi context sync`) or take a copy first with
   `kapi store export -o backup.kpz` in each project.
 
-## What the recipe binds
+## What `kapi.yaml` binds
 
 ```yaml
 version: v1
@@ -170,7 +170,7 @@ collections:
 ```
 
 A `target:` lies inside the project. An absolute target, or one that climbs out
-with `..`, is refused when the recipe loads; move the recipe or the target so the
+with `..`, is refused when `kapi.yaml` loads; move `kapi.yaml` or the target so the
 target lies inside the project. A target that a symbolic link leads outside the
 project is refused when it is written.
 
@@ -207,7 +207,7 @@ project is refused when it is written.
 
   Profile names and channels are slugs. A profile that binds no `voice:` is
   answered by the profile the store holds under its own name. An explicit
-  `--profile` still beats the recipe.
+  `--profile` still beats `kapi.yaml`.
   The channel additionally picks the override inside the selected profile's
   voice (its tone, its style, or both),
   so a landing register lives beside the voice it varies rather than in a
@@ -215,7 +215,7 @@ project is refused when it is written.
   declare, both fail the load; kapi will not quietly translate that content in
   the wrong voice.
 
-  The recipe is the authoring surface for governance. A push carries every
+  `kapi.yaml` is the authoring surface for governance. A push carries every
   collection, its point and the governing voice, so a connected project resolves
   the same voice on the server. A profile's `termstore:` is the exception: it names,
   by the name `--termstore` takes, a terms store this machine keeps, and a push
@@ -242,7 +242,7 @@ project is refused when it is written.
   (`func/Parse`), and a comment gofmt would rewrite fails the gate as
   `formatter.gofmt`. `kapi up` leaves the files alone. Directives, generated
   files and the code inside doc comments are never read as prose. `kapi check
-  <file>.go` works on a single file with no recipe. TypeScript, TSX,
+  <file>.go` works on a single file with no `kapi.yaml`. TypeScript, TSX,
   JavaScript, Python, Bash, CSS, Rust, Java, C#, C, C++ and Ruby comments are
   read the same way once the sourcecode plugin is installed (`kapi plugins install sourcecode`); without it
   a project check warns `format.no_reader`, names the plugin, and counts those

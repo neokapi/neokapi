@@ -696,7 +696,7 @@ export default function FlowBuilderRunner({
             size="sm"
             className="ml-auto gap-1.5 text-xs"
             onClick={() => (projectOpen ? setProjectOpen(false) : openProject("defaults"))}
-            title="The project this canvas serializes to: tool defaults (form) and the live kapi.yaml recipe (source)"
+            title="The project this canvas serializes to: tool defaults (form) and the live kapi.yaml (source)"
           >
             <FileCode2 className="size-3.5 text-muted-foreground" />
             Project

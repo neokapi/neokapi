@@ -42,7 +42,7 @@ server:
 
 	var b bytes.Buffer
 	require.NoError(t, info.FormatText(&b))
-	assert.Equal(t, "Context: connected to https://bowrain.example/acme/p123, where the recipe connects the project.\n", b.String())
+	assert.Equal(t, "Context: connected to https://bowrain.example/acme/p123, where kapi.yaml connects the project.\n", b.String())
 }
 
 // A recipe with no server block keeps its context on this machine.
@@ -78,7 +78,7 @@ func TestResolveContextBackend_AContextBlockIsRefused(t *testing.T) {
 func TestContextSync_ARetiredServerKeyIsRefused(t *testing.T) {
 	recipe := writeRecipe(t, "version: v1\nbowrain:\n  url: https://bowrain.example/acme/p123\n")
 	_, loadErr := project.Load(recipe)
-	require.ErrorContains(t, loadErr, "bowrain: is no longer a recipe key. Use server")
+	require.ErrorContains(t, loadErr, "bowrain: is no longer a key of kapi.yaml. Use server")
 
 	_, err := ResolveContextBackend(recipe)
 	require.EqualError(t, err, loadErr.Error())

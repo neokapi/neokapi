@@ -73,7 +73,7 @@ func execTrustStanding(key, kind, digest string) (status, detail string) {
 		return output.TrustStatusUnreadable, err.Error()
 	}
 	if len(surface.Sites) == 0 {
-		return output.TrustStatusChanged, "the recipe no longer runs commands"
+		return output.TrustStatusChanged, "kapi.yaml no longer runs commands"
 	}
 	if surface.Digest == digest {
 		return output.TrustStatusCurrent, coverageSummary(surface)
@@ -171,7 +171,7 @@ func (a *App) ExecTrustAllow(cmd Command, recipePath string) (output.TrustAllowO
 	sites := surface.Sites
 	out := output.TrustAllowOutput{Path: key, Sites: trustSites(sites), Record: ExecTrustPath()}
 	if len(sites) == 0 {
-		out.Reason = "the recipe runs no commands, so there is nothing to approve"
+		out.Reason = "kapi.yaml runs no commands, so there is nothing to approve"
 		return out, nil
 	}
 	out.Digest = surface.Digest

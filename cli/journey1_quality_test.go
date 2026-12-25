@@ -261,7 +261,7 @@ func TestCheckShip_GateSelection(t *testing.T) {
 
 // TestCheck_ProjectFlagTakesADirectory is #1906 item 1: the flag help offers "or
 // its directory" and the resolver returned the flag verbatim, so every command
-// given a directory failed on "read project file: … is a directory".
+// given a directory failed on "read project manifest: … is a directory".
 func TestCheck_ProjectFlagTakesADirectory(t *testing.T) {
 	recipe, root := governedProject(t)
 

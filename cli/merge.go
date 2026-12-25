@@ -29,7 +29,7 @@ its source's skeleton. Every block kapi extract wrote carries the revision of
 its translation and of its source at extraction, so merge needs nothing but
 the file: a block whose source changed since is reported stale and left out,
 and one whose translation changed in the project since is settled by the
-recipe's conflict policy (defaults.merge.conflict_policy). Mixed target
+conflict policy in kapi.yaml (defaults.merge.conflict_policy). Mixed target
 languages in one batch are fine, and merge handles each input independently.`,
 		Example: `  kapi merge                     # materialize target-language files from the project store
   kapi merge -i out/app.en-to-fr.xliff

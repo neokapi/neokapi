@@ -117,7 +117,7 @@ const LazyExplorer = lazyWithRetry(async () => {
               Sample projects
             </h2>
             <p className="kapi-pgx__group-sub">
-              A recipe + content + a seeded content memory. Run the offline funnel.
+              A kapi.yaml + content + a seeded content memory. Run the offline funnel.
             </p>
             <ul className="kapi-pgx__list">
               {PROJECT_SAMPLES.map((s) => (

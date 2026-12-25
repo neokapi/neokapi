@@ -83,7 +83,7 @@ func TestResolveRecipePathFollowsALinkAndRefusesANonRecipe(t *testing.T) {
 	notes := filepath.Join(dir, "notes.txt")
 	require.NoError(t, os.WriteFile(notes, []byte("- a list\n"), 0o644))
 	_, err = ResolveRecipePath(notes)
-	require.ErrorContains(t, err, notes+" is not a kapi recipe")
+	require.ErrorContains(t, err, notes+" is not a project manifest")
 }
 
 // brokenRecipes are recipes with a YAML error, each with what its parse error

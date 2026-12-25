@@ -20,8 +20,8 @@ import type { AIModelOrigin, AIModelResolution } from "../types/api";
  */
 
 const ORIGIN_LABEL: Record<AIModelOrigin, () => string> = {
-  "locale-preset": () => t("from this language's recipe defaults"),
-  "project-preset": () => t("from the project recipe"),
+  "locale-preset": () => t("from this language's defaults in kapi.yaml"),
+  "project-preset": () => t("from kapi.yaml"),
   "app-config": () => t("from your kapi default (kapi models default)"),
   "built-in": () => t("built-in fallback, no model configured"),
 };

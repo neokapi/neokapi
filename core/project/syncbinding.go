@@ -131,15 +131,15 @@ func syncWithheld(l Layout, root *os.Root, opts RelinkOptions) (bool, string) {
 	case same:
 		return false, ""
 	case haveRecipe && haveRecorded && known:
-		return true, "the sync state is bound to " + recorded.String() + ", and this recipe connects to " + recipe.String() + ", so the sync state stays"
+		return true, "the sync state is bound to " + recorded.String() + ", and this project's kapi.yaml connects to " + recipe.String() + ", so the sync state stays"
 	case opts.SameProject:
 		return false, ""
 	case haveRecipe && haveRecorded:
-		return true, "the sync state is bound to " + recorded.String() + " and this recipe connects to " + recipe.String() + ", and one of them names no workspace, so kapi cannot tell whether they are one server project and the sync state stays; pass --same-project to take it"
+		return true, "the sync state is bound to " + recorded.String() + " and this project's kapi.yaml connects to " + recipe.String() + ", and one of them names no workspace, so kapi cannot tell whether they are one server project and the sync state stays; pass --same-project to take it"
 	case haveRecipe:
 		return true, "the sync state names no server project to compare with " + recipe.String() + ", so it stays; pass --same-project to take it"
 	default:
-		return true, "this recipe connects to no server project to compare the sync state with, so the sync state stays; pass --same-project to take it"
+		return true, "this project's kapi.yaml connects to no server project to compare the sync state with, so the sync state stays; pass --same-project to take it"
 	}
 }
 

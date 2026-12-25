@@ -247,7 +247,7 @@ The other recipe key families are described in other ADs:
 - `priority:` on a collection sets the order of review work (`high`,
   `normal`, `low`). Its default comes from `defaults.priority`.
 
-The [project file reference](/reference/project-file) lists every key, and
+The [project file reference](/reference/project-manifest) lists every key, and
 [kapi.yaml project file](../../implementation/context/kapi-project-file.md)
 gives the struct layouts and validation rules.
 
@@ -317,7 +317,7 @@ relative to for target tokens. `target` is a path template expanded per file
 and language. If a target is a directory, kapi mirrors the source tree under
 it. kapi rejects a target that resolves outside the project at load time. The
 token list is in the
-[project file reference](/reference/project-file#source-and-target-paths).
+[project file reference](/reference/project-manifest#source-and-target-paths).
 
 ### Recipe extension mechanism {#recipe-extension-mechanism}
 

@@ -183,7 +183,7 @@ func runInitConnect(cmd *cobra.Command, _ []string) error {
 
 	// Persist the server: block into the existing recipe.
 	if err := recipe.Save(proj.RecipePath()); err != nil {
-		return fmt.Errorf("save recipe: %w", err)
+		return fmt.Errorf("save kapi.yaml: %w", err)
 	}
 	return adoptIdentity(ctx, out, proj, key)
 }
@@ -203,7 +203,7 @@ func adoptIdentity(ctx context.Context, out io.Writer, proj *project.Project, ke
 		return err
 	}
 	if adopted.Written {
-		fmt.Fprintf(out, "  id:      %s (the project's identity, written to the recipe)\n", adopted.ID)
+		fmt.Fprintf(out, "  id:      %s (the project's identity, written to kapi.yaml)\n", adopted.ID)
 	}
 	if adopted.Stranded != "" {
 		fmt.Fprintf(out, "  The context recorded here under %s stays on this machine; the project continues from its own log.\n", adopted.Stranded)

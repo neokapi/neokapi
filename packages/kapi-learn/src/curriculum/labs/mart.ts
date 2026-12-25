@@ -260,7 +260,7 @@ export const martProject: Lab = {
       id: "init",
       title: "Set up a project",
       narration:
-        "kapi init writes a recipe for the content it recognises. It found the Markdown; the catalog it leaves to you, because a JSON file could be anything.",
+        "kapi init writes a kapi.yaml for the content it recognises. It found the Markdown; the catalog it leaves to you, because a JSON file could be anything.",
       command:
         "kapi init --name kapimart --target-locale fr --target-locale de --target-locale ja --agents none --no-rules-files",
       expect: ["Initialized kapi project"],

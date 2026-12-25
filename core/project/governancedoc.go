@@ -61,11 +61,11 @@ func (p *KapiProject) GovernancePart() *KapiProject {
 // digest.
 func EncodeGovernance(p *KapiProject) (doc []byte, digest string, err error) {
 	if p == nil {
-		return nil, "", errors.New("governance: no recipe")
+		return nil, "", errors.New("governance: no kapi.yaml")
 	}
 	recipe, err := json.Marshal(p.GovernancePart())
 	if err != nil {
-		return nil, "", fmt.Errorf("governance: encode the recipe: %w", err)
+		return nil, "", fmt.Errorf("governance: encode kapi.yaml: %w", err)
 	}
 	doc, err = json.Marshal(GovernanceDocument{Version: GovernanceDocumentVersion, Recipe: recipe})
 	if err != nil {
@@ -94,7 +94,7 @@ func DecodeGovernance(doc []byte) (*KapiProject, error) {
 	}
 	var p KapiProject
 	if err := json.Unmarshal(env.Recipe, &p); err != nil {
-		return nil, fmt.Errorf("governance: read the recipe: %w", err)
+		return nil, fmt.Errorf("governance: read kapi.yaml: %w", err)
 	}
 	if err := p.validate(LoadOptions{SkipRequiresCheck: true}); err != nil {
 		return nil, fmt.Errorf("governance: %w", err)

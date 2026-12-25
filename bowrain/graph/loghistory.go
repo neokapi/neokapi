@@ -131,7 +131,7 @@ func (h logHistory) GoverningAt(ctx context.Context, document, variant string, a
 		in.Fallback = rc.Fallback.String()
 	}
 	if !fold.IsZero() {
-		in.Limits = append(in.Limits, "The recipe is read as the last push carried it: its history is in version control, not the operation log.")
+		in.Limits = append(in.Limits, "kapi.yaml is read as the last push carried it: its history is in version control, not the operation log.")
 	}
 	return in, nil
 }

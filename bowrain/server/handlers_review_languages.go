@@ -155,7 +155,7 @@ func (s *Server) pendingTargetLanguages(ctx context.Context, projectID string) (
 	}
 	changes, err := s.RecipeChangeStore.PendingRecipeChanges(ctx, projectID)
 	if err != nil {
-		return nil, false, fmt.Errorf("list pending recipe changes: %w", err)
+		return nil, false, fmt.Errorf("list pending kapi.yaml changes: %w", err)
 	}
 	for _, ch := range changes {
 		if ch.Path != recipePathTargetLanguages {
@@ -256,7 +256,7 @@ func (s *Server) HandleSetProjectLanguage(c *echo.Context) error {
 		return err
 	}
 	if s.ContentStore == nil || s.RecipeChangeStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "recipe changes not configured")
+		return apiErr(c, http.StatusServiceUnavailable, "kapi.yaml changes not configured")
 	}
 	var req projectLanguageRequest
 	if err := c.Bind(&req); err != nil {

@@ -501,12 +501,12 @@ func (a *App) ContextSearchSourcesFor(cmd Command, termsPath, memoryPath string)
 	src.At = a.GovernanceInstant()
 	path, perr := ResolveProjectPath(cmd)
 	if perr != nil {
-		src.RecipeErr = fmt.Errorf("this project's recipe could not be read: %w", perr)
+		src.RecipeErr = fmt.Errorf("this project's kapi.yaml could not be read: %w", perr)
 	}
 	if perr == nil && path != "" {
 		proj, lerr := project.LoadWithOptions(path, project.LoadOptions{SkipRequiresCheck: true})
 		if lerr != nil {
-			src.RecipeErr = fmt.Errorf("this project's recipe could not be read: %w", lerr)
+			src.RecipeErr = fmt.Errorf("this project's kapi.yaml could not be read: %w", lerr)
 		}
 		if lerr == nil {
 			src.Recipe = proj

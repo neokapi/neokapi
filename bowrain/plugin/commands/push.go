@@ -29,11 +29,11 @@ var pushCmd = &cobra.Command{
 	Short: "Upload local changes and terminology edits to the server",
 	Long: `Upload local changes to the server.
 
-Only changed blocks are sent. Runs the recipe's pre-push automations if any.
+Only changed blocks are sent. Runs the pre-push automations in kapi.yaml, if any.
 
 One push is one transaction on the server. Beside the content it carries:
 
-  - the declared structure: the collections the recipe names, the point each
+  - the declared structure: the collections kapi.yaml names, the point each
     occupies in the project's context space, and the voice governing it;
   - terminology edits, when the project is claimed into a workspace. Ordinary
     edits (definitions, notes, proposed terms, non-governed relations) apply
@@ -50,7 +50,7 @@ each part.
 
 Collections are created on first push, unchanged content is a no-op, and a
 changed voice lands as a new version with server-side edits archived rather
-than overwritten. A collection the recipe no longer names is reported, never
+than overwritten. A collection kapi.yaml no longer names is reported, never
 deleted.
 
 --preview pushes the content alone into an overlay stream over main: no
