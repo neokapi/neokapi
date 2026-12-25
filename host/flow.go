@@ -535,6 +535,7 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 		PartCache:       runnerCache,
 		PartCacheKey:    runnerCacheKey,
 		FormatProducer:  a.parseProducer,
+		TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(a.TargetLang)),
 		Home:            home,
 		Documents:       docs,
 	})
@@ -1185,6 +1186,8 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 		SeedBlockState: a.keepAsWrittenIn(projRoot),
 		Home:           home,
 		Documents:      docs,
+
+		TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(a.TargetLang)),
 	})
 
 	if processOnly {

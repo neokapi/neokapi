@@ -720,6 +720,11 @@ func (w *Writer) writeMessage(block *model.Block, targetLocale model.LocaleID) e
 		if err != nil {
 			return err
 		}
+		if len(formRuns) == 0 {
+			// A message with no translation keeps the forms it was read with,
+			// each empty.
+			formRuns = make([][]model.Run, numerusLayoutOf(block).count())
+		}
 		if len(formRuns) > 0 {
 			for _, runs := range formRuns {
 				form := w.runsToXML(runs)

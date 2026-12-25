@@ -397,12 +397,13 @@ func (w *Writer) translationLocale(blocks []*model.Block) model.LocaleID {
 
 // localeOf is the language whose translation of b the writer writes:
 // targetLang, or the document's own where b has no translation into targetLang
-// and the document keeps its language.
+// and the document keeps its language, or names targetLang in another spelling.
 func (w *Writer) localeOf(b *model.Block, targetLang model.LocaleID) model.LocaleID {
-	if !w.nameAs.IsEmpty() || targetLang.IsEmpty() || b.HasTarget(targetLang) {
+	if targetLang.IsEmpty() || b.HasTarget(targetLang) {
 		return targetLang
 	}
-	if own := format.HeldTranslationLocale([]*model.Block{b}, w.targetLang); b.HasTarget(own) {
+	own := format.HeldTranslationLocale([]*model.Block{b}, w.targetLang)
+	if b.HasTarget(own) && (w.nameAs.IsEmpty() || format.SameLanguage(own, targetLang)) {
 		return own
 	}
 	return targetLang

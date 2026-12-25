@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -241,6 +242,47 @@ func TestPull_OneFileTakesOneLanguage(t *testing.T) {
 			assert.NotContains(t, after, "完了")
 		})
 	}
+}
+
+// TestPull_AFileThatNamesTheSourceLanguage pins that a pull writes into a file
+// whose header names the project's source language, and that the text beside a
+// source of such a catalog never reaches a translated file of its own.
+func TestPull_AFileThatNamesTheSourceLanguage(t *testing.T) {
+	entry := func(id, str string) string { return "\nmsgid \"" + id + "\"\nmsgstr \"" + str + "\"\n" }
+	const header = "msgid \"\"\nmsgstr \"\"\n\"Language: da\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n"
+	write := func(t *testing.T, p *gateProject, name, body string) {
+		t.Helper()
+		file := filepath.Join(p.root, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o755))
+		require.NoError(t, os.WriteFile(file, []byte(body), 0o644))
+	}
+	t.Run("the translated file", func(t *testing.T) {
+		p := projectionProject(t, "out/{lang}.po", pageOf(savedBlock(), doneBlock("Done", "Ferdig", "Done")))
+		p.conn.project.Recipe.Defaults.SourceLanguage = "da"
+		require.NoError(t, p.conn.project.Recipe.Save(p.conn.project.RecipePath()))
+		write(t, p, "out/nb.po", header+entry("Saved to {path}", "")+entry("Done", ""))
+		pullNb(t, p)
+		assert.Contains(t, p.read(t, "out/nb.po"), "Ferdig")
+	})
+	t.Run("the text beside a source", func(t *testing.T) {
+		p := projectionProject(t, "out/{lang}.yaml", pageOf())
+		p.conn.project.Recipe.Defaults.SourceLanguage = "da"
+		p.conn.project.Recipe.Collections = []coreproj.Collection{
+			{Path: "msgs/da.po", Target: "out/{lang}.yaml", Format: &coreproj.FormatSpec{Name: "po"}},
+		}
+		require.NoError(t, p.conn.project.Recipe.Save(p.conn.project.RecipePath()))
+		write(t, p, "msgs/da.po", header+entry("button.save", "Gem filen")+entry("button.close", "Luk"))
+		read, err := p.conn.readBlocks(t.Context(), filepath.Join(p.root, "msgs", "da.po"), "po")
+		require.NoError(t, err)
+		at := slices.IndexFunc(read, func(b *model.Block) bool { return b.SourceText() == "button.close" })
+		require.GreaterOrEqual(t, at, 0)
+		read[at].SetTargetEdition(model.EditionKey{Locale: "nb"}, model.Edition{Runs: []model.Run{model.TextR("Lukk")}})
+		p.feed = staleFeed(pageOf(apiclient.BlockToSyncBlock(read[at], "msgs/da.po")))
+		assert.Empty(t, pullNb(t, p).Held)
+		got := p.read(t, "out/nb.yaml")
+		assert.Contains(t, got, "Lukk")
+		assert.NotContains(t, got, "Gem filen")
+	})
 }
 
 // TestPull_AFileKeepsItsLanguage pins what a pull does with a file that names

@@ -465,9 +465,11 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 					return pctx.ConfigureWriterFor(writer, string(fmtName), item)
 				},
 				SeedBlockState: thenBlockHook(seedSourceState, keepAsWrittenHook(pctx.Project, pctx.ProjectDir)),
-				Recorder:       recorder,
-				Home:           home,
-				Documents:      docs,
+
+				TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(lang)),
+				Recorder:        recorder,
+				Home:            home,
+				Documents:       docs,
 			})
 			if err := runner.RunFile(ctx, opts.FlowName, fileTools, inputPath, outputPath, lang); err != nil {
 				// Final metrics snapshot so a UI preserves counts at failure.

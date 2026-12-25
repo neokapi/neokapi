@@ -1537,13 +1537,19 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 	if effectiveTargetLang.IsEmpty() && tu.targetLang != "" {
 		effectiveTargetLang = model.LocaleID(tu.targetLang)
 	}
-	effectiveTargetLang = format.TranslationLocale(r.Doc.TargetLocale, effectiveTargetLang)
+	// Parse the target body native IR once. It feeds the body-level
+	// annotation (so the writer can reconstruct mrk wrappers and
+	// between-mrk whitespace exactly) and, in the unsegmented case,
+	// is shared with the single target segment to avoid re-decoding.
+	targetNative := parseNativeContent(targetContent)
+	effectiveTargetLang = format.TranslationLocale(r.Doc, sourceLang, effectiveTargetLang, func() bool {
+		runs := nativeToRuns(targetNative)
+		if read, ok := readSegmented(targetNative); ok {
+			runs = read.Runs
+		}
+		return format.SameText(block.SourceRuns(), runs)
+	})
 	if targetContent != "" && !effectiveTargetLang.IsEmpty() {
-		// Parse the target body native IR once. It feeds the body-level
-		// annotation (so the writer can reconstruct mrk wrappers and
-		// between-mrk whitespace exactly) and, in the unsegmented case,
-		// is shared with the single target segment to avoid re-decoding.
-		targetNative := parseNativeContent(targetContent)
 		// A target with segment markers is read as the seg-source is: one
 		// span per <mrk mtype="seg">, and an ignorable span for the content
 		// between.

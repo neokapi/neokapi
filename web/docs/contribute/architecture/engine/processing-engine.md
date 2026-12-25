@@ -197,6 +197,12 @@ be edited in place (`format.CheckEdit`,
 refuses, the run fails for that file with the writer's reason, and the file
 keeps its bytes.
 
+A run into a language reads which language the destination names before it
+reads the document. A destination in another language keeps its bytes, and the
+run fails for that file ([the format system](format-system.md)). A run that
+writes a draft first is checked against the file the draft is delivered to
+(`Documents.Destination`).
+
 A caller that records what a run changed follows each document through
 `FileRunnerConfig.Documents`. It receives every block as the block leaves the
 reader and as it goes to the writer, and it commits the staged document itself.

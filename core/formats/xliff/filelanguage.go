@@ -103,7 +103,7 @@ func (w *Writer) fileTagger(targetLang, okapiLang model.LocaleID) func(tag []byt
 // injectTargetLanguage gives a <file> start tag a target-language when it has
 // none.
 func injectTargetLanguage(tag []byte, lang model.LocaleID) []byte {
-	if lang.IsEmpty() || bytes.Contains(tag, []byte("target-language=")) {
+	if lang.IsEmpty() || format.HasXMLAttr(tag, "target-language") {
 		return tag
 	}
 	// Insert before the closing '>' (or '/>' for self-closing).

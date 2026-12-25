@@ -332,10 +332,10 @@ func (c *FileConnector) readDocument(ctx context.Context, reader format.DataForm
 		ReaderAt:     bytes.NewReader(original),
 		Size:         int64(len(original)),
 	}
-	if w.inPlace || !w.spelled.IsEmpty() {
+	if w.to == w.from || !w.spelled.IsEmpty() {
 		// What the file holds is the translation. A bilingual catalog may not
-		// name its language, or spell it otherwise, and its texts are filed
-		// under this one.
+		// name its language, or name its source language, or spell it
+		// otherwise, and its texts are filed under this one.
 		raw.TargetLocale = w.docs[0].Locale
 	}
 	if err := format.OpenDocument(ctx, reader, raw); err != nil {

@@ -114,6 +114,10 @@ type FileRunnerConfig struct {
 	// can't collide with itself).
 	ProjectRoot string
 
+	// TargetElsewhere says that the translations of the input into the run's
+	// language have a file of their own (model.RawDocument.TargetElsewhere).
+	TargetElsewhere bool
+
 	// Encoding is the file encoding (default: "UTF-8").
 	Encoding string
 
@@ -389,6 +393,8 @@ func (r *FileRunner) openReader(ctx context.Context, reader format.DataFormatRea
 		TargetLocale: model.LocaleID(targetLang),
 		Encoding:     r.cfg.Encoding,
 		Reader:       source,
+
+		TargetElsewhere: r.cfg.TargetElsewhere,
 	}
 	if bs, ok := source.(*budgetedSource); ok && bs.readerAt != nil {
 		doc.ReaderAt, doc.Size = bs.readerAt, bs.size
@@ -461,6 +467,11 @@ func (r *FileRunner) cachedSource(ctx context.Context, reader format.DataFormatR
 		return nil, errCacheUnavailable
 	}
 	key := r.partCacheKey(reader.Name(), reconstructs)
+	if _, ok := reader.(format.TranslationLanguages); ok {
+		// The language of the run decides which one its translations are filed
+		// under (format.TranslationLocale).
+		key += fmt.Sprintf("|%s|%t", targetLang, r.cfg.TargetElsewhere)
+	}
 	if r.cfg.FormatProducer != nil {
 		id, ok := r.cfg.FormatProducer(reader.Name())
 		if !ok {
@@ -1405,10 +1416,8 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 	// writer enter/exit event per Part before the writer consumes it. The
 	// relay drains outCh and closes its own channel when outCh closes.
 	// The same relay shows each block to the caller following the document
-	// (DocumentRun.Leave) as the writer receives it.
-	//
-	// It is also where a cell that repeats a text of its workbook gets that text,
-	// in every language the tools have left it in.
+	// (DocumentRun.Leave) as the writer receives it, and gives a cell that repeats
+	// a text of its workbook that text in every language the tools left it in.
 	writerIn := outCh
 	if r.cfg.Recorder != nil || doc.following() || feed.cells {
 		tapCh := make(chan *model.Part, cap(outCh))

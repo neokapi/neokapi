@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/safeio"
+	"github.com/neokapi/neokapi/core/tool"
 )
 
 // spelledProject is a loop project over files, by path, whose flow keeps the
@@ -384,4 +385,199 @@ func TestAFileWhoseLanguageCantBeReadIsLeftAsItIs(t *testing.T) {
 	_, _, err = a.projectItemTargetPath(filepath.Join(dir, "po", "app.pot"), "pt")
 	require.ErrorIs(t, err, safeio.ErrByteBudget)
 	assert.True(t, isLeftOut(err))
+}
+
+// catalogIn are the four formats whose files name one language for their
+// translations. Each writes the texts, given with their translations, into a
+// file that is in English and names language.
+var catalogIn = map[string]func(language string, texts ...[2]string) string{
+	"po": func(language string, texts ...[2]string) string {
+		var b strings.Builder
+		b.WriteString("msgid \"\"\nmsgstr \"\"\n\"Language: " + language + "\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n")
+		for _, x := range texts {
+			b.WriteString("\nmsgid \"" + x[0] + "\"\nmsgstr \"" + x[1] + "\"\n")
+		}
+		return b.String()
+	},
+	"xliff2": xliff2In,
+	"xliff": func(language string, texts ...[2]string) string {
+		var b strings.Builder
+		b.WriteString(`<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2"><file original="a" source-language="en" target-language="` + language + `" datatype="plaintext"><body>`)
+		for i, x := range texts {
+			b.WriteString(`<trans-unit id="` + string(rune('1'+i)) + `"><source>` + x[0] + `</source>`)
+			if x[1] != "" {
+				b.WriteString(`<target>` + x[1] + `</target>`)
+			}
+			b.WriteString("</trans-unit>\n")
+		}
+		return b.String() + "</body></file></xliff>\n"
+	},
+	"ts": func(language string, texts ...[2]string) string {
+		var b strings.Builder
+		b.WriteString("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!DOCTYPE TS>\n<TS version=\"2.1\" sourcelanguage=\"en\" language=\"" + language + "\">\n<context>\n    <name>App</name>\n")
+		for _, x := range texts {
+			b.WriteString("    <message>\n        <source>" + x[0] + "</source>\n        <translation>" + x[1] + "</translation>\n    </message>\n")
+		}
+		return b.String() + "</context>\n</TS>\n"
+	},
+}
+
+// A file whose header names its source language holds the translations of the
+// language whose target it is: a run keeps them. A translation that repeats
+// its source is none, and is drafted. The text beside the source in a file
+// whose translations have a file of their own is no translation either.
+func TestAFileThatNamesItsSourceLanguage(t *testing.T) {
+	untranslated := [][2]string{{"Save the file"}, {"Close"}, {"Open"}}
+	texts := [][2]string{{"Save the file", "Datei sichern"}, {"Close", "Close"}, {"Open", "Auf"}}
+	for name, catalog := range catalogIn {
+		format := &project.FormatSpec{Name: name}
+		for _, materialize := range []string{"", project.MaterializeOnConverge} {
+			t.Run(name+" its own file "+materialize, func(t *testing.T) {
+				a, cmd, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{
+					"l/en.txt": catalog("en", untranslated...), "l/de.txt": catalog("en", texts...),
+				}, project.ContentItem{Path: "l/en.txt", Target: "l/{lang}.txt", Format: format})
+				changeRecipe(t, recipe, func(proj *project.KapiProject) { proj.Defaults.Materialize = materialize })
+				require.NoError(t, a.ExecuteUp(cmd, recipe))
+				requireKept(t, fileText(t, filepath.Join(dir, "l", "de.txt")), texts[1][0])
+			})
+			t.Run(name+" in place "+materialize, func(t *testing.T) {
+				a, cmd, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{
+					"app.txt": catalog("en", texts...),
+				}, project.ContentItem{Path: "app.txt", Target: "app.txt", Format: format})
+				changeRecipe(t, recipe, func(proj *project.KapiProject) { proj.Defaults.Materialize = materialize })
+				require.NoError(t, a.ExecuteUp(cmd, recipe))
+				requireKept(t, fileText(t, filepath.Join(dir, "app.txt")), texts[1][0])
+			})
+			t.Run(name+" keys with their English text "+materialize, func(t *testing.T) {
+				english := catalog("en", [2]string{"button.save", "Save the file"}, [2]string{"button.close", "Close"})
+				a, cmd, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{
+					"en/a.txt": english, "en/b.txt": english,
+				}, project.ContentItem{Path: "en/*.txt", Target: "{lang}/{name}.txt", Format: format})
+				changeRecipe(t, recipe, func(proj *project.KapiProject) { proj.Defaults.Materialize = materialize })
+				require.NoError(t, a.ExecuteUp(cmd, recipe))
+				for _, file := range []string{"a.txt", "b.txt"} {
+					german := fileText(t, filepath.Join(dir, "de", file))
+					assert.Contains(t, german, "button.save")
+					assert.NotContains(t, german, "Save the file")
+					assert.Equal(t, english, fileText(t, filepath.Join(dir, "en", file)))
+				}
+			})
+		}
+		// The other ways a source file is read for a run: into every language
+		// of the project, as a preview, and beside the translations the
+		// absorber learns from.
+		english := catalog("en", [2]string{"button.save", "Save the file"}, [2]string{"button.close", "Close"})
+		item := project.ContentItem{Path: "l/en.txt", Target: "l/{lang}.txt", Format: format}
+		t.Run(name+" a run into every language", func(t *testing.T) {
+			a, _, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{"l/en.txt": english}, item)
+			proj, err := project.Load(recipe)
+			require.NoError(t, err)
+			source := filepath.Join(dir, "l", "en.txt")
+			_, err = a.RunFlowAllLocales(t.Context(), FlowRunOptions{FlowName: "translate", Project: proj, ProjectPath: recipe, InputPaths: []string{source}}, nil)
+			require.NoError(t, err)
+			assert.NotContains(t, fileText(t, filepath.Join(dir, "l", "de.txt")), "Save the file")
+		})
+		t.Run(name+" a preview", func(t *testing.T) {
+			a, _, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{"l/en.txt": english}, item)
+			proj, err := project.Load(recipe)
+			require.NoError(t, err)
+			var out bytes.Buffer
+			require.NoError(t, a.WriteBack(t.Context(), WriteBackOptions{Project: proj, ProjectPath: recipe, SourcePath: filepath.Join(dir, "l", "en.txt"), Locale: "de"}, &out))
+			assert.Contains(t, out.String(), "button.save")
+			assert.NotContains(t, out.String(), "Save the file")
+		})
+		t.Run(name+" an extract", func(t *testing.T) {
+			for _, as := range []string{ExtractFormatXLIFF2, "po"} {
+				a, _, recipe, _ := spelledProject(t, []model.LocaleID{"de"}, map[string]string{"l/en.txt": english}, item)
+				named := t.TempDir()
+				cmd := NewEnvCommand(t.Context(), "extract")
+				addKpzExtractFlags(cmd, recipe)
+				cmd.Flags().String("format", as, "")
+				cmd.Flags().String("xliff-version", "", "")
+				cmd.Flags().Bool("force", false, "")
+				require.NoError(t, cmd.Flags().Set("out-dir", named))
+				require.NoError(t, a.RunExtract(cmd))
+				files, err := filepath.Glob(filepath.Join(named, "*"))
+				require.NoError(t, err)
+				require.NotEmpty(t, files)
+				for _, file := range files {
+					if info, serr := os.Stat(file); serr == nil && !info.IsDir() {
+						assert.NotContains(t, fileText(t, file), "Save the file", file)
+					}
+				}
+			}
+		})
+		t.Run(name+" a tool run", func(t *testing.T) {
+			a, _, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{"l/en.txt": english}, item)
+			proj, err := project.Load(recipe)
+			require.NoError(t, err)
+			a.ProjectContext = project.NewProjectContext(proj, recipe)
+			out := filepath.Join(dir, "l", "de.txt")
+			require.NoError(t, a.RunToolOnFiles(t.Context(), ToolRunConfig{
+				ToolName: "passes", Files: []string{filepath.Join(dir, "l", "en.txt")}, OutputTemplate: out, TargetLang: "de",
+				FormatMappings: []FormatMapping{{Pattern: "*.txt", Format: name}},
+				NewTool:        func() (tool.Tool, error) { return &tool.BaseTool{ToolName: "passes"}, nil },
+			}))
+			assert.NotContains(t, fileText(t, out), "Save the file")
+		})
+		t.Run(name+" a text the translated file lacks", func(t *testing.T) {
+			a, cmd, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{
+				"l/en.txt": english, "l/de.txt": catalog("de", [2]string{"button.save", "Datei sichern"}),
+			}, item)
+			require.NoError(t, a.ExecuteUp(cmd, recipe))
+			german := fileText(t, filepath.Join(dir, "l", "de.txt"))
+			assert.Contains(t, german, "Datei sichern")
+			assert.Contains(t, german, "button.close")
+			assert.NotRegexp(t, `[>"]Close[<"]`, german)
+		})
+	}
+}
+
+// requireKept checks a German file of TestAFileThatNamesItsSourceLanguage: its
+// two translations are there, and the text that repeated its source, repeated,
+// was drafted.
+func requireKept(t *testing.T, got, repeated string) {
+	t.Helper()
+	assert.Contains(t, got, "Datei sichern")
+	assert.Contains(t, got, "Auf")
+	assert.Equal(t, 1, strings.Count(got, ">"+repeated+"<")+strings.Count(got, `"`+repeated+`"`), "only the source reads %q: %s", repeated, got)
+}
+
+// A command over one language counts the files left out in that language alone,
+// so a German check doesn't fail for the Portuguese file.
+func TestAFileIsLeftOutInItsLanguageOnly(t *testing.T) {
+	a, _, recipe, dir := leftOutProject(t)
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	for locale, count := range map[string]int{"de": 0, "pt": 3, "": 3} {
+		left, err := a.leftOutOf(proj, dir, nil, locale)
+		require.NoError(t, err)
+		assert.Len(t, left, count, locale)
+		assert.Len(t, a.unsafeTargetWarnings(proj, dir, locale), count, locale)
+	}
+}
+
+// A run of one tool over a file keeps the translations it holds, whether the
+// file names the language of the run, another spelling of it, its source
+// language or none.
+func TestAToolRunKeepsTheTranslationsAFileHolds(t *testing.T) {
+	isolateKapiEnv(t)
+	for name, catalog := range catalogIn {
+		for _, language := range []string{"de", "de-DE", "en", ""} {
+			t.Run(name+" "+language, func(t *testing.T) {
+				file := filepath.Join(t.TempDir(), "app"+map[string]string{"po": ".po", "ts": ".ts"}[name])
+				if filepath.Ext(file) == "" {
+					file += ".xlf"
+				}
+				require.NoError(t, os.WriteFile(file, []byte(catalog(language, [2]string{"Save the file", "Datei sichern"}, [2]string{"Open"})), 0o644))
+				a := &App{SourceLang: "en"}
+				a.InitRegistries()
+				require.NoError(t, a.RunToolOnFiles(t.Context(), ToolRunConfig{
+					ToolName: "passes", Files: []string{file}, OutputTemplate: file, TargetLang: "de",
+					NewTool: func() (tool.Tool, error) { return &tool.BaseTool{ToolName: "passes"}, nil },
+				}))
+				assert.Contains(t, fileText(t, file), "Datei sichern")
+			})
+		}
+	}
 }

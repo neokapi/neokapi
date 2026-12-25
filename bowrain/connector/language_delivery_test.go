@@ -65,6 +65,7 @@ func TestPublishIntoTheLanguageAFileNames(t *testing.T) {
 			{name: "the document is the translation", document: bilingualFile(name, spelled, "Akten"), want: bilingualFile(name, spelled, "Dateien")},
 			{name: "a file in another spelling", document: bilingualFile(name, "", ""), there: bilingualFile(name, spelled, "Akten"), want: "the spelling"},
 			{name: "a template that names its own language", document: bilingualFile(name, "en", "Files"), want: bilingualFile(name, "de", "Dateien"), beside: true},
+			{name: "a document that names its source language", document: bilingualFile(name, "en", "Akten"), want: bilingualFile(name, "de", "Dateien")},
 			{name: "a document of another language", document: bilingualFile(name, "fr", "Fichiers"), left: platconn.LeftOutOtherLanguage},
 			{name: "a file of another language", document: bilingualFile(name, "", ""), there: bilingualFile(name, "fr", "Fichiers"), left: platconn.LeftOutOtherLanguage},
 		} {
@@ -110,6 +111,35 @@ type unreadPO struct{ *po.Reader }
 
 func (unreadPO) TranslationLanguages(io.Reader) ([]model.LocaleID, error) {
 	return nil, safeio.ErrByteBudget
+}
+
+// A delivery into a document that names its source language, or none, keeps the
+// translation of a text it has no words for.
+func TestPublishKeepsATranslationItHasNoWordsFor(t *testing.T) {
+	second := map[string][2]string{
+		"app.xlf":  {`</body>`, `<trans-unit id="2"><source>Folders</source><target>Ordner</target></trans-unit></body>`},
+		"app2.xlf": {`</file>`, `<unit id="2"><segment><source>Folders</source><target>Ordner</target></segment></unit></file>`},
+		"app.po":   {"msgid \"Files\"", "msgid \"Folders\"\nmsgstr \"Ordner\"\n\nmsgid \"Files\""},
+	}
+	for name, add := range second {
+		for _, language := range []string{"", "en"} {
+			t.Run(name+" "+language, func(t *testing.T) {
+				base := t.TempDir()
+				c := setupFileConnector(t, base)
+				writeFile(t, base, name, strings.Replace(bilingualFile(name, language, "Akten"), add[0], add[1], 1))
+				german := translated(t, c, name, name, map[string]string{"Files": "Dateien"})
+				german.Locale = "de"
+				require.Len(t, german.Texts, 2)
+				report, err := c.Publish(t.Context(), []platconn.DocumentTranslation{german}, platconn.PublishOptions{})
+				require.NoError(t, err)
+				require.Empty(t, report.LeftOut)
+				got := readFile(t, base, name)
+				assert.Contains(t, got, "Dateien")
+				assert.NotContains(t, got, "Akten")
+				assert.Contains(t, got, "Ordner")
+			})
+		}
+	}
 }
 
 // A file whose language can't be read can hold any. A delivery leaves it as it

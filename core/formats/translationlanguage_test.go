@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -56,6 +57,8 @@ func TestTranslationLanguage(t *testing.T) {
 			{"no", "nb", "no"},
 			{"de-AT", "de", "de-AT"},
 			{"fr", "de", "fr"},
+			{"en", "de", "de"}, // the source language, which nobody corrected
+			{"en-US", "de", "de"},
 		} {
 			for _, skeleton := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s names %q, asked for %q, skeleton %v", id, tc.named, tc.asked, skeleton), func(t *testing.T) {
@@ -88,6 +91,76 @@ func TestTranslationLanguage(t *testing.T) {
 					assert.Equal(t, "Sichern", blocks[0].TargetText(tc.want))
 				})
 			}
+		}
+	}
+}
+
+// read reads body, a file of format id with its source in English, as tell sets
+// the document.
+func read(t *testing.T, id registry.FormatID, body string, tell func(*model.RawDocument)) []*model.Block {
+	t.Helper()
+	reg := registry.NewFormatRegistry()
+	formats.RegisterAll(reg)
+	reader, err := reg.NewReader(id)
+	require.NoError(t, err)
+	defer reader.Close()
+	doc := testutil.RawDocFromString(body, "en")
+	tell(doc)
+	require.NoError(t, format.OpenDocument(t.Context(), reader, doc))
+	return testutil.CollectBlocks(t, reader.Read(t.Context()))
+}
+
+// A file that names its source language is a copy of a template nobody
+// corrected. What it holds is into the language asked for, except a target that
+// repeats its source, and one of a template whose translations have a file of
+// their own.
+func TestTranslationLanguage_AFileThatNamesItsSourceLanguage(t *testing.T) {
+	repeating := map[registry.FormatID]string{
+		"xliff": `<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2"><file original="a" source-language="en" target-language="en" datatype="plaintext"><body>
+<trans-unit id="1"><source>Save <g id="1">all</g></source><target>Save <g id="1">all</g></target></trans-unit>
+<trans-unit id="2"><source>Open</source><seg-source><mrk mtype="seg" mid="1">Open</mrk></seg-source><target><mrk mtype="seg" mid="1">Open</mrk></target></trans-unit>
+<trans-unit id="3"><source>Save <g id="1">all</g></source><target>Alle <g id="1">sichern</g></target></trans-unit></body></file></xliff>`,
+		"xliff2": `<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="en"><file id="f">
+<unit id="1"><segment><source>Save <pc id="1">all</pc></source><target>Save <pc id="1">all</pc></target></segment></unit>
+<unit id="2"><segment id="a"><source>Open. </source></segment><segment id="b"><source>Close.</source><target>Close.</target></segment></unit>
+<unit id="3"><segment><source>Save <pc id="1">all</pc></source><target>Alle <pc id="1">sichern</pc></target></segment></unit></file></xliff>`,
+		"ts": `<TS version="2.1" sourcelanguage="en" language="en"><context><name>A</name>
+<message><source>Save %1</source><translation>Save %1</translation></message>
+<message numerus="yes"><source>%n file</source><translation>
+<numerusform>%n file</numerusform>
+<numerusform>%n file</numerusform>
+</translation></message>
+<message numerus="yes"><source>%n page</source><translation>
+<numerusform>%n Seite</numerusform>
+<numerusform>%n Seiten</numerusform>
+</translation></message></context></TS>`,
+		"po": "msgid \"\"\nmsgstr \"\"\n\"Language: en\\n\"\n\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\n" +
+			"msgid \"Save\"\nmsgstr \"Save\"\n\nmsgid \"%d file\"\nmsgid_plural \"%d files\"\nmsgstr[0] \"%d file\"\nmsgstr[1] \"%d Dateien\"\n",
+	}
+	for id := range oneLanguage {
+		for _, skeleton := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s skeleton %v", id, skeleton), func(t *testing.T) {
+				holds := func(body string, tell func(*model.RawDocument)) []bool {
+					var out []bool
+					for _, b := range read(t, id, body, tell) {
+						out = append(out, b.TargetText("de") != "")
+					}
+					return out
+				}
+				german := func(d *model.RawDocument) { d.TargetLocale = "de" }
+				elsewhere := func(d *model.RawDocument) { d.TargetLocale, d.TargetElsewhere = "de", true }
+				want := []bool{false, false, true}
+				assert.Equal(t, want, holds(repeating[id], german))
+				assert.Equal(t, []bool{false, false, false}, holds(repeating[id], elsewhere))
+				assert.Equal(t, []bool{true}, holds(namedAs(id, "de-DE"), elsewhere), "a template can hold the language it names")
+
+				// Kept as it is where the file is edited, and not written as
+				// German where the file is written for German.
+				keep := writeIn(t, id, repeating[id], "de", true, func(w format.DataFormatWriter) { w.SetLocale("de") }, func([]*model.Block) {})
+				assert.Equal(t, repeating[id], strings.TrimPrefix(keep, `<?xml version="1.0" encoding="UTF-8"?>`))
+				written := writeIn(t, id, repeating[id], "de", skeleton, func(w format.DataFormatWriter) { format.WriteInLanguage(w, "de", "") }, func([]*model.Block) {})
+				assert.Equal(t, want, holds(written, german), written)
+			})
 		}
 	}
 }
@@ -178,7 +251,7 @@ func TestWriteInLanguage(t *testing.T) {
 						case translated:
 							assert.Contains(t, got, "Speichern")
 							assert.NotContains(t, got, "Sichern")
-						case tc.had == "de-DE" || (tc.had == "en" && id == "po"):
+						case tc.had == "de-DE" || tc.had == "en":
 							assert.Contains(t, got, "Sichern")
 						default:
 							assert.NotContains(t, got, "Sichern")
@@ -186,6 +259,38 @@ func TestWriteInLanguage(t *testing.T) {
 						}
 					})
 				}
+			}
+		}
+	}
+}
+
+// An attribute can have spaces around its equals sign, and another one can end
+// in its name.
+func TestWriteInLanguage_FindsTheAttribute(t *testing.T) {
+	for id, attr := range map[registry.FormatID]string{"xliff": "target-language", "xliff2": "trgLang", "ts": "language"} {
+		for _, skeleton := range []bool{true, false} {
+			for _, named := range []bool{true, false} {
+				if id == "ts" && !named {
+					continue // its writer adds no language to a file that names none
+				}
+				t.Run(fmt.Sprintf("%s skeleton %v named %v", id, skeleton, named), func(t *testing.T) {
+					spelled := ` xmlns:x="urn:x" x:other-` + attr + `="fr"`
+					if named {
+						spelled += "\n " + attr + ` = 'de'`
+					}
+					for _, tell := range []func(format.DataFormatWriter){
+						func(w format.DataFormatWriter) { w.SetLocale("de") },
+						func(w format.DataFormatWriter) { format.WriteInLanguage(w, "de", "") },
+					} {
+						got := writeIn(t, id, fmt.Sprintf(oneLanguage[id], spelled), "de", skeleton, tell, func(blocks []*model.Block) {
+							blocks[0].SetTargetText("de", "Speichern")
+						})
+						blocks := read(t, id, got, func(d *model.RawDocument) { d.TargetLocale = "fr" })
+						require.Len(t, blocks, 1, got)
+						assert.Equal(t, "Speichern", blocks[0].TargetText("de"), got)
+						assert.Len(t, regexp.MustCompile(`\s`+attr+`\s*=`).FindAllString(got, -1), 1, got)
+					}
+				})
 			}
 		}
 	}

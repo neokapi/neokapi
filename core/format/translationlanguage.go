@@ -111,14 +111,39 @@ func SameLanguage(a, b model.LocaleID) bool {
 	return !a.IsEmpty() && !b.IsEmpty() && locale.Minimal(model.NormalizeLocale(a)) == locale.Minimal(model.NormalizeLocale(b))
 }
 
-// TranslationLocale is the language a reader files the translations of a file
-// under. That is told, the language the caller asks for, when the file names
-// the same language or none, and the file's own otherwise.
-func TranslationLocale(told, named model.LocaleID) model.LocaleID {
-	if named.IsEmpty() || SameLanguage(told, named) {
+// TranslationLocale is the language a reader files a translation of doc under,
+// in a file that names its language as named. That is the language the caller
+// asks for (doc.TargetLocale) when the file names the same one or none, and the
+// file's own otherwise.
+//
+// A file can also name its source language, as a copy of a template does when
+// nobody corrected the name. Its translations are taken for ones into the
+// language asked for. Two are not: one that repeats its source, as repeats
+// reports, and one of a document whose translations are in another file
+// (doc.TargetElsewhere).
+//
+// source is the language the file is translated from, as the file or its
+// format says. doc.SourceLocale goes before it.
+func TranslationLocale(doc *model.RawDocument, source, named model.LocaleID, repeats func() bool) model.LocaleID {
+	told := doc.TargetLocale
+	if !doc.SourceLocale.IsEmpty() {
+		source = doc.SourceLocale
+	}
+	switch {
+	case told.IsEmpty():
+		return named
+	case named.IsEmpty(), SameLanguage(told, named):
+		return told
+	case SameLanguage(named, source) && !doc.TargetElsewhere && !repeats():
 		return told
 	}
 	return named
+}
+
+// SameText reports whether two run sequences hold the same words with the same
+// codes in the same places, as a target that repeats its source does.
+func SameText(a, b []model.Run) bool {
+	return model.RunsPlaceholderText(a) == model.RunsPlaceholderText(b)
 }
 
 // HeldTranslationLocale is the language blocks hold the translations of a file

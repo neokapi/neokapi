@@ -74,6 +74,13 @@ func xmlAttrValue(tag []byte, name string) (start, end int, ok bool) {
 	return 0, 0, false
 }
 
+// HasXMLAttr reports whether tag, the bytes of one start tag, has the attribute
+// name.
+func HasXMLAttr(tag []byte, name string) bool {
+	_, _, ok := xmlAttrValue(tag, name)
+	return ok
+}
+
 func isXMLSpace(b byte) bool { return b == ' ' || b == '\t' || b == '\n' || b == '\r' }
 
 // XMLRootTag finds the start tag of the root element in the head of an XML

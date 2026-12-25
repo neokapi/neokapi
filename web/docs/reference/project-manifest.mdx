@@ -288,6 +288,10 @@ otherwise than `kapi.yaml` does. `de` and `de-DE` are one language to kapi, and
 so are `zh-Hans` and `zh-CN`: the file keeps its own spelling. `pt` and `pt-BR`,
 `de` and `de-AT`, or `nb` and `no` are two languages.
 
+A file that still names the source language, as a copied template does, is read
+as the target file it is. A translation there that repeats its source is not
+translated yet, and `kapi up` drafts it.
+
 kapi leaves a file in another language as it is. `kapi up`, `kapi merge` and
 `kapi pull` write every other file and name this one, `kapi status` counts
 nothing in it, and `kapi check --ship` fails for it. To have it translated, write

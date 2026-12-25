@@ -1245,7 +1245,11 @@ func recordRuns(b *model.Block, locale model.LocaleID, approved bool) (src, tgt 
 // another language, and a reader configured differently would pair different
 // blocks.
 func (a *App) pairedRecordBlocks(ctx context.Context, u recordUnit, sourceLocale model.LocaleID) ([]*model.Block, Overlaid, error) {
-	sourceBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.sourcePath, sourceLocale, u.locale, u.config)
+	held := u.locale
+	if !samePath(u.sourcePath, u.targetPath) {
+		held = "" // the source file holds none of its translations
+	}
+	sourceBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.sourcePath, sourceLocale, held, u.config)
 	if err != nil {
 		return nil, Overlaid{}, fmt.Errorf("read source %s: %w", u.sourceRel, err)
 	}

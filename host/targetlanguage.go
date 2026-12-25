@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -122,7 +121,11 @@ func (t targetLanguages) refuse(path string, asked model.LocaleID) error {
 	if !one {
 		return nil
 	}
-	spelled, other := format.SpellingOf(asked, model.LocaleID(t.app.SourceLocale()), named)
+	source := t.rf.Item.ResolvedSourceLanguage(nil, t.proj.Defaults)
+	if source.IsEmpty() {
+		source = model.LocaleID(t.app.SourceLocale())
+	}
+	spelled, other := format.SpellingOf(asked, source, named)
 	shared := t.shared[path]
 	if len(other) == 0 {
 		first := slices.IndexFunc(shared, func(l model.LocaleID) bool { return spelled.IsEmpty() || format.SameLanguage(l, spelled) })
@@ -147,6 +150,29 @@ func (a *App) CheckTargetLanguage(pctx *project.ProjectContext, item *project.Co
 		rf.Format = pctx.DetectFormat(a.FormatReg, rf.Path)
 	}
 	return a.targetLanguagesOf(pctx.Project, pctx.ProjectDir, rf).refuse(path, locale)
+}
+
+// targetElsewhere reports whether the translation into locale of the project's
+// source file at path has a file of its own. It is false for a file that is no
+// source of the project, and for one that keeps its translations beside its
+// text.
+func (a *App) targetElsewhere(path string, locale model.LocaleID) bool {
+	item := a.projectItemFor(path)
+	if item == nil || locale.IsEmpty() {
+		return false
+	}
+	root := a.ProjectContext.ProjectDir
+	rel, _ := projectRelPath(root, path)
+	return itemTargetElsewhere(a.ProjectContext.Project, root, item, rel, locale)
+}
+
+// itemTargetElsewhere is targetElsewhere for the file at rel, a source of item.
+func itemTargetElsewhere(proj *project.KapiProject, root string, item *project.ContentItem, rel string, locale model.LocaleID) bool {
+	if item == nil || item.Target == "" {
+		return false
+	}
+	target := expandTargetTemplate(item.Path, item.Base, item.Target, rel, string(locale), root, proj.Defaults.LocaleFormat)
+	return !samePath(target, filepath.Join(root, filepath.FromSlash(rel)))
 }
 
 // at is the language of the project that the file at path, the target for asked,
@@ -228,19 +254,19 @@ func (a *App) translationLanguagesIn(root, path, name string) (named []model.Loc
 		// A file of a format with one text per block is in one language.
 		return nil, !info.HoldsTranslations(), nil
 	}
-	stat, err := os.Stat(path)
+	f, err := rootpath.Open(root, path)
 	if err != nil {
-		return nil, true, nil //nolint:nilerr // there is no file
+		return nil, true, nil //nolint:nilerr // there is no file, or a write reports why it does not open
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil {
+		return nil, true, err
 	}
 	key := namedLanguagesKey{path: path, format: id, size: stat.Size(), modified: stat.ModTime()}
 	if held, ok := namedLanguages.Load(key); ok {
 		return held.([]model.LocaleID), true, nil
 	}
-	f, err := rootpath.Open(root, path)
-	if err != nil {
-		return nil, true, nil //nolint:nilerr // a write does not open it either, and reports it
-	}
-	defer f.Close()
 	named, err = format.NamedTranslationLanguages(reader, &model.RawDocument{URI: relSlash(root, path), Reader: io.NopCloser(f)})
 	if err != nil {
 		return nil, true, err

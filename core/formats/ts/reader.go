@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -875,7 +876,12 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 					}
 
 					// Set target locale
-					targetLocale := format.TranslationLocale(r.Doc.TargetLocale, model.LocaleID(tsLanguage))
+					targetLocale := format.TranslationLocale(r.Doc, model.LocaleID(tsSrcLanguage), model.LocaleID(tsLanguage), func() bool {
+						if !messageNumerus || len(numerusForms) == 0 {
+							return format.SameText(sourceRuns, transRuns)
+						}
+						return !slices.ContainsFunc(numerusFormRuns, func(form []model.Run) bool { return !format.SameText(sourceRuns, form) })
+					})
 					if targetLocale == "" {
 						targetLocale = r.Doc.SourceLocale
 					}

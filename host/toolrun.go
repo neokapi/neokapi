@@ -664,10 +664,12 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 	}
 
 	doc := &model.RawDocument{
-		URI:          filePath,
-		SourceLocale: model.LocaleID(a.SourceLocale()),
-		Encoding:     a.InputEncoding(),
-		Reader:       io.NopCloser(bytes.NewReader(content)),
+		URI:             filePath,
+		SourceLocale:    model.LocaleID(a.SourceLocale()),
+		TargetLocale:    model.LocaleID(cfg.TargetLang),
+		TargetElsewhere: a.targetElsewhere(filePath, model.LocaleID(cfg.TargetLang)),
+		Encoding:        a.InputEncoding(),
+		Reader:          io.NopCloser(bytes.NewReader(content)),
 	}
 
 	if err := format.OpenDocument(ctx, reader, doc); err != nil {

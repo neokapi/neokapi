@@ -979,7 +979,9 @@ func readReturnedXLIFF(ctx context.Context, root, path string, targets []model.L
 	if locale == "" {
 		return nil, fmt.Errorf("merge: %s names no target language (trgLang)", path)
 	}
-	locale = format.TranslationLocale(doc.TargetLocale, locale)
+	if format.SameLanguage(doc.TargetLocale, locale) {
+		locale = doc.TargetLocale
+	}
 	return &returnedFile{
 		input: path, doc: srcRel, locale: locale,
 		batch:      xliff2.BatchIDFromLayer(layer),
