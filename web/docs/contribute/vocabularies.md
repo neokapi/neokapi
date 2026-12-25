@@ -296,9 +296,9 @@ text and its cell. The look of single words shows only in the original.
 
 | | Alignment | Text colour | Background | Relative size | Cell colour | Colour of empty cells |
 | --- | --- | --- | --- | --- | --- | --- |
+| PowerPoint | Yes | Yes | Yes | Yes | Yes | Yes |
 | Word | Yes | Yes | Yes | Yes | Yes | Yes |
 | Excel | No | No | No | No | No | No |
-| PowerPoint | No | No | No | No | No | No |
 
 <!-- /appearance-table -->
 
