@@ -74,12 +74,13 @@ const (
 
 // The fields of a concept that only a checkout's own writes change. A save of a
 // person's edit names none of them: the properties say in which project a
-// concept applies.
+// concept applies. They have no ConceptField type, which is what a client is
+// offered.
 const (
-	conceptAdvisory   ConceptField = "advisory"
-	conceptProject    ConceptField = "project_id"
-	conceptSource     ConceptField = "source"
-	conceptProperties ConceptField = "properties"
+	conceptAdvisory   = "advisory"
+	conceptProject    = "project_id"
+	conceptSource     = "source"
+	conceptProperties = "properties"
 )
 
 // VoiceField is a field of a voice profile that a save can change.
@@ -247,19 +248,20 @@ func MergeVoice(held profile.VoiceProfile, changes []FieldChange) (profile.Voice
 	return held, merge, nil
 }
 
-// ConceptChanges are the changes that take a concept from was to now: what a
-// client sends that holds both, and what a checkout changed. A term is matched by
-// its language and its text, in any case.
+// ConceptChanges are the changes that take a concept from was to now, in every
+// field a checkout can write. A save refuses four of them: advisory,
+// project_id, source and properties. A term is matched by its language and its
+// text, in any case.
 func ConceptChanges(was, now termtypes.Concept) ([]FieldChange, error) {
 	d := &fieldDiff{}
 	diffSingle(d, string(ConceptDefinition), was.Definition, now.Definition)
 	diffSingle(d, string(ConceptDomain), was.Domain, now.Domain)
 	diffSingle(d, string(ConceptDoNotTranslate), was.DoNotTranslate, now.DoNotTranslate)
 	diffEntries(d, string(ConceptTerms), TermInfos(was.Terms), TermInfos(now.Terms), termName)
-	diffSingle(d, string(conceptAdvisory), was.Advisory, now.Advisory)
-	diffSingle(d, string(conceptProject), was.ProjectID, now.ProjectID)
-	diffSingle(d, string(conceptSource), was.Source, now.Source)
-	diffNamed(d, string(conceptProperties), was.Properties, now.Properties)
+	diffSingle(d, conceptAdvisory, was.Advisory, now.Advisory)
+	diffSingle(d, conceptProject, was.ProjectID, now.ProjectID)
+	diffSingle(d, conceptSource, was.Source, now.Source)
+	diffNamed(d, conceptProperties, was.Properties, now.Properties)
 	return d.changes, d.err
 }
 
