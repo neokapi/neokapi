@@ -355,7 +355,9 @@ known from then on, and a known value is looked for in longer words as well.
 `redaction.LocateNear` finds the name an extractor reports: at the span the
 extractor gives when that writes the name, else through every reading, where a
 word of its own comes first and another case last. `entity-extract` anchors its
-spans with it. The redact step looks for each name in the whole block
+spans with it. It keeps one mark for each place and type, so a date and a person on
+the same words are two marks. Marks of names the text does not write can share a
+place, and are told apart by the name as well. The redact step looks for each name in the whole block
 (`RedactTool.lookFor`), and once more with a space at each inline code
 (`ValuesAt`), since an extractor reads the text without its codes. A name in no
 reading makes the block `SecretAnnotation.Unplaced`. The redact step then

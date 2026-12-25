@@ -575,9 +575,6 @@ func (t *AIEntityExtractTool) attachAnnotationsFromBatch(v tool.BlockView, nerEn
 // the place of the ones an earlier extraction left, and the marks a person made
 // stay: an extractor adds none on the same words.
 func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner.DetectedEntity, llmBlock *llmBlockResult) {
-	// The words the model's entities are on, to reconcile NER + LLM.
-	seen := map[[2]int]bool{}
-
 	// The extractors read the block with each withheld value as its visible
 	// token, and report spans in that text. A model counts badly, so the words it
 	// names say where a span is, and the offsets only when the text does not write
@@ -595,15 +592,6 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 		}
 		return at, written, ok
 	}
-	// An entity the text does not write, at offsets it does not have, is anchored
-	// to all of the text, so a redact step after this one knows of it.
-	entityAnchor := func(text string, offset, length int) (model.Anchor, bool) {
-		at, written, ok := anchor(text, offset, length)
-		if ok || written || strings.TrimSpace(text) == "" {
-			return at, ok
-		}
-		return model.RangeAnchorForBytes(v.SourceRuns(), 0, len(model.RunsText(v.SourceRuns()))), true
-	}
 
 	// An extractor that gave no answer for this block replaces nothing.
 	replaces := func(source model.ExtractionSource) bool {
@@ -615,39 +603,60 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 		return ok && replaces(a.Source)
 	})
 
+	// The entities extractors found, to add each one once.
+	seen := map[entityMention]bool{}
+	for _, s := range entities.spans {
+		if a, ok := s.Value.(*model.EntityAnnotation); ok && extracted(a) {
+			from, to := s.Range.ByteSpan(v.SourceRuns())
+			_, _, written := redaction.LocateNear(v.SourceRuns(), a.Text, from, to)
+			seen[mentionOf(entities.words(s.Range), a, written)] = true
+		}
+	}
+	addEntity := func(offset, length int, ann *model.EntityAnnotation) {
+		at, placed, ok := anchor(ann.Text, offset, length)
+		placed = placed || strings.TrimSpace(ann.Text) == ""
+		if !ok {
+			if placed {
+				return
+			}
+			// The text does not write the name and does not have the offsets. The mark
+			// goes on all of the text, so a redact step after this one knows of it.
+			at = model.RangeAnchorForBytes(v.SourceRuns(), 0, len(model.RunsText(v.SourceRuns())))
+		}
+		mention := mentionOf(entities.words(at), ann, placed)
+		if seen[mention] {
+			return
+		}
+		seen[mention] = true
+		if placed {
+			entities.add(at, ann)
+		} else {
+			entities.put(at, ann)
+		}
+	}
+
 	// Add LLM entities first (preferred classification).
 	if llmBlock != nil {
 		for _, e := range llmBlock.Entities {
-			at, ok := entityAnchor(e.Text, e.Offset, e.Length)
-			if !ok {
-				continue
-			}
-			seen[entities.words(at)] = true
-			ann := &model.EntityAnnotation{
+			addEntity(e.Offset, e.Length, &model.EntityAnnotation{
 				Text:   e.Text,
 				Type:   llmEntityType(e.Type),
 				Locale: t.locale,
 				DNT:    e.DNT,
 				Source: model.ExtractionSourceLLM,
-			}
-			entities.add(at, ann)
+			})
 		}
 	}
 
-	// Add NER entities that don't overlap with LLM entities.
+	// Add the NER entities the LLM did not name.
 	for _, e := range nerEntities {
-		at, ok := entityAnchor(e.Text, e.Offset, e.Length)
-		if !ok || seen[entities.words(at)] {
-			continue
-		}
-		ann := &model.EntityAnnotation{
+		addEntity(e.Offset, e.Length, &model.EntityAnnotation{
 			Text:   e.Text,
 			Type:   e.Type,
 			Locale: t.locale,
 			DNT:    isDefaultDNT(e.Type),
 			Source: model.ExtractionSourceNER,
-		}
-		entities.add(at, ann)
+		})
 	}
 	entities.write()
 
@@ -681,6 +690,30 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 	}
 }
 
+// entityMention is what tells one entity of a block from another: the words it is
+// on and its type. Two extractors can read the same words as a date and as a
+// person, and a redact step asks for one of them only. Names the text does not
+// write can share an anchor, so for those the name counts as well.
+type entityMention struct {
+	words [2]int
+	typ   model.EntityType
+	name  string
+}
+
+func mentionOf(words [2]int, a *model.EntityAnnotation, placed bool) entityMention {
+	m := entityMention{words: words, typ: a.Type}
+	if !placed {
+		m.name = strings.ToLower(strings.Join(strings.Fields(a.Text), " "))
+	}
+	return m
+}
+
+// extracted reports whether an extractor made the mark. Any other mark is a
+// person's, and an extractor adds none on the words of it.
+func extracted(a *model.EntityAnnotation) bool {
+	return a.Source == model.ExtractionSourceLLM || a.Source == model.ExtractionSourceNER
+}
+
 // markSet is the marks of one kind on a block while an extraction adds its own.
 type markSet struct {
 	v       tool.BlockView
@@ -688,7 +721,7 @@ type markSet struct {
 	runs    []model.Run
 	spans   []model.Span
 	ids     map[string]bool
-	covered map[[2]int]bool // the words kept marks are on
+	covered map[[2]int]bool // the words that take no further mark
 	changed bool
 	next    int
 }
@@ -704,7 +737,9 @@ func newMarkSet(v tool.BlockView, kind model.OverlayType, old func(model.Payload
 		}
 		m.spans = append(m.spans, s)
 		m.ids[s.ID] = true
-		m.covered[m.words(s.Range)] = true
+		if a, ok := s.Value.(*model.EntityAnnotation); !ok || !extracted(a) {
+			m.covered[m.words(s.Range)] = true
+		}
 	}
 	return m
 }
@@ -714,12 +749,15 @@ func (m *markSet) words(at model.Anchor) [2]int {
 	return [2]int{start, end}
 }
 
-// add places a mark under the next free id, unless a kept mark is on the same
-// words.
+// add places a mark, unless one that keeps its words to itself is on them.
 func (m *markSet) add(at model.Anchor, value model.Payload) {
-	if m.covered[m.words(at)] {
-		return
+	if !m.covered[m.words(at)] {
+		m.put(at, value)
 	}
+}
+
+// put places a mark under the next free id.
+func (m *markSet) put(at model.Anchor, value model.Payload) {
 	id := ""
 	for id == "" || m.ids[id] {
 		id = fmt.Sprintf("%s:%d", m.kind, m.next)

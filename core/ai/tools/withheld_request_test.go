@@ -3,6 +3,7 @@ package tools_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -300,4 +301,124 @@ func TestAITranslate_LeavesOutATextWhoseEntityIsNowhereInIt(t *testing.T) {
 			assert.Equal(t, []string{"Thank her.", "Write to A. Lovelace.", "Ask Ada\nLovelace first.", "Go on."}, sources)
 		})
 	}
+}
+
+// A model and a recognizer can both report what the text does not write, or report
+// the same words as two things. A redact step asks for some types only, so each
+// report stays a mark of its own, whichever of the two makes it.
+func TestAIEntityExtract_KeepsEveryEntityForTheRedactStep(t *testing.T) {
+	const person, date = "Ada Lovelace", "the tenth of December"
+	for name, tc := range map[string]struct {
+		text           string
+		offset, length int    // where both extractors say it is
+		person         string // the text with persons withheld
+		date           string // and with dates withheld
+		personNowhere  bool
+		dateNowhere    bool
+	}{
+		"both nowhere, outside the text": {"Ask A. L. on 10/12.", 90, 8, "[REDACTED:Person]", "[REDACTED:Date]", true, true},
+		"both nowhere, at one place":     {"Ask A. L. on 10/12.", 4, 5, "[REDACTED:Person]", "[REDACTED:Date]", true, true},
+		"the text is the person":         {"Ada Lovelace", 90, 8, "[REDACTED:Person]", "[REDACTED:Date]", false, true},
+		"the text is the date":           {"The tenth of\nDecember", 0, 21, "[REDACTED:Person]", "[REDACTED:Date]", true, false},
+	} {
+		for _, personFrom := range []model.ExtractionSource{model.ExtractionSourceLLM, model.ExtractionSourceNER} {
+			for _, steps := range []int{1, 2} {
+				for _, withheld := range []string{"person", "date"} {
+					t.Run(fmt.Sprintf("%s/person from %s/%d steps/%s withheld", name, personFrom, steps, withheld), func(t *testing.T) {
+						byModel, byRecognizer := extractionEntity{Text: person, Type: "person"}, ner.DetectedEntity{Text: date, Type: model.EntityDate}
+						if personFrom == model.ExtractionSourceNER {
+							byModel, byRecognizer = extractionEntity{Text: date, Type: "date"}, ner.DetectedEntity{Text: person, Type: model.EntityPerson}
+						}
+						byModel.Offset, byModel.Length = tc.offset, tc.length
+						byRecognizer.Offset, byRecognizer.Length = tc.offset, tc.length
+						marked := extractIn(t, steps, model.NewBlock("tu1", tc.text), byModel, byRecognizer)
+						require.Len(t, marked.OverlayOf(model.OverlayEntity).Spans, 2)
+
+						redact, err := libtools.NewRedactTool(&libtools.RedactConfig{EntityTypes: []string{withheld}, Detectors: []string{libtools.DetectEntities}})
+						require.NoError(t, err)
+						got := runStepIn(t.Context(), t, redact, []*model.Part{{Type: model.PartBlock, Resource: marked}})[0].Resource.(*model.Block)
+						want, nowhere := tc.person, tc.personNowhere
+						if withheld == "date" {
+							want, nowhere = tc.date, tc.dateNowhere
+						}
+						shown, _ := redaction.VisibleText(got.SourceRuns())
+						assert.Equal(t, want, shown)
+						entry := got.Annotations[redaction.SecretAnnotationKey].(*redaction.SecretAnnotation)
+						assert.Equal(t, nowhere, entry.Unplaced)
+						_, err = redaction.NewEgress(entry.Policy, entry).Redact(t.Context(), []string{shown})
+						assert.Equal(t, nowhere, err != nil, "whether a request with the text is refused")
+					})
+				}
+			}
+		}
+	}
+}
+
+// Two extractors that read the same words differently leave two marks, and two
+// that agree leave one. So does an extraction that runs again.
+func TestAIEntityExtract_AddsEachEntityOnce(t *testing.T) {
+	for name, tc := range map[string]struct {
+		text         string
+		byModel      extractionEntity
+		byRecognizer ner.DetectedEntity
+		want         []model.EntityType
+	}{
+		"they agree": {"Ask Ada now", extractionEntity{Text: "Ada", Type: "person", Offset: 4, Length: 3},
+			ner.DetectedEntity{Text: "Ada", Type: model.EntityPerson, Offset: 4, Length: 3}, []model.EntityType{model.EntityPerson}},
+		"they agree on one nowhere": {"Ask her now", extractionEntity{Text: "Ada  Lovelace", Type: "person", Offset: 90, Length: 3},
+			ner.DetectedEntity{Text: "ada lovelace", Type: model.EntityPerson, Offset: 90, Length: 3}, []model.EntityType{model.EntityPerson}},
+		"they differ": {"Ask Ada now", extractionEntity{Text: "Ada", Type: "product", Offset: 90, Length: 3},
+			ner.DetectedEntity{Text: "Ada", Type: model.EntityPerson, Offset: 4, Length: 3}, []model.EntityType{model.EntityProduct, model.EntityPerson}},
+	} {
+		for _, steps := range []int{1, 2} {
+			t.Run(fmt.Sprintf("%s/%d steps", name, steps), func(t *testing.T) {
+				block := model.NewBlock("tu1", tc.text)
+				for range 2 {
+					block = extractIn(t, steps, block, tc.byModel, tc.byRecognizer)
+					var got []model.EntityType
+					for _, s := range block.OverlayOf(model.OverlayEntity).Spans {
+						got = append(got, s.Value.(*model.EntityAnnotation).Type)
+					}
+					assert.ElementsMatch(t, tc.want, got)
+				}
+			})
+		}
+	}
+}
+
+// A person's mark keeps its words to itself, except from a name the text does not
+// write: that one says nothing about these words.
+func TestAIEntityExtract_LeavesAPersonsWords(t *testing.T) {
+	block := model.NewBlock("tu1", "Dashboard")
+	block.AddOverlaySpan(model.OverlayEntity, model.Span{ID: "entity:0", Range: model.RangeAnchor(block.SourceRuns(), 0, 9),
+		Value: &model.EntityAnnotation{Text: "Dashboard", Type: model.EntityProduct, Source: model.ExtractionSourceManual}})
+	got := extractIn(t, 1, block, extractionEntity{Text: "Dashboard", Type: "person", Offset: 0, Length: 9},
+		ner.DetectedEntity{Text: "Ada Lovelace", Type: model.EntityPerson, Offset: 0, Length: 9})
+	spans := got.OverlayOf(model.OverlayEntity).Spans
+	require.Len(t, spans, 2)
+	assert.Equal(t, model.ExtractionSourceManual, spans[0].Value.(*model.EntityAnnotation).Source)
+	assert.Equal(t, "Ada Lovelace", spans[1].Value.(*model.EntityAnnotation).Text)
+}
+
+// extractIn runs an extraction over block in which a model and a recognizer each
+// report one entity, in one step or in two.
+func extractIn(t *testing.T, steps int, block *model.Block, byModel extractionEntity, byRecognizer ner.DetectedEntity) *model.Block {
+	t.Helper()
+	mock := aiprovider.NewMockProvider()
+	mock.ChatStructuredFunc = func(context.Context, []aiprovider.Message, aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
+		return &aiprovider.ChatResponse{Model: "test", Content: extractionResponse([]extractionBlock{{
+			BlockID: "tu1", Entities: []extractionEntity{byModel}, TermCandidates: []extractionTermCan{},
+		}})}, nil
+	}
+	recognizer := &mockNERProvider{entities: map[string][]ner.DetectedEntity{"": {byRecognizer}}}
+	cfg := aitools.AIEntityExtractConfig{Locale: "en"}
+	chain := []tool.Tool{aitools.NewAIEntityExtractTool(mock, recognizer, cfg)}
+	if steps == 2 {
+		chain = []tool.Tool{aitools.NewAIEntityExtractTool(mock, nil, cfg), aitools.NewAIEntityExtractTool(nil, recognizer, cfg)}
+	}
+	parts := []*model.Part{{Type: model.PartBlock, Resource: block}}
+	for _, step := range chain {
+		parts = runStepIn(t.Context(), t, step, parts)
+	}
+	return parts[0].Resource.(*model.Block)
 }
