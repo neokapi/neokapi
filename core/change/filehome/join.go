@@ -35,6 +35,9 @@ type joinedEdition struct {
 	// match maps the index of a document block to the index of the edition
 	// file's block that holds its edition.
 	match map[int]int
+	// spelled is how the file names the edition's language, set before the file is
+	// written from the document (languageOf).
+	spelled model.LocaleID
 	// guess marks the document blocks whose partner is a guess (Pairs.Guess),
 	// and unsure says that the file holds a block that is one. rebuild is
 	// Pairs.Rebuild.

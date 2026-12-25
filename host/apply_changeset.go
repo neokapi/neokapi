@@ -532,7 +532,7 @@ var retiredShapes = map[string]retiredShape{
 	"review": {`"file", "id", "locale" and "status"`,
 		`{"op": "decide", "at": {"doc": "docs/guide.md", "block": "<block key>", "edition": "fr"}, "if_match": "<rev>", "outcome": "establish"}`},
 	"term": {`"op", "term" and "status"`,
-		`{"op": "term", "action": "upsert", "term": "...", "status": "preferred", "replaces": "..."}`},
+		`{"op": "term", "action": "upsert", "term": "...", "status": "forbidden", "replacement": "..."}`},
 	"memory": {`"op", "source" and "target"`,
 		`{"op": "memory", "action": "add", "from": {"edition": "en", "text": "..."}, "to": {"edition": "fr", "text": "..."}}`},
 	"recipe": {`"op", "path" and "value"`,

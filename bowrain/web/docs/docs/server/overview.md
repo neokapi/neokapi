@@ -56,7 +56,7 @@ server.
 ## Deployment {#deployment}
 
 See [Installation](/server/installation) for Docker and native binary setup, and
-[Self-Hosting](/server/self-hosting) for production configuration with TLS,
+[Self-hosting](/server/self-hosting) for production configuration with TLS,
 persistent storage, and backups.
 
 ## Next Steps {#next-steps}

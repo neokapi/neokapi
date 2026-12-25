@@ -2,6 +2,8 @@ package filehome_test
 
 import (
 	"context"
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,7 +13,9 @@ import (
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/filehome"
+	"github.com/neokapi/neokapi/core/formats/po"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/safeio"
 )
 
 const frenchPO = "msgid \"\"\nmsgstr \"\"\n\"Language: fr\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\nmsgid \"Hello\"\nmsgstr \"Bonjour\"\n"
@@ -53,8 +57,8 @@ func TestFileHome_RemovingATranslationABilingualFileHolds(t *testing.T) {
 		want      string // empty: refused, the file as it was
 	}{
 		{doc: "fr.po", body: frenchPO, target: "fr", want: strings.Replace(frenchPO, `msgstr "Bonjour"`, `msgstr ""`, 1)},
-		{doc: "fr.xlf", body: frenchXLIFF},
-		{doc: "fr.xliff", body: xliff2},
+		{doc: "fr.xlf", body: frenchXLIFF, want: strings.Replace(frenchXLIFF, "<target>Bonjour</target>", "", 1)},
+		{doc: "fr.xliff", body: xliff2, want: strings.Replace(xliff2, "<target>Bonjour</target>", "<target></target>", 1)},
 		{doc: "fr.tmx", body: tmx},
 	}
 	for _, tc := range tests {
@@ -97,9 +101,8 @@ func TestFileHome_RemovingATranslationABilingualFileHolds(t *testing.T) {
 
 // A translation kept in a bilingual file of its own (fr/messages.po beside
 // messages.po, as a recipe's target template keeps it) is removed the same
-// way: the PO catalog's entry loses its msgstr. The XLIFF writers would fill
-// the unit from its source, so they refuse the removal with the file left as
-// it was. The document's own file is never written.
+// way: the PO catalog's entry loses its msgstr, and the XLIFF unit its target.
+// The document's own file is never written.
 func TestFileHome_RemovingATranslationFromItsOwnBilingualFile(t *testing.T) {
 	xliff2 := func(lang, target string) string {
 		tgt := ""
@@ -117,12 +120,14 @@ func TestFileHome_RemovingATranslationFromItsOwnBilingualFile(t *testing.T) {
 	frenchXLIFF2 := xliff2("fr", "Bonjour")
 	tests := []struct {
 		name, doc, source, translation string
-		want                           string // empty: refused, the file as it was
+		want                           string
 	}{
 		{name: "a PO catalog", doc: "messages.po", source: poCatalog("en", [2]string{"Hello", ""}), translation: frenchPO,
 			want: strings.Replace(frenchPO, `msgstr "Bonjour"`, `msgstr ""`, 1)},
-		{name: "an XLIFF 1.2 file", doc: "a.xlf", source: strings.Replace(frenchXLIFF, "<target>Bonjour</target>", "", 1), translation: frenchXLIFF},
-		{name: "an XLIFF 2 file", doc: "a.xliff", source: xliff2("en", ""), translation: frenchXLIFF2},
+		{name: "an XLIFF 1.2 file", doc: "a.xlf", source: strings.Replace(frenchXLIFF, "<target>Bonjour</target>", "", 1), translation: frenchXLIFF,
+			want: strings.Replace(frenchXLIFF, "<target>Bonjour</target>", "", 1)},
+		{name: "an XLIFF 2 file", doc: "a.xliff", source: xliff2("en", ""), translation: frenchXLIFF2,
+			want: strings.Replace(frenchXLIFF2, "<target>Bonjour</target>", "<target></target>", 1)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -141,15 +146,6 @@ func TestFileHome_RemovingATranslationFromItsOwnBilingualFile(t *testing.T) {
 			}}, person)
 			require.NoError(t, err)
 			assert.Equal(t, tc.source, f.read(t, tc.doc), "the document's own file is never written")
-			if tc.want == "" {
-				require.Equal(t, change.SetRefused, res.Status, "%+v", res.Ops)
-				require.NotNil(t, res.Ops[0].Error)
-				assert.Equal(t, change.CodeUnsupported, res.Ops[0].Error.Code)
-				assert.Equal(t, string(change.KindRemoveEdition), res.Ops[0].Error.Capability)
-				assert.Contains(t, res.Ops[0].Error.Message, "would write its source in its place")
-				assert.Equal(t, tc.translation, f.read(t, "fr/"+tc.doc), "nothing is written")
-				return
-			}
 			require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
 			assert.Equal(t, tc.want, f.read(t, "fr/"+tc.doc))
 			page, err = f.svc.Read(ctx, change.ReadRequest{Doc: tc.doc, Editions: []model.EditionKey{french}})
@@ -160,76 +156,42 @@ func TestFileHome_RemovingATranslationFromItsOwnBilingualFile(t *testing.T) {
 	}
 }
 
-// A removal the XLIFF writer would turn into the source refuses that
-// operation alone: an edit of another unit in the same change set is not
-// applied, blocked by the refusal, whether the XLIFF file is the document or
-// the file of the translation, and nothing is written.
+// A removal the TMX writer would turn into the source refuses that operation
+// alone: an edit of another unit in the same change set is not applied, blocked
+// by the refusal, and nothing is written.
 func TestFileHome_ABilingualRemovalRefusalHoldsTheEditBesideIt(t *testing.T) {
-	xliff := func(hello, bye string) string {
-		target := func(s string) string {
-			if s == "" {
-				return ""
-			}
-			return "<target>" + s + "</target>"
-		}
-		return `<?xml version="1.0" encoding="UTF-8"?>
-<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
-<file original="a.txt" source-language="en" target-language="fr" datatype="plaintext">
-<body>
-<trans-unit id="1"><source>Hello</source>` + target(hello) + `</trans-unit>
-<trans-unit id="2"><source>Goodbye</source>` + target(bye) + `</trans-unit>
-</body>
-</file>
-</xliff>
+	const memory = `<?xml version="1.0" encoding="UTF-8"?>
+<tmx version="1.4"><header srclang="en" datatype="plaintext" segtype="sentence" adminlang="en" creationtool="t" creationtoolversion="1" o-tmf="t"/><body>
+<tu tuid="1"><tuv xml:lang="en"><seg>Hello</seg></tuv><tuv xml:lang="fr"><seg>Bonjour</seg></tuv></tu>
+<tu tuid="2"><tuv xml:lang="en"><seg>Goodbye</seg></tuv><tuv xml:lang="fr"><seg>Au revoir</seg></tuv></tu>
+</body></tmx>
 `
+	f := newFixture(t, map[string]string{"a.tmx": memory})
+	ctx := context.Background()
+	page, err := f.svc.Read(ctx, change.ReadRequest{Doc: "a.tmx"})
+	require.NoError(t, err)
+	require.Len(t, page.Blocks, 2)
+	at := func(b change.BlockRead) change.Ref {
+		r := b.Ref
+		r.Edition = mustEdition(t, "fr")
+		return r
 	}
-	french := xliff("Bonjour", "Au revoir")
-	tests := []struct {
-		name, holder string
-		files        map[string]string
-		catalog      bool
-	}{
-		{name: "the document", holder: "a.xlf", files: map[string]string{"a.xlf": french}},
-		{name: "the translation's own file", holder: "fr/a.xlf", files: map[string]string{"a.xlf": xliff("", ""), "fr/a.xlf": french}, catalog: true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			var f *fixture
-			if tc.catalog {
-				f = newCatalogFixture(t, tc.files, filehome.Options{})
-			} else {
-				f = newFixture(t, tc.files)
-			}
-			ctx := context.Background()
-			fr := mustEdition(t, "fr")
-			page, err := f.svc.Read(ctx, change.ReadRequest{Doc: "a.xlf", Editions: []model.EditionKey{fr}})
-			require.NoError(t, err)
-			require.Len(t, page.Blocks, 2)
-			at := func(b change.BlockRead) change.Ref {
-				r := b.Ref
-				r.Edition = fr
-				return r
-			}
-			hello, bye := page.Blocks[0], page.Blocks[1]
-			res, err := f.svc.Apply(ctx, change.Set{Ops: []change.Op{
-				setOp(at(bye), bye.Editions["fr"].Rev, "Salut"),
-				{Kind: change.KindRemoveEdition, At: at(hello), IfMatch: hello.Editions["fr"].Rev, Body: &change.RemoveEdition{}},
-			}}, person)
-			require.NoError(t, err)
-			require.Equal(t, change.SetRefused, res.Status, "%+v", res.Ops)
-			require.NotNil(t, res.Ops[1].Error)
-			assert.Equal(t, change.CodeUnsupported, res.Ops[1].Error.Code)
-			assert.Equal(t, string(change.KindRemoveEdition), res.Ops[1].Error.Capability)
-			assert.Contains(t, res.Ops[1].Error.Message, "would write its source in its place")
-			assert.Equal(t, change.OpNotApplied, res.Ops[0].Status, "%+v", res.Ops[0])
-			assert.Nil(t, res.Ops[0].Error)
-			require.NotNil(t, res.Ops[0].BlockedBy)
-			assert.Equal(t, 1, *res.Ops[0].BlockedBy)
-			for name, body := range tc.files {
-				assert.Equal(t, body, f.read(t, name), "%s stays as it was", name)
-			}
-		})
-	}
+	hello, bye := page.Blocks[0], page.Blocks[1]
+	res, err := f.svc.Apply(ctx, change.Set{Ops: []change.Op{
+		setOp(at(bye), bye.Editions["fr"].Rev, "Salut"),
+		{Kind: change.KindRemoveEdition, At: at(hello), IfMatch: hello.Editions["fr"].Rev, Body: &change.RemoveEdition{}},
+	}}, person)
+	require.NoError(t, err)
+	require.Equal(t, change.SetRefused, res.Status, "%+v", res.Ops)
+	require.NotNil(t, res.Ops[1].Error)
+	assert.Equal(t, change.CodeUnsupported, res.Ops[1].Error.Code)
+	assert.Equal(t, string(change.KindRemoveEdition), res.Ops[1].Error.Capability)
+	assert.Contains(t, res.Ops[1].Error.Message, "would write its source in its place")
+	assert.Equal(t, change.OpNotApplied, res.Ops[0].Status, "%+v", res.Ops[0])
+	assert.Nil(t, res.Ops[0].Error)
+	require.NotNil(t, res.Ops[0].BlockedBy)
+	assert.Equal(t, 1, *res.Ops[0].BlockedBy)
+	assert.Equal(t, memory, f.read(t, "a.tmx"))
 }
 
 // TestFileHome_ABilingualFileTakesOnlyTheEditionsItHolds pins rule 7 of the
@@ -386,4 +348,26 @@ func TestFileHome_ABilingualTranslationFileHoldsTheEditionAsItsTranslation(t *te
 			assert.Equal(t, tc.source, f.read(t, "messages.po"), "the source catalog is untouched")
 		})
 	}
+}
+
+// unreadPO reads PO files whose language it can't read.
+type unreadPO struct{ *po.Reader }
+
+func (unreadPO) TranslationLanguages(io.Reader) ([]model.LocaleID, error) {
+	return nil, safeio.ErrByteBudget
+}
+
+// A file whose language can't be read, as one over the limit of a read, can
+// hold any. The check before a write fails and says why.
+func TestCheckLanguage_AFileThatCantBeReadForIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.po")
+	home := filehome.New(filehome.DirLayout{Root: filepath.Dir(path), SourceLocale: "en"}, filehome.Options{})
+	reader := unreadPO{po.NewReader()}
+	_, err := home.CheckLanguage(path, reader, "en", "de")
+	require.NoError(t, err, "there is no file")
+
+	require.NoError(t, os.WriteFile(path, []byte(frenchPO), 0o644))
+	_, err = home.CheckLanguage(path, reader, "en", "de")
+	require.ErrorIs(t, err, safeio.ErrByteBudget)
+	assert.ErrorContains(t, err, "app.po")
 }

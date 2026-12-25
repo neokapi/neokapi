@@ -2,11 +2,13 @@ package po
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -23,7 +25,15 @@ type Writer struct {
 	pluralGroup   []*model.Block
 	pendingBlock  bool // true if we've written metadata (comment/ref/flags) for the next block
 	lineEnd       string
+	nameAs        model.LocaleID // the language NameLanguage names
+	hasHeader     bool           // the header is written
 }
+
+var _ format.LanguageNamer = (*Writer)(nil)
+
+// NameLanguage makes the catalog name the language SetLocale tells the writer
+// in the Language field of its header (format.LanguageNamer).
+func (w *Writer) NameLanguage(spelled model.LocaleID) { w.nameAs = spelled }
 
 // nl returns the writer's line separator. CRLF when the skeleton's
 // first text entry contained \r\n (Windows / okapi-emitted .po), else
@@ -146,27 +156,55 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block) error {
 // xgettext template leaves it.
 var languageFieldRE = regexp.MustCompile(`(?m)^("Language:[ \t]*)([^"\\]*)(\\n")`)
 
+// headerRE matches the entry that opens a catalog, one field to a quoted line.
+var headerRE = regexp.MustCompile(`(?m)^msgid ""\r?\nmsgstr ""(\r?\n)((?:"[^\n]*\n)*)`)
+
+// afterLanguage reports whether a header field stands after Language in the
+// order gettext writes them.
+func afterLanguage(field string) bool {
+	return strings.HasPrefix(field, "MIME-Version:") || strings.HasPrefix(field, "Content-Type:") ||
+		strings.HasPrefix(field, "Content-Transfer-Encoding:") || strings.HasPrefix(field, "Plural-Forms:")
+}
+
+// addLanguage gives the header in text, the start of a catalog, a Language
+// field. Text without a header stays as it is.
+func addLanguage(text []byte, language model.LocaleID) []byte {
+	m := headerRE.FindSubmatchIndex(text)
+	if m == nil || bytes.Contains(text[m[4]:m[5]], []byte(`"Language:`)) {
+		return text
+	}
+	at := m[5]
+	for i := m[4]; i < m[5]; {
+		line, _, _ := bytes.Cut(text[i:m[5]], []byte("\n"))
+		if afterLanguage(string(bytes.TrimPrefix(line, []byte(`"`)))) {
+			at = i
+			break
+		}
+		i += len(line) + 1
+	}
+	return slices.Concat(text[:at], []byte(`"Language: `+locale.ToPosix(string(language))+`\n"`), text[m[2]:m[3]], text[at:])
+}
+
 // nameLanguage sets the Language field of a header to the language the writer
-// fills the catalog in. A catalog is translated from one whose header names the
-// source language or none, and a reader files the translations under the
-// language the header names. A field that names the language already, as fr_FR
-// does French, keeps its spelling, and a header without the field gets none.
+// writes the catalog in (NameLanguage). A catalog is translated from one whose
+// header names the source language or none, and a reader files the translations
+// under the language the header names. A field that names the language already,
+// as fr_FR does French, keeps its spelling. A header without the field gets one.
 func (w *Writer) nameLanguage(header []byte) []byte {
-	if w.Locale.IsEmpty() {
+	if w.nameAs.IsEmpty() {
 		return header
 	}
 	m := languageFieldRE.FindSubmatchIndex(header)
 	if m == nil {
+		return addLanguage(header, w.nameAs)
+	}
+	if format.SameLanguage(model.LocaleID(strings.TrimSpace(string(header[m[4]:m[5]]))), w.nameAs) {
 		return header
 	}
-	if had, err := locale.Canonical(strings.TrimSpace(string(header[m[4]:m[5]]))); err == nil &&
-		locale.Minimal(had) == locale.Minimal(w.Locale) {
-		return header
-	}
-	out := make([]byte, 0, len(header)+len(w.Locale)+1)
+	out := make([]byte, 0, len(header)+len(w.nameAs)+1)
 	out = append(out, bytes.TrimRight(header[:m[4]], " \t")...)
 	out = append(out, ' ')
-	out = append(out, locale.ToPosix(string(w.Locale))...)
+	out = append(out, locale.ToPosix(string(w.nameAs))...)
 	return append(out, header[m[6]:]...)
 }
 
@@ -266,28 +304,26 @@ func (w *Writer) writeBlockAsMsgstr(blocks map[string]*model.Block, refID string
 // msgstrText resolves what belongs in a block's msgstr slot, and whether the
 // writer can say.
 //
-// With an active locale the writer is merging that locale into the catalog, so
-// the answer is its target — empty when there is none, which is PO's spelling of
-// "untranslated" and the long-standing behaviour.
+// With an active locale the writer merges that locale into the catalog, and the
+// answer is its target. An entry with none is written empty, which is how PO
+// spells "untranslated". A catalog in another language keeps its translation
+// there, unless the writer writes the catalog for that locale (NameLanguage).
 //
-// With NO active locale the writer is reproducing the catalog rather than merging
-// into it, and the msgstr slot still belongs to the locale the reader attached it
-// under. The model's target for that locale is then the authority — the rule
-// #1471 established for .kbf.json, here under a non-write locale (#1482). Before this,
-// "no active locale" resolved to the empty string, so every translated msgstr was
-// rewritten empty: `kapi apply` and the MCP edit tool pass no write locale at
-// all, and `kapi ksed -i` passes one only with --target-lang, so editing a source
-// string in a translated catalog blanked every translation in it and exited 0.
+// With no active locale the writer reproduces the catalog. The slot belongs to
+// the locale the reader attached it under, and the model's target for that one
+// is the answer. An edit of a source string that names no locale (`kapi apply`,
+// `ksed -i`) keeps every translation that way.
 //
-// When no locale was recorded either — a monolingual catalog, where the msgstr
-// carries the source and no target is ever attached — the writer knows nothing
-// about the slot and says so, and its caller keeps the captured bytes.
+// A monolingual catalog records no locale: its msgstr carries the source. The
+// writer then knows nothing about the slot, and its caller keeps the captured
+// bytes.
 func (w *Writer) msgstrText(block *model.Block) (text poValue, known bool) {
-	if !w.Locale.IsEmpty() {
+	slot, ok := format.VerbatimSlotLocale(block, propRawMsgstr)
+	switch {
+	case ok && !block.HasTarget(w.Locale) && (w.nameAs.IsEmpty() || format.SameLanguage(slot, w.Locale)):
+		return renderTarget(block, slot), true
+	case !w.Locale.IsEmpty():
 		return renderTarget(block, w.Locale), true
-	}
-	if loc, ok := format.VerbatimSlotLocale(block, propRawMsgstr); ok {
-		return renderTarget(block, loc), true
 	}
 	return poValue{}, false
 }
@@ -324,11 +360,14 @@ func (w *Writer) writePart(part *model.Part) error {
 	case model.PartData:
 		return w.writeData(part)
 	case model.PartBlock:
+		if err := w.openCatalog(); err != nil {
+			return err
+		}
 		return w.writeBlock(part)
 	case model.PartGroupStart:
 		w.inPlural = true
 		w.pluralGroup = nil
-		return nil
+		return w.openCatalog()
 	case model.PartGroupEnd:
 		err := w.writePluralGroup()
 		w.inPlural = false
@@ -339,6 +378,16 @@ func (w *Writer) writePart(part *model.Part) error {
 	}
 }
 
+// openCatalog writes a header before the first entry of a catalog made from
+// a document that has none, such as one of another format, so that the catalog
+// names its language.
+func (w *Writer) openCatalog() error {
+	if w.hasHeader || w.nameAs.IsEmpty() || w.pendingBlock {
+		return nil
+	}
+	return w.writeHeader("Content-Type: text/plain; charset=" + cmp.Or(w.EffectiveOutputOptions().Encoding, "UTF-8"))
+}
+
 func (w *Writer) writeData(part *model.Part) error {
 	data, ok := part.Resource.(*model.Data)
 	if !ok {
@@ -347,26 +396,7 @@ func (w *Writer) writeData(part *model.Part) error {
 
 	switch data.Name {
 	case "header":
-		content := data.Properties["content"]
-		w.writeEntryGap()
-		if _, err := fmt.Fprint(w.Output, "msgid \"\"\n"); err != nil {
-			return err
-		}
-		if _, err := fmt.Fprint(w.Output, "msgstr \"\"\n"); err != nil {
-			return err
-		}
-		// Write header lines as continuation strings
-		lines := strings.Split(content, "\n")
-		for _, line := range lines {
-			if line == "" {
-				continue
-			}
-			escaped := w.nameLanguage([]byte(quotePO(line + "\n")))
-			if _, err := fmt.Fprintf(w.Output, "%s\n", escaped); err != nil {
-				return err
-			}
-		}
-		return nil
+		return w.writeHeader(data.Properties["content"])
 
 	case "comment":
 		comment := data.Properties["comment"]
@@ -408,6 +438,34 @@ func (w *Writer) writeData(part *model.Part) error {
 		return nil
 	}
 
+	return nil
+}
+
+// writeHeader writes the entry that opens a catalog. content is its fields,
+// one to a line.
+func (w *Writer) writeHeader(content string) error {
+	w.hasHeader = true
+	w.writeEntryGap()
+	if _, err := fmt.Fprint(w.Output, "msgid \"\"\nmsgstr \"\"\n"); err != nil {
+		return err
+	}
+	lines := strings.Split(content, "\n")
+	if !w.nameAs.IsEmpty() && !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "Language:") }) {
+		at := slices.IndexFunc(lines, afterLanguage)
+		if at < 0 {
+			at = len(lines)
+		}
+		lines = slices.Insert(lines, at, "Language: "+locale.ToPosix(string(w.nameAs)))
+	}
+	for _, line := range lines {
+		if line == "" {
+			continue
+		}
+		escaped := w.nameLanguage([]byte(quotePO(line + "\n")))
+		if _, err := fmt.Fprintf(w.Output, "%s\n", escaped); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

@@ -175,15 +175,10 @@ func (w *Writer) writeFromSkeleton() error {
 	})
 }
 
-// replaySkeleton walks the skeleton store, resolving each "tuIdx:lang" ref via
+// replaySkeleton walks the skeleton store, resolving each ref (skelRefOf) via
 // blockAt (a whole-slice index in buffered mode, or an on-demand pull in
 // streaming mode). It is shared by writeFromSkeleton (buffered) and streamWrite.
 func (w *Writer) replaySkeleton(blockAt func(int) *model.Block) error {
-	srcLang := strings.ToLower(w.headerProps["srclang"])
-	if srcLang == "" {
-		srcLang = "en"
-	}
-
 	curTU := -1
 	emittedLangs := map[model.LocaleID]bool{}
 
@@ -257,23 +252,26 @@ func (w *Writer) replaySkeleton(blockAt func(int) *model.Block) error {
 				curTU = tuIdx
 				emittedLangs = map[model.LocaleID]bool{}
 			}
-			lang := refSuffix
-			emittedLangs[model.NormalizeLocale(model.LocaleID(lang))] = true
-
+			lang, emptyTag := strings.CutSuffix(refSuffix, emptyTagEnd)
 			var runs []model.Run
-			langLower := strings.ToLower(lang)
-			if langMatches(langLower, srcLang) {
+			if lang == "" {
 				runs = format.AuthoritativeRuns(block)
 			} else {
-				localeID := model.LocaleID(lang)
-				if block.HasTarget(localeID) {
-					runs = block.TargetRuns(localeID)
-				} else {
-					runs = format.AuthoritativeRuns(block)
-				}
+				emittedLangs[model.NormalizeLocale(model.LocaleID(lang))] = true
+				// A unit with no translation into the language keeps an empty
+				// <seg>: its source there would read as a translation.
+				runs = block.TargetRuns(model.LocaleID(lang))
 			}
 
-			if _, err := io.WriteString(w.Output, renderTMXSeg(runs)); err != nil {
+			seg := renderTMXSeg(runs)
+			if emptyTag {
+				if seg == "" {
+					seg = emptyTagEnd
+				} else {
+					seg = ">" + seg + "</seg>"
+				}
+			}
+			if _, err := io.WriteString(w.Output, seg); err != nil {
 				return err
 			}
 		}

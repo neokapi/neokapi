@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -283,7 +284,11 @@ func itemOf(b body, subject optypes.Subject) event.ContextItemKind {
 func sampleOf(subject optypes.Subject, verb event.ContextOperation) event.ContextSample {
 	switch subject.Kind {
 	case optypes.SubjectTerm:
-		if rule, ok := subject.Rule(); ok {
+		if rule, ok := subject.Rule(); ok && subject.Entry != nil {
+			// The fields of a term sample have no place for a standing or a
+			// language. A note's text does, and every client shows it.
+			return event.ContextSample{Kind: event.ContextItemNote, Operation: verb, Text: rulesview.Sentence(subject)}
+		} else if ok {
 			return event.ContextSample{
 				Kind: event.ContextItemTermRule, Operation: verb,
 				Term: rule.Term, Replacement: rule.Replacement,

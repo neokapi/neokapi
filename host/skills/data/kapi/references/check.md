@@ -85,6 +85,13 @@ among them (a link, bold, a placeholder) that a plain-text replacement would
 delete, or it sits in the file of a translation. Read the block, write the
 edit with the codes kept, and send it as your own `replace_text`.
 
+A `links.wrong-address` finding is about a translation whose link or picture is
+the one of the same words in another place, `metadata.other_file`. It never
+fails. `suggestion` is the address its own source has. Read both sentences, and
+when the address is wrong, send a `set_attribute` on the translation's edition
+(`"edition": "nb"` in `at`) with the code in `metadata.code`, the attribute
+`href` for a link or `src` for a picture, and the address as its value.
+
 Unsupported semantic guidance still needs review against the retrieved context:
 a passing verdict covers only the checks that ran. If the same finding persists or
 contradicts the governing guidance, report the unresolved issue rather than

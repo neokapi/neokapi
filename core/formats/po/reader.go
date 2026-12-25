@@ -13,7 +13,6 @@ import (
 
 	coreenc "github.com/neokapi/neokapi/core/encoding"
 	"github.com/neokapi/neokapi/core/format"
-	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/safeio"
 )
@@ -44,6 +43,11 @@ type Reader struct {
 	hadUTF8BOM      bool         // input started with EF BB BF
 	crlfLineEndings bool         // input used \r\n (Windows / okapi-emitted) line endings
 	nPlurals        int          // plural-form count from the header's Plural-Forms (default 2)
+
+	// named is the language the header names for the translations, and empty
+	// when it names none. It is empty too for a catalog that names its source
+	// language and is read for no other.
+	named model.LocaleID
 }
 
 // HadUTF8BOM reports whether the input started with a UTF-8 BOM. The
@@ -126,42 +130,27 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 	// Detect CRLF line endings before normalising. Most parsers want LF
 	// only; the writer re-emits CRLF when the source had it.
 	r.crlfLineEndings = bytes.Contains(utf8Bytes, []byte("\r\n"))
-	// A catalog read with no target language named files its msgstr values
-	// under the language its header declares, when that is not the source
-	// language: a fr.po carries French translations whoever reads it.
+	// A catalog files its msgstr values under the language its header
+	// declares, when that is not the source language: a fr.po carries French
+	// translations whoever reads it, and whatever language it was told.
+	source := doc.SourceLocale
+	if source.IsEmpty() {
+		source = model.LocaleEnglish
+	}
+	if r.named, err = headerLanguage(bytes.NewReader(utf8Bytes)); err != nil {
+		return fmt.Errorf("po: reading the header: %w", err)
+	}
+	if doc.TargetLocale.IsEmpty() && format.SameLanguage(r.named, source) {
+		// A catalog read for no language that names its source language holds
+		// no translation.
+		r.named = ""
+	}
 	if doc.TargetLocale.IsEmpty() {
-		source := doc.SourceLocale
-		if source.IsEmpty() {
-			source = model.LocaleEnglish
-		}
-		if lang := headerLanguage(utf8Bytes); lang != "" && model.NormalizeLocale(lang) != model.NormalizeLocale(source) {
-			doc.TargetLocale = lang
-		}
+		doc.TargetLocale = r.named
 	}
 	doc.Reader = io.NopCloser(bytes.NewReader(utf8Bytes))
 	r.Doc = doc
 	return nil
-}
-
-// languageHeaderRE matches the `Language:` field of a PO header, as the
-// header's msgstr spells it inside a quoted line.
-var languageHeaderRE = regexp.MustCompile(`(?m)^\s*"Language:\s*([A-Za-z0-9_@.-]+)\s*(?:\\n)?"`)
-
-// headerLanguage returns the language a catalog's header declares, as a
-// canonical locale, or "" when the header declares none or names no language
-// a locale can hold. Only the head of the catalog is scanned, where the header
-// sits.
-func headerLanguage(content []byte) model.LocaleID {
-	limit := min(len(content), 4096)
-	m := languageHeaderRE.FindSubmatch(content[:limit])
-	if m == nil {
-		return ""
-	}
-	id, err := locale.Canonical(string(m[1]))
-	if err != nil {
-		return ""
-	}
-	return id
 }
 
 // Read returns a channel of PartResults.
@@ -196,8 +185,6 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		locale = model.LocaleEnglish
 	}
 
-	targetLocale := r.Doc.TargetLocale
-
 	// Emit layer start
 	layer := &model.Layer{
 		ID:       "doc1",
@@ -207,14 +194,17 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		Encoding: r.Doc.Encoding,
 		MimeType: "text/x-gettext-translation",
 	}
+	if !r.named.IsEmpty() && !format.SameLanguage(r.named, locale) {
+		layer.Properties = map[string]string{"target-language": string(r.named)}
+	}
 	if !r.emit(ctx, ch, &model.Part{Type: model.PartLayerStart, Resource: layer}) {
 		return
 	}
 
 	if r.skeletonStore != nil {
-		r.readContentSkeleton(ctx, ch, targetLocale)
+		r.readContentSkeleton(ctx, ch)
 	} else {
-		r.readContentNormal(ctx, ch, targetLocale)
+		r.readContentNormal(ctx, ch)
 	}
 
 	r.skelFlush()
@@ -223,7 +213,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	r.emit(ctx, ch, &model.Part{Type: model.PartLayerEnd, Resource: layer})
 }
 
-func (r *Reader) readContentNormal(ctx context.Context, ch chan<- model.PartResult, targetLocale model.LocaleID) {
+func (r *Reader) readContentNormal(ctx context.Context, ch chan<- model.PartResult) {
 	entries := r.parseEntries()
 
 	blockID := 0
@@ -316,7 +306,7 @@ func (r *Reader) readContentNormal(ctx context.Context, ch chan<- model.PartResu
 			}
 
 			for _, pf := range r.pluralForms(entry, blockID, &names) {
-				block := r.newPluralBlock(entry, pf, targetLocale)
+				block := r.newPluralBlock(entry, pf)
 				if !r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block}) {
 					return
 				}
@@ -337,6 +327,7 @@ func (r *Reader) readContentNormal(ctx context.Context, ch chan<- model.PartResu
 				source = entry.msgstr
 				target = ""
 			}
+			targetLocale := r.translationLocale(source, target)
 			block := model.NewBlock(fmt.Sprintf("tu%d", blockID), source)
 			block.Name = names.Name(entryKey(entry))
 			if entry.msgctxt != "" {
@@ -476,10 +467,17 @@ func (r *Reader) pluralForms(entry *poEntry, blockID int, names *model.NameBuild
 	return forms
 }
 
+// translationLocale is the language the msgstr target of the msgid source is
+// filed under. A catalog with no source language read is in English.
+func (r *Reader) translationLocale(source, target string) model.LocaleID {
+	return format.TranslationLocale(r.Doc, model.LocaleEnglish, r.named, func() bool { return target == source })
+}
+
 // newPluralBlock builds the Block for one plural form. The target for
 // form N is msgstr[N]; the block carries its plural-form name and
 // msgctxt context (when present).
-func (r *Reader) newPluralBlock(entry *poEntry, pf pluralForm, targetLocale model.LocaleID) *model.Block {
+func (r *Reader) newPluralBlock(entry *poEntry, pf pluralForm) *model.Block {
+	targetLocale := r.translationLocale(pf.source, entry.msgstrPlurals[pf.index])
 	block := model.NewBlock(pf.id, pf.source)
 	block.Name = pf.name
 	if entry.msgctxt != "" {
@@ -555,7 +553,7 @@ func pluralTranslation(rest string) (int, string, bool) {
 // skeleton text. Each msgstr field becomes a skeleton ref whose ID is the
 // block ID. The writer re-serializes the msgstr value when it encounters
 // the ref.
-func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartResult, targetLocale model.LocaleID) {
+func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartResult) {
 	scanner := bufio.NewScanner(r.Doc.Reader)
 
 	// Re-emit the original UTF-8 BOM so the writer's output matches
@@ -965,7 +963,7 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 			// One block per plural form declared by the header's
 			// nplurals (default 2), matching Okapi's testThreePlurals.
 			for _, pf := range r.pluralForms(entry, entryBlockID, &names) {
-				block := r.newPluralBlock(entry, pf, targetLocale)
+				block := r.newPluralBlock(entry, pf)
 				block.Properties[propRawMsgstr] = buildRawMsgstr(pf.index)
 				// The msgid line is form 0's source; the single msgid_plural
 				// line is the source every form ≥ 1 shares, so form 1 owns it
@@ -997,6 +995,7 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 				source = entry.msgstr
 				target = ""
 			}
+			targetLocale := r.translationLocale(source, target)
 			block := model.NewBlock(fmt.Sprintf("tu%d", entryBlockID), source)
 			block.Name = names.Name(entryKey(entry))
 			if entry.msgctxt != "" {

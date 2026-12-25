@@ -1,263 +1,96 @@
-.heroBanner {
-  /* Override Infima's .hero flex/padding so the two-column grid below controls
-     layout and the container centers normally. */
-  display: block;
-  padding: 3rem 0 3.5rem;
-  position: relative;
-  overflow: hidden;
+.overview {
+  padding-block: 2.5rem 4rem;
 }
 
-/* A soft radial wash + faint grid behind the hero for depth, tinted with the
-   site's primary colour. Sits behind the content; pointer-events:none so it
-   never intercepts a CTA. */
-.heroBanner::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      60% 70% at 78% 18%,
-      color-mix(in srgb, var(--ifm-color-primary) 28%, transparent),
-      transparent 70%
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--ifm-color-primary) 6%, transparent),
-      transparent 55%
-    );
+.overview h1 {
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
 }
 
-.heroGrid {
-  position: relative;
+.overview h2 {
+  font-size: 1.05rem;
+  margin-bottom: 0.25rem;
+}
+
+.lead {
+  color: var(--ifm-color-emphasis-700);
+  margin-bottom: 2.25rem;
+}
+
+.line {
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.9rem;
+}
+
+/* Where to start, with help beside it on a surface of its own. */
+.first {
   display: grid;
-  grid-template-columns: 1.05fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 2.5rem;
-  align-items: center;
-  text-align: left;
+  align-items: start;
+  margin-bottom: 2.5rem;
 }
 
-.heroIntro {
-  min-width: 0;
+.first h2 {
+  margin-bottom: 0.75rem;
 }
 
-.heroLogo {
-  width: 96px;
-  height: 96px;
-  margin-bottom: 1rem;
+.help {
+  background: var(--ifm-background-surface-color);
+  border: 1px solid var(--ifm-hr-border-color);
+  border-radius: 8px;
+  padding: 1.25rem 1.5rem;
 }
 
-.heroTitle {
-  font-size: 2.4rem;
-  line-height: 1.12;
-  margin-bottom: 1rem;
-  text-wrap: balance;
-}
-
-.heroSubtitle {
-  font-size: 1.08rem;
-  line-height: 1.6;
-  max-width: 38rem;
-  margin-bottom: 1.5rem;
-  color: var(--ifm-font-color-base);
-  opacity: 0.92;
-}
-
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-/* Primary CTA. Solid pill with a soft glow that intensifies on hover; reads as
-   the single most important action on the page. */
-.tryButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: var(--ifm-color-primary);
-  color: #fff;
-  border: none;
-  font-weight: 700;
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--ifm-color-primary) 45%, transparent);
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease,
-    background 0.15s ease;
-}
-
-.tryButton:hover {
-  background: var(--ifm-color-primary-dark);
-  color: #fff;
-  transform: translateY(-1px);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--ifm-color-primary) 55%, transparent);
-}
-
-.tryButton:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
-}
-
-.heroAside {
-  min-width: 0;
-}
-
-/* ── The question card ──────────────────────────────────────────────────── */
-
-/* A static picture of the question a person gets about one word. Catppuccin
-   Mocha palette, matching the app panels a reader sees elsewhere in the docs. */
-.heroCard {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: 1px solid rgba(205, 214, 244, 0.16);
-  border-radius: 14px;
-  background: #1e1e2e;
+.entries,
+.pages {
+  list-style: none;
+  margin: 0;
   padding: 0;
-  overflow: hidden;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
 }
 
-.heroCardBar {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.6rem 0.85rem;
-  background: #181825;
-  border-bottom: 1px solid rgba(205, 214, 244, 0.1);
+.entries li + li {
+  margin-top: 0.75rem;
 }
 
-.heroDot {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.heroDot[data-tone="red"] {
-  background: #f38ba8;
-}
-.heroDot[data-tone="amber"] {
-  background: #f9e2af;
-}
-.heroDot[data-tone="green"] {
-  background: #a6e3a1;
-}
-
-.heroCardLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-left: auto;
-  font-size: 0.72rem;
-  letter-spacing: 0.02em;
-  color: #9399b2;
-  font-family: var(--ifm-font-family-monospace, ui-monospace, Menlo, monospace);
-}
-
-.heroCardBody {
-  padding: 1.1rem 1.2rem 1.2rem;
-  color: #cdd6f4;
-}
-
-.heroCardTitle {
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.3;
-  color: #cdd6f4;
-}
-
-.heroCardHint {
-  margin: 0 0 0.25rem;
-  font-size: 0.8rem;
-  color: #9399b2;
-}
-
-.sentence {
-  margin: 0.9rem 0 0;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid rgba(205, 214, 244, 0.1);
-  border-radius: 9px;
-  background: rgba(205, 214, 244, 0.03);
-  font-size: 0.92rem;
-  line-height: 1.5;
-}
-
-.ruleFrom {
-  color: #f38ba8;
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-}
-
-.ruleTo {
-  color: #a6e3a1;
-}
-
-.answers {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 1rem;
-}
-
-.answer {
-  flex: 1;
-  padding: 0.4rem 0.6rem;
-  border-radius: 9px;
-  border: 1px solid rgba(205, 214, 244, 0.16);
-  font-size: 0.86rem;
+.entries a {
+  display: block;
   font-weight: 600;
-  text-align: center;
 }
 
-.answer[data-main="true"] {
-  background: #a6e3a1;
-  border-color: #a6e3a1;
-  color: #1e1e2e;
+.sections {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2.25rem 2rem;
+  border-top: 1px solid var(--ifm-hr-border-color);
+  padding-top: 2.25rem;
 }
 
-.features {
-  display: flex;
-  align-items: center;
-  padding: 2rem 0;
-  width: 100%;
+.sections .line {
+  margin-bottom: 0.6rem;
 }
 
-/* ── Responsive: stack the terminal under the intro on narrow viewports ────── */
+.pages li + li {
+  margin-top: 0.35rem;
+}
 
 @media (max-width: 996px) {
-  .heroGrid {
+  .sections {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .overview {
+    padding-block: 1.5rem 3rem;
+  }
+
+  .first,
+  .sections {
     grid-template-columns: 1fr;
+  }
+
+  .first {
     gap: 1.75rem;
-    text-align: center;
-  }
-
-  .heroSubtitle {
-    margin-left: auto;
-    margin-right: auto;
-  }
-
-  .buttons {
-    justify-content: center;
-  }
-
-  .heroCard {
-    max-width: 32rem;
-    margin: 0 auto;
-  }
-}
-
-@media (max-width: 575px) {
-  .heroTitle {
-    font-size: 1.9rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tryButton {
-    transition: none;
-  }
-  .tryButton:hover {
-    transform: none;
   }
 }

@@ -406,19 +406,22 @@ func (a *App) listRules(ctx context.Context, st *rulesState) (RulesListing, erro
 			words:    append(append([]string{r.Say}, r.Not...), r.Also...),
 		}
 		if op, ok := matchEstablished(r, established, matched); ok {
-			// The operation states the rule whole: a form the terms store
-			// folds away with case is still one the check holds files to.
 			line.ID, line.Short = op.ID, contextop.ShortID(op.ID)
-			line.Sentence = rulesview.Sentence(op.Subject)
-			line.words = append(line.words, subjectWords(op.Subject)...)
+			stated := !writesWord(op.Subject, r.Say)
+			if stated {
+				// The operation states the rule whole: a form the terms store
+				// folds away with case is still one the check holds files to.
+				line.Sentence = rulesview.Sentence(op.Subject)
+				line.words = append(line.words, subjectWords(op.Subject)...)
+			}
 			line.Applies, line.Narrowed = st.applies(op.Scope)
 			if op.Scope.Level != contextop.LevelWorkspace {
 				// The answer labels a kept rule's case-only forms, which the
 				// log enforces beside the store, as the workspace's.
 				line.From = slices.DeleteFunc(line.From, func(f string) bool { return f == "workspace" })
 			}
-			if rule, rok := op.Rule(); rok {
-				line.Fails = !rule.Advisory
+			if rule, rok := op.Rule(); rok && stated {
+				line.Fails = !rule.Advisory && len(rule.AllForms()) > 0
 			}
 			if kept := st.keptBy(op); kept != "" {
 				line.From = append(line.From, kept)
@@ -439,7 +442,7 @@ func (a *App) listRules(ctx context.Context, st *rulesState) (RulesListing, erro
 		}
 		rule, _ := r.Rule()
 		line := st.opLine(r)
-		line.Fails = !rule.Advisory
+		line.Fails = !rule.Advisory && len(rule.AllForms()) > 0
 		lines = append(lines, line)
 	}
 
@@ -593,15 +596,24 @@ func answerRuleFails(r ContextRule, concepts []termtypes.Concept, voice *corepro
 
 // matchEstablished finds the operation in the log that put a word rule of the
 // answer in force: a term rule saying the same wording, avoiding a wording the
-// line avoids. Each operation matches one line.
+// line avoids. A rule whose record names one word and nothing beside it also
+// matches the line that writes that word, because kapi once recorded a word to
+// write that way (writesWord). Each operation matches one line.
 func matchEstablished(r ContextRule, established []contextop.Record, matched map[string]bool) (contextop.Record, bool) {
 	for _, op := range established {
 		rule, ok := op.Rule()
-		if !ok || matched[op.ID] || fold(rule.Replacement) != fold(r.Say) {
+		if !ok || matched[op.ID] {
 			continue
 		}
-		avoided := append([]string{rule.Term}, rule.Forms...)
-		if r.Say != "" && len(r.Not) == 0 && rule.Replacement == "" {
+		if len(r.Not) == 0 && writesWord(op.Subject, r.Say) {
+			matched[op.ID] = true
+			return op, true
+		}
+		if fold(rule.Replacement) != fold(r.Say) {
+			continue
+		}
+		avoided := rule.AllForms()
+		if r.Say != "" && len(r.Not) == 0 && len(avoided) == 0 {
 			matched[op.ID] = true
 			return op, true
 		}
@@ -613,6 +625,13 @@ func matchEstablished(r ContextRule, established []contextop.Record, matched map
 		}
 	}
 	return contextop.Record{}, false
+}
+
+// writesWord reports whether a term rule's record names word alone, with
+// nothing to write in its place.
+func writesWord(s optypes.Subject, word string) bool {
+	rule, ok := s.Rule()
+	return ok && rule.Replacement == "" && len(rule.Forms) == 0 && fold(rule.Term) == fold(word)
 }
 
 // rulesGroupOf sorts a word rule of the answer: a name when the wordings it

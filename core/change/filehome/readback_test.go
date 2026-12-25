@@ -93,15 +93,31 @@ func TestFileHome_AnEditionFileInAnotherLanguageIsRefused(t *testing.T) {
 	fr := mustEdition(t, "fr")
 	body := germanFiles["a.xlf"]
 	source := strings.NewReplacer("<target>Sichern</target>", "", "<target>Zumachen</target>", "").Replace(body)
-	for _, materialize := range []bool{false, true} {
-		f := newCatalogFixture(t, map[string]string{"a.xlf": source, "fr/a.xlf": body}, filehome.Options{Materialize: materialize})
+	const (
+		oneLanguage = "fr/a.xlf holds translations into de, and one file holds one language, so no translation into fr is written there"
+		keepsNot    = "the file holds its translation in de"
+	)
+	for _, tc := range []struct {
+		materialize bool
+		moved       bool // the document gained a text since the file was written
+		says        string
+	}{
+		{false, false, keepsNot},
+		{true, false, keepsNot},
+		{true, true, oneLanguage},
+	} {
+		source := source
+		if tc.moved {
+			source = strings.Replace(source, "</body>", `<trans-unit id="9"><source>Print</source></trans-unit></body>`, 1)
+		}
+		f := newCatalogFixture(t, map[string]string{"a.xlf": source, "fr/a.xlf": body}, filehome.Options{Materialize: tc.materialize})
 		_, at := blockEdition(t, f, "a.xlf", "Save", fr)
 		res, err := f.svc.Apply(ctx, change.Set{Ops: []change.Op{setOp(at, model.AbsentRevision, "Enregistrer")}}, person)
 		require.NoError(t, err)
 		require.Equal(t, change.SetRefused, res.Status, "%s", f.read(t, "fr/a.xlf"))
 		require.NotNil(t, res.Ops[0].Error)
 		assert.Equal(t, change.CodeUnsupported, res.Ops[0].Error.Code)
-		assert.Contains(t, res.Ops[0].Error.Message, "the file holds its translation in de")
+		assert.Contains(t, res.Ops[0].Error.Message, tc.says)
 		assert.Equal(t, body, f.read(t, "fr/a.xlf"), "nothing is written")
 	}
 }
@@ -246,19 +262,21 @@ func TestFileHome_AnEditKeepsTranslationsInTheLanguageTheFileNames(t *testing.T)
 
 // An XLIFF 1.2 document can hold a <file> per language. An edit in one of them
 // writes every other text as it was, whichever language comes first and which
-// of them the project translates into, and a translation in another language
-// than its <file> is refused.
+// of them the project translates into. A translation reaches the <file> that
+// names its language in another spelling, or names none, and is refused in one
+// that names another language.
 func TestFileHome_AnXLIFFDocumentKeepsTheLanguageOfEachFile(t *testing.T) {
 	ctx := context.Background()
-	const document = `<?xml version="1.0" encoding="UTF-8"?>
+	document := func(first, second string) string {
+		return `<?xml version="1.0" encoding="UTF-8"?>
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
-  <file original="a" source-language="en" target-language="fr-FR" datatype="plaintext">
+  <file original="a" source-language="en"` + first + ` datatype="plaintext">
     <body>
       <trans-unit id="1"><source>Save</source><target>Enregistrer</target></trans-unit>
       <trans-unit id="2"><source>Close</source><target>Fermer</target></trans-unit>
     </body>
   </file>
-  <file original="b" source-language="en" target-language="de-DE" datatype="plaintext">
+  <file original="b" source-language="en"` + second + ` datatype="plaintext">
     <body>
       <trans-unit id="3"><source>Open</source><target>Aufmachen</target></trans-unit>
       <trans-unit id="4"><source>Print</source><target>Drucken</target></trans-unit>
@@ -266,11 +284,21 @@ func TestFileHome_AnXLIFFDocumentKeepsTheLanguageOfEachFile(t *testing.T) {
   </file>
 </xliff>
 `
-	for name, body := range map[string]string{
-		"each names its language": document,
-		"the second names none":   strings.Replace(document, ` target-language="de-DE"`, "", 1),
+	}
+	const french, german = ` target-language="fr-FR"`, ` target-language="de-DE"`
+	for name, tc := range map[string]struct {
+		body    string
+		refused string    // the block that takes no German, empty for none
+		named   [2]string // the block whose German names its <file>, and the tag
+	}{
+		"each names its language": {body: document(french, german), refused: "1"},
+		"the second names none": {body: document(french, ""), refused: "1",
+			named: [2]string{"3", `original="b" source-language="en" datatype="plaintext"`}},
+		"the first names none": {body: document("", german),
+			named: [2]string{"1", `original="a" source-language="en" datatype="plaintext"`}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			body := tc.body
 			f := newFixture(t, map[string]string{"a.xlf": body})
 			f.svc = change.NewService(filehome.Formats{Registry: f.reg}, change.OneHome(filehome.New(
 				filehome.DirLayout{Root: f.dir, Formats: f.reg, SourceLocale: "en", TargetLocale: "de"}, filehome.Options{})))
@@ -285,10 +313,18 @@ func TestFileHome_AnXLIFFDocumentKeepsTheLanguageOfEachFile(t *testing.T) {
 				body = strings.Replace(body, ">"+edit[0]+"<", ">"+edit[1]+"<", 1)
 				assert.Equal(t, body, f.read(t, "a.xlf"))
 			}
-			for _, block := range []string{"1", "3"} {
+			for block, had := range map[string]string{"1": "Enregistrer", "3": "Aufmachen"} {
 				res, err := f.svc.Apply(ctx, change.Set{Ops: []change.Op{setOp(change.Ref{Doc: "a.xlf", Block: block, Edition: model.EditionKey{Locale: "de"}}, change.AnyRevision, "Neu")}}, person)
 				require.NoError(t, err)
-				assert.Equal(t, change.SetRefused, res.Status, "block %s", block)
+				if block == tc.refused {
+					assert.Equal(t, change.SetRefused, res.Status, "block %s", block)
+				} else {
+					require.Equal(t, change.SetApplied, res.Status, "block %s: %+v", block, res.Ops[0].Error)
+					body = strings.Replace(body, ">"+had+"<", ">Neu<", 1)
+					if block == tc.named[0] {
+						body = strings.Replace(body, tc.named[1], tc.named[1]+` target-language="de"`, 1)
+					}
+				}
 				assert.Equal(t, body, f.read(t, "a.xlf"))
 			}
 		})

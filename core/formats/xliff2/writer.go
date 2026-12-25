@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +45,7 @@ type Writer struct {
 	skeletonStore *format.SkeletonStore
 	sourceLang    model.LocaleID
 	targetLang    model.LocaleID
+	nameAs        model.LocaleID // the language NameLanguage names
 	fileID        string
 	// inputFormat is the format the incoming Layer was read from. It separates
 	// an XLIFF round-trip from a conversion out of another format, which is the
@@ -204,36 +206,28 @@ func (w *Writer) writeFromSkeleton() error {
 		return fmt.Errorf("xliff2 writer: flush skeleton: %w", err)
 	}
 
-	targetLang := w.targetLang
-	if !w.Locale.IsEmpty() {
-		targetLang = w.Locale
-	}
+	blocks := w.blocks()
+	targetLang := w.translationLocale(blocks)
+	// The root's start tag is in the first text of the skeleton.
+	root := !w.nameAs.IsEmpty()
 
-	var blocks []*model.Block
-	for _, it := range w.items {
-		if it.kind == itemBlock {
-			blocks = append(blocks, it.block)
+	// The trgLang position is the first ref in the skeleton, and the targets it
+	// covers come after it. A document that names no language and gets no new
+	// translation stays as it is.
+	var label model.LocaleID
+	switch {
+	case w.nameAs.IsEmpty():
+		if slices.ContainsFunc(blocks, func(b *model.Block) bool { return !targetAsRead(b, targetLang) }) {
+			label = targetLang
 		}
-	}
-
-	// Whether any block carries a translation decides both injections, and both
-	// refs are reached while replaying, so the answer is settled first: the
-	// trgLang position is the first ref in the skeleton and the targets it
-	// covers come after it.
-	injecting := false
-	if !targetLang.IsEmpty() {
-		for _, b := range blocks {
-			if b.HasTarget(targetLang) {
-				injecting = true
-				break
-			}
-		}
+	case slices.ContainsFunc(blocks, func(b *model.Block) bool { return b.HasTarget(targetLang) }):
+		label = w.nameAs
 	}
 
 	// Every unit is checked before the first byte is written, so a unit the
 	// writer cannot write refuses the document whole.
 	for _, b := range blocks {
-		if err := checkUnit(b, targetLang); err != nil {
+		if err := checkUnit(b, w.localeOf(b, targetLang)); err != nil {
 			return err
 		}
 	}
@@ -251,7 +245,13 @@ func (w *Writer) writeFromSkeleton() error {
 		}
 		switch entry.Type {
 		case format.SkeletonText:
-			if _, err := w.Output.Write(entry.Data); err != nil {
+			data := entry.Data
+			if start, end, ok := format.XMLRootTag(data); root && ok {
+				tag, _ := format.SetXMLLanguage(data[start:end], "trgLang", w.nameAs)
+				data = slices.Concat(data[:start], tag, data[end:])
+			}
+			root = false
+			if _, err := w.Output.Write(data); err != nil {
 				return err
 			}
 		case format.SkeletonOriginal:
@@ -264,10 +264,10 @@ func (w *Writer) writeFromSkeleton() error {
 				continue
 			}
 			if elemType == elemTrgLangInject {
-				if !injecting {
+				if label.IsEmpty() {
 					continue
 				}
-				attr := ` trgLang="` + xmlesc.Attr(string(targetLang)) + `"`
+				attr := ` trgLang="` + xmlesc.Attr(string(label)) + `"`
 				if _, err := io.WriteString(w.Output, attr); err != nil {
 					return err
 				}
@@ -284,10 +284,9 @@ func (w *Writer) writeFromSkeleton() error {
 			case elemSource:
 				body, rerr = renderSourceRef(block, segIdx, segID)
 			case elemTarget:
-				var ok bool
-				if body, ok, rerr = renderTargetRef(block, targetLang, segIdx, segID); !ok {
-					body, rerr = renderSourceRef(block, segIdx, segID)
-				}
+				// A segment with no translation has an empty <target>: its
+				// source there would read as a translation.
+				body, _, rerr = renderTargetRef(block, w.localeOf(block, targetLang), segIdx, segID)
 			case elemTargetInject:
 				// The source carries no <target> here. One is written only when
 				// this segment has a translation to put in it — a run that
@@ -295,10 +294,7 @@ func (w *Writer) writeFromSkeleton() error {
 				// unit whose translation is one text for several segments gets
 				// one <target>, on the segment that holds it, rather than the
 				// same text repeated down the unit.
-				if !injecting {
-					continue
-				}
-				tgt, ok, terr := renderTargetRef(block, targetLang, segIdx, segID)
+				tgt, ok, terr := renderTargetRef(block, w.localeOf(block, targetLang), segIdx, segID)
 				if terr != nil {
 					return fmt.Errorf("xliff2 writer: unit %q: %w", block.ID, terr)
 				}
@@ -368,6 +364,51 @@ func decodeSkelRef(refID string) (blockIdx, segIdx int, elemType, segID, indent 
 	return blockIdx, segIdx, fields[2], string(id), fields[4], true
 }
 
+var _ format.LanguageNamer = (*Writer)(nil)
+
+// NameLanguage makes the document name the language SetLocale tells the writer
+// in its trgLang (format.LanguageNamer).
+func (w *Writer) NameLanguage(spelled model.LocaleID) { w.nameAs = spelled }
+
+// blocks lists the blocks the writer was given.
+func (w *Writer) blocks() []*model.Block {
+	var blocks []*model.Block
+	for i := range w.items {
+		it := &w.items[i]
+		if it.kind != itemBlock {
+			continue
+		}
+		if !w.nameAs.IsEmpty() {
+			it.block = format.OnlyTranslation(it.block, w.Locale)
+		}
+		blocks = append(blocks, it.block)
+	}
+	return blocks
+}
+
+// translationLocale is the language whose translations of blocks the writer
+// writes: the one it was told, or the one the document declares.
+func (w *Writer) translationLocale(blocks []*model.Block) model.LocaleID {
+	if !w.Locale.IsEmpty() {
+		return w.Locale
+	}
+	return format.HeldTranslationLocale(blocks, w.targetLang)
+}
+
+// localeOf is the language whose translation of b the writer writes:
+// targetLang, or the document's own where b has no translation into targetLang
+// and the document keeps its language, or names targetLang in another spelling.
+func (w *Writer) localeOf(b *model.Block, targetLang model.LocaleID) model.LocaleID {
+	if targetLang.IsEmpty() || b.HasTarget(targetLang) {
+		return targetLang
+	}
+	own := format.HeldTranslationLocale([]*model.Block{b}, w.targetLang)
+	if b.HasTarget(own) && (w.nameAs.IsEmpty() || format.SameLanguage(own, targetLang)) {
+		return own
+	}
+	return targetLang
+}
+
 // flush serializes the captured stream to XLIFF 2.x XML. When the
 // source DOM is present (round-trip mode), it patches that DOM in
 // place so unmodified content survives byte-equal. Otherwise it
@@ -377,20 +418,10 @@ func (w *Writer) flush() error {
 		return nil
 	}
 
-	targetLang := w.targetLang
-	if !w.Locale.IsEmpty() {
-		targetLang = w.Locale
-	}
-
+	blocks := w.blocks()
+	targetLang := w.translationLocale(blocks)
 	if w.sourceDoc != nil {
 		return w.flushRoundTrip(targetLang)
-	}
-
-	var blocks []*model.Block
-	for _, it := range w.items {
-		if it.kind == itemBlock {
-			blocks = append(blocks, it.block)
-		}
 	}
 	sourceLang, err := format.SourceLanguage("xliff2", w.sourceLang, blocks)
 	if err != nil {
@@ -404,7 +435,11 @@ func (w *Writer) flush() error {
 	doc.CreateProcInst("xml", `version="1.0" encoding="UTF-8"`)
 
 	xliffEl := doc.CreateElement("xliff")
-	w.setRootAttrs(xliffEl, version, sourceLang, targetLang)
+	trgLang := targetLang
+	if !w.nameAs.IsEmpty() {
+		trgLang = w.nameAs
+	}
+	w.setRootAttrs(xliffEl, version, sourceLang, trgLang)
 
 	fileEl := xliffEl.CreateElement("file")
 	fileEl.CreateAttr("id", w.fileID)
@@ -509,14 +544,20 @@ func (w *Writer) flushRoundTrip(targetLang model.LocaleID) error {
 		root.CreateAttr("srcLang", string(w.sourceLang))
 		patchedRoot = true
 	}
-	if !targetLang.IsEmpty() && attrValue(root, "trgLang") != string(targetLang) {
-		root.CreateAttr("trgLang", string(targetLang))
+	trgLang := targetLang
+	if had := model.LocaleID(attrValue(root, "trgLang")); !w.nameAs.IsEmpty() {
+		trgLang = w.nameAs
+	} else if format.SameLanguage(had, targetLang) {
+		trgLang = had
+	}
+	if !trgLang.IsEmpty() && attrValue(root, "trgLang") != string(trgLang) {
+		root.CreateAttr("trgLang", string(trgLang))
 		patchedRoot = true
 	}
 
 	patched := patchedRoot
 	for _, fileEl := range root.SelectElements("file") {
-		if walkUnitsRoundTrip(fileEl, blocksByID, targetLang) {
+		if w.walkUnitsRoundTrip(fileEl, blocksByID, targetLang) {
 			patched = true
 		}
 	}
@@ -664,12 +705,12 @@ func (q blockQueues) take(id string) (*model.Block, bool) {
 // walkUnitsRoundTrip recurses into <group>/<unit> children of parent,
 // patching each unit against the matching model.Block. Returns true if
 // any segment was patched.
-func walkUnitsRoundTrip(parent *etree.Element, blocksByID blockQueues, targetLang model.LocaleID) bool {
+func (w *Writer) walkUnitsRoundTrip(parent *etree.Element, blocksByID blockQueues, targetLang model.LocaleID) bool {
 	patched := false
 	for _, child := range parent.ChildElements() {
 		switch child.Tag {
 		case "group":
-			if walkUnitsRoundTrip(child, blocksByID, targetLang) {
+			if w.walkUnitsRoundTrip(child, blocksByID, targetLang) {
 				patched = true
 			}
 		case "unit":
@@ -677,6 +718,10 @@ func walkUnitsRoundTrip(parent *etree.Element, blocksByID blockQueues, targetLan
 			block, ok := blocksByID.take(id)
 			if !ok {
 				continue // unit removed from model (rare)
+			}
+			untranslated := len(block.TargetLocales()) == 0 || (!w.nameAs.IsEmpty() && !block.HasTarget(targetLang))
+			if untranslated && dropTargets(child) {
+				patched = true
 			}
 			if patchUnit(child, block, targetLang) {
 				patched = true
@@ -692,6 +737,22 @@ func walkUnitsRoundTrip(parent *etree.Element, blocksByID blockQueues, targetLan
 		}
 	}
 	return patched
+}
+
+// dropTargets removes the translations a <unit> holds from its segments, and
+// reports whether there was one.
+func dropTargets(unitEl *etree.Element) bool {
+	dropped := false
+	for _, segEl := range unitEl.ChildElements() {
+		if segEl.Tag != "segment" {
+			continue
+		}
+		if tgtEl := segEl.SelectElement("target"); tgtEl != nil && !segmentTargetIsEmpty(nil, tgtEl) {
+			segEl.RemoveChild(tgtEl)
+			dropped = true
+		}
+	}
+	return dropped
 }
 
 // patchUnit reconciles one <unit> element in the source DOM with the

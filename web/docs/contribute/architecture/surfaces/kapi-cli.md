@@ -275,6 +275,10 @@ An error that a person has to act on can print a report above its line
 shows the two versions as text, and under `--json` it returns them as `records`
 with the code `both_changed`.
 
+A failure is reported once. A plugin command prints its own envelope on the
+person's terminal, so kapi passes its exit code on and adds no second one
+(`host.ErrorShown`).
+
 Long-running verbs can also stream progress to stderr as NDJSON with
 `--progress=jsonl`. Stdout stays reserved for the result. The full machine
 contract is documented in [Scripting & JSON contract](/reference/cli-contract).

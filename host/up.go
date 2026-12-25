@@ -8,10 +8,25 @@ import (
 	"strings"
 
 	"github.com/mattn/go-isatty"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/output"
 )
+
+// setAsideCounts counts what the warnings of a plan leave out: files no
+// installed reader opens, and targets a run does not write
+// (unsafeTargetWarnings).
+func setAsideCounts(warnings []check.Warning) (unread, left int) {
+	for _, w := range warnings {
+		if w.Code == check.WarningFormatNoReader {
+			unread++
+		} else {
+			left++
+		}
+	}
+	return unread, left
+}
 
 // formatPlanLine compresses the up-plan into the one-line header a run prints
 // before executing, cost visibility before any tokens burn.
@@ -23,15 +38,19 @@ func formatPlanLine(plan UpPlanOutput) string {
 	if plan.NoTargets {
 		return "plan: no collection has a target path, reconciling the source only"
 	}
-	if plan.readNothing && len(plan.Warnings) > 0 {
+	unread, left := setAsideCounts(plan.Warnings)
+	if plan.readNothing && unread > 0 {
 		return fmt.Sprintf("plan: nothing priced: no installed reader opens this project's content (%d file(s) set aside)",
-			len(plan.Warnings))
+			unread)
 	}
-	// Content set aside for want of a reader is named on every other line, so a
-	// plan over part of the project never reads as a plan over all of it.
+	// What the run leaves out is named on every other line, so a plan over part
+	// of the project never reads as a plan over all of it.
 	aside := ""
-	if n := len(plan.Warnings); n > 0 {
-		aside = fmt.Sprintf(" · %d file(s) set aside: no reader installed", n)
+	if unread > 0 {
+		aside = fmt.Sprintf(" · %d file(s) set aside: no reader installed", unread)
+	}
+	if left > 0 {
+		aside += fmt.Sprintf(" · %d translated file(s) left as they are, named at the end", left)
 	}
 	if t.MissingTarget == 0 && t.Stale == 0 && t.Unanswered == 0 && t.OutdatedFiles == 0 {
 		if t.UnreadTargets > 0 {
@@ -332,7 +351,8 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	}
 	if printing {
 		// The change set is the run's output (WithPrintedOps).
-		return nil
+		writeSetAside(cmd.ErrOrStderr(), result.Warnings)
+		return leftOutError(result.leftOut())
 	}
 	result.OlderPrompt = olderOutcome
 	if olderOutcome != nil && a.Quiet && !jsonOut {
@@ -345,7 +365,10 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 		}
 		result.PreReview = pre
 	}
-	return PrintUpResultStream(cmd, stream, result)
+	if err := PrintUpResultStream(cmd, stream, result); err != nil {
+		return err
+	}
+	return leftOutError(result.leftOut())
 }
 
 // PrintUpResult renders a convergence result the way `kapi up` does. Callers that

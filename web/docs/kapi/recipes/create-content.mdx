@@ -80,7 +80,7 @@ When a check flags a term, the durable fix is two changes: correct **this draft*
 {"ops": [
   {"op": "replace_text", "at": {"doc": "draft.md", "block": "setup/p#2"}, "if_match": "r:a1b2c3d4e5f60718",
    "edits": [{"find": "control panel", "text": "dashboard"}]},
-  {"op": "term", "action": "upsert", "term": "dashboard", "locale": "en", "status": "preferred", "replaces": "control panel"}
+  {"op": "term", "action": "upsert", "term": "control panel", "locale": "en", "status": "forbidden", "replacement": "dashboard"}
 ]}
 ```
 

@@ -576,7 +576,7 @@ type TaskAssignedData struct {
 	Priority string
 	// AssignerName is the display name of whoever assigned the task.
 	AssignerName string
-	// TaskURL is the full URL of the workspace task queue.
+	// TaskURL is the full URL of the page the task's work is done on.
 	TaskURL string
 	// SettingsURL is the full URL of the page where the reader turns this email
 	// off.

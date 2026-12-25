@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -504,4 +505,29 @@ func TestMaterialize_BringsATranslationBackToItsSource(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, written, "a translation that already says everything is not written again")
 	assert.Empty(t, out.String())
+}
+
+// A translator's editor can write its own spelling of the language into the
+// file it returns. The merge files the translations under the project's.
+func TestMergeOne_AFileThatSpellsTheLanguageOtherwise(t *testing.T) {
+	const xliffDoc = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:2.2" version="2.2" srcLang="en" trgLang="fr-FR">
+  <file id="src/en/app.json">
+    <notes><note id="source-file" category="kapi">src/en/app.json</note></notes>
+    <unit id="%s"><segment><source>Hello</source><target>Bonjour</target></segment></unit>
+  </file>
+</xliff>
+`
+	const poDoc = "#. kapi-source-file: src/en/app.json\nmsgid \"\"\nmsgstr \"\"\n\"Language: fr_FR\\n\"\n\n#. kapi-block: %s\nmsgid \"Hello\"\nmsgstr \"Bonjour\"\n"
+	for name, body := range map[string]string{"return.xliff": xliffDoc, "return.po": poDoc} {
+		t.Run(name, func(t *testing.T) {
+			a, task := mergeProject(t, map[string]string{"src/en/app.json": `{"greeting": "Hello"}` + "\n"}, project.ConflictPolicyTranslatorWins)
+			task.input = filepath.Join(task.layout.Root, name)
+			require.NoError(t, os.WriteFile(task.input, fmt.Appendf(nil, body, blockIDs(t, a, task)["Hello"]), 0o644))
+			stats, err := a.mergeOne(t.Context(), task)
+			require.NoError(t, err)
+			assert.Equal(t, 1, stats.Applied)
+			assert.Equal(t, `{"greeting": "Bonjour"}`+"\n", readFile(t, task.recipe, "src/fr/app.json"))
+		})
+	}
 }

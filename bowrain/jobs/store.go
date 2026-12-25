@@ -604,11 +604,17 @@ func (s *jobStore) UpdateJobMemorySplit(ctx context.Context, id string, epoch in
 }
 
 func (s *jobStore) UpdateJobLeftOut(ctx context.Context, id string, epoch int64, leftOut []string) error {
+	// The column holds a reason on each line, and the text of an error in one can
+	// hold line breaks.
+	lines := make([]string, len(leftOut))
+	for i, why := range leftOut {
+		lines[i] = strings.Join(strings.Fields(why), " ")
+	}
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE translation_jobs
 		 SET left_out = $1, updated_at = NOW()
 		 WHERE id = $2 AND status = 'processing' AND claim_epoch = $3`,
-		strings.Join(leftOut, "\n"), id, epoch)
+		strings.Join(lines, "\n"), id, epoch)
 	if err != nil {
 		return fmt.Errorf("update what a job leaves out: %w", err)
 	}

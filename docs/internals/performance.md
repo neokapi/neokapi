@@ -238,7 +238,9 @@ what a check reports.
 
 **What an entry holds:** the file's findings, its analyzer runs with their
 canary outcomes, the context records, its extraction and analyzer time, its
-block counts, the uses of each suggestion's forms in its text, the
+block counts, the uses of each suggestion's forms in its text, a digest of
+each text with a link or a picture and the addresses in it, which the links of
+other files' translations are compared with (`host/check_links.go`), the
 plugins its reads reached, and the Overview's read of it: the arguments the
 reader read it with and how many of its blocks hold content. Beside the
 entry, in an indexed column, the run records how many of the file's blocks

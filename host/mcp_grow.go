@@ -299,7 +299,7 @@ func suggestionNext(op ContextOperation) string {
 		return fmt.Sprintf("contested by %s: checks report it beside the other side until a person chooses between them.",
 			idList(op.ContestedBy))
 	}
-	if _, isRule := op.Rule(); isRule {
+	if _, reports := op.CheckedRule(); reports {
 		return fmt.Sprintf("a suggestion: every check reports it and none can fail on it. "+
 			"It is established when a person keeps it in review (`kapi context review --keep %s`).", contextop.ShortID(op.ID))
 	}

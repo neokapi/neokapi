@@ -1252,6 +1252,8 @@ export interface ContextSubject {
   replacement?: string;
   /** The rule reports without failing a check. */
   advisory?: boolean;
+  /** A term rule whose standing or language is not the usual one, in full. */
+  sentence?: string;
   /** The other forms a term rule avoids, beside `term`. */
   forms?: string[];
   source?: string;
@@ -1980,7 +1982,8 @@ export interface ConvergenceReport {
   source?: SourceCoverage;
   locales: LocaleCoverage[];
   review: ReviewItem[];
-  /** Declared files the report could not measure (`format.no_reader`). */
+  /** Declared files the report could not measure (`format.no_reader`), and
+   *  targets a run leaves as they are (`target.other_language`). */
   warnings?: CheckWarning[] | null;
 }
 

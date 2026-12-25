@@ -184,6 +184,12 @@ func TestMailerAdapterSendTaskAssigned(t *testing.T) {
 	// The trailing slash on the origin must not survive into the link.
 	assert.Contains(t, msg.Body, "https://app.example.test/acme/tasks")
 	assert.NotContains(t, msg.Body, "example.test//acme")
+
+	// A task on a project opens where its work is, as its notification does.
+	inProject := urgentTask()
+	inProject.ProjectID, inProject.Type = "p1", bstore.TaskReview
+	require.NoError(t, adapter.SendTaskAssigned(t.Context(), "assignee", inProject, "acme"))
+	assert.Contains(t, sender.last().Body, "https://app.example.test/acme/review?project=p1")
 }
 
 // A task the platform opened for itself names Bowrain rather than the literal

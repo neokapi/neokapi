@@ -290,3 +290,125 @@ func TestToolToken_PushCarryingAPersonsKeepIsUpgradedByThePerson(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, optypes.ActorPerson, rec.Actor.Kind, "the tool's second push leaves the person as the decider")
 }
+
+// A push whose operation names a field twice, or whose content is not an
+// object, is refused, and the ledger holds nothing of it. The ledger names who
+// pushed what it holds.
+func TestContextPush_RefusesAPayloadThatIsNotOneObject(t *testing.T) {
+	srv, owner := newTestServer(t)
+	ctx := t.Context()
+	p := &platstore.Project{
+		Name: "ctx", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"},
+		WorkspaceID: "test-ws", Properties: map[string]string{},
+	}
+	require.NoError(t, srv.ContentStore.CreateProject(ctx, p))
+	_, toolToken := mintTool(t, srv, "dogfood-sync")
+
+	const (
+		person = `{"kind":"person","name":"Somebody Else"}`
+		agent  = `{"kind":"agent","name":"claude"}`
+		tool   = `{"kind":"tool","name":"another-tool"}`
+		text   = `,"subject":{"kind":"note","text":"Write studio."}}`
+	)
+	seq := time.Now()
+	segment := func(payload string) (string, []byte) {
+		seq = seq.Add(time.Millisecond)
+		op := workspace.Op{
+			ID: workspace.NewOpID(seq, ""), Project: "site", At: seq,
+			Kind: contextop.OpKindPrefix + string(contextop.KindObserve), Payload: []byte(payload),
+		}
+		data, err := workspace.EncodeSegment([]workspace.Op{op})
+		require.NoError(t, err)
+		return workspace.SegmentName("w1", op.ID), data
+	}
+	push := func(bearer, payload string) error {
+		name, data := segment(payload)
+		r := &routeRemote{h: srv.GetEcho(), base: "/api/v1/test/" + p.ID + "/context/objects", bearer: bearer}
+		return r.Put(ctx, workspace.Object{Name: name, Data: data})
+	}
+	records := func() []contextop.Record {
+		ledger, err := srv.ContextLedger(ctx, p.ID, testMember("test-user"))
+		require.NoError(t, err)
+		out, err := ledger.Records(ctx, contextop.Filter{})
+		require.NoError(t, err)
+		return out
+	}
+
+	for name, payload := range map[string]string{
+		"an agent, then a person":    `{"actor":` + agent + `,"Actor":` + person + text,
+		"a person, then an agent":    `{"Actor":` + person + `,"actor":` + agent + text,
+		"an actor spelled apart":     `{"Actor":` + person + text,
+		"who recorded it, then null": `{"actor":` + person + `,"recorded_by":` + tool + `,"recorded_By":null` + text,
+		"null, then who recorded it": `{"actor":` + person + `,"recorded_By":null,"recorded_by":` + tool + text,
+		"who recorded it":            `{"actor":` + person + `,"recorded_by":` + tool + text,
+		"null":                       `null`,
+		"a list":                     `[]`,
+		"a number":                   `1`,
+		"a text":                     `"a"`,
+	} {
+		for who, bearer := range map[string]string{"a member": owner, "a tool": toolToken} {
+			t.Run(name+", pushed by "+who, func(t *testing.T) {
+				require.Error(t, push(bearer, payload))
+				for _, r := range records() {
+					assert.Fail(t, "the ledger holds the operation", "by %+v, recorded by %+v", r.Actor, r.RecordedBy)
+				}
+			})
+		}
+	}
+
+	require.NoError(t, push(owner, `{"actor":`+person+text))
+	held := records()
+	require.Len(t, held, 1)
+	assert.Equal(t, optypes.Actor{Kind: optypes.ActorPerson, Name: "Test"}, held[0].Actor)
+	assert.Nil(t, held[0].RecordedBy)
+}
+
+// The ledger reads past an operation of the log whose payload is no object.
+func TestContextLedger_ReadsPastAPayloadThatIsNoObject(t *testing.T) {
+	srv, owner := newTestServer(t)
+	ctx := t.Context()
+	p := &platstore.Project{
+		Name: "ctx", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"},
+		WorkspaceID: "test-ws", Properties: map[string]string{},
+	}
+	require.NoError(t, srv.ContentStore.CreateProject(ctx, p))
+	remote := &routeRemote{h: srv.GetEcho(), base: "/api/v1/test/" + p.ID + "/context/objects", bearer: owner}
+	d := newDesktop(t, "site")
+	observed := d.observe(t, "use", "utilise")
+	require.NoError(t, remote.Put(ctx, d.push(t)...))
+
+	cos, ok := srv.contextObjects()
+	require.True(t, ok)
+	at := time.Now()
+	for writer, pusher := range map[string]platstore.Pusher{
+		"bytool":   {UserID: "test-user", Tool: "dogfood-sync", TokenID: "tok"},
+		"bymember": platstore.Member("test-user"),
+	} {
+		at = at.Add(time.Millisecond)
+		op := workspace.Op{
+			ID: workspace.NewOpID(at, ""), Project: "site", At: at,
+			Kind: contextop.OpKindPrefix + string(contextop.KindObserve), Payload: []byte(`null`),
+		}
+		data, err := workspace.EncodeSegment([]workspace.Op{op})
+		require.NoError(t, err)
+		require.NoError(t, cos.PutContextObjects(ctx, p.ID, pusher, []platstore.ContextObject{{Name: workspace.SegmentName(writer, op.ID), Data: data}}))
+	}
+	srv.contextLogs.forget(p.ID)
+
+	ledger, err := srv.ContextLedger(ctx, p.ID, testMember("test-user"))
+	require.NoError(t, err)
+	r, err := ledger.Get(ctx, observed.ID)
+	require.NoError(t, err)
+	assert.Equal(t, optypes.StatusSuggested, r.Status)
+}
+
+func TestRewrittenPayload_ThatIsNoObject(t *testing.T) {
+	name := func() string { return "Test" }
+	for _, payload := range []string{`null`, `[]`, `1`, `"a"`} {
+		assert.Equal(t, payload, string(actAsTool([]byte(payload), "ci", name)))
+		assert.Equal(t, payload, string(personAsPusher([]byte(payload), name)))
+		assert.Equal(t, payload, string(decidedAs([]byte(payload), "u1", "Test")))
+		_, err := stampActor([]byte(payload), optypes.Actor{Kind: optypes.ActorPerson, Name: "Test"})
+		assert.Error(t, err, "the server records no such operation: %s", payload)
+	}
+}

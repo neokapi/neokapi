@@ -131,7 +131,7 @@ func TranslateFile(ctx context.Context, reg *registry.FormatRegistry, doc platco
 			out.Translated-- // it is written, as in a delivery
 		}
 	}
-	if out.Content, err = writeDocument(ctx, writer, doc.Locale, original, encoding, parts); err != nil {
+	if out.Content, err = writeDocument(ctx, writer, w, original, encoding, parts); err != nil {
 		return TranslatedFile{}, refuse(err, true)
 	}
 	return out, nil

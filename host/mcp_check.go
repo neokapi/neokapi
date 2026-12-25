@@ -276,6 +276,7 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 	execution.Timings.ContextMS += elapsedMS(contextStart)
 	target := check.Target{Kind: "file", File: in.File}
 	var diags []check.Diagnostic
+	links, addLink := newLinkCheck(vocab.root), func(d check.Diagnostic) { diags = append(diags, d) }
 
 	validateMode, err := parseValidationMode(in.Validate)
 	if err != nil {
@@ -337,6 +338,8 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 		biDiags = append(biDiags, ruleDiags...)
 		opts.stampPoints(biDiags, blocks)
 		diags = append(diags, biDiags...)
+		links.source(in.File, linkedBlocks(blocks))
+		links.translation(in.File, in.File, model.LocaleID(lang), blocks, linkDiagnostics(in.File, opts, addLink))
 	} else {
 		opts.named = true
 		blocks, fileDiags, ferr := a.checkFileBlocks(ctx, in.File, validateMode, opts)
@@ -356,10 +359,14 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 		if terr != nil {
 			return nil, check.Report{}, terr
 		}
+		links.source(in.File, linkedBlocks(blocks))
 		for _, t := range carried {
 			diags = append(diags, t.Findings...)
+			links.translation(in.File, in.File, model.LocaleID(t.Locale), t.Blocks, linkDiagnostics(in.File, opts, addLink))
 		}
-		return nil, execution.report(ctx, a, cmd, target, diags), nil
+	}
+	if err := links.settle(ctx, a, execution); err != nil {
+		return nil, check.Report{}, err
 	}
 	return nil, execution.report(ctx, a, cmd, target, diags), nil
 }

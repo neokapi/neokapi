@@ -24,7 +24,7 @@ type readKey struct {
 }
 
 func newReadKey(root, path, fmtName string, cfg map[string]any, sourceLang string) readKey {
-	return readKey{root: root, path: path, config: readBlocksConfigKey(fmtName, cfg, sourceLang)}
+	return readKey{root: root, path: path, config: readBlocksConfigKey(fmtName, cfg, sourceLang, "")}
 }
 
 // overviewRead is a read of one file as the Overview counts it: the read's

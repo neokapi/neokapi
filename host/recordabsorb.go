@@ -532,7 +532,7 @@ func (r recordReading) after(tm recordMemory) *memory.Preview {
 //
 // The digest stamp decides more than cost here: it decides who spoke last. An
 // artifact whose bytes have not moved since it was absorbed has already had its
-// say, and the store may legitimately have moved on since, a recompiled seed, a
+// say, and the store may have moved on since, a recompiled seed, a
 // venue pull, an approval. Re-asserting the unchanged artifact over that later
 // state would be the very erasure this reads the record to prevent. So a fresh
 // clone (no stamps at all) absorbs everything and the record supersedes the
@@ -1245,7 +1245,11 @@ func recordRuns(b *model.Block, locale model.LocaleID, approved bool) (src, tgt 
 // another language, and a reader configured differently would pair different
 // blocks.
 func (a *App) pairedRecordBlocks(ctx context.Context, u recordUnit, sourceLocale model.LocaleID) ([]*model.Block, Overlaid, error) {
-	sourceBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.sourcePath, sourceLocale, u.locale, u.config)
+	held := u.locale
+	if !samePath(u.sourcePath, u.targetPath) {
+		held = "" // the source file holds none of its translations
+	}
+	sourceBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.sourcePath, sourceLocale, held, u.config)
 	if err != nil {
 		return nil, Overlaid{}, fmt.Errorf("read source %s: %w", u.sourceRel, err)
 	}
@@ -1280,6 +1284,7 @@ func recordUnits(ctx context.Context, a *App, proj *project.KapiProject, pctx *p
 		if perr != nil {
 			return nil, perr
 		}
+		languages := a.targetLanguagesOf(proj, root, rf)
 		for _, loc := range rf.Item.ResolvedTargetLanguages(nil, proj.Defaults) {
 			targetPath := expandTargetTemplate(rf.Item.Path, rf.Item.Base, rf.Item.Target, rf.Relative, string(loc), root, proj.Defaults.LocaleFormat)
 			if targetPath == "" {
@@ -1287,6 +1292,9 @@ func recordUnits(ctx context.Context, a *App, proj *project.KapiProject, pctx *p
 			}
 			if blockedTargetPath(targetPath) != nil {
 				continue // an obstructed destination holds no translation
+			}
+			if languages.refuse(targetPath, loc) != nil {
+				continue // the file holds another language
 			}
 			units = append(units, recordUnit{
 				root:       root,

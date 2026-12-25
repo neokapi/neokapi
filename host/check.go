@@ -523,6 +523,7 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 	var diags []check.Diagnostic
 	totalBlocks := 0
 	target := check.Target{Kind: "file"}
+	links := newLinkCheck(vocab.root)
 	// snap keeps the report of a check of the whole project, served again
 	// while nothing it was computed from has changed.
 	var snap *projectSnapshot
@@ -591,6 +592,8 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 			return check.Report{}, berr
 		}
 		diags = append(diags, biDiags...)
+		links.source(sourcePath, linkedBlocks(blocks))
+		links.translation(sourcePath, sourcePath, model.LocaleID(targetLang), blocks, linkDiagnostics(sourcePath, opts, func(d check.Diagnostic) { diags = append(diags, d) }))
 	} else {
 		// Content-first generic mode: each positional file is a source, checked
 		// independently. With --validate (Reader Validation-Mode) the format
@@ -661,7 +664,7 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 				if f.err == nil {
 					carried, f.err = a.checkCarriedTranslations(ctx, cmd, file, f.blocks, vocab, fileOpts, req.project.checkedLocales(file))
 				}
-				return checkedFile{opts: fileOpts, blocks: f.blocks, diags: f.diags, err: f.err, read: f.read, execution: fileExecution, carried: carried}
+				return checkedFile{opts: fileOpts, blocks: f.blocks, diags: f.diags, links: linkedBlocks(f.blocks), err: f.err, read: f.read, execution: fileExecution, carried: carried}
 			}
 			var r checkedFile
 			if cache != nil {
@@ -722,11 +725,21 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 				target.NoContent = append(target.NoContent, noContentFile(ctx, file, name, hasContent))
 			}
 			diags = append(diags, r.diags...)
-			for _, t := range r.carried {
+			links.source(file, r.links)
+			// A finding on a link is known once every file is read (linkCheck.settle).
+			at := req.project.next()
+			addLink := func(target int) func(check.Diagnostic) {
+				return func(d check.Diagnostic) {
+					diags = append(diags, d)
+					req.project.add(at, target, d)
+				}
+			}
+			for i, t := range r.carried {
 				diags = append(diags, t.Findings...)
+				links.translation(file, file, model.LocaleID(t.Locale), t.Blocks, linkDiagnostics(file, r.opts, addLink(i)))
 			}
 			if req.project != nil {
-				targetDiags, terr := req.project.checkFile(ctx, a, cmd, file, r, vocab)
+				targetDiags, terr := req.project.checkFile(ctx, a, cmd, file, r, vocab, links, addLink)
 				if terr != nil {
 					return terr
 				}
@@ -745,6 +758,9 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 		}
 	}
 	target.Blocks = totalBlocks
+	if err := links.settle(ctx, a, execution); err != nil {
+		return check.Report{}, err
+	}
 
 	// The Overview of a project with no block to count runs no check, so a
 	// check it runs to count them records the usage only when it finds one.
@@ -805,9 +821,11 @@ func absPaths(paths []string) []string {
 // governed by, its blocks and diagnostics, what its analyzers recorded, and
 // why it was not checked.
 type checkedFile struct {
-	opts      checkRunOptions
-	blocks    []*model.Block
-	diags     []check.Diagnostic
+	opts   checkRunOptions
+	blocks []*model.Block
+	diags  []check.Diagnostic
+	// links are the source texts of the file that have links or pictures.
+	links     []linkedBlock
 	err       error
 	governErr error
 	execution *checkExecution
@@ -944,7 +962,7 @@ func (a *App) checkFile(ctx context.Context, file string, validateMode format.Va
 	extractionStart := time.Now()
 
 	if validateMode != format.ValidationOff {
-		bl, fdiags, rerr := a.readBlocksValidated(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), validateMode)
+		bl, fdiags, rerr := a.readBlocksValidated(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), "", validateMode)
 		if rerr != nil {
 			return fail(asReadFailure(rerr))
 		}

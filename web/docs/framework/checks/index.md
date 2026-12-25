@@ -214,6 +214,12 @@ profile applies to:
   stderr. A check of a directory or a glob does the same for each file it
   finds, including a file no format claims, such as `go.mod`. A file named on
   the command line in such a format fails the check instead.
+- `target.other_language`: a translated file in another language than the
+  project asks for there, or a target without `{lang}` that several languages
+  share. `source` is the source file. kapi neither counts nor writes that
+  language of the file. The ship gate fails for it, and `kapi check --ship` then
+  reports a finding in place of the warning. See
+  [The language of a target file](/reference/project-manifest#the-language-of-a-target-file).
 
 Warnings never change the summary, the score, the verdict or the exit code. Fix the configuration they name. `kapi check` prints them after the
 verdict, `kapi check --ship` carries the same array, and the MCP check tools
@@ -467,6 +473,15 @@ against its source):
 - **Target terms**: the `terms.target` analyzer checks a translation against the
   renderings the project [terms store](/framework/terminology) requires, through
   the `term-check` tool.
+- **Link targets**: the `links.target` analyzer compares where the links and
+  pictures of a translation lead with the ones of the source. A translation of
+  one page that was used again on another page with the same words can still lead
+  to the first page. That is a `links.wrong-address` finding, which names the
+  right address and the file the other text stands in. It reports and never
+  fails. The other texts are those in the files of the run and those the
+  [project store](/kapi/project-store) holds, so a check of one file reads no
+  other file. An address that no text with the same words has, such as a page in
+  the translation's language, is not reported.
 
 The full rule-based family (whitespace, inline-code integrity, cross-block
 consistency, optional LLM review) is documented under

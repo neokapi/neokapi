@@ -376,7 +376,10 @@ export interface TermOp {
   status?: string;
   /** the wording to use instead of a discouraged term */
   replacement?: string;
-  /** a term this one replaces */
+  /**
+   * a term the project already holds, or the id of its concept; the new term
+   * joins that concept
+   */
   replaces?: string;
   /** true keeps the term verbatim in every language, false clears that */
   do_not_translate?: boolean;

@@ -35,9 +35,9 @@ var tombstones = map[string]Tombstone{
 	"llm": {
 		Plugin:         "llm",
 		RetiredIn:      "1.2.0",
-		Because:        "the bundled on-device Gemma engine is superseded by the built-in Ollama provider (GPU-accelerated, no cgo/onnxruntime stack)",
+		Because:        "kapi now runs local models with Ollama",
 		ReplacementMsg: "run local models with Ollama: `kapi models ollama install`, then `kapi translate --provider ollama`",
-		InfoURL:        "https://neokapi.github.io/kapi/framework/ai-translation",
+		InfoURL:        "https://neokapi.github.io/kapi/recipes/choose-a-translation-provider",
 	},
 }
 

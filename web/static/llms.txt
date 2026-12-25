@@ -26,7 +26,7 @@ exposes its capabilities to AI assistants over MCP.
 - [Go quickstart](https://neokapi.github.io/framework/go-quickstart): embed the engine in a Go program
 - [Architecture](https://neokapi.github.io/framework/architecture): streaming pipeline, content model, executor
 - [Formats](https://neokapi.github.io/framework/formats): format-aware readers and writers, plugins, okapi-bridge
-- [AI translation](https://neokapi.github.io/framework/ai-translation): LLM and MT backends, composed in the pipeline
+- [Translation](https://neokapi.github.io/framework/translation): LLM and MT backends, composed in the pipeline
 - [Tools](https://neokapi.github.io/framework/tools): the built-in processing tools
 
 ## Reference

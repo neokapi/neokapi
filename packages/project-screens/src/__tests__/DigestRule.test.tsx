@@ -21,6 +21,25 @@ describe("a rule in a list", () => {
     );
   });
 
+  it("tells a word to write from a word to avoid, and prints a standing or a language", () => {
+    const rule = (subject: DigestItem["subject"], sentence = "") => {
+      const item = { subject: { kind: "term", ...subject }, sentence };
+      return [text(<RuleLine item={item} />), text(<RuleSentence item={item} />)];
+    };
+    expect(rule({ term: { term: "", replacement: "encryption" } })).toEqual([
+      "Write encryption",
+      "Write encryption",
+    ]);
+    expect(rule({ term: { term: "widgetron" } })).toEqual(["Avoid widgetron", "Avoid widgetron"]);
+    const said = "In nb, accept logg på.";
+    expect(
+      rule(
+        { term: { term: "", replacement: "logg på" }, entry: { status: "admitted", locale: "nb" } },
+        said,
+      ),
+    ).toEqual([said, said]);
+  });
+
   it("names the voice a suggestion changes, and not its record", () => {
     const item = {
       subject: { kind: "note", text: "voice profile maMbvyCG edited" },

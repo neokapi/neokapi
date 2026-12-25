@@ -9,7 +9,8 @@ export {
     Media,
     Origin,
     RunPos,
-    SpanRole
+    SpanRole,
+    TermStatus
 } from "./models.js";
 
 import * as $models from "./models.js";

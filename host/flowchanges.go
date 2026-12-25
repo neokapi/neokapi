@@ -141,6 +141,15 @@ type flowChanges struct {
 
 var _ flow.Documents = (*flowChanges)(nil)
 
+// Destination is the file a draft is delivered to, and the output of any other
+// document.
+func (fc *flowChanges) Destination(d flow.Document) string {
+	if dest, ok := fc.app.draftDestination(d.TargetLocale, d.OutputPath); ok {
+		return dest
+	}
+	return d.OutputPath
+}
+
 // Open starts following one document. A document the change service cannot
 // read (no format reads it, or it lies where the recipe does not reach) is
 // committed and neither recorded nor printed; a run over the source alone

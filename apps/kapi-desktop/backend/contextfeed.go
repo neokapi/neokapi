@@ -25,6 +25,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/screens"
@@ -53,6 +54,9 @@ type ContextSubjectDTO struct {
 	Forms       []string `json:"forms,omitempty"`
 	Replacement string   `json:"replacement,omitempty"`
 	Advisory    bool     `json:"advisory,omitempty"`
+	// Sentence states a term rule whose standing or language is not the usual
+	// one, which the fields above do not say.
+	Sentence string `json:"sentence,omitempty"`
 	// Source, Target and TargetLocale are the wording pair, for a content
 	// memory subject.
 	Source       string `json:"source,omitempty"`
@@ -1174,13 +1178,17 @@ func saidNote(r contextop.Record) string {
 	return note
 }
 
-// subjectDTO flattens a subject for the feed.
+// subjectDTO flattens a subject for the feed. A term rule whose standing or
+// language is not the usual one carries the sentence that says them.
 func subjectDTO(s optypes.Subject) ContextSubjectDTO {
 	out := ContextSubjectDTO{Kind: string(s.Kind), Text: s.Text, Describe: s.Describe()}
 	switch s.Kind {
 	case optypes.SubjectTerm:
 		if s.Term != nil {
 			out.Term, out.Forms, out.Replacement, out.Advisory = s.Term.Term, s.Term.Forms, s.Term.Replacement, s.Term.Advisory
+			if s.Entry != nil {
+				out.Sentence = rulesview.Sentence(s)
+			}
 		}
 	case optypes.SubjectMemory:
 		if s.Memory != nil {

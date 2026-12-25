@@ -21,6 +21,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 )
 
 // maxChangeSetBytes bounds the body of a change set sent to a stream.
@@ -445,7 +446,7 @@ func (s *Server) notifyNoteMentions(c *echo.Context, proj *store.Project, stream
 		}
 		link := ""
 		if op.At != nil {
-			link = applink.Block(c.Param("ws"), proj.ID, stream, op.At.Doc, op.At.Block)
+			link = applink.Passage(c.Param("ws"), proj.ID, stream, passage.Address{Ref: *op.At})
 		}
 		for _, email := range parseMentions(note.Text) {
 			user, err := s.AuthStore.GetUserByEmail(ctx, email)

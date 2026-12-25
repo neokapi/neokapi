@@ -735,6 +735,26 @@ that translation's key, and marks it with `Block.MarkNative`. `NativeEditions()`
 then lists the editions stored in the file, with the document's own edition
 first.
 
+A file in XLIFF, PO or Qt TS holds translations into one language and names it.
+A project names its languages too, and the two can spell one language
+differently, such as `de` and `de-DE`. A reader that is told the project's
+language uses that spelling for the translations, and the file keeps its own.
+Two names are one language when they imply the same script and region. A file
+that names another language than the caller asks for is never overwritten: the
+write is refused with both languages in the message. A file that can't be read
+for its language, such as one over the size limit of a read, can hold any, and
+is refused too.
+
+A file can also name its source language, as a copied template does when nobody
+corrected the name. A reader files its translations under the language it is
+asked for (`format.TranslationLocale`), with two exceptions. A target that
+repeats its source is no translation yet. A source document whose translations
+have a file of their own holds none (`RawDocument.TargetElsewhere`): the text
+beside each source is in the source language.
+
+Each of these readers implements `format.TranslationLanguages`, and each writer
+`format.LanguageNamer`.
+
 A writer writes the document's own edition, and the translation stored under the
 locale set by its `SetLocale`. It reads the translation through `TargetRuns` or
 `TargetEdition`. Readers and writers access editions only through the accessors

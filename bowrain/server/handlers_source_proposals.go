@@ -572,7 +572,7 @@ func (s *Server) createSourceProposalTask(ctx context.Context, proj *platstore.P
 	}
 	s.notifySourceOwners(ctx, task, owners,
 		"Source change proposed", proj.Name+": a reviewer proposed a change to the source content.")
-	s.notifyDemotedApprovers(ctx, task, owners, s.priorApprovers(ctx, p.ProjectID, p.Stream, p.BlockID))
+	s.notifyDemotedApprovers(ctx, proj, task, p, owners, s.priorApprovers(ctx, p.ProjectID, p.Stream, p.BlockID))
 }
 
 // completeSourceProposalTasks closes the open source-review task(s) linked to a

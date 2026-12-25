@@ -67,7 +67,8 @@ establish a rule by supplying a status on a record.
 The kinds persist as `context.<kind>` and fall into three groups.
 
 - **Kinds with a subject.** `observe` records something noticed: a note in
-  prose, or a term rule stated as the form to use and the forms to avoid.
+  prose, or a term rule stated as the form to use and the forms to avoid. A
+  term rule may state only one of the two: a word to write, or a word to avoid.
   `correct` records a change of wording at a location, and may include the
   rule it implies. `import` (a context file a person read in) and `edit` (a
   rule or a voice profile a person wrote directly) are established from the
@@ -230,7 +231,8 @@ Retrieval, checks, drafting, the governing fingerprint and every machine that
 pulls therefore see the rule through one code path.
 
 - Keeping a word rule writes a concept. The concept is marked advisory when
-  the rule is advisory.
+  the rule is advisory. A word to write is stored as a preferred term, and a
+  word to avoid as a forbidden one.
 - Dropping a word rule deletes that term and leaves the concept's other terms.
 - Dropping a voice-profile `edit` restores the profile, if no later write has
   changed it.
@@ -238,6 +240,19 @@ pulls therefore see the rule through one code path.
   applies.
 - An agent's or a tool's term is recorded as an `edit` that admission keeps
   as a suggestion. The store is not changed until a person keeps it.
+- The subject also carries the term's status and language when they are not the
+  usual ones, and keeping the suggestion writes both. Every place that offers to
+  keep a suggestion states them, in one sentence that all of them share
+  (`rulesview.Sentence`). A person therefore keeps exactly what they read.
+- `replaces` and `do_not_translate` change a whole concept, and the card of a
+  suggestion does not show that concept. An agent's or a tool's entry with
+  either one is rejected, and a person applies it.
+- An entry that cannot be carried out is rejected, and nothing is recorded. An
+  example is a `replaces` that names a term the project does not hold, or one
+  that would change whether the other terms of that concept fail a check.
+- A check reads a term rule in another language than the project is written in
+  from the terms store only, where each term has its language beside it. Such a
+  rule cannot be widened to the workspace.
 - An agent's or a tool's content-memory or `kapi.yaml` entry is rejected, because
   neither has a suggestion form.
 

@@ -350,12 +350,15 @@ type ProjectHandles struct {
 
 // GetProjectHandles returns the project-scoped content memory and terms handle IDs for a
 // tab in one call. Convenience wrapper over GetProjectMemoryHandle /
-// GetProjectTermsHandle for frontends that preselect both at once.
+// GetProjectTermsHandle for frontends that preselect both at once. A project can
+// get its first term or content-memory entry while its tab is open, so a handle
+// that is missing is looked for again.
 func (a *App) GetProjectHandles(tabID string) ProjectHandles {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	h := ProjectHandles{TabID: tabID}
 	if op := a.projects[tabID]; op != nil {
+		a.autoOpenProjectResources(op)
 		h.MemoryHandle = op.memoryHandle
 		h.TermsHandle = op.tbHandle
 	}
@@ -801,9 +804,12 @@ func (a *App) releaseProjectResources(op *openProject) {
 // write. A project with no `work/store.db` in its checkout's state directory
 // is left alone until something that genuinely has state to keep (an
 // extract, a run, a seeded sample) makes one.
+//
+// A handle that is open stays as it is. The caller holds a.mu for a tab that
+// other calls can reach.
 func (a *App) autoOpenProjectResources(op *openProject) {
 	root, ok := projectRoot(op)
-	if !ok {
+	if !ok || (op.memoryHandle != "" && op.tbHandle != "") {
 		return
 	}
 	if _, err := os.Stat(a.hostEngine().ProjectStorePath(root)); err != nil {
@@ -823,12 +829,12 @@ func (a *App) autoOpenProjectResources(op *openProject) {
 		a.logger.Printf("open the context writer for %s: %v", root, err)
 		return
 	}
-	if has, err := db.HasMemory(ctx); err == nil && has {
+	if has, err := db.HasMemory(ctx); err == nil && has && op.memoryHandle == "" {
 		if tm := writer.Memory(); tm != nil {
 			op.memoryHandle = a.memoryHandles.Adopt(tm)
 		}
 	}
-	if has, err := db.HasTerms(ctx); err == nil && has {
+	if has, err := db.HasTerms(ctx); err == nil && has && op.tbHandle == "" {
 		if tb := writer.Terms(); tb != nil {
 			op.tbHandle = a.tbHandles.Adopt(tb)
 		}
