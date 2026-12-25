@@ -460,6 +460,23 @@ export class BowrainAPI {
     return this.get(`/${wsSlug}/projects`);
   }
 
+  /**
+   * Whether new content is drafted when it arrives ("on-push", what a new
+   * project does) or waits until somebody starts a run ("manual").
+   */
+  async setConvergePolicy(
+    wsSlug: string,
+    projectId: string,
+    policy: "on-push" | "manual",
+  ): Promise<void> {
+    await this.patch(`/${wsSlug}/${projectId}`, { converge_policy: policy });
+  }
+
+  /** Starts a run, as "Run now" does: the worker drafts what is missing. */
+  async startRun(wsSlug: string, projectId: string): Promise<void> {
+    await this.post(`/${wsSlug}/${projectId}/convergence/runs`, {});
+  }
+
   async deleteProject(wsSlug: string, projectId: string): Promise<void> {
     return this.del(`/${wsSlug}/${projectId}`);
   }
