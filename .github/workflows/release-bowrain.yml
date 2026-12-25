@@ -241,6 +241,18 @@ jobs:
           mkdir -p out
           ( cd bowrain/plugin && go build -tags fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o ../../out/kapi-bowrain.exe ./cmd/kapi-bowrain )
 
+      # The license texts of the libraries this binary is built from: see the
+      # matching step in release.yml's build-cli job.
+      - name: Write the third-party license texts
+        shell: bash
+        env:
+          GOOS: ${{ matrix.target.goos }}
+          GOARCH: ${{ matrix.target.goarch }}
+        run: |
+          bin=out/kapi-bowrain
+          [ "$GOOS" != windows ] || bin=out/kapi-bowrain.exe
+          bash scripts/cli-licenses.sh kapi-bowrain "$GOOS" "$GOARCH" out/THIRD_PARTY_LICENSES.txt "$bin"
+
       # ---- Upload binaries for the package-bowrain-cli job ----
       - name: Upload CLI binaries
         uses: actions/upload-artifact@v7

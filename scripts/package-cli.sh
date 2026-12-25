@@ -12,9 +12,13 @@
 # Archive shapes (must stay stable — referenced by formulae/registry/docs).
 # Names mirror the Homebrew naming: the CLI toolchain is the kapi-cli / kapi-*
 # family, the desktop app is plain "kapi" (see release.yml).
-#   kapi-cli_<ver>_<os>_<arch>.tar.gz        -> kapi, LICENSE, NOTICE      (linux/darwin)
-#   kapi-bowrain_<ver>_<os>_<arch>.tar.gz    -> bowrain/{kapi-bowrain,manifest.json,LICENSE,NOTICE}
-#   kapi-bowrain_<ver>_windows_amd64.zip     -> bowrain/{kapi-bowrain.exe,manifest.json,LICENSE,NOTICE}
+#   kapi-cli_<ver>_<os>_<arch>.tar.gz        -> kapi + the license files   (linux/darwin)
+#   kapi-cli_<ver>_windows_<arch>.zip        -> kapi.exe + the license files, zipped by
+#                                               release.yml from what --stage-kapi lays out
+#   kapi-bowrain_<ver>_<os>_<arch>.tar.gz    -> bowrain/{kapi-bowrain,manifest.json} + the license files
+#   kapi-bowrain_<ver>_windows_<arch>.zip    -> bowrain/{kapi-bowrain.exe,manifest.json} + the license files
+#
+# The license files are LICENSE, NOTICE and THIRD_PARTY_LICENSES.txt.
 #
 # Every archive carries the license text of the work inside it. Both licenses
 # this repository uses require it — Apache-2.0 §4(a) ("You must give any other
@@ -25,6 +29,9 @@
 # it, so an archive family added without license text fails rather than ships.
 # NOTICE is the notice of the third-party source this repository holds a copy
 # of, which both binaries are built from (see THIRD_PARTY_NOTICES.md).
+# THIRD_PARTY_LICENSES.txt holds the license texts of the libraries linked into
+# the binary. The build job writes it beside the binary (scripts/cli-licenses.sh),
+# and a binary without it is not packaged.
 #
 # The plugin manifest inside the archive is stamped with the release version.
 # The committed manifest carries a dev default — the same one the linker
@@ -36,6 +43,11 @@
 #   bins-dir   holds the downloaded cli-bins-<os>-<arch>/ subdirectories
 #   out-dir    archives + checksums.txt are written here
 #   manifest   path to bowrain/plugin/cmd/kapi-bowrain/manifest.json
+#
+#        package-cli.sh --stage-kapi <binary> <THIRD_PARTY_LICENSES.txt> <dir>
+#   lays the contents of a kapi download out in <dir>. The Windows build job
+#   zips that directory, because its zip is signed out of band and never passes
+#   through this script.
 #
 #        package-cli.sh --self-test
 #   packages a dummy tree through this script and asserts what the archives
@@ -63,6 +75,14 @@ self_test() {
   printf 'dummy\n' >"$bins/kapi"
   printf 'dummy\n' >"$bins/kapi-bowrain"
 
+  if bash "${BASH_SOURCE[0]}" 9.9.9-selftest "$work/bins" "$work/none" "$manifest" >/dev/null 2>&1; then
+    echo "✖ self-test: a binary without THIRD_PARTY_LICENSES.txt was packaged"
+    status=1
+  else
+    echo "✓ self-test: a binary without THIRD_PARTY_LICENSES.txt is refused"
+  fi
+  printf 'dummy\n' >"$bins/THIRD_PARTY_LICENSES.txt"
+
   bash "${BASH_SOURCE[0]}" 9.9.9-selftest "$work/bins" "$out" "$manifest" >/dev/null 2>&1
 
   local archive="$out/kapi-bowrain_9.9.9-selftest_linux_amd64.tar.gz"
@@ -73,7 +93,7 @@ self_test() {
   echo "✓ self-test: the archive filename carries the release version"
 
   staged=$(tar -xOf "$archive" bowrain/manifest.json)
-  if printf '%s' "$staged" | grep -q '"version": "9.9.9-selftest"'; then
+  if [[ $staged == *'"version": "9.9.9-selftest"'* ]]; then
     echo "✓ self-test: the staged manifest declares the release version"
   else
     echo "✖ self-test: the staged manifest does not declare the release version:"
@@ -81,7 +101,7 @@ self_test() {
     status=1
   fi
 
-  if printf '%s' "$staged" | grep -q '0\.0\.0-dev'; then
+  if [[ $staged == *0.0.0-dev* ]]; then
     echo "✖ self-test: the staged manifest still carries the dev default"
     status=1
   else
@@ -96,7 +116,7 @@ self_test() {
     echo "✖ self-test: the packager rewrote the committed manifest"
     status=1
   fi
-  if printf '%s' "$staged" | grep -q '"plugin": "bowrain"'; then
+  if [[ $staged == *'"plugin": "bowrain"'* ]]; then
     echo "✓ self-test: the rest of the manifest survives the stamp"
   else
     echo "✖ self-test: the stamp did not preserve the manifest's other fields"
@@ -110,11 +130,6 @@ if [ "${1:-}" = "--self-test" ]; then
   self_test
   exit
 fi
-
-version="${1:?version required}"
-bins_dir="${2:?bins dir required}"
-out_dir="${3:?out dir required}"
-manifest="${4:?manifest.json path required}"
 
 # The license text each track ships, resolved from this script's location so the
 # packager works from any CWD.
@@ -130,6 +145,36 @@ third_party_notice="$repo_root/core/formats/markdown/internal/gfm/NOTICE"
 for f in "$kapi_license" "$plugin_license" "$third_party_notice"; do
   [ -f "$f" ] || { echo "package-cli.sh: missing $f" >&2; exit 1; }
 done
+
+# licenses <license> <third-party file> <dir>: put the license files beside a
+# binary.
+licenses() {
+  if [ ! -s "$2" ]; then
+    echo "package-cli.sh: missing $2; scripts/cli-licenses.sh writes it after the build" >&2
+    exit 1
+  fi
+  cp "$1" "$3/LICENSE"
+  cp "$third_party_notice" "$3/NOTICE"
+  cp "$2" "$3/THIRD_PARTY_LICENSES.txt"
+}
+
+# stage_kapi <binary> <third-party file> <dir>: the contents of a kapi download.
+stage_kapi() {
+  mkdir -p "$3"
+  cp "$1" "$3/$(basename "$1")"
+  chmod +x "$3/$(basename "$1")"
+  licenses "$kapi_license" "$2" "$3"
+}
+
+if [ "${1:-}" = "--stage-kapi" ]; then
+  stage_kapi "${2:?binary required}" "${3:?THIRD_PARTY_LICENSES.txt required}" "${4:?directory required}"
+  exit
+fi
+
+version="${1:?version required}"
+bins_dir="${2:?bins dir required}"
+out_dir="${3:?out dir required}"
+manifest="${4:?manifest.json path required}"
 
 mkdir -p "$out_dir"
 # Resolve to an absolute path: the Windows archive is created inside a
@@ -148,16 +193,13 @@ for d in "$bins_dir"/cli-bins-*; do
   base=${d##*/cli-bins-}      # e.g. darwin-arm64
   os=${base%-*}
   arch=${base#*-}
+  third_party="$d/THIRD_PARTY_LICENSES.txt"
 
   # --- kapi (linux/darwin only; windows kapi is signed + published out of band) ---
   if [ -f "$d/kapi" ]; then
     stage="$work/kapi-$os-$arch"
-    mkdir -p "$stage"
-    cp "$d/kapi" "$stage/kapi"
-    chmod +x "$stage/kapi"
-    cp "$kapi_license" "$stage/LICENSE"
-    cp "$third_party_notice" "$stage/NOTICE"
-    tar -czf "$out_dir/kapi-cli_${version}_${os}_${arch}.tar.gz" -C "$stage" kapi LICENSE NOTICE
+    stage_kapi "$d/kapi" "$third_party" "$stage"
+    tar -czf "$out_dir/kapi-cli_${version}_${os}_${arch}.tar.gz" -C "$stage" kapi LICENSE NOTICE THIRD_PARTY_LICENSES.txt
   fi
 
   # --- kapi-bowrain plugin (bowrain/ dir + manifest.json) ---
@@ -177,8 +219,7 @@ for d in "$bins_dir"/cli-bins-*; do
     # rewritten, never a nested one — the same substitution the per-plugin
     # packagers make.
     sed 's/^  "version": *"[^"]*"/  "version": "'"$version"'"/' "$manifest" > "$stage/manifest.json"
-    cp "$plugin_license" "$stage/LICENSE"
-    cp "$third_party_notice" "$stage/NOTICE"
+    licenses "$plugin_license" "$third_party" "$stage"
     if [ "$os" = "windows" ]; then
       ( cd "$work/kb-$os-$arch" && zip -qr "$out_dir/kapi-bowrain_${version}_${os}_${arch}.zip" bowrain )
     else
