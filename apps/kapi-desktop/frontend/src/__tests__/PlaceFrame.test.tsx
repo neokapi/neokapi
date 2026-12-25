@@ -53,16 +53,16 @@ describe("PlaceFrame", () => {
   it("names the page's command once, and copies it", async () => {
     const write = vi.spyOn(clipboard, "writeClipboardText").mockResolvedValue(undefined);
     const { rerender } = render(
-      <PlaceFrame place="home" page="activity" facts={facts} onNavigate={vi.fn()}>
-        <p>what happened</p>
+      <PlaceFrame place="settings" page="sharing" facts={facts} onNavigate={vi.fn()}>
+        <p>who reads it</p>
       </PlaceFrame>,
     );
     const command = screen.getByRole("button", {
-      name: "Copy kapi context log for the terminal",
+      name: "Copy kapi context sync for the terminal",
     });
     expect(document.querySelectorAll('[data-slot="page-command"]')).toHaveLength(1);
     await userEvent.click(command);
-    expect(write).toHaveBeenCalledWith("kapi context log");
+    expect(write).toHaveBeenCalledWith("kapi context sync");
 
     rerender(
       <PlaceFrame place="review" page="all" facts={facts} onNavigate={vi.fn()}>
