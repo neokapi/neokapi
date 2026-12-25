@@ -1855,6 +1855,9 @@ func pgBlockFilter(query platstore.BlockQuery, withStatus bool) blockFilterPg {
 	}
 	if withStatus && query.Status != "" && join != "" {
 		where = append(where, pgStatusBucket+" = "+bind(query.Status))
+		if query.Status == platstore.BlockStatusNotStarted {
+			where = append(where, storeutil.PgAsksForTranslation)
+		}
 	}
 
 	return blockFilterPg{join: join, where: strings.Join(where, " AND "), args: args}
@@ -1987,7 +1990,7 @@ func (s *PostgresStore) CountBlocks(ctx context.Context, query platstore.BlockQu
 			count(*) FILTER (WHERE x.translatable AND x.bucket = 'draft'),
 			count(*) FILTER (WHERE x.translatable AND x.bucket = 'translated'),
 			count(*) FILTER (WHERE x.translatable AND x.bucket = 'established')
-		 FROM (SELECT b.translatable, %s AS bucket FROM blocks b %s WHERE %s) x`
+		 FROM (SELECT ` + storeutil.PgAsksForTranslation + ` AS translatable, %s AS bucket FROM blocks b %s WHERE %s) x`
 
 	var out platstore.BlockCounts
 	err := s.db.QueryRowContext(ctx, fmt.Sprintf(skeleton, bucket, f.join, f.where), f.args...).
@@ -2096,7 +2099,7 @@ func (s *PostgresStore) GetBlockStats(ctx context.Context, projectID, stream str
 	// just to be named back to the database. Only legacy rows with a NULL
 	// word_count carry their source_json for decoding.
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.id, b.item_name, b.translatable,
+		`SELECT b.id, b.item_name, `+storeutil.PgAsksForTranslation+`,
 			CASE WHEN b.word_count IS NULL THEN b.source_json ELSE '' END,
 			COALESCE(b.word_count, -1)
 		 FROM blocks b
@@ -2211,9 +2214,9 @@ func (s *PostgresStore) countItems(ctx context.Context, projectID, stream string
 		args, scope = append(args, items), ` AND item_name = ANY($3)`
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT item_name, count(*), count(*) FILTER (WHERE translatable),
+		`SELECT item_name, count(*), count(*) FILTER (WHERE `+storeutil.PgAsksForTranslation+`),
 			COALESCE(sum(CASE WHEN translatable THEN word_count ELSE 0 END), 0)
-		 FROM blocks WHERE project_id = $1 AND stream = $2`+scope+`
+		 FROM blocks b WHERE project_id = $1 AND stream = $2`+scope+`
 		 GROUP BY item_name`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("count item blocks: %w", err)

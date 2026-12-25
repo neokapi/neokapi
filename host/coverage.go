@@ -784,7 +784,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 				return nil, serr
 			}
 			for _, b := range srcs {
-				if b.Translatable {
+				if b.AsksForTranslation() {
 					tally.Add(s, string(model.TargetStatusTranslated))
 					// The terminology check reads the target, and this one cannot be
 					// read. Where terms govern the unit it has no terminology result,
@@ -806,7 +806,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 				return nil, serr
 			}
 			for _, b := range srcs {
-				if b.Translatable {
+				if b.AsksForTranslation() {
 					tally.Add(s, "")
 				}
 			}
@@ -820,7 +820,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 		}
 		recorded := reviewed.document(scope, blocks, u.Locale)
 		for _, b := range blocks {
-			if !b.Translatable {
+			if !b.AsksForTranslation() {
 				continue
 			}
 			read := recorded.apply(unitState(b, u.Locale), b)

@@ -1363,6 +1363,9 @@ func sqliteBlockFilter(query platstore.BlockQuery, withStatus bool) blockFilterS
 	if withStatus && query.Status != "" && join != "" {
 		where = append(where, sqliteStatusBucket+" = ?")
 		whereArgs = append(whereArgs, query.Status)
+		if query.Status == platstore.BlockStatusNotStarted {
+			where = append(where, storeutil.SQLiteAsksForTranslation)
+		}
 	}
 
 	return blockFilterSQLite{join: join, where: strings.Join(where, " AND "), args: append(joinArgs, whereArgs...)}
@@ -1487,7 +1490,7 @@ func (s *SQLiteStore) CountBlocks(ctx context.Context, query platstore.BlockQuer
 			SUM(CASE WHEN x.translatable AND x.bucket = 'draft' THEN 1 ELSE 0 END),
 			SUM(CASE WHEN x.translatable AND x.bucket = 'translated' THEN 1 ELSE 0 END),
 			SUM(CASE WHEN x.translatable AND x.bucket = 'established' THEN 1 ELSE 0 END)
-		 FROM (SELECT b.translatable, %s AS bucket FROM blocks b %s WHERE %s) x`
+		 FROM (SELECT ` + storeutil.SQLiteAsksForTranslation + ` AS translatable, %s AS bucket FROM blocks b %s WHERE %s) x`
 
 	// SUM over no rows is NULL, so every bucket scans through a nullable int.
 	var total int
@@ -1622,10 +1625,10 @@ func (s *SQLiteStore) GetBlockStats(ctx context.Context, projectID, stream strin
 	// the column, and only those rows pay the source_json decode, as in the
 	// Postgres store.
 	q := fmt.Sprintf(
-		`SELECT id, item_name, translatable,
+		`SELECT id, item_name, `+storeutil.SQLiteAsksForTranslation+`,
 			CASE WHEN word_count IS NULL THEN source_json ELSE '' END,
 			COALESCE(word_count, -1)
-		 FROM blocks WHERE project_id = ? AND stream = ? AND item_name IN (%s)
+		 FROM blocks b WHERE project_id = ? AND stream = ? AND item_name IN (%s)
 		 ORDER BY item_name, id`,
 		strings.Join(placeholders, ","))
 

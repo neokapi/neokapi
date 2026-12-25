@@ -212,3 +212,27 @@ func indexOf(t *testing.T, s, sub string) int {
 	require.Failf(t, "substring not found", "%q not in %q", sub, s)
 	return -1
 }
+
+// An empty original has nothing to translate, and an inline code is content.
+func TestAsksForTranslation(t *testing.T) {
+	text := func(s string) []model.Run { return []model.Run{{Text: &model.TextRun{Text: s}}} }
+	for _, tt := range []struct {
+		name string
+		runs []model.Run
+		want bool
+	}{
+		{"a word", text("Save"), true},
+		{"a number", text("409"), true},
+		{"an inline code", []model.Run{{Ph: &model.PlaceholderRun{ID: "1", Data: "{count}"}}}, true},
+		{"nothing", nil, false},
+		{"an empty text", text(""), false},
+		{"white space", text(" \n\u00a0"), false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := model.NewRunsBlock("tu1", tt.runs)
+			assert.Equal(t, tt.want, b.AsksForTranslation())
+			b.Translatable = false
+			assert.False(t, b.AsksForTranslation(), "a block kept as written")
+		})
+	}
+}

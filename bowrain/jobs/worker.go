@@ -892,7 +892,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// A block with no text to translate never holds a target, so the
 		// ledger would read it as owed on every job, and the translator
 		// skips it.
-		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
+		if sb == nil || sb.Block == nil || !sb.Block.AsksForTranslation() {
 			continue
 		}
 		// A re-draft is a person's request for a new draft of a block whose

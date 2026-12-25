@@ -273,6 +273,10 @@ func TestTallyDecisionBasis(t *testing.T) {
 			name: "a non-translatable block is outside every denominator", basis: "current",
 			rewriteSourceTo: "Hello there", translatable: false, unit: "greeting",
 		},
+		{
+			name: "a source emptied under the decision leaves nothing to translate", basis: "current",
+			rewriteSourceTo: " ", translatable: true, unit: "greeting",
+		},
 	}
 
 	for _, tt := range tests {
