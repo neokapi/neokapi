@@ -11,6 +11,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -253,6 +254,49 @@ func (s *SQLiteStore) ListUnitDecisions(ctx context.Context, projectID, stream s
 		d.Parked = parked != 0
 		d.VerdictAt = verdictAt.String
 		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// ListItemLedger implements platstore.DecisionStore, as the Postgres store
+// does.
+func (s *SQLiteStore) ListItemLedger(ctx context.Context, projectID, stream, itemName string, locale model.LocaleID) ([]platstore.LedgerRow, error) {
+	stream = storeutil.DefaultStream(stream)
+	tones := string(locale) + ";"
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT item_name, unit, variant, status, revision, basis, review_state,
+			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at,
+			draft_basis, rejection_basis, rejection_count
+		 FROM unit_decisions
+		 WHERE project_id=? AND stream=? AND item_name=?
+		   AND item_id IN (COALESCE((SELECT id FROM items WHERE project_id=? AND stream=? AND name=?), ''), '')
+		   AND (variant = ? OR substr(variant, 1, length(?)) = ?)
+		 ORDER BY unit, variant`,
+		projectID, stream, itemName, projectID, stream, itemName, string(locale), tones, tones)
+	if err != nil {
+		return nil, fmt.Errorf("list the decisions of %q in %s: %w", itemName, locale, err)
+	}
+	defer rows.Close()
+
+	var out []platstore.LedgerRow
+	for rows.Next() {
+		var r platstore.LedgerRow
+		var tally platstore.RejectionTally
+		d := &r.UnitDecision
+		var parked int
+		var verdictAt sql.NullString
+		if err := rows.Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
+			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &parked,
+			&d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt,
+			&r.DraftBasis, &tally.Basis, &tally.Count); err != nil {
+			return nil, fmt.Errorf("scan decision: %w", err)
+		}
+		d.ProjectID, d.Stream, d.Parked, d.VerdictAt = projectID, stream, parked != 0, verdictAt.String
+		if tally.Count > 0 {
+			tally.ItemName, tally.Unit, tally.Variant = d.ItemName, d.Unit, d.Variant
+			r.Rejections = tally
+		}
+		out = append(out, r)
 	}
 	return out, rows.Err()
 }
