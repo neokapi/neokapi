@@ -1,6 +1,7 @@
 package state
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -472,6 +474,10 @@ func (w *WorkStore) importUnits(ctx context.Context, units []UnitState) error {
 	if err != nil {
 		return err
 	}
+	renamed, err := w.scopesRenamed(ctx, units, keep)
+	if err != nil {
+		return err
+	}
 	// Resolved before the transaction opens: the write gate is not reentrant,
 	// so a read that takes a permit cannot run inside one.
 	stands := make([]bool, len(units))
@@ -509,6 +515,9 @@ func (w *WorkStore) importUnits(ctx context.Context, units []UnitState) error {
 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM unit_view WHERE checkout = ?`, w.checkout); err != nil {
 		return fmt.Errorf("state: clear checkout view: %w", err)
+	}
+	if err := forgetEqualTexts(ctx, tx, w.checkout, renamed); err != nil {
+		return err
 	}
 	for i, u := range units {
 		if stands[i] {
@@ -549,6 +558,39 @@ SELECT scope, unit, variant, content_hash, target_hash, basis, revision
 	}
 	defer rows.Close()
 	return scanPairings(rows)
+}
+
+// scopesRenamed lists the documents whose view rows an import of units changes,
+// where keep are the rows it leaves.
+func (w *WorkStore) scopesRenamed(ctx context.Context, units []UnitState, keep []Pairing) ([]string, error) {
+	rows, err := w.db.QueryContext(ctx, `
+SELECT scope, unit, variant, content_hash, target_hash, basis, revision FROM unit_view WHERE checkout = ?`, w.checkout)
+	if err != nil {
+		return nil, fmt.Errorf("state: read checkout view: %w", err)
+	}
+	defer rows.Close()
+	now, err := scanPairings(rows)
+	if err != nil {
+		return nil, err
+	}
+	view := map[Key]Pairing{}
+	for _, u := range units {
+		view[u.Key()] = u.Pairing()
+	}
+	for _, p := range keep {
+		view[p.Key] = p
+	}
+	changed := map[string]bool{}
+	for _, p := range now {
+		if view[p.Key] != p {
+			changed[p.Key.Scope] = true
+		}
+		delete(view, p.Key)
+	}
+	for k := range view {
+		changed[k.Scope] = true
+	}
+	return slices.Sorted(maps.Keys(changed)), nil
 }
 
 func scanPairings(rows *sql.Rows) ([]Pairing, error) {
@@ -945,6 +987,11 @@ func (w *WorkStore) ClearView(ctx context.Context) error {
 	}
 	return nil
 }
+
+// LeaveOut takes the unit out of this checkout's view, for a decision that
+// belongs to another text. It revokes nothing: the ledger keeps the decision,
+// and it answers in every other checkout that has it.
+func (w *WorkStore) LeaveOut(ctx context.Context, k Key) error { return w.dropView(ctx, k) }
 
 func (w *WorkStore) dropView(ctx context.Context, k Key) error {
 	variant, _ := k.Variant.MarshalText()
@@ -1450,6 +1497,118 @@ RETURNING CAST(value AS INTEGER)`, metaRepeatedDrafts(k, basis)).Scan(&n)
 func metaRepeatedDrafts(k Key, basis string) string {
 	variant, _ := k.Variant.Canonical().MarshalText()
 	return strings.Join([]string{"repeated_drafts", k.Scope, k.Unit, string(variant), basis}, "\x00")
+}
+
+// equalTexts is the state_meta value that notes the texts of a document that say
+// the same: the words, one translation of them, and the keys of the blocks that had
+// both, in document order. For a text beside them it holds the words and the key.
+type equalTexts struct {
+	Basis       string   `json:"basis,omitempty"`
+	ContentHash string   `json:"content_hash,omitempty"`
+	Revision    string   `json:"revision,omitempty"`
+	TargetHash  string   `json:"target_hash,omitempty"`
+	Units       []string `json:"units"`
+}
+
+// metaEqualTexts is the state_meta key of the equal texts of one document in one
+// variant, as this checkout last filed its records.
+func metaEqualTexts(checkout, scope string, variant model.EditionKey) string {
+	v, _ := variant.Canonical().MarshalText()
+	return strings.Join([]string{"equal_texts", checkout, scope, string(v)}, "\x00")
+}
+
+// NoteEqualTexts notes the texts of a document that have the words of another one,
+// each with its translation, and the words of the texts beside them, by the keys
+// they have now. A caller notes them when it has filed the records of the document,
+// so records and note use the same keys.
+//
+// The ledger holds the texts somebody decided. The note says beside it which equal
+// texts nobody decided and what stands around them, so a verdict on the second of
+// two equal texts stays the second's when both take other names (Follow). It belongs
+// to this checkout, as the view does, and no decision is read from it.
+func (w *WorkStore) NoteEqualTexts(ctx context.Context, scope string, variant model.EditionKey, doc Document) error {
+	words := func(i int) string { r := doc.Read(i); return cmp.Or(r.Basis, r.ContentHash) }
+	times := map[string]int{}
+	for i := range doc.Units {
+		times[words(i)]++
+	}
+	equal := func(i int) bool { return i >= 0 && i < len(doc.Units) && times[words(i)] > 1 }
+	type pair struct{ source, target string }
+	at := map[pair]int{}
+	var groups []equalTexts
+	for i, unit := range doc.Units {
+		r := doc.Read(i)
+		g := equalTexts{Basis: r.Basis, ContentHash: r.ContentHash}
+		switch {
+		case equal(i):
+			g.Revision, g.TargetHash = r.Revision, r.TargetHash
+		case !equal(i-1) && !equal(i+1):
+			continue
+		}
+		p := pair{words(i), cmp.Or(g.Revision, g.TargetHash)}
+		n, ok := at[p]
+		if !ok {
+			n = len(groups)
+			at[p], groups = n, append(groups, g)
+		}
+		groups[n].Units = append(groups[n].Units, unit)
+	}
+	value := ""
+	if len(groups) > 0 {
+		text, err := json.Marshal(groups)
+		if err != nil {
+			return fmt.Errorf("state: note equal texts: %w", err)
+		}
+		value = string(text)
+	}
+	key := metaEqualTexts(w.checkout, scope, variant)
+	was, _, err := w.readMeta(ctx, key)
+	if err != nil || was == value {
+		return err
+	}
+	if _, err := w.db.ExecContext(ctx, `
+INSERT INTO state_meta (key, value) VALUES (?, ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value); err != nil {
+		return fmt.Errorf("state: note equal texts: %w", err)
+	}
+	return nil
+}
+
+// EqualTexts reads the last note of the equal texts of a document and those beside
+// them (NoteEqualTexts), in the form of the records they have none of. It is empty
+// where there was no equal text, and where nobody noted them since this checkout
+// last read another record of the document from its committed one.
+func (w *WorkStore) EqualTexts(ctx context.Context, scope string, variant model.EditionKey) ([]UnitState, error) {
+	value, _, err := w.readMeta(ctx, metaEqualTexts(w.checkout, scope, variant))
+	if err != nil || value == "" {
+		return nil, err
+	}
+	var groups []equalTexts
+	if err := json.Unmarshal([]byte(value), &groups); err != nil {
+		return nil, fmt.Errorf("state: read equal texts: %w", err)
+	}
+	var out []UnitState
+	for _, g := range groups {
+		for _, unit := range g.Units {
+			out = append(out, UnitState{
+				Scope: scope, Unit: unit, Variant: variant,
+				Basis: g.Basis, ContentHash: g.ContentHash, Revision: g.Revision, TargetHash: g.TargetHash,
+			})
+		}
+	}
+	return out, nil
+}
+
+// forgetEqualTexts drops the notes of this checkout's equal texts in the documents
+// of scopes, whose keys are those of the records it had.
+func forgetEqualTexts(ctx context.Context, tx *storage.Tx, checkout string, scopes []string) error {
+	for _, scope := range scopes {
+		from := strings.Join([]string{"equal_texts", checkout, scope}, "\x00")
+		if _, err := tx.ExecContext(ctx, `DELETE FROM state_meta WHERE key > ? AND key < ?`, from+"\x00", from+"\x01"); err != nil {
+			return fmt.Errorf("state: forget equal texts: %w", err)
+		}
+	}
+	return nil
 }
 
 // stampCommitted records the digest of the shards this checkout's view now

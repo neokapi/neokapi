@@ -363,6 +363,13 @@ func (s UnitState) approves() bool {
 		s.Status == model.TargetStatusEstablished || s.SourceStatus == model.SourceStatusEstablished)
 }
 
+// sameVerdict reports whether two records leave their unit in the same state,
+// whoever decided it and whenever.
+func (s UnitState) sameVerdict(o UnitState) bool {
+	return s.Decision.ReviewState == o.Decision.ReviewState && s.Decision.Parked == o.Decision.Parked &&
+		s.Status == o.Status && s.SourceStatus == o.SourceStatus
+}
+
 // Stale reports whether this state was recorded against a different translation
 // than the one the reader holds: the translation changed since the decision, so
 // the decision (an approval) no longer applies and the unit drops back down

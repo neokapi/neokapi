@@ -1,6 +1,7 @@
 package source
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -115,35 +116,41 @@ func (c *Connector) projectDecisions(ctx context.Context) ([]venue.UnitDecision,
 		if p, ok := docPaths[u.Scope]; ok && p != "" {
 			item = p
 		}
-		// The note travels as the person typed it and the agent host as its
-		// own field, whichever form the record holds.
-		note, host := u.Decision.Said()
-		out = append(out, venue.UnitDecision{
-			ItemName: item,
-			Unit:     u.Unit,
-			Variant:  variantText(u.Variant),
-			Status:   string(u.Status),
-			// The pairing travels by revision, so the venue's ledger names the
-			// content the decision was made on as the project's record does,
-			// inline codes included.
-			Revision:    u.Revision,
-			Basis:       u.Basis,
-			ReviewState: u.Decision.ReviewState,
-			DecidedBy:   u.Decision.By,
-			DecidedAt:   u.Decision.At,
-			Note:        note,
-			AgentHost:   host,
-			Reasons:     u.Decision.Reasons,
-			Parked:      u.Decision.Parked,
-			Assignee:    u.Decision.Assignee,
-			// The context the answer stands under travels with the decision,
-			// so the venue's ledger says what the project's record says and a
-			// pull brings it back to a checkout that never recorded it.
-			GoverningFingerprint: u.GoverningFingerprint,
-			Updated:              u.Updated,
-		})
+		out = append(out, wireDecision(item, u))
 	}
 	return out, nil
+}
+
+// wireDecision is the wire form of a record of the project, made in the
+// document the venue names item.
+func wireDecision(item string, u state.UnitState) venue.UnitDecision {
+	// The note travels as the person typed it and the agent host as its
+	// own field, whichever form the record holds.
+	note, host := u.Decision.Said()
+	return venue.UnitDecision{
+		ItemName: item,
+		Unit:     u.Unit,
+		Variant:  variantText(u.Variant),
+		Status:   string(u.Status),
+		// The pairing travels by revision, so the venue's ledger names the
+		// content the decision was made on as the project's record does,
+		// inline codes included.
+		Revision:    u.Revision,
+		Basis:       u.Basis,
+		ReviewState: u.Decision.ReviewState,
+		DecidedBy:   u.Decision.By,
+		DecidedAt:   u.Decision.At,
+		Note:        note,
+		AgentHost:   host,
+		Reasons:     u.Decision.Reasons,
+		Parked:      u.Decision.Parked,
+		Assignee:    u.Decision.Assignee,
+		// The context the answer stands under travels with the decision,
+		// so the venue's ledger says what the project's record says and a
+		// pull brings it back to a checkout that never recorded it.
+		GoverningFingerprint: u.GoverningFingerprint,
+		Updated:              u.Updated,
+	}
 }
 
 // itemPaths maps each document key the project's records may name to the
@@ -184,38 +191,140 @@ func (c *Connector) itemPaths(ctx context.Context, st *state.WorkStore) map[stri
 // resolves to its unit, so the change service and a flow read it on the block
 // it judges. A decision whose unit no block of the checkout resolves to, and
 // every decision when the tree cannot be read, keeps the venue's key.
-func (c *Connector) checkoutKeyed(ctx context.Context, pulled []venue.UnitDecision) []venue.UnitDecision {
+//
+// A decision is left out when its unit is no block here and the venue has or had
+// the text it judges under another unit. The venue keeps the decisions of a unit
+// its document no longer has, and an equal text still there has its own decision
+// or none.
+func (c *Connector) checkoutKeyed(ctx context.Context, pulled []venue.UnitDecision) keyedPull {
 	if len(pulled) == 0 || c.client == nil {
-		return pulled
+		return keyedPull{decisions: pulled}
 	}
 	tree, err := c.client.Tree(ctx, c.pushScope(nil))
 	if err != nil {
 		slog.DebugContext(ctx, "read the venue's tree to key pulled decisions", "error", err)
-		return pulled
+		return keyedPull{decisions: pulled}
 	}
 	scan, err := c.scanLocal(ctx, nil)
 	if err != nil {
 		slog.DebugContext(ctx, "read the source to key pulled decisions", "error", err)
-		return pulled
+		return keyedPull{decisions: pulled}
 	}
 	local := localBlockKeys(scan.blocks)
 	fetched := tree.Tree()
-	host.ResolveIdentity(scan.blocks, host.Priors{Documents: fetched.Units(), Units: fetched.Priors()})
-	type unitAt struct{ item, unit string }
-	byVenue := map[unitAt]string{}
+	known := map[string][]*model.Block{} // the texts of each item that the venue has or had a unit for
+	for _, doc := range host.ResolveIdentity(scan.blocks, host.Priors{Documents: fetched.Units(), Units: fetched.Priors(), Keyed: c.namesByKey}) {
+		for _, b := range doc.Blocks {
+			if b.Kind == reconcile.Unchanged || b.Kind == reconcile.Moved || b.Unsettled {
+				known[doc.Path] = append(known[doc.Path], b.Block)
+			}
+		}
+	}
+	out := keyedPull{decisions: make([]venue.UnitDecision, 0, len(pulled)), units: map[textAt]string{}}
+	byVenue := map[textAt]string{}
 	for item, blocks := range scan.blocks {
 		for _, b := range blocks {
-			byVenue[unitAt{item, convergence.BlockKey(b)}] = local[b]
+			unit := convergence.BlockKey(b)
+			byVenue[textAt{item, unit}], out.units[textAt{item, local[b]}] = local[b], unit
 		}
 	}
-	out := make([]venue.UnitDecision, len(pulled))
-	for i, d := range pulled {
-		if k, ok := byVenue[unitAt{d.ItemName, d.Unit}]; ok && k != "" {
-			d.Unit = k
+	type wordsAt struct{ item, basis string }
+	held, read := map[wordsAt]bool{}, map[string]bool{}
+	elsewhere := func(d venue.UnitDecision) bool {
+		if !read[d.ItemName] {
+			read[d.ItemName] = true
+			for _, b := range known[d.ItemName] {
+				for _, basis := range b.SourceRevisions(c.sourceLanguage()) {
+					held[wordsAt{d.ItemName, basis}] = true
+				}
+			}
 		}
-		out[i] = d
+		return d.Basis != "" && held[wordsAt{d.ItemName, d.Basis}]
+	}
+	for _, d := range pulled {
+		k := byVenue[textAt{d.ItemName, d.Unit}]
+		if k == "" && elsewhere(d) {
+			out.gone = append(out.gone, d)
+			continue
+		}
+		d.Unit = cmp.Or(k, d.Unit)
+		out.decisions = append(out.decisions, d)
 	}
 	return out
+}
+
+// textAt names a text of a document by the path of the document and a key.
+type textAt struct{ item, key string }
+
+// keyedPull is what a pull says about decisions, in the checkout's own keys.
+type keyedPull struct {
+	// decisions are the pulled decisions the checkout records.
+	decisions []venue.UnitDecision
+	// gone are those on a text the document no longer has, where it has others
+	// with the same words.
+	gone []venue.UnitDecision
+	// units is the unit the venue files each text of the checkout under. It is
+	// nil when no decision was pulled or the tree cannot be read.
+	units map[textAt]string
+}
+
+// leaveOutCopies leaves out each record of the checkout that is a copy of a
+// decision the venue has on another text of the document. A checkout that does
+// not know the document its record was made in, as a fresh clone does not, can
+// have filed the decision under a text with the same words. A copy goes when the
+// pull brings a decision of the text's own, which takes its place, or when the
+// venue has given that text no verdict (WorkStore.VerdictTimes). Where the venue
+// gave one in an earlier pull, the next push settles it. A record whose own text
+// is gone is named, because no text has the decision then.
+func (c *Connector) leaveOutCopies(ctx context.Context, st *state.WorkStore, pulled keyedPull) error {
+	type target struct{ item, key, variant string }
+	brought := map[target]venue.MadeDecision{} // the decision of each text here, as the pull has it
+	made := map[venue.MadeDecision]bool{}      // whether a text here has the decision
+	for _, d := range pulled.gone {
+		if m, decides := d.Made(); decides {
+			made[m] = false
+		}
+	}
+	for _, d := range pulled.decisions {
+		_, here := pulled.units[textAt{d.ItemName, d.Unit}]
+		if m, decides := d.Made(); decides && here {
+			brought[target{d.ItemName, d.Unit, d.Variant}], made[m] = m, true
+		}
+	}
+	if len(made) == 0 {
+		return nil
+	}
+	records, err := st.All(ctx)
+	if err != nil {
+		return fmt.Errorf("read the project's decisions: %w", err)
+	}
+	times, err := st.VerdictTimes(ctx, c.verdictVenue())
+	if err != nil {
+		return err
+	}
+	docPaths := c.itemPaths(ctx, st)
+	for _, u := range records {
+		d := wireDecision(cmp.Or(docPaths[u.Scope], u.Scope), u)
+		m, _ := d.Made()
+		onAText, copied := made[m]
+		unit, here := pulled.units[textAt{d.ItemName, d.Unit}]
+		if !copied || !here {
+			continue
+		}
+		own, hasOwn := brought[target{d.ItemName, d.Unit, d.Variant}]
+		_, earlier := times[state.VenueUnit{Item: d.ItemName, Unit: unit, Variant: d.Variant}]
+		if hasOwn && own == m || !hasOwn && earlier {
+			continue
+		}
+		if err := st.LeaveOut(ctx, u.Key()); err != nil {
+			return err
+		}
+		if !onAText {
+			slog.WarnContext(ctx, "a decision was dropped, because the document has more or fewer texts with the same words than before and nothing says which one was decided; decide it again with `kapi status --review`",
+				"file", d.ItemName, "block", d.Unit, "variant", d.Variant)
+		}
+	}
+	return nil
 }
 
 // newestPerUnit keeps one record for each unit and variant the venue keys:
@@ -371,10 +480,19 @@ func (c *Connector) textHashes(ctx context.Context) map[[2]string]string {
 // It also counts the records it could not record. A decision whose variant
 // does not parse is skipped, which is not fatal, and the count says the
 // reviewer's verdict is missing from this checkout.
-func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.UnitDecision) (recorded, skipped int, err error) {
+func (c *Connector) recordPulledDecisions(ctx context.Context, pulled keyedPull) (recorded, skipped int, err error) {
 	st, err := c.workingStore(ctx)
 	if err != nil {
 		return 0, 0, fmt.Errorf("open project state: %w", err)
+	}
+	if len(pulled.decisions)+len(pulled.gone) > 0 {
+		// The committed shards are read first, as a push reads them. A fresh
+		// clone has every decision of the project there, under the names the
+		// texts had, and reading them after the pull would put those beside
+		// what it recorded.
+		if err := st.Import(ctx); err != nil {
+			return 0, 0, fmt.Errorf("read the project's committed record: %w", err)
+		}
 	}
 	// A record is filed under its document's key, as the change service files
 	// a decision made here (host.DocumentIndex.Scope), so the project holds one
@@ -387,7 +505,7 @@ func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.Un
 	if err := st.RekeyAddresses(ctx, docs.Key); err != nil {
 		return 0, 0, fmt.Errorf("file pulled records under their documents' keys: %w", err)
 	}
-	if len(pulled) == 0 {
+	if len(pulled.decisions)+len(pulled.gone) == 0 {
 		return 0, 0, nil
 	}
 	// The pulled decisions carry the names the texts have now, and one of
@@ -395,9 +513,13 @@ func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.Un
 	if err := c.app.RefileDecisions(ctx, c.project.RecipePath()); err != nil {
 		return 0, 0, err
 	}
+	// A copy of a decision on another text would stand against the text's own.
+	if err := c.leaveOutCopies(ctx, st, pulled); err != nil {
+		return 0, 0, err
+	}
 	texts := sync.OnceValue(func() map[[2]string]string { return c.textHashes(ctx) })
 
-	for _, d := range pulled {
+	for _, d := range pulled.decisions {
 		if !d.IsDecision() {
 			// A record of what the venue produced (a translation and the
 			// source it was made from) decides nothing, and the ledger holds

@@ -180,7 +180,7 @@ func (a *App) newReviewScope(ctx context.Context, projectPath, sourceLang string
 
 // refile files the records of a document under the names its texts have now,
 // once per scope, so a decision never replaces the record of another text.
-func (s *reviewScope) refile(ctx context.Context, document string, blocks []*model.Block, locale string) error {
+func (s *reviewScope) refile(ctx context.Context, path, document string, blocks []*model.Block, locale string) error {
 	doc := reviewDocument{document, locale}
 	if s.refiled[doc] {
 		return nil
@@ -194,7 +194,7 @@ func (s *reviewScope) refile(ctx context.Context, document string, blocks []*mod
 	if err != nil {
 		return err
 	}
-	if err := records.refile(ctx, st, document, model.Variant(loc)); err != nil {
+	if err := records.refile(ctx, st, path, document, model.Variant(loc)); err != nil {
 		return err
 	}
 	s.refiled[doc] = true
@@ -382,7 +382,7 @@ func (a *App) applyReviewDecision(ctx context.Context, scope *reviewScope, ref R
 			// tells one page's `p` from another's. The review queue's display
 			// path is the target file, which no other party names anything by.
 			document := scope.documentOf(ctx, u.SourcePath)
-			if rerr := scope.refile(ctx, document, blocks, ref.Locale); rerr != nil {
+			if rerr := scope.refile(ctx, relativeToRoot(root, u.SourcePath), document, blocks, ref.Locale); rerr != nil {
 				return false, rerr
 			}
 			texts := func() *heldTexts {
@@ -603,7 +603,7 @@ func (a *App) RecordAIReviews(ctx context.Context, projectPath, sourceLang, loca
 		if rerr != nil {
 			return recorded, rerr
 		}
-		if rerr := records.refile(ctx, st, scope, model.Variant(loc)); rerr != nil {
+		if rerr := records.refile(ctx, st, relativeToRoot(root, u.SourcePath), scope, model.Variant(loc)); rerr != nil {
 			return recorded, rerr
 		}
 		for _, b := range blocks {

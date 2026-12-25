@@ -1,8 +1,11 @@
 package host
 
 import (
+	"bytes"
+	"cmp"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -493,6 +496,173 @@ func TestDecisionsFollow_EqualTextsWithDifferentVerdicts(t *testing.T) {
 			decided("after another run", true)
 		})
 	}
+}
+
+// Two neighbors with one wording and one translation have different verdicts,
+// and a paragraph is added above, so the first takes the name the second had.
+// Neither gets the other's verdict, whoever files them: a run, or a new decision.
+// The first waits for a person, and a warning names the verdict it lost.
+func TestDecisionsFollow_NeighborsWithDifferentVerdicts(t *testing.T) {
+	const vest, translated = "Wear a vest.", "Portez un gilet."
+	counts := func(p *followProject) map[string]int {
+		return map[string]int{
+			ReviewDecisionApproved: p.standing().AtLeast[string(model.TargetStatusEstablished)],
+			ReviewDecisionRejected: p.standing().RejectedAwaitingDraft,
+		}
+	}
+	for _, order := range [][]string{{ReviewDecisionRejected, ReviewDecisionApproved}, {ReviewDecisionApproved, ReviewDecisionRejected}} {
+		for _, how := range []string{"a run", "a new decision"} {
+			t.Run(order[0]+" first/"+how, func(t *testing.T) {
+				var said bytes.Buffer
+				before := slog.Default()
+				slog.SetDefault(slog.New(slog.NewTextHandler(&said, &slog.HandlerOptions{Level: slog.LevelWarn})))
+				t.Cleanup(func() { slog.SetDefault(before) })
+
+				p := newTranslatedProject(t, followFormats[0],
+					[]string{"Moor the boat.", vest, vest, "Sign the list."}, []string{"Amarrez le bateau.", translated, translated, "Signez la liste."})
+				// The translated file keeps these keys until a run writes it.
+				texts := p.texts()
+				p.decide(texts[1].key, order[0])
+				p.decide(texts[2].key, order[1])
+				p.writeSource("Close the gate.", "Moor the boat.", vest, vest, "Sign the list.")
+				require.Equal(t, map[string]int{order[0]: 1, order[1]: 1}, counts(p), "each verdict is on its own text")
+				require.Empty(t, said.String())
+
+				want := map[string]int{order[0]: 0, order[1]: 1}
+				if how == "a run" {
+					require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
+				} else {
+					p.decide(texts[3].key, ReviewDecisionApproved)
+					want[ReviewDecisionApproved]++
+				}
+				assert.Equal(t, want, counts(p))
+				assert.Contains(t, p.waiting(), translated, "the first waits for a person")
+				assert.Equal(t, 1, strings.Count(said.String(), "a decision was dropped"), said.String())
+				assert.Contains(t, said.String(), "file=docs/harbor.md language=fr block="+p.texts()[2].key+" decision="+order[0])
+
+				said.Reset()
+				entries := p.entries()
+				require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
+				assert.Equal(t, want, counts(p))
+				assert.Equal(t, entries, p.entries(), "a second filing writes nothing")
+				assert.Empty(t, said.String(), "and says nothing")
+
+				p.decide(texts[1].key, order[0])
+				want[order[0]]++
+				assert.Equal(t, want, counts(p), "once a person decided again")
+			})
+		}
+	}
+}
+
+// verdicts is what the ledger answers for each text equal to words, in document
+// order: A for approved, R for rejected, - for none. A decision that is out of
+// date is in lower case.
+func (p *followProject) verdicts(words string) string {
+	p.t.Helper()
+	blocks := pairingBlocks(p.t, p.a, p.recipe)
+	_, scope := p.ledger()
+	records, err := p.a.DocumentRecords(p.t.Context(), filepath.Dir(p.recipe), scope, blocks, "fr")
+	require.NoError(p.t, err)
+	var out strings.Builder
+	for _, b := range blocks {
+		if b.SourceText() != words {
+			continue
+		}
+		u, _ := records.Of(blockKey(b))
+		is := map[string]string{ReviewDecisionApproved: "A", ReviewDecisionRejected: "R"}[u.Decision.ReviewState]
+		if !u.Fresh(state.ReadTarget(b, "fr", model.LocaleID(p.a.SourceLocale()))) {
+			is = strings.ToLower(is)
+		}
+		out.WriteString(cmp.Or(is, "-"))
+	}
+	return out.String()
+}
+
+// Equal texts with equal translations stand next to each other, some decided and
+// some not, and the document changes around them or among them. A filing before
+// the run keeps each verdict with its own text while there are as many of them as
+// before. One more or one fewer leaves verdicts that agree on as many texts as had
+// one, and drops those that differ, each with a warning.
+func TestDecisionsFollow_EqualNeighbors(t *testing.T) {
+	const moor, vest, sign, gate, translated = "Moor the boat.", "Wear a vest.", "Sign the list.", "Close the gate.", "Portez un gilet."
+	tests := []struct {
+		name, had string
+		after     []string
+		want      string
+		// dropped is the number of verdicts a warning names.
+		dropped int
+	}{
+		{"above, the second approved", "-A", []string{gate, moor, vest, vest, sign}, "-A", 0},
+		{"above, the first approved", "A-", []string{gate, moor, vest, vest, sign}, "A-", 0},
+		{"above, the second rejected", "-R", []string{gate, moor, vest, vest, sign}, "-R", 0},
+		{"above, the last two approved", "-AA", []string{gate, moor, vest, vest, vest, sign}, "-AA", 0},
+		{"one more in front, different", "RA", []string{moor, vest, vest, vest, sign}, "---", 2},
+		{"one more behind, different", "AR", []string{moor, vest, vest, vest, sign}, "---", 2},
+		{"one more, one undecided", "-A", []string{moor, vest, vest, vest, sign}, "---", 1},
+		{"one more, both approved", "AA", []string{moor, vest, vest, vest, sign}, "AA-", 0},
+		{"one more, both rejected", "RR", []string{moor, vest, vest, vest, sign}, "RR-", 0},
+		{"one more elsewhere", "RA", []string{moor, vest, vest, sign, gate, vest}, "RA-", 0},
+		{"one fewer, different", "RAA", []string{moor, vest, vest, sign}, "--", 3},
+		{"one fewer, all approved", "AAA", []string{moor, vest, vest, sign}, "AA", 0},
+		{"one fewer, one undecided", "A-", []string{moor, vest, sign}, "-", 1},
+		{"one more above, both approved", "AA", []string{vest, moor, vest, vest, sign}, "-AA", 0},
+		{"one more above, different", "RA", []string{vest, moor, vest, vest, sign}, "--A", 1},
+		{"nothing", "R-A", []string{moor, vest, vest, vest, sign}, "R-A", 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var said bytes.Buffer
+			before := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&said, &slog.HandlerOptions{Level: slog.LevelWarn})))
+			t.Cleanup(func() { slog.SetDefault(before) })
+
+			texts, french := []string{moor}, []string{"Amarrez le bateau."}
+			for range tc.had {
+				texts, french = append(texts, vest), append(french, translated)
+			}
+			p := newTranslatedProject(t, followFormats[0], append(texts, sign), append(french, "Signez la liste."))
+			for i, verdict := range tc.had {
+				if is := map[rune]string{'A': ReviewDecisionApproved, 'R': ReviewDecisionRejected}[verdict]; is != "" {
+					p.decide(p.texts()[1+i].key, is)
+				}
+			}
+			require.Equal(t, tc.had, p.verdicts(vest))
+
+			p.writeSource(tc.after...)
+			require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
+			assert.Equal(t, tc.want, p.verdicts(vest), "before the run writes")
+			assert.Equal(t, tc.dropped, strings.Count(said.String(), "a decision was dropped"), said.String())
+
+			p.run()
+			if !strings.Contains(tc.want, "R") {
+				assert.Equal(t, tc.want, p.verdicts(vest), "after the run")
+			}
+			entries := p.entries()
+			require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
+			assert.Equal(t, entries, p.entries(), "a second filing writes nothing")
+		})
+	}
+}
+
+// A run drafts the rejected one of two equal texts again. The decision still names
+// the translation it turned down, and the approval of the other text stays there
+// when a paragraph is added above both.
+func TestDecisionsFollow_ARedraftedEqualNeighbor(t *testing.T) {
+	const moor, vest, sign, translated = "Moor the boat.", "Wear a vest.", "Sign the list.", "Portez un gilet."
+	p := newTranslatedProject(t, followFormats[0], []string{moor, vest, vest, sign}, []string{"Amarrez le bateau.", translated, translated, "Signez la liste."})
+	p.decide(p.texts()[1].key, ReviewDecisionRejected)
+	p.decide(p.texts()[2].key, ReviewDecisionApproved)
+	p.run()
+	texts := p.texts()
+	require.NotEqual(t, translated, texts[1].target, "drafted again")
+	require.Equal(t, translated, texts[2].target)
+	require.Equal(t, "rA", p.verdicts(vest))
+
+	p.writeSource("Close the gate.", moor, vest, vest, sign)
+	assert.Equal(t, "rA", p.verdicts(vest), "before the run writes")
+	p.run()
+	assert.Equal(t, "A", p.verdicts(vest)[1:], "after the run")
 }
 
 // run converges the project once, with the demo provider.

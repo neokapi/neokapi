@@ -162,7 +162,7 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 			if translated, missing, terr := x.a.bilingualBlocks(ctx, u); terr == nil && !missing {
 				names = followBlocks(records, translated, func(b *model.Block) state.Reading {
 					return state.ReadTarget(b, model.LocaleID(locale), x.sourceLocale)
-				}, x.a.newLoopWrites(ctx, root).translations(scope, locale))
+				}, x.a.newLoopWrites(ctx, root).before(scope, locale))
 				for _, b := range translated {
 					targets[blockKey(b)] = b.TargetText(model.LocaleID(locale))
 				}

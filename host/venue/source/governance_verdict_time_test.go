@@ -122,6 +122,51 @@ func TestRetireRefusedVerdicts_NewerVerdict(t *testing.T) {
 	assert.Equal(t, pushedAt, sentTime(t, c))
 }
 
+// A copy of a decision made on another text with the same words goes from the
+// project's record. The text gets the verdict the venue holds on it, or none,
+// and the next push sends nothing more about it.
+func TestRetireRefusedVerdicts_ADecisionMadeOnAnotherText(t *testing.T) {
+	own := venue.UnitDecision{
+		ItemName: "locales/en.json", Unit: "greeting", Variant: "fr",
+		Status: string(model.TargetStatusTranslated), ReviewState: venue.ReviewStateRejected,
+		Revision: "r:target", Basis: "r:source-greeting",
+		DecidedBy: "reviewer@example.com", DecidedAt: "2026-12-02T09:00:00Z",
+		Updated: "2026-12-02T09:00:00Z", VerdictAt: pushedAt,
+	}
+	source := state.UnitState{
+		Scope: "locales/en.json", Unit: "greeting", Variant: model.Variant(model.LocaleID("en")),
+		SourceStatus: model.SourceStatusEstablished, Status: model.TargetStatusEstablished, Basis: "r:source-greeting",
+		Decision: state.Decision{ReviewState: venue.ReviewStateApproved, By: "me@example.com", At: "2026-09-14T10:00:00Z"},
+		Updated:  "2026-09-14T10:00:00Z",
+	}
+	for name, tc := range map[string]struct {
+		record state.UnitState
+		held   *venue.UnitDecision
+		want   []venue.UnitDecision
+	}{
+		"the venue holds none":            {record: approvedGreeting()},
+		"the venue holds a verdict of it": {record: approvedGreeting(), held: &own, want: []venue.UnitDecision{own}},
+		"an approval of the source":       {record: source},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := &host.App{}
+			defer a.Shutdown()
+			c, _ := committedProject(t, a, tc.record)
+			variant := string(tc.record.Variant.Locale)
+			retired, err := c.retireRefusedVerdicts(t.Context(), &venue.PushGovernance{
+				Refusals: []venue.DecisionRefusal{{Locale: variant, Kind: venue.VerdictApproval, Reason: venue.RefusedRepeatedVerdict, Count: 1}},
+				Units: []venue.RefusedUnit{{ItemName: "locales/en.json", Unit: "greeting", Variant: variant,
+					Reason: venue.RefusedRepeatedVerdict, Held: tc.held}},
+			})
+			require.NoError(t, err)
+			assert.Equal(t, 1, retired)
+			after, err := c.projectDecisions(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, venue.DecisionsComponent(tc.want), venue.DecisionsComponent(after))
+		})
+	}
+}
+
 // A project can hold two records for one unit: one an earlier release's pull
 // filed under the document's path, and one decided here under the document's
 // key. A pull settles them on one (state.WorkStore.RekeyAddresses), and a push
