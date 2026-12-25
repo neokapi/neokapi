@@ -358,9 +358,9 @@ func vocabularyFindings(ctx context.Context, block *model.Block, checks PointChe
 }
 
 // FailsChecks reports whether a block's target for checks.TargetLocale fails
-// the checks at its point: the standard set and the voice, with any finding
-// that fails and is not merely suggested, and the terminology bound there
-// (BlockTermVerdict). A check that cannot run counts as failing, so a target
+// the checks at its point: the standard set, with any finding that fails and is
+// not merely suggested, a bound voice that cannot be used, and the terminology
+// bound there (BlockTermVerdict). A check that cannot run counts as failing, so a target
 // nothing could vouch for is never read as passing.
 func FailsChecks(ctx context.Context, block *model.Block, checks PointChecks) bool {
 	return FailingCheck(ctx, block, checks) != ""
@@ -393,8 +393,9 @@ func FailingCheck(ctx context.Context, block *model.Block, checks PointChecks) s
 // PointVerdict is what the checks at its point say about one block's target:
 // the findings, the terminology verdict, and the first check it fails.
 type PointVerdict struct {
-	// Findings are the standard findings, then the voice findings. A set
-	// that could not run adds none.
+	// Findings are the standard findings, then the one for a voice that is
+	// bound at the point and cannot be used. A finding in the words of the
+	// source is none of the target's (SourceFindings).
 	Findings []check.Finding
 	// Terms is the terminology verdict at the point, and TermRule the rule a
 	// violation broke.
@@ -410,6 +411,9 @@ type PointVerdict struct {
 // checks.TargetLocale. A derive and the review deck both read it, so a
 // translation fails on both or on neither. A check that cannot run fails the
 // target, so a target nothing could vouch for is never read as passing.
+//
+// A forbidden word in the source is reported on the source and counts against
+// none of its translations: no wording of a translation takes it out.
 func CheckAtPoint(ctx context.Context, block *model.Block, checks PointChecks) PointVerdict {
 	v := PointVerdict{Terms: store.TermComplianceNotGoverned}
 	fail := func(name, message string) {
@@ -430,11 +434,7 @@ func CheckAtPoint(ctx context.Context, block *model.Block, checks PointChecks) P
 	if err != nil {
 		fail("the standard checks, which could not run", err.Error())
 	}
-	voice, verr := VoiceFindings(ctx, block, checks)
-	if verr != nil {
-		fail("the voice checks, which could not run", verr.Error())
-	}
-	v.Findings = slices.Concat(standard, voice)
+	v.Findings = slices.Concat(standard, unresolvedVoice(checks))
 	for _, f := range v.Findings {
 		if f.Fails && !f.Suggested {
 			if f.Check != "" {
