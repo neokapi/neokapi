@@ -315,6 +315,7 @@ describe("Sync now", () => {
   });
 
   it("says what applies until a waiting change is approved", async () => {
+    const complaints = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(api, "syncProjectContext").mockResolvedValue({
       ...SYNC_RESULT,
       pull: {
@@ -323,6 +324,7 @@ describe("Sync now", () => {
           { kind: "term", name: "utilize", change: "added" },
           { kind: "term", name: "boat", change: "changed" },
           { kind: "term", name: "ship", change: "removed" },
+          { kind: "term", name: "ship", change: "added" },
           { kind: "voice", name: "House", change: "added" },
           { kind: "voice", name: "Harbour", change: "changed" },
         ],
@@ -340,9 +342,11 @@ describe("Sync now", () => {
       "utilize is a suggestion, and a check doesn't fail on it",
       "boat applies in its old wording",
       "ship still applies",
+      "ship is a suggestion, and a check doesn't fail on it",
       "House doesn't apply",
       "Harbour applies in its old version",
     ]);
+    expect(complaints, "two changes may have the same name").not.toHaveBeenCalled();
   });
 
   it("names what the pull passed over", async () => {

@@ -536,8 +536,9 @@ function SyncResultLine({ result }: { result: ContextSyncResult }) {
         <div data-slot="share-sync-waiting" className="mt-1 text-xs text-muted-foreground">
           <p>{t("These changes wait for approval. Until then:")}</p>
           <ul className="list-disc pl-4">
-            {result.pull?.waiting?.map((change) => (
-              <li key={`${change.kind} ${change.name}`}>
+            {/* Two rules can name the same word, so the position is part of the key. */}
+            {result.pull?.waiting?.map((change, i) => (
+              <li key={`${i} ${change.kind} ${change.name}`}>
                 <span translate="no" className="font-medium text-foreground">
                   {change.name}
                 </span>{" "}
