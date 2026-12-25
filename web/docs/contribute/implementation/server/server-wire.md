@@ -586,7 +586,7 @@ stores the context layout's objects at `/api/v1/<ws>/<project>/context/objects`:
 | `…/context/objects/<name>` | GET | the object's bytes |
 | `…/context/objects/read?names=<a,b,…>` | GET | framed objects, `Content-Type: application/vnd.kapi.context-objects` |
 | `…/context/authors?entries=<id,id,…>` | GET | `{authors: {<id>: <display name>}}`, for at most 200 entries of the project's log |
-| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review, outside_region}` when the batch left something to a reviewer |
+| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review, outside_region, in_effect}` when the batch left something to a reviewer, or an owner decided something in it alone |
 
 A list with `since`, empty or not, returns the `position` to send next time.
 With `changes: true`, `names` contains only the objects created since the
@@ -629,6 +629,11 @@ same list. `kapi context sync`, `kapi push` and `kapi up` print it.
 its pusher manages terms in. The server recorded the change that holds it as a
 suggestion. `venue.PushLedgerOutcome` and `venue.PushTermsOutcome` carry the
 same list, for the context log and for the terminology edits of a content push.
+
+`in_effect` names, by what they say, the terms and rules that the batch put in
+force without a reviewer, because its pusher
+[owns the workspace and nobody else may approve them](../../architecture/context/terms.md#an-owner-who-decides-alone).
+`venue.PushLedgerOutcome` carries the same list.
 
 A read requests at most 200 names and about 6 KiB of query. The response is a
 sequence of frames in name order: a 4-byte big-endian name length, the name, an

@@ -299,6 +299,11 @@ type PushOutput struct {
 	AssetsPushed int      `json:"assets_pushed,omitempty"`
 	AssetsFailed int      `json:"assets_failed,omitempty"`
 	AssetErrors  []string `json:"asset_errors,omitempty"`
+	// AssetsFirst names the kinds of media the push sent, when it is the first of the
+	// checkout that sent any, and AssetsTooLarge the media over the size limit of the
+	// project.
+	AssetsFirst    []string `json:"assets_first,omitempty"`
+	AssetsTooLarge []string `json:"assets_too_large,omitempty"`
 
 	// Ingest is what the SERVER did with the upload (applied, failed, queued
 	// or unknown), as opposed to what the client sent it. The commit is answered
@@ -499,6 +504,8 @@ func (g *RecipeGovernance) formatReplaced(w io.Writer, lead string) {
 // refusal that leaves no trace is an image the reader will never see and a
 // transcript that says the push succeeded.
 func (o PushOutput) formatAssets(w io.Writer) {
+	defer connector.WriteAssetsTooLarge(w, o.AssetsTooLarge)
+	defer connector.WriteFirstAssets(w, o.AssetsFirst)
 	if o.AssetsPushed == 0 && o.AssetsFailed == 0 {
 		return
 	}
@@ -785,12 +792,13 @@ func (o PushOutput) formatContext(w io.Writer) {
 		return
 	}
 	read := *o.Context
-	read.Sent, read.LeftToReview, read.OutsideRegion = 0, nil, nil
+	read.Sent, read.LeftToReview, read.OutsideRegion, read.InEffect = 0, nil, nil, nil
 	connector.WriteContext(w, &read)
 }
 
-// formatContextLedger reports the context ledger part, and the terms the push
-// sent for a point outside the pusher's region.
+// formatContextLedger reports the context ledger part, what of it took effect
+// without a reviewer, and the terms the push sent for a point outside the
+// pusher's region.
 func (o PushOutput) formatContextLedger(w io.Writer) {
 	if o.Context != nil {
 		defer connector.WriteOutsideRegion(w, o.Context.OutsideRegion)
@@ -808,6 +816,7 @@ func (o PushOutput) formatContextLedger(w io.Writer) {
 	}
 	fmt.Fprintln(w)
 	if o.Context != nil {
+		connector.WriteInEffect(w, o.Context.InEffect)
 		connector.WriteLeftToReview(w, o.Context.LeftToReview)
 	}
 }

@@ -641,7 +641,7 @@ Repository,Depot,software,Code repository,approved
 		TargetLocale: model.LocaleFrench,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 3, count)
+	assert.Equal(t, 3, count.Concepts)
 	assert.Equal(t, 3, mustCount(t, tb))
 
 	// Verify imported data.
@@ -675,7 +675,7 @@ Cancel,Annuler,software
 		HasHeader:    true,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 2, count)
+	assert.Equal(t, 2, count.Concepts)
 }
 
 func TestCSVImportMonolingual(t *testing.T) {
@@ -692,7 +692,7 @@ on-brand,Consistent with the voice
 		Monolingual:  true,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 2, count)
+	assert.Equal(t, 2, count.Concepts)
 	assert.Equal(t, 2, mustCount(t, tb))
 
 	// Each concept holds exactly one term in the source locale (no translation pair).
@@ -721,7 +721,7 @@ func TestCSVImportMonolingualTermOnly(t *testing.T) {
 		Monolingual:  true,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 2, count)
+	assert.Equal(t, 2, count.Concepts)
 
 	matches := mustLookup(t, tb, "kapi", terms.LookupOptions{
 		SourceLocale: model.LocaleEnglish,
@@ -751,7 +751,7 @@ func TestJSONImportExport(t *testing.T) {
 	tb2 := terms.NewInMemoryStore()
 	count, err := terms.ImportJSON(context.Background(), tb2, strings.NewReader(exported))
 	require.NoError(t, err)
-	assert.Equal(t, 3, count)
+	assert.Equal(t, 3, count.Concepts)
 
 	c, ok := mustGetConcept(t, tb2, "c1")
 	assert.True(t, ok)

@@ -68,7 +68,9 @@ an unknown type, or one that cannot be read, is made by nobody. The merge
 asks the approver again, for the review permission too. The owner approves their
 own work alone while no other reviewer could approve any edit of it
 (`Server.othersApprove`), and splits a change-set when another could approve a
-part.
+part. Such an owner decides once: their own operations take effect with the push
+(`decidesAlone` in `admission/alone.go`), and a change-set they wrote merges when
+they send it (`Server.mergeAlone`). Both ask `admission.AskOthers`.
 
 A rejection asks the same as an approval. A change leaves review without one only
 for who may approve it, or for who wrote and sent all of it: on the change's page

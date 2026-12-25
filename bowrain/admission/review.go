@@ -146,9 +146,11 @@ func (l ProjectLog) with(ops []workspace.Op) ProjectLog {
 }
 
 // split decides which of ops, in order, wait for review. waitingPuts are the
-// concepts that only operations already waiting in the log put. It returns why
-// each waits, by id.
-func split(ctx context.Context, logs []ProjectLog, ops []workspace.Op, waitingPuts map[string]bool) (map[string]string, error) {
+// concepts that only operations already waiting in the log put. alone are the
+// operations that may change a rule in force without waiting (decidesAlone);
+// one that builds on an operation that waits, or puts a concept that one put,
+// waits with it. It returns why each waits, by id.
+func split(ctx context.Context, logs []ProjectLog, ops []workspace.Op, waitingPuts, alone map[string]bool) (map[string]string, error) {
 	waits := map[string]string{}
 	if !slices.ContainsFunc(ops, func(op workspace.Op) bool { return maySteer(op.Kind) }) {
 		return waits, nil
@@ -173,21 +175,38 @@ func split(ctx context.Context, logs []ProjectLog, ops []workspace.Op, waitingPu
 		puts = map[string]bool{}
 	}
 	var accepted []workspace.Op
+	// quiet checks that what was accepted beside the operations of alone leaves
+	// every governed rule as it was: each was judged by itself, and two can
+	// change a rule between them.
+	quiet := func() error {
+		after, err := RulesInForce(ctx, withOps(logs, accepted))
+		if err != nil {
+			return err
+		}
+		if d := Differ(before, after); len(d) > 0 {
+			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable,
+				Err: fmt.Errorf("the operations that need no review change the %s rule of %s between them", d[0].Key.Kind, d[0].Key.ID)}
+		}
+		return nil
+	}
+	// decided reports that the last accepted operation was one of alone, whose
+	// change before does not hold yet.
+	decided := false
 	for _, op := range ops {
 		t, err := ix.touches(ctx, op)
 		if err != nil {
 			return nil, err
 		}
-		why := ""
+		why, changed := "", false
 		switch {
-		case t.dependsOn(puts, waits, ix):
+		case t.dependsOn(puts, waits, ix),
+			alone[op.ID] && slices.ContainsFunc(t.puts, func(id string) bool { return puts[id] }):
 			why = DependsWhy
 		default:
-			changes, err := ix.changes(ctx, op, t)
-			if err != nil {
+			if changed, err = ix.changes(ctx, op, t); err != nil {
 				return nil, err
 			}
-			if changes {
+			if changed && !alone[op.ID] {
 				why = ReviewWhy
 			}
 		}
@@ -198,19 +217,23 @@ func split(ctx context.Context, logs []ProjectLog, ops []workspace.Op, waitingPu
 			}
 			continue
 		}
+		switch {
+		case changed && !decided:
+			err = quiet()
+		case decided && !changed:
+			before, err = RulesInForce(ctx, withOps(logs, accepted))
+		}
+		if err != nil {
+			return nil, err
+		}
+		decided = changed
 		accepted = append(accepted, op)
 		ix.add(0, Entry{Op: op, AcceptedAt: 1<<63 - 1, Accepted: int64(len(ix.entries[0]) + 1)}, t)
 	}
-	// The whole fold settles it: what is accepted leaves every governed rule
-	// as it was.
-	if after, err = RulesInForce(ctx, withOps(logs, accepted)); err != nil {
-		return nil, err
+	if decided {
+		return waits, nil
 	}
-	if d := Differ(before, after); len(d) > 0 {
-		return nil, &contextop.AdmitError{Reason: contextop.RefusedUnreadable,
-			Err: fmt.Errorf("the operations that need no review change the %s rule of %s between them", d[0].Key.Kind, d[0].Key.ID)}
-	}
-	return waits, nil
+	return waits, quiet()
 }
 
 // maySteer reports the operation kinds a governed term rule is folded from.
@@ -580,6 +603,26 @@ func Undecided(ctx context.Context, tx platstore.ContextTx, project Project, ids
 	return rest, left, nil
 }
 
+// ChangedBy returns what the operations ids of a project, which are in force,
+// change of the governed rules, read on tx.
+func ChangedBy(ctx context.Context, tx platstore.ContextTx, project Project, ids []string) ([]Difference, error) {
+	logs, err := workspaceLogs(ctx, tx, project)
+	if err != nil {
+		return nil, err
+	}
+	after, err := RulesInForce(ctx, logs)
+	if err != nil {
+		return nil, err
+	}
+	logs = slices.Clone(logs)
+	logs[0].Entries = slices.DeleteFunc(slices.Clone(logs[0].Entries), func(e Entry) bool { return slices.Contains(ids, e.Op.ID) })
+	before, err := RulesInForce(ctx, logs)
+	if err != nil {
+		return nil, err
+	}
+	return Differ(before, after), nil
+}
+
 // ChangesEach is Changes for each group of waiting operations, reading the
 // log and folding the rules in force once.
 func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, groups [][]string) ([][]Difference, error) {
@@ -706,6 +749,22 @@ func WaitingIn(entries []Entry) map[string]string {
 		}
 	}
 	return workspace.WaitingBy(verdicts)
+}
+
+// DecidedAlone reads, from a project's log entries, the operations that the
+// owner of the workspace decided while nobody else could approve them.
+func DecidedAlone(entries []Entry) map[string]bool {
+	out := map[string]bool{}
+	for _, e := range entries {
+		if e.Op.Kind != workspace.OpGateVerdict || !SystemWrite(e) {
+			continue
+		}
+		ids, _ := workspace.VerdictAlone(e.Op)
+		for _, id := range ids {
+			out[id] = true
+		}
+	}
+	return out
 }
 
 // ApprovedAsOne reports whether the latest of the server's verdicts in a
@@ -836,6 +895,9 @@ type holder struct {
 	project Project
 	p       principal.Principal
 	byID    map[string]workspace.Op
+	// batch reads where each operation of an append that is not written yet
+	// lands, in the order of the append. It is nil for operations the log holds.
+	batch *logTx
 }
 
 // may reports whether admission would let each of ops take effect as the
@@ -845,7 +907,10 @@ type holder struct {
 func (h *holder) may(ctx context.Context, ops []workspace.Op) (holds bool, projects []string, err error) {
 	holds = true
 	for _, op := range ops {
-		lt := &logTx{tx: h.logs.tx, project: h.project, logs: h.logs, limited: h.p.Limited()}
+		lt := h.batch
+		if lt == nil {
+			lt = &logTx{tx: h.logs.tx, project: h.project, logs: h.logs, limited: h.p.Limited()}
+		}
 		landing := func(ctx context.Context, op workspace.Op, rule contextop.KindRule, byID map[string]workspace.Op) (contextop.Landing, error) {
 			l, err := lt.landing(ctx, op, rule, byID)
 			projects = append(projects, l.Projects...)
@@ -958,7 +1023,7 @@ func release(ctx context.Context, tx platstore.ContextTx, project Project, p pri
 	}
 	// A change that waited is in force from now on, so the other logs that hold
 	// the term or the voice receive it now.
-	if err := bring(ctx, tx, p, project, writes, before, true, false); err != nil {
+	if err := bring(ctx, tx, p, project, writes, before, brought{whole: true}); err != nil {
 		return Released{}, err
 	}
 	return out, carryRelease(ctx, tx, p, c, out.Ops)
@@ -1031,9 +1096,10 @@ func (l *logTx) changesRules(ctx context.Context, ops []workspace.Op) ([]Differe
 	return Differ(before, after), nil
 }
 
-// waitForReview splits what contextop.Judge admitted from a push into what
-// takes effect and what waits for review.
-func (l *logTx) waitForReview(ctx context.Context, j contextop.Judged, adm contextop.Admission) (contextop.Judged, contextop.Admission, error) {
+// waitForReview splits what contextop.Judge admitted from p's push into what
+// takes effect and what waits for review. What p decides without another member
+// (decidesAlone) takes effect.
+func (l *logTx) waitForReview(ctx context.Context, p principal.Principal, j contextop.Judged, adm contextop.Admission) (contextop.Judged, contextop.Admission, error) {
 	if !l.batch.Pushed {
 		return j, adm, nil
 	}
@@ -1079,9 +1145,37 @@ func (l *logTx) waitForReview(ctx context.Context, j contextop.Judged, adm conte
 	if err != nil {
 		return j, adm, err
 	}
-	waits, err := split(ctx, logs, ops, puts)
+	waits, err := split(ctx, logs, ops, puts, nil)
 	if err != nil || len(waits) == 0 {
 		return j, adm, err
+	}
+	alone, err := l.decidesAlone(ctx, p, entries, logs, waits)
+	if err != nil {
+		return j, adm, err
+	}
+	if len(alone) > 0 {
+		all := waits
+		for {
+			if waits, err = split(ctx, logs, ops, puts, alone); err != nil {
+				return j, adm, err
+			}
+			// One that builds on what waits waits too, and so does what belongs
+			// with it.
+			held := len(alone)
+			maps.DeleteFunc(alone, func(id string, _ bool) bool { return waits[id] != "" })
+			if len(alone) == held {
+				break
+			}
+			if err := l.keepTogether(ctx, logs, all, alone); err != nil {
+				return j, adm, err
+			}
+		}
+		for _, op := range ops {
+			if all[op.ID] == ReviewWhy && waits[op.ID] == "" {
+				l.alone = append(l.alone, op.ID)
+			}
+		}
+		j.Alone = l.alone
 	}
 	fresh := func(ids []string) []string {
 		return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return waits[id] != "" })

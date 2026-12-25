@@ -239,7 +239,7 @@ func TestExportCSVImportsBack(t *testing.T) {
 		SourceLocale: model.LocaleEnglish, TargetLocale: model.LocaleFrench, HasHeader: true,
 	})
 	require.NoError(t, err)
-	require.Equal(t, 2, n)
+	require.Equal(t, 2, n.Concepts)
 	got, err := dst.Concepts(ctx)
 	require.NoError(t, err)
 	byText := map[string]termtypes.Concept{}

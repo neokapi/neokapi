@@ -169,6 +169,7 @@ function Screens() {
           name="[ws]/[project]/page"
           options={{ title: t("Pages"), headerTransparent: false }}
         />
+        <Stack.Screen name="[ws]/[project]/document" options={{ title: t("Document") }} />
         <Stack.Screen name="[ws]/[project]/plan" options={{ title: t("Review plan") }} />
         <Stack.Screen
           name="[ws]/[project]/languages"

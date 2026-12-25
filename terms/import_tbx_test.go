@@ -188,7 +188,7 @@ func TestImportTBX(t *testing.T) {
 			tb := NewInMemoryStore()
 			n, err := ImportTBX(context.Background(), tb, strings.NewReader(tt.doc), tt.opts)
 			require.NoError(t, err)
-			assert.Equal(t, tt.wantNum, n)
+			assert.Equal(t, tt.wantNum, n.Concepts)
 			gotCount, err := tb.Count(context.Background())
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantNum, gotCount)
@@ -216,7 +216,7 @@ func TestImportTBXGeneratedIDs(t *testing.T) {
 	for range 2 {
 		n, err := ImportTBX(context.Background(), tb, strings.NewReader(doc), TBXImportOptions{})
 		require.NoError(t, err)
-		require.Equal(t, 2, n)
+		require.Equal(t, 2, n.Concepts)
 	}
 	count, err := tb.Count(context.Background())
 	require.NoError(t, err)
@@ -252,7 +252,7 @@ func TestImportTBXMalformed(t *testing.T) {
 			tb := NewInMemoryStore()
 			n, err := ImportTBX(context.Background(), tb, strings.NewReader(tt.doc), TBXImportOptions{})
 			require.Error(t, err)
-			assert.Equal(t, 0, n)
+			assert.Equal(t, 0, n.Concepts)
 			gotCount, cerr := tb.Count(context.Background())
 			require.NoError(t, cerr)
 			assert.Equal(t, 0, gotCount)
@@ -292,7 +292,7 @@ func TestExportTBXRoundTrip(t *testing.T) {
 	dst := NewInMemoryStore()
 	n, err := ImportTBX(context.Background(), dst, bytes.NewReader(buf.Bytes()), TBXImportOptions{})
 	require.NoError(t, err)
-	require.Equal(t, 2, n)
+	require.Equal(t, 2, n.Concepts)
 
 	assertConceptsEquivalent(t, src, dst)
 }
@@ -386,5 +386,5 @@ func TestImportTBXKeepsEveryConcept(t *testing.T) {
 	tb := NewInMemoryStore()
 	n, err := ImportTBX(context.Background(), tb, strings.NewReader(doc), TBXImportOptions{})
 	require.NoError(t, err)
-	assert.Equal(t, 3, n)
+	assert.Equal(t, 3, n.Concepts)
 }

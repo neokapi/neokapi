@@ -61,6 +61,10 @@ type PushLedgerOutcome struct {
 	// region the pusher manages terms in. The venue recorded each change
 	// that holds one as a suggestion, whole.
 	OutsideRegion []string `json:"outside_region,omitempty"`
+	// InEffect names the terms and rules the push changed that would wait for a
+	// reviewer, and took effect because the pusher owns the workspace and
+	// nobody else could approve them.
+	InEffect []string `json:"in_effect,omitempty"`
 }
 
 // PushParts is what a venue reports about the terminology and ledger parts

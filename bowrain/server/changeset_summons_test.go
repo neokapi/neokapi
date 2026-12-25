@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/mailer"
@@ -200,11 +200,13 @@ func TestSubmitChangeSetSkipsAuthorAndNonReviewers(t *testing.T) {
 }
 
 // TestSubmitChangeSetWithNoEligibleReviewer keeps the work visible even when
-// nobody else can approve it: the task still lands, unassigned.
+// nobody else can approve it: the task still lands, unassigned. The author is an
+// admin, because an owner in that place decides alone
+// (TestAlone_AChangeIsInForceWhenItIsSent).
 func TestSubmitChangeSetWithNoEligibleReviewer(t *testing.T) {
 	h := newSummonsHarness(t)
 	h.auth.members = []*platauth.Membership{
-		{UserID: "author", WorkspaceID: summonsWSID, Role: platauth.RoleOwner},
+		{UserID: "author", WorkspaceID: summonsWSID, Role: platauth.RoleAdmin},
 	}
 	id := h.draftWithGovernedOps(t, "solo", 2)
 
@@ -300,7 +302,7 @@ func (r *recordingSender) messages() []sentMessage {
 // membership, per-role overrides, and user records. Everything else is nil and
 // would panic if reached, which is the point — it pins the reach.
 type summonsAuthStore struct {
-	auth.AuthStore
+	plainAuthStore
 	workspace *platauth.Workspace
 	members   []*platauth.Membership
 	users     map[string]*platauth.User
@@ -309,6 +311,15 @@ type summonsAuthStore struct {
 
 func (m *summonsAuthStore) ListMembers(context.Context, string) ([]*platauth.Membership, error) {
 	return m.members, nil
+}
+
+func (m *summonsAuthStore) GetMembership(_ context.Context, _, userID string) (*platauth.Membership, error) {
+	for _, member := range m.members {
+		if member.UserID == userID {
+			return member, nil
+		}
+	}
+	return nil, sql.ErrNoRows
 }
 
 func (m *summonsAuthStore) GetWorkspaceRoleOverride(_ context.Context, _ string, role platauth.Role) (platauth.Permission, bool, error) {

@@ -122,7 +122,7 @@ func Follow(records []UnitState, doc Document) Names {
 
 	var before map[string]string
 	if len(m.equal) > 0 {
-		before = sourcesBefore(m.held(), m.equal)
+		before = sourcesBefore(m.unnoted(), m.equal)
 	}
 	if before != nil {
 		m.addEqual()
@@ -189,10 +189,6 @@ func newMatching(records []UnitState, doc Document) *matching {
 		m.recs[r] = u.record()
 		m.decided = m.decided || u.Decision.ReviewState != ""
 	}
-	if m.decided && doc.Equal != nil {
-		m.equal = doc.Equal()
-		m.renew()
-	}
 	m.texts = sync.OnceValue(func() []reconcile.Text {
 		out := make([]reconcile.Text, len(doc.Units))
 		for i, unit := range doc.Units {
@@ -200,6 +196,10 @@ func newMatching(records []UnitState, doc Document) *matching {
 		}
 		return out
 	})
+	if m.decided && doc.Equal != nil {
+		m.equal = doc.Equal()
+		m.renew()
+	}
 	return m
 }
 
@@ -207,13 +207,16 @@ func newMatching(records []UnitState, doc Document) *matching {
 // A decision names the translation it is about, and a rejected text has another one
 // once it was drafted again.
 func (m *matching) renew() {
-	noted := make(map[string]UnitState, len(m.equal))
+	if len(m.equal) == 0 {
+		return
+	}
+	noted, sameWords := make(map[string]UnitState, len(m.equal)), m.sameWords()
 	for _, u := range m.equal {
 		noted[u.Unit] = u
 	}
 	for r, u := range m.all {
 		n, ok := noted[u.Unit]
-		if ok && u.Revision != "" && n.Revision != "" && n.Revision != model.AbsentRevision && sameSource(u, n) {
+		if ok && u.Revision != "" && n.Revision != "" && n.Revision != model.AbsentRevision && sameWords(u, n) {
 			m.recs[r].Target = named(n.Revision, n.TargetHash)
 			if u.Revision != n.Revision {
 				u.Revision, u.TargetHash = n.Revision, n.TargetHash
@@ -223,28 +226,48 @@ func (m *matching) renew() {
 	}
 }
 
-// held lists the records whose text the document still has. A record of a text that
-// is gone keeps its key (Refile), which another text can have by the next note.
-func (m *matching) held() []UnitState {
-	sources := map[string]bool{}
+// unnoted lists the records with words that the document has and the note of the equal
+// texts hasn't. Where the note has other words under the key of one, it is about another
+// version of the document (sourcesBefore). A record whose words are gone from the
+// document, or are noted, doesn't say that. It can be the record of a text that is gone,
+// which keeps its key (Refile), and another text can have the key by the next note.
+func (m *matching) unnoted() []UnitState {
+	same := sameForm(m.texts())
+	has, noted := map[string]bool{}, map[string]bool{}
 	for _, t := range m.texts() {
-		for _, source := range t.Source {
-			sources[source] = true
+		if len(t.Source) > 0 {
+			has[t.Source[0]] = true
 		}
 	}
-	return slices.DeleteFunc(slices.Clone(m.all), func(u UnitState) bool { return !sources[u.record().Source] })
+	for _, u := range m.equal {
+		noted[same(u.record()).Source] = true
+	}
+	return slices.DeleteFunc(slices.Clone(m.all), func(u UnitState) bool {
+		source := same(u.record()).Source
+		return !has[source] || noted[source]
+	})
+}
+
+// sameWords reports whether two states are about the same source. Each of them can name
+// it by another of its revisions (Reading.Bases), which the document tells.
+func (m *matching) sameWords() func(a, b UnitState) bool {
+	same := sameForm(m.texts())
+	return func(a, b UnitState) bool {
+		source := same(a.record()).Source
+		return sameSource(a, b) || source != "" && source == same(b.record()).Source
+	}
 }
 
 // recorded reports whether a noted text has a record. A record under its key can
 // also be about a text that the document has lost since (Refile).
 func (m *matching) recorded() func(UnitState) bool {
-	at := make(map[string]UnitState, len(m.all))
+	at, sameWords := make(map[string]UnitState, len(m.all)), m.sameWords()
 	for _, u := range m.all {
 		at[u.Unit] = u
 	}
 	return func(noted UnitState) bool {
 		u, ok := at[noted.Unit]
-		return ok && (u.Basis == "" && u.ContentHash == "" || sameSource(u, noted))
+		return ok && (u.Basis == "" && u.ContentHash == "" || sameWords(u, noted))
 	}
 }
 

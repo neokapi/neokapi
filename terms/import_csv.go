@@ -33,25 +33,13 @@ type CSVImportOptions struct {
 // term per concept in SourceLocale, with no translation pair.
 // Each concept takes the id a concept_id column gives it, or ImportID of its
 // source term, so importing the same file again writes the same concepts.
-// Returns the number of concepts imported.
-func ImportCSV(ctx context.Context, tb Terminology, reader io.Reader, opts CSVImportOptions) (int, error) {
+// The terms are added to those of the store (ImportResult).
+func ImportCSV(ctx context.Context, tb Terminology, reader io.Reader, opts CSVImportOptions) (ImportResult, error) {
 	rows, err := ParseCSV(reader, opts)
 	if err != nil {
-		return 0, err
+		return ImportResult{}, err
 	}
 	return writeRows(ctx, tb, rows)
-}
-
-// writeRows writes each row's concept to tb, in file order.
-func writeRows(ctx context.Context, tb Terminology, rows []ImportRow) (int, error) {
-	imported := 0
-	for _, row := range rows {
-		if err := tb.AddConcept(ctx, row.Concept); err != nil {
-			return imported, fmt.Errorf("add concept %s: %w", row.Concept.ID, err)
-		}
-		imported++
-	}
-	return imported, nil
 }
 
 // bilingualConcept builds a concept from a source/target CSV row. Layout:

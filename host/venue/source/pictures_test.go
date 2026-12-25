@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -42,7 +43,7 @@ func TestPush_PlacesAreNoAssets(t *testing.T) {
 	conn := fileConnector(t, newScopeServer(t, "proj1", []venue.TreeItem{}), []coreproj.Collection{
 		{Name: "docs", Content: []coreproj.ContentItem{{Path: "*.docx"}}},
 	}, map[string]string{"guide.docx": file.String()})
-	blocks, media, err := conn.readBlocksAndMedia(t.Context(), filepath.Join(conn.project.Root, "guide.docx"), "openxml")
+	blocks, media, err := conn.readBlocksAndMedia(t.Context(), filepath.Join(conn.project.Root, "guide.docx"), "openxml", func(*model.Media) bool { return true })
 	require.NoError(t, err)
 	assert.NotEmpty(t, blocks)
 	require.Len(t, media, 1)

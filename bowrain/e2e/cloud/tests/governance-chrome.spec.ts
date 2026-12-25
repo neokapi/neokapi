@@ -145,22 +145,16 @@ test.describe("Governance chrome", () => {
     const afterPilot = await api.trialFindings(wsSlug, cs.id, projectId, "main");
     expect(afterPilot.raised_total).toBe(trial.raised_total);
 
-    // ── Approve ──────────────────────────────────────────────────────────
-    const submitted = await api.submitChangeset(wsSlug, cs.id);
-    expect(submitted.status).toBe("in_review");
-
+    // ── Send ─────────────────────────────────────────────────────────────
     const detail = await api.getChangeset(wsSlug, cs.id);
     expect(detail.governed, "a forbidden transition is governed").toBe(true);
     expect(
       detail.solo_review,
-      "the only member holding manage_voice is the author, so a verdict is admitted on the solo-owner basis",
+      "the only member holding manage_voice is the author, so nobody else approves it",
     ).toBe(true);
 
-    const approved = await api.approveChangeset(wsSlug, cs.id, "Reads better.");
-    expect(approved.status).toBe("approved");
-
-    const merged = await api.mergeChangeset(wsSlug, cs.id);
-    expect(merged.conflicts ?? []).toHaveLength(0);
+    const submitted = await api.submitChangeset(wsSlug, cs.id);
+    expect(submitted.status, "the owner decides alone by sending it").toBe("merged");
 
     // ── The ledger ───────────────────────────────────────────────────────
     const final = await api.getChangeset(wsSlug, cs.id);

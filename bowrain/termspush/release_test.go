@@ -23,6 +23,20 @@ func TestChangedSince(t *testing.T) {
 	term := func(before, after string) change {
 		return change{Kind: "term", ID: "c", Locale: "en", Text: "quay", Before: before, After: after}
 	}
+	// A rule as a change listed it before it named a point, and the same rule
+	// where it holds at one.
+	kept := func(before, after string) change {
+		return change{Kind: "do_not_translate", ID: "k", Before: before, After: after}
+	}
+	ledger := func(after string) change { return change{Kind: "ledger", ID: "r", Text: `not "quay"`, After: after} }
+	const (
+		atBrand     = `[{"where":{"projects":["p"]},"text":"quay","locale":"en","status":"forbidden","note":"use: dock","coordinates":{"brand":"acme"}}]`
+		atVoice     = `[{"where":{"projects":["p"]},"text":"quay","locale":"en","status":"forbidden","profile":"harbour"}]`
+		name        = `{"where":{"projects":["p"]},"keeps":[{"text":"Quay","locale":"en"}]}`
+		nameAtBrand = `{"where":{"projects":["p"]},"keeps":[{"text":"Quay","locale":"en"}],"coordinates":{"brand":"acme"}}`
+		ofProduct   = `{"subject":{"kind":"term"},"scope":{"level":"project","coordinates":{"product":"quay"}}}`
+		underVoice  = `{"subject":{"kind":"term"},"scope":{"level":"project","coordinates":{"product":"quay"}},"profile":"harbour"}`
+	)
 	stated := func(c change) change { c.Stated = true; return c }
 	for _, tt := range []struct {
 		name        string
@@ -41,6 +55,15 @@ func TestChangedSince(t *testing.T) {
 		{name: "from before, a listed term that was approved", listed: []change{rule, term("", forbidden)}, now: []change{rule, term(approved, noted)}},
 		{name: "from before, an ordinary change", listed: []change{rule}, now: []change{rule, term(retired, approved)}, fresh: []change{term(retired, approved)}},
 		{name: "from before, a listed term that is forbidden already", listed: []change{rule, term("", forbidden)}, now: []change{rule}, gone: []change{term("", forbidden)}},
+
+		{name: "from before, a name that is kept", listed: []change{kept("", name)}, now: []change{kept("", name)}},
+		{name: "from before, a term that holds at a brand", listed: []change{term("", forbidden)}, now: []change{term("", atBrand)}, fresh: []change{term("", atBrand)}, gone: []change{term("", forbidden)}},
+		{name: "from before, a term that holds at a voice", listed: []change{term("", forbidden)}, now: []change{term("", atVoice)}, fresh: []change{term("", atVoice)}, gone: []change{term("", forbidden)}},
+		{name: "from before, a term that goes from a brand", listed: []change{term(forbidden, "")}, now: []change{term(atBrand, "")}, fresh: []change{term(atBrand, "")}, gone: []change{term(forbidden, "")}},
+		{name: "from before, a kept name that holds at a brand", listed: []change{kept("", name)}, now: []change{kept("", nameAtBrand)}, fresh: []change{kept("", nameAtBrand)}, gone: []change{kept("", name)}},
+		{name: "from before, a kept name that goes from a brand", listed: []change{kept(name, "")}, now: []change{kept(nameAtBrand, "")}, fresh: []change{kept(nameAtBrand, "")}, gone: []change{kept(name, "")}},
+		{name: "from before, a rule that holds under a voice", listed: []change{ledger(ofProduct)}, now: []change{ledger(underVoice)}, fresh: []change{ledger(underVoice)}, gone: []change{ledger(ofProduct)}},
+		{name: "a kept name that holds at a brand", terms: true, listed: []change{kept("", name)}, now: []change{kept("", nameAtBrand)}, fresh: []change{kept("", nameAtBrand)}, gone: []change{kept("", name)}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fresh, gone := ChangedSince(knowledge.LogReleasePayload{Changes: tt.listed, Terms: tt.terms}, knowledge.LogReleasePayload{Changes: tt.now, Terms: true})

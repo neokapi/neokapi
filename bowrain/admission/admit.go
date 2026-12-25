@@ -70,6 +70,14 @@ type Batch struct {
 	// account on the server (boundActor). A pushed batch with no People
 	// accepts no recorded name but its pusher's.
 	People People
+	// Alone names the operations of an Answer that the owner of the workspace
+	// decided while nobody else could approve them, as its approval records. The
+	// server records it of each that takes effect.
+	Alone []string
+	// Others lists the members besides an owner who review, so that a push by
+	// the owner takes effect where nobody else could approve it (decidesAlone).
+	// Without it every change to a governed rule in a push waits.
+	Others Others
 }
 
 // People reports whether id names an account on the server: an id the
@@ -205,7 +213,7 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		if err := lt.checkAnswers(adm.Ops); err != nil {
 			return nil, err
 		}
-		if j, adm, err = lt.waitForReview(ctx, j, adm); err != nil {
+		if j, adm, err = lt.waitForReview(ctx, p, j, adm); err != nil {
 			return nil, err
 		}
 		if j, adm, err = lt.leaveToReview(ctx, p, j, adm); err != nil {
@@ -243,6 +251,11 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		if err := jp.lt.reviewedAnswer(ctx, p, jp.adm); err != nil {
 			return nil, err
 		}
+		for _, id := range jp.lt.batch.Alone {
+			if slices.Contains(jp.adm.Admitted, id) {
+				jp.lt.alone = append(jp.lt.alone, id)
+			}
+		}
 		if before == nil {
 			var err error
 			if before, err = jp.lt.beforeWrites(ctx, jp.lt.storeWrites(jp.adm)); err != nil {
@@ -259,8 +272,12 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 	// Every log has its own share by now, so none of it is brought to another
 	// a second time.
 	for _, jp := range out {
-		if err := bring(ctx, tx, p, jp.lt.project, jp.lt.storeWrites(jp.adm), before,
-			len(jp.lt.batch.carried) > 0, jp.lt.batch.Pushed || jp.lt.batch.byPush); err != nil {
+		writes := jp.lt.storeWrites(jp.adm)
+		if err := bring(ctx, tx, p, jp.lt.project, writes, before, brought{
+			whole:  len(jp.lt.batch.carried) > 0,
+			byPush: jp.lt.batch.Pushed || jp.lt.batch.byPush,
+			alone:  !slices.ContainsFunc(writes, func(op workspace.Op) bool { return !slices.Contains(jp.lt.alone, op.ID) }),
+		}); err != nil {
 			return nil, err
 		}
 	}
@@ -462,6 +479,9 @@ type logTx struct {
 	// review are the operations of the append that wait for review
 	// (waitForReview).
 	review []string
+	// alone are the operations of the append that change a governed rule and
+	// take effect without another member's approval (decidesAlone).
+	alone []string
 	// over names the head a pushed governance write that repeats it counts
 	// as written over, by the write's id, and repeated lists those left out
 	// of the append (settleRepeat).
@@ -510,9 +530,9 @@ func (l *logTx) Put(ctx context.Context, a contextop.Admission) error {
 		}
 	}
 	var record []platstore.ContextObject
-	if len(a.Demoted) > 0 || len(a.Reinstated) > 0 {
-		// A reinstatement names the member who decided it.
-		seg, err := ReviewVerdictSegment(l.project.Key, a.Latest, a.Demoted, l.review, a.Reinstated, l.pusher.UserID)
+	// The verdict names the member who sent what it is about.
+	if v := (workspace.Verdict{Demoted: a.Demoted, Review: l.review, Reinstated: a.Reinstated, Alone: l.alone, By: l.pusher.UserID}); !v.Empty() {
+		seg, err := VerdictOf(l.project.Key, a.Latest, v)
 		if err != nil {
 			return err
 		}

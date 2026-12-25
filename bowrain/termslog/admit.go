@@ -1,6 +1,7 @@
 package termslog
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -129,13 +131,21 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 				continue
 			}
 			key := workspace.ProjectKey(pr.Key)
-			ops, reaches, err := projectOps(w, key, pr.ID, at, first, held, logs.Concepts(pr.ID))
+			ops, more, reaches, err := projectOps(w, key, pr.ID, at, first, held, logs)
 			if err != nil {
 				return err
 			}
 			reached = reached || reaches
 			if len(ops) > 0 {
-				parts = append(parts, admission.Part{Project: admission.Project{ID: pr.ID, Key: key}, Batch: admission.Batch{Ops: ops, Answer: true}})
+				batch := admission.Batch{Ops: ops, Answer: true}
+				if decidedAlone(ctx) {
+					for _, op := range ops {
+						if !slices.Contains(more, op.ID) {
+							batch.Alone = append(batch.Alone, op.ID)
+						}
+					}
+				}
+				parts = append(parts, admission.Part{Project: admission.Project{ID: pr.ID, Key: key}, Batch: batch})
 			}
 		}
 		if !reached && !w.Empty() {
@@ -279,11 +289,16 @@ func limitOf(w sqlterms.Write) string {
 
 // projectOps are the operations one project's log records for a write: the
 // part of it that reaches the project (scopedIn) and changes something there,
-// with the fields it changes in concepts, what the log has in force
+// with the fields it changes in what the log has in force
 // (projector.TermsChange.Over), and a widening for each concept put for the
 // whole workspace, or a narrowing for one the write took back from it. reaches
 // is false for a write that has no part in the project.
-func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at time.Time, first string, held admission.Holdings, concepts map[string]termtypes.Concept) (ops []workspace.Op, reaches bool, err error) {
+//
+// A log can hold another version of a concept than the row the write was made
+// over, or none. The write then brings it that version too. more names each
+// operation that does, whose cause is the operation that wrote the version, or
+// the concept where no log says which one did.
+func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at time.Time, first string, held admission.Holdings, logs *admission.Shared) (ops []workspace.Op, more []string, reaches bool, err error) {
 	id := first
 	add := func(op workspace.Op, err error) error {
 		if err != nil {
@@ -294,8 +309,9 @@ func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at
 		ops = append(ops, op)
 		return nil
 	}
-	origin := projector.Origin{By: Writer}
-	change := scopedIn(w, projectID, held)
+	origin, written := projector.Origin{By: Writer}, projector.Origin{By: Writer}
+	concepts := logs.Concepts(projectID)
+	change, bringsMore := scopedIn(w, projectID, held), false
 	reaches = !change.Empty()
 	prior := map[string]termtypes.Concept{}
 	for _, c := range w.Prior {
@@ -310,13 +326,20 @@ func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at
 		if inRows && inLog && termscope.Workspace(c) == termscope.Workspace(was) {
 			change.PutConcepts[i] = admission.PlacedAs(c, logged)
 		}
+		if inRows && !(inLog && terms.SameConcept(admission.PlacedAs(was, logged), logged)) {
+			bringsMore = true
+			written.Cause = cmp.Or(logs.WrittenBy(c.ID), written.Cause, c.ID)
+		}
 	}
 	if change, err = change.Over(concepts); err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	if !change.Empty() {
-		if err := add(projector.TermsWrite(key, at, origin, change)); err != nil {
-			return nil, false, err
+		if err := add(projector.TermsWrite(key, at, written, change)); err != nil {
+			return nil, nil, false, err
+		}
+		if bringsMore {
+			more = append(more, ops[0].ID)
 		}
 	}
 	for _, c := range w.PutConcepts {
@@ -325,15 +348,15 @@ func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at
 		switch {
 		case termscope.Workspace(c) && (!held || !wasWide):
 			if err := add(projector.WidenConcept(key, at, origin, c.ID)); err != nil {
-				return nil, false, err
+				return nil, nil, false, err
 			}
 		case !termscope.Workspace(c) && held && wasWide:
 			if err := add(projector.NarrowConcept(key, at, origin, c.ID)); err != nil {
-				return nil, false, err
+				return nil, nil, false, err
 			}
 		}
 	}
-	return ops, reaches || len(ops) > 0, nil
+	return ops, more, reaches || len(ops) > 0, nil
 }
 
 // scopedIn is the part of a write a project's log records: the concepts put

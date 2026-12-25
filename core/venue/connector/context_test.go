@@ -33,6 +33,9 @@ func TestWriteContext(t *testing.T) {
 				"1 term is outside the region you manage: boat. The change that holds it is saved as a suggestion, and a reviewer decides. Terms you change apart from it take effect.\n"},
 		{"terms outside it, named by two parts of a push", &ContextExchange{OutsideRegion: []string{"ship", "bo\x1b[31mat", "ship"}},
 			"2 terms are outside the region you manage: bo [31mat; ship. The changes that hold them are saved as suggestions, and a reviewer decides. Terms you change apart from them take effect.\n"},
+		{"what nobody else could approve", &ContextExchange{Sent: 2, InEffect: []string{"ship", "bo\x1b[31mat", "ship"}},
+			"Sent 2 operations of the project's context\n" +
+				"In effect: bo [31mat; ship. You own the workspace and nobody else can approve this, so it doesn't wait for a review.\n"},
 		{"a change that waits for approval", &ContextExchange{Read: 1, Waiting: []WaitingChange{{Kind: ConflictTerm, Name: "bo\x1b[31mat", Change: ChangeAdded}}},
 			"Read 1 operation of the project's context\n" +
 				"1 change to the project's rules waits for approval:\n" +

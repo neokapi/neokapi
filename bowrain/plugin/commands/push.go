@@ -213,6 +213,8 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		AssetsPushed:          pr.AssetsPushed,
 		AssetsFailed:          pr.AssetsFailed,
 		AssetErrors:           pr.AssetErrors,
+		AssetsFirst:           pr.AssetsFirst,
+		AssetsTooLarge:        pr.AssetsTooLarge,
 		Ingest:                pr.Ingest,
 		PushID:                sentPushID(pr),
 		VerdictsRetired:       pr.VerdictsRetired,

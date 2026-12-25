@@ -183,6 +183,8 @@ func readPast(ctx context.Context, l ProjectLog, stored []Entry, language model.
 		if decidesRules(e.Op) {
 			answer := pastAnswer{op: e.Op.ID, at: e.AcceptedAt, by: e.PushedBy}
 			if verdict, ok := verdicts[e.Op.ID]; ok {
+				// A verdict names the member and no API token, so an approval
+				// given with a narrower token counts with all their rights.
 				answer.by = platstore.Member(reinstatedBy(verdict.Op))
 			}
 			about, id := out.keeps, answered(e.Op)

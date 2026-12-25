@@ -227,6 +227,9 @@ Select **Edit governance** under **People** in **Settings**:
   permission. In context review, a term or rule an agent or a tool wrote
   follows the same rule. A term or rule you wrote yourself needs another
   person, and a term from a repository counts as written by whoever pushed it.
+  If you own the workspace and nobody else can approve it, your own term or rule
+  takes effect when you save or push it. An agent's suggestion still waits for
+  you.
   See [who can keep a term](/server/terminology#who-can-keep-a-term).
 - **Teams**: group members so they can be granted project roles in bulk.
 - **Deny rules**: a rule takes permissions away from a user, a workspace role or a

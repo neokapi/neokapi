@@ -1,9 +1,10 @@
 // One feed entry's own feed: everything a push wrote, a review decided on, or
 // a context change re-governs, as a list of the nodes navigation names (GET
 // /:ws/:id/feed/:entry/touched). A block shows its source and its translation
-// in each language, as the page answers them. Each item opens its page in the
-// explorer, shows the blocks like it, or pins it. A filter narrows the loaded items by
-// kind and by text; "Show more" pages the rest from the server.
+// in each language, as the page answers them, and each of its texts opens the
+// document there. Each item opens its page in the explorer, shows the blocks
+// like it, or pins it. A filter narrows the loaded items by kind and by text;
+// "Show more" pages the rest from the server.
 import { useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -16,7 +17,12 @@ import {
   nodeLabel,
   refString,
 } from "@neokapi/context-explorer";
-import type { FeedTouchedItem, NodeKind, RelationSubject } from "@neokapi/context-explorer";
+import type {
+  FeedTouchedItem,
+  NodeKind,
+  RelationSubject,
+  TextLink,
+} from "@neokapi/context-explorer";
 import {
   Button,
   EmptyState,
@@ -25,6 +31,7 @@ import {
   PageHeader,
   ToggleGroup,
   ToggleGroupItem,
+  cn,
   uiLocaleTag,
 } from "@neokapi/ui-primitives";
 import { useApi } from "../context/ApiContext";
@@ -52,6 +59,8 @@ export interface FeedTouchedViewProps {
   entry?: FeedEntry;
   /** Open a node's page in the explorer. */
   onOpenNode: (ref: RelationSubject) => void;
+  /** Draws the link to a text in its document. */
+  link: TextLink;
   /** Back to Home, whose feed holds the entry. */
   onBack?: () => void;
 }
@@ -120,18 +129,22 @@ function MoreLikeThis({
   );
 }
 
+const TO_TEXT = "hover:underline focus-visible:underline";
+
 function TouchedRow({
   item,
   workspace,
   projectId,
   stream,
   onOpenNode,
+  link,
 }: {
   item: FeedTouchedItem;
   workspace: string;
   projectId: string;
   stream?: string;
   onOpenNode: (ref: RelationSubject) => void;
+  link: TextLink;
 }) {
   const [similar, setSimilar] = useState(false);
   const Icon = KIND_ICON[item.ref.kind];
@@ -143,6 +156,13 @@ function TouchedRow({
   ].filter(Boolean);
   const isBlock = item.ref.kind === "block";
   const targets = Object.entries(item.targets ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  // A block's label is the key its document marks it with.
+  const text = (edition: string | undefined, props: Parameters<TextLink>[1]) =>
+    isBlock && item.document ? (
+      link({ doc: item.document, block: item.ref.label, edition }, props)
+    ) : (
+      <span {...props} />
+    );
   return (
     <li
       className="flex flex-col gap-1 border-t py-2 first:border-t-0"
@@ -151,22 +171,24 @@ function TouchedRow({
       <div className="flex flex-wrap items-start gap-x-2.5 gap-y-1 sm:flex-nowrap">
         {Icon && <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
         <div className="flex min-w-0 flex-1 basis-[75%] flex-col gap-0.5 sm:basis-0">
-          {item.change ? (
-            <FeedText text={item.change} />
-          ) : (
-            <span className="truncate text-sm" title={nodeLabel(item)}>
-              {nodeLabel(item)}
-            </span>
-          )}
+          {item.change
+            ? text(item.change.text && item.change.locale, {
+                className: "block",
+                children: <FeedText text={item.change} />,
+              })
+            : text(undefined, {
+                className: cn("truncate text-sm", isBlock && item.document && TO_TEXT),
+                children: nodeLabel(item),
+              })}
           {targets.length > 0 && (
             <dl className="flex flex-col gap-0.5" data-slot="feed-touched-targets">
-              {targets.map(([locale, text]) => (
+              {targets.map(([locale, target]) => (
                 <div key={locale} className="flex min-w-0 gap-2 text-[13px]">
                   <dt className="w-10 shrink-0 font-mono text-[11px] leading-5 text-muted-foreground">
                     {locale}
                   </dt>
-                  <dd className="min-w-0 truncate" title={text}>
-                    {text}
+                  <dd className="min-w-0 truncate" title={target}>
+                    {text(locale, { className: TO_TEXT, children: target })}
                   </dd>
                 </div>
               ))}
@@ -178,7 +200,7 @@ function TouchedRow({
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button size="sm" variant="ghost" onClick={() => onOpenNode(item.ref)}>
-            {t("Open")}
+            {isBlock ? t("Open in Explore") : t("Open")}
           </Button>
           {isBlock && (
             <Button
@@ -215,6 +237,7 @@ export function FeedTouchedView({
   entryId,
   entry,
   onOpenNode,
+  link,
   onBack,
 }: FeedTouchedViewProps) {
   const api = useApi();
@@ -282,6 +305,7 @@ export function FeedTouchedView({
               projectId={projectId}
               stream={stream}
               onOpenNode={onOpenNode}
+              link={link}
             />
           ))}
           {shown.length === 0 && (

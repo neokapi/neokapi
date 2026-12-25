@@ -21,7 +21,7 @@ export interface NewTerm {
 /**
  * Adds a term to a project, and says whether it holds or waits for approval. A
  * word to keep as it is or to avoid changes what every text is checked against,
- * so it is always proposed.
+ * so it is always proposed. It holds at once where nobody else may approve it.
  */
 export function useAddTerm(projectId: string) {
   const create = useCreateConcept();
@@ -56,7 +56,7 @@ export function useAddTerm(projectId: string) {
         return (await create.mutateAsync(concept)).revision ? "holds" : "waits";
       }
       const now = new Date().toISOString();
-      await propose.mutateAsync({
+      const sent = await propose.mutateAsync({
         name:
           use === "keep"
             ? t("Do not translate “{text}”", { text })
@@ -76,7 +76,7 @@ export function useAddTerm(projectId: string) {
           },
         },
       });
-      return "waits";
+      return sent.status === "merged" ? "holds" : "waits";
     },
   });
 }

@@ -179,5 +179,5 @@ func TestMarkStated_EveryFieldOfATerm(t *testing.T) {
 		}
 	}
 	each(reflect.ValueOf(&as).Elem(), "")
-	assert.True(t, slices.Contains(fields, "Coordinates") && slices.Contains(fields, "termRule.Validity"), fields)
+	assert.True(t, slices.Contains(fields, "point.Coordinates") && slices.Contains(fields, "termRule.Validity"), fields)
 }

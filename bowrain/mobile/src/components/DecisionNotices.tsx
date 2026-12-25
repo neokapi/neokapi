@@ -19,6 +19,7 @@ import {
   type DecisionVars,
   type Standing,
 } from "../lib/decisions";
+import { openText } from "../lib/documents";
 import { KeptCorrection } from "./KeptCorrection";
 
 /** What a notice tells the reviewer about a decision that did not land as made. */
@@ -116,6 +117,11 @@ export function DecisionNotices({ scope, locale, loadStanding, onSave }: Decisio
         onDiscard={(n) => {
           dismissNotice(qc, n.id);
           setOpenId(null);
+        }}
+        onOpen={(scope, text) => {
+          // A document opens under an open sheet, so the sheet closes first.
+          setOpenId(null);
+          openText(scope, text);
         }}
         onClose={() => setOpenId(null)}
       />

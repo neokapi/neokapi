@@ -272,9 +272,8 @@ test.describe("Content changes", () => {
       from: "admitted",
       to: "forbidden",
     });
-    await api.submitChangeset(wsSlug, cs.id);
-    await api.approveChangeset(wsSlug, cs.id, "Agreed.");
-    await api.mergeChangeset(wsSlug, cs.id);
+    // Nobody else can approve what the owner sends, so it is merged at once.
+    expect((await api.submitChangeset(wsSlug, cs.id)).status).toBe("merged");
 
     // The default gate refuses the wording, with what the checks found.
     const refused = await api.sendChanges(wsSlug, projectId, {

@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -125,6 +126,27 @@ func ImportKTBFile(ctx context.Context, tb terms.Terminology, r io.Reader) (int,
 		return 0, fmt.Errorf("parse ktb: %w", err)
 	}
 	return addConcepts(ctx, tb, file)
+}
+
+// AddKTBFile adds the terms of a native .terms.json bundle to those of a store, as the
+// import of any other terms file does (terms.ImportResult), and then the bundle's
+// relations.
+func AddKTBFile(ctx context.Context, tb terms.Terminology, r io.Reader) (terms.ImportResult, error) {
+	file, err := ktb.Decode(r)
+	if err != nil {
+		return terms.ImportResult{}, fmt.Errorf("parse ktb: %w", err)
+	}
+	result, err := terms.ImportConcepts(ctx, tb, file.Concepts)
+	if err != nil {
+		return result, err
+	}
+	for _, rel := range file.Relations {
+		rel.SourceID, rel.TargetID = cmp.Or(result.StoredAs[rel.SourceID], rel.SourceID), cmp.Or(result.StoredAs[rel.TargetID], rel.TargetID)
+		if err := tb.AddRelation(ctx, rel); err != nil {
+			return result, fmt.Errorf("add relation %s: %w", rel.ID, err)
+		}
+	}
+	return result, nil
 }
 
 // addConcepts writes a decoded bundle into tb: every concept, then every

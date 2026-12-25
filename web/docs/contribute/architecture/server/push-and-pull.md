@@ -808,6 +808,10 @@ The contracts are:
   a rule as a suggestion while
   [somebody else's change to the rule waits](../context/terms.md#governed-writes-in-a-shared-log).
   The report lists the rule under `left_to_review`, and the push succeeds.
+- **What the owner decided alone is named.** Where nobody else may approve a
+  change, the
+  [owner's push puts it in force](../context/terms.md#an-owner-who-decides-alone).
+  The report lists the terms and rules under `in_effect`.
 - **A term outside the pusher's region is named.** The server records a change
   as a suggestion when it
   [reaches a point the pusher does not manage](../context/context-operations.md#effect-reach).

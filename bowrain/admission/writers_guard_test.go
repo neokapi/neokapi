@@ -152,7 +152,7 @@ func TestOnlyAdmissionWritesTheContextLog(t *testing.T) {
 
 	// The walk must see the writes it guards, or a rename would leave it
 	// passing over nothing.
-	for _, want := range []string{"PutContextObjects", "GateVerdictReview", "GateApproval", "FirstSegment", "insert into context_objects"} {
+	for _, want := range []string{"PutContextObjects", "GateVerdictOn", "GateApproval", "FirstSegment", "insert into context_objects"} {
 		assert.True(t, seen[want], "the guard found no %s; update it to the name the code uses now", want)
 	}
 }

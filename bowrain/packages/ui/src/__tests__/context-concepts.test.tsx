@@ -260,6 +260,32 @@ describe("ConceptsSection", () => {
     expect(submitChangeset).toHaveBeenCalledWith("demo", "cs-new");
   });
 
+  it("stays on the term when the server puts the owner's edit in force at once", async () => {
+    const user = userEvent.setup();
+    const submitChangeset = vi.fn().mockResolvedValue({ id: "cs-new", status: "merged" });
+    const listConcepts = vi.spyOn(mockAdapter(), "listConcepts");
+    const adapter = mockAdapter({
+      updateConcept: vi.fn().mockRejectedValue(refusal),
+      createChangeset: vi.fn().mockResolvedValue({ id: "cs-new" }),
+      appendChangesetOp: vi.fn().mockResolvedValue({}),
+      submitChangeset,
+      listConcepts,
+    });
+    const onOpenChangeSet = vi.fn();
+    renderSection(
+      <ConceptsSection selectedId="c-pay" onOpenChangeSet={onOpenChangeSet} />,
+      adapter,
+    );
+
+    await user.click(await screen.findByRole("button", { name: /Approve/ }));
+    const reads = listConcepts.mock.calls.length;
+    await user.click(await screen.findByRole("button", { name: /Send for review/ }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(listConcepts.mock.calls.length).toBeGreaterThan(reads));
+    expect(onOpenChangeSet).not.toHaveBeenCalled();
+  });
+
   it("sends the removal of a replacement for review, and names the relation", async () => {
     const user = userEvent.setup();
     const relation = {
