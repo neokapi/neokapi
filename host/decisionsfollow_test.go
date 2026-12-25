@@ -137,7 +137,7 @@ func (p *followProject) writeSource(paragraphs ...string) {
 
 func (p *followProject) decide(key, decision string) {
 	p.t.Helper()
-	changed, err := decideUnit(p.t.Context(), p.a, p.recipe, ReviewUnitRef{File: p.target(), Key: key, Locale: "fr"}, decision, "")
+	changed, err := decideUnit(p.t.Context(), p.a, p.recipe, ReviewUnitRef{File: p.source(), Key: key, Locale: "fr"}, decision, "")
 	require.NoError(p.t, err)
 	require.True(p.t, changed)
 }
@@ -520,7 +520,6 @@ func TestDecisionsFollow_NeighborsWithDifferentVerdicts(t *testing.T) {
 
 				p := newTranslatedProject(t, followFormats[0],
 					[]string{"Moor the boat.", vest, vest, "Sign the list."}, []string{"Amarrez le bateau.", translated, translated, "Signez la liste."})
-				// The translated file keeps these keys until a run writes it.
 				texts := p.texts()
 				p.decide(texts[1].key, order[0])
 				p.decide(texts[2].key, order[1])
@@ -532,7 +531,7 @@ func TestDecisionsFollow_NeighborsWithDifferentVerdicts(t *testing.T) {
 				if how == "a run" {
 					require.NoError(t, p.a.RefileDecisions(t.Context(), p.recipe))
 				} else {
-					p.decide(texts[3].key, ReviewDecisionApproved)
+					p.decide(p.texts()[4].key, ReviewDecisionApproved)
 					want[ReviewDecisionApproved]++
 				}
 				assert.Equal(t, want, counts(p))
@@ -547,7 +546,7 @@ func TestDecisionsFollow_NeighborsWithDifferentVerdicts(t *testing.T) {
 				assert.Equal(t, entries, p.entries(), "a second filing writes nothing")
 				assert.Empty(t, said.String(), "and says nothing")
 
-				p.decide(texts[1].key, order[0])
+				p.decide(p.texts()[2].key, order[0])
 				want[order[0]]++
 				assert.Equal(t, want, counts(p), "once a person decided again")
 			})
