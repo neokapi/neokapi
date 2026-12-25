@@ -169,7 +169,7 @@ func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project
 	pushCtx := apiclient.NewPushContext(entries)
 	settings, err := proj.Recipe.ProjectSettings(proj.Root)
 	if err != nil {
-		return nil, nil, fmt.Errorf("resolve the recipe's project settings: %w", err)
+		return nil, nil, fmt.Errorf("resolve the project settings in kapi.yaml: %w", err)
 	}
 	pushCtx.Settings = settings
 	// The recipe's governance part is one document, so the venue resolves

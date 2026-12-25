@@ -143,7 +143,7 @@ func (g *genericSourceConnectorDispatcher) Prepare(op string, args []string) (So
 	}
 	var explicit string
 	var help bool
-	flags.StringVarP(&explicit, "project", "p", "", "path to a kapi.yaml project recipe or its directory (found from the working directory if omitted)")
+	flags.StringVarP(&explicit, "project", "p", "", "path to kapi.yaml or its directory (found from the working directory if omitted)")
 	flags.BoolVarP(&help, "help", "h", false, "help for "+op)
 	routeFlags := pflag.NewFlagSet(op, pflag.ContinueOnError)
 	routeFlags.AddFlagSet(flags)
@@ -209,7 +209,7 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.StringVar(&call.LastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
 		flags.StringVar(&call.At, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
 		flags.StringVar(&call.Bundle, "bundle", "", "published bundle to pull the translations of, read without the server: latest (under $"+BundleBaseEnvVar+"), the project's delivery root URL, or the URL or path of a bundle pointer or manifest")
-		flags.StringArrayVar(&call.Collections, "collection", nil, "write only the files of this recipe collection (repeatable); the checkout's position in the stream stays where it was")
+		flags.StringArrayVar(&call.Collections, "collection", nil, "write only the files of this collection of kapi.yaml (repeatable); the checkout's position in the stream stays where it was")
 	default:
 		return nil, false, fmt.Errorf("unknown source-connector op %q", call.Op)
 	}
@@ -699,7 +699,7 @@ func printPullExtras(resp *pb.PullResponse) {
 		fmt.Println(p)
 	}
 	if d := resp.GetGovernanceDiverged(); len(d) > 0 {
-		fmt.Printf("the server governs these collections differently from this recipe: %s\n", strings.Join(d, ", "))
-		fmt.Println("the recipe still decides locally. Reconcile them in kapi.yaml rather than by pulling")
+		fmt.Printf("the server governs these collections differently from this project's kapi.yaml: %s\n", strings.Join(d, ", "))
+		fmt.Println("kapi.yaml still decides locally. Reconcile them there rather than by pulling")
 	}
 }

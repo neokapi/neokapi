@@ -17,22 +17,22 @@ func NewTrustCmd(a *App) *cobra.Command {
 		Long: `List, inspect and change which projects may run commands or keep their
 context in a folder.
 
-A recipe that names an exec-class step (external-command, script, or the exec
-format) runs code the recipe chooses, with your privileges and your
+A kapi.yaml that names an exec-class step (external-command, script, or the exec
+format) runs code that file chooses, with your privileges and your
 environment. kapi asks once per project before running it and remembers the
 answer, allow or deny, against a fingerprint of the commands shown, the
 project's id, and the content of every file in the project the commands name:
 a script_file, a program given by a path, a script handed to an interpreter
-(node tools/x.js). A recipe edit that changes what would run, an edit to one
+(node tools/x.js). An edit of kapi.yaml that changes what would run, an edit to one
 of those files, or another project at the same path asks again, and the
 question says which file changed. A named file that is a link out of the
 project is refused. The question and kapi trust list show the files checked
 by content, what the commands name and kapi does not check (a directory),
 and the commands that run code given inline (sh -c, node -e, python -c),
 whose files kapi cannot see. kapi checks the files listed, not what they run
-or read: to have a script checked, name it in the recipe (command:
+or read: to have a script checked, name it in kapi.yaml (command:
 ./tools/run.sh) rather than inside inline code or behind npm run or make. Flow files in flows_dir are
-covered as the recipe is, and the check runs at every command run. A recipe's commands run in the project root, wherever kapi is
+covered as kapi.yaml is, and the check runs at every command run. A project's commands run in the project root, wherever kapi is
 started, and relative paths are read from there; the directory kapi was
 started in reaches the command as KAPI_INVOKE_DIR. A comment edit's project
 formatter is decided the same way and kept in the same record, keyed by the
@@ -56,10 +56,10 @@ the record; it is for automation and is not shown here as a decision.`,
 		Long: `List every recorded decision: the path it is keyed by, allow or deny, when it
 was recorded, and how it stands against what is at the path now.
 
-  current     the recipe still runs what was decided; the next run honours it
-  changed     the recipe runs something else now; the next run asks again
+  current     kapi.yaml still runs what was decided; the next run honours it
+  changed     kapi.yaml runs something else now; the next run asks again
   missing     nothing is at the path any more
-  unreadable  the recipe at the path does not load
+  unreadable  the kapi.yaml at the path does not load
   unverified  a formatter decision; kapi apply checks it at the edit`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -69,8 +69,8 @@ was recorded, and how it stands against what is at the path now.
 
 	showCmd := &cobra.Command{
 		Use:   "show",
-		Short: "Show what a recipe would run and the decision that applies",
-		Long: `Show the commands a recipe would run and the decision recorded for them,
+		Short: "Show what kapi.yaml would run and the decision that applies",
+		Long: `Show the commands kapi.yaml would run and the decision recorded for them,
 without starting a run. Inside a project no flag is needed; -p names one.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -90,11 +90,11 @@ without starting a run. Inside a project no flag is needed; -p names one.`,
 	allowCmd := &cobra.Command{
 		Use:   "allow",
 		Short: "Record that a project may run its commands",
-		Long: `Record an allow for what the recipe runs now, without starting a run. The
+		Long: `Record an allow for what kapi.yaml runs now, without starting a run. The
 commands are shown first and confirmed at the terminal. With no terminal
 attached nothing is recorded unless --yes is given.
 
-An allow is keyed to the commands shown: a recipe edit that changes them asks
+An allow is keyed to the commands shown: an edit of kapi.yaml that changes them asks
 again. To grant one process trust without recording anything, set
 KAPI_TRUST_EXEC=1 instead.`,
 		Example: `  kapi trust allow -p ./app
@@ -118,7 +118,7 @@ KAPI_TRUST_EXEC=1 instead.`,
 		Use:   "revoke [path]",
 		Short: "Withdraw the decision recorded for a project",
 		Long: `Withdraw the decision recorded for a project, allow or deny, so the next run
-asks again. The path names the recipe or its directory; a formatter decision
+asks again. The path names kapi.yaml or its directory; a formatter decision
 is named by the configuration file kapi trust list shows for it. Withdrawing
 a decision nobody recorded reports that and succeeds.`,
 		Example: `  kapi trust revoke ./app

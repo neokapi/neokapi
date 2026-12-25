@@ -22,7 +22,7 @@ into a picker model.
     { label: "languagePickerModel", role: "tool" },
     { label: "Language picker", sub: "AI badge", role: "io" },
   ]}
-  caption="The gates in the recipe decide each locale's state, and the picker reads the manifest kapi writes."
+  caption="The gates in kapi.yaml decide each locale's state, and the picker reads the manifest kapi writes."
 />
 
 ## Two gates decide what ships {#two-gates-decide-what-ships}
@@ -37,7 +37,7 @@ both the same way against the target status ladder
   `ship_gate` / `ship_gates` configuration.
 - **The approval gate**: the bar to ship approved, meaning a person approved
   the content. It is the `established_gate` / `established_gates`
-  configuration. The recipe and `ship.json` name the approved rung and state
+  configuration. `kapi.yaml` and `ship.json` name the approved rung and state
   `established`.
 
 A locale that ships `translated` is AI work, and the picker marks it. A project
@@ -240,11 +240,11 @@ tooling.
 
 ## Compatibility {#compatibility}
 
-The approval gate is additive. A recipe that declares none has every
+The approval gate is additive. A `kapi.yaml` that declares none has every
 shipping locale read `translated`. The picker helper degrades safely when
 `ship.json` is absent, and reads an entry with no `state` by its `shippable`
 flag alone, so a project can adopt the manifest and the picker independently.
-A recipe that still carries `verified_gate` fails to load with an error that names
+A `kapi.yaml` that still carries `verified_gate` fails to load with an error that names
 `established_gate`.
 
 ## Related {#related}

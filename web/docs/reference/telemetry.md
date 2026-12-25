@@ -60,7 +60,7 @@ Under no circumstances do events contain:
 
 - command **arguments** or **flag values**,
 - **file paths**, **file contents**, or any extracted text,
-- **project names** or recipe contents,
+- **project names** or `kapi.yaml` contents,
 - hostnames, usernames, IP-derived geolocation beyond what any HTTP request
   reveals, or any other personal information.
 

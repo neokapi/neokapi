@@ -68,7 +68,7 @@ func (a *App) AdoptProjectID(ctx context.Context, recipePath, key string) (IDAdo
 		// A venue project keyed by a recipe's name before recipes carried
 		// ids. The recipe answers to it by that name.
 		return IDAdoption{}, fmt.Errorf(
-			"the project this checkout connects to records its context under the name %q; set `name: %s` in the recipe and connect again", key, key)
+			"the project this checkout connects to records its context under the name %q; set `name: %s` in kapi.yaml and connect again", key, key)
 	}
 	if err := project.ValidateID(key); err != nil {
 		return IDAdoption{}, err
@@ -101,7 +101,7 @@ func (a *App) AdoptProjectID(ctx context.Context, recipePath, key string) (IDAdo
 		out.Replaced = proj.ID
 		if _, err := project.Edit(ctx, recipePath, project.LoadOptions{SkipRequiresCheck: true}, func(p *project.KapiProject) error {
 			if p.ID != out.Replaced {
-				return fmt.Errorf("recipe: %w", project.ErrRecipeChanged)
+				return fmt.Errorf("kapi.yaml: %w", project.ErrRecipeChanged)
 			}
 			p.ID = key
 			return nil

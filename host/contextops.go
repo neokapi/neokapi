@@ -1496,7 +1496,7 @@ func (a *App) contextOpsAt(ctx context.Context, recipePath string) (*contextOpsS
 	}
 	identity, _ := recipeIdentity(resolved)
 	if identity == "" {
-		return nil, fmt.Errorf("the recipe at %s carries neither an id nor a name, so its context has nowhere to live", DisplayName(resolved))
+		return nil, fmt.Errorf("kapi.yaml at %s carries neither an id nor a name, so its context has nowhere to live", DisplayName(resolved))
 	}
 	proj, err := project.LoadWithOptions(resolved, project.LoadOptions{SkipRequiresCheck: true})
 	if err != nil {

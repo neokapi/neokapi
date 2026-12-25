@@ -46,7 +46,7 @@ func ValidateContextKey(key string) error {
 	case strings.TrimSpace(key) != key || strings.ContainsAny(key, "\x00\n\r\t"):
 		return errors.New("context key: carries whitespace or control characters")
 	case workspace.IsCheckoutKey(workspace.ProjectKey(key)):
-		return fmt.Errorf("context key: %q is derived from one checkout; give the recipe an id: first", key)
+		return fmt.Errorf("context key: %q is derived from one checkout; give kapi.yaml an id: first", key)
 	case strings.HasPrefix(key, coreproj.IDPrefix):
 		return coreproj.ValidateID(key)
 	}

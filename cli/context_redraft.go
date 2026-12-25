@@ -51,7 +51,7 @@ the file when two files hold the same content key.`,
 	}
 	cmd.Flags().StringP("locale", "l", "", "the language to draft the block into (a decision names its own)")
 	cmd.Flags().String("file", "", "the project-relative file that holds the block, when two files hold its content key")
-	cmd.Flags().Bool("local", false, "draft on this machine even when the recipe declares a server")
+	cmd.Flags().Bool("local", false, "draft on this machine even when kapi.yaml declares a server")
 	AddProjectFlag(cmd)
 	host.AddRunConfigFlags(cmd)
 	return cmd

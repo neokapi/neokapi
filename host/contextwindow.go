@@ -100,10 +100,10 @@ func (s *contextOpsSession) narrowScope(scope contextop.Scope, point map[string]
 		if _, held := out[name]; s.proj != nil && !declared[name] && !held {
 			known := s.proj.DeclaredAxisNames()
 			if len(known) == 0 {
-				return scope, fmt.Errorf("%s=%s: the recipe declares no axis called %s, so no content sits on it and the rule would answer nowhere. "+
+				return scope, fmt.Errorf("%s=%s: kapi.yaml declares no axis called %s, so no content sits on it and the rule would answer nowhere. "+
 					"Declare it under defaults.coordinates or a collection's coordinates first", name, value, name)
 			}
-			return scope, fmt.Errorf("%s=%s: the recipe declares no axis called %s, so no content sits on it and the rule would answer nowhere. "+
+			return scope, fmt.Errorf("%s=%s: kapi.yaml declares no axis called %s, so no content sits on it and the rule would answer nowhere. "+
 				"The axes it declares are %s", name, value, name, strings.Join(known, ", "))
 		}
 		if err := space.Validate(name, value); err != nil {

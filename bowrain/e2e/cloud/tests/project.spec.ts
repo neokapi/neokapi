@@ -89,7 +89,9 @@ test.describe("Project & Translation", () => {
     await authenticatedPage.goto(`/${wsSlug}`);
     await expect(authenticatedPage.getByTestId("nav-home")).toBeVisible({ timeout: 15_000 });
     await authenticatedPage.getByTestId("nav-home").click();
-    // Should see the project name or files listed.
-    await expect(authenticatedPage.getByText("Browser Test")).toBeVisible({ timeout: 15_000 });
+    // The project has a card of its own. The latest run names it too.
+    await expect(authenticatedPage.getByRole("heading", { name: "Browser Test" })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 });

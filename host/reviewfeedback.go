@@ -285,7 +285,7 @@ func decidedAt(e state.Entry) time.Time {
 // model anything under a reviewer's name, or hold units from drafting.
 func refuseConfiguredReviewFeedback(toolName string, config map[string]any) error {
 	if _, set := config[tool.ReviewFeedbackKey]; set {
-		return fmt.Errorf("the %s step sets %s, which kapi sets itself from the project's review decisions. Remove %s from the recipe",
+		return fmt.Errorf("the %s step sets %s, which kapi sets itself from the project's review decisions. Remove %s from kapi.yaml",
 			toolName, tool.ReviewFeedbackKey, tool.ReviewFeedbackKey)
 	}
 	return nil

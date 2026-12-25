@@ -270,7 +270,7 @@ func (p *widenPreview) examine(ctx context.Context, key workspace.ProjectKey, na
 	}
 	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
 	if err != nil {
-		p.gap(key, name, fmt.Sprintf("its recipe could not be read: %v", err))
+		p.gap(key, name, fmt.Sprintf("its kapi.yaml could not be read: %v", err))
 		return nil
 	}
 	for _, pt := range DeclaredPoints(proj, p.at) {

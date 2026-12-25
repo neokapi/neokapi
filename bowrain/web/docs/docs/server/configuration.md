@@ -239,7 +239,7 @@ Bowrain redacts nothing itself: draft jobs and editor translations send block
 content and reviewers' notes to this provider as the platform stores them. To
 keep a value from the provider, declare a
 [redaction policy](https://neokapi.github.io/framework/redaction#recipe-configuration)
-in the project's kapi recipe. `kapi push` then sends that value as a
+in the project's `kapi.yaml`. `kapi push` then sends that value as a
 placeholder and keeps the original on the developer's machine. That covers
 content kapi pushes. It doesn't cover content from other connectors, or what a
 reviewer types into a note.

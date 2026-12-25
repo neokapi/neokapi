@@ -10,13 +10,13 @@ import "fmt"
 // that is not a slug, with the same rule every other recipe write uses.
 func (p *KapiProject) DeclareChannel(profile, channel string) error {
 	if !slugPattern.MatchString(profile) {
-		return fmt.Errorf("recipe: profile %q must be %s", profile, slugRule)
+		return fmt.Errorf("kapi.yaml: profile %q must be %s", profile, slugRule)
 	}
 	if !slugPattern.MatchString(channel) {
-		return fmt.Errorf("recipe: channel %q must be %s", channel, slugRule)
+		return fmt.Errorf("kapi.yaml: channel %q must be %s", channel, slugRule)
 	}
 	if p.declaresChannelRef(profile, channel) {
-		return fmt.Errorf("recipe: %s/%s is already declared", profile, channel)
+		return fmt.Errorf("kapi.yaml: %s/%s is already declared", profile, channel)
 	}
 	p.declareChannel(profile, channel)
 	return nil
@@ -32,16 +32,16 @@ func (p *KapiProject) DeclareChannel(profile, channel string) error {
 // references it is derived, not declared, and is refused here.
 func (p *KapiProject) RenameChannel(profile, oldChannel, newChannel string) error {
 	if !slugPattern.MatchString(newChannel) {
-		return fmt.Errorf("recipe: channel %q must be %s", newChannel, slugRule)
+		return fmt.Errorf("kapi.yaml: channel %q must be %s", newChannel, slugRule)
 	}
 	if oldChannel == newChannel {
 		return nil
 	}
 	if !p.declaresChannelRef(profile, oldChannel) {
-		return fmt.Errorf("recipe: %s/%s is not a declared channel", profile, oldChannel)
+		return fmt.Errorf("kapi.yaml: %s/%s is not a declared channel", profile, oldChannel)
 	}
 	if p.declaresChannelRef(profile, newChannel) {
-		return fmt.Errorf("recipe: %s/%s already exists", profile, newChannel)
+		return fmt.Errorf("kapi.yaml: %s/%s already exists", profile, newChannel)
 	}
 
 	prof := p.Profiles[profile]

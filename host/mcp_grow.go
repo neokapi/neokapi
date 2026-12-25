@@ -209,13 +209,13 @@ type contextNoteInput struct {
 	Point     map[string]string `json:"point,omitempty" jsonschema:"narrows where the note holds, axis to value, within the point the file it was seen in sits at, such as market set to no; it may narrow and never widen"`
 	ValidFrom string            `json:"valid_from,omitempty" jsonschema:"the note holds from this date (2006-01-02) or RFC3339 instant on"`
 	ValidTo   string            `json:"valid_to,omitempty" jsonschema:"the note holds until this date (2006-01-02) or RFC3339 instant, not including it"`
-	Project   string            `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project   string            `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 // contextSessionInput asks what one session did.
 type contextSessionInput struct {
 	Session string `json:"session,omitempty" jsonschema:"the session to summarize (default: the latest session with a check run, named in chosen)"`
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 // ─── What they answer with ──────────────────────────────────────────────────

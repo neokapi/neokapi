@@ -146,7 +146,7 @@ kapi add en.json
 kapi state path
 ```
 
-Check that the recipe has a direct project URL and the terminal prints
+Check that `kapi.yaml` has a direct project URL and the terminal prints
 a claim link. Keep that link private. Anonymous creation needs no Keycloak
 login. The checkout can share context after you sign in to this server
 and [claim the project](/connect#without-an-account). To start with a

@@ -40,14 +40,16 @@ describe("voice resolution header", () => {
     // The binding reads as a plain phrase; the recipe key, the selection and
     // the store path sit in its tooltip.
     const plumbing = screen.getByTestId("voice-plumbing");
-    expect(screen.getByTestId("voice-binding")).toHaveTextContent("Bound in the recipe's defaults");
+    expect(screen.getByTestId("voice-binding")).toHaveTextContent(
+      "Bound in the project's defaults",
+    );
     expect(plumbing).not.toHaveTextContent("defaults.voice");
     expect(plumbing).not.toHaveTextContent("store:northsea");
   });
 
   it("names the profile a binding sits in", () => {
     expect(bindingPhrase("profiles.support.voice")).toBe("Bound in the support profile");
-    expect(bindingPhrase(undefined)).toBe("Bound in the recipe");
+    expect(bindingPhrase(undefined)).toBe("Bound in kapi.yaml");
   });
 
   it("marks the superseded binding and the date its window closed", () => {

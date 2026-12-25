@@ -69,7 +69,7 @@ See the [GitHub / GitLab connector](/server/connectors/github) for setup, and
 
 [Connect the checkout with kapi](/connect#set-it-up) when
 the writer needs the result back in a working tree. Connect the checkout
-to the intended workspace and check the languages and files in the recipe.
+to the intended workspace and check the languages and files in `kapi.yaml`.
 Send the source to Bowrain. Use the same [review plan](/reviewing-a-large-project)
 to decide on terms and on what fails a check. The writer can then pull the
 results and inspect the changed files before committing them.

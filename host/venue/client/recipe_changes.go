@@ -35,7 +35,7 @@ type PendingRecipeChange struct {
 // workspace has none: the members of a workspace decide them.
 func (c *Client) PendingRecipeChanges(ctx context.Context) ([]PendingRecipeChange, error) {
 	if c.projectID == "" {
-		return nil, errors.New("recipe changes are project-scoped (use NewWorkspaceClient)")
+		return nil, errors.New("kapi.yaml changes are project-scoped (use NewWorkspaceClient)")
 	}
 	if c.workspace == "" {
 		return nil, nil
@@ -48,7 +48,7 @@ func (c *Client) PendingRecipeChanges(ctx context.Context) ([]PendingRecipeChang
 	}
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("list pending recipe changes: %w", err)
+		return nil, fmt.Errorf("list pending kapi.yaml changes: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -59,12 +59,12 @@ func (c *Client) PendingRecipeChanges(ctx context.Context) ([]PendingRecipeChang
 		return nil, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("list pending recipe changes: unexpected status %d", resp.StatusCode)
+		return nil, fmt.Errorf("list pending kapi.yaml changes: unexpected status %d", resp.StatusCode)
 	}
 
 	var out []PendingRecipeChange
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, fmt.Errorf("decode pending recipe changes: %w", err)
+		return nil, fmt.Errorf("decode pending kapi.yaml changes: %w", err)
 	}
 	return out, nil
 }
@@ -73,7 +73,7 @@ func (c *Client) PendingRecipeChanges(ctx context.Context) ([]PendingRecipeChang
 // Marking twice is a no-op on the server: a retried pull must converge.
 func (c *Client) MarkRecipeChangeApplied(ctx context.Context, changeID string) error {
 	if c.workspace == "" || c.projectID == "" {
-		return errors.New("recipe changes are project-scoped (use NewWorkspaceClient)")
+		return errors.New("kapi.yaml changes are project-scoped (use NewWorkspaceClient)")
 	}
 
 	path := "/projects/" + url.PathEscape(c.projectID) +
@@ -84,12 +84,12 @@ func (c *Client) MarkRecipeChangeApplied(ctx context.Context, changeID string) e
 	}
 	resp, err := c.Do(req)
 	if err != nil {
-		return fmt.Errorf("mark recipe change applied: %w", err)
+		return fmt.Errorf("mark kapi.yaml change applied: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("mark recipe change applied: unexpected status %d", resp.StatusCode)
+		return fmt.Errorf("mark kapi.yaml change applied: unexpected status %d", resp.StatusCode)
 	}
 	return nil
 }

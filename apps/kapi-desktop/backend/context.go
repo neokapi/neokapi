@@ -190,7 +190,7 @@ func ignoredAt(op *openProject, relPath string) bool {
 // whatever an upward walk from the process's working directory would find.
 func (a *App) contextCommand(ctx context.Context, op *openProject) (host.Command, error) {
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("the tab has no project recipe on disk")
+		return nil, errors.New("the tab has no kapi.yaml on disk")
 	}
 	cmd := host.NewEnvCommand(ctx, "context-explorer")
 	host.AddProjectFlag(cmd)
@@ -247,7 +247,7 @@ func (a *App) ContextAt(tabID, relPath, locale string, limit int) (*host.Context
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("the tab has no project recipe on disk")
+		return nil, errors.New("the tab has no kapi.yaml on disk")
 	}
 	if relPath == "" {
 		return nil, errors.New("no path")
@@ -392,7 +392,7 @@ func (a *App) ContextLives(tabID, collection, relPath string, limit int) (*Conte
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil {
-		return nil, errors.New("the tab has no project recipe on disk")
+		return nil, errors.New("the tab has no kapi.yaml on disk")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), contextExplorerTimeout)
 	defer cancel()

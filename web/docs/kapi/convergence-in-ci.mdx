@@ -300,7 +300,7 @@ stage.
   `ANTHROPIC_API_KEY`) as a CI secret. A subscription sign-in is bound to your
   user and its usage window; see
   [Let kapi run Claude](/kapi/get-started/use-with-claude#let-kapi-run-claude).
-  In a server-connected project (a recipe that declares a server) the server
+  In a server-connected project (a `kapi.yaml` that declares a server) the server
   stores the keys instead, and the job authenticates with a server token.
 - **A gate-only job needs no keys at all**: `check --ship` and `up --plan`
   read the working tree.
@@ -317,7 +317,7 @@ stage.
   checkout, in the directory `kapi state path` prints.
 - **The parse cache is the part to keep between runs**: kapi rebuilds it on a
   fresh runner, and keys each entry by the file's content, its path within the
-  project, the parse configuration, the recipe and the kapi build, so a restored
+  project, the parse configuration, `kapi.yaml` and the kapi build, so a restored
   entry changes no result. Set `KAPI_PARSE_CACHE_DIR` to a fixed directory and
   cache that directory:
 
@@ -367,7 +367,7 @@ stage.
   project's context is stored on the server.
 
 :::note[Works with Bowrain]
-Everything on this page runs the loop inside your own CI. A project whose recipe declares a `server:` block runs the same loop on a Bowrain server instead: `kapi up` pushes, the server catches every locale up against the workspace's shared memory and terminology, and the run streams back. Review happens in the Bowrain web app. See the [Bowrain documentation](https://bowrain.cloud/docs/).
+Everything on this page runs the loop inside your own CI. A project whose `kapi.yaml` declares a `server:` block runs the same loop on a Bowrain server instead: `kapi up` pushes, the server catches every locale up against the workspace's shared memory and terminology, and the run streams back. Review happens in the Bowrain web app. See the [Bowrain documentation](https://bowrain.cloud/docs/).
 :::
 
 ## Sync context around a job {#pull-context-before-push-after}

@@ -303,11 +303,11 @@ func LayoutAt(root string) Layout {
 func LayoutFor(recipePath string) (Layout, error) {
 	abs, err := filepath.Abs(recipePath)
 	if err != nil {
-		return Layout{}, fmt.Errorf("project: abs recipe path: %w", err)
+		return Layout{}, fmt.Errorf("project: abs kapi.yaml path: %w", err)
 	}
 	info, err := os.Stat(abs)
 	if err != nil {
-		return Layout{}, fmt.Errorf("project: stat recipe: %w", err)
+		return Layout{}, fmt.Errorf("project: stat kapi.yaml: %w", err)
 	}
 	if info.IsDir() {
 		// Allow pointing -p at a project directory; resolve kapi.yaml inside.
@@ -376,7 +376,7 @@ var (
 	// ErrRecipeMissing indicates a `.kapi/` state dir with no sibling
 	// recipe file. Means the project's identity was lost; user must
 	// restore the recipe or reinitialize.
-	ErrRecipeMissing = errors.New("project: .kapi/ state dir found but no adjacent kapi.yaml recipe file")
+	ErrRecipeMissing = errors.New("project: .kapi/ state dir found but no adjacent kapi.yaml")
 
 	errLayoutNotHere = errors.New("no layout at this directory")
 )
@@ -436,13 +436,13 @@ func checkFoundRecipe(dir, recipe string) error {
 	var esc *rootpath.EscapeError
 	switch {
 	case errors.As(err, &esc) && errors.Is(err, fs.ErrNotExist):
-		return fmt.Errorf("project: %s is a symbolic link to a file that does not exist. Replace it with the recipe file, or name the recipe with -p", recipe)
+		return fmt.Errorf("project: %s is a symbolic link to a file that does not exist. Replace it with the file itself, or name the kapi.yaml to use with -p", recipe)
 	case errors.As(err, &esc):
-		return fmt.Errorf("project: %s is a symbolic link that leads outside %s, so kapi does not read it as the project's recipe. "+
-			"Name the recipe with -p or %s to use it", recipe, dir, ProjectEnvVar)
+		return fmt.Errorf("project: %s is a symbolic link that leads outside %s, so kapi does not read it as the project's kapi.yaml. "+
+			"Name it with -p or %s to use it", recipe, dir, ProjectEnvVar)
 	case errors.Is(err, rootpath.ErrNotRegular):
 		return fmt.Errorf("project: %s is not a regular file", recipe)
 	default:
-		return fmt.Errorf("project: check recipe %s: %w", recipe, err)
+		return fmt.Errorf("project: check %s: %w", recipe, err)
 	}
 }

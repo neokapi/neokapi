@@ -92,7 +92,7 @@ func (a *App) ResolveUpVenue(projectPath string, opts UpVenueOptions) (UpVenueDe
 			if _, err := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true}); err != nil {
 				return dec, err
 			}
-			return dec, fmt.Errorf("--server needs a recipe connected to a bowrain server%s. Run 'kapi init --server <url>' to connect this project", venueBlockHint())
+			return dec, fmt.Errorf("--server needs a project connected to a bowrain server%s. Run 'kapi init --server <url>' to connect this project", venueBlockHint())
 		}
 		return dec, nil
 	}

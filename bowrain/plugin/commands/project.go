@@ -49,5 +49,5 @@ func requireServerProject(cmd *cobra.Command, adopt bool) (*project.Project, err
 // addProjectFlag registers -p/--project on cmd and, as a persistent flag, on
 // every subcommand under it.
 func addProjectFlag(cmd *cobra.Command) {
-	cmd.PersistentFlags().StringP("project", "p", "", "path to a kapi.yaml project recipe or its directory (found from the working directory if omitted)")
+	cmd.PersistentFlags().StringP("project", "p", "", "path to kapi.yaml or its directory (found from the working directory if omitted)")
 }

@@ -169,7 +169,7 @@ func TestRelinkBringsTheSyncStateOnlyToItsServerProject(t *testing.T) {
 			require.NotNil(t, plan.SyncProject)
 			assert.Equal(t, "https://app.example project team/p1", plan.SyncProject.String())
 			require.Len(t, plan.WithheldWhy, 1)
-			assert.Contains(t, plan.WithheldWhy[0], "bound to https://app.example project team/p1, and this recipe connects to https://app.example project team/p2")
+			assert.Contains(t, plan.WithheldWhy[0], "bound to https://app.example project team/p1, and this project's kapi.yaml connects to https://app.example project team/p2")
 			assert.False(t, plan.RemovesSource)
 		}
 		plan, err := PlanRelink(later, root, RelinkOptions{SameProject: true})

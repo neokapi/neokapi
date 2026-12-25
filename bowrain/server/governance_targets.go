@@ -169,7 +169,7 @@ func (s *Server) proposeRecipeOwned(ctx context.Context, workspaceID, projectID,
 			Value:       raw,
 			CreatedBy:   createdBy,
 		}); err != nil {
-			return fmt.Errorf("propose recipe change %s: %w", path, err)
+			return fmt.Errorf("propose kapi.yaml change %s: %w", path, err)
 		}
 		return nil
 	}
@@ -256,12 +256,12 @@ var (
 	// errRecipeOwnedTool refuses a tool's change to a setting the recipe owns.
 	errRecipeOwnedTool = &recipeOwnedRefusal{
 		status: http.StatusForbidden, code: toolTokenRefusedCode,
-		msg: "a tool token cannot change a setting the recipe owns: change kapi.yaml, or sign in as a member who may manage the project",
+		msg: "a tool token cannot change a setting kapi.yaml owns: change kapi.yaml, or sign in as a member who may manage the project",
 	}
 	// errRecipeOwnedSuggested answers a change admission kept as a suggestion.
 	errRecipeOwnedSuggested = &recipeOwnedRefusal{
 		status: http.StatusForbidden, code: recipeOwnedSuggestedCode,
-		msg: "only a member who may manage the project can change a setting the recipe owns; the change is kept as a suggestion for one",
+		msg: "only a member who may manage the project can change a setting kapi.yaml owns; the change is kept as a suggestion for one",
 	}
 	// errLastTarget refuses a change that leaves a project no target language.
 	errLastTarget = &recipeOwnedRefusal{
@@ -361,7 +361,7 @@ func (s *Server) editRecipeOwned(ctx context.Context, proj *platstore.Project, m
 // sets them (platstore.ApplyRecipeSettings).
 var recipeOwnedProperties = map[string]string{
 	platstore.TranslateAfterProperty:  "defaults.translate_after",
-	platstore.TermRulesProperty:       "term_rules: in the recipe's flows",
+	platstore.TermRulesProperty:       "term_rules: in the flows of kapi.yaml",
 	platstore.FrozenLanguagesProperty: "defaults.frozen_languages",
 }
 
@@ -396,6 +396,6 @@ func (s *Server) refuseRecipeOwnedProperties(ctx context.Context, pid, wsID stri
 	}
 	return &recipeOwnedRefusal{
 		status: http.StatusConflict, code: recipeOwnedPropertyCode,
-		msg: "the project's recipe sets " + strings.Join(fields, ", ") + ": change it in kapi.yaml and push",
+		msg: "the project's kapi.yaml sets " + strings.Join(fields, ", ") + ": change it in kapi.yaml and push",
 	}
 }

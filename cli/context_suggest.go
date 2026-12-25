@@ -29,7 +29,7 @@ suggestions:
 
 Each suggestion is filed as suggested by kapi and waits for you in "kapi context review".
 Checks report it and none fails on it until you keep it. Nothing else is
-written: not the recipe, not a rules file. Without --ai no AI model is used.
+written: not kapi.yaml, not a rules file. Without --ai no AI model is used.
 
 --ai then asks the connected AI model about the same blocks, through
 term-extract and voice-infer, and files what it proposes the same way: the

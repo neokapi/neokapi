@@ -164,7 +164,7 @@ func (r ContextImport) FormatText(w io.Writer) error {
 		}
 	}
 	if r.Unrecorded {
-		if _, err := fmt.Fprintf(w, "Give the recipe a `name:` for this to appear in `kapi context log`.\n"); err != nil {
+		if _, err := fmt.Fprintf(w, "Give kapi.yaml a `name:` for this to appear in `kapi context log`.\n"); err != nil {
 			return err
 		}
 	}
@@ -195,7 +195,7 @@ func (v *ImportedVoiceBinding) formatText(w io.Writer) error {
 			v.Bound.label(), v.Recipe, v.Bound.ID)
 		return err
 	case v.FileBinding != "":
-		_, err := fmt.Fprintf(w, "%s binds defaults.voice to the file %s, and a recipe binds a voice by name. "+
+		_, err := fmt.Fprintf(w, "%s binds defaults.voice to the file %s, and kapi.yaml binds a voice by name. "+
 			"Replace that binding with the profile's id from `kapi voice profiles`:\n  voice:\n    profile: <id>\n",
 			v.Recipe, v.FileBinding)
 		return err

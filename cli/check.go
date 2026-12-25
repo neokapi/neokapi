@@ -82,7 +82,7 @@ files receive content checks; named targets retain their source pairing.
 Diff scope (--diff-file, --diff-against, --staged, --diff-range): check only
 the content blocks a unified diff touches, each block whole, and report the
 lines each spans. Every file the diff names is listed with what became of it:
-checked, untouched, out of scope (inside a project, content the recipe does
+checked, untouched, out of scope (inside a project, content kapi.yaml does
 not declare), deleted, or did not run (a changed file whose blocks cannot be
 located). --diff-file reads a diff from a file, or from standard input with -.
 --diff-against runs git diff against a revision, read-only, and treats
@@ -90,7 +90,7 @@ untracked files as added. --staged checks what a commit made now would record:
 the staged changes, each file read from the index, leaving out unstaged edits
 and untracked files. --diff-range A..B checks the change between two commits,
 and A...B the change B made since it left A, each file read from B, so it reads
-nothing from the working tree and runs the same from any checkout. The recipe,
+nothing from the working tree and runs the same from any checkout. kapi.yaml,
 voice profiles and terms on disk govern every one of these checks. Named files
 narrow the scope. The loop for an agent: edit, run 'kapi check --diff-against
 HEAD', repair, run it again. A pre-commit hook runs 'kapi check --staged', and

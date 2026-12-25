@@ -43,7 +43,7 @@ var initCmd = &cobra.Command{
 	Short: "Set up a new project",
 	Long: `Set up a new bowrain project in the current directory.
 
-Creates a kapi.yaml recipe with collections proposed from the files in the
+Creates a kapi.yaml with collections proposed from the files in the
 tree, the same way 'kapi init' does, and wires the project for the coding
 agents that work in it: an MCP entry that starts 'kapi mcp' and one short
 skill. kapi keeps a cache for this checkout in .kapi/, ignored by version
@@ -58,7 +58,7 @@ The server URL is determined from (first match wins):
   3. Existing auth state (from kapi auth login)
   4. The hosted service (https://app.bowrain.cloud), used only when init
      contacts a server (sign-in, --anonymous, --email, --project); a plain
-     init with nothing configured writes a recipe with no server: block
+     init with nothing configured writes a kapi.yaml with no server: block
 
 Use --anonymous to create a project without signing in.
 Use --email to create a project and email a link to claim it.`,
@@ -75,7 +75,7 @@ func runInit(cmd *cobra.Command, args []string) error {
 	// prompts. A `.kapi/` without one is a leftover cache and is no reason to
 	// refuse.
 	if existing, err := existingRecipePath(cwd); err == nil && existing != "" {
-		return fmt.Errorf("kapi recipe already exists at %s", existing)
+		return fmt.Errorf("kapi.yaml already exists at %s", existing)
 	}
 
 	var result *output.InitOutput

@@ -209,8 +209,8 @@ function PointReach({ preview, rule }: { preview: ContextWidenPreview; rule: Con
     return (
       <p className="text-xs text-muted-foreground" data-slot="widen-points">
         {preview.to === "workspace"
-          ? "No recipe on this machine declares another point the rule would newly answer at."
-          : "The recipe declares no other point that differs only in this axis, so the rule answers where it already does."}
+          ? "No project on this machine declares another point the rule would newly answer at."
+          : "This project declares no other point that differs only in this axis, so the rule answers where it already does."}
       </p>
     );
   }

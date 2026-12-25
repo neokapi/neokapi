@@ -64,10 +64,10 @@ can bring them in directly.
 
 ## Where each one writes {#where-each-one-writes}
 
-Commit the recipe and the content files you want to share through git.
+Commit `kapi.yaml` and the content files you want to share through git.
 Review changes that a pull makes to those files. For example, approving
 a new axis in a [context scan](/server/context-scan) can produce a change
-to the recipe on the next pull.
+to `kapi.yaml` on the next pull.
 
 The project's terms and decisions live in its context store. Two checkouts
 using the same project identity and local workspace share that context.

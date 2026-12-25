@@ -73,11 +73,11 @@ var RetiredProjectKeys = map[string]string{
 }
 
 // retiredDecoder refuses a retired key. The loader prefixes the key, so the
-// message reads `hooks: is no longer a recipe key. Use automations: ...`, the
+// message reads `hooks: is no longer a key of kapi.yaml. Use automations: ...`, the
 // shape the framework gives its own retired keys.
 func retiredDecoder(replacement string) coreproj.ExtensionDecoder {
 	return coreproj.ExtensionDecoderFunc(func(yaml.Node) error {
-		return fmt.Errorf("is no longer a recipe key. Use %s", replacement)
+		return fmt.Errorf("is no longer a key of kapi.yaml. Use %s", replacement)
 	})
 }
 
@@ -94,7 +94,7 @@ func CheckRetiredProjectKeys(doc []byte) error {
 	}
 	for _, key := range slices.Sorted(maps.Keys(top)) {
 		if replacement, retired := RetiredProjectKeys[key]; retired {
-			return fmt.Errorf("%s: is no longer a recipe key. Use %s", key, replacement)
+			return fmt.Errorf("%s: is no longer a key of kapi.yaml. Use %s", key, replacement)
 		}
 	}
 	return nil

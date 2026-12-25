@@ -3,7 +3,7 @@ id: machine-ship-strategy
 title: "Tier gates per market"
 sidebar_label: "Tier gates per market"
 sidebar_position: 8
-description: "A tiered ship-gate strategy: contractual markets fully human-reviewed, mid-tier markets reviewed where it matters, the long tail shipped machine-translated once its checks pass, in one recipe enforced by kapi check --ship."
+description: "A tiered ship-gate strategy: contractual markets fully human-reviewed, mid-tier markets reviewed where it matters, the long tail shipped machine-translated once its checks pass, in one kapi.yaml enforced by kapi check --ship."
 hide_table_of_contents: true
 ---
 
@@ -13,10 +13,10 @@ hide_table_of_contents: true
 may require a person to approve every block. In a mid-tier market, people
 review the important strings and the rest ships machine-translated. A
 long-tail locale ships as soon as its translations pass their checks. Ship gates encode
-that policy per market in the recipe, and one command,
+that policy per market in `kapi.yaml`, and one command,
 [`kapi check --ship`](/kapi/recipes/ship-gates-and-ci), enforces all of
 it. The gate model is [the kapi loop](/kapi/convergence); the schema is the
-[project-file reference](/reference/project-file#ship-gates).
+[project manifest reference](/reference/project-manifest#ship-gates).
 
 ## The tiers {#the-tiers}
 
@@ -29,7 +29,7 @@ it. The gate model is [the kapi loop](/kapi/convergence); the schema is the
 A gate spells the approved rung `established`: `established: 80` requires at
 least 80% of blocks approved by a person.
 
-## The recipe {#the-recipe}
+## The gates in `kapi.yaml` {#the-recipe}
 
 Define the tiers once in the `gates:` registry, then assign markets with
 `ship_gates:` rules; the most specific matching rule wins:
@@ -69,7 +69,7 @@ measure people. See [who approves a block](/kapi/convergence#approver-classes).
 
 - **Review budget goes where the risk is.** The contractual tier consumes
   reviewer time proportional to its content; the long tail consumes none. A
-  market moves tiers by moving one line in the recipe, and the change is
+  market moves tiers by moving one line in `kapi.yaml`, and the change is
   reviewed in `git diff` like any policy change.
 - **The mid-tier percentage is a floor.** `established: 80` means
   *at least 80%*; it does not choose which 80%. Reviewers work the worklist
@@ -103,4 +103,4 @@ calls. The workflow wiring is
 - [The kapi loop](/kapi/convergence): ladders, gates, ship states, and the derived-state model.
 - [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): the enforcement job on every PR.
 - [Review & approve](/kapi/recipes/review-and-approve): working the worklist the human tiers depend on.
-- [Project file](/reference/project-file#ship-gates): the full `ship_gates:` schema.
+- [Project manifest](/reference/project-manifest#ship-gates): the full `ship_gates:` schema.

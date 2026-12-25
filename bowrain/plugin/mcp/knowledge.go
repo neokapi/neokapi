@@ -61,7 +61,7 @@ func changesetReviewURL(proj *project.Project, changesetID string) string {
 // --- concept_search ---
 
 type MCPConceptSearchInput struct {
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	Query   string `json:"query,omitempty" jsonschema:"Free-text query against the term text"`
 	Status  string `json:"status,omitempty" jsonschema:"Filter by term lifecycle status (preferred, admitted, deprecated, forbidden)"`
 	Market  string `json:"market,omitempty" jsonschema:"Filter by market validity tag"`
@@ -122,7 +122,7 @@ func handleConceptSearch(ctx context.Context, a *cli.App, input MCPConceptSearch
 // --- concept_story ---
 
 type MCPConceptStoryInput struct {
-	Project   string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project   string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	ConceptID string `json:"concept_id" jsonschema:"The concept ID whose timeline to fetch"`
 }
 
@@ -170,7 +170,7 @@ func handleConceptStory(ctx context.Context, a *cli.App, input MCPConceptStoryIn
 // --- experiment_status ---
 
 type MCPExperimentStatusInput struct {
-	Project     string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project     string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	ChangesetID string `json:"changeset_id,omitempty" jsonschema:"A change-set ID to detail; omit to list all change-sets"`
 	Status      string `json:"status,omitempty" jsonschema:"When listing, filter by status (draft, in_review, approved, merged, abandoned)"`
 }

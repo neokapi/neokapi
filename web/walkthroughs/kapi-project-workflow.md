@@ -19,7 +19,7 @@ scenes:
 
 ## Story
 
-A project recipe declares languages, content paths and flows so commands can
+A project manifest, `kapi.yaml`, declares languages, content paths and flows so commands can
 reuse those settings. The checkout's derived working data sits under `.kapi/`;
 content memory and other authored context are held in the workspace.
 

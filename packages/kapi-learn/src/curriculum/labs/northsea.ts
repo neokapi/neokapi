@@ -10,7 +10,7 @@ import type { Lab } from "../types.ts";
 
 const DOCS = {
   projects: { label: "Projects", href: "/kapi/projects" },
-  projectFile: { label: "The project file", href: "/reference/project-file" },
+  projectManifest: { label: "The project manifest", href: "/reference/project-manifest" },
   contentModel: { label: "The content model", href: "/framework/content-model" },
   context: { label: "Context", href: "/kapi/context" },
   growing: { label: "Growing context", href: "/kapi/context-decisions" },
@@ -31,24 +31,24 @@ export const northseaProject: Lab = {
   title: "A project and its files",
   tagline: "What kapi reads, and how it addresses every piece of content.",
   summary:
-    "A kapi project is a recipe beside the files it governs. This lab opens the Northsea repository, reads its recipe, lists the files kapi claims, and looks at how the engine turns a Markdown page and a JSON catalog into the same thing: blocks, each with an address.",
+    "A kapi project is a manifest, kapi.yaml, beside the files it governs. This lab opens the Northsea repository, reads its manifest, lists the files kapi claims, and looks at how the engine turns a Markdown page and a JSON catalog into the same thing: blocks, each with an address.",
   sample: "northsea",
-  concepts: ["project", "recipe", "collection", "point", "block", "format"],
-  docs: [DOCS.projects, DOCS.projectFile, DOCS.contentModel],
+  concepts: ["project", "project manifest", "collection", "point", "block", "format"],
+  docs: [DOCS.projects, DOCS.projectManifest, DOCS.contentModel],
   minutes: 4,
   chapters: [
     {
       id: "tree",
       title: "A company repository",
       narration:
-        "Northsea Maritime Systems keeps its operator documentation, the strings of its Compass interface and one marketing page in one repository, in one language. The recipe at the root, kapi.yaml, says which of these files are content.",
+        "Northsea Maritime Systems keeps its operator documentation, the strings of its Compass interface and one marketing page in one repository, in one language. The project manifest at the root, kapi.yaml, says which of these files are content.",
       command: "ls",
       expect: ["kapi.yaml", "docs/"],
       look: { file: "kapi.yaml", view: "raw" },
     },
     {
       id: "recipe",
-      title: "The recipe",
+      title: "The project manifest",
       narration:
         "Three collections name files by pattern and bind each to a point: northsea/docs, northsea/app and northsea/landing. The API reference and the changelog sit inside the documentation collection and take a point of their own, because a published record reads differently from a procedure.",
       command: "cat kapi.yaml",
@@ -60,7 +60,7 @@ export const northseaProject: Lab = {
       id: "ls",
       title: "The files kapi reads",
       narration:
-        "kapi ls is the recipe applied to the tree: every file a collection claims, with the format it is read in. A file no pattern matches is not content.",
+        "kapi ls applies kapi.yaml to the tree: every file a collection claims, with the format it is read in. A file no pattern matches is not content.",
       command: "kapi ls",
       expect: ["7 file(s)", "markdown", "html"],
     },
@@ -141,7 +141,7 @@ export const northseaContext: Lab = {
       id: "import",
       title: "Read the context in",
       narration:
-        "One command reads the files into the project's store, where every later answer comes from. The recipe binds the voice by the name the import stores it under, so an edit to the files takes effect when you import again.",
+        "One command reads the files into the project's store, where every later answer comes from. kapi.yaml binds the voice by the name the import stores it under, so an edit to the files takes effect when you import again.",
       command: "kapi store import ./context --yes",
       expect: ["7 concepts", "1 voice profile"],
     },
@@ -321,7 +321,7 @@ export const northseaChecks: Lab = {
       id: "ship",
       title: "The pre-release bar",
       narration:
-        "kapi check --ship runs the same gates plus the coverage gates the recipe declares. This is the bar a release tag waits for; an ordinary build never fails on it.",
+        "kapi check --ship runs the same gates plus the coverage gates kapi.yaml declares. This is the bar a release tag waits for; an ordinary build never fails on it.",
       command: "kapi check --ship",
       exit: 0,
       expect: ["PASS"],

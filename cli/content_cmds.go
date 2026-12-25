@@ -35,11 +35,11 @@ Adding to a name that already exists extends that collection.
 --target declares where a translated file goes: a template over {lang} and the
 path tokens ({path}, {name}, {ext}), or a directory to mirror into. Without one
 a flow that writes has nowhere of its own to write, so give it here rather than
-by hand-editing the recipe. A target that lands back inside the pattern it
+by hand-editing kapi.yaml. A target that lands back inside the pattern it
 comes from is refused: the collection would re-track its own output as source.
 On a pattern the project already tracks, --target sets the target its entry
 lacks; an entry that already declares another target is refused, with the
-recipe change to make instead. A file belongs to the first entry in the recipe
+change to kapi.yaml to make instead. A file belongs to the first entry in kapi.yaml
 whose pattern matches it, so a target applies to the files its entry claims.
 The output names each other file and the entry that claims it, and a pattern
 an earlier entry claims every file of is refused. Under a named collection with
@@ -59,7 +59,7 @@ base.
 			}
 			proj, err := coreproj.Load(recipePath)
 			if err != nil {
-				return fmt.Errorf("load recipe: %w", err)
+				return fmt.Errorf("load kapi.yaml: %w", err)
 			}
 			root := filepath.Dir(recipePath)
 
@@ -164,7 +164,7 @@ base.
 				result.Added = append(result.Added, entry)
 			}
 			if err := coreproj.Save(recipePath, proj); err != nil {
-				return fmt.Errorf("save recipe: %w", err)
+				return fmt.Errorf("save kapi.yaml: %w", err)
 			}
 			return output.Print(cmd, result)
 		},
@@ -225,12 +225,12 @@ func NewLsCmd(a *App) *cobra.Command {
 exclude list). With --stats, also show per-file block and word counts.
 
 --untracked inverts the question: the files kapi can read that NO collection
-tracks. That is what a surface added since the recipe was written looks like:
+tracks. That is what a surface added since kapi.yaml was written looks like:
 governed by nothing, and invisible to every listing that starts from the
 collections. Review it and declare what belongs; like an untracked file in a
 version-control status, it is reported and never adopted.
 
-In a server-connected project (a recipe with a server: block, with the
+In a server-connected project (a kapi.yaml with a server: block, with the
 bowrain plugin installed) a SYNC column reports each file's pending-push
 standing ("2 to push" / "synced"), derived from the sync cache.
 
@@ -245,7 +245,7 @@ standing ("2 to push" / "synced"), derived from the sync cache.
 			}
 			proj, err := coreproj.Load(recipePath)
 			if err != nil {
-				return fmt.Errorf("load recipe: %w", err)
+				return fmt.Errorf("load kapi.yaml: %w", err)
 			}
 			root := filepath.Dir(recipePath)
 			ctx := cmd.Context()
@@ -363,7 +363,7 @@ Otherwise the pattern is added to the exclude list so those files are skipped.
 			}
 			proj, err := coreproj.Load(recipePath)
 			if err != nil {
-				return fmt.Errorf("load recipe: %w", err)
+				return fmt.Errorf("load kapi.yaml: %w", err)
 			}
 			root := filepath.Dir(recipePath)
 
@@ -372,7 +372,7 @@ Otherwise the pattern is added to the exclude list so those files are skipped.
 				result.Entries = append(result.Entries, RmPattern(proj, root, pattern))
 			}
 			if err := coreproj.Save(recipePath, proj); err != nil {
-				return fmt.Errorf("save recipe: %w", err)
+				return fmt.Errorf("save kapi.yaml: %w", err)
 			}
 			return output.Print(cmd, result)
 		},

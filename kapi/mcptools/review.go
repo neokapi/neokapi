@@ -53,7 +53,7 @@ func resolveReviewProject(ctx context.Context, a *cli.App, explicit string) (str
 // --- Input/Output types ---
 
 type ReviewQueueInput struct {
-	Project    string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project    string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	Language   string `json:"language,omitempty" jsonschema:"Only list blocks in this language; the project's source language lists its source blocks"`
 	Locale     string `json:"locale,omitempty" jsonschema:"Only list blocks for this target locale"`
 	Collection string `json:"collection,omitempty" jsonschema:"Only list blocks in this content collection"`
@@ -76,7 +76,7 @@ type ReviewQueueRow struct {
 
 // ReviewBlockInput names the edition to read.
 type ReviewBlockInput struct {
-	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 	At      BlockRef `json:"at" jsonschema:"the edition to review, as a review_queue row's ref names it"`
 }
 

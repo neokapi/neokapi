@@ -46,6 +46,23 @@ on:
       - "kapi.yaml"
       - "scripts/pseudo-docs-i18n.sh"
       - ".github/workflows/docs-kapi.yml"
+      # The engine that runs in the page (kapi/cmd/kapi-wasm-cli) is built with
+      # the site. The front page opens a reader's own file in it, so the next
+      # channel follows the engine on main. A pull request that changes only the
+      # engine builds no site; ci.yml compiles and tests the engine there.
+      - "cli/**"
+      - "core/**"
+      - "host/**"
+      - "kapi/**"
+      - "kpz/**"
+      - "memory/**"
+      - "providers/**"
+      - "terms/**"
+      - "voice/**"
+      - "go.mod"
+      - "go.sum"
+      - "!**/*_test.go"
+      - "!**/testdata/**"
   pull_request:
     paths:
       - "web/**"
@@ -399,3 +416,16 @@ jobs:
           name: ${{ needs.resolve.outputs.artifact }}
           path: web/build
           retention-days: 7
+
+      # What the front page promises, on the site just built: a file a reader
+      # opens stays in the browser, and no page loads the engine or a model
+      # before the reader asks for it. Only a pull request's build carries the
+      # engine; a deployed one reads it from the CDN. After the upload, so a
+      # failure still leaves the site to look at.
+      - name: Test the front page in a browser
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          DOCS_BASE_URL: ${{ needs.resolve.outputs.base }}
+        run: |
+          node web/scripts/assert-opened-file-stays.mjs
+          node web/scripts/assert-no-eager-engine.mjs

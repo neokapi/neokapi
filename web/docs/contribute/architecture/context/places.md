@@ -221,7 +221,7 @@ the gazetteer](../../implementation/context/places-gazetteer.md#outlines).
   typed axes, of which geo is one, and the point a file sits at.
 - [Context operations](context-operations.md): how a rule's scope
   covers a point, and how a note narrows to a place.
-- [Project file reference](/reference/project-file#places): every key of
+- [Project file reference](/reference/project-manifest#places): every key of
   `places:` and the recipe-load error messages.
 - [Place content in markets and areas](/kapi/places): the user guide.
 

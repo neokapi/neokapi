@@ -64,11 +64,11 @@ func marshalRecipe(p *project.KapiProject) (json.RawMessage, error) {
 	}
 	yml, err := yaml.Marshal(p)
 	if err != nil {
-		return nil, fmt.Errorf("kpz: marshal recipe yaml: %w", err)
+		return nil, fmt.Errorf("kpz: marshal kapi.yaml: %w", err)
 	}
 	out, err := json.Marshal(string(yml))
 	if err != nil {
-		return nil, fmt.Errorf("kpz: encode recipe: %w", err)
+		return nil, fmt.Errorf("kpz: encode kapi.yaml: %w", err)
 	}
 	return out, nil
 }
@@ -81,14 +81,14 @@ func unmarshalRecipe(raw json.RawMessage) (*project.KapiProject, error) {
 	}
 	var yml string
 	if err := json.Unmarshal(raw, &yml); err != nil {
-		return nil, fmt.Errorf("kpz: decode recipe: %w", err)
+		return nil, fmt.Errorf("kpz: decode kapi.yaml: %w", err)
 	}
 	if yml == "" {
 		return nil, nil
 	}
 	var p project.KapiProject
 	if err := yaml.Unmarshal([]byte(yml), &p); err != nil {
-		return nil, fmt.Errorf("kpz: parse recipe yaml: %w", err)
+		return nil, fmt.Errorf("kpz: parse kapi.yaml: %w", err)
 	}
 	return &p, nil
 }

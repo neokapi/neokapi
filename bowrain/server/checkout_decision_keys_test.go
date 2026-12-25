@@ -15,6 +15,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
@@ -96,10 +97,10 @@ func approvalOf(b *model.Block) venue.UnitDecision {
 
 // pushKeyed pushes the catalog and the records given, as a checkout's push
 // does, and lands the push as a deployed worker does.
-func pushKeyed(t *testing.T, srv *Server, client *apiclient.Client, blocks []*model.Block, decisions []venue.UnitDecision) {
+func pushKeyed(t *testing.T, srv *Server, client *apiclient.Client, blocks []*model.Block, decisions []venue.UnitDecision, writes ...venue.EditionWrite) {
 	t.Helper()
 	resp, err := client.Push(context.Background(), map[string][]*model.Block{keyedItem: blocks}, keyedItems, nil,
-		decisions, apiclient.TransferUnder("en-US"))
+		decisions, apiclient.TransferUnder("en-US"), apiclient.CarryEditionWrites(writes))
 	require.NoError(t, err)
 	drainWithAuthority(t, srv)
 	require.Nil(t, resp.Governance, "the server accepted every verdict the push carried")
@@ -171,6 +172,50 @@ func TestCheckoutDecisionJoinsTheBlockItsFirstPushFiled(t *testing.T) {
 	assert.True(t, counted, "the tallies count the approval")
 }
 
+// A checkout can hold a translation in a file the project does not send, and
+// approve it. The push says that somebody wrote the translation and carries the
+// approval, and not the text. The approval stands, in the review and on the
+// document's page. A text the server then gets under it is one the approval
+// was not made on.
+func TestCheckoutDecisionStandsWithoutItsText(t *testing.T) {
+	srv, pid, client := keyedProject(t, "en-US")
+	project, err := srv.ContentStore.GetProject(t.Context(), pid)
+	require.NoError(t, err)
+	blocks := keyedCatalog(t)
+	approval := approvalOf(blocks[0])
+	for _, b := range blocks {
+		b.RemoveEdition(model.Variant("fr"))
+	}
+	pushKeyed(t, srv, client, blocks, []venue.UnitDecision{approval}, venue.EditionWrite{
+		ItemName: keyedItem, Unit: approval.Unit, Variant: approval.Variant,
+		Revision: approval.Revision, Basis: approval.Basis, Writer: venue.WriterTool, Origin: "flow:translate",
+	})
+
+	read := func() (review string, page passage.Mark) {
+		t.Helper()
+		sb := stored(t, srv, pid, "greeting")
+		_, rc := getReviewContext(t, srv, project.WorkspaceID, pid, sb.ID, "fr")
+		p := readPassage(t, srv, project.WorkspaceID, pid, passage.Request{Ref: addressOf(keyedItem, sb.SourceID, "fr")})
+		marks := marksOf(p, passage.MarkDecision)
+		require.Len(t, marks, 1)
+		return rc.Provenance.ReviewState, marks[0]
+	}
+	sb := stored(t, srv, pid, "greeting")
+	_, held := sb.Block.Edition(model.Variant("fr"))
+	require.False(t, held, "the server holds no French")
+	state, mark := read()
+	assert.Equal(t, venue.ReviewStateApproved, state)
+	assert.Equal(t, "Approved", mark.Title)
+
+	sb.Block.SetEdition(model.Variant("fr"), model.Edition{
+		Runs: []model.Run{model.TextR("Salut")}, Status: model.Status(model.TargetStatusTranslated),
+	})
+	require.NoError(t, srv.ContentStore.StoreBlocksForItem(t.Context(), pid, "main", keyedItem, []*model.Block{sb.Block}))
+	state, mark = read()
+	assert.Empty(t, state)
+	assert.Equal(t, "Approved, in another wording", mark.Title)
+}
+
 // A pull hands the checkout each decision under the key the server files its
 // unit by, the key the checkout resolves its block to, and the checkout files
 // it back under its reader's key.
@@ -199,7 +244,7 @@ func TestPushIsRefusedWhenTheRecipesSourceLanguageIsNotTheProjects(t *testing.T)
 		nil, apiclient.TransferUnder("en-US"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "HTTP 409")
-	assert.Contains(t, err.Error(), "the recipe's source language is en-US")
+	assert.Contains(t, err.Error(), "the source language in kapi.yaml is en-US")
 	assert.Contains(t, err.Error(), "written in en-GB")
 	assert.Contains(t, err.Error(), "set defaults.source_language to en-GB in kapi.yaml")
 	refused, ok := errors.AsType[*apiclient.StatusError](err)

@@ -33,13 +33,13 @@ func NewUpCmd(a *App) *cobra.Command {
 		Short:   "Bring the project up to date: run the default flow and stop where a gate holds content back",
 		GroupID: "work",
 		Args:    cobra.NoArgs,
-		Long: `Bring the project up to date: the recipe declares the languages, the flow, and
+		Long: `Bring the project up to date: kapi.yaml declares the languages, the flow, and
 the gates that decide shippable; kapi up runs the project's default flow
 (defaults.flow) over every target language, looping until every gated locale is
 shippable or waits for review.
 
 Without defaults.flow, up runs the built-in default flow, Memory reuse (recycle)
-followed by AI translate, so a recipe needs no flow YAML at all to catch up.
+followed by AI translate, so a kapi.yaml needs no flow YAML at all to catch up.
 Setting defaults.flow replaces the built-in default.
 
 Before each pass, up re-syncs the project block store with the working tree:
@@ -60,11 +60,11 @@ The materialize policy determines whether the run owns delivery of the
 target-language files. Under 'defaults.materialize: on-converge' (or the
 --materialize flag) it does, and the ship gate holds it back: each pass drafts
 into a run-local tree, and only a locale whose gated collections are all shippable
-has its files written where the recipe points, and the files of a locale
+has its files written where kapi.yaml points, and the files of a locale
 waiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to
 'kapi merge' and claims no gate.
 
-Venue: in a server-connected project (a recipe with a server: block) the loop
+Venue: in a server-connected project (a kapi.yaml with a server: block) the loop
 runs on the Bowrain server by default, through the bowrain plugin, on
 the org's keys, against the org's shared Memory and terminology, and this command
 pushes local changes, streams the server run's live progress, and pulls the
@@ -72,7 +72,7 @@ produced targets. --local keeps the loop on this machine and then pushes the
 results so the server never goes stale. Without a bowrain plugin that reads
 the server: block, up fails and names the version to install; --local then
 runs the loop here and pushes nothing. --server fails in a project with no
-server: block. The resolved venue is printed first whenever the recipe
+server: block. The resolved venue is printed first whenever kapi.yaml
 connects to a server. Without that block, up is purely local.
 
 --plan is a dry run in every venue: instead of running anything, up reports
@@ -104,14 +104,14 @@ advisory: it never approves a block, and 'kapi status --review' lists it.`,
   kapi up --pre-review   # then have the AI model score the translations awaiting review
   kapi up --materialize  # also write target-language files for the shippable locales
   kapi up --local        # connected project: run the loop on this machine, then push the results
-  kapi up -p kapi.yaml   # bring an explicit project recipe up to date`,
+  kapi up -p kapi.yaml   # bring the project of this kapi.yaml up to date`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			projectPath, err := ResolveProjectPath(cmd)
 			if err != nil {
 				return err
 			}
 			if projectPath == "" {
-				return errors.New("kapi up needs a project. Pass -p <recipe> or run from inside a kapi project directory")
+				return errors.New("kapi up needs a project. Pass -p <path to kapi.yaml> or run from inside a kapi project directory")
 			}
 			return runUpWithVenue(a, cmd, projectPath)
 		},
@@ -121,8 +121,8 @@ advisory: it never approves a block, and 'kapi status --review' lists it.`,
 	a.AddUpRunFlags(cmd)
 	AddUpFlags(cmd)
 	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return host.UpFlagError(err) })
-	cmd.Flags().Bool("local", false, "run the loop on this machine even when the recipe declares a server (the results are then pushed so the server stays current)")
-	cmd.Flags().Bool("server", false, "require the server venue: fail when the recipe has no server: block, rather than run the loop on this machine")
+	cmd.Flags().Bool("local", false, "run the loop on this machine even when kapi.yaml declares a server (the results are then pushed so the server stays current)")
+	cmd.Flags().Bool("server", false, "require the server venue: fail when kapi.yaml has no server: block, rather than run the loop on this machine")
 	cmd.Flags().Duration("timeout", 15*time.Minute, "server venue: maximum time to wait for the server run to finish before pulling available results")
 	// Registered here as well as in the plumbing that acts on it: this command
 	// parses argv and forwards what the user set, so a flag only the plumbing

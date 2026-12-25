@@ -208,13 +208,13 @@ A run with no target language, such as `kapi exec redact`, rewrites each input i
 There are two layouts:
 
 - **Locale-additive**: one `i18n/` tree where each block carries every target locale, filled in place. This is what `kapi translate i18n/ --target-lang …` produces. It is the simplest to version, because all translations stay together.
-- **Recipe-driven per-locale files**: the source catalogs live under `i18n/src/`, and kapi writes a separate file per locale under `i18n/{lang}/`. A `kapi.yaml` content entry maps one to the other (`path: i18n/src/**/*.kbf.json` → `target: i18n/{lang}/{path}.kbf.json`). `kapi init --framework neokapi-i18n` scaffolds this layout.
+- **Per-locale files mapped in `kapi.yaml`**: the source catalogs live under `i18n/src/`, and kapi writes a separate file per locale under `i18n/{lang}/`. A `kapi.yaml` content entry maps one to the other (`path: i18n/src/**/*.kbf.json` → `target: i18n/{lang}/{path}.kbf.json`). `kapi init --framework neokapi-i18n` scaffolds this layout.
 
-Both keep everything under one `i18n/` directory. Because the source is stored under `i18n/src/`, the source glob never matches the generated `i18n/{lang}/` targets, and you need no sibling `i18n-<lang>/` trees. See the [project file reference](/reference/project-file) and [Drive it from a project](./translating-with-kapi#drive-it-from-a-project) for the recipe.
+Both keep everything under one `i18n/` directory. Because the source is stored under `i18n/src/`, the source glob never matches the generated `i18n/{lang}/` targets, and you need no sibling `i18n-<lang>/` trees. See the [project manifest reference](/reference/project-manifest) and [Drive it from a project](./translating-with-kapi#drive-it-from-a-project).
 
 ### Project-driven flow with `kapi.yaml` {#project-driven-flow-with-kapiyaml}
 
-For an app you translate every release, a [`kapi.yaml` recipe](/reference/project-file) records the languages, the flow and the gates once, so you stop passing flags on every call. `kapi init --framework neokapi-i18n` writes one. Its collection reads the bundler's catalogs under `i18n/src/` and maps each to a per-locale target under `i18n/{lang}/`:
+For an app you translate every release, a [project manifest](/reference/project-manifest), `kapi.yaml`, records the languages, the flow and the gates once, so you stop passing flags on every call. `kapi init --framework neokapi-i18n` writes one. Its collection reads the bundler's catalogs under `i18n/src/` and maps each to a per-locale target under `i18n/{lang}/`:
 
 ```yaml title="kapi.yaml"
 version: v1
@@ -234,11 +234,11 @@ The bundler plugin still extracts, and kapi reads what it wrote:
 # 1. Extract: the bundler plugin writes one catalog per source file under i18n/src/.
 vp neokapi-i18n extract
 
-# 2. Update: run the project's flow over every target language in the recipe,
+# 2. Update: run the project's flow over every target language in kapi.yaml,
 #    looping until each locale clears its ship gate or waits for review.
 kapi up
 
-# 3. Materialize the per-locale catalogs the recipe maps, then compile them.
+# 3. Materialize the per-locale catalogs kapi.yaml maps, then compile them.
 kapi merge
 vp neokapi-i18n compile i18n/ --out public/translations
 ```
@@ -246,15 +246,15 @@ vp neokapi-i18n compile i18n/ --out public/translations
 ### What `kapi up` does {#what-kapi-up-does}
 
 - It re-reads the collection before each pass, so it picks up a changed catalog without a separate import step.
-- A recipe with no flow of its own runs the built-in default: content memory reuse, then AI translation, then the project's bound checks.
+- A `kapi.yaml` with no flow of its own runs the built-in default: content memory reuse, then AI translation, then the project's bound checks.
 - It reports a locale that is behind as pending. A target language that lags the source never makes it fail.
-- With `defaults.materialize: on-converge` in the recipe, or `kapi up --materialize`, it writes the target files itself for the locales whose gates are met, and you can drop the `kapi merge` step.
+- With `defaults.materialize: on-converge` in `kapi.yaml`, or `kapi up --materialize`, it writes the target files itself for the locales whose gates are met, and you can drop the `kapi merge` step.
 
-`kapi status` shows the coverage per locale without running anything. `kapi check --ship` enforces the gates, for example before a release tag. `kapi run <flow>` runs one named [flow](/framework/flows) for a single pass over the same recipe.
+`kapi status` shows the coverage per locale without running anything. `kapi check --ship` enforces the gates, for example before a release tag. `kapi run <flow>` runs one named [flow](/framework/flows) for a single pass over the same `kapi.yaml`.
 
 ### Ad-hoc commands (no `kapi.yaml`) {#ad-hoc-commands-no-kapiyaml}
 
-For a quick run, skip the recipe and point the commands at the archive:
+For a quick run, skip `kapi.yaml` and point the commands at the archive:
 
 ```bash
 vp neokapi-i18n extract
@@ -262,7 +262,7 @@ kapi pseudo-translate i18n/
 vp neokapi-i18n compile i18n/ --out public/translations
 ```
 
-Each command reads and writes the same `.kbf.json` files. The recipe records the languages, the flow and the gates, so that `kapi up` can repeat the run.
+Each command reads and writes the same `.kbf.json` files. `kapi.yaml` records the languages, the flow and the gates, so that `kapi up` can repeat the run.
 
 ## Phase 3: compile {#phase-3-compile}
 

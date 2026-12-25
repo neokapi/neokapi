@@ -34,7 +34,7 @@ func NewInitCmd(a *App) *cobra.Command {
 		Use:     "init",
 		Short:   "Scaffold a new kapi project in the current directory",
 		GroupID: "work",
-		Long: `Create a kapi project here: a kapi.yaml recipe with collections for the
+		Long: `Create a kapi project here: a project manifest (kapi.yaml) with collections for the
 content kapi found in the tree, and the wiring coding agents read.
 
 kapi init reads the files under the directory, honouring .gitignore and
@@ -45,9 +45,9 @@ where a framework preset's layout or a file named for the source language
 marks them. Each collection carries a comment saying what it matched. The
 result is the same every time for the same tree, and nothing is asked.
 
-Run it again on a project that already has a recipe and it leaves your
+Run it again on a project that already has a kapi.yaml and it leaves your
 collections as they are. It prints the content no collection reads yet, as
-recipe lines to paste and as the 'kapi add' command that writes each one.
+lines for kapi.yaml and as the 'kapi add' command that writes each one.
 
 The project name defaults to the directory's basename and the source language
 to en. --target-locale (repeatable) declares target languages, and catalogs
@@ -55,8 +55,8 @@ then get a target beside their source. --preset <name> (alias --framework)
 writes a known stack's catalog layout even before its files exist;
 --list-presets lists the presets.
 
-The recipe gets a stable id under 'id:', which survives a rename, a move and a
-clone. --mint-id writes one into an existing recipe that has none.
+The manifest gets a stable id under 'id:', which survives a rename, a move and a
+clone. --mint-id writes one into an existing kapi.yaml that has none.
 
 The project's context (its terms, voice and recorded decisions) lives in your
 workspace, not in the checkout, and so does this checkout's own state. The
@@ -64,7 +64,7 @@ one file kapi writes into the project's .kapi/ folder is .kapi/rules.md, the
 agent rules described below, which you commit.
 
 For coding agents, kapi init writes an MCP server entry that starts
-'kapi mcp' for this project (with --tools writing,translation when the recipe
+'kapi mcp' for this project (with --tools writing,translation when kapi.yaml
 declares target languages) and one short skill, SKILL.md, naming the four
 habits kapi supports; 'kapi help <topic>' serves the rest. Claude Code is
 always wired; Cursor, VS Code, Codex and .agents/ are wired where the project
@@ -127,7 +127,7 @@ leaves the rest of each file to you. --no-rules-files skips them, and
 				defer printUncovered(cmd, res.Uncovered)
 			} else {
 				fmt.Fprintf(cmd.OutOrStdout(), "Initialized kapi project %q\n", res.Name)
-				fmt.Fprintf(cmd.OutOrStdout(), "  recipe: %s\n", res.RecipePath)
+				fmt.Fprintf(cmd.OutOrStdout(), "  file:   %s\n", res.RecipePath)
 				printProposed(cmd, res.Collections)
 			}
 			// The id is reported only where the user asked about it. An
@@ -184,7 +184,7 @@ leaves the rest of each file to you. --no-rules-files skips them, and
 	cmd.Flags().StringVar(&presetName, "preset", "", "Write a named framework preset's catalog layout as collections; alias of --framework")
 	cmd.Flags().BoolVar(&listPresets, "list-presets", false, "List available presets (framework scaffolds and per-format parsing presets) and exit")
 	cmd.Flags().BoolVar(&noRulesFiles, "no-rules-files", false, "Do not write the project's rules files or load them from AGENTS.md and CLAUDE.md")
-	cmd.Flags().BoolVar(&mintID, "mint-id", false, "Write a stable project id into a recipe that has none, and print the id")
+	cmd.Flags().BoolVar(&mintID, "mint-id", false, "Write a stable project id into a kapi.yaml that has none, and print the id")
 	cmd.Flags().StringVar(&agents, "agents", "", "Coding agents to wire this project for: a comma-separated list of claude-code, cursor, vscode, codex, agents; 'all'; or 'none' (default: claude-code plus every host already used here)")
 	cmd.MarkFlagsMutuallyExclusive("preset", "framework")
 	// init writes a new recipe; it does not act on a project found above it.
@@ -197,7 +197,7 @@ leaves the rest of each file to you. --no-rules-files skips them, and
 func printMintedID(cmd *cobra.Command, res *InitResult) {
 	switch {
 	case res.IDMinted:
-		fmt.Fprintf(cmd.OutOrStdout(), "  id:     %s (written to the recipe)\n", res.ID)
+		fmt.Fprintf(cmd.OutOrStdout(), "  id:     %s (written to kapi.yaml)\n", res.ID)
 	case res.ID != "":
 		fmt.Fprintf(cmd.OutOrStdout(), "  id:     %s (already set)\n", res.ID)
 	}
@@ -211,7 +211,7 @@ func printProposed(cmd *cobra.Command, proposals []ProposedCollection) {
 		fmt.Fprintln(w, "  collections: none found; add one with 'kapi add <pattern>'")
 		return
 	}
-	fmt.Fprintln(w, "  collections (proposed from the files here; edit the recipe to change them):")
+	fmt.Fprintln(w, "  collections (proposed from the files here; edit kapi.yaml to change them):")
 	printProposalTable(w, proposals)
 }
 
@@ -225,7 +225,7 @@ func printUncovered(cmd *cobra.Command, proposals []ProposedCollection) {
 	w := cmd.OutOrStdout()
 	fmt.Fprintln(w, "\nContent kapi can read that no collection covers yet:")
 	printProposalTable(w, proposals)
-	fmt.Fprintln(w, "\nTo read it, add these lines under collections: in the recipe:")
+	fmt.Fprintln(w, "\nTo read it, add these lines under collections: in kapi.yaml:")
 	fmt.Fprint(w, RenderCollections(proposals))
 	fmt.Fprintln(w, "\nor run:")
 	for _, p := range proposals {

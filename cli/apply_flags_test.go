@@ -54,5 +54,5 @@ func TestApplyOutIsRefusedInsideAProject(t *testing.T) {
 	err := cmd.Execute()
 	require.Error(t, err)
 	assert.Equal(t, ExitUsage, ExitCode(cmd, err))
-	assert.Contains(t, err.Error(), "--out: inside a project the recipe's target names the file of each edition")
+	assert.Contains(t, err.Error(), "--out: inside a project the target in kapi.yaml names the file of each edition")
 }

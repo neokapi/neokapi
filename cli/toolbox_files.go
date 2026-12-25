@@ -37,7 +37,7 @@ func newFilesRoot(app *App) *cobra.Command {
 		Version: version.Version,
 		Long: `Read any format into content blocks, edit them through a change set, and
 write each file back in its own format. Every command works on the files it
-is given and resolves no project: no recipe, no terms, no voice and no check
+is given and resolves no project: no kapi.yaml, no terms, no voice and no check
 at commit.
 
   inspect   read files into blocks, with the reference and revision an edit names

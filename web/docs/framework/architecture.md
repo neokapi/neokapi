@@ -80,7 +80,7 @@ neokapi/
 │   ├── registry/                    # FormatRegistry, ToolRegistry
 │   ├── ai/                          # LLM-backed tools and prompt assembly
 │   ├── check/                       # Report and Finding
-│   ├── project/                     # kapi.yaml recipe, context axes, gates
+│   ├── project/                     # kapi.yaml, context axes, gates
 │   ├── profile/                     # Voice profiles and term rules
 │   ├── kbf/                         # Content bundle (.kbf.json) and its validator
 │   ├── plugin/                      # Plugin manifests and the gRPC protocol

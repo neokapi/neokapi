@@ -899,13 +899,13 @@
               },
               "path": {
                 "type": "string",
-                "description": "the recipe field, as a dotted path"
+                "description": "the field of kapi.yaml, as a dotted path"
               },
               "value": {
                 "description": "the new value"
               }
             },
-            "description": "Set one recipe field through its allowlist.",
+            "description": "Set one field of kapi.yaml through its allowlist.",
             "required": [
               "op",
               "path",

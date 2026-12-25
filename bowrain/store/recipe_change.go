@@ -102,7 +102,7 @@ func (s *PostgresStore) PendingRecipeChanges(ctx context.Context, projectID stri
 
 // ErrRecipeChangeNotFound is returned when the project holds no recipe change
 // with the id.
-var ErrRecipeChangeNotFound = errors.New("recipe change not found")
+var ErrRecipeChangeNotFound = errors.New("kapi.yaml change not found")
 
 // MarkRecipeChangeApplied records that a working tree took the project's
 // change, so the next pull does not offer it again. Applying twice is harmless

@@ -66,7 +66,7 @@ func resolveRedaction(cmd Command, ctx *project.ProjectContext, rootDir, relPath
 		eff.Detectors = []string{"rules"}
 	}
 	if eff.Rules == "" {
-		return nil, fmt.Errorf("extract: redaction is enabled for %s but no rules file is set. Set rules: on the redaction policy that covers it in the recipe (defaults.redaction, or its collection's or item's redaction:) or pass --redact-rules", relPath)
+		return nil, fmt.Errorf("extract: redaction is enabled for %s but no rules file is set. Set rules: on the redaction policy that covers it in kapi.yaml (defaults.redaction, or its collection's or item's redaction:) or pass --redact-rules", relPath)
 	}
 	if !filepath.IsAbs(eff.Rules) {
 		eff.Rules = filepath.Join(rootDir, eff.Rules)

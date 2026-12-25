@@ -58,7 +58,7 @@ release pulls the same translations however the stream moves on:
   kapi pull --at <name>
 
 Run it when you cut the release. The stream is the active one (--stream,
-KAPI_STREAM, the recipe, or the current git branch).`,
+KAPI_STREAM, kapi.yaml, or the current git branch).`,
 	Args: cobra.ExactArgs(1),
 	RunE: runStreamTag,
 }
@@ -71,7 +71,7 @@ ahead it is of its base/parent, how many remote changes are available to pull,
 and how many local blocks are pending push.
 
 With no argument, the active stream (resolved from --stream, KAPI_STREAM,
-the recipe, or the current git branch) is used.`,
+kapi.yaml, or the current git branch) is used.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: runStreamStatus,
 }

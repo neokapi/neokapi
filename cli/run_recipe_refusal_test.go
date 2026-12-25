@@ -38,7 +38,7 @@ func TestRunRefusesARecipeShapeWithTheLoadErrorExitCode(t *testing.T) {
 		cmd.SilenceErrors = true
 		err := cmd.Execute()
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "invalid project file "+path+": ")
+		assert.Contains(t, err.Error(), "invalid project manifest "+path+": ")
 		return err
 	}
 

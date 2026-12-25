@@ -68,7 +68,7 @@ func (d *DB) RecordFileCoordinates(ctx context.Context, p *project.KapiProject) 
 	}
 	resolver := contextnav.NewRecipeCoordinates(p, "")
 	if resolver.Digest == "" {
-		return errors.New("projectdb: the recipe encodes no governance document")
+		return errors.New("projectdb: kapi.yaml encodes no governance document")
 	}
 	files, err := contextnav.CoordinateRows(ctx, cat, resolver)
 	if err != nil {

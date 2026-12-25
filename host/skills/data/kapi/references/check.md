@@ -160,7 +160,7 @@ kapi check --ship --json
 ```
 
 The ship gate adds the project's release policy: the voice gate, which fails
-on a failing finding and reports the compliance score, and, where the recipe
+on a failing finding and reports the compliance score, and, where `kapi.yaml`
 declares one, the translation-coverage bar in `ship_gate:`. See [project.md](project.md) and
 [translate.md](translate.md).
 

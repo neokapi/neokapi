@@ -67,8 +67,8 @@ export default function ProjectPanel({
         <div className="flex-1 min-w-0">
           <div className="text-sm font-semibold text-foreground">Project</div>
           <div className="text-[11px] leading-snug text-muted-foreground">
-            The canvas serializes to this <code>kapi.yaml</code> recipe, the committed file kapi
-            works from.
+            The canvas serializes to this <code>kapi.yaml</code>, the committed file kapi works
+            from.
           </div>
         </div>
         <Button
@@ -92,7 +92,7 @@ export default function ProjectPanel({
             Defaults
           </TabsTrigger>
           <TabsTrigger value="recipe" className="text-xs">
-            Recipe
+            kapi.yaml
           </TabsTrigger>
         </TabsList>
 

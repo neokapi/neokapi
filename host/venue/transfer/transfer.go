@@ -336,7 +336,7 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 	at := governanceAt(proj.Root)
 	stage, err := app.StageGovernanceWrite(ctx, proj.Root, g, agreed, at)
 	if err != nil {
-		return stage, fmt.Errorf("stage the recipe's governance: %w", err)
+		return stage, fmt.Errorf("stage the governance in kapi.yaml: %w", err)
 	}
 	switch stage.State {
 	case host.GovernanceWritten, host.GovernanceBehind, host.GovernanceConflict:
@@ -347,7 +347,7 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 			return stage, fmt.Errorf("read the server's governance: %w", err)
 		}
 		if stage, err = app.StageGovernanceWrite(ctx, proj.Root, g, agreed, at); err != nil {
-			return stage, fmt.Errorf("stage the recipe's governance: %w", err)
+			return stage, fmt.Errorf("stage the governance in kapi.yaml: %w", err)
 		}
 	}
 	if stage.State == host.GovernanceConflict {
@@ -397,12 +397,12 @@ func AgreeGovernanceAfterPull(ctx context.Context, app *host.App, proj *project.
 	}
 	settings, err := proj.Recipe.ProjectSettings(proj.Root)
 	if err != nil {
-		return fmt.Errorf("resolve the recipe's project settings: %w", err)
+		return fmt.Errorf("resolve the project settings in kapi.yaml: %w", err)
 	}
 	g := projector.Governance{Document: doc, Settings: map[string]string(settings)}
 	stage, err := app.StageGovernanceWrite(ctx, proj.Root, g, conn.GovernanceAgreement(), nil)
 	if err != nil {
-		return fmt.Errorf("compare the recipe's governance with the server's: %w", err)
+		return fmt.Errorf("compare the governance in kapi.yaml with the server's: %w", err)
 	}
 	if stage.State != host.GovernanceAgreed || stage.Agreement == nil {
 		return nil

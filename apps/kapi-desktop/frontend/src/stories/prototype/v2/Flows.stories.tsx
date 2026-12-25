@@ -198,7 +198,7 @@ export const Decided_ToolboxLibrary: Story = {
   render: () => (
     <ConceptShell
       title="Decided — Flows live in the Toolbox"
-      blurb="One flows library, beside the single tools. It splits into the project's own flows (in the recipe, shared with the team) and saved flows reusable across every project. Create / edit / delete here; editing opens the full flow-editor canvas."
+      blurb="One flows library, beside the single tools. It splits into the project's own flows (in kapi.yaml, shared with the team) and saved flows reusable across every project. Create / edit / delete here; editing opens the full flow-editor canvas."
       active="toolbox"
     >
       <div className="flex-1 overflow-y-auto bg-background p-6">
@@ -311,7 +311,7 @@ export const A_InProject: Story = {
   render: () => (
     <ConceptShell
       title="Concept A — Flows live in the Project"
-      blurb="Flows are project configuration — they live in the project's recipe. You create, edit, and run them from the project; the toolbox can still run a saved flow ad-hoc. Reached via Project — no Flows rail icon."
+      blurb="Flows are project configuration — they live in the project's kapi.yaml. You create, edit, and run them from the project; the toolbox can still run a saved flow ad-hoc. Reached via Project — no Flows rail icon."
       active="project"
     >
       <div className="flex-1 overflow-y-auto bg-background p-6">

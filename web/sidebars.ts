@@ -282,7 +282,7 @@ const sidebars: SidebarsConfig = {
       collapsible: false,
       className: "sidebar-section-heading",
       items: [
-        "reference/project-file",
+        "reference/project-manifest",
         "reference/context-files",
         "reference/mcp",
         "reference/cli-contract",

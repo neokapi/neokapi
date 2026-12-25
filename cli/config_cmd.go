@@ -26,7 +26,7 @@ import (
 func NewConfigCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "config [key] [value]",
-		Short:   "Get or set kapi configuration (app config subcommands, recipe keys positionally)",
+		Short:   "Get or set kapi configuration (app config subcommands, kapi.yaml keys positionally)",
 		GroupID: "advanced",
 		Long: "Read and write configuration.\n\n" +
 			"App configuration (the global config file, typically ~/.config/kapi/kapi.yaml)\n" +
@@ -34,22 +34,22 @@ func NewConfigCmd(a *App) *cobra.Command {
 			"  ai.provider   default AI provider for translate / qa / voice-check / flows\n" +
 			"                (e.g. `ollama` to default to a free, on-device local model)\n" +
 			"  ai.model      default model for the AI provider\n\n" +
-			"An explicit --provider/--model flag, inline config, or project recipe " +
+			"An explicit --provider/--model flag, inline config, or kapi.yaml " +
 			"default always overrides these.\n\n" +
 			"Installed plugins claim their own key namespaces, reached through the same\n" +
 			"subcommands (e.g. `kapi config set bowrain.server.url https://…`); there is no\n" +
 			"separate per-plugin config command. `kapi config list` shows every namespace.\n\n" +
-			"Project recipe fields use the positional form: with one argument the key is\n" +
-			"printed, with two it is set and the recipe saved. Core keys: name,\n" +
-			"source_language, preset. Dotted keys edit a registered recipe block\n" +
+			"Fields of kapi.yaml use the positional form: with one argument the key is\n" +
+			"printed, with two it is set and the file saved. Core keys: name,\n" +
+			"source_language, preset. Dotted keys edit a registered block of it\n" +
 			"(e.g. server.url, server.stream on a connected project).",
 		Example: "  kapi config set ai.provider ollama   # app config\n" +
 			"  kapi config get ai.provider\n" +
 			"  kapi config unset ai.model\n" +
 			"  kapi config list\n" +
 			"  kapi config set bowrain.server.url https://bowrain.example  # plugin namespace\n" +
-			"  kapi config name                     # recipe: print the project name\n" +
-			"  kapi config name \"My Project\"        # recipe: set the project name\n" +
+			"  kapi config name                     # kapi.yaml: print the project name\n" +
+			"  kapi config name \"My Project\"        # kapi.yaml: set the project name\n" +
 			"  kapi config server.url https://bowrain.example/acme/app",
 		Args: cobra.MaximumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -61,7 +61,7 @@ func NewConfigCmd(a *App) *cobra.Command {
 				return err
 			}
 			if projectPath == "" {
-				return fmt.Errorf("recipe key %q needs a project (run inside a kapi project or pass -p); app configuration uses 'kapi config get/set/unset/list/path'", args[0])
+				return fmt.Errorf("kapi.yaml key %q needs a project (run inside a kapi project or pass -p); app configuration uses 'kapi config get/set/unset/list/path'", args[0])
 			}
 			if len(args) == 1 {
 				v, gerr := RecipeConfigGet(projectPath, args[0])

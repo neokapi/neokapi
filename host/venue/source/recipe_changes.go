@@ -49,7 +49,7 @@ func (c *Connector) applyPendingRecipeChanges(ctx context.Context) []RecipeChang
 	if err != nil {
 		// The pull itself fails for a workspace that has moved, and says so.
 		if _, moved := errors.AsType[*apiclient.WorkspaceMovedError](err); !moved {
-			slog.WarnContext(ctx, "could not read pending recipe changes; pulling content only", "error", err)
+			slog.WarnContext(ctx, "could not read pending changes to kapi.yaml; pulling content only", "error", err)
 		}
 		return nil
 	}
@@ -87,14 +87,14 @@ func (c *Connector) applyPendingRecipeChanges(ctx context.Context) []RecipeChang
 		case res.Conflict != "" || res.Err != nil:
 			// The outcome already says why; the change stays pending.
 		case err != nil:
-			res.Err = fmt.Errorf("write recipe: %w", err)
-			slog.WarnContext(ctx, "could not apply a recipe change from the venue; it stays pending",
+			res.Err = fmt.Errorf("write kapi.yaml: %w", err)
+			slog.WarnContext(ctx, "could not apply a change to kapi.yaml from the server; it stays pending",
 				"path", ch.Path, "error", err)
 		default:
 			// A change that matched what the recipe already said is taken too.
 			res.Applied = true
 			if err := c.client.MarkRecipeChangeApplied(ctx, ch.ID); err != nil {
-				slog.WarnContext(ctx, "recipe change applied locally but not settled on the venue",
+				slog.WarnContext(ctx, "change to kapi.yaml applied here but not settled on the server",
 					"path", ch.Path, "error", err)
 			}
 		}
@@ -105,7 +105,7 @@ func (c *Connector) applyPendingRecipeChanges(ctx context.Context) []RecipeChang
 
 // errConflict stops an edit whose change disagrees with what the recipe
 // already says, so nothing is written; the outcome names the conflict.
-var errConflict = errors.New("the recipe already says something else here")
+var errConflict = errors.New("kapi.yaml already says something else here")
 
 // currentRecipeValue reads what the recipe says at a settable path today, for
 // the paths where a disagreement is possible. It answers false for a path with

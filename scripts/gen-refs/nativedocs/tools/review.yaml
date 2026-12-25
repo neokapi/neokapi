@@ -23,7 +23,7 @@ parameters:
     help: |
       Credential for the selected provider. Local providers such as Ollama may not
       require a key. Prefer the credential store or environment over committing
-      keys to a recipe.
+      keys to `kapi.yaml`.
     values: "string"
   model:
     description: The model name to request from the provider.

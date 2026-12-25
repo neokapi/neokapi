@@ -1,17 +1,17 @@
 ---
 sidebar_position: 2
-title: Project file
-description: "Reference for the kapi.yaml project file: a portable YAML recipe capturing the content in a project, the voice, terms and coordinates that apply to it, its languages, flows, plugin requirements and processing defaults, plus how kapi discovers it."
-keywords: [kapi project, kapi.yaml, project file, YAML recipe, flows, defaults, discovery]
+title: Project manifest
+description: "Reference for the project manifest, kapi.yaml: a portable YAML file capturing the content in a project, the voice, terms and coordinates that apply to it, its languages, flows, plugin requirements and processing defaults, plus how kapi discovers it."
+keywords: [kapi project, kapi.yaml, project manifest, flows, defaults, discovery]
 ---
 
-# Project file
+# Project manifest
 
-A kapi project is a portable `kapi.yaml` recipe at a project's root that captures a content workflow: which files count as content, the voice profile, terms and coordinates that apply to them, source and target languages, tool pipelines (flows), plugin requirements, and processing defaults. It contains no credentials or state, so it is always safe to commit. For when to use a project versus an ad-hoc run, see [Projects](/kapi/projects).
+The project manifest is a portable file, `kapi.yaml`, at a project's root. It captures a content workflow: which files count as content, the voice profile, terms and coordinates that apply to them, source and target languages, tool pipelines (flows), plugin requirements, and processing defaults. It contains no credentials or state, so it is always safe to commit. For when to use a project versus an ad-hoc run, see [Projects](/kapi/projects).
 
 ## Discovery {#discovery}
 
-Like git, `kapi` walks up the directory tree from where you run it and uses the nearest `kapi.yaml` recipe, running in **project mode** with that project's languages, defaults, and flows. A directory holds at most one `kapi.yaml`, so discovery is unambiguous. An explicit `-p <path>` overrides discovery, and `KAPI_NO_PROJECT=1` disables it so the CLI runs ad-hoc.
+Like git, `kapi` walks up the directory tree from where you run it and uses the nearest `kapi.yaml`, running in **project mode** with that project's languages, defaults, and flows. A directory holds at most one `kapi.yaml`, so discovery is unambiguous. An explicit `-p <path>` overrides discovery, and `KAPI_NO_PROJECT=1` disables it so the CLI runs ad-hoc.
 
 ## Format {#format}
 
@@ -88,9 +88,9 @@ defaults:
 | `axes`     | map            | The kind of each declared axis, keyed by axis name: geo, range, ordered or a closed category (see [Typed axes](#typed-axes)) |
 | `preset`   | string         | A framework preset name (see [`kapi init`](/reference/commands/init) `--list-presets`) (e.g., `nextjs`, `react-intl`) applied to formats    |
 | `plugins`  | map            | Plugin requirements keyed by name (e.g., `okapi: "^1.47.0"`). The long form takes `version`, `framework_version` and `format_priority` (see [Format engines](#format-engines)) |
-| `requires` | map            | Plugin name → semver constraint that gates loading; the recipe fails to load without a registered plugin  |
+| `requires` | map            | Plugin name → semver constraint that gates loading; `kapi.yaml` fails to load without a registered plugin  |
 | `flows`    | map            | Named flow definitions (see [Flow Steps](#flow-steps))                                                       |
-| `flows_dir` | string        | A directory, relative to the recipe, holding one YAML file per flow (see [Flow files](#flow-files)). No default |
+| `flows_dir` | string        | A directory, relative to `kapi.yaml`, holding one YAML file per flow (see [Flow files](#flow-files)). No default |
 | `defaults` | Defaults       | Processing defaults (see [Defaults](#defaults); source/target languages live here)                          |
 | `ship_gate` | Gate          | A single catch-all ship gate (see [Ship gates](#ship-gates))                                                |
 | `ship_gates` | ShipGateRule[] | Scoped ship-gate rules; the most specific matching rule wins (see [Ship gates](#ship-gates))               |
@@ -101,7 +101,7 @@ defaults:
 
 ### Project identity {#project-identity}
 
-`kapi init` writes an `id:` into every recipe it scaffolds:
+`kapi init` writes an `id:` into every `kapi.yaml` it scaffolds:
 
 ```yaml
 version: v1
@@ -113,9 +113,9 @@ The id is randomly generated and remains stable when you rename or move the proj
 
 `name:` is the label you read in `kapi status` and in Kapi Desktop. Change it whenever you like.
 
-Keep the `id:` line when committing or cloning the same project. When copying a recipe to create a different project, delete that line and run `kapi init --mint-id`. This assigns a new identity without changing the rest of the recipe.
+Keep the `id:` line when committing or cloning the same project. When copying a `kapi.yaml` to create a different project, delete that line and run `kapi init --mint-id`. This assigns a new identity without changing the rest of `kapi.yaml`.
 
-A recipe with no `id:` keeps working. kapi identifies such a project by its `name:`, and `kapi init --mint-id` gives it an id whenever you want one.
+A `kapi.yaml` with no `id:` keeps working. kapi identifies such a project by its `name:`, and `kapi init --mint-id` gives it an id whenever you want one.
 
 Releases without support for `id:` preserve it as an unknown top-level extension and continue to identify the project by name. Mixing versions with different identity handling can therefore produce different project keys.
 
@@ -342,7 +342,7 @@ collection that binds none is governed by the project default point,
 
 A content item may carry its own `channel:`, in the same qualified form and under
 the same load-time validation, for the files that item matches. It is the finest
-point a recipe can name, and everything resolves to it: a flow run partitions
+point a `kapi.yaml` can name, and everything resolves to it: a flow run partitions
 those files out of the rest of the collection and gives them their own voice and
 terms, `kapi check` gates them against that vocabulary, and
 [`kapi context search`](/reference/commands/context-search) reports it as the
@@ -400,7 +400,7 @@ kind: button
 max_chars: 24
 ```
 
-The numbers live outside the recipe:
+The numbers live outside `kapi.yaml`:
 
 - A **surface profile** gives the typical length of each slot kind on a
   surface. It lives in the project's context store, where
@@ -431,7 +431,7 @@ With a `phone` profile whose `button` guidance is 20 characters and an `nb`
 allowance of 15%, a button in `buttons.json` above is reported over 20
 characters in English and 23 in Norwegian, and fails over 24 and 27.
 
-A recipe that carries a `surfaces:` block, `defaults.surface`,
+A `kapi.yaml` that carries a `surfaces:` block, `defaults.surface`,
 `defaults.constraints`, a profile's `surface:` or `constraints:`, a limit on
 a channel or a collection, or a content item's `constraints:` or `blocks:`
 fails to load, and the error says where the value lives now.
@@ -605,7 +605,7 @@ places:
 | `of`       | string or string[]  | The places this one is made of, such as the countries of a sales territory |
 | `refs`     | string[]            | The place's ids in other gazetteers, as `scheme:value`: `wikidata:Q585`, `geonames:3143244`, `nuts:NO081`, `osm:relation/406091`, `wof:101752073` |
 | `centroid` | [lat, lon]          | An approximate centre, where the Explore map in Kapi Desktop draws the place when it has no shape |
-| `shape`    | string              | A GeoJSON file holding the place's outline, relative to the recipe, ending `.geojson` or `.json`. The Explore map in Kapi Desktop draws it. Containment ignores it |
+| `shape`    | string              | A GeoJSON file holding the place's outline, relative to `kapi.yaml`, ending `.geojson` or `.json`. The Explore map in Kapi Desktop draws it. Containment ignores it |
 
 A place sets exactly one of `within:` and `of:`. A place made of places sits
 within every place that contains all of its members. It contains every place
@@ -614,11 +614,11 @@ other, when a member of one overlaps the other, or when a declared place sits
 within both. A suggestion at `greater-oslo` and one at `oslo` therefore
 overlap, and review shows them as a conflict when they disagree.
 
-The recipe fails to load when a place is invalid, and the error names the
+`kapi.yaml` fails to load when a place is invalid, and the error names the
 key:
 
-| Recipe | Error |
-| ------ | ----- |
+| In `kapi.yaml` | Error |
+| -------------- | ----- |
 | an id that a built-in place uses | `places.no-03: no-03 is a built-in place (Oslo, Norway); a declared place takes an id of its own` |
 | both `within:` and `of:` | `places.oslo: a place sits within places or is made of places, never both` |
 | neither | `` places.grunerlokka: a place names the places it sits within (`within:`) or is made of (`of:`) `` |
@@ -628,10 +628,10 @@ key:
 | a malformed reference | `places.oslo.refs: "wikidata:585" does not follow the wikidata scheme (write it as wikidata:Q585)` |
 | a centroid off the globe | `places.oslo.centroid: [159.91, 10.75] is not on the globe: latitude runs from -90 to 90 and longitude from -180 to 180` |
 | a shape outside the project | `places.oslo.shape: "../oslo.geojson": the path leaves the project` |
-| a shape file that is missing | `places.oslo.shape: places/oslo.geojson: no such file beside the recipe` |
+| a shape file that is missing | `places.oslo.shape: places/oslo.geojson: no such file beside kapi.yaml` |
 | an unknown key under a place | `line 44: a place takes no key "parent" (it takes [name names type within of refs centroid shape])` |
 
-If a geo value is not a place id, the recipe fails to load and the error
+If a geo value is not a place id, `kapi.yaml` fails to load and the error
 suggests the correct id: `"Oslo" is not a place. Write it in lower case:
 oslo`, `"no03" is not a place. Write it with a hyphen: no-03`. Otherwise the
 error lists the closest matches by name, or the kinds of place id when nothing
@@ -671,7 +671,7 @@ bounded profile against the current time and labels it `active`, `upcoming` or
 | `locale_format`    | string              | Locale style for the `{lang}` placeholder: `bcp-47` (default) or `posix`                                                 |
 | `concurrency`      | int                 | Number of files to process in parallel                                                                                   |
 | `parallel_blocks`  | int                 | Number of blocks to process in parallel within a file                                                                    |
-| `encoding`         | string              | Charset the files are read in and written back in (default: `utf-8`). A byte-order mark in a file wins over it; `--encoding` on the command line wins over the recipe. Binary formats (Office documents, images) are not affected |
+| `encoding`         | string              | Charset the files are read in and written back in (default: `utf-8`). A byte-order mark in a file wins over it; `--encoding` on the command line wins over `kapi.yaml`. Binary formats (Office documents, images) are not affected |
 | `exclude`          | string[]            | Glob patterns no collection claims: content scanning skips them, and a file you name that one matches sits at the project's default point (e.g. `**/*.generated.json`) |
 | `engine`           | string              | The format engine preferred for a file whose extension both a built-in format and a plugin's claim: `native` or a declared plugin's name (see [Format engines](#format-engines)) |
 | `formats`          | map                 | Per-format `preset`, `config`, `engine` and detection `priority` overrides (see [formats](#formats))                     |
@@ -767,7 +767,7 @@ formats.
 #### Format engines {#format-engines}
 
 A format engine is a provider of formats: `native` (the formats kapi ships) or a
-plugin, named as the recipe declares it (`okapi-bridge`). When a built-in format
+plugin, named as `kapi.yaml` declares it (`okapi-bridge`). When a built-in format
 and a plugin's format claim the same extension, the engine order determines which
 reads the file. The order, first to last:
 
@@ -781,7 +781,7 @@ reads the file. The order, first to last:
 
 The first engine with a format for the extension wins; when several of its
 formats claim the extension, the file's content and then `priority` decide
-among them. Detection stays within the recipe's sources: the built-in formats
+among them. Detection stays within the sources `kapi.yaml` declares: the built-in formats
 and the plugins under `plugins:`. A plugin installed on the machine but not
 declared serves none of the project's files, and an engine named under
 `defaults.engine` or `defaults.formats.<name>.engine` must be `native` or a
@@ -810,7 +810,7 @@ engine's format. The version and preset parts keep their places:
 
 `kapi formats` lists each format with its engine and marks an extension more
 than one engine claims. `kapi formats explain <file>` prints which format reads
-a file, from which engine and by which rule, under the recipe in scope.
+a file, from which engine and by which rule, under the `kapi.yaml` in scope.
 
 #### merge {#merge}
 
@@ -821,7 +821,7 @@ a file, from which engine and by which rule, under the recipe in scope.
 #### memory {#memory}
 
 `memory` takes no keys. `kapi extract` pre-fills a target from an exact match or
-a cosmetic edit of an approved source, the rule `recycle` fills by. A recipe that
+a cosmetic edit of an approved source, the rule `recycle` fills by. A `kapi.yaml` that
 sets the retired `fuzzy_threshold` does not load.
 
 #### segmentation {#segmentation}
@@ -843,7 +843,7 @@ file. Its fields are not merged with theirs, so a collection that names its own
 `rules` file redacts with that file alone, and `enabled: false` on a collection
 or an item turns redaction off for its files. A `redaction:` at any of the
 three places that sets `rules`, `detectors` or `placeholder` must also set
-`enabled: true`, and the recipe fails to load otherwise; write `enabled: false`
+`enabled: true`, and `kapi.yaml` fails to load otherwise; write `enabled: false`
 with no other key to switch redaction off.
 
 | Field         | Type     | Description                                                              |
@@ -868,15 +868,15 @@ The short form is the id alone: `voice: fernwell` reads as
 
 #### Context files {#context-files}
 
-A recipe does not reference context files. A project's voice profiles, terms and content
-memory are stored in its store, and the recipe binds a voice or a terms store by name.
+A `kapi.yaml` does not reference context files. A project's voice profiles, terms and content
+memory are stored in its store, and `kapi.yaml` binds a voice or a terms store by name.
 Files containing context (a `voice.yaml`, a `terms.json`, content-memory bundles)
 are read into the store by
 [`kapi store import`](/reference/commands/store-import), from the project's
 `.kapi/` directory or from a directory you name, such as a sample's `context/`.
 An edit to one of those files takes effect when you import it again.
 
-When the import brings a voice profile into a project whose recipe binds no voice
+When the import brings a voice profile into a project whose `kapi.yaml` binds no voice
 under `defaults:`, it adds the binding to `kapi.yaml` and prints a message:
 
 ```
@@ -896,12 +896,12 @@ file is stored under another id, the import binds it under
 Bound voice Promo Voice for profile promo in kapi.yaml (profiles.promo.voice.profile: promo-voice).
 ```
 
-A recipe that still names a file fails to load, and the message names the import
+A `kapi.yaml` that still names a file fails to load, and the message names the import
 that reads the file and the binding to write instead. The retired keys are
 `defaults.terms_source`, `defaults.memory_source`, `voice: {profile_file: …}`, a
 `voice:` that is a path, and a `termstore:` that is a path or a file name.
 
-When a recipe binds a voice that is not in the store, on a machine where the
+When a `kapi.yaml` binds a voice that is not in the store, on a machine where the
 project's context has not been imported or pulled, kapi prints which binding it is and
 the command that imports it: `kapi context sync` when the project shares its
 context, or `kapi store import` in a checkout that contains the profile. See
@@ -928,7 +928,7 @@ ordered steps instead.
 
 A `qa` step selects its backend with `mode`: `rules` (the default) runs the
 deterministic checks, and `ai` runs the AI review with the step's `provider`.
-A `qa` step or preset that sets `provider` must also set `mode`, and the recipe
+A `qa` step or preset that sets `provider` must also set `mode`, and `kapi.yaml`
 fails to load otherwise. A `mode` other than `rules` or `ai` also stops the
 load. A `qa` config that contains `checkTerminology` also fails
 to load: the rule checks read no terms, so remove the key and run `term-check`
@@ -946,7 +946,7 @@ flows:
 
 ### Flow files {#flow-files}
 
-A project with many flows can keep each in its own YAML file, named for the flow, in a directory the recipe names with `flows_dir:`. The path is relative to the recipe, and a committed directory is the right place for it; kapi rejects a `flows_dir` under `.kapi/`, since that directory is a cache for one checkout.
+A project with many flows can keep each in its own YAML file, named for the flow, in a directory `kapi.yaml` names with `flows_dir:`. The path is relative to `kapi.yaml`, and a committed directory is the right place for it; kapi rejects a `flows_dir` under `.kapi/`, since that directory is a cache for one checkout.
 
 ```yaml
 # kapi.yaml
@@ -962,15 +962,15 @@ steps:
       terms: [Acme Cloud]
 ```
 
-A flow file contains the same steps as an entry under `flows:`, plus an optional `description:`. Its steps name no input or output paths: `kapi run` takes the files from the recipe's collections, or from `--input`.
+A flow file contains the same steps as an entry under `flows:`, plus an optional `description:`. Its steps name no input or output paths: `kapi run` takes the files from the collections in `kapi.yaml`, or from `--input`.
 
-A flow name runs the most specific definition: the entry under `flows:`, then the file of that name, then the built-in flow of that name. So a recipe that declares `translate` runs its own with `kapi run translate` and as `defaults.flow`, and `kapi flows` lists it in place of the built-in. The `kapi translate` and `kapi pseudo-translate` commands always run the built-in flow.
+A flow name runs the most specific definition: the entry under `flows:`, then the file of that name, then the built-in flow of that name. So a `kapi.yaml` that declares `translate` runs its own with `kapi run translate` and as `defaults.flow`, and `kapi flows` lists it in place of the built-in. The `kapi translate` and `kapi pseudo-translate` commands always run the built-in flow.
 
 kapi reads no flow files from `.kapi/flows/`. When it finds some there, it prints one warning naming them; move them to a committed directory and set `flows_dir:`.
 
 ### Term rules {#term-rules}
 
-`term_rules:` in a step's `config:`, in a flow file or under `defaults.tools` gives the step the wording a translation must use. The terminology gate checks the translations against the same rules, beside the terms bound where the content sits, so `kapi check --ship`, `kapi status` and `kapi up` treat every language the rules list as covered. A rule on a flow step or under `defaults.tools` applies to every target language; a rule under `defaults.locales.<lang>.tools` applies to that language. A miss fails the gate unless the rule is marked `advisory: true`, which reports it. Where a recipe rule and a stored term name the same term, the recipe's rule applies.
+`term_rules:` in a step's `config:`, in a flow file or under `defaults.tools` gives the step the wording a translation must use. The terminology gate checks the translations against the same rules, beside the terms bound where the content sits, so `kapi check --ship`, `kapi status` and `kapi up` treat every language the rules list as covered. A rule on a flow step or under `defaults.tools` applies to every target language; a rule under `defaults.locales.<lang>.tools` applies to that language. A miss fails the gate unless the rule is marked `advisory: true`, which reports it. Where a `kapi.yaml` rule and a stored term name the same term, the recipe's rule applies.
 
 ```yaml
 flows:
@@ -1000,8 +1000,8 @@ the project, on every machine, reads the same place through
 [`kapi context sync`](/kapi/context-portability#sharing-context-through-a-backend),
 `kapi pull`, `kapi push` and `kapi up`.
 
-A recipe with a `context:` block fails to load, with a message that says to
-remove the block. Credentials never go in the recipe: each person signs in to
+A `kapi.yaml` with a `context:` block fails to load, with a message that says to
+remove the block. Credentials never go in `kapi.yaml`: each person signs in to
 the server with their own account.
 
 ## Ship gates {#ship-gates}
@@ -1137,8 +1137,8 @@ yet?*.
 
 ## Key Properties {#key-properties}
 
-- **No credentials**: API keys are never stored in a kapi project file. They come from the OS keychain (`kapi credentials add`, shared with Kapi Desktop) or from environment variables.
-- **No state**: no sync cursors, caches, or timestamps. A kapi project file is always clean and safe to commit.
+- **No credentials**: API keys are never stored in `kapi.yaml`. They come from the OS keychain (`kapi credentials add`, shared with Kapi Desktop) or from environment variables.
+- **No state**: no sync cursors, caches, or timestamps. The project manifest is always clean and safe to commit.
 - **Portable**: one `kapi.yaml` per project folder; share via git.
 - **CLI-compatible**: `kapi run flowname -p kapi.yaml`
 
@@ -1161,12 +1161,12 @@ kapi translate -i file.json --target-lang fr
 - **File > New Project** creates one from scratch: a name, a location and a source language
 - **File > Recent Projects** reopens one you have worked in before
 
-The app opens to your projects and edits the recipe in place: content and
+The app opens to your projects and edits `kapi.yaml` in place: content and
 governance under **Settings**, the stores under **Context**. See the
 [desktop overview](/kapi/desktop/overview).
 
 ## See also {#see-also}
 
-- [Project model](/contribute/architecture/context/project-model): the architectural decision behind the `kapi.yaml` recipe and its extension mechanism.
-- [kapi.yaml Project File Format](/contribute/implementation/context/kapi-project-file): the implementation note; the `KapiProject`, `Defaults`, `Collection` and `Profile` struct layouts, the named-collection content shape, validation rules, and how platform extensions decode unknown keys.
+- [Project model](/contribute/architecture/context/project-model): the architectural decision behind `kapi.yaml` and its extension mechanism.
+- [kapi.yaml format](/contribute/implementation/context/kapi-project-file): the implementation note; the `KapiProject`, `Defaults`, `Collection` and `Profile` struct layouts, the named-collection content shape, validation rules, and how platform extensions decode unknown keys.
 - [Flow Steps Format](/contribute/implementation/engine/flow-steps-format): the full step specification used by `flows`.

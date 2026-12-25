@@ -116,7 +116,7 @@ func (a *App) LoadProjectInteractive(ctx context.Context, recipePath string, opt
 		// error. Mirrors the message produced by Validate so existing
 		// tooling and docs continue to point users to the same fix.
 		if !opts.AssumeYes && !isTTY() {
-			return nil, fmt.Errorf("recipe requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)",
+			return nil, fmt.Errorf("kapi.yaml requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)",
 				req.Plugin, req.Constraint, req.Plugin)
 		}
 
@@ -137,7 +137,7 @@ func (a *App) LoadProjectInteractive(ctx context.Context, recipePath string, opt
 				return nil, err
 			}
 			if !ok {
-				return nil, fmt.Errorf("recipe requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)",
+				return nil, fmt.Errorf("kapi.yaml requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)",
 					req.Plugin, req.Constraint, req.Plugin)
 			}
 		}
@@ -315,7 +315,7 @@ func lookupPluginInfo(ctx context.Context, indexURL, name, constraint, channel, 
 }
 
 func printPluginPromptHeader(w io.Writer, req project.MissingRequirement, info pluginPromptInfo) {
-	fmt.Fprintf(w, "\nRecipe requires plugin %q (%s).\n", req.Plugin, req.Constraint)
+	fmt.Fprintf(w, "\nkapi.yaml requires plugin %q (%s).\n", req.Plugin, req.Constraint)
 	if info.Version != "" {
 		fmt.Fprintf(w, "  Version:   %s\n", info.Version)
 	}

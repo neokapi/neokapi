@@ -31,7 +31,7 @@ func SetField(proj *KapiProject, path string, raw json.RawMessage) (bool, error)
 		return setDefaultCoordinate(proj, path, axis, raw)
 	}
 	if path == "defaults.coordinates" {
-		return false, errors.New(`recipe: set one axis at a time, as "defaults.coordinates.<axis>"`)
+		return false, errors.New(`kapi.yaml: set one axis at a time, as "defaults.coordinates.<axis>"`)
 	}
 
 	// collections.<name>.channel is the structural half. product and channel
@@ -108,7 +108,7 @@ func SetField(proj *KapiProject, path string, raw json.RawMessage) (bool, error)
 		return true, nil
 
 	default:
-		return false, fmt.Errorf("recipe: unknown or unsettable path %q", path)
+		return false, fmt.Errorf("kapi.yaml: unknown or unsettable path %q", path)
 	}
 }
 
@@ -123,14 +123,14 @@ func setVenueConverge(proj *KapiProject, path, key string, raw json.RawMessage) 
 	}
 	v = strings.TrimSpace(v)
 	if v == "" {
-		return false, fmt.Errorf("recipe: %q cannot be empty", path)
+		return false, fmt.Errorf("kapi.yaml: %q cannot be empty", path)
 	}
 	block, ok := proj.Extras[key]
 	if !ok {
 		block = yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	}
 	if block.Kind != yaml.MappingNode {
-		return false, fmt.Errorf("recipe: %q is not a mapping, so %q cannot be set", key, path)
+		return false, fmt.Errorf("kapi.yaml: %q is not a mapping, so %q cannot be set", key, path)
 	}
 	for i := 0; i+1 < len(block.Content); i += 2 {
 		if block.Content[i].Value != "converge" {
@@ -173,17 +173,17 @@ func setProjectID(proj *KapiProject, path string, raw json.RawMessage) (bool, er
 	}
 	v = strings.TrimSpace(v)
 	if v == "" {
-		return false, errors.New(`recipe: "id" cannot be cleared: it is what the project's recorded context is keyed on`)
+		return false, errors.New(`kapi.yaml: "id" cannot be cleared: it is what the project's recorded context is keyed on`)
 	}
 	if err := ValidateID(v); err != nil {
-		return false, fmt.Errorf("recipe: %w", err)
+		return false, fmt.Errorf("kapi.yaml: %w", err)
 	}
 	if proj.ID == v {
 		return false, nil
 	}
 	if proj.ID != "" {
 		return false, fmt.Errorf(
-			"recipe: this project already has the id %s, and re-keying it would strand everything recorded under that id. Remove `id:` and re-mint to make it a different project",
+			"kapi.yaml: this project already has the id %s, and re-keying it would strand everything recorded under that id. Remove `id:` and re-mint to make it a different project",
 			proj.ID)
 	}
 	proj.ID = v
@@ -200,10 +200,10 @@ func setProjectID(proj *KapiProject, path string, raw json.RawMessage) (bool, er
 // refusal reads the same wherever it is met.
 func DeclarableAxis(axis string) error {
 	if axis == "" {
-		return errors.New(`recipe: empty axis in "defaults.coordinates."`)
+		return errors.New(`kapi.yaml: empty axis in "defaults.coordinates."`)
 	}
 	if axis == ProductAxis || axis == ChannelAxis {
-		return fmt.Errorf("recipe: %q is derived from a collection's channel, not declared: remove it from the point or set the collection's channel instead", axis)
+		return fmt.Errorf("kapi.yaml: %q is derived from a collection's channel, not declared: remove it from the point or set the collection's channel instead", axis)
 	}
 	return nil
 }
@@ -223,7 +223,7 @@ func setDefaultCoordinate(proj *KapiProject, path, axis string, raw json.RawMess
 
 	if v != "" {
 		if err := proj.AxisSpace().Validate(axis, v); err != nil {
-			return false, fmt.Errorf("recipe: %w", err)
+			return false, fmt.Errorf("kapi.yaml: %w", err)
 		}
 	}
 	if v == "" {
@@ -256,16 +256,16 @@ func setCollectionField(proj *KapiProject, path, rest string, raw json.RawMessag
 	// might.
 	dot := strings.LastIndex(rest, ".")
 	if dot <= 0 || dot == len(rest)-1 {
-		return false, fmt.Errorf(`recipe: %q is not a settable collection field (want "collections.<name>.channel")`, path)
+		return false, fmt.Errorf(`kapi.yaml: %q is not a settable collection field (want "collections.<name>.channel")`, path)
 	}
 	name, field := rest[:dot], rest[dot+1:]
 	if field != "channel" {
-		return false, fmt.Errorf("recipe: %q is not settable: a collection's %s is not a coordinate", path, field)
+		return false, fmt.Errorf("kapi.yaml: %q is not settable: a collection's %s is not a coordinate", path, field)
 	}
 
 	col := proj.collectionNamed(name)
 	if col == nil {
-		return false, fmt.Errorf("recipe: no collection named %q (declared: %s)", name, proj.declaredCollections())
+		return false, fmt.Errorf("kapi.yaml: no collection named %q (declared: %s)", name, proj.declaredCollections())
 	}
 
 	var v string
@@ -287,13 +287,13 @@ func setCollectionField(proj *KapiProject, path, rest string, raw json.RawMessag
 
 	profile, channel, qualified := strings.Cut(v, "/")
 	if !qualified || profile == "" || channel == "" {
-		return false, fmt.Errorf("recipe: %s must be `product/channel`, got %q: a channel is a surface OF a product, and the binding reads as one", path, v)
+		return false, fmt.Errorf("kapi.yaml: %s must be `product/channel`, got %q: a channel is a surface OF a product, and the binding reads as one", path, v)
 	}
 	if strings.Contains(channel, "/") {
-		return false, fmt.Errorf("recipe: %s has too many parts (want `product/channel`), got %q", path, v)
+		return false, fmt.Errorf("kapi.yaml: %s has too many parts (want `product/channel`), got %q", path, v)
 	}
 	if !slugPattern.MatchString(profile) || !slugPattern.MatchString(channel) {
-		return false, fmt.Errorf("recipe: %s must be %s on both sides of the slash, got %q", path, slugRule, v)
+		return false, fmt.Errorf("kapi.yaml: %s must be %s on both sides of the slash, got %q", path, slugRule, v)
 	}
 
 	if col.Channel == v && proj.declaresChannelRef(profile, channel) {
@@ -363,10 +363,10 @@ func (p *KapiProject) declareChannel(profile, channel string) {
 // with the path so a type mismatch is actionable.
 func decodeRecipeValue(path string, raw json.RawMessage, dst any) error {
 	if len(raw) == 0 {
-		return fmt.Errorf("recipe: %s has no value", path)
+		return fmt.Errorf("kapi.yaml: %s has no value", path)
 	}
 	if err := json.Unmarshal(raw, dst); err != nil {
-		return fmt.Errorf("recipe: %s: %w", path, err)
+		return fmt.Errorf("kapi.yaml: %s: %w", path, err)
 	}
 	return nil
 }

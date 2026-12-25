@@ -22,7 +22,7 @@ project. For what each section of the app is, see the
 
 The sample's `kapi.yaml` declares four axes beside the product and the
 channel. The market is a geo axis. Its values are places: the built-in
-countries and counties, and the places the recipe declares:
+countries and counties, and the places `kapi.yaml` declares:
 
 ```yaml
 places:
@@ -63,7 +63,7 @@ axes:
 The axis kind determines whether a rule at one value applies to content at
 another. A rule for the Nordic market applies in Norway and in Oslo. A rule for
 readers aged 13 to 17 applies to content written for readers aged 14 to 16. The [project
-file reference](/reference/project-file#typed-axes) lists the kinds, and
+manifest reference](/reference/project-manifest#typed-axes) lists the kinds, and
 [Place content in markets and areas](/kapi/places) covers places.
 
 An Oslo youth campaign sits at `market: oslo` and `age: 13-17`, with its
@@ -109,7 +109,7 @@ days.
    changed. A window that opens after today is counted beside the legend as
    outside the span.
 8. **See where the markets are.** Open **Map**. It opens on the Nordics, the
-   narrowest area that contains the places the recipe declares and the places
+   narrowest area that contains the places `kapi.yaml` declares and the places
    its content sits at. Norway is filled, because the Oslo campaign note is
    placed inside it. The other four countries are hatched, because the winter
    campaign note is placed in the Nordics and applies in each of them. For each
@@ -120,7 +120,7 @@ days.
    notes are placed there. Hover **Nordics** to outline its countries.
    Click **Norway** to drill into its counties, and hover **Greater Oslo** to
    outline the two counties it is made of. Click the county of **Oslo** to
-   show the places the recipe declares in it. The city is drawn as a circle
+   show the places `kapi.yaml` declares in it. The city is drawn as a circle
    at its centroid. Use the path above the map to go back up. To keep only
    the records that apply in one place, select the place in the list. **Grid**
    draws one tile of equal size per country, so tile area is unrelated to

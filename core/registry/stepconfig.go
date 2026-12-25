@@ -67,7 +67,7 @@ func StepConfigError(toolID ToolID, config map[string]any, at, keys string) erro
 	}
 	slices.Sort(names)
 	if _, set := config[tool.ReviewFeedbackKey]; set {
-		return fmt.Errorf("%s sets %s, which kapi sets itself from the project's review decisions. Remove %s from the recipe",
+		return fmt.Errorf("%s sets %s, which kapi sets itself from the project's review decisions. Remove %s from kapi.yaml",
 			at, tool.ReviewFeedbackKey, tool.ReviewFeedbackKey)
 	}
 	if toolID == "recycle" {

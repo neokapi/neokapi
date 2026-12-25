@@ -117,7 +117,7 @@ func SourceLanguageMismatch(pushed, project model.LocaleID) string {
 		model.NormalizeLocale(pushed) == model.NormalizeLocale(project) {
 		return ""
 	}
-	return fmt.Sprintf("the recipe's source language is %s, and the project on the server is written in %s; "+
+	return fmt.Sprintf("the source language in kapi.yaml is %s, and the project on the server is written in %s; "+
 		"set defaults.source_language to %s in kapi.yaml, or push to a project whose source language is %s",
 		pushed, project, project, pushed)
 }

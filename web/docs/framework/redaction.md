@@ -36,7 +36,7 @@ In the CLI, `redact` and `unredact` are pipeline steps. They run in four places:
 - `kapi extract --redact` protects a translator hand-off;
 - in a project that declares a redaction policy, `kapi exec <tool>` puts the
   two steps around a tool that calls a model, for each file under the policy
-  that covers it (see [Recipe configuration](#recipe-configuration)).
+  that covers it (see [Redaction in `kapi.yaml`](#recipe-configuration)).
 
 Under `kapi exec`, the steps apply the policy's rules to every block the tool
 reads, blocks marked not translatable included, to each translation beside the
@@ -69,7 +69,7 @@ project included in a request to a model:
   content memory;
 - the term rules: each term, its replacement, and the do-not-translate terms;
 - the voice profile: its guidance, style, patterns and examples;
-- the instruction, from `--instruction` or the recipe;
+- the instruction, from `--instruction` or `kapi.yaml`;
 - the review feedback on a rejected block: each rejected draft and the
   reviewer's note;
 - the domain named for term extraction and voice inference;
@@ -145,7 +145,7 @@ free-form, so use whatever the placeholder template should display.
 ## Rules file {#rules-file}
 
 The term list is itself sensitive, so it is stored in a dedicated file outside the
-committed recipe. Keep it gitignored:
+committed `kapi.yaml`. Keep it gitignored:
 
 ```yaml
 # redaction.yaml: bind it with defaults.redaction.rules, and gitignore it
@@ -202,7 +202,7 @@ steps:
 ```
 
 In a project, a `redact` step with no `rules_path` or `rules` of its own
-redacts each file under the policy the recipe declares for that file. A step
+redacts each file under the policy `kapi.yaml` declares for that file. A step
 with its own rules uses them.
 
 ### External: extract, translate, merge {#external-extract-translate-merge}
@@ -223,12 +223,12 @@ kapi merge -i out/app.en-to-fr.xliff
 ```
 
 Pass `--redact-rules <path>` to point at a rules file directly, or enable
-redaction in the recipe (below) so plain `kapi extract` redacts. Use
+redaction in `kapi.yaml` (below) so plain `kapi extract` redacts. Use
 `kapi merge --no-restore` to keep the placeholders in the merged output.
 
-## Recipe configuration {#recipe-configuration}
+## Redaction in `kapi.yaml` {#recipe-configuration}
 
-Declare redaction in the project recipe, and kapi applies it wherever content
+Declare redaction in `kapi.yaml`, and kapi applies it wherever content
 leaves the project: `kapi push`, `kapi exec`, `kapi extract`, **Deeper look
 with AI** and the record kept of each edit. A policy can be declared in three
 places:
@@ -243,7 +243,7 @@ others for the file. Its fields are not merged with theirs, so a collection
 that names its own `rules` file redacts with that file alone, and one that
 needs the default rules as well lists them in its own rules file. A
 `redaction:` at any of the three places that sets `rules`, `detectors` or
-`placeholder` must set `enabled: true`, and the recipe fails to load if it
+`placeholder` must set `enabled: true`, and `kapi.yaml` fails to load if it
 does not; `enabled: false` alone turns redaction off for those files.
 
 ```yaml
@@ -280,7 +280,7 @@ already hold placeholders, so the tool runs and reads them. A flow places its
 own `redact` step, and
 kapi rejects a flow that sends source to a remote provider without one.
 A project flow runs over every file of the run, so it needs the step when any
-declaration in the recipe turns redaction on. A built-in flow run on one file
+declaration in `kapi.yaml` turns redaction on. A built-in flow run on one file
 needs it when a policy covers that file.
 
 ## Where the originals live {#where-the-originals-live}

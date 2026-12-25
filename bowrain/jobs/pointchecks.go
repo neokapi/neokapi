@@ -179,7 +179,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 		point := bindingPoint(unresolved.Tier, collectionName)
 		remedy := "bind a voice profile the workspace holds at " + point
 		if unresolved.Tier == coreprofile.TierCollection {
-			remedy = "the next push from the project's recipe binds the collection again"
+			remedy = "the next push from the project's kapi.yaml binds the collection again"
 		}
 		checks.VoiceUnresolved = fmt.Sprintf("the voice profile %q bound at %s is not held in this workspace, so the voice was not checked; %s",
 			unresolved.ID, point, remedy)

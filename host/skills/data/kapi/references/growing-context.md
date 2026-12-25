@@ -242,14 +242,14 @@ same decisions, so tell a person who decides at the terminal to run `kapi rules`
 
 ## 4. Bind
 
-Create the project (or adopt the existing recipe, `kapi init` is idempotent):
+Create the project (or adopt the existing `kapi.yaml`, `kapi init` is idempotent):
 
 ```bash
 kapi init --name my-app                                        # collections proposed from the tree
 kapi init --name my-app --target-locale fr --target-locale de  # and target languages to translate into
 ```
 
-Bind the context in the recipe:
+Bind the context in `kapi.yaml`:
 
 ```yaml
 defaults:
@@ -281,7 +281,7 @@ same files, and kapi rewrites its own files when the context changes: after
 `kapi context review`, `kapi context sync` and `kapi up`. In a project an
 earlier kapi set up, the same command also takes the old `<!-- kapi:rules -->`
 section out of `AGENTS.md` and `CLAUDE.md`. Tell the user which files changed:
-they commit them with the recipe.
+they commit them with `kapi.yaml`.
 
 Materialize the terminology seed, now that the project exists:
 
@@ -305,7 +305,7 @@ kapi up                      # reconcile the graph and the content
 kapi check --ship --json     # voice + terminology (+ rule-based) gates: all green
 ```
 
-The recipe carries the bindings. The voice gate fails on a failing finding and
+`kapi.yaml` carries the bindings. The voice gate fails on a failing finding and
 reports the compliance score beside it; a translation-coverage bar is an
 optional top-level `ship_gate:` (see
 [translate.md](translate.md)). Without one, `kapi status` and `kapi up` report
@@ -340,7 +340,7 @@ End by telling the user, concretely:
 A project is complete without this. Connect it when the user wants review,
 approval and terminology shared off the machine.
 
-Bowrain commands come from the `kapi-bowrain` plugin. Once the recipe declares
+Bowrain commands come from the `kapi-bowrain` plugin. Once `kapi.yaml` declares
 a `server:` block, running one of its verbs without the plugin installed offers
 the install rather than failing, on a terminal it prompts, and `--yes` accepts
 without asking. To install it up front instead:
@@ -351,7 +351,7 @@ kapi plugin install bowrain             # from the plugin registry
 brew install neokapi/tap/bowrain-cli    # or via Homebrew
 ```
 
-Connect, `kapi init --server` adds the `server:` block to the existing recipe
+Connect, `kapi init --server` adds the `server:` block to the existing `kapi.yaml`
 (idempotent; an already-connected project is a no-op):
 
 ```bash
@@ -379,7 +379,7 @@ ran init holds the claim token), but prints no workspace URLs until claimed.
 **Terminology and the voice profile reach the server after the claim.** Both
 are workspace-scoped, so an anonymous project's first push carries content
 only. Once the user has claimed, they open the claim URL, or you run
-`kapi auth login` then `kapi auth claim` (which also rebinds the recipe to the
+`kapi auth login` then `kapi auth claim` (which also rebinds `kapi.yaml` to the
 workspace URL):
 
 ```bash
@@ -392,7 +392,7 @@ kapi push               # synchronize content and declared context
 created on first push, a no-op when unchanged, a new server-side version when
 it changed, server-side edits are archived in the version history, never
 overwritten, and rules the server promoted from corrections are kept.
-Configure the voice binding in the recipe. Use `kapi check --ship` to enforce
+Configure the voice binding in `kapi.yaml`. Use `kapi check --ship` to enforce
 it in each environment where the project context is available.
 
 Tell the user the claim URL while unclaimed, and the project and review URLs
@@ -454,7 +454,7 @@ kapi terms export --format json     # every concept; --format csv -s en -t fr fo
 ```
 
 `kapi ls --untracked` is the surfaces half of the diff: what is on disk, minus
-what the recipe declares. It reports and never adopts: a file appearing there
+what `kapi.yaml` declares. It reports and never adopts: a file appearing there
 is a candidate, not a decision. Expect true positives the user will decline (a
 README, a fixture, a vendored page); that is the report working.
 
@@ -511,7 +511,7 @@ kapi add "support/**/*.md" --name acme-support --channel acme/docs
 ```
 
 If no declared channel fits, that is itself a proposal: a new channel on the
-profile, which is a recipe edit the user reviews.
+profile, which is an edit of `kapi.yaml` the user reviews.
 
 ## 3. Review with the user
 

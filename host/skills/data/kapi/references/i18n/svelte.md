@@ -97,7 +97,7 @@ in 2026 is betting on abandonware; Paraglide is the migration target.
     unit is per-locale content files, not catalogs.
 - **astro-i18next (T4, avoid). Warn the user explicitly:** it is dead: last
   release 1.0.0-beta.21 (March 2023), never reached 1.0, unresponsive to
-  Astro 4/5 issues. Do not start on it; migrate to Paraglide or the recipe.
+  Astro 4/5 issues. Do not start on it; migrate to Paraglide or `kapi.yaml`.
   During migration kapi can still translate its leftover catalogs:
   `kapi translate public/locales/en/translation.json --format i18next
   --target-lang fr -o public/locales/fr/translation.json`.

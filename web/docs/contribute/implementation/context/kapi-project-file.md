@@ -12,7 +12,7 @@ keywords: [kapi project file, kapi.yaml, KapiProject, YAML schema, Collection, C
 
 Implements [the project model](../../architecture/context/project-model.md) and [Coordinates and governance](../../architecture/context/coordinates-and-governance.md).
 
-This note describes how kapi parses, validates and saves the `kapi.yaml` project file. The [project file reference](/reference/project-file) lists every key with its type.
+This note describes how kapi parses, validates and saves the `kapi.yaml` project file. The [project file reference](/reference/project-manifest) lists every key with its type.
 
 ## Schema {#schema}
 

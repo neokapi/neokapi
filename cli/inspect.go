@@ -61,7 +61,7 @@ apply:
 
 Inside a project (the one -p names, or the one found from the working
 directory) a file is named by its project-relative path and read with the
-format and configuration the recipe binds, and each declared translation is
+format and configuration kapi.yaml binds, and each declared translation is
 listed among the editions. A file outside the project is named by its absolute
 path. A bilingual file whose reader has to be told the language of the
 translation it holds, such as a PO catalog, lists it with --target-lang. A
@@ -124,7 +124,7 @@ FILE "-" reads standard input.`,
 	f.BoolVar(&jsonl, "jsonl", false, "stream one JSON object per line (JSONL) instead of a JSON array")
 	f.BoolVar(&stats, "stats", false, "print blocks, words, characters and segments per file and in total, with a by-role breakdown, instead of the records")
 	f.StringSliceVar(&render, "render", nil, "also render each block to these formats (html, markdown, asciidoc) under \"projected\"")
-	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: what the recipe binds, else auto-detect by extension/content)")
+	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: what kapi.yaml binds, else auto-detect by extension/content)")
 	a.AddEngineFlag(f)
 	a.AddSourceLangFlag(f)
 	a.AddTargetLangFlag(f)

@@ -25,7 +25,7 @@ overview: |
 
   Findings and an overall score are attached as a `voice` annotation. The profile
   and the terms store are supplied by the host rather than by step configuration:
-  a recipe names this tool as a step (`kapi init` scaffolds exactly that) and the
+  `kapi.yaml` names this tool as a step (`kapi init` scaffolds exactly that) and the
   project's `defaults.voice` binding decides what it enforces. The standalone
   command is `kapi check --profile`.
 

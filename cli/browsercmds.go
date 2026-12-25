@@ -59,7 +59,7 @@ var browserGaps = map[string]browserGap{
 	"trust": {
 		short:  "List, inspect and change which projects may run commands or use a folder",
 		group:  "advanced",
-		reason: "the browser build grants execution trust to every recipe, since a page's recipe cannot start a subprocess, so there is no record to list or change",
+		reason: "the browser build grants execution trust to every project, since a project on a page cannot start a subprocess, so there is no record to list or change",
 	},
 	"telemetry": {
 		short:  "Show or change anonymous usage telemetry (status, on, off)",

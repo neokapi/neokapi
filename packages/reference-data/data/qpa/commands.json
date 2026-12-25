@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T09:52:21Z",
+  "generatedAt": "2026-12-24T23:34:52Z",
   "commands": [
     {
       "id": "add",
@@ -348,8 +348,8 @@
         "kapi config unset ai.model",
         "kapi config list",
         "kapi config set bowrain.server.url https://bowrain.example  # plugin namespace",
-        "kapi config name                     # recipe: print the project name",
-        "kapi config name \"My Project\"        # recipe: set the project name",
+        "kapi config name                     # kapi.yaml: print the project name",
+        "kapi config name \"My Project\"        # kapi.yaml: set the project name",
         "kapi config server.url https://bowrain.example/acme/app"
       ],
       "offlineCapable": true,
@@ -10519,7 +10519,7 @@
         "kapi up --pre-review   # then have the AI model score the translations awaiting review",
         "kapi up --materialize  # also write target-language files for the shippable locales",
         "kapi up --local        # connected project: run the loop on this machine, then push the results",
-        "kapi up -p kapi.yaml   # bring an explicit project recipe up to date"
+        "kapi up -p kapi.yaml   # bring the project of this kapi.yaml up to date"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

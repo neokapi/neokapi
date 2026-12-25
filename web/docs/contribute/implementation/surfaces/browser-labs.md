@@ -38,7 +38,8 @@ The front page opens a visitor's file in an engine of its own
 (`web/src/components/open-file/pageEngine.ts`). It runs in memory and stops
 when the visitor leaves the page, so the file is never in the browser's
 storage. `web/scripts/assert-opened-file-stays.mjs` checks this on a
-production build. The labs and the playground share the engine described here.
+production build, and CI runs it for every pull request that builds the site.
+The labs and the playground share the engine described here.
 
 The front page also offers a finding's replacement and the changed file as a
 download. `inspectAnnotated` with `fix: true` gives the finding a change

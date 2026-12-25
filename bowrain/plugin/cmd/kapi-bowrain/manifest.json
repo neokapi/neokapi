@@ -15,7 +15,7 @@
       {"name": "server-up", "hidden": true,
         "short": "Plumbing for kapi up's server venue: push, run the loop on the server, stream progress, pull results",
         "flags": [
-          {"name": "project", "short": "p", "type": "string", "description": "path to the project recipe"},
+          {"name": "project", "short": "p", "type": "string", "description": "path to kapi.yaml or its directory"},
           {"name": "json", "type": "bool", "description": "output the structured result as JSON"},
           {"name": "local", "type": "bool", "description": "run the loop on this machine instead of the server, then push the results"},
           {"name": "timeout", "type": "string", "description": "maximum time to wait for a server run to finish before pulling available results"},
@@ -65,7 +65,7 @@
       {
         "prefix": "bowrain",
         "app": "kapi-server",
-        "description": "Per-machine Bowrain defaults (the project's own server: block lives in the recipe)",
+        "description": "Per-machine Bowrain defaults (the project's own server: block lives in kapi.yaml)",
         "keys": [
           {"key": "server.url", "description": "Default Bowrain server URL offered by `kapi init`"}
         ]

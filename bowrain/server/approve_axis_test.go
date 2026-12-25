@@ -181,5 +181,5 @@ func TestApproveAxis_NoStoreConfigured(t *testing.T) {
 
 	var body ErrorResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-	assert.Contains(t, body.Error, "recipe changes not configured")
+	assert.Contains(t, body.Error, "kapi.yaml changes not configured")
 }

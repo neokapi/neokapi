@@ -81,7 +81,7 @@ kapi context note --withdraw 0n794e2gk7 --why "recorded the wrong way round"
 
 ## Suggestions from your files {#what-kapi-sees-in-the-files}
 
-`kapi context suggest` reads the files the recipe declares and records the
+`kapi context suggest` reads the files `kapi.yaml` declares and records the
 patterns it finds in them, with no AI model:
 
 | It finds | It suggests |
@@ -353,8 +353,8 @@ the rule again, or drop it, to settle it.
 A rule applies where its evidence was found: a term found in one product's
 reference pages applies to that product, and not to another product's
 tutorials. Evidence alone never widens a rule, and an assistant's note applies
-only where the assistant found it until a person applies it more widely. The [Context](/kapi/context#the-context-space) page explains how the
-recipe divides a project.
+only where the assistant found it until a person applies it more widely. The [Context](/kapi/context#the-context-space) page explains how
+`kapi.yaml` divides a project.
 
 Apply a rule more widely as you keep it, or later, by giving the id of an
 established rule:
@@ -441,7 +441,7 @@ same context, and appear in `kapi context log` beside the rest:
 ```
 
 A person's changes apply at once. An assistant's term, content-memory
-and recipe changes are rejected, through the MCP `apply_edits` tool and through
+and `kapi.yaml` changes are rejected, through the MCP `apply_edits` tool and through
 `kapi apply` from its shell alike, because writing a rule directly is a
 person's decision. The assistant records the rule with
 `kapi context note` instead, and you keep it. `kapi store import` also adds

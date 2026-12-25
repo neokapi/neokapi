@@ -50,7 +50,7 @@ The local source-settle loop, end to end:
 3. **Settle.** Fix the flagged terms, voice findings, or source text, through the round-trip (`kapi apply`) or your editor, so the next check clears them. Approving a source block is a `decide` operation on the source, for the strict `established` level.
 4. **Re-run.** `kapi up` re-settles only the blocks whose source changed and translates the newly-cleared ones. Repeat until nothing is held.
 
-The level is `defaults.translate_after` in the recipe:
+The level is `defaults.translate_after` in `kapi.yaml`:
 
 ```yaml
 defaults:
@@ -193,7 +193,7 @@ the note as it reads then. After three rejections of drafts of the
 same source, the loop drafts the block no more. `kapi status` and `kapi up` report
 it as waiting for a person to write the translation.
 
-The reasons and notes come from your review decisions only. A recipe that sets
+The reasons and notes come from your review decisions only. A `kapi.yaml` that sets
 `review_feedback` on a step does not load.
 
 ## Draft one block again {#draft-one-block-again}
@@ -216,7 +216,7 @@ is drafted too, because you asked for it.
 
 The new draft waits for review like any other, and the edit is recorded with
 the origin `flow:redraft`. The command prints the draft; `--json` returns it as
-data. A project whose recipe declares a server is refused unless you pass
+data. A project whose `kapi.yaml` declares a server is refused unless you pass
 `--local`, which drafts on this machine; the draft reaches the server with the
 next push. An assistant does the same through the `context_redraft`
 MCP tool, in the `review` tool set.

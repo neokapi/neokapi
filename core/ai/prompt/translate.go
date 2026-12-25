@@ -51,7 +51,7 @@ func (t Translate) steering() []Section {
 	if ins := strings.TrimSpace(t.Instruction); ins != "" {
 		out = append(out, Section{
 			Kind:    KindInstruction,
-			Origin:  "--instruction / recipe",
+			Origin:  "--instruction / kapi.yaml",
 			Heading: "Instruction (apply when translating):",
 			Text:    ins,
 		})

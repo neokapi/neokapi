@@ -135,7 +135,7 @@ func TestEdit_WritesNothingItCannotRead(t *testing.T) {
 		require.NoError(t, os.Mkdir(path, 0o755))
 		_, err := Edit(t.Context(), path, LoadOptions{}, edit)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "read project file")
+		assert.Contains(t, err.Error(), "read project manifest")
 		info, err := os.Stat(path)
 		require.NoError(t, err)
 		assert.True(t, info.IsDir(), "nothing is written in its place")

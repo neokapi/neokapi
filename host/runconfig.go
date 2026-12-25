@@ -104,11 +104,11 @@ func (a *App) AddUpRunFlags(cmd Command) {
 // it. The file-level flags of kapi translate are the ones people reach for
 // most.
 var upRecipeFlags = map[string]string{
-	"format": "--format does not apply to kapi up: set a collection's format in the recipe, under the collection's format: key (collections[].format.name)",
-	"engine": "--engine does not apply to kapi up: the recipe selects the format engine, under defaults.engine (or defaults.formats.<name>.engine for one format)",
-	"target-lang": "--target-lang does not apply to kapi up: the recipe sets the languages, under defaults.target_languages. " +
+	"format": "--format does not apply to kapi up: set a collection's format in kapi.yaml, under the collection's format: key (collections[].format.name)",
+	"engine": "--engine does not apply to kapi up: kapi.yaml selects the format engine, under defaults.engine (or defaults.formats.<name>.engine for one format)",
+	"target-lang": "--target-lang does not apply to kapi up: kapi.yaml sets the languages, under defaults.target_languages. " +
 		"To translate one file into one language, run kapi translate <file> --target-lang <locale>",
-	"input": "--input does not apply to kapi up: it converges the files the recipe's collections name (collections[].path, or collections[].content[].path in a collection with a content list). " +
+	"input": "--input does not apply to kapi up: it converges the files the collections in kapi.yaml name (collections[].path, or collections[].content[].path in a collection with a content list). " +
 		"To translate one file, run kapi translate <file> --target-lang <locale>",
 	"output": "--output does not apply to kapi up: each target is written where its collection's target: pattern says (collections[].target, or collections[].content[].target in a collection with a content list). " +
 		"To write one translated file elsewhere, run kapi translate <file> --target-lang <locale> -o <path>",

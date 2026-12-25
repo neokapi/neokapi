@@ -23,7 +23,7 @@ func NewApplyCmd(a *App) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:     "apply [flags] [CHANGESET]",
-		Short:   "Apply a change set: content edits, review decisions, terms and recipe fields",
+		Short:   "Apply a change set: content edits, review decisions, terms and fields of kapi.yaml",
 		GroupID: "work",
 		Long: `Apply a change set, the write sibling of 'kapi inspect'. A change set is
 kapi.change/v1: one JSON object with its operations under "ops", JSONL with the
@@ -50,13 +50,13 @@ translation a bilingual file (XLIFF, PO) holds names its language as the
 edition, and a PO catalog is read in the one language the change set names.
 
 decide records a review decision on the revision a person read. term, memory
-and recipe write a term, a content-memory pair or a recipe field into the
+and recipe write a term, a content-memory pair or a field of kapi.yaml into the
 project, after the content they refer to. kapi apply records every change as
 the person or agent the environment names (see 'kapi help growing-context').
 That holds for a change set a run printed with --print-ops too: the "origin"
 its operations state (the tool that produced a translation) is not kept, and
 kapi apply says so in one line.
-A decision other than prereview, a term, a content-memory pair and a recipe field
+A decision other than prereview, a term, a content-memory pair and a field of kapi.yaml
 are a person's: run from an agent's shell they are refused.
 
 A code comment is a block of its source file, keyed as 'kapi check' and 'kapi
@@ -130,8 +130,8 @@ comment failed; 5 when a backend did not answer.`,
 	f.BoolVar(&asJSON, "json", false, "print the result as JSON (kapi.change-result/v1)")
 	f.BoolVar(&schema, "schema", false, "print the JSON Schema of a change set, or of the one operation named (kapi apply --schema set_attribute), and exit")
 	f.BoolVar(&printOps, "print-ops", false, "print the change set as decoded, with its defaults filled in, and apply nothing")
-	f.StringVar(&out, "out", "", "outside a project, the file to write the one edition the change set adds to a document (a translation of it); inside one, the recipe's target names it")
-	f.StringVarP(&a.FormatFlag, "format", "f", "", "format of every document the change set names (default: what the recipe binds, else auto-detect)")
+	f.StringVar(&out, "out", "", "outside a project, the file to write the one edition the change set adds to a document (a translation of it); inside one, the target in kapi.yaml names it")
+	f.StringVarP(&a.FormatFlag, "format", "f", "", "format of every document the change set names (default: what kapi.yaml binds, else auto-detect)")
 	a.AddEngineFlag(f)
 	a.AddEncodingFlag(f, "", "charset the input is read in and the output written in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)")
 	inPlaceFlag = RegisterInPlace(f, "keep a copy of each file the change set replaces, with the SUFFIX given (--in-place=.bak)")

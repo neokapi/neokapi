@@ -1291,14 +1291,14 @@
               },
               {
                 "additionalProperties": false,
-                "description": "Set one recipe field through its allowlist.",
+                "description": "Set one field of kapi.yaml through its allowlist.",
                 "properties": {
                   "op": {
                     "const": "recipe",
                     "type": "string"
                   },
                   "path": {
-                    "description": "the recipe field, as a dotted path",
+                    "description": "the field of kapi.yaml, as a dotted path",
                     "type": "string"
                   },
                   "value": {
@@ -1317,7 +1317,7 @@
           "type": "array"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "require_basis": {
@@ -1394,7 +1394,7 @@
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "require": {
@@ -1463,7 +1463,7 @@
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "require": {
@@ -1501,7 +1501,7 @@
           "type": "integer"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         }
       },
@@ -1525,7 +1525,7 @@
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         }
       },
@@ -1550,11 +1550,11 @@
           "type": "string"
         },
         "product": {
-          "description": "voice: the recipe product whose voice is re-bound, or defaults for defaults.voice",
+          "description": "voice: the product in kapi.yaml whose voice is re-bound, or defaults for defaults.voice",
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "replacement": {
@@ -1562,7 +1562,7 @@
           "type": "string"
         },
         "scope": {
-          "description": "term_rule: the recipe product the rule holds under (default: everywhere)",
+          "description": "term_rule: the product in kapi.yaml the rule holds under (default: everywhere)",
           "type": "string"
         },
         "term": {
@@ -1610,7 +1610,7 @@
           "type": "integer"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "where": {
@@ -1648,7 +1648,7 @@
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "where": {
@@ -1687,7 +1687,7 @@
           "type": "integer"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "relation": {
@@ -1740,7 +1740,7 @@
           "type": "object"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "quote": {
@@ -1801,7 +1801,7 @@
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         }
       },
@@ -1829,7 +1829,7 @@
           "type": "string"
         },
         "local": {
-          "description": "in a project whose recipe declares a server, draft on this machine; the draft reaches the server with the next push",
+          "description": "in a project whose kapi.yaml declares a server, draft on this machine; the draft reaches the server with the next push",
           "type": "boolean"
         },
         "locale": {
@@ -1837,7 +1837,7 @@
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         }
       },
@@ -1862,7 +1862,7 @@
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "query": {
@@ -1886,7 +1886,7 @@
       "additionalProperties": false,
       "properties": {
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "session": {
@@ -1915,7 +1915,7 @@
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         }
       },
@@ -1940,7 +1940,7 @@
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         }
       },
@@ -2001,7 +2001,7 @@
           "type": "integer"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         }
       },
@@ -2039,7 +2039,7 @@
           "type": "string"
         },
         "project": {
-          "description": "The project whose first target language this call defaults to: its kapi.yaml recipe, its root directory, or any path inside it. Defaults to the project the MCP server started in. An explicit target_lang wins.",
+          "description": "The project whose first target language this call defaults to: its kapi.yaml, its root directory, or any path inside it. Defaults to the project the MCP server started in. An explicit target_lang wins.",
           "type": "string"
         },
         "rules_path": {
@@ -2122,7 +2122,7 @@
           "type": "object"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         }
       },
@@ -2150,7 +2150,7 @@
           "type": "string"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         }
       },
@@ -2195,7 +2195,7 @@
           "type": "boolean"
         },
         "project": {
-          "description": "The project whose first target language this call defaults to: its kapi.yaml recipe, its root directory, or any path inside it. Defaults to the project the MCP server started in. An explicit target_lang wins.",
+          "description": "The project whose first target language this call defaults to: its kapi.yaml, its root directory, or any path inside it. Defaults to the project the MCP server started in. An explicit target_lang wins.",
           "type": "string"
         },
         "target": {
@@ -2370,7 +2370,7 @@
           "type": "string"
         },
         "project": {
-          "description": "The project whose first target language this call defaults to: its kapi.yaml recipe, its root directory, or any path inside it. Defaults to the project the MCP server started in. An explicit target_lang wins.",
+          "description": "The project whose first target language this call defaults to: its kapi.yaml, its root directory, or any path inside it. Defaults to the project the MCP server started in. An explicit target_lang wins.",
           "type": "string"
         },
         "provider": {
@@ -2568,7 +2568,7 @@
           "type": "boolean"
         },
         "materialize": {
-          "description": "after the loop, write the target-language files for every shippable locale (overrides the recipe's materialize policy); runs on this machine, so a server-connected project also needs local",
+          "description": "after the loop, write the target-language files for every shippable locale (overrides the materialize policy in kapi.yaml); runs on this machine, so a server-connected project also needs local",
           "type": "boolean"
         },
         "no_checks": {
@@ -2584,7 +2584,7 @@
           "type": "boolean"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         },
         "recycle_only": {
@@ -2605,7 +2605,7 @@
           "type": "boolean"
         },
         "project": {
-          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "description": "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
         }
       },

@@ -212,7 +212,7 @@ func CollectionForAdd(proj *coreproj.KapiProject, name, channel string) (*corepr
 			continue
 		}
 		if channel != "" && coll.Channel != "" && coll.Channel != channel {
-			return nil, fmt.Errorf("collection %q is bound to channel %q. Repoint it in the recipe rather than through an add", name, coll.Channel)
+			return nil, fmt.Errorf("collection %q is bound to channel %q. Repoint it in kapi.yaml rather than through an add", name, coll.Channel)
 		}
 		if coll.Channel == "" {
 			coll.Channel = channel
@@ -269,7 +269,7 @@ func CollectionRelativeTarget(coll *coreproj.Collection, target string) (string,
 	}
 	rel, ok := strings.CutPrefix(filepath.ToSlash(target), base+"/")
 	if !ok {
-		return "", fmt.Errorf("collection %q writes its targets under %q, and %q is not inside it. Give a target under %s/, or set it in the recipe", coll.Name, base, target, base)
+		return "", fmt.Errorf("collection %q writes its targets under %q, and %q is not inside it. Give a target under %s/, or set it in kapi.yaml", coll.Name, base, target, base)
 	}
 	return rel, nil
 }
@@ -309,7 +309,7 @@ func SetTrackedTarget(proj *coreproj.KapiProject, recipePath, pattern, target st
 		return false, -1, fmt.Errorf("%s is not tracked in %s", pattern, recipe)
 	case 1:
 	default:
-		return false, -1, fmt.Errorf("%s is tracked by %d entries in %s. Set the target in the recipe on the one that should carry it", pattern, len(entries), recipe)
+		return false, -1, fmt.Errorf("%s is tracked by %d entries in %s. Set the target in kapi.yaml on the one that should carry it", pattern, len(entries), recipe)
 	}
 	e := entries[0]
 	c := &proj.Collections[e.coll]

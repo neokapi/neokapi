@@ -69,7 +69,7 @@ func voiceBindingName(rc *project.ResolvedGovernance) string {
 // rules after the ones in force.
 func (r Resolver) At(ctx context.Context, point project.GovernancePoint, locale string, extra []coreprofile.TermRule) (*Context, error) {
 	if r.Project == nil {
-		return nil, errors.New("governing: no recipe to resolve from")
+		return nil, errors.New("governing: no kapi.yaml to resolve from")
 	}
 	rc, err := r.Project.ResolveGovernanceFor(point)
 	if err != nil {
