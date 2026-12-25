@@ -59,14 +59,14 @@ func describeProject(p *dataroot.CheckoutProject) string {
 	}
 }
 
-// OtherProjectAt names the project of state recorded for another directory at
-// the layout's location when it is a different project from the layout's, and
+// OtherProjectAt names the project of state kept for another directory at the
+// layout's location when it is a different project from the layout's, and
 // returns "" otherwise. Such state is never offered for a relink.
 func OtherProjectAt(l Layout) string {
 	path := dataroot.NormalizePath(l.Root)
 	current, _ := checkoutProjectOf(l)
 	for _, c := range dataroot.Checkouts() {
-		if c.Record.Path != path || filepath.Clean(c.Dir) == filepath.Clean(l.LocalStateDir()) {
+		if c.Record.Path != path || filepath.Clean(c.Dir) == filepath.Clean(l.LocalStateDir()) || !holdsKeptState(c) {
 			continue
 		}
 		if _, err := relinkVerdict(c.Record.Project, current); err != nil {

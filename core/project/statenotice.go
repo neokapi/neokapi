@@ -3,6 +3,7 @@ package project
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/dataroot"
@@ -49,7 +50,7 @@ func LegacyStateIn(l Layout) []string {
 // The names of the one-time lines about a checkout's state. The checkout's
 // record keeps each in its told set once a person was shown it.
 const (
-	// NoticeEarlierAtPath: state recorded for another directory at the
+	// NoticeEarlierAtPath: state kept for another directory at the
 	// checkout's location, which `kapi state relink` takes.
 	NoticeEarlierAtPath = "earlier-at-path"
 	// NoticeWorkInTree: a `.kapi/work` in the checkout, which kapi no longer
@@ -82,7 +83,7 @@ func PendingStateNotices(l Layout) []PendingStateNotice {
 		told = rec.Told
 	}
 	var out []PendingStateNotice
-	if !told[NoticeEarlierAtPath] && dataroot.RecordedElsewhereAt(l.Root) {
+	if !told[NoticeEarlierAtPath] && slices.ContainsFunc(dataroot.RecordedElsewhereAt(l.Root), holdsKeptState) {
 		out = append(out, PendingStateNotice{Name: NoticeEarlierAtPath, Message: earlierAtPathMessage(l)})
 	}
 	if _, err := rootpath.Stat(l.Root, filepath.Join(l.StateDir, WorkDirName)); err == nil && !told[NoticeWorkInTree] {

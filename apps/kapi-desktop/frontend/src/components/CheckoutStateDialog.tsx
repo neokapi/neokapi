@@ -45,7 +45,7 @@ export function CheckoutStateDialog({
     >
       <DialogContent data-testid="checkout-state" className="sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle>{t("Saved data from an earlier kapi")}</DialogTitle>
+          <DialogTitle>{t("Earlier saved data")}</DialogTitle>
           <p data-slot="checkout-state-project" className="font-medium" translate="no">
             {projectName}
           </p>
