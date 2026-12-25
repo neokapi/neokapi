@@ -22,9 +22,15 @@ const router = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   useSearch: () => search.value,
   useNavigate: () => router.navigate,
-  Link: ({ to, children }: { to: string; children?: React.ReactNode }) => (
-    <a href={to}>{children}</a>
-  ),
+  Link: ({
+    to,
+    params,
+    children,
+  }: {
+    to: string;
+    params?: { workspace: string };
+    children?: React.ReactNode;
+  }) => <a href={to.replace("$workspace", params?.workspace ?? "$workspace")}>{children}</a>,
 }));
 
 afterEach(() => {
@@ -791,6 +797,30 @@ describe("GithubSetupRoute account link", () => {
     expect(api.linkGitHubAccount).toHaveBeenCalledWith("gh-code", "link.signed");
     expect(api.githubSignIn).not.toHaveBeenCalled();
     expect(api.listInstallationRepos).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["their own workspace", "ada", "ada"],
+    ["the first workspace of a person without one", undefined, "sam"],
+  ])("leads back to the settings under %s", async (_, handle, slug) => {
+    search.value = { code: "gh-code", state: "link.signed" };
+    setup({
+      overrides: {
+        linkGitHubAccount: vi
+          .fn()
+          .mockResolvedValue({ available: true, linked: true, login: "ada-gh" }),
+        getCurrentUser: vi
+          .fn()
+          .mockResolvedValue({ id: "u-ada", email: "ada@example.com", avatar_url: "", handle }),
+        listWorkspaces: vi.fn().mockResolvedValue([
+          { id: "w-sam", slug: "sam", name: "Sam", type: "personal", role: "owner" },
+          { id: "w-ada", slug: "ada", name: "Ada", type: "personal", role: "owner" },
+        ]),
+      },
+    });
+
+    const back = await screen.findByText("Back to account settings");
+    expect(back).toHaveAttribute("href", `/${slug}/user-settings`);
   });
 
   it("says when the account is not linked", async () => {

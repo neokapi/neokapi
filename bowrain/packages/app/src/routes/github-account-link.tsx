@@ -8,9 +8,8 @@ import {
   Loader2,
   PageContainer,
   useApi,
-  type Workspace,
 } from "@neokapi/ui";
-import { workspacesQueryOptions } from "../queries";
+import { currentUserQueryOptions, workspacesQueryOptions } from "../queries";
 
 /** The state prefix of a GitHub account link, as the server sends it. */
 export const GITHUB_LINK_STATE_PREFIX = "link.";
@@ -29,9 +28,11 @@ export function GitHubAccountLinkReturn({ code, state }: { code: string; state: 
     retry: false,
     staleTime: Infinity,
   });
+  const user = useQuery(currentUserQueryOptions(api));
   const workspaces = useQuery(workspacesQueryOptions(api));
-  const home: Workspace | undefined =
-    workspaces.data?.find((w) => w.type === "personal") ?? workspaces.data?.[0];
+  // The settings are the same under every workspace. A person without one of
+  // their own opens them under the first they are in.
+  const home = user.isPending ? undefined : user.data?.handle || workspaces.data?.[0]?.slug;
 
   return (
     <PageContainer width="narrow" className="pt-12">
@@ -63,7 +64,7 @@ export function GitHubAccountLinkReturn({ code, state }: { code: string; state: 
         {!linked.isPending && home && (
           <Link
             to="/$workspace/user-settings"
-            params={{ workspace: home.slug }}
+            params={{ workspace: home }}
             className="text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
             Back to account settings
