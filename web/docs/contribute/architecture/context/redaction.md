@@ -170,9 +170,9 @@ inline structure on write and some do not:
 
 ### Policy and readers {#the-policy-and-its-readers}
 
-The recipe declares redaction under `defaults.redaction`, on a collection and
+`kapi.yaml` declares redaction under `defaults.redaction`, on a collection and
 on a content item. Each declaration refers to a separate rules file, so the
-sensitive term list is kept out of the committed recipe:
+sensitive term list is kept out of the committed project manifest:
 
 ```yaml
 defaults:
@@ -301,7 +301,7 @@ and offline, and it cannot leak anything itself. Model detection with a cloud
 model sends source during detection, so it is opt-in.
 
 **A separate rules file.** The term list is itself sensitive. A separate file
-can stay untracked, and the recipe still records that redaction is enabled.
+can stay untracked, and `kapi.yaml` still records that redaction is enabled.
 
 ## Consequences {#consequences}
 

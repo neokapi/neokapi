@@ -31,14 +31,14 @@ before the flag was set.
 
 | Path | Where |
 | --- | --- |
-| `make` in the root and in `bowrain/` | `scripts/lib/goflags.mk`, included by both Makefiles, appends `-trimpath` to `GOFLAGS` once and exports it, so every recipe and every script a recipe runs inherits it |
+| `make` in the root and in `bowrain/` | `scripts/lib/goflags.mk`, included by both Makefiles, appends `-trimpath` to `GOFLAGS` once and exports it, so every `kapi.yaml` and every script a `kapi.yaml` runs inherits it |
 | CI | `.github/actions/setup-go-modules` exports it; a workflow that installs Go without that action sets `GOFLAGS: -trimpath` in its `env` |
 | Agent sessions | `.claude/settings.json` sets `GOFLAGS=-trimpath` in `env` |
 | Release builds | Each release `go build` passes `-trimpath` itself, as it did before; the shipped binaries do not change |
 
 `scripts/check-go-trimpath.py` (in `make lint`, `make pre-push` and the *Repo
 guards* CI job) fails when one of these drifts: a Makefile that stops including
-the fragment, a recipe, script or workflow that assigns `GOFLAGS` without the
+the fragment, a `kapi.yaml`, script or workflow that assigns `GOFLAGS` without the
 flag or unsets it, a workflow job that installs Go without setting it, or agent
 settings without it.
 

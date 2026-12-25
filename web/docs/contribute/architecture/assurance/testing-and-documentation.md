@@ -103,7 +103,7 @@ user story against real files and checks the input and output of the commands.
 Every in-repo run of `kapi` that is not the dogfood workflow must isolate itself.
 The end-to-end suite does this. `TestMain` sets a throwaway config, data, and
 cache home, turns off project discovery, and restricts plugin discovery. Without
-this, a suite run from inside the tree would find the repository's own recipe by
+this, a suite run from inside the tree would find the repository's own project manifest by
 walking up from the working directory, and would act on it.
 
 **Frontend tests** run under the workspace runner from a single root install.
@@ -282,7 +282,7 @@ no separate plugin instances. User-facing docs are under `kapi/`, `framework/`,
 `react/`, `toolbox/`, and `reference/`. Contributor docs are under
 `contribute/architecture/` and `contribute/implementation/`.
 
-The site is itself a kapi project. The recipe includes `web/docs/` as
+The site is itself a kapi project. `kapi.yaml` includes `web/docs/` as
 a collection. A pseudo locale (`qps`) marks text so a missing string
 stands out in English. The site can also build from published translations.
 The source locale fails the build for a broken link. In a target locale

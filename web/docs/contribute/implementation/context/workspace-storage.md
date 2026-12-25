@@ -35,7 +35,7 @@ keys. Otherwise the name is a sanitized prefix of at most 32 bytes, followed by
 the first eight bytes of the key's SHA-256 in hex. An empty key uses the file
 `unidentified.db`.
 
-A recipe with neither an `id:` nor a `name:` gets the key
+A `kapi.yaml` with neither an `id:` nor a `name:` gets the key
 `workspace.KeyForCheckout(normalizedRoot)`. This is `at_` followed by the
 first ten bytes of `SHA-256` over the slash-separated normalized checkout
 path, in lowercase unpadded base32.
@@ -107,11 +107,11 @@ returns.
 ## Project registration on first use {#projects-register-on-first-use}
 
 The host [binds the workspace](https://github.com/neokapi/neokapi/blob/main/host/projectstore.go)
-using the recipe's `id`, then its `name`, then the
+using the project manifest's `id`, then its `name`, then the
 [checkout fallback](https://github.com/neokapi/neokapi/blob/main/core/workspace/local.go).
 Opening a project in a writable workspace registers its key, display name,
 checkout path and last-active time in `workspace.db`. A draft waits until
-its recipe is on disk. A read-only workspace skips registration.
+its `kapi.yaml` is on disk. A read-only workspace skips registration.
 
 Opening another checkout adds its path to the same registration. An
 unchanged registration writes nothing, so the log's revision stays the same
@@ -630,7 +630,7 @@ between is delivered by reading again. A run that delivers a locale first
 replaces the drafts from an earlier run with its own.
 
 A translation's file can also appear in other ways. A person writes it,
-`kapi pull` or a checkout adds it, or a pass writes it after the recipe
+`kapi pull` or a checkout adds it, or a pass writes it after `kapi.yaml`
 switched to `manual`. The end of every run **settles** such an edition. The
 workspace releases each block that the file already contains and each draft
 that a tool made. It keeps the wording that a person or an agent wrote and that
@@ -654,10 +654,10 @@ withheld values, in kept drafts too.
 
 ## Sharing through a remote {#sharing-through-a-remote}
 
-`host.ResolveContextBackend` reads the recipe without opening a store.
+`host.ResolveContextBackend` reads `kapi.yaml` without opening a store.
 `ContextBackendInfo.From` records how it resolved the backend.
 
-| Recipe | Backend | `From` |
+| Project manifest | Backend | `From` |
 | --- | --- | --- |
 | No `server.url` | `local` | `default` |
 | `server.url` | `server` | `venue` |
@@ -961,7 +961,7 @@ the content memory's variants, the terms store's terms, the block cache's
 `targets/<locale>` overlays and its `block_texts` rows. The stores apply
 `locale.Normalize` on every write, read and list. So a producer that writes
 `targets/nb_NO` and a reader that requests `targets/nb-NO` use one overlay.
-Rows that a store wrote before it normalized locales use the recipe's spelling
+Rows that a store wrote before it normalized locales use the project manifest's spelling
 from that time. `projectdb.NonCanonicalLocales` reports them across both
 pools, with the pool of each row. `kapi status` and `kapi up` print the report
 once, with the fix for that pool. The projection is derived, so deleting the

@@ -34,7 +34,7 @@ German and Dutch.
 
 ```
 samples/compass/
-├── kapi.yaml                 # the recipe: one point, three target languages, two gates
+├── kapi.yaml                 # one point, three target languages, two gates
 ├── context/                  # read in with `kapi store import ./context`
 │   ├── voice.yaml            # the Northsea voice, cut to the one channel this ships on
 │   ├── terms.json            # the vocabulary this sample ships
@@ -80,16 +80,16 @@ at, which is what stops *vessel* becoming *ship* on the way into another languag
 
 ## The two gates
 
-A language picker asks two independent questions, and the recipe answers them
+A language picker asks two independent questions, and `kapi.yaml` answers them
 with two gates over the same lifecycle ladder:
 
-| Gate | Recipe | Question it answers |
+| Gate | Project manifest | Question it answers |
 | --- | --- | --- |
 | `ship_gate` | `translated: 100`, `established: 50` | Is this language safe to offer at all? |
 | `established_gate` | `established: 100` | Has a person approved every string in it? |
 
 One bar for every language, deliberately. A per-locale bar would make the
-picker's three states an artefact of the recipe rather than of the work. With a
+picker's three states an artefact of `kapi.yaml` rather than of the work. With a
 bar on every language, no language reads as `not_gated`.
 
 The picker reads `kapi status --ship`, whose whole output is locale →
@@ -238,7 +238,7 @@ content memory does not answer, so a rewrite quoted one provider call and spent
 three ([#1974](https://github.com/neokapi/neokapi/issues/1974)); `kapi apply` refusing
 the indented change-set that `kapi status --review --json --jq` prints, so the
 review round-trip did not compose; and a decision record written with absolute
-machine paths in it when the recipe was named by a relative `-p`.
+machine paths in it when `kapi.yaml` was named by a relative `-p`.
 
 ## Where it is used
 

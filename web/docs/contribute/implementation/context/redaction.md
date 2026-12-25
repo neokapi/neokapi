@@ -107,7 +107,7 @@ rules withheld its values.
 the item that claims the file (`ItemForPath`), else that item's collection,
 else the defaults. `host.RedactionFor` wraps it. `RedactionSpec.validateAt`
 checks every level against one shape. A declaration that sets `rules`,
-`detectors` or `placeholder` without `enabled: true` fails the recipe load.
+`detectors` or `placeholder` without `enabled: true` fails the load of `kapi.yaml`.
 
 ## Readers {#readers}
 
@@ -198,7 +198,7 @@ that document's policy. It stores each run sequence in the vault under its
 edition and revision. For a project that declares a policy, the recorder leaves
 the change set out of every record. If the recorder has a document only by key,
 it looks the document up in the document index. If the file still cannot be
-found, the document falls under every policy the recipe declares. With one
+found, the document falls under every policy `kapi.yaml` declares. With one
 policy, the document is redacted with it. With several policies, the record
 keeps only revisions and hashes, and the workspace home does not store the
 document. The reason is that successive redact passes number their tokens the
@@ -236,7 +236,7 @@ revisions and hashes, and the workspace home keeps no edition.
 | Rejected drafts and reviewers' notes | the decision record (`BlockContext.Rejections`) | translate |
 | Each term and its replacement, the do-not-translate terms | the term rules (`profile.TermRuleMap`) | translate, review |
 | Guidance, style, patterns, examples | the voice profile (`profile.RenderVoiceGuide`) | translate, review, voice-check |
-| The instruction | `--instruction`, the recipe, a fix pass's findings | translate, segment |
+| The instruction | `--instruction`, `kapi.yaml`, a fix pass's findings | translate, segment |
 | The domain | a tool preset | term-extract, voice-infer |
 | The known terms | the terms store | entity-extract |
 | The neighbouring lines | the document | media-refine |

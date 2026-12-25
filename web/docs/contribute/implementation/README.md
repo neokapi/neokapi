@@ -63,7 +63,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 
 | Note | Implements |
 | --- | --- |
-| [kapi.yaml Project File Format](context/kapi-project-file.md) | [The project model](../architecture/context/project-model.md), [Coordinates and governance](../architecture/context/coordinates-and-governance.md) |
+| [The kapi.yaml Project Manifest](context/kapi-project-file.md) | [The project model](../architecture/context/project-model.md), [Coordinates and governance](../architecture/context/coordinates-and-governance.md) |
 | [Terminology Data Model](context/terminology-data-model.md) | [Terms](../architecture/context/terms.md) |
 | [Content Memory Matching Algorithm](context/memory-matching-algorithm.md) | [Content memory](../architecture/context/content-memory.md) |
 | [Workspace storage](context/workspace-storage.md) | [The context store and graph](../architecture/context/context-store-and-graph.md) |

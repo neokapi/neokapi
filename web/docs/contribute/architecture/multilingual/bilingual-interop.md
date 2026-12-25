@@ -55,7 +55,7 @@ or off between extractions without breaking a merge.
 ## The two verbs {#the-two-verbs}
 
 The project commands distinguish a translation handoff from writing
-completed files. Extract selects the recipe's target languages by default.
+completed files. Extract selects the project manifest's target languages by default.
 `--target-lang` restricts extraction to the listed locales. Merge reads the
 language of each returned file.
 
@@ -66,11 +66,10 @@ language of each returned file.
 
 For XLIFF and PO, `-i` accepts a file, a glob or a directory and can be
 repeated. One batch can mix languages and formats. With no input, `merge`
-writes the project's stored targets to the files named by the recipe.
+writes the project's stored targets to the files named by `kapi.yaml`.
 
 Both verbs resolve the project like every project-aware command: an explicit
-`-p`, then `KAPI_PROJECT`, then the git-style upward walk to a `kapi.yaml`
-recipe ([the project model](../context/project-model.md)). `merge` needs a project or a
+`-p`, then `KAPI_PROJECT`, then the git-style upward walk to a `kapi.yaml` ([the project model](../context/project-model.md)). `merge` needs a project or a
 `.kpz` workspace. `kapi merge work.kpz -o out/` writes the target-language
 files of an ad-hoc workspace with no project in scope
 ([Content packages](content-packages.md)). Inside a project, `kapi merge` with no
@@ -99,7 +98,7 @@ faithful reconstruction. They solve different problems, so they stay separate
 verbs:
 
 - `kapi apply` applies a **reviewed** change set (a content fix, a decision, or
-  an edit to a term, a memory pair, a recipe field) whole or not at all. Each
+  an edit to a term, a memory pair, a `kapi.yaml` field) whole or not at all. Each
   edit is guarded by the revision it read and by the inline-code fidelity
   guard. When an edit is stale, the command exits with the gate code, so a fix
   loop reads again. It never adds anything to the memory as a side effect.
@@ -162,9 +161,9 @@ moves the marker positions onto the block.
 capability, like generative and interchange. An `InlineAnnotationWriter` lists
 the annotation types it can draw. The registry records them in `FormatInfo`
 without loading a plugin ([the format system](../engine/format-system.md)). The
-declaration is an upper limit. `defaults.annotations.write` in the recipe can
+declaration is an upper limit. `defaults.annotations.write` in `kapi.yaml` can
 narrow it but cannot widen it. A type that a format cannot write has no effect
-and causes no failure, because one recipe describes many outputs. The XLIFF 2
+and causes no failure, because one `kapi.yaml` describes many outputs. The XLIFF 2
 writer draws a located term as an `<sm>`/`<em>` pair inserted into the inline
 IR at write time. It never uses an `<mrk>`. Only the pair can mark a span that
 does not nest inside one element, and anchors exist to express such spans. The
@@ -226,7 +225,7 @@ PO stores the same data as extracted comments (`#. kapi-batch:`,
 `#. kapi-source-file:`, `#. kapi-source-hash:` on the header entry;
 `#. kapi-block:`, `#. kapi-if-match:` and `#. kapi-basis:` on each entry) and
 the language in the header's `Language` field. An editor can rewrite the header
-so that its language is none of the recipe's target languages. In that case
+so that its language is none of the project manifest's target languages. In that case
 merge uses the extraction that wrote the file, found in the batch's manifest by
 the file name extract gave it. If no such extraction exists, merge rejects that
 file. A `.kpz` records the revisions by block id in its interchange task. The
@@ -245,7 +244,7 @@ context history separately using a [context package](content-packages.md).
 writes:
 
 - an exact match pre-fills `<target>` with `state="translated"`;
-- a fuzzy match at or above the recipe's threshold pre-fills with
+- a fuzzy match at or above the project manifest's threshold pre-fills with
   `state="fuzzy"` and a match-quality sub-state;
 - an **ambiguous** match (several full-score exact matches with different
   targets) is never pre-filled. An unattended merge would publish an arbitrary
@@ -271,7 +270,7 @@ the edition of the unit's language. Each operation uses the unit's `if-match`
 as its `if_match` and the unit's `basis` as its `basis`. Merge applies the
 change set through the change service under `require_basis` and the enforce
 gate. The service reads the source and joins its translation from the file set
-by the recipe's target template. It applies the operations and writes that file
+by the project manifest's target template. It applies the operations and writes that file
 (`filehome.Options.Materialize`). A translation in a document format is written
 from the source's skeleton, so it follows its source's structure. A standalone
 translation catalog (a PO catalog next to a PO source) is read and written in
@@ -321,7 +320,7 @@ gains or loses a block, the blocks after it in that section pair with their
 neighbours' translations. A return for such a file must therefore include
 every unit.
 
-## Recipe surface {#recipe-surface}
+## Project manifest surface {#recipe-surface}
 
 ```yaml
 defaults:
@@ -346,7 +345,7 @@ the allowed set. When a section is absent, its defaults apply.
 - [The format system](../engine/format-system.md): the XLIFF, PO and skeleton code the carriers use, the marks a writer can draw, and reader-assigned identity
 - [Segmentation](segmentation.md): the overlay a segment span comes from
 - [Content packages](content-packages.md): the `.kpz` container, its bilingual profile, and the ad-hoc workspace
-- [The project model](../context/project-model.md): recipe resolution and the extraction cache
+- [The project model](../context/project-model.md): how kapi finds `kapi.yaml` and the extraction cache
 - [Content memory](../context/content-memory.md): lookup, segment lookup, and merge provenance
 - [Redaction](../context/redaction.md): what `--redact` keeps out of a file that leaves the machine
 - [Agent surfaces](../surfaces/agent-surfaces.md): the monolingual `inspect`/`apply` loop

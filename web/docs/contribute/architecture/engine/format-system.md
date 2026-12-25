@@ -104,7 +104,7 @@ A document's **charset** is determined once, when the document is opened. Every
 caller that reads a document opens it through `format.OpenDocument`.
 `format.OpenDocument` decodes the bytes to UTF-8 before the reader receives
 them. A byte-order mark takes priority. Next comes the declared encoding
-(`--encoding`, the recipe's `defaults.encoding`). With neither, the bytes pass
+(`--encoding`, the project manifest's `defaults.encoding`). With neither, the bytes pass
 through as UTF-8. The reader records the resulting encoding on the root `Layer`.
 Some readers have their own charset heuristic (the XML prolog, the PO header).
 Such a reader applies it only when `format.OpenDocument` did not determine the
@@ -123,7 +123,7 @@ explicit value overrides the run's encoding). Readers already normalize BOM and
 newlines at parse time, so these options control only *output* style. They are
 writer configuration and not a pipeline stage. You set them under the reserved
 `output` key of the ordinary per-format config
-(`defaults.formats[<id>].config` in a `kapi.yaml` recipe). Every writer that
+(`defaults.formats[<id>].config` in a `kapi.yaml`). Every writer that
 embeds the base gets the behaviour with no per-format code
 ([the output chain](../../implementation/engine/format-registry.md#the-output-chain)).
 
@@ -194,7 +194,7 @@ and the desktop. A file therefore resolves to the same format on each surface.
 Resolution ranks engines before formats. An engine is a format provider: the
 built-in formats (`native`) or one plugin. When several engines register the same
 extension, the engine order selects the provider, from first to last: a per-format pin
-(`DetectOptions.FormatEngines`, from a recipe's
+(`DetectOptions.FormatEngines`, from a project manifest's
 `defaults.formats.<name>.engine`), the host's override (`SetEngineOverride`,
 from `--engine`), the detection's preference (`DetectOptions.Engine`, from
 `defaults.engine`), the host's default (`SetDefaultEngine`, from the config's
@@ -388,7 +388,7 @@ registration. A plugin format declares none. `kapi formats` and the writer
 selection therefore read one authoritative source without loading any plugin. A
 writer that implements no annotation types writes no marks.
 
-The declaration is an **upper limit**. `defaults.annotations.write` in the recipe
+The declaration is an **upper limit**. `defaults.annotations.write` in `kapi.yaml`
 can narrow it:
 
 ```yaml
@@ -397,17 +397,17 @@ defaults:
     write: [term]      # voice findings stay stand-off
 ```
 
-The recipe can only narrow the list, never widen it. This has two effects. When
+`kapi.yaml` can only narrow the list, never widen it. This has two effects. When
 a format gains the capability, it starts writing the marks without any change to
-a recipe. A project therefore does not have to keep a list in its recipe in step
+a `kapi.yaml`. A project therefore does not have to keep a list in its `kapi.yaml` in step
 with the format catalog. Listing a type that a format cannot write has no effect
-and does not fail. One recipe describes many outputs. A project that needs terms
+and does not fail. One project manifest describes many outputs. A project that needs terms
 marked wherever possible does not have to list which of its formats support it.
 
 By default a document is written as a plain document. An annotation is stored
 beside the content in an [overlay
 sidecar](/reference/serialization/overlays), unless the writer can write it and
-the recipe does not exclude it.
+`kapi.yaml` does not exclude it.
 
 XLIFF 2 is the first writer to declare the capability. It writes a term as an
 `<sm>`/`<em>` pair instead of an `<mrk>`. Both forms are in the spec, and `<mrk>`
@@ -590,7 +590,7 @@ providers are built in: the Go provider, and the providers for the formats whose
 readers parse a file (YAML, the XML family, HTML, Markdown, MDX, PO and
 properties). A plugin supplies providers for the languages it reads. The
 sourcecode plugin does this for its grammars. A provider is not a format and is
-not registered in the format registry. A recipe declares a file's comments on a
+not registered in the format registry. A `kapi.yaml` declares a file's comments on a
 content item. `comments: true` adds the comment blocks to the reader's blocks for
 checking. `comments: {only: true}` makes them the file's whole content. One
 predicate, `ResolvedFile.CommentsOnly`, is true for such a file and for a file
@@ -598,9 +598,9 @@ that no reader covers. Every path that reads values uses it to skip the file. A
 provider places a comment exactly or rejects the document. Every provider passes
 one conformance suite, `core/comment/commenttest`.
 
-A provider excludes the directives that its language's toolchain reads. A recipe
+A provider excludes the directives that its language's toolchain reads. A `kapi.yaml`
 declares the markers that a project's own tools read under
-`defaults.comments.directives`. A recipe can also place a file's comments at a
+`defaults.comments.directives`. A `kapi.yaml` can also place a file's comments at a
 separate governance point with `comments: {channel: ...}`
 ([Coordinates and governance](/contribute/architecture/context/coordinates-and-governance)).
 

@@ -60,17 +60,17 @@ a model is a known and expected class of input rather than a vulnerability in
 kapi. Guarding a specific model's behaviour is a product concern; guarding
 kapi's own actions is what this section covers.
 
-### Recipes are configuration, and configuration is instruction
+### The project manifest is configuration, and configuration is instruction
 
-A `kapi.yaml` recipe is discovered by a git-style upward walk from the working
-directory, so entering a directory is enough to bind a project. A recipe
+kapi finds a project manifest, `kapi.yaml`, by a git-style upward walk from the
+working directory, so entering a directory is enough to bind a project. A `kapi.yaml`
 therefore has to be treated the way a build file is treated: it declares what
 kapi should do, and most of what it declares is harmless — languages, content
 globs, gates, per-tool settings.
 
-Two built-in tools are not harmless, because running code the recipe names is
+Two built-in tools are not harmless, because running code `kapi.yaml` names is
 their entire purpose: `external-command` spawns a subprocess of its choosing,
-and `script` evaluates recipe-supplied JavaScript. A recipe naming either is
+and `script` evaluates JavaScript from `kapi.yaml`. A `kapi.yaml` naming either is
 gated behind a decision a person takes once, per project, and which is
 remembered only for as long as what it approved stays the same:
 
@@ -78,8 +78,8 @@ remembered only for as long as what it approved stays the same:
 - The answer is stored under the kapi config directory — not in the project's
   own `.kapi/`, which is disposable and would carry the answer to the next
   person — and it is keyed to a fingerprint of the commands approved. Editing
-  the recipe to run something else asks again. `kapi trust list` shows the
-  recorded answers, `kapi trust show` what a recipe would run, `kapi trust
+  `kapi.yaml` to run something else asks again. `kapi trust list` shows the
+  recorded answers, `kapi trust show` what a `kapi.yaml` would run, `kapi trust
   revoke` withdraws an answer and `kapi trust allow` records one without a run.
 - With no terminal attached, kapi refuses rather than assuming consent. The
   general-purpose `--yes` flag does not grant this: unattended pipelines
@@ -87,21 +87,21 @@ remembered only for as long as what it approved stays the same:
   considered execution. `KAPI_TRUST_EXEC=1` is the deliberate, separately named
   opt-in for automation whose operator has made that judgement.
 
-Surfaces where no person is present to ask do not ask. A recipe carried inside
+Surfaces where no person is present to ask do not ask. A `kapi.yaml` carried inside
 a `.kpz` package has these steps stripped on ingest, and the MCP agent surface
 refuses them outright, including under the MCP switch that otherwise exposes
 every tool, because "show me everything" and "run arbitrary commands" are
 different requests.
 
-**Recipes are not secret storage.** Provider API keys belong in the OS keychain
+**A project manifest is not secret storage.** Provider API keys belong in the OS keychain
 or in the conventional per-provider environment variable, never in a committed
-recipe, and the endpoint a provider is called at is host configuration rather
-than a recipe field — so that a recipe cannot redirect where a key is sent.
+`kapi.yaml`, and the endpoint a provider is called at is host configuration rather
+than a field of `kapi.yaml`, so that a `kapi.yaml` cannot redirect where a key is sent.
 
 ### Packages carry a project, and are treated as foreign
 
-A `.kpz` is a whole project in a file, including its recipe, which is precisely
-why the recipe cannot be trusted on the way back in. On ingest kapi strips the
+A `.kpz` is a whole project in a file, including its `kapi.yaml`, which is precisely
+why that file cannot be trusted on the way back in. On ingest kapi strips the
 exec-class steps and the per-tool configuration that would arm them, along with
 side-effecting extension blocks and any output layout naming a destination
 outside the directory the package is merged into. Paths inside a package may
@@ -113,7 +113,7 @@ of what the writer claims to have done.
 Plugins are separate binaries kapi launches as subprocesses; installing one is
 installing software. Distribution is the trust boundary: plugins are resolved
 through a registry index and their artefacts are signature-verified before use.
-A recipe may *declare* that it needs a plugin, and kapi will offer to install
+A `kapi.yaml` may *declare* that it needs a plugin, and kapi will offer to install
 it, but the declaration is a request the user confirms, not an instruction that
 executes.
 

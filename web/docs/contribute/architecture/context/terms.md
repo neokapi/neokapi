@@ -2,7 +2,7 @@
 id: terms
 sidebar_position: 8
 title: "Terms"
-description: "Architecture decision: terminology is concept-oriented. A Concept groups terms across locales, with status, forms and validity. The project's terms store is the authoritative copy, and bundles are used to exchange it. One pass finds every declared term in a text. One gate merges the rules from the store with the rules from the recipe."
+description: "Architecture decision: terminology is concept-oriented. A Concept groups terms across locales, with status, forms and validity. The project's terms store is the authoritative copy, and bundles are used to exchange it. One pass finds every declared term in a text. One gate merges the rules from the store with the rules from kapi.yaml."
 keywords: [terms, terminology, Concept, TBX, terms store, concept-oriented, validity, term rules, do-not-translate, span facts, architecture decision, neokapi]
 ---
 
@@ -24,7 +24,7 @@ rule is a term. A voice profile contains no such rules
 ([Voice profiles](voice-profiles.md)). One pass, `terms.Locate`, finds every
 declared term in a text and returns run-anchored occurrences. The term can be
 declared in the store, in a tool's `term_rules:` or in a voice file's `terms:`.
-One gate merges the rules from the store with the rules from the recipe, so
+One gate merges the rules from the store with the rules from `kapi.yaml`, so
 every surface that checks terminology applies the same rules to a text.
 
 ## Context {#context}
@@ -89,7 +89,7 @@ A terms bundle (`kind: "kapi-terms"`) serializes the store as JSON.
 `kapi terms export` writes one and `kapi store import` reads one. The default
 path is `.kapi/terms.json`. A project has exactly one set of terms, so one
 conventional path is enough. The content memory, by contrast, has a bundle per
-surface ([Content memory](content-memory.md)). The recipe contains no terms
+surface ([Content memory](content-memory.md)). `kapi.yaml` contains no terms
 file path. A profile may bind a standalone store by name with `termstore:`. With empty project tables,
 profile bindings and declared rules can still govern the text. If a checkout has a bundle
 beside an empty store, kapi prints a notice that suggests `kapi store import`.
@@ -342,9 +342,9 @@ concept requires the source wording even when it has no target terms.
 Two sources of term rules apply to a translation. The first is the terms
 bound at the location of its source: the project's store, or the `termstore:`
 of the profile that governs the point, read as rules for the language. The
-second is the `term_rules:` that the recipe declares on flow steps and in tool
-presets. The gate merges the two. A recipe rule replaces the stored rule for
-the same term. The drafting step receives the recipe's list, so the gate
+second is the `term_rules:` that `kapi.yaml` declares on flow steps and in tool
+presets. The gate merges the two. A `kapi.yaml` rule replaces the stored rule for
+the same term. The drafting step receives the project manifest's list, so the gate
 checks the draft against the same rules that the model received.
 
 Every surface that checks terminology uses the merged set:
@@ -356,7 +356,7 @@ Every surface that checks terminology uses the merged set:
   ([Agent surfaces: MCP and skills](../surfaces/agent-surfaces.md#governance-at-commit)).
   It rejects an edit only for a failing violation that the edit introduces.
 
-A push sends the recipe's rules as a recipe-owned setting
+A push sends the project manifest's rules as a `kapi.yaml`-owned setting
 ([the project model](project-model.md)). The server merges them with its own
 concepts in the same way.
 
@@ -364,7 +364,7 @@ concepts in the same way.
 
 Terminology affects generation in two ways, with different strength:
 
-- A string listed in a recipe or in `--dnt` is **masked**. The translate step
+- A string listed in a `kapi.yaml` or in `--dnt` is **masked**. The translate step
   replaces it with a sentinel before the model sees the text, and restores it
   afterwards. A masked run translates one block per call, because a per-span
   sentinel cannot be tracked across a batched generation.
@@ -489,7 +489,7 @@ binds a store by name with `profiles.<name>.termstore`. For `kapi check`,
   run-anchored.
 - One pass locates every declared term. The gates that use it therefore give
   the same result for whether a word is in use.
-- One gate merges the store and the recipe, so every surface applies the same
+- One gate merges the store and `kapi.yaml`, so every surface applies the same
   rules to a text.
 - There is one word list. A forbidden, competitor or retired term is set once,
   in the store, and every check reads it there.

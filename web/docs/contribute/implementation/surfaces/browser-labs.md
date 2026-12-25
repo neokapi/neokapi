@@ -82,7 +82,7 @@ in the learning package.
 lesson. The transcript and file pane reflect one session.
 
 1. The player boots the engine and requests a reset of `/learn`. Two
-   labs using the same recipe name can share project context even if
+   labs using the same `kapi.yaml` name can share project context even if
    their directories differ. Resetting the learning tree clears that
    state. If reset fails the player logs a warning and continues, so
    earlier decisions can still affect the result.

@@ -81,7 +81,7 @@ func (c *Config) SetExtractNonTranslatableContent(v bool) {
 }
 ```
 
-**ApplyMap key** (same file) decodes the positive public key. Recipes, presets
+**ApplyMap key** (same file) decodes the positive public key. Project manifests, presets
 and the CLI use `extract_non_translatable_content` and never the private field:
 
 ```go

@@ -31,7 +31,7 @@ the places on a geo axis.
 
 ```go
 type ContextAtlasRequest struct {
-    Project     string // recipe path or workspace key; empty resolves as every command does
+    Project     string // path of the kapi.yaml or workspace key; empty resolves as every command does
     AllProjects bool   // every project in the workspace; content cells and terms are omitted
     Content     bool   // include content cells (unit counts by collection, locale and state)
     Limit       int    // cap on records and on events; 0 is 5000
@@ -72,7 +72,7 @@ empty one is written as `[]`.
 ```go
 type AtlasAxis struct {
     ID     string       `json:"id"`
-    Label  string       `json:"label,omitempty"` // the recipe's label; empty when the recipe sets none
+    Label  string       `json:"label,omitempty"` // the project manifest's label; empty when kapi.yaml sets none
     Kind   string       `json:"kind"`            // category | geo | range | ordered
     Source string       `json:"source"`          // structural | declared | derived
     Values []AtlasValue `json:"values"`          // display order
@@ -80,7 +80,7 @@ type AtlasAxis struct {
 
 type AtlasValue struct {
     ID    string `json:"id"`
-    Label string `json:"label,omitempty"` // the recipe's label, or a place's name
+    Label string `json:"label,omitempty"` // the project manifest's label, or a place's name
 }
 ```
 
@@ -89,7 +89,7 @@ and outline are in [`places`](#places), under the same id.
 
 | Source | Axes | Values |
 | --- | --- | --- |
-| `structural` | `product`, `channel` | the profiles and channels the recipe declares, and any a record uses |
+| `structural` | `product`, `channel` | the profiles and channels `kapi.yaml` declares, and any a record uses |
 | `declared` | every axis that `axes:` types or that a coordinate refers to, and any other axis a record uses | a closed or ordered axis lists its declared values in order, then any other used; a geo axis lists the places the records use and every declared place, places made of places first, then by type from the widest kind to the narrowest (`place.Type.Rank`), then by name; a range axis lists used intervals by lower bound |
 | `derived` | `family`, `actor`, `project` (with `all_projects`), `locale`, `region` | the values the records use; `region` is a geo axis containing the place of each locale (`place.OfLocale`): the subdivision of a `-u-sd-` extension, else the country or M49 region of its region subtag |
 
@@ -128,7 +128,7 @@ host collects:
    `region` axis;
 2. every place that contains one of those (`Gazetteer.Ancestors`), and the
    members of each place made of places, recursively;
-3. every place the recipe declares, with what contains it and what it is made
+3. every place `kapi.yaml` declares, with what contains it and what it is made
    of;
 4. then, for each country and subdivision in that set, the places directly
    below it (`Gazetteer.Children`), and for each region, the countries it
@@ -150,7 +150,7 @@ from the checkout and reduces it to one Polygon or MultiPolygon geometry. It
 accepts a bare geometry, a Feature containing one, or a FeatureCollection of a
 single such Feature. The host omits the geometry when the file cannot be read,
 is larger than 1 MiB (`atlasMaxShape`), or contains any other GeoJSON. It then
-adds a note that includes the recipe key, such as `places.bergen.shape:
+adds a note that includes the `kapi.yaml` key, such as `places.bergen.shape:
 places/bergen.geojson is larger than 1 MiB, so the place has no outline.` When
 the project has no checkout on this machine, no place has geometry, and
 the host adds a note for each shape file it did not read.
@@ -249,7 +249,7 @@ Each context operation produces an event at the instant the log accepted it.
 is in the atlas. A record with a window produces `window-opens` and `window-closes`
 events. Their `at` is the instant the window was set, by the operation that
 recorded the record or by the keep that added the window. Their `effective`
-is the bound. A profile with a validity window in the recipe produces the same
+is the bound. A profile with a validity window in `kapi.yaml` produces the same
 two kinds at its bounds. These events have no `record`, and their `at` is the
 bound. A concept with a creation date in the terms store produces a
 `term-added` event at that date. The host does not read unit decisions and

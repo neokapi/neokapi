@@ -65,7 +65,7 @@ one of these and never mixes the amber itself.
 
 `CoordinateChip` gives each axis of a context coordinate a hue and an icon:
 product is warm red, channel is blue, brand is violet, language is teal. An axis
-a recipe invented takes the neutral tint under a generic mark. The hues come
+a `kapi.yaml` invented takes the neutral tint under a generic mark. The hues come
 from the same prism ramp as the entity marks, so a chip rail and a marked-up
 source paragraph belong to one drawing.
 

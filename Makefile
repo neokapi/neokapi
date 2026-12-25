@@ -1863,7 +1863,7 @@ kapi-i18n-generate: i18n-catalogs ## Regenerate core/i18n/builtins/metadata.json
 kapi-cli-i18n-generate: i18n-catalogs ## Regenerate host/i18n/commands.json from the cobra command tree
 	cd cli && go generate ./i18ngen/...
 
-l10n-extract: kapi-desktop-extract bowrain-app-extract bowrain-ctrl-extract emails-extract landing-extract bowrain-mobile-extract kapi-i18n-generate kapi-cli-i18n-generate ## Stage 1: every SOURCE catalog the recipe declares (no target languages)
+l10n-extract: kapi-desktop-extract bowrain-app-extract bowrain-ctrl-extract emails-extract landing-extract bowrain-mobile-extract kapi-i18n-generate kapi-cli-i18n-generate ## Stage 1: every SOURCE catalog kapi.yaml declares (no target languages)
 	@echo "✓ source catalogs extracted — every collection kapi.yaml declares now has content"
 
 # The extractor warnings the last `make l10n-extract` recorded, held to the
@@ -1966,7 +1966,7 @@ l10n-review-export: bin/kapi l10n-context-import ## Emit disposable TMX/CSV revi
 # brought home lives in the store beside what git carries. A wipe would delete
 # exactly the half git does not hold.
 
-l10n-converge: l10n-extract l10n-context-import bin/kapi ## Stage 2: the whole recipe, one `kapi up`
+l10n-converge: l10n-extract l10n-context-import bin/kapi ## Stage 2: the whole project, one `kapi up`
 	$(KAPI_LOOP_ENV) ./bin/kapi up
 	@# A narration sidecar byte-identical to its source carries nothing — the
 	@# harness already falls back to English. Dropping it keeps the committed

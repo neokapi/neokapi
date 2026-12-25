@@ -25,7 +25,7 @@ below, with offset, cursor and limit-only paging. Nobody can scroll one list and
 that a push added 40 blocks, a run drafted them, nb reached 90 percent, and an
 agent session recorded six term rules. The workspace activity feed
 (`GET /:ws/activities`) comes closest, and it leaves out review decisions,
-recipe changes and every context write.
+changes to `kapi.yaml` and every context write.
 
 **The context.** On the dogfood project (workspace `bowrain-hq`, project
 `uek630Q5`, from `kapi.yaml`'s `server.url`):
@@ -91,7 +91,7 @@ unrelated.
 2. **Review decisions are per block.** `review.decided`
    (`EventReviewDecided`) fires once per block and locale, and the recorder
    does not map it. `review.bulk_approved` is also unmapped.
-3. **Recipe changes carry no diff.** `project.setting_changed`
+3. **Changes to `kapi.yaml` carry no diff.** `project.setting_changed`
    (`EventProjectSettingChanged`, from `applyRecipeSettings` in
    `server/handlers_sync.go`) has before and after values and is audited, but
    unmapped. `EventEmittingStore.UpdateProject` publishes only the project's
@@ -127,9 +127,9 @@ the context ledger from its objects on every request. No single cursor can
 span those, so "the next 50 entries" would have no stable answer.
 
 `EventEmittingStore` is the right emitter for row-level facts and the wrong
-one for recipe diffs, because it sees one row write at a time. The push
-handler holds the recipe state before and after, as `applyRecipeSettings`
-already shows for settings, so the recipe diff is emitted there.
+one for diffs of `kapi.yaml`, because it sees one row write at a time. The push
+handler holds the state of `kapi.yaml` before and after, as `applyRecipeSettings`
+already shows for settings, so the diff of `kapi.yaml` is emitted there.
 
 Changes to the table:
 
@@ -159,7 +159,7 @@ remain in block history (default, open to change).
 | `push` | `connector.push.completed`; `connector.push.sent_for_review` for a push that stores nothing and sends source approvals for review (it carries only `source_proposed`) | existing | `files`, `blocks` (in the event today as `files_count`, `blocks_count`); `source_proposed`, the source approvals the push sent for review; `blocks_added`, `blocks_changed`, `blocks_removed` to add | the stream at that push |
 | `convergence_activity` | `convergence.activity.summarized`, one per stream per quiet period, capped at an hour | reconciler | `passes`, `locales`, `produced`; `state` and `stall_reason` from the stream's state; each language's `standing`; `activity` with the drafted, converged, held and needs-person counts and the languages that passed and are behind. A client that does not send `known=convergence_activity` reads the kind as `convergence_run`, which the rows filed before the stream summaries keep | the stream's runs at the last view (`/convergence/runs/:runID`) |
 | `review_summary` | `review.decided`, `review.bulk_approved`, `review.push_decided`, `source.approval.declined` | existing, rolled up | `approved`, `fixed`, `rejected`, `bulk_approved`, per locale; `source_accepted` and `source_declined` under the source language, for the source approvals a push sent for review (an accept's `review.decided` carries `via: proposal` and counts as `source_accepted` only) | the review deck for that language |
-| `recipe_change` | new `recipe.changed`, and `project.setting_changed` | push handler | `collections_added`, `collections_removed`, `coordinates_changed`, `targets_added`, `targets_removed`, `settings_changed` | the recipe diff |
+| `recipe_change` | new `recipe.changed`, and `project.setting_changed` | push handler | `collections_added`, `collections_removed`, `coordinates_changed`, `targets_added`, `targets_removed`, `settings_changed` | `kapi.yaml` diff |
 | `context_change` | new `context.recorded`, `voice.profile.updated`, `voice.rule_auto_promoted`, `voice.rule_rejected` | context ledger writes, voice handlers | per subject (`term_rule`, `note`, `voice_rule` and the other item kinds) and per operation (`add`, `edit`, `keep`, `drop`, `retire`, `attest`, and `propose` for one that waits for a decision) | the Replay or Pending deck at those items |
 | `change_set` | `knowledge.EventChangeSet*` | existing | `ops` by type (`term.add`, `term.status`, …), `impact` from `ImpactSummary` | the change set card |
 | `coverage_milestone` | new `coverage.milestone` | ship-state computation | `locale`, `percent`, `blocks` | the language page |
@@ -490,7 +490,7 @@ new route rather than new storage.
    new columns, `/feed` for `push`, `convergence_run`, `change_set` and the
    review roll-up. Web and mobile screens follow. Small, and both clients
    gain a screen.
-2. **Context and recipe emitters:** `context.recorded` and `recipe.changed`.
+2. **Context and `kapi.yaml` emitters:** `context.recorded` and `recipe.changed`.
    Replay links and Pending counts depend on them.
 3. **Replay, read only:** the deck endpoint in replay mode over `/kept`,
    concept revisions and voice versions, showing provenance as stored. The

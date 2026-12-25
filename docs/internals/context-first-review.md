@@ -7,7 +7,7 @@ to the relevant architecture decision before treating it as a plan.
 
 ## Start with one decision in this repository
 
-The [recipe](../../kapi.yaml) has one project identity. The neokapi docs
+The [project manifest](../../kapi.yaml) has one project identity. The neokapi docs
 explain a framework to developers. The Bowrain docs explain shared review to
 the people responsible for it. Both use the channel name `docs`. They bind
 different voice profiles through the products `neokapi` and `bowrain`.
@@ -36,7 +36,7 @@ there was no applicable rule.
 
 1. **Confirm the audience and scope.** Start from a collection or a file.
    Show its product, channel, source and target languages, and the voice
-   profile that applies. Link back to the recipe when the binding is wrong.
+   profile that applies. Link back to `kapi.yaml` when the binding is wrong.
    A reviewer with no permission to change it should see who can.
 2. **Decide the concept.** Show the definition, source sentence, affected
    files and existing meanings with the same spelling. Offer to use an
@@ -54,7 +54,7 @@ there was no applicable rule.
 4. **Check the affected text.** Link each decision to a few uses and the
    total number of affected blocks. After a change, show which languages
    need a new check and which drafts have findings. Show the effective rule
-   and its origin when a recipe takes precedence. Keep coverage separate
+   and its origin when a `kapi.yaml` takes precedence. Keep coverage separate
    from findings. Preserve the project's review policy and allow work in
    other languages to continue.
 
@@ -80,7 +80,7 @@ context log behind admission. Keep existing clients working.
 **Should local tools explain the effective wording?** The framework could
 resolve one concept for a language pair and report eligibility,
 accepted forms and why a rule is absent. Use it for checks and coverage.
-The host should resolve project scope, recipe overrides and occurrences.
+The host should resolve project scope, overrides in `kapi.yaml` and occurrences.
 kapi and kapi-desktop can then show the effective wording beside a file.
 A connected checkout should link to the pending server decision. Keep
 permissions, assignments, jobs and review history in Bowrain. Local use
@@ -100,7 +100,7 @@ translation fits its audience.
 | Reject a translation and keep a different one | The source decision survives. The rejected suggestion stays out of drafting. The next check accepts the chosen term and its declared forms. |
 | Mark a product name to stay verbatim | Reviewers see the pending change. Once effective, no translation is requested for that name and a draft dropping it fails. |
 | Two people edit the same language | The later reviewer sees the newer decision. A stale edit cannot silently replace it. |
-| A recipe overrides one term | The review, local check and server check identify the effective wording. The stored concept keeps its own wording. |
+| A `kapi.yaml` overrides one term | The review, local check and server check identify the effective wording. The stored concept keeps its own wording. |
 
 For a first trial, record where each reviewer starts and whether they can
 finish the source and target decisions from the plan without switching

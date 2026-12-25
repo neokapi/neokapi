@@ -281,7 +281,7 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   each. `kapiReset` then removes every database there except the workspace's
   own. A project seeded there again starts with an empty context and an empty
   record. The projector replays, and the context ledger reports, only the log
-  entries after a project's latest removal. A project is keyed by its recipe's
+  entries after a project's latest removal. A project is keyed by its project manifest's
   `id:` or `name:`. The same sample seeded in two directories is therefore one
   project with one context, and a reset under either directory forgets all of
   it. For that reason, the learning labs reset their whole `/learn` tree on
@@ -318,7 +318,7 @@ and returns a Promise of a JSON string.
   Without it, the sender is the one `kapi apply` records in the same
   environment: a person, unless `KAPI_ACTOR` or an agent host's marker sets
   another sender. A term from an agent or a tool is recorded as a suggestion
-  for a person to keep. Memory and recipe operations from an agent or a tool,
+  for a person to keep. Memory and `kapi.yaml` operations from an agent or a tool,
   its decisions other than a pre-review (`prereview`), an `if_match` of `*` and
   the `report` gate are rejected as `not_permitted`, as they are over MCP.
 - **One service.** The calls build the change service through

@@ -91,7 +91,7 @@ the wording of the prompt:
 | Changes the key, so the translation is drafted again | Leaves the key unchanged, so the translation is reused |
 | --- | --- |
 | the source text (the block's own content key) | a rewording of the prompt's instructions |
-| the locales and the recipe's instruction | a rewording of the voice section |
+| the locales and the project manifest's instruction | a rewording of the voice section |
 | the voice profile's content (`profile.VoiceKey`) | a provider-neutral change to how turns are laid out |
 | the term rules and the terms kept verbatim | |
 | the provider and the model | |
@@ -152,7 +152,7 @@ model's ceiling, on the length of *their* segments, and on how quality changes
 with N. Nobody has published that curve for segment translation. A form field
 with a default number gives users no real control. It only gives them a way to
 break their run. The user-facing choice is therefore `batching: auto | single`,
-which a user can answer. A hidden numeric override exists for a recipe that
+which a user can answer. A hidden numeric override exists for a `kapi.yaml` that
 must reproduce a past run, and for the eval sweep.
 
 One case overrides the setting in the other direction. On-device models

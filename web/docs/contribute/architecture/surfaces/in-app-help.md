@@ -42,7 +42,7 @@ enough.
 | Info button | Opens the Help panel on the topic for the page | Beside the page title, through the `help` prop of `PageHeader` | The topic id |
 | Help panel topic | The purpose of the page, what each part does, the decision the person makes there | A sheet at the right of the window | A docs section |
 | Guided tour | The controls one task uses, highlighted in turn, each with a short note | Over the window | The app's string catalog |
-| The website | The whole page, the recipes and the reference | The system browser | The docs |
+| The website | The whole page, the project manifests and the reference | The system browser | The docs |
 
 The page patterns guide (`packages/ui/docs/page-patterns.md`) contains the
 rule for the first step. A page explains itself through its structure and its

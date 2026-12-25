@@ -26,7 +26,7 @@ Every change is a `surface.write` operation in the project's log, and the
 projector (`core/projector`) applies it. `kapi context surface` creates, edits,
 lists and shows them.
 
-The recipe contains coordinates only. A channel refers to a surface with
+`kapi.yaml` contains coordinates only. A channel refers to a surface with
 `surface:` beside `modality:`, and neither key contains a number
 ([Coordinates and governance](coordinates-and-governance.md#what-governance-binds)).
 kapi ships no surface profile, and no slot has a default number.
@@ -44,7 +44,7 @@ records it where it can, and a context file beside the content otherwise.
   caption="A channel refers to a surface. The context store holds the surface profile, with guidance for each slot kind, and the allowance. The block's kind selects the guidance. Hard limits come from the slot."
   boxes={[
     {
-      name: "Channel (recipe)",
+      name: "Channel (project manifest)",
       col: 0,
       role: "io",
       fields: [
@@ -112,7 +112,7 @@ file. The mapping is in
 
 The store keeps the profiles and the allowance. They are written only through
 the operation log, so a rebuild replays them from the log. The host attaches
-them to a loaded recipe before it resolves a point. A surface id with no
+them to a loaded project manifest before it resolves a point. A surface id with no
 stored profile is still a coordinate: the prompt and the query results include
 it, and no guidance applies. Storage details are in
 [Note: Surface profiles](../../implementation/context/surface-profiles.md#storage).

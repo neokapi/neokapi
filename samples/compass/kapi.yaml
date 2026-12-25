@@ -49,7 +49,7 @@ collections:
 # the "AI" marker from it.
 #
 # One bar for every locale, deliberately. A per-locale bar would make the
-# picker's three states an artefact of the recipe rather than of the work.
+# picker's three states an artefact of kapi.yaml rather than of the work.
 ship_gate:
   translated: 100
   established: 50

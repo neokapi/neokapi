@@ -41,7 +41,7 @@ pairs:
 ## Incremental extraction {#incremental-extraction}
 
 `project.ExtractionInputsHash` in `core/project/extraction.go` hashes
-the recipe bytes and the XLIFF version, memory switch, segmentation
+the bytes of `kapi.yaml` and the XLIFF version, memory switch, segmentation
 switch and format. The contents of the memory store are outside the
 fingerprint. An unchanged file can therefore keep an earlier prefill.
 Use `kapi extract --force` to refresh it after a memory change.

@@ -67,7 +67,7 @@ Three manifest keys belong to this class:
   project instead of the demo's own `fixtures/`, so the tree in the recording is
   the tree a reader clones. A path that does not exist fails the capture rather
   than producing an empty sandbox.
-- `project: true` turns kapi recipe discovery back on for a sandbox that *is* a
+- `project: true` turns project manifest discovery back on for a sandbox that *is* a
   kapi project, so the commands read the way a user types them instead of each
   carrying `-p`. The sandbox lives in `os.tmpdir()`, outside the repo, so the
   dogfood project is unreachable from it and the rest of the isolation contract

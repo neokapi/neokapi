@@ -67,12 +67,12 @@ when listing resources without a server argument. The MCP condition permits
 those discovery calls and reads explicitly targeting `kapi`. It still rejects
 foreign server targets and resource-helper use in other conditions.
 
-The CLI wrapper binds `KAPI_PROJECT` to the fixture's absolute recipe path and
+The CLI wrapper binds `KAPI_PROJECT` to the fixture's absolute project manifest path and
 clears `KAPI_NO_PROJECT` for that invocation. Explicit environment binding resolves
-before directory discovery. This supports commands without a recipe flag,
+before directory discovery. This supports commands without a `-p` flag,
 such as `ksed`, which finds the project of the files it edits. The surrounding
 agent environment keeps `KAPI_NO_PROJECT=1`, isolated configuration and plugin
-discovery. MCP binds the recipe through its explicit `-p` argument. The
+discovery. MCP binds `kapi.yaml` through its explicit `-p` argument. The
 project-free condition links the binary under its multi-call name, which turns
 discovery off and rejects `-p`.
 
@@ -124,7 +124,7 @@ Preflight prepares configurations without inference. The default manifest is
 `kapi-paired-eval` under the system temporary directory. Override them with
 `PAIRED_EVAL_MANIFEST` and `PAIRED_EVAL_DIR`. The cells are stored in the output
 directory. The runner therefore rejects an output directory inside a checkout,
-or under any instruction file, host configuration or kapi recipe that an agent
+or under any instruction file, host configuration or `kapi.yaml` that an agent
 would find by walking up from its cell. The checkout's `CLAUDE.md`, `AGENTS.md`
 and skills would reach every condition, and a host does not list the
 instruction files it loaded. macOS removes temporary files a few days after

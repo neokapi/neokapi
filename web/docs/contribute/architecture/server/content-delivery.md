@@ -138,7 +138,7 @@ The reader:
 - **reads only inside the publication**: a pointer or manifest can refer only
   to documents in its own bundle, on the same host, under the same prefix, with
   no dot segments;
-- rejects a publication for a project other than the one in the recipe;
+- rejects a publication for a project other than the one in `kapi.yaml`;
 - uses no credentials and reads nothing from the server.
 
 A pull from a bundle reports the `bundle` level. It does not read or change the

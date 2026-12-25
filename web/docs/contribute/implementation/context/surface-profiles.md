@@ -50,5 +50,5 @@ the source token for each number. The reader is in the host
 
 The store keeps the profiles and the allowance in separate tables in the
 voice subsystem's database. Only the projector writes these tables. A rebuild
-replays them from the log. The host attaches them to a loaded recipe
+replays them from the log. The host attaches them to a loaded project manifest
 (`KapiProject.UseContextAssets`) before it resolves a point.
