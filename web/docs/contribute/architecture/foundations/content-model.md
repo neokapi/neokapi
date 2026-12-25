@@ -465,7 +465,14 @@ that ancestor's own identity, so it is the same in every language
 ([Identity](identity.md#identity-across-languages)). For a block read out of a
 table, it stores `Cell`: the table, the row and the column, counted from the
 start of the table with its empty and covered cells. Only the reader sees those
-cells, so only the reader records the position. A tool reads only the facet it
+cells, so only the reader records the position. An empty cell has no block. The
+reader therefore records the size of the table too: `Cell` has the number of
+columns, and the number of rows where empty ones follow the block, and
+`TablesBefore` and `TablesAfter` hold the sizes of the tables beside the block that
+have no text. One layout fills in the empty cells from these numbers, for the
+writers and for every surface. A document can claim any number, so all of them
+read a position through `Block.TablePlace`, which holds it to the largest table
+there is. A tool reads only the facet it
 needs. A Block with no media facet is plain text anchored by runs.
 
 The role also marks **non-modifiable content kept for context**. A block is not

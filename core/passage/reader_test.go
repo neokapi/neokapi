@@ -338,7 +338,7 @@ func TestReadCells(t *testing.T) {
 	p, err = r.Read(t.Context(), passage.Request{Ref: passage.At("prices.md", at.Table, model.EditionKey{}), Extent: passage.ExtentDocument, Limit: 5})
 	require.NoError(t, err)
 	got = cells(p)
-	assert.Equal(t, passage.Cell{Table: at.Table, Row: 1, Column: 2, Header: true}, got["Price"])
+	assert.Equal(t, passage.Cell{Table: at.Table, Row: 1, Column: 2, Columns: 2, Header: true}, got["Price"])
 
 	// The next table is another one, and an empty cell holds its column.
 	p, err = r.Read(t.Context(), passage.Request{Ref: passage.At("prices.md", keyOf(t, r, "prices.md", "alone"), model.EditionKey{})})
@@ -373,6 +373,58 @@ func (g given) Stretch(context.Context, passage.Query) (*passage.Stretch, error)
 
 // A file can claim that a cell covers a billion columns, or that it sits in a
 // row no table has. An answer never passes such a number on.
+// The answer carries units and no groups, so its units say what is empty in the
+// tables around them.
+func TestReadCells_TheEmptyOnes(t *testing.T) {
+	r := checkout(t, map[string]string{"form.adoc": "Before.\n\n|===\n| | |\n|===\n\n" +
+		"|===\n| | |\n\n| Name | |\n\n| | |\n| | |\n|===\n\nBetween.\n\n[cols=2]\n|===\n| | \n| | \n|===\n\nAfter.\n"})
+	p, err := r.Read(t.Context(), passage.Request{Ref: passage.At("form.adoc", "", model.EditionKey{}), Extent: passage.ExtentDocument})
+	require.NoError(t, err)
+	units := map[string]passage.Unit{}
+	for _, u := range p.Units {
+		units[text(u.Source.Runs)] = u
+	}
+	require.Len(t, units, 4)
+	assert.Equal(t, []passage.TableSize{{Rows: 1, Columns: 3}}, units["Before."].TablesAfter)
+	name := units["Name"].Cell
+	require.NotNil(t, name)
+	assert.Equal(t, passage.Cell{Table: name.Table, Row: 2, Column: 1, Columns: 3, Rows: 4, First: true, Header: name.Header}, *name)
+	assert.Equal(t, []passage.TableSize{{Rows: 2, Columns: 2}}, units["Between."].TablesAfter)
+	assert.Empty(t, units["After."].TablesBefore)
+	assert.Empty(t, units["After."].TablesAfter)
+	assert.Equal(t, passage.RungLaidOut, p.Rung)
+}
+
+func TestReadCells_ASizeNoTableHas(t *testing.T) {
+	read := func(size model.TableSize, columns, rows int) passage.Unit {
+		b := model.NewBlock("c", "c")
+		b.Name = "c"
+		b.SetStructure(&model.StructureAnnotation{
+			Role: model.RoleTableCell, TablesBefore: []model.TableSize{size, {Rows: 1, Columns: 1}}, TablesAfter: []model.TableSize{size}, ColSpan: 3, RowSpan: 3,
+			Cell: &model.CellPosition{Table: "c", Row: 2, Column: 2, Columns: columns, Rows: rows},
+		})
+		r := &passage.Reader{Source: given{b}}
+		p, err := r.Read(t.Context(), passage.Request{Ref: passage.At("table.x", "", model.EditionKey{}), Extent: passage.ExtentDocument})
+		require.NoError(t, err)
+		require.Len(t, p.Units, 1)
+		return p.Units[0]
+	}
+	one := passage.TableSize{Rows: 1, Columns: 1}
+	u := read(model.TableSize{Rows: model.MaxTableRows, Columns: model.MaxTableColumns}, 3, 9)
+	largest := passage.TableSize{Rows: model.MaxTableRows, Columns: model.MaxTableColumns}
+	assert.Equal(t, []passage.TableSize{largest, one}, u.TablesBefore)
+	assert.Equal(t, []passage.TableSize{largest}, u.TablesAfter)
+	assert.Equal(t, passage.Cell{Table: "c", Row: 2, Column: 2, Columns: 3, Rows: 9, ColumnSpan: 2, RowSpan: 3, First: true}, *u.Cell,
+		"a cell can cover empty rows and columns of its table")
+
+	for _, size := range []model.TableSize{{Rows: 0, Columns: 1}, {Rows: 1, Columns: -1}, {Rows: model.MaxTableRows + 1, Columns: 1}, {Rows: 1, Columns: model.MaxTableColumns + 1}} {
+		u := read(size, size.Columns, size.Rows)
+		assert.Equal(t, []passage.TableSize{one}, u.TablesBefore, "%v", size)
+		assert.Empty(t, u.TablesAfter, "%v", size)
+		assert.Equal(t, passage.Cell{Table: "c", Row: 2, Column: 2, First: true}, *u.Cell, "%v: narrower than its own cell, or larger than a table can be", size)
+	}
+}
+
 func TestReadCells_ABoundOnWhatAFileClaims(t *testing.T) {
 	const absurd = 1_000_000_000
 	cell := func(id string, row, column int, set func(*model.Block, *model.StructureAnnotation)) *model.Block {

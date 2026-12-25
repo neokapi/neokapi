@@ -515,6 +515,18 @@ th.docCell {
   font-weight: 600;
 }
 
+/* An empty cell is as high as a line. What gives it the height is no text:
+   nobody selects or hears it. */
+.docCell:empty::before {
+  content: "\200b";
+}
+
+/* An empty cell in a row of headings, such as the corner over the names of the
+   rows. */
+.docCell.docCellAmongHeads {
+  background: var(--doc-subtle);
+}
+
 .docTable tr:last-child > .docCell {
   border-block-end-width: 0;
 }

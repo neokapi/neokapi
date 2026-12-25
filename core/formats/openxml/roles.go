@@ -270,35 +270,6 @@ func (p *wmlParser) applyParagraphRole(block *model.Block, paraStyleID, rawParaP
 			role = model.RoleTableHeader
 		}
 		block.SetSemanticRole(role, 0)
-		// Apply a horizontal cell merge (w:gridSpan) to the cell's first
-		// paragraph so spanned grids reconstruct aligned, then consume it.
-		if p.pendingColSpan > 1 {
-			if s, ok := block.Structure(); ok && s != nil {
-				s.ColSpan = p.pendingColSpan
-				block.SetStructure(s)
-			}
-		}
-		switch p.pendingVMerge {
-		case "restart":
-			// Begin a vertical merge: register this cell's StructureAnnotation by
-			// column so continuation cells below grow its RowSpan
-			// (resolveCellVMerge).
-			if s, ok := block.Structure(); ok && s != nil {
-				if s.RowSpan < 1 {
-					s.RowSpan = 1
-				}
-				block.SetStructure(s)
-				if p.vmergeOpen != nil {
-					p.vmergeOpen[p.cellCol] = s
-				}
-			}
-		case "continue":
-			// A non-empty continuation cell: its content belongs to the cell
-			// above, so mark it for the table assemblers to drop.
-			block.SetProperty(model.PropTableVMerge, "continue")
-		}
-		p.pendingColSpan = 0
-		p.pendingVMerge = ""
 	} else if p.partRole != "" && !runningPart {
 		block.SetSemanticRole(p.partRole, 0)
 	}

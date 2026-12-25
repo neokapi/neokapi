@@ -405,14 +405,37 @@ export interface PassageCell {
   row: number;
   column: number;
   /**
-   * RowSpan and ColumnSpan are how many rows and columns a merged cell covers,
-   * and never reach past the last row and column the answer's units of the
-   * table begin in. Left out, it covers one.
+   * Columns is how many columns the table has, the empty ones included. It is
+   * left out where the document does not say, as in a worksheet.
+   */
+  columns?: number;
+  /**
+   * Rows is how many rows the table has. It is on the last unit of a table that
+   * goes on after it, with rows that hold no text.
+   */
+  rows?: number;
+  /** First marks the first unit of the table. The rows above it are empty. */
+  first?: boolean;
+  /**
+   * RowSpan and ColumnSpan are how many rows and columns a merged cell covers.
+   * They never reach past the size the table states, or past the last row and
+   * column the answer's units of it begin in where it states none. Left out, it
+   * covers one.
    */
   row_span?: number;
   column_span?: number;
   /** Header marks a cell that heads its column or row. */
   header?: boolean;
+}
+
+/**
+ * TableSize is how many rows and columns a table with no text has.
+ *
+ * Mirrors core/passage.TableSize.
+ */
+export interface PassageTableSize {
+  rows: number;
+  columns: number;
 }
 
 /**
@@ -442,6 +465,13 @@ export interface PassageUnit {
    * list item.
    */
   cell?: PassageCell;
+  /**
+   * TablesBefore and TablesAfter are the sizes of the tables with no text that
+   * stand right before and right after the unit. Such a table has no unit of
+   * its own.
+   */
+  tables_before?: PassageTableSize[];
+  tables_after?: PassageTableSize[];
   /**
    * Markup is the markup language the text is written in, such as markdown, and
    * empty for plain text.

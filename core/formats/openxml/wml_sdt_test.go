@@ -1,6 +1,7 @@
 package openxml
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -107,17 +108,23 @@ func TestContentControl_InATextBoxKeepsEveryTag(t *testing.T) {
 }
 
 // A table in a content control gives its blocks no table, row or cell in their
-// names, and no table group. A cell that a control wraps at the start of a row
-// without properties is read as a cell of that row.
+// names, and they are cells of the table all the same. A cell that a control
+// wraps at the start of a row without properties is read as a cell of that row.
 func TestContentControl_NamesOfTheBlocks(t *testing.T) {
-	names := func(body string) []string {
-		var out []string
+	read := func(body string) (names, places []string) {
 		for _, b := range readBlocksWith(t, replayDocx(t, body), "a.docx", nil) {
 			if b.Translatable && b.Type != "property" {
-				out = append(out, b.Name+" "+b.SemanticRole())
+				names = append(names, b.Name)
+				if s, ok := b.Structure(); ok && s != nil && s.Cell != nil {
+					places = append(places, fmt.Sprintf("%s %d,%d of %d", s.Role, s.Cell.Row, s.Cell.Column, s.Cell.Columns))
+				}
 			}
 		}
-		return out
+		return names, places
+	}
+	names := func(body string) []string {
+		n, _ := read(body)
+		return n
 	}
 	row := func(cells string) string { return plainTable(`<w:tr>` + cells + `</w:tr>`) }
 
@@ -130,4 +137,16 @@ func TestContentControl_NamesOfTheBlocks(t *testing.T) {
 	assert.Equal(t, paras, names(inControl(row(plainCell("One")+plainCell("Two")))), "a table in a control")
 	assert.Equal(t, paras, names(inControl(row(inControl(plainCell("One"))+plainCell("Two")))), "a control in that table")
 	assert.Equal(t, cells, names(row(inControl(plainCell("One"))+plainCell("Two"))), "a control at the start of a row")
+
+	for what, body := range map[string]string{
+		"no control":                row(plainCell("One") + plainCell("Two")),
+		"a table in a control":      inControl(row(plainCell("One") + plainCell("Two"))),
+		"a row in a control":        plainTable(inControl(`<w:tr>` + plainCell("One") + plainCell("Two") + `</w:tr>`)),
+		"the cells in a control":    row(inControl(plainCell("One") + plainCell("Two"))),
+		"one cell in a control":     row(inControl(plainCell("One")) + plainCell("Two")),
+		"another cell in a control": row(plainCell("One") + inControl(plainCell("Two"))),
+	} {
+		_, places := read(body)
+		assert.Equal(t, []string{"table-cell 1,1 of 2", "table-cell 1,2 of 2"}, places, what)
+	}
 }

@@ -41,6 +41,8 @@ type Reader struct {
 	cfg           *Config
 	skeletonStore *format.SkeletonStore
 	tmpFile       string // path to temp file if we had to copy from stream
+	// tables passes the parts on to the stream (emit).
+	tables *format.TableSizes
 }
 
 var _ format.SkeletonStoreEmitter = (*Reader)(nil)
@@ -90,7 +92,9 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 // Read returns a channel of PartResults.
 func (r *Reader) Read(ctx context.Context) <-chan model.PartResult {
 	return format.StreamParts(ctx, func(ctx context.Context, ch chan<- model.PartResult) error {
+		r.tables = format.NewTableSizes(ctx, ch)
 		r.readContent(ctx, ch)
+		r.tables.Flush()
 		return nil
 	})
 }
@@ -314,6 +318,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				// Surface table topology (w:tbl/w:tr → Groups, cells → RoleTableCell)
 				// so cross-format writers and core/projection rebuild the grid.
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },
+				sizes:    r.tables,
 			}
 			parser.partPlane, parser.partRole = docxPartStructure(info.partTypes[partPath])
 			err = parser.parsePart(partData, partPath, emitBlock, func() {})
@@ -479,13 +484,8 @@ func (r *Reader) skelPartEnd(partPath string) {
 	}
 }
 
-func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *model.Part) bool {
-	select {
-	case ch <- model.PartResult{Part: part}:
-		return true
-	case <-ctx.Done():
-		return false
-	}
+func (r *Reader) emit(ctx context.Context, _ chan<- model.PartResult, part *model.Part) bool {
+	return r.tables.Emit(part) && ctx.Err() == nil
 }
 
 // emitMediaParts scans the ZIP for embedded media files (word/media/*, ppt/media/*)

@@ -54,17 +54,27 @@ with the blocks around it.
 and last from the element and the JSX path of a component's string.
 
 A unit's position in a table is the one the format's reader recorded with
-`model.Grid.Place` (`StructureAnnotation.Cell`). Markdown, MDX, delimited files,
-worksheets and slides record it. A reader leaves out empty and covered cells, so
-the position cannot be worked out from the blocks afterwards.
+`model.Grid` (`StructureAnnotation.Cell`), and the size of the table is what
+`format.TableSizes` wrote on the blocks while they were read. A format that gives
+its tables as groups records both, except that worksheets and delimited files
+state no size. A
+reader leaves out empty and covered cells, so neither can be worked out from the
+blocks afterwards.
 
 A file can claim any extent for a merged cell. `boundSpans` cuts each span at the
-last row and column a cell of the table begins in, among the units of the
-answer. A position past the last row or column of a worksheet (1,048,576 and
-16,384) is left out.
+size the table states, or at the last row and column a cell of the table begins
+in, among the units of the answer. A position or a size past the last row or
+column of a worksheet (1,048,576 and 16,384) is left out.
+
+The surfaces lay a table out with `tableGrid` in `packages/ui`, and the writers and
+the drawn document with `layOut` in `core/projection`. Both are tested on
+`core/projection/testdata/table-layout.json`. A table with far more empty cells
+than units is drawn with the columns a unit begins or ends in, and the empty
+cells between them are one wide cell.
 
 A push sends a block again when its content, name, type or properties change.
-The position is none of these (`model.ComputeContextHash`). A table that a server
+The position and the size are none of these (`model.ComputeContextHash`), though
+many formats name a cell by its row and column. A table that a server
 received before its reader recorded positions therefore has none there until its
 blocks are sent again, and its units have no `cell`. A surface draws those units
 as a plain list.

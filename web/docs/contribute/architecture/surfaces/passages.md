@@ -147,11 +147,19 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   columns are counted from the start of the table, so a passage that begins in
   the middle of one gives the same numbers. An empty cell is no unit, and it
   keeps its number. The numbers are safe to lay out: a merged cell never covers
-  more than the table's cells in the answer reach, and a unit whose position no
-  table can have has none. The table is named by a key of its first block. A client
-  that has a cell without its column heading asks for the document at that key.
-  The reader of the format records the position, and a unit whose reader
-  records none has none.
+  more than the table has, and a unit whose position no table can have has none.
+  The table is named by a key of its first block. A client that has a cell without
+  its column heading asks for the document at that key. The reader of the format
+  records the position, and a unit whose reader records none has none.
+- **The size of a table**, because no unit stands for what is empty. Each unit of
+  a table says how many columns it has. The first unit is marked, so the rows
+  above it are empty ones, and the last says how many rows there are when empty
+  ones follow it. A table with no text at all stands with its size on the unit
+  before it, or after it at the start of a document. A worksheet and a delimited
+  file state no size, and end at their last text. **A surface draws an empty cell
+  as a cell**, with its border and no text, no count and no mark. The size is the
+  document's own claim, so a surface draws no more empty cells than the units
+  account for, and joins those that stand beside one another beyond that.
 - **The ladder**, described below.
 - **The marks**, described below.
 - **The link**, when the project is connected to a server.

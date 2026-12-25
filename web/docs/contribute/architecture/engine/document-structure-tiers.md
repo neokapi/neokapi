@@ -189,7 +189,8 @@ produce:
 - a normalized role on the `structure` annotation
 - the provenance box on a `GeometryAnnotation`
 - page headers and footers on the furniture layout layer
-- tables as a group of row groups of cell blocks
+- tables as a group of row groups of cell blocks. The table group states its
+  number of columns, and each cell block records its row and column
 - captions as caption-role blocks
 
 Both readers are read-only. The converter owns its file. The framework writes

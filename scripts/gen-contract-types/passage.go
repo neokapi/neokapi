@@ -27,6 +27,7 @@ var passageTypes = []emitType{
 	{"PassageOwner", reflect.TypeFor[passage.Owner](), ""},
 	{"PassageContainer", reflect.TypeFor[passage.Container](), ""},
 	{"PassageCell", reflect.TypeFor[passage.Cell](), ""},
+	{"PassageTableSize", reflect.TypeFor[passage.TableSize](), ""},
 	{"PassageUnit", reflect.TypeFor[passage.Unit](), ""},
 	{"PassageText", reflect.TypeFor[passage.Text](), ""},
 	{"PassageAccess", reflect.TypeFor[passage.Access](), ""},

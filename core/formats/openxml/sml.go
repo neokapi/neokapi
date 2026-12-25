@@ -430,7 +430,8 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, merges map[string]mergeSpa
 	tableID := ""
 	if p.emitPart != nil {
 		tableID = p.openGroup("table", map[string]string{
-			"columns": strconv.Itoa(width),
+			model.PropTableColumns: strconv.Itoa(width),
+			model.PropTableSheet:   "true",
 		})
 		defer func() { p.closeGroup(tableID) }()
 	}
