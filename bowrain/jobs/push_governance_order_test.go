@@ -227,7 +227,7 @@ func TestALanguageNotLookedUpBeforeTheTransitionIsRefused(t *testing.T) {
 	deps := &WorkerDeps{ReviewAuthority: countingAuthority{asked: &asked}}
 	french := []stagedGroup{{ItemName: "ui.json", Blocks: []*model.Block{
 		reviewedBlock("save", "Save", "fr", "Enregistrer", model.TargetStatusEstablished)}}}
-	g := preparePushGovernor(t.Context(), deps, "p1", "ws1", "en", "u-pusher", &PushReviewReach{Review: true}, french, nil)
+	g := preparePushGovernor(t.Context(), deps, "p1", "ws1", "en", "u-pusher", &PushReviewReach{Review: true}, french, nil, nil)
 	assert.Equal(t, []string{"fr"}, asked)
 
 	german := []stagedGroup{{ItemName: "ui.json", Blocks: []*model.Block{

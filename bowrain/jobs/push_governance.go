@@ -424,6 +424,7 @@ type pushReads interface {
 // preparePushGovernor resolves, before the transition opens, what the gate
 // asks of services other than the content: the workspace's separation-of-duties
 // policy and the pusher's review permission for every language the push names.
+// languages are those of the translations it brings from files of their own.
 // Those lookups use connections of their own, which a push must not wait for
 // while it holds its transaction. Everything about the content is read in the
 // transition, once the push has moved and returned its files (judge).
@@ -440,6 +441,7 @@ func preparePushGovernor(
 	reach *PushReviewReach,
 	staged []stagedGroup,
 	decisions []venue.UnitDecision,
+	languages []string,
 ) *pushGovernor {
 	tool, _ := platev.ToolFromContext(ctx)
 	g := &pushGovernor{
@@ -480,7 +482,7 @@ func preparePushGovernor(
 	}
 	// A token records no verdict, so nothing is looked up: every verdict and
 	// withdrawal is refused (allow, allowWithdrawal).
-	if (len(staged) == 0 && len(decisions) == 0) || g.viaToken || deps == nil || deps.ReviewAuthority == nil {
+	if (len(staged) == 0 && len(decisions) == 0 && len(languages) == 0) || g.viaToken || deps == nil || deps.ReviewAuthority == nil {
 		return g
 	}
 	// The member's permissions, and no more than the request that committed
@@ -499,7 +501,7 @@ func preparePushGovernor(
 		UserID:      actor,
 		Permission:  platauth.PermReview,
 	})
-	g.permits.Prepare(pushLanguages(staged, decisions, source))
+	g.permits.Prepare(slices.Compact(slices.Sorted(slices.Values(append(pushLanguages(staged, decisions, source), languages...)))))
 	return g
 }
 

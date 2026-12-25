@@ -204,8 +204,10 @@ Three artifacts, all plain files the user can review before anything binds:
 
 - **Content mapping**: which files the gates will watch: the `collections:` paths
   and formats, with `target:` patterns where translations already exist. Those
-  existing translations need no import step, the loop recycles them as content memory
-  leverage, and `kapi push` carries them as block targets.
+  existing translations need no import step. The loop recycles them as content
+  memory, and `kapi push` sends each one the server has no translation for. It
+  lists what it left out: files whose texts it can't pair with the original, and
+  languages the user may not translate into.
 
   Surfaces with genuinely different registers belong at different **points**: a
   named collection per surface, each bound to a `channel:` of the profile that
@@ -368,7 +370,7 @@ kapi init --server https://app.bowrain.cloud         # --workspace <slug> if the
 Then push:
 
 ```bash
-kapi push        # changed blocks, including any existing translations as targets
+kapi push        # changed blocks, and existing translations the server doesn't have
 ```
 
 On a workspace project, push prints the project and review URLs and, with the

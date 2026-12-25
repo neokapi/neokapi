@@ -117,7 +117,7 @@ The checkout keeps its token in every case except a claim that is done.
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...]}` | `{ref, root_hash, items: [{path, id, keys, content, record, context, ordered, decided}]}` (`client.TreeResponse`, `venue.TreeItem`) |
+| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...], languages: [...]}` | `{ref, root_hash, languages, refused_languages, items: [{path, id, keys, content, record, context, ordered, decided, lacks}]}` (`client.TreeResponse`, `venue.TreeItem`) |
 | `<P>/sync/<ref>/tree?overlay=1` | as above | the preview tree: main's items with the preview stream's items over them |
 | `<P>/sync/<ref>/ref` | GET | `{content, context, terms, decisions}` (`ref.Ref`) |
 
@@ -126,7 +126,20 @@ is true when the server knows the place of every block (`blocks.position`), and 
 left out otherwise. `decided` names the verdicts on each block in a form that is
 equal for blocks with the same verdicts, with an empty string for a block without
 one. It is left out when no block of the item has a verdict. The ETag covers the
-content, the order and the verdicts (`bowsync.TreeTag`).
+content, the order, the verdicts and the missing translations
+(`bowsync.TreeTag`).
+
+`languages` in the request asks which blocks have no translation in each of them.
+The response repeats the languages it answers for. It names in
+`refused_languages` those the caller may not translate into. `lacks` maps a
+language to positions in `keys`, written as pairs: the first and the last
+position of each unbroken stretch. For example, `{"nb": [0, 3, 7, 7]}` stands for
+the blocks 0 to 3 and 7. After 20,000 stretches, the server answers with one
+stretch per item and language, from the first such block to the last. That
+stretch can cover a block that has a translation, and the server compares again
+when it applies the push. An overlay has no translations of its own, so its tree
+answers for no language. A client sends no translations into a language the
+response does not name.
 
 A client that does not send or read these fields matches equal texts by their
 names alone.
@@ -176,8 +189,15 @@ or when the grant route is missing, each chunk goes to
 `PUT <P>/sync/<ref>/push/chunks/<upload id>/<index>`.
 
 A chunk is a protobuf `SyncChunk` (`core/proto/sync/v1`) with `content_type`
-`blocks` and at most 500 blocks, optionally zstd-compressed. Its hash is the
-SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
+`blocks` or `translations` and at most 500 records, optionally zstd-compressed.
+Its hash is the SHA-256 of the bytes sent. Through the proxy a chunk stays under
+2 MiB.
+
+A record of a `translations` chunk is a `SyncTranslation`
+(`venue.FileTranslation`): `item_name`, `unit` (the block key), `variant` (the
+language) and `content` (the segments of a translation in a `SyncBlock`, with
+status and derivation). A record without one of the first three fails the push. A
+record of a block the server does not know is left out.
 
 ### Commit {#push-commit}
 
@@ -209,8 +229,9 @@ determine at commit time.
 `GET <P>/sync/<ref>/status?push_id=<id>` returns `client.PushStatusResponse`:
 `status` (`no_jobs`, `in_progress`, `completed`, `failed`), job counts,
 `reason` for a failure, `governance` (`venue.PushGovernance`: `refusals`,
-`units`, `units_truncated`, `proposed`), and `terms` and `ledger` (the
-outcomes of the push's parts) once applied. In `terms`
+`units`, `units_truncated`, `proposed`), and `terms`, `translations` and `ledger`
+(the outcomes of the push's parts) once applied. `translations`
+(`venue.PushTranslations`) is `{taken, refused}`, two counts by language. In `terms`
 (`venue.PushTermsOutcome`), `keeps_ids` says the server holds the direct edits
 under the ids the push named, except those listed in `suggested`. The push id
 `unchanged` identifies a

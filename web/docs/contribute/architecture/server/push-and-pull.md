@@ -76,7 +76,12 @@ apart. The tree also contains
 a root hash over the whole tree and the freshness ref it was computed at
 ([Freshness and the composite ref](../context/freshness.md)).
 
-A push uses the tree for two purposes:
+A push names the languages the project has translated files in. For each of
+them, the tree then also says which blocks have no translation on the server,
+and whether the member may translate into that language
+([Translations in files of their own](#translations-in-files)).
+
+Besides that, a push uses the tree for two purposes:
 
 - The keys and record hashes show which blocks the server already has. The push
   sends only the blocks that the tree does not list under their key with their
@@ -161,6 +166,7 @@ content as sent, and any other is named with its state and its reason.
 | Content | The changed blocks, with runs, overlays and skeleton | This AD, [Concurrent edits](#concurrent-edits) |
 | Scope and tree | The paths the push covers, and every item read within them with its block keys | [The scope](#the-scope) |
 | Block property keys | The property keys this checkout's readers emit | [The scope](#the-scope) |
+| Translations | What the project's translated files hold, for blocks the server has no translation of | [Translations in files of their own](#translations-in-files) |
 | Declared context | The project manifest's collections, their coordinates and resolved governance, when the context hash differs | [Coordinates and governance](../context/coordinates-and-governance.md) |
 | Decisions | The project's decision record | [Verdicts](#verdicts), [Block state and the decision record](../context/block-state-and-decisions.md) |
 | Edition writes | The origin of each translation: its source basis and its writer | [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them) |
@@ -200,6 +206,43 @@ proposed edit whose change-set was abandoned or rejected, which it
 leaves out until the edit changes. When governed terms wait for review, the
 report names them and the change-set they wait in
 ([governed writes in a shared log](../context/terms.md#governed-writes-in-a-shared-log)).
+
+### Translations in files of their own {#translations-in-files}
+
+Most formats keep each language in a file of its own: `nb/app.json` beside
+`en/app.json`. A push reads the originals, and it also sends the translations
+such files hold.
+
+- **Only what the server lacks.** The checkout sends a translation of a block
+  the tree names as untranslated. The server stores it only where it still has
+  none in that language when the push is applied. An empty translation counts as
+  one, because somebody emptied it. A push therefore never replaces wording the
+  server has, whatever the file says.
+- **Before anything is drafted.** Translations land in the push's transaction,
+  with the blocks they belong to. A run that starts at that moment drafts none of
+  them, and a draft from a run already under way is refused, because its block
+  got a translation since the run read it.
+- **Not approved.** A translation lands as translated, made from the original in
+  the checkout. An approval on record in the checkout is sent with it and
+  settled as every other ([Verdicts](#verdicts)). When the server keeps a
+  corrected original, the translation is marked as made for the earlier one.
+- **With the right to translate.** The pusher needs the permission an edit in the
+  web app needs, for the language and for the block. The server leaves out what
+  they may not write and reports the number for each language. The blocks land
+  all the same.
+- **Paired by key or by place.** The checkout pairs a translation with its
+  original as `kapi status` does. It leaves out a file whose blocks can be
+  paired only by a guess, such as a page with a paragraph more than its original,
+  and names the file. It also leaves out a translation equal to its original,
+  because a catalog often holds the original as a placeholder.
+
+The push reports the number of translations for each language, and
+`kapi push --dry-run` reports what it would send. Reports, logs and events hold
+counts and file names, never the words.
+
+A format that holds both languages in one file, such as PO or XLIFF, sends its
+translations with the blocks. A preview sends no translations, because it shows
+the stream's own.
 
 ### Scope {#the-scope}
 
@@ -640,9 +683,9 @@ skipped translation again each time, and writes the new one when the server has
 it.
 
 The `approved` rule reads the checkout's record, after the server's decisions
-are merged into it. A push sends an approval and not the wording it approves, so
-the server may hold no translation of the text and draft one. The latest
-decision counts: when somebody approves the draft later, the pull writes it. An
+are merged into it. A push sends the approved wording only to a server that has
+no translation of the text, so the server may hold a draft of its own beside the
+approval. The latest decision counts: when somebody approves the draft later, the pull writes it. An
 approval for an earlier source ends the rule. What a person wrote on the server,
 or an agent working for one, is newer work on the text, and the pull writes it.
 So does a translation whose record does not say who made it. A pull of a release

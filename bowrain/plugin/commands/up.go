@@ -196,6 +196,9 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Pushed %d block(s) to the server.\n", pr.BlocksPushed)
 		}
 	}
+	if err := reportPushTranslations(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
+		return err
+	}
 	if err := reportPushIngest(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
 		return err
 	}
@@ -336,6 +339,9 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) (retErr error) {
 		} else {
 			fmt.Fprintf(stderr, "Pushed %d block(s).\n", pr.BlocksPushed)
 		}
+	}
+	if err := reportPushTranslations(cmd, jsonStream, pr, jsonOut); err != nil {
+		return err
 	}
 	if err := reportPushIngest(cmd, jsonStream, pr, jsonOut); err != nil {
 		return err
@@ -656,6 +662,29 @@ func reportRecipeGovernance(cmd *cobra.Command, stream *output.NDJSONStream, pr 
 		}{Type: "recipe_governance", RecipeGovernance: g})
 	}
 	output.PushOutput{RecipeGovernance: g}.FormatRecipeGovernance(cmd.ErrOrStderr())
+	return nil
+}
+
+// reportPushTranslations says what the push did with the translations the
+// project's files hold and the server had none of (output.WriteTranslations).
+// Silent when there were none. Under --json it is one NDJSON record of type
+// "translations".
+func reportPushTranslations(cmd *cobra.Command, stream *output.NDJSONStream, pr *transfer.PushResult, jsonOut bool) error {
+	if pr.Translations.Empty() {
+		return nil
+	}
+	if jsonOut {
+		if stream == nil {
+			stream = output.NewNDJSONStream(cmd.OutOrStdout())
+		}
+		return stream.Encode(struct {
+			Type string `json:"type"`
+			*connector.PushedTranslations
+		}{Type: "translations", PushedTranslations: pr.Translations})
+	}
+	if app == nil || !app.Quiet {
+		output.WriteTranslations(cmd.ErrOrStderr(), pr.Translations, pr.DryRun)
+	}
 	return nil
 }
 

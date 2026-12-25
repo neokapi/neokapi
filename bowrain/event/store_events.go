@@ -771,6 +771,17 @@ func (s *EventEmittingStore) ListVerdicts(ctx context.Context, projectID, stream
 	return store.ListVerdicts(ctx, s.inner, projectID, stream)
 }
 
+var _ store.UntranslatedReader = (*EventEmittingStore)(nil)
+
+// ListUntranslated forwards the optional UntranslatedReader capability.
+func (s *EventEmittingStore) ListUntranslated(ctx context.Context, projectID, stream string, languages []string) ([]store.UntranslatedUnit, error) {
+	r, ok := s.inner.(store.UntranslatedReader)
+	if !ok {
+		return nil, nil
+	}
+	return r.ListUntranslated(ctx, projectID, stream, languages)
+}
+
 var _ store.RejectionReader = (*EventEmittingStore)(nil)
 
 // ListRejectedDecisions forwards the optional RejectionReader capability. A

@@ -201,7 +201,7 @@ message SyncManifest {
 
 message ChunkRef {
   int32 index = 1;
-  string content_type = 2;  // "blocks", "terms", "memory", "media"
+  string content_type = 2;  // "blocks", "translations", "terms", "memory", "media"
   string hash = 3;          // SHA-256 of compressed bytes
   int32 record_count = 4;
   int64 byte_size = 5;
@@ -222,8 +222,9 @@ message SyncChunk {
   repeated SyncTerm terms = 11;
   repeated SyncMemoryEntry memory_entries = 12;
   repeated SyncMedia media = 13;
-  // Future: repeated SyncQAResult qa_results = 14;
-  // Future: repeated SyncActivity activities = 15;
+  repeated SyncTranslation translations = 14;
+  // Future: repeated SyncQAResult qa_results = 15;
+  // Future: repeated SyncActivity activities = 16;
 }
 
 // ---------------------------------------------------------------------------
@@ -308,6 +309,23 @@ message SyncSegmentList {
   // read against. Unset for an authored edition and for one nothing recorded
   // a basis for.
   SyncDerivation derived = 2;
+}
+
+// SyncTranslation is one translation a file of the project holds, sent apart
+// from the block it translates: the venue may hold the block already, and a
+// block carries only the translations its own file holds.
+//
+// A venue takes it only where it holds no translation of the unit in the
+// variant, so it never replaces wording the venue has.
+message SyncTranslation {
+  string item_name = 1;
+  // The unit of the block, as SyncBlock.unit names it.
+  string unit = 2;
+  // The edition key in text form, as SyncBlock.targets keys a translation.
+  string variant = 3;
+  // The wording, with the revision of the source text it stands beside in the
+  // files as its basis (SyncSegmentList.derived).
+  SyncSegmentList content = 4;
 }
 
 // SyncDerivation is model.Derivation on the sync wire. from is the edition

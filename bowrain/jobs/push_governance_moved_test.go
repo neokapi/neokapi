@@ -376,7 +376,7 @@ func TestAReadThatFailsFailsThePush(t *testing.T) {
 		"of a file":    {{ItemName: beforeMov, Blocks: []*model.Block{lower}}},
 		"of loose ids": {{Blocks: []*model.Block{lower}}},
 	} {
-		g := preparePushGovernor(t.Context(), &deps, movedPID, "", "en", "u-pusher", &PushReviewReach{}, staged, nil)
+		g := preparePushGovernor(t.Context(), &deps, movedPID, "", "en", "u-pusher", &PushReviewReach{}, staged, nil, nil)
 		err := deps.ContentStore.(store.PushApplyStore).ApplyPush(t.Context(), func(tx store.PushApplier) error {
 			return g.judge(t.Context(), unreadableTx{tx}, movedPID, "main", staged, nil, nil)
 		})
@@ -394,7 +394,7 @@ func TestAPolicyThatCannotBeReadFailsAPushThatApproves(t *testing.T) {
 	deps.ReviewAuthority = pushAuthority{review: map[string]bool{"fr": true}, modeUnread: unread}
 	judge := func(status model.TargetStatus) error {
 		staged := []stagedGroup{{ItemName: "new.json", Blocks: []*model.Block{hello("Salut", status)}}}
-		g := preparePushGovernor(t.Context(), &deps, movedPID, "", "en", "u-pusher", &PushReviewReach{}, staged, nil)
+		g := preparePushGovernor(t.Context(), &deps, movedPID, "", "en", "u-pusher", &PushReviewReach{}, staged, nil, nil)
 		return deps.ContentStore.(store.PushApplyStore).ApplyPush(t.Context(), func(tx store.PushApplier) error {
 			return g.judge(t.Context(), tx, movedPID, "main", staged, nil, nil)
 		})

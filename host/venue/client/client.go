@@ -280,6 +280,9 @@ type PushStatusResponse struct {
 	Retired  []string           `json:"retired,omitempty"`
 	Returned []string           `json:"returned,omitempty"`
 	Outside  *venue.PushOutside `json:"outside_recipe,omitempty"`
+	// Translations is what the venue did with the translations of the
+	// project's files (venue.PushParts.Translations).
+	Translations *venue.PushTranslations `json:"translations,omitempty"`
 }
 
 // BlockContent represents a block with its translations from the server.

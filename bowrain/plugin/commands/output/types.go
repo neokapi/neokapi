@@ -363,6 +363,10 @@ type PushOutput struct {
 	// content grouped under it.
 	UndeclaredCollections []string `json:"undeclared_collections,omitempty"`
 
+	// Translations is what the push did with the translations the project's
+	// files hold and the server had none of. Nil when there were none.
+	Translations *connector.PushedTranslations `json:"translations,omitempty"`
+
 	PushItems
 
 	// VerdictsRefused names the approvals the platform did not
@@ -407,6 +411,7 @@ func (o PushOutput) FormatText(w io.Writer) error {
 	}
 	o.formatAssets(w)
 	o.formatIngest(w)
+	WriteTranslations(w, o.Translations, o.DryRun)
 	o.FormatItems(w)
 	o.formatStructure(w)
 	o.FormatVoice(w)

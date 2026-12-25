@@ -17,34 +17,24 @@ import (
 
 // Content goes to object storage, not through the API.
 //
-// Every byte a push sent used to transit the API server, which then wrote it to
-// the blob store the worker would read it back from. Object storage was already
-// the destination — the API was a hop in the middle of it, and it cost a 2 MiB
-// request cap that shaped the chunking, an interactive server's throughput and
-// memory spent on bulk transfer, and uploads that could not run in parallel
-// because they contended with the API's own concurrency.
+// A push asks for presigned PUTs, named by the content hash of the bytes it is
+// about to send, and writes them to the store itself. That keeps bulk transfer
+// off the interactive server, with its 2 MiB limit on a request, and lets
+// uploads run in parallel. The venue checks what it received by hash at commit,
+// so a wrong object refuses the push.
 //
-// A push now asks for presigned PUTs, keyed by the content hash of the bytes it
-// is about to send, and writes them straight to the store. The venue verifies
-// what it received by hash at commit, so a wrong object is a mismatch that
-// refuses the push rather than a corruption that lands.
-//
-// The proxy path stays for a deployment whose blob store is a directory. That
-// is what the transport distinction was declared for; it just never had a
-// second value that worked.
+// The proxy path is for a deployment whose blob store is a directory.
 
 // The numbers below come from current object-storage guidance rather than from
 // taste. Two of them decide a third, so they are set together.
 //
-// MULTIPART IS NOT USED, and that is a conclusion rather than an omission. S3
-// multipart is the recommended shape for objects of 100 MB and up; a part must
-// be at least 5 MB and there are at most 10,000 of them. A chunk here is capped
-// well below that threshold, so multipart would add a two-phase protocol and a
-// cleanup obligation to objects too small to benefit. The way to make a failed
-// upload cheaper at this size is a smaller chunk, not a partitioned one.
+// Multipart is not used. S3 recommends it for objects of 100 MB and up, with
+// parts of at least 5 MB. A chunk here is far smaller, so multipart would add a
+// protocol of two phases and a cleanup for no gain. A smaller chunk makes a
+// failed upload cheaper at this size.
 const (
 	// uploadWindow is how many chunks are held and uploaded at once. It bounds
-	// the producer's memory — window × the compressed size of a chunk — and the
+	// the producer's memory (window × the compressed size of a chunk) and the
 	// number of URLs asked for in one grant.
 	//
 	// It matches uploadConcurrency so that every chunk staged is a chunk in
@@ -94,12 +84,7 @@ func (s stagedChunk) ref() ChunkRef {
 // blob store keys on and what the worker resolves. It is deliberately NOT
 // model.ComputeContentHash: that TrimSpace-normalizes its input, which corrupts
 // the digest of compressed binary data.
-func (c *Client) stageChunk(index int, contentType string, blocks []*pb.SyncBlock) (*stagedChunk, error) {
-	chunk := &pb.SyncChunk{
-		ContentType: contentType,
-		RecordCount: int32(len(blocks)),
-		Blocks:      blocks,
-	}
+func (c *Client) stageChunk(index int, chunk *pb.SyncChunk) (*stagedChunk, error) {
 	data, err := proto.Marshal(chunk)
 	if err != nil {
 		return nil, fmt.Errorf("marshal chunk: %w", err)
@@ -113,8 +98,8 @@ func (c *Client) stageChunk(index int, contentType string, blocks []*pb.SyncBloc
 	sum := sha256.Sum256(data)
 	return &stagedChunk{
 		Index:       index,
-		ContentType: contentType,
-		RecordCount: len(blocks),
+		ContentType: chunk.ContentType,
+		RecordCount: int(chunk.RecordCount),
 		Hash:        hex.EncodeToString(sum[:]),
 		Data:        data,
 	}, nil
@@ -194,17 +179,16 @@ func (c *Client) uploadWindowOfChunks(ctx context.Context, uploadID string, wind
 
 	for i, ch := range window {
 		refs[i] = ch.ref()
-		// Already in storage, byte for byte — the key IS the content. A push
-		// retried after a failed commit re-sends nothing it already sent.
+		// The store has these bytes: the key is their hash. A push retried after
+		// a failed commit sends nothing again.
 		if held[ch.Hash] {
 			continue
 		}
 
 		url, direct := grant.URLs[ch.Hash]
 		if !direct {
-			// The proxy path stays sequential. Parallelising it would put the
-			// concurrency onto the interactive server this exists to take work
-			// off — the contention is the thing being removed, not the waiting.
+			// The proxy path is sequential. In parallel it would put the load
+			// on the interactive server that direct uploads take off it.
 			errs[i] = c.putProxied(ctx, uploadID, ch)
 			continue
 		}
@@ -226,11 +210,10 @@ func (c *Client) uploadWindowOfChunks(ctx context.Context, uploadID string, wind
 
 // putDirect writes a chunk to object storage through its presigned URL.
 //
-// The request carries no credential of ours: the URL is the grant, and it is
-// scoped to one key whose name is the content's own hash. c.Do is deliberately
-// not used — it attaches this client's authorization, which the object store
-// has no business seeing and which some backends reject alongside a presigned
-// signature.
+// The request carries no credential of ours. The URL is the grant, for one key
+// named by the hash of the content. c.Do is not used, because it attaches this
+// client's authorization. The object store must not see that, and some reject it
+// beside a presigned signature.
 func (c *Client) putDirect(ctx context.Context, url string, headers map[string]string, data []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(data))
 	if err != nil {

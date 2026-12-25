@@ -18,28 +18,7 @@ import (
 
 // permissionTo reports whether somebody holds a permission, for a language when
 // one is named.
-type permissionTo func(p platauth.Permission, locale string) bool
-
-// accessPermits is the rule of a block's access state (ABAC) for somebody who
-// changes its content:
-//
-//   - open       → no extra requirement (normal perms apply)
-//   - restricted → requires PermReview for the locale, unless the actor owns
-//     the block (an owner may keep working their own held content)
-//   - published  → requires PermManageProject (re-opening published content is
-//     privileged)
-//
-// The change policy (streamPolicy.access), the actions beside it and the
-// document page read it here.
-func accessPermits(state, owner, actor, locale string, holds permissionTo) bool {
-	switch state {
-	case bstore.BlockAccessPublished:
-		return holds(platauth.PermManageProject, "")
-	case bstore.BlockAccessRestricted:
-		return (owner != "" && owner == actor) || holds(platauth.PermReview, locale)
-	}
-	return true
-}
+type permissionTo = func(p platauth.Permission, locale string) bool
 
 // callerHolds is what the caller of c holds.
 func callerHolds(c *echo.Context) permissionTo {
@@ -52,7 +31,7 @@ func callerHolds(c *echo.Context) permissionTo {
 }
 
 // blockEditAllowed reports whether the caller may change the content of a
-// block of stream into locale at the access state it has (accessPermits), for
+// block of stream into locale at the access state it has (AccessPermits), for
 // an action that is no content operation of a change set, and names the state
 // it judged. An error says that the state could not be read, which is no
 // answer.
@@ -66,7 +45,7 @@ func (s *Server) blockEditAllowed(c *echo.Context, projectID, stream, blockID, l
 		return false, "", fmt.Errorf("read the block's access state: %w", err)
 	}
 	actor, _ := c.Get("user_id").(string)
-	return accessPermits(state, owner, actor, locale, callerHolds(c)), state, nil
+	return bstore.AccessPermits(platstore.BlockAccess{State: state, OwnerID: owner}, actor, locale, callerHolds(c)), state, nil
 }
 
 // BlockAccessRequest moves a block along the access ladder (open, restricted,
@@ -90,7 +69,7 @@ type BlockAccessRequest struct {
 // publish is held to the workspace's separation-of-duties policy, and every
 // move is recorded as a content.access_changed audit event.
 //
-// PUT /:ws/:id/blocks/:ref/:bid/access  { "access": "published", "locale": "de" }
+// PUT /:ws/:id/blocks/:ref/:bid/access { "access": "published", "locale": "de" }
 func (s *Server) HandleSetBlockAccess(c *echo.Context) error {
 	as, ok := s.ContentStore.(platstore.BlockAccessStore)
 	if !ok {

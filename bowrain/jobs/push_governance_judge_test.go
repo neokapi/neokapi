@@ -9,9 +9,9 @@ import (
 )
 
 // newPushGovernor prepares a governor and judges a push from what the store
-// holds, read on its pool rather than on a push's transaction, for the tests
-// that look at the governor on its own. movedFrom must be nil: a file moves
-// only in a transition, which judges the push after the move.
+// holds, for the tests that look at the governor on its own. It reads on the
+// store's pool and not on a push's transaction. movedFrom must be nil: a file
+// moves only in a transition, which judges the push after the move.
 func newPushGovernor(
 	ctx context.Context,
 	deps *WorkerDeps,
@@ -26,7 +26,7 @@ func newPushGovernor(
 	if movedFrom != nil {
 		return nil, errors.New("a governor judged outside a transition moves no file")
 	}
-	g := preparePushGovernor(ctx, deps, projectID, workspaceID, source, actor, reach, staged, decisions)
+	g := preparePushGovernor(ctx, deps, projectID, workspaceID, source, actor, reach, staged, decisions, nil)
 	var reads pushReads
 	if deps != nil {
 		reads, _ = deps.ContentStore.(pushReads)

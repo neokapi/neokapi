@@ -81,6 +81,12 @@ func TranslationStale(b *model.Block, k model.EditionKey, d UnitDecision, source
 	if e.Derived == nil || e.Derived.Rev == "" {
 		return BasisStale(d.Basis, sourceRevision)
 	}
+	if e.Derived.Rev == sourceRevision {
+		// Made from the source as it is now. The record of a push names that
+		// source under no language, and b does not say which one its revision
+		// is taken under.
+		return false
+	}
 	approved := model.TargetStatus(e.Status).Rank() >= model.TargetStatusEstablished.Rank() ||
 		d.ReviewState == ReviewStateApproved && d.Basis != "" && !BasisStale(d.Basis, sourceRevision)
 	return !approved && b.BasisStanding(*e.Derived) == model.StandingStale

@@ -38,6 +38,8 @@ Only changed blocks are sent. Runs the pre-push automations in kapi.yaml, if any
 
 One push is one transaction on the server. Beside the content it carries:
 
+  - the translations the project's files already have, for the texts the server
+    has no translation of. It never replaces one the server has;
   - the declared structure: the collections kapi.yaml names, the point each
     occupies in the project's context space, and the voice governing it;
   - terminology edits, when the project is claimed into a workspace. Ordinary
@@ -65,7 +67,7 @@ the server holds. Otherwise the push leaves the server's and says so.
 --replace-settings sends yours in their place.
 
 --preview pushes the content alone into an overlay stream over main: no
-structure, terminology, context or decisions travel with it. The server
+translations, structure, terminology, context or decisions travel with it. The server
 recycles translations from content memory and checks them. Drafting with
 AI is off unless the pull request opts in with the bowrain:draft label, or
 a member turns it on through the stream API. Name the overlay with --stream,
@@ -215,6 +217,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 		PushID:                sentPushID(pr),
 		VerdictsRetired:       pr.VerdictsRetired,
 		RecipeGovernance:      recipeGovernanceOutput(pr),
+		Translations:          pr.Translations,
 		PushItems:             pushItems(pr),
 	}
 	if pr.Governance != nil {

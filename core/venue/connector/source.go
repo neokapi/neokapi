@@ -69,6 +69,30 @@ const (
 	LevelSource = "source"
 )
 
+// PushedTranslations says what a push did with the translations the project's
+// files hold for texts the venue had no translation of. A file that holds the
+// source beside its translations sends them with the texts, and is not counted.
+type PushedTranslations struct {
+	// Sent counts the translations the venue took, by language. On a dry run
+	// it counts what a push would send, and while the venue has not said what
+	// it took, what the push carried.
+	Sent map[string]int `json:"sent,omitempty"`
+	// Refused counts, by language, the ones the member who pushes may not
+	// write.
+	Refused map[string]int `json:"refused,omitempty"`
+	// UnpairedFiles names the translated files with a translation that only its
+	// place pairs with a text. The push left those translations out.
+	UnpairedFiles []string `json:"unpaired_files,omitempty"`
+	// UnreadableFiles names the translated files that could not be read.
+	UnreadableFiles []string `json:"unreadable_files,omitempty"`
+}
+
+// Empty reports whether there is nothing to say.
+func (p *PushedTranslations) Empty() bool {
+	return p == nil || venue.CountTranslations(p.Sent) == 0 && venue.CountTranslations(p.Refused) == 0 &&
+		len(p.UnpairedFiles) == 0 && len(p.UnreadableFiles) == 0
+}
+
 // PushResult summarizes the result of a push operation.
 type PushResult struct {
 	BlocksPushed int
@@ -136,6 +160,10 @@ type PushResult struct {
 	// VoiceLeft names the voice profiles the venue already held and left as
 	// they were (venue.PushParts.VoiceLeft).
 	VoiceLeft []string
+
+	// Translations says what became of the translations the project's files
+	// hold and the venue lacked. Nil when there were none.
+	Translations *PushedTranslations
 
 	// Gone names the files this push declared removed from the source, as the
 	// checkout saw it. Retired is what the venue did: the items it retired,
