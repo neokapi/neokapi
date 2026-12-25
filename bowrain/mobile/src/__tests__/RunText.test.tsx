@@ -126,8 +126,35 @@ describe("RunText", () => {
       { text: "Second" },
     ];
     await render(<RunText runs={runs} testID="runs" />);
-    // The break chip is followed by a line end, so Second starts a line.
+    // Second starts a line, and nothing is drawn for the break itself.
+    expect(screen.queryByTestId("run-chip")).toBeNull();
     const tree = JSON.stringify(screen.toJSON());
-    expect(tree).toMatch(/"line break"\][^"]*"\\n"/s);
+    expect(tree).toMatch(/"First".*"\\n".*"Second"/s);
+  });
+
+  it("shows the number a Word field gives and nothing for the codes around it", async () => {
+    const field = (id: string, markup: string): Run => ({
+      ph: {
+        id,
+        type: "struct:field",
+        subType: "openxml:fldChar",
+        data: `<w:r>${markup}</w:r>`,
+        equiv: "",
+      },
+    });
+    const runs: Run[] = [
+      { ph: { id: "0", type: "struct:bookmark", data: '<w:bookmarkStart w:id="1"/>', equiv: "" } },
+      { text: "Figure " },
+      field("1", '<w:fldChar w:fldCharType="begin"/>'),
+      field("2", "<w:instrText> SEQ Figure </w:instrText>"),
+      field("3", '<w:fldChar w:fldCharType="separate"/>'),
+      field("4", "<w:t>1</w:t>"),
+      field("5", '<w:fldChar w:fldCharType="end"/>'),
+      { text: ": Costs per month" },
+      { ph: { id: "6", type: "struct:break", data: "<w:br/>", equiv: "\n" } },
+    ];
+    await render(<RunText runs={runs} testID="runs" />);
+    expect(screen.getByTestId("runs")).toHaveTextContent("Figure 1: Costs per month");
+    expect(screen.queryByTestId("run-chip")).toBeNull();
   });
 });

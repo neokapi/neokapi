@@ -661,8 +661,9 @@ func flattenRunsTo(buf *strings.Builder, runs []Run) {
 }
 
 // RunsDisplayText returns a Run sequence as a reader sees it in one line of
-// text. TextRun content is verbatim, and a placeholder reads as PlaceholderWord:
-// the character it stands for, its human name or the word for its kind. A
+// text. TextRun content is verbatim, and a placeholder reads as PageTexts says a
+// page shows it, a line break as a space, and any other as PlaceholderWord: its
+// human name or the word for its kind. A
 // subblock reference reads by its name, and a plural or select by its 'other'
 // branch (or the first form present).
 // Paired codes contribute nothing; the text between them is kept. A code's
@@ -679,12 +680,26 @@ func RunsDisplayText(runs []Run) string {
 }
 
 func runsDisplayTextTo(buf *strings.Builder, runs []Run) {
+	texts := PageTexts(runs)
 	for _, r := range runs {
 		switch r.Kind() {
 		case RunKindText:
 			buf.WriteString(r.Text.Text)
 		case RunKindPh:
-			buf.WriteString(PlaceholderWord(r.Ph))
+			if text, ok := texts[r.Ph]; ok {
+				buf.WriteString(strings.ReplaceAll(text, "\n", " "))
+				continue
+			}
+			switch CodeKindOf(r.Ph.Type, r.Ph.SubType) {
+			case CodeKindBreak:
+				if s := buf.String(); s != "" && !strings.HasSuffix(s, " ") {
+					buf.WriteByte(' ')
+				}
+			case CodeKindField:
+				buf.WriteString(CodeKindWords[CodeKindField])
+			default:
+				buf.WriteString(PlaceholderWord(r.Ph))
+			}
 		case RunKindPcOpen, RunKindPcClose:
 		case RunKindSub:
 			if name := HumanCodeName(r.Sub.Equiv); name != "" {

@@ -7,7 +7,13 @@
 // re-derivation. Pure (no React) so it is unit-testable in isolation; the
 // presentational layer consumes these.
 
-import { otherBranch, projectRuns, type RunSpec } from "@neokapi/kapi-format";
+import {
+  codeDisplays,
+  otherBranch,
+  projectRuns,
+  type CodeDisplay,
+  type RunSpec,
+} from "@neokapi/kapi-format";
 import type { RenderNode, Run } from "./types";
 
 /** Projection roles shipped by Go (core/projection.Role*). */
@@ -36,8 +42,9 @@ export type InlineSeg =
       kind: "placeholder";
       type: string;
       id?: string;
-      equiv?: string;
       attrs?: Record<string, string>;
+      /** What a reader sees for it: the text of the page, a name or a kind. */
+      display: CodeDisplay;
     };
 
 /**
@@ -48,33 +55,36 @@ export type InlineSeg =
  * skipped (sub-document content projects as its own node).
  */
 export function inlineSegments(runs: Run[] | undefined): InlineSeg[] {
-  return projectRuns(runs, INLINE_EVENTS);
+  return projectRuns(runs, inlineEvents(runs));
 }
 
-/** The inline-event reading, mirroring Go's projection.WalkInline. */
-const INLINE_EVENTS: RunSpec<Run, InlineSeg> = {
-  text: (r) => ({ kind: "text", text: r.text ?? "" }),
-  pcOpen: (r) => ({
-    kind: "open",
-    type: r.pcOpen?.type ?? "",
-    id: r.pcOpen?.id,
-    attrs: r.pcOpen?.attrs,
-  }),
-  pcClose: (r) => ({ kind: "close", type: r.pcClose?.type ?? "" }),
-  ph: (r) => ({
-    kind: "placeholder",
-    type: r.ph?.type ?? "",
-    id: r.ph?.id,
-    equiv: r.ph?.equiv,
-    attrs: r.ph?.attrs,
-  }),
-  // A subblock's content is projected as its own node in the tree, so it is
-  // present in the document — this reading of one sequence is not where it
-  // appears. (Go's WalkInline makes the same call.)
-  sub: { dropped: "sub-document content projects as its own node in the tree" },
-  plural: { expand: (r) => projectRuns(otherBranch(r.plural?.forms ?? {}), INLINE_EVENTS) },
-  select: { expand: (r) => projectRuns(otherBranch(r.select?.cases ?? {}), INLINE_EVENTS) },
-  fallback: (kind) => ({ kind: "placeholder", type: kind }),
+/** The inline-event reading of one sequence, mirroring Go's projection.WalkInline. */
+const inlineEvents = (runs: Run[] | undefined): RunSpec<Run, InlineSeg> => {
+  const code = codeDisplays((runs ?? []) as Parameters<typeof codeDisplays>[0]);
+  return {
+    text: (r) => ({ kind: "text", text: r.text ?? "" }),
+    pcOpen: (r) => ({
+      kind: "open",
+      type: r.pcOpen?.type ?? "",
+      id: r.pcOpen?.id,
+      attrs: r.pcOpen?.attrs,
+    }),
+    pcClose: (r) => ({ kind: "close", type: r.pcClose?.type ?? "" }),
+    ph: (r) => ({
+      kind: "placeholder",
+      type: r.ph?.type ?? "",
+      id: r.ph?.id,
+      attrs: r.ph?.attrs,
+      display: code.ph((r.ph ?? {}) as Parameters<typeof code.ph>[0]),
+    }),
+    // A subblock's content is projected as its own node in the tree, so it is
+    // present in the document — this reading of one sequence is not where it
+    // appears. (Go's WalkInline makes the same call.)
+    sub: { dropped: "sub-document content projects as its own node in the tree" },
+    plural: { expand: (r) => inlineSegments(otherBranch(r.plural?.forms ?? {})) },
+    select: { expand: (r) => inlineSegments(otherBranch(r.select?.cases ?? {})) },
+    fallback: (kind) => ({ kind: "placeholder", type: kind, display: code.unknown() }),
+  };
 };
 
 /** A reconstructed table: rows of cells, each cell carrying span + header info. */

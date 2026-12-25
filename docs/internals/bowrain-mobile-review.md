@@ -157,8 +157,9 @@ before for the same words.
 
 Codes on every surface read as a name or a word, never as their native form:
 a variable reads as its name (`serverURL`), a code without a human name reads
-as its kind (*link*, *line break*, *value*), and a paired code draws its
-content as marked text with no tags (`codeDisplays` in
+as its kind (*link*, *image*, *value*), and a paired code draws its
+content as marked text with no tags. What a page shows as text, such as the
+number a Word field gives, reads as that text (`codeDisplays` in
 `packages/kapi-format/src/code-display.ts`, `HumanCodeName` in Go;
 `scripts/check-code-display.sh` guards it).
 

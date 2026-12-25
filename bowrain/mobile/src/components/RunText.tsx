@@ -290,18 +290,11 @@ function spec(
     ph: ({ ph }) => {
       const display = code.ph(ph);
       const k = key();
-      if (display.kind === "character") {
-        return depth > 0 ? pairText(display.name!, k) : <Text key={k}>{display.name}</Text>;
+      if (display.page !== undefined) {
+        if (display.page === "") return null;
+        return depth > 0 ? pairText(display.page, k) : <Text key={k}>{display.page}</Text>;
       }
-      // A line break reads as a break: its chip, then the line ends.
-      if (display.kind === "break") {
-        return (
-          <Fragment key={k}>
-            <CodeChip display={display} testID="run-chip" />
-            {"\n"}
-          </Fragment>
-        );
-      }
+      if (display.kind === "break") return <Fragment key={k}>{"\n"}</Fragment>;
       return <CodeChip key={k} display={display} testID="run-chip" />;
     },
     pcOpen: (r) => {
