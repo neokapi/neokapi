@@ -1,0 +1,280 @@
+package host
+
+import (
+	"context"
+	"path/filepath"
+	"slices"
+
+	"github.com/neokapi/neokapi/core/history"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/state"
+)
+
+// Whose write a translation is.
+//
+// A text can take another name, and the block history files its translation
+// under the one it had. The reader then finds the write by the translation it
+// left (loopWrites.wrote). Two texts of a document can read the same in
+// translation, one of them put into the file outside kapi, so that write may be
+// another text's. It is a text's own when the history says that somebody still
+// has the translation and no other text of the document answers to it.
+
+// heldText is a text of a document, by the name it has now, and what a reader
+// finds in it.
+type heldText struct {
+	unit string
+	read state.Reading
+}
+
+// heldTexts lists the texts of a document by the revision of the translation
+// each holds. It is nil for a document that could not be read.
+type heldTexts struct {
+	byRev map[string][]heldText
+	// left holds, by revision, the writes that are left over for the texts whose
+	// source and name say nothing (unclaimed). Each is worked out once.
+	left map[string]map[string]history.Row
+}
+
+// textsIn lists the texts among blocks as read finds them.
+func textsIn(blocks []*model.Block, read func(*model.Block) state.Reading) *heldTexts {
+	t := &heldTexts{byRev: map[string][]heldText{}, left: map[string]map[string]history.Row{}}
+	for _, b := range blocks {
+		if b != nil && b.Translatable {
+			r := read(b)
+			t.byRev[r.Revision] = append(t.byRev[r.Revision], heldText{unit: blockKey(b), read: r})
+		}
+	}
+	return t
+}
+
+// wroteIn is wrote for a document whose texts are known, which texts gives when
+// they are needed, the one named block among them. The change it returns is one
+// that left the translation under the text's own name, one that made it from the
+// source the text has, or one that no other text answers to. Failing those it is
+// the latest change under the text's name, whose After then names another
+// translation. Only a text named by its place in the document takes another
+// name. Any other text keeps its own, and a write under another name from
+// another source is not its write.
+func (w *loopWrites) wroteIn(doc, block, edition string, read state.Reading, texts func() *heldTexts) (history.Row, bool) {
+	row, ok := w.wroteEdition(doc, block, edition, read)
+	if !ok || row.Block == block || row.After != read.Revision || read.HoldsBasis(row.Basis) {
+		return row, ok
+	}
+	if held := texts(); held != nil && (reconcile.InList(block) || w.namesByPlace(doc)) {
+		left, known := held.left[read.Revision]
+		if !known {
+			left = unclaimed(holdersOf(w.touching(doc, edition, read.Revision), read.Revision), held.byRev[read.Revision])
+			held.left[read.Revision] = left
+		}
+		if row, ok := left[block]; ok {
+			return row, true
+		}
+	}
+	return w.last(doc, block, edition)
+}
+
+// namesByPlace reports whether the project claims a document and its format
+// names the texts by their place in it.
+func (w *loopWrites) namesByPlace(doc string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.placed == nil {
+		w.placed = map[string]bool{}
+		recipe := project.LayoutAt(w.root).RecipePath
+		proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
+		if err != nil {
+			return false
+		}
+		files, _ := project.NewProjectContext(proj, recipe).ResolveContent(w.app.FormatReg)
+		docs := w.app.documentIndexOrEmpty(w.ctx, w.root)
+		for _, rf := range files {
+			if !w.app.FormatReg.NamesBlocksByKey(registry.FormatID(rf.Format)) {
+				w.placed[docs.Scope(w.root, rf.Path)] = true
+			}
+		}
+	}
+	return w.placed[doc]
+}
+
+// touching lists the changes that left the translation rev in a document or
+// replaced it, oldest first. The document's history is read once.
+func (w *loopWrites) touching(doc, edition, rev string) []history.Row {
+	if w == nil || w.open() == nil {
+		return nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	touched, ok := w.touched[doc]
+	if !ok {
+		touched = map[[2]string][]history.Row{}
+		// A history that cannot be read names no write.
+		rows, _ := w.hist.Document(w.ctx, doc)
+		for _, r := range slices.Backward(rows) {
+			after, before := [2]string{r.Edition, r.After}, [2]string{r.Edition, r.Before}
+			touched[after] = append(touched[after], r)
+			if before != after {
+				touched[before] = append(touched[before], r)
+			}
+		}
+		w.touched[doc] = touched
+	}
+	return touched[[2]string{edition, rev}]
+}
+
+// holders are the writes of the texts that have one translation: the latest
+// that names its source for each of them. A write that was taken is gone.
+type holders struct {
+	rows []history.Row
+	gone []bool
+	// The writes, oldest first: all of them, by the revision and by the hash of
+	// the source, by the name of the text, and by its name and the revision.
+	all                []int
+	source, hash, name map[string][]int
+	named              map[[2]string][]int
+	// asked counts the writes looked at.
+	asked int
+}
+
+func newHolders() *holders {
+	return &holders{source: map[string][]int{}, hash: map[string][]int{}, name: map[string][]int{}, named: map[[2]string][]int{}}
+}
+
+func (h *holders) add(r history.Row) {
+	i := len(h.rows)
+	h.rows, h.gone, h.all = append(h.rows, r), append(h.gone, false), append(h.all, i)
+	h.source[r.Basis] = append(h.source[r.Basis], i)
+	h.hash[r.ContentHash] = append(h.hash[r.ContentHash], i)
+	h.name[r.Block] = append(h.name[r.Block], i)
+	at := [2]string{r.Block, r.Basis}
+	h.named[at] = append(h.named[at], i)
+}
+
+// take removes the oldest write in list that is there. It returns the list
+// after it, so no write is passed over twice.
+func (h *holders) take(list []int) (rest []int, taken bool) {
+	for i, at := range list {
+		h.asked++
+		if !h.gone[at] {
+			h.gone[at] = true
+			return list[i+1:], true
+		}
+	}
+	return nil, false
+}
+
+// takeOf is take for the writes that index lists under key.
+func takeOf[K string | [2]string](h *holders, index map[K][]int, key K) bool {
+	rest, taken := h.take(index[key])
+	index[key] = rest
+	return taken
+}
+
+// holdersOf replays the changes that left the translation rev in a document or
+// replaced it, oldest first.
+func holdersOf(rows []history.Row, rev string) *holders {
+	h := newHolders()
+	for _, r := range rows {
+		switch {
+		case r.After != rev:
+			// A read files what it finds changed under the name the text has by
+			// then, which can have been another text's.
+			if (r.ContentHash != "" && takeOf(h, h.hash, r.ContentHash)) || r.Origin == history.OriginObserved || takeOf(h, h.name, r.Block) {
+				continue
+			}
+			h.all, _ = h.take(h.all)
+		case !madeFromSource(r):
+		case r.Before == rev:
+			// The text took another name, or its source changed under it.
+			_ = takeOf(h, h.named, [2]string{r.Block, r.Basis}) || takeOf(h, h.source, r.Basis) || takeOf(h, h.name, r.Block)
+			h.add(r)
+		default:
+			h.add(r)
+		}
+	}
+	return h
+}
+
+// unclaimed is the write among h that each of texts answers to where its name
+// and its source say nothing, by its name. The others take the write that names
+// their source or their name first. What is left answers for the texts that are
+// left, unless there are more of them: then nothing says whose it is.
+func unclaimed(h *holders, texts []heldText) map[string]history.Row {
+	fromIts := func(t heldText, take func(basis string) bool) bool {
+		return take(t.read.Basis) || slices.ContainsFunc(t.read.Bases, take)
+	}
+	for _, takes := range []func(heldText) bool{
+		func(t heldText) bool {
+			return fromIts(t, func(basis string) bool { return takeOf(h, h.named, [2]string{t.unit, basis}) })
+		},
+		func(t heldText) bool {
+			return fromIts(t, func(basis string) bool { return takeOf(h, h.source, basis) })
+		},
+		func(t heldText) bool { return takeOf(h, h.name, t.unit) },
+	} {
+		var rest []heldText
+		for _, t := range texts {
+			if !takes(t) {
+				rest = append(rest, t)
+			}
+		}
+		texts = rest
+	}
+	var left []history.Row
+	for i, r := range h.rows {
+		if !h.gone[i] {
+			left = append(left, r)
+		}
+	}
+	if len(texts) > len(left) {
+		return nil
+	}
+	left = left[len(left)-len(texts):]
+	out := make(map[string]history.Row, len(texts))
+	for i, t := range texts {
+		out[t.unit] = left[i]
+	}
+	return out
+}
+
+// documentTexts reads the texts of the document at rel, a path in the project
+// at root, with their translations into edition. It is nil for a document the
+// project does not translate so, or one that cannot be read. known gives, by
+// name, what the texts among them that have changed since are to be read as.
+func (a *App) documentTexts(ctx context.Context, root, rel string, edition model.EditionKey, known map[string]state.Reading) *heldTexts {
+	locale := edition.Locale
+	if edition.Canonical() != model.Variant(locale).Canonical() {
+		return nil
+	}
+	recipe := project.LayoutAt(root).RecipePath
+	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		return nil
+	}
+	rf, ok := claimedSource(a.FormatReg, project.NewProjectContext(proj, recipe), filepath.ToSlash(rel))
+	if !ok {
+		return nil
+	}
+	// A file that holds its translations in it has no other.
+	u := VerifyUnit{SourcePath: rf.Path, TargetPath: rf.Path, Locale: string(locale), Collection: rf.Collection, DisplayPath: rel, ProjectRoot: root}
+	u.SourceFormat, u.SourceConfig, u.TargetFormat, u.TargetConfig = unitFormatBinding(a.FormatReg, proj, rf, rf.Path)
+	if rf.Item != nil && rf.Item.Target != "" {
+		units := a.unitsOfFileIn(proj, root, rf, []model.LocaleID{locale}, "")
+		if len(units) == 0 {
+			return nil
+		}
+		u = units[0]
+	}
+	blocks, _, err := a.bilingualBlocks(ctx, u)
+	if err != nil {
+		return nil
+	}
+	return textsIn(blocks, func(b *model.Block) state.Reading {
+		if read, ok := known[blockKey(b)]; ok {
+			return read
+		}
+		return state.ReadTarget(b, locale, model.LocaleID(a.SourceLocale()))
+	})
+}

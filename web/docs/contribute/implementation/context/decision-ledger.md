@@ -313,9 +313,27 @@ rules hold there for every pass:
   sentence. The files count as neither stale nor withheld.
 
 The write that left a translation is found by the translation, under any name in
-the document (`loopWrites.wrote`, `documentStates.elsewhere`). If several texts
-have had the same translation, the one made from the block's current source
-answers. So an outdated translation stays outdated when its text moves.
+the document (`loopWrites.wroteIn`). If several texts have had the same
+translation, the one made from the block's current source answers. So an outdated
+translation stays outdated when its text moves.
+
+Two texts of a document can read the same in translation, and one of them can be
+written into the file outside kapi. A write under another name, from a source the
+block does not have, is then another text's:
+
+- In a format that names its texts by key, it never answers. It also does not in
+  a file the recipe does not claim.
+- In a format that counts its texts, it answers only when it is left over.
+  `holdersOf` replays the changes that touched the translation
+  (`history.Store.Document`), which gives one write for each text that still has
+  it. `unclaimed` gives each write to the text of the document that has its
+  source or its name. What is left answers for the blocks that remain. If more
+  blocks remain than writes, nothing says whose they are, and they answer for
+  none. This is worked out once for each translation of a document
+  (`heldTexts`).
+
+A block without a write has an unknown basis. It is not stale, and no run drafts
+it again.
 
 ## Server grading by revision {#a-venue-grades-by-revision}
 

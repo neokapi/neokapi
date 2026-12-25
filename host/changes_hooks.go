@@ -176,7 +176,7 @@ func isShortRead(shows int) bool { return shows > 0 && shows <= shortRead }
 // most recent change to every block of the editions it shows in one pass over
 // the document's history, which costs what the document's history holds. Either
 // makes one such pass for a language when a block holds a translation its own
-// history does not explain (documentStates.elsewhere).
+// history does not explain, or calls outdated (documentStates.elsewhere).
 const shortRead = change.DefaultReadLimit
 
 // editionHeads reads the most recent recorded change to an edition, of one
@@ -208,7 +208,11 @@ type documentStates struct {
 	read map[string]map[string]history.Row
 	// made holds the changes that left each revision of an edition, under any
 	// block, once a translation needed them.
-	made map[string]map[string][]history.Row
+	made map[string]writesOf
+	// loop and texts, by edition, say whose write a translation is, once one was
+	// found under another name (loopWrites.wroteIn).
+	loop  *loopWrites
+	texts map[string]*heldTexts
 
 	// decided names the blocks the ledger holds entries for, by the content
 	// of the two halves each entry names, once a block needed it.
@@ -229,7 +233,8 @@ type decidedPair struct {
 // revision itself and was not an edit made outside kapi. An edition whose
 // revision no recorded change left, or one an edit made outside kapi left,
 // has no basis this history can vouch for. A translation the document held under
-// another name has the basis it had there.
+// another name has the basis it had there, unless another text of the document
+// has that write (loopWrites.wroteIn).
 func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (change.EditionState, bool) {
 	edition := editionText(b.EditionKeyOf(k))
 	if edition == "" {
@@ -240,8 +245,13 @@ func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (chang
 	if found && (row.After != rev || row.Origin == history.OriginObserved) {
 		row, found = d.wrote(b, edition, rev)
 	}
-	if !found || row.Origin == history.OriginObserved {
-		row, found = d.elsewhere(b, edition, rev)
+	left := found && row.Origin != history.OriginObserved
+	if !left || (row.Basis != "" && !state.ReadSource(b, d.source).HoldsBasis(row.Basis)) {
+		// The write under the block's name may be of a text that had the name
+		// before it.
+		if other, ok := d.elsewhere(b, b.EditionKeyOf(k), edition, rev, left); ok || !left {
+			row, found = other, ok
+		}
 	}
 	if !found || row.Basis == "" {
 		return change.EditionState{}, false
@@ -350,8 +360,10 @@ func (d *documentStates) wrote(b *model.Block, edition, rev string) (history.Row
 }
 
 // elsewhere returns the recorded change that left a translation at revision rev
-// in the document, whatever its block was named then (loopWrites.wrote).
-func (d *documentStates) elsewhere(b *model.Block, edition, rev string) (history.Row, bool) {
+// in the document, whatever its block was named then (loopWrites.wroteIn). With
+// left, a change under the block's own name left it so, and only one made from
+// the source the block has now says more.
+func (d *documentStates) elsewhere(b *model.Block, k model.EditionKey, edition, rev string, left bool) (history.Row, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.hist == nil {
@@ -359,17 +371,30 @@ func (d *documentStates) elsewhere(b *model.Block, edition, rev string) (history
 	}
 	made, ok := d.made[edition]
 	if !ok {
-		made = map[string][]history.Row{}
 		rows, _ := d.hist.Made(d.ctx, d.docKey, edition)
-		for _, r := range rows {
-			made[r.After] = append(made[r.After], r)
-		}
+		made = indexWrites(rows)
 		if d.made == nil {
-			d.made = map[string]map[string][]history.Row{}
+			d.made = map[string]writesOf{}
 		}
 		d.made[edition] = made
 	}
-	return madeOf(made[rev], state.ReadSource(b, d.source).HoldsBasis)
+	read := state.ReadSource(b, d.source)
+	read.Revision = rev
+	row, found := made.made(read)
+	if current := found && read.HoldsBasis(row.Basis); current || left || !found {
+		return row, current
+	}
+	if d.loop == nil {
+		d.loop, d.texts = d.h.app.newLoopWrites(d.ctx, d.h.root), map[string]*heldTexts{}
+	}
+	return d.loop.wroteIn(d.docKey, change.BlockKey(b), edition, read, func() *heldTexts {
+		held, ok := d.texts[edition]
+		if !ok {
+			held = d.h.app.documentTexts(d.ctx, d.h.root, d.doc.Doc, k, nil)
+			d.texts[edition] = held
+		}
+		return held
+	})
 }
 
 // EditionHistory returns the recorded changes to edition k of b, most recent

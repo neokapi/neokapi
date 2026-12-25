@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -199,6 +200,7 @@ func TestADraftThatRepeatsATypedTranslationIsCurrent(t *testing.T) {
 	q := newTranslatedProject(t, followFormats[0], []string{changed}, nil)
 	q.run()
 	draft := q.held()[0]
+	devenvtest.AnotherDataRoot(t)
 
 	p := newTranslatedProject(t, followFormats[0], []string{"Unload the crates."}, nil)
 	p.typeAs(p.read()[0], draft, change.Actor{Kind: change.ActorPerson, Name: "test"})
