@@ -240,6 +240,29 @@ func TestOpenChoices(t *testing.T) {
 	}
 }
 
+// The first term of a concept can be a deprecated one. The question names the
+// concept by the term in use.
+func TestOpenChoices_NamesTheTermInUse(t *testing.T) {
+	mine, theirs := shared(t)
+	define := func(m *machine, definition string) {
+		t.Helper()
+		require.NoError(t, m.Terms().AddConcept(t.Context(), termtypes.Concept{ID: "c-in", Definition: definition, Terms: []termtypes.Term{
+			{Text: "log in", Locale: "en", Status: model.TermDeprecated},
+			{Text: "sign in", Locale: "en", Status: model.TermApproved},
+		}}))
+	}
+	define(mine, "First.")
+	mine.push(t)
+	theirs.pull(t)
+	define(mine, "Mine.")
+	mine.push(t)
+	define(theirs, "Theirs.")
+	theirs.pull(t)
+	open := theirs.open(t)
+	require.Len(t, open, 1)
+	assert.Equal(t, "sign in", open[0].Name)
+}
+
 func TestOpenChoices_Voice(t *testing.T) {
 	mine, theirs := shared(t)
 	mine.editVoice(t, func(p *coreprofile.VoiceProfile) { p.Description, p.MinScore = "Brisk.", 70 })

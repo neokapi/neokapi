@@ -62,18 +62,24 @@ and then run bowrain commands through kapi (e.g., kapi push, kapi pull).`,
 }
 
 func main() {
-	if err := rootCmd.Execute(); err != nil {
-		// SilenceErrors keeps cobra from printing, and a user reads this
-		// process's stderr directly, so the error is printed here. An
-		// ExitError from a nested exec printed its own output already.
-		if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
-			// The line to change says it all. The steps before it do not help.
-			err = moved
-		}
-		if _, ok := errors.AsType[*exec.ExitError](err); !ok {
-			fmt.Fprintln(os.Stderr, "Error:", err)
-		}
+	if ran, err := rootCmd.ExecuteC(); err != nil {
+		printFailure(ran, err)
 		os.Exit(1)
+	}
+}
+
+// printFailure prints why the command ran failed, as kapi prints an error of
+// its own: with what there is to choose above it, or as JSON under --json.
+// SilenceErrors keeps cobra from printing, and a user reads this process's
+// stderr directly. An ExitError from a nested exec printed its own output
+// already.
+func printFailure(ran *cobra.Command, err error) {
+	if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
+		// The line to change says it all. The steps before it do not help.
+		err = moved
+	}
+	if _, ok := errors.AsType[*exec.ExitError](err); !ok {
+		cli.PrintCommandError(ran, err, 1)
 	}
 }
 
