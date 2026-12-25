@@ -118,9 +118,10 @@ against a baseline recorded at the last pull:
   Governed edits are sent together as one change set on the reviewed path.
   They include a new or removed name of a rival, a change to do-not-translate, a
   new or removed `replaced-by` relation or a deleted concept. A change to a term's validity or
-  competitor mark is no direct edit either. The project's context log carries it,
-  and the server applies it or holds it for review there. The server refuses a
-  push whose direct edits hold a governed change.
+  competitor mark is no direct edit either, nor is one to the other forms of a
+  forbidden term, a rival's name or a do-not-translate concept. The project's
+  context log carries it, and the server applies it or holds it for review there.
+  The server refuses a push whose direct edits hold a governed change.
   The server records the proposal under the authenticated author and the
   project. A later push replaces only that author's open proposal from that
   project, and no client can name the origin the server records.
@@ -132,6 +133,13 @@ preserve its status. A status change names both ends of the transition,
 and a removal names the status the author saw. The application checks
 that starting status again before applying the operation. A mismatch
 requires a fresh proposal.
+
+The other forms of a forbidden term, of a rival's name and of the names that a
+do-not-translate concept keeps are part of the rule. Adding, changing or removing
+one requires review. The forms of any other term help to find it, and a change to
+them is an ordinary edit. The order of forms makes no difference. Their case does,
+as a rule can hold a word to the case it is written in, and so does the case of
+such a term itself or of a preferred one.
 
 A change set holds a rule-changing operation until somebody else approves it. A
 new or removed rival's name and a change to where or when a term applies are such

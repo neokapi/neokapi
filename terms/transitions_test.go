@@ -1,6 +1,7 @@
 package terms_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -153,6 +154,103 @@ func TestGovernedEdit_WhereAConceptApplies(t *testing.T) {
 	}
 }
 
+// The other forms of a word to avoid, of a rival's name and of a name that is
+// kept are held to the rule like the word itself. Those of any other term only
+// help to find it.
+func TestGovernedEdit_TheFormsOfATerm(t *testing.T) {
+	word := func(status model.TermStatus) termtypes.Concept {
+		return termtypes.Concept{Terms: []termtypes.Term{{Locale: "en", Text: "utilise", Status: status}, {Locale: "en", Text: "use", Status: model.TermApproved}}}
+	}
+	rival := word(model.TermAdmitted)
+	rival.Terms[0].CompetitorTerm = true
+	kept := word(model.TermApproved)
+	kept.DoNotTranslate = true
+	edits := map[string]struct {
+		old, new []string
+		differs  bool
+	}{
+		"one added":        {nil, []string{"utilised"}, true},
+		"one more":         {[]string{"utilised"}, []string{"utilised", "utilising"}, true},
+		"one changed":      {[]string{"utilised"}, []string{"utilising"}, true},
+		"one removed":      {[]string{"utilised", "utilising"}, []string{"utilised"}, true},
+		"all removed":      {[]string{"utilised"}, nil, true},
+		"the same":         {[]string{"utilised"}, []string{"utilised"}, false},
+		"another order":    {[]string{"utilised", "utilising"}, []string{"utilising", "utilised"}, false},
+		"another case":     {[]string{"utilised"}, []string{"Utilised"}, true},
+		"spaces around it": {[]string{"utilised"}, []string{" utilised "}, false},
+		"one said twice":   {[]string{"utilised"}, []string{"utilised", "utilised"}, false},
+		"the word itself":  {nil, []string{"Utilise", " "}, false},
+	}
+	for name, held := range map[string]struct {
+		concept termtypes.Concept
+		governs bool
+	}{
+		"a word to avoid":     {word(model.TermForbidden), true},
+		"a rival's name":      {rival, true},
+		"a name that is kept": {kept, true},
+		"a word to write":     {word(model.TermPreferred), false},
+		"a word in use":       {word(model.TermApproved), false},
+		"a word of the past":  {word(model.TermDeprecated), false},
+	} {
+		with := func(forms []string) termtypes.Concept {
+			c := held.concept
+			c.Terms = slices.Clone(c.Terms)
+			c.Terms[0].Forms = forms
+			return c
+		}
+		for edit, tt := range edits {
+			t.Run(name+"/"+edit, func(t *testing.T) {
+				assert.Equal(t, held.governs && tt.differs, terms.GovernedEdit(with(tt.old), with(tt.new)) != "")
+				assert.Equal(t, held.governs && tt.differs, terms.GovernedEdit(with(tt.new), with(tt.old)) != "", "and back")
+			})
+		}
+	}
+
+	// The order of the terms is no difference, whatever they say.
+	for name, c := range map[string]termtypes.Concept{
+		"a word to avoid": word(model.TermForbidden), "a rival's name": rival, "a name that is kept": kept, "a word to write": word(model.TermPreferred),
+	} {
+		t.Run(name+"/the terms in another order", func(t *testing.T) {
+			c.Terms = slices.Clone(c.Terms)
+			c.Terms[0].Forms, c.Terms[1].Forms = []string{"utilised", "Utilising"}, []string{"used"}
+			turned := c
+			turned.Terms = slices.Clone(c.Terms)
+			slices.Reverse(turned.Terms)
+			assert.Empty(t, terms.GovernedEdit(c, turned))
+			turned.Terms[1].Forms = []string{"utilised"}
+			assert.Equal(t, name != "a word to write", terms.GovernedEdit(c, turned) != "", "and one of them with other forms")
+		})
+	}
+
+	// A rule can match its words in the case they are written in, so the case of
+	// the word itself is part of it too, and of a word to write.
+	for name, held := range map[string]struct {
+		concept termtypes.Concept
+		governs bool
+	}{
+		"a word to avoid":     {word(model.TermForbidden), true},
+		"a rival's name":      {rival, true},
+		"a name that is kept": {kept, true},
+		"a word to write":     {word(model.TermPreferred), true},
+		"a word in use":       {word(model.TermApproved), false},
+	} {
+		t.Run(name+"/the case of the word", func(t *testing.T) {
+			next := held.concept
+			next.Terms = slices.Clone(next.Terms)
+			next.Terms[0].Text = "Utilise"
+			assert.Equal(t, held.governs, terms.GovernedEdit(held.concept, next) != "")
+			assert.Equal(t, held.governs, terms.GovernedEdit(next, held.concept) != "", "and back")
+		})
+	}
+
+	// The form of another term of the concept is that term's own.
+	next := word(model.TermForbidden)
+	next.Terms[1].Forms = []string{"uses"}
+	assert.Empty(t, terms.GovernedEdit(word(model.TermForbidden), next))
+}
+
+// A name that is kept stays as it is in every language, so which words the
+// concept holds is the rule. Without the flag they are ordinary words.
 func TestGovernedCreate(t *testing.T) {
 	term := termtypes.Term{Locale: "en", Text: "Backup+", Status: model.TermApproved}
 	assert.False(t, terms.GovernedCreate([]termtypes.Term{term}))

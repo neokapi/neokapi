@@ -266,11 +266,71 @@ describe("what a change does, in words", () => {
     expect(detail({ validity }, { validity })).toBeUndefined();
     expect(detail({}, { validity })).toBe(changes);
     expect(detail({ advisory: true }, {})).toBe(changes);
-    expect(detail({}, { forms: ["utilising"] })).toBe(changes);
     expect(detail({ where: { projects: ["p-1", "p-2"] } }, {})).toBe(changes);
     expect(detail({ validity }, { status: "approved" })).toBe(
       `Status until now: approved. ${changes}`,
     );
+  });
+
+  it("says the other forms of a term now and until now, where a change is about them", () => {
+    const detail = (kind: string, after?: string[], before?: string[] | null) => {
+      const rule = (forms?: string[]) =>
+        JSON.stringify(
+          kind === "term"
+            ? [{ text: "utilise", locale: "en", status: "forbidden", forms }]
+            : {
+                keeps: [
+                  { text: "Quay", locale: "en", forms },
+                  { text: "Kai", locale: "nb" },
+                ],
+              },
+        );
+      return changeLines(
+        op("log.release", {
+          project_id: "p-1",
+          ops: ["op-1"],
+          changes: [
+            {
+              kind,
+              id: "c-1",
+              text: kind === "term" ? "utilise" : "",
+              before: before === null ? undefined : rule(before),
+              after: rule(after),
+            },
+          ],
+          digest: "d1",
+        }),
+        nameOf,
+      )[0].detail;
+    };
+    for (const [kind, of] of [
+      ["term", ""],
+      ["do_not_translate", " of “Quay”"],
+    ]) {
+      expect(detail(kind, ["a", "b"], null)).toBe(`Other forms${of}: “a”, “b”`);
+      expect(detail(kind, undefined, null)).toBeUndefined();
+      expect(detail(kind, ["a", "b"], ["a"])).toBe(`Other forms${of}: “a”, “b”. Until now: “a”`);
+      expect(detail(kind, ["a"], undefined)).toBe(`Other forms${of}: “a”. Until now: none`);
+      expect(detail(kind, undefined, ["a"])).toBe(`Other forms${of}: none. Until now: “a”`);
+    }
+    // Forms that stay are named with the word, and not again with a name that is kept.
+    expect(detail("term", ["a"], ["a"])).toBe("Other forms: “a”");
+    expect(detail("do_not_translate", ["a"], ["a"])).toBeUndefined();
+
+    const update = (forms?: string[]) =>
+      changeLines(
+        op("term.update", {
+          concept_id: "c-1",
+          locale: "en",
+          text: "utilise",
+          term: { ...term("forbidden", "utilise"), forms },
+        } as ChangeSetOpPayload),
+        nameOf,
+      );
+    expect(update(["utilised"])).toEqual([
+      { text: "Avoid “utilise”", locale: "en", detail: "Other forms: “utilised”" },
+    ]);
+    expect(update()[0].detail).toBe("Other forms: none");
   });
 
   it("says which content a rule applies to, where a push limits or moves it", () => {
