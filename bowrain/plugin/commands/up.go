@@ -730,7 +730,11 @@ func recipeGovernanceOutput(pr *transfer.PushResult) *output.RecipeGovernance {
 		return nil
 	}
 	g := pr.RecipeGovernance
-	return &output.RecipeGovernance{State: string(g.State), Write: g.Op, Base: g.Base, Head: g.Head, DryRun: pr.DryRun}
+	out := &output.RecipeGovernance{State: string(g.State), Write: g.Op, Base: g.Base, Head: g.Head, MissingCommit: g.HeadCommit, DryRun: pr.DryRun}
+	for _, c := range g.Replaced {
+		out.Replaced = append(out.Replaced, c.OnVenue())
+	}
+	return out
 }
 
 func init() {

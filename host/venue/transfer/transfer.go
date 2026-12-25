@@ -66,6 +66,10 @@ type PushOptions struct {
 	Origin venue.OverlayOrigin
 	// Head is the commit a preview's content was built from, or "".
 	Head string
+	// ReplaceSettings writes the governance and project settings in kapi.yaml
+	// over the ones the venue holds, also when this checkout never took those
+	// (host.ReplaceGovernance).
+	ReplaceSettings bool
 }
 
 // ErrPreviewNeedsStream refuses a preview push that names no overlay stream.
@@ -234,7 +238,7 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	// The recipe's governance travels as a governance write in the same
 	// ledger, when the recipe changed since the checkout last agreed with the
 	// venue. A dry run decides and sends nothing.
-	gov, err := stageRecipeGovernance(ctx, app, proj, conn, pushCtx, opts.DryRun)
+	gov, err := stageRecipeGovernance(ctx, app, proj, conn, pushCtx, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -343,9 +347,10 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 // and settings and the agreement the connector's sync cache records. A
 // decision to write, or a recipe behind or in conflict with the checkout's
 // head, is made again after a pull of the project's context, so it rests on
-// the venue's head. A conflict refuses the push. A dry run decides from what
-// the checkout holds and pulls nothing.
-func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector, pushCtx *apiclient.PushContext, dryRun bool) (host.GovernanceStage, error) {
+// the venue's head. A conflict refuses the push. With opts.ReplaceSettings a
+// recipe behind or in conflict is written over the head instead. A dry run
+// decides from what the checkout holds and pulls nothing.
+func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Project, conn *source.Connector, pushCtx *apiclient.PushContext, opts PushOptions) (host.GovernanceStage, error) {
 	if pushCtx == nil || len(pushCtx.Governance) == 0 {
 		return host.GovernanceStage{}, nil
 	}
@@ -358,13 +363,18 @@ func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Pro
 	}
 	switch stage.State {
 	case host.GovernanceWritten, host.GovernanceBehind, host.GovernanceConflict:
-		if dryRun {
+		if opts.DryRun {
 			break
 		}
 		if _, err := app.PullProjectContext(ctx, proj.Root); err != nil {
 			return stage, fmt.Errorf("read the server's governance: %w", err)
 		}
 		if stage, err = app.StageGovernanceWrite(ctx, proj.Root, g, agreed, at); err != nil {
+			return stage, fmt.Errorf("stage the governance in kapi.yaml: %w", err)
+		}
+	}
+	if opts.ReplaceSettings && (stage.State == host.GovernanceBehind || stage.State == host.GovernanceConflict) {
+		if stage, err = app.ReplaceGovernance(ctx, proj.Root, g, at); err != nil {
 			return stage, fmt.Errorf("stage the governance in kapi.yaml: %w", err)
 		}
 	}

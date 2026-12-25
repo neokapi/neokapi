@@ -20,7 +20,10 @@ func TestPushOutput_FormatRecipeGovernance(t *testing.T) {
 	}{
 		{RecipeGovernance{State: "written", Write: "0vgg0vbexnmgk32r65p0eeg9"}, "Sent the governance and project settings in kapi.yaml (write "},
 		{RecipeGovernance{State: "written", DryRun: true}, "Would send the governance and project settings in kapi.yaml.\n"},
-		{RecipeGovernance{State: "behind", Head: "0vgg0vbexnmgk32r65p0eeg9"}, "kapi.yaml does not hold the server's governance (write "},
+		{RecipeGovernance{State: "written", Replaced: []string{"a", "b", "c", "d", "e", "f"}}, "They replace on the server: a, b, c, d, e, and 1 more.\n"},
+		{RecipeGovernance{State: "written", DryRun: true, Replaced: []string{`name (the server has "x")`}}, `They would replace on the server: name (the server has "x").`},
+		{RecipeGovernance{State: "behind", Head: "0vgg0vbexnmgk32r65p0eeg9"}, "`kapi push --replace-settings` sends yours in their place"},
+		{RecipeGovernance{State: "behind", Head: "0vgg0vbexnmgk32r65p0eeg9", MissingCommit: "0123456789abcdef0123456789abcdef01234567"}, "come from commit 0123456789ab, which this clone does not have"},
 		{RecipeGovernance{State: "agreed"}, ""},
 	} {
 		var b bytes.Buffer

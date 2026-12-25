@@ -425,9 +425,14 @@ type PushRequest struct {
 	// overlay_head is the commit a preview's content was built from, such as
 	// a pull request's head. The venue drafts in a pull request's overlay
 	// only while it holds the content of the head that was approved.
-	OverlayHead   string `protobuf:"bytes,10,opt,name=overlay_head,json=overlayHead,proto3" json:"overlay_head,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OverlayHead string `protobuf:"bytes,10,opt,name=overlay_head,json=overlayHead,proto3" json:"overlay_head,omitempty"`
+	// Write the governance and project settings in kapi.yaml over the server's,
+	// also when the checkout never took those. A daemon older than the field
+	// would leave the server's, so the dispatcher sends it only to a daemon
+	// whose HealthResponse.features names "push.replace_settings".
+	ReplaceSettings bool `protobuf:"varint,11,opt,name=replace_settings,json=replaceSettings,proto3" json:"replace_settings,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PushRequest) Reset() {
@@ -521,6 +526,13 @@ func (x *PushRequest) GetOverlayHead() string {
 		return x.OverlayHead
 	}
 	return ""
+}
+
+func (x *PushRequest) GetReplaceSettings() bool {
+	if x != nil {
+		return x.ReplaceSettings
+	}
+	return false
 }
 
 type PushResponse struct {
@@ -1960,7 +1972,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\vdirty_count\x18\x05 \x01(\x05R\n" +
 	"dirtyCount\"G\n" +
 	"\x11ListFilesResponse\x122\n" +
-	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xd2\x02\n" +
+	"\x05files\x18\x01 \x03(\v2\x1c.neokapi.plugin.v1.FileEntryR\x05files\"\xfd\x02\n" +
 	"\vPushRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x14\n" +
@@ -1971,7 +1983,8 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x13overlay_origin_kind\x18\b \x01(\tR\x11overlayOriginKind\x12,\n" +
 	"\x12overlay_origin_ref\x18\t \x01(\tR\x10overlayOriginRef\x12!\n" +
 	"\foverlay_head\x18\n" +
-	" \x01(\tR\voverlayHeadJ\x04\b\a\x10\bR\fpull_request\"\xe4\x05\n" +
+	" \x01(\tR\voverlayHead\x12)\n" +
+	"\x10replace_settings\x18\v \x01(\bR\x0freplaceSettingsJ\x04\b\a\x10\bR\fpull_request\"\xe4\x05\n" +
 	"\fPushResponse\x12#\n" +
 	"\rblocks_pushed\x18\x01 \x01(\x05R\fblocksPushed\x12#\n" +
 	"\rassets_pushed\x18\x02 \x01(\x05R\fassetsPushed\x12#\n" +

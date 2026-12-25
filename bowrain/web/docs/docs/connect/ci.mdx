@@ -91,8 +91,8 @@ Two options make `kapi up` stricter:
 A new language in `kapi.yaml` reaches Bowrain with the next push from CI. kapi
 sends the change when the runner can see the commit the server last read
 `kapi.yaml` from, so check out the full history: `fetch-depth: 0` for
-`actions/checkout`, `GIT_DEPTH: 0` on GitLab. With a shallow clone the push says
-`kapi.yaml` is behind the server, and leaves it.
+`actions/checkout`, `GIT_DEPTH: 0` on GitLab. With a shallow clone the push
+leaves the server's settings as they are, and names the commit it is missing.
 
 ## Related {#related}
 

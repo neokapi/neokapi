@@ -614,6 +614,13 @@ fresh clone in CI, which holds no sync state, sends a change to `kapi.yaml`. A h
 that names no commit, or a commit outside the history, such as one a
 shallow clone lacks, leaves `kapi.yaml` behind.
 
+A person can settle a head that `kapi.yaml` cannot match, or one that
+conflicts with it: `kapi push --replace-settings` writes over the head and
+names what the head held otherwise (`host.ReplaceGovernance`). The write rests
+on the head this push read, so the server refuses it when its head has moved
+since. Admission judges it as any other governance write. No other command
+replaces a head this way.
+
 `kapi.yaml` owns the target languages and the converge policy. A person who
 manages the project can change either on the server: the language toggle and
 the project settings change the target languages and the converge policy, and
