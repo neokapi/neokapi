@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -94,10 +96,16 @@ func runOnePass(t *testing.T, a *App, cmd *EnvCommand, recipe string) {
 // flowHistory is the block history of the project's source document.
 func flowHistory(t *testing.T, a *App, root string) []history.Row {
 	t.Helper()
+	return flowHistoryOf(t, a, root, "src/en.json")
+}
+
+// flowHistoryOf is the block history of the document doc.
+func flowHistoryOf(t *testing.T, a *App, root, doc string) []history.Row {
+	t.Helper()
 	ctx := context.Background()
 	db, err := a.ProjectDB(ctx, root)
 	require.NoError(t, err)
-	rows, err := db.History().Document(ctx, a.documentIndexOrEmpty(ctx, root).Key("src/en.json"))
+	rows, err := db.History().Document(ctx, a.documentIndexOrEmpty(ctx, root).Key(doc))
 	require.NoError(t, err)
 	return rows
 }
@@ -450,6 +458,16 @@ func TestFlowRun_APrintedSetStatesItsToolAndKapiApplyRecordsTheApplier(t *testin
 	}
 }
 
+// replaceFile puts data at path by a rename, as a kapi run, a pull and most
+// editors do: a reader that has the file open reads it whole as it was.
+func replaceFile(path, data string) error {
+	next := path + ".next"
+	if err := os.WriteFile(next, []byte(data), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(next, path)
+}
+
 // writeDuringRun passes every part through and, before the first, writes data
 // to path: a person saving the file while the run works.
 type writeDuringRun struct {
@@ -461,7 +479,7 @@ type writeDuringRun struct {
 
 func (w *writeDuringRun) Process(ctx context.Context, in <-chan *model.Part, out chan<- *model.Part) error {
 	for p := range in {
-		w.once.Do(func() { _ = os.WriteFile(w.path, []byte(w.data), 0o644) })
+		w.once.Do(func() { _ = replaceFile(w.path, w.data) })
 		select {
 		case out <- p:
 		case <-ctx.Done():
@@ -782,4 +800,125 @@ func TestFlowRun_RecordsTheOperationKindsAndTheTool(t *testing.T) {
 	assert.Equal(t, "greeting", last.Block)
 	assert.Equal(t, []string{string(change.KindReplaceText)}, last.Ops, "the run's change to the translation is a text edit")
 	assert.Equal(t, "pseudo-translate", last.Tool)
+}
+
+// savesOnOpen is a run's documents where somebody writes data to path once
+// the run has read the document's revisions and before it reads its texts.
+type savesOnOpen struct {
+	flow.Documents
+	path, data string
+}
+
+func (s savesOnOpen) Open(ctx context.Context, d flow.Document) (flow.DocumentRun, error) {
+	run, err := s.Documents.Open(ctx, d)
+	if err == nil {
+		err = replaceFile(s.path, s.data)
+	}
+	return run, err
+}
+
+// A string catalog holds every language, and the runs of two languages, or a
+// run and a pull, write it one beside the other. A language that lands while
+// a run works is not that run's work, whenever it lands: it stays, and the
+// run's language goes beside it. So do a run that writes the file itself and
+// one whose draft is delivered, into the document and into another file.
+func TestFlowRun_WritesItsLanguageBesideOneThatLands(t *testing.T) {
+	catalog := func(translations ...string) string {
+		texts := []string{`"en" : { "stringUnit" : { "state" : "translated", "value" : "Hello" } }`}
+		for i := 0; i < len(translations); i += 2 {
+			texts = append(texts, fmt.Sprintf(`%q : { "stringUnit" : { "state" : "translated", "value" : %q } }`, translations[i], translations[i+1]))
+		}
+		return `{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "greeting" : {
+      "localizations" : {
+        ` + strings.Join(texts, ",\n        ") + `
+      }
+    }
+  },
+  "version" : "1.0"
+}
+`
+	}
+	ctx := context.Background()
+	for _, target := range []string{"src/App.xcstrings", "out/App.xcstrings"} {
+		for _, gated := range []bool{false, true} {
+			for _, lands := range []string{"after the revisions are read", "after the texts are read", "before the delivery"} {
+				if lands == "before the delivery" && !gated {
+					continue
+				}
+				t.Run(fmt.Sprintf("%s gated=%v %s", target, gated, lands), func(t *testing.T) {
+					a, cmd, recipe := newFlowProjectWith(t, project.MaterializeManual, func(p *project.KapiProject) {
+						p.Defaults.TargetLanguages = []model.LocaleID{"qps", "es", "fr"}
+						p.Collections = []project.Collection{{Name: "app", Path: "src/App.xcstrings", Target: target}}
+					})
+					root := filepath.Dir(recipe)
+					source, dest := filepath.Join(root, "src", "App.xcstrings"), filepath.Join(root, filepath.FromSlash(target))
+					require.NoError(t, os.MkdirAll(filepath.Dir(dest), 0o755))
+					before := catalog("fr", "Bonjour")
+					landed := catalog("fr", "Salut", "es", "Hola")
+					require.NoError(t, os.WriteFile(source, []byte(before), 0o644))
+					require.NoError(t, os.WriteFile(dest, []byte(before), 0o644))
+					proj, err := project.Load(recipe)
+					require.NoError(t, err)
+					a.ProjectContext = project.NewProjectContext(proj, recipe)
+					output := dest
+					if gated {
+						end, err := a.beginConvergeDrafts(recipe, root)
+						require.NoError(t, err)
+						defer end()
+						draft, ok := a.draftPathFor("qps", dest)
+						require.True(t, ok)
+						output = draft
+					}
+
+					home, docs := a.flowDocuments(ctx, cmd, root)
+					tools := []tool.Tool{&setTarget{ToolName: "set", key: "greeting/en", text: "Ĥéļļö"}}
+					switch lands {
+					case "after the revisions are read":
+						docs = savesOnOpen{Documents: docs, path: dest, data: landed}
+					case "after the texts are read":
+						tools = append(tools, &writeDuringRun{ToolName: "save", path: dest, data: landed})
+					}
+					runner := flow.NewFileRunner(flow.FileRunnerConfig{FormatReg: a.FormatReg, SourceLocale: "en", Home: home, Documents: docs})
+					require.NoError(t, runner.RunFile(ctx, "edit", tools, source, output, "qps"))
+					if gated {
+						if lands == "before the delivery" {
+							require.NoError(t, replaceFile(dest, landed))
+						}
+						_, err = a.deliverDrafts(ctx, "qps")
+						require.NoError(t, err)
+					}
+
+					got, err := os.ReadFile(dest)
+					require.NoError(t, err)
+					for _, text := range []string{"Hello", "Salut", "Hola", "Ĥéļļö"} {
+						assert.Contains(t, string(got), `"`+text+`"`)
+					}
+					var recorded []string
+					for _, r := range flowHistoryOf(t, a, root, "src/App.xcstrings") {
+						if r.Origin == "flow:edit" {
+							recorded = append(recorded, r.Edition)
+						}
+					}
+					assert.Equal(t, []string{"qps"}, recorded, "the run records its own language")
+				})
+			}
+		}
+	}
+}
+
+// A tool that changes every translation of a text, as redaction does, changes
+// those of other languages than the run's too. They are the run's work, and it
+// writes and records them.
+func TestFlowRun_KeepsWhatItsToolsChangeInOtherLanguages(t *testing.T) {
+	given := map[model.EditionKey][]model.Run{{Locale: "es"}: {model.TextR("Hola Ana")}}
+	b := model.NewBlock("1", "Hello Ana")
+	b.SetTargetText("es", "Hola Ana")
+	es := model.EditionKey{Locale: "es"}
+	assert.True(t, passedThrough(given, b, es, model.EditionRevision(b, es)))
+	b.SetTargetText("es", "Hola [name]")
+	assert.False(t, passedThrough(given, b, es, model.EditionRevision(b, es)))
+	assert.False(t, passedThrough(nil, b, es, model.EditionRevision(b, es)), "a translation the reader did not give")
 }

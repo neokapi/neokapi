@@ -22,7 +22,7 @@ import (
 // writes a language once it has cleared its gate.
 func TestUp_KeepsTheLanguagesOfACatalog(t *testing.T) {
 	for _, target := range []string{"App.xcstrings", "out/App.xcstrings"} {
-		for _, languages := range [][]model.LocaleID{{"de"}, {"de", "es"}} {
+		for _, languages := range [][]model.LocaleID{{"de"}, {"de", "es"}, {"de", "es", "nl"}} {
 			for _, flags := range [][]string{nil, {"--materialize"}} {
 				t.Run(fmt.Sprint(target, languages, flags), func(t *testing.T) {
 					c := newCatalogRun(t, target, languages, flags)
