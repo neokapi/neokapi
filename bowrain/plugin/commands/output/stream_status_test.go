@@ -21,7 +21,7 @@ func TestStreamStatusOutput_FormatText(t *testing.T) {
 				Exists: false,
 			},
 			contains: []string{"Stream: main (active)", "State:  main (base stream)"},
-			absent:   []string{"Ahead of", "not created"},
+			absent:   []string{"Compared with", "not created"},
 		},
 		{
 			name: "named stream not created on server",
@@ -58,7 +58,7 @@ func TestStreamStatusOutput_FormatText(t *testing.T) {
 			contains: []string{
 				"Parent: main",
 				"State:  active",
-				"Ahead of main: 5 block(s) (3 added, 1 modified, 1 removed)",
+				"Compared with main: 5 differences (3 only in feature-x, 1 different, 1 only in main)",
 				"Behind: 2 remote change(s) to pull",
 				"Pending push: 4 block(s) changed locally",
 			},
@@ -71,7 +71,7 @@ func TestStreamStatusOutput_FormatText(t *testing.T) {
 				Exists: true,
 				Ahead:  0,
 			},
-			contains: []string{"Ahead of main: up to date"},
+			contains: []string{"Compared with main: no differences"},
 		},
 		{
 			name: "archived stream, behind unknown",
@@ -85,7 +85,7 @@ func TestStreamStatusOutput_FormatText(t *testing.T) {
 			},
 			contains: []string{
 				"State:  archived",
-				"Ahead of main: changes present",
+				"Compared with main: they differ",
 				"Behind: remote changes available",
 			},
 		},

@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -336,10 +337,10 @@ const (
 
 // BlockChange describes a single block change between versions.
 type BlockChange struct {
-	BlockID    string
-	ChangeType ChangeType
-	OldHash    string // Empty for added blocks
-	NewHash    string // Empty for removed blocks
+	BlockID    string     `json:"block_id"`
+	ChangeType ChangeType `json:"change_type"`
+	OldHash    string     `json:"old_hash,omitempty"` // Empty for added blocks
+	NewHash    string     `json:"new_hash,omitempty"` // Empty for removed blocks
 }
 
 // ---------------------------------------------------------------------------
@@ -587,11 +588,35 @@ type MergeResult struct {
 	Changes        []BlockChange `json:"changes,omitempty"`
 }
 
-// StreamDiff describes the differences between a stream and its parent.
+// StreamDiff is how a stream and its parent differ, as both are now.
 type StreamDiff struct {
-	StreamName string        `json:"stream_name"`
-	ParentName string        `json:"parent_name"`
-	Changes    []BlockChange `json:"changes"`
+	StreamName string `json:"stream_name"`
+	ParentName string `json:"parent_name"`
+	// Added, Modified and Removed count every difference, and Changes lists some
+	// of them: by document, in reading order, a text before its translations.
+	Added    int            `json:"added"`
+	Modified int            `json:"modified"`
+	Removed  int            `json:"removed"`
+	Changes  []StreamChange `json:"changes"`
+}
+
+// StreamChange is a text or a translation that reads differently in a stream and
+// its parent. ChangeAdded is one that only the stream has, and ChangeRemoved one
+// that only the parent has. A text that one of them lacks is one change, whatever
+// translations it has.
+type StreamChange struct {
+	ChangeType ChangeType `json:"change_type"`
+	// Place is the address in the stream, and in the parent for what the stream
+	// does not have.
+	Place passage.Address `json:"place"`
+	// Locale is the language of a translation, empty for the text itself.
+	Locale string `json:"locale,omitempty"`
+	// Source is the text, and Text the translation when the change is about one:
+	// both as the stream has them, or as the parent does when only that has them.
+	Source []model.Run `json:"source"`
+	Text   []model.Run `json:"text,omitempty"`
+	// Was is what the parent says where the two differ.
+	Was []model.Run `json:"was,omitempty"`
 }
 
 // ---------------------------------------------------------------------------

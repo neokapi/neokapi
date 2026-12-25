@@ -263,7 +263,8 @@ func (s *Server) HandleMergeStream(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
-// HandleDiffStream returns the diff between a stream and its parent.
+// HandleDiffStream returns how a stream and its parent differ, from the change
+// ?offset= on.
 // GET /api/v1/projects/:id/streams/:stream/diff
 func (s *Server) HandleDiffStream(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -280,7 +281,7 @@ func (s *Server) HandleDiffStream(c *echo.Context) error {
 	if !ok {
 		return c.JSON(http.StatusNotImplemented, ErrorResponse{Error: "this deployment's store does not branch"})
 	}
-	diff, err := bs.DiffStream(c.Request().Context(), projectID, streamName)
+	diff, err := bs.DiffStream(c.Request().Context(), projectID, streamName, queryInt(c, "offset"))
 	if err != nil {
 		return streamErr(c, err)
 	}

@@ -1545,7 +1545,14 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       created_by: "",
     }),
     deleteStream: noop,
-    diffStream: async () => ({ stream_name: "", parent_name: "", changes: [] }),
+    diffStream: async () => ({
+      stream_name: "",
+      parent_name: "",
+      added: 0,
+      modified: 0,
+      removed: 0,
+      changes: [],
+    }),
     mergeStream: async () => ({
       merged_blocks: 0,
       added_blocks: 0,

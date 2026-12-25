@@ -953,9 +953,10 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     streamName: string,
+    offset = 0,
   ): Promise<StreamDiffResult> {
     return this.fetchJSON(
-      `${this.streamEp(workspaceSlug, projectId)}/${encodeURIComponent(streamName)}/diff`,
+      `${this.streamEp(workspaceSlug, projectId)}/${encodeURIComponent(streamName)}/diff?offset=${offset}`,
     );
   }
 

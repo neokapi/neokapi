@@ -312,12 +312,12 @@ func (s *EventEmittingStore) MergeStream(ctx context.Context, projectID, streamN
 	return result, nil
 }
 
-func (s *EventEmittingStore) DiffStream(ctx context.Context, projectID, streamName string) (*store.StreamDiff, error) {
+func (s *EventEmittingStore) DiffStream(ctx context.Context, projectID, streamName string, offset int) (*store.StreamDiff, error) {
 	bs, ok := s.inner.(store.StreamBranchStore)
 	if !ok {
 		return nil, fmt.Errorf("content store %T does not branch", s.inner)
 	}
-	return bs.DiffStream(ctx, projectID, streamName)
+	return bs.DiffStream(ctx, projectID, streamName, offset)
 }
 
 // --- Stream lock ---

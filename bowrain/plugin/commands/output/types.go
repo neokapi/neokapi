@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
+	shared "github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/venue/schema"
 )
 
@@ -1021,7 +1022,7 @@ func (o StreamListOutput) FormatText(w io.Writer) error {
 		if st.Archived {
 			state = s.Warn.Render("archived")
 		}
-		t.Row(marker, st.Name, s.Dim(st.Parent), state, s.Text(st.Description))
+		t.Row(marker, termtext.Plain(st.Name, 0), s.Dim(termtext.Plain(st.Parent, 0)), state, s.Text(termtext.Plain(st.Description, 0)))
 	}
 	t.Render()
 
@@ -1038,9 +1039,9 @@ type StreamCreateOutput struct {
 }
 
 func (o StreamCreateOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Created stream %q (parent: %s)\n", o.Name, o.Parent)
+	fmt.Fprintf(w, "Created stream %q (parent: %s)\n", o.Name, termtext.Plain(o.Parent, 0))
 	if o.Description != "" {
-		fmt.Fprintf(w, "Description: %s\n", o.Description)
+		fmt.Fprintf(w, "Description: %s\n", termtext.Plain(o.Description, 0))
 	}
 	fmt.Fprintf(w, "\nSwitch to it with: kapi push --stream %s\n", termtext.ShellArg(o.Name))
 	return nil
@@ -1056,64 +1057,106 @@ type StreamTagOutput struct {
 }
 
 func (o StreamTagOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Tagged the translations of stream %s as release %s\n", o.Stream, o.Name)
+	fmt.Fprintf(w, "Tagged the translations of stream %s as release %s\n", termtext.Plain(o.Stream, 0), termtext.Plain(o.Name, 0))
 	fmt.Fprintf(w, "\nPull them again with: kapi pull --at %s\n", termtext.ShellArg(o.Name))
 	return nil
 }
 
-// DiffChangeEntry represents a single block change in a diff.
-type DiffChangeEntry struct {
-	BlockID    string `json:"block_id"`
-	ChangeType string `json:"change_type"`
+// StreamDiffOutput is how a stream and its parent differ, the answer of kapi
+// stream diff. Added, Modified and Removed count every change.
+type StreamDiffOutput struct {
+	Stream   string            `json:"stream"`
+	Parent   string            `json:"parent"`
+	Added    int               `json:"added"`
+	Modified int               `json:"modified"`
+	Removed  int               `json:"removed"`
+	Changes  []DiffChangeEntry `json:"changes"`
+
+	// TextLimit is how many changes the text output lists, 0 for all of them.
+	TextLimit int `json:"-"`
 }
 
-// StreamDiffOutput represents the result of kapi stream diff.
-type StreamDiffOutput struct {
-	Stream  string            `json:"stream"`
-	Parent  string            `json:"parent"`
-	Changes []DiffChangeEntry `json:"changes"`
+// DiffChangeEntry is one text or translation that reads differently in a stream
+// and its parent, or that only one of them has.
+type DiffChangeEntry struct {
+	ChangeType string `json:"change_type"` // added, modified or removed
+	Document   string `json:"document"`
+	Block      string `json:"block"`
+	// Locale is the language of a translation, empty for the text itself.
+	Locale string `json:"locale,omitempty"`
+	Source string `json:"source"`
+	Text   string `json:"text,omitempty"` // the translation
+	Was    string `json:"was,omitempty"`  // what the parent says, where the two differ
 }
 
 func (o StreamDiffOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Stream: %s (parent: %s)\n\n", o.Stream, o.Parent)
-
-	if len(o.Changes) == 0 {
-		fmt.Fprintln(w, "No changes.")
+	total := o.Added + o.Modified + o.Removed
+	stream, parent := termtext.Plain(o.Stream, 0), termtext.Plain(o.Parent, 0)
+	if total == 0 {
+		fmt.Fprintf(w, "%s says the same as %s.\n", stream, parent)
 		return nil
 	}
+	fmt.Fprintf(w, "%s compared with %s: %s\n", stream, parent, differences(stream, parent, o.Added, o.Modified, o.Removed))
 
-	added, modified, removed := 0, 0, 0
-	for _, c := range o.Changes {
-		switch c.ChangeType {
-		case "added":
-			added++
-		case "modified":
-			modified++
-		case "removed":
-			removed++
+	shown := o.Changes
+	if shared.Summarized(o.TextLimit, len(shown)) {
+		shown = shown[:o.TextLimit]
+	}
+	s := Theme(w)
+	for i, c := range shown {
+		sameDocument := i > 0 && shown[i-1].Document == c.Document
+		if !sameDocument {
+			fmt.Fprintf(w, "\n%s\n", termtext.Plain(c.Document, 0))
+		}
+		sign := renderChange(s, c.ChangeType, map[string]string{"added": "+", "removed": "-", "modified": "~"}[c.ChangeType])
+		indent := "  "
+		if c.Locale == "" {
+			fmt.Fprintf(w, "  %s %s\n", sign, words(c.Source))
+		} else {
+			// The translations of a text stand under it.
+			if !sameDocument || shown[i-1].Block != c.Block {
+				fmt.Fprintln(w, "    "+s.Muted.Render(words(c.Source)))
+			}
+			indent = "      "
+			fmt.Fprintf(w, "%s%s %s  %s\n", indent, sign, termtext.Plain(c.Locale, 0), words(c.Text))
+		}
+		if c.ChangeType == "modified" {
+			fmt.Fprintln(w, indent+"    "+s.Muted.Render("was: "+words(c.Was)))
 		}
 	}
-
-	fmt.Fprintf(w, "%d change(s):", len(o.Changes))
-	if added > 0 {
-		fmt.Fprintf(w, " %d added", added)
+	if left := total - len(shown); left > 0 {
+		fmt.Fprintln(w)
+		shared.WriteNotShown(w, left, "difference", "differences")
 	}
-	if modified > 0 {
-		fmt.Fprintf(w, " %d modified", modified)
-	}
-	if removed > 0 {
-		fmt.Fprintf(w, " %d removed", removed)
-	}
-	fmt.Fprintln(w)
-	fmt.Fprintln(w)
-
-	t := NewTable(w).Accent(1).Headers("CHANGE", "BLOCK")
-	s := t.Styles()
-	for _, c := range o.Changes {
-		t.Row(renderChange(s, c.ChangeType, c.ChangeType), c.BlockID)
-	}
-	t.Render()
 	return nil
+}
+
+// words writes a text on one line. A text that holds inline codes alone has none.
+func words(text string) string {
+	if strings.TrimSpace(text) == "" {
+		return "(no words)"
+	}
+	return termtext.Plain(text, 0)
+}
+
+// differences says how many differences there are between a stream and its parent,
+// and of what kind.
+func differences(stream, parent string, added, modified, removed int) string {
+	var parts []string
+	for _, k := range []struct {
+		n    int
+		what string
+	}{{added, "only in " + stream}, {modified, "different"}, {removed, "only in " + parent}} {
+		if k.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", k.n, k.what))
+		}
+	}
+	total := added + modified + removed
+	noun := "differences"
+	if total == 1 {
+		noun = "difference"
+	}
+	return fmt.Sprintf("%d %s (%s)", total, noun, joinComma(parts))
 }
 
 // renderChange colors text by diff convention for the given change type:
@@ -1171,8 +1214,8 @@ type StreamStatusOutput struct {
 	Archived    bool   `json:"archived,omitempty"`
 	Active      bool   `json:"active"`
 	Exists      bool   `json:"exists"`
-	// Ahead counts blocks changed on this stream relative to its parent
-	// (i.e. the diff against parent). -1 when unknown.
+	// Ahead counts the texts and translations that differ between this stream and
+	// its parent, in either of them. -1 when unknown.
 	Ahead int `json:"ahead"`
 	// Behind counts remote changes available to pull into the local checkout.
 	// -1 when unknown but more are available.
@@ -1186,7 +1229,8 @@ type StreamStatusOutput struct {
 }
 
 func (o StreamStatusOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Stream: %s", o.Stream)
+	stream, parent := termtext.Plain(o.Stream, 0), termtext.Plain(o.Parent, 0)
+	fmt.Fprintf(w, "Stream: %s", stream)
 	if o.Active {
 		fmt.Fprint(w, " (active)")
 	}
@@ -1202,7 +1246,7 @@ func (o StreamStatusOutput) FormatText(w io.Writer) error {
 		}
 	} else {
 		if o.Parent != "" {
-			fmt.Fprintf(w, "Parent: %s\n", o.Parent)
+			fmt.Fprintf(w, "Parent: %s\n", parent)
 		}
 		state := "active"
 		if o.Archived {
@@ -1210,32 +1254,18 @@ func (o StreamStatusOutput) FormatText(w io.Writer) error {
 		}
 		fmt.Fprintf(w, "State:  %s\n", state)
 		if o.Description != "" {
-			fmt.Fprintf(w, "Description: %s\n", o.Description)
+			fmt.Fprintf(w, "Description: %s\n", termtext.Plain(o.Description, 0))
 		}
 	}
 
 	if o.Parent != "" {
 		switch {
 		case o.Ahead < 0:
-			fmt.Fprintf(w, "Ahead of %s: changes present\n", o.Parent)
+			fmt.Fprintf(w, "Compared with %s: they differ\n", parent)
 		case o.Ahead > 0:
-			fmt.Fprintf(w, "Ahead of %s: %d block(s)", o.Parent, o.Ahead)
-			parts := []string{}
-			if o.AddedVsParent > 0 {
-				parts = append(parts, fmt.Sprintf("%d added", o.AddedVsParent))
-			}
-			if o.ModifiedVsParent > 0 {
-				parts = append(parts, fmt.Sprintf("%d modified", o.ModifiedVsParent))
-			}
-			if o.RemovedVsParent > 0 {
-				parts = append(parts, fmt.Sprintf("%d removed", o.RemovedVsParent))
-			}
-			if len(parts) > 0 {
-				fmt.Fprintf(w, " (%s)", joinComma(parts))
-			}
-			fmt.Fprintln(w)
+			fmt.Fprintf(w, "Compared with %s: %s\n", parent, differences(stream, parent, o.AddedVsParent, o.ModifiedVsParent, o.RemovedVsParent))
 		default:
-			fmt.Fprintf(w, "Ahead of %s: up to date\n", o.Parent)
+			fmt.Fprintf(w, "Compared with %s: no differences\n", parent)
 		}
 	}
 

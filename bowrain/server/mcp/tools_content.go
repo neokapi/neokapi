@@ -58,7 +58,7 @@ func (s *MCPServer) registerContentTools() { //nolint:funlen // tool registratio
 
 	addTool(s, &mcp.Tool{
 		Name:        "diff_streams",
-		Description: "Compare a stream against its parent to see what changed.",
+		Description: "Compare a stream with its parent: the texts and translations that read differently, or that only one of them has, each with its place in its document.",
 	}, s.handleDiffStreams)
 
 	addTool(s, &mcp.Tool{
@@ -307,22 +307,57 @@ func (s *MCPServer) handleListStreams(ctx context.Context, req *mcp.CallToolRequ
 type diffStreamsInput struct {
 	ProjectID  string `json:"project_id" jsonschema:"the project ID"`
 	StreamName string `json:"stream_name" jsonschema:"the stream to diff against its parent"`
+	Offset     int    `json:"offset,omitempty" jsonschema:"how many changes to skip: next_offset of the answer before"`
 }
 
-func (s *MCPServer) handleDiffStreams(ctx context.Context, req *mcp.CallToolRequest, input diffStreamsInput) (*mcp.CallToolResult, store.StreamDiff, error) {
+type diffStreamsOutput struct {
+	StreamName string         `json:"stream_name"`
+	ParentName string         `json:"parent_name"`
+	Added      int            `json:"added" jsonschema:"how many only the stream has"`
+	Modified   int            `json:"modified" jsonschema:"how many read differently"`
+	Removed    int            `json:"removed" jsonschema:"how many only the parent has"`
+	Changes    []streamChange `json:"changes" jsonschema:"by document, in reading order"`
+	NextOffset int            `json:"next_offset,omitempty" jsonschema:"the offset of the changes after these"`
+}
+
+type streamChange struct {
+	ChangeType string `json:"change_type" jsonschema:"added, modified or removed"`
+	Doc        string `json:"doc" jsonschema:"the document"`
+	Block      string `json:"block" jsonschema:"the text's place in the document"`
+	Edition    string `json:"edition,omitempty" jsonschema:"the language of a translation, left out for the text itself"`
+	Source     string `json:"source"`
+	Text       string `json:"text,omitempty" jsonschema:"the translation"`
+	Was        string `json:"was,omitempty" jsonschema:"what the parent says, where the two differ"`
+}
+
+func (s *MCPServer) handleDiffStreams(ctx context.Context, req *mcp.CallToolRequest, input diffStreamsInput) (*mcp.CallToolResult, diffStreamsOutput, error) {
 	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "diff_streams"), input.ProjectID)
 	if err != nil {
-		return nil, store.StreamDiff{}, err
+		return nil, diffStreamsOutput{}, err
 	}
 	bs, ok := s.contentStore.(store.StreamBranchStore)
 	if !ok {
-		return nil, store.StreamDiff{}, fmt.Errorf("content store %T does not branch", s.contentStore)
+		return nil, diffStreamsOutput{}, fmt.Errorf("content store %T does not branch", s.contentStore)
 	}
-	diff, err := bs.DiffStream(ctx, projectID, input.StreamName)
+	diff, err := bs.DiffStream(ctx, projectID, input.StreamName, input.Offset)
 	if err != nil {
-		return nil, store.StreamDiff{}, fmt.Errorf("diff stream: %w", notFoundOr(err, "stream"))
+		return nil, diffStreamsOutput{}, fmt.Errorf("diff stream: %w", notFoundOr(err, "stream"))
 	}
-	return nil, *diff, nil
+	out := diffStreamsOutput{
+		StreamName: diff.StreamName, ParentName: diff.ParentName,
+		Added: diff.Added, Modified: diff.Modified, Removed: diff.Removed,
+		Changes: make([]streamChange, len(diff.Changes)),
+	}
+	for i, c := range diff.Changes {
+		out.Changes[i] = streamChange{
+			ChangeType: string(c.ChangeType), Doc: c.Place.Doc, Block: c.Place.Block, Edition: c.Locale,
+			Source: model.RunsReadText(c.Source), Text: model.RunsReadText(c.Text), Was: model.RunsReadText(c.Was),
+		}
+	}
+	if next := max(input.Offset, 0) + len(diff.Changes); len(diff.Changes) > 0 && next < diff.Added+diff.Modified+diff.Removed {
+		out.NextOffset = next
+	}
+	return nil, out, nil
 }
 
 type mergeStreamInput struct {
