@@ -97,7 +97,11 @@ describe("the review plan", () => {
     const { api, queries } = setup(["manage_project"]);
     queries.setQueryData(["project", "acme", "p1", "draft"], {});
     api.confirmReviewCoordinates.mockRejectedValueOnce(new Error("Coordinates changed"));
-    const confirm = await screen.findByRole("button", { name: "Confirm coordinates" });
+    const confirm = await screen.findByRole("button", { name: "Confirm" });
+    expect(screen.getByText("Where context applies")).toBeVisible();
+    expect(screen.getByTestId("plan-coordinates-lead")).toHaveTextContent(
+      "Check which products, channels and languages your content belongs to.",
+    );
     fireEvent.click(confirm);
     expect(await screen.findByRole("alert")).toHaveTextContent("Coordinates changed");
     fireEvent.click(confirm);
@@ -109,7 +113,7 @@ describe("the review plan", () => {
   it("offers project settings on another stream and keeps main coordinate confirmation on main", async () => {
     setup(["manage_project", "review"], "draft");
     await waitFor(() => expect(screen.getByRole("combobox")).toBeEnabled());
-    expect(screen.queryByRole("button", { name: "Confirm coordinates" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Scan again" })).toBeNull();
     expect(screen.getByRole("button", { name: "Approve the translation" })).toBeEnabled();
   });

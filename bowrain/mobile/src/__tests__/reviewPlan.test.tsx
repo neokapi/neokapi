@@ -163,10 +163,12 @@ describe("review plan", () => {
     expect(screen.queryByTestId("plan-policy-action")).toBeNull();
   });
 
-  it("opens the coordinates map", async () => {
+  it("opens where context applies", async () => {
     mockPlan.mockResolvedValue(plan());
     await render(withTestProviders(<ReviewPlanScreen />));
     await fireEvent.press(await screen.findByTestId("plan-coordinates-action"));
+    expect(screen.getByText("Where context applies")).toBeTruthy();
+    expect(screen.getByText("Take a look")).toBeTruthy();
     expect(router.push).toHaveBeenCalledWith({
       pathname: "/[ws]/[project]/coordinates",
       params: { ws: "ws", project: "p", languages: "nb" },
@@ -223,7 +225,7 @@ describe("review plan", () => {
     await render(withTestProviders(<ReviewPlanScreen />));
     expect(await screen.findByTestId("plan-policy-auto")).toBeTruthy();
     expect(screen.getByTestId("plan-policy-auto").props.children).toMatch(
-      /until a manager sets the involvement or confirms the coordinates/,
+      /until a manager sets the involvement or confirms where context applies/,
     );
 
     mockPlan.mockResolvedValue(

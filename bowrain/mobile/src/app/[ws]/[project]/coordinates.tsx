@@ -164,7 +164,7 @@ export default function CoordinatesScreen() {
   if (!map.data) {
     return (
       <View className="bg-background flex-1">
-        <Stack.Screen options={{ title: t("Coordinates map") }} />
+        <Stack.Screen options={{ title: t("Your content in context") }} />
         <QueryState query={map} />
       </View>
     );
@@ -186,13 +186,17 @@ export default function CoordinatesScreen() {
 
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen options={{ title: t("Coordinates map") }} />
+      <Stack.Screen options={{ title: t("Your content in context") }} />
       <ScrollView
         testID="coordinates-screen"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="pt-2 pb-10"
         refreshControl={<RefreshControl {...pull} />}
       >
+        <Text testID="coordinates-lead" className="text-foreground px-5 pb-2 text-sm leading-5">
+          Check which products, channels and languages your content belongs to. They decide the
+          rules, terms and voice it gets.
+        </Text>
         <Text className="text-muted-foreground px-5 pb-3 text-sm leading-5">
           {t("{source} into {targets}", {
             source: lang(c.sourceLanguage),
@@ -203,8 +207,7 @@ export default function CoordinatesScreen() {
         <View testID="coordinates-changes" className="mx-4 mb-3 gap-2">
           {!c.confirmed ? (
             <Text className="text-foreground text-sm leading-5">
-              Nobody has confirmed these coordinates yet. One confirmation settles the step for the
-              whole team.
+              Nobody has confirmed this yet. One confirmation is enough for the whole team.
             </Text>
           ) : (
             <>
@@ -280,20 +283,20 @@ export default function CoordinatesScreen() {
             disabled={confirm.isPending}
             onPress={() =>
               Alert.alert(
-                t("Confirm these coordinates"),
+                t("Confirm"),
                 t(
-                  "This records the map as it stands now, for the whole team. Later changes are listed against it.",
+                  "This confirms it as it stands now, for the whole team. You see later changes here.",
                 ),
                 [
                   { text: t("Cancel"), style: "cancel" },
-                  { text: t("Confirm coordinates"), onPress: () => confirm.mutate() },
+                  { text: t("Confirm"), onPress: () => confirm.mutate() },
                 ],
               )
             }
             className={`bg-primary mx-4 mt-5 items-center px-4 py-3 ${large ? "rounded-3xl" : "rounded-full"}`}
           >
             <Text className="text-primary-foreground text-center text-base font-semibold">
-              Confirm these coordinates
+              Confirm
             </Text>
           </Pressable>
         ) : null}

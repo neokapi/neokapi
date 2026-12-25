@@ -17,7 +17,7 @@ import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { languageLabel, listOf } from "../../lib/feed";
-import { planStepLabel, planStepTitle } from "../../lib/labels";
+import { contextPlacesAction, planStepLabel, planStepTitle } from "../../lib/labels";
 import { Monogram } from "./Monogram";
 
 /**
@@ -310,8 +310,10 @@ export const PlanCard = memo(function PlanCard({
             onPress={() => onStep(project, next.level)}
             className="bg-primary mt-2 flex-row items-center justify-center gap-1 rounded-xl py-2.5 active:opacity-80"
           >
-            <Text className="text-primary-foreground text-sm font-semibold">
-              {next.level === "coordinates" ? t("Open the map") : t("Open")}
+            <Text className="text-primary-foreground shrink text-center text-sm font-semibold">
+              {next.level === "coordinates"
+                ? contextPlacesAction(next.state === "attention")
+                : t("Open")}
             </Text>
             <Ionicons name="chevron-forward" size={14} color={String(primaryForeground)} />
           </Pressable>

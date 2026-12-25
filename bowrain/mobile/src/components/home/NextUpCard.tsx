@@ -8,7 +8,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps } from "react";
 import { Pressable, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
-import { planStepTitle } from "../../lib/labels";
+import { contextPlacesAction, planStepTitle } from "../../lib/labels";
 import { useCSSVariable } from "uniwind";
 
 import { languageLabel } from "../../lib/feed";
@@ -76,7 +76,10 @@ export function NextUpCard({
     case "step":
       title = planStepTitle(next.step.level);
       fact = stepFact(next.step, activeLocale());
-      button = next.step.level === "coordinates" ? t("Open the map") : t("Open");
+      button =
+        next.step.level === "coordinates"
+          ? contextPlacesAction(next.step.state === "attention")
+          : t("Open");
       label = `${title}, ${where}, ${fact}`;
       break;
     case "waiting":
@@ -115,7 +118,7 @@ export function NextUpCard({
             <Text
               testID="home-next-title"
               className="text-foreground text-2xl font-bold"
-              numberOfLines={2}
+              numberOfLines={next.kind === "deck" ? 2 : undefined}
             >
               {title}
             </Text>
@@ -148,7 +151,9 @@ export function NextUpCard({
             onPress={onOpen}
             className="bg-primary min-h-[50px] flex-row items-center justify-center gap-2 rounded-2xl px-4 py-3 active:opacity-80"
           >
-            <Text className="text-primary-foreground text-base font-semibold">{button}</Text>
+            <Text className="text-primary-foreground shrink text-center text-base font-semibold">
+              {button}
+            </Text>
             <Ionicons name="arrow-forward" size={18} color={String(primaryForeground)} />
           </Pressable>
         ) : null}
