@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -31,6 +31,7 @@ import (
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
@@ -463,9 +464,50 @@ func conceptRevision(t *testing.T, store terms.Terminology, id string) string {
 	return rev
 }
 
-// withBase puts base_revision into a JSON object body.
-func withBase(body, rev string) string {
-	return strings.Replace(body, "{", `{"base_revision":"`+rev+`",`, 1)
+// conceptSave is the body an editor that has held open sends for what edit
+// makes of it.
+func conceptSave(t *testing.T, held termtypes.Concept, edit func(*termtypes.Concept)) string {
+	t.Helper()
+	next := held
+	next.Terms = slices.Clone(held.Terms)
+	edit(&next)
+	changes, err := venue.ConceptChanges(held, next)
+	require.NoError(t, err)
+	body, err := json.Marshal(venue.FieldSave{Changes: changes})
+	require.NoError(t, err)
+	return string(body)
+}
+
+// conceptOf is the concept an editor holds that read info.
+func conceptOf(info venue.ConceptInfo) termtypes.Concept {
+	c := termtypes.Concept{ID: info.ID, Domain: info.Domain, Definition: info.Definition, DoNotTranslate: info.DoNotTranslate}
+	for _, term := range info.Terms {
+		c.Terms = append(c.Terms, term.Term())
+	}
+	return c
+}
+
+// voiceSave is conceptSave for a voice profile. It makes the held profile what
+// authored, the JSON of a VoiceProfileRequest, says.
+func voiceSave(held coreprofile.VoiceProfile, authored string) (string, error) {
+	var to VoiceProfileRequest
+	if err := json.Unmarshal([]byte(authored), &to); err != nil {
+		return "", err
+	}
+	changes, err := venue.VoiceChanges(held, coreprofile.VoiceProfile{
+		Name: to.Name, Description: to.Description, Tone: to.Tone, Style: to.Style, Examples: to.Examples,
+		Locales: to.Locales, Channels: to.Channels, Personas: to.Personas, MinScore: to.MinScore,
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(changes) == 0 {
+		// An editor saves nothing it did not change. The test asks for a save.
+		same, _ := json.Marshal(held.Name)
+		changes = []venue.FieldChange{{Field: string(venue.VoiceName), Was: same, Now: same}}
+	}
+	body, err := json.Marshal(venue.FieldSave{Changes: changes})
+	return string(body), err
 }
 
 // rewriteConcept replaces a stored concept at its current revision, as a

@@ -2,9 +2,10 @@
 // a single concept, its story, relations, where-used (blast radius),
 // observations, and comments — with mutations that invalidate the right keys.
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { FieldChange } from "@neokapi/contract-types";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
-import type { AddConceptRequest, UpdateConceptRequest } from "../types/api";
+import type { AddConceptRequest } from "../types/api";
 import type {
   ListConceptsParams,
   RelationScope,
@@ -98,10 +99,11 @@ export function useUpdateConcept() {
   const { api, ws } = useWs();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (req: UpdateConceptRequest) => api.updateConcept(ws, req),
-    onSuccess: (_r, req) => {
+    mutationFn: ({ conceptId, changes }: { conceptId: string; changes: FieldChange[] }) =>
+      api.updateConcept(ws, conceptId, { changes }),
+    onSuccess: (_r, { conceptId }) => {
       invalidateConceptAggregates(qc, ws);
-      void qc.invalidateQueries({ queryKey: ["concept", ws, req.concept_id] });
+      void qc.invalidateQueries({ queryKey: ["concept", ws, conceptId] });
       void qc.invalidateQueries({ queryKey: ["graph", ws] });
     },
   });

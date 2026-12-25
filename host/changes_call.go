@@ -75,6 +75,10 @@ func OpEditions(set change.Set) []model.EditionKey {
 // recipe, and notes the wording an agent's applied edits wrote against the
 // suggestions that prefer one (noteAgentEdits).
 func (a *App) applyCall(ctx context.Context, svc *change.Service, recipe string, set change.Set, actor change.Actor) (*change.Result, error) {
+	set, err := setEvidenceInProject(recipe, set)
+	if err != nil {
+		return nil, err
+	}
 	var before map[int]string
 	if actor.Kind == change.ActorAgent {
 		before = wordingBefore(ctx, svc, set)

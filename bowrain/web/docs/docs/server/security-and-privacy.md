@@ -161,8 +161,9 @@ events go to the EU ingestion host.
 ## Your content: ownership and export {#your-content-ownership-and-export}
 
 Bowrain stores your content, content memory and terms so a team can share
-them, and you can take them out at any time. Content is held in the platform's
-content store and is written back in the source formats you brought it in as.
+them, and you can take them out at any time. Your files stay where they are. In a
+[connected repository or folder](/connect), the translations are written beside
+the originals, in the same format.
 Content memory and terms export to open, standard interchange formats through
 the kapi CLI:
 

@@ -1341,7 +1341,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     getTerms: async () => ({ concepts: [], total_count: 0 }),
     getTermCount: async () => 0,
     addConcept: notImpl,
-    updateConcept: async () => ({ suggested: false }),
+    updateConcept: notImpl,
     deleteConcept: noop,
     // Deleting a concept is governed, so the batch is refused the way the
     // server refuses it.

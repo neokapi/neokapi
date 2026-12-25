@@ -141,15 +141,11 @@ describe("adding a term", () => {
   });
 
   describe("that the project uses with no translation yet", () => {
-    const terms = [
-      { text: "berth", locale: "en", status: "preferred", forms: ["berths"] },
-      { text: "Liegeplatz", locale: "de", status: "approved" },
-    ];
     const held: ConceptInfo = {
       id: "c-9",
       domain: "ferries",
       definition: "A bed on board.",
-      terms,
+      terms: [{ text: "berth", locale: "en", status: "preferred" }],
       created_at: "",
       updated_at: "",
       revision: "r7",
@@ -157,11 +153,11 @@ describe("adding a term", () => {
     const known = [{ id: "c-9", term: "berth", renderings: [] }];
 
     it.each([
-      [false, "Added to the terms."],
-      [true, "Suggested. It waits for approval."],
-    ])("gives that term the translation (suggested: %s)", async (suggested, said) => {
-      const updateConcept = vi.fn(async () => ({ suggested }));
-      const { create, onAdded } = open({ known }, { getConcept: async () => held, updateConcept });
+      ["holds", held, "Added to the terms."],
+      ["waits", null, "Suggested. It waits for approval."],
+    ])("gives that term the translation, which %s", async (_, answer, said) => {
+      const updateConcept = vi.fn(async () => answer);
+      const { create, onAdded } = open({ known }, { updateConcept });
       expect(screen.getByRole("textbox", { name: /^Term/ })).toHaveAccessibleDescription(
         /^Already a term, with no translation into Norwegian/,
       );
@@ -170,13 +166,8 @@ describe("adding a term", () => {
       await userEvent.type(translation()!, "køyeplass{Enter}");
       await waitFor(() => expect(onAdded).toHaveBeenCalledWith(said));
       expect(create).not.toHaveBeenCalled();
-      expect(updateConcept).toHaveBeenCalledExactlyOnceWith("demo", {
-        project_id: "",
-        concept_id: "c-9",
-        domain: "ferries",
-        definition: "A bed on board.",
-        terms: [...terms, { text: "køyeplass", locale: "nb", status: "approved" }],
-        base_revision: "r7",
+      expect(updateConcept).toHaveBeenCalledExactlyOnceWith("demo", "c-9", {
+        changes: [{ field: "terms", now: { text: "køyeplass", locale: "nb", status: "approved" } }],
       });
     });
   });

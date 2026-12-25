@@ -17,9 +17,14 @@ export type Doc = Args["docs"][number];
 type Items = Awaited<ReturnType<Generator>>;
 type Item = Items[number];
 
+/**
+ * The page's file under the docs directory. `source` has it too, but names the
+ * translated file for a page that has one, which lies in another directory.
+ */
+const file = (doc: Doc) => posix.join(doc.sourceDirName, posix.basename(doc.source));
 const isOverview = (doc: Doc) => posix.basename(doc.source).startsWith("README.");
-const inTree = (doc: Doc, tree: string) => doc.source.startsWith(`@site/docs/${tree}/`);
-const area = (doc: Doc) => doc.source.split(`/${DECISIONS}/`)[1].split("/")[0];
+const inTree = (doc: Doc, tree: string) => file(doc).startsWith(`${tree}/`);
+const area = (doc: Doc) => file(doc).slice(`${DECISIONS}/`.length).split("/")[0];
 
 const byPosition = (a: Doc, b: Doc) =>
   (a.sidebarPosition ?? Infinity) - (b.sidebarPosition ?? Infinity) ||
@@ -31,12 +36,12 @@ function label(doc: Doc): string {
   return typeof own === "string" ? own : doc.title.replace(/ \([^()]*\)$/, "");
 }
 
-/** The sources of the decisions a note names, the first being its home. */
+/** The files of the decisions a note names, the first being its home. */
 function decisionsOf(note: Doc): string[] {
   const named = (note.frontMatter as Record<string, unknown>).architecture;
   if (named === undefined || named === "none") return [];
   return (Array.isArray(named) ? named : [named]).map((path) =>
-    posix.join(posix.dirname(note.source), String(path)),
+    posix.join(note.sourceDirName, String(path)),
   );
 }
 
@@ -48,21 +53,21 @@ export function architectureItems(docs: Doc[], areas: Args["categoriesMetadata"]
   const decisions = docs.filter((d) => inTree(d, DECISIONS) && !isOverview(d)).sort(byPosition);
   const notes = docs.filter((d) => inTree(d, NOTES) && !isOverview(d)).sort(byPosition);
 
-  const known = new Set(decisions.map((d) => d.source));
+  const known = new Set(decisions.map(file));
   for (const note of notes)
-    for (const source of decisionsOf(note))
-      if (!known.has(source))
-        throw new Error(`${note.source}: \`architecture:\` names ${source}, which is no decision`);
+    for (const decision of decisionsOf(note))
+      if (!known.has(decision))
+        throw new Error(`${file(note)}: \`architecture:\` names ${decision}, which is no decision`);
 
   // A page has one place in a menu, where its breadcrumb and its next page come
   // from. So a note that serves several decisions sits under the first, and the
   // others link to it.
   const notesUnder = (decision: Doc): Items => [
     ...notes
-      .filter((note) => decisionsOf(note)[0] === decision.source)
+      .filter((note) => decisionsOf(note)[0] === file(decision))
       .map((note) => page(note, "sidebar-note")),
     ...notes
-      .filter((note) => decisionsOf(note).indexOf(decision.source) > 0)
+      .filter((note) => decisionsOf(note).indexOf(file(decision)) > 0)
       .map((note): Item => ({
         type: "ref",
         id: note.id,

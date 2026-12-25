@@ -44,8 +44,10 @@ provider. See [Security and privacy](/server/security-and-privacy#bring-your-own
 
 ## What happens to my data if I leave? {#what-happens-to-my-data-if-i-leave}
 
-You can export content to its original format and use the kapi CLI to export
-shared stores in open interchange formats: `kapi memory export` writes TMX, and `kapi terms export` writes TBX, CSV, or
+Bowrain stores the text of your files, and the files stay with you. In a
+[connected folder](/connect), `kapi pull` writes the translations beside the
+originals, in the same format. The kapi CLI also exports the shared stores in open interchange
+formats: `kapi memory export` writes TMX, and `kapi terms export` writes TBX, CSV or
 JSON. A self-hosted deployment additionally stores everything in a PostgreSQL
 database you can back up directly.
 

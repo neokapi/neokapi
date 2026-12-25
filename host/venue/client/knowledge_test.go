@@ -290,20 +290,6 @@ func TestCreateConcept(t *testing.T) {
 	assert.Equal(t, "c-new", out.ID)
 }
 
-func TestUpdateConceptNoContent(t *testing.T) {
-	c, got := knowledgeWriteServer(t, http.StatusNoContent, "")
-
-	err := c.UpdateConcept(context.Background(), "c1", UpdateConceptParams{
-		Domain:     "ui",
-		Definition: "updated",
-		Terms:      []TermInfo{{Text: "Widget", Locale: "en", Status: "approved"}},
-	})
-	require.NoError(t, err)
-	assert.Equal(t, http.MethodPut, got.method)
-	assert.Equal(t, "/api/v1/acme/concepts/c1", got.path)
-	assert.Equal(t, "updated", got.body["definition"])
-}
-
 func TestAddRelation(t *testing.T) {
 	c, got := knowledgeWriteServer(t, http.StatusCreated,
 		`{"id":"r-new","source_id":"c1","target_id":"c2","relation_type":"RELATED","created_at":"2026-06-01T10:00:00Z"}`)
@@ -366,7 +352,7 @@ func TestChangesetLifecycle(t *testing.T) {
 func TestKnowledgeWriteSurfacesGovernedConflict(t *testing.T) {
 	c, _ := knowledgeWriteServer(t, http.StatusConflict, `{"error":"governed change requires a change-set"}`)
 
-	err := c.UpdateConcept(context.Background(), "c1", UpdateConceptParams{Definition: "x"})
+	err := c.DeleteConcept(context.Background(), "c1")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "409")
 	assert.Contains(t, err.Error(), "change-set")

@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -134,10 +133,13 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var info venue.ConceptInfo
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &info))
-	rec = memoryReq(t, srv, http.MethodPut, "/api/v1/test/concepts/c-berth", token, fmt.Sprintf(
-		`{"definition":%q,"terms":[{"text":"berth","locale":"en","status":"preferred"},{"text":"kai","locale":"nb","status":"approved"}],"base_revision":%q}`,
-		berth.Definition, info.Revision))
-	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	rec = memoryReq(t, srv, http.MethodPatch, "/api/v1/test/concepts/c-berth", token, conceptSave(t, conceptOf(info), func(c *termtypes.Concept) {
+		c.Definition = berth.Definition
+		c.Terms = []termtypes.Term{
+			{Text: "berth", Locale: "en", Status: model.TermPreferred}, {Text: "kai", Locale: "nb", Status: model.TermApproved},
+		}
+	}))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	// The same concepts, folded from either log.
 	serverLog, key, err := srv.ProjectLog(ctx, proj.ID)

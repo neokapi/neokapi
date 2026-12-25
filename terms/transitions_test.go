@@ -2,7 +2,9 @@ package terms_test
 
 import (
 	"testing"
+	"time"
 
+	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -94,5 +96,58 @@ func TestGovernedTermRemoval(t *testing.T) {
 		want := status == model.TermForbidden || status == model.TermPreferred
 		assert.Equal(t, want, terms.GovernedUpdate(old, nil), status)
 		assert.False(t, terms.GovernedUpdate(old, old), status)
+	}
+}
+
+func TestRescopedUpdate(t *testing.T) {
+	from := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
+	elsewhere := from.In(time.FixedZone("CEST", 2*60*60))
+	later := from.AddDate(0, 1, 0)
+	plain := termtypes.Term{Locale: "de", Text: "Sichern", Status: model.TermApproved}
+	with := func(edit func(*termtypes.Term)) termtypes.Term {
+		term := plain
+		edit(&term)
+		return term
+	}
+	dated := with(func(t *termtypes.Term) { t.Validity = &graph.Validity{ValidFrom: &from} })
+	tagged := with(func(t *termtypes.Term) { t.Validity = &graph.Validity{Tags: map[string]string{"market": "ch"}} })
+	rival := with(func(t *termtypes.Term) { t.CompetitorTerm = true })
+	reworded := func(t termtypes.Term) termtypes.Term { t.Text = "Speichern"; return t }
+
+	tests := []struct {
+		name     string
+		old, new []termtypes.Term
+		want     bool
+	}{
+		{"nothing changed", []termtypes.Term{dated, reworded(rival)}, []termtypes.Term{dated, reworded(rival)}, false},
+		{"another order", []termtypes.Term{dated, reworded(rival)}, []termtypes.Term{reworded(rival), dated}, false},
+		{"a status, a note and the case of the text", []termtypes.Term{dated}, []termtypes.Term{with(func(t *termtypes.Term) {
+			t.Text, t.Status, t.Note, t.Validity = "sichern", model.TermAdmitted, "in menus", dated.Validity
+		})}, false},
+		{"the same instant in another time zone", []termtypes.Term{dated}, []termtypes.Term{with(func(t *termtypes.Term) {
+			t.Validity = &graph.Validity{ValidFrom: &elsewhere}
+		})}, false},
+		{"an empty validity for none", []termtypes.Term{plain}, []termtypes.Term{with(func(t *termtypes.Term) { t.Validity = &graph.Validity{} })}, false},
+		{"a new term", nil, []termtypes.Term{plain}, false},
+		{"a new wording", []termtypes.Term{plain}, []termtypes.Term{reworded(plain)}, false},
+		{"a term out", []termtypes.Term{dated, reworded(rival)}, nil, false},
+		{"one of two that share a name", []termtypes.Term{plain, dated}, []termtypes.Term{dated}, false},
+
+		{"another date", []termtypes.Term{dated}, []termtypes.Term{with(func(t *termtypes.Term) { t.Validity = &graph.Validity{ValidFrom: &later} })}, true},
+		{"an end date", []termtypes.Term{dated}, []termtypes.Term{with(func(t *termtypes.Term) { t.Validity = &graph.Validity{ValidFrom: &from, ValidTo: &later} })}, true},
+		{"the validity gone", []termtypes.Term{dated}, []termtypes.Term{plain}, true},
+		{"the market gone", []termtypes.Term{tagged}, []termtypes.Term{plain}, true},
+		{"a validity set", []termtypes.Term{plain}, []termtypes.Term{tagged}, true},
+		{"the mark gone", []termtypes.Term{rival}, []termtypes.Term{plain}, true},
+		{"the mark set", []termtypes.Term{plain}, []termtypes.Term{rival}, true},
+		{"a new wording that takes the validity along", []termtypes.Term{dated}, []termtypes.Term{reworded(dated)}, true},
+		{"a new wording that takes the mark along", []termtypes.Term{rival}, []termtypes.Term{reworded(rival)}, true},
+		{"a new term with a validity", nil, []termtypes.Term{tagged}, true},
+		{"the validity moved to another term", []termtypes.Term{dated, reworded(plain)}, []termtypes.Term{plain, reworded(dated)}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, terms.RescopedUpdate(tt.old, tt.new))
+		})
 	}
 }

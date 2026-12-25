@@ -3,8 +3,9 @@
 // definition or proposed → approved, lands at once. The server refuses a governed
 // one (to or from forbidden or preferred, do-not-translate); the dialog then
 // closes and the source's onGovernedEdit raises the prompt to send it for review.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   Badge,
   Button,
@@ -23,16 +24,17 @@ import {
   SelectValue,
   Textarea,
 } from "@neokapi/ui-primitives";
-import type { Term, TermStatus } from "@neokapi/concept-ui";
+import type { TermStatus } from "@neokapi/concept-ui";
 import { TERM_STATUSES, TERM_STATUS_LABEL, useConceptName } from "@neokapi/concept-ui";
 import { ErrorNotice } from "../../errors";
 import { useAnalytics } from "../../context/AnalyticsContext";
 import { AnalyticsEvents } from "../../analytics-events";
-import type { ConceptInfo } from "../../types/api";
+import type { ConceptInfo, TermInfo } from "../../types/api";
 import {
   conceptFromInfo,
   isGovernedEditError,
   termFromInfo,
+  type ConceptDetailsPatch,
   type WorkspaceConceptSource,
 } from "./restConceptSource";
 
@@ -47,166 +49,167 @@ export interface ConceptEditDialogProps {
   onApplied?: () => void;
 }
 
-export function ConceptEditDialog({
-  concept,
-  source,
-  open,
-  onOpenChange,
-  onApplied,
-}: ConceptEditDialogProps) {
-  const { capture } = useAnalytics();
-  const [terms, setTerms] = useState<Term[]>(() => concept.terms.map(termFromInfo));
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [error, setError] = useState<{ title: string; cause?: unknown } | null>(null);
-  // Named for the message placeholder it fills: the extracted key covers the
-  // placeholder name, so renaming this orphans the string's translations.
-  const primaryName = useConceptName(conceptFromInfo(concept));
-
-  // Re-seed from the concept whenever the dialog (re)opens for a concept.
-  useEffect(() => {
-    if (open) {
-      setTerms(concept.terms.map(termFromInfo));
-      setError(null);
-    }
-  }, [open, concept]);
-
-  const changeStatus = async (term: Term, status: TermStatus) => {
-    if (!source.setTermStatus || status === term.status) return;
-    const key = `${term.locale}:${term.text}`;
-    setBusyKey(key);
-    setError(null);
-    try {
-      await source.setTermStatus(concept.id, { locale: term.locale, text: term.text }, status);
-      capture(AnalyticsEvents.glossarySaved, { status, locale: term.locale });
-      setTerms((prev) =>
-        prev.map((t) => (t.locale === term.locale && t.text === term.text ? { ...t, status } : t)),
-      );
-      onApplied?.();
-    } catch (caught) {
-      if (isGovernedEditError(caught)) {
-        // The source raised the prompt to send it for review: make way for it.
-        onOpenChange(false);
-        return;
-      }
-      setError({ title: "Couldn't change the term status", cause: caught });
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
+export function ConceptEditDialog({ open, onOpenChange, ...edit }: ConceptEditDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Edit “{primaryName}”</DialogTitle>
-          <DialogDescription>
-            Banning or promoting a term, and changing do-not-translate, needs a review.
-          </DialogDescription>
-        </DialogHeader>
-
-        <ConceptDetailsForm
-          key={concept.id}
-          concept={concept}
-          source={source}
-          onApplied={onApplied}
-          onGoverned={() => onOpenChange(false)}
-        />
-
-        {terms.length === 0 ? (
-          <p className="py-4 text-sm text-muted-foreground">This concept has no terms to edit.</p>
-        ) : (
-          <ul className="space-y-2">
-            {terms.map((term) => {
-              const key = `${term.locale}:${term.text}`;
-              return (
-                <li
-                  key={key}
-                  className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Badge variant="outline" className="shrink-0 font-mono text-[10px]">
-                      {term.locale}
-                    </Badge>
-                    <span className="truncate text-sm font-medium text-foreground">
-                      {term.text}
-                    </span>
-                  </span>
-                  <Select
-                    value={term.status}
-                    onValueChange={(value) => void changeStatus(term, value as TermStatus)}
-                    disabled={busyKey === key}
-                  >
-                    <SelectTrigger
-                      size="sm"
-                      className="w-40"
-                      aria-label={`Status for ${term.text}`}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {TERM_STATUSES.map((status) => (
-                        <SelectItem key={status} value={status}>
-                          {TERM_STATUS_LABEL[status]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {error && <ErrorNotice title={error.title} error={error.cause} variant="inline" />}
-
-        <DialogFooter>
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-            Done
-          </Button>
-        </DialogFooter>
+        <ConceptEdit {...edit} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-/** The concept's own fields. Saving writes what changed. */
-function ConceptDetailsForm({
+/**
+ * One editing of the concept, from opening the dialog to closing it. Every save
+ * starts from the concept as it was opened, or as the save before left it: the
+ * page behind reads the concept again at any time, and a save that started from
+ * that reading would write over what somebody else changed unseen.
+ */
+function ConceptEdit({
   concept,
   source,
   onApplied,
-  onGoverned,
+  onClose,
+}: Pick<ConceptEditDialogProps, "concept" | "source" | "onApplied"> & { onClose: () => void }) {
+  const { capture } = useAnalytics();
+  const [opened, setOpened] = useState(concept);
+  const [waits, setWaits] = useState(false);
+  // Named for the message placeholder it fills: the extracted key covers the
+  // placeholder name, so renaming this orphans the string's translations.
+  const primaryName = useConceptName(conceptFromInfo(opened));
+
+  const saved = (now: ConceptInfo | null) => {
+    if (now) setOpened(now);
+    setWaits(!now);
+    onApplied?.();
+  };
+  const refused = (error: unknown) => {
+    // The source raised the prompt to send it for review: make way for it.
+    if (isGovernedEditError(error)) onClose();
+    // The concept is another one by now: have it read again for the next opening.
+    else onApplied?.();
+  };
+
+  const changeStatus = useMutation({
+    mutationFn: ({ term, status }: { term: TermInfo; status: TermStatus }) =>
+      source.saveTermStatus(opened, term, status),
+    onSuccess: (now, { term, status }) => {
+      capture(AnalyticsEvents.glossarySaved, { status, locale: term.locale });
+      saved(now);
+    },
+    onError: refused,
+  });
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Edit “{primaryName}”</DialogTitle>
+        <DialogDescription>
+          Banning or promoting a term, and changing do-not-translate, needs a review.
+        </DialogDescription>
+      </DialogHeader>
+
+      <ConceptDetailsForm opened={opened} source={source} onSaved={saved} onRefused={refused} />
+
+      {opened.terms.length === 0 ? (
+        <p className="py-4 text-sm text-muted-foreground">This concept has no terms to edit.</p>
+      ) : (
+        <ul className="space-y-2">
+          {opened.terms.map((term) => (
+            <li
+              key={`${term.locale}:${term.text}`}
+              className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Badge variant="outline" className="shrink-0 font-mono text-[10px]">
+                  {term.locale}
+                </Badge>
+                <span className="truncate text-sm font-medium text-foreground">{term.text}</span>
+              </span>
+              <Select
+                value={termFromInfo(term).status}
+                onValueChange={(value) =>
+                  changeStatus.mutate({ term, status: value as TermStatus })
+                }
+                disabled={changeStatus.isPending}
+              >
+                <SelectTrigger size="sm" className="w-40" aria-label={`Status for ${term.text}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TERM_STATUSES.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {TERM_STATUS_LABEL[status]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {changeStatus.error && !isGovernedEditError(changeStatus.error) && (
+        <ErrorNotice
+          title={t("Couldn't change the term status")}
+          error={changeStatus.error}
+          variant="inline"
+        />
+      )}
+
+      {waits && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("Suggested. It waits for approval.")}
+        </p>
+      )}
+
+      <DialogFooter>
+        <Button variant="outline" size="sm" onClick={onClose}>
+          Done
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/** The concept's own fields. Saving writes what changed. */
+function ConceptDetailsForm({
+  opened,
+  source,
+  onSaved,
+  onRefused,
 }: {
-  concept: ConceptInfo;
+  opened: ConceptInfo;
   source: WorkspaceConceptSource;
-  onApplied?: () => void;
-  onGoverned: () => void;
+  onSaved: (concept: ConceptInfo | null) => void;
+  onRefused: (error: unknown) => void;
 }) {
-  const [definition, setDefinition] = useState(concept.definition);
-  const [domain, setDomain] = useState(concept.domain);
-  const [verbatim, setVerbatim] = useState(concept.do_not_translate ?? false);
+  // Only what the person changed: a field they left alone shows what it holds.
+  const [edits, setEdits] = useState<ConceptDetailsPatch>({});
+  const change = (patch: ConceptDetailsPatch) => setEdits((prev) => ({ ...prev, ...patch }));
+  const definition = edits.definition ?? opened.definition;
+  const domain = edits.domain ?? opened.domain;
+  const verbatim = edits.do_not_translate ?? opened.do_not_translate ?? false;
+  const details = { definition: definition.trim(), domain: domain.trim() };
   const detailsChanged =
-    definition.trim() !== concept.definition || domain.trim() !== concept.domain;
-  const verbatimChanged = verbatim !== (concept.do_not_translate ?? false);
+    details.definition !== opened.definition || details.domain !== opened.domain;
+  const verbatimChanged = verbatim !== (opened.do_not_translate ?? false);
 
   const save = useMutation({
     mutationFn: async () => {
       // Two writes: the flag is governed, and its refusal must not hold back
       // the definition and domain.
-      if (detailsChanged) {
-        await source.updateDetails(concept.id, {
-          definition: definition.trim(),
-          domain: domain.trim(),
-        });
-        onApplied?.();
-      }
-      if (verbatimChanged) {
-        await source.updateDetails(concept.id, { do_not_translate: verbatim });
-        onApplied?.();
-      }
+      let from = opened;
+      const write = async (patch: ConceptDetailsPatch) => {
+        const saved = await source.saveDetails(from, patch);
+        from = saved ?? from;
+        onSaved(saved);
+        if (saved) setEdits((prev) => without(prev, edits, patch));
+      };
+      if (detailsChanged) await write(details);
+      if (verbatimChanged) await write({ do_not_translate: verbatim });
     },
-    onError: (error) => {
-      if (isGovernedEditError(error)) onGoverned();
-    },
+    onError: onRefused,
   });
 
   return (
@@ -225,21 +228,25 @@ function ConceptDetailsForm({
           id="concept-definition"
           rows={2}
           value={definition}
-          onChange={(e) => setDefinition(e.target.value)}
+          onChange={(e) => change({ definition: e.target.value })}
         />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="concept-domain" className="text-xs">
           Domain
         </Label>
-        <Input id="concept-domain" value={domain} onChange={(e) => setDomain(e.target.value)} />
+        <Input
+          id="concept-domain"
+          value={domain}
+          onChange={(e) => change({ domain: e.target.value })}
+        />
       </div>
       <div className="flex items-center gap-2">
         <input
           id="concept-dnt"
           type="checkbox"
           checked={verbatim}
-          onChange={(e) => setVerbatim(e.target.checked)}
+          onChange={(e) => change({ do_not_translate: e.target.checked })}
         />
         <Label htmlFor="concept-dnt" className="text-xs">
           Do not translate
@@ -254,8 +261,21 @@ function ConceptDetailsForm({
         </Button>
       </div>
       {save.error && !isGovernedEditError(save.error) ? (
-        <ErrorNotice variant="inline" error={save.error} title="The concept was not saved" />
+        <ErrorNotice variant="inline" error={save.error} title={t("The concept was not saved")} />
       ) : null}
     </form>
+  );
+}
+
+/** The edits a save leaves: those made while it ran. */
+function without(
+  now: ConceptDetailsPatch,
+  sent: ConceptDetailsPatch,
+  saved: ConceptDetailsPatch,
+): ConceptDetailsPatch {
+  return Object.fromEntries(
+    Object.entries(now).filter(
+      ([field, value]) => !(field in saved) || value !== sent[field as keyof ConceptDetailsPatch],
+    ),
   );
 }

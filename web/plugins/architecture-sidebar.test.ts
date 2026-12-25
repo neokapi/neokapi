@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { architectureItems, DECISIONS, NOTES, type Doc } from "./architecture-sidebar";
 
@@ -5,6 +6,7 @@ const doc = (path: string, title: string, position: number, architecture?: unkno
   ({
     id: path.replace(/\.mdx?$/, ""),
     source: `@site/docs/${path}`,
+    sourceDirName: posix.dirname(path),
     title,
     sidebarPosition: position,
     frontMatter: { architecture },
@@ -58,6 +60,25 @@ describe("the Architecture menu", () => {
       "Other notes",
       "  Assets",
     ]);
+  });
+
+  it("keeps a page that has a translation in its place", () => {
+    // Docusaurus names the translated file as the source of such a page.
+    const translated = (page: Doc): Doc => ({
+      ...page,
+      source: page.source.replace(
+        "@site/docs/",
+        "@site/i18n/nb/docusaurus-plugin-content-docs/current/",
+      ),
+    });
+    const note = doc(`${NOTES}/engine/x.md`, "X", 1, "../../architecture/engine/formats.md");
+    const menu = lines(architectureItems([note, ...decisions], areas));
+    for (const which of [[note], decisions, [note, ...decisions]]) {
+      const pages = [note, ...decisions].map((page) =>
+        which.includes(page) ? translated(page) : page,
+      );
+      expect(lines(architectureItems(pages, areas))).toEqual(menu);
+    }
   });
 
   it("refuses a note whose decision does not exist", () => {

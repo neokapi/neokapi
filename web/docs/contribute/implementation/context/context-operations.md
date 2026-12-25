@@ -444,7 +444,14 @@ There are two agent tools:
 
 `context_note` rejects a term rule or a change without a `path` or a `quote`.
 
-`RecordContextObservation` and `RecordContextCorrection` find the block of each
+`RecordContextObservation` and `RecordContextCorrection` record the file of each
+piece of evidence by its path in the project (`evidencePath`). An absolute path
+is compared with symbolic links resolved. A relative one is read from the working
+directory when a file is there, and from the project's root otherwise. The
+evidence of a change set follows the same rule when an operation records it
+(`setEvidenceInProject`). kapi refuses a file outside the project.
+
+Both also find the block of each
 quote (`withBlocks`) and set `Evidence.Unit` to its key. `kapi context suggest`
 sets it from the block it counted in. An operation recorded without a block is
 read by its quote: `rulesview` looks for the one block of the file that holds it.

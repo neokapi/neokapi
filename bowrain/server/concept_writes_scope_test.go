@@ -61,11 +61,8 @@ func (env conceptScopeEnv) update(t *testing.T, bearer, id string) int {
 	require.Equal(t, http.StatusOK, got.Code, got.Body.String())
 	var info ConceptInfoResponse
 	require.NoError(t, json.Unmarshal(got.Body.Bytes(), &info))
-	rec := serve(t, env.s, http.MethodPut, "/api/v1/test/concepts/"+id, bearer, UpdateConceptRequest{
-		Definition:   "edited",
-		Terms:        []TermInfoResponse{{Text: id, Locale: "en", Status: string(model.TermApproved)}},
-		BaseRevision: info.Revision,
-	})
+	rec := serve(t, env.s, http.MethodPatch, "/api/v1/test/concepts/"+id, bearer,
+		json.RawMessage(conceptSave(t, conceptOf(info), func(c *termtypes.Concept) { c.Definition = "edited" })))
 	return rec.Code
 }
 
@@ -86,13 +83,13 @@ func TestConceptWrites_UnrecordedStoreJudgesEveryProject(t *testing.T) {
 	env.concept(t, "c-ab", env.a, env.b)
 	env.concept(t, "c-ws")
 
-	assert.Equal(t, http.StatusNoContent, env.update(t, env.manager, "c-a"))
+	assert.Equal(t, http.StatusOK, env.update(t, env.manager, "c-a"))
 	assert.Equal(t, "edited", env.definition(t, "c-a"))
 	for _, id := range []string{"c-b", "c-ab", "c-ws"} {
 		assert.Equal(t, http.StatusForbidden, env.update(t, env.manager, id), id)
 		assert.Equal(t, "original", env.definition(t, id), id)
 	}
-	assert.Equal(t, http.StatusNoContent, env.update(t, env.owner, "c-ab"))
+	assert.Equal(t, http.StatusOK, env.update(t, env.owner, "c-ab"))
 }
 
 // Widening a concept changes where it applies, so it needs manage_terms in
@@ -155,6 +152,9 @@ func TestConceptWrites_RelationBelongsToTheNamedConcept(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 }
 
+// definitionEdit is a save of a concept's definition.
+var definitionEdit = json.RawMessage(`{"changes":[{"field":"definition","now":"edited"}]}`)
+
 // A write that names a concept the caller may not view answers 404, as a
 // read of it does, whatever the caller may manage.
 func TestConceptWrites_HiddenConceptIsNotFound(t *testing.T) {
@@ -163,7 +163,7 @@ func TestConceptWrites_HiddenConceptIsNotFound(t *testing.T) {
 		method, path string
 		body         any
 	}{
-		{http.MethodPut, "/api/v1/test/concepts/c-hidden", UpdateConceptRequest{Definition: "edited", BaseRevision: "x"}},
+		{http.MethodPatch, "/api/v1/test/concepts/c-hidden", definitionEdit},
 		{http.MethodPost, "/api/v1/test/concepts/c-hidden/widen", nil},
 		{http.MethodPost, "/api/v1/test/concepts/c-hidden/relations", AddConceptRelationRequest{TargetID: "c-all", RelationType: graph.LabelRelated}},
 		{http.MethodPost, "/api/v1/test/concepts/c-all/relations", AddConceptRelationRequest{TargetID: "c-hidden", RelationType: graph.LabelRelated}},
@@ -193,8 +193,8 @@ func TestConceptWrites_HiddenAndMissingAnswerAlike(t *testing.T) {
 		path   func(id string) string
 		body   func(id string) any
 	}{
-		{"update", http.MethodPut, func(id string) string { return "/api/v1/test/concepts/" + id },
-			func(string) any { return UpdateConceptRequest{Definition: "edited", BaseRevision: "x"} }},
+		{"update", http.MethodPatch, func(id string) string { return "/api/v1/test/concepts/" + id },
+			func(string) any { return definitionEdit }},
 		{"widen", http.MethodPost, func(id string) string { return "/api/v1/test/concepts/" + id + "/widen" },
 			func(string) any { return nil }},
 		{"relate as source", http.MethodPost, func(id string) string { return "/api/v1/test/concepts/" + id + "/relations" },

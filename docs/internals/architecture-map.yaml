@@ -348,6 +348,8 @@ entries:
       - terms/termtypes/*.go
       # the terms bundle format
       - terms/ktb/ktb.go
+      # a save that names the fields it changes, for a concept or a voice
+      - core/venue/fieldsave.go
 
   - ad: context/content-memory.md
     paths:

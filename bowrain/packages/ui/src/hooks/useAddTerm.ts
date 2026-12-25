@@ -1,8 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { Term } from "@neokapi/concept-ui";
-import { useApi } from "../context/ApiContext";
-import { useWorkspace } from "../context/WorkspaceContext";
 import { newEntityId } from "../api/entityId";
 import { useProposeChange } from "./useChangesetsApi";
 import { useCreateConcept, useUpdateConcept } from "./useConceptsApi";
@@ -26,9 +24,6 @@ export interface NewTerm {
  * so it is always proposed.
  */
 export function useAddTerm(projectId: string) {
-  const api = useApi();
-  const { activeWorkspace } = useWorkspace();
-  const ws = activeWorkspace?.slug ?? "";
   const create = useCreateConcept();
   const update = useUpdateConcept();
   const propose = useProposeChange();
@@ -39,16 +34,11 @@ export function useAddTerm(projectId: string) {
         ? [{ ...term.translation, status: "approved" }]
         : [];
       if (term.held) {
-        const held = await api.getConcept(ws, term.held);
-        const { suggested } = await update.mutateAsync({
-          project_id: held.project_id ?? "",
-          concept_id: held.id,
-          domain: held.domain,
-          definition: held.definition,
-          terms: [...held.terms, ...translated],
-          base_revision: held.revision,
+        const saved = await update.mutateAsync({
+          conceptId: term.held,
+          changes: translated.map((now) => ({ field: "terms", now })),
         });
-        return suggested ? "waits" : "holds";
+        return saved ? "holds" : "waits";
       }
       const original: Term = {
         text,

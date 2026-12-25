@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/venue"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 
 	"github.com/stretchr/testify/assert"
@@ -54,20 +55,13 @@ func (env *matrixEnv) ask(t *testing.T, p principalKind, f *matrixFixture, metho
 	}
 }
 
-// editConcept sends the stored concept holding term back through the
-// concept route, with what edit changes.
-func (env *matrixEnv) editConcept(t *testing.T, p principalKind, f *matrixFixture, term string, edit func(*UpdateConceptRequest)) {
+// editConcept saves what edit changes in the stored concept holding term
+// through the concept route.
+func (env *matrixEnv) editConcept(t *testing.T, p principalKind, f *matrixFixture, term string, edit func(*termtypes.Concept)) {
 	t.Helper()
-	var held struct {
-		ID       string `json:"id"`
-		Revision string `json:"revision"`
-		UpdateConceptRequest
-	}
+	var held venue.ConceptInfo
 	env.ask(t, p, f, http.MethodGet, "/concepts/"+env.conceptIDWithTerm(t, term), nil, &held)
-	req := held.UpdateConceptRequest
-	req.BaseRevision = held.Revision
-	edit(&req)
-	env.ask(t, p, f, http.MethodPut, "/concepts/"+held.ID, req, nil)
+	env.ask(t, p, f, http.MethodPatch, "/concepts/"+held.ID, json.RawMessage(conceptSave(t, conceptOf(held), edit)), nil)
 }
 
 // mergeOps proposes ops as author, and merges them as reviewer, who approves
@@ -113,7 +107,9 @@ func TestContextDeck_ATermsAuthorIsTheMemberWhoWroteIt(t *testing.T) {
 		}},
 		{"concept edit", func(t *testing.T, env *matrixEnv, f *matrixFixture, term string) {
 			env.ask(t, pOwner, f, http.MethodPost, "/concepts", AddConceptRequest{ProjectID: f.A, Definition: "a body of work", Terms: proposed("was " + term)}, nil)
-			env.editConcept(t, pAdmin, f, "was "+term, func(r *UpdateConceptRequest) { r.Terms = proposed(term) })
+			env.editConcept(t, pAdmin, f, "was "+term, func(c *termtypes.Concept) {
+				c.Terms = []termtypes.Term{{Text: term, Locale: "en", Status: model.TermProposed}}
+			})
 		}},
 		{"MCP tool", func(t *testing.T, env *matrixEnv, _ *matrixFixture, term string) {
 			require.True(t, callTool(t, env.mcpSession(t, pAdmin), "term_add", map[string]any{
@@ -206,11 +202,11 @@ func TestContextDeck_TheAuthorChangesWithTheWords(t *testing.T) {
 	t.Run("an edit", func(t *testing.T) {
 		const term = "mx quay"
 		env.ask(t, pAdmin, f, http.MethodPost, "/concepts", AddConceptRequest{ProjectID: f.A, Definition: "a body of work", Terms: proposed(term)}, nil)
-		env.editConcept(t, pManager, f, term, func(r *UpdateConceptRequest) { r.Domain, r.Terms[0].Note = "harbours", "singular" })
+		env.editConcept(t, pManager, f, term, func(c *termtypes.Concept) { c.Domain, c.Terms[0].Note = "harbours", "singular" })
 		assert.Equal(t, admin, author(term), "a note and a domain are not the wording")
-		env.editConcept(t, pManager, f, term, func(r *UpdateConceptRequest) { r.Terms[0].Status = string(model.TermApproved) })
+		env.editConcept(t, pManager, f, term, func(c *termtypes.Concept) { c.Terms[0].Status = model.TermApproved })
 		assert.Equal(t, admin, author(term), "a proposed term that comes into use says what it said")
-		env.editConcept(t, pManager, f, term, func(r *UpdateConceptRequest) { r.Definition = "where ships tie up" })
+		env.editConcept(t, pManager, f, term, func(c *termtypes.Concept) { c.Definition = "where ships tie up" })
 		assert.Equal(t, manager, author(term))
 	})
 
@@ -223,7 +219,7 @@ func TestContextDeck_TheAuthorChangesWithTheWords(t *testing.T) {
 			Term: termtypes.Term{Text: term, Locale: "en", Status: model.TermPreferred, Note: "singular"},
 		}})
 		assert.Equal(t, admin, author(term), "a later change-set that changed a note names nobody")
-		env.editConcept(t, pManager, f, term, func(r *UpdateConceptRequest) { r.Definition = "a platform on pillars" })
+		env.editConcept(t, pManager, f, term, func(c *termtypes.Concept) { c.Definition = "a platform on pillars" })
 		assert.Equal(t, manager, author(term), "an edit after the merge is the editor's")
 	})
 
