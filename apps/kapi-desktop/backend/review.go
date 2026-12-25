@@ -316,11 +316,25 @@ func (a *App) reviewMemoryFor(ctx context.Context, op *openProject, root string)
 // is best-effort: unreadable files remain unmarked, and source rows have no target
 // to check. Languages counts only rows remaining after filtering.
 func (a *App) ReviewQueue(tabID string, filter ProjectFilter) (host.ReviewQueue, error) {
+	return a.reviewQueue(tabID, filter, host.ReviewQueueOptions{MarkFindings: true, Revisions: true})
+}
+
+// ReviewCounts counts the units ReviewQueue lists under filter, per language.
+// It runs no checker, so it answers sooner than the list.
+func (a *App) ReviewCounts(tabID string, filter ProjectFilter) ([]host.ReviewLanguage, error) {
+	queue, err := a.reviewQueue(tabID, filter, host.ReviewQueueOptions{})
+	return queue.Languages, err
+}
+
+// reviewQueue is the listing behind ReviewQueue and ReviewCounts. The filter's
+// languages replace the ones in opts.
+func (a *App) reviewQueue(tabID string, filter ProjectFilter, opts host.ReviewQueueOptions) (host.ReviewQueue, error) {
 	langs, lerr := canonicalLocales(filter.Languages)
 	if lerr != nil {
 		return host.ReviewQueue{}, lerr
 	}
 	filter.Languages = langs
+	opts.Languages = langs
 
 	op := a.getOpenProject(tabID)
 	if op == nil {
@@ -334,8 +348,7 @@ func (a *App) ReviewQueue(tabID string, filter ProjectFilter) (host.ReviewQueue,
 	defer cancel()
 
 	sourceLang := string(project.NewProjectContext(op.Project, op.Path).SourceLocale)
-	queue, err := a.newProjectEngine(op).ReviewQueue(ctx, op.Path, sourceLang,
-		host.ReviewQueueOptions{Languages: langs, MarkFindings: true, Revisions: true})
+	queue, err := a.newProjectEngine(op).ReviewQueue(ctx, op.Path, sourceLang, opts)
 	if err != nil {
 		return host.ReviewQueue{}, err
 	}

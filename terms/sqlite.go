@@ -45,6 +45,12 @@ func IsStore(ctx context.Context, db *storage.DB) (bool, error) {
 	return n > 0, nil
 }
 
+// Check reports why this build cannot open the terms in db, such as a store a
+// newer release wrote. It writes nothing.
+func Check(ctx context.Context, db *storage.DB) error {
+	return storage.Check(ctx, db, migrationsTable, tbMigrations)
+}
+
 // SQLiteStore is a persistent terms store backed by SQLite.
 type SQLiteStore struct {
 	db *storage.DB
@@ -785,18 +791,9 @@ func (tb *SQLiteStore) searchLikeForStream(ctx context.Context, query string, so
 
 // Count returns the total number of concepts.
 func (tb *SQLiteStore) Count(ctx context.Context) (int, error) {
-	return CountConcepts(ctx, tb.db)
-}
-
-// CountConcepts returns the number Count reports for a database holding the
-// terms schema, without binding a store to it. Binding runs the schema's
-// migrations, so a caller that only reads the number, over a database it did
-// not create, counts here instead. Ask IsStore first when db may not carry
-// the schema.
-func CountConcepts(ctx context.Context, db *storage.DB) (int, error) {
 	notShadow, arg := NotShadowSQL("id", "?")
 	var count int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM tb_concepts WHERE "+notShadow, arg).Scan(&count); err != nil {
+	if err := tb.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM tb_concepts WHERE "+notShadow, arg).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count concepts: %w", err)
 	}
 	return count, nil

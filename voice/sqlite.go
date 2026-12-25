@@ -215,11 +215,20 @@ func assignmentList(names []string) string {
 	return strings.Join(out, ", ")
 }
 
+// migrationsTable is the store's ledger. Its name is "brand": it keys the
+// applied-version bookkeeping in databases users already carry, and renaming it
+// replays every migration.
+const migrationsTable = "brand"
+
+// Check reports why this build cannot open the voice profiles in db, such as a
+// store a newer release wrote. It writes nothing.
+func Check(ctx context.Context, db *storage.DB) error {
+	return storage.Check(ctx, db, migrationsTable, migrations)
+}
+
 // NewSQLiteStore creates a new SQLite-backed voice profile store.
 func NewSQLiteStore(db *storage.DB) (*SQLiteStore, error) {
-	// The ledger name is "brand": it keys the applied-version bookkeeping in
-	// databases users already carry, and renaming it replays every migration.
-	if err := storage.Migrate(db, "brand", migrations); err != nil {
+	if err := storage.Migrate(db, migrationsTable, migrations); err != nil {
 		return nil, fmt.Errorf("voice store migration: %w", err)
 	}
 	return &SQLiteStore{db: db}, nil

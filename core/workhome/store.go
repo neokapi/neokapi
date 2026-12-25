@@ -197,12 +197,21 @@ CREATE TABLE IF NOT EXISTS edition_subject_head (
 // checkpoint carries.
 var Tables = []string{"edition_head", "edition_subject_head", "document_head"}
 
+// migrationsTable is the store's ledger.
+const migrationsTable = "workhome"
+
+// Check reports why this build cannot open the store in db, such as one a newer
+// release wrote. It writes nothing.
+func Check(ctx context.Context, db *storage.DB) error {
+	return storage.Check(ctx, db, migrationsTable, migrations)
+}
+
 // Open binds the store to a context database, creating its tables.
 func Open(db *storage.DB) (*Store, error) {
 	if db == nil {
 		return nil, errors.New("workhome: no database")
 	}
-	if err := storage.Migrate(db, "workhome", migrations); err != nil {
+	if err := storage.Migrate(db, migrationsTable, migrations); err != nil {
 		return nil, fmt.Errorf("workhome: migrate: %w", err)
 	}
 	return &Store{db: db}, nil

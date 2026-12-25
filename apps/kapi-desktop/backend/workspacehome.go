@@ -70,8 +70,9 @@ type WorkspaceProject struct {
 	// them. The first readable checkout answers, since the rest carry their
 	// own branch's copy of the same files.
 	ContextFiles *ContextFilesNoticeDTO `json:"context_files,omitempty"`
-	// Context is the project's context in numbers and its latest session,
-	// nil when the workspace log could not be read.
+	// Context is what waits for a decision in the project, and whether this
+	// build opens its context store. Nil when the workspace log could not be
+	// read.
 	Context *host.ContextProjectStanding `json:"context,omitempty"`
 	// Sharing is where the project's context is kept and how far it reaches,
 	// read from the first readable checkout's recipe. A project with no

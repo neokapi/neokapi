@@ -3,13 +3,7 @@ import { AppWindow } from "lucide-react";
 import { Button, EmptyState, LoadingSpinner, PageContainer } from "@neokapi/ui-primitives";
 import type { QueueKind } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
-import type {
-  ContextProjectStanding,
-  FlowSpec,
-  KapiProject,
-  WorkspaceHome,
-  WorkspaceProject,
-} from "../types/api";
+import type { FlowSpec, KapiProject, WorkspaceHome, WorkspaceProject } from "../types/api";
 import type { TabState } from "../hooks/useTabManager";
 import type { ProjectHistory } from "../hooks/useProjectHistory";
 import { useJobFeed } from "../context/JobFeedContext";
@@ -32,7 +26,7 @@ import { LanguagesPage } from "./LanguagesPage";
 import { MemoriesPage } from "./MemoriesPage";
 import { OpenScreen } from "./OpenScreen";
 import { OverviewPage } from "./OverviewPage";
-import { OverviewStanding } from "./OverviewStanding";
+import { OverviewNotices } from "./OverviewNotices";
 import { PlaceFrame } from "./PlaceFrame";
 import { ProjectContentPage } from "./ProjectContentPage";
 import { ProjectErrorBoundary } from "./ProjectErrorBoundary";
@@ -105,7 +99,14 @@ function SetupDone({ navigate }: { navigate: (view: string) => void }) {
 /** What an address of Review narrows its list to. */
 const REVIEW_KINDS: Readonly<Record<string, QueueKind>> = {
   suggestions: "suggestion",
+  source: "source",
   translations: "translation",
+};
+
+/** The address of Review narrowed to a kind that waits on Home. */
+const REVIEW_PAGES: Readonly<Partial<Record<QueueKind, string>>> = {
+  suggestion: "suggestions",
+  source: "source",
 };
 
 interface ViewSwitchProps {
@@ -121,16 +122,12 @@ interface ViewSwitchProps {
   // Home page props
   workspace: WorkspaceHome | null;
   workspaceError?: unknown;
-  /** Every project's context in numbers. */
-  standings?: ContextProjectStanding[] | null;
   /** The home's Get started card was hidden. */
   startHereDismissed: boolean;
   onDismissStartHere: () => void;
   onRestoreStartHere: () => void;
   /** A project tab is open, so the home's tours have a project to show. */
   hasOpenProject: boolean;
-  /** Open a project on what is new in it, by workspace key. */
-  onOpenWhatsNew: (key: string) => void;
   /** Open a project on one page, wherever it is: a folder here, or its context alone. */
   onOpenProjectOn: (project: WorkspaceProject, view: string) => void;
   /** Open a project from one of its checkouts, by recipe path. */
@@ -190,12 +187,10 @@ function AllProjectsPage({
   navigate,
   workspace,
   workspaceError,
-  standings,
   startHereDismissed,
   onDismissStartHere,
   onRestoreStartHere,
   hasOpenProject,
-  onOpenWhatsNew,
   onOpenProjectOn,
   onOpenCheckout,
   onOpenContext,
@@ -234,11 +229,13 @@ function AllProjectsPage({
         <AppHome
           workspace={workspace}
           workspaceError={workspaceError}
-          standings={standings}
           startHereDismissed={startHereDismissed}
           onDismissStartHere={onDismissStartHere}
           hasOpenProject={hasOpenProject}
-          onOpenWhatsNew={onOpenWhatsNew}
+          onOpenReview={(project) => onOpenProjectOn(project, "review:suggestions")}
+          onOpenActivity={(session) =>
+            navigate(session ? `home:activity:${session}` : "home:activity")
+          }
           onOpenCheckout={onOpenCheckout}
           onOpenContext={onOpenContext}
           onForgetProject={onForgetProject}
@@ -402,12 +399,16 @@ function ProjectPage({
           <OverviewPage
             tabID={tabID}
             projectName={activeTab.info.name || history.project.name}
+            languages={languages}
             onNavigate={navigate}
+            onOpenReview={({ kind, locale }) => {
+              if (kind === "translation") handleOpenReview(locale ? { locale } : undefined);
+              else navigate(`review:${(kind && REVIEW_PAGES[kind]) ?? "all"}`);
+            }}
             setupPending={!!activeTab.isEmpty || !!activeTab.detectedPreset}
-            standing={
-              <OverviewStanding
+            notices={
+              <OverviewNotices
                 tabID={tabID}
-                hasTargetLanguages={languages}
                 onNavigate={navigate}
                 pluginsResolved={activeTab.pluginsResolved}
                 pluginIssues={activeTab.pluginIssues}
@@ -455,6 +456,7 @@ function ProjectPage({
 
       case "review:all":
       case "review:suggestions":
+      case "review:source":
       case "review:translations":
         return contextOnly ? (
           <ReviewDigestPage tabID={tabID} row={address.detail} onNavigate={navigate} />

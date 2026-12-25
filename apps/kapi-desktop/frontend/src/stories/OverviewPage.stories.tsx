@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { OverviewView } from "@neokapi/project-screens";
-import { MAP_ALL_KEPT, MAP_PENDING } from "@neokapi/project-screens/fixtures";
+import { MAP_ALL_KEPT, MAP_EMPTY, MAP_PENDING } from "@neokapi/project-screens/fixtures";
 import { DeeperLookRow, OverviewPage, type DeeperLookState } from "../components/OverviewPage";
 import { ConnectAICard } from "../components/ConnectAICard";
+import { EMPTY_FEED } from "./fixtures/contextFeed";
+import { HOME_FEED, NOTHING_WAITING, WAITING, convergenceRead } from "./fixtures/home";
 
 const TAB = "tab-fernwell";
 
@@ -22,11 +23,14 @@ function withClient(Story: React.ComponentType) {
   );
 }
 
-/**
- * The Overview in a project tab: the project screens' Overview with the parts only the
- * desktop has, the deeper look with AI and adding files. The Overview's own states
- * are under Project screens/Overview.
- */
+const GIVEN = {
+  summary: MAP_PENDING,
+  waiting: WAITING,
+  feed: HOME_FEED,
+  convergence: convergenceRead(),
+};
+
+/** A project's Home: what needs the person, what changed, and the numbers at the side. */
 const meta: Meta<typeof OverviewPage> = {
   title: "Pages/OverviewPage",
   component: OverviewPage,
@@ -34,9 +38,11 @@ const meta: Meta<typeof OverviewPage> = {
   args: {
     tabID: TAB,
     projectName: "Fernwell",
-    summary: MAP_PENDING,
+    languages: true,
+    given: GIVEN,
     deeperLookModel: { connected: true, provider: "demo", model: "demo-stub" },
     onNavigate: fn(),
+    onOpenReview: fn(),
   },
   decorators: [withClient],
   parameters: { layout: "fullscreen" },
@@ -45,35 +51,67 @@ const meta: Meta<typeof OverviewPage> = {
 export default meta;
 type Story = StoryObj<typeof OverviewPage>;
 
-/** An assistant suggested names, words and a way of writing; one disagreement waits. */
-export const SuggestionsPending: Story = {};
+const dark = { theme: "dark" };
 
-/** The Overview as drawn, with the deeper look's row in a given state. */
-function DeeperLookMap({
-  state,
-  summary = MAP_PENDING,
-  connectAI,
-}: {
-  state: DeeperLookState;
-  summary?: typeof MAP_PENDING;
-  connectAI?: React.ReactNode;
-}) {
+/** Suggestions and translations wait; the first steps are not hidden yet. */
+export const SomethingWaits: Story = {};
+export const SomethingWaitsDark: Story = { globals: dark };
+
+/** Nothing waits, and the first steps are hidden. */
+export const NothingWaits: Story = {
+  args: { given: { ...GIVEN, summary: { ...MAP_ALL_KEPT, steps: [] }, waiting: NOTHING_WAITING } },
+};
+
+/** The last run failed and no target folder is set, so the translations stand still. */
+export const WorkStandsStill: Story = {
+  args: {
+    given: {
+      ...GIVEN,
+      convergence: convergenceRead({
+        lastRunError: { kind: "failed", message: "the provider refused the request" } as never,
+        plan: { plan: { no_targets: true } } as never,
+      }),
+    },
+  },
+};
+
+/** A project in one language has no languages at the side. */
+export const OneLanguage: Story = {
+  args: {
+    languages: false,
+    given: {
+      ...GIVEN,
+      convergence: undefined,
+      waiting: {
+        kinds: WAITING.kinds.map((k) => (k.kind === "translation" ? { ...k, waiting: 0 } : k)),
+        languages: [],
+      },
+    },
+  },
+};
+
+/** No files yet: the page leads to adding them. */
+export const NoFiles: Story = {
+  args: {
+    languages: false,
+    given: { summary: MAP_EMPTY, waiting: NOTHING_WAITING, feed: EMPTY_FEED },
+  },
+};
+
+/** The deeper look's row alone, in a given state. */
+function DeeperLook({ state, connectAI }: { state: DeeperLookState; connectAI?: React.ReactNode }) {
   return (
-    <OverviewView
-      projectName="Fernwell"
-      summary={summary}
-      onRun={fn()}
-      navigate={fn()}
-      deeperLook={<DeeperLookRow state={state} onRun={fn()} />}
-      connectAI={connectAI}
-    />
+    <div className="space-y-3 p-6">
+      <DeeperLookRow state={state} onRun={fn()} />
+      {connectAI}
+    </div>
   );
 }
 
 /** No model connected: the deeper look's button opened the Connect your AI card. */
 export const DeeperLookNoModel: Story = {
   render: () => (
-    <DeeperLookMap
+    <DeeperLook
       state={{ model: null }}
       connectAI={
         <ConnectAICard
@@ -87,13 +125,13 @@ export const DeeperLookNoModel: Story = {
 
 /** The connected model reads the files: the quiet progress state, with its name. */
 export const DeeperLookRunning: Story = {
-  render: () => <DeeperLookMap state={{ model: "demo-stub", running: true }} />,
+  render: () => <DeeperLook state={{ model: "demo-stub", running: true }} />,
 };
 
 /** The run filed three suggestions, which appear as rows; the line says so for a few seconds. */
 export const DeeperLookDone: Story = {
   render: () => (
-    <DeeperLookMap
+    <DeeperLook
       state={{
         model: "demo-stub",
         result: {
@@ -112,8 +150,7 @@ export const DeeperLookDone: Story = {
 /** The run found nothing the queue does not hold already. */
 export const DeeperLookNothingMore: Story = {
   render: () => (
-    <DeeperLookMap
-      summary={MAP_ALL_KEPT}
+    <DeeperLook
       state={{
         model: "demo-stub",
         result: {
@@ -132,7 +169,7 @@ export const DeeperLookNothingMore: Story = {
 /** A long model name, and a run that failed. */
 export const DeeperLookFailed: Story = {
   render: () => (
-    <DeeperLookMap
+    <DeeperLook
       state={{
         model: "claude-sonnet-4-5-20250929",
         error: new Error("anthropic: API error 401: the API key was not accepted"),

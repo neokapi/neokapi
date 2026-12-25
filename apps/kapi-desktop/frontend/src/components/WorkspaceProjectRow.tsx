@@ -46,11 +46,12 @@ interface WorkspaceProjectRowProps {
 
 /**
  * The columns every project row shares, so the rows of the list read as one
- * table: icon, name, voice, rules, reach, last activity, actions. A narrow pane
- * keeps the name and the actions.
+ * table: icon, name, voice, reach, last activity, actions. A narrow pane
+ * keeps the name and the actions, with the reach and the last activity under
+ * the name.
  */
 const COLUMNS =
-  "grid-cols-[16px_minmax(0,1fr)_auto] @2xl:grid-cols-[16px_minmax(0,1fr)_8rem_4.5rem_6rem_7rem_8.5rem]";
+  "grid-cols-[16px_minmax(0,1fr)_auto] @2xl:grid-cols-[16px_minmax(0,1fr)_8rem_6rem_7rem_8.5rem]";
 
 /**
  * One project on the workspace home, as one row of the projects list.
@@ -73,26 +74,52 @@ export function WorkspaceProjectRow({
   // seen when none is left.
   const named = primary ?? project.checkouts[0];
   const reach = projectReach(project.sharing);
+  const gone =
+    !primary &&
+    project.checkouts.length > 0 &&
+    t("Folder missing", "a project whose folder is no longer on this machine");
 
   return (
     <div data-testid="workspace-project" data-project={project.key} className="@container">
-      <div className={`grid h-11 items-center gap-x-3 px-2 ${COLUMNS}`}>
+      <div className={`grid min-h-11 items-center gap-x-3 px-2 py-1 ${COLUMNS}`}>
         <FolderKanban aria-hidden size={16} className="text-muted-foreground" />
 
-        <div className="flex min-w-0 items-center gap-2">
-          <SimpleTooltip
-            content={named && <span className="font-mono">{shortenHome(named.path)}</span>}
-          >
-            <span
-              data-slot="workspace-project-name"
-              className="truncate text-sm"
-              translate="no"
-              tabIndex={named ? 0 : undefined}
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
+            <SimpleTooltip
+              content={named && <span className="font-mono">{shortenHome(named.path)}</span>}
             >
-              {project.name}
-            </span>
-          </SimpleTooltip>
-          {project.context_files && <ContextFilesBadge notice={project.context_files} />}
+              <span
+                data-slot="workspace-project-name"
+                className="truncate text-sm"
+                translate="no"
+                tabIndex={named ? 0 : undefined}
+              >
+                {project.name}
+              </span>
+            </SimpleTooltip>
+            {project.context_files && <ContextFilesBadge notice={project.context_files} />}
+            {gone && (
+              <Badge
+                variant="outline"
+                data-slot="workspace-project-gone"
+                className="hidden text-[11px] font-normal text-muted-foreground @2xl:inline-flex"
+              >
+                <FolderX aria-hidden />
+                {gone}
+              </Badge>
+            )}
+          </div>
+          <p
+            data-slot="workspace-project-meta"
+            className="truncate text-[11px] text-muted-foreground @2xl:hidden"
+          >
+            {gone}
+            {gone && (reach || project.last_active) && " · "}
+            {reach?.word}
+            {reach && project.last_active && " · "}
+            {project.last_active && <When iso={project.last_active} relative />}
+          </p>
         </div>
 
         <div
@@ -101,10 +128,6 @@ export function WorkspaceProjectRow({
         >
           <span data-slot="workspace-project-voice" className="truncate" translate="no">
             {project.voice ?? <span className="text-muted-foreground/60">no voice</span>}
-          </span>
-          <span data-slot="workspace-project-rules" className="tabular-nums">
-            {project.context &&
-              t("{rules, plural, one {# rule} other {# rules}}", { rules: project.context.rules })}
           </span>
           <span data-slot="workspace-project-reach" className="flex min-w-0 items-center">
             {reach && (
