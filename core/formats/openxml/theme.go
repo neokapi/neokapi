@@ -107,11 +107,11 @@ func shaded(c model.Color, tint, shade float64) model.Color {
 	if tint == 1 && shade == 1 {
 		return c
 	}
-	return withLightness(c, func(l float64) float64 { return (1 - (1-l)*tint) * shade })
+	return withHSL(c, func(s, l float64) (float64, float64) { return s, (1 - (1-l)*tint) * shade })
 }
 
-// withLightness changes the lightness of c in the HSL colour space.
-func withLightness(c model.Color, change func(float64) float64) model.Color {
+// withHSL changes the saturation and the lightness of c in the HSL colour space.
+func withHSL(c model.Color, change func(sat, light float64) (float64, float64)) model.Color {
 	red, green, blue, ok := c.Components()
 	if !ok {
 		return c
@@ -131,11 +131,20 @@ func withLightness(c model.Color, change func(float64) float64) model.Color {
 			hue = (r-g)/d + 4
 		}
 	}
-	l = min(max(change(l), 0), 1)
+	sat, l = change(sat, l)
+	out := fromHSL(hue, sat, l)
+	out.Theme = c.Theme
+	return out
+}
+
+// fromHSL is the colour of a hue, counted in sixths of the circle, a saturation
+// and a lightness.
+func fromHSL(hue, sat, l float64) model.Color {
+	sat, l = min(max(sat, 0), 1), min(max(l, 0), 1)
 	chroma := (1 - math.Abs(2*l-1)) * sat
 	x := chroma * (1 - math.Abs(math.Mod(hue, 2)-1))
-	r, g, b = 0, 0, 0
-	switch int(hue) {
+	r, g, b := 0.0, 0.0, 0.0
+	switch int(hue) % 6 {
 	case 0:
 		r, g = chroma, x
 	case 1:
@@ -151,9 +160,7 @@ func withLightness(c model.Color, change func(float64) float64) model.Color {
 	}
 	m := l - chroma/2
 	part := func(v float64) uint8 { return uint8(math.Round(min(max(v+m, 0), 1) * 255)) }
-	out := model.RGB(part(r), part(g), part(b))
-	out.Theme = c.Theme
-	return out
+	return model.RGB(part(r), part(g), part(b))
 }
 
 // blend is c with the share part of over drawn on it, for a pattern of two

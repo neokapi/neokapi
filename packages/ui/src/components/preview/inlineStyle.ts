@@ -33,11 +33,18 @@ export const INLINE_TAG: Record<string, keyof React.JSX.IntrinsicElements> = {
 };
 
 /**
+ * The codes around a run of a slide and of a cell's rich text. They hold the
+ * run's properties for the writer. What a reader can see of those is the look of
+ * the text (see ./look), which stands on the block and not in the code.
+ */
+const RUN_PROPERTIES = new Set(["fmt:dml-run-props", "fmt:sml-run-props"]);
+
+/**
  * True when a code carries inline style rather than standing for hidden content.
  * Formatting codes render as their real element; everything else is a chip.
  */
 export function isPresentationalCode(span: SpanInfo): boolean {
-  return semanticCategory(span) === "formatting";
+  return RUN_PROPERTIES.has(span.type) || semanticCategory(span) === "formatting";
 }
 
 /**

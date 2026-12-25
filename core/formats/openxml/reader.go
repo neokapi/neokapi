@@ -184,18 +184,23 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// built-in styleId heuristic still resolves headings.
 	var roleStyles styleRoleMap
 	var looks *wmlLooks
-	if info.docType == docTypeDOCX {
-		related := func(relType string) []byte {
-			zf := zipFileByName(zr, info.related(info.mainDocumentPart, relType))
-			if zf == nil {
-				return nil
-			}
-			data, err := readZipFile(zf)
-			if err != nil {
-				return nil
-			}
-			return data
+	var deck *deckLooks
+	openPart := func(part string) []byte {
+		zf := zipFileByName(zr, part)
+		if zf == nil {
+			return nil
 		}
+		data, err := readZipFile(zf)
+		if err != nil {
+			return nil
+		}
+		return data
+	}
+	switch info.docType {
+	case docTypePPTX:
+		deck = readDeckLooks(info, openPart)
+	case docTypeDOCX:
+		related := func(relType string) []byte { return openPart(info.related(info.mainDocumentPart, relType)) }
 		styles := related(relTypeStyles)
 		if styles != nil {
 			roleStyles = buildStyleRoleMap(styles)
@@ -352,6 +357,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				slideNum:      pptxSlideNum(partPath),
 				placeholders:  info.placeholders,
 				hiddenSlide:   info.hiddenParts[partPath],
+				look:          deck.slide(partPath, partData),
+				sizes:         r.tables,
 				// Surface slide-table topology (a:tbl/a:tr → Groups, cells →
 				// RoleTableCell), as the Word parser does for w:tbl.
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },

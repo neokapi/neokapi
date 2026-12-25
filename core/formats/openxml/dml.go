@@ -126,6 +126,14 @@ type dmlParser struct {
 	// columns it has, stands between.
 	grid  model.Grid
 	table *model.GroupStart
+	// look is what the text of the part looks like without properties of its own,
+	// nil for a part that is drawn in no theme. stretches is the text of the block
+	// built last and listStyle the open text body's own, both for look, and sizes
+	// takes the colours of the empty cells.
+	look      *slideLooks
+	stretches []dmlStretch
+	listStyle *dmlListStyle
+	sizes     *format.TableSizes
 }
 
 // openTableStruct brackets a DrawingML table (a:tbl / a:tr) as a Group and
@@ -331,9 +339,14 @@ func (p *dmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 					return err
 				}
 			case "tbl", "tr", "tc", "tblPr":
+				p.look.open(t.Name.Local, d.Offset())
 				p.openTableStruct(t)
+				if t.Name.Local == "tc" {
+					p.look.openCell(model.LimitPlace(p.rowIndex, p.cellCol+1, p.pendingColSpan, p.pendingRowSpan), t, emitBlock)
+				}
 				p.skelWriteStartElement(d, t)
 			default:
+				p.look.open(t.Name.Local, d.Offset())
 				p.captureShapeGeometry(t)
 				if p.cfg != nil && p.cfg.ExtractNonTranslatableContent() && isDrawingPropertyElement(t) {
 					// Surface image/shape alt text (descr=) and object title
@@ -356,6 +369,9 @@ func (p *dmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 			case "grpSpPr":
 				p.inGrpSpPr = false
 			case "tbl", "tr", "tc":
+				if t.Name.Local == "tc" {
+					p.look.closeCell(len(p.gridCols), p.sizes, emitBlock)
+				}
 				p.closeTableStruct(t.Name.Local)
 			}
 			p.skelWriteEndElement(d)
@@ -580,6 +596,7 @@ func (g *groupTransform) apply(x, y, w, h float64) (float64, float64, float64, f
 func (p *dmlParser) parseTextBody(d *rawDecoder, partPath string, emitBlock func(*model.Block)) error {
 	// The wrapper goes back as it was written, attributes and all.
 	p.skelWriteString(d.RawString())
+	p.listStyle = nil
 
 	for {
 		tok, err := d.Token()
@@ -600,6 +617,10 @@ func (p *dmlParser) parseTextBody(d *rawDecoder, partPath string, emitBlock func
 					return err
 				}
 				p.skelWriteString(raw)
+				if t.Name.Local == "lstStyle" && p.look != nil {
+					n, _ := parseDMLNode([]byte(raw))
+					p.listStyle = readDMLListStyle(n)
+				}
 			default:
 				p.skelWriteStartElement(d, t)
 			}
@@ -768,7 +789,11 @@ func (p *dmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				if p.hiddenSlide {
 					block.SetVisibility(model.VisibilityHidden)
 				}
-				emitBlock(block)
+				look := dmlParagraph{block: block, props: paraProps, list: p.listStyle, stretches: p.stretches}
+				if p.cellDepth == 0 {
+					look.phType, look.phIdx = p.phType, p.phIdx
+				}
+				p.look.send(look, emitBlock)
 				return nil
 			}
 		}
@@ -888,6 +913,7 @@ func (p *dmlParser) buildBlock(id string, runs []textRun, partPath string) *mode
 	ids := &spanIDs{}
 	var activeProps *runProps
 	var langs []langStretch
+	p.stretches = nil
 
 	closeActive := func() {
 		if activeProps != nil {
@@ -934,6 +960,9 @@ func (p *dmlParser) buildBlock(id string, runs []textRun, partPath string) *mode
 			langs = append(langs, langStretch{start: b.textRunes + st.start, end: b.textRunes + st.end, lang: st.lang})
 		}
 		b.AddText(run.text)
+		if p.look != nil {
+			p.stretches = addStretch(p.stretches, b.textRunes, run.props.dmlRPr)
+		}
 	}
 
 	closeActive()

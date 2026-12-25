@@ -173,6 +173,27 @@ its role already says that it is large. The part of a table style for the last r
 the file marks the row with `w:cnfStyle`, and a document that maps the theme
 colours to other names (`w:clrSchemeMapping`) is read without that mapping.
 
+**PowerPoint.** `pptx_appearance.go` in the same package follows a text from its
+run to its paragraph, the list style of its shape, the placeholder of the layout,
+the placeholder of the master, and the text styles of the master. A text in no
+placeholder ends at the default text style of the presentation. The chain has
+these links and no others, so nothing in it can refer to itself. A fill of the
+theme that refers to another fill is a colour that cannot be read. Each layout,
+master and theme is read once for a file, by its part name. The size is measured
+against the size that the master gives this kind of text, and 18 points where
+nobody states one. The fill of a shape is the background of its texts, unless it
+is the page colour of the slide.
+
+These parts of a presentation are not read:
+
+- The background of a slide. White text on a dark slide is therefore recorded
+  without its colour.
+- A gradient, a picture and a see-through fill. The colour of a text on them is
+  left out.
+- A table style that the file names and does not describe. The cells have no
+  colour then.
+- The factor by which a shape shrinks its text to fit.
+
 **On a page.** `drawLook` in `packages/kapi-format/src/look.ts` turns the names
 into a colour for a light page and one for a dark page, for the web and the
 phone. It keeps the colour of the document as long as its contrast with the
