@@ -582,6 +582,10 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 				Name:        sb.Block.Name,
 			}
 		}
+		decisions, err := decisionsWithoutBasis(ctx, s.ContentStore, proj, stream, item.Name, blocks)
+		if err != nil {
+			return nil, fmt.Errorf("read the decisions on %s: %w", item.Name, err)
+		}
 		for _, locale := range proj.TargetLanguages {
 			doc := platconn.DocumentTranslation{
 				Source:       item.Name,
@@ -602,7 +606,8 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 				if turnedDown.reject(item.Name, sb, locale) {
 					continue
 				}
-				if runs, current := translationOf(sb.Block, locale); len(runs) > 0 {
+				decision := decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(model.Variant(locale))}]
+				if runs, current := translationOf(sb, locale, proj.DefaultSourceLanguage, decision); len(runs) > 0 {
 					doc.Texts[i].Translation, doc.Texts[i].Current = runs, current
 					translated = true
 				}
@@ -615,28 +620,68 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 	return out, nil
 }
 
+// decisionsWithoutBasis reads the decisions on the translations of an item that
+// do not record the text they were made for. The decision on such a one is the
+// only record that can name it.
+func decisionsWithoutBasis(ctx context.Context, cs platstore.ContentStore, proj *platstore.Project, stream, item string, blocks []*venue.StoredBlock) (map[decisionOn]venue.UnitDecision, error) {
+	reader, ok := platstore.Capability[platstore.BlockRecordsReader](cs)
+	if !ok {
+		return nil, nil
+	}
+	var units, variants []string
+	for _, locale := range proj.TargetLanguages {
+		variants = append(variants, bstore.VariantKeyText(model.Variant(locale)))
+	}
+	for _, sb := range blocks {
+		if slices.ContainsFunc(proj.TargetLanguages, func(locale model.LocaleID) bool {
+			_, recorded := sb.Block.Derivation(model.Variant(locale))
+			return !recorded && sb.Block.HasTarget(locale)
+		}) {
+			units = append(units, sb.SourceID)
+		}
+	}
+	found, err := reader.DecisionsOn(ctx, proj.ID, stream, item, units, variants)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[decisionOn]venue.UnitDecision, len(found))
+	for _, d := range found {
+		out[decisionOn{d.Unit, d.Variant}] = d
+	}
+	return out, nil
+}
+
 // translationOf is the translation of a text as the project holds it now, and
 // whether the project knows that it is one. It is empty for a translation that
-// was made for other words. A text keeps such a one until a new draft takes its
-// place, and the draft can be refused, or wait for credits. The words can be
-// those of another sentence, since a text that moved into the place of an
-// earlier one takes over its row.
+// was made for other words (venue.TranslationStale, as the page shows it). A
+// text keeps such a one until a new draft takes its place, and the words can be
+// those of another sentence, when a text took over the row of an earlier one.
 //
 // An approval is given for the words of a text, and the store lowers it when
 // they change. An approved translation that still has the codes of an earlier
 // text gets the present ones, and one with codes of its own is as somebody
 // chose it.
 //
-// A translation written outside kapi doesn't say what it was made for. It is
-// taken for the text it stands beside.
-func translationOf(b *model.Block, locale model.LocaleID) (runs []model.Run, current bool) {
-	standing, approved := b.DerivationStanding(model.Variant(locale)), targetApproved(b, locale)
+// A translation written outside kapi doesn't say what it was made for. The
+// decision on it does (decisionsWithoutBasis). With no decision, it is taken
+// for the text it stands beside.
+func translationOf(sb *venue.StoredBlock, locale, source model.LocaleID, decision venue.UnitDecision) (runs []model.Run, current bool) {
+	b, k := sb.Block, model.Variant(locale)
+	runs = b.TargetRuns(locale)
+	basis, recorded := b.Derivation(k)
+	if !recorded && decision.Revision == model.RunsRevision(k, runs) {
+		basis = model.Derivation{From: model.Variant(source), Rev: decision.Basis}
+	}
+	standing := b.BasisStanding(basis)
 	if standing == model.StandingStale {
-		if runs, ok := withPresentCodes(b, locale); ok || !approved {
-			return runs, ok
+		if present, ok := withPresentCodes(b, locale, basis); ok {
+			return present, true
 		}
 	}
-	return b.TargetRuns(locale), approved || standing != model.StandingUnknown
+	if venue.TranslationStale(b, k, decision, sb.SourceRevision) {
+		return nil, false
+	}
+	return runs, targetApproved(b, locale) || standing != model.StandingUnknown
 }
 
 // withPresentCodes is the translation of a text that has the words the
@@ -644,15 +689,11 @@ func translationOf(b *model.Block, locale model.LocaleID) (runs []model.Run, cur
 // new draft has taken the place of the translation. It holds the codes the text
 // has now.
 //
-// The words are known to be the same from the revision the translation records
-// as its basis. The text has that revision again with the translation's codes
-// in place of its own. It answers false for a translation of other words, and
-// for one that never had the codes of its text.
-func withPresentCodes(b *model.Block, locale model.LocaleID) ([]model.Run, bool) {
-	basis, ok := b.Derivation(model.Variant(locale))
-	if !ok {
-		return nil, false
-	}
+// The words are known to be the same from basis, the revision of the text the
+// translation was made for. The text has that revision again with the
+// translation's codes in place of its own. It answers false for a translation
+// of other words, and for one that never had the codes of its text.
+func withPresentCodes(b *model.Block, locale model.LocaleID, basis model.Derivation) ([]model.Run, bool) {
 	present, made := b.SourceRuns(), b.TargetRuns(locale)
 	original, _, ok := edit.WithCodesOf(made, present, present, locale)
 	if !ok {
