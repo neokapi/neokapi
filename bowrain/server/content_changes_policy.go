@@ -23,25 +23,22 @@ type changeSender struct {
 	allows func(perm platauth.Permission, locale string) bool
 }
 
-// streamPolicy is the server's change.Policy: the sender's role permissions
-// with their language scope, each block's access state, and the rules every
-// surface holds an agent to.
+// streamPolicy is the server's change.Policy: the sender's role permissions,
+// each block's access state, and the rules for an agent.
 //
-//   - A translation needs translate for its language, the source needs edit
-//     source, and a synced source is edited at its connector.
+//   - A translation needs translate for its language. The source and its
+//     entities need edit source, and a synced source is edited at its connector.
 //   - A restricted block takes an edit from its owner or a reviewer of the
 //     language; a published block from a project manager.
-//   - decide establish and reject end the wait for a reviewer, so both need
-//     review. withdraw needs it too where it takes back a reviewer's decision
-//     that stands (standingDecision), and translate otherwise. The write asks
-//     again, on the decision it finds.
-//   - Anyone who may read the content adds a note; its author or a project
-//     manager rewrites or removes it. An entity is marked with edit source.
+//   - decide establish and reject need review, and withdraw where it takes back
+//     a reviewer's decision that stands (standingDecision). The write asks
+//     again, on the decision it finds. Any other withdraw needs translate.
+//   - Anyone who reads the content adds a note; its author or a project
+//     manager changes it.
 //   - An agent sends no gate report, no if_match "*", and no decision but
 //     prereview, which takes translate. Only a tool records provenance, and a
-//     tool records no decision.
-//   - A tool running a flow on someone's behalf (onBehalf) writes only what
-//     that person may write.
+//     tool records no decision. On someone's behalf (onBehalf) it writes what
+//     that person may.
 type streamPolicy struct {
 	ctx    context.Context //nolint:containedctx // the policy answers within one request
 	s      *Server
@@ -210,7 +207,7 @@ func (p *streamPolicy) need(perm platauth.Permission, locale model.LocaleID, wha
 
 // withdraw judges a withdrawal: it takes translate, and review where it takes
 // back a decision of a reviewer that stands. Who made that decision makes no
-// difference. A decision that cannot be read refuses the operation for now.
+// difference. A decision that cannot be read refuses the operation (unread).
 func (p *streamPolicy) withdraw(op change.Op, locale model.LocaleID) *change.Error {
 	if err := p.need(platauth.PermTranslate, locale, "decide on a translation"); err != nil {
 		return err
@@ -244,8 +241,10 @@ func (p *streamPolicy) withdraw(op change.Op, locale model.LocaleID) *change.Err
 // standingDecision is the decision of a reviewer that stands on the wording a
 // translation has now, as venue.ReviewStateApproved or
 // venue.ReviewStateRejected, or "" where none does. last is the ledger's latest
-// record on the translation; one about another wording no longer stands. An
-// established translation is approved, with or without a record.
+// record on the translation; one about another wording no longer stands. One
+// that names no wording says nothing about this one anywhere else, and stays a
+// reviewer's to take back, as on a push (liftsRejection). An established
+// translation is approved, with or without a record.
 func standingDecision(sb *venue.StoredBlock, last *venue.UnitDecision, locale model.LocaleID) string {
 	ed, held := sb.Block.TargetEdition(locale)
 	switch {
@@ -268,7 +267,7 @@ func takingBackRefusal(standing, locale string) string {
 }
 
 // access judges an edit by the block's access state (accessPermits). A state
-// that cannot be read refuses the operation for now.
+// that cannot be read refuses the operation (unread).
 func (p *streamPolicy) access(op change.Op, locale model.LocaleID) *change.Error {
 	as, ok := p.s.ContentStore.(store.BlockAccessStore)
 	if !ok || op.At.Block == "" {
@@ -341,8 +340,8 @@ func (p *streamPolicy) mayChangeNote(op change.Op) *change.Error {
 }
 
 // sourceSynced refuses a source edit to an item a connector syncs: the source
-// is edited at the connector and comes back with the next sync. It refuses the
-// edit for now when it cannot read whether one does.
+// is edited at the connector and comes back with the next sync. When it cannot
+// read whether one does, it refuses the edit (ownerUnread).
 func (p *streamPolicy) sourceSynced(item string) *change.Error {
 	if err, ok := p.synced[item]; ok {
 		return err

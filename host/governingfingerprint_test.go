@@ -130,6 +130,9 @@ func TestGoverningFingerprintOf_TheTargetsOwnStampWins(t *testing.T) {
 			targetHash: state.TargetHash("Hallo"), governing: "fp-record",
 		},
 	}}
+	unnamed := reviewedIndex{byUnit: map[reviewUnit]reviewedEntry{
+		reviewUnitKey(scope, "greeting", "nb"): {status: model.TargetStatusEstablished, decided: true, governing: "fp-record"},
+	}}
 
 	tests := []struct {
 		name  string
@@ -140,6 +143,7 @@ func TestGoverningFingerprintOf_TheTargetsOwnStampWins(t *testing.T) {
 		{name: "the format's stamp wins", block: stamped, index: recorded, want: "fp-file"},
 		{name: "the record answers when the format keeps none", block: bare, index: recorded, want: "fp-record"},
 		{name: "a record about another translation says nothing", block: bare, index: other, want: ""},
+		{name: "a record that names no translation says nothing", block: bare, index: unnamed, want: ""},
 		{name: "no record reads as ungoverned", block: bare, index: reviewedIndex{}, want: ""},
 		{name: "no block reads as ungoverned", block: nil, index: recorded, want: ""},
 	}

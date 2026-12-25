@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 
-	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -59,19 +58,6 @@ func addRejection(tally RejectionTally, basis string) RejectionTally {
 	}
 	tally.Basis, tally.Count = basis, 1
 	return tally
-}
-
-// RejectsTranslation reports whether d rejects the translation k of its unit
-// in the wording it has now, runs. A rejection names the wording it judged
-// (venue.RejectsWording). One stored before records named it judged the
-// translation the unit had then, and holds until somebody writes another.
-// Whoever does leaves a draft mark for the source the unit has, and written
-// says that there is one.
-func RejectsTranslation(d venue.UnitDecision, k model.EditionKey, runs []model.Run, written bool) bool {
-	if d.ReviewState == venue.ReviewStateRejected && d.Revision == "" {
-		return !written
-	}
-	return venue.RejectsWording(d, k, runs)
 }
 
 // RejectionLedger is the optional capability that keeps the tallies. Both

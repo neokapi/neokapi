@@ -111,7 +111,7 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	_, derr := ds.UpsertUnitDecisions(ctx, projID, "main", []venue.UnitDecision{{
 		ItemName: sb.ItemName, Unit: sb.SourceID, Variant: "fr", Status: "draft",
 		ReviewState: "rejected", DecidedBy: "owner@rc.test", DecidedAt: "2026-09-01T11:00:00Z",
-		Note: "Reads as machine output", Reasons: []string{"tone"}, Updated: "2026-09-01T11:00:00Z",
+		Revision: platstore.TargetRevision(sb, "fr"), Note: "Reads as machine output", Reasons: []string{"tone"}, Updated: "2026-09-01T11:00:00Z",
 	}})
 	require.NoError(t, derr)
 	note, _ := json.Marshal(map[string]string{"text": "Check with legal"})
@@ -430,7 +430,7 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 		ItemName: middle.ItemName, Unit: middle.SourceID, Variant: "fr", Status: "established",
 		ReviewState: "approved", DecidedBy: "owner@rc.test", DecidedAt: "2026-09-01T11:00:00Z",
 		Note: "Matches the approved wording", Basis: middle.SourceRevision,
-		Updated: "2026-09-01T11:00:00Z",
+		Revision: platstore.TargetRevision(middle, "fr"), Updated: "2026-09-01T11:00:00Z",
 	}})
 	require.NoError(t, derr)
 	record := &state.UnitState{

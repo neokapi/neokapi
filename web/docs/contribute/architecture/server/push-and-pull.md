@@ -261,8 +261,9 @@ decisions.
   spelling, so `FR` and `fr` name one edition, and fails a push whose decision
   names no edition. A decision that names no revision is judged, and recorded,
   as the translation the push lands, a unit's first translation included. A
-  rejection the server holds already, sent again without a revision, keeps the
-  translation it was recorded for. It says nothing about a newer one.
+  decision the server holds already, sent again without a revision, keeps the
+  translation it was recorded for, or none where the server knows of none. It
+  says nothing about a newer one.
 - **Retiring and restoring are part of the push's transaction.** If any part of
   the push fails, no item changes.
 - **The push reports both.** Its status names the retired and the returned

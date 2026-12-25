@@ -256,7 +256,7 @@ func (d *documentStates) decision(b *model.Block, k model.EditionKey) (state.Uni
 	if !decided {
 		return state.UnitState{}, false
 	}
-	holds := e.blessesTarget(b, k.Locale) && e.gradeBasis(b, model.LocaleID(d.h.app.SourceLocale())) != basisStale
+	holds := e.namesTarget() && e.blessesTarget(b, k.Locale) && e.gradeBasis(b, model.LocaleID(d.h.app.SourceLocale())) != basisStale
 	return u, holds
 }
 

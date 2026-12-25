@@ -47,57 +47,22 @@ func rejectedAwaitingDraft(ctx context.Context, cs platstore.ContentStore, proje
 	return rejections.RejectedAwaitingDraft(ctx, projectID, stream, blockIDs)
 }
 
-// rejection is a decision that rejects a translation.
-type rejection struct {
-	venue.UnitDecision
-	// mark is the unit's draft mark, read where the decision names no wording.
-	mark string
-}
-
-// rejects reports whether the translation of sb into locale has the wording r
-// rejects.
-func (r rejection) rejects(sb *venue.StoredBlock, locale model.LocaleID) bool {
-	return platstore.RejectsTranslation(r.UnitDecision, model.Variant(locale), sb.Block.TargetRuns(locale),
-		platstore.BasisCurrent(r.mark, sb.SourceRevision))
-}
-
 // rejections reads the decisions of a stream that reject a translation into
 // locale, by the text they were made on. The ledger keeps the last decision on
 // a translation, so an approval or a withdrawal that came after leaves none
 // here. A store that keeps no rejections has none.
-func rejections(ctx context.Context, cs platstore.ContentStore, projectID, stream string, locale model.LocaleID) (map[platstore.ItemUnit]rejection, error) {
+func rejections(ctx context.Context, cs platstore.ContentStore, projectID, stream string, locale model.LocaleID) (map[platstore.ItemUnit]venue.UnitDecision, error) {
 	reader, ok := platstore.Capability[platstore.RejectionReader](cs)
 	if !ok {
 		return nil, nil
 	}
-	variant := bstore.VariantKeyText(model.Variant(locale))
-	decisions, err := reader.ListRejectedDecisions(ctx, projectID, stream, variant)
+	decisions, err := reader.ListRejectedDecisions(ctx, projectID, stream, bstore.VariantKeyText(model.Variant(locale)))
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[platstore.ItemUnit]rejection, len(decisions))
-	unnamed := false
+	out := make(map[platstore.ItemUnit]venue.UnitDecision, len(decisions))
 	for _, d := range decisions {
-		out[platstore.ItemUnit{ItemName: d.ItemName, Unit: d.Unit}] = rejection{UnitDecision: d}
-		unnamed = unnamed || d.Revision == ""
-	}
-	if !unnamed {
-		return out, nil
-	}
-	ledger, ok := platstore.Capability[platstore.DecisionStore](cs)
-	if !ok {
-		return out, nil
-	}
-	marks, err := ledger.ListDraftBases(ctx, projectID, stream)
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range marks {
-		at := platstore.ItemUnit{ItemName: m.ItemName, Unit: m.Unit}
-		if r, ok := out[at]; ok && m.Variant == variant {
-			r.mark = m.Basis
-			out[at] = r
-		}
+		out[platstore.ItemUnit{ItemName: d.ItemName, Unit: d.Unit}] = d
 	}
 	return out, nil
 }

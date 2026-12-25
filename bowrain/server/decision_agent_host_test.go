@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -28,10 +29,13 @@ func TestFeedDecision_TheNoteStandsAlone(t *testing.T) {
 // its own field, whichever form the ledger row holds.
 func TestReviewProvenance_TheNoteStandsAlone(t *testing.T) {
 	sb := &venue.StoredBlock{Block: model.NewBlock("b", "Hello")}
+	sb.Block.SetTargetText("fr", "Bonjour")
 	for name, d := range map[string]venue.UnitDecision{
 		"held apart": {ReviewState: venue.ReviewStateRejected, Note: "Too formal.", AgentHost: "claude-code"},
 		"folded in":  {ReviewState: venue.ReviewStateRejected, Note: "Too formal. (recorded as a person in a claude-code shell)"},
 	} {
+		assert.Zero(t, reviewProvenanceOf(&d, sb, "fr"), "%s, about no known wording", name)
+		d.Revision = store.TargetRevision(sb, "fr")
 		p := reviewProvenanceOf(&d, sb, "fr")
 		assert.Equal(t, "Too formal.", p.Note, name)
 		assert.Equal(t, "claude-code", p.AgentHost, name)

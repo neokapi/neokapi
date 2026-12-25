@@ -136,8 +136,8 @@ func TestUnclassifiedReview_ASettledDeckIsScannedAgainAfterAChange(t *testing.T)
 		}},
 		{"a rejected translation is drafted again", "b-05", func(t *testing.T, f settledDeckFixture) {
 			// Rejected, it is in no deck, and the deck without it is settled.
-			f.exec(t, `INSERT INTO unit_decisions (project_id, stream, item_id, item_name, unit, variant, review_state, by_reviewer)
-				VALUES ($1, 'main', 'it-in', 'in.md', 's5', 'nb', 'rejected', TRUE)`, f.q.ProjectID)
+			f.exec(t, `INSERT INTO unit_decisions (project_id, stream, item_id, item_name, unit, variant, review_state, revision, by_reviewer)
+				VALUES ($1, 'main', 'it-in', 'in.md', 's5', 'nb', 'rejected', 'r:rejected', TRUE)`, f.q.ProjectID)
 			f.settled(t)
 			f.exec(t, `UPDATE unit_decisions SET draft_basis = 'rev-5' WHERE project_id = $1 AND unit = 's5'`, f.q.ProjectID)
 		}},

@@ -288,9 +288,9 @@ func (c *Connector) attachVerdictTimes(ctx context.Context, decisions []venue.Un
 // not the one this checkout read before it. sent are the records the push
 // carried. A record the venue did not write keeps its time. When the venue
 // did not confirm the push, or reported only some of the times, the records it
-// may have written without saying go without a time until the next pull:
-// naming the time from before the push would have the venue refuse this
-// checkout's next change to them as stale.
+// may have written without saying go without a time until the next pull. With
+// the time from before the push, the venue would refuse this checkout's next
+// change to them as stale.
 func (c *Connector) recordPushedVerdictTimes(ctx context.Context, sent []venue.UnitDecision, report *venue.PushGovernance, applied bool) error {
 	if len(sent) == 0 {
 		return nil
@@ -316,18 +316,26 @@ func (c *Connector) recordPushedVerdictTimes(ctx context.Context, sent []venue.U
 	return st.RecordVerdictTimes(ctx, c.verdictVenue(), times)
 }
 
+// completes reports whether d is the decision prev, not a later one, and names
+// the translation it judged where prev names none. A venue that finds out which
+// one a stored decision was about serves it again with that, and nothing else in
+// it has moved.
+func completes(d venue.UnitDecision, prev state.UnitState) bool {
+	return d.Revision != "" && !prev.NamesTranslation() &&
+		d.ReviewState == prev.Decision.ReviewState && d.Status == string(prev.Status) &&
+		!state.UpdatedBefore(d.Updated, prev.Updated)
+}
+
 // recordPulledDecisions reconciles the server's decision ledger into the
-// project's: a record newer than the local one (by Updated) is recorded; an
-// older or identical one is left alone. `kapi commit` writes it into the
-// shards.
+// project's: a record newer than the local one (by Updated) is recorded, and
+// one of the same time that completes it; an older or identical one is left
+// alone. `kapi commit` writes it into the shards.
 //
 // Recording is idempotent. An entry is addressed by what it says, so a
 // decision the ledger already holds is held once however often it arrives.
-// The venue serves its whole ledger on every pull page, so a project whose
-// store was deleted gets its decisions back on the next pull. The position is
-// bound to the store that consumed it (refcache.Cache.BindStore), so a new
-// store replays the feed rather than resuming from a position it never
-// reached.
+// The position in the ledger is bound to the store that consumed it
+// (refcache.Cache.BindStore), so a project whose store was deleted gets its
+// decisions back with the next pull.
 //
 // It also counts the records it could not record. A decision whose variant
 // does not parse is skipped, which is not fatal, and the count says the
@@ -373,7 +381,7 @@ func (c *Connector) recordPulledDecisions(ctx context.Context, pulled []venue.Un
 		}
 		k := state.Key{Scope: scope, Unit: d.Unit, Variant: variant}
 		if prev, ok := st.Get(ctx, k); ok {
-			if prev.Updated != "" && d.Updated != "" && !state.UpdatedBefore(prev.Updated, d.Updated) {
+			if prev.Updated != "" && d.Updated != "" && !state.UpdatedBefore(prev.Updated, d.Updated) && !completes(d, prev) {
 				continue // local record is as new or newer: leave it
 			}
 		}

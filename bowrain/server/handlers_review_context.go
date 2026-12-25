@@ -342,10 +342,10 @@ func recordedGoverning(d *venue.UnitDecision) string {
 // reviewProvenanceOf renders how the target under review was produced and the
 // decision in force, grading the record's basis against the source the block
 // carries now. A decision on another wording is not in force, nor is one that
-// was taken back.
+// names none or was taken back.
 func reviewProvenanceOf(d *venue.UnitDecision, sb *venue.StoredBlock, loc model.LocaleID) review.Provenance {
 	var p review.Provenance
-	if d != nil && (d.ReviewState != "" || d.CarriesVerdict()) && !onAnotherWording(*d, sb.Block, model.Variant(loc)) {
+	if d != nil && (d.ReviewState != "" || d.CarriesVerdict()) && isOnWording(*d, sb.Block, model.Variant(loc)) {
 		p.ReviewState = d.ReviewState
 		p.Status = d.Status
 		p.By = d.DecidedBy

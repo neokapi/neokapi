@@ -793,8 +793,11 @@ func (m *decisionMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]pass
 		}
 		add := func(k model.EditionKey, variant string) {
 			d, ok := m.src.decisions[decisionOn{sb.SourceID, variant}]
-			title := decisionTitle(d, !k.IsZero() && onAnotherWording(d, b.Block, k))
-			if !ok || title == "" {
+			if !ok || !k.IsZero() && d.Revision == "" {
+				return // no decision, or none that says which translation it is about
+			}
+			title := decisionTitle(d, !k.IsZero() && !isOnWording(d, b.Block, k))
+			if title == "" {
 				return
 			}
 			at := change.Ref{Doc: q.Document.Doc, Block: change.BlockKey(b.Block), Edition: k}
@@ -816,11 +819,11 @@ func (m *decisionMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]pass
 	return out, nil
 }
 
-// onAnotherWording reports whether d was made on another wording than b's
-// edition k has now, so that it is no decision on this one.
-func onAnotherWording(d venue.UnitDecision, b *model.Block, k model.EditionKey) bool {
-	e, _ := b.Edition(k)
-	return d.Revision != "" && d.Revision != model.RunsRevision(k, e.Runs)
+// isOnWording reports whether d was made on the wording b's translation k has
+// now. A record that names no wording was not.
+func isOnWording(d venue.UnitDecision, b *model.Block, k model.EditionKey) bool {
+	e, ok := b.Edition(k)
+	return ok && d.Revision == model.RunsRevision(k, e.Runs)
 }
 
 // decisionTitle is a decision in a word or two; moved says that the text has

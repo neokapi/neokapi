@@ -72,7 +72,9 @@ Each writer follows from these rules:
   The server names a record's item by path, and the pull files the record
   under the document's key (`host.DocumentIndex.Key`), where the change
   service files a decision made in the checkout. A pulled record replaces the
-  one under that key only when its `Updated` is later, compared as instants.
+  one under that key only when its `Updated` is later, compared as instants, or
+  when it is the same decision and names the translation that the record in the
+  checkout does not.
   Each pull first moves records an earlier pull filed under a path to the key
   (`WorkStore.RekeyAddresses`).
 - kapi writes a governing fingerprint read back from a content-memory bundle
@@ -344,10 +346,25 @@ often or because the last draft gave the rejected wording once more. Locally,
 person settles. SQL cannot compute the revision of a translation, so
 the store reads the rejected ones and compares them in Go.
 
-A rejection from before records had a revision names no wording. On the server
-it holds the translation back until the ledger row has a draft mark for the
-current source, which every new wording leaves (`platstore.RejectsTranslation`).
-The ship state and a delivery both ask that function.
+**A verdict that names no translation applies to none.** A record with neither
+`revision` nor `targetHash` does not say what was approved or rejected. Coverage,
+the ship state, a delivery, a draft pass and the document page all pass over it,
+on the server and in a checkout (`state.UnitState.NamesTranslation`,
+`venue.RejectsWording`). The text then waits for review. Only a reviewer can
+take such a record back on the server.
+
+The server's ledger had such records from pushes before a push recorded what it
+judged. Migration 118 of the content store names each of them once
+(`nameVerdicts`), where `block_history` shows the translation that the verdict
+found. The history has a row for each change of the words, and none for a
+change of the codes alone. So the migration names the present translation only
+where the store itself agrees: an approved translation is still established,
+and a rejected one has no current draft mark. Where the words changed
+afterwards, it names the earlier translation. It leaves a record as it is when
+the verdict is not in the history, or was recorded again after the words
+changed. It never fills in the source, because the history of a translation does
+not show every change of its source. A row's time stays as it was, and its
+`written_xid` moves, so the next pull hands the record out again.
 
 **A decided block is redrafted once per source change.** A redraft cannot make
 a decision. So a stale decision stays stale until a person reviews it again. A

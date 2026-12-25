@@ -331,14 +331,23 @@ func (s UnitState) Decides() bool {
 		s.AIReview != nil
 }
 
+// NamesTranslation reports whether the record says which translation it is
+// about, by revision or by hash. A decision on the source names none, and
+// neither does a decision a venue holds without knowing what it judged.
+func (s UnitState) NamesTranslation() bool { return s.Revision != "" || s.TargetHash != "" }
+
 // Stale reports whether this state was recorded against a different translation
 // than the one the reader holds: the translation changed since the decision, so
 // the decision (an approval) no longer applies and the unit drops back down
 // the ladder. A record that carries a Revision is compared by revision, so an
 // edit to an inline code alone moves it; one written before revisions is
-// compared by TargetHash. An unset half on either side is treated as "not
-// stale" (no content to compare).
+// compared by TargetHash. A record that names no translation is about none the
+// reader holds. A record and a reader that name it differently, or a reader
+// that holds none, have nothing to compare, which is not stale.
 func (s UnitState) Stale(r Reading) bool {
+	if !s.NamesTranslation() {
+		return r.Revision != "" || r.TargetHash != ""
+	}
 	if s.Revision != "" && r.Revision != "" {
 		return s.Revision != r.Revision
 	}

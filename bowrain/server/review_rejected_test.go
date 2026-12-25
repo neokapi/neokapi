@@ -114,6 +114,13 @@ func TestReadPassage_ARejectedTranslationWaitsForNoReviewer(t *testing.T) {
 	assert.Equal(t, [2]bool{false, true}, [2]bool{e.Waiting, e.Rejected})
 	assert.False(t, queued())
 
+	// A record that does not say which wording it is about marks none.
+	_, err = s.ContentStore.(*bstore.PostgresStore).DB().ExecContext(t.Context(), `UPDATE unit_decisions SET revision = '' WHERE project_id = $1`, projID)
+	require.NoError(t, err)
+	e, mark = read()
+	assert.False(t, e.Rejected)
+	assert.Zero(t, mark)
+
 	send("reviewer", decide(fr, e.Rev, change.OutcomeEstablish))
 	e, mark = read()
 	assert.Equal(t, [2]bool{false, false}, [2]bool{e.Waiting, e.Rejected})

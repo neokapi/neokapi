@@ -608,6 +608,11 @@
       "identity": "63971ed024b54a6357bba9326375ef68",
       "names": ["how the last delivery to a repository went"]
     },
+    "118": {
+      "description": "stored verdicts name the wording they judged",
+      "identity": "f0686522b945b270eadb7b733fa0b8fd",
+      "names": ["stored verdicts name the wording they judged"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",
