@@ -2,8 +2,9 @@
 // codes positioned in them. It holds nothing of a browser, so the phone reads a
 // document with it too.
 
-import { otherBranch, projectRuns, type RunSpec } from "@neokapi/kapi-format";
+import { otherBranch, projectRuns, type Run as ModelRun, type RunSpec } from "@neokapi/kapi-format";
 import type { SpanInfo } from "../../types/span";
+import { runsToSegments } from "../editor/codedText";
 import type { Run } from "./types";
 
 /**
@@ -28,10 +29,10 @@ type DocumentPiece = { readonly text: string } | { readonly code: SpanInfo };
  */
 const DOCUMENT_PIECES: RunSpec<Run, DocumentPiece> = {
   text: (r) => ({ text: r.text ?? "" }),
-  ph: (r) => ({ code: codeSpan(r) ?? unknownCode("ph") }),
-  pcOpen: (r) => ({ code: codeSpan(r) ?? unknownCode("pcOpen") }),
-  pcClose: (r) => ({ code: codeSpan(r) ?? unknownCode("pcClose") }),
-  sub: (r) => ({ code: codeSpan(r) ?? unknownCode("sub") }),
+  ph: codePiece,
+  pcOpen: codePiece,
+  pcClose: codePiece,
+  sub: codePiece,
   plural: {
     expand: (r) => [
       { code: branchCode("plural", r.plural?.pivot) },
@@ -98,39 +99,16 @@ export interface InlineCode {
 }
 
 /**
- * The span one inline-code run projects to, or null for a run that carries no
- * code (text, plural, select).
- *
- * Mirrors the run → SpanInfo mapping in `runsCodedBridge.runsToCoded`, over the
- * preview kit's loose local `Run` (see the divergence note in ./types) rather
- * than the strict generated union.
+ * A code as the editor's chips have it (CHIP_SEGMENTS). The chip of a subblock
+ * also names the block it stands for, which the editor writes back. That is a
+ * program's id, so it is left out of what a reader sees.
  */
-function codeSpan(run: Run): SpanInfo | null {
-  const code = run.ph ?? run.pcOpen ?? run.pcClose;
-  if (code) {
-    return {
-      span_type: run.ph ? "placeholder" : run.pcOpen ? "opening" : "closing",
-      type: code.type ?? "",
-      sub_type: code.subType,
-      id: code.id,
-      data: code.data ?? "",
-      equiv_text: code.equiv,
-      display_text: code.disp,
-    };
-  }
-  // A subblock reference is opaque to a reading of this document — its content
-  // lives in the block it points at — so it reads as a placeholder for it.
-  if (run.sub) {
-    const equiv = run.sub.equiv ?? run.sub.ref;
-    return {
-      span_type: "placeholder",
-      type: "sub",
-      id: run.sub.id,
-      data: `[${equiv}]`,
-      equiv_text: equiv,
-    };
-  }
-  return null;
+function codePiece(run: Run): DocumentPiece {
+  // The preview's Run is looser about what may be absent (see ./types).
+  const [segment] = runsToSegments([run as ModelRun]);
+  if (segment?.type !== "tag") return { text: "" };
+  const { sub_type, ...span } = segment.spanInfo;
+  return { code: run.sub ? span : { ...span, sub_type } };
 }
 
 /** The inline codes of a run sequence, positioned in its `runsText`. */

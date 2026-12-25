@@ -81,6 +81,25 @@ describe("runsCodes", () => {
     ]);
   });
 
+  it("names no block of the file on a code that stands for one", () => {
+    // The id could be the name of an element, and would be read as one.
+    expect(runsCodes([{ sub: { id: "1", ref: "b", equiv: "note" } }])).toEqual([
+      {
+        offset: 0,
+        span: {
+          span_type: "placeholder",
+          type: "sub",
+          id: "1",
+          data: "[note]",
+          equiv_text: "note",
+        },
+      },
+    ]);
+    expect(runsCodes([{ sub: { id: "1", ref: "b", equiv: "note" } }])[0].span).not.toHaveProperty(
+      "sub_type",
+    );
+  });
+
   it("carries the codes of every side onto the render line", () => {
     const line = treeToRenderDoc(tree).lines?.[0];
     expect(line?.codes?.[0].offset).toBe("Your credits reset on ".length);
