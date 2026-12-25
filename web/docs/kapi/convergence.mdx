@@ -217,9 +217,9 @@ Read the loop left to right:
 3. **Translate the approved source.** Only settled source is translated, per
    locale and from the content memory first: recycle what you have already
    translated, AI-translate the remainder, check what was produced. When a source
-   was edited, the translation a person approved for the earlier wording goes into
-   the prompt as reference, under the same governing context. The redraft keeps
-   that accepted wording where it still fits. Protected terms stay protected.
+   was edited, the earlier translation goes into the prompt as reference, with the
+   source it was for, while the same voice and terms apply. The redraft keeps
+   that wording where it still fits. Protected terms stay protected.
 4. **Hold at the target ship-gate.** A locale that clears its `ship_gate` is
    shippable. Whatever needs a person's judgement **waits for review** and does
    not ship.
@@ -381,7 +381,7 @@ match for its source *and* the configured flow calls a provider, whatever a
 target file contains. A flow that only recycles leaves the blocks with no corpus
 match **out of reach**. The plan reports them without a price, because that run
 will not touch them or call a provider. The plan lists three kinds of work
-separately: missing blocks, **stale** ones (a decision's source moved) and
+separately: missing blocks, **stale** ones (translated from an earlier source) and
 **unanswered** ones (a target the record does not pair with its source). They
 mean different things to you, and the run prices them the same way.
 
@@ -491,8 +491,8 @@ kapi status
 # locale blocks  draft  translated  approved  progress         ship
 # de         42   100%         98%       98%  █████████░  99%  blocked: stale
 #
-# 1 block(s) stale: the source changed since the translation was decided.
-# They do not ship until you re-review them with `kapi status --review`.
+# 1 block(s) stale: the source changed since the translation was made. They do not ship.
+#   1 still hold the earlier translation: a `kapi up` that drafts translates them again.
 ```
 
 One pass closes what a machine can close. A stale block is **work**. The loop
@@ -505,7 +505,7 @@ kapi up --plan
 # locale missing  stale  unanswered  content memory exact  stored AI translations  drafted by flow  out of reach  ~tokens
 # de           0      1           0                     0              0                1             0        9
 #
-# 1 block(s) stale: their source changed since the translation was decided.
+# 1 block(s) stale: their source changed since the translation was made.
 # They are re-drafted against the current source (priced above) and return
 # to review un-approved. See `kapi status --review`.
 #
@@ -529,17 +529,20 @@ keeps the earlier wording in the content memory under the sentence it *does*
 translate, where the redraft reads it as reference, and drafts the entry
 afresh.
 
-This applies **in every language**, reviewed or not. A rewrite changes the
-source, so every locale's translation of the old sentence translates a sentence
-that is gone. Each is kept under its own wording and each is drafted again. The
-languages with a decision show the block on the `stale` axis above, and the rest
-come back as pending work. A translation edited in the same commit as its source
-is the exception. Someone wrote that pairing on purpose, so kapi keeps it as it
-stands.
+This applies **in every language**, reviewed or not, and **whoever wrote the
+translation**: a run, you, or an agent through `kapi apply`, Kapi Desktop or the
+MCP tools. Each is kept under its own wording and each is drafted again. If the
+earlier translation still fits the new source, approve it before the run. To
+correct it, send the whole translation: a change of one word inside it
+(`replace_text`) leaves it stale. A translation edited in its file outside kapi is
+the exception. Nothing records the source of that wording, so kapi keeps the
+pairing as it stands.
+
+A run that drafts nothing (`--recycle-only`) leaves a stale translation in the
+file unless the content memory answers the new source.
 
 For a translation nobody has reviewed, the source it was made from is in the
-record of the run that wrote it, which the project's context stores beside its
-decisions. In a project that shares its context through a backend, a fresh
+record of the write, which the project's context stores beside its decisions. In a project that shares its context through a backend, a fresh
 clone reads that context with
 [`kapi context sync`](/kapi/context-portability#sharing-context-through-a-backend).
 Until it does, `kapi up` and `kapi status` print one line about it, and a source

@@ -57,7 +57,7 @@ contents:
     file_info:
       mode: 0644
   # The license texts of the libraries linked into the binary, which the build
-  # job writes beside it (scripts/cli-licenses.sh).
+  # job writes beside it (scripts/binary-licenses.sh).
   - src: packaging/.stage/THIRD_PARTY_LICENSES.txt
     dst: /usr/share/doc/kapi-cli/THIRD_PARTY_LICENSES.txt
     file_info:

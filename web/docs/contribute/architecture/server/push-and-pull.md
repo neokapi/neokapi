@@ -55,11 +55,13 @@ translation. A **block** is identified by its durable key. Decisions
 and translations are stored under this key ([Identity](../foundations/identity.md)).
 
 Each block has a **record hash**. It combines the block's content hash, its
-context hash, the revision of its source and whether the block is translatable
+context hash, the revision of its source, whether the block is translatable, its
+place in a table and [how the document shows it](../foundations/content-model.md#appearance)
 (`venue.RecordHash`). The checkout
 computes the source revision under the project's source language, the same way
 the server does. As a result, a block whose only change is in its inline codes
-counts as changed. The push sends the language it used for revisions. If the
+or its colour counts as changed. A change of only the place or the look makes no
+translation stale. The push sends the language it used for revisions. If the
 server's project uses another source language, the server rejects the push,
 because every decision in the push would appear stale there.
 
@@ -261,8 +263,9 @@ decisions.
   spelling, so `FR` and `fr` name one edition, and fails a push whose decision
   names no edition. A decision that names no revision is judged, and recorded,
   as the translation the push lands, a unit's first translation included. A
-  rejection the server holds already, sent again without a revision, keeps the
-  translation it was recorded for. It says nothing about a newer one.
+  decision the server holds already, sent again without a revision, keeps the
+  translation it was recorded for, or none where the server knows of none. It
+  says nothing about a newer one.
 - **Retiring and restoring are part of the push's transaction.** If any part of
   the push fails, no item changes.
 - **The push reports both.** Its status names the retired and the returned
@@ -582,7 +585,7 @@ this checkout reads:
 | --- | --- |
 | `source` | the server's source is not the checkout's source |
 | `stale` | the server has the checkout's source, and its record says the translation was made from an earlier one |
-| `rejected` | the latest decision on this wording is a rejection |
+| `rejected` | the latest decision on this wording is a rejection, or a rejection that does not say which wording it was made on |
 | `codes` | it drops or changes an inline code, or the plural or select used by its source |
 | `placeholders` | it drops an interpolation placeholder |
 | `markup` | its text adds or drops a tag, link or template action that is not in the source |
@@ -598,7 +601,9 @@ The `stale` and `rejected` rules read the server's record of the translation: th
 source it was made from, and the latest decision on it. The server shows a
 translation as stale or rejected by the same functions (`venue.TranslationStale`,
 `venue.RejectsWording`), so a pull never skips by them a translation the server
-shows as current. An approval for the source as it is now ends both. A
+shows as current. A rejection that names no wording is the exception: the pull
+skips the translation until the server names the rejected one, which it does when
+a new translation replaces it. An approval for the source as it is now ends both. A
 translation with no record is written. A pull of a release tag or a bundle reads
 only what the release says itself, so every build of it gets the same
 translations. The pull tries a skipped translation again each time, and writes

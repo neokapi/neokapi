@@ -405,17 +405,9 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		}
 	}
 	if stale > 0 {
-		fmt.Fprintf(w, "\n%d block(s) stale: the source changed since the translation was decided. "+
+		fmt.Fprintf(w, "\n%d block(s) stale: the source changed since the translation was made. "+
 			"They do not ship.\n", stale)
-		// Which of the two things a stale unit waits on, so the reader is sent
-		// to the command that moves it. Silent for a producer that reports only
-		// the total, where the headline above is all there is to say.
-		if awaitingDraft > 0 {
-			fmt.Fprintf(w, "  %d await a draft against the source the project holds now: `kapi up`.\n", awaitingDraft)
-		}
-		if awaitingReview > 0 {
-			fmt.Fprintf(w, "  %d have been re-drafted and await re-review: `kapi status --review`.\n", awaitingReview)
-		}
+		writeStaleSplit(w, awaitingDraft, awaitingReview)
 	}
 	if outdated > 0 {
 		fmt.Fprintf(w, "\n%d translated file(s) hold a text the source no longer has, or hold its texts in another order. "+

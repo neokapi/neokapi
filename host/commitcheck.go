@@ -115,7 +115,7 @@ func (c *commitCheck) Check(ctx context.Context, changes []change.EditionChange)
 		}
 	}
 
-	fingerprint, err := c.fingerprint(ctx, in, res, passes, changes)
+	fingerprint, err := c.fingerprint(ctx, in, res, passes, changes, outcomes)
 	if err != nil {
 		return nil, "", err
 	}
@@ -444,8 +444,9 @@ func commitFinding(d check.Diagnostic, at change.Ref) change.Finding {
 // source edit beside its translation or blocks at two points, has
 // tool.OverlayConfigFingerprint over the distinct fingerprints in sorted
 // order. A reader of the record recomputes it from the documents, blocks and
-// languages of its transitions. Ungoverned editions add nothing.
-func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *checkResolution, passes []*commitPass, changes []change.EditionChange) (string, error) {
+// languages of its transitions. Ungoverned editions add nothing. Each outcome
+// gets the fingerprint of its own edition.
+func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *checkResolution, passes []*commitPass, changes []change.EditionChange, outcomes []change.CheckOutcome) (string, error) {
 	if in.proj == nil {
 		return "", nil
 	}
@@ -465,7 +466,10 @@ func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *ch
 	if res.vocab != nil {
 		paths = &res.vocab.paths
 	}
-	add := func(fp string) {
+	add := func(fp string, of ...int) {
+		for _, i := range of {
+			outcomes[i].Governing = fp
+		}
 		if fp != "" && !slices.Contains(fps, fp) {
 			fps = append(fps, fp)
 		}
@@ -489,7 +493,7 @@ func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *ch
 				if err != nil {
 					return "", err
 				}
-				add(g.fingerprint)
+				add(g.fingerprint, i)
 			}
 			continue
 		}
@@ -507,7 +511,7 @@ func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *ch
 			fp = g.fingerprint
 			resolved[key] = fp
 		}
-		add(fp)
+		add(fp, p.changes...)
 	}
 	switch len(fps) {
 	case 0:

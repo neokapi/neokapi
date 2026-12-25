@@ -209,7 +209,7 @@ func TestPushSendsALocalEditATeammateAlsoChanged(t *testing.T) {
 		defineAfter(t, second, first, "Mine.")
 
 		found := conflictsAfter(t, second, func() { second.exchange(t, shared, false) })
-		assert.Equal(t, []connector.ContextConflict{{Concept: "scratchpad", Kept: connector.KeptYours}}, found)
+		assert.Equal(t, []connector.ContextConflict{{Concept: "scratchpad", ConceptID: "c-draft", Kept: connector.KeptYours}}, found)
 		assert.Equal(t, "Mine.", second.concepts(t)["c-draft"].Definition)
 		edits := second.edits(t)
 		require.NotNil(t, edits, "the local edit is sent")
@@ -224,7 +224,7 @@ func TestPushSendsALocalEditATeammateAlsoChanged(t *testing.T) {
 		first.exchange(t, shared, true)
 
 		found := conflictsAfter(t, second, func() { second.exchange(t, shared, false) })
-		assert.Equal(t, []connector.ContextConflict{{Concept: "scratchpad", Kept: connector.KeptTheirs}}, found)
+		assert.Equal(t, []connector.ContextConflict{{Concept: "scratchpad", ConceptID: "c-draft", Kept: connector.KeptTheirs}}, found)
 		assert.Equal(t, "Theirs.", second.concepts(t)["c-draft"].Definition)
 		assert.Nil(t, second.edits(t), "the teammate's change is not sent as this person's")
 	})

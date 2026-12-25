@@ -174,21 +174,33 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		}
 	}
 
-	// Build the paragraph-style → semantic-role map from word/styles.xml
-	// (WS2). This is additive stand-off metadata used by semantic export
-	// (e.g. DOCX → clean Markdown) and the visual editor; it is NEVER
-	// serialized back, so byte-faithful round-trip is unaffected. It is the
-	// only thing read from a style: the properties a run states itself go
-	// through to the writer, and what a style adds is left to the style.
+	// Build the paragraph-style → semantic-role map from word/styles.xml, and
+	// what the styles and the theme say about how the text looks. Both are
+	// additive stand-off metadata, used by semantic export (e.g. DOCX → clean
+	// Markdown) and the document view; neither is written back, so byte-faithful
+	// round-trip is unaffected. The properties a run states itself go through to
+	// the writer, and what a style adds is left to the style.
 	// Absent/unreadable styles.xml leaves the map nil; roleForParaStyle's
 	// built-in styleId heuristic still resolves headings.
 	var roleStyles styleRoleMap
+	var looks *wmlLooks
 	if info.docType == docTypeDOCX {
-		if zf := zipFileByName(zr, info.related(info.mainDocumentPart, relTypeStyles)); zf != nil {
-			if data, err := readZipFile(zf); err == nil {
-				roleStyles = buildStyleRoleMap(data)
+		related := func(relType string) []byte {
+			zf := zipFileByName(zr, info.related(info.mainDocumentPart, relType))
+			if zf == nil {
+				return nil
 			}
+			data, err := readZipFile(zf)
+			if err != nil {
+				return nil
+			}
+			return data
 		}
+		styles := related(relTypeStyles)
+		if styles != nil {
+			roleStyles = buildStyleRoleMap(styles)
+		}
+		looks = readWMLLooks(styles, parseTheme(related(relTypeTheme)))
 	}
 
 	// Process each translatable part
@@ -305,6 +317,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				rels:          relsMap,
 				codeFinder:    cf,
 				roleStyles:    roleStyles,
+				looks:         looks,
 				// Detect Strict OOXML conformance by searching the
 				// part bytes for the strict WPML namespace URI.
 				// Every WPML XML part declares the prefix binding on

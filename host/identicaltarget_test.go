@@ -19,17 +19,31 @@ import (
 
 // A target identical to its source is a heuristic's guess at "nobody translated
 // this", and the project has two ways of answering it outright: its terms, and a
-// decision bound to that exact pairing. Both surfaces that feed the ship gate
-// have to take the same answer — the checks gate `kapi check` fails on, and the
-// exclusion set that demotes a unit below `translated` during `kapi up`. They
-// did not: the gate suppressed the finding for do-not-translate terms and the
-// coverage did not, so one project, one term and one gate got two verdicts.
+// decision bound to that exact pairing. Three surfaces take the same answer: the
+// checks gate `kapi check` fails on, the exclusion set that demotes a unit below
+// `translated` during `kapi up`, and the findings a review surface shows.
 
 // identicalProject writes a project whose target catalog holds one legitimately
 // identical string (a product name), one real translation, and one unit that
 // drops its source's placeholder. dnt binds a terms concept keeping the product
 // name unchanged in the target locale.
 func identicalProject(t *testing.T, dnt bool) string {
+	t.Helper()
+	if !dnt {
+		return identicalProjectKeeping(t)
+	}
+	return identicalProjectKeeping(t, termtypes.Concept{
+		ID: "brand",
+		Terms: []termtypes.Term{
+			{Text: "Compass", Locale: model.LocaleEnglish, Status: model.TermPreferred},
+			{Text: "Compass", Locale: model.LocaleID("nb"), Status: model.TermPreferred},
+		},
+	})
+}
+
+// identicalProjectKeeping is identicalProject with the given concepts in its
+// terms store.
+func identicalProjectKeeping(t *testing.T, concepts ...termtypes.Concept) string {
 	t.Helper()
 	devenvtest.DataRoot(t)
 	// The dogfood recipe at the repo root is found by an upward walk from any
@@ -56,15 +70,11 @@ collections:
 	write("locales/en/app.json", `{"brand":"Compass","greet":"Hello","code":"Hi {name}"}`)
 	write("locales/nb/app.json", `{"brand":"Compass","greet":"Hei","code":"Hei"}`)
 
-	if dnt {
+	if len(concepts) > 0 {
 		seedProjectStore(t, root, func(db *projectdb.DB) {
-			require.NoError(t, db.Terms().AddConcept(t.Context(), termtypes.Concept{
-				ID: "brand",
-				Terms: []termtypes.Term{
-					{Text: "Compass", Locale: model.LocaleEnglish, Status: model.TermPreferred},
-					{Text: "Compass", Locale: model.LocaleID("nb"), Status: model.TermPreferred},
-				},
-			}))
+			for _, c := range concepts {
+				require.NoError(t, db.Terms().AddConcept(t.Context(), c))
+			}
 		})
 	}
 	return root
@@ -119,6 +129,32 @@ func excludedUnits(t *testing.T, root string) int {
 	return excl.totalFailing()
 }
 
+// reviewFindings returns what a review surface shows for one unit of the
+// fixture's translation, whether or not the unit still waits for review.
+func reviewFindings(t *testing.T, root, key string) (msgs []string) {
+	t.Helper()
+	a := identicalApp()
+	defer a.Shutdown()
+	recipe := filepath.Join(root, "kapi.yaml")
+	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
+	require.NoError(t, err)
+	units, err := a.UnitsFromProject(proj, root, "")
+	require.NoError(t, err)
+	require.Len(t, units, 1)
+	blocks, missing, err := a.bilingualBlocks(t.Context(), units[0])
+	require.NoError(t, err)
+	require.False(t, missing)
+	i := indexOfBlockKey(blocks, key)
+	require.GreaterOrEqual(t, i, 0)
+	checks := a.NewReviewPointResolver(bindingsCmd(t, recipe), root).
+		DocumentChecks(t.Context(), units[0].Collection, units[0].SourcePath, "en", "nb", blocks)
+	for _, f := range checks.Findings(t.Context(), blocks[i]) {
+		assert.True(t, f.Target, "the finding is about the translation: %s", f.Message)
+		msgs = append(msgs, f.Message)
+	}
+	return msgs
+}
+
 // approveIdentical approves the product-name unit for nb through the real review
 // path, so the decision binds both halves of the pairing a live approval would.
 func approveIdentical(t *testing.T, root, key string) {
@@ -131,10 +167,10 @@ func approveIdentical(t *testing.T, root, key string) {
 	require.True(t, ok, "the fixture unit must be approvable")
 }
 
-// TestIdenticalTarget_BothGateSurfacesReadTheSameRule holds the converged rule
-// shut on both surfaces at once: whatever settles the identity settles it for
-// the gate and for the coverage, and whatever does not is reported by both.
-func TestIdenticalTarget_BothGateSurfacesReadTheSameRule(t *testing.T) {
+// TestIdenticalTarget_EverySurfaceReadsTheSameRule holds the rule on all three
+// surfaces at once: whatever settles the identity settles it for the gate, for
+// the coverage and for Review, and whatever does not is reported by each.
+func TestIdenticalTarget_EverySurfaceReadsTheSameRule(t *testing.T) {
 	tests := []struct {
 		name string
 		// setup prepares the project and returns its root.
@@ -168,6 +204,19 @@ func TestIdenticalTarget_BothGateSurfacesReadTheSameRule(t *testing.T) {
 			excluded:          1,
 		},
 		{
+			// Translating the term fails the terminology gate, so keeping it has
+			// to pass this one.
+			name: "a term marked do-not-translate settles it, with no rendering given",
+			setup: func(t *testing.T) string {
+				return identicalProjectKeeping(t, termtypes.Concept{
+					ID: "brand", DoNotTranslate: true,
+					Terms: []termtypes.Term{{Text: "Compass", Locale: model.LocaleEnglish, Status: model.TermPreferred}},
+				})
+			},
+			identicalReported: false,
+			excluded:          1,
+		},
+		{
 			name: "an approval on a unit that drops a placeholder licenses nothing",
 			setup: func(t *testing.T) string {
 				root := identicalProject(t, false)
@@ -192,6 +241,11 @@ func TestIdenticalTarget_BothGateSurfacesReadTheSameRule(t *testing.T) {
 			}
 			assert.Equal(t, tc.identicalReported, identical,
 				"the checks gate's reading of the identical target: %v", msgs)
+			if tc.identicalReported {
+				assert.Equal(t, []string{"Target is identical to source"}, reviewFindings(t, root, "brand"))
+			} else {
+				assert.Empty(t, reviewFindings(t, root, "brand"))
+			}
 			// The placeholder drop fails the gate in every case, so a passing gate
 			// would mean the fixture stopped exercising it.
 			assert.False(t, pass, "the placeholder-dropping unit fails the gate throughout")
@@ -204,7 +258,7 @@ func TestIdenticalTarget_BothGateSurfacesReadTheSameRule(t *testing.T) {
 
 // TestIdenticalTarget_ApprovalDoesNotSurviveAnEdit: the approval settles the
 // pairing it read, not the string. Editing the translation retires it, and the
-// identity is suspicious again on both surfaces.
+// identity is suspicious again on every surface.
 func TestIdenticalTarget_ApprovalDoesNotSurviveAnEdit(t *testing.T) {
 	root := identicalProject(t, false)
 	approveIdentical(t, root, "brand")
@@ -223,5 +277,6 @@ func TestIdenticalTarget_ApprovalDoesNotSurviveAnEdit(t *testing.T) {
 	msgs, _ = gateFindings(t, root)
 	assert.Contains(t, msgs, "Target is identical to source",
 		"the decision judged another pairing; it settles nothing about this one")
+	assert.Equal(t, []string{"Target is identical to source"}, reviewFindings(t, root, "brand"))
 	assert.Equal(t, 2, excludedUnits(t, root))
 }

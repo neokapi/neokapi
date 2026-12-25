@@ -4,6 +4,7 @@ import { DirectionalText } from "../../lib/text-direction";
 import { cn } from "../../lib/utils";
 import { semanticCategory } from "../editor/tagSemantics";
 import { InlineCodeChip, weaveInline, type WrapPair } from "../preview/inlineContent";
+import { lookProps } from "../preview/look";
 import type { InlineCode } from "../preview/renderDoc";
 import { MarkIcon, MarkTrigger } from "./MarkPopover";
 import { textPieces, type PlacedMark, type PlacedText, type TextPiece } from "./place";
@@ -94,7 +95,18 @@ export function PassageText({
       return fresh;
     };
 
-    const text = (piece: TextPiece, part: string, key: string) => {
+    // What the document shows goes around what is recorded, so that a line under
+    // the words is drawn in an ink that can be read on their background.
+    const text = (piece: TextPiece, part: string, key: string) =>
+      piece.look ? (
+        <span key={key} {...lookProps(piece.look)}>
+          {words(piece, part, key)}
+        </span>
+      ) : (
+        words(piece, part, key)
+      );
+
+    const words = (piece: TextPiece, part: string, key: string) => {
       const upTo = (drawn.get(piece) ?? 0) + part.length;
       drawn.set(piece, upTo);
       const read = piece.words ? (

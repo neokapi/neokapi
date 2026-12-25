@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/check"
 )
 
 // A translation identical to its source fails `kapi check SOURCE --target
@@ -35,4 +37,39 @@ func TestCheckTarget_AnIdenticalTargetFailsAsTheShipGateDoes(t *testing.T) {
 	assert.False(t, report.Pass)
 	assert.Equal(t, 1, report.Summary.Failing)
 	assert.Equal(t, "title", report.Findings[0].Location.Block)
+}
+
+// A text that is a term marked do-not-translate has one correct translation,
+// itself, so `kapi check` and the ship gate pass it kept and fail it translated.
+func TestCheckTarget_AKeptTermPassesAndATranslatedOneFails(t *testing.T) {
+	for _, tc := range []struct {
+		name, target string
+		pass         bool
+	}{
+		{"kept", `{"name": "kapi", "open": "Ouvrez kapi."}`, true},
+		{"translated", `{"name": "capi", "open": "Ouvrez kapi."}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := writeDoNotTranslateProject(t, `{"name": "kapi", "open": "Open kapi."}`, tc.target)
+			run, err := (&App{}).ComputeProjectCheck(t.Context(), ProjectCheckRequest{
+				Recipe: filepath.Join(root, "kapi.yaml"),
+				Files: []ProjectCheckFileRef{{
+					Path:    filepath.Join(root, "en", "app.json"),
+					Targets: []ProjectCheckTargetRef{{Locale: "fr", Path: filepath.Join(root, "fr", "app.json")}},
+				}},
+			})
+			require.NoError(t, err)
+			require.Len(t, run.Files, 1)
+			require.Len(t, run.Files[0].Targets, 1)
+			assert.Equal(t, tc.pass, len(run.Files[0].Targets[0].Findings) == 0, "%+v", run.Files[0].Targets[0].Findings)
+
+			out := shipCheck(t, root, nil)
+			for _, g := range out.Gates {
+				if g.Gate == gateChecks {
+					assert.Equal(t, check.VerdictPassed, g.Verdict, "%+v", g.Findings)
+				}
+			}
+			assert.Equal(t, tc.pass, termsGateOf(t, out).Verdict == check.VerdictPassed)
+		})
+	}
 }

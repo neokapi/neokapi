@@ -1,7 +1,9 @@
-import { describe, it, expect, vi } from "vite-plus/test";
-import { render, waitFor } from "./testUtils";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vite-plus/test";
+import { fireEvent, render, screen, waitFor } from "./testUtils";
 
 import { ReviewPage } from "../components/ReviewPage";
+import { api } from "../hooks/useApi";
+import { EMPTY_DECIDE_VIEW } from "@neokapi/project-screens/fixtures";
 import { ErrorProvider } from "../components/ErrorBanner";
 import type { ReviewContext, ReviewItem, ReviewUnitDetail } from "../types/api";
 import { queueChanges } from "../stories/memoryChanges";
@@ -76,14 +78,22 @@ function renderPage() {
 
 const text = (sel: string) => document.querySelector(sel)?.textContent ?? "";
 
+beforeEach(() => {
+  vi.spyOn(api, "rulesDecideView").mockResolvedValue(EMPTY_DECIDE_VIEW);
+});
+afterEach(() => vi.restoreAllMocks());
+
 describe("ReviewPage: a unit with an i18next placeholder", () => {
   it("names the placeholder in the queue row, the header and its own row, never its native form", async () => {
     renderPage();
     await waitFor(() =>
       expect(text("[data-slot='review-source']")).toBe("Failed to cordon node name"),
     );
-    expect(text("[data-slot='review-queue-item']")).toContain("Failed to cordon node name");
+    expect(text("[data-slot='review-item']")).toContain("Failed to cordon node name");
 
+    await waitFor(() =>
+      expect(document.querySelector("[data-slot='review-neighbour-unit']")).not.toBeNull(),
+    );
     const unitRow = text("[data-slot='review-neighbour-unit']");
     expect(unitRow).toContain("Failed to cordon node name");
     expect(unitRow).toContain("Kunne ikke sperre node name for planlegging.");
@@ -94,6 +104,9 @@ describe("ReviewPage: a unit with an i18next placeholder", () => {
 
   it("labels the editor's chip with the placeholder's name, never its native form", async () => {
     renderPage();
+    const edit = await screen.findByRole("button", { name: "Edit" });
+    await waitFor(() => expect(edit).toBeEnabled());
+    fireEvent.click(edit);
     const editor = await waitFor(() => {
       const el = document.querySelector<HTMLElement>(
         "[data-slot='review-target-editor'] [contenteditable='true']",

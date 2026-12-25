@@ -41,6 +41,7 @@ var AllOverlayKinds = []model.OverlayType{
 	model.OverlayCheck,
 	model.OverlayAlignment,
 	model.OverlayTermCandidate,
+	model.OverlayAppearance,
 }
 
 // BlockDerivedFields names model.Block fields intentionally NOT carried on the
@@ -167,6 +168,16 @@ func KitchenSinkBlock() *model.Block {
 	// Annotations: block-scoped note (rides on the annotations map, not overlays).
 	b.AddNote(&model.NoteAnnotation{Text: "hero copy", From: "dev", Priority: 1, Annotates: "source"})
 
+	// How the text looks in its document as a whole. How a part of it looks is
+	// an overlay.
+	b.SetAnno(model.AnnoAppearance, &model.AppearanceAnnotation{
+		Align:          model.AlignCenter,
+		Color:          model.Color{Value: "#1f3864", Theme: model.ThemeAccent1},
+		Background:     model.Color{Value: "#fff2cc"},
+		Size:           model.SizeLarge,
+		CellBackground: model.Color{Value: "#d9e2f3"},
+	})
+
 	// Overlays: every kind, run-anchored.
 	b.Overlays = KitchenSinkOverlays()
 
@@ -175,8 +186,8 @@ func KitchenSinkBlock() *model.Block {
 
 // KitchenSinkOverlays returns one overlay of every kind (segmentation with an
 // ignorable span, entity + term + term-candidate carrying typed Values, a check
-// finding with props, and a target-side alignment) — the full OverlayType
-// vocabulary the sync wire must carry.
+// finding with props, a target-side alignment, and the look of a word) — the
+// full OverlayType vocabulary the sync wire must carry.
 func KitchenSinkOverlays() []model.Overlay {
 	frVariant := model.EditionKey{Locale: model.LocaleFrench}
 	return []model.Overlay{
@@ -239,6 +250,17 @@ func KitchenSinkOverlays() []model.Overlay {
 				ID:    "a0",
 				Range: model.SpanAnchor(model.RunPos{Run: 0}, model.RunPos{Run: 1}),
 				Props: map[string]string{"target": "0:0-0:7"},
+			}},
+		},
+		{
+			Type: model.OverlayAppearance,
+			Spans: []model.Span{{
+				Range: model.SpanAnchor(model.RunPos{Run: 3}, model.RunPos{Run: 4}),
+				Value: &model.AppearanceAnnotation{
+					Color:      model.Color{Value: "#c00000"},
+					Background: model.Color{Value: "#ffff00"},
+					Size:       model.SizeSmall,
+				},
 			}},
 		},
 	}

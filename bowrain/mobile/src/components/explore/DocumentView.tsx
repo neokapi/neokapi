@@ -5,8 +5,16 @@
 // document reads when the server marks it so. A data file's values carry
 // their key above them. The chips switch between the source and a
 // translation; a block with no translation in that language reads as its
-// source, muted.
+// source, muted. Colours, sizes and edges are the document's, as far as they
+// can be read on this screen (drawLook).
 import type { DocumentBlock, DocumentPage, ProjectScope } from "@neokapi/bowrain-client";
+import {
+  drawLook,
+  placeLooks,
+  textLook,
+  type DrawnLook,
+  type PlacedLook,
+} from "@neokapi/kapi-format";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type ComponentRef } from "react";
 import {
@@ -15,6 +23,7 @@ import {
   Platform,
   Pressable,
   Text,
+  useColorScheme,
   View,
   type ListViewToken,
 } from "react-native";
@@ -57,16 +66,14 @@ function DocumentRow({
   const runs = translated ? block.target! : block.source;
   const muted = locale !== "" && !translated;
   const tone = translated ? ("translation" as const) : undefined;
+  const theme = useColorScheme() === "dark" ? "dark" : "light";
+  const { look, looks } = useMemo(() => blockLook(block, translated), [block, translated]);
+  const shown = { muted, tone, look, looks };
   let body;
   if (block.role === "heading") {
     body = (
       <View accessibilityRole="header">
-        <RunText
-          runs={runs}
-          size={(block.level ?? 1) <= 2 ? "xl" : "lg"}
-          muted={muted}
-          tone={tone}
-        />
+        <RunText runs={runs} size={(block.level ?? 1) <= 2 ? "xl" : "lg"} {...shown} />
       </View>
     );
   } else if (block.role === "code") {
@@ -80,14 +87,19 @@ function DocumentRow({
   } else if (block.role === "list_item") {
     body = (
       <View className="flex-row gap-2">
-        <Text className="text-muted-foreground text-base leading-6">{"•"}</Text>
+        <Text
+          className="text-muted-foreground text-base leading-6"
+          style={look?.background && look.color ? { color: look.color[theme] } : undefined}
+        >
+          {"•"}
+        </Text>
         <View className="flex-1">
-          <RunText runs={runs} size="base" muted={muted} tone={tone} />
+          <RunText runs={runs} size="base" {...shown} />
         </View>
       </View>
     );
   } else {
-    body = <RunText runs={runs} size="base" muted={muted} tone={tone} />;
+    body = <RunText runs={runs} size="base" {...shown} />;
   }
   return (
     <View
@@ -102,9 +114,38 @@ function DocumentRow({
           {block.key}
         </Text>
       ) : null}
-      {body}
+      {look?.background ? (
+        <View
+          testID="explore-document-ground"
+          className="-mx-2 rounded-md px-2 py-1"
+          style={{ backgroundColor: look.background[theme] }}
+        >
+          {body}
+        </View>
+      ) : (
+        body
+      )}
     </View>
   );
+}
+
+/**
+ * What to draw for the look of a block and of the parts of its source. A cell's
+ * colour goes behind its text, since a table is read here as a list of texts.
+ * Code keeps the box it is drawn in.
+ */
+function blockLook(
+  block: DocumentBlock,
+  translated: boolean,
+): { look?: DrawnLook; looks?: PlacedLook[] } {
+  if (block.role === "code") return {};
+  const heading = block.role === "heading";
+  const cell = drawLook({ background: block.cellBackground });
+  const look = { ...cell, ...textLook(block.appearance, heading, cell.background) };
+  return {
+    look,
+    looks: translated ? undefined : placeLooks(block.source, block.looks, heading, look.background),
+  };
 }
 
 export interface DocumentViewProps {

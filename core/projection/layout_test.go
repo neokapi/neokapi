@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // drawnCell is one cell of a drawn row in testdata/table-layout.json: its text
@@ -15,6 +17,8 @@ type drawnCell struct {
 	Text    string `json:"text"`
 	ColSpan int    `json:"colSpan"`
 	RowSpan int    `json:"rowSpan"`
+	// Background is the colour of an empty cell.
+	Background string `json:"background"`
 }
 
 func (c *drawnCell) UnmarshalJSON(data []byte) error {
@@ -39,6 +43,10 @@ func TestLayOut_SharedCases(t *testing.T) {
 				Row, Column, ColSpan, RowSpan int
 				Text                          string
 			}
+			Blanks []struct {
+				Row, Column, Columns int
+				Background           string
+			}
 			Drawn [][]drawnCell
 		}
 	}
@@ -52,11 +60,16 @@ func TestLayOut_SharedCases(t *testing.T) {
 				rows[r] = append(rows[r], slot{column: cell.Column, colSpan: cell.ColSpan, rowSpan: cell.RowSpan})
 				texts[r] = append(texts[r], cell.Text)
 			}
-			_, laid := layOut(c.Columns, rows)
+			var fills []model.BlankFill
+			for _, b := range c.Blanks {
+				// The value stays as it is: a case can hold one that is no colour.
+				fills = append(fills, model.BlankFill{Row: b.Row, Column: b.Column, Columns: b.Columns, Background: model.Color{Value: b.Background}})
+			}
+			_, laid := layOut(c.Columns, rows, fills...)
 			drawn := make([][]drawnCell, len(laid))
 			for r, places := range laid {
 				for _, p := range places {
-					d := drawnCell{ColSpan: p.colSpan, RowSpan: p.rowSpan}
+					d := drawnCell{ColSpan: p.colSpan, RowSpan: p.rowSpan, Background: p.fill.Value}
 					if len(p.slots) > 0 {
 						d.Text = texts[r][p.slots[0]]
 					}
@@ -157,7 +170,7 @@ func TestLayOut_FollowsTheCellsAndNotTheClaims(t *testing.T) {
 			for _, n := range []int{1000, 20_000} {
 				rows := c.rows(n)
 				var l layout
-				width, laid := l.run(c.columns, rows)
+				width, laid := l.run(c.columns, rows, nil)
 				cells, slots, holds := 0, 0, 0
 				for _, row := range laid {
 					cells += len(row)

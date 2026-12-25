@@ -24,6 +24,8 @@ entries:
       - core/model/run.go
       - core/model/layer.go
       - core/model/overlay.go
+      # the names for how a document looks
+      - core/model/appearance.go
 
   - ad: foundations/identity.md
     paths:

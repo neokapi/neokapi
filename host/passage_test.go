@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/terms/ktb"
 	termtypes "github.com/neokapi/neokapi/terms/termtypes"
 )
@@ -338,5 +340,18 @@ func TestPassageOfADecidedTranslation(t *testing.T) {
 	require.Equal(t, change.SetApplied, res.Status, "%+v", res)
 	text, marks = read(at)
 	assert.True(t, text.Waiting, "another wording, which nobody has decided on")
+	assert.Empty(t, marks)
+
+	// Nothing says which wording the latest approval is about.
+	root := filepath.Dir(recipe)
+	st, err := a.OpenProjectState(t.Context(), root)
+	require.NoError(t, err)
+	u, ok := st.Get(t.Context(), state.Key{Scope: a.DocumentScope(t.Context(), root, filepath.Join(root, "en", "app.json")), Unit: "bye", Variant: fr})
+	require.True(t, ok)
+	u.Revision, u.TargetHash = "", ""
+	u.Updated = time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+	require.NoError(t, st.Put(t.Context(), u))
+	text, marks = read(at)
+	assert.True(t, text.Waiting)
 	assert.Empty(t, marks)
 }

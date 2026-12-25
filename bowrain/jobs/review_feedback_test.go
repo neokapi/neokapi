@@ -23,13 +23,18 @@ import (
 
 // rejectWith files a reviewer's rejection of target, a draft of source, with
 // its reasons and note, and clears the draft mark as the review surface does.
+// With no target the rejection names no wording.
 func (f basisFixture) rejectWith(t *testing.T, projectID, unit, source, target, note string, reasons ...string) {
 	t.Helper()
 	ctx := t.Context()
+	revision := ""
+	if target != "" {
+		revision = frRevision(target)
+	}
 	_, err := f.cs.UpsertUnitDecisions(ctx, projectID, "main", []venue.UnitDecision{{
 		ItemName: f.item, Unit: unit, Variant: "fr",
 		Status:      string(model.TargetStatusDraft),
-		Revision:    frRevision(target),
+		Revision:    revision,
 		Basis:       srcRevision(source),
 		ReviewState: venue.ReviewStateRejected,
 		Reasons:     reasons,
@@ -251,6 +256,32 @@ func TestWorker_ARepeatedDraftCountsTowardsTheStop(t *testing.T) {
 	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
 	require.NoError(t, err)
 	assert.Zero(t, est.Totals.Pending, "and the estimate owes nothing for it")
+}
+
+// A rejection that names no wording holds back the translation there is. A draft
+// that comes back in the same words is not kept and leaves it held back. Another
+// one ends that, and the rejection stays with the wording it turned down.
+func TestWorker_ADraftAfterARejectionThatNamesNoWording(t *testing.T) {
+	f := newBasisFixture(t)
+	stubborn := useStubbornProvider()
+	f.rejectWith(t, f.projectID, "fresh", basisFreshSource, "", "Not this.", "meaning")
+	held := func() bool {
+		t.Helper()
+		d, mark := draftMark(t, f, "fresh")
+		sb := f.storedFor(t)[basisFreshSource]
+		return store.RejectsTranslation(d, model.Variant("fr"), sb.Block.TargetRuns("fr"), store.BasisCurrent(mark, sb.SourceRevision))
+	}
+	require.Equal(t, stubbornWording, f.storedFor(t)[basisFreshSource].Block.TargetText("fr"))
+	require.True(t, held())
+
+	f.runTranslation(t, f.projectID, "job-unnamed-1", stubborn)
+	assert.True(t, held(), "the draft says what the reviewer rejected")
+
+	f.runTranslation(t, f.projectID, "job-unnamed-2")
+	require.NotEqual(t, stubbornWording, f.storedFor(t)[basisFreshSource].Block.TargetText("fr"))
+	assert.False(t, held())
+	d, _ := draftMark(t, f, "fresh")
+	assert.Equal(t, frRevision(stubbornWording), d.Revision)
 }
 
 // draftMark returns the unit's row and its draft mark.

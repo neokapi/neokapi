@@ -673,7 +673,7 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 				Gate:   gateShip,
 				Locale: lc.Locale,
 				Fails:  true,
-				Message: fmt.Sprintf("%s: %d block(s) stale, so the source changed since the translation was decided",
+				Message: fmt.Sprintf("%s: %d block(s) stale, so the source changed since the translation was made",
 					scope, lc.Stale),
 				Suggestion: "re-review the stale blocks (kapi status --review) or retranslate them",
 			})
@@ -1936,24 +1936,6 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 	gate.addExecution(execution)
 	unread.settle(&gate, skipped, gate.Coverage.Blocks == 0)
 	return gate, nil
-}
-
-// doNotTranslateTerms returns the set of source texts the given term rules say to
-// keep unchanged: entries whose target equals the source (a brand name, a
-// product term). It is one half of identicalTargetRule: an identical target is
-// correct for such a string rather than untranslated.
-func doNotTranslateTerms(rules []coreprofile.TermRule) map[string]bool {
-	if len(rules) == 0 {
-		return nil
-	}
-	dnt := make(map[string]bool, len(rules))
-	for _, r := range rules {
-		// A term whose required rendering is itself must survive verbatim.
-		if r.Term == r.Replacement {
-			dnt[r.Term] = true
-		}
-	}
-	return dnt
 }
 
 // checkFailingCategories are the finding categories verify treats as gate

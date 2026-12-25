@@ -85,11 +85,11 @@ the following fields. Other projections need fixtures for their own contracts.
   `__derived_rev` segment properties on the JSON pull, and in
   `target_json.derived` in the platform store.
 - **Overlays**: **every OverlayType**: segmentation (incl. an ignorable span),
-  term, entity, qa, alignment (on a translation's edition) and term-candidate,
+  term, entity, qa, alignment (on a translation's edition), term-candidate and appearance,
   each with anchors, props, the edition it is on, and typed span `Value`. Typed values (`*EntityAnnotation`,
   `*TermAnnotation`, …) must rehydrate to their concrete type through the
   payload registry. A generic map is not enough.
-- **Annotations**: block-scoped typed payloads (`*Notes`, …) keyed by type name.
+- **Annotations**: block-scoped typed payloads (`*Notes`, `*AppearanceAnnotation`, …) keyed by type name.
 - **Properties**, **Skeleton** (incl. polymorphic `SkeletonText`/`SkeletonRef`
   parts), **DisplayHint**, **ContentRef**.
 - **Unknown/future overlay kinds** degrade gracefully. An unregistered payload

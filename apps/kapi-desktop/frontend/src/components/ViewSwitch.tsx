@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AppWindow } from "lucide-react";
 import { Button, EmptyState, LoadingSpinner, PageContainer } from "@neokapi/ui-primitives";
+import type { QueueKind } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
 import type {
   ContextProjectStanding,
@@ -11,18 +12,10 @@ import type {
 } from "../types/api";
 import type { TabState } from "../hooks/useTabManager";
 import type { ProjectHistory } from "../hooks/useProjectHistory";
-import { useOverviewSummary } from "../hooks/useOverviewSummary";
 import { useJobFeed } from "../context/JobFeedContext";
 import { declaresTargetLanguages } from "../lib/languages";
 import { capturePageview } from "../analytics";
-import {
-  addressOf,
-  analyticsRoute,
-  pageOf,
-  type Address,
-  type Place,
-  type TabFacts,
-} from "../lib/places";
+import { addressOf, analyticsRoute, pageOf, type Place, type TabFacts } from "../lib/places";
 import { documentOf, documentView, type OpenDocument } from "../lib/screenTargets";
 import { ActivityPage } from "./ActivityPage";
 import { AppHome } from "./AppHome";
@@ -46,12 +39,12 @@ import { ProjectErrorBoundary } from "./ProjectErrorBoundary";
 import { ProjectPresetPage } from "./ProjectPresetPage";
 import { ProjectSettingsPage } from "./ProjectSettingsPage";
 import { ProjectSetupPage } from "./ProjectSetupPage";
+import { ReviewDigestPage } from "./ReviewDigestPage";
 import { ReviewPage, forgetReviewPosition, type ReviewScope } from "./ReviewPage";
 import { RulesPage } from "./RulesPage";
 import { RunnerPage } from "./RunnerPage";
 import { SettingsPage, type SettingsTab } from "./SettingsPage";
 import { SharePanel } from "./SharePanel";
-import { SuggestionsPage } from "./SuggestionsPage";
 import { TermsPage } from "./TermsPage";
 import { VoicePage } from "./VoicePage";
 
@@ -108,6 +101,12 @@ function SetupDone({ navigate }: { navigate: (view: string) => void }) {
   }, [navigate]);
   return null;
 }
+
+/** What an address of Review narrows its list to. */
+const REVIEW_KINDS: Readonly<Record<string, QueueKind>> = {
+  suggestions: "suggestion",
+  translations: "translation",
+};
 
 interface ViewSwitchProps {
   /** The address of the page on view, for what is picked. */
@@ -307,10 +306,9 @@ function ProjectPage({
 
   const tabID = activeTab.info.id;
 
-  // Review-surface entry scope: a ship-gate cell / timeline tag on the
-  // Collections surface opens the translations narrowed to its (collection,
-  // locale). A counter keys the page so re-entering with a new scope resets
-  // its filters.
+  // Languages opens the translations of Review, and a ship-gate cell or a run
+  // opens the ones of a collection and a language. A counter keys the page, so
+  // each starts the list anew.
   const [reviewScope, setReviewScope] = useState<ReviewScope | null>(null);
   const reviewEntry = useRef(0);
   const handleOpenReview = useCallback(
@@ -330,8 +328,7 @@ function ProjectPage({
   const facts: TabFacts = { languages, contextOnly };
   const address = addressOf(effectiveView);
   const { place } = address;
-  const reviewPage = useReviewPage(tabID, address, facts);
-  const page = place === "review" ? reviewPage : pageOf(address, facts);
+  const page = pageOf(address, facts);
   usePageview(counted, place, page, false);
 
   // A check finding names the rule that fired and the point it is scoped to,
@@ -456,24 +453,22 @@ function ProjectPage({
         }
         return <SetupDone navigate={navigate} />;
 
+      case "review:all":
       case "review:suggestions":
-        return (
-          <SuggestionsPage
-            tabID={tabID}
-            row={address.detail}
-            contextOnly={contextOnly}
-            onNavigate={navigate}
-            onOpenDocument={handleOpenDocument}
-          />
-        );
-
       case "review:translations":
-        return (
+        return contextOnly ? (
+          <ReviewDigestPage tabID={tabID} row={address.detail} onNavigate={navigate} />
+        ) : (
           <ReviewPage
-            key={reviewEntry.current}
+            // Another address opens the list anew.
+            key={`${reviewEntry.current} ${effectiveView}`}
             tabID={tabID}
+            kind={REVIEW_KINDS[page!]}
+            row={address.detail}
             scope={reviewScope ?? undefined}
+            languages={languages}
             onOpenDocument={handleOpenDocument}
+            onNavigate={navigate}
           />
         );
 
@@ -744,25 +739,4 @@ function ProjectPage({
       </div>
     </div>
   );
-}
-
-/**
- * The page Review opens on. An address that names one opens it. Review alone
- * opens where something waits: the suggestions while one does, else the
- * translations when the project has languages. The answer holds until the
- * person goes elsewhere, so the page stays when the last suggestion is
- * answered. Undefined while the count is read.
- */
-function useReviewPage(tabID: string, address: Address, facts: TabFacts): string | undefined {
-  const asks = address.place === "review" && !address.page && facts.languages && !facts.contextOnly;
-  const { summary, error } = useOverviewSummary(tabID, undefined, asks);
-  const held = useRef<string | undefined>(undefined);
-  if (!asks) {
-    held.current = undefined;
-    return pageOf(address, facts);
-  }
-  if (!held.current && (summary || error)) {
-    held.current = summary && summary.awaiting > 0 ? "suggestions" : "translations";
-  }
-  return held.current;
 }

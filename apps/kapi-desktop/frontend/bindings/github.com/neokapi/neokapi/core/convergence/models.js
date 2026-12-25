@@ -430,8 +430,9 @@ export class LocaleCoverage {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Stale counts units whose decision was recorded against source wording that
-             * has since changed (state.UnitState.SourceStale). They tally at `draft`,
+             * Stale counts units whose translation was decided, or written where nobody
+             * decided it, for source wording that has since changed
+             * (state.UnitState.SourceStale). They tally at `draft`,
              * because a target exists that is not a translation of the current source.
              * They hold the scope out of Shippable however the percentages read, since
              * a gate is a bar on quantity and a stale translation is no shortfall of

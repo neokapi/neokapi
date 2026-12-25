@@ -67,6 +67,36 @@ func (s TableSize) Exists() bool {
 	return within(s.Rows, MaxTableRows) > 0 && within(s.Columns, MaxTableColumns) > 0
 }
 
+// CheckedBlanks returns the fills with a colour, and a place a table can have,
+// for everything that draws them. They can come from another machine.
+func CheckedBlanks(fills []BlankFill) []BlankFill {
+	var out []BlankFill
+	for _, f := range fills {
+		if f, ok := NewBlankFill(f.Row, f.Column, f.Columns, f.Background); ok {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// NewBlankFill is the colour of an empty cell, and false for no colour or for a
+// place no table has. The numbers are the document's own (LimitPlace).
+func NewBlankFill(row, column, columns int, background Color) (BlankFill, bool) {
+	at := LimitPlace(row, column, columns, 1)
+	background = background.checked()
+	if at.Row == 0 || at.Column == 0 || background == (Color{}) {
+		return BlankFill{}, false
+	}
+	f := BlankFill{Row: at.Row, Column: at.Column, Background: background}
+	if at.Columns > 1 {
+		f.Columns = at.Columns
+	}
+	return f, true
+}
+
+// End is the column after the last one of the cells.
+func (f BlankFill) End() int { return f.Column + max(f.Columns, 1) }
+
 // Grid places the blocks of one table: a reader keeps one for the table it is
 // reading. The zero Grid is one whose document does not say how wide it is.
 type Grid struct {

@@ -275,6 +275,11 @@ func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit
 		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status), Access: b.SourceAccess},
 	}
 	u.TablesBefore, u.TablesAfter = emptyTables(b.Block)
+	u.Appearance = AppearanceOf(b.Block)
+	if u.Cell != nil {
+		u.Cell.Background = b.Appearance().CellBackground
+	}
+	u.Looks = b.TextLooks()
 	if u.Source.Rev == "" {
 		u.Source.Rev = sourceRevision(b.Block, model.LocaleID(doc.Language))
 	}
@@ -293,6 +298,17 @@ func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit
 	return u
 }
 
+// AppearanceOf is how b looks as a whole, and nil where it looks like the
+// document's default.
+func AppearanceOf(b *model.Block) *Appearance {
+	a := b.Appearance()
+	look := Appearance{Align: a.Align, Color: a.Color, Background: a.Background, Size: a.Size}
+	if look == (Appearance{}) {
+		return nil
+	}
+	return &look
+}
+
 // cellOf is where b sits in its table, and nil where its reader recorded no
 // position, or one that no table has. The spans are the file's own claim until
 // boundSpans has seen the table.
@@ -307,7 +323,8 @@ func cellOf(b *model.Block) *Cell {
 		at = model.LimitPlace(at.Row, at.Column, int(min(g.BBox.W, model.MaxTableColumns)), int(min(g.BBox.H, model.MaxTableRows)))
 	}
 	c := &Cell{Table: s.Cell.Table, Row: at.Row, Column: at.Column, Header: s.Role == model.RoleTableHeader,
-		RowSpan: at.Rows, ColumnSpan: at.Columns, First: s.Cell.Table == b.Name}
+		RowSpan: at.Rows, ColumnSpan: at.Columns, First: s.Cell.Table == b.Name,
+		Blanks: model.CheckedBlanks(s.Cell.Blanks)}
 	if n := s.Cell.Columns; n >= c.Column && n <= model.MaxTableColumns {
 		c.Columns = n
 	}
@@ -327,7 +344,7 @@ func emptyTables(b *model.Block) (before, after []TableSize) {
 	sizes := func(in []model.TableSize) (out []TableSize) {
 		for _, t := range in {
 			if t.Exists() {
-				out = append(out, TableSize{Rows: t.Rows, Columns: t.Columns})
+				out = append(out, TableSize{Rows: t.Rows, Columns: t.Columns, Blanks: model.CheckedBlanks(t.Blanks)})
 			}
 		}
 		return out

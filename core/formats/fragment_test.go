@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/formats"
+	"github.com/neokapi/neokapi/core/formats/asciidoc"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/projection"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -58,6 +60,17 @@ func TestRenderBlockFragment_TableCell(t *testing.T) {
 	assert.Equal(t, "<th>X</th>", html)
 	adoc, _ := formats.RenderBlockFragment(c, "asciidoc")
 	assert.Equal(t, "| X", adoc)
+
+	// A bar in the text is no end of the cell.
+	c.SetSourceText("Yes | no")
+	adoc, _ = formats.RenderBlockFragment(c, "asciidoc")
+	assert.Equal(t, `| Yes \| no`, adoc)
+	table := &projection.RenderNode{Role: model.RoleTable, Children: []*projection.RenderNode{
+		{Role: projection.RoleTableRow, Children: []*projection.RenderNode{
+			{Role: model.RoleTableCell, Runs: c.SourceRuns()}, {Role: model.RoleTableCell, Runs: []model.Run{{Text: &model.TextRun{Text: "Z"}}}},
+		}},
+	}}
+	assert.Equal(t, "[cols=2]\n|===\n| Yes \\| no\n| Z\n|===", asciidoc.FragmentAsciidoc(table))
 }
 
 func TestRenderBlockFragment_Code(t *testing.T) {

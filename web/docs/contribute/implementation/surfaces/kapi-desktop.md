@@ -59,8 +59,8 @@ conflict or a working session, newest session first. Each row shows:
 - the project and how long ago
 - one chip per digest theme the session recorded ("3 names", "1 word")
 - a warning chip for the conflicts
-- one button, which opens the project's tab in Review, on Suggestions. It reads
-  Decide while there is a conflict, and Review otherwise
+- one button, which opens the project's tab in Review, on the suggestions. It
+  reads Decide while there is a conflict, and Review otherwise
 
 A working session adds a chip with a live dot.
 
@@ -175,7 +175,7 @@ per tab while the app runs (`lastPosition`), for the way back.
 
 | Page (address) | What it shows | Served by |
 | --- | --- | --- |
-| **Suggestions** (`review:suggestions`) | one question per suggestion waiting for a person, the same questions `kapi rules` prints ([Kapi Desktop](../../architecture/surfaces/kapi-desktop.md#decide)); on a tab with no checkout, the digest of what was recorded, without the decisions | `RulesDecideView` and `DecideRule`, over `host.App.DecideRules` and `host.App.DecideRule`; `ProjectContextDigest` for a tab with no checkout |
+| **Review** (`review`, or `review:suggestions` for these alone) | among what waits, one question per suggestion, the same questions `kapi rules` prints ([Kapi Desktop](../../architecture/surfaces/kapi-desktop.md#decide)); on a tab with no checkout, the digest of what was recorded, without the decisions | `RulesDecideView` and `DecideRule`, over `host.App.DecideRules` and `host.App.DecideRule`; `ProjectContextDigest` for a tab with no checkout |
 | **Explore** (`context:explore`) | the project's files on a map and the context graph by file and by word, through `@neokapi/context-explorer`; the governs pane renders the same guide the retrieval surface serves ([Context retrieval](../../architecture/context/retrieval.md)) | `ContextAt`, `ContextGoverns`, `ContextLives`, `ContextRelates`, `ContextSearch` |
 | The atlas (`context:atlas`), opened from Explore | the project's context on its axes and over time, through `@neokapi/context-atlas` ([Kapi Desktop](../../architecture/surfaces/kapi-desktop.md#exploring-the-context)) | `ProjectContextAtlas`, over `host.App.ContextAtlas` |
 | **Terms** (`context:terms`) | the terms store: search, facets, provenance, concept relations | `SearchTerms` |

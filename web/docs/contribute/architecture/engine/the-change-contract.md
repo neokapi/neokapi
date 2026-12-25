@@ -613,12 +613,15 @@ someone edits the source while the run works, that edit counts as drift
 against the basis and does not become the basis.
 
 The host also records a translation that the run reproduced unchanged. It
-does this once, when the block history does not already show that a flow
-wrote it from the source the block contains. It does not record it over a
-person's or an agent's write of the same wording, which stays theirs. So the
-history keeps the basis of every translation the loop made. Coverage grades
-an undecided translation by that basis. A decision on the translation starts
-from it, and the staleness gate uses it to find what governed the
+does this once, when the block history does not already show that it was made
+from the source the block contains. A person's or an agent's write of the same
+wording for the same source stays theirs. So the history keeps the basis of
+every translation made through kapi. An operation that changes part of a
+translation (`replace_text`, `mark`) names no source, so its record keeps the
+source the translation was made from. Coverage grades an undecided translation
+by that basis, whoever wrote it. It grades a decided one by it too, once the
+wording has changed after the decision and the source after that. A decision on
+the translation starts from it, and the staleness gate uses it to find what governed the
 translation. The decision ledger stores decisions only, so the block history
 is the only place that keeps that basis.
 

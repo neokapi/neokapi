@@ -281,6 +281,8 @@ function EditorObserverPlugin({
 
   useEffect(() => {
     return editor.registerUpdateListener(({ editorState }) => {
+      // Lexical reports once more as the field leaves the page, which is no edit.
+      if (!editor.getRootElement()) return;
       editorState.read(() => {
         const root = $getRoot();
         const { codedText, spans } = editorStateToCodedText(root);

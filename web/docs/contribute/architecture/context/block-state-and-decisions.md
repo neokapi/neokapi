@@ -167,8 +167,13 @@ the recorded decision again, with no new review. A stale block counts as
 `draft` and keeps its scope from shipping, whether or not a ship gate applies.
 
 A record with no basis has no information about its source. It is therefore
-**unknown** and not stale. It keeps its rung, and `kapi status` counts it. The
-grading rules, the source revisions accepted under each reader's key and the
+**unknown** and not stale. It keeps its rung, and `kapi status` counts it.
+
+A record can also name no translation, by revision or by hash. An approval of
+this kind approves nothing. A rejection of this kind holds back the translation
+that is there until somebody writes another one or decides again.
+
+The grading rules, the source revisions accepted under each reader's key and the
 three ship states are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#the-two-halves-of-the-pairing).
 
@@ -220,6 +225,11 @@ The matching steps are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#following-a-text).
 
 ### Stale and rejected blocks as work {#stale-and-rejected-blocks-are-work}
+
+A block is stale when its translation was made from a source that has changed
+since: the source a decision names, or for a translation nobody decided, the one
+its recorded write names. It makes no difference whether a run, a person or an
+agent wrote it.
 
 A stale block is pending work on any scope. The fan-out handles it like a
 missing translation, and `kapi up --plan` includes it in the cost estimate. A

@@ -96,14 +96,14 @@ func RejectsWording(d UnitDecision, k model.EditionKey, runs []model.Run) bool {
 }
 
 // RecordHash is the transfer hash of b: its content and context hashes, the
-// revision of its source under the project's source language and whether it is
-// translatable, folded by model.ComputeRecordHash. A push sends a block whose record hash the venue
-// does not hold, so a change to an inline code alone is transferred as a
-// change to the wording is. A venue folds the same three from the columns it
-// stores.
+// revision of its source under the project's source language, its layout hash
+// and whether it is translatable, folded by model.ComputeRecordHash. A push
+// sends a block whose record hash the venue does not hold, so a change to an
+// inline code or to a colour alone is transferred as a change to the wording
+// is. A venue folds the same values from what it stores.
 func RecordHash(b *model.Block, source model.LocaleID) string {
 	id := model.ComputeIdentity(b)
-	return model.ComputeRecordHash(id.ContentHash, id.ContextHash, SourceRevision(b, source), b.Translatable)
+	return model.ComputeRecordHash(id.ContentHash, id.ContextHash, SourceRevision(b, source), model.ComputeLayoutHash(b), b.Translatable)
 }
 
 // SourceLanguageMismatch reports why a push that takes source revisions under

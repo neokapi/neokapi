@@ -1274,18 +1274,15 @@ func refusedRung(runs []model.Run, prior model.TargetStatus) model.TargetStatus 
 // nothing more. A record the ledger already holds passes whatever the gate
 // says: re-sending what the platform decided is not a decision.
 //
-// A record that carries no verdict is a basis, and a basis for a unit the
-// ledger holds an established unit on, over the same pairing, is that decision's
-// withdrawal. One the gate refuses is dropped, so the ledger's record stands,
-// and that record goes into the report for the producer to hold too.
+// A record that carries no verdict is a basis. For a unit the ledger holds an
+// approval on, over the same pairing, it withdraws that approval. One the gate
+// refuses is dropped, and the report carries the ledger's record back.
 //
-// A rejection ends the wait for a reviewer, as an approval does, so a new one
-// takes the review permission for the language. One the gate refuses is kept as
-// a basis too, at draft, and the translation waits for a reviewer.
+// A new rejection takes the review permission for the language, as an approval
+// does. One the gate refuses is kept as a basis too, at draft.
 //
-// A rejection of a translation the venue has since replaced judges nothing the
-// venue holds, so it is dropped before anything else is asked, and the report
-// carries the ledger's record back (see dropStaleRejections).
+// A rejection of a translation the venue has since replaced is dropped before
+// anything else is asked (dropStaleRejections).
 //
 // Every accepted verdict is attributed to the authenticated pusher, never to
 // a decider the client names.
@@ -1346,9 +1343,10 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 			continue
 		}
 		// named is the record as the ledger keeps it; the gate judges d as
-		// it was sent.
+		// it was sent. A record the ledger holds has its pairing from there
+		// (nameVerdicts), and names no wording where that one names none.
 		named := d
-		if !g.isSourceDecision(d) {
+		if !g.isSourceDecision(d) && !(inLedger && restatesVerdict(prior, d)) {
 			named = g.namePairing(d)
 		}
 		if inLedger && sameVerdict(prior, named) {
@@ -1548,18 +1546,22 @@ func sameVerdict(a, b venue.UnitDecision) bool {
 	return !platstore.VerdictChanged(a, b)
 }
 
-// nameRejections gives each rejection that leaves out a part of its pairing the
-// part it judged, before anything compares the record with the ledger's. A
-// record the ledger holds already, sent again, judged the translation the
-// ledger names for it, which a draft may have replaced since. Any other judges
-// what the venue holds once the push lands (namePairing).
+// nameVerdicts gives each verdict on a translation that leaves out a part of
+// its pairing the part it judged, before anything compares the record with the
+// ledger's. A record the ledger holds already, sent again, judged what the
+// ledger names for it: a wording that may have been replaced since, or one the
+// ledger does not know either. Otherwise it would approve or reject a wording
+// written after it. Any other verdict judges what the venue holds once the push
+// lands (namePairing). An approval gets that one from vetDecisions, whose gate
+// judges the record as it was sent.
 //
-// A rejection that names no wording would hold none back
-// (venue.RejectsWording), and its unit would get no new draft
+// A rejection without a wording would not hold back a translation that has a
+// draft mark (platstore.RejectsTranslation), and its unit would get no new draft
 // (rejectionsToRedraft).
-func (g *pushGovernor) nameRejections(held, decisions []venue.UnitDecision) []venue.UnitDecision {
+func (g *pushGovernor) nameVerdicts(held, decisions []venue.UnitDecision) []venue.UnitDecision {
 	partial := func(d venue.UnitDecision) bool {
-		return d.ReviewState == venue.ReviewStateRejected && (d.Revision == "" || d.Basis == "")
+		return (d.Revision == "" || d.Basis == "") &&
+			(d.ReviewState == venue.ReviewStateRejected || d.CarriesVerdict() && !g.isSourceDecision(d))
 	}
 	if !slices.ContainsFunc(decisions, partial) {
 		return decisions
@@ -1574,20 +1576,20 @@ func (g *pushGovernor) nameRejections(held, decisions []venue.UnitDecision) []ve
 			continue
 		}
 		prior, ok := ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]
-		if ok && restatesRejection(prior, d) {
-			d.Revision, d.Basis = prior.Revision, prior.Basis
-		} else {
-			d = g.namePairing(d)
+		switch {
+		case ok && restatesVerdict(prior, d):
+			out[i].Revision, out[i].Basis = prior.Revision, prior.Basis
+		case d.ReviewState == venue.ReviewStateRejected:
+			out[i] = g.namePairing(d)
 		}
-		out[i] = d
 	}
 	return out
 }
 
-// restatesRejection reports whether d is the rejection the ledger holds, prior,
-// sent again: nothing it names differs, and it was not recorded later.
-func restatesRejection(prior, d venue.UnitDecision) bool {
-	return prior.ReviewState == venue.ReviewStateRejected &&
+// restatesVerdict reports whether d is the verdict the ledger holds, prior, sent
+// again: nothing it names differs, and it was not recorded later.
+func restatesVerdict(prior, d venue.UnitDecision) bool {
+	return prior.ReviewState == d.ReviewState && prior.CarriesVerdict() == d.CarriesVerdict() &&
 		(d.Revision == "" || d.Revision == prior.Revision) &&
 		(d.Basis == "" || d.Basis == prior.Basis) &&
 		!state.UpdatedBefore(prior.Updated, d.Updated)

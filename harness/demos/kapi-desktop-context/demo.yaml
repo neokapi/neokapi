@@ -17,10 +17,10 @@ aspects:
 # walk creates it on camera and decides on its suggestions.
 #
 # Cue words the walk waits for, by beat: overview (row, decide), decide (codex,
-# claude-code), keep (places, k), word (check, k), choose (codex,
+# claude-code), keep (places, press), word (check, press), choose (codex,
 # claude-code's, keep), assistant (for, basket).
 outro:
-  line: Open Review, and press K on the first suggestion that is right.
+  line: Open Review, and press A on the first suggestion that is right.
 
 narration:
   - id: title
@@ -52,8 +52,8 @@ narration:
     caption: Keep the most used spelling.
     text: >-
       Select KapiMart. The first option is the spelling used most in the
-      project. The line above the buttons shows how many places a check would
-      report. Press K to keep it.
+      project. The line below the spellings shows how many places a check would
+      report. Press A to keep it.
 
   - id: word
     kind: desktop
@@ -62,7 +62,7 @@ narration:
     text: >-
       Next, select basket. Cart appears throughout the store's text, so
       claude-code suggested a rule against basket. The line shows what a check would
-      report. Press K to keep it.
+      report. Press A to keep it.
 
   - id: choose
     kind: desktop
@@ -70,7 +70,7 @@ narration:
     caption: Pick one side, and keep it.
     text: >-
       Now the conflict. codex suggested log in. claude-code's suggestion, sign
-      in, comes from an edit a person made. Pick sign in, and press K to keep
+      in, comes from an edit a person made. Pick sign in, and press A to keep
       it.
 
   - id: assistant
@@ -85,4 +85,4 @@ narration:
   - id: outro
     kind: outro
     text: >-
-      Open Review and press K on each suggestion you want as a rule.
+      Open Review and press A on each suggestion you want as a rule.

@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
@@ -14,14 +15,15 @@ import (
 const checkCategoryTargetSameAsSource = "target-same-as-source"
 
 // identicalTargetRule is the one definition of when a target identical to its
-// source is a settled outcome rather than a unit nobody translated. Both
-// surfaces that feed the ship gate ask it, so they give one answer: the checks
-// gate of `kapi check`, and computeLoopCheckExclusions during `kapi up`.
+// source is a settled outcome rather than a unit nobody translated. Every
+// surface that reports such a unit asks it, so they give one answer: the checks
+// gate of `kapi check`, computeLoopCheckExclusions during `kapi up`, and the
+// findings Review shows (DocumentChecks).
 //
 // Either of two things settles it:
 //
-//   - The project's terms keep the string unchanged: an entry whose target is
-//     its source, such as a product name.
+//   - The project's terms keep the string unchanged (ProtectedTerms), such as a
+//     product name.
 //   - The project's record approves the unit in this locale, with both halves of
 //     the pairing still on disk. A person read the exact pairing. A rejection
 //     settles nothing, and neither does an approval of another translation or
@@ -92,7 +94,7 @@ func (d *identicalTargets) settles(b *model.Block) bool {
 	if r == nil {
 		return false
 	}
-	if r.doNotTranslate(d.sourcePath, d.locale)[b.SourceText()] {
+	if slices.Contains(r.protected(d.sourcePath, d.locale), b.SourceText()) {
 		return true
 	}
 	if d.recorded == nil {
@@ -108,10 +110,10 @@ func (d *identicalTargets) suppresses(f check.Finding, b *model.Block) bool {
 	return f.Category == checkCategoryTargetSameAsSource && d.settles(b)
 }
 
-// doNotTranslate returns the do-not-translate source texts of the terms bound
-// where sourcePath sits, for a locale. A resolution error leaves the rule with
-// nothing to suppress.
-func (r *identicalTargetRule) doNotTranslate(sourcePath, locale string) map[string]bool {
+// protected returns the source texts the terms bound where sourcePath sits keep
+// unchanged in a locale. A resolution error leaves the rule with nothing to
+// suppress.
+func (r *identicalTargetRule) protected(sourcePath, locale string) []string {
 	if r.terms == nil {
 		return nil
 	}
@@ -119,5 +121,5 @@ func (r *identicalTargetRule) doNotTranslate(sourcePath, locale string) map[stri
 	if err != nil {
 		return nil
 	}
-	return doNotTranslateTerms(rules)
+	return ProtectedTerms(rules)
 }

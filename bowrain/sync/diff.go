@@ -247,7 +247,7 @@ func (d *DiffEngine) loadItemHashes(ctx context.Context, projectID, stream strin
 func recordHashes(rows []platstore.BlockHashRow) map[string]string {
 	hashes := make(map[string]string, len(rows))
 	for _, r := range rows {
-		hashes[r.Key()] = model.ComputeRecordHash(r.ContentHash, r.ContextHash, r.SourceRevision, r.Translatable)
+		hashes[r.Key()] = r.Stored().RecordHash()
 	}
 	return hashes
 }
@@ -284,7 +284,7 @@ func (d *DiffEngine) loadBlockHashes(ctx context.Context, view HashView, project
 		// costs nothing (see venue.RecordHash).
 		// A row with no block is read as the column's default, translatable.
 		translatable := sb.Block == nil || sb.Block.Translatable
-		hashes[key] = model.ComputeRecordHash(sb.ContentHash, sb.ContextHash, sb.SourceRevision, translatable)
+		hashes[key] = model.ComputeRecordHash(sb.ContentHash, sb.ContextHash, sb.SourceRevision, platstore.LayoutHash(sb.Block), translatable)
 	}
 
 	view.SetBlockHashes(ctx, itemName, hashes)

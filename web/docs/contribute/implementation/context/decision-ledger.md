@@ -72,7 +72,9 @@ Each writer follows from these rules:
   The server names a record's item by path, and the pull files the record
   under the document's key (`host.DocumentIndex.Key`), where the change
   service files a decision made in the checkout. A pulled record replaces the
-  one under that key only when its `Updated` is later, compared as instants.
+  one under that key only when its `Updated` is later, compared as instants, or
+  when it is the same decision and names the translation that the record in the
+  checkout does not.
   Each pull first moves records an earlier pull filed under a path to the key
   (`WorkStore.RekeyAddresses`).
 - kapi writes a governing fingerprint read back from a content-memory bundle
@@ -226,7 +228,9 @@ strongest signal first:
 3. A pair held elsewhere in the document, for a text that moved.
 4. One half of the pair, the record's own block first. The record is stale
    there.
-5. The record's own key, when the records around it kept theirs.
+5. The record's own key, when the records around it kept theirs. A record that
+   names neither half goes as far as the records around it, when both went the
+   same way.
 
 A record compares by revision when it has one and by hash when it has none, as
 in [Pairing halves](#the-two-halves-of-the-pairing).
@@ -398,14 +402,15 @@ with the entry.
 A **rejection** records the verdict, the rejected translation and the
 reviewer. It keeps the basis from the last approval, or from the run that
 produced the translation, so the block's staleness does not change. For a
-translation without either, such as one written by hand, it records the source
-in front of the reviewer. For a
-translation that the loop produced and that has no decision, the basis is in
-the block history, as the flow's write
+translation without either, such as one put into the file outside kapi, it
+records the source in front of the reviewer. For a translation with no decision,
+the basis is in the block history, as the write that left it: a run's, a
+person's or an agent's
 ([the context store and graph](/contribute/architecture/context/context-store-and-graph#edits-are-recorded-as-content-edit)).
 A decision on that translation starts from that write: its basis, by revision
 and by hash, and the producer's stamp. Coverage grades the write's basis by
-revision. Withdrawing an approval has the same effect. On the server, a
+revision, whoever wrote the translation (`madeFromSource`). An edit made outside
+kapi names no source, so nothing grades it. Withdrawing an approval has the same effect. On the server, a
 rejection also clears the draft mark, which schedules a new draft.
 
 **A rejected block is work, whatever the basis shows.** A comparison of the two
@@ -441,19 +446,59 @@ withholds this number from the produced count, and the worker's own predicate
 selects the same set.
 
 What withholds a scope from shipping is wider: every translation that still has
-the wording its latest decision rejects (`venue.RejectsWording`). It includes a
-block that no pass drafts again, because a reviewer rejected its drafts too
-often or because the last draft gave the rejected wording once more. Locally,
+the wording its latest decision rejects (`venue.RejectsWording`, and below for a
+rejection that names no wording). It includes a block that no pass drafts again,
+because a reviewer rejected its drafts too often or because the last draft gave
+the rejected wording once more. Locally,
 `RejectedLeftForPerson` counts the blocks that reached the limit. On the server,
 `DecisionBasisTally.Rejected` counts every such translation, and
 `rejected_awaiting_person_blocks` in the dashboard stats counts those that only a
 person settles. SQL cannot compute the revision of a translation, so
 the store reads the rejected ones and compares them in Go.
 
-A rejection from before records had a revision names no wording. On the server
-it holds the translation back until the ledger row has a draft mark for the
-current source, which every new wording leaves (`platstore.RejectsTranslation`).
-The ship state and a delivery both ask that function.
+**A verdict can name no translation.** A record with neither `revision` nor
+`targetHash` does not say what was approved or rejected, so the two verdicts
+count differently:
+
+- An **approval** approves nothing (`state.UnitState.ApprovesUnknown`), and the
+  text waits for review.
+- A **rejection** holds back the translation that is there until somebody writes
+  another one or decides again.
+
+The write that ends such a rejection also gives it its name. On the server, a
+write that replaces the translation stores the revision of the replaced one on
+the ledger row, in the same transaction (`markWritten`). The rejected wording is
+then rejected again if it comes back, and a pass does not keep a draft that
+repeats it. Where the rejection held nothing back, because the text had no
+translation or was written since, the row gets the revision of an absent
+translation. The ship state, a delivery and the document page all ask
+`platstore.RejectsTranslation`. It also reads the draft mark of the row, for a
+translation written before the server gave the name.
+
+In a checkout, the ledger keeps the record as it is, and each reader finds the
+name in the block history (`loopWrites.replacedSince`): the translation that a
+run or a person replaced first after the rejection. An edit of the file counts
+too, before anything recorded it. A pulled translation does not end the
+rejection, because the server sends the name with it when it has one. The
+[pull gate](../../architecture/server/push-and-pull.md#the-pull-gate) skips the
+translation until then. The record may name no source either. The pull then adds
+the content hash of the text it files the record on, so that the record can
+[follow its text](#following-a-text). A push does not send that hash.
+
+Only a reviewer can take such a record back on the server.
+
+The server's ledger had such records from pushes before a push recorded what it
+judged. Migration 118 of the content store names each of them once
+(`nameVerdicts`), where `block_history` shows the translation that the verdict
+found. The history has a row for each change of the words, and none for a
+change of the codes alone. So the migration names the present translation only
+where the store itself agrees: an approved translation is still established,
+and a rejected one has no current draft mark. Where the words changed
+afterwards, it names the earlier translation. It leaves a record as it is when
+the verdict is not in the history, or was recorded again after the words
+changed. It never fills in the source, because the history of a translation does
+not show every change of its source. A row's time stays as it was, and its
+`written_xid` moves, so the next pull hands the record out again.
 
 **A decided block is redrafted once per source change.** A redraft cannot make
 a decision. So a stale decision stays stale until a person reviews it again. A
@@ -546,9 +591,9 @@ The record absorber (`host/recordabsorb.go`) follows one rule for a pairing
 that the project's own record contradicts. It absorbs a committed target
 against the source that the target really translates:
 
-- For a locale with a decision, this is the wording recovered from the
-  decision's basis: its revision, or its hash for a decision recorded before
-  revisions.
+- For a translation whose source is recorded, this is the wording recovered from
+  that basis: the decision's, or the write's where nobody decided. It is found by
+  its revision, or by its hash for a decision recorded before revisions.
 - For a source rewrite that affects every locale, this is the wording in the
   block store when the pass last read the working tree.
 
@@ -557,9 +602,9 @@ translation with it, and a later lookup classifies the current source against
 it (`edit.Classify`). If kapi cannot recover that wording, it does not write
 the pair. So the corpus never stores a translation of a sentence that the
 project has removed. Once the target has also changed, the record describes
-neither half of the content on disk. The absorber then absorbs the pair like
-any undecided pair. So a person who rewrites a sentence and its translation
-together keeps the pairing they wrote.
+neither half of the content on disk. The absorber then absorbs the pair as it
+stands. So a person who rewrites a sentence and its translation together keeps
+the pairing they wrote.
 
 **An identical translation counts only with an approval.** The absorber drops
 a target equal to its source when it has no approval. Such a pair is far more
@@ -574,11 +619,12 @@ when correct.
 `target-same-as-source` is a heuristic for "nobody translated this". An
 approval means that a person read that exact pairing and accepted it. So the
 check does not report an approved identical target, and the ship gate does
-not fail on it. The project's terms resolve it in the same way, for an entry
-whose target equals its source. Both cases are one rule
-(`host.identicalTargetRule`), because two surfaces use it: the `kapi check`
-gate, and the check exclusions that demote a block below `translated` during
-`kapi up`. This applies only to that one finding. A dropped placeholder on an
+not fail on it. The project's terms resolve it in the same way, for a term
+marked do-not-translate and for an entry whose target equals its source. Both
+cases are one rule (`host.identicalTargetRule`), because three surfaces use it:
+the `kapi check` gate, the check exclusions that demote a block below
+`translated` during `kapi up`, and the findings that Review shows and marks its
+list with (`host.DocumentChecks`). This applies only to that one finding. A dropped placeholder on an
 approved block is still a defect, and the approval does not cover it.
 
 ## Governing context of a decision {#what-governed-the-decision}
@@ -597,10 +643,14 @@ Two writers set the governing context:
 - A **basis** that the update loop writes for its own output records the
   producer's stamp. The run that wrote the target is the run that records it.
 
-A hand-typed translation records no context, because no process can confirm
-the context it was written under. The server ledger has the same column for a
-decision, so a push and a pull agree on it. An undecided translation stores
-the stamp on its edition's origin.
+A translation that a person or an agent writes through kapi records the context
+its commit check held it to (`CheckOutcome.Governing`), in the block history
+only. The next draft of the block then gets that wording as its earlier version.
+The staleness gate does not hold such a translation to a changed context, and a
+push does not send the value. A translation typed into the file outside kapi
+records no context, because nothing checked it. The server ledger has the same
+column for a decision, so a push and a pull agree on it. An undecided
+translation stores the stamp on its edition's origin.
 
 The fingerprint is independent of the record's identity signals. Neither can
 be derived from the other. `contextHash` identifies *which block* this is

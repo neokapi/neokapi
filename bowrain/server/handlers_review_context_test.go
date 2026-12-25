@@ -431,7 +431,7 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 		ItemName: middle.ItemName, Unit: middle.SourceID, Variant: "fr", Status: "established",
 		ReviewState: "approved", DecidedBy: "owner@rc.test", DecidedAt: "2026-09-01T11:00:00Z",
 		Note: "Matches the approved wording", Basis: middle.SourceRevision,
-		Updated: "2026-09-01T11:00:00Z",
+		Revision: platstore.TargetRevision(middle, "fr"), Updated: "2026-09-01T11:00:00Z",
 	}})
 	require.NoError(t, derr)
 	record := &state.UnitState{

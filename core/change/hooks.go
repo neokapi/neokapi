@@ -61,6 +61,10 @@ type CheckOutcome struct {
 	// the edition changes them, so they are reported with the document's
 	// findings and never refuse the change.
 	Standing []Finding
+	// Governing is the fingerprint of the governance the edition was checked
+	// under. It is empty for an ungoverned edition, and from a check that names
+	// none.
+	Governing string
 }
 
 // CommitCheck runs the deterministic rules that govern the changed editions
@@ -143,6 +147,9 @@ type Transition struct {
 	// Tool is the tool in a flow that changed the edition, where the record
 	// can name one.
 	Tool string
+	// Governing is the fingerprint of the governance the commit check held the
+	// edition to (CheckOutcome.Governing).
+	Governing string
 }
 
 // Record is what the service hands the recorder after the homes committed.

@@ -384,6 +384,46 @@ function codePointSpanForAnchor(top: Run[], anchor: Anchor): CharSpan | null {
   }
 }
 
+/**
+ * Where each of many ranges is, as `charSpanForAnchor` gives it for one, with
+ * the text measured once. A text can look different at every word, and each
+ * difference is a range. Null for any other kind of anchor, and for a range in
+ * a form of a plural or a select.
+ */
+export function charSpansForRanges(
+  runs: Run[] | undefined,
+  anchors: readonly Anchor[],
+): (CharSpan | null)[] {
+  if (anchors.length === 0) return [];
+  const seq = runs ?? [];
+  const starts = [0];
+  for (const run of seq) starts.push(starts[starts.length - 1] + runFlatLength(run));
+  const text = runsPlainText(seq);
+  // Where each code point starts, for a text with characters of two units.
+  let indexes: number[] | undefined;
+  if (text.length !== starts[seq.length]) {
+    indexes = [];
+    let at = 0;
+    for (const ch of text) {
+      indexes.push(at);
+      at += ch.length;
+    }
+    indexes.push(at);
+  }
+  const boundary = ({ run, offset = 0 }: RunPos): number | null => {
+    if (run < 0 || run > seq.length || offset < 0) return null;
+    if (offset > (run === seq.length ? 0 : starts[run + 1] - starts[run])) return null;
+    const at = starts[run] + offset;
+    return indexes ? indexes[at] : at;
+  };
+  return anchors.map((a) => {
+    if (a.kind !== "range" || (a.path?.length ?? 0) > 0) return null;
+    const start = boundary(runPosOf(a.start));
+    const end = boundary(runPosOf(a.end));
+    return start === null || end === null || end < start ? null : { start, end };
+  });
+}
+
 // ── Anchor → text runs ───────────────────────────────────────────────────────
 //
 // A renderer that draws each text run as its own element, with codes as chips

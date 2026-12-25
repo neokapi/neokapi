@@ -90,6 +90,15 @@ func TestReviewedIndex_GradeBasis(t *testing.T) {
 			wantApplies: true,
 		},
 		{
+			// Somebody approved a translation of this source, and nothing says
+			// that it was this one.
+			name:      "a decision that names no translation applies to none",
+			rec:       state.UnitState{Status: model.TargetStatusEstablished, Decision: decision, ContentHash: state.SourceHash(source)},
+			source:    source,
+			target:    target,
+			wantBasis: basisCurrent,
+		},
+		{
 			// The whole point of the loop's own record: the same rewrite, under
 			// a translation nobody has decided, reads the same way.
 			name: "a basis the loop recorded, source moved, is stale",

@@ -90,7 +90,8 @@ the checkout.
 ## Identity and versions {#identity-and-versions}
 
 A block ID addresses a block in a project and stream. Hashes of its
-source and context let a reader compare versions of the content.
+source and context let a reader compare versions of the content. A block of a
+document also has its place in a table and its look, which count for neither hash.
 Two blocks with the same text can still have different IDs. A version is a named
 snapshot of a stream that two versions can be diffed against. A release tag
 is a copy of a stream's translations kept with the tag, which a build pulls

@@ -45,6 +45,8 @@ type ContextExchange struct {
 type ContextConflict struct {
 	// Concept names the concept: a term of it, or its id.
 	Concept string `json:"concept"`
+	// ConceptID is its id, for the command that found the conflict.
+	ConceptID string `json:"-"`
 	// Kept is the change that stands, the later one: "yours" or "theirs".
 	Kept string `json:"kept"`
 }

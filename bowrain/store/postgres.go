@@ -1247,15 +1247,14 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		return err
 	}
 
-	// When storing blocks for a specific item, map format-reader IDs (source_id)
-	// to internal project-unique IDs.
+	// For the blocks of one item, map the reader's IDs (source_id) to the
+	// project's own.
 	//
 	// Both directions are loaded, because a block can arrive carrying either
 	// kind of ID. A push or a format read supplies the caller's own ID. A caller
-	// that read blocks out of this store (the extraction worker, the editor
-	// writing a parsed item back) hands back the internal ID. Treated as a new
-	// caller ID, it would mint a second row for stored content, with two rows
-	// sharing a content_hash (#1527).
+	// that read blocks out of this store, such as the extraction worker, hands
+	// back the internal ID. Treated as a new caller ID, it would mint a second
+	// row for stored content.
 	//
 	// Content that arrives at a path whose file was retired takes the retired
 	// rows back first, so the maps below find them (returnItemTx).
@@ -1647,7 +1646,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		}
 	}
 
-	return markWritten(ctx, tx, projectID, stream, changed)
+	return markWritten(ctx, tx, projectID, stream, changed, owed)
 }
 
 // projectSourceLanguagePg is the language a project's source is written in,
@@ -2226,6 +2225,12 @@ func (s *PostgresStore) countItems(ctx context.Context, projectID, stream string
 	return out, legacy.Err()
 }
 
+// layoutHashColumn reads the layout hash a block b was stored with out of its
+// properties (platstore.PropLayoutHash). The column is text, and most blocks
+// have no such property, so nothing is parsed for them.
+const layoutHashColumn = `CASE WHEN strpos(b.properties, '"` + platstore.PropLayoutHash + `"') > 0
+	THEN COALESCE(substring(b.properties from '"` + platstore.PropLayoutHash + `": ?"([0-9a-f]*)"'), '') ELSE '' END`
+
 // ListBlockHashes reads the stream's identity and hash columns in one query,
 // with the version each block's file last pushed.
 func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream string) ([]platstore.BlockHashRow, error) {
@@ -2233,7 +2238,7 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable, `+pushedColumns+`
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, `+layoutHashColumn+`, b.translatable, `+pushedColumns+`
 		 FROM blocks b`+pushedJoin+` WHERE b.project_id = $1 AND b.stream = $2
 		 ORDER BY b.item_name, `+BlockIDOrder, projectID, stream)
 	if err != nil {
@@ -2244,7 +2249,7 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	for rows.Next() {
 		var r platstore.BlockHashRow
 		var p pushedScan
-		if err := rows.Scan(append([]any{&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable}, p.into()...)...); err != nil {
+		if err := rows.Scan(append([]any{&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.LayoutHash, &r.Translatable}, p.into()...)...); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
 		p.set(&r)

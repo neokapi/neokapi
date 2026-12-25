@@ -46,23 +46,33 @@ func formatPlanLine(plan UpPlanOutput) string {
 		return "plan: every block has a committed target the content memory answers, so this run verifies gates"
 	}
 	// The kinds of work the run will do, then what it costs. Each kind is named
-	// on its own. A stale unit is one a person had decided, and the run spends
-	// a provider call replacing that decision's subject. An unanswered unit
-	// holds a translation the record does not stand behind, and the draft
-	// replaces it. The leverage and token figures cover all of them, because
-	// the run treats them alike.
+	// on its own. A stale unit holds a translation of an earlier source, and
+	// the run spends a provider call replacing it. An unanswered unit holds a
+	// translation the record does not stand behind, and the draft replaces it.
+	// The leverage and token figures cover all of them, because the run treats
+	// them alike.
 	var work []string
 	if t.MissingTarget > 0 {
 		work = append(work, fmt.Sprintf("%d block(s) missing", t.MissingTarget))
 	}
 	if t.Stale > 0 {
-		work = append(work, fmt.Sprintf("re-drafting %d stale block(s): their source changed since the translation was decided", t.Stale))
+		// A run whose flow drafts nothing leaves the ones the content memory
+		// does not answer as they are.
+		doing := "re-drafting "
+		if !plan.FlowDrafts {
+			doing = ""
+		}
+		work = append(work, fmt.Sprintf("%s%d stale block(s): their source changed since the translation was made", doing, t.Stale))
 	}
 	if t.OutdatedFiles > 0 {
 		work = append(work, fmt.Sprintf("writing %d translated file(s) again: their source lost a text or has its texts in another order", t.OutdatedFiles))
 	}
 	if t.Unanswered > 0 {
-		work = append(work, fmt.Sprintf("drafting %d block(s) the content memory does not answer", t.Unanswered))
+		doing := "drafting "
+		if !plan.FlowDrafts {
+			doing = ""
+		}
+		work = append(work, fmt.Sprintf("%s%d block(s) the content memory does not answer", doing, t.Unanswered))
 	}
 	// Stored AI translations are named the way the run's own per-locale line
 	// names them, and only when there are any: a run that serves nothing from
@@ -73,6 +83,9 @@ func formatPlanLine(plan UpPlanOutput) string {
 	}
 	line := fmt.Sprintf("plan: %s · %d recycled%s · %d AI · ≈%s tokens%s",
 		strings.Join(work, " · "), t.MemoryExact, drafts, t.AIRemaining, compactTokens(t.TokenEstimate), olderPromptNote(plan))
+	if t.OutOfReach > 0 {
+		line += fmt.Sprintf(" · %d left as they are: this run drafts nothing", t.OutOfReach)
+	}
 	if plan.Provider != "" {
 		if plan.Subscription {
 			line += fmt.Sprintf(" · %s (your subscription)", plan.Provider)
@@ -227,6 +240,7 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	// agents and CI; otherwise a renderer paints per-locale progress
 	// on stderr, in place on a TTY, line-per-event on plain streams.
 	// --quiet keeps today's summary-only behavior.
+	planned := plannedUp(cmd)
 	jsonOut := BoolFlag(cmd, "json") && !printing
 	var onEvent func(convergence.Event)
 	var stream *output.NDJSONStream
@@ -246,7 +260,7 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 		// preamble silently vanishing looks identical to a build where it was
 		// never printed, and the usual cause (a memory store that will not open)
 		// is the same fault that would make the plan's leverage figure wrong.
-		if plan, perr := a.computeProjectPlan(cmd.Context(), proj, projectPath, planRun{cmd: cmd, noChecks: BoolFlag(cmd, "no-checks")}); perr != nil {
+		if plan, perr := a.computeProjectPlan(cmd.Context(), proj, projectPath, planned); perr != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: up: cannot show the plan preamble: %v (the run continues)\n", perr)
 		} else {
 			if !decided {
@@ -267,7 +281,7 @@ func (a *App) ExecuteUp(cmd Command, projectPath string) error {
 	var olderOutcome *OlderPromptOutcome
 	var olderPlan UpPlanOutput
 	if (jsonOut || a.Quiet) && !printing {
-		if plan, perr := a.computeProjectPlan(cmd.Context(), proj, projectPath, planRun{cmd: cmd, noChecks: BoolFlag(cmd, "no-checks")}); perr != nil {
+		if plan, perr := a.computeProjectPlan(cmd.Context(), proj, projectPath, planned); perr != nil {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Warning: up: cannot count the AI translations made with an older prompt: %v (the run continues)\n", perr)
 		} else {
 			olderPlan = planUnder(plan, a.olderPrompt)

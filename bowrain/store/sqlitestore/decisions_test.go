@@ -24,9 +24,8 @@ func sourceRevision(text string) string {
 	return venue.SourceRevision(model.NewBlock("", text), model.LocaleEnglish)
 }
 
-// The SQLite ledger honors the same contract the Postgres store's
-// decisions_test.go pins — one contract, two backends. Compact rather than
-// exhaustive: the shared semantics (idempotency, last-writer-wins, freshness,
+// The SQLite ledger honors the contract the Postgres store's decisions_test.go
+// pins. This test is compact: the shared semantics (idempotency, last-writer-wins, freshness,
 // the use-case-2 demotion) are asserted once here to catch backend drift.
 func TestUnitDecisions_SQLiteContract(t *testing.T) {
 	s := newTestStore(t)
@@ -90,7 +89,7 @@ func TestUnitDecisions_SQLiteContract(t *testing.T) {
 }
 
 // TestUnitDecisions_RestoredSourceFindsItsApproval_SQLite: a source that comes
-// back to the wording a decision blessed converges on that decision — the
+// back to the wording a decision blessed converges on that decision. The
 // projection returns to the decided rung with no second review.
 func TestUnitDecisions_RestoredSourceFindsItsApproval_SQLite(t *testing.T) {
 	s := newTestStore(t)
@@ -332,7 +331,7 @@ func TestRecordDraftBases_SQLite(t *testing.T) {
 
 // TestUpsertUnitDecisions_StaleBasisDoesNotProject_SQLite: a decision arriving
 // against source this store has since rewritten is recorded in the ledger and
-// projects nothing — the approval was for wording the project no longer has.
+// projects nothing. The approval was for wording the project no longer has.
 func TestUpsertUnitDecisions_StaleBasisDoesNotProject_SQLite(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
@@ -645,8 +644,8 @@ func TestTallyDecisionBasis_RejectionOwesADraft_SQLite(t *testing.T) {
 	assert.Equal(t, 1, got.Rejected)
 	assert.Equal(t, 1, got.RejectedForPerson)
 
-	// The record of "bare" names no wording. It rejects the translation there
-	// is as long as nobody has written one since.
+	// The record of "bare" names no wording, and the text had no translation.
+	// The first one ends the rejection, also when the text needs a new draft.
 	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
 		block("bare", "Sign out", "Logg ut"),
 	}))
@@ -654,7 +653,7 @@ func TestTallyDecisionBasis_RejectionOwesADraft_SQLite(t *testing.T) {
 	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
 		{ItemName: "en.json", Unit: "bare", Variant: "nb"},
 	}))
-	assert.Equal(t, 2, tally().Rejected)
+	assert.Equal(t, 1, tally().Rejected)
 }
 
 // TestUnitDecisions_RevisionPairingRoundTrips_SQLite: the revision pairing a

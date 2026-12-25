@@ -95,7 +95,7 @@ func TestReadPassage_ARejectedTranslationWaitsForNoReviewer(t *testing.T) {
 	require.NoError(t, err)
 	record := s.unitDecisionFor(t.Context(), projID, "main", row, "fr")
 	require.Equal(t, venue.ReviewStateRejected, record.ReviewState)
-	assert.Empty(t, reviewProvenanceOf(record, row, "fr").ReviewState, "nor is it in force beside the text")
+	assert.Empty(t, reviewProvenanceOf(record, row, "fr", nil).ReviewState, "nor is it in force beside the text")
 	owed, err := rejectedAwaitingDraft(t.Context(), s.ContentStore, projID, "main", nil)
 	require.NoError(t, err)
 	assert.Empty(t, owed, "no run drafts over what the translator wrote")
@@ -114,10 +114,46 @@ func TestReadPassage_ARejectedTranslationWaitsForNoReviewer(t *testing.T) {
 	assert.Equal(t, [2]bool{false, true}, [2]bool{e.Waiting, e.Rejected})
 	assert.False(t, queued())
 
+	// A rejection that does not say which wording it is about is one of the
+	// translation there is, until somebody writes another.
+	unname := func() {
+		t.Helper()
+		_, err := s.ContentStore.(*bstore.PostgresStore).DB().ExecContext(t.Context(), `UPDATE unit_decisions SET revision = '' WHERE project_id = $1`, projID)
+		require.NoError(t, err)
+	}
+	inForce := func() string {
+		t.Helper()
+		b := s.ContentStore.(*bstore.PostgresStore)
+		row, err := b.GetBlock(t.Context(), projID, "main", sb.ID)
+		require.NoError(t, err)
+		d := s.unitDecisionFor(t.Context(), projID, "main", row, "fr")
+		since, err := readDraftedSince(t.Context(), b, projID, "main", []venue.UnitDecision{*d})
+		require.NoError(t, err)
+		return reviewProvenanceOf(d, row, "fr", since).ReviewState
+	}
+	unname()
+	e, mark = read()
+	assert.True(t, e.Rejected)
+	assert.Equal(t, "Rejected", mark.Title)
+	assert.Equal(t, venue.ReviewStateRejected, inForce())
+	assert.False(t, queued())
+	send("translator", setText(fr, e.Rev, "Rien de rien."))
+	e, mark = read()
+	assert.Equal(t, [2]bool{true, false}, [2]bool{e.Waiting, e.Rejected})
+	assert.Equal(t, "Rejected, in another wording", mark.Title)
+	assert.Empty(t, inForce())
+	assert.True(t, queued())
+
 	send("reviewer", decide(fr, e.Rev, change.OutcomeEstablish))
 	e, mark = read()
 	assert.Equal(t, [2]bool{false, false}, [2]bool{e.Waiting, e.Rejected})
 	assert.Equal(t, "Approved", mark.Title)
+
+	// An approval that does not say which wording it is about is one of none.
+	unname()
+	_, mark = read()
+	assert.Zero(t, mark)
+	assert.Empty(t, inForce())
 
 	send("reviewer", decide(fr, e.Rev, change.OutcomeWithdraw))
 	e, mark = read()
@@ -127,10 +163,69 @@ func TestReadPassage_ARejectedTranslationWaitsForNoReviewer(t *testing.T) {
 	require.NoError(t, err)
 	record = s.unitDecisionFor(t.Context(), projID, "main", row, "fr")
 	require.NotEmpty(t, record.DecidedBy)
-	assert.Empty(t, reviewProvenanceOf(record, row, "fr").By, "who took it back did not write the text")
+	assert.Empty(t, reviewProvenanceOf(record, row, "fr", nil).By, "who took it back did not write the text")
 	send("translator", setText(fr, e.Rev, "Il n'y a rien."))
 	_, mark = read()
 	assert.Empty(t, mark.Title, "nothing was decided about the new wording")
+}
+
+// A decision counts for the wording it names. One that names none counts only as
+// a rejection, and only until somebody writes another translation. While the
+// server holds no translation, the decision stands as it came.
+func TestDraftedSince_InForce(t *testing.T) {
+	fr := model.Variant("fr")
+	present, another := []model.Run{model.TextR("Bonjour")}, []model.Run{model.TextR("Salut")}
+	approved, rejected := venue.ReviewStateApproved, venue.ReviewStateRejected
+	for name, tc := range map[string]struct {
+		review    string
+		named     []model.Run
+		held      bool
+		written   bool
+		counts    bool
+		holdsBack bool
+		title     string
+	}{
+		"an approval of the present wording":        {review: approved, named: present, held: true, counts: true, title: "Approved"},
+		"an approval of another wording":            {review: approved, named: another, held: true, title: "Approved, in another wording"},
+		"an approval of a text the server lacks":    {review: approved, named: present, counts: true, title: "Approved"},
+		"an approval of no known wording":           {review: approved, held: true},
+		"the same of a text the server lacks":       {review: approved},
+		"a rejection of the present wording":        {review: rejected, named: present, held: true, counts: true, holdsBack: true, title: "Rejected"},
+		"a rejection of another wording":            {review: rejected, named: another, held: true, title: "Rejected, in another wording"},
+		"a rejection of a text the server lacks":    {review: rejected, named: present, counts: true, title: "Rejected"},
+		"a rejection of no known wording":           {review: rejected, held: true, counts: true, holdsBack: true, title: "Rejected"},
+		"the same after another was written":        {review: rejected, held: true, written: true, title: "Rejected, in another wording"},
+		"the same rejection of a text it now lacks": {review: rejected, counts: true, title: "Rejected"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sb := &venue.StoredBlock{Block: model.NewBlock("b", "Hello"), ItemName: "en.json", SourceID: "b", SourceRevision: "r:now"}
+			if tc.held {
+				sb.Block.SetTargetRuns("fr", present)
+			}
+			d := venue.UnitDecision{ItemName: "en.json", Unit: "b", Variant: "fr", ReviewState: tc.review}
+			if tc.named != nil {
+				d.Revision = model.RunsRevision(fr, tc.named)
+			}
+			since := draftedSince{}
+			if tc.written {
+				since[platstore.TranslationRef{ItemName: "en.json", Unit: "b", Variant: "fr"}] = sb.SourceRevision
+			}
+			assert.Equal(t, tc.counts, since.inForce(d, sb, fr))
+			assert.Equal(t, tc.holdsBack, since.rejects(d, sb, fr))
+
+			marker := &decisionMarker{src: &streamPassages{
+				proj: &platstore.Project{DefaultSourceLanguage: "en"}, rows: map[string]*venue.StoredBlock{"b": sb},
+				decisions: map[decisionOn]venue.UnitDecision{{"b", "fr"}: d}, marks: since,
+			}, names: &actorNames{}}
+			marks, err := marker.Marks(t.Context(), passage.MarkQuery{Edition: fr, Blocks: []passage.Block{{Block: sb.Block, ID: "b"}}})
+			require.NoError(t, err)
+			title := ""
+			if len(marks) > 0 {
+				title = marks[0].Title
+			}
+			assert.Equal(t, tc.title, title)
+		})
+	}
 }
 
 // narrowsAsItSays holds a narrowed document to the document: it keeps the texts

@@ -348,11 +348,14 @@ func (f *following) anchor() {
 // window is where a record may go: strictly between the blocks lo and hi, which
 // the nearest settled records before and after it have. Those are records of its
 // own series where the series has one on that side, else of any series, else
-// the ends of the document. moved reports that either of the two left its own
-// key.
+// the ends of the document.
+//
+// moved reports that either of the two left its own key. by is how many blocks
+// both went, or zero where they did not go together.
 type window struct {
 	lo, hi int
 	moved  bool
+	by     int
 }
 
 func (w window) has(i int) bool { return i > w.lo && i < w.hi }
@@ -361,6 +364,7 @@ func (w window) has(i int) bool { return i > w.lo && i < w.hi }
 type neighbor struct {
 	at    int
 	moved bool
+	by    int
 }
 
 // windows gives every record its window as the records settled so far draw it.
@@ -376,13 +380,26 @@ func (f *following) windows() []window {
 			}
 			set(r, n)
 			if f.at[r] != Lost {
-				last = neighbor{f.at[r], f.at[r] != f.own[r]}
+				last = neighbor{at: f.at[r], moved: f.at[r] != f.own[r]}
+				if f.own[r] != Lost {
+					last.by = f.at[r] - f.own[r]
+				}
 				bySeries[f.series[r]] = last
 			}
 		}
 	}
-	near(slices.All(f.order), -1, func(r int, n neighbor) { out[r].lo, out[r].moved = n.at, n.moved })
-	near(slices.Backward(f.order), len(f.doc), func(r int, n neighbor) { out[r].hi, out[r].moved = n.at, out[r].moved || n.moved })
+	near(slices.All(f.order), -1, func(r int, n neighbor) { out[r] = window{lo: n.at, moved: n.moved, by: n.by} })
+	near(slices.Backward(f.order), len(f.doc), func(r int, n neighbor) {
+		w := &out[r]
+		w.hi, w.moved = n.at, w.moved || n.moved
+		switch {
+		case n.at == len(f.doc): // no record behind it
+		case w.lo == -1:
+			w.by = n.by
+		case w.by != n.by:
+			w.by = 0
+		}
+	})
 	return out
 }
 
@@ -587,14 +604,25 @@ func (f *following) halves() {
 }
 
 // rest places the records that find nothing they name. One stays at its key
-// while the records around it stay at theirs. A record of a source alone says
-// which text a translation was made from: when as many blocks are left in a
-// window as such records, those texts were rewritten, and each record goes with
-// its own in order.
+// while the records around it stay at theirs, and one that names nothing at all
+// goes as far as they went. A record of a source alone says which text a
+// translation was made from: when as many blocks are left in a window as such
+// records, those texts were rewritten, and each record goes with its own in
+// order.
 func (f *following) rest() {
 	in := f.windows()
 	for _, r := range f.order {
-		if i := f.own[r]; f.at[r] == Lost && i != Lost && !f.taken[i] && !in[r].moved {
+		i := f.own[r]
+		if f.at[r] != Lost || i == Lost {
+			continue
+		}
+		if in[r].moved {
+			rec := f.records[r]
+			if i += in[r].by; in[r].by == 0 || rec.Source != "" || rec.Target != "" || !in[r].has(i) {
+				continue
+			}
+		}
+		if !f.taken[i] {
 			f.give(r, i)
 		}
 	}

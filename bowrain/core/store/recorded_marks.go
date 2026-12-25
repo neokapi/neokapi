@@ -40,6 +40,10 @@ var recordedOverlays = []model.OverlayType{noteOverlay, model.OverlayEntity, mod
 // arriving mark gives way to a person's on the same words, and takes a free id
 // when a kept mark has its own.
 //
+// What the file does say, where it puts a block and how it shows it, replaces
+// what the row holds (dropLayout), and its hash is recorded for the next push
+// to compare with (PropLayoutHash).
+//
 // rows are the item's stored rows as the write's own transaction reads them.
 func KeepRecordedMarks(rows []*venue.StoredBlock, arriving []*model.Block) {
 	byRowID := map[string]*venue.StoredBlock{}
@@ -64,10 +68,12 @@ func KeepRecordedMarks(rows []*venue.StoredBlock, arriving []*model.Block) {
 		if found && row.Block == b {
 			continue
 		}
+		stampLayoutHash(b)
 		dropPersonsMarks(b)
 		if !found {
 			continue
 		}
+		dropLayout(row.Block, b)
 		for _, kind := range recordedOverlays {
 			keepRecorded(row.Block, b, kind)
 		}

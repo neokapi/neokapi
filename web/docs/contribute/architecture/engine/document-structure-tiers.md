@@ -177,6 +177,15 @@ always uses tier 2, even for a tagged PDF, while a native `kapi` run uses tier
 1. The structure of a tagged PDF can therefore differ between the Lab and the
 CLI. A comment at the call site documents this.
 
+### Tables {#tables}
+
+A reader gives a table as a group with a group for each row and a block for each
+text in its cells. An empty cell has no block, because there is no text to
+translate or to check. The size of the table and the place of each cell stand on
+the blocks around it, in their `structure` annotation, so a consumer that keeps
+only blocks can still draw the whole table
+([the content model](../foundations/content-model.md#anchoring-and-provenance)).
+
 ### Structure from an external converter {#structure-from-an-external-converter}
 
 A document converter that has already recovered the layout can pass its

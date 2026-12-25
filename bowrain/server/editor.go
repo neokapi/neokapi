@@ -411,7 +411,13 @@ type BlockInfoResponse struct {
 	Level int    `json:"level,omitempty"`
 	// Markup is "markdown" when the block's text is written in Markdown
 	// (passage.MarkupOf), empty for plain text.
-	Markup         string                     `json:"markup,omitempty"`
+	Markup string `json:"markup,omitempty"`
+	// Appearance is how the block looks as a whole, Looks how the parts of its
+	// source look, and CellBackground the colour of its table cell, each where
+	// it differs from the document's default.
+	Appearance     *passage.Appearance        `json:"appearance,omitempty"`
+	Looks          []model.TextLook           `json:"looks,omitempty"`
+	CellBackground model.Color                `json:"cell_background,omitzero"`
 	Source         string                     `json:"source"`
 	SourceRuns     []model.Run                `json:"source_runs,omitempty"`
 	Targets        map[string]BlockTargetInfo `json:"targets"`
@@ -1726,6 +1732,8 @@ func storedBlockToInfoResponse(sb *venue.StoredBlock, targetLocales []string) Bl
 	role, level := passage.RoleOf(sb.Block)
 	bi.Role, bi.Level = string(role), level
 	bi.Markup = passage.MarkupOf(sb.ItemName, bi.Source)
+	bi.Appearance, bi.Looks = passage.AppearanceOf(sb.Block), sb.Block.TextLooks()
+	bi.CellBackground = sb.Block.Appearance().CellBackground
 	enrichBlockInfoResponse(&bi, sb.Block, targetLocales)
 	enrichBlockEntities(&bi, sb.Block)
 	return bi

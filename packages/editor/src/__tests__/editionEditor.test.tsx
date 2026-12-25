@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { CodeRead, StructureRead } from "@neokapi/contract-types";
 
 import { pluralEdit, placeholderTextRuns, setContentOps, type EditionContent } from "../changes";
-import { EditionEditor, type EditionEditorHandle } from "../edit";
+import { EditionEditPanel, EditionEditor, type EditionEditorHandle } from "../edit";
 
 const codes: Record<string, CodeRead> = {
   "1/": { kind: "placeholder", type: "code:variable", equiv: "count" },
@@ -331,6 +331,57 @@ describe("EditionEditor: a translation of a flat message", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     fireEvent.keyDown(field, { key: "Enter" });
     expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("EditionEditor: closing it", () => {
+  it("says nothing of the text once it is gone", async () => {
+    const onChange = vi.fn();
+    const ref = createRef<EditionEditorHandle>();
+    const { unmount } = render(
+      <EditionEditor
+        content={edition({ text: "Hei" })}
+        locale="nb"
+        onChange={onChange}
+        handleRef={ref}
+      />,
+    );
+    act(() => ref.current?.insertText(" du"));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith([{ text: "Hei du" }]));
+    onChange.mockClear();
+    unmount();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("EditionEditPanel: opened on an act of the person", () => {
+  const sender = {
+    busy: false,
+    stale: null,
+    gated: null,
+    error: null,
+    send: vi.fn(),
+    reapply: vi.fn(),
+    override: vi.fn(),
+    discard: vi.fn(),
+    clear: vi.fn(),
+  };
+
+  it("offers a way out before anything is typed, on Escape too", () => {
+    const onCancel = vi.fn();
+    render(
+      <EditionEditPanel sender={sender} content={edition({ text: "Hei" })} onCancel={onCancel} />,
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document.querySelector("[contenteditable='true']")!, { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows no button until something is typed where the editor stays open", () => {
+    render(<EditionEditPanel sender={sender} content={edition({ text: "Hei" })} />);
+    expect(screen.queryByRole("button", { name: /Save|Cancel|Revert/ })).toBeNull();
   });
 });
 

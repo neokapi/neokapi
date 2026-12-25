@@ -226,6 +226,11 @@ type Unit struct {
 	// Fixed marks a block that stays as it is in every language, such as a
 	// code sample.
 	Fixed bool `json:"fixed,omitempty"`
+	// Appearance is how the text looks in the document, in every edition. Looks
+	// are the parts of the source text that look different; nothing says which
+	// words of a translation they are.
+	Appearance *Appearance      `json:"appearance,omitempty"`
+	Looks      []model.TextLook `json:"looks,omitempty"`
 	// Source is the document's own edition.
 	Source Text `json:"source"`
 	// Edition is the edition asked for, and nil when that is the document's
@@ -234,6 +239,16 @@ type Unit struct {
 	// Live is how a running component finds the string, for a block one looks
 	// up.
 	Live *Live `json:"live,omitempty"`
+}
+
+// Appearance is how text looks in its document. What the document leaves at its
+// default is left out. A surface draws it so that the text can be read on what
+// is behind it, and never as markup of the document's.
+type Appearance struct {
+	Align      model.Align    `json:"align,omitempty"`
+	Color      model.Color    `json:"color,omitzero"`
+	Background model.Color    `json:"background,omitzero"`
+	Size       model.TextSize `json:"size,omitempty"`
 }
 
 // Cell is where a unit sits in its table.
@@ -262,12 +277,18 @@ type Cell struct {
 	ColumnSpan int `json:"column_span,omitempty"`
 	// Header marks a cell that heads its column or row.
 	Header bool `json:"header,omitempty"`
+	// Background is the colour of the cell, and Blanks are the colours of empty
+	// cells of the table, which have no unit.
+	Background model.Color       `json:"background,omitzero"`
+	Blanks     []model.BlankFill `json:"blanks,omitempty"`
 }
 
 // TableSize is how many rows and columns a table with no text has.
 type TableSize struct {
 	Rows    int `json:"rows"`
 	Columns int `json:"columns"`
+	// Blanks are the colours of its cells.
+	Blanks []model.BlankFill `json:"blanks,omitempty"`
 }
 
 // Text is one edition of a unit.

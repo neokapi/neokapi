@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -71,32 +70,32 @@ var rejectedTargets = `SELECT d.item_name, d.variant, d.revision, ` + draftCurre
 	WHERE d.project_id = ? AND d.stream = ? AND d.review_state = 'rejected' AND b.translatable`
 
 // markWritten stamps the draft mark of each translation of the block that a
-// write changed with the source the block holds now, as the Postgres store
-// does. old holds the translations stored before the write.
+// write changed with the source the block holds now, and names the wording of a
+// rejection that names none, as the Postgres store does. old holds the
+// translations stored before the write.
 func markWritten(ctx context.Context, tx *sql.Tx, projectID, stream, blockID string, old map[model.EditionKey]model.Edition, b *model.Block) error {
-	src := b.EditionKeyOf(model.EditionKey{})
-	var changed []string
+	src, now := b.EditionKeyOf(model.EditionKey{}), time.Now().UTC().Format(time.RFC3339)
 	for key, e := range b.EachEdition {
-		if key != src && model.RunsRevision(key.Canonical(), e.Runs) != model.RunsRevision(key.Canonical(), old[key].Runs) {
-			changed = append(changed, bstore.VariantKeyText(key))
+		held, had := old[key]
+		was := model.RunsRevision(key.Canonical(), held.Runs)
+		if key == src || model.RunsRevision(key.Canonical(), e.Runs) == was {
+			continue
 		}
-	}
-	if len(changed) == 0 {
-		return nil
-	}
-	args := []any{time.Now().UTC().Format(time.RFC3339), projectID, stream, blockID, projectID, stream}
-	for _, v := range changed {
-		args = append(args, v)
-	}
-	//nolint:gosec // placeholder list, not data: every value binds in args
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE unit_decisions AS d SET draft_basis = b.source_revision, updated_at = ?
-		 FROM blocks b
-		 WHERE b.project_id = ? AND b.stream = ? AND b.id = ?
-			AND d.project_id = ? AND d.stream = ? AND d.item_id = b.item_id AND d.unit = b.source_id
-			AND d.draft_basis <> b.source_revision
-			AND d.variant IN (?`+strings.Repeat(",?", len(changed)-1)+`)`, args...); err != nil {
-		return fmt.Errorf("mark the translations of block %s written: %w", blockID, err)
+		if !had {
+			was = model.AbsentRevision
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE unit_decisions AS d SET draft_basis = b.source_revision, updated_at = ?,
+				revision = CASE WHEN d.review_state <> 'rejected' OR d.revision <> '' THEN d.revision
+					WHEN d.draft_basis = b.source_revision THEN ? ELSE ? END
+			 FROM blocks b
+			 WHERE b.project_id = ? AND b.stream = ? AND b.id = ?
+				AND d.project_id = ? AND d.stream = ? AND d.item_id = b.item_id AND d.unit = b.source_id
+				AND (d.draft_basis <> b.source_revision OR d.review_state = 'rejected' AND d.revision = '')
+				AND d.variant = ?`,
+			now, model.AbsentRevision, was, projectID, stream, blockID, projectID, stream, bstore.VariantKeyText(key)); err != nil {
+			return fmt.Errorf("mark the translations of block %s written: %w", blockID, err)
+		}
 	}
 	return nil
 }

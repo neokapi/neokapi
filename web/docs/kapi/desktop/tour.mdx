@@ -44,13 +44,13 @@ back what it set aside.
 
 ## Review {#review}
 
-**Suggestions** shows one row per suggestion, and the pane beside the list
-shows one question about the row you select, the same question `kapi rules`
-shows. For a name, the question is "Which spelling should the project use?", and
-the options are its forms, the most used first, each with the blocks and files
-that write it, and **Other…** for a form of your own. For a word or a note, it is
-"Keep this as a rule?". Two suggestions that disagree are one question, with a
-side per option.
+**Review** is one list of what waits for you, the suggestions first. The pane
+beside the list shows one question about the suggestion you select, the same
+question `kapi rules` shows. For a name, the question is "Which spelling should
+the project use?", and the options are its forms, the most used first, each with
+the blocks and files that write it, and **Other…** for a form of your own. For a
+word or a note, it is "Keep this as a rule?". Two suggestions that disagree are
+one question, with a side per option.
 
 Below the options, a line shows what keeping the picked one does, such as
 "If you keep "KapiMart": no block uses the other 2 forms. Applies to Website."
@@ -58,7 +58,7 @@ Under it, you see your own pages: **What becomes a finding** shows each
 sentence a check would then report, in its place on the page, and the arrows go
 to the next one. When nothing becomes a finding, **Where it was seen** shows the
 sentence the suggestion came from. **Open the document** opens the whole
-document at that sentence. **Keep** (`k`), **Not a rule** (`n`) and **Later**
+document at that sentence. **Keep** (`a`), **Not a rule** (`r`) and **Later**
 (`l`) record your answer, the option numbers pick another option, and the next
 question is selected.
 
@@ -83,12 +83,13 @@ question is selected.
 suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions) is the same
 walk, step by step, on the sample.
 
-In a project that translates, **Translations** is the second tab. It lists the
-translations that wait for a person, language by language, with source and
-target side by side and what the checks found. You edit, approve or reject from
-the keyboard, and an optional AI pre-review sorts a long list. **Open in
-document** shows a translation in its place on the page. See [Review and
-approve](/kapi/recipes/review-and-approve).
+In a project that translates, the translations that wait for a person follow in
+the same list, the ones with findings first. The pane shows a translation on its
+page, in the translated language, the original or both, with what the checks
+found below it. You approve (`a`), reject (`r`) and edit (`e`) from the keyboard.
+The buttons above the list show one kind or one language, and an optional AI
+pre-review scores a long list. **Open the document** shows the whole page. See
+[Review and approve](/kapi/recipes/review-and-approve).
 
 ## Content {#content}
 
@@ -130,7 +131,7 @@ blocks recycled**.
 Three counts separate the run's work from a person's. **Blocks to translate** are
 what the run drafts. **Waiting for review** opens **Review**. **Languages held
 back** lists each collection language that does not ship yet and the reason: a
-ship gate not yet met, a failing check, or a source that changed after approval.
+ship gate not yet met, a failing check, or a translation of an earlier source.
 The app reads the project's files when the project opens and again when they
 change, so no step reads them in by hand.
 
@@ -308,12 +309,12 @@ push and to pull, and **Sync now**.
 ### App settings {#app-settings}
 
 **App settings**, at the end of the row of tabs, opens the settings of the app
-itself. **Settings** opens the same page with **All projects** picked. **General**
-is for appearance and language, **AI Models** for the providers and models kapi
-runs with (keys stay in your OS keychain, never in `kapi.yaml`),
-**Plugins** for the formats and tools that extend it, **Formats** for the
-formats kapi reads and your settings for each, and **Languages** for the
-languages you pick from.
+itself. **Settings** opens the same page with **All projects** picked.
+**General** is for appearance and language, and shows the version and the
+licenses of the app. **AI Models** is for the providers and models kapi runs
+with (keys stay in your OS keychain, never in `kapi.yaml`), **Plugins** for the
+formats and tools that extend it, **Formats** for the formats kapi reads and
+your settings for each, and **Languages** for the languages you pick from.
 
 Plugins install from the registry in one click, and the formats and tools they
 add appear in the project immediately. The

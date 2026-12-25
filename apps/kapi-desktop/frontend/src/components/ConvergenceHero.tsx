@@ -923,9 +923,7 @@ function heldBackReasons(l: LocaleCoverage): string[] {
     );
   }
   if (n(l.stale_awaiting_draft) > 0) {
-    out.push(
-      t("{count} with a source that changed after approval", { count: n(l.stale_awaiting_draft) }),
-    );
+    out.push(t("{count} translated from an earlier source", { count: n(l.stale_awaiting_draft) }));
   }
   if (n(l.rejected_awaiting_draft) > 0) {
     out.push(t("{count} turned down by a reviewer", { count: n(l.rejected_awaiting_draft) }));

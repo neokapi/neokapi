@@ -314,9 +314,9 @@ Inside a [kapi project](/kapi/get-started/first-project), `kapi check` with no f
 
 A target identical to its source fails the gate unless the project records that
 the unchanged wording is intentional. This evidence can be an approval bound to
-that exact source–target pair or a terms entry with identical source and target
-text. `kapi check --ship` and `kapi up` apply the same rule. Other checks still
-apply; an approved block with a missing placeholder fails.
+that exact source–target pair, a term marked do-not-translate, or a terms entry
+with identical source and target text. `kapi check --ship`, `kapi up` and Review
+apply the same rule. Other checks still apply; an approved block with a missing placeholder fails.
 
 The **staleness** gate reads provenance: the record of the context each target was written under. Every producer stamps the governing context it was given onto what it writes, so kapi can compare a target with the context that applies at its file's point. Change the voice profile or the terminology, and the targets written under the old one fail the gate, with a report of what changed; `kapi up` reproduces them under the current context. Content that has no stamp, such as a target written by hand, is reported and never failed.
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -321,6 +322,36 @@ func TestPull_HoldsATranslationAReviewerRejected(t *testing.T) {
 		assert.Empty(t, pullNb(t, p).Held)
 		held(t, pullNb(t, p))
 		assert.JSONEq(t, withDraft, p.read(t, "msgs/nb.json"))
+	})
+
+	t.Run("a rejection names no wording until another is written", func(t *testing.T) {
+		p := newGateProject(t)
+		bare := rejection[0]
+		bare.Revision, bare.Basis = "", ""
+		p.feed = staleFeed(page([]venue.UnitDecision{bare}, savedBlock(), drafted), page(nil, drafted),
+			page(rejection, doneBlock("Done", "Ferdig", "Done")))
+		for range 2 {
+			res := pullNb(t, p)
+			require.Len(t, res.Held, 1)
+			assert.Equal(t, venueconn.HeldRejected, res.Held[0].Rule)
+			assert.Equal(t, `a reviewer rejected a translation of "Done", and the server has no record of whether it was "Gjort"`, res.Held[0].Reason)
+			assert.JSONEq(t, withSource, p.read(t, "msgs/nb.json"))
+		}
+		// The record says which text it is filed on, and a push does not.
+		st, err := p.conn.workingStore(t.Context())
+		require.NoError(t, err)
+		records, err := st.All(t.Context())
+		require.NoError(t, err)
+		require.Len(t, records, 1)
+		assert.Equal(t, state.SourceHash("Done"), records[0].ContentHash)
+		sent, err := p.conn.projectDecisions(t.Context())
+		require.NoError(t, err)
+		require.Len(t, sent, 1)
+		assert.Empty(t, sent[0].Basis)
+		assert.Empty(t, sent[0].Revision)
+
+		assert.Empty(t, pullNb(t, p).Held)
+		assert.JSONEq(t, `{"saved": "Lagret i {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
 	})
 
 	for name, state := range map[string]string{"approved after it": venue.ReviewStateApproved, "taken back": ""} {

@@ -114,6 +114,51 @@ func TestFollowFindsEachRecordsText(t *testing.T) {
 	})
 }
 
+// A rejection can name neither the text nor the translation it was made on. It
+// holds its text back all the same, so it has to stay with that text when
+// another one takes its key: by the text a pull filed it on, and without that by
+// the records around it.
+func TestFollowARejectionThatNamesNothing(t *testing.T) {
+	a, b, c := texts("Moor the boat.", "Fortøy båten."), texts("Unload the crates.", "Loss kassene."), texts("Sign the list.", "Signer listen.")
+	before := document(a, b, c)
+	filed := decided(before, 1, "rejected")
+	filed.Basis, filed.ContentHash, filed.Revision, filed.TargetHash = "", state.SourceHash("Unload the crates."), "", ""
+	bare := filed
+	bare.ContentHash = ""
+	vest, rope := texts("Wear a vest.", "Bruk vest."), texts("Coil the rope.", "Kveil tauet.")
+
+	for name, tc := range map[string]struct {
+		records []state.UnitState
+		after   []*model.Block
+		want    []string
+	}{
+		"nothing moved": {
+			records: []state.UnitState{bare}, after: []*model.Block{a, b, c}, want: []string{"p#1", "p#2", "p#3"},
+		},
+		"the text it was filed on is known": {
+			records: []state.UnitState{filed},
+			after:   []*model.Block{vest, a, b, c}, want: []string{"p#1", "-", "p#2", "p#4"},
+		},
+		"nothing is known": {
+			records: []state.UnitState{bare},
+			after:   []*model.Block{vest, a, b, c}, want: []string{"p#1", "p#2", "p#3", "p#4"},
+		},
+		"the records around it": {
+			records: []state.UnitState{decided(before, 0, "approved"), bare, decided(before, 2, "approved")},
+			after:   []*model.Block{vest, a, b, c}, want: []string{"-", "p#1", "p#2", "p#3"},
+		},
+		"a text added on both sides": {
+			records: []state.UnitState{decided(before, 0, "approved"), filed, decided(before, 2, "approved")},
+			after:   []*model.Block{vest, a, rope, b, c}, want: []string{"-", "p#1", "-", "p#2", "p#3"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			after := document(tc.after...)
+			assert.Equal(t, tc.want, recordedKeys(state.Follow(tc.records, after), after))
+		})
+	}
+}
+
 // A text with another link is another text, though it reads the same.
 func TestFollowComparesTheCodes(t *testing.T) {
 	was := pair(linked("Read the ", "manual", "https://example.org/a"), linked("Les ", "håndboken", "https://example.org/a"))

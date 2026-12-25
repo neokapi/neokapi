@@ -31,7 +31,7 @@ func FragmentAsciidoc(node *projection.RenderNode) string {
 			for _, cell := range row {
 				var lines []string
 				for _, leaf := range cell.Node.Leaves() {
-					lines = append(lines, renderInlineAsciidoc(leaf.Runs))
+					lines = append(lines, escapeCellPipes(renderInlineAsciidoc(leaf.Runs)))
 				}
 				b.WriteString(cellLine(cell.Node.ColSpan, cell.Node.RowSpan, lines))
 			}
@@ -59,7 +59,7 @@ func FragmentAsciidoc(node *projection.RenderNode) string {
 	case model.RoleCaption:
 		return "." + renderInlineAsciidoc(node.Runs)
 	case model.RoleTableCell, model.RoleTableHeader:
-		return "| " + renderInlineAsciidoc(node.Runs)
+		return "| " + escapeCellPipes(renderInlineAsciidoc(node.Runs))
 	default:
 		return renderInlineAsciidoc(node.Runs)
 	}

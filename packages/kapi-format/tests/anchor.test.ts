@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { RunLike as Run } from "../src/run-projection.ts";
 import {
   charSpanForAnchor,
+  charSpansForRanges,
   rangeAnchorForBytes,
   rangeAnchorForChars,
   runsPlainText,
@@ -347,5 +348,49 @@ describe("textRunPartsForAnchor", () => {
     expect(
       textRunPartsForAnchor(withPlural, { kind: "range", path: [0, { plural: "one" }] }),
     ).toEqual([]);
+  });
+});
+
+describe("charSpansForRanges", () => {
+  it("puts each range where charSpanForAnchor does", () => {
+    const astral: Run[] = [{ text: "🔔 Send " }, code("n"), { text: "an 😀 alert" }];
+    for (const runs of [simple, withCodes, withPlural, astral, []]) {
+      const anchors = [];
+      for (let run = -1; run <= runs.length + 1; run++) {
+        for (const offset of [-1, 0, 1, 5, 99]) {
+          for (let end = run; end <= runs.length + 1; end++) {
+            anchors.push({ kind: "range", start: { run, offset }, end: { run: end } });
+            anchors.push({ kind: "range", start: { run }, end: { run: end, offset } });
+          }
+        }
+      }
+      expect(charSpansForRanges(runs, anchors)).toEqual(
+        anchors.map((a) => charSpanForAnchor(runs, a)),
+      );
+    }
+  });
+
+  it("answers for ranges only", () => {
+    const path = [1, { plural: "other" }];
+    expect(
+      charSpansForRanges(withPlural, [
+        { kind: "block" },
+        { kind: "range", path },
+        { kind: "range" },
+      ]),
+    ).toEqual([null, null, { start: 0, end: 0 }]);
+  });
+
+  it("measures a text once, however many ranges it has", () => {
+    let reads = 0;
+    const run: Run = {
+      get text() {
+        reads++;
+        return "ab".repeat(2000);
+      },
+    };
+    const anchors = Array.from({ length: 2000 }, (_, i) => rangeAnchorForChars(simple, i % 9, 10));
+    charSpansForRanges([run], anchors);
+    expect(reads).toBeLessThan(10);
   });
 });

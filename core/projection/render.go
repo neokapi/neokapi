@@ -56,6 +56,14 @@ type RenderNode struct {
 	// Ordered marks an ordered (numbered) list; meaningful only on RoleList.
 	Ordered bool `json:"ordered,omitempty"`
 
+	// Appearance is how the text of a node looks in the document, and on a cell
+	// the colour of the cell (CellBackground). Looks are the parts of Runs that
+	// look different. Both are colours and names, never markup, and nil for text
+	// that looks like the rest of its document. A preview draws them; a serializer
+	// leaves them out.
+	Appearance *model.AppearanceAnnotation `json:"appearance,omitempty"`
+	Looks      []model.TextLook            `json:"looks,omitempty"`
+
 	// BlockID is the source block's ID, carried so the preview can anchor
 	// run-indexed overlays and so inspect can cross-reference the content tree.
 	BlockID string `json:"blockId,omitempty"`

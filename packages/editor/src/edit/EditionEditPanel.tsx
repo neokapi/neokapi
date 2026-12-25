@@ -29,6 +29,11 @@ export interface EditionEditPanelProps {
   compact?: boolean;
   /** Called whenever the person's edits change; none means the editor holds what was read. */
   onEditsChange?: (edits: EditionEdit[]) => void;
+  /**
+   * Closes the editor, for a host that opened it on an act of the person. Cancel
+   * then stands where Revert does, from the start, and Escape takes it too.
+   */
+  onCancel?: () => void;
   "data-slot"?: string;
 }
 
@@ -55,6 +60,7 @@ export function EditionEditPanel({
   autoFocus,
   compact,
   onEditsChange,
+  onCancel,
   "data-slot": dataSlot,
 }: EditionEditPanelProps) {
   const [edits, setEdits] = useState<EditionEdit[]>([]);
@@ -83,6 +89,12 @@ export function EditionEditPanel({
     onEditsChange?.([]);
     sender.clear();
   };
+  const cancel =
+    onCancel &&
+    (() => {
+      revert();
+      onCancel();
+    });
 
   // Apply the editor's edits as they stand now over the moved text, with
   // anything typed while the prompt was open. An editor taken back to what
@@ -130,18 +142,18 @@ export function EditionEditPanel({
           compact={compact}
           onChange={editsChange}
           onSubmit={() => void save()}
-          onCancel={revert}
+          onCancel={cancel ?? revert}
           data-slot={dataSlot ? `${dataSlot}-editor` : undefined}
         />
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {changed && (
+        {(changed || cancel) && (
           <>
             <Button
               size="xs"
               onClick={() => void save()}
-              disabled={sender.busy}
+              disabled={!changed || sender.busy}
               data-slot={dataSlot ? `${dataSlot}-save` : "edition-save"}
             >
               {sender.busy ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
@@ -150,12 +162,12 @@ export function EditionEditPanel({
             <Button
               variant="outline"
               size="xs"
-              onClick={revert}
+              onClick={cancel ?? revert}
               disabled={sender.busy}
-              data-slot={dataSlot ? `${dataSlot}-revert` : "edition-revert"}
+              data-slot={`${dataSlot ?? "edition"}-${cancel ? "cancel" : "revert"}`}
             >
-              <Undo2 size={12} />
-              {t("Revert")}
+              {!cancel && <Undo2 size={12} />}
+              {cancel ? t("Cancel") : t("Revert")}
             </Button>
           </>
         )}

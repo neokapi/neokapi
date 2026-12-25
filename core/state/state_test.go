@@ -32,6 +32,17 @@ func TestUnitState_StaleOnTranslationChange(t *testing.T) {
 	assert.False(t, u.Stale(aaa))
 }
 
+// A decision that names no translation is about none a reader holds. A reader
+// that holds none, as of a decision on the source, finds it fresh.
+func TestUnitState_ADecisionThatNamesNoTranslationAppliesToNone(t *testing.T) {
+	u := approved("h1", "fr-FR", "")
+	for _, r := range []state.Reading{{TargetHash: "sha256:aaa"}, {Revision: "r:1111111111111111"}} {
+		assert.True(t, u.Stale(r))
+		assert.False(t, u.Established(r))
+	}
+	assert.True(t, u.Fresh(state.Reading{ContentHash: "sha256:src"}))
+}
+
 // TestUnitState_SourceStale covers the basis: the other half of what a decision
 // blesses. An approval bound only to the translation survived its source being
 // rewritten, so a reviewer's blessing of "refreshed every ten minutes" stayed on

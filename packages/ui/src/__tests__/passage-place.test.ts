@@ -312,7 +312,8 @@ describe("the table a passage's cells describe", () => {
     columns: number;
     rows: number;
     cells: { row: number; column: number; text: string; colSpan?: number; rowSpan?: number }[];
-    drawn: (string | { text: string; colSpan?: number; rowSpan?: number })[][];
+    blanks?: { row: number; column: number; columns?: number; background: string }[];
+    drawn: (string | { text: string; colSpan?: number; rowSpan?: number; background?: string })[][];
   }
   const layouts: LayoutCase[] = JSON.parse(
     readFileSync(
@@ -329,6 +330,10 @@ describe("the table a passage's cells describe", () => {
         ...(c.columns ? { columns: c.columns } : {}),
         ...(i === 0 ? { first: true } : {}),
         ...(i === c.cells.length - 1 && c.rows > at.row ? { rows: c.rows } : {}),
+        // A reader records the colours of empty cells on several of the texts.
+        blanks: c.blanks
+          ?.filter((_, n) => n % c.cells.length === i)
+          .map((b) => ({ ...b, background: { value: b.background } })),
       }),
     );
     const drawn = tableGrid(lines).map((r) =>
@@ -336,6 +341,7 @@ describe("the table a passage's cells describe", () => {
         text: p.lines.map((l) => l.id).join("+"),
         colSpan: p.columnSpan,
         rowSpan: p.rowSpan,
+        ...(p.background ? { background: p.background.value } : {}),
       })),
     );
     expect(drawn).toEqual(

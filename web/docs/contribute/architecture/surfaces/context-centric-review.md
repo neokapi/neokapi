@@ -81,6 +81,13 @@ that already exist, and serves it unchanged to every client.
 | Judgement | check findings anchored to their run positions; the AI pre-review score, model and remarks when one has run | the checkers bound at the point, `core/state` |
 | Provenance | origin of the current target; the current decision, with identity, time and note; whether that decision was recorded against source wording that has changed since | `core/state` |
 
+The findings include a text that nobody translated: a translation that is the
+same as its source, by the rule that `kapi check` applies. An approval of the
+pair resolves the finding, and so does a term that the project keeps
+unchanged. The review queue marks each translation by the same findings, so a
+client that approves every translation without findings approves none that is
+only the source text.
+
 The Provenance layer is labelled Provenance. A card labelled Context that shows
 only this row has the wrong label.
 
@@ -397,10 +404,11 @@ Review page all send it. An approval of source wording is recorded as an
 
 A decision records the source it was made against. Coverage marks a decided
 block stale once the source moves away from that basis. An undecided
-translation gets the same anchor from the loop itself. Every document that a
-run writes is recorded as the flow's `content.edit`. For each translation that
-the run produced, the block history stores the revision and the hash of the
-source it translated, and the revision of the target it left
+translation gets the same anchor from the write that left it. Every document
+that a run writes is recorded as the flow's `content.edit`, and a person's or an
+agent's change set as theirs. For each translation written, the block history
+stores the revision and the hash of the source it translates, and the revision
+of the target it left
 ([the change contract](../engine/the-change-contract.md#flows)). The record is
 in the project's context log, so any checkout that reads the project's context
 reads it. It is not a decision, so loop output never counts as a person's
@@ -414,9 +422,9 @@ source. So a changed link counts as a source change, just as a changed word
 does. When the source changes under an undecided target, the block is graded
 stale, the plan counts it, and the next pass drafts it again while the old
 wording is still on disk. Only a decision moves an edition on its ladder. If a
-target has a different revision from the one the flow left, a person has taken
-it over. The next read records that change as observed, with no author and no
-basis. The block is graded as basis unknown, left alone, and reported. No host
+target has a different revision from the one the last recorded write left,
+somebody edited the file outside kapi. The next read records that change as
+observed, with no author and no basis. The block is graded as basis unknown, left alone, and reported. No host
 clears targets to force the loop to act. A server's own worker records the basis
 of the drafts it writes. A push includes the basis that a run on a checkout
 recorded (see below), so the server grades both the same way. The server

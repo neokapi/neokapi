@@ -64,9 +64,10 @@ func addRejection(tally RejectionTally, basis string) RejectionTally {
 // RejectsTranslation reports whether d rejects the translation k of its unit
 // in the wording it has now, runs. A rejection names the wording it judged
 // (venue.RejectsWording). One stored before records named it judged the
-// translation the unit had then, and holds until somebody writes another.
-// Whoever does leaves a draft mark for the source the unit has, and written
-// says that there is one.
+// translation the unit had then, and holds until somebody writes another. The
+// store then names the one that was replaced. written says that the unit has a
+// draft mark for its source, so that somebody wrote after a rejection that
+// still names none.
 func RejectsTranslation(d venue.UnitDecision, k model.EditionKey, runs []model.Run, written bool) bool {
 	if d.ReviewState == venue.ReviewStateRejected && d.Revision == "" {
 		return !written
