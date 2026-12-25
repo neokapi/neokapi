@@ -9,6 +9,7 @@ import (
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -30,6 +31,8 @@ type Reading struct {
 	parts  []projectInForce
 	before InForce
 	stands WorkspaceTerms
+	// concepts are the concepts of stands, by id.
+	concepts map[string]*WorkspaceConcept
 	// effects are what the suggestions asked about would change, by the first
 	// project that holds each and its id (EffectOf).
 	effects map[[2]string]Effect
@@ -57,6 +60,27 @@ func ReadWorkspace(ctx context.Context, tx platstore.ContextTx, project Project)
 	}
 	r.reach = &txReach{tx: tx, project: project.ID, logs: r.read[:bound:bound], blobs: blobs}
 	return r, nil
+}
+
+// sharedReading is the reading of the workspace's logs that the parts of one
+// append share. Each is judged before any is written, so the logs stay as they
+// were read.
+type sharedReading struct {
+	tx      platstore.ContextTx
+	reading *Reading
+}
+
+// read is the reading, which covers project: an earlier part may have been read
+// before this one's project was bound.
+func (s *sharedReading) read(ctx context.Context, project Project) (*Reading, error) {
+	if s.reading != nil && s.reading.at(project.ID) >= 0 {
+		return s.reading, nil
+	}
+	r, err := ReadWorkspace(ctx, s.tx, project)
+	if err == nil {
+		s.reading = r
+	}
+	return r, err
 }
 
 // Failed is the read the store failed, if any did. Without one, an error of
@@ -168,6 +192,10 @@ func (r *Reading) fold(ctx context.Context) error {
 		return err
 	}
 	r.parts, r.before, r.stands = parts, before, stands
+	r.concepts = make(map[string]*WorkspaceConcept, len(stands.Concepts))
+	for i, c := range stands.Concepts {
+		r.concepts[c.Concept.ID] = &stands.Concepts[i]
+	}
 	return nil
 }
 
@@ -219,28 +247,12 @@ func (r *Reading) EffectOf(ctx context.Context, projectID, op string) (Effect, e
 // is where the logs last put it, and one that is in no log any more, like a
 // relation in none, counts as the whole project.
 func (r *Reading) Lands(ctx context.Context, projectID string, change projector.TermsChange) (projects []string, points []map[string]string, err error) {
-	if err := r.fold(ctx); err != nil {
-		return nil, nil, err
-	}
-	stands := map[string]termtypes.Concept{}
-	for _, c := range r.stands.Concepts {
-		stands[c.Concept.ID] = c.Concept
-	}
 	projects = []string{projectID}
-	put := map[string]bool{}
-	for _, cp := range change.PutConcepts {
-		put[cp.ID] = true
-		points = append(points, cp.Coordinates())
-	}
 	for _, t := range touchedBy(change) {
 		concepts := []string{t.concept}
 		if t.relation != "" {
-			var held bool
-			if concepts, held, err = r.reach.RelationConcepts(ctx, t.relation); err != nil {
+			if concepts, _, err = r.reach.RelationConcepts(ctx, t.relation); err != nil {
 				return nil, nil, err
-			}
-			if !held && !t.mayCreate {
-				points = append(points, nil)
 			}
 		}
 		for _, id := range concepts {
@@ -251,21 +263,80 @@ func (r *Reading) Lands(ctx context.Context, projectID string, change projector.
 			for _, p := range in {
 				projects = appendNew(projects, p)
 			}
-			if cp, ok := stands[id]; ok {
-				points = append(points, cp.Coordinates())
-				continue
-			}
-			if put[id] {
-				continue // it is where the change puts it
-			}
-			places, err := r.reach.conceptPlaces(ctx, id)
-			if err != nil {
-				return nil, nil, err
-			}
-			points = append(points, places...)
 		}
 	}
+	touched, err := r.pointsOf(ctx, change, batchWrites{}, projectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, point := range touched {
+		points = append(points, point.At)
+	}
 	return projects, points, nil
+}
+
+// pointsOf are the points a change recorded in a project's log governs: where
+// it puts each concept, and where each concept it touches is, as it stands and
+// as the earlier writes of the append (wrote) put it. A concept that is not in
+// force is where the logs last put it. One that is in no log any more, like a
+// relation in none, counts as the whole project. A point is named by the
+// concept the change puts, or by the one it touches when that applies in the
+// project.
+func (r *Reading) pointsOf(ctx context.Context, change projector.TermsChange, wrote batchWrites, projectID string) ([]contextop.Point, error) {
+	if err := r.fold(ctx); err != nil {
+		return nil, err
+	}
+	var points []contextop.Point
+	put := map[string]string{}
+	for _, cp := range change.PutConcepts {
+		put[cp.ID] = nameOf(cp)
+		points = append(points, contextop.Point{At: cp.Coordinates(), Name: put[cp.ID]})
+	}
+	for _, t := range touchedBy(change) {
+		concepts := []string{t.concept}
+		if t.relation != "" {
+			joined, held, err := r.reach.RelationConcepts(ctx, t.relation)
+			if err != nil {
+				return nil, err
+			}
+			if put, ok := wrote.relations[t.relation]; ok {
+				joined, held = append(slices.Clone(joined), put.joins...), true
+			}
+			if !held && !t.mayCreate {
+				points = append(points, contextop.Point{})
+			}
+			concepts = joined
+		}
+		for _, id := range concepts {
+			name, puts := put[id]
+			at := slices.Clone(wrote.places[id])
+			if c, ok := r.concepts[id]; ok {
+				at = append(at, c.Concept.Coordinates())
+				if name == "" && c.In(projectID) {
+					name = nameOf(c.Concept)
+				}
+			}
+			if len(at) == 0 && !puts {
+				places, err := r.reach.conceptPlaces(ctx, id)
+				if err != nil {
+					return nil, err
+				}
+				at = places
+			}
+			for _, coordinates := range at {
+				points = append(points, contextop.Point{At: coordinates, Name: name})
+			}
+		}
+	}
+	return points, nil
+}
+
+// nameOf is a concept by its first term.
+func nameOf(cp termtypes.Concept) string {
+	if len(cp.Terms) == 0 {
+		return ""
+	}
+	return cp.Terms[0].Text
 }
 
 // keptObjects reads each object of a project once, and keeps the first read

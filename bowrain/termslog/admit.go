@@ -3,6 +3,7 @@ package termslog
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
@@ -18,20 +19,31 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
-// Principals resolves the principal a stored write's stamp names, on a
+// Principals resolves the principal a stored write's stamp names on each
 // project of the log's workspace (empty: the workspace):
-// bowrain/principal's Resolver.OfPusher.
-type Principals func(ctx context.Context, projectID string, by platstore.Pusher) (principal.Principal, error)
+// bowrain/principal's Resolver.PusherPrincipals.
+type Principals func(ctx context.Context, by platstore.Pusher) (func(projectID string) (principal.Principal, error), error)
 
 // Outcome is what admission decided about the terms writes a context
 // carries (WithOutcome).
 type Outcome struct {
 	suggested bool
+	outside   []string
 }
 
 // Suggested reports that a write stands as a suggestion and left the rows
 // as they were. A nil Outcome reports false.
 func (o *Outcome) Suggested() bool { return o != nil && o.suggested }
+
+// Outside names what the writes put outside the region their writer manages
+// terms in (contextop.Judgement.Outside), each once. A nil Outcome names
+// nothing.
+func (o *Outcome) Outside() []string {
+	if o == nil {
+		return nil
+	}
+	return o.outside
+}
 
 type outcomeKey struct{}
 
@@ -70,11 +82,12 @@ func (l *Log) LockFirst(ctx context.Context, tx storage.Runner) error {
 // answer: when any part of it stands as a suggestion, all of it does. It
 // reports whether the write stands as a suggestion.
 func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Write) (bool, error) {
-	p, by, resolved, err := l.principalFor(ctx, w)
+	p, by, err := l.principalFor(ctx, w)
 	if err != nil {
 		return false, err
 	}
 	suggested := false
+	var outside []string
 	run := func(ctx context.Context, ctxTx platstore.ContextTx) error {
 		listed, err := bstore.LedgerReadsAt(l.runner(tx)).WorkspaceProjects(ctx, l.WorkspaceID)
 		if err != nil {
@@ -100,10 +113,8 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 		if err != nil {
 			return err
 		}
-		if resolved {
-			if p, err = l.elsewhere(ctx, p, by, projects); err != nil {
-				return err
-			}
+		if p, err = l.elsewhere(ctx, p, by, projects); err != nil {
+			return err
 		}
 		at := time.Now().UTC()
 		first := workspace.NewOpID(at, "")
@@ -132,6 +143,7 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 			if len(j.IDs(contextop.Suggested)) > 0 {
 				suggested = true
 			}
+			outside = append(outside, j.Outside()...)
 		}
 		return nil
 	}
@@ -145,6 +157,7 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 	}
 	if o := outcomeOf(ctx); o != nil && suggested {
 		o.suggested = true
+		o.outside = slices.Compact(slices.Sorted(slices.Values(slices.Concat(o.outside, outside))))
 	}
 	return suggested, nil
 }
@@ -158,15 +171,15 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 // A system principal ctx carries is the write's principal, whatever writer it
 // names.
 //
-// resolved reports a principal resolved from the stamp, which elsewhere
-// completes with what it may do in each project the write reaches.
-func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.Principal, by platstore.Pusher, resolved bool, err error) {
+// What the principal may do in each project the write reaches, elsewhere
+// completes.
+func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.Principal, by platstore.Pusher, err error) {
 	carried, ok := principal.FromContext(ctx)
 	if ok && carried.Kind == principal.System {
 		// Server code acting on its own account, as the context scan files
 		// its candidates: admission admits only the closed set of system
 		// writes (admission.checkSystemBatch).
-		return carried, carried.Pusher(), false, nil
+		return carried, carried.Pusher(), nil
 	}
 	by = writerOf(ctx, l.Writer)
 	switch {
@@ -175,18 +188,34 @@ func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.P
 	case by.Claim != "" && by.UserID == "":
 		p = principal.ClaimOf(by.Claim)
 	case by.UserID == "" || by.Server:
-		return principal.Principal{}, by, false, nil
+		return principal.Principal{}, by, nil
 	case l.Principals == nil:
 		// No resolver: the member holds nothing, so admission refuses.
 		p = principal.Principal{Kind: principal.Person, UserID: by.UserID, Tool: by.Tool, TokenID: by.TokenID}
 	default:
-		p, err = l.Principals(ctx, limitOf(w), by)
-		if err != nil && !errors.Is(err, principal.ErrNoMember) {
-			return principal.Principal{}, by, false, err
+		at, err := l.standing(ctx, by)
+		if err != nil {
+			return principal.Principal{}, by, err
 		}
-		resolved = true
+		if p, err = at(limitOf(w)); err != nil && !errors.Is(err, principal.ErrNoMember) {
+			return principal.Principal{}, by, err
+		}
 	}
-	return l.asTool(p), by, resolved, nil
+	return l.asTool(p), by, nil
+}
+
+// standing is Principals, where a writer with no standing in the workspace
+// has none on any of its projects.
+func (l *Log) standing(ctx context.Context, by platstore.Pusher) (func(projectID string) (principal.Principal, error), error) {
+	at, err := l.Principals(ctx, by)
+	if errors.Is(err, principal.ErrNoMember) {
+		nobody := principal.Principal{Kind: principal.Person, UserID: by.UserID, Tool: by.Tool, TokenID: by.TokenID}
+		if by.Tool != "" {
+			nobody.Kind = principal.Tool
+		}
+		return func(string) (principal.Principal, error) { return nobody, principal.ErrNoMember }, nil
+	}
+	return at, err
 }
 
 // asTool judges a principal as the log's tool, for a log that records every
@@ -199,17 +228,27 @@ func (l *Log) asTool(p principal.Principal) principal.Principal {
 	return p.Without(principal.ReviewDeniedToTools)
 }
 
-// elsewhere completes a principal resolved from its stamp with what it holds
-// in each bound project the write can reach.
+// elsewhere completes a member's principal with what it holds in each bound
+// project the write can reach, where the principal does not say. A claim and
+// the system hold nothing there.
 func (l *Log) elsewhere(ctx context.Context, p principal.Principal, by platstore.Pusher, projects []platstore.ContextProject) (principal.Principal, error) {
+	if p.UserID == "" || l.Principals == nil {
+		return p, nil
+	}
 	var bound []string
 	for _, pr := range projects {
-		if pr.Key != "" {
+		if _, known := p.Elsewhere[pr.ID]; pr.Key != "" && !known && pr.ID != p.ProjectID {
 			bound = append(bound, pr.ID)
 		}
 	}
-	p, err := p.InProjects(bound, func(projectID string) (principal.Principal, error) { return l.Principals(ctx, projectID, by) })
+	if len(bound) == 0 {
+		return p, nil
+	}
+	at, err := l.standing(ctx, by)
 	if err != nil {
+		return p, err
+	}
+	if p, err = p.InProjects(bound, at); err != nil {
 		return p, err
 	}
 	return l.asTool(p), nil
