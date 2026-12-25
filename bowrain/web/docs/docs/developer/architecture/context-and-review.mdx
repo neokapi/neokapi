@@ -82,6 +82,12 @@ change is their own, and the change stays with its reviewer. The activity feed l
 as proposed while it waits. The entry for its approval names the reviewer and
 the member who proposed it. See <KapiLink to="/next/contribute/architecture/context/terms#governed-writes-in-a-shared-log">governed writes in a shared log</KapiLink>.
 
+An answer about a term rule also writes the term, so the rule governs the
+server's checks and drafts at once, and every checkout after its next pull. See
+<KapiLink to="/next/contribute/architecture/context/context-operations#an-answer-takes-effect-where-it-is-given">answers given on a server</KapiLink>.
+A card carries `lapsed` when an earlier answer to its rule no longer counts,
+with the member who gave it and the reason.
+
 A deck card carries `self_review` when the member who directed its current
 wording recorded a self-review of it. The card still waits for another
 member's approval, and `own_work` is set only for wording the caller wrote by

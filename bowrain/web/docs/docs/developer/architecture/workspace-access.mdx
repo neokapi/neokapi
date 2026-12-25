@@ -35,8 +35,9 @@ write, and leaves out each write they may not make.
 An API token belongs to the workspace it was created in and works only
 there. In another workspace, including one its holder belongs to, the
 server answers as it answers a non-member. A request with a token lists
-only that workspace and its projects. A deleted token no longer
-authenticates; a stored write it made is judged by the holder's role.
+only that workspace and its projects. A token that was deleted or has
+expired no longer authenticates and holds no rights, also where a write it
+made earlier is judged now.
 
 The workspace slug is its address in links. The durable workspace ID
 identifies the workspace everywhere else. A workspace whose slug changes keeps

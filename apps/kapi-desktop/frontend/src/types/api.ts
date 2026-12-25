@@ -753,7 +753,7 @@ export interface WorkspaceProject {
   /** Set while a checkout carries context files this project's store has never
    *  held: the files, and the command that reads them. */
   context_files?: ContextFilesNotice;
-  /** The project's context in numbers and its latest session. */
+  /** What waits for a person in the project's context. */
   context?: ContextProjectStanding;
   /** Where the project's context is kept and how far it reaches. */
   sharing?: ProjectSharing;
@@ -837,39 +837,18 @@ export interface WorkspaceRemoval {
 
 // --- Standings, sharing, assistants ---
 
-/** One session's part in a project's context: an agent run, or a person's or a tool's work on one day. */
-export interface ContextActivity {
-  actor: { kind: string; name?: string; session?: string };
-  /** The session's latest operation in the project, RFC3339. */
-  at: string;
-  /** An agent session with an operation in the last two minutes. */
-  working: boolean;
-  /** The session's observations. */
-  recorded: number;
-  /** The session's corrections. */
-  corrected: number;
-  /** Digest theme ("names", "words", "writing", "memory") to what the session recorded that the person has not seen. */
-  new_by_theme?: Record<string, number>;
-}
-
-/** One project's context in numbers, for the list of every project. */
+/** What waits for a person in one project's context, for the list of every project. */
 export interface ContextProjectStanding {
   project: string;
   project_name?: string;
-  /** Rules in force. */
-  rules: number;
   /** Suggestions waiting for a decision. */
   suggested: number;
   /** Disagreements that need a person. */
   conflicts: number;
-  /** Concepts in the project's terms store. */
-  terms: number;
-  /** Items recorded since the person last looked. */
-  new: number;
-  /** The person's marker, absent when they never looked. */
-  since?: string;
-  /** The most recent session that recorded or corrected something. */
-  latest?: ContextActivity;
+  /** Why this build cannot open the project's data. */
+  unreadable?: string;
+  /** A newer version of kapi wrote it. */
+  newer?: boolean;
 }
 
 /** A remote a project's context syncs with. The Go struct carries no JSON tags. */
@@ -1413,17 +1392,6 @@ export interface ContextCheckFinding {
   message?: string;
   /** The session's next run no longer found it on the same file. */
   caught: boolean;
-}
-
-/** What one project's digest holds that the person has not seen. */
-export interface ContextNews {
-  project: string;
-  project_name?: string;
-  /** Items recorded since the person last looked. */
-  new: number;
-  conflicts: number;
-  /** The person's marker, absent when they never looked. */
-  since?: string;
 }
 
 /** What a person and the agents beside them have recorded. */

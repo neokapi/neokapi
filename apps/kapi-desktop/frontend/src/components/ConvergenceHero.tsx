@@ -1,8 +1,6 @@
 import { useCallback, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
-  ChevronRight,
   ClipboardList,
   Cloud,
   FolderX,
@@ -48,17 +46,13 @@ import type {
   UpPlanScope,
 } from "../types/api";
 import { api } from "../hooks/useApi";
-import { qk } from "../lib/queryKeys";
-import { useInvalidateOnEvent } from "../hooks/useInvalidateOnEvent";
+import { useConvergence } from "../hooks/useConvergence";
 import { useStoreSyncState } from "../hooks/useProjectStoreSync";
 import { useJobFeed } from "../context/JobFeedContext";
 import { ActiveModelBadge } from "./ActiveModelBadge";
 import { AIModelPromptDialog } from "./AIModelPromptDialog";
 import { AICredentialMissingDialog } from "./AICredentialMissingDialog";
 import { useExecTrustGate } from "./ExecTrustDialog";
-
-/** The backend's typed marker for a tab whose recipe vanished from disk. */
-const MISSING_FILES_MARKER = "missing or moved";
 
 export interface ConvergenceHeroProps {
   tabID: string;
@@ -82,11 +76,6 @@ export interface ConvergenceHeroProps {
   onOpenReview?: () => void;
   /** Open Checks, where a failing check is explained. */
   onOpenChecks?: () => void;
-  /**
-   * Draw one line in place of the card: the standing and what waits, leading
-   * to the page that holds the card. Home shows the languages this way.
-   */
-  onOpen?: () => void;
 }
 
 /**
@@ -112,7 +101,6 @@ export function ConvergenceHero({
   onOpenSettings,
   onOpenReview,
   onOpenChecks,
-  onOpen,
 }: ConvergenceHeroProps) {
   const { hasActive, launchJob } = useJobFeed();
   const sync = useStoreSyncState(tabID);
@@ -126,60 +114,20 @@ export function ConvergenceHero({
   // The project's commands are asked about before each run (ExecTrustDialog).
   const execTrust = useExecTrustGate(tabID);
 
-  // Both derivations are cheap read-only calls; react-query owns caching and the
-  // "project:extracted" event invalidates them. A single query fn keeps the
-  // three reads (and the files-missing derivation) atomic.
-  const dataQuery = useQuery({
-    queryKey: qk.convergence(tabID),
-    enabled: !(propConvergence && propPlan && propServer),
-    queryFn: async () => {
-      const [c, p, s, e] = await Promise.allSettled([
-        propConvergence ? Promise.resolve(null) : api.getConvergence(tabID),
-        propPlan ? Promise.resolve(null) : api.getConvergePlan(tabID),
-        propServer ? Promise.resolve(null) : api.getProjectServer(tabID),
-        api.getProjectLastRunError(tabID),
-      ]);
-      // The backend answers both derivations with a single typed error when the
-      // recipe is gone from disk — render the quiet reopen state.
-      const filesMissing = [c, p].some(
-        (r) => r.status === "rejected" && String(r.reason).includes(MISSING_FILES_MARKER),
-      );
-      // A derivation that FAILED is not a converged project — it is an unknown
-      // one. Keeping the rejection (rather than folding it to null) is what
-      // stops "compute coverage: …" from rendering as "all gates green": null
-      // and "we could not tell" are different states and must stay different.
-      const derivationError =
-        !filesMissing && (c.status === "rejected" || p.status === "rejected")
-          ? ((c.status === "rejected" ? c.reason : (p as PromiseRejectedResult).reason) as unknown)
-          : null;
-      return {
-        convergence: c.status === "fulfilled" ? (c.value as ConvergenceReport | null) : null,
-        plan: p.status === "fulfilled" ? (p.value as ConvergePlan | null) : null,
-        server: s.status === "fulfilled" ? (s.value as ProjectServer | null) : null,
-        lastRunError: e.status === "fulfilled" ? (e.value as RunError | null) : null,
-        filesMissing,
-        derivationError,
-      };
-    },
+  const read = useConvergence(tabID, {
+    convergence: propConvergence,
+    plan: propPlan,
+    server: propServer,
   });
-
-  const convergence: ConvergenceReport | null =
-    propConvergence ?? dataQuery.data?.convergence ?? null;
-  const plan: ConvergePlan | null = propPlan ?? dataQuery.data?.plan ?? null;
-  const server: ProjectServer | null = propServer ?? dataQuery.data?.server ?? null;
-  const filesMissing = dataQuery.data?.filesMissing ?? false;
-  const derivationError = dataQuery.data?.derivationError ?? null;
-  const lastRunError: RunError | null = propLastRunError ?? dataQuery.data?.lastRunError ?? null;
+  const { convergence, plan, server, filesMissing, derivationError } = read;
+  const lastRunError: RunError | null = propLastRunError ?? read.lastRunError;
   // "loaded" means we actually know the project's state. A settled query whose
   // derivations rejected has not told us anything, so it must not count.
   const loaded =
-    (!!(propConvergence && propPlan) || dataQuery.isSuccess) &&
+    (!!(propConvergence && propPlan) || read.isSuccess) &&
     derivationError == null &&
     convergence !== null &&
     plan !== null;
-
-  // A convergence run or extraction elsewhere changed the derived state.
-  useInvalidateOnEvent("project:extracted", [qk.convergence(tabID)]);
 
   // Remediation actions: a command copies itself inside RunErrorNotice, an
   // external page opens in the OS browser, and a settings target hands off to
@@ -394,42 +342,6 @@ export function ConvergenceHero({
   ) : (
     <UserRound size={18} className="shrink-0 text-warning-ink" />
   );
-
-  if (onOpen) {
-    const waits = [
-      planned > 0 &&
-        t(
-          "{count, plural, one {# block to translate} other {# blocks to translate}}",
-          "on Home, beside where the languages stand",
-          { count: planned },
-        ),
-      parked > 0 &&
-        t("{count} waiting for review", "on Home, beside where the languages stand", {
-          count: parked.toLocaleString(),
-        }),
-    ].filter(Boolean);
-    return (
-      <button
-        type="button"
-        data-slot="languages-line"
-        onClick={onOpen}
-        className="flex min-h-11 w-full items-center gap-3 rounded-md border-y border-border/60 py-1.5 text-left hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-      >
-        {mark}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm">
-            {upToDate ? t("Languages are up to date") : headline}
-          </span>
-          {loaded && !reading && waits.length > 0 && (
-            <span className="block text-[11px] text-muted-foreground tabular-nums">
-              {waits.join(" · ")}
-            </span>
-          )}
-        </span>
-        <ChevronRight size={14} className="shrink-0 text-muted-foreground" aria-hidden />
-      </button>
-    );
-  }
 
   return (
     <Card className="mb-6 p-4" data-slot="convergence-hero">

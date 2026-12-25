@@ -1,21 +1,13 @@
-// The Overview: the page a project opens on. It is an overview (page-patterns
-// "Overview"): the project's name and when kapi last read its files, four
-// counts, the suggestions that wait for a person and the content files, each
-// row leading to the place that acts on it. Nothing on it is edited in place.
-//
-// OverviewView draws one OverviewSummary already read. The host fills the parts only it
-// has (the deeper look's row, the Connect your AI card, the add-files action,
-// the file preview) as slots, and says which targets it opens: a target it
-// cannot open hides the button that leads there. Without onRun the page draws
-// no check action.
+// The Overview of a project as a preview shows it: the project's name and when
+// kapi last read its files, four counts, the suggestions that wait for a person
+// and the content files. Nothing on it is edited in place, and a target the host
+// cannot open hides the button that leads there.
 
-import { ChevronRight, Play, Sparkles } from "lucide-react";
+import { ChevronRight, Sparkles } from "lucide-react";
 import {
   Button,
   EmptyState,
-  ErrorNotice,
   KindIcon,
-  LoadingSpinner,
   PageContainer,
   PageHeader,
   SectionHeading,
@@ -29,7 +21,7 @@ import { ConflictLine, RuleLine } from "./DigestRule";
 import { FilesList } from "./FilesList";
 import { OverviewSteps } from "./OverviewSteps";
 import { opens, type ScreenNavigation, type ScreenTarget } from "./port";
-import type { OverviewFileRow, MapSuggestionRow, OverviewSummary } from "./types";
+import type { MapSuggestionRow, OverviewSummary } from "./types";
 
 /** The Decide view's key for a row: its group and its item's id. */
 export function decideRowKey(row: MapSuggestionRow): string {
@@ -39,181 +31,81 @@ export function decideRowKey(row: MapSuggestionRow): string {
 export interface OverviewViewProps extends ScreenNavigation {
   projectName: string;
   summary: OverviewSummary;
-  /** A checks run over the whole project is in progress. */
-  running?: boolean;
-  runError?: unknown;
-  /** Run the checks over the whole project. Absent, the page draws no check action. */
-  onRun?: () => void;
-  /**
-   * What the host draws between the counts and "Suggestions", such as
-   * the desktop's notices and its language standing; absent draws nothing.
-   */
-  standing?: React.ReactNode;
-  /** The deeper look's row under "Suggestions"; absent draws none. */
-  deeperLook?: React.ReactNode;
-  /** The Connect your AI card, drawn under the deeper look's row when open. */
-  connectAI?: React.ReactNode;
-  /** The action in the empty suggestions list; absent, Connect an assistant when the host opens it. */
-  suggestionsAction?: React.ReactNode;
-  /** Hide the first steps for this project; absent, they cannot be dismissed. */
-  onDismissSteps?: () => void;
-  /** The guide that walks through the first steps, opened outside the app. */
-  stepsGuideHref?: string;
-  /** Start the host's tour of the first steps; it wins over `stepsGuideHref`. */
-  onStepsGuide?: () => void;
-  /**
-   * Where the content files are listed. "listed" draws them here; "elsewhere"
-   * leaves them to a page of their own, and only a project with none yet still
-   * shows the section, whose empty state says what to do first.
-   */
-  files?: "listed" | "elsewhere";
-  /** The project waits to be set up: the files' empty state leads to setting it up. */
-  setupPending?: boolean;
-  /** The action in the empty files list, such as adding files. */
-  addFiles?: React.ReactNode;
-  /** Show a file that opens as no document: one with no blocks, or any when the host opens none. */
-  onPreviewFile?: (row: OverviewFileRow) => void;
-  /** The file preview, drawn after the page. */
-  filePreview?: React.ReactNode;
-  onShowFiles?: () => void;
-  filesRef?: React.Ref<HTMLElement>;
 }
 
 /** The Overview as it is drawn, from a summary already read. */
-export function OverviewView({
-  projectName,
-  summary,
-  running,
-  runError,
-  onRun,
-  standing,
-  deeperLook,
-  connectAI,
-  suggestionsAction,
-  onDismissSteps,
-  stepsGuideHref,
-  onStepsGuide,
-  files = "listed",
-  setupPending,
-  addFiles,
-  onPreviewFile,
-  filePreview,
-  onShowFiles,
-  filesRef,
-  navigate,
-  canNavigate,
-}: OverviewViewProps) {
+export function OverviewView({ projectName, summary, navigate, canNavigate }: OverviewViewProps) {
   const nav: ScreenNavigation = { navigate, canNavigate };
   const decides = opens(nav, { kind: "rules" });
   const onDecide = (row?: string) => navigate(row ? { kind: "rules", row } : { kind: "rules" });
   const connect: ScreenTarget = { kind: "connect-assistant" };
-  const emptySuggestionsAction =
-    suggestionsAction ??
-    (opens(nav, connect) && (
-      <Button size="sm" variant="outline" onClick={() => navigate(connect)}>
-        Connect an assistant
-      </Button>
-    ));
   return (
-    <>
-      <PageContainer width="wide">
-        <div data-slot="overview" className="space-y-8">
-          <div className="flex flex-col gap-5">
-            <PageHeader
-              help="overview"
-              className="mb-0"
-              title={projectName}
-              subtitle={<ReadLine summary={summary} />}
-              actions={
-                <>
-                  {onRun && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      data-slot="overview-run"
-                      disabled={running || summary.files === 0}
-                      onClick={onRun}
-                    >
-                      {running ? <LoadingSpinner size="sm" /> : <Play size={14} />}
-                      {running ? <>Checking</> : <>Run on everything</>}
-                    </Button>
-                  )}
-                  {summary.awaiting > 0 && decides && (
-                    <Button size="sm" data-slot="overview-decide" onClick={() => onDecide()}>
-                      {t("Decide {count}", "a button: the items awaiting a decision", {
-                        count: summary.awaiting,
-                      })}
-                    </Button>
-                  )}
-                </>
-              }
-            />
-            <div className="flex flex-wrap items-end gap-x-7 gap-y-3">
-              <MapCounts summary={summary} running={running} nav={nav} onShowFiles={onShowFiles} />
-            </div>
-            {!!runError && <ErrorNotice error={runError} title={t("The checks did not run")} />}
-          </div>
-
-          {summary.steps && summary.steps.length > 0 && (
-            <OverviewSteps
-              steps={summary.steps}
-              onRun={onRun}
-              running={running}
-              onDismiss={onDismissSteps}
-              guideHref={stepsGuideHref}
-              onGuide={onStepsGuide}
-              navigate={navigate}
-              canNavigate={canNavigate}
-            />
-          )}
-
-          {standing}
-
-          {/* From xl up two lists sit side by side rather than one under the other. */}
-          <div className="grid gap-8 xl:grid-cols-2 xl:items-start xl:[&>*:only-child]:col-span-2">
-            <section data-slot="overview-suggestions" className="min-w-0 space-y-2">
-              <SectionHeading>Suggestions</SectionHeading>
-              {summary.suggestions.length === 0 ? (
-                <div data-slot="overview-suggestions-empty">
-                  <EmptyState
-                    icon={<Sparkles size={20} className="mx-auto" />}
-                    title={t("No suggestions yet.")}
-                    action={emptySuggestionsAction || undefined}
-                  />
-                </div>
-              ) : (
-                <ul role="list" className="divide-y divide-border/60 border-y border-border/60">
-                  {summary.suggestions.map((row) => (
-                    <SuggestionRow
-                      key={decideRowKey(row)}
-                      row={row}
-                      onDecide={decides ? onDecide : undefined}
-                    />
-                  ))}
-                </ul>
-              )}
-              {deeperLook}
-              {connectAI}
-            </section>
-
-            {(files === "listed" || summary.file_rows.length === 0) && (
-              <section ref={filesRef} data-slot="overview-files" className="min-w-0 space-y-2">
-                <SectionHeading>Files</SectionHeading>
-                <FilesList
-                  rows={summary.file_rows}
-                  setupPending={setupPending}
-                  addFiles={addFiles}
-                  onPreviewFile={onPreviewFile}
-                  navigate={navigate}
-                  canNavigate={canNavigate}
-                />
-              </section>
-            )}
+    <PageContainer width="wide">
+      <div data-slot="overview" className="space-y-8">
+        <div className="flex flex-col gap-5">
+          <PageHeader
+            help="overview"
+            className="mb-0"
+            title={projectName}
+            subtitle={<ReadLine summary={summary} />}
+            actions={
+              summary.awaiting > 0 &&
+              decides && (
+                <Button size="sm" data-slot="overview-decide" onClick={() => onDecide()}>
+                  {t("Decide {count}", "a button: the items awaiting a decision", {
+                    count: summary.awaiting,
+                  })}
+                </Button>
+              )
+            }
+          />
+          <div className="flex flex-wrap items-end gap-x-7 gap-y-3">
+            <MapCounts summary={summary} nav={nav} />
           </div>
         </div>
-      </PageContainer>
-      {filePreview}
-    </>
+
+        {summary.steps && summary.steps.length > 0 && (
+          <OverviewSteps steps={summary.steps} navigate={navigate} canNavigate={canNavigate} />
+        )}
+
+        {/* From xl up two lists sit side by side rather than one under the other. */}
+        <div className="grid gap-8 xl:grid-cols-2 xl:items-start">
+          <section data-slot="overview-suggestions" className="min-w-0 space-y-2">
+            <SectionHeading>Suggestions</SectionHeading>
+            {summary.suggestions.length === 0 ? (
+              <div data-slot="overview-suggestions-empty">
+                <EmptyState
+                  icon={<Sparkles size={20} className="mx-auto" />}
+                  title={t("No suggestions yet.")}
+                  action={
+                    opens(nav, connect) && (
+                      <Button size="sm" variant="outline" onClick={() => navigate(connect)}>
+                        Connect an assistant
+                      </Button>
+                    )
+                  }
+                />
+              </div>
+            ) : (
+              <ul role="list" className="divide-y divide-border/60 border-y border-border/60">
+                {summary.suggestions.map((row) => (
+                  <SuggestionRow
+                    key={decideRowKey(row)}
+                    row={row}
+                    onDecide={decides ? onDecide : undefined}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section data-slot="overview-files" className="min-w-0 space-y-2">
+            <SectionHeading>Files</SectionHeading>
+            <FilesList rows={summary.file_rows} navigate={navigate} canNavigate={canNavigate} />
+          </section>
+        </div>
+      </div>
+    </PageContainer>
   );
 }
 
@@ -221,7 +113,7 @@ export function OverviewView({
 // The files count beside it says how many there are, so the line names a
 // number only when kapi read a different number of them (a file no reader
 // opens, or a file waiting for the next read).
-function ReadLine({ summary }: { summary: OverviewSummary }) {
+export function ReadLine({ summary }: { summary: OverviewSummary }) {
   const sameCount = summary.read_files === summary.files;
   if (sameCount && !summary.read_at) return null;
   const when = summary.read_at && <When iso={summary.read_at} relative />;
@@ -244,17 +136,7 @@ function ReadLine({ summary }: { summary: OverviewSummary }) {
 }
 
 /** The four counts: files, blocks, rules and findings. A count whose place the host does not open is not a link. */
-function MapCounts({
-  summary,
-  running,
-  nav,
-  onShowFiles,
-}: {
-  summary: OverviewSummary;
-  running?: boolean;
-  nav: ScreenNavigation;
-  onShowFiles?: () => void;
-}) {
+function MapCounts({ summary, nav }: { summary: OverviewSummary; nav: ScreenNavigation }) {
   const findings = summary.findings ?? 0;
   const checked = summary.findings !== null;
   const to = (target: ScreenTarget) =>
@@ -266,7 +148,6 @@ function MapCounts({
       label: t("{count, plural, one {file} other {files}}", "a count on the Overview", {
         count: summary.files,
       }),
-      onClick: onShowFiles,
     },
     {
       id: "blocks",
@@ -291,7 +172,7 @@ function MapCounts({
         count: findings,
       }),
       tone: !checked ? "muted" : findings > 0 ? "warning" : "default",
-      hint: running ? t("Checking") : !checked ? t("Not checked yet") : undefined,
+      hint: !checked ? t("Not checked yet") : undefined,
       onClick: to({ kind: "checks" }),
     },
   ];

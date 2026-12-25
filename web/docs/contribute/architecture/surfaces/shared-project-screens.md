@@ -36,7 +36,7 @@ a file itself.
 
 | Screen | Question | What a client receives |
 | --- | --- | --- |
-| Overview | What needs attention in this project? | Counts, files, suggestions and next steps |
+| Overview | What is in this project? | Counts, files, suggestions and next steps, for a preview |
 | Home | What needs me? | The count of each kind of entry in Review, and where AI drafting is paused, with the reason |
 | Reader | Why did this file get this verdict? | Ordered blocks, findings with their fixes, applicable rules and refused fixes |
 | Decide | What should become a rule, and which change to a voice should take effect? | Questions, the places each answer would affect, evidence and the available answers |
@@ -63,8 +63,8 @@ question open and says so.
 ### Separate rendering from access {#access}
 
 A host that loads its own data passes it to a view together with the
-actions it can carry out. For example, the desktop's own Overview passes
-its summary and a callback that runs the checks.
+actions it can carry out. For example, the desktop passes the files of a
+project and a callback that opens one of them.
 
 Home counts the entries that Review lists, from the same answer, so its numbers
 add up to the number beside Review.

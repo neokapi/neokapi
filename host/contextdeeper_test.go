@@ -327,6 +327,22 @@ func TestDeeperLook_RedactsBeforeTheModelReads(t *testing.T) {
 	assert.NoError(t, err, "a run keeps the originals in the project's vault")
 }
 
+// The deeper look runs no step that finds entities, so under a policy that detects
+// them it asks no model.
+func TestDeeperLook_RefusesAPolicyThatDetectsEntities(t *testing.T) {
+	useDemoProvider(t)
+	app, _ := contextOpsApp(t)
+	root := suggestProject(t, "deeperentities",
+		"  redaction:\n    enabled: true\n    rules: redact.yaml\n    detectors: [rules, entities]\n", deeperLookFiles)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "redact.yaml"),
+		[]byte("version: v1\nrules:\n  - term: Dockyard\n    category: place\n"), 0o600))
+
+	saw := providerSaw(t)
+	_, err := app.DeeperLook(t.Context(), DeeperLookRequest{Project: recipeOf(root), DryRun: true})
+	require.ErrorContains(t, err, "detects entities, which needs an entity-extract step")
+	assert.Empty(t, saw())
+}
+
 // The deeper look reads each file under the policy of the collection that
 // holds it: the model never reads a value the docs collection withholds, and
 // reads the same value in a file the policy does not govern.

@@ -319,8 +319,9 @@ func (s *SQLiteStore) GetCollection(ctx context.Context, projectID, collectionID
 func (s *SQLiteStore) GetCollectionByName(ctx context.Context, projectID, name, stream string) (*platstore.Collection, error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, project_id, name, kind, item_label, is_default, stream, connector_config, context, owner, context_hash, preview_kind, preview_url, created_at, updated_at
-		 FROM collections WHERE project_id=? AND name=? AND (stream='' OR stream=?)`,
-		projectID, name, stream)
+		 FROM collections WHERE project_id=? AND name=? AND (stream IN ('', 'main') OR stream=?)
+		 ORDER BY stream=? DESC LIMIT 1`,
+		projectID, name, stream, stream)
 	return scanCollection(row)
 }
 
@@ -334,7 +335,7 @@ func (s *SQLiteStore) GetDefaultCollection(ctx context.Context, projectID string
 func (s *SQLiteStore) ListCollections(ctx context.Context, projectID, stream string) ([]*platstore.Collection, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, project_id, name, kind, item_label, is_default, stream, connector_config, context, owner, context_hash, preview_kind, preview_url, created_at, updated_at
-		 FROM collections WHERE project_id=? AND (stream='' OR stream=?)
+		 FROM collections WHERE project_id=? AND (stream IN ('', 'main') OR stream=?)
 		 ORDER BY is_default DESC, name`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list collections: %w", err)

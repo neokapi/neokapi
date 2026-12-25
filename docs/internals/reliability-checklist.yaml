@@ -215,6 +215,7 @@ items:
     trigger:
       added:
         - '\b(GetBlocks|ListBlocks|AllBlocks)\('
+        - '\b(ListUnitDecisions|ListDraftBases|ListRejectionTallies|loadDecisionLedger)\('
         - '\bSELECT\b(?!.*\b(LIMIT|COUNT\(|EXISTS)\b)'
       added_in:
         - 'bowrain/**/*.go'
@@ -234,12 +235,16 @@ items:
       memory, and a SQL lookup with no LIMIT reads a whole locale. Walk with
       store.EachBlockBatch, use CountBlocks when the answer is a number, keep
       only counters or a small projection per batch, and give lookups a LIMIT.
+      The decisions of a stream are a whole-project read too. In code a worker
+      runs, multiply the read by the jobs it runs at once.
     incident: >-
       2026-08-18: one unscoped GetBlocks took the server from about 16 MiB to
       934 MiB of a 1 GiB task, which was killed: a 2.5-minute outage. The other
       whole-project reads were converted in #2099 and #2101. Review of PR #3607
       (2026-11-21): the fuzzy term lookup read every term in a locale with no
-      LIMIT.
+      LIMIT. 2026-12-25: every translation job read all 34,245 decisions of its
+      stream. The sixteen jobs of one worker peaked at 889 MB in a 1 GiB task,
+      and large pushes had killed workers since 2026-12-22.
 
   - id: one-clock-for-compared-timestamps
     title: Timestamps compared with each other come from one clock

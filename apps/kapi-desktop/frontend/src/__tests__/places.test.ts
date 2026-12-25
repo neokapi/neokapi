@@ -211,6 +211,7 @@ describe("the route a page view is counted under", () => {
     ["context", "rules", false, "projects/context-rules"],
     ["review", "all", false, "projects/review-queue"],
     ["review", "suggestions", false, "projects/review-queue"],
+    ["review", "source", false, "projects/review-queue"],
     ["review", "translations", false, "projects/review-queue"],
     ["review", undefined, true, "all/review"],
   ] as const)("%s:%s is new and gets its own", (place, page, all, route) => {

@@ -20,7 +20,7 @@
     "test:watch": "vp test watch"
   },
   "dependencies": {
-    "@tanstack/react-virtual": "3.15.3"
+    "@tanstack/react-virtual": "3.15.4"
   },
   "devDependencies": {
     "@storybook/react-vite": "^11.0.7",

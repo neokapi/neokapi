@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -41,6 +42,39 @@ type store interface {
 	CreateProject(ctx context.Context, p *platstore.Project) error
 }
 
+// migratedSQLite is the file of a SQLite store that holds the schema and
+// nothing else. Each test opens a copy, as pgtest copies its template: the
+// migrations take several seconds under the race detector, and the package opens
+// a few hundred stores.
+var migratedSQLite = sync.OnceValues(func() (file []byte, err error) {
+	dir, err := os.MkdirTemp("", "admission-sqlite-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	path := filepath.Join(dir, "store.db")
+	s, err := sqlitestore.NewSQLiteStore(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Close(); err != nil { // writes the log of the database back into its file
+		return nil, err
+	}
+	return os.ReadFile(path)
+})
+
+func openSQLite(t *testing.T) *sqlitestore.SQLiteStore {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "store.db")
+	migrated, err := migratedSQLite()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, migrated, 0o600))
+	s, err := sqlitestore.NewSQLiteStore(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
 // backends returns a fresh store of each kind the server runs on.
 func backends(t *testing.T) map[string]func(t *testing.T) store {
 	return map[string]func(t *testing.T) store{
@@ -49,12 +83,7 @@ func backends(t *testing.T) map[string]func(t *testing.T) store {
 			require.NoError(t, err)
 			return s
 		},
-		"sqlite": func(t *testing.T) store {
-			s, err := sqlitestore.NewSQLiteStore(filepath.Join(t.TempDir(), "store.db"))
-			require.NoError(t, err)
-			t.Cleanup(func() { _ = s.Close() })
-			return s
-		},
+		"sqlite": func(t *testing.T) store { return openSQLite(t) },
 	}
 }
 

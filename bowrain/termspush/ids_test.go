@@ -1,6 +1,7 @@
 package termspush
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
@@ -60,6 +62,21 @@ func TestApply_ACreateTheWorkspaceHoldsIsSkipped(t *testing.T) {
 	_, again, _, err := st.GetConceptAt(ctx, "c-save")
 	require.NoError(t, err)
 	assert.Equal(t, rev, again)
+}
+
+// What waits for a review is read once the direct edits of the push are made, so
+// the reviewer is shown what it changes in the terms the push leaves.
+func TestApply_ReadsWhatWaitsAfterTheDirectEdits(t *testing.T) {
+	ctx := t.Context()
+	st := termstest.Memory()
+	var held bool
+	_, err := Apply(ctx, Stores{Terms: st}, Params{WorkspaceID: "ws", Release: func(ctx context.Context) (*knowledge.LogReleasePayload, error) {
+		var err error
+		_, held, err = st.GetConcept(ctx, "c-quay")
+		return nil, err
+	}}, creates(createOf("c-quay", "", "quay", "approved")))
+	require.NoError(t, err)
+	assert.True(t, held)
 }
 
 // An id comes from a client, so it reaches only the workspace the push is

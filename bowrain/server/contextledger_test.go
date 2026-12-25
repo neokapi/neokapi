@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -320,7 +321,7 @@ func ledgerRoundTrip(t *testing.T, srv *Server, r *routeRemote, projectID, userI
 		"the keep carries the signed-in member")
 
 	pulled := d.pullFrom(t, r)
-	assert.Equal(t, 1, pulled.Merged, "the desktop decodes the segment the server wrote")
+	assert.Equal(t, 2, pulled.Merged, "the desktop takes in the keep and the term it writes")
 	onDesktop, err := contextop.NewLedger(d.ws, nil).Records(ctx, contextop.Filter{})
 	require.NoError(t, err)
 	for _, rec := range onDesktop {
@@ -529,14 +530,21 @@ func (d *desktop) observeAt(t *testing.T, term, instead string, point map[string
 	return r
 }
 
-// keep records a person keeping a suggestion, and returns the keep's id.
+// keep records a person keeping a suggestion where it holds, as kapi does, and
+// returns the keep's id.
 func (d *desktop) keep(t *testing.T, id string) string {
 	t.Helper()
-	r, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+	ledger := contextop.NewLedger(d.ws, nil)
+	records, err := ledger.Records(t.Context(), contextop.Filter{})
+	require.NoError(t, err)
+	at := slices.IndexFunc(records, func(r contextop.Record) bool { return r.ID == id })
+	require.GreaterOrEqual(t, at, 0)
+	r, err := ledger.Append(t.Context(), contextop.Record{
 		Project: d.key,
 		Actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: "asgeir"},
 		Kind:    contextop.KindKeep,
 		Target:  id,
+		Scope:   records[at].Scope,
 	})
 	require.NoError(t, err)
 	return r.ID

@@ -44,7 +44,14 @@ function MapThenChecks() {
   return view === "content:checks" ? (
     <ChecksPanel tabID="t1" />
   ) : (
-    <OverviewPage tabID="t1" projectName="Fernwell" summary={MAP_PENDING} onNavigate={setView} />
+    <OverviewPage
+      tabID="t1"
+      projectName="Fernwell"
+      languages={false}
+      given={{ summary: MAP_PENDING }}
+      onNavigate={setView}
+      onOpenReview={vi.fn()}
+    />
   );
 }
 

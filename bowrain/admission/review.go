@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -116,6 +117,15 @@ func (p projectLog) admitted(blobs ObjectReader) ProjectLog {
 	// The gate applied the verdicts. Left in, one that set an operation
 	// aside would hide what it changes when it is judged again.
 	l.Entries = slices.DeleteFunc(l.Entries, func(e Entry) bool { return e.Op.Kind == workspace.OpGateVerdict })
+	in := map[string]bool{}
+	for _, e := range l.Entries {
+		in[e.Op.ID] = true
+	}
+	for _, e := range p.entries {
+		if rule, err := contextop.RuleOf(e.Op.Kind); err == nil && rule.Context() && !in[e.Op.ID] && !e.PushedBy.Server {
+			l.Refused = append(l.Refused, e.Op)
+		}
+	}
 	return l
 }
 
@@ -274,6 +284,9 @@ func newIndex(ctx context.Context, logs []ProjectLog) (*index, error) {
 	for i, l := range logs {
 		ix.by[i] = map[string][]int{}
 		if i == 0 {
+			for _, op := range l.Refused {
+				ix.ops[op.ID] = op
+			}
 			for _, e := range l.Entries {
 				ix.ops[e.Op.ID] = e.Op
 			}
@@ -486,6 +499,11 @@ func (ix *index) changes(ctx context.Context, op workspace.Op, t touched) (bool,
 		for _, n := range slices.Sorted(maps.Keys(at)) {
 			l.Entries = append(l.Entries, ix.entries[i][n])
 		}
+		if i > 0 {
+			l.Refused = nil
+		} else if !wide {
+			l.Refused = slices.DeleteFunc(slices.Clone(l.Refused), func(op workspace.Op) bool { return !t.subjects[op.ID] })
+		}
 		logs = append(logs, l)
 	}
 	before, err := RulesInForce(ctx, logs)
@@ -515,7 +533,7 @@ func (*Overtaken) Error() string {
 var errNotWaiting = errors.New("admission: the operation does not wait for review")
 
 // Changes returns what the waiting operations ids of a project would change of
-// the governed rules in force, read on tx.
+// the governed rules in force once somebody approves them, read on tx.
 func Changes(ctx context.Context, tx platstore.ContextTx, project Project, ids []string) ([]Difference, error) {
 	out, err := ChangesEach(ctx, tx, project, [][]string{ids})
 	if err != nil {
@@ -536,7 +554,18 @@ func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, g
 		return nil, err
 	}
 	waiting := waitingIn(entries)
-	before, err := RulesInForce(ctx, logs)
+	shown := func(logs []ProjectLog) (InForce, error) {
+		rules, w, err := inForce(ctx, logs)
+		if err != nil {
+			return nil, err
+		}
+		return rules.withStandings(w)
+	}
+	before, err := shown(logs)
+	if err != nil {
+		return nil, err
+	}
+	c, err := newCarrier(ctx, tx, logs, entries)
 	if err != nil {
 		return nil, err
 	}
@@ -550,23 +579,36 @@ func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, g
 			}
 			ops = append(ops, entries[i].Op)
 		}
-		after, err := RulesInForce(ctx, withOps(logs, ops))
+		// A rule the terms cannot hold is shown without the term it would
+		// write. Nobody can approve it (MayApprove).
+		carried, err := c.writes(ctx, ops)
+		if _, unwritable := errors.AsType[*contextop.AdmitError](err); err != nil && !unwritable {
+			return nil, err
+		}
+		after, err := shown(withOps(logs, slices.Concat(ops, carried)))
 		if err != nil {
 			return nil, err
 		}
 		out[g] = Differ(before, after)
+		if err := markStated(out[g], project.ID, c.language); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
 
 // ChangeDigest names a list of differences: two lists have the same digest
-// exactly when they hold the same differences in the same order. Differ
-// sorts what it returns, so the digest of a change is stable.
+// exactly when they hold the same differences in the same order, and mark the
+// same ones as stated. A page leaves those out, so the digest covers what its
+// reader saw. Differ sorts what it returns, so the digest of a change is stable.
 func ChangeDigest(diffs []Difference) string {
 	h := sha256.New()
 	for _, d := range diffs {
 		for _, f := range []string{string(d.Key.Kind), d.Key.Project, d.Key.ID, d.Key.Locale, d.Key.Text, d.Before, d.After} {
 			_, _ = fmt.Fprintf(h, "%d:%s", len(f), f)
+		}
+		if d.Stated {
+			_, _ = io.WriteString(h, "stated")
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
@@ -681,8 +723,14 @@ var ErrMayNotApprove = errors.New("a member who may change all of these terms, w
 type Approval struct {
 	// May reports that the member may put them in force: they review in the
 	// project whose log holds them, and admission would let each take effect as
-	// the member's own, wherever it lands and at every point it changes.
+	// the member's own, wherever it lands and at every point it changes. The
+	// same holds for the terms an approval of a rule writes. A term that
+	// several projects hold is one record, so an approval that changes it asks
+	// for the review permission in each of them.
 	May bool
+	// Unwritable reports a rule that the terms cannot hold, so that nobody can
+	// put the operations in force.
+	Unwritable bool
 	// Projects are the projects the operations land in.
 	Projects []string
 }
@@ -710,26 +758,68 @@ func mayApprove(ctx context.Context, logs *sharedReading, entries []Entry, p pri
 	if err != nil {
 		return nil, err
 	}
+	hold := &holder{logs: logs, reading: reading, project: project, p: p, byID: byID}
+	c, err := newCarrier(ctx, logs.tx, reading.from(project), entries)
+	if err != nil {
+		return nil, err
+	}
 	for i, ids := range groups {
 		out[i].May = reviews && len(ids) > 0
+		ops := make([]workspace.Op, 0, len(ids))
 		for _, id := range ids {
-			lt := &logTx{tx: logs.tx, project: project, logs: logs, limited: p.Limited()}
-			landing := func(ctx context.Context, op workspace.Op, rule contextop.KindRule, byID map[string]workspace.Op) (contextop.Landing, error) {
-				l, err := lt.landing(ctx, op, rule, byID)
-				out[i].Projects = append(out[i].Projects, l.Projects...)
-				return l, err
-			}
-			j, err := contextop.JudgeHeld(ctx, Principal(p, project.ID), contextop.AdmitProject{Key: project.Key, Landing: landing}, byID[id], byID)
-			if failed := reading.Failed(); failed != nil {
-				return nil, failed
-			}
-			if _, refused := errors.AsType[*contextop.AdmitError](err); err != nil && !refused {
-				return nil, err
-			}
-			out[i].May = out[i].May && err == nil && j.Outcome == contextop.Admitted
+			ops = append(ops, byID[id])
 		}
+		carried, err := c.writes(ctx, ops)
+		if _, unwritable := errors.AsType[*contextop.AdmitError](err); unwritable {
+			out[i].May, out[i].Unwritable = false, true
+		} else if err != nil {
+			return nil, err
+		}
+		holds, lands, err := hold.may(ctx, slices.Concat(ops, carried))
+		if err != nil {
+			return nil, err
+		}
+		out[i].May, out[i].Projects = out[i].May && holds, lands
 	}
 	return out, nil
+}
+
+// holder answers whether a principal may put operations of a project's log in
+// force.
+type holder struct {
+	logs    *sharedReading
+	reading *Reading
+	project Project
+	p       principal.Principal
+	byID    map[string]workspace.Op
+}
+
+// may reports whether admission would let each of ops take effect as the
+// principal's own, wherever it lands and at every point it changes, and whether
+// they review wherever one that can change a rule in force lands. It returns the
+// projects the operations land in.
+func (h *holder) may(ctx context.Context, ops []workspace.Op) (holds bool, projects []string, err error) {
+	holds = true
+	for _, op := range ops {
+		lt := &logTx{tx: h.logs.tx, project: h.project, logs: h.logs, limited: h.p.Limited()}
+		landing := func(ctx context.Context, op workspace.Op, rule contextop.KindRule, byID map[string]workspace.Op) (contextop.Landing, error) {
+			l, err := lt.landing(ctx, op, rule, byID)
+			projects = append(projects, l.Projects...)
+			return l, err
+		}
+		j, err := contextop.JudgeHeld(ctx, Principal(h.p, h.project.ID), contextop.AdmitProject{Key: h.project.Key, Landing: landing}, op, h.byID)
+		if failed := h.reading.Failed(); failed != nil {
+			return false, nil, failed
+		}
+		if _, refused := errors.AsType[*contextop.AdmitError](err); err != nil && !refused {
+			return false, nil, err
+		}
+		holds = holds && err == nil && j.Outcome == contextop.Admitted
+	}
+	if slices.ContainsFunc(ops, func(op workspace.Op) bool { return maySteer(op.Kind) }) {
+		holds = holds && !slices.ContainsFunc(projects, func(id string) bool { return !h.p.At(id).Has(ReviewPermission) })
+	}
+	return holds, projects, nil
 }
 
 // Release puts the waiting operations ids of a project in force, as p
@@ -806,10 +896,28 @@ func release(ctx context.Context, tx platstore.ContextTx, project Project, p pri
 	if err != nil {
 		return Released{}, err
 	}
+	logs, err := workspaceLogs(ctx, tx, project)
+	if err != nil {
+		return Released{}, err
+	}
+	c, err := newCarrier(ctx, tx, logs, entries)
+	if err != nil {
+		return Released{}, err
+	}
+	writes := slices.DeleteFunc(slices.Clone(out.Ops), func(op workspace.Op) bool { return !sharedWrite(op.Kind) })
+	before, err := (&logTx{tx: tx, project: project}).beforeWrites(ctx, writes)
+	if err != nil {
+		return Released{}, err
+	}
 	if err := tx.PutContextObjects(ctx, project.ID, platstore.ServerPusher(), []platstore.ContextObject{verdict, marker}); err != nil {
 		return Released{}, err
 	}
-	return out, nil
+	// A change that waited is in force from now on, so the other logs that hold
+	// the term or the voice receive it now.
+	if err := bring(ctx, tx, p, project, writes, before, true, false); err != nil {
+		return Released{}, err
+	}
+	return out, carryRelease(ctx, tx, p, c, out.Ops)
 }
 
 // ReviewPermission is what a member needs, beside the permission an
@@ -823,9 +931,22 @@ const ReviewPermission = platauth.PermManageVoice
 // it is admitted, so only a member who may review it may record it. What a push
 // put in force and admission brings to another log was judged with the push.
 func (l *logTx) reviewedAnswer(ctx context.Context, p principal.Principal, adm contextop.Admission) error {
-	if l.batch.Pushed || l.batch.brings || p.Kind == principal.System || p.At(l.project.ID).Has(ReviewPermission) {
+	if l.batch.Pushed || l.batch.byPush || p.Kind == principal.System || p.At(l.project.ID).Has(ReviewPermission) {
 		return nil
 	}
+	ops := l.steering(adm)
+	d, err := l.changesRules(ctx, ops)
+	if err != nil || len(d) == 0 {
+		return err
+	}
+	return &contextop.AdmitError{Reason: contextop.RefusedPermission, Op: ops[0].ID, Kind: ops[0].Kind,
+		Need: contextop.Need(ReviewPermission.String()),
+		Err:  fmt.Errorf("it changes the governed %s rule of %s", d[0].Key.Kind, d[0].Key.ID)}
+}
+
+// steering are the operations of a batch that take effect with adm and can
+// change a rule in force.
+func (l *logTx) steering(adm contextop.Admission) []workspace.Op {
 	effective := map[string]bool{}
 	for _, id := range adm.Admitted {
 		effective[id] = true
@@ -842,25 +963,28 @@ func (l *logTx) reviewedAnswer(ctx context.Context, p principal.Principal, adm c
 	if !slices.ContainsFunc(ops, func(op workspace.Op) bool { return maySteer(op.Kind) }) {
 		return nil
 	}
+	return ops
+}
+
+// changesRules is what ops of the batch change of the rules in force.
+func (l *logTx) changesRules(ctx context.Context, ops []workspace.Op) ([]Difference, error) {
+	if len(ops) == 0 {
+		return nil, nil
+	}
 	logs, err := workspaceLogs(ctx, l.tx, l.project)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	logs[0].Blobs = batchBlobs{l}
 	before, err := RulesInForce(ctx, logs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	after, err := RulesInForce(ctx, withOps(logs, ops))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if d := Differ(before, after); len(d) > 0 {
-		return &contextop.AdmitError{Reason: contextop.RefusedPermission, Op: ops[0].ID, Kind: ops[0].Kind,
-			Need: contextop.Need(ReviewPermission.String()),
-			Err:  fmt.Errorf("it changes the governed %s rule of %s", d[0].Key.Kind, d[0].Key.ID)}
-	}
-	return nil
+	return Differ(before, after), nil
 }
 
 // waitForReview splits what contextop.Judge admitted from a push into what
@@ -901,6 +1025,12 @@ func (l *logTx) waitForReview(ctx context.Context, j contextop.Judged, adm conte
 		return j, adm, err
 	}
 	logs[0].Blobs = batchBlobs{l}
+	// An answer the push brings can be about a suggestion that it brings too.
+	for _, x := range j.Ops {
+		if rule, err := contextop.RuleOf(x.Op.Kind); err == nil && rule.Context() && x.Outcome == contextop.Suggested {
+			logs[0].Refused = append(logs[0].Refused, x.Op)
+		}
+	}
 	puts, err := l.waitingPuts(ctx, entries, waiting)
 	if err != nil {
 		return j, adm, err

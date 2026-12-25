@@ -546,6 +546,40 @@ func listUnitDecisionsTx(ctx context.Context, tx Querier, projectID, stream stri
 		projectID, stream)
 }
 
+// ListItemLedger implements platstore.DecisionStore. The ledger's key finds
+// the item's rows by its id. A row the ledger held before items had ids can
+// have none, and is found by the name on it.
+func (s *PostgresStore) ListItemLedger(ctx context.Context, projectID, stream, itemName string, locale model.LocaleID) ([]platstore.LedgerRow, error) {
+	stream = storeutil.DefaultStream(stream)
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+unitDecisionColumns+`, draft_basis, rejection_basis, rejection_count
+		 FROM unit_decisions
+		 WHERE project_id=$1 AND stream=$2 AND item_name=$3
+		   AND item_id IN (COALESCE((SELECT id FROM items WHERE project_id=$1 AND stream=$2 AND name=$3), ''), '')
+		   AND (variant = $4 OR starts_with(variant, $4 || ';'))
+		 ORDER BY unit, variant`,
+		projectID, stream, itemName, string(locale))
+	if err != nil {
+		return nil, fmt.Errorf("list the decisions of %q in %s: %w", itemName, locale, err)
+	}
+	defer rows.Close()
+
+	var out []platstore.LedgerRow
+	for rows.Next() {
+		var r platstore.LedgerRow
+		var tally platstore.RejectionTally
+		if r.UnitDecision, err = scanUnitDecision(rows, projectID, stream, &r.DraftBasis, &tally.Basis, &tally.Count); err != nil {
+			return nil, err
+		}
+		if tally.Count > 0 {
+			tally.ItemName, tally.Unit, tally.Variant = r.ItemName, r.Unit, r.Variant
+			r.Rejections = tally
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 var _ platstore.DecisionChangesReader = (*PostgresStore)(nil)
 
 // ListUnitDecisionsSince implements platstore.DecisionChangesReader.
@@ -636,7 +670,7 @@ func listVerdicts(ctx context.Context, q Runner, projectID, stream, itemName str
 	return out, rows.Err()
 }
 
-// unitDecisionColumns are the columns scanUnitDecisions reads, in its order.
+// unitDecisionColumns are the columns scanUnitDecision reads, in its order.
 const unitDecisionColumns = `item_name, unit, variant, status, revision, basis, review_state,
 			decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, verdict_at`
 
@@ -646,16 +680,28 @@ func scanUnitDecisions(rows *sql.Rows, projectID, stream string) ([]venue.UnitDe
 
 	var out []venue.UnitDecision
 	for rows.Next() {
-		d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
-		var verdictAt sql.NullTime
-		if err := rows.Scan(&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
-			&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &d.Parked, &d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt); err != nil {
-			return nil, fmt.Errorf("scan decision: %w", err)
+		d, err := scanUnitDecision(rows, projectID, stream)
+		if err != nil {
+			return nil, err
 		}
-		d.VerdictAt = verdictAtText(verdictAt)
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+// scanUnitDecision reads one row selected as unitDecisionColumns. A query that
+// selects more columns after those passes where they go in more.
+func scanUnitDecision(r rowScanner, projectID, stream string, more ...any) (venue.UnitDecision, error) {
+	d := venue.UnitDecision{ProjectID: projectID, Stream: stream}
+	var verdictAt sql.NullTime
+	dest := append([]any{&d.ItemName, &d.Unit, &d.Variant, &d.Status, &d.Revision, &d.Basis,
+		&d.ReviewState, &d.DecidedBy, &d.DecidedAt, &d.Note, reasonsInto(&d.Reasons), &d.AgentHost, &d.Parked,
+		&d.Assignee, &d.GoverningFingerprint, &d.Updated, &verdictAt}, more...)
+	if err := r.Scan(dest...); err != nil {
+		return d, fmt.Errorf("scan decision: %w", err)
+	}
+	d.VerdictAt = verdictAtText(verdictAt)
+	return d, nil
 }
 
 // GetUnitDecision implements platstore.UnitDecisionReader.

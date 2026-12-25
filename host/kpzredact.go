@@ -379,7 +379,7 @@ func (a *App) redactSourceForKpz(ctx context.Context, in redactedSourceInput) (*
 		}
 	}
 	if held {
-		return nil, fmt.Errorf("%s holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, in a field kapi does not read, or with formatting inside). kapi wrote no package", in.doc)
+		return nil, fmt.Errorf("%s holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, or in a field kapi does not read). kapi wrote no package", in.doc)
 	}
 	return rs, nil
 }

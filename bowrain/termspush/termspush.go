@@ -157,10 +157,12 @@ type Params struct {
 	OnBehalfOf string
 	// Carried is what the push's context ledger carries of the same edits.
 	Carried Carried
-	// Release is what of the project's context log waits for review from
-	// this push's author. It travels in the change-set the push proposes,
-	// so the change-set's merge puts it in force.
-	Release *knowledge.LogReleasePayload
+	// Release reads what of the project's context log waits for review from
+	// this push's author, nil when nothing does. It travels in the change-set
+	// the push proposes, so the change-set's merge puts it in force. Apply
+	// calls it after the direct edits: the reviewer approves what the change
+	// does to the terms as this push leaves them.
+	Release func(ctx context.Context) (*knowledge.LogReleasePayload, error)
 	// Settle, when set, brings the terms store to what the logs hold with the
 	// push's own ledger. The edits land on that, and a proposal is checked
 	// against the terminology from before it (AssertRef).
@@ -195,10 +197,7 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		if err := settle(); err != nil {
 			return nil, err
 		}
-		if p.Release != nil {
-			return res, propose(ctx, st, p, nil, res)
-		}
-		return res, nil
+		return res, propose(ctx, st, p, nil, res)
 	}
 	if st.Terms == nil {
 		return nil, errors.New("terms: the workspace's terms store is unavailable")
@@ -249,10 +248,8 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		return nil, err
 	}
 
-	if edits.Proposal != nil && len(edits.Proposal.Ops) > 0 || p.Release != nil {
-		if err := propose(ctx, st, p, edits.Proposal, res); err != nil {
-			return nil, err
-		}
+	if err := propose(ctx, st, p, edits.Proposal, res); err != nil {
+		return nil, err
 	}
 	return res, nil
 }
@@ -262,8 +259,19 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 const waitingName = "Terms that wait for review"
 
 // propose records the governed operations, and the release of what the
-// project's context log holds for review, as one change-set and submits it.
+// project's context log holds for review, as one change-set and submits it. It
+// does nothing where there is neither.
 func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsProposal, res *Result) error {
+	var release *knowledge.LogReleasePayload
+	if p.Release != nil {
+		var err error
+		if release, err = p.Release(ctx); err != nil {
+			return fmt.Errorf("read what waits for review: %w", err)
+		}
+	}
+	if release == nil && (in == nil || len(in.Ops) == 0) {
+		return nil
+	}
 	if in == nil {
 		in = &apiclient.TermsProposal{Name: waitingName}
 	}
@@ -307,8 +315,8 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 		}
 		ops = append(ops, op)
 	}
-	if p.Release != nil {
-		payload, err := json.Marshal(p.Release)
+	if release != nil {
+		payload, err := json.Marshal(release)
 		if err != nil {
 			return err
 		}
@@ -319,7 +327,7 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 			return fmt.Errorf("append the release of waiting operations: %w", err)
 		}
 		ops = append(ops, op)
-		res.Outcome.Waiting = waitingNames(p.Release.Changes)
+		res.Outcome.Waiting = waitingNames(release.Changes)
 	}
 	engine := knowledge.NewEngine(nil, stores.Terms, ks)
 	submitted, err := engine.SubmitChangeSet(ctx, cs, ops)

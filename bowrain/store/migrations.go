@@ -3658,4 +3658,16 @@ var Migrations = []storage.Migration{
 			ALTER TABLE item_check_tallies ADD COLUMN IF NOT EXISTS basis TEXT NOT NULL DEFAULT '';
 		`,
 	},
+	{
+		Version:     124,
+		Description: "which projects' earlier answers about rules changed the terms",
+		SQL: `
+			-- An answer about a term rule changes the project's terms with it.
+			-- rules_carried_at is when the answers a project held from before
+			-- that were carried out (admission.CarryOutPast), and NULL while
+			-- they wait. A new project has none, so it starts as done.
+			ALTER TABLE projects ADD COLUMN IF NOT EXISTS rules_carried_at TIMESTAMPTZ;
+			ALTER TABLE projects ALTER COLUMN rules_carried_at SET DEFAULT NOW();
+		`,
+	},
 }

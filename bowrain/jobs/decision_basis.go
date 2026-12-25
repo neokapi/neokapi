@@ -48,11 +48,47 @@ type ledgerRecord struct {
 // derivation its edition records alone.
 type decisionLedger map[decisionUnitKey]ledgerRecord
 
-// loadDecisionLedger reads the stream's recorded decisions into the index the
-// producers share. A store without the ledger capability, or a read that fails,
-// yields a nil ledger rather than an error: the basis makes a producer bolder
-// (it re-drafts what it can prove is stale), so losing it costs freshness, never
-// correctness.
+// loadItemLedger reads the decisions a translation job needs: those of the
+// items its blocks belong to, in the job's language. A job never reads the
+// stream's whole ledger, because a worker runs many jobs at once and the ledger
+// of a large project takes tens of megabytes for each of them.
+//
+// A store without the ledger capability, or a read that fails, yields a nil
+// ledger rather than an error: the basis makes a producer bolder (it re-drafts
+// what it can prove is stale), so losing it costs freshness, never correctness.
+func loadItemLedger(ctx context.Context, cs store.ContentStore, projectID, stream string, blocks []*venue.StoredBlock, locale model.LocaleID) decisionLedger {
+	ds, ok := cs.(store.DecisionStore)
+	if !ok {
+		return nil
+	}
+	index := decisionLedger{}
+	read := map[string]bool{}
+	for _, sb := range blocks {
+		if sb == nil || sb.ItemName == "" || read[sb.ItemName] {
+			continue
+		}
+		read[sb.ItemName] = true
+		rows, err := ds.ListItemLedger(ctx, projectID, stream, sb.ItemName, locale)
+		if err != nil {
+			slog.WarnContext(ctx, "read the item's decisions; this job treats every target as one it has no record of",
+				"project", projectID, "stream", stream, "item", sb.ItemName, "error", err)
+			return nil
+		}
+		for _, r := range rows {
+			index[decisionUnitKey{item: r.ItemName, unit: r.Unit, variant: r.Variant}] = ledgerRecord{
+				UnitDecision: r.UnitDecision, draftBasis: r.DraftBasis, rejections: r.Rejections,
+			}
+		}
+	}
+	if len(index) == 0 {
+		return nil
+	}
+	return index
+}
+
+// loadDecisionLedger reads every recorded decision of the stream into the same
+// index. The estimate reads it once for all of the project's languages. It
+// treats a missing capability and a failed read as loadItemLedger does.
 func loadDecisionLedger(ctx context.Context, cs store.ContentStore, projectID, stream string) decisionLedger {
 	ds, ok := cs.(store.DecisionStore)
 	if !ok {

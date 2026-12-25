@@ -55,6 +55,9 @@ type LogReleasePayload struct {
 	Ops       []string           `json:"ops"`
 	Changes   []LogReleaseChange `json:"changes"`
 	Digest    string             `json:"digest"`
+	// Terms reports that Changes and Digest hold the terms that the approval of
+	// a rule writes. A change from before an approval wrote them does not say so.
+	Terms bool `json:"terms,omitempty"`
 }
 
 // changeReplacedBy is the kind of a change to a relation that names a
@@ -71,6 +74,9 @@ type LogReleaseChange struct {
 	Text   string `json:"text,omitempty"`
 	Before string `json:"before,omitempty"`
 	After  string `json:"after,omitempty"`
+	// Stated reports a term that a ledger rule among the same changes states in
+	// full. A page may leave it out, and lists every other change.
+	Stated bool `json:"stated,omitempty"`
 }
 
 // LogReleases returns the log releases among ops, decoded.

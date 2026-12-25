@@ -12244,8 +12244,9 @@ export class WorkspaceProject {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Context is the project's context in numbers and its latest session,
-             * nil when the workspace log could not be read.
+             * Context is what waits for a decision in the project, and whether this
+             * build opens its context store. Nil when the workspace log could not be
+             * read.
              * @member
              * @type {host$0.ContextProjectStanding | null | undefined}
              */

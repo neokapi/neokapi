@@ -112,7 +112,7 @@ type Overlaid struct {
 // those keys and never by place. The items of a list in it are counted, and pair
 // as the texts of any other format do.
 func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sourceBlocks, targetBlocks []*model.Block) Overlaid {
-	paired, _ := a.pairRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
+	paired, _ := a.pairRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks, nil)
 	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale, a.holdsTranslations(a.formatOf(tf)))
 	over := Overlaid{Outdated: paired.Outdated, Guessed: map[*model.Block]bool{}}
 	for t, i := range paired.At {
@@ -126,8 +126,10 @@ func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sou
 // pairRecorded pairs the blocks of a translated file with those of its source,
 // which is in language source, as OverlayRecordedTargets describes. Every
 // surface that reads or writes a translated file of a project pairs it here.
-// keyed reports that the format names each text by a key of the file.
-func (a *App) pairRecorded(ctx context.Context, tf TranslatedFile, source model.LocaleID, sourceBlocks, targetBlocks []*model.Block) (paired state.Paired, keyed bool) {
+// keyed reports that the format names each text by a key of the file. made lists
+// what the caller knows beside the project's record (ChangeServiceOptions.Made),
+// and is nil where it knows nothing.
+func (a *App) pairRecorded(ctx context.Context, tf TranslatedFile, source model.LocaleID, sourceBlocks, targetBlocks []*model.Block, made func() []state.UnitState) (paired state.Paired, keyed bool) {
 	names, fileNames := namesOf(sourceBlocks, source), namesOf(targetBlocks, tf.Locale)
 	format := a.formatOf(tf)
 	file := state.Translated{
@@ -143,10 +145,26 @@ func (a *App) pairRecorded(ctx context.Context, tf TranslatedFile, source model.
 		// beside its source.
 		file.Source = func(i int) state.Reading { return state.ReadSource(targetBlocks[i], source) }
 	}
-	return state.PairTranslations(a.madeTranslations(ctx, tf.Root, tf.Source, tf.Locale), state.Document{
+	doc := state.Document{
 		Units: names.Keys,
 		Read:  func(i int) state.Reading { return state.ReadSource(sourceBlocks[i], source) },
-	}, file), file.Keyed
+	}
+	records := a.madeTranslations(ctx, tf.Root, tf.Source, tf.Locale)
+	if made != nil {
+		recorded := records.Latest
+		records.Latest = func() []state.UnitState {
+			known := made()
+			for _, b := range sourceBlocks {
+				// A text that had no translation yet stands in the file as it is
+				// in the document.
+				known = append(known, state.UnitState{Basis: state.ReadSource(b, source).Basis, TargetHash: state.TargetHash(b.SourceText())})
+			}
+			return append(recorded(), state.MadeHere(known, doc, file, func(i int) string {
+				return state.TargetHash(model.RunsText(targetHeld(targetBlocks[i], tf.Locale, a.holdsTranslations(format))))
+			})...)
+		}
+	}
+	return state.PairTranslations(records, doc, file), file.Keyed
 }
 
 // editionPairs pairs the file of an edition with its document for the change
@@ -155,9 +173,12 @@ func (a *App) pairRecorded(ctx context.Context, tf TranslatedFile, source model.
 //
 // A file whose keys count nothing is never written again for a change: a key it
 // lacks is added to it, and the rest of it is a person's.
-func (a *App) editionPairs(tf TranslatedFile, source model.LocaleID, sameFormat bool) func(context.Context, []*model.Block, []*model.Block) filehome.Pairs {
+//
+// made is what the caller knows of the translations beside the project's record,
+// and nil where it knows nothing (ChangeServiceOptions.Made).
+func (a *App) editionPairs(tf TranslatedFile, source model.LocaleID, sameFormat bool, made func() []state.UnitState) func(context.Context, []*model.Block, []*model.Block) filehome.Pairs {
 	return func(ctx context.Context, doc, file []*model.Block) filehome.Pairs {
-		paired, keyed := a.pairRecorded(ctx, tf, source, doc, file)
+		paired, keyed := a.pairRecorded(ctx, tf, source, doc, file, made)
 		counted := func(b *model.Block) bool { return !keyed || reconcile.InList(blockKey(b)) }
 		return filehome.Pairs{At: paired.At, Guess: paired.Guess,
 			Rebuild: sameFormat && !slices.Contains(paired.Guess, true) && (slices.ContainsFunc(doc, counted) || slices.ContainsFunc(file, counted))}

@@ -104,10 +104,16 @@ type contextLog struct {
 	// onJudged, when set, is told what admission decided about each segment
 	// Record writes.
 	onJudged func(contextop.Judged)
+	// inTx, when set, runs the append on a transaction that also does what
+	// depends on it (Server.withTerms).
+	inTx contextTx
 	// also are further projects whose logs get what Record writes, under the
 	// same ids. It is one answer: it stands or falls together in all of them.
 	also []admission.Project
 }
+
+// contextTx runs a function on a transaction of the logs.
+type contextTx func(ctx context.Context, fn func(ctx context.Context, tx platstore.ContextTx) error) error
 
 var _ contextop.Log = (*contextLog)(nil)
 
@@ -298,7 +304,11 @@ func (l *contextLog) put(ctx context.Context, key workspace.ProjectKey, objects 
 		}
 		parts = append(parts, admission.Part{Project: p, Batch: admission.Batch{Ops: there, Answer: true}})
 	}
-	return txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+	run := l.inTx
+	if run == nil {
+		run = txs.InContextTx
+	}
+	return run(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
 		judged, err := admission.AdmitAnswer(ctx, tx, l.member.admissionPrincipal(l.project), parts)
 		if err == nil && l.onJudged != nil {
 			l.onJudged(judged[0])

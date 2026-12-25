@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,6 +25,9 @@ import (
 // its component does not follow. A stored component would be a second copy of
 // the same fact, and the two would eventually disagree — which is precisely the
 // failure the ref replaces.
+
+// mainStream is the stream a project's own collections are declared on.
+const mainStream = "main"
 
 // TermsSource is the slice of a workspace terminology store the terms component
 // reads. terms.Terminology satisfies it; a deployment with no workspace terms
@@ -93,29 +97,36 @@ func CurrentRef(ctx context.Context, src RefSource, projectID, stream string) (r
 	return out, nil
 }
 
-// ContextComponentOf folds the recipe-owned collections the server holds.
+// ContextComponentOf folds the recipe-owned collections a stream declares.
 //
 // Only recipe-owned rows are folded, and that is the same restriction the push
 // negotiation makes: a workspace-owned collection was never the recipe's to
 // declare, so counting it would make every project whose hub created one read
 // as permanently diverged from a recipe that is perfectly current.
+//
+// A stream also sees the collections of the streams it was made from. A push to
+// it leaves those as they are, so they are not in its component: a change on
+// main refuses no push to a branch.
 func ContextComponentOf(ctx context.Context, cs platstore.ContentStore, projectID, stream string) (string, error) {
 	collections, err := cs.ListCollections(ctx, projectID, stream)
 	if err != nil {
 		return "", fmt.Errorf("ref context component: %w", err)
 	}
+	stream = cmp.Or(stream, mainStream)
 	hashes := make(map[string]string, len(collections))
 	for _, col := range collections {
-		if col == nil || !venue.IsRecipeOwned(col.Owner) {
+		if col == nil || !venue.IsRecipeOwned(col.Owner) || cmp.Or(col.Stream, mainStream) != stream {
 			continue
 		}
 		hashes[col.Name] = col.ContextHash
 	}
-	if len(hashes) == 0 {
+	if len(hashes) == 0 && stream == mainStream {
 		// A project with no recipe-owned collections makes no claim about the
 		// declared context. Folding the empty set would publish the constant
 		// empty-fold hash, and a client that declares nothing would then read
-		// "current" against a server that has simply never been told.
+		// "current" against a server that has simply never been told. Another
+		// stream that declares none has main's, and does publish the empty fold:
+		// the first collection somebody declares on it then moves the component.
 		return "", nil
 	}
 	return venue.ComputeContextHash(hashes), nil

@@ -370,6 +370,10 @@ type Server struct {
 	// (overlay_pending_carry.go).
 	pendingCarryStop chan struct{}
 
+	// stopPastRules ends the pass over earlier answers about rules
+	// (past_rules.go) and waits for it.
+	stopPastRules func()
+
 	// stepCompletionTracker monitors async automation steps. Nil when not configured.
 	stepCompletionTracker *event.StepCompletionTracker
 
@@ -884,6 +888,7 @@ func NewServer(cfg Config) *Server {
 		s.overlaySweeper = jobs.NewOverlayIdleSweeper(jobs.OverlaySweepConfig{List: overlays, Delete: s.ContentStore})
 	}
 	s.startPendingCarrySweep()
+	s.startPastRules()
 
 	// Wire up activity recorder (Bowrain AD-014).
 	if s.ActivityStore != nil {
@@ -2376,6 +2381,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.pendingCarryStop != nil {
 		close(s.pendingCarryStop)
+	}
+	if s.stopPastRules != nil {
+		s.stopPastRules()
 	}
 	if s.progressTracker != nil {
 		s.progressTracker.Close()

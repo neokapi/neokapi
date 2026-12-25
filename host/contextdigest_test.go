@@ -9,15 +9,11 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
-	"github.com/neokapi/neokapi/terms/termtypes"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/contextop"
-	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
-	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -250,11 +246,10 @@ func TestDigestUsageLine(t *testing.T) {
 	assert.Equal(t, `The project says "Quickcast" once`, digestUsage("Quickcast", []string{"Quick cast"}, 1, 0, "").Line)
 }
 
-// TestContextStandings_EveryProjectWithItsLatestSession: one project holds an
-// agent's suggestions and a person's keep, the other nothing. Both are listed,
-// the first with its numbers and the agent's session as the latest, which the
-// keep does not displace.
-func TestContextStandings_EveryProjectWithItsLatestSession(t *testing.T) {
+// TestContextStandings_WhatWaitsInEveryProject: one project holds a suggestion
+// beside a rule a person kept, the other nothing. Both are listed, and only the
+// suggestion waits.
+func TestContextStandings_WhatWaitsInEveryProject(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	app, _ := contextOpsApp(t)
 	busy := contextOpsProject(t, "ctxops-standing-busy")
@@ -272,187 +267,67 @@ func TestContextStandings_EveryProjectWithItsLatestSession(t *testing.T) {
 	require.NoError(t, err)
 	ws, err := app.Workspace(ctx)
 	require.NoError(t, err)
-	_, err = ws.Register(ctx, workspace.ProjectKey(projectIDFor("ctxops-standing-quiet")), "ctxops-standing-quiet", quiet)
+	idle := workspace.ProjectKey(projectIDFor("ctxops-standing-quiet"))
+	_, err = ws.Register(ctx, idle, "ctxops-standing-quiet", quiet)
 	require.NoError(t, err)
 
 	standings, err := app.ContextStandings(ctx)
 	require.NoError(t, err)
-	byName := map[string]ContextProjectStanding{}
-	for _, s := range standings {
-		byName[s.ProjectName] = s
-	}
-	require.Contains(t, byName, "ctxops-standing-busy")
-	require.Contains(t, byName, "ctxops-standing-quiet", "a project with nothing recorded is listed too")
-
-	b := byName["ctxops-standing-busy"]
-	assert.Equal(t, 1, b.Rules)
-	assert.Equal(t, 1, b.Suggested)
-	assert.Equal(t, 0, b.Conflicts)
-	assert.Equal(t, 2, b.New, "nobody has looked, so the rule and the suggestion are new")
-	assert.Equal(t, 1, b.Terms, "the kept rule is a concept in the terms store; the suggestion is not")
-	require.NotNil(t, b.Latest)
-	assert.Equal(t, "s2", b.Latest.Actor.Session, "the person's keep leaves the agent's session as the latest")
-	assert.True(t, b.Latest.Working, "the session recorded a moment ago")
-	assert.Equal(t, 1, b.Latest.Recorded)
-	assert.Equal(t, map[string]int{DigestThemeNames: 1}, b.Latest.NewByTheme)
-
-	q := byName["ctxops-standing-quiet"]
-	assert.Zero(t, q.Rules)
-	assert.Zero(t, q.Terms)
-	assert.Zero(t, q.New)
-	assert.Nil(t, q.Latest)
-}
-
-// TestContextStandings_CountTheTermsStore: a project's terms figure is the count
-// its terms store reports, the number the Terms section of its context lists.
-// A store with no concepts counts none, and so do a project whose store the
-// workspace does not hold, which reading the standings leaves uncreated, and a
-// store that cannot be read, which fails nothing. Two projects count their own
-// stores, so their sum counts every concept once.
-func TestContextStandings_CountTheTermsStore(t *testing.T) {
-	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	app, workspaceRoot := contextOpsApp(t)
-	stocked := contextOpsProject(t, "ctxops-terms-stocked")
-	other := contextOpsProject(t, "ctxops-terms-other")
-	empty := contextOpsProject(t, "ctxops-terms-empty")
-	ctx := t.Context()
-
-	addConcepts := func(root string, ids ...string) *projector.Terms {
-		t.Helper()
-		p, err := app.Projector(ctx, root)
-		require.NoError(t, err)
-		for _, id := range ids {
-			require.NoError(t, p.Terms().AddConcept(ctx, termtypes.Concept{
-				ID:    id,
-				Terms: []termtypes.Term{{Text: id, Locale: "en", Status: model.TermPreferred}},
-			}))
-		}
-		return p.Terms()
-	}
-	stockedTerms := addConcepts(stocked, "cart", "checkout", "wishlist")
-	otherTerms := addConcepts(other, "basket")
-	_, err := app.ProjectDB(ctx, empty)
-	require.NoError(t, err)
-
-	ws, err := app.Workspace(ctx)
-	require.NoError(t, err)
-	missing := workspace.ProjectKey(projectIDFor("ctxops-terms-missing"))
-	_, err = ws.Register(ctx, missing, "ctxops-terms-missing", "")
-	require.NoError(t, err)
-	broken := workspace.ProjectKey(projectIDFor("ctxops-terms-broken"))
-	_, err = ws.Register(ctx, broken, "ctxops-terms-broken", "")
-	require.NoError(t, err)
-	brokenStore := filepath.Join(workspaceRoot, workspace.ProjectsDirName, workspace.FileNameFor(broken)+".db")
-	require.NoError(t, os.WriteFile(brokenStore, []byte("not a database"), 0o600))
-
-	standings, err := app.ContextStandings(ctx)
-	require.NoError(t, err, "a store that cannot be read fails nothing")
-	byName := map[string]ContextProjectStanding{}
-	for _, s := range standings {
-		byName[s.ProjectName] = s
-	}
-
-	listed, err := stockedTerms.Count(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, 3, listed)
-	assert.Equal(t, listed, byName["ctxops-terms-stocked"].Terms, "the figure is what the terms store lists")
-	otherListed, err := otherTerms.Count(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, otherListed, byName["ctxops-terms-other"].Terms)
-	total := 0
-	for _, s := range standings {
-		total += s.Terms
-	}
-	assert.Equal(t, listed+otherListed, total, "each project counts its own store")
-
-	assert.Zero(t, byName["ctxops-terms-empty"].Terms, "a store with no concepts counts none")
-	assert.Zero(t, byName["ctxops-terms-missing"].Terms, "a project with no store counts none")
-	assert.Zero(t, byName["ctxops-terms-broken"].Terms, "a store that cannot be read counts none")
-	held, err := ws.HasContext(ctx, missing)
+	assert.ElementsMatch(t, []ContextProjectStanding{
+		{Project: projectIDFor("ctxops-standing-busy"), ProjectName: "ctxops-standing-busy", Suggested: 1},
+		{Project: string(idle), ProjectName: "ctxops-standing-quiet"},
+	}, standings)
+	held, err := ws.HasContext(ctx, idle)
 	require.NoError(t, err)
 	assert.False(t, held, "reading the standings creates no store")
 }
 
-// TestLatestActivity covers what the host API stamps with the wall clock: a
-// session gone quiet, a marker that hides earlier items, a dropped suggestion,
-// and a person's work grouped by day.
-func TestLatestActivity(t *testing.T) {
-	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
-	ago := func(m int) time.Time { return now.Add(-time.Duration(m) * time.Minute) }
-	key := workspace.ProjectKey("prj_standing")
-	other := workspace.ProjectKey("prj_other")
-	codex := optypes.Actor{Kind: optypes.ActorAgent, Name: "codex", Session: "c1"}
-	claude := optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: "k1"}
-	person := optypes.Actor{Kind: optypes.ActorPerson}
-	name := optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "Kapi Mart", Replacement: "KapiMart"}}
-	word := optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "basket", Replacement: "cart"}}
-	note := optypes.Subject{Kind: optypes.SubjectNote, Text: "The store copy addresses the shopper as you."}
-	observe := func(id string, actor optypes.Actor, at time.Time, s optypes.Subject, status optypes.Status) contextop.Record {
-		return contextop.Record{ID: id, Project: key, Kind: contextop.KindObserve, Actor: actor, At: at, Subject: s, Status: status}
+// TestContextStandings_AStoreThatDoesNotOpen: a store a newer release wrote and
+// a file that is no store each say so in their own row, and stop neither the
+// other rows nor their own counts.
+func TestContextStandings_AStoreThatDoesNotOpen(t *testing.T) {
+	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	app, workspaceRoot := contextOpsApp(t)
+	ctx := t.Context()
+	fine := contextOpsProject(t, "ctxops-store-fine")
+	newer := contextOpsProject(t, "ctxops-store-newer")
+	for _, root := range []string{fine, newer} {
+		proposeUtilise(t, app, root, agentIn("s1"))
+		_, err := app.Projector(ctx, root)
+		require.NoError(t, err)
 	}
+	ws, err := app.Workspace(ctx)
+	require.NoError(t, err)
+	db, err := ws.Context(ctx, workspace.ProjectKey(projectIDFor("ctxops-store-newer")))
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO termbase_migrations (version, description) VALUES (9999, 'a later change')`)
+	require.NoError(t, err)
+	broken := workspace.ProjectKey(projectIDFor("ctxops-store-broken"))
+	_, err = ws.Register(ctx, broken, "ctxops-store-broken", "")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(
+		filepath.Join(workspaceRoot, workspace.ProjectsDirName, workspace.FileNameFor(broken)+".db"),
+		[]byte("not a database"), 0o600))
 
-	tests := []struct {
-		name    string
-		records []contextop.Record // newest first
-		since   time.Time
-		want    *ContextActivity
-	}{
-		{
-			name: "nothing recorded",
-			records: []contextop.Record{
-				{ID: "01", Project: other, Kind: contextop.KindObserve, Actor: codex, At: ago(1), Subject: name, Status: optypes.StatusSuggested},
-			},
-		},
-		{
-			name: "a session still recording is working",
-			records: []contextop.Record{
-				observe("03", codex, ago(1), name, optypes.StatusSuggested),
-				observe("02", claude, ago(30), word, optypes.StatusSuggested),
-			},
-			want: &ContextActivity{Actor: codex, At: ago(1), Working: true, Recorded: 1, NewByTheme: map[string]int{DigestThemeNames: 1}},
-		},
-		{
-			name: "a session silent for two minutes is not",
-			records: []contextop.Record{
-				observe("02", codex, ago(2), name, optypes.StatusSuggested),
-				observe("01", codex, ago(5), word, optypes.StatusSuggested),
-			},
-			want: &ContextActivity{Actor: codex, At: ago(2), Recorded: 2, NewByTheme: map[string]int{DigestThemeNames: 1, DigestThemeWords: 1}},
-		},
-		{
-			name: "a keep after the session does not displace it",
-			records: []contextop.Record{
-				{ID: "04", Project: key, Kind: contextop.KindKeep, Target: "02", Actor: person, At: ago(1)},
-				{ID: "03", Project: key, Kind: contextop.KindCorrect, Actor: claude, At: ago(20), Subject: word, Status: optypes.StatusSuggested,
-					Correction: &contextop.Correction{From: "basket", To: "cart"}},
-				observe("02", claude, ago(25), name, optypes.StatusEstablished),
-			},
-			want: &ContextActivity{Actor: claude, At: ago(20), Recorded: 1, Corrected: 1, NewByTheme: map[string]int{DigestThemeNames: 1, DigestThemeWords: 1}},
-		},
-		{
-			name: "the marker and a drop leave items out of what is new",
-			records: []contextop.Record{
-				observe("03", claude, ago(10), note, optypes.StatusSuggested),
-				observe("02", claude, ago(20), word, optypes.StatusDropped),
-				observe("01", claude, ago(40), name, optypes.StatusSuggested),
-			},
-			since: ago(30),
-			want:  &ContextActivity{Actor: claude, At: ago(10), Recorded: 3, NewByTheme: map[string]int{DigestThemeWriting: 1}},
-		},
-		{
-			name: "a person's work groups by day and is never working",
-			records: []contextop.Record{
-				observe("02", person, ago(1), name, optypes.StatusSuggested),
-				observe("01", person, now.Add(-36*time.Hour), word, optypes.StatusSuggested),
-			},
-			want: &ContextActivity{Actor: person, At: ago(1), Recorded: 1, NewByTheme: map[string]int{DigestThemeNames: 1}},
-		},
+	standings, err := app.ContextStandings(ctx)
+	require.NoError(t, err)
+	byName := map[string]ContextProjectStanding{}
+	for _, s := range standings {
+		byName[s.ProjectName] = s
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, latestActivity(tt.records, key, tt.since, now, rulesview.WaitingIn(tt.records, key, rulesview.Voices{})))
-		})
-	}
+	require.Len(t, byName, 3)
+
+	assert.Empty(t, byName["ctxops-store-fine"].Unreadable)
+	assert.Equal(t, 1, byName["ctxops-store-fine"].Suggested)
+
+	n := byName["ctxops-store-newer"]
+	assert.True(t, n.Newer)
+	assert.Contains(t, n.Unreadable, "newer release")
+	assert.Equal(t, 1, n.Suggested, "what waits comes from the workspace's log")
+
+	b := byName["ctxops-store-broken"]
+	assert.False(t, b.Newer)
+	assert.NotEmpty(t, b.Unreadable)
 }
 
 // TestContextWorkspaceRules_WidenedAsKept: a rule kept and widened to the

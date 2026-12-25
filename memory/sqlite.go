@@ -67,6 +67,12 @@ var (
 	_ Store         = (*SQLiteStore)(nil)
 )
 
+// Check reports why this build cannot open the content memory in db, such as a
+// store a newer release wrote. It writes nothing.
+func Check(ctx context.Context, db *storage.DB) error {
+	return storage.Check(ctx, db, migrationsTable, memoryMigrations)
+}
+
 // NewSQLiteStore opens (or creates) a SQLite-backed content memory.
 // Use ":memory:" for an in-memory database (useful for testing).
 func NewSQLiteStore(dbPath string) (*SQLiteStore, error) {

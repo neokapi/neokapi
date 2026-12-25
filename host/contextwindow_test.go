@@ -200,6 +200,11 @@ func TestRuleWindow_KeepSetsALifetime(t *testing.T) {
 	require.ErrorContains(t, err, "is not after valid_from")
 
 	_, err = app.KeepContextOperation(t.Context(), ContextKeepRequest{
+		Actor: person, Project: recipeOf(root), ID: op.ID, ValidTo: "9999-12-31",
+	})
+	require.ErrorContains(t, err, "valid_to 9999-12-31: name a date in the years 1 to 9998, or leave it out")
+
+	_, err = app.KeepContextOperation(t.Context(), ContextKeepRequest{
 		Actor: person, Project: recipeOf(root), ID: op.ID, ValidFrom: "2026-01-01", ValidTo: "2027-01-01",
 	})
 	require.NoError(t, err)

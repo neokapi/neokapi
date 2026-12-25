@@ -24,33 +24,38 @@ export interface Questions {
   readAgain: () => void;
 }
 
-/** `listed` says whether the page lists them now. */
-export function useQuestions(tabID: string, passages: PassageRead, listed: boolean): Questions {
-  const qc = useQueryClient();
+/** Reads the questions, for Review and for the pages that count them. */
+export function useQuestionsRead(tabID: string, enabled = true) {
   const queryKey = useMemo(() => qk.rulesDecide(tabID), [tabID]);
   const query = useQuery({
     queryKey,
     queryFn: () => required(api.rulesDecideView(tabID)),
+    enabled,
   });
   // A decision recorded here or elsewhere, and a file written or read again,
   // change the questions or their counts.
   useInvalidateOnEvent(CONTENT_EVENTS, [queryKey]);
+  return { query, queryKey };
+}
+
+/** `listed` says whether the page lists them now. */
+export function useQuestions(tabID: string, passages: PassageRead, listed: boolean): Questions {
+  const qc = useQueryClient();
+  const { query, queryKey } = useQuestionsRead(tabID);
 
   const passage = useRef(passages);
   passage.current = passages;
 
-  // The home's "since you last looked" marker moves once the list shows what
-  // waits. A project whose news is only a rule kept elsewhere shows nothing
-  // here, and its marker moves in Activity, which lists it.
+  // The "since you last looked" marker moves once the list shows what waits. A
+  // project whose news is only a rule kept elsewhere shows nothing here, and its
+  // marker moves in Activity, which lists it.
   const shows = listed && (query.data?.decisions.length ?? 0) > 0;
   const marked = useRef(false);
   useEffect(() => {
     if (!shows || marked.current) return;
     marked.current = true;
-    void api.markProjectContextDigestSeen(tabID).then(() => {
-      void qc.invalidateQueries({ queryKey: qk.workspaceProjects() });
-    });
-  }, [shows, tabID, qc]);
+    void api.markProjectContextDigestSeen(tabID);
+  }, [shows, tabID]);
 
   const port = useMemo<ProjectScreensPort>(() => {
     const hash = hashKey(queryKey);

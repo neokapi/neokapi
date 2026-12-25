@@ -49,6 +49,39 @@ describe("a change to the terms", () => {
     expect(approve).toHaveBeenCalledWith("demo", "cs-1", { comment: "Reads well" });
   });
 
+  it("is approved as the page shows it, and read again when it says something else", async () => {
+    const release = (digest: string): ChangeSetDetail["ops"] => [
+      {
+        ...sampleChange.ops[0],
+        op: "log.release",
+        payload: {
+          project_id: "p-1",
+          ops: ["op-1"],
+          changes: [{ kind: "ledger", id: "r-1", text: `Avoid “${digest}”`, after: "{}" }],
+          digest,
+        },
+      },
+    ];
+    const getChangeset = vi
+      .fn()
+      .mockResolvedValueOnce({ ...sampleChange, ops: release("before") })
+      .mockResolvedValue({ ...sampleChange, ops: release("now") });
+    const approveChangeset = vi
+      .fn()
+      .mockRejectedValueOnce(apiErrorFromResponse(409, JSON.stringify({ error: "open it again" })))
+      .mockResolvedValue(sampleChange);
+    open({}, { getChangeset, approveChangeset });
+    await screen.findByText("Avoid “before”");
+    await userEvent.click(act("approve"));
+    await screen.findByText("Avoid “now”");
+    await userEvent.click(act("approve"));
+    await waitFor(() => expect(approveChangeset).toHaveBeenCalledTimes(2));
+    expect(approveChangeset.mock.calls.map(([, , req]) => req)).toEqual([
+      { shown: ["before"] },
+      { shown: ["now"] },
+    ]);
+  });
+
   it.each([
     ["draft", "submit"],
     ["approved", "apply"],

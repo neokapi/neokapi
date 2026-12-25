@@ -3,12 +3,9 @@ package redaction
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -228,11 +225,39 @@ func bindEntries(entries []*SecretAnnotation) *Egress {
 //
 // What Redact returns is checked once more. When a value is still in it, the
 // texts are not returned, and the error (HeldError) names the blocks of the
-// request by their file and position.
+// request by their file and position. A request for an Unplaced block is refused
+// the same way.
 func (e *Egress) Redact(ctx context.Context, texts []string) ([]string, error) {
 	if e == nil {
 		return texts, nil
 	}
+	egressMu.Lock()
+	unplaced := e.unplaced()
+	egressMu.Unlock()
+	if unplaced != nil {
+		return nil, unplaced
+	}
+	for range redactPasses {
+		out, held, err := e.redactOnce(ctx, texts)
+		if err != nil {
+			return nil, err
+		}
+		if !held {
+			return out, nil
+		}
+		texts = out
+	}
+	return nil, &HeldError{Places: e.places()}
+}
+
+// redactPasses bounds how often Redact replaces what it finds. A value met for
+// the first time is known from then on, and a known value is looked for in longer
+// words too, so a second pass can find more.
+const redactPasses = 3
+
+// redactOnce returns texts with each value it finds replaced by a token, and
+// whether they still hold one.
+func (e *Egress) redactOnce(ctx context.Context, texts []string) (out []string, held bool, err error) {
 	egressMu.Lock()
 	tagOf := phTagOf(ctx)
 	known := e.known(tagOf)
@@ -245,36 +270,30 @@ func (e *Egress) Redact(ctx context.Context, texts []string) ([]string, error) {
 		}
 		ms, err := e.find(ctx, s, known)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		found[i] = ms
 		hit = hit || len(found[i]) > 0
 	}
 	if !hit {
-		return texts, nil
+		return texts, false, nil
 	}
 	shown := strings.Join(texts, "\x00")
 
 	egressMu.Lock()
 	defer egressMu.Unlock()
-	out := make([]string, len(texts))
+	out = make([]string, len(texts))
 	for i, s := range texts {
 		out[i] = e.replace(s, found[i], shown, tagOf)
 	}
-	held, err := e.holds(ctx, out, tagOf)
-	if err != nil {
-		return nil, err
-	}
-	if held {
-		return nil, &HeldError{Places: e.places()}
-	}
-	return out, nil
+	held, err = e.holds(ctx, out, tagOf)
+	return out, held, err
 }
 
 // known is what the entries say when a search starts: the values they withhold,
 // and the tags the request shows them as.
 type known struct {
-	values []RedactedValue
+	values []withheldWording
 	tags   map[string]bool
 }
 
@@ -291,8 +310,8 @@ func (e *Egress) known(tagOf func(string) string) known {
 // find returns the spans of s that hold a value, in every reading of s.
 func (e *Egress) find(ctx context.Context, s string, k known) ([]Match, error) {
 	var ms []Match
-	for _, r := range readingsOf(s, k.tags) {
-		found, err := e.detect(ctx, r.text, k.values)
+	for _, r := range readingsOf([]*reading{{text: s}}, k.tags) {
+		found, err := e.detect(ctx, fold(r), k.values)
 		if err != nil {
 			return nil, err
 		}
@@ -340,8 +359,18 @@ func (e *Egress) Holds(ctx context.Context, s string) (bool, error) {
 }
 
 // Check returns a HeldError when s, the text of one request, holds a value the
-// policy withholds outside the tokens s shows, and nil otherwise.
+// policy withholds outside the tokens s shows, or when it is for an Unplaced
+// block, and nil otherwise.
 func (e *Egress) Check(ctx context.Context, s string) error {
+	if e == nil {
+		return nil
+	}
+	egressMu.Lock()
+	unplaced := e.unplaced()
+	egressMu.Unlock()
+	if unplaced != nil {
+		return unplaced
+	}
 	held, err := e.Holds(ctx, s)
 	if err != nil {
 		return err
@@ -352,6 +381,26 @@ func (e *Egress) Check(ctx context.Context, s string) error {
 	return nil
 }
 
+// unplaced returns the refusal of a request that carries an Unplaced block, or
+// nil. It names only those blocks.
+func (e *Egress) unplaced() error {
+	held := &HeldError{Unplaced: true}
+	found := false
+	for _, a := range e.entries {
+		if !a.Unplaced {
+			continue
+		}
+		found = true
+		if a.Place != (Place{}) {
+			held.Places = append(held.Places, a.Place)
+		}
+	}
+	if !found {
+		return nil
+	}
+	return held
+}
+
 // HeldError refuses a request that still holds a value a redaction rule
 // withholds. It names blocks by their place, and never the value or a block's
 // name, which a reader can make from the words of a heading.
@@ -359,6 +408,9 @@ type HeldError struct {
 	// Places are the blocks the request carries. Empty when no redact step
 	// counted them.
 	Places []Place
+	// Unplaced says that an entity step named a value kapi cannot find in the
+	// text of these blocks (SecretAnnotation.Unplaced).
+	Unplaced bool
 }
 
 // LeftOut keeps what a tool left out of its run because the request still held
@@ -391,7 +443,10 @@ func (l *LeftOut) All() []*HeldError {
 const maxPlacesNamed = 5
 
 func (e *HeldError) Error() string {
-	const why = "the request still holds a value a redaction rule withholds, so kapi did not send it"
+	why := "the request still holds a value a redaction rule withholds, so kapi did not send it"
+	if e.Unplaced {
+		why = "entity-extract named a value kapi cannot find in the text, so kapi did not send it"
+	}
 	if len(e.Places) == 0 {
 		return why
 	}
@@ -417,224 +472,39 @@ func (e *Egress) places() []Place {
 	return out
 }
 
-// detect returns the spans of s the policy's rules find and the occurrences
+// detect returns the spans of a text the policy's rules find and the occurrences
 // of every value the entries withhold.
-func (e *Egress) detect(ctx context.Context, s string, withheld []RedactedValue) ([]Match, error) {
-	var ms []Match
-	if e.policy.Detector != nil {
-		detected, err := e.policy.Detector.Detect(ctx, s, e.policy.Locale)
-		if err != nil {
-			return nil, err
-		}
-		ms = detected
+func (e *Egress) detect(ctx context.Context, text *folded, withheld []withheldWording) ([]Match, error) {
+	ms, err := detectIn(ctx, e.policy.Detector, text, e.policy.Locale)
+	if err != nil {
+		return nil, err
 	}
-	return append(ms, literalMatches(s, withheld)...), nil
+	for _, v := range withheld {
+		ms = append(ms, text.find(v.wording, v.category)...)
+	}
+	return ms, nil
 }
 
-// A reading is a string as one way of reading it shows it.
-type reading struct {
-	text string
-	// from is the reading this one was made from, and in the span of its text
-	// each byte of text stands for. Both are nil for the string itself.
-	from *reading
-	in   []span
-	// escaped says that the string is read as the inside of a JSON string, and
-	// bare that marks the string writes are left out or read as spaces.
-	escaped, bare bool
+// withheldWording is a value an entry holds, as a search looks for it.
+type withheldWording struct {
+	wording
+	category string
 }
 
-type span struct{ from, to int }
-
-// match returns m, a span of the reading's text, as a span of the string.
-//
-// Original is what the token stands for, so it holds the value as the string
-// writes it, with the tags and emphasis marks inside it.
-func (r *reading) match(m Match) Match {
-	out := m
-	out.escaped = r.escaped
-	if r.bare {
-		at := r.under(span{m.Start, m.End})
-		if written := r.from.text[at.from:at.to]; written != m.Original {
-			out.Original, out.whole = written, m.Original
-		}
-	}
-	at := span{m.Start, m.End}
-	for ; r.from != nil; r = r.from {
-		at = r.under(at)
-	}
-	out.Start, out.End = at.from, at.to
-	return out
-}
-
-// under returns the span of from's text that the span at of r's text covers.
-func (r *reading) under(at span) span {
-	return span{r.in[at.from].from, r.in[at.to-1].to}
-}
-
-// readingsOf returns the ways a text can show a value. tokens are the tags the
-// text shows a withheld value as.
-//
-// A prompt that carries a JSON payload holds each string escaped: `Jane "JJ"
-// Doe` reads there as `Jane \"JJ\" Doe`, which neither the rules nor the
-// withheld text match, so the unescaped text is read too. So is a text without
-// its character references, which HTML and XML write (`AT&amp;T`). Formatting
-// inside a value splits it, as a tag (`Jane <b>Doe</b>`) or as Markdown
-// emphasis (`Jane **Doe**`), so each of these is read without its formatting as
-// well. A key, a path or an address joins words with marks of its own
-// (`jane_doe`, `/jane-doe`), so each is also read with a space for each mark. A
-// token stays: the text on its two sides belongs to no one value.
-func readingsOf(s string, tokens map[string]bool) []*reading {
-	out := []*reading{{text: s}}
-	if strings.Contains(s, `\`) {
-		plain, at := jsonUnescape(s)
-		in := make([]span, len(plain))
-		for i := range in {
-			in[i] = span{at[i], at[i+1]}
-		}
-		out = append(out, &reading{text: plain, from: out[0], in: in, escaped: true})
-	}
-	if r, ok := out[0].without(references, html.UnescapeString); ok {
-		out = append(out, r)
-	}
-	for _, r := range slices.Clone(out) {
-		if bare, ok := r.without(formatting, func(mark string) string {
-			if tokens[mark] {
-				return mark
-			}
-			return ""
-		}); ok {
-			bare.bare = true
-			out = append(out, bare)
-		}
-		if words, ok := r.without(joints, func(string) string { return " " }); ok {
-			words.bare = true
-			out = append(out, words)
-		}
-	}
-	return out
-}
-
-var (
-	// formatting is what readers and prompts draw inside a value: a tag, or a
-	// run of Markdown emphasis or code marks.
-	formatting = regexp.MustCompile("</?[A-Za-z][^<>]*>|[*_~`]+")
-	joints     = regexp.MustCompile(`[-_./+]`)
-	references = regexp.MustCompile(`&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
-)
-
-// without returns r with each part marks matches read as decode reads it, and
-// whether marks matches at all.
-func (r *reading) without(marks *regexp.Regexp, decode func(string) string) (*reading, bool) {
-	parts := marks.FindAllStringIndex(r.text, -1)
-	if len(parts) == 0 {
-		return nil, false
-	}
-	var b strings.Builder
-	in := make([]span, 0, len(r.text))
-	keep := func(from, to int) {
-		b.WriteString(r.text[from:to])
-		for i := from; i < to; i++ {
-			in = append(in, span{i, i + 1})
-		}
-	}
-	at := 0
-	for _, p := range parts {
-		keep(at, p[0])
-		dec := decode(r.text[p[0]:p[1]])
-		b.WriteString(dec)
-		for range len(dec) {
-			in = append(in, span{p[0], p[1]})
-		}
-		at = p[1]
-	}
-	keep(at, len(r.text))
-	return &reading{text: b.String(), from: r, in: in, escaped: r.escaped}, true
-}
-
-// jsonEscapes are the single-character JSON string escapes and what each
-// stands for.
-var jsonEscapes = map[byte]string{'"': `"`, '\\': `\`, '/': "/", 'b': "\b", 'f': "\f", 'n': "\n", 'r': "\r", 't': "\t"}
-
-// jsonUnescape returns s with each JSON string escape decoded, and the byte
-// offset in s where each byte of the result begins (with len(s) after the
-// last), so a span of the result maps back to the span of s it was read
-// from. An escape it cannot decode is kept as written.
-func jsonUnescape(s string) (string, []int) {
-	var (
-		b  strings.Builder
-		at []int
-	)
-	emit := func(text string, from int) {
-		for range len(text) {
-			at = append(at, from)
-		}
-		b.WriteString(text)
-	}
-	for i := 0; i < len(s); {
-		if s[i] == '\\' && i+1 < len(s) {
-			if dec, ok := jsonEscapes[s[i+1]]; ok {
-				emit(dec, i)
-				i += 2
-				continue
-			}
-			if s[i+1] == 'u' && i+6 <= len(s) {
-				if r, err := strconv.ParseUint(s[i+2:i+6], 16, 32); err == nil {
-					emit(string(rune(r)), i)
-					i += 6
-					continue
-				}
-			}
-		}
-		emit(s[i:i+1], i)
-		i++
-	}
-	return b.String(), append(at, len(s))
-}
-
-// jsonEscape returns token as it reads inside a JSON string.
-func jsonEscape(token string) string {
-	raw, err := json.Marshal(token)
-	if err != nil || len(raw) < 2 {
-		return token
-	}
-	return string(raw[1 : len(raw)-1])
-}
-
-// withheld returns the values the entries hold, longest original first.
-func (e *Egress) withheld() []RedactedValue {
-	var out []RedactedValue
+// withheld returns the values the entries hold, longest first.
+func (e *Egress) withheld() []withheldWording {
+	var out []withheldWording
 	for _, a := range e.entries {
 		for _, v := range a.Values {
-			if strings.TrimSpace(v.Value()) != "" {
-				out = append(out, v)
+			if w := wordingOf(v.Value()); w.text != "" {
+				out = append(out, withheldWording{w, v.Category})
 			}
 		}
 	}
-	slices.SortFunc(out, func(x, y RedactedValue) int {
-		if c := cmp.Compare(len(y.Value()), len(x.Value())); c != 0 {
-			return c
-		}
-		return cmp.Compare(x.Value(), y.Value())
+	slices.SortFunc(out, func(x, y withheldWording) int {
+		return cmp.Or(cmp.Compare(len(y.text), len(x.text)), cmp.Compare(x.text, y.text), cmp.Compare(x.category, y.category))
 	})
-	return slices.CompactFunc(out, func(x, y RedactedValue) bool { return x.Value() == y.Value() })
-}
-
-// literalMatches returns every occurrence of a withheld original in s.
-func literalMatches(s string, withheld []RedactedValue) []Match {
-	var out []Match
-	for _, v := range withheld {
-		value := v.Value()
-		for from := 0; ; {
-			i := strings.Index(s[from:], value)
-			if i < 0 {
-				break
-			}
-			start := from + i
-			out = append(out, Match{Start: start, End: start + len(value), Category: v.Category, Original: value})
-			from = start + len(value)
-		}
-	}
-	return out
+	return slices.CompactFunc(out, func(x, y withheldWording) bool { return x.text == y.text })
 }
 
 // replace rewrites s with each match drawn as its token.
@@ -651,7 +521,7 @@ func (e *Egress) replace(s string, matches []Match, shown string, tagOf func(str
 		}
 		b.WriteString(s[at:m.Start])
 		tok := e.tokenFor(m, shown, tagOf)
-		if m.escaped {
+		for range m.escaped {
 			// The value sits escaped in a JSON string, and so does its token.
 			tok = jsonEscape(tok)
 		}

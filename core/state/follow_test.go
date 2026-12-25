@@ -362,6 +362,16 @@ func refiled(t *testing.T, w *state.WorkStore, doc state.Document) {
 // verdicts is what a store answers for each text of the test document.
 func verdicts(t *testing.T, w *state.WorkStore, doc state.Document) []string {
 	t.Helper()
+	var out []string
+	for _, d := range decisionsOn(t, w, doc) {
+		out = append(out, d.ReviewState)
+	}
+	return out
+}
+
+// decisionsOn is the decision a store has on each text of the test document.
+func decisionsOn(t *testing.T, w *state.WorkStore, doc state.Document) []state.Decision {
+	t.Helper()
 	held, err := w.Priors(t.Context(), "d-doc")
 	require.NoError(t, err)
 	byUnit := map[string]state.UnitState{}
@@ -369,10 +379,10 @@ func verdicts(t *testing.T, w *state.WorkStore, doc state.Document) []string {
 		byUnit[u.Unit] = u
 	}
 	names := state.Follow(held, doc)
-	out := make([]string, len(doc.Units))
+	out := make([]state.Decision, len(doc.Units))
 	for i, unit := range doc.Units {
 		if was, ok := names.Recorded(unit); ok && byUnit[was].Fresh(doc.Read(i)) {
-			out[i] = byUnit[was].Decision.ReviewState
+			out[i] = byUnit[was].Decision
 		}
 	}
 	return out
@@ -522,16 +532,30 @@ func TestEqualPairsAreDecidedApart(t *testing.T) {
 							slices.Reverse(units)
 						}
 						put(here, units...)
-						for _, w := range []*state.WorkStore{here, there} {
-							for i, verdict := range verdicts {
-								u, ok := w.Get(ctx, key(doc.Units[i]))
-								require.True(t, ok, doc.Units[i])
-								assert.Equal(t, verdict, u.Decision.ReviewState, doc.Units[i])
+						for i, verdict := range verdicts {
+							u, ok := here.Get(ctx, key(doc.Units[i]))
+							require.True(t, ok, doc.Units[i])
+							assert.Equal(t, verdict, u.Decision.ReviewState, doc.Units[i])
+						}
+
+						// Nothing says which of the three texts there is the rejected
+						// one. None of them reads as rejected, and an approval that is
+						// not given again after the rejection is dropped and named.
+						var stand []string
+						for _, unit := range doc.Units {
+							if u, ok := there.Get(ctx, key(unit)); ok {
+								stand = append(stand, unit)
+								assert.Equal(t, "approved", u.Decision.ReviewState, unit)
 							}
 						}
-						u, ok := there.Get(ctx, key("p#3"))
-						require.True(t, ok)
-						assert.Equal(t, "rejected", u.Decision.ReviewState, "nothing says which of the two p#3 is, so the approval does not win")
+						assert.Subset(t, []string{doc.Units[slices.Index(verdicts, "approved")]}, stand)
+						lost, err := there.DropLost(ctx)
+						require.NoError(t, err)
+						assert.Len(t, lost, 3-len(stand), "each is named")
+						for _, l := range lost {
+							assert.Equal(t, "approved", l.State.Decision.ReviewState)
+							assert.False(t, l.Missing)
+						}
 					})
 				}
 			}

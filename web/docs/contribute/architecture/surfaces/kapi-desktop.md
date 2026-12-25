@@ -187,42 +187,49 @@ person or the agent whose recorded change produced the current text.
 
 ### Home for all projects {#the-app-opens-on-the-workspace}
 
-With **All projects** picked, Home is the workspace home. It uses the
-overview shape of the page patterns guide
-(`packages/ui/docs/page-patterns.md`): a page header, a row of labelled
-counts, and two lists of rows that each lead to a project. From top to bottom
-it contains:
+With **All projects** picked, Home covers the workspace. It uses the overview
+shape of the page patterns guide (`packages/ui/docs/page-patterns.md`): lists
+of rows that each lead to one place. It contains:
 
-- the counts
-- **What's new**
-- **Projects**
-- **Holds in every project**, shown only while the workspace has a rule
+- **Needs you**, a row for each project where suggestions wait
+- **What changed**, the newest sessions of the log across the projects
+- **Projects**, at the side
+- **Holds in every project**, under the projects, shown only while the
+  workspace has a rule
 - **Get started**, which comes first on an empty workspace
 
 The header shows the last segment of the workspace directory, with the full
 path in the tooltip.
 
-`host.App.ContextStandings` returns the counts, What's new and the rules
-column of each project row. It computes them from one fold of the log over
-every registered project. The rules count includes what review decided. The
-terms count includes every concept in the store. What's new lists the
-projects that have something new: a suggestion waiting, a conflict or a
-working session. The newest session comes first. Its button opens the
-project's tab in Review, on the suggestions.
-[The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#workspace-home-counts)
-describes how the counts are computed and drawn.
+**Needs you** answers one question: where does something wait for me? The
+number of a project is the number Review shows for its suggestions. Home does
+not count the translations that wait, because that means reading the files of
+every project; a project's own Home counts them. A click opens the project's tab
+in Review, on the suggestions.
 
-Each project row is one line of aligned columns:
+`host.App.ContextStandings` returns the numbers from one read of the log for
+all registered projects. A project whose store this build cannot open, because a
+newer kapi wrote it or it cannot be read, keeps its row and gives the reason.
+The other projects are listed as usual.
 
-- the voice profile governing the project's default point
-- the established rules
-- an icon and one word for where its context is shared (`ProjectSharing`,
-  under [Sharing and the ladder of reach](#sharing-and-the-ladder-of-reach))
-- the last activity
+**What changed** and [Activity](#the-feed-of-recorded-context-operations) draw the same answer
+(`ContextFeed`), so a session has the same actor, time and state in both. Home
+shows each rule of a session once, in the state it is in now.
+[The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#home-for-all-projects)
+describes how both are read.
+
+Each project row has an icon and one word for where its context is shared
+(`ProjectSharing`, under
+[Sharing and the ladder of reach](#sharing-and-the-ladder-of-reach)) and the
+last activity. A wide list also shows the voice profile that governs the
+project's default point. No row shows a number of rules: the number of kept
+suggestions and the number of rules that apply to the files are two different
+counts, and only Assistants and Sharing show the second.
 
 Open opens the first checkout that still exists. The row's menu contains the
 other checkouts, Copy path and Remove. The tooltip on the name shows the
-first checkout's path. **Holds in every project** lists the rules applied to
+first checkout's path. A project whose checkouts are all gone is marked, and
+opens on its context alone. **Holds in every project** lists the rules applied to
 the workspace (`WorkspaceRules`). Each rule shows the project it was decided
 in and how it came into force. These rules are stored in the workspace's own
 rule table, which every project on this machine reads.
@@ -338,36 +345,39 @@ A finding on a comment, and a file with no text, open in the preview.
 
 ### Home for one project {#the-rail-and-the-overview}
 
-A project opens on Home, on its **Overview**. A project that still needs setup,
-such as an empty folder or one that matches a preset, opens there too. Its empty
-files list leads to the setup page, which offers the setup and the preset. The
-Overview is an overview in the sense of the page patterns guide. Its header,
-counts and suggestions come from the `OverviewView` of
-`@neokapi/project-screens`. `OverviewView` leaves a slot under the counts. The
-desktop draws the plugin and sample notices there, the conflicts a person
-decides ([below](#conflicts)) and, on a project with a target language, one line
-that leads to Languages. The page renders from one bound call,
-`OverviewSummary`. It returns data that the app already has, and reads no
-file that the store sync has not read.
+A project opens on Home. A project that still needs setup, such as an empty
+folder or one that matches a preset, opens there too. Its empty files list leads
+to the setup page, which offers the setup and the preset.
 
-Its regions are:
+Home answers what the project needs from the person and what changed in it:
 
-- a header with the time of the last read of the files, and **Decide**
-- a row of counts: files, blocks, rules and findings
-- the suggestions waiting for a person
+- **Needs you** counts what Review lists, a row for each kind, with the
+  languages of the translations. It is the `NeedsYou` block of
+  `@neokapi/project-screens`, which the web client of a server draws too. The
+  numbers come from the same reads as Review's list and under the same filter,
+  so the two always agree. Work that stands still until a person acts, such as a
+  failed run or a missing target folder, has a row without a number.
+- **What changed** lists the project's newest sessions, each opening in
+  [Activity](#the-feed-of-recorded-context-operations).
+- At the side are the languages with how far each is translated and approved,
+  the number of files, and the findings of the last check. Each leads to the
+  page that holds it. A project with no target language has no languages block.
 
-**Documents**, under Content, lists the content files from the same call, one
-row per file, the files with the most findings first.
+The first steps of a new project, the plugin and sample notices and the conflicts
+a person decides ([below](#conflicts)) stand above these.
 
-[The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#overview-regions)
-describes what each region shows and where it reads its data.
+**Documents**, under Content, lists the content files, one row per file, the
+files with the most findings first.
+
+[The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#home-for-one-project)
+describes where each region reads its data.
 
 The checks run behind the findings count is `RunChecks` over every file in
 the project manifest's target languages. **Checks**, under Content, makes the same run. A
-run over fewer files leaves the Overview's counts unchanged. The tab keeps in
+run over fewer files leaves the count on Home unchanged. The tab keeps in
 memory the last run over every file and every target language. A narrower
 run, from the Checks page under the window's filter, does not replace it.
-The Overview starts a run itself the first time it opens a tab that has none
+Home starts a run itself the first time it opens a tab that has none
 in this session, and **Run on everything** runs it again. The findings count
 opens the Checks page on that run (`LastProjectChecks`). So the count and the
 page match until a run under a filter that leaves out files or languages.
@@ -566,11 +576,6 @@ result stays mounted while the app fetches again. This keeps the scroll
 position and a half-typed edit when an agent records something in the
 middle of it.
 
-The home's What's new rows show what each project's digest contains that the
-person has not seen (`host.App.ContextStandings`, one fold of the log for
-every registered project). A project with nothing new has no row. The home
-shows no count of waiting work.
-
 ### Review {#review}
 
 Review is one list of everything in a project that waits for a person, beside a
@@ -590,8 +595,8 @@ and keys in both.
   --review` lists the texts in the same order.
 - **A person narrows the list and is in one place.** The filters are the kind, one
   language, the translations with findings, and one collection. An address can
-  name a kind (`review:suggestions`, `review:translations`), and a ship-gate cell
-  or a run opens the list on its collection and language.
+  name a kind (`review:suggestions`, `review:source`, `review:translations`), and
+  a ship-gate cell or a run opens the list on its collection and language.
 - **A decision is about the words on screen.** Approve and Reject name the
   revision of the text as the pane shows it, and of the original beside it. When
   the files hold another of either by then, nothing is recorded. The pane shows
@@ -618,11 +623,10 @@ already established are dropped and widened from Activity.
 
 ### Suggestions in Review {#decide}
 
-A suggestion about how the project writes is one question. The Overview lists the
-suggestions too, and opens Review at the row the person chose there
-(`conflict:<id>` or `suggested:<id>`, matched against a question's own id or
-the id of one of its sides). Deciding there is for discovery and never
-blocks work. Agents and checks see a suggestion from the moment it is
+A suggestion about how the project writes is one question. Another page can open
+Review at one of them (`conflict:<id>` or `suggested:<id>`, matched against a
+question's own id or the id of one of its sides). Deciding there is for
+discovery and never blocks work. Agents and checks see a suggestion from the moment it is
 recorded, and checks keep reporting a suggestion that nobody answers.
 
 `RulesDecideView` returns the questions that `kapi rules` prints
@@ -668,8 +672,7 @@ describes how the counts are cached between answers.
 
 "Since you last looked" is a marker per project in this machine account's kapi
 config (`context-digest.json` under the config root). It is never stored in
-the log. What's new opens a project on the suggestions of Review while a
-suggestion or a disagreement is waiting there, and on Activity otherwise. Review
+the log. Review
 moves the marker once it lists a suggestion. Activity moves it when it opens,
 because it lists every operation.
 
@@ -1044,6 +1047,6 @@ package manager.
 
 ## Implementation notes {#implementation-notes}
 
-- [Kapi Desktop: implementation](../../implementation/surfaces/kapi-desktop.md): module layout, home counts, page addresses, the Overview regions, the pages that read the context, the map, the sample seed
+- [Kapi Desktop: implementation](../../implementation/surfaces/kapi-desktop.md): module layout, what Home reads, page addresses, the Overview regions, the pages that read the context, the map, the sample seed
 - [Brand tokens and the documentation palette](../../implementation/repo/docs-palette.md): the palette the desktop imports
 - [Markdown in the UI](../../implementation/repo/markdown-in-ui.md): the typeset primitive for markdown-bearing metadata

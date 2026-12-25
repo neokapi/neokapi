@@ -1,9 +1,9 @@
 ---
 sidebar_position: 8
 title: "Kapi Desktop: implementation"
-description: "How Kapi Desktop meets its design: the module layout, the counts on the workspace home, the workspace watcher, page addresses, the Overview's regions, the pages that read the context and their bindings, the atlas map, the counting cache of Suggestions and the sample project's seed."
+description: "How Kapi Desktop meets its design: the module layout, what Home reads for all projects and for one, the workspace watcher, page addresses, the pages that read the context and their bindings, the atlas map, the counting cache of Suggestions and the sample project's seed."
 architecture: ../../architecture/surfaces/kapi-desktop.md
-keywords: [kapi-desktop, Wails, workspace home, Overview, places, page addresses, sample project, implementation note]
+keywords: [kapi-desktop, Wails, Home, needs you, places, page addresses, sample project, implementation note]
 ---
 
 # Kapi Desktop: implementation
@@ -21,48 +21,28 @@ apps/kapi-desktop/
 └── build/                   # per-platform build configuration
 ```
 
-## Workspace home counts {#workspace-home-counts}
+## Home for all projects {#home-for-all-projects}
 
-`host.App.ContextStandings` computes the counts, What's new and the rules
-column of each project row. It does this in one pass over the log of every
-registered project. A `ContextProjectStanding` contains:
+`host.App.ContextStandings` reads the log once and answers with a
+`ContextProjectStanding` for each registered project:
 
-- the project's established rules
-- the suggestions waiting
-- the conflicts
-- the concepts in its terms store
-- what is new since the person's marker (below)
-- the latest session's activity, as a `ContextActivity`
+- `suggested` and `conflicts`, which the row under **Needs you** adds up
+- `unreadable`, the reason this build cannot open the project's stores, and
+  `newer` when a newer kapi wrote them
 
-A `ContextActivity` contains the session's actor, what it recorded and
-corrected, and what is new by digest theme. Its `Working` field is true while an
-agent session has added an operation within the last two minutes. The feed uses
-the same quiet rule.
+The numbers come from the log, so they are there for a project whose stores do
+not open. `projector.CheckContextStores` finds the reason. It compares the
+migration ledger of each store in the project's context database (`terms`,
+`memory`, `voice`, `history`, `workhome`) with the migrations this build knows,
+and writes nothing. A project the workspace holds no context for is not opened.
 
-The rules count covers what review has settled. The terms count covers every
-concept in the store, including imported ones. A project whose terms came from a
-file therefore shows them beside zero rules. The terms figure is one `COUNT(*)`
-over the project's own context store in the workspace. The host opens that store
-only when the workspace already has it (`workspace.Workspace.HasContext`), and
-reads it without binding the terms schema. A missing or unreadable store counts
-as zero. No two registered projects share a store, so the sum on the home page
-counts each concept once.
+**What changed** reads `ContextFeed` with an empty project key, which is every
+project's log. `changesOf` in `frontend/src/components/WhatChanged.tsx` reduces a
+session to a row for each rule it touched. A session that only counted evidence
+(`signal`) changed no rule and is left out. A person's day can span projects, and
+then each row names its own.
 
-`StatRow` draws the counts: projects, rules, terms, suggestions, and the
-conflicts as "needs you". The conflicts count uses the warning ink while it is
-above zero. No sentence on the page is generated from a number.
-
-What's new lists the projects with something new, a suggestion waiting, a
-conflict or a working session, newest session first. Each row shows:
-
-- the latest session's actor, as an `ActorMark`
-- the project and how long ago
-- one chip per digest theme the session recorded ("3 names", "1 word")
-- a warning chip for the conflicts
-- one button, which opens the project's tab in Review, on the suggestions. It
-  reads Decide while there is a conflict, and Review otherwise
-
-A working session adds a chip with a live dot.
+A row under **Needs you** opens the project's tab on `review:suggestions`.
 
 ## Watching the workspace {#watching-the-workspace}
 
@@ -94,16 +74,27 @@ Page views are counted under a route name (`analyticsRoute`). A page that moved
 keeps the name it was counted under, so its counts go on. A page that is new, or
 that takes the place of two, gets a name of its own.
 
-## Overview regions {#overview-regions}
+## Home for one project {#home-for-one-project}
 
 | Region | What it shows | Read from |
 | --- | --- | --- |
-| Header | the project's name; when the store sync last found the block cache current with the files on disk ("Last read 2 minutes ago"), and the number of files in the cache, shown only when it differs from the files count; **Run on everything**; **Decide** with the count of conflicts and suggestions awaiting a person | the time `SyncProjectStore` records on the tab, the block cache |
-| Counts | **files** (the project manifest's resolved content files), **blocks** (the cache's translatable blocks for them, as `GetProjectStatus` counts them), **rules** (the concepts in the bound terms store, the word and pattern rules of the voice profile at the project's own point, and the notes a person kept) and **findings** (the last checks run over every file). Findings is the only count in the warning ink, and only when it is above zero. Files open Documents, blocks open Explore, rules open Rules, and findings open Checks | the block cache, the terms and voice stores, the operation log, the tab's last whole-project `RunChecks` |
+| Header | the project's name; when the store sync last found the block cache current with the files on disk ("Last read 2 minutes ago"), and the number of files in the cache, shown only when it differs from the files count; **Run on everything** | `OverviewSummary` |
 | Notices | plugins the project requires and does not have, a sample from an earlier kapi, and the conflicts `kapi status` lists | `GetKeptConflicts` for the conflicts |
-| Languages, with a target language | one line with what is left to translate and to review, which opens Languages | the convergence report and the run plan |
-| Suggestions | one row for each conflict and each suggestion in the digest: its kind as a `KindIcon`, the rule, the quotation, and the distinct blocks and files its evidence cites. A row opens Suggestions with that question selected (`conflict:<id>` or `suggested:<id>`) | `host.App.ContextDigest`, and the operation log for the evidence |
-| Suggestions, empty | "No suggestions yet." and **Connect an assistant**, which opens Assistants | |
+| First steps | the steps of a new project, with what each has left | `OverviewSummary` |
+| **Needs you** | a row for each kind that waits in Review, and what stops the translations | `RulesDecideView` for the questions, `ReviewCounts` for the texts, the convergence report and the run plan for what stands still |
+| **What changed** | the newest sessions of the project | `ContextFeed` with the project's key |
+| Languages, with a target language | how much of each is translated and approved, over all of its collections | the convergence report |
+| Files and findings | the project manifest's resolved content files, and the last checks run over every file. Findings has the warning ink only when it is above zero | the block cache, the tab's last whole-project `RunChecks` |
+
+`OverviewSummary` returns data the app already has, and reads no file that the
+store sync has not read.
+
+`ReviewQueue` checks the texts of each row to mark the ones with findings, which
+takes seconds on a large project. `ReviewCounts` walks the same rows without
+checking them and returns only the number for each language. Both use
+`reviewQueue` in `backend/review.go`, so a rule about what waits is written once.
+`useWaiting` puts the texts and the questions together, under the window's
+filter.
 
 Documents lists the files from the same summary: the name with its folder,
 blocks, and findings when above zero, the most findings first, then by path. A

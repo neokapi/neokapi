@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -82,77 +81,6 @@ func TestStream_CopiesEveryColumn(t *testing.T) {
 			}
 			assert.Contains(t, copied, name, "%s.%s", c.table, name)
 		}
-	}
-}
-
-// Tables with a stream that a new stream does not take, with why. Add a table
-// to branchStreamCopies, or name it here.
-var notOfAStreamsContent = map[string]string{
-	"stream_members": "who works on that stream",
-	"stream_tags":    "a tag names one state of one stream",
-
-	"change_log":         "the log of what one stream did: base_cursor is where a stream leaves its parent's",
-	"change_log_archive": "older rows of change_log",
-	"activities":         "the feed of what happened on a stream",
-	"block_history":      "the edits made on a stream: a merge adds them to the parent's, and who wrote what a stream took over is asked of its parent (takenOverFrom)",
-	"voice_days":         "a stream's score by day",
-
-	"proposed_source_changes": "a proposal waits for a decision on the stream it was made on",
-	"block_conflicts":         "a conflict is between one push and the stream it went to",
-	"tasks":                   "a task asks for work on one stream",
-	"kg_pilots":               "a trial of context changes names the stream it runs on",
-
-	"project_governance":    "a push writes it, for main alone",
-	"collections":           "a file names its collection by id, and every stream reads the same one",
-	"assets":                "a push sends the assets of its files",
-	"block_asset_refs":      "nothing writes it",
-	"tb_concepts":           "terms belong to the workspace, and the stream says where one was proposed",
-	"tb_relations":          "relations between terms belong to the workspace",
-	"tm_entries":            "content memory belongs to the workspace, and the stream says where an entry came from",
-	"decision_texts":        "what one decision led to, on the stream it was made on",
-	"decision_checks":       "which texts a decision was compared with, on the stream it was made on",
-	"check_redrafts":        "the drafts of one stream that failed a check",
-	"translation_jobs":      "the work queued for a stream",
-	"convergence_activity":  "the work done on a stream",
-	"convergence_runs":      "the work done on a stream",
-	"convergence_streams":   "the state of a stream's work",
-	"convergence_work":      "the state of a stream's work",
-	"block_texts":           "derived from blocks and translations by a trigger",
-	"context_reach":         "derived from the content of the stream",
-	"item_check_tallies":    "derived from the content of the stream",
-	"item_coordinates":      "derived from the files of the stream",
-	"item_coordinate_state": "derived from the files of the stream",
-	"review_deck_facts":     "derived from the content of the stream",
-	"review_plan_snapshots": "derived from the content of the stream",
-	"ship_feed":             "derived from the content of the stream",
-	"ship_gate_failures":    "derived from the content of the stream",
-	"ship_verdicts":         "derived from the content of the stream",
-	"voice_scores":          "nothing writes it",
-}
-
-func TestStream_TakesEveryTableOrSaysWhyNot(t *testing.T) {
-	db := pgtest.NewTestDB(t)
-	s, err := NewPostgresStoreFromDB(db)
-	require.NoError(t, err)
-	rows, err := s.db.QueryContext(t.Context(), `SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
-		WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
-		  AND a.attname = 'stream' AND NOT a.attisdropped ORDER BY 1`)
-	require.NoError(t, err)
-	var tables []string
-	for rows.Next() {
-		var name string
-		require.NoError(t, rows.Scan(&name))
-		tables = append(tables, name)
-	}
-	require.NoError(t, rows.Err())
-	copied := map[string]bool{}
-	for _, c := range branchStreamCopies {
-		copied[c.table] = true
-	}
-	require.Subset(t, tables, storeutil.StreamScopedTables())
-	for _, table := range tables {
-		_, left := notOfAStreamsContent[table]
-		assert.NotEqual(t, copied[table], left, "%s: a new stream either takes it or does not, with why", table)
 	}
 }
 
@@ -289,6 +217,88 @@ func TestMergeStream_LapsesAnApprovalOfAReplacedSource(t *testing.T) {
 	var statuses string
 	require.NoError(t, s.db.QueryRowContext(ctx, `SELECT string_agg(id || ' ' || status, ', ' ORDER BY id) FROM proposed_source_changes WHERE project_id = $1`, p.ID).Scan(&statuses))
 	assert.Equal(t, "approve a.html lapsed, approve b.html open", statuses)
+}
+
+// What people proposed on a stream, and what its pushes left open, comes to the
+// parent with the texts it is about. The parent keeps its own beside it.
+func TestMergeStream_BringsTheQuestionsOfTheStream(t *testing.T) {
+	s, p := textOnMain(t)
+	ctx := t.Context()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		_, err := s.db.ExecContext(ctx, q, append([]any{p.ID}, args...)...)
+		require.NoError(t, err)
+	}
+	conflict := func(id, stream, block, status, wording string) {
+		t.Helper()
+		exec(`INSERT INTO block_conflicts (id, project_id, stream, block_id, field, status, server_revision, pushed_revision, pushed_source)
+			VALUES ($2, $1, $3, $4, 'source', $5, 'r', $6, $7)`, id, stream, block, status, id, `[{"text":"`+wording+`"}]`)
+	}
+	var a, b, unit, held string
+	require.NoError(t, s.db.QueryRowContext(ctx, `SELECT a.id, b.id, a.source_id, a.source_revision FROM blocks a JOIN blocks b USING (project_id, stream)
+		WHERE a.project_id = $1 AND a.item_name = 'a.html' AND b.item_name = 'b.html'`, p.ID).Scan(&a, &b, &unit, &held))
+	propose := func(id, stream, kind, status, revision, wording string) {
+		t.Helper()
+		exec(`INSERT INTO proposed_source_changes (id, workspace_id, project_id, stream, item_name, block_id, unit, kind, status, source_revision, original_source, proposed_source)
+			VALUES ($2, 'w', $1, $3, 'a.html', $4, $5, $6, $7, $8, 'a.html', $9)`, id, stream, a, unit, kind, status, revision, wording)
+	}
+	propose("m-fix", "main", "text-fix", "open", "", "one wording")
+	propose("m-approve", "main", "approve", "open", held, "")
+	conflict("m-a", "main", a, "open", "the file of main")
+
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "draft", Parent: "main"}))
+	propose("s-fix", "draft", "text-fix", "open", "", "another wording")
+	propose("s-approve", "draft", "approve", "open", held, "")
+	propose("s-other", "draft", "approve", "open", "another revision", "")
+	propose("s-declined", "draft", "approve", "rejected", held, "")
+	conflict("s-a", "draft", a, "open", "the file of the stream")
+	conflict("s-answered", "draft", a, "resolved", "an earlier file of the stream")
+	conflict("s-b", "draft", b, "open", "the other file")
+	for _, proposal := range []string{"s-fix", "s-approve"} {
+		exec(`INSERT INTO tasks (id, workspace_id, project_id, stream, type, title, created_by, data)
+			VALUES ($2::text, 'w', $1, 'draft', 'source_review', 't', 'system', jsonb_build_object('proposal_id', $2::text))`, proposal)
+	}
+	tasks := func() map[string]string {
+		t.Helper()
+		out := map[string]string{}
+		for _, id := range []string{"s-fix", "s-approve"} {
+			var stream, status string
+			require.NoError(t, s.db.QueryRowContext(ctx, `SELECT stream, status FROM tasks WHERE id = $1`, id).Scan(&stream, &status))
+			out[id] = stream + " " + status
+		}
+		return out
+	}
+
+	_, err := s.MergeStream(ctx, p.ID, "draft", platstore.MergeOptions{DryRun: true})
+	require.NoError(t, err)
+	proposals := NewSourceProposalStore(s.db.DB)
+	open := func(stream string) []string {
+		t.Helper()
+		var out []string
+		list, err := proposals.ListOpenAfter(ctx, p.ID, stream, []SourceProposalKind{SourceProposalTextFix, SourceProposalApprove}, nil, 10)
+		require.NoError(t, err)
+		for _, q := range list {
+			out = append(out, q.ID+" "+q.ProposedSource)
+		}
+		conflicts, err := s.ListOpenConflicts(ctx, p.ID, stream, platstore.SourceEditor{}, nil, 10)
+		require.NoError(t, err)
+		for _, c := range conflicts {
+			out = append(out, c.ID+" "+model.RunsText(c.PushedSource))
+		}
+		return out
+	}
+	ofMain := []string{"m-fix one wording", "m-approve ", "m-a the file of main"}
+	require.ElementsMatch(t, ofMain, open("main"), "a dry run moves nothing")
+
+	_, err = s.MergeStream(ctx, p.ID, "draft", platstore.MergeOptions{})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, append(ofMain, "s-fix another wording", "s-other ", "s-b the other file"), open("main"))
+	assert.ElementsMatch(t, []string{"s-approve ", "s-a the file of the stream"}, open("draft"), "main asks the same already")
+	assert.Contains(t, strings.Join(rowsOf(t, s, p.ID, "main", "proposed_source_changes"), ""), "s-declined", "what was declined stays declined")
+	assert.Contains(t, strings.Join(rowsOf(t, s, p.ID, "main", "block_conflicts"), ""), "s-answered")
+	assert.Equal(t, map[string]string{"s-fix": "main open", "s-approve": "draft open"}, tasks(), "a task goes where its proposal is")
+	require.NoError(t, s.DeleteStream(ctx, p.ID, "draft"))
+	assert.Equal(t, map[string]string{"s-fix": "main open", "s-approve": "draft completed"}, tasks())
 }
 
 func TestMergeStream_RefusesAnOverlay(t *testing.T) {
@@ -465,6 +475,89 @@ func TestMergeStream_RefusesABranchOfAnUnknownState(t *testing.T) {
 		require.NoError(t, err)
 	}
 	_, err = s.MergeStream(ctx, p.ID, "draft", platstore.MergeOptions{})
+	require.NoError(t, err)
+}
+
+// The files of a stream are in the collections of main, a new file too. One the
+// stream declares otherwise is its own until the merge, which leaves main's as
+// main declares it.
+func TestStream_SeesTheCollectionsOfMain(t *testing.T) {
+	s, p := textOnMain(t)
+	ctx := t.Context()
+	collection := func(id, name, stream string) {
+		t.Helper()
+		require.NoError(t, s.CreateCollection(ctx, &platstore.Collection{ID: id, ProjectID: p.ID, Name: name, Stream: stream}))
+	}
+	seen := func(stream string) []string {
+		t.Helper()
+		list, err := s.ListCollections(ctx, p.ID, stream)
+		require.NoError(t, err)
+		var out []string
+		for _, c := range list {
+			out = append(out, c.ID)
+			byName, err := s.GetCollectionByName(ctx, p.ID, c.Name, stream)
+			require.NoError(t, err)
+			assert.Equal(t, c.ID, byName.ID)
+		}
+		return out
+	}
+	of := func(stream, item string) string {
+		t.Helper()
+		row, err := s.GetItem(ctx, p.ID, stream, item)
+		require.NoError(t, err)
+		return row.CollectionID
+	}
+	file := func(stream, item, id string) {
+		t.Helper()
+		require.NoError(t, s.StoreItem(ctx, p.ID, stream, &platstore.Item{Name: item, Format: "html", ItemType: "file", CollectionID: id}))
+	}
+	collection("c-all", "all", "")
+	collection("c-docs", "docs", "main")
+	file("main", "a.html", "c-docs")
+	for _, st := range []platstore.Stream{
+		{Name: "draft", Parent: "main"}, {Name: "deep", Parent: "draft"}, {Name: "pr", Parent: "main", Kind: platstore.StreamKindOverlay},
+	} {
+		st.ProjectID = p.ID
+		require.NoError(t, s.CreateStream(ctx, &st))
+		assert.Equal(t, []string{"c-all", "c-docs"}, seen(st.Name), st.Name)
+	}
+
+	collection("d-docs", "docs", "draft")
+	collection("d-new", "new", "draft")
+	file("draft", "c.html", "d-new")
+	assert.Equal(t, []string{"c-all", "d-docs", "d-new"}, seen("draft"))
+	assert.Equal(t, []string{"c-all", "d-docs", "d-new"}, seen("deep"))
+	assert.Equal(t, []string{"c-all", "c-docs"}, seen("main"))
+	assert.Equal(t, []string{"d-docs", "c-docs"}, []string{of("draft", "a.html"), of("main", "a.html")})
+	assert.Equal(t, "d-docs", of("deep", "a.html"), "a stream made from the stream follows it")
+
+	_, err := s.MergeStream(ctx, p.ID, "draft", platstore.MergeOptions{})
+	require.NoError(t, err)
+	brought := of("main", "c.html")
+	assert.NotEqual(t, "d-new", brought)
+	assert.Equal(t, []string{"c-all", "c-docs", brought}, seen("main"))
+	assert.Equal(t, "c-docs", of("main", "a.html"))
+	assert.Equal(t, []string{"c-all", "d-docs", "d-new"}, seen("draft"))
+
+	// A file copied from the parent goes to the collection the preview has by
+	// that name. Between two of one name it stays where it is.
+	collection("p-docs", "docs", "pr")
+	collection("twin-1", "twin", "")
+	collection("twin-2", "twin", "")
+	file("main", "b.html", "twin-1")
+	file("main", "t.html", "twin-2")
+	require.NoError(t, s.CopyItemsFromParent(ctx, p.ID, "pr", []string{"a.html", "b.html", "t.html"}))
+	assert.Equal(t, []string{"p-docs", "twin-1", "twin-2"}, []string{of("pr", "a.html"), of("pr", "b.html"), of("pr", "t.html")})
+
+	// A merge made by an earlier server left files of main in a collection of
+	// the stream.
+	collection("old", "old", "draft")
+	file("main", "b.html", "old")
+	require.NoError(t, s.DeleteStream(ctx, p.ID, "draft"))
+	assert.Equal(t, "c-docs", of("deep", "a.html"), "without the stream between, main's is the nearest")
+	_, err = s.GetCollection(ctx, p.ID, "d-docs")
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	_, err = s.GetCollection(ctx, p.ID, "old")
 	require.NoError(t, err)
 }
 

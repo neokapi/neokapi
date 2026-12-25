@@ -128,20 +128,45 @@ export function waitingCounts(
   }
   const order = languages.map((l) => l.language);
   const at = (l: string) => (order.includes(l) ? order.indexOf(l) : order.length);
-  return {
-    kinds: [
-      {
-        kind: "suggestion",
-        waiting: listsQuestions({ ...n, kind: undefined }) ? questions.length : 0,
-      },
-      { kind: "source", waiting: count("source") },
-      { kind: "translation", waiting: count("translation") },
-    ],
-    languages: [...byLanguage]
+  return queueCounts(
+    listsQuestions({ ...n, kind: undefined }) ? questions.length : 0,
+    count("source"),
+    count("translation"),
+    [...byLanguage]
       .map(([locale, waiting]) => ({ locale, waiting }))
       .sort((a, b) => at(a.locale) - at(b.locale) || a.locale.localeCompare(b.locale)),
-  };
+  );
 }
+
+/** What waits in the whole project, from the counts per language: waitingCounts with no narrowing. */
+export function countsByLanguage(
+  questions: readonly RuleDecision[],
+  languages: readonly ReviewLanguage[],
+): QueueCounts {
+  const translations = languages
+    .filter((l) => !l.source)
+    .map((l) => ({ locale: l.language, waiting: l.pending }));
+  return queueCounts(
+    questions.length,
+    languages.find((l) => l.source)?.pending ?? 0,
+    translations.reduce((n, l) => n + l.waiting, 0),
+    translations,
+  );
+}
+
+const queueCounts = (
+  suggestion: number,
+  source: number,
+  translation: number,
+  languages: QueueCounts["languages"],
+): QueueCounts => ({
+  kinds: [
+    { kind: "suggestion", waiting: suggestion },
+    { kind: "source", waiting: source },
+    { kind: "translation", waiting: translation },
+  ],
+  languages,
+});
 
 /**
  * The address of a row's text: its source document, the key that document has

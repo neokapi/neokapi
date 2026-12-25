@@ -510,6 +510,8 @@ func TestKeepingAnAppliedTermWritesTheEntry(t *testing.T) {
 			stored{locale: "nb", status: model.TermForbidden, note: terms.ReplacementNote("use"), advised: true}},
 		{"a retired word", changeEntry{Term: "log on", Replacement: "sign in", Status: "deprecated"}, "Write sign in, not log on, which is deprecated.",
 			stored{locale: "nb", status: model.TermDeprecated, note: terms.ReplacementNote("sign in")}},
+		{"an approved word", changeEntry{Term: "encryption", Status: "approved"}, "Write encryption.",
+			stored{locale: "nb", status: model.TermApproved}},
 		{"another language", changeEntry{Term: "sign in", Locale: "en", Status: "admitted"}, "In en, accept sign in.",
 			stored{locale: "en", status: model.TermAdmitted}},
 		{"a competitor's name", changeEntry{Term: "Rivalcast", Competitor: true}, "Avoid Rivalcast.",

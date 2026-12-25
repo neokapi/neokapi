@@ -866,15 +866,15 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	srcLocale := proj.DefaultSourceLanguage
 	tgtLocale := model.LocaleID(job.TargetLocale)
 
-	// The stream's decisions and draft marks, read once for the job. With the
-	// derivation each translation records, they decide which blocks this locale
-	// still owes a draft (decisionLedger.needsDraft) and which units this job
-	// stamps a draft mark on once it has written one.
+	// The item's decisions and draft marks in this language, read once for the
+	// job. With the derivation each translation records, they decide which
+	// blocks this locale still owes a draft (decisionLedger.needsDraft) and
+	// which units this job stamps a draft mark on once it has written one.
 	//
 	// The filter sits here rather than inside the recycle pass because it holds
 	// whether or not the project has a content memory: a job with no corpus to
 	// recycle from still pays only for the units that are genuinely owed work.
-	ledger := loadDecisionLedger(ctx, deps.ContentStore, job.ProjectID, jobStream)
+	ledger := loadItemLedger(ctx, deps.ContentStore, job.ProjectID, jobStream, storedBlocks, tgtLocale)
 	// A model's draft that fails the checks at its point is owed one
 	// redraft per source revision, beside what the ledger owes.
 	scope, scoped := readDraftScope(ctx, deps, job, jobStream)

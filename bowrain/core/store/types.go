@@ -1038,6 +1038,22 @@ type DecisionStore interface {
 	RecordDraftBases(ctx context.Context, projectID, stream string, drafts []DraftBasis) error
 	// ListDraftBases returns every stamped draft basis on the stream.
 	ListDraftBases(ctx context.Context, projectID, stream string) ([]DraftBasis, error)
+	// ListItemLedger returns the ledger rows of one item in one language, in
+	// every tone and channel, ordered by unit and variant. A translation job
+	// drafts one item into one language, and a worker runs many jobs at once,
+	// so its read is sized by the item and never by the stream.
+	ListItemLedger(ctx context.Context, projectID, stream, itemName string, locale model.LocaleID) ([]LedgerRow, error)
+}
+
+// LedgerRow is one decision with the platform's own marks on its row.
+type LedgerRow struct {
+	venue.UnitDecision
+	// DraftBasis is the revision of the source the platform last drafted the
+	// unit from (DraftBasis.Basis). Empty for a unit it has not drafted.
+	DraftBasis string
+	// Rejections counts the drafts of one source a reviewer turned down. The
+	// zero tally for a unit that has none.
+	Rejections RejectionTally
 }
 
 // GoverningTallier is the optional capability of a decision store that grades

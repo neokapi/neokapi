@@ -274,11 +274,11 @@ func (s *reviewScope) state(ctx context.Context) (*state.WorkStore, error) {
 
 // get returns the record a unit holds: the batch's latest decision on it, else
 // the ledger's.
-func (s *reviewScope) get(ctx context.Context, st *state.WorkStore, k state.Key) (state.UnitState, bool) {
+func (s *reviewScope) get(ctx context.Context, st *state.WorkStore, k state.Key) (state.UnitState, bool, error) {
 	if i, ok := s.pendingAt[k]; ok {
-		return s.pending[i], true
+		return s.pending[i], true, nil
 	}
-	return st.Get(ctx, k)
+	return st.Held(ctx, k)
 }
 
 // put records a decision: at once outside a batch, at flush inside one.
@@ -474,7 +474,10 @@ func (a *App) recordDecisionState(ctx context.Context, scope *reviewScope, file,
 	k := state.Key{Scope: file, Unit: unit, Variant: model.Variant(locale)}
 	read := content.reading()
 	th, rev := read.TargetHash, read.Revision
-	prev, hadPrev := scope.get(ctx, st, k)
+	prev, hadPrev, err := scope.get(ctx, st, k)
+	if err != nil {
+		return false, err
+	}
 	if !hadPrev || (undecidedRecord(prev) && !describesTranslation(prev, read)) {
 		// An undecided translation a flow wrote: the source it was made from
 		// and the stamp of the tool that made it are in the block history,
@@ -626,7 +629,10 @@ func (a *App) RecordAIReviews(ctx context.Context, projectPath, sourceLang, loca
 				rev.At = nowRFC3339()
 			}
 			k := state.Key{Scope: scope, Unit: blockKey(b), Variant: model.Variant(loc)}
-			us, _ := st.Get(ctx, k)
+			us, _, err := st.Held(ctx, k)
+			if err != nil {
+				return recorded, err
+			}
 			us.Unit = blockKey(b)
 			us.Variant = model.Variant(loc)
 			us.Scope = scope

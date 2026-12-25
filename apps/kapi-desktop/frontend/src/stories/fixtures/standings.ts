@@ -1,9 +1,8 @@
-// The workspace home's context: each project's standing, the rules a person
-// applied to every project, and the project rows that carry both.
+// The list of projects: what waits in each project, the rules a person applied
+// to every project, and the project rows.
 //
-// Acme Help Center has a claude-code session working now with four new items;
-// KapiMart has a codex session that disagrees with an earlier rule, so it
-// needs a person; Field Guide is quiet.
+// Four suggestions wait in Acme Help Center and in Handbook. KapiMart has two
+// and one disagreement. Nothing waits in Field Guide.
 
 import type {
   ContextProjectStanding,
@@ -20,91 +19,29 @@ export const LOCATION = "/fakehome/.local/share/kapi/workspaces/default";
 export function standing(
   over: Partial<ContextProjectStanding> & { project: string },
 ): ContextProjectStanding {
-  return { rules: 0, suggested: 0, conflicts: 0, terms: 0, new: 0, ...over };
+  return { suggested: 0, conflicts: 0, ...over };
 }
 
-/** A claude-code session is working in Acme Help Center right now. */
-export const ACME: ContextProjectStanding = standing({
+const ACME = standing({
   project: "prj_acmehelp",
   project_name: "Acme Help Center",
-  rules: 23,
   suggested: 4,
-  terms: 142,
-  new: 4,
-  since: ago(30),
-  latest: {
-    actor: { kind: "agent", name: "claude-code", session: "s-acme-2" },
-    at: ago(0.01),
-    working: true,
-    recorded: 4,
-    corrected: 0,
-    new_by_theme: { names: 3, words: 1 },
-  },
 });
 
-/** A codex session recorded the other side of a kept rule in KapiMart. */
-export const KAPIMART: ContextProjectStanding = standing({
+const KAPIMART = standing({
   project: "prj_kapimart",
   project_name: "KapiMart",
-  rules: 31,
-  suggested: 3,
+  suggested: 2,
   conflicts: 1,
-  terms: 100,
-  new: 2,
-  since: ago(80),
-  latest: {
-    actor: { kind: "agent", name: "codex", session: "s-kapimart-2" },
-    at: ago(3),
-    working: false,
-    recorded: 2,
-    corrected: 0,
-    new_by_theme: { names: 1, words: 1 },
-  },
 });
 
-/** Field Guide holds rules and nothing new. */
-export const FIELD_GUIDE: ContextProjectStanding = standing({
-  project: "prj_fieldguide",
-  project_name: "Field Guide",
-  rules: 7,
-  terms: 18,
-  since: ago(20),
-  latest: {
-    actor: { kind: "person", session: "day-1" },
-    at: ago(26),
-    working: false,
-    recorded: 0,
-    corrected: 2,
-  },
-});
+const FIELD_GUIDE = standing({ project: "prj_fieldguide", project_name: "Field Guide" });
 
-/** A project nobody has looked at: everything it holds is new. */
-export const HANDBOOK: ContextProjectStanding = standing({
+const HANDBOOK = standing({
   project: "prj_handbook",
   project_name: "Handbook",
-  rules: 0,
   suggested: 4,
-  new: 4,
-  latest: {
-    actor: { kind: "agent", name: "cursor", session: "s-handbook-1" },
-    at: ago(6),
-    working: false,
-    recorded: 4,
-    corrected: 0,
-    new_by_theme: { names: 2, words: 1, writing: 1 },
-  },
 });
-
-/** One project, with news and a session working now. */
-export const ONE_WORKING: ContextProjectStanding[] = [ACME];
-
-/** Several projects; one needs a person. */
-export const SEVERAL: ContextProjectStanding[] = [FIELD_GUIDE, KAPIMART, ACME, HANDBOOK];
-
-/** Projects that hold nothing yet. */
-export const NOTHING: ContextProjectStanding[] = [
-  standing({ project: "prj_acmehelp", project_name: "Acme Help Center" }),
-];
 
 /** Two rules a person applied to every project. */
 export const WORKSPACE_RULES: WorkspaceRule[] = [
@@ -198,3 +135,17 @@ export const SEVERAL_ROWS: WorkspaceProject[] = [
   FIELD_GUIDE_ROW,
   HANDBOOK_ROW,
 ];
+
+/** A project whose data this version of the app can't open. */
+export const NEWER_ROW: WorkspaceProject = {
+  key: "prj_fernwell",
+  name: "Fernwell",
+  last_active: ago(1),
+  checkouts: [checkout("fernwell")],
+  context: standing({
+    project: "prj_fernwell",
+    project_name: "Fernwell",
+    unreadable: "terms: the database is at version 12, and this kapi knows up to 8",
+    newer: true,
+  }),
+};

@@ -167,21 +167,26 @@ func resolves(op workspace.Op) (string, bool) {
 // GatedReader is a project's log as the gate admitted it, for every fold the
 // server runs over it: a store write the gate refused is not in it.
 func GatedReader(r ObjectReader, projectID string, admitted []Entry) projector.LogReader {
-	ops := make([]workspace.Op, 0, len(admitted))
+	log := &gatedLog{ops: make([]workspace.Op, 0, len(admitted)), r: r, project: projectID}
 	for _, e := range admitted {
-		ops = append(ops, e.Op)
+		log.ops = append(log.ops, e.Op)
 	}
-	workspace.SortOps(ops)
-	for i := range ops {
-		ops[i].Seq = int64(i + 1)
-	}
-	return &gatedLog{ops: ops, r: r, project: projectID}
+	log.sort()
+	return log
 }
 
 type gatedLog struct {
 	ops     []workspace.Op
 	r       ObjectReader
 	project string
+}
+
+// sort puts the operations in log order.
+func (m *gatedLog) sort() {
+	workspace.SortOps(m.ops)
+	for i := range m.ops {
+		m.ops[i].Seq = int64(i + 1)
+	}
 }
 
 func (m *gatedLog) Select(_ context.Context, q workspace.OpQuery) ([]workspace.Op, error) {

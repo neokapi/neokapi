@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { DECIDE_VIEW, DISAGREEMENT } from "@neokapi/project-screens/fixtures";
 import {
+  countsByLanguage,
   listsQuestions,
   orderTexts,
   questionEntry,
@@ -8,7 +9,7 @@ import {
   waitingList,
   type ReviewNarrowing,
 } from "../lib/reviewQueue";
-import type { ReviewItem } from "../types/api";
+import type { ReviewItem, ReviewLanguage } from "../types/api";
 
 const text = (locale: string, key: string, more: Partial<ReviewItem> = {}): ReviewItem => ({
   locale,
@@ -79,5 +80,17 @@ describe("what waits in Review", () => {
       { locale: "de", waiting: 1 },
       { locale: "fr", waiting: 2 },
     ]);
+  });
+
+  it("counts the same from the numbers per language as from the texts", () => {
+    // The backend sums these over the list it would answer with (ReviewCounts).
+    const languages: ReviewLanguage[] = [
+      { language: "en", pending: 1, source: true },
+      { language: "de", pending: 1 },
+      { language: "fr", pending: 2 },
+    ];
+    expect(countsByLanguage(decisions, languages)).toEqual(
+      waitingCounts(decisions, TEXTS, languages, {}),
+    );
   });
 });

@@ -38,12 +38,13 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/screens"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // Digest themes, in the order a digest lists them (rulesview.ThemeNames and
@@ -224,112 +225,31 @@ func (a *App) digestProject(ctx context.Context, ws *workspace.Workspace, req Co
 	return req.Key, nil, nil
 }
 
-// ContextNews is what one project's digest holds that the person has not seen:
-// the line a project list shows beside the project, in place of any count of
-// work waiting.
-type ContextNews struct {
-	Project     string `json:"project"`
-	ProjectName string `json:"project_name,omitempty"`
-	// New counts the digest's items recorded since the person last looked, and
-	// Conflicts the disagreements that need them.
-	New       int `json:"new"`
-	Conflicts int `json:"conflicts"`
-	// Since is the person's marker for the project, zero when they never
-	// looked.
-	Since time.Time `json:"since,omitzero"`
-}
-
-// ContextNews reports, for every project in the workspace whose digest holds
-// something new since the person last looked, how much. It folds the log once.
-// A project with nothing new is left out, so a list shows nothing beside it.
-func (a *App) ContextNews(ctx context.Context) ([]ContextNews, error) {
-	ws, err := a.Workspace(ctx)
-	if err != nil {
-		return nil, err
-	}
-	regs, err := ws.Projects(ctx)
-	if err != nil {
-		return nil, err
-	}
-	records, err := a.contextLedger(ctx, ws).Records(ctx, contextop.Filter{})
-	if err != nil {
-		return nil, err
-	}
-	markers := loadDigestMarkers()
-	now := a.GovernanceInstant()
-	out := []ContextNews{}
-	for _, reg := range regs {
-		since := markers.Projects[string(reg.Key)]
-		d := buildDigest(records, reg.Key, since, now, nil, a.waitingAnywhere(ctx, reg.Key, records))
-		if d.Numbers.New == 0 {
-			continue
-		}
-		out = append(out, ContextNews{
-			Project:     string(reg.Key),
-			ProjectName: workspaceRegistrationName(reg),
-			New:         d.Numbers.New,
-			Conflicts:   len(d.Conflicts),
-			Since:       since,
-		})
-	}
-	return out, nil
-}
-
 // ContextSessionQuietAfter is how long a session must have been silent before
 // a surface calls it finished. A session with an operation more recent than
 // this is working now, and a summary of it would count half its work.
 const ContextSessionQuietAfter = 2 * time.Minute
 
-// ContextActivity is one session's part in a project's context: an agent
-// session, or a person's or a tool's work on one local day.
-type ContextActivity struct {
-	// Actor is who did it.
-	Actor optypes.Actor `json:"actor"`
-	// At is the session's latest operation in the project.
-	At time.Time `json:"at"`
-	// Working reports an agent session with an operation in the last
-	// ContextSessionQuietAfter.
-	Working bool `json:"working"`
-	// Recorded counts the session's observations, and Corrected its
-	// corrections.
-	Recorded  int `json:"recorded"`
-	Corrected int `json:"corrected"`
-	// NewByTheme counts, per digest theme (DigestThemeNames and its
-	// neighbours), what the session recorded that the digest still holds and
-	// the person has not seen.
-	NewByTheme map[string]int `json:"new_by_theme,omitempty"`
-}
-
-// ContextProjectStanding is one project's context in numbers, for a list of
-// every project in the workspace.
+// ContextProjectStanding is what waits for a person in one project's context,
+// for a list of every project in the workspace.
 type ContextProjectStanding struct {
 	Project     string `json:"project"`
 	ProjectName string `json:"project_name,omitempty"`
-	// Rules counts the rules in force, Suggested the suggestions waiting and
-	// Conflicts the disagreements that need a person.
-	Rules     int `json:"rules"`
+	// Suggested counts the suggestions waiting, and Conflicts the
+	// disagreements that need a person.
 	Suggested int `json:"suggested"`
 	Conflicts int `json:"conflicts"`
-	// Terms counts the concepts in the project's terms store: the ones a
-	// person or a file put there, and the ones a kept rule recorded. A project
-	// whose store is missing or cannot be read counts none.
-	Terms int `json:"terms"`
-	// New counts the digest's items recorded since the person last looked.
-	New int `json:"new"`
-	// Since is the person's marker for the project, zero when they never
-	// looked.
-	Since time.Time `json:"since,omitzero"`
-	// Latest is the most recent session that recorded or corrected
-	// something in the project, nil when none has.
-	Latest *ContextActivity `json:"latest,omitempty"`
+	// Unreadable says why this build cannot open the project's context store,
+	// and Newer that a newer release wrote it. The counts come from the
+	// workspace's log, so they hold either way.
+	Unreadable string `json:"unreadable,omitempty"`
+	Newer      bool   `json:"newer,omitempty"`
 }
 
-// ContextStandings reports every project registered in the workspace with its
-// context in numbers and its latest session. It folds the log once, and
-// includes a project with nothing recorded, so a list can show every project
-// beside its numbers. Each project's terms are counted in its own context
-// store, which no other registered project shares, so a list that sums them
-// counts each concept once.
+// ContextStandings reports every project registered in the workspace with what
+// waits in its context. It folds the log once, and includes a project with
+// nothing waiting, so a list can show every project. Reading it writes nothing,
+// and a project whose store cannot be opened says so in its own row.
 func (a *App) ContextStandings(ctx context.Context) ([]ContextProjectStanding, error) {
 	ws, err := a.Workspace(ctx)
 	if err != nil {
@@ -346,101 +266,36 @@ func (a *App) ContextStandings(ctx context.Context) ([]ContextProjectStanding, e
 	if reader, rerr := a.commandActor(); rerr == nil {
 		records = seenBy(records, reader.Actor)
 	}
-	markers := loadDigestMarkers()
-	// The wall clock rather than the run's governance instant: a desktop
-	// holds one App for hours, and "working now" is about this moment.
-	now := time.Now().UTC()
+	now := a.GovernanceInstant()
 	out := make([]ContextProjectStanding, 0, len(regs))
 	for _, reg := range regs {
-		since := markers.Projects[string(reg.Key)]
-		s := contextStanding(records, reg.Key, since, now, a.waitingAnywhere(ctx, reg.Key, records))
-		s.ProjectName = workspaceRegistrationName(reg)
-		s.Terms = contextTermCount(ctx, ws, reg.Key)
+		d := buildDigest(records, reg.Key, time.Time{}, now, nil, a.waitingAnywhere(ctx, reg.Key, records))
+		s := ContextProjectStanding{
+			Project:     string(reg.Key),
+			ProjectName: workspaceRegistrationName(reg),
+			Suggested:   d.Numbers.Suggested,
+			Conflicts:   d.Numbers.Conflicts,
+		}
+		if cerr := checkContextStore(ctx, ws, reg.Key); cerr != nil {
+			s.Unreadable, s.Newer = cerr.Error(), errors.Is(cerr, storage.ErrNewerDatabase)
+		}
 		out = append(out, s)
 	}
 	return out, nil
 }
 
-// contextTermCount counts the concepts in one project's terms store, the number
-// the Terms section of the project's context reports. It opens a store only
-// when the workspace already holds one, and reads it without binding the terms
-// schema, so reading the standings writes nothing. A store that is missing,
-// carries no terms schema, or cannot be read counts zero: one unreadable
-// project must not take the numbers of every other one with it.
-func contextTermCount(ctx context.Context, ws *workspace.Workspace, key workspace.ProjectKey) int {
+// checkContextStore reports why a project's context store cannot be opened. A
+// project the workspace holds no store for has nothing to open.
+func checkContextStore(ctx context.Context, ws *workspace.Workspace, key workspace.ProjectKey) error {
 	held, err := ws.HasContext(ctx, key)
 	if err != nil || !held {
-		return 0
+		return err
 	}
 	db, err := ws.Context(ctx, key)
 	if err != nil {
-		return 0
+		return err
 	}
-	if isStore, err := terms.IsStore(ctx, db); err != nil || !isStore {
-		return 0
-	}
-	n, err := terms.CountConcepts(ctx, db)
-	if err != nil {
-		return 0
-	}
-	return n
-}
-
-// contextStanding folds one project's standing from the log, newest first as
-// contextop.Ledger.Records returns it.
-func contextStanding(records []contextop.Record, key workspace.ProjectKey, since, now time.Time, waiting rulesview.Waiting) ContextProjectStanding {
-	d := buildDigest(records, key, since, now, nil, waiting)
-	return ContextProjectStanding{
-		Project:   string(key),
-		Rules:     d.Numbers.Rules,
-		Suggested: d.Numbers.Suggested,
-		Conflicts: d.Numbers.Conflicts,
-		New:       d.Numbers.New,
-		Since:     since,
-		Latest:    latestActivity(records, key, since, now, waiting),
-	}
-}
-
-// latestActivity is the most recent session that recorded or corrected
-// something in a project. Sessions group the way the feed groups them: an
-// agent's by the session id its operations carry, a person's or a tool's by
-// actor and local day. A keep or a drop never makes a session the latest, so
-// a person deciding leaves the assistant's session in place.
-func latestActivity(records []contextop.Record, key workspace.ProjectKey, since, now time.Time, waiting rulesview.Waiting) *ContextActivity {
-	var out *ContextActivity
-	group := ""
-	for _, r := range records {
-		if r.Project == key && (r.Kind == contextop.KindObserve || r.Kind == contextop.KindCorrect) {
-			group = contextActivityGroup(r)
-			out = &ContextActivity{Actor: r.Actor}
-			break
-		}
-	}
-	if out == nil {
-		return nil
-	}
-	for _, r := range records {
-		if r.Project != key || contextActivityGroup(r) != group {
-			continue
-		}
-		if r.At.After(out.At) {
-			out.At = r.At
-		}
-		switch r.Kind {
-		case contextop.KindObserve:
-			out.Recorded++
-		case contextop.KindCorrect:
-			out.Corrected++
-		}
-		if r.Kind.Bears() && r.Status.Answers() && r.Subject.Kind != optypes.SubjectNone && !r.Provenance() && !waiting.Hides(r.ID) && (since.IsZero() || r.At.After(since)) {
-			if out.NewByTheme == nil {
-				out.NewByTheme = map[string]int{}
-			}
-			out.NewByTheme[rulesview.ThemeOf(r.Subject)]++
-		}
-	}
-	out.Working = out.Actor.Kind == optypes.ActorAgent && now.Sub(out.At) < ContextSessionQuietAfter
-	return out
+	return projector.CheckContextStores(ctx, db)
 }
 
 // ContextWorkspaceRule is one rule a person applied to the whole workspace:
@@ -521,18 +376,6 @@ func workspaceRules(widened []contextop.WidenedRule, records []contextop.Record,
 		out = append(out, rule)
 	}
 	return out
-}
-
-// contextActivityGroup is the session an operation belongs to.
-func contextActivityGroup(r contextop.Record) string {
-	if r.Actor.Session != "" {
-		return "session:" + r.Actor.Session
-	}
-	kind := r.Actor.Kind
-	if kind == "" {
-		kind = optypes.ActorPerson
-	}
-	return "actor:" + string(kind) + "/" + r.Actor.Name + ":" + r.At.Local().Format(time.DateOnly)
 }
 
 // workspaceRegistrationName is what a person calls a registered project.

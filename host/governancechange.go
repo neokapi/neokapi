@@ -43,6 +43,24 @@ func (c GovernanceChange) String() string {
 	return fmt.Sprintf("%s is %s", field, termtext.Plain(c.Value, conflictValue))
 }
 
+// OnVenue is the change as a push that writes over it names it: the field, and
+// what the venue has there.
+func (c GovernanceChange) OnVenue() string {
+	field := termtext.Plain(c.Field, conflictValue)
+	entries := func(list []string) string { return termtext.Plain(strings.Join(list, ", "), conflictValue) }
+	switch {
+	case len(c.Added) > 0 && len(c.Removed) > 0:
+		return fmt.Sprintf("%s (the server has %s and lacks %s)", field, entries(c.Added), entries(c.Removed))
+	case len(c.Added) > 0:
+		return fmt.Sprintf("%s (the server also has %s)", field, entries(c.Added))
+	case len(c.Removed) > 0:
+		return fmt.Sprintf("%s (the server lacks %s)", field, entries(c.Removed))
+	case c.Value == "" || c.Value == "null":
+		return field + " (the server has none)"
+	}
+	return fmt.Sprintf("%s (the server has %s)", field, termtext.Plain(c.Value, conflictValue))
+}
+
 // settingFields names the kapi.yaml field each recipe-owned project setting
 // is resolved from. They follow the fields of the governance document.
 var settingFields = map[string]string{

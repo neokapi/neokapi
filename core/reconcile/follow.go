@@ -25,6 +25,10 @@ type Record struct {
 type Text struct {
 	Key             string
 	Source, Targets []string
+	// Unsure says that the block was read without a translation, which another block
+	// with the same source can have been given in its place. A record that could
+	// belong to it is a guess (Match.Guess).
+	Unsure bool
 }
 
 // Match says which block a record belongs to.
@@ -33,7 +37,8 @@ type Match struct {
 	At int
 	// Guess is zero where the document settles the match. Records that share
 	// another number name texts the document holds more or fewer of than there
-	// are records, so nothing says which record belongs to which of them.
+	// are records, or texts whose translation is not known for certain
+	// (Text.Unsure). Nothing says which record belongs to which of them.
 	Guess int
 }
 
@@ -138,6 +143,7 @@ func follow(records []Record, doc []Text, own, order []int, before map[string]st
 
 // settle places every record, strongest signal first (Follow).
 func (f *following) settle() {
+	f.strays()
 	f.anchor()
 	f.repeats()
 	f.elsewhere()
@@ -300,6 +306,11 @@ func (f *following) guessed(records []int) {
 	}
 }
 
+// unsure reports whether what one of the blocks holds is not known for certain.
+func (f *following) unsure(blocks []int) bool {
+	return slices.ContainsFunc(blocks, func(i int) bool { return f.doc[i].Unsure })
+}
+
 // free returns the blocks that hold h, lie between lo and hi, and have no
 // record yet.
 func (f *following) free(h held, lo, hi int) []int {
@@ -341,16 +352,59 @@ func (f *following) keepsHalf(r int) bool {
 
 // anchor settles every pair one record names and one block holds.
 func (f *following) anchor() {
+	for r, i := range f.single() {
+		if f.at[r] == Lost && !f.taken[i] && !f.keepsHalf(r) {
+			f.give(r, i)
+		}
+	}
+}
+
+// single lists the records of a pair that no other record names and one block holds,
+// each with that block, in the order of the records.
+func (f *following) single() iter.Seq2[int, int] {
 	named := map[held]int{}
 	for _, rec := range f.records {
 		named[pairOf(rec)]++
 	}
-	for r, rec := range f.records {
-		p := pairOf(rec)
-		if p != (held{}) && named[p] == 1 && f.count(p) == 1 && !f.keepsHalf(r) {
-			if i := f.holds[p].at[0]; f.at[r] == Lost && !f.taken[i] {
-				f.give(r, i)
+	return func(yield func(int, int) bool) {
+		for r, rec := range f.records {
+			if p := pairOf(rec); p != (held{}) && named[p] == 1 && f.count(p) == 1 && !yield(r, f.holds[p].at[0]) {
+				return
 			}
+		}
+	}
+}
+
+// strays finds the pairs that more records name than blocks hold between two texts
+// that occur once, where one record's own block keeps half of the pair and another
+// one's holds a different text. That half can then belong to either of them, because
+// the texts have moved.
+func (f *following) strays() {
+	type place struct {
+		pair   held
+		lo, hi int
+	}
+	groups := map[place][]int{}
+	at := slices.Clone(f.at)
+	for r, i := range f.single() {
+		f.at[r] = i
+	}
+	in := f.windows()
+	f.at = at
+	for r, rec := range f.records {
+		if p := pairOf(rec); f.at[r] == Lost && rec.Source != "" && rec.Target != "" && f.count(p) > 0 {
+			g := place{p, in[r].lo, in[r].hi}
+			groups[g] = append(groups[g], r)
+		}
+	}
+	for g, records := range groups {
+		if !slices.ContainsFunc(records, f.keepsHalf) || !slices.ContainsFunc(records, func(r int) bool {
+			return f.own[r] == Lost || !f.is(f.own[r], held{source: g.pair.source})
+		}) {
+			continue
+		}
+		if free := len(f.free(g.pair, g.lo, g.hi)); free > 0 && free < len(records) {
+			f.guessed(records)
 		}
 	}
 }
@@ -448,6 +502,9 @@ func (f *following) repeats() {
 					continue
 				}
 			}
+			if f.unsure(blocks) {
+				f.guessed(records)
+			}
 			if len(records) != len(blocks) {
 				records = f.settled(records, blocks, in)
 				blocks = f.free(g.pair, g.lo, g.hi)
@@ -544,7 +601,7 @@ func (f *following) shared() {
 		for n := on.from(0, f.taken); n < len(on.at) && free <= len(records); n = on.from(n+1, f.taken) {
 			free++
 		}
-		if free == 0 || free == len(records) && !guessed[p] {
+		if free == 0 || free == len(records) && !guessed[p] && !f.unsure(on.at) {
 			delete(left, p)
 		}
 	}

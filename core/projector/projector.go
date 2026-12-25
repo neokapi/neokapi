@@ -198,6 +198,20 @@ func ContextStores(raw *storage.DB) (Stores, error) {
 	return Stores{Raw: raw, Terms: tb, Memory: tm, Voice: vc, History: hs, Heads: heads}, nil
 }
 
+// CheckContextStores reports why ContextStores would refuse a project's context
+// database, such as one a newer release wrote. It writes nothing, so a list of
+// projects can ask it of each.
+func CheckContextStores(ctx context.Context, raw *storage.DB) error {
+	for _, check := range []func(context.Context, *storage.DB) error{
+		terms.Check, memory.Check, voice.Check, history.Check, workhome.Check,
+	} {
+		if err := check(ctx, raw); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // locks holds one mutex per context store, keyed by the store's pool, so every
 // projector over one store in this process takes turns.
 var locks sync.Map

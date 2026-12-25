@@ -144,6 +144,12 @@ message PushRequest {
   // a pull request's head. The venue drafts in a pull request's overlay
   // only while it holds the content of the head that was approved.
   string overlay_head = 10;
+
+  // Write the governance and project settings in kapi.yaml over the server's,
+  // also when the checkout never took those. A daemon older than the field
+  // would leave the server's, so the dispatcher sends it only to a daemon
+  // whose HealthResponse.features names "push.replace_settings".
+  bool replace_settings = 11;
 }
 
 message PushResponse {
