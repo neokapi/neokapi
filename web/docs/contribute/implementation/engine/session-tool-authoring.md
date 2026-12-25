@@ -163,7 +163,7 @@ cached blocks out at the **input**, and write overlays at the
 
 ## Store providers {#store-providers}
 
-The providers are plain constructors in `core/blockstore`. A recipe cannot
+The providers are plain constructors in `core/blockstore`. A `kapi.yaml` cannot
 select them by a string key. The caller (CLI, project runner, executor)
 constructs the store it needs and passes it to the executor:
 

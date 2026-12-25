@@ -99,7 +99,7 @@ that takes the place of two, gets a name of its own.
 | Region | What it shows | Read from |
 | --- | --- | --- |
 | Header | the project's name; when the store sync last found the block cache current with the files on disk ("Last read 2 minutes ago"), and the number of files in the cache, shown only when it differs from the files count; **Run on everything**; **Decide** with the count of conflicts and suggestions awaiting a person | the time `SyncProjectStore` records on the tab, the block cache |
-| Counts | **files** (the recipe's resolved content files), **blocks** (the cache's translatable blocks for them, as `GetProjectStatus` counts them), **rules** (the concepts in the bound terms store, the word and pattern rules of the voice profile at the project's own point, and the notes a person kept) and **findings** (the last checks run over every file). Findings is the only count in the warning ink, and only when it is above zero. Files open Documents, blocks open Explore, rules open Rules, and findings open Checks | the block cache, the terms and voice stores, the operation log, the tab's last whole-project `RunChecks` |
+| Counts | **files** (the project manifest's resolved content files), **blocks** (the cache's translatable blocks for them, as `GetProjectStatus` counts them), **rules** (the concepts in the bound terms store, the word and pattern rules of the voice profile at the project's own point, and the notes a person kept) and **findings** (the last checks run over every file). Findings is the only count in the warning ink, and only when it is above zero. Files open Documents, blocks open Explore, rules open Rules, and findings open Checks | the block cache, the terms and voice stores, the operation log, the tab's last whole-project `RunChecks` |
 | Notices | plugins the project requires and does not have, a sample from an earlier kapi, and the conflicts `kapi status` lists | `GetKeptConflicts` for the conflicts |
 | Languages, with a target language | one line with what is left to translate and to review, which opens Languages | the convergence report and the run plan |
 | Suggestions | one row for each conflict and each suggestion in the digest: its kind as a `KindIcon`, the rule, the quotation, and the distinct blocks and files its evidence cites. A row opens Suggestions with that question selected (`conflict:<id>` or `suggested:<id>`) | `host.App.ContextDigest`, and the operation log for the evidence |
@@ -221,8 +221,8 @@ independently of land area. The outlines are Natural Earth data that ship in
 ## Counting for Suggestions {#decide-counting}
 
 Counting reads every block of the project's source once per view. The tab
-keeps the last view. The next count reuses its blocks as long as neither the
-recipe nor any source file has changed (by path, size and modification time). A count
+keeps the last view. The next count reuses its blocks as long as neither
+`kapi.yaml` nor any source file has changed (by path, size and modification time). A count
 therefore does not read every file. The page reads again on
 `workspace:changed`, `project-files-changed` and `project:extracted`.
 
@@ -242,7 +242,7 @@ leaving for later and resetting on the real surfaces, with no model call.
 Before the agent sessions, the seed records six notes as a teammate and keeps
 them. The notes are established from the start, and Review still opens on
 the assistants' suggestions. The notes give the atlas data on each declared axis.
-The sample's recipe declares places (the Nordics, Oslo, Grünerløkka and
+The sample's `kapi.yaml` declares places (the Nordics, Oslo, Grünerløkka and
 Greater Oslo). It declares `market` as a geo axis over them, `age` as a range and
 `lifecycle` as an ordered axis
 ([Coordinates and governance](../../architecture/context/coordinates-and-governance.md)). An Oslo youth campaign

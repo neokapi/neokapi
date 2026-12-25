@@ -536,7 +536,7 @@ The encoding is settled in this order:
 1. A byte-order mark wins. It is evidence in the file: a UTF-8 mark keeps the
    bytes as they are, a UTF-16 mark selects that decoder, whatever was
    declared.
-2. A declared encoding other than UTF-8 (`--encoding`, the recipe's
+2. A declared encoding other than UTF-8 (`--encoding`, the project manifest's
    `defaults.encoding`) selects its decoder from the `core/encoding` registry.
 3. With neither, the bytes pass through as UTF-8.
 

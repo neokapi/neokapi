@@ -41,17 +41,17 @@ The surface snapshot test (`kapi/cmd/kapi/mcp_snapshot_test.go`) fails when a
 tool on the default server belongs to no set.
 `App.ResolveMCPProject` accepts `-p` / `--project` through the CLI's project
 flag convention and otherwise runs the shared upward walk. `KAPI_NO_PROJECT=1`
-disables implicit discovery, but an explicit recipe still takes precedence.
-The resolver stores the exact recipe path and source language before it serves
+disables implicit discovery, but an explicit project manifest still takes precedence.
+The resolver stores the exact path of the project manifest and source language before it serves
 tools. If the project fails to load, it returns an error. `check_file` and a
 scoped `check_text` pass that path into their synthetic host commands. Profile
 and terms resolution therefore uses the bound project even when implicit
-discovery is disabled. Custom recipe filenames are kept as they are.
+discovery is disabled. Custom project manifest filenames are kept as they are.
 
 The `context://` resources, `context_read` and `context_search` also use the server's bound
-recipe. Resource locations resolve relative to that recipe's root, including
+project manifest. Resource locations resolve relative to that project manifest's root, including
 when the server runs from a subdirectory or outside the project. Explicit
-standalone store inputs on `context_search` still override the recipe.
+standalone store inputs on `context_search` still override `kapi.yaml`.
 
 `check_text.context_path` sets a project-relative destination. The file need
 not exist yet. The tool resolves the destination's voice channel and terms
@@ -197,22 +197,22 @@ left out, because the preferred form in a suggestion is source-language
 wording.
 
 Each call builds the change service for its project (`mcpChangeService`). It
-uses the recipe that the `project` argument resolves to. Without one, it uses
-the recipe the server started with. Without either, it uses no recipe, and the
+uses `kapi.yaml` that the `project` argument resolves to. Without one, it uses
+`kapi.yaml` the server started with. Without either, it uses no `kapi.yaml`, and the
 documents are those under the server's working directory. The service takes the
-call's source language from `mcpCallSourceLocale`. That function loads the
-recipe and ranks it against the language given when the server started. Every
+call's source language from `mcpCallSourceLocale`. That function loads
+`kapi.yaml` and ranks it against the language given when the server started. Every
 host function that resolves a project rewrites `App.SourceLang`, so the service
 does not use it.
 
-Building the service reads the recipe and writes nothing. A reference to a
+Building the service reads `kapi.yaml` and writes nothing. A reference to a
 source file resolves through `ProjectContext.ResolvePaths` alone. The content
 patterns are expanded only for a reference without a source file (the file of a
 translation). The project's state directory is created at the first commit.
 `review_block` reads the block through the same service, in the project's own
 source language. It reports the canonical reference and the revision of the
 edition under review. It then returns `ReviewUnitWithContext`, which addresses
-the block by the file that the recipe writes that edition to.
+the block by the file that `kapi.yaml` writes that edition to.
 
 A pre-review is stored through `RecordAIReviews`, under `agent/<client>`. It
 requires a score. If the review queue has no row for the pre-review, it is

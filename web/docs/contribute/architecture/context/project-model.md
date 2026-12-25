@@ -2,15 +2,15 @@
 id: project-model
 sidebar_position: 1
 title: "The project model"
-description: "Architecture decision: a kapi project is a folder with a kapi.yaml recipe at its root. Each checkout's own state is stored under the data root, keyed by the checkout. The project's context is stored in a per-user workspace outside every checkout."
-keywords: [kapi project, kapi.yaml, .kapi, YAML recipe, project model, context, workspace, store.db, checkout state, architecture decision, neokapi]
+description: "Architecture decision: a kapi project is a folder with a kapi.yaml at its root. Each checkout's own state is stored under the data root, keyed by the checkout. The project's context is stored in a per-user workspace outside every checkout."
+keywords: [kapi project, kapi.yaml, .kapi, project manifest, project model, context, workspace, store.db, checkout state, architecture decision, neokapi]
 ---
 
 # The project model
 
 ## Summary {#summary}
 
-A kapi project is a folder with a `kapi.yaml` recipe at its root. The recipe
+A kapi project is a folder with a `kapi.yaml` at its root. `kapi.yaml`
 contains the user's declarative configuration:
 
 - the project's identity;
@@ -19,7 +19,7 @@ contains the user's declarative configuration:
 - the governance bound at points in the context space;
 - any extension block for which a plugin has registered a schema.
 
-The recipe is committed together with the agent configuration and any flow
+`kapi.yaml` is committed together with the agent configuration and any flow
 files.
 
 The project's **context** (its terms, voice profiles, content memory and
@@ -34,7 +34,7 @@ The personal reader filters, a server's sync state and any redaction vault are
 beside it. A checkout can contain files for importing context and generated
 guidance for agents under `.kapi/`.
 
-A `ProjectContext` resolves the recipe into a runtime configuration. A
+A `ProjectContext` resolves `kapi.yaml` into a runtime configuration. A
 `Store` interface gives tools random-access storage beside the streaming
 pipeline.
 
@@ -47,7 +47,7 @@ group source files with different formats, outputs and target languages.
 
 The channel-based `Part → Tool → Part` model
 ([the processing engine](../engine/processing-engine.md)) is a forward-only
-transform with no random access. A declarative recipe records the
+transform with no random access. A declarative project manifest records the
 configuration, and a store records the working state.
 
 The project folder is the unit for daily work. It is also the unit that
@@ -66,7 +66,7 @@ parcel into a project, work in the folder, and pack it to send it.
 
 ```
 my-app/
-├── kapi.yaml                   ← RECIPE (user edits; committed)
+├── kapi.yaml                   ← PROJECT MANIFEST (user edits; committed)
 ├── .mcp.json                   ← agent wiring written by kapi init (committed)
 ├── .claude/skills/kapi/SKILL.md
 ├── .kapi/
@@ -94,13 +94,13 @@ Each area has one owner:
   profiles, content-memory bundles and decision-record shards into operations
   ([Context operations](context-operations.md)). With no path it reads
   `.kapi/`. The generated `.kapi/rules.md` gives agents guidance derived
-  from the context. The recipe binds voice profiles and
-  terms stores by name and contains no context file path. A recipe that
+  from the context. `kapi.yaml` binds voice profiles and
+  terms stores by name and contains no context file path. A `kapi.yaml` that
   contains one fails to load, and the error gives the import command that
   reads the file.
-- **Sources** under `src/**` are written by the user and referenced by the
-  recipe.
-- **Writer outputs** are produced by the format writers that the recipe
+- **Sources** under `src/**` are written by the user and referenced by
+  `kapi.yaml`.
+- **Writer outputs** are produced by the format writers that `kapi.yaml`
   declares. The application reads them.
 
 Shared reader filters are a project setting in the context store. Flow files
@@ -150,7 +150,7 @@ keeps between runs are described in [Checkout state](../../implementation/contex
 ### Project creation {#how-a-project-is-created}
 
 `kapi init` scans the directory. It applies every `.gitignore` and skips
-hidden, dependency, vendored and build directories. It writes a recipe with
+hidden, dependency, vendored and build directories. It writes a `kapi.yaml` with
 one collection for each kind of content it recognises. The format registry
 determines what counts as a document. A file in a built-in format whose
 family contains documents is content wherever it is. Such files are grouped
@@ -158,12 +158,12 @@ by top-level directory and extension. i18n catalogues are recognised by the
 layouts of the framework presets, or by a path that contains the source
 language. A file whose name contains another language is a translation and is
 left out. Each collection has a comment that states what it matched. If the
-project already has a recipe, `kapi init` does not change the collections. It
+project already has a `kapi.yaml`, `kapi init` does not change the collections. It
 reports the content that no collection reads.
 
-### The recipe {#the-recipe}
+### `kapi.yaml` {#the-recipe}
 
-The recipe is a YAML document parsed into a `KapiProject`:
+`kapi.yaml` is a YAML document parsed into a `KapiProject`:
 
 ```yaml
 version: v1
@@ -205,7 +205,7 @@ defaults:
 
 `version: v1` is required and must equal the current schema version. Every
 content item has a non-empty `path`, and every flow has at least one step.
-`name` is the human-readable label. Recipe keys are snake_case. kapi rejects
+`name` is the human-readable label. `kapi.yaml` keys are snake_case. kapi rejects
 a camelCase spelling, and the error gives the correct key.
 
 `defaults.tools` contains per-tool presets. They apply wherever the tool runs
@@ -215,7 +215,7 @@ happens when the tool is constructed, so the data-flow and placement gates
 that the runtime uses. `defaults.locales` adds per-target-language presets on
 top.
 
-The other recipe key families are described in other ADs:
+The other `kapi.yaml` key families are described in other ADs:
 
 - `profiles:`, `channel:`, `defaults.coordinates`, a collection's or item's
   `coordinates:`, `axes:` and `places:` place content in the context space and
@@ -226,19 +226,19 @@ The other recipe key families are described in other ADs:
 - `defaults.frozen_languages` lists languages the project no longer drafts
   but still publishes. The loop does not converge them, and a server keeps
   their stored translations in its delivery bundle. A language is either a
-  target or frozen; a recipe that lists one in both fails to load
+  target or frozen; a `kapi.yaml` that lists one in both fails to load
   ([Content delivery](../server/content-delivery.md#delivery-bars)).
 - `defaults.flow`, `defaults.translate_after`, `defaults.materialize` and the
   gate keys (`ship_gate`, `ship_gates`, `established_gate`, `gates`) control
   the update loop ([The kapi loop](/kapi/convergence),
   [The context store and graph](context-store-and-graph.md#the-workspace-home)).
-- The recipe addresses folders and files, never blocks inside a file. A
+- `kapi.yaml` addresses folders and files, never blocks inside a file. A
   slot's kind, exact limits and notes are stated on the element or in a
   context file beside the content (`.kapictx.yaml` for a folder,
-  `<file>.kapictx.yaml` for a file), and a recipe with a content item's
+  `<file>.kapictx.yaml` for a file), and a `kapi.yaml` with a content item's
   `blocks:` or `constraints:` fails to load
   ([Coordinates and governance](coordinates-and-governance.md#context-files)).
-- `context:` is not a recipe key. A recipe that holds it fails to load
+- `context:` is not a `kapi.yaml` key. A `kapi.yaml` that holds it fails to load
   with `project.ErrContextBlock`, whose message says to remove the block. See
   [remote servers](#converging-somewhere-else) for where the context is kept.
 - `defaults.engine` and `defaults.formats` control format detection and
@@ -247,27 +247,27 @@ The other recipe key families are described in other ADs:
 - `priority:` on a collection sets the order of review work (`high`,
   `normal`, `low`). Its default comes from `defaults.priority`.
 
-The [project file reference](/reference/project-manifest) lists every key, and
-[kapi.yaml project file](../../implementation/context/kapi-project-file.md)
+The [project manifest reference](/reference/project-manifest) lists every key, and
+[kapi.yaml project manifest](../../implementation/context/kapi-project-file.md)
 gives the struct layouts and validation rules.
 
-The recipe contains provider names only. Credentials are stored in the OS
-keychain ([the kapi CLI](../surfaces/kapi-cli.md)) or the environment, so the
-recipe is safe to commit.
+`kapi.yaml` contains provider names only. Credentials are stored in the OS
+keychain ([the kapi CLI](../surfaces/kapi-cli.md)) or the environment, so
+`kapi.yaml` is safe to commit.
 
 Discovery walks up from the current directory to the first file named exactly
 `kapi.yaml`. `-p <path>` overrides it, and
 `KAPI_NO_PROJECT=1` opts out.
 
-### Writing the recipe {#writing-the-recipe}
+### Writing `kapi.yaml` {#writing-the-recipe}
 
 Every write to `kapi.yaml` goes through one save function. It takes the
 file's lock. It writes only if the file still has the content it was read
-from. Otherwise it reports that the recipe changed and writes nothing. A full
+from. Otherwise it reports that the project manifest changed and writes nothing. A full
 edit reads, edits, checks and writes while holding that lock. A single-field
 setter edits the YAML in place and keeps comments, blank lines and key order.
 A `recipe` operation in a `kapi apply` change set uses the same setter. A
-person, an agent and the desktop app therefore edit the recipe under the same
+person, an agent and the desktop app therefore edit `kapi.yaml` under the same
 rule.
 
 ### Project identity {#project-identity}
@@ -281,8 +281,8 @@ Everything kapi records about a project is keyed on the project's identity.
 This includes the workspace's project key, which selects the context store
 ([the context store and graph](context-store-and-graph.md)), and the scope
 tuple that every graph node and edge is written under. A rename, a moved
-folder and a second checkout therefore all use the same context. A recipe
-with no `id:` is keyed by its name. A recipe with neither is keyed by its
+folder and a second checkout therefore all use the same context. A `kapi.yaml`
+with no `id:` is keyed by its name. A `kapi.yaml` with neither is keyed by its
 checkout. `kapi init --mint-id` writes an id. The setter rejects any attempt
 to clear or replace an existing id, because that would disconnect the project
 from its recorded context.
@@ -291,17 +291,17 @@ A project created on a server has its identity before any checkout exists. The
 server generates its context key and opens its log
 ([Context operations](context-operations.md#surfaces)). A checkout can connect
 to it with `kapi init` against the project on the server, or by connecting an
-existing recipe. The checkout then uses that key. The key is written into the
-recipe as `id:` through the same locked save, and kapi pulls the project's
+existing `kapi.yaml`. The checkout then uses that key. The key is written into
+`kapi.yaml` as `id:` through the same locked save, and kapi pulls the project's
 log. The checkout therefore continues the log that the server started. The
-rules for the recipe's existing id are:
+rules for the project manifest's existing id are:
 
-- A recipe with no id gets the key.
-- If nothing is recorded on this machine under the recipe's id, the id is
+- A `kapi.yaml` with no id gets the key.
+- If nothing is recorded on this machine under the project manifest's id, the id is
   replaced. An example is an id that `kapi init` generated just before
   connecting.
-- If context is recorded under the recipe's id, kapi rejects the connection
-  with an identity conflict and leaves the recipe unchanged.
+- If context is recorded under the project manifest's id, kapi rejects the connection
+  with an identity conflict and leaves `kapi.yaml` unchanged.
 
 A checkout never generates a second identity for a project that already has
 one. When a checkout creates the project on the server itself, it sends its identity,
@@ -317,9 +317,9 @@ relative to for target tokens. `target` is a path template expanded per file
 and language. If a target is a directory, kapi mirrors the source tree under
 it. kapi rejects a target that resolves outside the project at load time. The
 token list is in the
-[project file reference](/reference/project-manifest#source-and-target-paths).
+[project manifest reference](/reference/project-manifest#source-and-target-paths).
 
-### Recipe extension mechanism {#recipe-extension-mechanism}
+### Project manifest extension mechanism {#recipe-extension-mechanism}
 
 The project, its defaults, each collection and each content item store
 unknown keys in an inline map. A layer built on the framework registers a
@@ -329,7 +329,7 @@ round-trip verbatim, so binaries with different plugin sets stay compatible.
 If an unknown key is one edit away from a known field, kapi reports it as a
 likely typo.
 
-`requires:` maps a plugin name to a version constraint. If a recipe requires a
+`requires:` maps a plugin name to a version constraint. If a `kapi.yaml` requires a
 plugin whose extensions are not registered, it fails to load with an install
 hint. kapi does not silently ignore the plugin's block. The scope enum,
 decoders and a worked example are in
@@ -353,16 +353,16 @@ it. `kapi init --server` writes the block.
 marked as the server binding. It reads `url:` and `converge:` from that block.
 A server run also needs an installed plugin that provides `server-up`.
 See [choosing local or remote](../server/server-convergence.md#where-kapi-up-runs)
-for the local fallback and [the recipe note](../../implementation/context/kapi-project-file.md#extensions-and-the-venue)
+for the local fallback and [the `kapi.yaml` note](../../implementation/context/kapi-project-file.md#extensions-and-the-venue)
 for the separate lookups.
 
-A top-level key the recipe no longer has, a server key of an earlier release
+A top-level key `kapi.yaml` no longer has, a server key of an earlier release
 among them, fails the load with the key that replaced it. Kept as an unknown
 extension, it would leave a connected project running as a local one.
 
-The recipe's project settings are sent with its governance document: the
+The project settings in `kapi.yaml` are sent with its governance document: the
 server's `converge:` policy, `defaults.translate_after`,
-`defaults.frozen_languages` and the recipe's term rules
+`defaults.frozen_languages` and the project manifest's term rules
 ([Terms](terms.md#the-terms-gate)). Each is resolved to its effective
 value. A push sends them in one governance write
 ([Context operations](context-operations.md#governance-writes)). The write
@@ -395,19 +395,19 @@ session beside the streaming channels. The executor opens one session per run
 and controls the transaction boundary. Tools never commit or roll back. Term
 enforcement, multi-pass statistics and whole-store checks use this path. The
 interface listings are in
-[kapi.yaml project file](../../implementation/context/kapi-project-file.md#runtime-projectcontext-and-the-store).
+[kapi.yaml project manifest](../../implementation/context/kapi-project-file.md#runtime-projectcontext-and-the-store).
 
 ### ProjectContext {#projectcontext}
 
-A `ProjectContext` connects the static recipe to the live runtime. Every
+A `ProjectContext` connects the static project manifest to the live runtime. Every
 consumer in project mode builds one. It resolves the source and target
 locales, encoding and parallelism, the allowed format sources, and the
 per-format defaults.
 
-The allowed sources are `built-in` plus each plugin that the recipe declares.
+The allowed sources are `built-in` plus each plugin that `kapi.yaml` declares.
 A plugin that is installed globally but not declared adds no formats, tools
 or presets to the project. A flow that uses one of its tools produces a
-warning at validation. Detection is content-aware and applies the recipe's
+warning at validation. Detection is content-aware and applies the project manifest's
 priority overrides per call, so concurrently open projects never race on a
 shared registry. A format declared on a content item skips detection. Content
 resolution expands patterns, applies ignore rules and detects formats. The
@@ -428,12 +428,12 @@ units than the run produced.
   overlay.
 - Transaction semantics differ per provider. A tool that fetches one block at
   a time is slow against a remote store.
-- The recipe contains no credentials and no context file paths. It is safe to
+- `kapi.yaml` contains no credentials and no context file paths. It is safe to
   commit, and two branches of one project resolve the same bindings.
 - State is stored outside the checkout. A fresh clone, a copied folder or a CI
   runner therefore never gets another checkout's vault or sync position by
   accident.
-- Two concurrent writers of the recipe cannot both succeed from one read.
+- Two concurrent writers of `kapi.yaml` cannot both succeed from one read.
 
 ## See also {#see-also}
 
@@ -449,5 +449,5 @@ units than the run produced.
 
 ## Implementation notes {#implementation-notes}
 
-- [kapi.yaml project file](../../implementation/context/kapi-project-file.md): the schema, loading, validation and saving of the recipe.
+- [kapi.yaml project manifest](../../implementation/context/kapi-project-file.md): the schema, loading, validation and saving of `kapi.yaml`.
 - [Checkout state](../../implementation/context/checkout-state.md): the state directory layout, its key, relinking and the parse cache.

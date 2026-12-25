@@ -23,7 +23,7 @@ Mart is content you can put through one.
   under `context/` at its root and the first step in every sample README is
   `kapi store import ./context`. Until that runs, the sample's gates answer
   from an empty store, and kapi says so. `.kapi/` holds configuration: the
-  recipe's flows, the shared filters and the ignore rule.
+  project manifest's flows, the shared filters and the ignore rule.
 - **One fiction per sample, reused everywhere.** Northsea is also the fictional
   company in `scripts/contexteval/`, down to the product names and the domain
   vocabulary, so a term decision means the same thing in the eval corpus and in

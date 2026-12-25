@@ -12,7 +12,7 @@ import { AxisLadderDiagram } from "@neokapi/docs-shared";
 
 ## Summary {#summary}
 
-A kapi project has three kinds of information. The **recipe** is
+A kapi project has three kinds of information. The **project manifest** is
 configuration and the **files** are the deliverable. Between them is the
 project's **work**, which has two parts:
 

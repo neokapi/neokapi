@@ -669,7 +669,7 @@ items:
       last release, not the tree.
     incident: >-
       2026-09-15: `kapi push --help` ran a real push and pull against the
-      dogfood recipe and rewrote the checkout's sync cache. PR #2627
+      dogfood project and rewrote the checkout's sync cache. PR #2627
       (2026-09-12): an eval fell back to kapi on PATH and validated its fixtures
       against a released schema; the same week a release binary's PASS hid a
       check that worked in the tree.

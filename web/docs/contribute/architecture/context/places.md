@@ -2,7 +2,7 @@
 id: places
 sidebar_position: 12
 title: "Places"
-description: "Architecture decision: a geo axis contains place ids from the project's gazetteer: the built-in world, UN M49 regions, ISO 3166-1 countries and ISO 3166-2 subdivisions, and the places a recipe declares. Each place is declared within places or made of places. Containment and overlap are computed from those declarations only, by the same rules in Go and in TypeScript. A place's shape is used only to draw it on the map."
+description: "Architecture decision: a geo axis contains place ids from the project's gazetteer: the built-in world, UN M49 regions, ISO 3166-1 countries and ISO 3166-2 subdivisions, and the places a kapi.yaml declares. Each place is declared within places or made of places. Containment and overlap are computed from those declarations only, by the same rules in Go and in TypeScript. A place's shape is used only to draw it on the map."
 keywords: [places, gazetteer, geo axis, market, containment, overlap, ISO 3166-2, UN M49, CLDR, Natural Earth, made of, within, kapi context places, architecture decision, neokapi]
 ---
 
@@ -15,14 +15,14 @@ import { PlaceGraphDiagram } from "@neokapi/docs-shared";
 A geo axis ([Coordinates and governance](coordinates-and-governance.md#declared-axes-can-be-typed))
 contains **place ids** from the project's **gazetteer**. The gazetteer is the
 built-in places, which are the world, the UN M49 regions, every ISO 3166-1
-country and every ISO 3166-2 subdivision, plus the places the recipe declares
+country and every ISO 3166-2 subdivision, plus the places `kapi.yaml` declares
 under `places:`: a city, a neighbourhood, a metropolitan area, a sales
 territory. Each place **sits within** one or more places or **is made of**
 places. Containment is computed from these two declarations only. A rule
-scoped to Norway applies to content at Oslo because the recipe declares Oslo
+scoped to Norway applies to content at Oslo because `kapi.yaml` declares Oslo
 within the county `no-03`, and the built-in data puts `no-03` within Norway.
 
-One framework package contains the gazetteer and the containment rules over it. The recipe
+One framework package contains the gazetteer and the containment rules over it. `kapi.yaml`
 loader, the axis space, the operation log, the terms store, the host and the
 atlas all call it. The map in `@neokapi/context-atlas` applies the same rules
 to the place graph in the atlas document, and a conformance fixture that the Go
@@ -43,7 +43,7 @@ Containment could be computed from geometry, by testing whether one outline
 lies inside another. The result would then depend on the boundary data, its
 version and simplification, a geometry library, and the presence of the files.
 Declared containment gives the same result on every machine, offline, for the
-cost of a map lookup. Every change to it appears in the recipe's diff, where a
+cost of a map lookup. Every change to it appears in the project manifest's diff, where a
 reviewer sees it beside the content it affects.
 
 ## Decision {#decision}
@@ -96,7 +96,7 @@ bump is a reviewed diff of changed ids.
 
 ### Declared places {#declared-places}
 
-A recipe adds places under the top-level `places:` key, beside `axes:`:
+A `kapi.yaml` adds places under the top-level `places:` key, beside `axes:`:
 
 ```yaml
 places:
@@ -123,10 +123,10 @@ axes:
     kind: geo
 ```
 
-The recipe loader builds the project's gazetteer on top of the built-in one and
+The loader of `kapi.yaml` builds the project's gazetteer on top of the built-in one and
 validates every declared place: a slug id no built-in place uses, exactly one
 of `within:` and `of:`, every listed id a place, and no cycle. Each error message
-includes the recipe key. The result is stored in the project's axis space, so every caller
+includes the `kapi.yaml` key. The result is stored in the project's axis space, so every caller
 that interprets a coordinate uses the project's places.
 
 The record, the CLDR pipeline and the full validation list are in [Places and
@@ -170,7 +170,7 @@ first parent. Its ancestors are the places that contain it. Its children are the
 directly below it. Search matches ids and names, ignoring case and accents. A
 person or an agent looks up an id with
 `kapi context places [query] [--within <id>]`. A coordinate value that is
-not a place id fails the recipe load, and the error lists the nearest spellings.
+not a place id fails the load of `kapi.yaml`, and the error lists the nearest spellings.
 
 ### Places from locale tags {#a-locale-can-name-a-place}
 
@@ -179,7 +179,7 @@ subdivision in a `-u-sd-` extension (`nb-NO-u-sd-no03` is `no-03`).
 Without that extension, it is the country or M49 region of the region subtag (`fr-CA` is `ca`, `es-419` is
 `latin-america-and-the-caribbean`). A tag with neither returns no place. The
 atlas derives the `region` axis of every record with a locale from the tag. A
-recipe's `target_languages` may use the `-u-sd-` extension.
+project manifest's `target_languages` may use the `-u-sd-` extension.
 
 ### Go and TypeScript implementations {#the-same-rules-in-go-and-typescript}
 
@@ -204,11 +204,11 @@ the gazetteer](../../implementation/context/places-gazetteer.md#outlines).
 - A project declares its own markets at any grain, from a neighbourhood to a
   sales territory. A rule recorded for a wider place applies in every place
   inside it, with no copy per place.
-- Containment depends only on the recipe and the pinned data, so the result is the
+- Containment depends only on `kapi.yaml` and the pinned data, so the result is the
   same on every machine and in every surface, with or without outline
   files.
 - A wrong `within:` changes where rules apply. The change appears in the
-  recipe's diff, and the map flags a centroid outside its parent.
+  project manifest's diff, and the map flags a centroid outside its parent.
 - Updating the built-in subdivisions is a reviewed change to the generator's
   pinned release and the amendments file. The diff of the generated table lists
   each changed id.
@@ -221,8 +221,8 @@ the gazetteer](../../implementation/context/places-gazetteer.md#outlines).
   typed axes, of which geo is one, and the point a file sits at.
 - [Context operations](context-operations.md): how a rule's scope
   covers a point, and how a note narrows to a place.
-- [Project file reference](/reference/project-manifest#places): every key of
-  `places:` and the recipe-load error messages.
+- [Project manifest reference](/reference/project-manifest#places): every key of
+  `places:` and the errors that loading `kapi.yaml` gives.
 - [Place content in markets and areas](/kapi/places): the user guide.
 
 ## Implementation notes {#implementation-notes}

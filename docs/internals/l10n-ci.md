@@ -5,7 +5,7 @@ workflow combines kapi's convergence process with extraction, compilation and
 checks specific to the repository.
 
 Related: [CLAUDE.md](../../CLAUDE.md) for the isolation contract and the
-target-drift rule; the recipe itself (`kapi.yaml`) for what each collection is.
+target-drift rule; `kapi.yaml` itself for what each collection is.
 [i18n-toil.md](i18n-toil.md) is a different document: the rubric kapi grades
 *other* frameworks with.
 
@@ -14,7 +14,7 @@ target-drift rule; the recipe itself (`kapi.yaml`) for what each collection is.
 The loop uses the **system-installed** released kapi. Project context is stored
 in the user's workspace: terms, voice profiles, approved wording and decisions.
 
-The recipe's `server:` block connects the project to Bowrain, so the
+The project manifest's `server:` block connects the project to Bowrain, so the
 project's context is kept on the Bowrain project, beside the content. A CI runner starts with an empty workspace.
 `kapi pull`, `kapi push` and `kapi up` read the context before they do
 anything else, and `kapi up` sends the decisions the run recorded when it
@@ -35,7 +35,7 @@ invocations from accessing the developer's project context.
 
 ## One verb, between two build stages
 
-The recipe declares each multilingual surface as a content collection with a
+`kapi.yaml` declares each multilingual surface as a content collection with a
 `target:` template. The build runs extraction, convergence and compilation:
 
 | Stage | Make target | Whose job |
@@ -48,13 +48,13 @@ The recipe declares each multilingual surface as a content collection with a
 `make -j`, with the `qps` probe (`l10n-pseudo`) between converge and compile and
 the collapse guard (`l10n-collapse-check`) after them.
 
-Extraction and compilation run outside the recipe because
+Extraction and compilation run outside `kapi.yaml` because
 [Execution trust](../../web/docs/contribute/architecture/engine/execution-trust.md)
-requires explicit approval before a recipe can execute subprocesses. This
+requires explicit approval before a `kapi.yaml` can execute subprocesses. This
 build runs the React extractors and catalog compilers through Make.
 
 Stage 2 runs `kapi up` over the imported project context. It extracts blocks
-from the working tree, processes the recipe's collections and languages, and
+from the working tree, processes the project manifest's collections and languages, and
 writes targets according to `defaults.materialize: on-converge`.
 
 Preserve the store between stages. It contains both imported git context and
@@ -83,7 +83,7 @@ sits in no collection and under no `defaults.exclude` pattern. It runs in
 `make lint`, `make pre-push` and the *Repo guards* job, and every generated tree
 the exclude list names carries its reason beside it in `kapi.yaml`.
 
-The recipe uses `flow: memory-recycle` to reuse exact content-memory matches
+`kapi.yaml` uses `flow: memory-recycle` to reuse exact content-memory matches
 without provider credentials or network access. AI convergence happens at the server venue, on the org's keys; a deliberate local AI pass is
 `kapi run translate-ai`. `make l10n` pins the local venue by discovering no
 plugins (`KAPI_PLUGINS_DIR_ONLY=1`), so an install that carries kapi-bowrain
@@ -123,9 +123,9 @@ English dataset, catalogs and dossiers.
 
 The `qps` pseudo-locale is that probe (`l10n-pseudo`). It answers a
 runtime-correctness question (does the UI survive expanded, marked-up text?)
-rather than carrying project content, so it is not a target language in the
-recipe. The pass runs under `$(KAPI_ISO_ENV)`; the landing page and its shell
-head bind the recipe with an explicit `-p` only so that `defaults.locales.qps`
+rather than carrying project content, so it is not a target language in
+`kapi.yaml`. The pass runs under `$(KAPI_ISO_ENV)`; the landing page and its shell
+head bind `kapi.yaml` with an explicit `-p` only so that `defaults.locales.qps`
 can turn the markers off for the published pseudo builds. It expands the
 extracted source catalogs mechanically, which is why its output is byte-gated
 where the loop's is not.
@@ -335,7 +335,7 @@ CLI or plugin into the nightly. `kapi-action` runs the convergence verb and
 reports; the workflow delivers.
 
 The two non-standard steps are the pipeline's own build stages, run here for the
-reason they exist at all: the recipe may not name a subprocess. `make
+reason they exist at all: `kapi.yaml` may not name a subprocess. `make
 l10n-extract` comes first because the collections that declare
 `i18n/**/*.kbf.json` catalogs take them from the extractors, which produce them
 from React source: build artifacts, gitignored by design, so a run from a clean
@@ -355,7 +355,7 @@ The action sorts a failure by whether the commit being built carries it:
 | Failure | Result |
 | --- | --- |
 | The pinned kapi or plugin does not install | the job fails |
-| The pinned kapi does not load `kapi.yaml` (`kapi config name -p kapi.yaml`, which reads the recipe without contacting the server) | the job fails |
+| The pinned kapi does not load `kapi.yaml` (`kapi config name -p kapi.yaml`, which reads `kapi.yaml` without contacting the server) | the job fails |
 | Node, Go or `make l10n-extract` fails | the job fails |
 | The server cannot be reached, or refuses the token (HTTP 401 or 403) | the build carries the last known translations, or the committed ones, and warns |
 | `kapi pull` holds a translation back | the string keeps what its file held, and the job summary names it |
@@ -363,7 +363,7 @@ The action sorts a failure by whether the commit being built carries it:
 | The compile does not finish | the build carries the committed translations and warns |
 
 A failure of the first kind fails again on a rerun, and only a change to the
-repository fixes it: a recipe the pinned release does not accept, or a pin
+repository fixes it: a `kapi.yaml` the pinned release does not accept, or a pin
 that names no release. Building on would ship the committed translations as if
 the server were down. Each one ends the job with an `::error` that names the
 step and the reason. A failure of the second kind depends on the server's state
@@ -405,7 +405,7 @@ message hash, taken over the text and its descriptor and never over the path, so
 no translated catalog entry is orphaned and the loop refills from content
 memory.
 
-This is the one in-repo kapi invocation that binds the root recipe against the
+This is the one in-repo kapi invocation that binds the root project manifest against the
 server venue. Everything else must isolate itself per the contract in CLAUDE.md.
 
 Three steps sit between `kapi up` and delivery, in this order.
@@ -522,10 +522,10 @@ reversibly.
 
 | Piece | One-line justification |
 | --- | --- |
-| `l10n-extract` (and the extractors under it) | The execution trust AD: a recipe may not name a subprocess |
+| `l10n-extract` (and the extractors under it) | The execution trust AD: a `kapi.yaml` may not name a subprocess |
 | `l10n-context-import` | pulls the project context from Bowrain into the local store before the run |
 | `l10n-compile` | compiles catalogs into dictionaries for apps, HTML for emails and embedded MO files for Go |
-| `l10n-converge` | the loop itself, one `kapi up` over the whole recipe |
+| `l10n-converge` | the loop itself, one `kapi up` over the whole project manifest |
 | `l10n-build` | the build tier with no loop in it: what the byte gate regenerates and what a pull request may safely have committed back |
 | `l10n-pseudo` | `qps` is a correctness probe, not project content, so it is not a target language |
 | `i18n-catalogs` | the Go binaries' embedded MO is build output, and `//go:embed` resolves at compile time, so it is a build prerequisite rather than a stage anyone runs by hand |
@@ -544,5 +544,5 @@ reversibly.
 | `make l10n-compile` in the dogfood workflow | a night that delivered catalogs alone would ship every runtime compiled from the previous one |
 
 Anything not in that table should not exist. If a new surface needs a new make
-target, ask first whether the recipe can declare it instead; it usually can,
+target, ask first whether `kapi.yaml` can declare it instead; it usually can,
 and then the answer is a collection, not a target.

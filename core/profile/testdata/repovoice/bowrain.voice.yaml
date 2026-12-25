@@ -1,5 +1,5 @@
 # Bowrain voice profile. Bound to the bowrain-* content collections via the
-# recipe's `profiles:` block, so landing, app UI, docs and email copy are
+# `profiles:` block of kapi.yaml, so landing, app UI, docs and email copy are
 # governed by this register while the kapi surfaces keep theirs.
 #
 # The house rules below (no superlatives, no emoji, no hardcoded counts) are
@@ -98,7 +98,7 @@ style:
     - regex: '(?i)\btranslation memor(y|ies)\b'
       description: "translation memory: say content memory"
       fails: true
-    # `brand_voice` with an underscore is bowrain's recipe extension key, which a
+    # `brand_voice` with an underscore is bowrain's extension key in kapi.yaml, which a
     # doc is right to name; the space and hyphen forms are prose and the retired
     # `brand-voice.yaml` filename, which are not.
     - regex: '(?i)\bbrand[ -]voice\b'

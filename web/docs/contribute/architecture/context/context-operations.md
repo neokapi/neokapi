@@ -234,7 +234,7 @@ pulls therefore see the rule through one code path.
   applies.
 - An agent's or a tool's term is recorded as an `edit` that admission keeps
   as a suggestion. The store is not changed until a person keeps it.
-- An agent's or a tool's content-memory or recipe entry is rejected, because
+- An agent's or a tool's content-memory or `kapi.yaml` entry is rejected, because
   neither has a suggestion form.
 
 A note contains no rule, so keeping one writes to no store. Every retrieval
@@ -517,7 +517,7 @@ push by the member who made it.
 ### Governance writes {#governance-writes}
 
 A project's governance is a chain of `governance.write` operations in its log.
-Each one contains the recipe's governance document and its recipe-owned
+Each one contains the project manifest's governance document and its `kapi.yaml`-owned
 settings ([the context store and graph](./context-store-and-graph.md#hosted-venue-governance)).
 Its `Base` is the governance write that was the head when its author read it,
 or empty for the first write. The head is the last governance write that no
@@ -542,21 +542,21 @@ it is reinstated only while its base is still the head. A suggestion written
 over governance that has since been replaced stays a suggestion. The server's
 governance document and the project's `converge:` policy, `translate_after`
 level, term rules, frozen languages and target languages are written from the
-head only, in the transaction that accepts it. A head whose recipe declares no
+head only, in the transaction that accepts it. A head whose `kapi.yaml` declares no
 target languages leaves the project's own list in force. No setting value is ranked as stricter than another: every change
 of governance needs the same permission.
 
 A checkout stores the governance it last matched with the server: the digest
 and the governance write that contains it (`host.GovernanceAgreement`). At a
-push, kapi compares the recipe with that agreement and with the head in its
+push, kapi compares `kapi.yaml` with that agreement and with the head in its
 log (`host.StageGovernanceWrite`). If the result would send or withhold
 anything, kapi first pulls the project's context. The cases are:
 
-- the head equals the recipe's governance: the two match;
-- only the recipe changed since the agreement, or the server has no governance
+- the head equals the project manifest's governance: the two match;
+- only the project manifest changed since the agreement, or the server has no governance
   yet: the push includes a governance write over the head;
 - only the head changed, or the checkout never matched a head that it has:
-  the recipe is behind, and nothing is sent. Once the server has any
+  `kapi.yaml` is behind, and nothing is sent. Once the server has any
   governance, it is the project's governance source;
 - both changed: the push is rejected with both digests, and a person decides.
 
@@ -566,47 +566,47 @@ checkout records the new agreement after the server reports that it applied
 the push.
 
 A pull that read the project's context also records an agreement, when the
-recipe's governance equals the head (`transfer.AgreeGovernanceAfterPull`). A
-checkout that has only pulled then sends a recipe edited after the pull as a
-governance write over that head. A recipe that differs from the head at the
+project manifest's governance equals the head (`transfer.AgreeGovernanceAfterPull`). A
+checkout that has only pulled then sends a project manifest edited after the pull as a
+governance write over that head. A `kapi.yaml` that differs from the head at the
 pull records nothing, because the sync state cannot tell an edit made in the
 checkout from a head it has not taken.
 
 The repository can tell them apart. A governance write names the git commit
-its recipe was read from (`projector.Governance.Commit`), when the recipe at
-that commit holds the governance the write holds. A recipe with changes not
+its `kapi.yaml` was read from (`projector.Governance.Commit`), when `kapi.yaml` at
+that commit holds the governance the write holds. A `kapi.yaml` with changes not
 yet committed, a checkout outside git and a write made on the server name
 none. The commit is not part of the digest. At a push, a head that names a
 commit counts as matched when the commit is an ancestor of the checkout's
-`HEAD` and the recipe there holds the head's governance: the recipe changed
+`HEAD` and `kapi.yaml` there holds the head's governance: the project manifest changed
 since in the repository, so the push writes over the head. This is how a
-fresh clone in CI, which holds no sync state, sends a recipe change. A head
+fresh clone in CI, which holds no sync state, sends a change to `kapi.yaml`. A head
 that names no commit, or a commit outside the history, such as one a
-shallow clone lacks, leaves the recipe behind.
+shallow clone lacks, leaves `kapi.yaml` behind.
 
-The recipe owns the target languages and the converge policy. A person who
+`kapi.yaml` owns the target languages and the converge policy. A person who
 manages the project can change either on the server: the language toggle and
 the project settings change the target languages and the converge policy, and
 the MCP `update_project` tool changes the target languages. Each surface
 takes the same path. The server records the change as a governance write over
 the head, as that person. A target-language change alters the list in the
 document and in the settings. A converge-policy change alters the settings
-only, because the policy sits in the recipe's server block, outside the
-governance document. The server files each changed field as a pending recipe
-change (`defaults.target_languages`, `server.converge`) and runs by the new
-value at once. The next pull writes the fields into the recipe, which then
+only, because the policy sits in the project manifest's server block, outside the
+governance document. The server files each changed field as a pending change
+to `kapi.yaml` (`defaults.target_languages`, `server.converge`) and runs by the new
+value at once. The next pull writes the fields into `kapi.yaml`, which then
 holds the head's governance. Language codes are canonicalized, the source
 language is refused as a target, and the list keeps at least one language.
 A tool token is refused (`tool_token_refused`) before anything is written. A
 write that admission keeps only as a suggestion changes nothing in force: the
-surface answers 403 and files no recipe change. The other recipe-owned
+surface answers 403 and files no `kapi.yaml` change. The other `kapi.yaml`-owned
 settings (`translate_after`, the term rules and the frozen languages) have no
 server surface that writes over the head: the project settings route answers
 409 for each of them on a project with a governance head, and the change is
 made in `kapi.yaml`.
 
-A project with no governance head has no recipe in force. A change made on
-the server writes the project's own values, and files no recipe change.
+A project with no governance head has no `kapi.yaml` in force. A change made on
+the server writes the project's own values, and files no `kapi.yaml` change.
 
 ### System writes {#system-writes}
 
@@ -972,7 +972,7 @@ operation records is dropped. An example is a profile kept from before
 profile ids were slugs.
 
 Project settings (`settings.write`) have no store at the server. The server
-folds them from the log (`projector.SettingsAsOf`). The recipe-owned settings
+folds them from the log (`projector.SettingsAsOf`). The `kapi.yaml`-owned settings
 are sent in the governance write instead ([above](#governance-writes)). Pinned
 collections are settings, and each one is shared with the project's team.
 There are no private collections. The server writes the `pinned.` namespace

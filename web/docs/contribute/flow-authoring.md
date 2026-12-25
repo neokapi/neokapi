@@ -102,7 +102,7 @@ steps:
 ```
 
 Each tool runs in its own goroutine, so the checks work on different Parts at
-the same time. Within one tool, `--parallel-blocks` (or a recipe's
+the same time. Within one tool, `--parallel-blocks` (or a project manifest's
 `parallel_blocks`) spreads blocks across workers for a tool built as a plain
 `tool.BaseTool` with a block handler. The AI and MT tools keep their own
 processing, described in
@@ -243,7 +243,7 @@ steps:
 # Run a built-in composed flow
 kapi run translate-qa -i input.xliff --target-lang fr
 
-# Run a flow defined in a kapi.yaml project file
+# Run a flow defined in kapi.yaml
 kapi run my-flow -p kapi.yaml -i input.json --target-lang fr
 
 # List available flows
@@ -268,7 +268,7 @@ writes its file.
 Every file left out of the change set is named on stderr, among them a target
 file the run writes whole from its source where `kapi apply` would write other
 bytes, and a file the change service does not keep the edition in (an `-o` path
-rather than the recipe's target). In a project, `kapi run` without `-o` writes
+rather than the project manifest's target). In a project, `kapi run` without `-o` writes
 no file, so it prints nothing. See
 [The change contract](architecture/engine/the-change-contract#flows).
 

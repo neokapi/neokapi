@@ -20,7 +20,7 @@ For a change to a project, follow one of these paths.
 | Question | Diagram or decision | Implementation |
 | --- | --- | --- |
 | Which application calls this operation? | [Module boundaries](../../web/docs/contribute/architecture/foundations/framework-and-modules.md#the-modules) | [Module map](../../CONTRIBUTING.md#repository-layout) |
-| Which terms apply to a file? | [Coordinates and governance](../../web/docs/contribute/architecture/context/coordinates-and-governance.md) | [Recipe and bindings](../../web/docs/contribute/implementation/context/kapi-project-file.md#code-map) |
+| Which terms apply to a file? | [Coordinates and governance](../../web/docs/contribute/architecture/context/coordinates-and-governance.md) | [Project manifest and bindings](../../web/docs/contribute/implementation/context/kapi-project-file.md#code-map) |
 | Where does an approval live? | [Decision ledger](../../web/docs/contribute/architecture/context/block-state-and-decisions.md) | [Workspace storage](../../web/docs/contribute/implementation/context/workspace-storage.md) |
 | Which client contacts a server? | [Server protocol](../../web/docs/contribute/architecture/server/server-protocol.md#two-contracts) | [HTTP requests](../../web/docs/contribute/implementation/server/server-wire.md) |
 

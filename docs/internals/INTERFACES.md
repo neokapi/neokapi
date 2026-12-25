@@ -56,7 +56,7 @@ for how each entry point chooses its tools.
 [Format configuration](../../core/format/config.go) and
 [tool configuration](../../core/tool/config.go) are separate contracts.
 [Host configuration](../../host/config/config.go) reads application
-settings. [Project recipes](../../core/project/) describe the work.
+settings. [Project manifests](../../core/project/) describe the work.
 
 ## Plugins
 

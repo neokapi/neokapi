@@ -22,7 +22,7 @@ feeds the following bytes into the root SHA-256 computation in order.
 3. The lowercase hexadecimal member digest and a newline.
 
 `Package.RootHash` uses the same calculation. `manifest.json` holds the
-root, the member list and profile-specific fields. A recipe is a YAML
+root, the member list and profile-specific fields. A `kapi.yaml` is a YAML
 document encoded as a JSON string in the manifest. The writer sorts all
 ZIP entries, including the manifest, by path and uses stored entries
 and a fixed modification time.
@@ -45,7 +45,7 @@ type fails decoding.
 through file-backed streams. Keep the returned closer open until the
 last stream has finished. `Unmarshal` accepts a complete archive in
 memory. The host's `LoadWorkspace` uses this path and applies
-`kpz.SanitizeRecipe` to the embedded recipe. `RunPack` also applies
+`kpz.SanitizeRecipe` to the embedded project manifest. `RunPack` also applies
 the sanitizer before writing.
 
 ## Project snapshots {#project-snapshots}

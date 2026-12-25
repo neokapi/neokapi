@@ -589,7 +589,7 @@ Two writers set the governing context:
   pre-review, an approval on a connected server) resolves the context that
   applies where the decision is made. It records the context next to the
   verdict. Each writer resolves the context from the data it has. A project
-  reads the recipe's bindings at the block's point. A server reads the voice
+  reads the project manifest's bindings at the block's point. A server reads the voice
   profile from its own ladder and the term rules in its workspace. Both fold
   the result with the same function that every producer uses for its stamp, so
   the two values are comparable. The same verdict on the same pairing under a

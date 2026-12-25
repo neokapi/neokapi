@@ -77,16 +77,16 @@ kinds of tag have different effects. `schema:"-"` keeps a field off the CLI and
 out of the generated form. `core/schema.ApplyConfig`, however, is a plain JSON
 round-trip. A step's config map sets every field that has a `json` tag,
 whatever its `schema` tag says. Hiding a field from the form only affects
-presentation. Stopping a recipe from setting the field needs separate code.
+presentation. Stopping a `kapi.yaml` from setting the field needs separate code.
 
 ## The app config file {#the-app-config-file}
 
 The app config file path is fixed to `config.GlobalConfigFilePath()`, the same
 function the writers use. kapi never resolves it through a search path. A
-recipe is project configuration, and app config is per-machine, so the working
-directory is never a config location. A kapi project's recipe is also named
+`kapi.yaml` is project configuration, and app config is per-machine, so the working
+directory is never a config location. The project manifest of a kapi project is also named
 `kapi.yaml`. If a search path included the working directory, kapi would load
-the *recipe* as the app config inside any project, and every stored default
+the *project manifest* as the app config inside any project, and every stored default
 would read as empty.
 
 kapi reads `$HOME/.config/kapi/kapi.yaml` and `/etc/kapi/kapi.yaml` as

@@ -37,7 +37,7 @@ no expectation is written by hand:
 - a person with the row's `Govern` permission at the reach is admitted;
 - any other governed write becomes a suggestion, on every path: a translator's,
   a narrowed token's, a claim token's, and a tool's, which never changes
-  governance or recipe settings itself (`contextop.PersonDecides`);
+  governance or `kapi.yaml` settings itself (`contextop.PersonDecides`);
 - a write nothing governs (`Govern` 0) is refused to a principal without the
   row's `Submit` permission;
 - the server's writer name and its verdicts are refused to every client;

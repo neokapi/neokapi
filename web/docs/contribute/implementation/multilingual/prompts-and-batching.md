@@ -63,7 +63,7 @@ rule about `rejected_drafts` is a separate section after the terms, and each
 note in the payload is cut the same way. The term check after drafting remains
 the gate, and no check step receives the feedback. Only the host can pass the
 feedback to a step (`tool.TakeReviewFeedback` rejects any other value). A
-recipe step that sets `review_feedback` is rejected when the recipe loads.
+step in `kapi.yaml` that sets `review_feedback` is rejected when `kapi.yaml` loads.
 
 The feedback is part of the draft's stamp (`tool.FeedbackFingerprint`, over
 each rejection's draft hash, reasons and note). The staleness gate includes the

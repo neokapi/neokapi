@@ -2,7 +2,7 @@
 sidebar_position: 20
 id: exec-trust-record
 title: "How the execution-trust digest finds and hashes files"
-description: How the trust gate hashes the files that a recipe's commands refer to, resolves a relative path against the project root, and detects a command that passes code to a program as a string.
+description: How the trust gate hashes the files that a project manifest's commands refer to, resolves a relative path against the project root, and detects a command that passes code to a program as a string.
 keywords: [execution trust, exec surface, ExecSite, WithFacts, InlineCode, digest, implementation note]
 architecture: ../../architecture/engine/execution-trust.md
 ---
@@ -48,8 +48,8 @@ is skipped without a report would look checked.
 Each of these outputs also states that kapi checks the listed files and does
 not check what those files run or read. kapi does not guess what `npm run`,
 `make`, `python -m` or a `PATH` lookup will execute. To have a script
-checked, put its path in the recipe (`command: ./tools/run.sh`).
+checked, put its path in `kapi.yaml` (`command: ./tools/run.sh`).
 
 The record stores each file's hash, so the next prompt can show which file
-changed. The project id is plain text in the recipe. It distinguishes two
-projects at one path. It does not prove which project a recipe belongs to.
+changed. The project id is plain text in `kapi.yaml`. It distinguishes two
+projects at one path. It does not prove which project a `kapi.yaml` belongs to.

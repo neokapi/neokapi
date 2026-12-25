@@ -33,7 +33,7 @@ scheme, and the node and edge constructors that every writer calls.
 | `coordinate` | a point on the structural axes, a `(profile, channel)` pair | vocabulary |
 
 The coordinate node contains only the structural pair. A collection's declared
-axes (brand, mode, and any others a recipe lists under `coordinates:`) are sent
+axes (brand, mode, and any others a `kapi.yaml` lists under `coordinates:`) are sent
 on its context entry and included in that entry's hash
 ([Coordinates and governance](/contribute/architecture/context/coordinates-and-governance)).
 The graph's coordinate queries take the profile and the channel.
@@ -53,7 +53,7 @@ is a property of the concept at a coordinate. The same block gives a different
 result before and after a deprecation date. It also gives a different result
 inside and outside the market that a deprecation applies to.
 
-`governed_by` stores the half-open validity window that the recipe declares.
+`governed_by` stores the half-open validity window that `kapi.yaml` declares.
 The graph can therefore answer *what governed here on that date* with the same
 temporal model as the resolution ladder.
 
@@ -120,7 +120,7 @@ state's identity because a block id is unique only inside its document
 ([Block state and the decision record](/contribute/architecture/context/block-state-and-decisions)).
 Changing a scope value changes the id, so a rename is a deterministic re-key.
 This is safe because a writer clears the scope it writes in the same pass.
-Where the project dimension is the recipe's `id:`, renaming the display name
+Where the project dimension is the project manifest's `id:`, renaming the display name
 leaves the id unchanged, and the name is stored as the `project_name` property.
 
 ## Finding a term inside blocks {#finding-a-term-inside-blocks}
@@ -179,16 +179,16 @@ over a `contextnav.Sources`, which each side (a checkout or a server) assembles 
 | block catalog (`blockstore.Catalog`) | the block cache: `COUNT` grouped by the `collection` column, file and kind read with `json_extract` from the payload, narrowed by the collection index | the `blocks` table joined to `items` and `collections`, ordered by `position` |
 | text index (`blockstore.TextSearcher`) | the FTS5 trigram over `block_texts` | the run-text match over `source_json` |
 | context graph | `graph_nodes` and `graph_edges` in `workspace.db` | the workspace graph in PostgreSQL |
-| placements | the recipe, resolved per collection (`host.RecipePlacements`) | each collection's recorded `product` and `channel` |
+| placements | `kapi.yaml`, resolved per collection (`host.RecipePlacements`) | each collection's recorded `product` and `channel` |
 | decision ledger | `unit_decision`, by unit and by actor | `unit_decisions` joined to `items` by id: by item and unit on the ledger's key, by a small set of units, and by decider on `idx_unit_decisions_decider` (`DecisionIndexReader`) |
 | previous versions | the project's content memory, by chain key (`memory.VersionReader`) | the workspace's content memory on `idx_tm_ws_unit`, keeping the entries recorded for the project |
 | health per file | not graded yet | `TallyDecisionBasis`, one aggregate |
-| governing context before and after a change | the recipe and an in-memory copy with the change applied, combined per collection and language through the function the staleness gate uses (`host.App.governingContextAt`) | `jobs.TranslateBinding.GoverningFingerprintAt` per collection and language; term rules only |
+| governing context before and after a change | `kapi.yaml` and an in-memory copy with the change applied, combined per collection and language through the function the staleness gate uses (`host.App.governingContextAt`) | `jobs.TranslateBinding.GoverningFingerprintAt` per collection and language; term rules only |
 | approvals by governing basis | `unit_decision` in force for each `unit_view` row, grouped by file, variant, review state and basis (`state.WorkStore.GoverningTallies`) | `unit_decisions` grouped by item, variant and `governing_fingerprint` (`TallyGoverningBases`) |
-| resolution trace | the recipe (`project.KapiProject.TraceGovernance`) | the governance document of the newest accepted governance write |
-| limits at a block's place | the recipe with the context store's surface profiles and allowance attached (`contextnav.RecipeConstraints`) | the governance document with the surface profiles and allowance built from the operation log (`projector.SurfacesAsOf`, `platstore.ProjectContextAssets`) |
+| resolution trace | `kapi.yaml` (`project.KapiProject.TraceGovernance`) | the governance document of the newest accepted governance write |
+| limits at a block's place | `kapi.yaml` with the context store's surface profiles and allowance attached (`contextnav.RecipeConstraints`) | the governance document with the surface profiles and allowance built from the operation log (`projector.SurfacesAsOf`, `platstore.ProjectContextAssets`) |
 | blocks over a limit per file | the check cache's `over_limit` column, from the latest project check of each file (`host.checkOverLimits`) | the project-wide check's tallies (`item_check_tallies.over_limit`) |
-| context history | the workspace log, replayed up to an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | the server's project log when it also holds a governance document (`ProjectContext.History`). The recipe reflects the last push, even when the query asks about an earlier decision. |
+| context history | the workspace log, replayed up to an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | the server's project log when it also holds a governance document (`ProjectContext.History`). `kapi.yaml` reflects the last push, even when the query asks about an earlier decision. |
 
 What each question reads:
 
@@ -202,8 +202,8 @@ What each question reads:
 | similar, wording | the text index for the block's longest word, then the next only while fewer than 50 candidates are found; each candidate is scored on its four longest words in its own text | one text search in the ordinary case, at most four |
 | similar, terms | the block's concepts, then up to 500 blocks per concept | marked `floor` past the cap |
 | map summary | one grouped catalog count, and the server's per-file grading | one aggregate each |
-| impact | one grouped catalog count; the ledger tally by basis; the governing context per distinct governance, language and recipe; up to 100 translatable blocks per re-governed collection to price a re-draft | one aggregate each, and one resolution per distinct governance |
-| explain | the catalog row for a block's key, then the recipe's ladder for its file | one row and the recipe |
+| impact | one grouped catalog count; the ledger tally by basis; the governing context per distinct governance, language and `kapi.yaml`; up to 100 translatable blocks per re-governed collection to price a re-draft | one aggregate each, and one resolution per distinct governance |
+| explain | the catalog row for a block's key, then the project manifest's ladder for its file | one row and `kapi.yaml` |
 | decision context | one ledger row; the project's `terms.write` and `voice.write` operations, replayed up to the decision's instant; one archived voice revision; the context operations since the decision | the project's terms and voice writes, a page of operations |
 
 [Neighbours](https://github.com/neokapi/neokapi/blob/main/core/contextnav/neighbours.go)
@@ -281,7 +281,7 @@ allowance for a translation.
 [`Impact`](https://github.com/neokapi/neokapi/blob/main/core/contextnav/impact.go)
 returns `Evaluated=false` and a reason in `Unsupported` for a proposed
 constraint change. Callers must check this flag before reading the counts.
-The [recipe resolver](https://github.com/neokapi/neokapi/blob/main/core/contextnav/recipeimpact.go)
+The [project manifest resolver](https://github.com/neokapi/neokapi/blob/main/core/contextnav/recipeimpact.go)
 includes the current constraint fingerprint in the key for each resolution.
 The other inputs are the governing profile, channel, voice binding and terms
 store, the point's coordinates, the language and whether the proposed term
@@ -291,7 +291,7 @@ point. The re-draft rate is the mean `tool.EstimateTokens` over the source of
 the blocks read. When a collection contains 100 or fewer translatable blocks,
 every one of them is read.
 
-Explain lists each layer of the governance ladder with the recipe key that
+Explain lists each layer of the governance ladder with the `kapi.yaml` key that
 declared it, its state (`governs`, `out_of_window` or `not_reached`) and its
 profile's window. The decision context rebuilds the voice revision in force at
 an instant. It starts from the current revision and removes the revisions the

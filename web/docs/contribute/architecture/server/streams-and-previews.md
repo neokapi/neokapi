@@ -15,7 +15,7 @@ import { StreamDiagram } from "@neokapi/docs-shared";
 A server stores a project's content per **stream**. `main` is the stream for
 a team's finished work. Every other stream has a **parent** and a **branch
 point** on that parent. A checkout selects its stream from a flag, the
-environment, the recipe or its git branch.
+environment, `kapi.yaml` or its git branch.
 
 A **preview push** writes a **preview stream**. A preview stream sits on top of
 main and stores only the items a proposed change alters. A read of a preview
@@ -44,7 +44,7 @@ A checkout resolves its stream once per command, in this order:
 
 1. the `--stream` flag;
 2. the `KAPI_STREAM` environment variable;
-3. the `stream:` field of the recipe's server block, unless it is `$auto` or empty;
+3. the `stream:` field of the project manifest's server block, unless it is `$auto` or empty;
 4. the CI environment or the git branch of the checkout;
 5. `main`.
 

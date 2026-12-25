@@ -301,7 +301,7 @@ disk, grouped by source:
 - `built-in`: ships with neokapi, immutable
 - `user`: created by the user, stored in the user's config directory
 
-A project declares its own named flows in the `flows:` block of its recipe.
+A project declares its own named flows in the `flows:` block of its `kapi.yaml`.
 They are not stored as files ([Flows and I/O binding](flows-and-io-binding.md)).
 
 ### Steps-based YAML format {#steps-based-yaml-format}
@@ -356,7 +356,7 @@ Each tool instance has its own `goja.Runtime`. This is safe because
 `ToolFactory` gives one instance per goroutine. The JS API exposes `part`,
 `emit()`, `skip()`, and `log()` for filtering and transforming parts. You can
 write small custom transformations without Go code. `script` is in the **exec
-class**, so a recipe cannot enable it without a person's approval
+class**, so a `kapi.yaml` cannot enable it without a person's approval
 ([Execution trust](execution-trust.md)).
 
 ### Terminology: Okapi → neokapi {#terminology-okapi--neokapi}

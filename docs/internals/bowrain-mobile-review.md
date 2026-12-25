@@ -21,7 +21,7 @@ none is approved. Their source text is short: the median is 52 characters and
 none exceeds 80, because they are UI strings, CLI help, reference text and
 narration. 57 carry check findings; the other 3,758 have none.
 
-The recipe declares no ship gate, so nb ships unreviewed and the queue blocks
+`kapi.yaml` declares no ship gate, so nb ships unreviewed and the queue blocks
 nothing. A gate such as `established: 100` for nb would hold the language back
 behind this backlog. Either way approval coverage stays at zero, because every
 review surface today assumes a desk: the Kapi Desktop Review page, Bowrain
@@ -100,7 +100,7 @@ when more than one waits the page offers to approve them all.
 
 Each unit carries the term check's spans (`overlays`). The server runs
 term-check, the gate kapi and the platform use, with the rules the workspace's
-concepts and the recipe impose on the language, and returns its decision as
+concepts and `kapi.yaml` impose on the language, and returns its decision as
 term overlays: where each term sits in the source, where the translation
 renders it, and whether it does. The page underlines what those anchors cover
 and matches no text itself, so a term marked here and the gate's verdict are
@@ -600,7 +600,7 @@ screens.
   package under `packages/`, which both Bowrain web and the app import. The
   card itself is native UI; the web's DOM components are not reused.
 - **Text:** the app's UI strings go through the same loop as every other
-  Bowrain app: an `i18n/` directory the dogfood recipe reads, catalogs bundled
+  Bowrain app: an `i18n/` directory the dogfood project's `kapi.yaml` reads, catalogs bundled
   at build time, and catalog updates shipped by EAS Update between store
   releases.
 - **Analytics:** the same PostHog events Bowrain web sends for a decision

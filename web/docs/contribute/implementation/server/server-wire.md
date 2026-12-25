@@ -77,7 +77,7 @@ An anonymous response includes a `context_key`. The checkout adopts it and
 stores the claim token in its sync state. The direct URL
 `<server>/projects/<project>` has no workspace for the context object routes.
 The first connection skips that read. After a successful `kapi auth claim` in
-the project, the recipe points to `<server>/<ws>/<project>` and the checkout
+the project, `kapi.yaml` points to `<server>/<ws>/<project>` and the checkout
 can pull the log on the next sync.
 
 `properties` contains settings a person sets on the server, such as
@@ -136,7 +136,7 @@ If the server returns 404 or 405 to the POST, kapi sends the scope as repeated
 | `project_id`, `stream` | the target |
 | `item_hashes`, `root_hash` | change indicators over the changed subset, never a whole-project Merkle root |
 | `context_hash` | `venue.ContextHashOf` the declared collections; empty when the push does not report them |
-| `collections` | the collection names the recipe declares |
+| `collections` | the collection names `kapi.yaml` declares |
 | `content_model_epoch`, `allow_model_downgrade` | the producer's epoch, and `--force` |
 | `source_language` | the source language at the time the source revisions were taken |
 | `preview`, `origin` | a preview push and its origin `{kind, ref}` |
@@ -148,7 +148,7 @@ The response, `client.PushInitResponse`:
 | `upload_id` | identifies the push in the routes that follow |
 | `status` | `unchanged` or `diff_computed` |
 | `context_changed` | the declared context differs from the server's |
-| `undeclared_collections` | recipe-owned collections missing from the push; reported only |
+| `undeclared_collections` | `kapi.yaml`-owned collections missing from the push; reported only |
 | `transport` | `direct` (presigned uploads) or `proxy` (through the API) |
 | `ref` | the stream's freshness ref; the commit checks it |
 | `parts` | the parts applied beside content: `terms`, `context_objects` |
@@ -179,7 +179,7 @@ SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
 | `chunks` | `[{index, content_type, hash, record_count, byte_size}]` |
 | `items` | `[{name, format, block_index_json, preview_html, collection}]`, aligned with `SyncItemMeta` |
 | `scope`, `tree` | `venue.Scope` and `venue.Tree` ([Push, pull and the sync tree](../../architecture/server/push-and-pull.md#the-scope)) |
-| `whole_recipe` | the scope is the whole recipe rather than named paths, so the server reports the items it leaves out |
+| `whole_recipe` | the scope is the whole project manifest rather than named paths, so the server reports the items it leaves out |
 | `block_property_keys` | the property keys this producer's readers emit |
 | `contexts` | `SyncContextEntry` list, sent only when `context_changed` |
 | `decisions` | `venue.UnitDecision` list |
@@ -426,7 +426,7 @@ then asks for the whole ledger on its next pull.
 
 `GET <P>/sync/<ref>/blocks?item_name=<path>` reads one item's blocks.
 
-Recipe changes approved on the server:
+Changes to `kapi.yaml` approved on the server:
 
 | Route | Method | Response |
 | --- | --- | --- |

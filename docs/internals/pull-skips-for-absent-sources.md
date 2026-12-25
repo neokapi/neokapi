@@ -17,7 +17,7 @@ proposes a different change.
 ## What #4684 and #4670 settled
 
 - **#4670, Keep server items when a push read no file under their pattern
-  (merged 2026-12-16).** A push declares its recipe patterns and the files it
+  (merged 2026-12-16).** A push declares its `kapi.yaml` patterns and the files it
   read. A pattern that matched no file counts as an exclusion, so the server
   keeps the items under it. The case it names is a collection of generated
   catalogs that nobody generated in the pushing checkout.
@@ -93,7 +93,7 @@ publication followed is a separate question, recorded under Open items.
    - the item's file is gone while others under its pattern are present,
      which on main means the translations source is older than the deletion.
 2. **Let a pull name its collections.** Add `--collection <name>` (repeatable)
-   to `kapi pull`, with the same names the recipe declares. The docs build
+   to `kapi pull`, with the same names `kapi.yaml` declares. The docs build
    then pulls only the collections it builds. A pull that names no collection
    behaves as it does now.
 

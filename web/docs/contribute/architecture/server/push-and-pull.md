@@ -33,7 +33,7 @@ queue. The rest of the push lands.
 ## Context {#context}
 
 A checkout and a server store the same project in different forms. The
-checkout has files, a recipe and a decision record in git. The server has
+checkout has files, a `kapi.yaml` and a decision record in git. The server has
 blocks for each stream and the identities it assigned to them. It also has
 translations and decisions from its own loop and its reviewers. Several
 checkouts push to one stream, for example laptops, CI runners pinned to older
@@ -107,12 +107,12 @@ has no cache, and a push from another machine makes the cache wrong.
 />
 
 **Init** negotiates the push. The checkout sends its item hashes, its context
-hash, the collections the recipe declares, the content-model epoch it reads
+hash, the collections `kapi.yaml` declares, the content-model epoch it reads
 into, and the source language. The server returns:
 
 - an upload id;
 - whether anything differs;
-- the collections it stores that the recipe no longer declares;
+- the collections it stores that `kapi.yaml` no longer declares;
 - the **parts** it accepts in addition to content;
 - the **transport** for uploads;
 - the stream's ref.
@@ -148,11 +148,11 @@ push's **status** until the ingest is applied or a short time limit passes:
 | Content | The changed blocks, with runs, overlays and skeleton | This AD, [Concurrent edits](#concurrent-edits) |
 | Scope and tree | The paths the push covers, and every item read within them with its block keys | [The scope](#the-scope) |
 | Block property keys | The property keys this checkout's readers emit | [The scope](#the-scope) |
-| Declared context | The recipe's collections, their coordinates and resolved governance, when the context hash differs | [Coordinates and governance](../context/coordinates-and-governance.md) |
+| Declared context | The project manifest's collections, their coordinates and resolved governance, when the context hash differs | [Coordinates and governance](../context/coordinates-and-governance.md) |
 | Decisions | The project's decision record | [Verdicts](#verdicts), [Block state and the decision record](../context/block-state-and-decisions.md) |
 | Edition writes | The origin of each translation: its source basis and its writer | [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them) |
 | Terms | Ordinary concept edits, applied directly, and governed ones as one proposal for review | [Terms](../context/terms.md) |
-| Context operations | The log segments the server lacks, including any governance write, which carries the recipe's project settings (converge policy, `translate_after`, target and frozen languages, term rules) and the commit the recipe was read from | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
+| Context operations | The log segments the server lacks, including any governance write, which carries the project settings of `kapi.yaml` (converge policy, `translate_after`, target and frozen languages, term rules) and the commit `kapi.yaml` was read from | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
 | Expected ref | The governance components the checkout last observed | [Guards](#guards) |
 
 The server applies all parts in the push's transaction, or none of them. A
@@ -192,7 +192,7 @@ report names them and the change-set they wait in
 
 A payload of changed blocks cannot show which content was removed. The
 **scope** and the declared **tree** provide that information. The scope is the
-set of paths the push is authoritative for. It is either the recipe's globs
+set of paths the push is authoritative for. It is either the project manifest's globs
 with their exclusions, or the paths given to `kapi push <path>`. The tree lists
 every item the checkout read inside the scope, with the block keys each item
 currently has.
@@ -200,10 +200,10 @@ currently has.
 Inside the scope, a push to main [retires](#retired-items) any item missing
 from the tree, and removes blocks that an item no longer lists. The server
 changes nothing outside the scope. A push without a scope removes nothing, so an
-older producer only adds content. If the recipe stops declaring a collection,
+older producer only adds content. If `kapi.yaml` stops declaring a collection,
 the server reports it back and does not delete it, because its content still
-exists. A push of the whole recipe also reports how many items no pattern of
-the recipe mentions, such as items made on the server or by a connector.
+exists. A push of the whole project manifest also reports how many items no pattern of
+`kapi.yaml` mentions, such as items made on the server or by a connector.
 
 A pattern in the scope counts only when the push read at least one file under
 it. A pattern with no files can mean that the files were deleted, or that this
@@ -521,7 +521,7 @@ decisions even when no block has changed.
 
 - The **content cursor** pages through changed blocks. A page carries their
   current translations as full runs for the requested languages: those the
-  pull names, or else the recipe's target and frozen languages. If an
+  pull names, or else the project manifest's target and frozen languages. If an
   item no longer exists in the checkout, the pull skips that translation
   and moves on. A rename or deletion cannot block the stream.
 - The **ledger position** asks for decisions written since the previous
@@ -541,16 +541,16 @@ without one lists every object name on each read.
 shows how the checkout saves progress and recovers a missed page.
 
 Every live page includes the available collections and their owners.
-A collection declared in the recipe belongs to the recipe. The pull
-reports a difference in governance and leaves the recipe's choice intact
+A collection declared in `kapi.yaml` belongs to that file. The pull
+reports a difference in governance and leaves the project manifest's choice intact
 ([the project model](../context/project-model.md)). The last live page
 also carries the stream's ref when available. The ref identifies the
 governance the server published, independently of how much the checkout
 consumed. See [the wire format](../../implementation/server/server-wire.md#pull).
 
-A pull also applies recipe changes a reviewer approved on the server. Each
-change sets one recipe field through the same setter as a local fix. If the
-recipe already has a different value, the pull reports a conflict. The pull
+A pull also applies changes to `kapi.yaml` a reviewer approved on the server. Each
+change sets one `kapi.yaml` field through the same setter as a local fix. If
+`kapi.yaml` already has a different value, the pull reports a conflict. The pull
 then marks the change as applied on the server. Marking a change twice is
 harmless.
 
@@ -644,7 +644,7 @@ error.
 
 ### Shared context {#shared-context}
 
-A recipe may keep its context on the server it connects to
+A `kapi.yaml` may keep its context on the server it connects to
 ([the context store and graph](../context/context-store-and-graph.md#sharing-through-a-backend-and-a-remote)).
 The server then stores the context layout's objects for the project. It lists
 a directory, reads objects (one at a time, or many in one framed response), and

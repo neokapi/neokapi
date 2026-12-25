@@ -563,7 +563,7 @@ new or not, and keeps the items already seen, so a surface shows them under
 "Earlier".
 
 The digest is designed for the surfaces that read it later. The request
-specifies a project by recipe path or workspace key, and an optional instant to
+specifies a project by the path of its `kapi.yaml` or workspace key, and an optional instant to
 read from. The response contains no rendering beyond the sentences and the text
 form.
 

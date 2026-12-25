@@ -65,9 +65,9 @@ two lifetimes independent storage and independent write locks.
     { id: "memory", label: "memory entry", sub: "content memory", col: 1, row: 2 },
     { id: "term", label: "term", sub: "terms store", col: 1, row: 3, accent: true },
     { id: "block", label: "block", sub: "block cache", col: 2, row: 1.5, accent: true },
-    { id: "collection", label: "collection", sub: "recipe", col: 3, row: 0.5, accent: true },
-    { id: "binding", label: "governance binding", sub: "recipe: voice, terms", col: 3, row: 2.5 },
-    { id: "point", label: "point", sub: "resolved from the recipe", col: 4, row: 1.5, accent: true },
+    { id: "collection", label: "collection", sub: "project manifest", col: 3, row: 0.5, accent: true },
+    { id: "binding", label: "governance binding", sub: "project manifest: voice, terms", col: 3, row: 2.5 },
+    { id: "point", label: "point", sub: "resolved from `kapi.yaml`", col: 4, row: 1.5, accent: true },
   ]}
   edges={[
     { from: "operation", to: "decision", label: "records", dashed: true },
@@ -89,9 +89,9 @@ two lifetimes independent storage and independent write locks.
 | Thing | Held in | Owning AD | In the graph copy as |
 | --- | --- | --- | --- |
 | block | block cache (projection) | [The content model](../foundations/content-model.md), [Identity](../foundations/identity.md) | `block` node, keyed by content key |
-| collection | recipe | [The project model](project-model.md) | `collection` node |
-| point | resolved from the recipe's axes | [Coordinates and governance](coordinates-and-governance.md) | `coordinate` node (the profile and channel pair) |
-| governance binding | recipe: voice profile, terms, windows | [Coordinates and governance](coordinates-and-governance.md) | the window on a collection's `governed_by` edge |
+| collection | project manifest | [The project model](project-model.md) | `collection` node |
+| point | resolved from the project manifest's axes | [Coordinates and governance](coordinates-and-governance.md) | `coordinate` node (the profile and channel pair) |
+| governance binding | project manifest: voice profile, terms, windows | [Coordinates and governance](coordinates-and-governance.md) | the window on a collection's `governed_by` edge |
 | term | terms store | [Terms](terms.md) | `concept` node, `uses_term` edge |
 | decision | decision ledger | [Block state and the decision record](block-state-and-decisions.md) | `unit_state` node, `blesses` edge |
 | memory entry | content memory | [Content memory](content-memory.md) | none |
@@ -101,7 +101,7 @@ two lifetimes independent storage and independent write locks.
 The graph copy connects a block to a collection and the collection to a
 coordinate. A traversal can therefore report the collection's point. A
 selector can place the block at additional or different points. Drafting
-and review resolve those placements from the recipe and the block itself
+and review resolve those placements from `kapi.yaml` and the block itself
 ([Coordinates and governance](coordinates-and-governance.md#resolution-layers-down-to-the-block)).
 
 Each typed store has the schema its subsystem needs: the content memory's
@@ -123,12 +123,12 @@ large parts of it. A second checkout of the same project keeps its own
 projection. Deleting it costs a re-extraction and nothing else.
 
 The **context store** belongs to the project in the user account's default
-workspace. Two checkouts with the same recipe `id` share terms, content
+workspace. Two checkouts with the same `kapi.yaml` `id` share terms, content
 memory and decisions. Each checkout keeps its own view of the decision
 ledger. This lets you review a translation on one branch without assuming
 that another branch has the same source text.
 
-The recipe's `name` serves as the project key when there is no `id`. Two
+The project manifest's `name` serves as the project key when there is no `id`. Two
 unrelated projects with the same name would then share a store. Give each
 a distinct `id`, as `kapi init` does. When both fields are absent, the host
 uses the normalized checkout path, so the context stays specific to that
@@ -311,11 +311,11 @@ The remote layout, the adapters and the sync bookkeeping are in
 
 ### Server governance {#hosted-venue-governance}
 
-A server has no checkout, so it reads the recipe's governance from the
-project's log. A `governance.write` operation contains the recipe's
+A server has no checkout, so it reads the project manifest's governance from the
+project's log. A `governance.write` operation contains the project manifest's
 governance part as one versioned document (`project.EncodeGovernance`). Beside
-it are the project settings that the recipe owns: the `converge:` policy, the
-`translate_after` level and the term rules. The document is the recipe without
+it are the project settings that `kapi.yaml` owns: the `converge:` policy, the
+`translate_after` level and the term rules. The document is `kapi.yaml` without
 the parts that govern nothing: flows, plugins and their requirements, gates,
 the preset, the context backend and platform keys. It contains the profiles
 with their channels and windows, the defaults, the typed axes and places, and
@@ -326,12 +326,12 @@ The operation records the governance it was written over. Its `Base` is the
 id of the `governance.write` that was the head when its author read it, so
 successive writes form a chain. Admission appends a write only over the
 current head ([Context operations](./context-operations.md#governance-writes)).
-The server's governance document and the project's recipe settings are
+The server's governance document and the project's `kapi.yaml` settings are
 projections of the newest admitted write. The server writes both in the
 transaction that accepts it (`projector.GovernanceAsOf`). No other writer
 changes either.
 
-kapi sends a `governance.write` with a push when the recipe's governance
+kapi sends a `governance.write` with a push when the project manifest's governance
 changed since the checkout last matched the server, and the server's governance
 did not change ([Context operations](./context-operations.md#governance-writes)).
 The operation goes in the push's ledger part, beside every operation the server
@@ -339,7 +339,7 @@ does not have. The server decodes the document into a `KapiProject`
 (`project.DecodeGovernance`). It resolves through `ResolveGovernanceFor`,
 `TraceGovernance` and `CoordinatesAt`, the same resolver a checkout runs. Its
 checks, drafts and navigation results therefore resolve a point in the same
-way as a checkout of the same recipe. For a project whose log contains no
+way as a checkout of the same `kapi.yaml`. For a project whose log contains no
 admitted governance write, the server resolves each collection at the point its
 push recorded and traces nothing.
 
@@ -350,7 +350,7 @@ labelled nodes, and labelled edges with optional time bounds.
 `core/contextgraph` owns the vocabulary (the labels, the scope tuple, the id
 scheme and the constructors). `host.MaterializeContextGraphInDB` writes the
 copy during each `kapi up` run, after extraction commits. Its inputs are the
-block cache, the terms store, the decision ledger and the recipe. It is a
+block cache, the terms store, the decision ledger and `kapi.yaml`. It is a
 derived copy: each pass clears and rebuilds its own project's subgraph. The
 `uses_term` edges depend on both the blocks and the terms, so a change to
 either rebuilds them. A `kapi terms` edit, a rule kept in review, an import or
@@ -440,7 +440,7 @@ order is in
   projects that use a concept need no store to reference another.
 - **One transaction covers a decision and the wording the content memory
   learns from it**, because both are in the context pool.
-- **Recipes are portable.** You can move a checkout without rewriting a
+- **Project manifests are portable.** You can move a checkout without rewriting a
   workspace or database path. A stable project id keeps it bound to the same
   context in that workspace.
 - **A machine's context is one directory.** Backing up

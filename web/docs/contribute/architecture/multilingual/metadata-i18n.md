@@ -109,7 +109,7 @@ catalog into an MO file beside it.
   caption="The two readable artefacts are committed. Every build derives the binary catalog from them."
 />
 
-The compiler reads its extraction configuration from the recipe instead of
+The compiler reads its extraction configuration from `kapi.yaml` instead of
 repeating it. The message context it writes is therefore *by construction*
 the same key path the catalog JSON uses, and the same scope the runtime uses
 for lookup. The compiler pairs source and translation by that key path. The

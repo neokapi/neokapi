@@ -290,7 +290,7 @@ asset:
 
 **Replace the asset.** Separately, the whole file is an adaptable media asset.
 The target-asset variant model pairs a source file with its per-locale files.
-A resolver builds each locale's target path from the recipe's template and
+A resolver builds each locale's target path from the project manifest's template and
 reports which variants exist. This works for every medium. The binary-asset
 check covers image, audio and video, each with a passthrough writer that writes
 the supplied per-locale bytes.
