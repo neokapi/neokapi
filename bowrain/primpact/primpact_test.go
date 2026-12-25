@@ -284,6 +284,20 @@ func TestReport_CommentKeepsWhatGitHubWouldTurnIntoSomethingElse(t *testing.T) {
 	}
 }
 
+func TestReport_LeavesOutWhatContentMemoryCovers(t *testing.T) {
+	rep := Report{
+		HeadSHA:       "0123456",
+		Collections:   []CollectionImpact{{Name: "docs", New: 1, Words: 2}},
+		Languages:     []LanguageImpact{{Locale: "de", NeedsWork: 1, Covered: 1}, {Locale: "fr", NeedsWork: 1}},
+		MemoryLeftOut: true,
+		Texts:         []Text{{Text: "Save changes", New: true, Path: "a.json", Languages: []string{"fr"}}},
+	}
+	body := rep.Comment()
+	assert.Contains(t, body, "| Language | Blocks to translate |\n| --- | --: |\n| de | 1 |\n| fr | 1 |\n")
+	assert.Contains(t, body, "| Text | Change | File |\n| --- | --- | --- |\n| <code>Save changes</code> | New | <code>a.json</code> |\n")
+	assert.NotContains(t, body, "content memory")
+}
+
 func TestEscape(t *testing.T) {
 	assert.Equal(t, "a\\`b\\` \\[x\\]\\(y\\) \\<img\\>", Escape("a`b`\n[x](y) <img>"))
 	assert.Equal(t, `a\@<!-- -->b.example www\.b.example WWW\.c`, Escape("a@b.example www.b.example WWW.c"))

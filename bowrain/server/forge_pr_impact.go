@@ -577,7 +577,17 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 		rep.Collections = append(rep.Collections, *row)
 	}
 
-	if len(toTranslate) > 0 {
+	// Content memory belongs to the workspace and holds the texts of its other
+	// projects too. The report on a pull request from a fork in a public repository
+	// leaves out what it covers, and nothing is looked up.
+	rep.MemoryLeftOut = ev.Fork() && !ev.Private
+	switch {
+	case len(toTranslate) == 0:
+	case rep.MemoryLeftOut:
+		for _, loc := range proj.TargetLanguages {
+			rep.Languages = append(rep.Languages, primpact.LanguageImpact{Locale: string(loc), NeedsWork: len(toTranslate)})
+		}
+	default:
 		tm, tb := s.prImpactMemory(ctx, cfg, proj)
 		for _, loc := range proj.TargetLanguages {
 			covered, err := jobs.MemoryCoverage(ctx, tm, tb, proj, toTranslate, loc)

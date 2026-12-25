@@ -35,7 +35,7 @@ branch the connection tracks.
 When a pull request into the tracked branch opens or receives a push, Bowrain
 reads the files it changes at the head commit and compares their blocks with
 what the project's stream holds. Nothing is drafted and no run starts, so the
-report costs no credits. A pull request from a fork gets the same report.
+report costs no credits.
 
 The check's title states the result, such as *No content changes* or
 *12 blocks to translate*. Its summary counts the changes per collection and per
@@ -50,9 +50,15 @@ the pull request:
 | **To translate into** | The languages in which content memory does not cover the text |
 | **Words to avoid** | The words in the text that a term rule of the project says not to use. The column appears in a private repository, when there is such a word |
 
-Whoever can open the project in Bowrain can open the links. Anyone can read the
-report in a public repository, so it leaves the words to avoid out there: they
-come from the project's terms, which the repository does not hold.
+Whoever can open the project in Bowrain can open the links. What the report says
+beyond the repository's own texts depends on the repository and on where the pull
+request comes from:
+
+| Pull request | Covered by content memory, **To translate into** | **Words to avoid** |
+| --- | --- | --- |
+| In a private repository | Yes | Yes |
+| In a public repository, from one of its branches | Yes | No |
+| In a public repository, from a fork | No | No |
 
 Each push writes the report again from the latest commit, a force push included.
 A text that is no longer in the pull request leaves the table. The report says how

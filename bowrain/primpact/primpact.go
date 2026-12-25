@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -214,6 +215,9 @@ type Report struct {
 	ProjectURL  string
 	Collections []CollectionImpact
 	Languages   []LanguageImpact
+	// MemoryLeftOut leaves out what content memory covers: the column of the
+	// languages, and the languages of each text.
+	MemoryLeftOut bool
 	// Texts are the texts the pull request writes, in its order. The report
 	// shows the first TextsShown.
 	Texts []Text
@@ -325,9 +329,18 @@ func (r Report) body(heading bool) string {
 	}
 
 	if t.New+t.Changed > 0 && len(r.Languages) > 0 {
-		b.WriteString("\n| Language | Blocks to translate | Covered by content memory |\n|---|--:|--:|\n")
+		row := func(language, needsWork, covered string) {
+			fmt.Fprintf(&b, "| %s | %s |", language, needsWork)
+			if !r.MemoryLeftOut {
+				fmt.Fprintf(&b, " %s |", covered)
+			}
+			b.WriteByte('\n')
+		}
+		b.WriteByte('\n')
+		row("Language", "Blocks to translate", "Covered by content memory")
+		row("---", "--:", "--:")
 		for _, l := range r.Languages {
-			fmt.Fprintf(&b, "| %s | %d | %d |\n", languageTag(l.Locale), l.NeedsWork, l.Covered)
+			row(languageTag(l.Locale), strconv.Itoa(l.NeedsWork), strconv.Itoa(l.Covered))
 		}
 	}
 
@@ -379,7 +392,7 @@ func (r Report) writeTexts(b *strings.Builder) {
 		return
 	}
 	any := func(is func(Text) bool) bool { return slices.ContainsFunc(r.Texts, is) }
-	translated := len(r.Languages) > 0
+	translated := len(r.Languages) > 0 && !r.MemoryLeftOut
 	avoided := any(func(t Text) bool { return len(t.Avoided) > 0 })
 	row := func(text, change, file, languages, words string) string {
 		cells := []string{text, change, file}

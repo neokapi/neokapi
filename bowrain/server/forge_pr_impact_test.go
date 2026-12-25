@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -224,11 +225,11 @@ const (
 
 type prImpactEnv struct {
 	token string
-	// private makes acme/site a repository only people with access read.
-	private bool
-	s       *Server
-	gh      *fakePRGitHub
-	cs      *bstore.PostgresStore
+	// repository is what an event says of acme/site beside its name.
+	repository string
+	s          *Server
+	gh         *fakePRGitHub
+	cs         *bstore.PostgresStore
 }
 
 // newPRImpactEnv is a PostgreSQL-backed server bound to acme/site through the
@@ -330,6 +331,25 @@ func (e *prImpactEnv) greenPR(n int, head string) {
 	})
 }
 
+// commentOn opens pull request n from headRepo with an event that says repository
+// of acme/site, and returns the comment it gets.
+func (e *prImpactEnv) commentOn(t *testing.T, n int, repository, headRepo string) string {
+	t.Helper()
+	head := fmt.Sprintf("head%04d", n)
+	e.flaggedPR(n, head)
+	e.repository = repository
+	e.deliver(t, "opened", n, head, headRepo)
+	e.s.prImpact.wait()
+	_, _, comments, _ := e.gh.snapshot()
+	for id, body := range comments {
+		if e.gh.commentPR[id] == n {
+			return body
+		}
+	}
+	require.Fail(t, "no comment")
+	return ""
+}
+
 func prPayload(action string, n int, head, headRepo string) string {
 	return fmt.Sprintf(`{"action":%q,"number":%d,"pull_request":{"html_url":"https://github.com/acme/site/pull/%d",
 		"head":{"sha":%q,"repo":{"full_name":%q}},"base":{"ref":"main","sha":"base0000"}},
@@ -339,8 +359,8 @@ func prPayload(action string, n int, head, headRepo string) string {
 func (e *prImpactEnv) deliver(t *testing.T, action string, n int, head, headRepo string) {
 	t.Helper()
 	body := prPayload(action, n, head, headRepo)
-	if e.private {
-		body = strings.Replace(body, `"repository":{`, `"repository":{"private":true,`, 1)
+	if e.repository != "" {
+		body = strings.Replace(body, `"repository":{`, `"repository":{`+e.repository+`,`, 1)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/webhooks/github-app", strings.NewReader(body))
 	req.Header.Set("X-GitHub-Event", "pull_request")
@@ -418,35 +438,20 @@ func TestPRImpact_ListsTheTextsWithALinkToEach(t *testing.T) {
 	i := slices.IndexFunc(held, func(b *venue.StoredBlock) bool { return b.Block.SourceText() == "Save" })
 	require.GreaterOrEqual(t, i, 0)
 
-	comment := func(n int, head string, private bool) string {
-		t.Helper()
-		e.flaggedPR(n, head)
-		e.private = private
-		e.deliver(t, "opened", n, head, "acme/site")
-		e.s.prImpact.wait()
-		_, _, comments, _ := e.gh.snapshot()
-		for id, body := range comments {
-			if e.gh.commentPR[id] == n {
-				return body
-			}
-		}
-		require.Fail(t, "no comment")
-		return ""
-	}
 	const doc = "https://app.example/test/p/proj1/s/main/at/locales/en.json"
 	list := []string{
 		"| [<code>Save changes</code>](" + doc + "?block=" + held[i].SourceID + ") | Changed | [<code>locales/en.json</code>](" + doc + ") | de |",
 		"| <code>Welcome back</code> | New | [<code>locales/en.json</code>](" + doc + ") | all languages |",
 		"| <code>Something went wrong</code> | New | <code>locales/errors.json</code> | all languages |",
 	}
-	body := comment(7, "head1111", true)
+	body := e.commentOn(t, 7, `"private":true`, "acme/site")
 	for _, row := range list[:2] {
 		assert.Contains(t, body, row+"  |\n")
 	}
 	assert.Contains(t, body, list[2]+" <code>Something went</code> |\n")
 	assert.NotContains(t, body, "problem", "the report does not say what the terms prefer")
 
-	body = comment(8, "head2222", false)
+	body = e.commentOn(t, 8, `"private":false`, "acme/site")
 	for _, row := range list {
 		assert.Contains(t, body, row+"\n")
 	}
@@ -454,7 +459,68 @@ func TestPRImpact_ListsTheTextsWithALinkToEach(t *testing.T) {
 
 	e = newPRImpactEnv(t, "")
 	e.s.wsStores.termsFactory = func() terms.Store { return unreadTerms{&testTermStore{terms.NewInMemoryStore()}} }
-	assert.Contains(t, comment(9, "head3333", true), "The project's terms could not be read, so no word is marked.")
+	assert.Contains(t, e.commentOn(t, 9, `"private":true`, "acme/site"), "The project's terms could not be read, so no word is marked.")
+}
+
+// watchedMemory counts the lookups, each of which starts with the languages the
+// content memory holds.
+type watchedMemory struct {
+	fw.Store
+	lookups atomic.Int32
+}
+
+func (m *watchedMemory) LocaleStats(ctx context.Context) ([]fw.LocaleFacet, error) {
+	m.lookups.Add(1)
+	return m.Store.LocaleStats(ctx)
+}
+
+// The report on a pull request from a fork in a public repository leaves out what
+// content memory covers, and looks nothing up. Every other report says it. A
+// repository the event does not call private is a public one.
+func TestPRImpact_SaysWhatContentMemoryCovers(t *testing.T) {
+	const branch, fork = "acme/site", "someone/site"
+	for i, tc := range []struct {
+		name, repository, head string
+		leftOut                bool
+	}{
+		{"a branch of a public repository", `"private":false`, branch, false},
+		{"a fork of a public repository", `"private":false`, fork, true},
+		{"a fork of a private repository", `"private":true`, fork, false},
+		{"a fork, and the event does not say", "", fork, true},
+		{"a branch, and the event does not say", "", branch, false},
+		{"a fork that is gone", `"private":false`, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPRImpactEnv(t, "")
+			key, err := e.s.wsStores.keyOf(t.Context(), "test-ws")
+			require.NoError(t, err)
+			held := e.s.wsStores.getOrCreate(key)
+			watched := &watchedMemory{Store: held.memory}
+			held.memory = watched
+
+			body := e.commentOn(t, 20+i, tc.repository, tc.head)
+			_, updates, _, _ := e.gh.snapshot()
+			for _, report := range []string{body, lastUpdate(updates, 101).Output.Summary} {
+				assert.Contains(t, report, "| <code>app</code> | 2 | 1 | 1 | 7 |")
+				assert.Contains(t, report, "<code>Save changes</code>](https://app.example/")
+				assert.Contains(t, report, "| <code>Something went wrong</code> | New | <code>locales/errors.json</code> |")
+				if tc.leftOut {
+					assert.Contains(t, report, "| Language | Blocks to translate |\n| --- | --: |\n| fr | 3 |\n| de | 3 |\n")
+					assert.Contains(t, report, "| Text | Change | File |\n")
+					assert.NotContains(t, report, "content memory")
+					assert.NotContains(t, report, "all languages")
+				} else {
+					assert.Contains(t, report, "Covered by content memory |\n| --- | --: | --: |\n| fr | 3 | 1 |\n| de | 3 | 0 |\n")
+					assert.Contains(t, report, "| Text | Change | File | To translate into |")
+				}
+			}
+			if tc.leftOut {
+				assert.Zero(t, watched.lookups.Load())
+			} else {
+				assert.Positive(t, watched.lookups.Load())
+			}
+		})
+	}
 }
 
 func TestPRImpact_SecondPushEditsTheSameComment(t *testing.T) {
