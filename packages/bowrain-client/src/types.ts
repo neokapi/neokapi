@@ -683,7 +683,10 @@ export interface BlockInfo {
   looks?: TextLook[];
   /** The colour of the table cell the block stands in. */
   cell_background?: Color;
-  /** The name of the text this block shows again: another cell of the same workbook. */
+  /**
+   * The name of the text this block shows again: another cell of the same
+   * workbook. The block has the words of that text in every language.
+   */
   repeats?: string;
   /** How many cells show the text of this one again. */
   others?: number;
@@ -704,9 +707,7 @@ export interface DocumentBlock {
   unit: string;
   /** A data file's key path for the value (`errors.timeout`); absent in prose. */
   key?: string;
-  /** The name the block has in its document. */
-  name?: string;
-  /** The name of the text this block shows again. It comes earlier in the document. */
+  /** The name of the text this block shows again. The block has its words. */
   repeats?: string;
   /** How many cells show the text of this one again. */
   others?: number;

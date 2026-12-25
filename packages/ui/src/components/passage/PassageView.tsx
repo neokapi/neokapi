@@ -314,7 +314,7 @@ export function PassageView({
   const goTo = whole ? onPlace : undefined;
   const choose = (u: PlacedUnit) => {
     // What is recorded about a text that several cells show, and what a reader
-    // can do with it, is at the first of them.
+    // can do with it, is at one of them.
     const { block } = u.unit.repeats ?? u.unit.ref;
     chosen.current = block === u.unit.ref.block ? block : undefined;
     goTo?.({ ...here, block });
@@ -959,7 +959,7 @@ function PlaceDetails({
   if (unit.unit.repeats) {
     facts.push(
       <Fact key="repeats" icon={Repeat}>
-        {t("The same text as in an earlier cell")}
+        {t("The same text as in another cell")}
         {onRepeated && (
           <Button variant="link" size="xs" className="h-auto p-0" onClick={onRepeated}>
             {t("Go to that cell")}

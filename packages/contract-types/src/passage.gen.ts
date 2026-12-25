@@ -520,8 +520,9 @@ export interface PassageUnit {
   fixed?: boolean;
   /**
    * Repeats is the text the unit shows again. A workbook holds a text once
-   * however many cells show it. The unit has the text's words in both editions,
-   * and marks and changes are the text's.
+   * however many cells show it, and it stands at the first of them that is not
+   * hidden. The unit has the text's words in both editions, and marks and
+   * changes are the text's.
    */
   repeats?: ChangeRef;
   /**

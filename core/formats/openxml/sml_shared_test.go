@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,6 +102,67 @@ func where(blocks []*model.Block) []string {
 	return out
 }
 
+// A text stands where a reader of the workbook finds it: at the first cell that is
+// not hidden, whatever hides the ones before. It is hidden only where each of its
+// cells is.
+func TestSharedTexts_StandWhereTheyAreShown(t *testing.T) {
+	const done, crane, secret = 0, 1, 2
+	texts := []string{`<t>Done</t>`, `<t>Crane</t>`, `<t>Secret</t>`}
+	data := func(sheets ...string) string { return `<sheetData>` + strings.Join(sheets, "") + `</sheetData>` }
+	hiddenRow := func(n int, texts ...int) string {
+		return strings.Replace(rowOf(n, texts...), "<row ", `<row hidden="1" `, 1)
+	}
+	const columnB = `<cols><col min="2" max="2" hidden="1"/></cols>`
+	for name, c := range map[string]struct {
+		sheets []string
+		hidden []int
+		want   []string
+	}{
+		"a hidden first sheet": {
+			sheets: []string{data(rowOf(1, done, secret), rowOf(2, secret)), data(rowOf(1, crane), rowOf(2, crane, done))}, hidden: []int{1},
+			want: []string{
+				"(Tab 1 hidden)", "(1A1 Done = 0 hidden)", "1B1 Secret +1 hidden", "(1A2 Secret = 2 hidden)",
+				"(Tab 2)", "2A1 Crane +1", "(2A2 Crane = 1)", "2B2 Done +1",
+			},
+		},
+		"a hidden column before": {
+			sheets: []string{columnB + data(rowOf(1, crane, done, done), rowOf(2, done, secret))},
+			want: []string{
+				"(Tab 1)", "1A1 Crane", "(1B1 Done = 0 hidden)", "1C1 Done +2", "(1A2 Done = 0)", "1B2 Secret hidden",
+			},
+		},
+		"a hidden row above": {
+			sheets: []string{data(hiddenRow(1, done, secret), rowOf(2, crane, done), hiddenRow(3, crane))},
+			want: []string{
+				"(Tab 1)", "(1A1 Done = 0 hidden)", "1B1 Secret hidden", "1A2 Crane +1", "1B2 Done +1", "(1A3 Crane = 1 hidden)",
+			},
+		},
+		"hidden cells only": {
+			sheets: []string{columnB + data(hiddenRow(1, done, crane), rowOf(2, -1, crane)), data(rowOf(1, done, secret))}, hidden: []int{2},
+			want: []string{
+				"(Tab 1)", "1A1 Done +1 hidden", "1B1 Crane +1 hidden", "(1B2 Crane = 1 hidden)",
+				"(Tab 2 hidden)", "(2A1 Done = 0 hidden)", "2B1 Secret hidden",
+			},
+		},
+		// The sheet has no cell for a value under a merged range.
+		"a merged cell over the one that is not hidden": {
+			sheets: []string{data(hiddenRow(1, done), rowOf(2, crane, done)) + `<mergeCells><mergeCell ref="A2:B2"/></mergeCells>`},
+			want:   []string{"(Tab 1)", "1A1 Done hidden", "1A2 Crane"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tabs := []int{1, 2}[:len(c.sheets)]
+			var got []string
+			for _, line := range where(readXLSXBytes(t, workbookOf(t, texts, c.sheets, tabs, c.hidden...))) {
+				if !strings.HasSuffix(line, " metadata") {
+					got = append(got, strings.NewReplacer("xl/sharedStrings.xml/si[", "", "]", "").Replace(line))
+				}
+			}
+			assert.Equal(t, c.want, got)
+		})
+	}
+}
+
 func TestSharedTexts_StandAtTheirFirstCell(t *testing.T) {
 	texts := []string{`<t>Done</t>`, `<t>Harbour</t>`, `<t>Left behind</t>`, `<t> </t>`, `<t>Crane</t>`, `<t>Secret</t>`}
 	data := workbookOf(t, texts, []string{
@@ -154,6 +216,53 @@ func TestSharedTexts_WithoutTheCells(t *testing.T) {
 	require.NoError(t, r.Open(t.Context(), testutil.RawDocFromReader(bytes.NewReader(data), "book.xlsx", model.LocaleEnglish)))
 	defer r.Close()
 	assert.Equal(t, []string{"Done", "Harbour"}, where(testutil.FilterBlocks(testutil.CollectParts(t, r.Read(t.Context())))))
+}
+
+// The reader keeps every text until a cell shows it, and as little of it as it can:
+// the source of an item only where the words do not say all of it. The block made
+// from that is the one a reader makes of the item itself.
+func TestSharedTexts_KeptAsTheirWords(t *testing.T) {
+	const phonetic = `<rPh sb="0" eb="2"><t>とうきょう</t></rPh><phoneticPr fontId="1"/>`
+	words := []string{`<t>One</t>`, `<t>Salt &amp; pepper</t>`, `<t xml:space="preserve"> One </t>`, `<t>two  words</t>`, `<t></t>`, ``, `<t> </t>`}
+	source := []string{
+		`<t xml:space="preserve">One</t>`, `<t>It&#8217;s</t>`, "<t>One\r\nTwo</t>", "\n  <t>One</t>\n",
+		`<r><t>One</t></r>`, `<r><t xml:space="preserve">One </t></r><r><t>two</t></r>`,
+		`<r><t xml:space="preserve">One </t></r><r><rPr><b/><color rgb="FFFF0000"/><sz val="20"/></rPr><t>two</t></r>`,
+		`<t>東京</t>` + phonetic, `<r><rPr><i val="false"/></rPr><t>東京</t></r>` + phonetic,
+	}
+	items := slices.Concat(words, source)
+	n := 0
+	p := &smlParser{blockCounter: &n, shared: &sharedTexts{translated: true}}
+	require.NoError(t, p.parseSharedStringsPart([]byte(`<sst `+smlMain+`><si>`+strings.Join(items, `</si><si>`)+`</si></sst>`), "xl/sharedStrings.xml", nil))
+	require.Len(t, p.shared.texts, len(items))
+	for i, s := range p.shared.texts {
+		assert.Equal(t, i >= len(words), s.content != "", items[i])
+	}
+
+	row := make([]int, len(items))
+	for i := range row {
+		row[i] = i
+	}
+	data := workbookOf(t, items, []string{`<sheetData>` + rowOf(1, row...) + `</sheetData>`}, []int{1})
+	r := NewReader()
+	r.cfg.SetExtractNonTranslatableContent(false)
+	require.NoError(t, r.Open(t.Context(), testutil.RawDocFromReader(bytes.NewReader(data), "book.xlsx", model.LocaleEnglish)))
+	defer r.Close()
+	atOnce := testutil.FilterBlocks(testutil.CollectParts(t, r.Read(t.Context())))
+	var kept []*model.Block
+	for _, b := range readXLSXBytes(t, data) {
+		if b.Translatable {
+			kept = append(kept, b)
+		}
+	}
+	require.Len(t, kept, len(atOnce))
+	require.Len(t, kept, len(items)-3)
+	for i, b := range kept {
+		assert.Equal(t, atOnce[i].ID, b.ID)
+		assert.Equal(t, atOnce[i].Name, b.Name)
+		assert.Equal(t, atOnce[i].Properties, b.Properties, b.Name)
+		assert.Equal(t, atOnce[i].SourceRuns(), b.SourceRuns(), b.Name)
+	}
 }
 
 // The index of a cell is read whole however it is written, and one longer than an

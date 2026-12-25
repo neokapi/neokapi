@@ -107,12 +107,13 @@ func TestHandleGetFileBlocks_SaysWhereATextStands(t *testing.T) {
 	first := sheetCell("t1", "si[0]", "Done", "Ferdig", "", 1, 1)
 	st, _ := first.Structure()
 	st.Cell.Others = 1
+	first.StampTargetProvenance("nb", model.TargetStatusDraft, model.Origin{})
 	again := sheetCell("c1", "sheet/B2", "Done", "", "si[0]", 2, 2)
 	again.SetVisibility(model.VisibilityHidden)
 	leftover := &model.Block{ID: "x1", Name: "si[1]", Translatable: true, SourceLocale: "en"}
 	leftover.SetSourceText("Planned")
 	leftover.SetLayoutLayer(model.LayerMetadata)
-	store("works.xlsx", "openxml", first, again, leftover)
+	store("works.xlsx", "openxml", again, first, leftover)
 	value := &model.Block{ID: "v1", Name: "errors.timeout", Translatable: true, SourceLocale: "en"}
 	value.SetSourceText("Timed out")
 	store("en.json", "json", value)
@@ -122,10 +123,10 @@ func TestHandleGetFileBlocks_SaysWhereATextStands(t *testing.T) {
 		Others          int
 		Hidden, Outside bool
 	}
-	got := map[string]stands{}
+	got, shown := map[string]stands{}, map[string]BlockTargetInfo{}
 	for _, item := range []string{"works.xlsx", "en.json"} {
 		for _, b := range servedBlocks(t, s, proj.ID, item) {
-			got[b.Name] = stands{b.Role, b.Repeats, b.Others, b.Hidden, b.Outside}
+			got[b.Name], shown[b.Name] = stands{b.Role, b.Repeats, b.Others, b.Hidden, b.Outside}, b.Targets["nb"]
 		}
 	}
 	assert.Equal(t, map[string]stands{
@@ -134,4 +135,14 @@ func TestHandleGetFileBlocks_SaysWhereATextStands(t *testing.T) {
 		"si[1]":          {Role: "paragraph", Outside: true},
 		"errors.timeout": {Role: "text"},
 	}, got)
+
+	// A cell has the words of its text, and the text alone has a status. The text
+	// need not be on the page that the cell is on.
+	assert.Equal(t, "Ferdig", shown["si[0]"].Text)
+	assert.NotEmpty(t, shown["si[0]"].Status)
+	assert.Equal(t, BlockTargetInfo{Text: "Ferdig"}, shown["sheet/B2"])
+	page := servedBlocks(t, s, proj.ID, "works.xlsx&limit=1")
+	require.Len(t, page, 1)
+	assert.Equal(t, "sheet/B2", page[0].Name)
+	assert.Equal(t, BlockTargetInfo{Text: "Ferdig"}, page[0].Targets["nb"])
 }

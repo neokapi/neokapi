@@ -162,15 +162,17 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   account for, and joins those that stand beside one another beyond that.
 - **A text that stands in several cells.** A workbook holds such a text once,
   however many cells show it, and so does the project. The text is the unit of the
-  first cell, in the order of the sheets, and `others` on its position counts the
-  other cells. Each of those is a unit that `repeats` the text: it names the text's
-  block and has its words in both editions. Marks, edits and decisions belong to
-  the text. A surface that is asked for one of them at a cell that repeats the text
-  goes to the first cell. The name of the repeated text comes from whoever sent the
+  first cell that is not hidden, in the order of the sheets, and of the first of all
+  where each is hidden. `others` on its position counts the other cells. Each of
+  those is a unit that `repeats` the text: it names the text's block and has its
+  words in both editions, also where a hidden cell comes before the text. Marks,
+  edits and decisions belong to the text. A surface that is asked for one of them at
+  a cell that repeats the text goes to the cell of the text. The name of the repeated text comes from whoever sent the
   document, so the holder looks it up in that document and nowhere else. A cell
   that names no text of the document shows its own words.
 - **What the document does not show.** A unit is `hidden` when it is in a hidden
-  sheet, row or column. A unit is `outside` when it is on no page, such as a
+  sheet, row or column. For a text that several cells show, that means that none of
+  them is visible. A unit is `outside` when it is on no page, such as a
   property of the file or a text of a workbook that no cell shows. Units that are
   outside come after the pages and are in no section of them. A surface draws both
   and says which they are, because their words are translated and written to the

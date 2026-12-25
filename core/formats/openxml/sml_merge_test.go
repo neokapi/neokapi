@@ -37,7 +37,7 @@ func TestScanWorksheet(t *testing.T) {
 
 // covered asks for each cell in turn whether a merged range covers it.
 func covered(scan *sheetScan, refs ...string) string {
-	sweep := scan.merges.sweep(scan.width)
+	sweep := scan.sweep()
 	out := make([]string, len(refs))
 	for i, ref := range refs {
 		out[i] = strconv.FormatBool(sweep.covers(ref))
@@ -51,7 +51,7 @@ func TestMergedRanges_AsStated(t *testing.T) {
 	stated := func(refs ...string) *sheetScan {
 		p, scan := &smlParser{}, &sheetScan{width: 4}
 		for _, ref := range refs {
-			scan.merges.add(ref, scan.width, &p.merged)
+			scan.addMerged(ref, &p.merged)
 		}
 		scan.finish()
 		return scan
@@ -105,15 +105,36 @@ func TestMergedRanges_Limit(t *testing.T) {
 	for range 40 {
 		scan := &sheetScan{width: maxSheetColumns}
 		for i := range 1 << 15 {
-			scan.merges.add(fmt.Sprintf("A%d:B%d", i+1, i+1), scan.width, &p.merged)
+			scan.addMerged(fmt.Sprintf("A%d:B%d", i+1, i+1), &p.merged)
 		}
-		scan.merges.add("A40000:XFD40000", scan.width, &p.merged)
+		scan.addMerged("A40000:XFD40000", &p.merged)
 		scan.finish()
 		kept += len(scan.merges)
 	}
 	assert.Equal(t, maxMerged, p.merged)
 	assert.Less(t, kept, maxMerged)
 	assert.Greater(t, kept, maxMerged*9/10)
+}
+
+// What a merged range is charged with is what a sweep spends on it, whatever
+// cells the sheet has after its ranges.
+func TestMergedRanges_ACellAfterThem(t *testing.T) {
+	sheet := func(before, after string) (*smlParser, *sheetScan) {
+		p, scan := &smlParser{}, &sheetScan{}
+		data := `<worksheet><sheetData><row r="1">` + before + `</row></sheetData><mergeCells>` + strings.Repeat(`<mergeCell ref="A1:XFD9"/>`, 5) + `</mergeCells>` +
+			`<sheetData><row r="2">` + after + `</row></sheetData></worksheet>`
+		require.NoError(t, p.scanWorksheet(t.Context(), strings.NewReader(data), scan, nil))
+		return p, scan
+	}
+	p, scan := sheet(`<c r="A1"/>`, `<c r="XFD2"/>`)
+	assert.Equal(t, maxSheetColumns, scan.width, "the grid holds each cell")
+	assert.Len(t, scan.sweep().until, 1)
+	assert.Equal(t, 5, p.merged)
+	assert.Equal(t, "true false", covered(scan, "A2", "XFD2"))
+
+	p, scan = sheet(``, `<c r="XFD2"/>`)
+	assert.Empty(t, scan.sweep().until, "no cell comes before the ranges")
+	assert.Equal(t, 5*(1+maxSheetColumns/16), p.merged)
 }
 
 // rezipWithMergedHeader rebuilds the fixture xlsx, injecting a <mergeCells>

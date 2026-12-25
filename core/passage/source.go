@@ -86,20 +86,6 @@ type Block struct {
 	Shows *model.Block
 }
 
-// Repeated is the name of the text b shows again, and empty for a block with
-// words of its own. The name comes from the file, so a source looks it up in the
-// document the block is from and nowhere else, and shows the block's own words
-// where that document has no such text.
-func Repeated(b *model.Block) string {
-	if b == nil || b.Translatable {
-		return ""
-	}
-	if s, ok := b.Structure(); ok && s != nil && s.Cell != nil {
-		return s.Cell.Repeats
-	}
-	return ""
-}
-
 // asShown is b with the words a reader of the document sees in it: the text it
 // repeats, in every edition that has one, or what a worksheet shows for the value
 // it stores.
@@ -111,22 +97,7 @@ func (b Block) asShown() Block {
 		b.Block = b.Showing(b.Shows)
 		return b
 	}
-	display, valued := b.Properties[model.PropCellDisplay]
-	if !valued {
-		return b
-	}
-	stored := model.RunsText(b.SourceRuns())
-	shown := *b.Block
-	shown.Editions = make(map[model.EditionKey]*model.Edition, len(b.Editions))
-	for k, e := range b.Editions {
-		own := *e
-		// A translated file can hold another value than the document.
-		if model.RunsText(e.Runs) == stored {
-			own.Runs = []model.Run{{Text: &model.TextRun{Text: display}}}
-		}
-		shown.Editions[k] = &own
-	}
-	b.Block = &shown
+	b.Block = b.AsDisplayed()
 	return b
 }
 

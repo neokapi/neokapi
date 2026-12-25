@@ -1658,7 +1658,6 @@ export function documentPageOf(
       unit: b.source_id || b.id,
       // The name of a text on a page is its path in the file.
       key: role === "text" ? b.name || undefined : undefined,
-      name: b.name || undefined,
       role,
       level: b.level || undefined,
       markup: b.markup || undefined,

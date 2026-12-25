@@ -6,8 +6,7 @@
 // their key above them. The chips switch between the source and a
 // translation; a block with no translation in that language reads as its
 // source, muted. Colours, sizes and edges are the document's, as far as they
-// can be read on this screen (drawLook). A cell that shows the text of an
-// earlier one has that text's translation.
+// can be read on this screen (drawLook).
 import type { DocumentBlock, DocumentPage, ProjectScope } from "@neokapi/bowrain-client";
 import {
   drawLook,
@@ -64,17 +63,13 @@ interface Row {
 
 /** The blocks as the document shows them. */
 function rowsOf(blocks: readonly DocumentBlock[]): Row[] {
-  const texts = new Map(blocks.filter((b) => b.translatable).map((b) => [b.name, b]));
   let beside = blocks.length;
   while (blocks[beside - 1]?.outside) beside--;
-  return blocks.map((block, i) => {
-    const text = block.repeats && !block.translatable ? texts.get(block.repeats) : undefined;
-    return {
-      block: text ? { ...block, source: text.source, target: text.target } : block,
-      hidden: !!block.hidden && (block.role === "heading" || !blocks[i - 1]?.hidden),
-      others: i === beside && i > 0,
-    };
-  });
+  return blocks.map((block, i) => ({
+    block,
+    hidden: !!block.hidden && (block.role === "heading" || !blocks[i - 1]?.hidden),
+    others: i === beside && i > 0,
+  }));
 }
 
 /** One block, laid out by its role. */

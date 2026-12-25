@@ -242,11 +242,12 @@ type CellPosition struct {
 	Rows int `json:"rows,omitempty"`
 	// Others is how many other cells of the document show the same text. A
 	// spreadsheet holds such a text once. It is one block, at the first of its
-	// cells, and a change to it changes them all.
+	// cells that is not hidden, and a change to it changes them all.
 	Others int `json:"others,omitempty"`
 	// Repeats is the Name of the block whose text the cell shows, for each of
-	// those other cells. The block of such a cell is not translatable. Its text
-	// is the source text, for a consumer that does not look the other block up.
+	// those other cells, which can come before it where they are hidden. The block
+	// of such a cell is not translatable. Its text is the source text, for a
+	// consumer that does not look the other block up.
 	Repeats string `json:"repeats,omitempty"`
 	// Blanks are the empty cells of the table with a colour of their own: the
 	// ones since the block before, and on the last block of a table also the ones

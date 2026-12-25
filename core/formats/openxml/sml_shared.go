@@ -16,30 +16,43 @@ import (
 // §18.4.9). The table holds each text once, and the cells that show it name it by
 // its index, so the table has no reading order of its own. The reader reads it
 // ahead of the sheets and sends each text at the first cell that shows it.
+//
+// All of the texts are kept until the sheets have been read, so each is kept as
+// its words and little more, and its block is made when it is sent.
 type sharedTexts struct {
 	part string
-	// text is the words of each, by index.
-	text []string
-	// block is what is still to send, by index: nil for a text with nothing to
-	// translate and for one a cell has shown.
-	block []*model.Block
 	// translated is set when the texts are sent as blocks of their own.
 	translated bool
-	// blank marks the texts with nothing in them, which no cell shows. It is
-	// worked out once: any number of cells can name one text.
-	blank []bool
-	// cells is how many cells show each, as the scan counted them.
-	cells []int
+	texts      []sharedText
+}
+
+type sharedText struct {
+	// text is the words, and "" for a text with nothing in it, which no cell shows.
+	text string
+	// content is the source of the item (<si>), where the words are not all of it.
+	content string
+	// number is the number of the block, 0 where nothing is left to send.
+	number int
+	// cells is how many cells name the text, as the scan counted them, and shown
+	// how many of them the workbook does not hide.
+	cells, shown int
 }
 
 // longestSharedIndex is the most bytes a cell's index is read from. The largest
 // index a table can have is far shorter, so a longer value names no text.
 const longestSharedIndex = 20
 
-// add takes the next text of the table. b is nil where nothing in it is
-// translated.
-func (t *sharedTexts) add(text string, b *model.Block) {
-	t.text, t.block, t.blank = append(t.text, text), append(t.block, b), append(t.blank, strings.TrimSpace(text) == "")
+// add takes the next text of the table: the number of its block, 0 where nothing
+// in it is translated, and what the item holds.
+func (t *sharedTexts) add(number int, runs []textRun, phonetic, content string) {
+	s := sharedText{text: rstText(runs), number: number}
+	if strings.TrimSpace(s.text) == "" {
+		s.text = ""
+	}
+	if number > 0 && (len(runs) != 1 || len(runs[0].props.smlRPr) > 0 || phonetic != "" || smlSourceForm(content, rstModelRuns(runs), "") != "") {
+		s.content = content
+	}
+	t.texts = append(t.texts, s)
 }
 
 // index is the text a cell's value names, and false for none.
@@ -48,7 +61,7 @@ func (t *sharedTexts) index(value string) (int, bool) {
 		return 0, false
 	}
 	i, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil || i < 0 || i >= len(t.text) || t.blank[i] {
+	if err != nil || i < 0 || i >= len(t.texts) || t.texts[i].text == "" {
 		return 0, false
 	}
 	return i, true
@@ -57,45 +70,50 @@ func (t *sharedTexts) index(value string) (int, bool) {
 // others is how many cells show text i beside the one it is sent at. The scan
 // counts by the <v> of a cell, and a malformed cell can hold its index elsewhere,
 // so a text can be sent that the scan counted nowhere.
-func (t *sharedTexts) others(i int) int {
-	if i >= len(t.cells) {
-		return 0
-	}
-	return max(t.cells[i]-1, 0)
-}
+func (t *sharedTexts) others(i int) int { return max(t.texts[i].cells-1, 0) }
 
 // count notes a cell of a sheet that names a text, by one more (1) or one fewer
-// (-1) that shows it.
-func (t *sharedTexts) count(cellRef, value string, by int) {
+// (-1). hidden is set for a cell the workbook hides.
+func (t *sharedTexts) count(cellRef, value string, hidden bool, by int) {
 	if _, _, ok := parseCellRefA1(cellRef); !ok {
 		return
 	}
 	if i, ok := t.index(value); ok {
-		if t.cells == nil {
-			t.cells = make([]int, len(t.text))
+		t.texts[i].cells += by
+		if !hidden {
+			t.texts[i].shown += by
 		}
-		t.cells[i] += by
 	}
 }
 
-// take is the block of text i, once.
-func (t *sharedTexts) take(i int) *model.Block {
-	b := t.block[i]
-	t.block[i] = nil
+// takeShared is the block of text i, once, and nil after that.
+func (p *smlParser) takeShared(i int) *model.Block {
+	s := &p.shared.texts[i]
+	if s.number == 0 {
+		return nil
+	}
+	runs, phonetic := []textRun{{text: s.text}}, ""
+	if s.content != "" {
+		runs, phonetic = p.parseRst(s.content)
+	}
+	b := sharedTextBlock(s.number, runs, p.shared.part, i, phonetic, s.content)
+	s.number, s.content = 0, ""
 	return b
 }
 
-// rest is the blocks no cell has shown. Spreadsheets leave such texts behind
-// when a cell is changed.
-func (t *sharedTexts) rest() []*model.Block {
-	var out []*model.Block
-	for i := range t.block {
-		if b := t.take(i); b != nil {
-			out = append(out, b)
+// emitUnshown sends the texts no cell has shown, as texts on no page. Spreadsheets
+// leave such texts behind when a cell is changed.
+func (p *smlParser) emitUnshown(emitBlock func(*model.Block)) {
+	for i := range p.shared.texts {
+		if b := p.takeShared(i); b != nil {
+			b.SetLayoutLayer(model.LayerMetadata)
+			emitBlock(b)
 		}
 	}
-	return out
 }
+
+// numberedID is the id of the block numbered n.
+func numberedID(n int) string { return "tu" + strconv.Itoa(n) }
 
 // sharedTextName is the name of the block of text i. The index is the format's
 // own key, and a better name than any count.
@@ -109,7 +127,21 @@ func sharedTextName(part string, i int) string {
 type sheetScan struct {
 	merges mergedRanges
 	width  int
+	// across is the width when the ranges begin. They are charged with it, and a
+	// cell that comes after them, which no spreadsheet writes, does not make it
+	// larger.
+	across int
 }
+
+func (s *sheetScan) addMerged(ref string, merged *int) {
+	if s.across == 0 {
+		s.across = s.width
+	}
+	s.merges.add(ref, s.across, merged)
+}
+
+// sweep begins a pass over the cells of the sheet.
+func (s *sheetScan) sweep() *mergedSweep { return s.merges.sweep(s.across) }
 
 // finish puts the ranges in order. A sheet without a cell needs none.
 func (s *sheetScan) finish() {
@@ -129,7 +161,7 @@ func zipOpener(f *zip.File) func() (io.ReadCloser, error) {
 // for the cells to leave out of the count.
 func (p *smlParser) scanSheet(ctx context.Context, open func() (io.ReadCloser, error)) (*sheetScan, error) {
 	scan := &sheetScan{}
-	pass := func(into *sheetScan, cell func(ref, value string)) error {
+	pass := func(into *sheetScan, cell func(ref, value string, hidden bool)) error {
 		rc, err := open()
 		if err != nil {
 			return err
@@ -137,9 +169,9 @@ func (p *smlParser) scanSheet(ctx context.Context, open func() (io.ReadCloser, e
 		return cmp.Or(p.scanWorksheet(ctx, rc, into, cell), rc.Close())
 	}
 	var texts int
-	var count func(ref, value string)
+	var count func(ref, value string, hidden bool)
 	if p.shared != nil {
-		count = func(ref, value string) { texts++; p.shared.count(ref, value, 1) }
+		count = func(ref, value string, hidden bool) { texts++; p.shared.count(ref, value, hidden, 1) }
 	}
 	if err := pass(scan, count); err != nil {
 		return nil, err
@@ -147,26 +179,27 @@ func (p *smlParser) scanSheet(ctx context.Context, open func() (io.ReadCloser, e
 	if texts == 0 || len(scan.merges) == 0 {
 		return scan, nil
 	}
-	sweep := scan.merges.sweep(scan.width)
-	return scan, pass(nil, func(ref, value string) {
+	sweep := scan.sweep()
+	return scan, pass(nil, func(ref, value string, hidden bool) {
 		if sweep.covers(ref) {
-			p.shared.count(ref, value, -1)
+			p.shared.count(ref, value, hidden, -1)
 		}
 	})
 }
 
 // emitSharedCell sends the cell of a worksheet that shows a shared text. value is
-// the cell's <v>, the text's index. The first cell to show a text is where the
-// text itself is sent, with its place in the grid. Any later one is sent as a
+// the cell's <v>, the text's index. The first cell a reader of the workbook sees a
+// text in is where the text itself is sent, with its place in the grid, and the
+// first of all where the workbook hides each of them. Any other cell is sent as a
 // block nobody translates, which names the text it repeats.
-func (p *smlParser) emitSharedCell(value, cellRef, partPath string, merges mergedRanges, emitBlock func(*model.Block)) {
+func (p *smlParser) emitSharedCell(value, cellRef, partPath string, hidden bool, merges mergedRanges, emitBlock func(*model.Block)) {
 	i, ok := p.shared.index(value)
 	if !ok {
 		return
 	}
 	col, row, placed := parseCellRefA1(cellRef)
-	if placed {
-		if b := p.shared.take(i); b != nil {
+	if placed && (!hidden || p.shared.texts[i].shown == 0) {
+		if b := p.takeShared(i); b != nil {
 			if g := cellGeometry(cellRef, partPath, merges); g != nil {
 				b.SetGeometry(g)
 			}
@@ -179,7 +212,7 @@ func (p *smlParser) emitSharedCell(value, cellRef, partPath string, merges merge
 			return
 		}
 	}
-	b := newCellBlock(p.shared.text[i], cellRef, partPath)
+	b := newCellBlock(p.shared.texts[i].text, cellRef, partPath)
 	b.Properties["siIndex"] = strconv.Itoa(i)
 	p.placeCell(b, cellRef, partPath, merges)
 	if s, _ := b.Structure(); placed && p.shared.translated && s != nil && s.Cell != nil {

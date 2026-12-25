@@ -1411,8 +1411,7 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 		tapCh := make(chan *model.Part, cap(outCh))
 		go func() {
 			defer close(tapCh)
-			var texts model.CellTexts
-			for p := range outCh {
+			for p := range shownCells(outCh, feed.cells) {
 				if r.cfg.Recorder != nil && p != nil && p.Resource != nil {
 					key := PartKey(p)
 					r.cfg.Recorder.Record(TraceEnter, "writer", key, nil)
@@ -1420,10 +1419,6 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 				}
 				if p != nil && p.Type == model.PartBlock {
 					if b, ok := p.Resource.(*model.Block); ok && b != nil {
-						if feed.cells {
-							b = b.Showing(texts.Of(b))
-							p = &model.Part{Type: p.Type, Resource: b}
-						}
 						doc.leave(b)
 					}
 				}

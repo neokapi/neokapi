@@ -371,7 +371,11 @@ func parseSharedStringTable(t *testing.T, zr *zip.Reader) []string {
 	n := 0
 	p := &smlParser{blockCounter: &n, shared: &sharedTexts{}}
 	require.NoError(t, p.parseSharedStringsPart(data, "xl/sharedStrings.xml", nil))
-	return p.shared.text
+	out := make([]string, len(p.shared.texts))
+	for i, s := range p.shared.texts {
+		out[i] = s.text
+	}
+	return out
 }
 
 // parseTableColumnNames returns all <tableColumn name="..."> values from table XMLs.

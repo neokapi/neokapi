@@ -228,8 +228,9 @@ type Unit struct {
 	// document.
 	Fixed bool `json:"fixed,omitempty"`
 	// Repeats is the text the unit shows again. A workbook holds a text once
-	// however many cells show it. The unit has the text's words in both editions,
-	// and marks and changes are the text's.
+	// however many cells show it, and it stands at the first of them that is not
+	// hidden. The unit has the text's words in both editions, and marks and changes
+	// are the text's.
 	Repeats *change.Ref `json:"repeats,omitempty"`
 	// Hidden marks a unit the document holds and does not show: a cell of a
 	// hidden sheet, row or column.

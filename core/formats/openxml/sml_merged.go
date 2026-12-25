@@ -25,8 +25,8 @@ type mergedRanges []mergedRange
 const maxMerged = 1 << 20
 
 // add takes the range at ref, such as "A1:B2", and passes over a malformed one.
-// width is how many columns wide the sheet's cells are, and merged what the ranges
-// of the workbook have come to.
+// width is how many columns a mergedSweep of the sheet has, and merged what the
+// ranges of the workbook have come to.
 func (m *mergedRanges) add(ref string, width int, merged *int) {
 	lo, hi, _ := strings.Cut(ref, ":")
 	c0, r0, ok0 := parseCellRefA1(lo)
@@ -85,7 +85,7 @@ type mergedSweep struct {
 	until []int32
 }
 
-// sweep begins a pass over the cells of a sheet that is width columns wide.
+// sweep begins a pass over the cells of a sheet, in its first width columns.
 func (m mergedRanges) sweep(width int) *mergedSweep {
 	w := &mergedSweep{ranges: m}
 	if len(m) > 0 {

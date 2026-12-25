@@ -180,25 +180,24 @@ func (p *smlParser) parseSharedStringsPart(data []byte, partPath string, emitBlo
 		case xml.EndElement:
 			switch t.Name.Local {
 			case "si":
-				merged := mergeRuns(currentRuns)
-				var block *model.Block
-				if !isEmptyRuns(merged) {
+				merged, content := mergeRuns(currentRuns), d.UptoString(siInnerOff)
+				number := 0
+				if !isEmptyRuns(merged) && (p.shared == nil || p.shared.translated) {
 					*p.blockCounter++
-					blockID := fmt.Sprintf("tu%d", *p.blockCounter)
-					p.skelRef(blockID)
-					block = p.buildBlock(blockID, merged, partPath, siIndex, siPhonetic, d.UptoString(siInnerOff))
+					number = *p.blockCounter
+					p.skelRef(numberedID(number))
 				} else {
 					// Nothing translatable in this item: replay its content.
-					p.skelWriteString(d.UptoString(siInnerOff))
+					p.skelWriteString(content)
 				}
 				p.skelWriteEndElement(d)
+				if p.shared != nil {
+					p.shared.add(number, merged, siPhonetic, content)
+				} else if number > 0 {
+					emitBlock(sharedTextBlock(number, merged, partPath, siIndex, siPhonetic, content))
+				}
 				inSI = false
 				siIndex++
-				if p.shared != nil {
-					p.shared.add(rstText(merged), block)
-				} else if block != nil {
-					emitBlock(block)
-				}
 
 			case "r":
 				continue
@@ -398,9 +397,10 @@ func (p *smlParser) parseWorksheetStream(ctx context.Context, open func() (io.Re
 // scanWorksheet reads a worksheet once. scan, when it is not nil, gets what the
 // parse pass needs up front but cannot learn in document order. cell, when it is
 // not nil, is told of each cell that names a shared text, with the value that
-// names it. Nothing per cell is retained. It ends with an error when ctx does, and
-// with what it found at the end of the sheet or where the sheet is malformed.
-func (p *smlParser) scanWorksheet(ctx context.Context, r io.Reader, scan *sheetScan, cell func(ref, value string)) error {
+// names it and whether the sheet, the row or the column of the cell is hidden.
+// Nothing per cell is retained. It ends with an error when ctx does, and with what
+// it found at the end of the sheet or where the sheet is malformed.
+func (p *smlParser) scanWorksheet(ctx context.Context, r io.Reader, scan *sheetScan, cell func(ref, value string, hidden bool)) error {
 	const tokensBetweenLooks = 4096
 	d := newRawDecoderStream(r)
 	if scan != nil {
@@ -408,7 +408,8 @@ func (p *smlParser) scanWorksheet(ctx context.Context, r io.Reader, scan *sheetS
 	}
 	var ref string // of the cell being read, when it names a shared text
 	var value strings.Builder
-	var inValue bool
+	var inValue, rowHidden bool
+	p.hiddenCols = nil
 	for n := 1; ; n++ {
 		if n%tokensBetweenLooks == 0 && ctx.Err() != nil {
 			return ctx.Err()
@@ -420,6 +421,10 @@ func (p *smlParser) scanWorksheet(ctx context.Context, r io.Reader, scan *sheetS
 		switch t := tok.(type) {
 		case xml.StartElement:
 			switch t.Name.Local {
+			case "col":
+				p.recordHiddenCols(t)
+			case "row":
+				rowHidden = dmlTrue(attrVal(t, "hidden"))
 			case "c":
 				at := attrVal(t, "r")
 				if col, _, ok := parseCellRefA1(at); ok && scan != nil && col >= scan.width {
@@ -434,7 +439,7 @@ func (p *smlParser) scanWorksheet(ctx context.Context, r io.Reader, scan *sheetS
 				inValue = ref != ""
 			case "mergeCell":
 				if scan != nil {
-					scan.merges.add(attrVal(t, "ref"), scan.width, &p.merged)
+					scan.addMerged(attrVal(t, "ref"), &p.merged)
 				}
 			}
 		case xml.CharData:
@@ -448,7 +453,7 @@ func (p *smlParser) scanWorksheet(ctx context.Context, r io.Reader, scan *sheetS
 				inValue = false
 			case "c":
 				if ref != "" {
-					cell(ref, value.String())
+					cell(ref, value.String(), p.hiddenSheet || rowHidden || p.inHiddenCol(ref))
 				}
 				ref = ""
 			}
@@ -460,7 +465,8 @@ func (p *smlParser) scanWorksheet(ctx context.Context, r io.Reader, scan *sheetS
 // pass found.
 func (p *smlParser) parseWorksheetFrom(d *rawDecoder, scan *sheetScan, partPath string, emitBlock func(*model.Block)) error {
 	merges, width := scan.merges, scan.width
-	sweep := merges.sweep(width)
+	sweep := scan.sweep()
+	p.hiddenCols = nil
 	p.emitSheetHeading(partPath, emitBlock)
 	p.grid = model.Grid{}
 
@@ -621,7 +627,8 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, scan *sheetScan, partPath 
 					translatable := false
 					emitCell := emitBlock
 					covered := sweep.covers(cellRef)
-					if p.hiddenSheet || rowHidden || covered || p.inHiddenCol(cellRef) {
+					hidden := p.hiddenSheet || rowHidden || covered || p.inHiddenCol(cellRef)
+					if hidden {
 						emitCell = func(b *model.Block) {
 							b.SetVisibility(model.VisibilityHidden)
 							emitBlock(b)
@@ -717,11 +724,12 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, scan *sheetScan, partPath 
 						if cellRef != "" && p.cfg != nil && p.cfg.ExtractNonTranslatableContent() {
 							switch {
 							case cellType == "s":
-								// The sheet does not show the text here, and it
-								// is sent at a cell that does or after the sheets.
+								// Under a merged range the sheet has no cell for
+								// the text, which is sent at one of its cells or
+								// after the sheets.
 								if p.shared != nil && !covered {
 									openRow()
-									p.emitSharedCell(text, cellRef, partPath, merges, emitCell)
+									p.emitSharedCell(text, cellRef, partPath, hidden, merges, emitCell)
 								}
 							case strings.TrimSpace(text) != "":
 								openRow()
@@ -1242,8 +1250,8 @@ func smlPropsEqual(a, b runProps) bool {
 	return a.equal(b) && a.smlRPrEqual(b)
 }
 
-// buildBlock creates a model.Block from shared string text runs.
-func (p *smlParser) buildBlock(id string, runs []textRun, partPath string, siIndex int, phonetic, content string) *model.Block {
+// sharedTextBlock is the block of a text of the shared string table.
+func sharedTextBlock(number int, runs []textRun, partPath string, siIndex int, phonetic, content string) *model.Block {
 	props := map[string]string{
 		"partPath": partPath,
 		"siIndex":  strconv.Itoa(siIndex),
@@ -1256,7 +1264,7 @@ func (p *smlParser) buildBlock(id string, runs []textRun, partPath string, siInd
 		props[cellSourceProp] = form
 	}
 	block := &model.Block{
-		ID:           id,
+		ID:           numberedID(number),
 		Name:         sharedTextName(partPath, siIndex),
 		Type:         "shared-string",
 		Translatable: true,

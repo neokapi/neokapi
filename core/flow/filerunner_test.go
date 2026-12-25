@@ -482,16 +482,19 @@ func TestFileRunner_XLSXRepeatedCellsShowTheTranslation(t *testing.T) {
 	dir := t.TempDir()
 	inputPath := filepath.Join(dir, "input.xlsx")
 	book := testutil.BuildXLSX(t, testutil.XLSX{
-		SharedStrings: []string{"Job", "State", "Paint", "Done", "Mend"},
+		SharedStrings: []string{"Job", "State", "Paint", "Done", "Mend", "Planned"},
 		Sheets: []testutil.XLSXSheet{{Name: "Works", SheetData: `<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>` +
 			`<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>` +
-			`<row r="3"><c r="A3" t="s"><v>4</v></c><c r="B3" t="s"><v>3</v></c></row>`}},
+			`<row r="3" hidden="1"><c r="A3" t="s"><v>3</v></c><c r="B3" t="s"><v>5</v></c></row>` +
+			`<row r="4"><c r="A4" t="s"><v>4</v></c><c r="B4" t="s"><v>5</v></c></row>`}},
 	})
 	require.NoError(t, os.WriteFile(inputPath, book, 0o644))
 
 	runner := flow.NewFileRunner(flow.FileRunnerConfig{FormatReg: reg, SourceLocale: "en"})
 	shout := &tool.BaseTool{ToolName: "shout", Produce: func(v tool.VariantView) error {
-		v.SetTargetText("nb", strings.ToUpper(v.SourceText()))
+		if v.Translatable() {
+			v.SetTargetText("nb", strings.ToUpper(v.SourceText()))
+		}
 		return nil
 	}}
 	out := filepath.Join(dir, "out.md")
@@ -499,7 +502,7 @@ func TestFileRunner_XLSXRepeatedCellsShowTheTranslation(t *testing.T) {
 		[]tool.Tool{shout}, inputPath, out, "nb", mustReader(t, reg, "openxml"), mustWriter(t, reg, "markdown")))
 	md, err := os.ReadFile(out)
 	require.NoError(t, err)
-	assert.Contains(t, string(md), "| JOB | STATE |\n| --- | --- |\n| PAINT | DONE |\n| MEND | DONE |\n")
+	assert.Contains(t, string(md), "| JOB | STATE |\n| --- | --- |\n| PAINT | DONE |\n| DONE | PLANNED |\n| MEND | PLANNED |\n")
 }
 
 func mustWriter(t *testing.T, reg *registry.FormatRegistry, name string) format.DataFormatWriter {

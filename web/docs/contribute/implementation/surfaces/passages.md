@@ -68,10 +68,13 @@ column of a worksheet (1,048,576 and 16,384) is left out.
 
 A cell that repeats a text (`CellPosition.Repeats`) has no translation of its own.
 `passage.Block.Shows` holds the text, and `Reader` gives the unit the text's runs,
-revisions and languages. A checkout finds the text among the blocks it has parsed,
-which come in reading order (`model.CellTexts`). A server looks among the blocks of
+revisions and languages. A checkout finds the text among the blocks it parses
+(`model.CellTexts`). Where a hidden cell of the answer comes before its text, the
+checkout reads on until it has the text. A server looks among the blocks of
 the answer first, and reads the rest by name from the same item of the same stream
-(`streamPassages.repeated`). It reads no more texts than the answer has units.
+(`repeatedTexts`). It reads no more texts than the answer has units. The list of a
+document's blocks, which the phone draws, gives such a cell the words of the text in
+the same way.
 `RoleIn` is `RoleOf` for a format that names its blocks by a key.
 
 The surfaces lay a table out with `tableGrid` in `packages/ui`, and the writers and

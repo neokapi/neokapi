@@ -287,10 +287,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 		// What no cell shows, after the sheets. The part itself has been read.
 		if shared != nil && partPath == shared.part {
-			for _, block := range shared.rest() {
-				block.SetLayoutLayer(model.LayerMetadata)
-				emitBlock(block)
-			}
+			(&smlParser{shared: shared}).emitUnshown(emitBlock)
 			r.emit(ctx, ch, &model.Part{Type: model.PartLayerEnd, Resource: childLayer})
 			continue
 		}
@@ -477,8 +474,6 @@ func (r *Reader) readSharedTexts(ctx context.Context, zr *zip.Reader, info *cont
 	p.skelFlush()
 	if p.shared.translated {
 		r.skelPartEnd(part)
-	} else {
-		clear(p.shared.block)
 	}
 	scans := map[string]*sheetScan{}
 	for _, sheet := range info.translatableParts {
@@ -486,6 +481,7 @@ func (r *Reader) readSharedTexts(ctx context.Context, zr *zip.Reader, info *cont
 			continue
 		}
 		if zf := zipFileByName(zr, sheet); zf != nil {
+			p.hiddenSheet = info.hiddenSheets[sheet]
 			if scans[sheet], err = p.scanSheet(ctx, zipOpener(zf)); err != nil {
 				return nil, nil, fmt.Errorf("openxml: reading %s: %w", sheet, err)
 			}

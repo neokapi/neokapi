@@ -635,8 +635,8 @@ function extractSlides(tree: ContentTree): RenderSlide[] {
 
 /**
  * The texts that several cells can show, by their index in the workbook. A text
- * is sent at the first cell that shows it, with its translations, its inline
- * codes and what is marked on it. Any other cell holds the words and the index.
+ * is sent at one of them, with its translations, its inline codes and what is
+ * marked on it. Any other cell holds the words and the index.
  */
 function sharedTexts(sheets: Iterable<ContentNode[]>): Map<string, ContentNode> {
   const map = new Map<string, ContentNode>();

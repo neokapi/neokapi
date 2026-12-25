@@ -1390,7 +1390,6 @@ describe("documentBlocks", () => {
         id: "r2",
         unit: "r2",
         key: "errors.timeout",
-        name: "errors.timeout",
         role: "text",
         level: undefined,
         markup: undefined,
@@ -1403,7 +1402,6 @@ describe("documentBlocks", () => {
         unit: "r3",
         // The name of a text on a page is no key.
         key: undefined,
-        name: "xl/worksheets/sheet1.xml/D5",
         role: "cell",
         hidden: true,
         source: [{ text: "18,400.00" }],

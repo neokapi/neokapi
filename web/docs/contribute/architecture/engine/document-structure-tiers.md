@@ -187,8 +187,8 @@ only blocks can still draw the whole table
 ([the content model](../foundations/content-model.md#anchoring-and-provenance)).
 
 A workbook holds a text once, however many cells show it. The text is one block, at
-the first of these cells in the order of the sheets, and its position says how many
-other cells show it. Each of the other cells is a block that nobody translates and
+the first of these cells that is not hidden, in the order of the sheets, and its
+position says how many other cells show it. Each of the other cells is a block that nobody translates and
 that names the text it repeats
 ([passages](../surfaces/passages.md#the-answer) shows them with its words). The name
 and the identity of the text come from the workbook and not from the cell, so a text

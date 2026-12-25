@@ -107,13 +107,55 @@ func TestReadWorkbook(t *testing.T) {
 	})
 }
 
+// A hidden cell can come before the text it repeats. It has the words of the text
+// however little of the document is read.
+func TestReadWorkbook_AHiddenCellBeforeItsText(t *testing.T) {
+	book := func(texts ...string) string {
+		row := func(n int, attrs string) string {
+			return fmt.Sprintf(`<row r="%d"%s><c r="A%d" t="s"><v>%d</v></c><c r="B%d" t="s"><v>0</v></c></row>`, n, attrs, n, n, n)
+		}
+		return string(testutil.BuildXLSX(t, testutil.XLSX{SharedStrings: texts, Sheets: []testutil.XLSXSheet{
+			{Name: "Works", SheetData: row(1, ` hidden="1"`) + row(2, ` hidden="1"`) + row(3, "") + row(4, "")}}}))
+	}
+	r := checkout(t, map[string]string{
+		"works.xlsx":    book("Done", "Harbour", "Crane", "Pier", "Lamps"),
+		"nb/works.xlsx": book("Ferdig", "Havn", "Kran", "Brygge", "Lamper"),
+	})
+	all := []string{"Works fixed",
+		"A1 Havn hidden", "B1 Ferdig repeats hidden", "A2 Kran hidden", "B2 Ferdig repeats hidden",
+		"A3 Brygge", "B3 Ferdig +3", "A4 Lamper", "B4 Ferdig repeats"}
+	at := passage.At("works.xlsx", "", model.Variant("nb"))
+	whole, err := r.Read(t.Context(), passage.Request{Ref: at, Extent: passage.ExtentDocument})
+	require.NoError(t, err)
+	assert.Equal(t, all, grid(whole))
+
+	page, err := r.Read(t.Context(), passage.Request{Ref: at, Extent: passage.ExtentDocument, Limit: 3})
+	require.NoError(t, err)
+	assert.Equal(t, all[:3], grid(page))
+	assert.Equal(t, whole.Units[2].Repeats, page.Units[2].Repeats)
+	assert.NotEmpty(t, page.After)
+
+	// The part read ends before the text.
+	st, err := r.Source.Stretch(t.Context(), passage.Query{Doc: "works.xlsx", Edition: model.Variant("nb"), After: 3})
+	require.NoError(t, err)
+	require.Len(t, st.Blocks, 3)
+	require.NotNil(t, st.Blocks[2].Shows)
+	assert.Equal(t, "Ferdig", st.Blocks[2].Shows.TargetText("nb"))
+	assert.True(t, st.MoreAfter)
+
+	at.Block = whole.Units[4].Ref.Block
+	near, err := r.Read(t.Context(), passage.Request{Ref: at, Extent: passage.ExtentDocument, Limit: 1})
+	require.NoError(t, err)
+	assert.Equal(t, all[4:5], grid(near))
+}
+
 // A name a file makes up leads nowhere, and the cell says its own words.
 func TestReadWorkbook_ANameThatLeadsNowhere(t *testing.T) {
 	cell := &model.Block{ID: "c", Name: "sheet/B2", Type: "cell"}
 	cell.SetSourceRuns([]model.Run{{Text: &model.TextRun{Text: "Done"}}})
 	cell.SetStructure(&model.StructureAnnotation{Role: model.RoleTableCell,
 		Cell: &model.CellPosition{Table: "sheet/A1", Row: 2, Column: 2, Repeats: "another/document"}})
-	assert.Equal(t, "another/document", passage.Repeated(cell))
+	assert.Equal(t, "another/document", cell.RepeatedText())
 
 	r := &passage.Reader{Source: given{cell}}
 	p, err := r.Read(t.Context(), passage.Request{Ref: passage.At("a.xlsx", "", model.Variant("nb")), Extent: passage.ExtentDocument})
@@ -121,5 +163,5 @@ func TestReadWorkbook_ANameThatLeadsNowhere(t *testing.T) {
 	assert.Equal(t, []string{"B2 Done fixed"}, grid(p))
 
 	cell.Translatable = true
-	assert.Empty(t, passage.Repeated(cell), "a text of its own repeats nothing")
+	assert.Empty(t, cell.RepeatedText(), "a text of its own repeats nothing")
 }

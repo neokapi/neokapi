@@ -47,7 +47,7 @@ describe("PassageView: a workbook", () => {
   it("opens at a cell that repeats a text, and leads to the text", () => {
     const onPlace = vi.fn<(at: PassageAddress) => void>();
     render(<PassageView passage={repeatedCell} onPlace={onPlace} />);
-    expect(place().getByText("The same text as in an earlier cell")).toBeTruthy();
+    expect(place().getByText("The same text as in another cell")).toBeTruthy();
     expect(place().queryByText("The same in every language")).toBeNull();
     fireEvent.click(place().getByRole("button", { name: "Go to that cell" }));
     expect(onPlace).toHaveBeenLastCalledWith({ ...repeatedCell.ref, block: "plan:2:2" });

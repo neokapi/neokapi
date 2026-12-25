@@ -219,8 +219,13 @@ describe("a block's document", () => {
     mockDocument.mockResolvedValue({
       blocks: [
         at("s1", "Rota", { role: "heading", level: 2, translatable: false }),
-        at("a1", "On call", { name: "si0", others: 2, ...nb("På vakt") }),
-        at("a2", "On call", { translatable: false, repeats: "si0", hidden: true }),
+        at("a1", "On call", { others: 2, ...nb("På vakt") }),
+        at("a2", "On call", {
+          translatable: false,
+          repeats: "si0",
+          hidden: true,
+          ...nb("På vakt"),
+        }),
         at("b2", "Olaf", { hidden: true, ...nb("Olav") }),
         at("s2", "Last year", { role: "heading", level: 2, translatable: false, hidden: true }),
         at("c1", "Lost text", { translatable: false, repeats: "si9", hidden: true }),
