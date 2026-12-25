@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -336,6 +337,19 @@ func TestPull_HoldsATranslationAReviewerRejected(t *testing.T) {
 			assert.Equal(t, `a reviewer rejected a translation of "Done", and the server has no record of whether it was "Gjort"`, res.Held[0].Reason)
 			assert.JSONEq(t, withSource, p.read(t, "msgs/nb.json"))
 		}
+		// The record says which text it is filed on, and a push does not.
+		st, err := p.conn.workingStore(t.Context())
+		require.NoError(t, err)
+		records, err := st.All(t.Context())
+		require.NoError(t, err)
+		require.Len(t, records, 1)
+		assert.Equal(t, state.SourceHash("Done"), records[0].ContentHash)
+		sent, err := p.conn.projectDecisions(t.Context())
+		require.NoError(t, err)
+		require.Len(t, sent, 1)
+		assert.Empty(t, sent[0].Basis)
+		assert.Empty(t, sent[0].Revision)
+
 		assert.Empty(t, pullNb(t, p).Held)
 		assert.JSONEq(t, `{"saved": "Lagret i {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
 	})

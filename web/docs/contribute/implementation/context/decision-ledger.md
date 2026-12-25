@@ -233,9 +233,7 @@ strongest signal first:
    same way.
 
 A record compares by revision when it has one and by hash when it has none, as
-in [Pairing halves](#the-two-halves-of-the-pairing). A rejection that names
-neither half is matched by the pair its key held at the time of the rejection,
-where the block history has it (`state.Document.Held`).
+in [Pairing halves](#the-two-halves-of-the-pairing).
 
 Between two anchors, the document can have fewer or more blocks with one pair
 than there are records of it. Which record belongs to which block is then a
@@ -470,18 +468,21 @@ The write that ends such a rejection also gives it its name. On the server, a
 write that replaces the translation stores the revision of the replaced one on
 the ledger row, in the same transaction (`markWritten`). The rejected wording is
 then rejected again if it comes back, and a pass does not keep a draft that
-repeats it. The ship state, a delivery and the document page all ask
+repeats it. Where the rejection held nothing back, because the text had no
+translation or was written since, the row gets the revision of an absent
+translation. The ship state, a delivery and the document page all ask
 `platstore.RejectsTranslation`. It also reads the draft mark of the row, for a
 translation written before the server gave the name.
 
 In a checkout, the ledger keeps the record as it is, and each reader finds the
 name in the block history (`loopWrites.replacedSince`): the translation that a
-run or a person replaced first after the rejection. A pulled translation does
-not end the rejection, because the server sends the name with it when it has
-one. The [pull gate](../../architecture/server/push-and-pull.md#the-pull-gate)
-skips the translation until then. The record may name no source either. It then
-[follows its text](#following-a-text) by what the block history has for its key
-at the time of the rejection.
+run or a person replaced first after the rejection. An edit of the file counts
+too, before anything recorded it. A pulled translation does not end the
+rejection, because the server sends the name with it when it has one. The
+[pull gate](../../architecture/server/push-and-pull.md#the-pull-gate) skips the
+translation until then. The record may name no source either. The pull then adds
+the content hash of the text it files the record on, so that the record can
+[follow its text](#following-a-text). A push does not send that hash.
 
 Only a reviewer can take such a record back on the server.
 

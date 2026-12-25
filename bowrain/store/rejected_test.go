@@ -108,6 +108,27 @@ func runUnnamedRejection(t *testing.T, s rejectionStore) {
 	held, name = holds()
 	assert.True(t, held, "the wording a reviewer rejected is back")
 	assert.Equal(t, first, name)
+
+	// A store from before the write gave the name can hold a rejection whose
+	// translation was written since. The one it was about is not known then.
+	_, err = s.UpsertUnitDecisions(ctx, "p2", "main", []venue.UnitDecision{{
+		ItemName: "a.md", Unit: "greeting", Variant: "nb", Updated: "2099-09-01T10:00:00Z",
+		Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected, DecidedBy: "u-ada",
+	}})
+	require.NoError(t, err)
+	require.NoError(t, s.RecordDraftBases(ctx, "p2", "main", []platstore.DraftBasis{
+		{ItemName: "a.md", Unit: "greeting", Variant: "nb", Basis: venue.SourceRevision(stored(), "en")},
+	}))
+	held, name = holds()
+	require.False(t, held)
+	require.Empty(t, name)
+	write("Hei")
+	held, name = holds()
+	assert.False(t, held)
+	assert.Equal(t, model.AbsentRevision, name, "a pull takes the new translation")
+	write("Hallo")
+	held, _ = holds()
+	assert.False(t, held, "nothing says that a reviewer rejected this one")
 }
 
 // runRejectedTranslation follows two translations of one document. A rejected

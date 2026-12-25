@@ -2,6 +2,7 @@ package host
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,8 +17,8 @@ import (
 )
 
 // rejectUnnamed files a rejection of the second text of harbor that names
-// neither the translation nor its source, as a server holds one from before it
-// recorded either. The translations were written an hour before.
+// neither the translation nor its source, as a pull records one the server holds
+// from before it recorded either. The translations were written an hour before.
 func rejectUnnamed(t *testing.T, f followFormat) *followProject {
 	t.Helper()
 	p := newTranslatedProject(t, f, harbor, french(harbor))
@@ -35,7 +36,8 @@ func rejectUnnamed(t *testing.T, f followFormat) *followProject {
 	at := time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339)
 	require.NoError(t, st.Put(t.Context(), state.UnitState{
 		Scope: scope, Unit: p.texts()[1].key, Variant: model.Variant("fr"), Status: model.TargetStatusDraft,
-		Decision: state.Decision{ReviewState: ReviewDecisionRejected, By: "ada", At: at}, Updated: at,
+		Decision:    state.Decision{ReviewState: ReviewDecisionRejected, By: "ada", At: at},
+		ContentHash: state.SourceHash(harbor[1]), Updated: at,
 	}))
 	return p
 }
@@ -50,6 +52,18 @@ func (p *followProject) crates() followText {
 	}
 	require.Fail(p.t, "the document has no text about the crates")
 	return followText{}
+}
+
+// rejects is the revision of the translation the rejection is read to be about,
+// "" for one it does not name.
+func (p *followProject) rejects() string {
+	p.t.Helper()
+	_, scope := p.ledger()
+	records, err := p.a.DocumentRecords(p.t.Context(), filepath.Dir(p.recipe), scope, pairingBlocks(p.t, p.a, p.recipe), "fr")
+	require.NoError(p.t, err)
+	u, ok := records.Of(p.crates().key)
+	require.True(p.t, ok)
+	return u.Revision
 }
 
 // put writes the translation of the rejected text as a change of origin.
@@ -121,6 +135,13 @@ func TestARejectionThatNamesNoTranslation(t *testing.T) {
 			p.put("test", "Sortez les caisses.")
 			p.heldBack(false, "after another edit")
 
+			other := french(added)
+			other[2] = "Enlevez les caisses."
+			writePairingFile(t, p.recipe, p.target(), f.write(other))
+			p.heldBack(false, "after an edit of the file")
+			writePairingFile(t, p.recipe, p.target(), f.write(french(added)))
+			p.heldBack(true, "with the file as it was")
+
 			p.decide(p.crates().key, ReviewDecisionApproved)
 			assert.Equal(t, 1, p.standing().AtLeast[string(model.TargetStatusEstablished)], "a new decision replaces it")
 		})
@@ -147,6 +168,51 @@ func TestARejectionThatNamesNoTranslation_IsDraftedAgain(t *testing.T) {
 	p.run()
 	assert.Equal(t, drafted, p.crates().target)
 	assert.Equal(t, was, written())
+}
+
+// An edit of the file ends the rejection, though nothing recorded the edit, and
+// a run leaves it. The rejection then has the name of what the edit replaced,
+// also when the text has another name since.
+func TestARejectionThatNamesNoTranslation_AnEditOfTheFile(t *testing.T) {
+	for name, above := range map[string][]string{"in place": nil, "with a text above it": {"Wear a vest."}} {
+		t.Run(name, func(t *testing.T) {
+			p := rejectUnnamed(t, followFormats[0])
+			rejected := model.RunsRevision(model.Variant("fr"), []model.Run{{Text: &model.TextRun{Text: p.crates().target}}})
+			text := slices.Concat(above, harbor)
+			p.writeSource(text...)
+			other := french(text)
+			other[len(above)+1] = "Enlevez les caisses."
+			writePairingFile(t, p.recipe, p.target(), p.f.write(other))
+			p.heldBack(false, "after the edit")
+			assert.Equal(t, rejected, p.rejects())
+			p.run()
+			assert.Equal(t, "Enlevez les caisses.", p.crates().target)
+			p.heldBack(false, "after a run")
+			assert.Equal(t, rejected, p.rejects())
+		})
+	}
+}
+
+// A translation written outside kapi is another than the rejected one only where
+// the history holds the text's own.
+func TestReplacedSince_WrittenOutsideKapi(t *testing.T) {
+	p := rejectUnnamed(t, followFormats[0])
+	loop := p.a.newLoopWrites(t.Context(), filepath.Dir(p.recipe))
+	_, scope := p.ledger()
+	for name, tc := range map[string]struct {
+		source, block string
+		want          bool
+	}{
+		"under its own name":           {source: "Unload the crates.", block: "p#2", want: true},
+		"under a neighbor's name":      {source: "Unload the crates.", block: "p#3", want: true},
+		"a text without a history":     {source: "Wear a vest.", block: "p#2"},
+		"one of two, under its name":   {source: "Close the gate.", block: "p#5", want: true},
+		"one of two, under a new name": {source: "Close the gate.", block: "p#6"},
+	} {
+		read := state.ReadTarget(gradeBlock(tc.source, "Autre chose."), "nb", "en")
+		_, replaced := loop.replacedSince(scope, tc.block, "fr", read, time.Now().UTC().Format(time.RFC3339))
+		assert.Equal(t, tc.want, replaced, name)
+	}
 }
 
 // The push sends the rejection under the name its text has now.

@@ -159,16 +159,15 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 			// A rejection stays with its text when a text added above it takes
 			// that one's name.
 			var names state.Names
-			writes := x.a.newLoopWrites(ctx, root).translations(scope, locale)
 			if translated, missing, terr := x.a.bilingualBlocks(ctx, u); terr == nil && !missing {
 				names = followBlocks(records, translated, func(b *model.Block) state.Reading {
 					return state.ReadTarget(b, model.LocaleID(locale), x.sourceLocale)
-				}, writes)
+				}, x.a.newLoopWrites(ctx, root).translations(scope, locale))
 				for _, b := range translated {
 					targets[blockKey(b)] = b.TargetText(model.LocaleID(locale))
 				}
 			} else {
-				names = followSources(records, blocks, x.sourceLocale, writes)
+				names = followSources(records, blocks, x.sourceLocale)
 			}
 			rel := blockstore.SourceNamespace(root, u.SourcePath)
 			for _, b := range blocks {

@@ -82,16 +82,18 @@ func markWritten(ctx context.Context, tx *sql.Tx, projectID, stream, blockID str
 			continue
 		}
 		if !had {
-			was = "" // there was nothing to reject
+			was = model.AbsentRevision
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE unit_decisions AS d SET draft_basis = b.source_revision, updated_at = ?,
-				revision = CASE WHEN d.review_state = 'rejected' AND d.revision = '' THEN ? ELSE d.revision END
+				revision = CASE WHEN d.review_state <> 'rejected' OR d.revision <> '' THEN d.revision
+					WHEN d.draft_basis = b.source_revision THEN ? ELSE ? END
 			 FROM blocks b
 			 WHERE b.project_id = ? AND b.stream = ? AND b.id = ?
 				AND d.project_id = ? AND d.stream = ? AND d.item_id = b.item_id AND d.unit = b.source_id
-				AND d.draft_basis <> b.source_revision AND d.variant = ?`,
-			now, was, projectID, stream, blockID, projectID, stream, bstore.VariantKeyText(key)); err != nil {
+				AND (d.draft_basis <> b.source_revision OR d.review_state = 'rejected' AND d.revision = '')
+				AND d.variant = ?`,
+			now, model.AbsentRevision, was, projectID, stream, blockID, projectID, stream, bstore.VariantKeyText(key)); err != nil {
 			return fmt.Errorf("mark the translations of block %s written: %w", blockID, err)
 		}
 	}

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -165,7 +166,10 @@ func owedRevisions(ctx context.Context, tx Runner, projectID, stream string, blo
 //
 // owed is what owedRevisions read. A rejection that names no wording held back
 // the translation this write replaces, so it is given that one's name, and the
-// same wording stays rejected when it comes back.
+// same wording stays rejected when it comes back. One that held nothing back,
+// because the unit had no translation or was written since, gets the name of no
+// wording (model.AbsentRevision). A checkout, which reads no draft mark, then
+// takes the new translation as well.
 func markWritten(ctx context.Context, tx Runner, projectID, stream string, changed []platstore.TargetRef, owed map[platstore.TargetRef]string) error {
 	now := time.Now().UTC()
 	for start := 0; start < len(changed); start += draftChunk {
@@ -174,7 +178,7 @@ func markWritten(ctx context.Context, tx Runner, projectID, stream string, chang
 		values := make([]string, len(chunk))
 		for i, ref := range chunk {
 			values[i] = fmt.Sprintf("($%d::text,$%d::text,$%d::text)", len(args)+1, len(args)+2, len(args)+3)
-			args = append(args, ref.BlockID, ref.Locale, owed[ref])
+			args = append(args, ref.BlockID, ref.Locale, cmp.Or(owed[ref], model.AbsentRevision))
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE unit_decisions d SET draft_basis = b.source_revision, updated_at = $3,
@@ -183,7 +187,7 @@ func markWritten(ctx context.Context, tx Runner, projectID, stream string, chang
 			 JOIN blocks b ON b.project_id = $1 AND b.stream = $2 AND b.id = v.block_id
 			 WHERE d.project_id = $1 AND d.stream = $2 AND d.item_id = b.item_id
 				AND d.unit = b.source_id AND d.variant = v.variant
-				AND d.draft_basis <> b.source_revision`, args...); err != nil {
+				AND (d.draft_basis <> b.source_revision OR d.review_state = 'rejected' AND d.revision = '')`, args...); err != nil {
 			return fmt.Errorf("mark the translations written: %w", err)
 		}
 	}

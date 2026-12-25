@@ -176,24 +176,39 @@ func writtenAt(r history.Row) string {
 
 // replacedSince returns the revision of the translation that was there at a
 // time, where somebody has written another since: it follows the changes that
-// left the translation read holds back to that time. A change kapi pull made is
-// no answer on its own, because the venue holds the decision too and names what
-// it rejects when a new translation replaces it.
+// left the translation read holds back to that time. A translation written
+// outside kapi is followed from the last recorded one of the same source. A
+// change kapi pull made is no answer on its own, because the venue holds the
+// decision too and names what it rejects when a new translation replaces it.
 //
 // A rejection that names no translation is read by it. It holds the text back
-// until somebody writes another translation.
+// until somebody writes another translation. It also does where the history
+// holds nothing of the text.
 func (w *loopWrites) replacedSince(doc, block, locale string, read state.Reading, since string) (string, bool) {
-	row, ok := w.wrote(doc, block, locale, read)
-	if !ok || row.After != read.Revision {
+	if w == nil || w.open() == nil {
 		return "", false
 	}
-	rows, err := w.hist.Edition(w.ctx, doc, row.Block, row.Edition, 0)
+	rows, err := w.hist.Document(w.ctx, doc)
 	if err != nil {
 		return "", false
 	}
-	was, written := read.Revision, false
+	edition := localeEdition(locale)
+	rows = slices.DeleteFunc(rows, func(r history.Row) bool { return r.Edition != edition })
+	// A read files what it finds changed under the name the text has by then,
+	// where the history before it can be a neighbor's.
+	seen := func(r history.Row) bool {
+		return r.Origin == history.OriginObserved && r.After == read.Revision && state.UpdatedBefore(since, writtenAt(r))
+	}
+	row, ok := w.wrote(doc, block, locale, read)
+	if !ok || row.After != read.Revision || seen(row) {
+		rows = slices.DeleteFunc(rows, seen)
+		if row, ok = lastOf(rows, block, read.ContentHash); !ok {
+			return "", false
+		}
+	}
+	was, written := row.After, row.After != read.Revision
 	for _, r := range rows {
-		if r.Op > row.Op || r.After != was {
+		if r.Block != row.Block || r.Op > row.Op || r.After != was {
 			continue
 		}
 		if !state.UpdatedBefore(since, writtenAt(r)) {
@@ -205,6 +220,27 @@ func (w *loopWrites) replacedSince(doc, block, locale string, read state.Reading
 		return "", false
 	}
 	return was, true
+}
+
+// lastOf is the latest of rows, latest first, that has the source text of the
+// content hash: the one under the block's own name, else the one under the only
+// other name that text had. Where it had several, nothing says which of them
+// the block is.
+func lastOf(rows []history.Row, block, hash string) (history.Row, bool) {
+	var others []history.Row
+	for _, r := range rows {
+		switch {
+		case hash == "" || r.ContentHash != hash:
+		case r.Block == block:
+			return r, true
+		case !slices.ContainsFunc(others, func(o history.Row) bool { return o.Block == r.Block }):
+			others = append(others, r)
+		}
+	}
+	if len(others) != 1 {
+		return history.Row{}, false
+	}
+	return others[0], true
 }
 
 // loopWrite reports whether a row records a translation a tool made from a
