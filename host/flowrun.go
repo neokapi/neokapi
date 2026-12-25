@@ -359,7 +359,7 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 	// run that quietly translated nothing would look like a converged one.
 	// Cancellation is not that, the run is being torn down, and the same
 	// convention governs the feeder's error below.
-	readHook, letGo, holdErr := a.FlowReadHook(ctx, spec, pctx, string(pctx.SourceLocale))
+	readHook, letGo, holdErr := a.FlowReadHook(ctx, spec, pctx, opts.ProjectPath, string(pctx.SourceLocale))
 	if holdErr != nil && !errors.Is(holdErr, context.Canceled) {
 		return nil, holdErr
 	}

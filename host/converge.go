@@ -736,7 +736,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 	defer func() { a.TargetLang = savedTarget }()
 
 	// The rules that hold a text back are read once, for every language and pass.
-	letGo, err := a.holdSource(ctx, spec, proj, projectDir, a.SourceLang)
+	letGo, err := a.holdSource(ctx, spec, proj, projectPath, a.SourceLang)
 	if err != nil {
 		return err
 	}
@@ -1010,7 +1010,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 			if serr != nil {
 				return fmt.Errorf("resolve source content: %w", serr)
 			}
-			settled, herr := a.settleAndCountHeldSource(ctx, root, a.SourceLang, translateAfter, srcUnits, admissionUnits)
+			settled, herr := a.settleAndCountHeldSource(ctx, projectPath, a.SourceLang, translateAfter, srcUnits, admissionUnits)
 			if herr != nil {
 				return fmt.Errorf("settle source for translate_after %q: %w", translateAfter, herr)
 			}

@@ -2691,16 +2691,6 @@ func (a *App) runProjectStepsOver(ctx context.Context, cmd Command, flowName str
 		}
 	}()
 
-	var proj *project.KapiProject
-	if a.ProjectContext != nil {
-		proj = a.ProjectContext.Project
-	}
-	letGo, err := a.holdSource(ctx, spec, proj, rCtx.ProjectDir, a.SourceLocale())
-	if err != nil {
-		return err
-	}
-	defer letGo()
-
 	// A convergence worker appends its progress tap as a trailing read-only
 	// step: it observes blocks leaving the pipeline and feeds the run's live
 	// unit_progress events. Never set outside converge workers.

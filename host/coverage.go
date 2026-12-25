@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"slices"
 
 	"github.com/neokapi/neokapi/core/blockstore"
@@ -30,7 +31,7 @@ func (a *App) computeSourceReadiness(ctx context.Context, proj *project.KapiProj
 		return SourceCoverage{}, err
 	}
 
-	states, _, unreadable, err := a.settleSourceStates(ctx, root, string(proj.Defaults.SourceLanguage), model.TranslateAfterNone, units)
+	states, unreadable, err := a.settleSourceStates(ctx, root, string(proj.Defaults.SourceLanguage), units)
 	if err != nil {
 		return SourceCoverage{}, err
 	}
@@ -64,26 +65,23 @@ func convergeTranslateAfter(proj *project.KapiProject) (model.TranslateAfterLeve
 }
 
 // settleSourceStates settles the project's source-locale blocks and returns each
-// translatable unit's rung on the source ladder (written or established), plus
-// how many the given level holds: a source that fails its checks, or one not yet
-// established under an `established` level.
+// translatable unit's rung on the source ladder, written or established. It holds
+// nothing: the report is owed whatever level the project waits for.
 //
 // It is the one source-axis derivation. Settling runs the provider-free source
-// checks (check.SettleSourceStatus), so the source line and the held count of
-// the same run agree on every format, including the many with nowhere to write
-// a per-block status. level == TranslateAfterNone holds nothing but still
-// settles, because the report is owed either way.
+// checks (check.SettleSourceStatus), so the source line agrees with a run on every
+// format, including the many with nowhere to write a per-block status.
 //
 // A format with no registered reader is the one survivable outcome here: the
 // file was never opened, and a format can come from a plugin that is missing on
 // this machine. The names are returned so a report can say what it did not
 // measure. Every other error propagates.
-func (a *App) settleSourceStates(ctx context.Context, root, sourceLang string, level model.TranslateAfterLevel, units []VerifyUnit) (states []string, held int, unreadable []string, err error) {
-	s, err := a.settleSource(ctx, root, sourceLang, level, units, nil)
+func (a *App) settleSourceStates(ctx context.Context, root, sourceLang string, units []VerifyUnit) (states, unreadable []string, err error) {
+	s, err := a.settleSource(ctx, root, "", sourceLang, model.TranslateAfterNone, units, nil)
 	if err != nil {
-		return nil, 0, nil, err
+		return nil, nil, err
 	}
-	return s.states, s.held, s.unreadable, nil
+	return s.states, s.unreadable, nil
 }
 
 // settledSource is one settle over the source: each translatable unit's rung,
@@ -102,9 +100,10 @@ type settledSource struct {
 // maxHeldWords is how many held texts the settle line names.
 const maxHeldWords = 5
 
-// settleSource settles every source file in units. feeds names the source
-// files whose translations the level can hold; nil counts every file.
-func (a *App) settleSource(ctx context.Context, root, sourceLang string, level model.TranslateAfterLevel, units []VerifyUnit, feeds map[string]bool) (settledSource, error) {
+// settleSource settles every source file in units. recipe is the project's, whose
+// word rules it reads at every level but `none`. feeds names the source files whose
+// translations the level can hold; nil counts every file.
+func (a *App) settleSource(ctx context.Context, root, recipe, sourceLang string, level model.TranslateAfterLevel, units []VerifyUnit, feeds map[string]bool) (settledSource, error) {
 	var states, words []string
 	held, heldOf := 0, 0
 	// Committed establishments, seeded onto each block before it settles, so
@@ -119,7 +118,7 @@ func (a *App) settleSource(ctx context.Context, root, sourceLang string, level m
 	var wording *wordingRules
 	if level != model.TranslateAfterNone {
 		var werr error
-		if wording, werr = a.newWordingRules(ctx, root, sourceLang); werr != nil {
+		if wording, werr = a.newWordingRules(ctx, recipe, sourceLang); werr != nil {
 			return settledSource{}, werr
 		}
 		defer wording.close()
@@ -182,7 +181,7 @@ func (a *App) settleSource(ctx context.Context, root, sourceLang string, level m
 // target language reports the source it has; heldOf counts the translatable
 // blocks in the files that feed a target, which is what the hold is measured
 // against.
-func (a *App) settleAndCountHeldSource(ctx context.Context, root, sourceLang string, level model.TranslateAfterLevel, srcUnits, targetUnits []VerifyUnit) (settledSource, error) {
+func (a *App) settleAndCountHeldSource(ctx context.Context, recipe, sourceLang string, level model.TranslateAfterLevel, srcUnits, targetUnits []VerifyUnit) (settledSource, error) {
 	if level == model.TranslateAfterNone {
 		return settledSource{}, nil
 	}
@@ -193,7 +192,7 @@ func (a *App) settleAndCountHeldSource(ctx context.Context, root, sourceLang str
 	// The target units come first, so a source file both lists name is read
 	// under the binding the fan-out reads it under.
 	units := append(append([]VerifyUnit{}, targetUnits...), srcUnits...)
-	return a.settleSource(ctx, root, sourceLang, level, units, feeds)
+	return a.settleSource(ctx, filepath.Dir(recipe), recipe, sourceLang, level, units, feeds)
 }
 
 // reviewedIndex maps each unit (document + block identity + locale) to its

@@ -329,7 +329,7 @@ func handleRunFlowWithProject(ctx context.Context, a *cli.App, projectPath strin
 			return nil, RunFlowOutput{}, err
 		}
 		defer cleanup()
-		readHook, release, err := a.FlowReadHook(ctx, spec, pctx, sourceLang)
+		readHook, release, err := a.FlowReadHook(ctx, spec, pctx, projectPath, sourceLang)
 		if err != nil {
 			return nil, RunFlowOutput{}, err
 		}

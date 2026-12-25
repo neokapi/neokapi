@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sync"
 
@@ -29,15 +30,17 @@ type wordingRules struct {
 	files map[string]checkRunOptions
 }
 
-// newWordingRules opens the wording rules of the project at root, or answers nil
-// outside a project. The caller closes what it returns.
-func (a *App) newWordingRules(ctx context.Context, root, sourceLang string) (*wordingRules, error) {
-	if root == "" {
+// newWordingRules opens the wording rules of the project whose recipe is at
+// recipe, or answers nil outside a project. The recipe can have another name than
+// kapi.yaml, so its directory does not name the project. The caller closes what it
+// returns.
+func (a *App) newWordingRules(ctx context.Context, recipe, sourceLang string) (*wordingRules, error) {
+	if recipe == "" {
 		return nil, nil
 	}
 	cmd := NewEnvCommand(ctx, "source-wording")
 	AddProjectFlag(cmd)
-	if err := cmd.Flags().Set(projectFlagName, root); err != nil {
+	if err := cmd.Flags().Set(projectFlagName, recipe); err != nil {
 		return nil, fmt.Errorf("bind project: %w", err)
 	}
 	w := &wordingRules{app: a, cmd: cmd, source: model.LocaleID(sourceLang), files: map[string]checkRunOptions{}}
@@ -135,16 +138,16 @@ func (at atPoint) wordRules() []profile.TermRuleSet {
 // Every runner that can run that stage reads through it: the stage refuses a text
 // without a verdict. It is nil for a run without the stage. Files read at the same
 // time may share it. release closes the rules.
-func (a *App) sourceHoldHook(ctx context.Context, spec *flow.StepsSpec, proj *project.KapiProject, root, sourceLang string) (hook func(string, *model.Block), release func(), err error) {
+func (a *App) sourceHoldHook(ctx context.Context, spec *flow.StepsSpec, proj *project.KapiProject, recipe, sourceLang string) (hook func(string, *model.Block), release func(), err error) {
 	release = func() {}
 	if !holdsSource(spec) {
 		return nil, release, nil
 	}
-	approved, err := a.SourceStateSeeder(ctx, proj, root, sourceLang)
+	approved, err := a.SourceStateSeeder(ctx, proj, filepath.Dir(recipe), sourceLang)
 	if err != nil {
 		return nil, release, fmt.Errorf("read source approvals: %w", err)
 	}
-	w, err := a.newWordingRules(ctx, root, sourceLang)
+	w, err := a.newWordingRules(ctx, recipe, sourceLang)
 	if err != nil {
 		return nil, release, err
 	}
@@ -164,19 +167,15 @@ func (a *App) sourceHoldHook(ctx context.Context, spec *flow.StepsSpec, proj *pr
 // (flow.FileRunnerConfig's SeedBlockState), for a runner that gets its own: it
 // marks the blocks kept as written, then holds texts back (sourceHoldHook).
 // release closes the rules.
-func (a *App) FlowReadHook(ctx context.Context, spec *flow.StepsSpec, pctx *project.ProjectContext, sourceLang string) (hook func(string, *model.Block), release func(), err error) {
-	hold, release, err := a.sourceHoldHook(ctx, spec, pctx.Project, pctx.ProjectDir, sourceLang)
+func (a *App) FlowReadHook(ctx context.Context, spec *flow.StepsSpec, pctx *project.ProjectContext, recipe, sourceLang string) (hook func(string, *model.Block), release func(), err error) {
+	hold, release, err := a.sourceHoldHook(ctx, spec, pctx.Project, recipe, sourceLang)
 	return thenBlockHook(keepAsWrittenHook(pctx.Project, pctx.ProjectDir), hold), release, err
 }
 
 // holdSource puts sourceHoldHook on the App for a run of the flow, and answers
-// what takes it off again. A run already holding (a convergence run, whose workers
-// share its hook) keeps the one it has.
-func (a *App) holdSource(ctx context.Context, spec *flow.StepsSpec, proj *project.KapiProject, root, sourceLang string) (done func(), err error) {
-	if a.sourceHold != nil {
-		return func() {}, nil
-	}
-	hook, release, err := a.sourceHoldHook(ctx, spec, proj, root, sourceLang)
+// what takes it off again. The workers of a convergence run share its hook.
+func (a *App) holdSource(ctx context.Context, spec *flow.StepsSpec, proj *project.KapiProject, recipe, sourceLang string) (done func(), err error) {
+	hook, release, err := a.sourceHoldHook(ctx, spec, proj, recipe, sourceLang)
 	if err != nil {
 		return release, err
 	}

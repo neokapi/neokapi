@@ -136,7 +136,11 @@ func recordingProject(t *testing.T, files ...string) (recipe string, write func(
 	for _, f := range files {
 		write(f, "The account of "+f+".")
 	}
+	// A recipe can have a name of its own.
 	recipe = filepath.Join(root, project.RecipeFileName)
+	if len(files) > 1 {
+		recipe = filepath.Join(root, "site.yaml")
+	}
 	translate := flow.FlowStep{Tool: "translate", Config: map[string]any{"provider": "demo"}}
 	require.NoError(t, project.Save(recipe, &project.KapiProject{
 		Version: project.CurrentVersion, Name: "Recorded",
@@ -150,7 +154,7 @@ func recordingProject(t *testing.T, files ...string) (recipe string, write func(
 	writeConceptsBundle(t, filepath.Join(root, project.RelStatePath(ktb.ConventionalName)), []termtypes.Concept{
 		{ID: "c-account", Terms: []termtypes.Term{{Text: "account", Locale: model.LocaleEnglish, Status: model.TermForbidden}}},
 	})
-	readProjectContext(t, root)
+	readContextAt(t, recipe)
 	t.Chdir(root)
 	return recipe, write, func() string {
 		mu.Lock()
@@ -173,7 +177,9 @@ func TestForbiddenWord_NeverReachesTheAI(t *testing.T) {
 			cmd.Flags().String(projectFlagName, recipe, "")
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
-			return a.RunDefaultFlowConverge(cmd, loadRecipe(t, recipe), recipe, ConvergeOptions{MaxPasses: 1, noChecks: true})
+			proj, err := project.Load(recipe)
+			require.NoError(t, err)
+			return a.RunDefaultFlowConverge(cmd, proj, recipe, ConvergeOptions{MaxPasses: 1, noChecks: true})
 		},
 		"kapi run": func(t *testing.T, recipe string) error {
 			a := &App{SourceLang: "en", Quiet: true}
@@ -203,6 +209,9 @@ func TestForbiddenWord_NeverReachesTheAI(t *testing.T) {
 					assert.Contains(t, first, f+" greets you.")
 					assert.NotContains(t, first, "The account of "+f)
 				}
+				held := &App{SourceLang: "en"}
+				held.InitRegistries()
+				assert.Len(t, heldKeys(t, held, recipe), len(files), "the review lists them")
 
 				write("alpha", "The profile of alpha.")
 				require.NoError(t, run(t, recipe))
@@ -228,9 +237,11 @@ func TestConverge_AProjectThatWaitsForNothingHoldsNoWord(t *testing.T) {
 func TestSourceHoldHook_RulesThatCannotBeReadHold(t *testing.T) {
 	a, _, recipe := newWordedProject(t, "")
 	root := filepath.Dir(recipe)
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
 	holds := prependTranslateAfter(&flow.StepsSpec{}, model.TranslateAfterWritten)
 	ctx, cancel := context.WithCancel(t.Context())
-	hook, release, err := a.sourceHoldHook(ctx, holds, loadRecipe(t, recipe), root, "en")
+	hook, release, err := a.sourceHoldHook(ctx, holds, proj, recipe, "en")
 	require.NoError(t, err)
 	defer release()
 	settled := func() bool {
@@ -244,7 +255,7 @@ func TestSourceHoldHook_RulesThatCannotBeReadHold(t *testing.T) {
 	assert.True(t, settled())
 
 	for _, spec := range []*flow.StepsSpec{{}, prependTranslateAfter(nil, model.TranslateAfterNone)} {
-		hook, release, err := a.sourceHoldHook(t.Context(), spec, loadRecipe(t, recipe), root, "en")
+		hook, release, err := a.sourceHoldHook(t.Context(), spec, proj, recipe, "en")
 		require.NoError(t, err)
 		release()
 		assert.Nil(t, hook)
