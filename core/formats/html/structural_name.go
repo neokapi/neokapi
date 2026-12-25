@@ -41,6 +41,7 @@ const textStepName = "text()"
 // ordinalStep renders one path step, suffixing the ordinal only past the first
 // occurrence.
 func ordinalStep(name string, ordinal int) string {
+	name = model.SharedStep(name)
 	if ordinal > 1 {
 		return name + model.NameOrdinalSeparator + strconv.Itoa(ordinal)
 	}
@@ -50,7 +51,7 @@ func ordinalStep(name string, ordinal int) string {
 // idStep renders the step for an element carrying an id. The `-id` suffix marks
 // the step as a natural key rather than a tag name, and keeps a page whose
 // element is `<p id="p">` from naming it the same as a bare second `<p>`.
-func idStep(id string) string { return id + "-id" }
+func idStep(id string) string { return model.SharedStep(id) + "-id" }
 
 // domNamer names the nodes of one parsed document. A node's ordinal depends on
 // every preceding sibling. Counting them on each call makes naming every child
