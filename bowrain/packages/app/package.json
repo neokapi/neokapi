@@ -27,10 +27,10 @@
     "@neokapi/project-screens": "*",
     "@neokapi/ui": "*",
     "@neokapi/ui-primitives": "*",
-    "@tanstack/react-query": "^5.108.8",
+    "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-router": "^1.171.0",
-    "lucide-react": "^1.94.0",
-    "zustand": "^5.0.16"
+    "lucide-react": "^1.95.0",
+    "zustand": "^5.1.1"
   },
   "peerDependencies": {
     "react": "^19.3.1",
