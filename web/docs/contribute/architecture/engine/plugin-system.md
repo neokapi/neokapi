@@ -188,8 +188,13 @@ Used for `commands`. kapi forks and executes the plugin once per invocation:
 The plugin inherits stdin, stdout and stderr. The environment includes
 `KAPI_PLUGIN_DIR`, `KAPI_PLUGIN_NAME` and `KAPI_PLUGIN_VERSION`. It inherits
 kapi's environment **except** the provider API-key variables, because
-installing a plugin does not give it the user's model credentials. kapi passes
-the exit code through. The plugin keeps no state between calls.
+installing a plugin does not give it the user's model credentials. The plugin
+keeps no state between calls.
+
+A command that fails says why on stderr and exits with a code above zero. kapi
+passes the code through and prints nothing more, so with `--json` stderr holds
+the plugin's one object. A plugin that a signal ended has said nothing, and
+kapi reports it.
 
 #### Extending an existing command {#command-contributions}
 

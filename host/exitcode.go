@@ -41,6 +41,17 @@ var ErrCheckNotRun = errors.New("the check did not run")
 // responsible for writing any output of its own before returning it.
 var ErrSilentExit = errors.New("")
 
+// ErrorShown reports that the person has already read why err failed, so the
+// command line prints nothing more: the command wrote its own output
+// (ErrSilentExit), or a plugin that ran on their terminal said it there.
+func ErrorShown(err error) bool {
+	if errors.Is(err, ErrSilentExit) {
+		return true
+	}
+	var said interface{ Shown() bool }
+	return errors.As(err, &said) && said.Shown()
+}
+
 // exitCoder is implemented by any error that carries an explicit process exit
 // code. ExitCode checks for this interface via errors.As so that packages
 // inside host/ (e.g. host/pluginhost) can return a conforming type without

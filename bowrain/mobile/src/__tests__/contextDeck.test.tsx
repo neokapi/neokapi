@@ -168,6 +168,22 @@ describe("ContextCard", () => {
     expect(screen.getByTestId("context-author")).toHaveTextContent(/Agent · Session 0ab4e399/);
   });
 
+  it("shows a word to write, a word to avoid, and a rule stated in a sentence", async () => {
+    const view = await render(
+      <ContextCard card={{ ...rule, term: { term: "", replacement: "encryption" } }} />,
+    );
+    expect(screen.getByTestId("context-use")).toHaveTextContent("encryption");
+    expect(screen.queryByTestId("context-avoid")).toBeNull();
+    await view.rerender(<ContextCard card={{ ...rule, term: { term: "widgetron" } }} />);
+    expect(screen.queryByTestId("context-use")).toBeNull();
+    expect(screen.getByText("Avoid")).toBeOnTheScreen();
+    expect(screen.getByTestId("context-avoid")).toHaveTextContent("widgetron");
+    await view.rerender(
+      <ContextCard card={{ ...rule, term: undefined, text: "In nb, accept logg på." }} />,
+    );
+    expect(screen.getByText("In nb, accept logg på.")).toBeOnTheScreen();
+  });
+
   it("shows a concept's terms, source first, and says who keeps a person's own item", async () => {
     await render(<ContextCard card={concept} />);
     const terms = screen.getAllByTestId("context-term");

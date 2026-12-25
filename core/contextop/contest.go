@@ -67,7 +67,7 @@ func contest(records []Record, establishedAt []int64) {
 	}
 	for _, pair := range candidatePairs(records, live) {
 		a, b := &records[live[pair[0]]], &records[live[pair[1]]]
-		if a.Established && b.Established {
+		if a.Established && b.Established || a.Subject.Language() != b.Subject.Language() {
 			continue
 		}
 		if !meet(*a, *b) {

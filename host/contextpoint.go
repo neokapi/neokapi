@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -343,11 +344,16 @@ type ContextSuggestion struct {
 	// ContestedBy names the operations on the other side of a disagreement.
 	ContestedBy []string `json:"contested_by,omitempty"`
 	// Term is the form a term suggestion avoids, Forms the other forms it
-	// avoids, and Replacement the form to write instead. All are empty for a
-	// note.
+	// avoids, and Replacement the form to write. A suggestion of a word to
+	// write names no Term, and one of a word to avoid may name no
+	// Replacement. All are empty for a note.
 	Term        string   `json:"term,omitempty"`
 	Forms       []string `json:"forms,omitempty"`
 	Replacement string   `json:"replacement,omitempty"`
+	// Sentence states a term suggestion whose standing or language is not the
+	// usual one: a word the project accepts, a deprecated one, or a word in
+	// another language than the project is written in.
+	Sentence string `json:"sentence,omitempty"`
 	// Advisory says the rule would report without failing a check once a
 	// person keeps it. It decides nothing while the operation is a
 	// suggestion.
@@ -1079,6 +1085,7 @@ func contextSuggestions(advisory []coreprofile.TermRule, records []contextop.Rec
 			entry.Kind = string(r.Subject.Kind)
 			entry.Status = string(r.Status)
 			entry.ContestedBy = r.ContestedBy
+			entry.Sentence = entrySentence(r.Subject)
 			if entry.Note == "" {
 				entry.Note = r.Subject.Text
 			}
@@ -1096,9 +1103,56 @@ func contextSuggestions(advisory []coreprofile.TermRule, records []contextop.Rec
 		out = append(out, entry)
 	}
 
+	out = append(out, uncheckedAt(records, coordinates, space, at)...)
 	out = append(out, notesAt(records, coordinates, space, at)...)
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+// entrySentence states a term rule whose standing or language is not the usual
+// one, and is empty for any other subject.
+func entrySentence(s optypes.Subject) string {
+	if s.Entry == nil {
+		return ""
+	}
+	return rulesview.Sentence(s)
+}
+
+// uncheckedAt renders the suggested term rules among records that hold at a
+// point and that no check reports (optypes.Subject.CheckedRule), so no
+// resolution carries them.
+func uncheckedAt(records []contextop.Record, coordinates map[string]string, space axis.Space, at time.Time) []ContextSuggestion {
+	var out []ContextSuggestion
+	seen := map[string]bool{}
+	for _, r := range records {
+		rule, ok := r.Rule()
+		if _, checked := r.CheckedRule(); !ok || checked || !r.Status.Advisory() {
+			continue
+		}
+		key := suggestionKey(r.Subject.Phrase())
+		if seen[key] || !r.Scope.CoversIn(space, coordinates) || !r.Scope.InForce(at) {
+			continue
+		}
+		seen[key] = true
+		out = append(out, ContextSuggestion{
+			Operation:   r.ID,
+			Kind:        string(optypes.SubjectTerm),
+			Status:      string(r.Status),
+			Term:        rule.Term,
+			Forms:       rule.Forms,
+			Replacement: rule.Replacement,
+			Sentence:    entrySentence(r.Subject),
+			Advisory:    rule.Advisory,
+			Note:        r.Subject.Text,
+			ContestedBy: r.ContestedBy,
+			SuggestedBy: cmp.Or(r.Actor.Name, string(r.Actor.Kind)),
+			Session:     r.Actor.Session,
+			Evidence:    r.Evidence,
+			Standing:    r.Standing,
+			At:          r.At.UTC().Format(time.RFC3339),
+		})
 	}
 	return out
 }
@@ -1432,14 +1486,20 @@ func suggestionLine(c ContextSuggestion) string {
 	switch {
 	case c.Kind == string(optypes.SubjectNote):
 		fmt.Fprintf(&b, "- %s", c.Text)
-	case c.Replacement != "" && c.Replacement != c.Term:
+	case c.Sentence != "":
+		fmt.Fprintf(&b, "- %s", strings.TrimSuffix(c.Sentence, "."))
+	case c.Term == "":
+		fmt.Fprintf(&b, "- %s", c.Replacement)
+	default:
 		avoid := make([]string, 0, 1+len(c.Forms))
 		for _, form := range append([]string{c.Term}, c.Forms...) {
 			avoid = append(avoid, strconv.Quote(form))
 		}
-		fmt.Fprintf(&b, "- %s, not %s", c.Replacement, strings.Join(avoid, ", "))
-	default:
-		fmt.Fprintf(&b, "- %s", c.Term)
+		if c.Replacement == "" {
+			fmt.Fprintf(&b, "- avoid %s", strings.Join(avoid, ", "))
+		} else {
+			fmt.Fprintf(&b, "- %s, not %s", c.Replacement, strings.Join(avoid, ", "))
+		}
 	}
 	if c.Note != "" && c.Note != c.Text {
 		fmt.Fprintf(&b, ": %s", c.Note)
