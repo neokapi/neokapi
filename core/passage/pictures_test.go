@@ -39,7 +39,7 @@ func TestReader_Pictures(t *testing.T) {
 	r := checkout(t, map[string]string{
 		"deck.pptx":    string(testutil.BuildDeck(t, "!pier Harbour !pier Boats", "!web:Map Berths", "!pier")),
 		"nb/deck.pptx": string(testutil.BuildDeck(t, "!pier Havn !pier Båter", "!web:Kart Kaier", "!pier")),
-		"mute.pptx":    string(testutil.BuildDeck(t, "!pier", "!web", "Harbour")),
+		"mute.pptx":    string(testutil.BuildDeck(t, "!pier", "!web", "Harbour !pier Boats", "Crews Nets Ropes Sails")),
 	})
 	whole := []string{
 		"Harbour", "  below " + pier, "  below " + pier, "Boats",
@@ -60,8 +60,14 @@ func TestReader_Pictures(t *testing.T) {
 
 	first := doc
 	first.Ref.Doc = "mute.pptx"
-	assert.Equal(t, []string{"Harbour", "  above " + pier + " slide=1", "  above linked slide=2"}, withPictures(read(first)),
-		"what comes before the first text of a document stands at that text")
+	assert.Equal(t, []string{"Harbour", "  above " + pier + " slide=1", "  above linked slide=2", "  below " + pier, "Boats", "Crews", "Nets", "Ropes", "Sails"},
+		withPictures(read(first)), "what comes before the first text of a document stands at that text")
+	later := first
+	later.Ref.Block, later.Limit = keyOf(t, r, "mute.pptx", "Ropes"), 3
+	assert.Equal(t, []string{"Nets", "Ropes", "Sails"}, withPictures(read(later)), "and at no other")
+	narrowed := first
+	narrowed.Only = &passage.Only{Text: "boats"}
+	assert.Equal(t, []string{"Boats"}, withPictures(read(narrowed)), "nor at the first one that is left of it")
 
 	pages := []string{}
 	for q := doc; ; {
@@ -82,6 +88,32 @@ func TestReader_ManyPictures(t *testing.T) {
 	p, err := r.Read(context.Background(), passage.Request{Ref: passage.At("deck.pptx", "", model.EditionKey{}), Extent: passage.ExtentDocument})
 	require.NoError(t, err)
 	assert.Len(t, p.Units[0].Pictures, 100)
+}
+
+// TestReader_PictureInACell: only a picture that stands in a table has a cell of
+// its own, and never one that no table has.
+func TestReader_PictureInACell(t *testing.T) {
+	inTable, alone := model.NewBlock("pier", "North pier"), model.NewBlock("after", "After the table")
+	inTable.SetStructure(&model.StructureAnnotation{Role: model.RoleTableCell, Cell: &model.CellPosition{Table: "t", Row: 2, Column: 1}})
+	at := func(place model.PicturePlace, row, column int) model.Picture {
+		return model.Picture{Part: "pier.png", At: place, Row: row, Column: column}
+	}
+	r := &passage.Reader{Source: oneStretch{
+		Document: passage.Document{Doc: "berths.xlsx", Format: "openxml", Language: "en"}, At: -1,
+		Blocks: []passage.Block{
+			{Block: inTable, Pictures: []model.Picture{at(model.PictureBelow, 2, 3), at(model.PictureInText, 2, 3), at(model.PictureBelow, 9_000_000, 3), at(model.PictureBelow, 0, 0)}},
+			{Block: alone, Pictures: []model.Picture{at(model.PictureBelow, 2, 3)}},
+		},
+	}}
+	p, err := r.Read(t.Context(), passage.Request{Ref: passage.At("berths.xlsx", "", model.EditionKey{}), Extent: passage.ExtentDocument})
+	require.NoError(t, err)
+	var cells [][2]int
+	for _, u := range p.Units {
+		for _, pic := range u.Pictures {
+			cells = append(cells, [2]int{pic.Row, pic.Column})
+		}
+	}
+	assert.Equal(t, [][2]int{{2, 3}, {}, {}, {}, {}}, cells)
 }
 
 // Word gives every picture and shape a name, and shows it on no page.

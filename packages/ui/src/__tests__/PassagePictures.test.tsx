@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // The pictures of a document: where each one stands, what is drawn, and what
 // stands in the place of one that isn't.
-import type { Passage, PassagePicture } from "@neokapi/contract-types";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { Passage, PassagePicture, Run } from "@neokapi/contract-types";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { LoadPictureContext, PassageView, type LoadPicture } from "../components/passage";
 import {
@@ -33,6 +33,8 @@ function draw(p: Passage, load?: LoadPicture) {
 }
 
 const pictures = () => [...document.querySelectorAll<HTMLElement>("[data-document-picture]")];
+/** The words of the pictures that are not drawn, in reading order. */
+const framed = () => pictures().map((p) => p.textContent);
 const images = () => [...document.querySelectorAll("img")];
 /** The page in reading order: the units by id, and the pictures by their words. */
 const order = () =>
@@ -61,6 +63,22 @@ describe("PassageView: pictures", () => {
     expect(within(paragraph).getByAltText("Buoy")).toBeTruthy();
   });
 
+  it("puts each of several pictures at its own place", () => {
+    const code = (id: string): Run => ({ ph: { id, type: "media:image", data: "" } });
+    const pictures: PassagePicture[] = [
+      { at: "below", text: "Under it" },
+      { at: "in_text", code: "2", text: "Second" },
+      { at: "in_text", code: "1", text: "First" },
+      { at: "above", text: "Over it" },
+    ];
+    draw(
+      passage({
+        units: [unit("p1", "paragraph", [code("1"), { text: " and " }, code("2")], { pictures })],
+      }),
+    );
+    expect(framed()).toEqual(["Over it", "First", "Second", "Under it"]);
+  });
+
   it("draws a picture in the text once when both languages are shown", async () => {
     draw(guideTranslated, loadFromFile);
     await waitFor(() => expect(images()).toHaveLength(2));
@@ -75,6 +93,17 @@ describe("PassageView: pictures", () => {
     expect(cell.cellIndex).toBe(1);
     expect(cell.closest("tr")!.textContent).toContain("North pier");
     expect(screen.getAllByRole("row")).toHaveLength(3);
+  });
+
+  it("lays out a sheet with a picture in its last cell as it lays out one with a text there", () => {
+    const [, , pier] = sheetWithPictures.units;
+    const picture = { ...pier!.pictures![0]!, row: 1_048_576, column: 16_384 };
+    draw({
+      ...sheetWithPictures,
+      units: sheetWithPictures.units.map((u) => (u === pier ? { ...u, pictures: [picture] } : u)),
+    });
+    expect(screen.getByText("The north pier").closest("td")).toBeTruthy();
+    expect(document.querySelectorAll("td, th").length).toBeLessThan(60);
   });
 
   it("names a slide without a text once, at its first picture", async () => {
@@ -103,17 +132,17 @@ describe("PassageView: pictures", () => {
 
   it("draws the whole picture when a crop leaves nothing of it", async () => {
     draw(
-      one({ id: "a", width: 100, height: 50, crop: { left: 0.5, top: 0, right: 0.5, bottom: 0 } }),
+      one({ id: "a", width: 100, height: 50, crop: { left: 0.7, top: 0, right: 0.7, bottom: 0 } }),
       () => Promise.resolve({ url: OWN }),
     );
-    expect((await screen.findByRole("img")).style.width).toBe("");
+    expect((await screen.findByRole("img")).style.left).toBe("");
   });
 
   it("says in the frame what the picture shows and why it isn't there", async () => {
     draw(picturesNotShown, loadFromFile);
     await screen.findByText("Too large to show here");
     expect(images()).toHaveLength(0);
-    expect(pictures().map((p) => p.textContent)).toEqual([
+    expect(framed()).toEqual([
       "The harbour from the airLinked, not part of the file",
       "Visitors for each monthThis kind of picture is not shown here",
       "All berthsToo large to show here",
@@ -139,11 +168,7 @@ describe("PassageView: pictures", () => {
   it("has a frame with the words where nobody reads the file", () => {
     draw(guideWithPictures);
     expect(images()).toHaveLength(0);
-    expect(pictures().map((p) => p.textContent)).toEqual([
-      "Buoy",
-      "Picture",
-      "A plan of the guest berths",
-    ]);
+    expect(framed()).toEqual(["Buoy", "Picture", "A plan of the guest berths"]);
   });
 
   it("follows no address out of the app", async () => {
@@ -158,19 +183,30 @@ describe("PassageView: pictures", () => {
     expect(screen.getByText("The picture could not be read")).toBeTruthy();
   });
 
-  it("never shows the picture of one place at another", async () => {
-    let answer: (url: string) => void = () => {};
+  it("shows the frame of the next picture and not the one before", async () => {
     const show = draw(one({ id: "a", text: "First" }), (_, id) =>
-      id === "a"
-        ? new Promise((resolve) => (answer = (url) => resolve({ url })))
-        : Promise.resolve({ withheld: "size" }),
+      id === "a" ? Promise.resolve({ url: OWN }) : new Promise(() => {}),
     );
+    await screen.findByAltText("First");
     show(one({ id: "b", text: "Second" }));
-    await screen.findByText("Too large to show here");
-    answer(OWN);
-    await Promise.resolve();
     expect(images()).toHaveLength(0);
     expect(screen.getByText("Second")).toBeTruthy();
+  });
+
+  it("leaves out an answer that comes after a newer one", async () => {
+    const NEWER = "data:image/png;base64,AAAA";
+    let late: () => void = () => {};
+    const old: LoadPicture = () => new Promise((done) => (late = () => done({ url: OWN })));
+    const view = (load: LoadPicture) => (
+      <LoadPictureContext.Provider value={load}>
+        <PassageView passage={one({ id: "a" })} />
+      </LoadPictureContext.Provider>
+    );
+    const { rerender } = render(view(old));
+    rerender(view(() => Promise.resolve({ url: NEWER })));
+    expect((await screen.findByRole("img")).getAttribute("src")).toBe(NEWER);
+    await act(async () => late());
+    expect(screen.getByRole("img").getAttribute("src")).toBe(NEWER);
   });
 
   it("asks for a picture when the reader comes near it", async () => {
@@ -199,6 +235,6 @@ describe("PassageView: pictures", () => {
 
   it("leaves out what stands after a text when the document is narrowed", () => {
     draw({ ...guideWithPictures, only: "waiting" } as Passage);
-    expect(pictures().map((p) => p.textContent)).toEqual(["Buoy"]);
+    expect(framed()).toEqual(["Buoy"]);
   });
 });

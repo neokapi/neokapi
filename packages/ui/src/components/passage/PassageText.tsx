@@ -144,7 +144,7 @@ export function PassageText({
       const on = placed.marks.filter(
         (m) => m.end === m.start && m.code === c.span.id && m.start === c.offset,
       );
-      const drawn = pictures?.filter((p) => p.at === "in_text" && p.code === c.span.id) ?? [];
+      const drawn = pictures?.filter((p) => p.code === c.span.id) ?? [];
       const chip =
         drawn.length > 0 ? (
           drawn.map((p, i) => <DocumentPicture key={i} picture={p} />)

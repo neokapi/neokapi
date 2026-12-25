@@ -192,7 +192,7 @@ func TestPictures_Word(t *testing.T) {
 		return `<w:r><mc:AlternateContent><mc:Choice Requires="wps">` + choice + `</mc:Choice><mc:Fallback>` + fallback + `</mc:Fallback></mc:AlternateContent></w:r>`
 	}
 	inner := func(run string) string { return strings.TrimSuffix(strings.TrimPrefix(run, "<w:r>"), "</w:r>") }
-	vml := `<w:pict><v:shape id="s" style="position:absolute;width:75pt;height:37.5pt" alt="An old picture"><v:imagedata r:id="rTwo" o:title=""/></v:shape></w:pict>`
+	vml := `<w:pict><v:shape id="s" style="position:absolute;width:75pt;height:37.5pt" alt="An old picture"><v:imagedata id="rPic" r:id="rTwo" o:title=""/></v:shape></w:pict>`
 	box := func(content string) string {
 		return `<w:drawing><wp:inline><wp:extent cx="1905000" cy="952500"/><wp:docPr id="3" name="Shape 3"/><a:graphic><a:graphicData uri="x">` +
 			`<wps:wsp><wps:spPr/><wps:txbx><w:txbxContent>` + content + `</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing>`
@@ -329,6 +329,22 @@ func TestPictures_Slide(t *testing.T) {
 			shape("sp", "", "", "", size(952500, 476250)+`<a:blipFill><a:blip r:embed="rTwo"/></a:blipFill>`, said("On the picture")),
 			[]string{"On the picture", "[below from=ppt/media/boat.png size=100x50]"},
 		},
+		"as the fill of a shape with a text and an alternative text": {
+			shape("sp", ` descr="The harbour"`, "", "", size(952500, 476250)+`<a:blipFill><a:blip r:embed="rTwo"/></a:blipFill>`, said("On the picture")),
+			[]string{"The harbour", "On the picture", `[below from=ppt/media/boat.png text="The harbour" captioned size=100x50]`},
+		},
+		"written twice, for a program that knows less": {
+			text("Harbour") + `<mc:AlternateContent><mc:Choice Requires="p14">` + pic("", "rPic", "", size(952500, 476250)) + `</mc:Choice><mc:Fallback>` + pic("", "rTwo", "", size(952500, 476250)) + `</mc:Fallback></mc:AlternateContent>`,
+			[]string{"Harbour", "[below from=ppt/media/pier.png size=100x50]"},
+		},
+		"only for a program that knows less": {
+			text("Harbour") + `<mc:AlternateContent><mc:Choice Requires="v"><p:oleObj/></mc:Choice><mc:Fallback>` + pic("", "rTwo", "", size(952500, 476250)) + `</mc:Fallback></mc:AlternateContent>`,
+			[]string{"Harbour", "[below from=ppt/media/boat.png size=100x50]"},
+		},
+		"with a width and no height": {
+			text("Harbour") + pic("", "rPic", "", size(952500, 0)),
+			[]string{"Harbour", "[below from=ppt/media/pier.png]"},
+		},
 		"as the bullets of a text": {
 			shape("sp", "", "", "", size(952500, 476250), `<p:txBody><a:bodyPr/><a:p><a:pPr><a:buBlip><a:blip r:embed="rTwo"/></a:buBlip></a:pPr><a:r><a:t>One</a:t></a:r></a:p></p:txBody>`),
 			[]string{"One"},
@@ -381,6 +397,11 @@ func TestPictures_Sheet(t *testing.T) {
 			assert.Equal(t, tt.want, unnamed(shownIn(streamOf(t, sheetPictureFile(t, rows, tt.anchors), "a.xlsx", nil))))
 		})
 	}
+	t.Run("before the first text", func(t *testing.T) {
+		file := sheetPictureFile(t, `<row r="5">`+cell("B5", "Berth")+cell("C5", "Depth")+`</row>`, anchor("oneCellAnchor", 0, 0, one, "rPic", "", ""))
+		assert.Equal(t, []string{"Berth", "[below from=xl/media/pier.png cell=1,1 size=100x50]", "Depth"},
+			unnamed(shownIn(streamOf(t, file, "a.xlsx", nil))))
+	})
 }
 
 // TestPictures_LeftOut: a reader that leaves out what no translator works on says
