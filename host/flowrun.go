@@ -359,7 +359,7 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 	// run that quietly translated nothing would look like a converged one.
 	// Cancellation is not that, the run is being torn down, and the same
 	// convention governs the feeder's error below.
-	letGo, holdErr := a.holdSource(ctx, spec, pctx.Project, pctx.ProjectDir, string(pctx.SourceLocale))
+	readHook, letGo, holdErr := a.FlowReadHook(ctx, spec, pctx, string(pctx.SourceLocale))
 	if holdErr != nil && !errors.Is(holdErr, context.Canceled) {
 		return nil, holdErr
 	}
@@ -469,7 +469,7 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 				ConfigureWriter: func(writer format.DataFormatWriter, fmtName registry.FormatID) error {
 					return pctx.ConfigureWriterFor(writer, string(fmtName), item)
 				},
-				SeedBlockState: thenBlockHook(keepAsWrittenHook(pctx.Project, pctx.ProjectDir), a.sourceHold),
+				SeedBlockState: readHook,
 
 				TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(lang)),
 				Recorder:        recorder,

@@ -160,6 +160,15 @@ func (a *App) sourceHoldHook(ctx context.Context, spec *flow.StepsSpec, proj *pr
 	}), w.close, nil
 }
 
+// FlowReadHook is what a run of a project's flow does to each block as it is read
+// (flow.FileRunnerConfig's SeedBlockState), for a runner that gets its own: it
+// marks the blocks kept as written, then holds texts back (sourceHoldHook).
+// release closes the rules.
+func (a *App) FlowReadHook(ctx context.Context, spec *flow.StepsSpec, pctx *project.ProjectContext, sourceLang string) (hook func(string, *model.Block), release func(), err error) {
+	hold, release, err := a.sourceHoldHook(ctx, spec, pctx.Project, pctx.ProjectDir, sourceLang)
+	return thenBlockHook(keepAsWrittenHook(pctx.Project, pctx.ProjectDir), hold), release, err
+}
+
 // holdSource puts sourceHoldHook on the App for a run of the flow, and answers
 // what takes it off again. A run already holding (a convergence run, whose workers
 // share its hook) keeps the one it has.
@@ -178,8 +187,7 @@ func (a *App) holdSource(ctx context.Context, spec *flow.StepsSpec, proj *projec
 	}, nil
 }
 
-// readHook is what every runner of a project's flow does to a block as it is read
-// (flow.FileRunnerConfig's SeedBlockState). A block kept as written is marked
+// readHook is FlowReadHook with the hook holdSource put on the App. A block kept as written is marked
 // first: it takes no translation, so nothing has to judge it.
 func (a *App) readHook(root string) func(string, *model.Block) {
 	return thenBlockHook(a.keepAsWrittenIn(root), a.sourceHold)

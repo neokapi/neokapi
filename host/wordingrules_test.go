@@ -109,57 +109,23 @@ func TestConverge_HoldsTheTextsTheCheckFails(t *testing.T) {
 	assert.Empty(t, heldKeys(t, a, recipe))
 }
 
-// recorder is a provider that keeps every request it is given and translates as
-// the demo provider does.
-type recorder struct {
-	aiprovider.LLMProvider
-	mu   *sync.Mutex
-	sent *[]string
-}
-
-const recorderProvider aiprovider.ProviderID = "wording-recorder"
-
-var (
-	recorderOnce sync.Once
-	recorderMu   sync.Mutex
-	recorderSent []string
-)
-
-func (r recorder) keep(req any) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	*r.sent = append(*r.sent, fmt.Sprintf("%v", req))
-}
-
-func (r recorder) Name() aiprovider.ProviderID { return recorderProvider }
-
-func (r recorder) Translate(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
-	r.keep(req)
-	return r.LLMProvider.Translate(ctx, req)
-}
-
-func (r recorder) Chat(ctx context.Context, messages []aiprovider.Message) (*aiprovider.ChatResponse, error) {
-	r.keep(messages)
-	return r.LLMProvider.Chat(ctx, messages)
-}
-
-func (r recorder) ChatStructured(ctx context.Context, messages []aiprovider.Message, schema aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
-	r.keep(messages)
-	return r.LLMProvider.ChatStructured(ctx, messages, schema)
-}
-
-// recordingProject is a project whose provider keeps what it is sent, with the named files
+// recordingProject is a project, and what its runs send the AI, with the named files
 // under src/, each with the two texts "<file> greets you." and "The account of
 // <file>.", where "account" is a forbidden word. The flow holds texts back itself,
 // so it does under kapi run what the converge loop's stage does under kapi up.
 func recordingProject(t *testing.T, files ...string) (recipe string, write func(file, second string), sent func() string) {
 	t.Helper()
-	recorderOnce.Do(func() {
-		aiprovider.RegisterProvider(aiprovider.ProviderInfo{Name: recorderProvider, Label: "Recorder", Local: true},
-			func(cfg aiprovider.Config) aiprovider.LLMProvider {
-				return recorder{LLMProvider: aiprovider.NewDemoProvider(cfg), mu: &recorderMu, sent: &recorderSent}
-			})
-	})
+	var (
+		mu  sync.Mutex
+		all strings.Builder
+	)
+	t.Cleanup(aiprovider.AddRecorder(func(_ context.Context, ex aiprovider.Exchange) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, m := range ex.Messages {
+			all.WriteString(m.Text() + "\n")
+		}
+	}))
 	isolateCheckExecution(t)
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "src"), 0o755))
@@ -171,7 +137,7 @@ func recordingProject(t *testing.T, files ...string) (recipe string, write func(
 		write(f, "The account of "+f+".")
 	}
 	recipe = filepath.Join(root, project.RecipeFileName)
-	translate := flow.FlowStep{Tool: "translate", Config: map[string]any{"provider": string(recorderProvider), "api_key": "unused"}}
+	translate := flow.FlowStep{Tool: "translate", Config: map[string]any{"provider": "demo"}}
 	require.NoError(t, project.Save(recipe, &project.KapiProject{
 		Version: project.CurrentVersion, Name: "Recorded",
 		Defaults:    project.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}, Flow: "draft"},
@@ -187,11 +153,10 @@ func recordingProject(t *testing.T, files ...string) (recipe string, write func(
 	readProjectContext(t, root)
 	t.Chdir(root)
 	return recipe, write, func() string {
-		recorderMu.Lock()
-		defer recorderMu.Unlock()
-		all := strings.Join(recorderSent, "\n")
-		recorderSent = nil
-		return all
+		mu.Lock()
+		defer mu.Unlock()
+		defer all.Reset()
+		return all.String()
 	}
 }
 
