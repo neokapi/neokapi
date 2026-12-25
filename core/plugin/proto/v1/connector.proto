@@ -362,6 +362,9 @@ message ContextExchange {
   // suggestion, because a change somebody else sent to them waits for a
   // reviewer.
   repeated string left_to_review = 9;
+  // The terms sent for a point outside the region the sender manages terms
+  // in. The venue recorded each change that holds one as a suggestion.
+  repeated string outside_region = 10;
 }
 
 // A term or a voice in which this checkout and another member changed the same

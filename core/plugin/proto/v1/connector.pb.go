@@ -1211,7 +1211,10 @@ type ContextExchange struct {
 	// The rules this machine answered whose answer the venue recorded as a
 	// suggestion, because a change somebody else sent to them waits for a
 	// reviewer.
-	LeftToReview  []string `protobuf:"bytes,9,rep,name=left_to_review,json=leftToReview,proto3" json:"left_to_review,omitempty"`
+	LeftToReview []string `protobuf:"bytes,9,rep,name=left_to_review,json=leftToReview,proto3" json:"left_to_review,omitempty"`
+	// The terms sent for a point outside the region the sender manages terms
+	// in. The venue recorded each change that holds one as a suggestion.
+	OutsideRegion []string `protobuf:"bytes,10,rep,name=outside_region,json=outsideRegion,proto3" json:"outside_region,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1305,6 +1308,13 @@ func (x *ContextExchange) GetRulesFilesError() string {
 func (x *ContextExchange) GetLeftToReview() []string {
 	if x != nil {
 		return x.LeftToReview
+	}
+	return nil
+}
+
+func (x *ContextExchange) GetOutsideRegion() []string {
+	if x != nil {
+		return x.OutsideRegion
 	}
 	return nil
 }
@@ -1953,7 +1963,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\n" +
 	"collection\x18\x03 \x01(\tR\n" +
 	"collection\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xe6\x02\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x8d\x03\n" +
 	"\x0fContextExchange\x12\x12\n" +
 	"\x04read\x18\x01 \x01(\x05R\x04read\x12\x12\n" +
 	"\x04sent\x18\x02 \x01(\x05R\x04sent\x12\x18\n" +
@@ -1965,7 +1975,9 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\vrules_files\x18\a \x03(\v2\".neokapi.plugin.v1.RulesFileChangeR\n" +
 	"rulesFiles\x12*\n" +
 	"\x11rules_files_error\x18\b \x01(\tR\x0frulesFilesError\x12$\n" +
-	"\x0eleft_to_review\x18\t \x03(\tR\fleftToReview\"\xa3\x01\n" +
+	"\x0eleft_to_review\x18\t \x03(\tR\fleftToReview\x12%\n" +
+	"\x0eoutside_region\x18\n" +
+	" \x03(\tR\routsideRegion\"\xa3\x01\n" +
 	"\x0fContextConflict\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x0e\n" +

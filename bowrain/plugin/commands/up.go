@@ -230,6 +230,9 @@ func reportConceptPush(cmd *cobra.Command, stream *output.NDJSONStream, res *Pus
 		fmt.Fprintf(w, "Applied %d concept edit(s) and %d relation edit(s) directly.\n",
 			res.ConceptsApplied, res.RelationsApplied)
 	}
+	if res.Suggested > 0 {
+		fmt.Fprintf(w, "Saved %d concept or relation edit(s) as suggestions. A reviewer decides them.\n", res.Suggested)
+	}
 	in := "in a change-set"
 	if res.ChangesetID != "" {
 		in = "in change-set " + res.ChangesetID

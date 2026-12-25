@@ -110,7 +110,8 @@ func boundProjects(listed []platstore.ContextProject) []Project {
 	return out
 }
 
-// Holding implements reach.
+// Holding returns the bound projects whose logs hold the write op as an open
+// suggestion.
 func (r *txReach) Holding(ctx context.Context, op workspace.Op) ([]string, error) {
 	if err := r.load(ctx); err != nil {
 		return nil, err
@@ -178,7 +179,7 @@ func HoldingsOf(ctx context.Context, tx platstore.ContextTx, projectID string) (
 	return Holdings{Concepts: r.concepts, Relations: r.holders}, nil
 }
 
-// Bound implements Reach.
+// Bound returns the projects of the workspace whose logs are bound.
 func (r *txReach) Bound(ctx context.Context) ([]string, error) {
 	if err := r.load(ctx); err != nil {
 		return nil, err
@@ -186,13 +187,14 @@ func (r *txReach) Bound(ctx context.Context) ([]string, error) {
 	return r.bound, nil
 }
 
-// ConceptProjects implements Reach.
-func (r *txReach) ConceptProjects(ctx context.Context, conceptID string) ([]string, bool, error) {
+// ConceptProjects returns the projects a concept applies in, every bound
+// project once it is widened. held is false for a concept no project holds.
+func (r *txReach) ConceptProjects(ctx context.Context, conceptID string) (projects []string, held bool, err error) {
 	if err := r.load(ctx); err != nil {
 		return nil, false, err
 	}
-	projects, ok := r.concepts[conceptID]
-	return projects, ok, nil
+	projects, held = r.concepts[conceptID]
+	return projects, held, nil
 }
 
 // conceptPlaces are the coordinates the logs hold a concept at, as anyone
@@ -207,13 +209,14 @@ func (r *txReach) conceptPlaces(ctx context.Context, conceptID string) ([]map[st
 	return []map[string]string{nil}, nil
 }
 
-// RelationConcepts implements Reach.
-func (r *txReach) RelationConcepts(ctx context.Context, relationID string) ([]string, bool, error) {
+// RelationConcepts returns the two concepts a relation joins. held is false for
+// a relation no project holds.
+func (r *txReach) RelationConcepts(ctx context.Context, relationID string) (concepts []string, held bool, err error) {
 	if err := r.load(ctx); err != nil {
 		return nil, false, err
 	}
-	concepts, ok := r.relations[relationID]
-	return concepts, ok, nil
+	concepts, held = r.relations[relationID]
+	return concepts, held, nil
 }
 
 // unjudgedLog is a project's log with every operation it holds and no

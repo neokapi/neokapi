@@ -42,6 +42,19 @@ const (
 type Landing struct {
 	Projects  []string
 	Workspace bool
+	// Points are the points a store write governs, for a principal whose
+	// grants reach less than everything. A context operation's are read from
+	// the operation.
+	Points []Point
+}
+
+// Point is one point a write governs.
+type Point struct {
+	// At are its coordinates. With none it is the whole project.
+	At map[string]string
+	// Name says in the writer's words what the write puts there. It is empty
+	// for something the writer did not name.
+	Name string
 }
 
 // Authority is what a principal may do, as its venue resolves it.
@@ -146,6 +159,9 @@ type Judgement struct {
 	Outcome Outcome
 	// Why says why an operation was kept as a suggestion or refused.
 	Why string
+	// Outside names what the operation puts outside the coordinates its
+	// principal holds (Point.Name), when that is why it is a suggestion.
+	Outside []string
 }
 
 // Judged is what Admit decided about each operation it was given that the
@@ -168,6 +184,17 @@ func (j Judged) IDs(o Outcome) []string {
 		}
 	}
 	return out
+}
+
+// Outside names what the judged operations put outside the coordinates their
+// principal holds (Judgement.Outside), each once, in order.
+func (j Judged) Outside() []string {
+	var out []string
+	for _, x := range j.Ops {
+		out = append(out, x.Outside...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // Outcome returns what admission decided about the operation with id, and
@@ -520,20 +547,34 @@ func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op works
 			}
 		}
 	}
-	if why == "" && rule.Governs() && rule.Context() {
-		points, err := pointsOf(ctx, op, byID)
-		if err != nil {
-			return refuse(RefusedUnreadable, err)
+	var outside []string
+	if why == "" && rule.Governs() {
+		points := landing.Points
+		if rule.Context() {
+			at, err := pointsOf(ctx, op, byID)
+			if err != nil {
+				return refuse(RefusedUnreadable, err)
+			}
+			points = make([]Point, len(at))
+			for i, coordinates := range at {
+				points[i].At = coordinates
+			}
 		}
-		if !p.Authority.Reaches(points, landing) {
+		for _, point := range points {
+			if p.Authority.Reaches([]map[string]string{point.At}, landing) {
+				continue
+			}
 			why = "it governs a point outside the coordinates the principal holds"
+			if point.Name != "" && !slices.Contains(outside, point.Name) {
+				outside = append(outside, point.Name)
+			}
 		}
 	}
 	if why == "" {
 		return Judgement{Op: op, Outcome: Admitted}, nil
 	}
 	if rule.Governs() && rule.Suggests {
-		return Judgement{Op: op, Outcome: Suggested, Why: why}, nil
+		return Judgement{Op: op, Outcome: Suggested, Why: why, Outside: outside}, nil
 	}
 	return Judgement{}, &AdmitError{Reason: RefusedPermission, Op: op.ID, Kind: op.Kind, Err: errors.New(why)}
 }

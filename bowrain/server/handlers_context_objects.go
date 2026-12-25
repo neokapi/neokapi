@@ -375,6 +375,12 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 		key = workspace.ProjectKey(raw)
 	}
 	p, err := s.admissionPrincipal(c, projectID)
+	if err == nil {
+		// A write of terms lands in every project they apply in.
+		if p, err = s.withLogProjects(c, p); err != nil {
+			return err
+		}
+	}
 	var ops []workspace.Op
 	if err == nil {
 		ops, err = pushedOps(batch, key)
@@ -431,8 +437,9 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	if waiting != nil && len(waiting.Waiting) == 0 {
 		waiting = nil
 	}
-	if waiting != nil || len(left) > 0 {
-		return c.JSON(http.StatusOK, ContextObjectsPushResponse{Terms: waiting, LeftToReview: left})
+	outside := judged.Outside()
+	if waiting != nil || len(left) > 0 || len(outside) > 0 {
+		return c.JSON(http.StatusOK, ContextObjectsPushResponse{Terms: waiting, LeftToReview: left, OutsideRegion: outside})
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -461,6 +468,10 @@ type ContextObjectsPushResponse struct {
 	// suggestion, because a change somebody else sent to them waits for
 	// review.
 	LeftToReview []string `json:"left_to_review,omitempty"`
+	// OutsideRegion names the terms the push sent for a point outside the
+	// region the pusher manages terms in. Each change that holds one stands as
+	// a suggestion, whole.
+	OutsideRegion []string `json:"outside_region,omitempty"`
 }
 
 // acceptedContext is what a push accepted by acceptContextBatch carries: how

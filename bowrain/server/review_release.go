@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -153,6 +154,13 @@ func (s *Server) releaseKey(ctx context.Context, wsID, projectID string) (worksp
 	return workspace.ProjectKey(raw), err
 }
 
+// errMergeSuggests refuses a merge that would leave an edit of the change-set
+// standing as a suggestion. The change-set stays as it was.
+var errMergeSuggests = errors.New("this change edits terms that another member decides, so nothing was merged; it stays open until a member who manages all of its terms merges it")
+
+// codeMergeSuggests is the code of errMergeSuggests.
+const codeMergeSuggests = "terms_decided_by_others"
+
 // mergeInOne merges cs, putting in force the waiting operations its
 // releases hold, in one transaction: either all of it takes effect or none
 // of it does. The caller has checked the merge gate (knowledge.MergeGate).
@@ -165,12 +173,23 @@ func (s *Server) releaseKey(ctx context.Context, wsID, projectID string) (worksp
 // settled is skipped (admission.MergeRelease). On a failure nothing is
 // applied, so the result names no applied operation.
 //
+// A merge whose edits admission would leave standing as suggestions, because
+// the merging member does not decide one of the terms where it applies, is
+// errMergeSuggests.
+//
 // It also returns what each of releases put in force, in their order: zero
 // for one that was settled already, and nothing on a failure.
 func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID, by string, cs knowledge.ChangeSet, releases []knowledge.LogReleasePayload) (*knowledge.MergeResult, []admission.Released, error) {
 	tb, rec, recorded, err := s.workspaceTermsLog(ctx, wsSlug)
 	if err != nil {
 		return nil, nil, err
+	}
+	ctx, outcome := termslog.WithOutcome(ctx)
+	takesEffect := func() error {
+		if outcome.Suggested() {
+			return errMergeSuggests
+		}
+		return nil
 	}
 	if !recorded || rec.Pool != nil {
 		if len(releases) > 0 {
@@ -180,7 +199,7 @@ func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID, by string, cs kno
 		if err != nil {
 			return nil, nil, err
 		}
-		res, err := engine.MergeChangeSet(ctx, wsID, s.KnowledgeStore, cs)
+		res, err := engine.WithApplied(takesEffect).MergeChangeSet(ctx, wsID, s.KnowledgeStore, cs)
 		return res, nil, err
 	}
 	keys := make([]workspace.ProjectKey, len(releases))
@@ -208,7 +227,7 @@ func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID, by string, cs kno
 		}
 		ks := bindKnowledge(s.KnowledgeStore, tx)
 		var merr error
-		res, merr = knowledge.NewEngine(s.ContentStore, bound, ks).MergeChangeSet(ctx, wsID, ks, cs)
+		res, merr = knowledge.NewEngine(s.ContentStore, bound, ks).WithApplied(takesEffect).MergeChangeSet(ctx, wsID, ks, cs)
 		return merr
 	})
 	if err != nil {

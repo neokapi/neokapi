@@ -326,8 +326,13 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	manifest.ActorID, manifest.ActorTool, manifest.ActorTokenID, manifest.ActorClaim = actor.UserID, actor.Tool, actor.TokenID, actor.Claim
 	manifest.ActorName, _ = c.Get("name").(string)
 	// The worker judges what the push carries by this principal, as the
-	// request resolved it, and never works it out again from the role.
+	// request resolved it, and never works it out again from the role. What
+	// the push writes to the terms lands in every project they apply in.
 	if p, ok := principalOf(c); ok {
+		p, err := s.withLogProjects(c, p)
+		if err != nil {
+			return err
+		}
 		manifest.Principal = &p
 	}
 	manifest.ActorReview = requestReviewReach(c)

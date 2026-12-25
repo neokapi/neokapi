@@ -717,6 +717,12 @@ The contracts are:
   a rule as a suggestion while
   [somebody else's change to the rule waits](../context/terms.md#governed-writes-in-a-shared-log).
   The report lists the rule under `left_to_review`, and the push succeeds.
+- **A term outside the pusher's region is named.** The server records a change
+  as a suggestion when it
+  [reaches a point the pusher does not manage](../context/context-operations.md#effect-reach).
+  The report lists the terms at those points under `outside_region`, only from
+  what the push sent, so the person can send the others in a change of their
+  own. An edit that stands as a suggestion is never counted as applied.
 - **A refused context part is named.** The server answers with a code. The
   message then states the number of operations and that nothing was stored,
   content included (`transfer.ContextRefusedError`).

@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -303,4 +304,134 @@ func TestAdmit_BringsAnAnswerToTheOtherLogs(t *testing.T) {
 			assert.Equal(t, projector.Origin{By: projector.OriginDrop, Cause: drop.ID}, last.Origin, p.Key)
 		}
 	})
+}
+
+// A member who manages the terms and the voices of one project alone suggests a
+// change to a term or a voice that another project has too. It waits as one
+// suggestion in the log they push to, and the rest of the push takes effect.
+// One answer settles it, and both logs then hold the same.
+func TestAdmit_AChangeWaitsForWhoManagesTheOtherProjects(t *testing.T) {
+	there := map[string]platauth.Permission{
+		"a translator": platauth.PermViewContent | platauth.PermTranslate,
+		"a viewer":     platauth.PermViewContent,
+		"no member":    0,
+	}
+	type record struct {
+		change func(w *twoProjects, p admission.Project, text string) workspace.Op
+		held   func(w *twoProjects, p admission.Project) string
+	}
+	records := map[string]record{
+		"term": {
+			func(w *twoProjects, p admission.Project, text string) workspace.Op {
+				return w.concept(p, w.shared().Concepts(p.ID), "save", define(text))
+			},
+			func(w *twoProjects, p admission.Project) string {
+				return w.shared().Concepts(p.ID)["save"].Definition
+			},
+		},
+		"voice": {
+			func(w *twoProjects, p admission.Project, text string) workspace.Op {
+				return w.voice(p, w.shared().Voices(p.ID), "house", func(v *coreprofile.VoiceProfile) { v.Description = text })
+			},
+			func(w *twoProjects, p admission.Project) string {
+				if v := w.shared().Voices(p.ID)["house"]; v != nil {
+					return v.Description
+				}
+				return ""
+			},
+		},
+	}
+	answers := map[string]func(t *testing.T, log projector.LogReader, waits workspace.Op) workspace.Op{
+		"Changed.": func(t *testing.T, log projector.LogReader, waits workspace.Op) workspace.Op {
+			return written(t)(projector.KeepSuggestion(t.Context(), log, waits, at))
+		},
+		"Written.": func(t *testing.T, _ projector.LogReader, waits workspace.Op) workspace.Op {
+			return written(t)(projector.DropSuggestion(waits, at))
+		},
+	}
+	for who, perms := range there {
+		for of, r := range records {
+			for then, answer := range answers {
+				t.Run(who+", "+of+", "+then, func(t *testing.T) {
+					bothStores(t, func(t *testing.T, w *twoProjects) {
+						both := func() []string { return []string{r.held(w, w.a), r.held(w, w.b)} }
+						for _, p := range []admission.Project{w.a, w.b} {
+							if r.held(w, p) == "" {
+								require.NoError(t, w.push(p, r.change(w, p, "Written.")))
+							}
+						}
+						require.Equal(t, []string{"Written.", "Written."}, both())
+
+						member := person(w.a.ID, platauth.PermAll)
+						member.UserID, member.Workspace = "ben", perms
+						member.Elsewhere = map[string]principal.Standing{w.b.ID: {Permissions: perms}}
+						waits := r.change(w, w.a, "Changed.")
+						waits.ID = w.shared().NextID(at)
+						own := w.concept(w.a, w.shared().Concepts(w.a.ID), "own", define("Here alone."))
+						own.ID = workspace.NewOpID(at, waits.ID)
+						judged, err := admit(t, w.s, member, w.a, admission.Batch{Ops: []workspace.Op{waits, own}, Pushed: true})
+						require.NoError(t, err, "what they hold in the other project refuses nothing")
+
+						assert.Equal(t, []string{waits.ID}, judged.IDs(contextop.Suggested))
+						assert.Equal(t, "Here alone.", w.shared().Concepts(w.a.ID)["own"].Definition)
+						assert.Equal(t, []string{"Written.", "Written."}, both())
+						assert.Equal(t, []string{waits.ID}, opIDs(gated(t, w.s, w.a).Suggestions))
+						assert.Empty(t, gated(t, w.s, w.b).Suggestions)
+
+						// Their own keep waits as well.
+						own = answers["Changed."](t, gated(t, w.s, w.a).Reader, waits)
+						own.ID = w.shared().NextID(at)
+						_, err = admit(t, w.s, member, w.a, admission.Batch{Ops: []workspace.Op{own}, Pushed: true})
+						require.NoError(t, err)
+						assert.Equal(t, []string{"Written.", "Written."}, both())
+						assert.Contains(t, opIDs(gated(t, w.s, w.a).Suggestions), waits.ID)
+
+						require.NoError(t, w.push(w.a, answer(t, gated(t, w.s, w.a).Reader, waits)))
+						assert.Equal(t, []string{then, then}, both())
+						assert.NotContains(t, opIDs(gated(t, w.s, w.a).Suggestions), waits.ID)
+						assert.Empty(t, gated(t, w.s, w.b).Suggestions)
+
+						// A viewer of the project pushed to writes nothing at all.
+						member.Project = platauth.PermViewContent
+						refused := r.change(w, w.a, "Refused.")
+						refused.ID = w.shared().NextID(at)
+						_, err = admit(t, w.s, member, w.a, admission.Batch{Ops: []workspace.Op{refused}, Pushed: true})
+						require.ErrorAs(t, err, new(*contextop.AdmitError))
+						assert.Equal(t, []string{then, then}, both())
+					})
+				})
+			}
+		}
+	}
+}
+
+// A member whose rights end at a region writes a term of the region in every
+// log that holds it, and suggests the change where another project draws the
+// region otherwise.
+func TestAdmit_BringsAWriteInsideTheRegion(t *testing.T) {
+	globexOnly := platauth.CoordinateReach{{"brand": "globex"}}
+	for name, tc := range map[string]struct {
+		inB  platauth.CoordinateReach
+		want []string
+	}{
+		"the same region in both": {acmeOnly, []string{"Changed.", "Changed."}},
+		"another in the second":   {globexOnly, []string{"", ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bothStores(t, func(t *testing.T, w *twoProjects) {
+				for _, p := range []admission.Project{w.a, w.b} {
+					require.NoError(t, w.push(p, w.concept(p, nil, "c-acme", func(c *termtypes.Concept) { *c = named("c-acme", "acme") })))
+				}
+				member := limitedTo(acmeOnly, w.a.ID, w.b.ID)
+				member.Elsewhere[w.b.ID] = principal.Standing{Permissions: platauth.PermAll, Coordinates: tc.inB}
+				op := w.concept(w.a, w.shared().Concepts(w.a.ID), "c-acme", define("Changed."))
+				op.ID = w.shared().NextID(at)
+				_, err := admit(t, w.s, member, w.a, admission.Batch{Ops: []workspace.Op{op}, Pushed: true})
+				require.NoError(t, err)
+				now := w.shared()
+				assert.Equal(t, tc.want, []string{now.Concepts(w.a.ID)["c-acme"].Definition, now.Concepts(w.b.ID)["c-acme"].Definition})
+				assert.Empty(t, gated(t, w.s, w.b).Suggestions)
+			})
+		})
+	}
 }

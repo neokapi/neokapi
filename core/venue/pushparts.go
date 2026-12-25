@@ -31,6 +31,8 @@ type PushTermsOutcome struct {
 	// Suggested names the concepts and relations whose edit waits as a
 	// suggestion, so the venue's terms do not hold it.
 	Suggested []string `json:"suggested,omitempty"`
+	// OutsideRegion is PushLedgerOutcome's, for the edits in Suggested.
+	OutsideRegion []string `json:"outside_region,omitempty"`
 	// Waiting names the governed terms whose change waits for review in
 	// ChangesetID: the change takes effect when the change-set merges.
 	Waiting []string `json:"waiting,omitempty"`
@@ -38,7 +40,7 @@ type PushTermsOutcome struct {
 
 // Empty reports whether the terminology part did nothing.
 func (o *PushTermsOutcome) Empty() bool {
-	return o == nil || (o.ConceptsApplied == 0 && o.RelationsApplied == 0 && o.ConceptsProposed == 0 && len(o.Waiting) == 0)
+	return o == nil || (o.ConceptsApplied == 0 && o.RelationsApplied == 0 && o.ConceptsProposed == 0 && len(o.Waiting) == 0 && len(o.Suggested) == 0)
 }
 
 // PushLedgerOutcome is what the context ledger part of a push did.
@@ -55,6 +57,10 @@ type PushLedgerOutcome struct {
 	// recorded as a suggestion, because a change somebody else sent to them
 	// waits for a reviewer.
 	LeftToReview []string `json:"left_to_review,omitempty"`
+	// OutsideRegion names the terms the push sent for a point outside the
+	// region the pusher manages terms in. The venue recorded each change
+	// that holds one as a suggestion, whole.
+	OutsideRegion []string `json:"outside_region,omitempty"`
 }
 
 // PushParts is what a venue reports about the terminology and ledger parts

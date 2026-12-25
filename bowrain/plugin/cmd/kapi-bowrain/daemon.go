@@ -677,7 +677,7 @@ func contextMessage(c *venueconn.ContextExchange) *pb.ContextExchange {
 	out := &pb.ContextExchange{
 		Read: int32(c.Read), Sent: int32(c.Sent), Skipped: c.Skipped, NotRead: c.NotRead,
 		SendError: c.SendError, RulesFilesError: c.RulesFilesError, LeftToReview: c.LeftToReview,
-		Conflicts: pluginhost.ConflictMessages(c.Conflicts),
+		OutsideRegion: c.OutsideRegion, Conflicts: pluginhost.ConflictMessages(c.Conflicts),
 	}
 	for _, f := range c.RulesFiles {
 		out.RulesFiles = append(out.RulesFiles, &pb.RulesFileChange{Path: f.Path, Action: f.Action})

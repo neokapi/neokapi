@@ -602,7 +602,7 @@ func contextExchange(c *pb.ContextExchange) *connector.ContextExchange {
 	out := &connector.ContextExchange{
 		Read: int(c.GetRead()), Sent: int(c.GetSent()), Skipped: c.GetSkipped(), NotRead: c.GetNotRead(),
 		SendError: c.GetSendError(), RulesFilesError: c.GetRulesFilesError(), LeftToReview: c.GetLeftToReview(),
-		Conflicts: conflictsIn(c.GetConflicts()),
+		OutsideRegion: c.GetOutsideRegion(), Conflicts: conflictsIn(c.GetConflicts()),
 	}
 	for _, f := range c.GetRulesFiles() {
 		out.RulesFiles = append(out.RulesFiles, connector.RulesFileChange{Path: f.GetPath(), Action: f.GetAction()})

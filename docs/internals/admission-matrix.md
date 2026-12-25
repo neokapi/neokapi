@@ -34,7 +34,10 @@ no expectation is written by hand:
 - the effective permission is the role where the effect lands, intersected
   with the token's scope, and an unreadable scope admits nothing;
 - a viewer writes nothing, and unattributed or unreadable input is refused;
-- a person with the row's `Govern` permission at the reach is admitted;
+- a person with the row's `Govern` permission at the reach is admitted. A
+  permission limited to a region admits a write only where the region covers
+  every point it changes, and any other becomes a suggestion
+  (`admission/region_test.go`, `terms_region_test.go`);
 - any other governed write becomes a suggestion, on every path: a translator's,
   a narrowed token's, a claim token's, and a tool's, which never changes
   governance or `kapi.yaml` settings itself (`contextop.PersonDecides`);
@@ -49,7 +52,8 @@ no expectation is written by hand:
 
 These are the founder's rules of 2026-12-07 (#4112), with the keep of
 directed agent work from 2026-12-09. Nothing is refused for lack of permission
-except a viewer's write.
+except a viewer's write. A merge that would leave one of its edits a suggestion
+writes nothing: the change-set stays open, for a member who manages its terms.
 
 ## The invariant
 

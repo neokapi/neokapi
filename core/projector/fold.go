@@ -364,6 +364,32 @@ func mergeTermsSteps(steps []step) TermsChange {
 	return out
 }
 
+// WidenedConceptsOf reads the concepts a rules.write operation puts in force
+// across the workspace or takes back from it. others reports that it changes a
+// rule of another kind too.
+func WidenedConceptsOf(ctx context.Context, log LogReader, op workspace.Op) (concepts []string, others bool, err error) {
+	widened, narrowed, err := RulesChangeOf(ctx, log, op)
+	if err != nil {
+		return nil, false, err
+	}
+	ids := slices.Clone(narrowed)
+	for _, r := range widened {
+		if r.Kind == RuleKindConcept {
+			ids = append(ids, r.ID)
+			continue
+		}
+		others = true
+	}
+	for _, id := range ids {
+		if concept, ok := strings.CutPrefix(id, RuleKindConcept+":"); ok {
+			concepts = append(concepts, concept)
+			continue
+		}
+		others = true
+	}
+	return concepts, others, nil
+}
+
 // RulesChangeOf reads what a rules.write operation widens, and the ids of the
 // rules it narrows.
 func RulesChangeOf(ctx context.Context, log LogReader, op workspace.Op) (widened []workspace.Rule, narrowed []string, err error) {

@@ -524,6 +524,12 @@ function SyncResultLine({ result }: { result: ContextSyncResult }) {
           <span translate="no">{result.push?.left_to_review?.join("; ")}</span>
         </p>
       )}
+      {(result.push?.outside_region?.length ?? 0) > 0 && (
+        <p data-slot="share-sync-outside-region" className="mt-1 text-xs text-muted-foreground">
+          {t("Saved as a suggestion, because these terms are outside the region you manage:")}{" "}
+          <span translate="no">{result.push?.outside_region?.join("; ")}</span>
+        </p>
+      )}
       {result.rules_files_error && (
         <p className="mt-1 text-[11px] text-muted-foreground">
           The rules files could not be written:{" "}
