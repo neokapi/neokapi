@@ -45,10 +45,10 @@ The loop has a gate before the target work: `kapi up` **settles your source and 
 
 The local source-settle loop, end to end:
 
-1. **Run.** `kapi up` settles each source block (terminology, voice, source checks), stamps it *written*, and holds any block whose checks fail (or, with `translate_after: established`, any block a person has not approved). Ready blocks translate; held blocks do not. A run that could translate nothing is reported as *held on source*.
+1. **Run.** `kapi up` settles each source block (terminology, voice, source checks), stamps it *written*, and holds any block whose checks fail (or, with `translate_after: established`, any block a person has not approved). The word rules and the voice are the ones `kapi check` applies to the file, so a source text with a forbidden word never reaches the AI. An advisory or suggested rule reports and holds nothing. Ready blocks translate; held blocks do not. The run names the first held texts and what was found in them. A run that could translate nothing is reported as *held on source*.
 2. **See what's held.** `kapi status` shows source readiness alongside coverage; `kapi check --ship` enforces the same source bar and lists the blocks that fail it.
 3. **Settle.** Fix the flagged terms, voice findings, or source text, through the round-trip (`kapi apply`) or your editor, so the next check clears them. Approving a source block is a `decide` operation on the source, for the strict `established` level.
-4. **Re-run.** `kapi up` re-settles only the blocks whose source changed and translates the newly-cleared ones. Repeat until nothing is held.
+4. **Re-run.** `kapi up` settles the source again and translates the newly cleared blocks, whether you corrected the text or changed the rule. Repeat until nothing is held.
 
 The level is `defaults.translate_after` in `kapi.yaml`:
 

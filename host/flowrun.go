@@ -355,19 +355,15 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 		}
 	}
 
-	// Committed source approvals, read once for the whole run and stamped onto
-	// each block as it leaves the reader. Without this the in-flow translate-after stage
-	// re-derives readiness from the checks alone, so a run would hold a unit
-	// `kapi status` reports as approved.
-	seedSourceState, seedErr := a.SourceStateSeeder(ctx, pctx.Project, pctx.ProjectDir, string(pctx.SourceLocale))
-	if seedErr != nil && !errors.Is(seedErr, context.Canceled) {
-		// A real read failure is fatal rather than silent: without the approvals
-		// translate_after would hold units the project has already established,
-		// and a run that quietly translated nothing would look like a converged
-		// one. Cancellation is not that, the run is being torn down, and the
-		// same convention governs the feeder's error below.
-		return nil, fmt.Errorf("read source approvals: %w", seedErr)
+	// Read once for the whole run. A read failure is fatal rather than silent: a
+	// run that quietly translated nothing would look like a converged one.
+	// Cancellation is not that, the run is being torn down, and the same
+	// convention governs the feeder's error below.
+	readHook, letGo, holdErr := a.FlowReadHook(ctx, spec, pctx, opts.ProjectPath, string(pctx.SourceLocale))
+	if holdErr != nil && !errors.Is(holdErr, context.Canceled) {
+		return nil, holdErr
 	}
+	defer letGo()
 
 	runPass := func(pass []string, group bindingGroup) error {
 		// Target locale is the second element of the pass (if present).
@@ -473,7 +469,7 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 				ConfigureWriter: func(writer format.DataFormatWriter, fmtName registry.FormatID) error {
 					return pctx.ConfigureWriterFor(writer, string(fmtName), item)
 				},
-				SeedBlockState: thenBlockHook(seedSourceState, keepAsWrittenHook(pctx.Project, pctx.ProjectDir)),
+				SeedBlockState: readHook,
 
 				TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(lang)),
 				Recorder:        recorder,

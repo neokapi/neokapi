@@ -59,7 +59,11 @@ a kept rule ([Context operations](context-operations.md)).
 The source ladder gates the loop in the same way that the target ladder gates
 shipping. Source below `defaults.translate_after` (*written* by default) is
 held and not translated
-([The kapi loop, source first](/kapi/convergence#source-first)).
+([The kapi loop, source first](/kapi/convergence#source-first)). A source with a
+finding that fails is held at every level but `none`: the source checks, and the
+word rules and the voice at the block's place, on a checkout as on the server. A
+finding on the source counts on the source alone and not on its translations. A
+source whose rules cannot be read is held until they can.
 
 The content memory ([Content memory](content-memory.md)) is keyed by content.
 It records whether a string has been translated before. Block state records

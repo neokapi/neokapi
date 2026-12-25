@@ -12,6 +12,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // A change to the terms marks the items it reaches for a recheck (#4398 stage
@@ -80,8 +81,49 @@ func (s *Server) markTermsReach(ev platev.Event) error {
 	}
 	return s.actOnce(convergeOnPushGroup, ev, func() error {
 		s.convergence.markReach(ctx, reached, decisions)
+		s.convergence.markFailingSources(ctx, ev.WorkspaceID)
 		return nil
 	})
+}
+
+// markFailingSources marks each item of the workspace's projects that holds a
+// source text which failed its checks when a run last settled it. The next run
+// of its stream settles it again, so a word that is allowed from now on holds
+// no translation. The graph cannot name these items: a text has no edge to a
+// term that was removed. An on-push project's reconciler takes the stream at
+// once, and a manual project's next run reads the marks.
+func (o *convergenceOrchestrator) markFailingSources(ctx context.Context, workspaceID string) {
+	projects, err := o.server.ContentStore.ListWorkspaceProjects(ctx, workspaceID)
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: listing a workspace's projects to settle their failing sources failed",
+			"workspace", workspaceID, "error", err)
+		return
+	}
+	var ids []string
+	for _, proj := range projects {
+		if translateAfterFor(proj) != model.TranslateAfterNone {
+			ids = append(ids, proj.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	items, err := o.server.ConvergenceRunStore.ItemsWithFailingSource(ctx, ids, contextReachLimit)
+	if err != nil {
+		slog.WarnContext(ctx, "convergence: reading the failing sources of a workspace failed", "workspace", workspaceID, "error", err)
+		return
+	}
+	marks := map[streamKey][]bstore.WorkMark{}
+	for _, it := range items {
+		key := streamKey{it.ProjectID, runStream(it.Stream)}
+		marks[key] = append(marks[key], bstore.WorkMark{Item: it.Item, Kind: bstore.WorkCheck})
+	}
+	for key, of := range marks {
+		o.markWork(ctx, key.projectID, key.stream, of...)
+	}
+	if len(marks) > 0 {
+		o.nudge()
+	}
 }
 
 // termsReach returns the items that a change to concepts reaches in the streams of

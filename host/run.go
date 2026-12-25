@@ -219,6 +219,12 @@ func (a *App) RunFromProject(cmd Command, flowName, projectPath string, opts Run
 	defer func() {
 		a.ProjectBindings, a.flowRedaction, a.flowReviewFeedback = savedBindings, savedRedaction, savedFeedback
 	}()
+	// The rules that hold a text back are read once, for every language.
+	letGo, err := a.holdSource(cmd.Context(), spec, proj, projectPath, a.SourceLocale())
+	if err != nil {
+		return err
+	}
+	defer letGo()
 	endRepeats := a.beginReviewRepeats(cmd.Context())
 	defer endRepeats(cmd.ErrOrStderr())
 

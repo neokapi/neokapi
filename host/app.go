@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/format/schema"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/i18n"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/tool"
@@ -201,6 +202,10 @@ type App struct {
 	// projectFlowTools is set temporarily by runProjectSteps to override
 	// buildFlowTools for project-defined flows.
 	projectFlowTools []tool.Tool
+
+	// sourceHold is what a run that holds texts back does to each text as it is
+	// read (holdSource). nil outside such a run.
+	sourceHold func(sourcePath string, b *model.Block)
 
 	// flowFindings is armed for the span of one reported flow run so the check
 	// steps of the flow have somewhere to report what they found. Non-nil only

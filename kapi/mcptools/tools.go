@@ -329,7 +329,12 @@ func handleRunFlowWithProject(ctx context.Context, a *cli.App, projectPath strin
 			return nil, RunFlowOutput{}, err
 		}
 		defer cleanup()
-		outputPath, err := executeFlowWithTools(ctx, a, flowName, inputPath, sourceLang, targetLang, input.OutputPath, flowTools, pctx)
+		readHook, release, err := a.FlowReadHook(ctx, spec, pctx, projectPath, sourceLang)
+		if err != nil {
+			return nil, RunFlowOutput{}, err
+		}
+		defer release()
+		outputPath, err := executeFlowWithTools(ctx, a, flowName, inputPath, sourceLang, targetLang, input.OutputPath, flowTools, pctx, readHook)
 		if err != nil {
 			return nil, RunFlowOutput{}, err
 		}
@@ -433,10 +438,12 @@ func executeFlow(ctx context.Context, a *cli.App, flowName, inputPath, sourceLan
 		return "", err
 	}
 	defer cleanup()
-	return executeFlowWithTools(ctx, a, flowName, inputPath, sourceLang, targetLang, outputPath, flowTools, pctx)
+	return executeFlowWithTools(ctx, a, flowName, inputPath, sourceLang, targetLang, outputPath, flowTools, pctx, nil)
 }
 
-func executeFlowWithTools(ctx context.Context, a *cli.App, flowName, inputPath, sourceLang, targetLang, outputPath string, flowTools []tool.Tool, pctx *project.ProjectContext) (string, error) {
+// executeFlowWithTools runs the chain on one file. readHook is what a project's
+// flow does to each block as it is read (host.App.FlowReadHook), nil for none.
+func executeFlowWithTools(ctx context.Context, a *cli.App, flowName, inputPath, sourceLang, targetLang, outputPath string, flowTools []tool.Tool, pctx *project.ProjectContext, readHook func(string, *model.Block)) (string, error) {
 	// Compute output path if not specified.
 	named := outputPath != ""
 	if outputPath == "" {
@@ -476,6 +483,8 @@ func executeFlowWithTools(ctx context.Context, a *cli.App, flowName, inputPath, 
 		Encoding:     encoding,
 		Home:         home,
 		Documents:    docs,
+
+		SeedBlockState: readHook,
 		ConfigureReader: func(reader format.DataFormatReader, fmtName registry.FormatID) error {
 			if pctx != nil {
 				return pctx.ConfigureReader(reader, string(fmtName))
