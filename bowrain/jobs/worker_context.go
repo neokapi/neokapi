@@ -196,8 +196,8 @@ func reconcileContext(
 		// components that may no longer be published there.
 		current.PreviewKind = e.GetPreview().GetKind()
 		current.PreviewURL = e.GetPreview().GetUrl()
-		if uerr := collections.UpdateCollection(ctx, current); uerr != nil {
-			return nil, fmt.Errorf("update collection %s: %w", e.Name, uerr)
+		if serr := storeOnStream(ctx, collections, current, stream); serr != nil {
+			return nil, fmt.Errorf("update collection %s: %w", e.Name, serr)
 		}
 		if claiming {
 			result.Claimed = append(result.Claimed, e.Name)
@@ -230,6 +230,18 @@ func reconcileContext(
 			"undeclared", strings.Join(result.Undeclared, ","))
 	}
 	return result, nil
+}
+
+// storeOnStream stores what a push to stream says of a collection. main declares
+// the project's. Another stream changes one of its own, so what main declares
+// stays as it is until the change reaches main.
+func storeOnStream(ctx context.Context, collections collectionWriter, col *store.Collection, stream string) error {
+	if stream == "" || stream == "main" || col.Stream == stream {
+		return collections.UpdateCollection(ctx, col)
+	}
+	own := *col
+	own.ID, own.Stream, own.IsDefault = "", stream, false
+	return collections.CreateCollection(ctx, &own)
 }
 
 // governanceConfig returns the collection's connector config with the resolved

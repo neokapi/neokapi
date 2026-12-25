@@ -149,7 +149,9 @@ A stream is stored in one of two forms:
   the stream's `branched_at` property holds the database cluster and snapshot
   the copy read, and the number of rows in each table. It replaces only the
   rows it copies back (`branchStreamCopies`). The parent's edit history, source
-  proposals and conflicts stay, and the branch's edit history is added to it.
+  proposals and conflicts stay, and the branch's are added to them. A conflict
+  on a text where the parent has an open one stays on the branch, because
+  `block_conflicts` holds one open row for each text.
 - **Overlay** (`kind = "overlay"`, `bowrain/core/store/overlay.go`). The stream
   starts empty and holds only the items that differ from its parent. Before an
   item is first written, `CopyItemsFromParent` copies the parent's version of
@@ -159,6 +161,17 @@ A stream is stored in one of two forms:
   over it. A preview push creates it, AI drafting stays off unless the stream
   opts in, and it is deleted when its origin closes or after 14 days with no
   preview. `MergeStream` refuses it.
+
+`project_governance` holds a document for main, and `GetProjectGovernance`
+answers with it on every stream. A collection has a `stream` column. A stream
+sees its own collections, then those of the streams it was made from, and the
+nearest of two with one name (`bowrain/store/stream_collections.go`).
+
+`DeleteStream` removes the rows of the stream from the tables in
+`storeutil.StreamScopedTables` and `erasedWithAStream`, and `CreateStream` does
+the same for what was written under the name since. Both close the stream's open
+tasks. A test names every table with a `stream` column that either leaves out,
+with the reason.
 
 The word *overlay* also refers to target and annotation layers on a block
 in `bowrain/store/blockstore`. These layers are independent of stream kind.

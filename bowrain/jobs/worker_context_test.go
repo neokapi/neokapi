@@ -178,6 +178,51 @@ func TestReconcileContext_ChangedRecipeUpdates(t *testing.T) {
 	assert.Equal(t, "email", col.ConnectorConfig[coreprofile.PropertyChannel])
 }
 
+// A push to a stream leaves what main declares as it is. A collection it declares
+// the same way is main's, and one it changes becomes the stream's own, with the
+// stream's files in it.
+func TestReconcileContext_AStreamChangesItsOwn(t *testing.T) {
+	deps := newContextTestDeps(t)
+	ctx := t.Context()
+	newContextProject(t, ctx, deps, "p1", "ws1")
+	push := func(stream string, entries ...*pb.SyncContextEntry) *contextReconcileResult {
+		t.Helper()
+		res, err := reconcileContext(ctx, deps.ContentStore, deps.VoiceStore, "p1", stream, "ws1", "user-1", nil, entries)
+		require.NoError(t, err)
+		return res
+	}
+	channel := func(stream string) (string, string) {
+		t.Helper()
+		col, err := deps.ContentStore.GetCollectionByName(ctx, "p1", "docs", stream)
+		require.NoError(t, err)
+		return col.ID, col.Context["channel"]
+	}
+	docs := contextEntry("docs", map[string]string{"channel": "docs"}, "", "", nil)
+	push("main", docs)
+	id, _ := channel("main")
+	require.NoError(t, deps.ContentStore.StoreItem(ctx, "p1", "main", &store.Item{Name: "a.md", Format: "markdown", ItemType: "file", CollectionID: id}))
+	require.NoError(t, deps.ContentStore.(store.StreamBranchStore).CreateStream(ctx, &store.Stream{ProjectID: "p1", Name: "draft", Parent: "main"}))
+
+	assert.Equal(t, []string{"docs"}, push("draft", docs).Unchanged)
+	same, _ := channel("draft")
+	assert.Equal(t, id, same)
+
+	moved := contextEntry("docs", map[string]string{"channel": "help"}, "", "", nil)
+	assert.Equal(t, []string{"docs"}, push("draft", moved).Updated)
+	assert.Equal(t, []string{"docs"}, push("draft", moved).Unchanged)
+	own, now := channel("draft")
+	assert.Equal(t, "help", now)
+	item, err := deps.ContentStore.GetItem(ctx, "p1", "draft", "a.md")
+	require.NoError(t, err)
+	assert.Equal(t, own, item.CollectionID)
+
+	kept, before := channel("main")
+	assert.Equal(t, []string{id, "docs"}, []string{kept, before})
+	item, err = deps.ContentStore.GetItem(ctx, "p1", "main", "a.md")
+	require.NoError(t, err)
+	assert.Equal(t, id, item.CollectionID)
+}
+
 // TestReconcileContext_UndeclaredIsReportedNotDeleted pins the contract that
 // matters most: a collection is where content lives, so a recipe edit that
 // stops declaring one is reported and nothing else. Deleting it would take the
