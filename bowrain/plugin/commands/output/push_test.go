@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/core/venue/connector"
 )
 
 // TestPushOutput_FormatRecipeGovernance: a written governance write names
@@ -220,6 +221,20 @@ func TestPushOutput_FormatText_VoiceLine(t *testing.T) {
 			name:     "one term that waits",
 			out:      PushOutput{BlocksPushed: 1, TermsWaiting: []string{"banword"}, ChangesetID: "cs-9"},
 			contains: []string{"Terms: 1 term waits for review in change-set cs-9: banword"},
+		},
+		{
+			// The part that carries the context log can be empty: a term the
+			// terms part sent is named too.
+			name: "edits saved as suggestions, and the term that is why",
+			out: PushOutput{
+				BlocksPushed: 1, ConceptsApplied: 2, TermsSuggested: 1,
+				Context: &connector.ContextExchange{OutsideRegion: []string{"boat"}},
+			},
+			contains: []string{
+				"Terms: applied 2 concept edit(s) and 0 relation edit(s) directly",
+				"Terms: saved 1 edit(s) as suggestions. A reviewer decides them",
+				"1 term is outside the region you manage: boat.",
+			},
 		},
 		{
 			name:   "nothing undeclared, no line",

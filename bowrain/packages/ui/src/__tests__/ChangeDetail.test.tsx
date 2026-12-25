@@ -84,6 +84,21 @@ describe("a change to the terms", () => {
     expect(onAnswered).not.toHaveBeenCalled();
   });
 
+  it("gives the server's reason where it edits terms another member decides", async () => {
+    const reason =
+      "this change edits terms that another member decides, so nothing was merged; it stays open until a member who manages all of its terms merges it";
+    const body = JSON.stringify({ error: reason, code: "terms_decided_by_others" });
+    const { onAnswered } = open(
+      { status: "approved" },
+      { mergeChangeset: vi.fn().mockRejectedValue(apiErrorFromResponse(403, body)) },
+    );
+    await screen.findByText("Avoid “store”");
+    await userEvent.click(act("apply"));
+    expect(await screen.findByText(new RegExp(reason, "i"))).toBeVisible();
+    expect(act("apply")).toBeEnabled();
+    expect(onAnswered).not.toHaveBeenCalled();
+  });
+
   it("gives the server's reason where the reader may not reject it", async () => {
     const reason = "only a reviewer, or the member who proposed all of it, may withdraw it";
     const { onAnswered } = open(

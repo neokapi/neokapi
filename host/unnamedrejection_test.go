@@ -22,24 +22,29 @@ import (
 func rejectUnnamed(t *testing.T, f followFormat) *followProject {
 	t.Helper()
 	p := newTranslatedProject(t, f, harbor, french(harbor))
+	p.rejectUnnamed()
+	return p
+}
+
+func (p *followProject) rejectUnnamed() {
+	p.t.Helper()
 	st, scope := p.ledger()
-	db, err := p.a.ProjectDB(t.Context(), filepath.Dir(p.recipe))
-	require.NoError(t, err)
-	rows, err := db.History().Document(t.Context(), scope)
-	require.NoError(t, err)
-	require.NotEmpty(t, rows)
+	db, err := p.a.ProjectDB(p.t.Context(), filepath.Dir(p.recipe))
+	require.NoError(p.t, err)
+	rows, err := db.History().Document(p.t.Context(), scope)
+	require.NoError(p.t, err)
+	require.NotEmpty(p.t, rows)
 	for i := range rows {
 		rows[i].At = rows[i].At.Add(-time.Hour)
 	}
-	require.NoError(t, db.History().Put(t.Context(), rows))
+	require.NoError(p.t, db.History().Put(p.t.Context(), rows))
 
 	at := time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339)
-	require.NoError(t, st.Put(t.Context(), state.UnitState{
-		Scope: scope, Unit: p.texts()[1].key, Variant: model.Variant("fr"), Status: model.TargetStatusDraft,
+	require.NoError(p.t, st.Put(p.t.Context(), state.UnitState{
+		Scope: scope, Unit: p.crates().key, Variant: model.Variant("fr"), Status: model.TargetStatusDraft,
 		Decision:    state.Decision{ReviewState: ReviewDecisionRejected, By: "ada", At: at},
 		ContentHash: state.SourceHash(harbor[1]), Updated: at,
 	}))
-	return p
 }
 
 // crates is the text of the document that rejectUnnamed rejects.

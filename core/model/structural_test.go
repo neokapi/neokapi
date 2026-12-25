@@ -1,7 +1,9 @@
 package model_test
 
 import (
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 
@@ -77,4 +79,19 @@ func TestIsAdvisoryProperty(t *testing.T) {
 	assert.True(t, model.IsAdvisoryProperty("@line"))
 	assert.False(t, model.IsAdvisoryProperty("line"), "the prefix is what marks it, not the name")
 	assert.False(t, model.IsAdvisoryProperty(""))
+}
+
+func TestSharedStep(t *testing.T) {
+	long := strings.Repeat("å", 1000)
+	assert.Equal(t, "Getting started", model.SharedStep("Getting started"))
+	assert.Equal(t, long, model.SharedStep(long), "a thousand characters stay, however many bytes they are")
+	spaced := strings.Repeat("a  ", 500)
+	assert.Equal(t, spaced, model.SharedStep(spaced), "spaces a path does not keep do not count")
+
+	one, two := model.SharedStep(long+"one"), model.SharedStep(long+"two")
+	assert.True(t, strings.HasPrefix(one, long+"…"))
+	assert.Equal(t, 1017, utf8.RuneCountInString(one))
+	assert.NotEqual(t, one, two)
+	assert.Equal(t, one, model.StructuralPath(one), "a path keeps it as it is")
+	assert.Equal(t, model.SharedStep(long+"o/n e"), model.SharedStep(long+"o/n  e"))
 }

@@ -309,6 +309,11 @@ type Sources struct {
 	// Versions reads a block's previous answers from the content memory's
 	// version chain, for the block's previous versions.
 	Versions memory.VersionReader
+	// Recorded reads a block's previous answers from the venue's own record of
+	// its file, newest first in each language, each holding the source and one
+	// translation. A venue whose blocks have no durable key sets it, and it is
+	// asked in place of Versions.
+	Recorded func(ctx context.Context, b *blockstore.Block) ([]memory.Version, error)
 	// SourceLocale is the project's source language, which names a block's
 	// source text and picks it out of a previous answer.
 	SourceLocale model.LocaleID

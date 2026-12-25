@@ -1,14 +1,13 @@
-package formats_test
+// Package tableclaims_test gives every format that has tables, and every writer
+// of one, tables of any size and shape. Its tests are a package of their own
+// because they take minutes with the race detector on, and Go holds the tests of
+// a package to a limit in time.
+package tableclaims_test
 
 import (
-	"archive/zip"
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
-	"maps"
 	"math"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/core/formats/markdown"
 	"github.com/neokapi/neokapi/core/formats/openxml"
 	"github.com/neokapi/neokapi/core/internal/testutil"
+	"github.com/neokapi/neokapi/core/internal/testutil/claimtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projection"
 	"github.com/neokapi/neokapi/core/structure"
@@ -126,36 +126,6 @@ func digits(n int) string {
 	return strconv.Itoa(n)
 }
 
-func zipOf(t *testing.T, files map[string]string) string {
-	t.Helper()
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for name, content := range files {
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
-		require.NoError(t, err)
-		_, err = io.WriteString(w, content)
-		require.NoError(t, err)
-	}
-	require.NoError(t, zw.Close())
-	return buf.String()
-}
-
-func officeFile(t *testing.T, main, contentType, content string, more map[string]string) string {
-	t.Helper()
-	const pkg = "http://schemas.openxmlformats.org/package/2006/"
-	files := map[string]string{
-		"[Content_Types].xml": `<Types xmlns="` + pkg + `content-types"><Default Extension="xml" ContentType="application/xml"/>` +
-			`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-			`<Override PartName="/` + main + `" ContentType="application/vnd.openxmlformats-officedocument.` + contentType + `.main+xml"/>` +
-			`<Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/></Types>`,
-		"_rels/.rels": `<Relationships xmlns="` + pkg + `relationships"><Relationship Id="rId1" ` +
-			`Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="` + main + `"/></Relationships>`,
-		main: content,
-	}
-	maps.Copy(files, more)
-	return zipOf(t, files)
-}
-
 // tableFiles write a crafted table the way each format says it, with a text
 // before and after it.
 var tableFiles = []struct {
@@ -255,7 +225,7 @@ var tableFiles = []struct {
 			b.WriteString(`</w:tr>`)
 		}
 		b.WriteString(`</w:tbl>` + fmt.Sprintf(p, "After.") + `</w:body></w:document>`)
-		return officeFile(t, "word/document.xml", "wordprocessingml.document", b.String(), nil)
+		return claimtest.OfficeFile(t, "word/document.xml", "wordprocessingml.document", b.String(), nil)
 	}},
 	{"powerpoint", func() format.DataFormatReader { return openxml.NewReader() }, true, func(t *testing.T, columns int, rows [][]claimedCell) string {
 		const ns = ` xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
@@ -276,7 +246,7 @@ var tableFiles = []struct {
 		}
 		b.WriteString(`</a:tbl></a:graphicData></a:graphic></p:graphicFrame>` + shape("After.") + `</p:spTree></p:cSld></p:sld>`)
 		rels := `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>`
-		return officeFile(t, "ppt/presentation.xml", "presentationml.presentation", `<p:presentation`+ns+`/>`, map[string]string{
+		return claimtest.OfficeFile(t, "ppt/presentation.xml", "presentationml.presentation", `<p:presentation`+ns+`/>`, map[string]string{
 			"ppt/_rels/presentation.xml.rels": rels, "ppt/slides/slide1.xml": b.String(),
 		})
 	}},
@@ -344,15 +314,6 @@ func writeHTMLClaims(_ *testing.T, _ int, rows [][]claimedCell) string {
 	return b.String() + "</table><p>After.</p>"
 }
 
-// work runs do and returns what it cost: how much it allocated.
-func work(do func()) uint64 {
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	do()
-	runtime.ReadMemStats(&after)
-	return after.TotalAlloc - before.TotalAlloc
-}
-
 const (
 	fewCells  = 2000
 	manyCells = 4 * fewCells
@@ -364,18 +325,6 @@ func inStep(t *testing.T, few, many uint64, what string) {
 	assert.LessOrEqual(t, many, 6*few+8<<20, "%s: %d cells cost %d bytes, and %d cells %d", what, fewCells, few, manyCells, many)
 }
 
-func readTableFile(t *testing.T, r format.DataFormatReader, tags bool, file string) []*model.Part {
-	t.Helper()
-	if s, ok := r.(format.SkeletonStoreEmitter); ok && tags {
-		store := format.NewMemorySkeletonStore()
-		defer store.Close()
-		s.SetSkeletonStore(store)
-	}
-	require.NoError(t, r.Open(t.Context(), testutil.RawDocFromString(file, model.LocaleEnglish)))
-	defer r.Close()
-	return testutil.CollectParts(t, r.Read(t.Context()))
-}
-
 func TestTableClaims_ReadersFollowTheCells(t *testing.T) {
 	for _, f := range tableFiles {
 		for _, table := range claimedTables {
@@ -384,7 +333,7 @@ func TestTableClaims_ReadersFollowTheCells(t *testing.T) {
 					rows := table.rows(cells)
 					file := f.write(t, table.columns, rows)
 					var parts []*model.Part
-					spent := work(func() { parts = readTableFile(t, f.reader(), f.tags, file) })
+					spent := claimtest.Work(func() { parts = claimtest.Read(t, f.reader(), f.tags, file) })
 					read := 0
 					for _, p := range parts {
 						switch v := p.Resource.(type) {
@@ -513,7 +462,7 @@ func TestTableClaims_WritersFollowTheCells(t *testing.T) {
 						rows := table.rows(cells)
 						parts := claimedParts(table.columns, rows, how.sheet, how.placed)
 						var out string
-						spent := work(func() { out = sink.write(t, parts) })
+						spent := claimtest.Work(func() { out = sink.write(t, parts) })
 						assert.GreaterOrEqual(t, strings.Count(out, "x"), texts(rows), "every text is written")
 						assert.Less(t, len(out), sink.perCell*cells+1<<20)
 						return spent

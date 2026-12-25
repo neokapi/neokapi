@@ -202,6 +202,55 @@ func TestDelivery_AnApprovalGivenAgainAfterTheLinksChanged(t *testing.T) {
 	assert.Equal(t, strings.Replace(approved, "/guide", "/v2/guide", 1), p.read(t, "site", "guide.fr.md"))
 }
 
+// A translation somebody wrote in a file records no text it was made for, and
+// its approval names one. When only a link of that text changed, the
+// translation gets the new link. When its words did, the text stays in the
+// language of the document.
+func TestDelivery_TheApprovalNamesTheTextOfATranslation(t *testing.T) {
+	h, p := deliveryProjectWithRuns(t)
+	p.write(t, "site", "guide.md", "Read [the guide](/guide) first.\n\nSave often.\n\nPay now.\n")
+	p.fetch(t, "site")
+	p.translate(t, "guide.md", map[string][]string{
+		"Read the guide first.": {"Lisez |le guide| d'abord."}, "Save often.": {"Enregistrez."}, "Pay now.": {"Payez."},
+	})
+	var blocks []*model.Block
+	var decisions []venue.UnitDecision
+	fr := model.Variant("fr")
+	for _, row := range p.texts(t, "guide.md") {
+		require.True(t, row.Block.SetDerivation(fr, nil))
+		blocks = append(blocks, row.Block)
+		decisions = append(decisions, venue.UnitDecision{
+			ItemName: "guide.md", Unit: row.SourceID, Variant: "fr", Basis: row.SourceRevision, Revision: model.RunsRevision(fr, row.Block.TargetRuns("fr")),
+			Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved, DecidedBy: "reviewer-1", Updated: "2026-01-01T00:00:00Z",
+		})
+	}
+	require.NoError(t, p.ContentStore.StoreBlocks(t.Context(), "proj1", "main", blocks))
+	ledger, ok := platstore.Capability[platstore.DecisionStore](p.ContentStore)
+	require.True(t, ok)
+	_, err := ledger.UpsertUnitDecisions(t.Context(), "proj1", "main", decisions)
+	require.NoError(t, err)
+
+	p.write(t, "site", "guide.md", "Read [the guide](/v2/guide) first.\n\nSave now and then.\n\nPay now.\n")
+	p.fetch(t, "site")
+	p.deliver(t)
+	assert.Equal(t, "Lisez [le guide](/v2/guide) d'abord.\n\nSave now and then.\n\nPayez.\n", p.read(t, "site", "guide.fr.md"))
+	assert.Equal(t, map[string]bool{"Lisez le guide d'abord.": true, "Payez.": true}, shippedInFrench(t, h.s, "false"))
+
+	// Nobody approved these wordings, so nothing says which text they were made
+	// for. The approval of the text's earlier translation is not about them, also
+	// where it names another text than the present one.
+	for i, wording := range map[int]string{1: "Enregistrez de temps en temps.", 2: "Réglez."} {
+		b := p.texts(t, "guide.md")[i].Block
+		b.SetTargetText("fr", wording)
+		b.SetEditionStatus(fr, model.Status(model.TargetStatusTranslated))
+		b.SetDerivation(fr, nil)
+		require.NoError(t, p.ContentStore.StoreBlocks(t.Context(), "proj1", "main", []*model.Block{b}))
+	}
+	assert.Equal(t, map[string]bool{
+		"Lisez le guide d'abord.": true, "Enregistrez de temps en temps.": false, "Réglez.": false,
+	}, shippedInFrench(t, h.s, "false"))
+}
+
 // leadingTo is a Markdown text with one link, leading to address.
 func leadingTo(t *testing.T, runs []model.Run, address string) []model.Run {
 	t.Helper()

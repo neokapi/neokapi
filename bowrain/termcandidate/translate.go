@@ -34,17 +34,31 @@ func NeedsTranslation(cp termtypes.Concept, source, target model.LocaleID) bool 
 	if SourceText(cp, source) == "" {
 		return false
 	}
-	_, ok := terms.RuleForConcept(cp, source, target)
-	return !ok
+	return !Translated(cp, source, target)
 }
 
-// TranslationRevision names the state of a concept that a proposed term in
-// target is about: all of it except its terms in further languages. Keeping a
-// term in one language leaves the proposals in the others as they were shown.
-func TranslationRevision(cp termtypes.Concept, source, target model.LocaleID) (string, error) {
+// Translated reports whether a concept that may be translated has a term in
+// target that a translation uses.
+func Translated(cp termtypes.Concept, source, target model.LocaleID) bool {
+	_, ok := terms.RuleForConcept(cp, source, target)
+	return ok && !cp.DoNotTranslate
+}
+
+// InLanguages is the concept with its terms in the languages of source and
+// target alone, which is what a proposed term in target is about.
+func InLanguages(cp termtypes.Concept, source, target model.LocaleID) termtypes.Concept {
 	cp.Terms = slices.DeleteFunc(slices.Clone(cp.Terms), func(t termtypes.Term) bool {
 		return !sameLanguage(t.Locale, source) && !sameLanguage(t.Locale, target)
 	})
+	return cp
+}
+
+// TranslationRevision names the state of a concept that a proposed term in
+// target is about: all of it except its terms in further languages
+// (InLanguages). Keeping a term in one language leaves the proposals in the
+// others as they were shown.
+func TranslationRevision(cp termtypes.Concept, source, target model.LocaleID) (string, error) {
+	cp = InLanguages(cp, source, target)
 	cp.CreatedAt, cp.UpdatedAt = time.Time{}, time.Time{}
 	b, err := json.Marshal(cp)
 	if err != nil {

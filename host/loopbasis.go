@@ -3,6 +3,7 @@ package host
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/state"
+	"github.com/neokapi/neokapi/core/storage"
 )
 
 // The basis of an undecided translation.
@@ -74,6 +76,17 @@ func (w *loopWrites) open() *history.Store {
 		}
 	})
 	return w.hist
+}
+
+// readFrom binds the block history held in raw, the context the workspace
+// holds for a project this checkout has no store of.
+func (w *loopWrites) readFrom(raw *storage.DB) error {
+	hist, err := history.Open(raw)
+	if err != nil {
+		return fmt.Errorf("open the project's block history: %w", err)
+	}
+	w.once.Do(func() { w.hist = hist })
+	return nil
 }
 
 // recorded reports whether the block history holds any change at all.
@@ -184,6 +197,17 @@ func (w *loopWrites) wroteEdition(doc, block, edition string, read state.Reading
 		return row, true
 	}
 	return own, ok
+}
+
+// madeIn is every translation of a document into locale that a write naming its
+// source left (madeLocked).
+func (w *loopWrites) madeIn(doc, locale string) writesOf {
+	if w == nil || w.open() == nil {
+		return writesOf{}
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.madeLocked(doc, localeEdition(locale))
 }
 
 // made is the change that left the translation read names, from the source it

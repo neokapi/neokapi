@@ -581,13 +581,10 @@ type wmlTableStyle struct {
 	under shade
 	// gridColumns is how many columns the table's <w:tblGrid> has.
 	gridColumns int
-	// The parts of the style the table uses.
-	firstRow, firstColumn, lastColumn bool
-	noRowBands, noColumnBands         bool
-	// lastRow is what the open row says. cellProps is the open cell's captured
-	// <w:tcPr>, cell what it comes to once cellRead, and cellText whether a block
-	// carries it.
-	lastRow            bool
+	// tableOptions says lastRow only where the open row does.
+	tableOptions
+	// cellProps is the open cell's captured <w:tcPr>, cell what it comes to once
+	// cellRead, and cellText whether a block carries it.
 	cellProps          string
 	cell               wmlLook
 	cellRead, cellText bool
@@ -661,30 +658,50 @@ func (p *wmlParser) cellLook() wmlLook {
 	if t.style == nil {
 		return t.cell
 	}
-	firstRow, lastRow := t.firstRow && p.row == 1, t.lastRow || inLastRow(t.cellProps)
-	firstColumn := t.firstColumn && p.cellCol == 0
-	lastColumn := t.lastColumn && t.gridColumns > 0 && p.cellCol+p.cellSpan >= t.gridColumns
-	look := t.style.parts[partWhole]
+	spot := t.tableOptions
+	spot.lastRow = t.lastRow || inLastRow(t.cellProps)
+	spot.bandRows, spot.bandColumns = t.style.bandRows, t.style.bandColumns
+	lastColumn := t.gridColumns > 0 && p.cellCol+p.cellSpan >= t.gridColumns
+	look := wmlLook{}
+	for _, part := range spot.partsAt(p.row-1, p.cellCol, spot.lastRow, lastColumn) {
+		look = t.style.parts[part].over(look)
+	}
+	t.cell = t.cell.over(look)
+	return t.cell
+}
+
+// tableOptions are the parts of its style a table uses, and how many rows and
+// columns one of the bands has.
+type tableOptions struct {
+	firstRow, lastRow, firstColumn, lastColumn bool
+	noRowBands, noColumnBands                  bool
+	bandRows, bandColumns                      int
+}
+
+// partsAt lists the parts of a table style that a cell is in, each over the ones
+// before it (ECMA-376-1 §17.7.6). row and column count from 0.
+func (o tableOptions) partsAt(row, column int, lastRow, lastColumn bool) []tablePart {
+	firstRow, firstColumn := o.firstRow && row == 0, o.firstColumn && column == 0
+	lastRow, lastColumn = o.lastRow && lastRow, o.lastColumn && lastColumn
+	out := append(make([]tablePart, 0, tableParts), partWhole)
 	part := func(in bool, part tablePart) {
 		if in {
-			look = t.style.parts[part].over(look)
+			out = append(out, part)
 		}
 	}
-	if !t.noColumnBands && !firstColumn && !lastColumn {
-		at := p.cellCol
-		if t.firstColumn {
-			at--
+	if !o.noColumnBands && !firstColumn && !lastColumn {
+		if o.firstColumn {
+			column--
 		}
-		odd := at/t.style.bandColumns%2 == 0
+		odd := column/max(o.bandColumns, 1)%2 == 0
 		part(odd, partOddColumns)
 		part(!odd, partEvenColumns)
 	}
-	if !t.noRowBands && !firstRow && !lastRow {
-		at := p.row - 1
-		if t.firstRow {
-			at--
+	if !o.noRowBands && !firstRow && !lastRow {
+		if o.firstRow {
+			row--
 		}
-		odd := at/t.style.bandRows%2 == 0
+		odd := row/max(o.bandRows, 1)%2 == 0
 		part(odd, partOddRows)
 		part(!odd, partEvenRows)
 	}
@@ -696,8 +713,7 @@ func (p *wmlParser) cellLook() wmlLook {
 	part(firstRow && lastColumn, partTopRight)
 	part(lastRow && firstColumn, partBottomLeft)
 	part(lastRow && lastColumn, partBottomRight)
-	t.cell = t.cell.over(look)
-	return t.cell
+	return out
 }
 
 // closeCellLook ends the open cell. One without text has no block to carry its

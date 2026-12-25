@@ -155,7 +155,8 @@ func gatedOps(ctx context.Context, log LogReader, key workspace.ProjectKey, at t
 	return all, demoted, nil
 }
 
-// resolution is what an admitted operation says about a suggestion.
+// resolution is what an admitted operation says about a suggestion. It answers
+// one of its own kind alone.
 func resolution(origin Origin) (cause string, ok bool) {
 	if origin.By == OriginKeep || origin.By == OriginDrop {
 		return origin.Cause, origin.Cause != ""
@@ -196,7 +197,7 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 			}
 			continue
 		}
-		if cause, ok := resolution(origin); ok {
+		if cause, ok := resolution(origin); ok && pending[cause].Kind == op.Kind {
 			delete(pending, cause)
 		}
 		for _, s := range steps {
@@ -343,6 +344,32 @@ func mergeTermsSteps(steps []step) TermsChange {
 		out.DeleteRelations = append(out.DeleteRelations, s.DeleteRelations...)
 	}
 	return out
+}
+
+// WidenedConceptsOf reads the concepts a rules.write operation puts in force
+// across the workspace or takes back from it. others reports that it changes a
+// rule of another kind too.
+func WidenedConceptsOf(ctx context.Context, log LogReader, op workspace.Op) (concepts []string, others bool, err error) {
+	widened, narrowed, err := RulesChangeOf(ctx, log, op)
+	if err != nil {
+		return nil, false, err
+	}
+	ids := slices.Clone(narrowed)
+	for _, r := range widened {
+		if r.Kind == RuleKindConcept {
+			ids = append(ids, r.ID)
+			continue
+		}
+		others = true
+	}
+	for _, id := range ids {
+		if concept, ok := strings.CutPrefix(id, RuleKindConcept+":"); ok {
+			concepts = append(concepts, concept)
+			continue
+		}
+		others = true
+	}
+	return concepts, others, nil
 }
 
 // RulesChangeOf reads what a rules.write operation widens, and the ids of the

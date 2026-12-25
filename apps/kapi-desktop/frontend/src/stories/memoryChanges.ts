@@ -1,8 +1,9 @@
 /**
  * An in-memory ChangePort, for Storybook stories and component tests: a few
  * blocks held as a read shows them, a revision per edition computed from its
- * content, and change sets applied with the contract's precondition, so a
- * stale revision is refused with the edition as it stands. Term rules stand in
+ * content, and change sets applied with the contract's preconditions, so a
+ * stale revision is refused with the edition as it stands, and a decision
+ * beside an original that moved with that original. Term rules stand in
  * for the commit check: a set_content whose text holds a rule's term is
  * refused gate_failed with a finding, and lands with it under gate report. It
  * is a stand-in for the change service the desktop reaches through its
@@ -137,6 +138,16 @@ export class MemoryChanges implements ChangePort {
     return holder?.editions?.[at.edition];
   }
 
+  /**
+   * The original a translation stands beside: the edition its own file's read
+   * holds, or the block it is an edition of.
+   */
+  private originalOf(b: MemoryEdition, at: ChangeRef): MemoryEdition | undefined {
+    if (!at.edition) return undefined;
+    if ("doc" in b) return Object.values((b as MemoryBlock).editions ?? {})[0];
+    return this.blocks.find((x) => sameRef(this.refOf(x), { doc: at.doc, block: at.block }));
+  }
+
   private refOf(b: MemoryBlock): ChangeRef {
     return b.ref ?? { doc: b.doc, block: b.block };
   }
@@ -162,6 +173,15 @@ export class MemoryChanges implements ChangePort {
       ...(b.editions ? { editions } : {}),
       ops: b.ops ?? DEFAULT_OPS,
     };
+  }
+
+  /** Rewrite the original of a translation read from its own file, the same way. */
+  rewriteOriginal(doc: string, block: string, text: string): void {
+    for (const b of this.blocks.filter((x) => x.doc === doc && x.block === block)) {
+      b.editions = Object.fromEntries(
+        Object.entries(b.editions ?? {}).map(([key, e]) => [key, { ...e, text }]),
+      );
+    }
   }
 
   /** Change a block as another writer would, behind every reader's back. */
@@ -224,6 +244,21 @@ export class MemoryChanges implements ChangePort {
         res.current = { rev, text: b.text };
         if (refused < 0) refused = i;
         return;
+      }
+      const original = this.originalOf(b, at!);
+      if (op.op === "decide" && set.require_basis && op.basis && original) {
+        const basis = this.rev(original);
+        if (op.basis !== basis) {
+          res.status = "refused";
+          res.error = {
+            code: "stale",
+            field: "basis",
+            message: `the original is at ${basis}, not ${op.basis}`,
+          };
+          res.current = { rev: basis, text: original.text };
+          if (refused < 0) refused = i;
+          return;
+        }
       }
       res.before = rev;
       const findings = this.findingsOf(op);

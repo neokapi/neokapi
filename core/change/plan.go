@@ -215,7 +215,8 @@ func (p *docPlan) Edit(b *model.Block) ([]model.EditionKey, error) {
 		// on a translation whose source moved is refused, as a write to it is.
 		if op.Basis != "" && p.set.RequireBasis {
 			auth := b.EditionKeyOf(b.Authoritative(model.AuthorityPolicy{}))
-			if rev := model.EditionRevision(b, auth); rev != op.Basis {
+			if !holdsBasis(b, auth, p.info.SourceLocale, op.Basis) {
+				rev := model.EditionRevision(b, auth)
 				ed, _ := b.Edition(auth)
 				p.refuse(i, &Error{Code: CodeStale, Field: "basis",
 					Message: fmt.Sprintf("the authoritative edition %s of block %s is at %s, not %s", editionLabel(b, auth), key, rev, op.Basis)})
@@ -430,6 +431,7 @@ func (p *docPlan) env(preview bool, indexes []int) BlockEnv {
 	return BlockEnv{
 		Actor:        p.actor,
 		RequireBasis: p.set.RequireBasis,
+		SourceLocale: p.info.SourceLocale,
 		Preview:      preview,
 		Guards:       guards,
 		Format:       p.info.Capabilities,

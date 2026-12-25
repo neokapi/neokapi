@@ -101,6 +101,20 @@ type Answer struct {
 // Held is what a workspace holds, by concept id and target language.
 type Held map[string]map[model.LocaleID]Proposal
 
+// Pairs are the concepts and languages a term is proposed for, whether or not
+// the concept still lacks one.
+func (h Held) Pairs() map[Pair]bool {
+	out := map[Pair]bool{}
+	for _, in := range h {
+		for _, p := range in {
+			if p.Text != "" {
+				out[p.Pair] = true
+			}
+		}
+	}
+	return out
+}
+
 // Waiting are the proposals that wait for a person on a concept as it stands,
 // in language order: each is for a language the concept still lacks a term in
 // (termcandidate.NeedsTranslation).

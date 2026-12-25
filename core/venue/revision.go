@@ -55,17 +55,18 @@ func BasisStale(basis, sourceRevision string) bool {
 // TranslationStale reports whether the translation k of b, a block as a venue
 // holds it with its source at sourceRevision, was made from a source that has
 // changed since: by the source the translation records it was made from, else
-// by the one its decision d names. A translation neither describes is not
-// stale: nothing says that it belongs to another text. d is the zero record
-// where the caller holds none about this translation.
+// by the one its decision d names. One that neither describes is not stale.
+//
+// d is the latest decision on the translation, or the zero record. It counts
+// only for the wording it names, so one on an earlier wording says nothing
+// about the one somebody wrote since.
 //
 // An approval of the wording for the source as it is now holds, whatever the
 // wording was made from. d says so, and so does the translation's status: a
-// venue keeps a translation established only while the approval names the
-// source the block holds.
+// venue lowers an established translation when its source changes.
 //
-// The server shows a translation as stale by this rule, and a pull holds one
-// back by it.
+// By this rule the server shows a translation as stale and leaves it out of a
+// delivery, and a pull holds one back.
 func TranslationStale(b *model.Block, k model.EditionKey, d UnitDecision, sourceRevision string) bool {
 	if b == nil || k.IsZero() || b.IsSourceEdition(k) {
 		return false
@@ -74,12 +75,14 @@ func TranslationStale(b *model.Block, k model.EditionKey, d UnitDecision, source
 	if !ok {
 		return false
 	}
+	if d.Revision != model.RunsRevision(k, e.Runs) {
+		d = UnitDecision{}
+	}
 	if e.Derived == nil || e.Derived.Rev == "" {
 		return BasisStale(d.Basis, sourceRevision)
 	}
 	approved := model.TargetStatus(e.Status).Rank() >= model.TargetStatusEstablished.Rank() ||
-		d.ReviewState == ReviewStateApproved && d.Revision == model.RunsRevision(k, e.Runs) &&
-			d.Basis != "" && !BasisStale(d.Basis, sourceRevision)
+		d.ReviewState == ReviewStateApproved && d.Basis != "" && !BasisStale(d.Basis, sourceRevision)
 	return !approved && b.BasisStanding(*e.Derived) == model.StandingStale
 }
 

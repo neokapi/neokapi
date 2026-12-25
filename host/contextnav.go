@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
@@ -101,8 +102,11 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		if w := db.Work(); w != nil {
 			src.DecisionTallies = ledgerIndex{work: w}
 		}
-		if vr, ok := projector.MemoryView(db).(memory.VersionReader); ok {
-			src.Versions = vr
+		if tm := projector.MemoryView(db); tm != nil {
+			versions := a.newTextVersions(recipe, tm)
+			src.Recorded = func(ctx context.Context, b *blockstore.Block) ([]memory.Version, error) {
+				return versions.inEveryLanguage(ctx, b.Properties.File, b.ID)
+			}
 		}
 	}
 	return src, done, nil

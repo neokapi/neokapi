@@ -429,6 +429,9 @@ type BlockInfoResponse struct {
 	// TargetRevisions names each served locale's target revision: the value a
 	// save or a review decision sends back as base_revision.
 	TargetRevisions map[string]string `json:"target_revisions,omitempty"`
+	// SourceRevision is the revision of the source a translation is read
+	// beside: the basis a review decision sends.
+	SourceRevision string `json:"source_revision,omitempty"`
 }
 
 // BlockTargetInfo is one locale's committed target in the blocks payload:
@@ -1720,6 +1723,8 @@ func storedBlockToInfoResponse(sb *venue.StoredBlock, targetLocales []string) Bl
 		Targets:      targets,
 		Translatable: sb.Block.Translatable,
 		Properties:   props,
+
+		SourceRevision: sb.SourceRevision,
 	}
 
 	if len(targetLocales) > 0 {

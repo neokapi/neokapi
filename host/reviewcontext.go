@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/comment"
 	"github.com/neokapi/neokapi/core/constraint"
@@ -359,13 +360,24 @@ func (a *App) reviewHistory(ctx context.Context, point *review.Point, req Review
 	}
 	source := model.LocaleID(ResolveSourceLocale(req.SourceLang, ""))
 
+	var recorded string
+	if req.Unit != nil {
+		recorded = req.Unit.GoverningContext()
+	}
+	fingerprint := review.GoverningFingerprint(b, loc, recorded)
 	var priorErr error
-	if vr, versioned := req.Memory.(memory.VersionReader); versioned {
-		var recorded string
-		if req.Unit != nil {
-			recorded = req.Unit.GoverningContext()
+	if req.Root != "" && req.SourcePath != "" {
+		// The project's record of the file says what this text said before.
+		file := req.SourcePath
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(req.Root, file)
 		}
-		h.Prior, priorErr = review.PriorVersionOf(ctx, vr, "", b, source, loc, review.GoverningFingerprint(b, loc, recorded))
+		var versions []memory.Version
+		versions, priorErr = a.newTextVersions(filepath.Join(req.Root, project.RecipeFileName), req.Memory).
+			of(ctx, blockstore.SourceNamespace(req.Root, file), blockKey(b), loc)
+		h.Prior = review.PriorOf(versions, b, source, loc, fingerprint)
+	} else if vr, versioned := req.Memory.(memory.VersionReader); versioned {
+		h.Prior, priorErr = review.PriorVersionOf(ctx, vr, "", b, source, loc, fingerprint)
 	}
 
 	match, err := review.ApprovedFor(ctx, req.Memory, b, source, loc, "", nil)

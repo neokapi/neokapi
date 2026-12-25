@@ -2,6 +2,7 @@ package admission_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -116,6 +118,97 @@ func TestEffectOf_IsWhatAKeepWouldChangeNow(t *testing.T) {
 			require.NoError(t, err)
 			_, _, err = effectOf(suggested)
 			assert.True(t, admission.IsNotWaiting(err), "a dropped one waits no more")
+		})
+	}
+}
+
+// A write the server records goes to the log of every project it reaches, and a
+// keep goes to each log that holds the suggestion. The effect is that of the
+// whole keep, whichever of the logs it is read from.
+func TestEffectOf_OfASuggestionSeveralLogsHold(t *testing.T) {
+	define := func(id, definition string) projector.TermsChange {
+		return projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: id, Definition: definition}}}
+	}
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			a, otherID := sharedWorkspace(t, s)
+			b := admission.Project{ID: otherID, Key: otherKey}
+			third := &platstore.Project{Name: "Third", DefaultSourceLanguage: model.LocaleEnglish, WorkspaceID: "ws-shared"}
+			require.NoError(t, s.CreateProject(t.Context(), third))
+			c := admission.Project{ID: third.ID, Key: "third-key"}
+			_, err := s.BindContextKey(t.Context(), c.ID, string(c.Key))
+			require.NoError(t, err)
+
+			record := func(want contextop.Outcome, op workspace.Op, in ...admission.Project) workspace.Op {
+				t.Helper()
+				perms := platauth.PermAll
+				if want == contextop.Suggested {
+					perms = platauth.PermViewContent | platauth.PermTranslate
+				}
+				for _, proj := range in {
+					op.Project = proj.Key
+					p := person(proj.ID, perms)
+					p.Workspace = perms
+					judged, err := admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{op}, Pushed: true})
+					require.NoError(t, err)
+					require.Equal(t, []string{op.ID}, judged.IDs(want))
+				}
+				return op
+			}
+			read := func(op workspace.Op, from admission.Project) (effect admission.Effect, revision string) {
+				t.Helper()
+				require.NoError(t, s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) (err error) {
+					effect, err = admission.EffectOf(ctx, tx, from, op.ID)
+					return err
+				}))
+				revision, err := effect.Revision()
+				require.NoError(t, err)
+				return effect, revision
+			}
+			both := []string{a.ID, b.ID}
+			slices.Sort(both)
+
+			added := record(contextop.Suggested, changeOp(t, define("c-new", "as suggested")), a, b)
+			effect, fromA := read(added, a)
+			require.Len(t, effect.Concepts, 1)
+			assert.Nil(t, effect.Concepts[0].Before)
+			assert.Equal(t, both, effect.Concepts[0].After.Projects)
+			assert.False(t, effect.Elsewhere())
+			_, fromB := read(added, b)
+			assert.Equal(t, fromA, fromB, "each log reads the same keep")
+
+			drop, err := projector.DropSuggestion(added, at)
+			require.NoError(t, err)
+			at = at.Add(time.Second)
+			drop.ID = workspace.NewOpID(at, "")
+			record(contextop.Admitted, drop, b)
+			effect, moved := read(added, a)
+			assert.Equal(t, []string{a.ID}, effect.Concepts[0].After.Projects, "project B dropped its own")
+			assert.NotEqual(t, fromA, moved)
+
+			// A concept of A and B, which C does not have.
+			record(contextop.Admitted, changeOp(t, define("c-two", "as it was")), a, b)
+			changed := record(contextop.Suggested, changeOp(t, define("c-two", "as suggested")), a, b)
+			effect, before := read(changed, b)
+			require.Len(t, effect.Concepts, 1)
+			assert.Equal(t, both, effect.Concepts[0].Before.Projects)
+			assert.Equal(t, both, effect.Concepts[0].After.Projects)
+			record(contextop.Admitted, changeOp(t, projector.TermsChange{DeleteConcepts: []string{"c-two"}}), b)
+			effect, moved = read(changed, a)
+			assert.Equal(t, []string{a.ID}, effect.Concepts[0].Before.Projects)
+			assert.Equal(t, both, effect.Concepts[0].After.Projects, "the keep brings it back to project B")
+			assert.NotEqual(t, before, moved)
+
+			// What one of the two holds is theirs to keep, and what C alone
+			// holds is not.
+			record(contextop.Admitted, changeOp(t, define("c-b", "of project B")), b)
+			effect, _ = read(record(contextop.Suggested, changeOp(t, define("c-b", "of both")), a, b), a)
+			assert.False(t, effect.Elsewhere())
+			assert.Equal(t, []string{b.ID}, effect.Concepts[0].Before.Projects)
+			record(contextop.Admitted, changeOp(t, define("c-third", "of project C")), c)
+			effect, _ = read(record(contextop.Suggested, changeOp(t, define("c-third", "of both")), a, b), a)
+			assert.True(t, effect.Elsewhere())
 		})
 	}
 }

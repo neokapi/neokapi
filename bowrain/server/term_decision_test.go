@@ -273,6 +273,18 @@ func (env *matrixEnv) manages(t *testing.T, user, projectID string, region plata
 	}))
 }
 
+// scopeTo puts the concept at a point.
+func (p *proposedOn) scopeTo(t *testing.T, point platauth.CoordinateFilter) {
+	t.Helper()
+	owner, err := principalsOf(t, p.s, matrixOwner, platauth.RoleOwner)(p.f.A)
+	require.NoError(t, err)
+	cp, rev, _, err := p.tb.GetConceptAt(t.Context(), p.cid)
+	require.NoError(t, err)
+	cp.ScopeToPoint("", point)
+	_, err = p.tb.UpdateConcept(principal.WithContext(platev.WithActor(t.Context(), owner.UserID, owner.UserID), owner), cp, "", rev)
+	require.NoError(t, err)
+}
+
 // A member whose rights are limited to a region in one of the projects a term
 // applies in suggests a wording for it, in the deck, the queue and the
 // decision alike. Holding the region of the term in each of them decides.
@@ -292,13 +304,7 @@ func TestTermDecision_ALimitToARegion(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
-			owner, err := principalsOf(t, p.s, matrixOwner, platauth.RoleOwner)(p.f.A)
-			require.NoError(t, err)
-			cp, rev, _, err := p.tb.GetConceptAt(t.Context(), p.cid)
-			require.NoError(t, err)
-			cp.ScopeToPoint("", tc.point)
-			_, err = p.tb.UpdateConcept(principal.WithContext(platev.WithActor(t.Context(), owner.UserID, owner.UserID), owner), cp, "", rev)
-			require.NoError(t, err)
+			p.scopeTo(t, tc.point)
 			p.manages(t, matrixManager, p.f.A, tc.a)
 			p.manages(t, matrixManager, p.f.B, tc.b)
 
@@ -373,10 +379,9 @@ func TestTermDecider_ReadsTheProjectsTogether(t *testing.T) {
 }
 
 // What the decider answers is what admission does with the write: it says
-// "decides" exactly where the write takes effect. Admission asks a terms write
-// for its author's permission in each project and not for the region it
-// reaches there, so for a member limited to a region the decider is the
-// stricter of the two.
+// "decides" exactly where the write takes effect. Both ask for the author's
+// permission in each project the term applies in, and for the region it reaches
+// there.
 func TestTermDecider_AgreesWithAdmission(t *testing.T) {
 	env, f := writerEnv(t)
 	opened, err := env.s.wsStores.getTerms(t.Context(), "test")
@@ -457,9 +462,9 @@ func TestTermDecider_AgreesWithAdmission(t *testing.T) {
 							"owner": true, "admin": true, "manager": where == "one project",
 							both: inProjects, limitedThere: inProjects, limitedHere: inProjects, sameRegion: inProjects,
 						}
-						assert.Equal(t, permitted[who], takesEffect, "%v, suggested %v", err, out.Suggested())
 						beyond := point == nil && (who == limitedHere || who == sameRegion || who == limitedThere && where != "one project")
-						assert.Equal(t, permitted[who] && !beyond, may == termDecides)
+						assert.Equal(t, permitted[who] && !beyond, takesEffect, "%v, suggested %v", err, out.Suggested())
+						assert.Equal(t, takesEffect, may == termDecides)
 						if beyond {
 							assert.Equal(t, termSuggests, may)
 						}

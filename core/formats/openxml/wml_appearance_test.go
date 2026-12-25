@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/internal/testutil/looktest"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -35,54 +36,11 @@ func docxLooking(t *testing.T, body, styles string) []byte {
 	})
 }
 
-func lookOf(a model.AppearanceAnnotation) string {
-	var out []string
-	add := func(name, value string) {
-		if value != "" {
-			out = append(out, name+value)
-		}
-	}
-	color := func(c model.Color) string {
-		if c.Theme != "" {
-			return c.Value + "(" + string(c.Theme) + ")"
-		}
-		return c.Value
-	}
-	add("", string(a.Align))
-	add("", color(a.Color))
-	add("on ", color(a.Background))
-	add("", string(a.Size))
-	add("cell ", color(a.CellBackground))
-	return strings.Join(out, " ")
-}
-
 // looksOf writes out how each block of a document looks: its text, the whole of
 // it, and the parts of it that differ.
 func looksOf(t *testing.T, data []byte) []string {
 	t.Helper()
-	var out []string
-	for _, b := range readBlocksWith(t, data, "x.docx", nil) {
-		var line strings.Builder
-		line.WriteString(b.SourceText())
-		if whole := lookOf(b.Appearance()); whole != "" {
-			line.WriteString(" {" + whole + "}")
-		}
-		for _, o := range b.Overlays {
-			if o.Type != model.OverlayAppearance {
-				continue
-			}
-			for _, s := range o.Spans {
-				fmt.Fprintf(&line, " [%s: %s]", model.RunsText(s.Range.ExtractRuns(b.SourceRuns())), lookOf(*s.Value.(*model.AppearanceAnnotation)))
-			}
-		}
-		if at, ok := b.Structure(); ok && at != nil && at.Cell != nil {
-			for _, f := range at.Cell.Blanks {
-				fmt.Fprintf(&line, " blank %d,%d+%d %s", f.Row, f.Column, max(f.Columns, 1), f.Background.Value)
-			}
-		}
-		out = append(out, line.String())
-	}
-	return out
+	return looktest.Lines(readBlocksWith(t, data, "x.docx", nil))
 }
 
 func wr(props, text string) string {

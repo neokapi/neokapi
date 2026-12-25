@@ -11,6 +11,11 @@
 # those annotations to name the tests a failed run on main broke. A parent
 # test whose subtest failed is left out: the subtest is the one named.
 #
+# A package can fail although none of its tests did: it ran into the time
+# limit, a race or a leaked goroutine was found after the last test, its
+# TestMain exited, or it does not compile. The package is then named in the
+# same way, with the tests that never finished and the last lines it wrote.
+#
 # Usage: scripts/print-go-test-failures.sh <results.json> [<results.json> ...]
 
 set -euo pipefail
@@ -18,7 +23,7 @@ set -euo pipefail
 
 python3 - "$@" <<'PY'
 import json, os, sys
-from collections import defaultdict
+from collections import defaultdict, deque
 
 for path in sys.argv[1:]:
     if not os.path.isfile(path) or os.path.getsize(path) == 0:
@@ -27,6 +32,10 @@ for path in sys.argv[1:]:
     fails = []
     outputs = defaultdict(list)
     build_errors = []
+    failed_packages = []
+    unfinished = defaultdict(dict)  # package -> its tests that have not ended
+    last_lines = defaultdict(lambda: deque(maxlen=80))
+    compiler = defaultdict(list)  # import path -> what the compiler said
     for line in open(path, errors="replace"):
         line = line.strip()
         if not line:
@@ -40,8 +49,18 @@ for path in sys.argv[1:]:
         action = e.get("Action")
         if action == "output":
             outputs[(e.get("Package"), e.get("Test"))].append(e.get("Output", ""))
-        elif action == "fail" and e.get("Test"):
-            fails.append((e.get("Package"), e.get("Test")))
+            last_lines[e.get("Package")].append(e.get("Output", ""))
+        elif action == "build-output":
+            compiler[e.get("ImportPath")].append(e.get("Output", ""))
+        elif action == "run":
+            unfinished[e.get("Package")][e.get("Test")] = True
+        elif action in ("pass", "skip", "fail") and e.get("Test"):
+            unfinished[e.get("Package")].pop(e.get("Test"), None)
+            if action == "fail":
+                fails.append((e.get("Package"), e.get("Test")))
+        elif action == "fail":
+            failed_packages.append(e.get("Package"))
+            last_lines[e.get("Package")].extendleft(reversed(compiler[e.get("FailedBuild")]))
 
     if build_errors:
         print(f"=== {path}: non-JSON / build output ===")
@@ -57,8 +76,17 @@ for path in sys.argv[1:]:
     for pkg, test in leaves:
         print(f"::error title=Failed test::{pkg} {test}")
 
-    if not fails and not build_errors:
-        # Failure with no per-test fail event (e.g. package-level failure / panic).
+    with_failed_test = {p for p, _ in fails}
+    alone = [p for p in dict.fromkeys(failed_packages) if p not in with_failed_test]
+    for pkg in alone:
+        print(f"\n=== FAIL {pkg} (no test of it failed) ===")
+        if unfinished[pkg]:
+            print("Never finished: " + ", ".join(unfinished[pkg]))
+        print("".join(last_lines[pkg])[-8000:] or "(no captured output)")
+        print(f"::error title=Failed test::{pkg} (no test of it failed)")
+
+    if not fails and not build_errors and not alone:
+        # The command failed and its results name neither a test nor a package.
         print(f"No per-test failures parsed in {path}; tail of raw results:")
         with open(path, errors="replace") as fh:
             print("".join(fh.readlines()[-60:]))

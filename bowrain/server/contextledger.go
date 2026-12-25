@@ -104,9 +104,9 @@ type contextLog struct {
 	// onJudged, when set, is told what admission decided about each segment
 	// Record writes.
 	onJudged func(contextop.Judged)
-	// check, when set, reads the logs on the transaction Record writes on,
-	// under the workspace's lock. An error of it refuses the write.
-	check func(context.Context, platstore.ContextTx) error
+	// also are further projects whose logs get what Record writes, under the
+	// same ids. It is one answer: it stands or falls together in all of them.
+	also []admission.Project
 }
 
 var _ contextop.Log = (*contextLog)(nil)
@@ -287,12 +287,24 @@ func (l *contextLog) put(ctx context.Context, key workspace.ProjectKey, objects 
 	}
 	// The operations one Record writes are one answer, such as the two
 	// sides of a decision: they stand or fall together.
-	judged, err := admitOn(ctx, txs, l.project, key, l.member.admissionPrincipal(l.project),
-		admission.Batch{Ops: ops, Objects: objects, Answer: true}, l.check)
-	if err == nil && l.onJudged != nil {
-		l.onJudged(judged)
+	parts := []admission.Part{{
+		Project: admission.Project{ID: l.project, Key: key},
+		Batch:   admission.Batch{Ops: ops, Objects: objects, Answer: true},
+	}}
+	for _, p := range l.also {
+		there := slices.Clone(ops)
+		for i := range there {
+			there[i].Project = p.Key
+		}
+		parts = append(parts, admission.Part{Project: p, Batch: admission.Batch{Ops: there, Answer: true}})
 	}
-	return err
+	return txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+		judged, err := admission.AdmitAnswer(ctx, tx, l.member.admissionPrincipal(l.project), parts)
+		if err == nil && l.onJudged != nil {
+			l.onJudged(judged[0])
+		}
+		return err
+	})
 }
 
 // stampActor sets the actor of a context operation to the log's actor,

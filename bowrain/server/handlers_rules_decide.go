@@ -84,6 +84,8 @@ type decideState struct {
 	items        []*platstore.Item
 	collectionOf map[string]string
 	coordinates  map[string]map[string]string
+	// also are further projects whose logs get the answer (contextLog.also).
+	also []admission.Project
 }
 
 // errNoProject reports a project id the content store does not hold.
@@ -1273,6 +1275,7 @@ func (s *Server) answerLog(st *decideState) (*contextLog, error) {
 		project: st.project.ID,
 		actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name},
 		member:  st.member,
+		also:    st.also,
 	}, nil
 }
 

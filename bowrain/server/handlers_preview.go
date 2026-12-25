@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -81,15 +82,22 @@ func (s *Server) HandleRenderDocumentPreview(c *echo.Context) error {
 // sourcePreview is an item's preview in the document's own edition, and empty
 // when the item has nothing to show.
 func (s *Server) sourcePreview(ctx context.Context, pid, stream string, item *store.Item) string {
+	// A preview that cannot be read is drawn from the blocks, as for an item
+	// stored without one.
+	stored, err := s.ContentStore.ItemPreview(ctx, pid, stream, item.Name)
+	if err != nil {
+		slog.WarnContext(ctx, "preview: the stored preview could not be read", "project", pid, "item", item.Name, "error", err)
+	}
+
 	// Best: the reader's own rendering.
-	if item.PreviewHTML != "" {
-		return item.PreviewHTML
+	if stored.HTML != "" {
+		return stored.HTML
 	}
 
 	// Then one from the stored BlockIndex. StoreItem's empty default, "{}",
 	// gives a page with no blocks, which would hide the block list.
-	if item.BlockIndex != "" && item.BlockIndex != "{}" {
-		if preview := editor.BuildPreviewFromBlockIndex(item.BlockIndex); strings.Contains(preview, "<kat-block") {
+	if stored.BlockIndex != "" && stored.BlockIndex != "{}" {
+		if preview := editor.BuildPreviewFromBlockIndex(stored.BlockIndex); strings.Contains(preview, "<kat-block") {
 			return preview
 		}
 	}
@@ -125,12 +133,6 @@ func (s *Server) editionHTML(ctx context.Context, pid, stream, item string, k mo
 			return nil
 		})
 	return out, err
-}
-
-// renderedByFormat reports whether a stored preview is the format's own
-// rendering of the document and not a listing of its blocks.
-func renderedByFormat(preview string) bool {
-	return preview != "" && !strings.Contains(preview, editor.GenericPreviewMark)
 }
 
 // HandleRenderBlockHTML returns the rendered HTML for a single block.
@@ -171,10 +173,10 @@ func (s *Server) HandleRenderBlockHTML(c *echo.Context) error {
 	}
 
 	// Try the block index for HTML-enriched source.
-	item, err := s.ContentStore.GetItem(ctx, pid, stream, sb.ItemName)
-	if err == nil && item.BlockIndex != "" {
+	stored, err := s.ContentStore.ItemPreview(ctx, pid, stream, sb.ItemName)
+	if err == nil && stored.BlockIndex != "" {
 		var blockIndex editor.BlockIndex
-		if err := json.Unmarshal([]byte(item.BlockIndex), &blockIndex); err == nil {
+		if err := json.Unmarshal([]byte(stored.BlockIndex), &blockIndex); err == nil {
 			b := blockIndex.BlockByID(bid)
 			if b != nil && b.SourceHTML != "" {
 				return c.HTML(http.StatusOK, b.SourceHTML)

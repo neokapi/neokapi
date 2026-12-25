@@ -2,6 +2,7 @@ package html
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
 
 	"golang.org/x/net/html"
@@ -25,6 +26,8 @@ type tablePlaces struct {
 	// sizes is set by the reader that emits no groups, which tells it itself
 	// where a table and its rows begin and end.
 	sizes *format.TableSizes
+	// fills takes the colours of the cells with no text.
+	fills *format.TableSizes
 	open  []*pageTable
 	// widths gets how many columns each table has, by where its tag starts in
 	// the page. Only tableWidths sets it.
@@ -46,7 +49,22 @@ type pageTable struct {
 	// the zero place for the caption.
 	inside bool
 	cell   model.TablePlace
+	// text says that something is in the open cell, and color is its colour.
+	text  bool
+	color model.Color
+	// down are the cells with no text and a colour that reach into the rows after
+	// theirs.
+	down []filledCell
 }
+
+type filledCell struct {
+	model.TablePlace
+	color model.Color
+}
+
+// mostDown is how many cells of a table with no text are followed into the rows
+// they cover.
+const mostDown = 200
 
 func (t *tablePlaces) top() *pageTable {
 	if n := len(t.open); n > 0 {
@@ -77,14 +95,18 @@ func (t *tablePlaces) start(a atom.Atom, attr attrFunc) {
 	}
 	switch a {
 	case atom.Caption:
+		t.endCell(table)
 		table.inside = true
 		table.cell = model.TablePlace{}
 	case atom.Thead, atom.Tbody, atom.Tfoot:
 		// A cell reaches no further than the rows it stands among.
+		t.endCell(table)
 		table.merged.Clear()
-		table.inRow, table.inside = false, false
+		table.inRow, table.down = false, nil
 	case atom.Tr:
+		t.endCell(table)
 		table.row++
+		t.colorDown(table)
 		table.next = 1
 		table.inRow, table.inside = true, false
 		if t.sizes != nil {
@@ -94,6 +116,7 @@ func (t *tablePlaces) start(a atom.Atom, attr attrFunc) {
 		if !table.inRow {
 			t.start(atom.Tr, attr)
 		}
+		t.endCell(table)
 		columns, rows := cellSpans(attr)
 		column := table.merged.Free(table.row, table.next, model.MaxTableColumns+1)
 		c := model.LimitPlace(table.row, column, columns, rows)
@@ -114,10 +137,15 @@ func (t *tablePlaces) end(a atom.Atom) {
 	}
 	switch a {
 	case atom.Td, atom.Th, atom.Caption:
-		table.inside = false
-	case atom.Tr, atom.Thead, atom.Tbody, atom.Tfoot:
-		table.inRow, table.inside = false, false
+		t.endCell(table)
+	case atom.Tr:
+		t.endCell(table)
+		table.inRow = false
+	case atom.Thead, atom.Tbody, atom.Tfoot:
+		t.endCell(table)
+		table.inRow, table.down = false, nil
 	case atom.Table:
+		t.endCell(table)
 		t.open = t.open[:len(t.open)-1]
 		if t.sizes != nil {
 			t.sizes.CloseTable()
@@ -125,6 +153,35 @@ func (t *tablePlaces) end(a atom.Atom) {
 		if t.widths != nil {
 			t.widths[table.at] = table.columns
 		}
+	}
+}
+
+// colorCell says what colour the cell that was just opened has.
+func (t *tablePlaces) colorCell(c model.Color) {
+	if table := t.top(); table != nil && table.inside {
+		table.color = c
+	}
+}
+
+// endCell ends the open cell, if there is one. The colour of one with no text
+// goes with the size of the table.
+func (t *tablePlaces) endCell(table *pageTable) {
+	if t.fills != nil && table.inside && !table.text && table.color != (model.Color{}) && table.cell.Column > 0 {
+		c := filledCell{table.cell, table.color}
+		t.fills.Blank(table.row, c.Column, c.Columns, c.color)
+		if c.Rows > 1 && len(table.down) < mostDown {
+			table.down = append(table.down, c)
+		}
+	}
+	table.inside, table.text, table.color = false, false, model.Color{}
+}
+
+// colorDown gives the row that begins the colours of the cells above that reach
+// into it.
+func (t *tablePlaces) colorDown(table *pageTable) {
+	table.down = slices.DeleteFunc(table.down, func(c filledCell) bool { return c.Row+c.Rows <= table.row })
+	for _, c := range table.down {
+		t.fills.Blank(table.row, c.Column, c.Columns, c.color)
 	}
 }
 
@@ -145,6 +202,9 @@ func (t *tablePlaces) column() int {
 
 // place records on b, which has its name, the cell it stands in.
 func (t *tablePlaces) place(b *model.Block) {
+	for _, table := range t.open {
+		table.text = true
+	}
 	if t.column() == 0 {
 		return
 	}

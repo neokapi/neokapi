@@ -311,6 +311,11 @@ func (s *session) ensureCollectionItem(itemName, collectionID string) error {
 			return nil
 		}
 		existing.CollectionID = collectionID
+		drawn, err := s.opts.ContentStore.ItemPreview(s.ctx, s.opts.ProjectID, s.opts.Stream, itemName)
+		if err != nil {
+			return err
+		}
+		existing.PreviewHTML, existing.BlockIndex = drawn.HTML, drawn.BlockIndex
 		return s.opts.ContentStore.StoreItem(s.ctx, s.opts.ProjectID, s.opts.Stream, existing)
 	}
 	return s.opts.ContentStore.StoreItem(s.ctx, s.opts.ProjectID, s.opts.Stream, &platstore.Item{

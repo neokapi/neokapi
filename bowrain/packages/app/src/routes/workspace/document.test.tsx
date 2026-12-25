@@ -551,11 +551,13 @@ describe("the page of a document", () => {
               op: "decide",
               at: { doc: DOC, block: "p2", edition: "nb" },
               if_match: "r:2",
+              basis: "r:1",
               outcome: "establish",
             },
           ],
         ],
       ]);
+      expect(sent[0].set.require_basis).toBe(true);
       await waitFor(() => expect(urls.filter((u) => u.includes("/review/queue?"))).toHaveLength(2));
     });
 

@@ -296,14 +296,17 @@ text and its cell. The look of single words shows only in the original.
 
 | | Alignment | Text colour | Background | Relative size | Cell colour | Colour of empty cells |
 | --- | --- | --- | --- | --- | --- | --- |
+| EPUB | Yes | Yes | Yes | Yes | Yes | Yes |
+| HTML | In part | In part | In part | In part | In part | In part |
+| PowerPoint | Yes | Yes | Yes | Yes | Yes | Yes |
 | Word | Yes | Yes | Yes | Yes | Yes | Yes |
 | Excel | No | No | No | No | No | No |
-| PowerPoint | No | No | No | No | No | No |
 
 <!-- /appearance-table -->
 
 A worksheet can have thousands of coloured cells with no text. Their colours are
-not recorded.
+not recorded. A web page on its own is read without the style sheets it links to.
+A chapter of an EPUB is read with the style sheets of the book.
 
 To add a name to your reader, record it, and add a row for its construct to the
 `vocabulary.yaml` of your format with a test as evidence. Where one format covers

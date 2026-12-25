@@ -163,7 +163,8 @@ Recycle matches by *source text*: the same sentence, or a cosmetic edit of it,
 gets the same translation. The translate step also looks up by *block*: what
 was the last approved translation of this block, before its source was
 edited? That translation goes into the prompt as reference, so the model redrafts
-from wording a person already accepted.
+from wording a person already accepted. In a project, kapi reads this from its
+record of the file.
 
 The read is gated on governance. A `VersionRequest` names the block (the block's
 identity across edits), the point the content sits at, the source and target
@@ -177,7 +178,8 @@ where a block's neighbours come free from the document in hand.
 
 ```go
 v, ok := corpus.PriorVersion(ctx, memory.VersionRequest{
-    Unit:       block.ChainKey(),
+    Unit:       block.ChainKey(), // the durable key, empty when it has none
+    UnitKey:    block.UnitKey(),  // the key in its file
     Point:      "kapimart/web",
     Source:     "en",
     Target:     "nb",

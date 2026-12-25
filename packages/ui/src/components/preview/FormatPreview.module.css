@@ -719,61 +719,66 @@ th.docCellStays {
 
 /* ── What a document says about its colours ──────────────────────────────── */
 /* Each colour is given for a light and a dark page (look.ts). These rules come
-   last: what the document says goes over the colours above. */
-.ink {
-  color: var(--look-ink);
-}
+   last: what the document says goes over the colours above. A browser that does
+   not know light-dark(), such as a WebKit before Safari 17.5, draws the document
+   in the colours above: with half of these rules a line under a mark would be
+   gone. */
+@supports (color: light-dark(#000, #fff)) {
+  .ink {
+    color: var(--look-ink);
+  }
 
-/* What is drawn on a background of the document's takes the ink that can be read
-   there: a chip, a line under a mark, the ring of the text in focus. */
-.ground {
-  --foreground: var(--look-ink);
-  --muted-foreground: var(--look-ink);
-  --destructive: var(--look-ink);
-  --warning-ink: var(--look-ink);
-  --ring: var(--look-ink);
-  --border: color-mix(in srgb, var(--look-ink) 45%, transparent);
-  --muted: transparent;
-  --doc-fg: var(--look-ink);
-  --doc-muted: var(--look-ink);
-  --doc-border: var(--border);
-  --doc-subtle: transparent;
-  background: var(--look-ground);
-}
+  /* What is drawn on a background of the document's takes the ink that can be read
+     there: a chip, a line under a mark, the ring of the text in focus. */
+  .ground {
+    --foreground: var(--look-ink);
+    --muted-foreground: var(--look-ink);
+    --destructive: var(--look-ink);
+    --warning-ink: var(--look-ink);
+    --ring: var(--look-ink);
+    --border: color-mix(in srgb, var(--look-ink) 45%, transparent);
+    --muted: transparent;
+    --doc-fg: var(--look-ink);
+    --doc-muted: var(--look-ink);
+    --doc-border: var(--border);
+    --doc-subtle: transparent;
+    background: var(--look-ground);
+  }
 
-.ground :is(a, code) {
-  color: inherit;
-}
+  .ground :is(a, code) {
+    color: inherit;
+  }
 
-.ground code {
-  background: transparent;
-}
+  .ground code {
+    background: transparent;
+  }
 
-/* A paragraph's background goes a little past its words, which stay in line with
-   the text above and below. */
-.groundText {
-  margin-inline: -0.4rem;
-  padding: 0.1rem 0.4rem;
-  border-radius: 3px;
-}
+  /* A paragraph's background goes a little past its words, which stay in line with
+     the text above and below. */
+  .groundText {
+    margin-inline: -0.4rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 3px;
+  }
 
-/* The colour of the cell in its document, with a line that is seen between two
-   cells of one colour. */
-.docCell.ground {
-  --cell-border: color-mix(in srgb, var(--look-ink, currentColor) 28%, var(--look-ground));
-  background: var(--look-ground);
-}
+  /* The colour of the cell in its document, with a line that is seen between two
+     cells of one colour. */
+  .docCell.ground {
+    --cell-border: color-mix(in srgb, var(--look-ink, currentColor) 28%, var(--look-ground));
+    background: var(--look-ground);
+  }
 
-/* On a background of the document's, the selection is a line in its ink. */
-.ground.selected,
-.ground.selected:hover {
-  background: var(--look-ground);
-  outline: 2px solid var(--look-ink);
-  outline-offset: -3px;
-}
+  /* On a background of the document's, the selection is a line in its ink. */
+  .ground.selected,
+  .ground.selected:hover {
+    background: var(--look-ground);
+    outline: 2px solid var(--look-ink);
+    outline-offset: -3px;
+  }
 
-/* A changed word stays the clearest thing on a colour of the document's. */
-:is(.ink, .ground) .changed {
-  background: color-mix(in srgb, var(--doc-accent) 24%, var(--doc-bg));
-  color: var(--page-ink);
+  /* A changed word stays the clearest thing on a colour of the document's. */
+  :is(.ink, .ground) .changed {
+    background: color-mix(in srgb, var(--doc-accent) 24%, var(--doc-bg));
+    color: var(--page-ink);
+  }
 }

@@ -9,7 +9,15 @@ import type {
   StructureRead,
 } from "@neokapi/contract-types";
 
-import { type ChangePort, gateFindings, rebaseOps, refusalMessage, staleRefusal } from "../changes";
+import {
+  type ChangePort,
+  changeSet,
+  gateFindings,
+  originalMoved,
+  rebaseOps,
+  refusalMessage,
+  staleRefusal,
+} from "../changes";
 import { ChangeRefusedError, readOutcome } from "../changes/content";
 
 /** What a person was doing when the change was refused. */
@@ -41,6 +49,11 @@ export interface SendOptions {
   /** Called when the person keeps the text that changed and drops this change. */
   onKept?: (current: CurrentEdition) => void | Promise<void>;
   /**
+   * Reads the text again when a decision was refused because the original
+   * beside it changed. Without it the sender's onReload does.
+   */
+  onReadAgain?: () => void | Promise<void>;
+  /**
    * Called when this change is refused for a reason no prompt answers, or does
    * not reach the change service. A refusal is a `ChangeRefusedError`.
    */
@@ -51,7 +64,13 @@ export interface SendOptions {
 export interface PendingStale extends SendOptions {
   ops: ChangeOp[];
   op: OpResult;
+  /** The text as it stands now: the original, where that is what moved. */
   current: CurrentEdition;
+  /**
+   * The original changed after the person read it beside the text they decided
+   * on. Nothing was decided, and there is nothing to send again.
+   */
+  original?: true;
 }
 
 /**
@@ -127,9 +146,11 @@ export interface ChangeSender {
  * Sends change sets for one surface and holds what came back. A change that
  * lands calls onApplied. One refused because its revision moved is held with
  * the edition as it now stands, so the surface can show it and ask before
- * sending it again. One a rule in force refused is held with the findings, so
- * the person can save it anyway. Any other refusal is an error sentence. A
- * gated refusal sets the sentence too, for a surface that offers no override.
+ * sending it again. A decision refused because the original beside it moved is
+ * held too, to say so, and the text is read again at once. One a rule in force
+ * refused is held with the findings, so the person can save it anyway. Any
+ * other refusal is an error sentence. A gated refusal sets the sentence too,
+ * for a surface that offers no override.
  *
  * Overriding a rule is a person's call on their own wording, so a change
  * whose context names a decision is never held for the gate prompt: a rule
@@ -167,11 +188,7 @@ export function useChangeSender(
       try {
         let res: ChangeResult | null;
         try {
-          res = await client.apply({
-            ops,
-            ...(note ? { note } : {}),
-            ...(gate ? { gate } : {}),
-          });
+          res = await client.apply(changeSet(ops, { note, gate }));
         } catch (err) {
           setError(err instanceof Error ? err.message : String(err));
           send.onRefused?.(err);
@@ -185,7 +202,9 @@ export function useChangeSender(
         }
         const moved = staleRefusal(res);
         if (moved) {
-          setStale({ ...send, ops, ...moved });
+          const original = originalMoved(moved.op);
+          setStale({ ...send, ops, ...moved, ...(original && { original }) });
+          if (original) await (send.onReadAgain ?? onReload)?.();
           return { status: "stale", result: res };
         }
         const findings = gateFindings(res);
@@ -207,7 +226,7 @@ export function useChangeSender(
         setBusy(false);
       }
     },
-    [client, onApplied, setStale, setGated],
+    [client, onApplied, onReload, setStale, setGated],
   );
 
   const send = useCallback(
@@ -219,7 +238,7 @@ export function useChangeSender(
   const reapply = useCallback(
     async (ops?: ChangeOp[], opts?: SendOptions) => {
       const held = staleRef.current;
-      if (!held) return null;
+      if (!held || held.original) return null;
       setStale(null);
       const { ops: heldOps, op, current, ...rest } = held;
       return submit(rebaseOps(ops ?? heldOps, { op, current }, rebase), opts ?? rest);
@@ -240,6 +259,8 @@ export function useChangeSender(
     setStale(null);
     setGated(null);
     setError(null);
+    // The text was read again when the refusal came.
+    if (kept?.original) return;
     if (kept) await kept.onKept?.(kept.current);
     await onReload?.();
   }, [onReload, setStale, setGated]);

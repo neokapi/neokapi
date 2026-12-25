@@ -9,6 +9,7 @@ import type { PassageRead } from "@neokapi/ui-primitives/passage";
 import type { BlockInfo, SourceProposal } from "../types/api";
 import type { ChangeSetDetail } from "../types/brand-graph";
 import { sampleProject } from "./fixtures";
+import { mockRevision, mockSourceRevision } from "./mockContentChanges";
 
 /** Where the KapiMart site writes "shop". */
 export const [shopPlace, ...morePlaces] = reportedIn("shop", "store").places;
@@ -49,9 +50,9 @@ export const readWaiting: PassageRead = async ({ ref }) => {
     ref: { doc: waitingPlace.doc, block },
     role,
     ...(role === "heading" ? { level: 2 } : {}),
-    source: { rev: "r:0a1b2c3d4e5f6071", runs: [{ text: source }] },
+    source: { rev: mockSourceRevision(waitingBlock()), runs: [{ text: source }] },
     edition: {
-      rev: "r:1b2c3d4e5f60718a",
+      rev: mockRevision(waitingBlock(), waitingPlace.edition),
       runs: [{ text: edition }],
       status: block === "b1" ? "translated" : "established",
       waiting: block === "b1",
@@ -186,6 +187,31 @@ export const termCard = {
     forms: ["sporingssiden", "sporingssider", "sporingssidene"],
     locale: "nb",
   },
+  writes: [
+    {
+      definition: "Where a parcel is now.",
+      applies: "project",
+      terms: [
+        { text: "tracking page", locale: "en", status: "approved" },
+        { text: "sporing", locale: "nb", status: "deprecated" },
+        {
+          text: "sporingsside",
+          locale: "nb",
+          status: "preferred",
+          forms: ["sporingssiden", "sporingssider", "sporingssidene"],
+        },
+      ],
+      was: {
+        definition: "Where a parcel is now.",
+        applies: "project",
+        terms: [
+          { text: "tracking page", locale: "en", status: "approved" },
+          { text: "sporing", locale: "nb", status: "deprecated" },
+        ],
+      },
+    },
+  ],
+  write_count: 1,
   where: { level: "project" },
   author: { name: "claude", kind: "agent" },
   own_work: false,
@@ -219,6 +245,7 @@ export const suggestedTermCard = {
       definition: "The page that shows where an order is.",
       advisory: true,
       applies: "projects",
+      projects: ["Returns portal", "Storefront"],
       more_details: true,
       terms: [
         {
@@ -234,6 +261,7 @@ export const suggestedTermCard = {
       was: {
         definition: "Where an order is.",
         applies: "projects",
+        projects: ["Returns portal", "Storefront"],
         terms: [
           { text: "tracking page", locale: "en", status: "approved" },
           { text: "sporing", locale: "nb", status: "approved" },
@@ -275,6 +303,13 @@ export const removedTermsCard = {
   ],
   removed_count: 2,
   links: { added: 1, removed: 2 },
+} as ContextCard;
+
+/** A suggested term that also applies where the reader does not manage terms. */
+export const elsewhereTermCard = {
+  ...suggestedTermCard,
+  actions: ["reject"],
+  keep_refused: "elsewhere",
 } as ContextCard;
 
 /** A suggestion that names a term of a project the card does not belong to. */

@@ -1051,6 +1051,11 @@ export interface ContextPush extends SyncStatus {
    * else's change to them waits for a reviewer.
    */
   left_to_review?: string[];
+  /**
+   * The terms outside the region the sender manages. The server saved each
+   * change that holds one as a suggestion.
+   */
+  outside_region?: string[];
 }
 
 /** One file a rules-file write wrote or considered. */
@@ -2002,8 +2007,9 @@ export interface UpPlanScope {
   /** Produced units the content memory does not answer — `recycle` cannot fill
    *  them, so the pass drafts over what is on disk. */
   unanswered?: number;
-  /** Produced units the plan declines to judge because the project store has
-   *  not read their committed translations yet. */
+  /** Units the plan cannot price: the content memory does not answer them, and
+   *  this checkout has no project store yet, so whether the run passes over
+   *  their language is not known. */
   unread_targets?: number;
   /** Rough input-token estimate for the remaining AI work (chars/4). */
   token_estimate: number;

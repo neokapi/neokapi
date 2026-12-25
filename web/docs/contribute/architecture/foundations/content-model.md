@@ -555,9 +555,9 @@ their table. The contract has seven parts:
 - **A default is not recorded.** Black text on white, the automatic colour and
   body size say nothing. The theme's colour for links is left out on a link,
   because every link has it.
-- **A colour that cannot be read is no colour.** Where the shading of a cell
-  cannot be read, the reader leaves out the colour of its text too: white text
-  whose dark cell is missing would be invisible.
+- **A colour that cannot be read is no colour.** Where the background of a cell
+  or a text cannot be read, the reader leaves out the colour of its text too:
+  white text whose dark cell is missing would be invisible.
 - **Only a value of these names is drawn.** A payload can come from a file, a
   plugin or another machine. `Block.Appearance` and `Block.TextLooks` drop
   everything else, and each surface checks the colour again, so no style of a

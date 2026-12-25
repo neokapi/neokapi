@@ -72,16 +72,23 @@ type applier struct {
 }
 
 // write runs one write of the concept or relation under id, and records id as
-// suggested when admission left the write standing as a suggestion.
-func (a *applier) write(ctx context.Context, id string, fn func(context.Context) error) error {
+// suggested when admission left the write standing as a suggestion. applied
+// reports that it took effect.
+func (a *applier) write(ctx context.Context, id string, fn func(context.Context) error) (applied bool, err error) {
 	ctx, outcome := termslog.WithOutcome(ctx)
 	if err := fn(ctx); err != nil {
-		return err
+		return false, err
 	}
 	if outcome.Suggested() {
 		a.out.Suggested = append(a.out.Suggested, id)
+		for _, name := range outcome.Outside() {
+			if !slices.Contains(a.out.OutsideRegion, name) {
+				a.out.OutsideRegion = append(a.out.OutsideRegion, name)
+			}
+		}
+		return false, nil
 	}
-	return nil
+	return true, nil
 }
 
 // stream is the stream a new concept is filed under, empty for main.
@@ -175,11 +182,13 @@ func (a *applier) create(ctx context.Context, c apiclient.CreateConceptParams) e
 			// The ledger puts a concept in its own project. The create is for
 			// the whole workspace.
 			termscope.Widen(&held)
-			if err := a.write(ctx, c.ID, func(ctx context.Context) error {
+			if applied, err := a.write(ctx, c.ID, func(ctx context.Context) error {
 				_, err := a.writer.UpdateConcept(ctx, held, a.stream(), base)
 				return err
 			}); err != nil {
 				return editError("create", c.ID, err)
+			} else if !applied {
+				return nil
 			}
 		case !isCarried:
 			return nil
@@ -203,13 +212,15 @@ func (a *applier) create(ctx context.Context, c apiclient.CreateConceptParams) e
 		termscope.Limit(&concept, c.ProjectID)
 	}
 	concept.ID, concept.CreatedAt, concept.UpdatedAt = c.ID, a.now, a.now
-	if err := a.write(ctx, c.ID, func(ctx context.Context) error {
+	if applied, err := a.write(ctx, c.ID, func(ctx context.Context) error {
 		if s, ok := a.st.(streamer); ok && a.stream() != "" {
 			return s.AddConceptWithStream(ctx, concept, a.stream())
 		}
 		return a.st.AddConcept(ctx, concept)
 	}); err != nil {
 		return editError("create", c.ID, err)
+	} else if !applied {
+		return nil
 	}
 	a.out.ConceptsApplied++
 	a.event(knowledge.EventConceptCreated, c.ID)
@@ -233,11 +244,13 @@ func (a *applier) edit(ctx context.Context, existing termtypes.Concept, base str
 	// The edit is the person's, made against what they pulled. It lands
 	// only on the concept as read here; a write that landed in between
 	// refuses the push, and the person pulls and decides again.
-	if err := a.write(ctx, existing.ID, func(ctx context.Context) error {
+	if applied, err := a.write(ctx, existing.ID, func(ctx context.Context) error {
 		_, err := a.writer.UpdateConcept(ctx, existing, "", base)
 		return err
 	}); err != nil {
 		return editError("edit", existing.ID, err)
+	} else if !applied {
+		return nil
 	}
 	a.out.ConceptsApplied++
 	a.event(knowledge.EventConceptUpdated, existing.ID)
@@ -307,10 +320,12 @@ func (a *applier) relations(ctx context.Context, adds []apiclient.RelationEdit) 
 		case held && at.RelationType == graph.LabelReplacedBy:
 			return fmt.Errorf("%w: relation %s is a REPLACED_BY relation; pull, then push again", ErrGoverned, rel.ID)
 		default:
-			if err := a.write(ctx, rel.ID, func(ctx context.Context) error {
+			if applied, err := a.write(ctx, rel.ID, func(ctx context.Context) error {
 				return a.st.AddRelation(ctx, rel)
 			}); err != nil {
 				return fmt.Errorf("add relation from %s: %w", rel.SourceID, err)
+			} else if !applied {
+				continue
 			}
 		}
 		a.out.RelationsApplied++

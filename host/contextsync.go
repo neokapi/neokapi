@@ -305,8 +305,10 @@ type ContextPush struct {
 	// Review names what the push left waiting for review on a remote that
 	// reviews governed terms, nil when nothing waits.
 	Review *ContextReview `json:"review,omitempty"`
-	// LeftToReview is connector.ContextExchange's, for this push.
-	LeftToReview []string `json:"left_to_review,omitempty"`
+	// LeftToReview and OutsideRegion are connector.ContextExchange's, for this
+	// push.
+	LeftToReview  []string `json:"left_to_review,omitempty"`
+	OutsideRegion []string `json:"outside_region,omitempty"`
 }
 
 // ContextReview names the governed terms a push left waiting for review,
@@ -324,6 +326,10 @@ type reviewWaiter interface {
 	// LeftToReview names the rules answered since the last call whose answer
 	// stands as a suggestion, because somebody else's change to them waits.
 	LeftToReview() []string
+	// OutsideRegion names the terms sent since the last call for a point
+	// outside the region their sender manages terms in, whose changes stand as
+	// suggestions.
+	OutsideRegion() []string
 }
 
 // pushed is the report of a push through s that took seconds.
@@ -333,7 +339,7 @@ func pushed(s *workspace.Sync, report workspace.PushReport, seconds float64) *Co
 		if terms, id, link := rw.WaitingForReview(); id != "" {
 			out.Review = &ContextReview{Waiting: terms, ChangesetID: id, URL: link}
 		}
-		out.LeftToReview = rw.LeftToReview()
+		out.LeftToReview, out.OutsideRegion = rw.LeftToReview(), rw.OutsideRegion()
 	}
 	return out
 }
@@ -363,6 +369,7 @@ func (r ContextPush) FormatText(w io.Writer) error {
 		}
 	}
 	connector.WriteLeftToReview(w, r.LeftToReview)
+	connector.WriteOutsideRegion(w, r.OutsideRegion)
 	fmt.Fprintln(w, SyncLine(&r.SyncStatus))
 	return nil
 }

@@ -13,15 +13,13 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
-	"github.com/neokapi/neokapi/core/projector"
-	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
-// Effect is what keeping one suggestion of a project's log would change now:
-// each concept and each relation of the workspace that would read otherwise,
-// and the governed rules in force among them. A kept suggestion is a write of
+// Effect is what keeping one suggestion would change now, in every log that
+// holds it (Reading.Copies): each concept and each relation of the workspace
+// that would read otherwise, and the governed rules in force among them. A kept suggestion is a write of
 // its own, accepted last, so one older than an edit undoes the edit.
 type Effect struct {
 	Concepts  []ConceptEffect
@@ -34,14 +32,14 @@ type Effect struct {
 type ConceptEffect struct {
 	ID            string
 	Before, After *WorkspaceConcept
-	// Elsewhere marks a concept that the workspace holds and that does not
-	// apply in the project of the suggestion.
+	// Elsewhere marks a concept that the workspace holds and that applies in
+	// none of the projects whose logs hold the suggestion.
 	Elsewhere bool
 }
 
 // RelationEffect is a relation as it stands and as the keep would leave it, as
 // ConceptEffect is a concept. Elsewhere marks one that would be rewritten and
-// joins a concept that does not apply in the project.
+// whose two concepts apply together in none of those projects.
 type RelationEffect struct {
 	ID            string
 	Before, After *WorkspaceRelation
@@ -71,34 +69,16 @@ func (c *WorkspaceConcept) Placed() termtypes.Concept {
 // workspace's lock first (ContextTx.LockWorkspace), so nothing changes what it
 // read before it commits.
 func EffectOf(ctx context.Context, tx platstore.ContextTx, project Project, op string) (Effect, error) {
-	logs, err := workspaceLogs(ctx, tx, project)
+	r, err := ReadWorkspace(ctx, tx, project)
 	if err != nil {
 		return Effect{}, err
 	}
-	own := logs[0]
-	i := slices.IndexFunc(own.Suggestions, func(o workspace.Op) bool { return o.ID == op })
-	if i < 0 {
-		return Effect{}, fmt.Errorf("%w: %s", errNotWaiting, workspace.ShortOpID(op))
-	}
-	last := op
-	for _, e := range own.Entries {
-		last = max(last, e.Op.ID)
-	}
-	at := time.Now()
-	keep, err := projector.KeepSuggestion(ctx, ObjectBlobs{R: tx, ProjectID: project.ID}, own.Suggestions[i], at)
-	if err != nil {
-		return Effect{}, err
-	}
-	keep.ID = workspace.NewOpID(at, last)
+	return r.EffectOf(ctx, project.ID, op)
+}
 
-	before, stands, err := inForce(ctx, logs)
-	if err != nil {
-		return Effect{}, err
-	}
-	after, would, err := inForce(ctx, withOps(logs, []workspace.Op{keep}))
-	if err != nil {
-		return Effect{}, err
-	}
+// effectBetween is what a write in the logs of projects changes of a workspace:
+// the rules in force before and after it, and the terms they are read from.
+func effectBetween(projects []string, before, after InForce, stands, would WorkspaceTerms) Effect {
 	out := Effect{Rules: Differ(before, after)}
 
 	was, now := byConcept(stands), byConcept(would)
@@ -107,7 +87,7 @@ func EffectOf(ctx context.Context, tx platstore.ContextTx, project Project, op s
 		if sameWorkspaceConcept(b, a) {
 			continue
 		}
-		out.Concepts = append(out.Concepts, ConceptEffect{ID: id, Before: b, After: a, Elsewhere: b != nil && !b.In(project.ID)})
+		out.Concepts = append(out.Concepts, ConceptEffect{ID: id, Before: b, After: a, Elsewhere: b != nil && !slices.ContainsFunc(projects, b.In)})
 	}
 	links, linked := byRelation(stands), byRelation(would)
 	for _, id := range sortedKeys(links, linked) {
@@ -116,17 +96,19 @@ func EffectOf(ctx context.Context, tx platstore.ContextTx, project Project, op s
 			continue
 		}
 		out.Relations = append(out.Relations, RelationEffect{ID: id, Before: b, After: a,
-			Elsewhere: b != nil && a != nil && !(was[b.Relation.SourceID].In(project.ID) && was[b.Relation.TargetID].In(project.ID)),
+			Elsewhere: b != nil && a != nil && !slices.ContainsFunc(projects, func(p string) bool {
+				return was[b.Relation.SourceID].In(p) && was[b.Relation.TargetID].In(p)
+			}),
 		})
 	}
-	return out, nil
+	return out
 }
 
 // Changes reports whether the keep would change any term or relation.
 func (e Effect) Changes() bool { return len(e.Concepts) > 0 || len(e.Relations) > 0 }
 
-// Elsewhere reports whether the keep would write over what does not apply in
-// the project of the suggestion.
+// Elsewhere reports whether the keep would write over what applies in none of
+// the projects whose logs hold the suggestion.
 func (e Effect) Elsewhere() bool {
 	return slices.ContainsFunc(e.Concepts, func(c ConceptEffect) bool { return c.Elsewhere }) ||
 		slices.ContainsFunc(e.Relations, func(r RelationEffect) bool { return r.Elsewhere })

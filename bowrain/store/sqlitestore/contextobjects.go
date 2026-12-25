@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -362,6 +363,27 @@ func (t contextTx) ListContextObjects(ctx context.Context, projectID, dir string
 
 func (t contextTx) ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
 	return contextObjectVersions(ctx, t.q, projectID, dir)
+}
+
+// VersionsIn implements platstore.ContextTx.
+func (t contextTx) VersionsIn(ctx context.Context, projectIDs, dirs []string) (map[string]map[string]platstore.ObjectVersion, error) {
+	out := map[string]map[string]platstore.ObjectVersion{}
+	for _, project := range projectIDs {
+		for _, dir := range dirs {
+			versions, err := contextObjectVersions(ctx, t.q, project, dir)
+			if err != nil {
+				return nil, err
+			}
+			if len(versions) == 0 {
+				continue
+			}
+			if out[project] == nil {
+				out[project] = map[string]platstore.ObjectVersion{}
+			}
+			maps.Copy(out[project], versions)
+		}
+	}
+	return out, nil
 }
 
 func (t contextTx) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
