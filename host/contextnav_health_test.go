@@ -164,6 +164,8 @@ func TestContextMapCountsBlocksOverALimitFromTheProjectCheck(t *testing.T) {
 		for _, u := range m.Unavailable {
 			assert.NotContains(t, u, "over_limit", "the local project counts blocks over a limit")
 		}
+		assert.Contains(t, m.Measures, "over_limit counts the blocks over a limit as the last check of each file found them.")
+		assert.Empty(t, m.Notes, "how a number is counted is no note")
 		for _, tile := range m.Tiles {
 			if tile.Ref.ID == "locales/en/app.json" {
 				return tile.Health.OverLimit

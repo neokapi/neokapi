@@ -179,7 +179,11 @@ type LensSummary struct {
 	Filtered bool `json:"filtered,omitempty"`
 	// Unavailable names each measure this answer could not give, and why.
 	Unavailable []string `json:"unavailable"`
-	Notes       []string `json:"notes"`
+	// Measures says how a number in the answer is counted, for a reader that
+	// has only the field names. A page that draws the numbers explains them
+	// beside the drawing.
+	Measures []string `json:"measures,omitempty"`
+	Notes    []string `json:"notes"`
 }
 
 // ─── the venue's tallies ────────────────────────────────────────
@@ -619,7 +623,7 @@ func termsLens(ctx context.Context, src Sources, scope *lensScope, req LensReque
 		rank := map[string]int{TermGroupApproved: 0, TermGroupSuggested: 1, TermGroupForbidden: 2, TermGroupNeverTranslate: 3}
 		sort.SliceStable(ans.Tiles, func(i, j int) bool { return rank[ans.Tiles[i].Group] < rank[ans.Tiles[j].Group] })
 	}
-	ans.Notes = append(ans.Notes, "Term uses are as of the last extraction.")
+	ans.Measures = append(ans.Measures, "Term uses are as of the last extraction.")
 	if len(tallies) == 0 {
 		ans.Notes = append(ans.Notes, "No block in this view uses a term the terms store holds.")
 	}
@@ -748,7 +752,7 @@ func voicesLens(ctx context.Context, src Sources, scope *lensScope, ans *LensSum
 		for name, keys := range failing {
 			*byVoice[name].tile.Shade.FailingTone = len(keys)
 		}
-		ans.Notes = append(ans.Notes, "findings count what the last check of each file found.")
+		ans.Measures = append(ans.Measures, "findings count what the last check of each file found.")
 	} else {
 		ans.Unavailable = append(ans.Unavailable,
 			fmt.Sprintf("findings and failing_tone: %s does not record a check per file.", src.venue()))
@@ -1086,7 +1090,7 @@ func timeLens(ctx context.Context, src Sources, scope *lensScope, req LensReques
 	for _, s := range slots {
 		ans.Tiles = append(ans.Tiles, *s)
 	}
-	ans.Notes = append(ans.Notes, "Periods are UTC days; a week starts on Monday.")
+	ans.Measures = append(ans.Measures, "Periods are UTC days; a week starts on Monday.")
 	return nil
 }
 
