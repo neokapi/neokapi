@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -85,6 +86,7 @@ type Engine struct {
 	concepts ConceptStore
 	store    Store
 	applied  func() error
+	released *released
 }
 
 // NewEngine constructs an Engine over the given store slices. store (the
@@ -150,20 +152,7 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 			return err
 		}
 		return editConcept(ctx, tb, op.Op, p.ConceptID, func(c *termtypes.Concept) error {
-			if p.Domain != nil {
-				c.Domain = *p.Domain
-			}
-			if p.Definition != nil {
-				c.Definition = *p.Definition
-			}
-			if p.Properties != nil {
-				props := make(map[string]string, len(p.Properties))
-				maps.Copy(props, p.Properties)
-				c.Properties = props
-			}
-			if p.DoNotTranslate != nil {
-				c.DoNotTranslate = *p.DoNotTranslate
-			}
+			*c = p.appliedTo(*c)
 			return nil
 		})
 
@@ -309,6 +298,25 @@ func applyTermsOp(ctx context.Context, tb terms.Terminology, op ChangeSetOp) err
 	}
 }
 
+// appliedTo is c with the edit made.
+func (p ConceptUpdatePayload) appliedTo(c termtypes.Concept) termtypes.Concept {
+	if p.Domain != nil {
+		c.Domain = *p.Domain
+	}
+	if p.Definition != nil {
+		c.Definition = *p.Definition
+	}
+	if p.Properties != nil {
+		props := make(map[string]string, len(p.Properties))
+		maps.Copy(props, p.Properties)
+		c.Properties = props
+	}
+	if p.DoNotTranslate != nil {
+		c.DoNotTranslate = *p.DoNotTranslate
+	}
+	return c
+}
+
 // createConcept stores a proposed concept. On the workspace's store a concept
 // already held under the id is left as it is when it says the same, and is a
 // conflict otherwise: whoever wrote it did so after this one was proposed.
@@ -321,7 +329,7 @@ func createConcept(ctx context.Context, tb terms.Terminology, op ChangeSetOp, co
 		switch {
 		case !exists:
 			return concept, true, nil
-		case terms.SameConcept(held, concept):
+		case sameConcept(held, concept):
 			return held, false, nil
 		default:
 			return held, false, &staleOpError{OpConflict{Seq: op.Seq, ConceptID: concept.ID, Reason: createHeld, Current: &held}}
@@ -382,7 +390,26 @@ func removalConflict(op ChangeSetOp, p RelationRemovePayload, held *termtypes.Co
 
 // sameTerm reports whether two terms say the same thing.
 func sameTerm(a, b termtypes.Term) bool {
-	return terms.SameConcept(termtypes.Concept{Terms: []termtypes.Term{a}}, termtypes.Concept{Terms: []termtypes.Term{b}})
+	return sameConcept(termtypes.Concept{Terms: []termtypes.Term{a}}, termtypes.Concept{Terms: []termtypes.Term{b}})
+}
+
+// sameConcept reports whether two concepts say the same thing. The workspace
+// keeps no order of a concept's terms, and the window of a term as
+// sqlterms.StoredValidity gives it.
+func sameConcept(a, b termtypes.Concept) bool {
+	return terms.SameConcept(asStored(a), asStored(b))
+}
+
+func asStored(c termtypes.Concept) termtypes.Concept {
+	c = terms.NormalizedConcept(c)
+	c.Terms = copyTerms(c.Terms)
+	for i := range c.Terms {
+		c.Terms[i].Validity = sqlterms.StoredValidity(c.Terms[i].Validity)
+	}
+	slices.SortStableFunc(c.Terms, func(a, b termtypes.Term) int {
+		return cmp.Or(strings.Compare(string(a.Locale), string(b.Locale)), strings.Compare(a.Text, b.Text), strings.Compare(string(a.Status), string(b.Status)))
+	})
+	return c
 }
 
 // editConcept applies edit to the concept stored under conceptID. Each op is

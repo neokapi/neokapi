@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -224,26 +225,24 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 
 	res := &MergeResult{ChangeSetID: cs.ID}
 
-	// 2. Check for conflicts before applying any operation.
+	// 2. Check for conflicts before applying any operation. What the
+	// change-set's own releases wrote is left as it stands.
 	conflicts, err := detectConflicts(ctx, store, workspaceID, ops)
 	if err != nil {
 		return nil, err
 	}
-	if w, ok := e.concepts.(sqlterms.ConceptWriter); ok {
-		deletes, err := detectDeleteConflicts(ctx, w, ops)
-		if err != nil {
-			return nil, err
-		}
-		creates, err := detectCreateConflicts(ctx, w, ops)
-		if err != nil {
-			return nil, err
-		}
-		conflicts = append(conflicts, deletes...)
-		conflicts = append(conflicts, creates...)
+	written, unlike, err := e.written(ctx, ops)
+	if err != nil {
+		return nil, err
 	}
-	if len(conflicts) > 0 {
+	left := slices.DeleteFunc(slices.Clone(ops), func(op ChangeSetOp) bool { return written[op.Seq] })
+	found, err := e.detectTermConflicts(ctx, left, sameConcept)
+	if err != nil && !errors.Is(err, ErrMergeConflict) {
+		return res, err
+	}
+	if conflicts = slices.Concat(conflicts, unlike, found); len(conflicts) > 0 {
 		res.Conflicts = conflicts
-		return res, fmt.Errorf("merge aborted with %d conflict(s): %w", len(conflicts), ErrMergeConflict)
+		return res, cmp.Or(err, mergeConflicts(conflicts))
 	}
 
 	live, liveOK := e.concepts.(terms.Terminology)
@@ -251,25 +250,23 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		return res, errors.New("knowledge: workspace concept store is not writable (need terms.Terminology)")
 	}
 
-	if err := e.checkTermStatuses(ctx, ops); err != nil {
-		if stale, ok := errors.AsType[*staleOpError](err); ok {
-			res.Conflicts = []OpConflict{stale.conflict}
-		}
-		return res, err
-	}
-
 	// The scope of each concept the change-set deletes, read before the
 	// deletion, goes into the deletion's revision.
-	deletedScope, err := deletedConceptScopes(ctx, live, ops)
+	deletedScope, err := deletedConceptScopes(ctx, live, left)
 	if err != nil {
 		return res, err
 	}
+	e.released.addDeleted(deletedScope, ops, written)
 
 	// 3. Apply the checked operations in order.
 	actor := mergeActor(cs)
 	var events []MergeEvent
 	for _, op := range ops {
-		if err := applyTermsOp(ctx, live, op); err != nil {
+		var err error
+		if !written[op.Seq] {
+			err = applyTermsOp(ctx, live, op)
+		}
+		if err != nil {
 			// A concurrent write can change the starting state after the
 			// conflict pass. Keep a partial merge visible to the caller.
 			if stale, ok := errors.AsType[*staleOpError](err); ok {
@@ -282,6 +279,14 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 		}
 		res.AppliedOps = append(res.AppliedOps, op.Seq)
 		if ev := opConceptEvent(workspaceID, cs.ID, actor, op); ev != nil {
+			if op.Op == OpConceptDelete && written[op.Seq] {
+				// Another project can hold the concept that this one deleted.
+				if _, stands, err := live.GetConcept(ctx, ev.ConceptID); err != nil {
+					return res, fmt.Errorf("read concept %q: %w", ev.ConceptID, err)
+				} else if stands {
+					ev.Type = EventConceptUpdated
+				}
+			}
 			events = append(events, *ev)
 		}
 	}
@@ -341,6 +346,38 @@ func (e *Engine) MergeChangeSet(ctx context.Context, workspaceID string, store S
 	})
 	res.Events = events
 	return res, nil
+}
+
+// detectTermConflicts checks what ops change against the terms as they are,
+// before any of them applies: the deletions, the concepts and relations
+// proposed anew, and the status each term edit starts from. same compares a
+// proposed concept with one the workspace holds under its id. Conflicts are
+// returned with an error that wraps ErrMergeConflict.
+func (e *Engine) detectTermConflicts(ctx context.Context, ops []ChangeSetOp, same func(held, proposed termtypes.Concept) bool) ([]OpConflict, error) {
+	if w, ok := e.concepts.(sqlterms.ConceptWriter); ok {
+		conflicts, err := detectDeleteConflicts(ctx, w, ops)
+		if err != nil {
+			return nil, err
+		}
+		creates, err := detectCreateConflicts(ctx, w, ops, same)
+		if err != nil {
+			return nil, err
+		}
+		if conflicts = append(conflicts, creates...); len(conflicts) > 0 {
+			return conflicts, mergeConflicts(conflicts)
+		}
+	}
+	if err := e.checkTermStatuses(ctx, ops); err != nil {
+		if stale, ok := errors.AsType[*staleOpError](err); ok {
+			return []OpConflict{stale.conflict}, err
+		}
+		return nil, err
+	}
+	return nil, nil
+}
+
+func mergeConflicts(conflicts []OpConflict) error {
+	return fmt.Errorf("merge aborted with %d conflict(s): %w", len(conflicts), ErrMergeConflict)
 }
 
 // checkTermStatuses replays edits on a private copy of each concept with a
@@ -441,7 +478,7 @@ func detectDeleteConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []
 // proposal created first, and each edit of a relation that changed since.
 // A concept the change-set itself created or deleted earlier is left to the
 // ops that follow. Each relation is judged as the earlier ops leave it.
-func detectCreateConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []ChangeSetOp) ([]OpConflict, error) {
+func detectCreateConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []ChangeSetOp, same func(held, proposed termtypes.Concept) bool) ([]OpConflict, error) {
 	var conflicts []OpConflict
 	seen := map[string]bool{}
 	relations := relationsAhead{held: map[string]*termtypes.ConceptRelation{}, deleted: map[string]bool{}}
@@ -492,7 +529,7 @@ func detectCreateConflicts(ctx context.Context, w sqlterms.ConceptWriter, ops []
 		if err != nil {
 			return nil, fmt.Errorf("read concept %q: %w", p.Concept.ID, err)
 		}
-		if ok && !terms.SameConcept(held, p.Concept) {
+		if ok && !same(held, p.Concept) {
 			conflicts = append(conflicts, OpConflict{Seq: op.Seq, ConceptID: p.Concept.ID, Reason: createHeld, Current: &held})
 		}
 	}
