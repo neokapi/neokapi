@@ -21,8 +21,7 @@ type VoiceFold struct {
 	// Removed names, per profile id the log removed and holds no longer, the
 	// operation that removed it.
 	Removed map[string]string
-	// Unread are the operations that name changes nobody can read. Each puts
-	// its profile whole.
+	// Unread is TermsFold.Unread for the voices.
 	Unread []string
 }
 
@@ -51,6 +50,10 @@ func FoldVoice(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 	}
 	for _, op := range ops {
 		steps, _, err := decodeSteps(ctx, log, op)
+		if Unreadable(err) {
+			out.Unread = append(out.Unread, op.ID)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -107,6 +110,9 @@ func WaitingVoice(ctx context.Context, log LogReader, key workspace.ProjectKey) 
 	settled := map[string]bool{}
 	for _, op := range kept {
 		origin, err := OriginOf(op)
+		if Unreadable(err) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -131,9 +137,15 @@ func WaitingVoice(ctx context.Context, log LogReader, key workspace.ProjectKey) 
 }
 
 // VoiceSuggestionOf reads a voice.write operation that waits for a person. ok
-// is false for a keep or a drop of another write that waits itself: it
-// suggests an answer and no change to a voice.
+// is false for a keep or a drop of another write that waits itself, which
+// suggests an answer and no change to a voice, and for an operation nobody can
+// read.
 func VoiceSuggestionOf(ctx context.Context, log LogReader, op workspace.Op) (s VoiceSuggestion, ok bool, err error) {
+	defer func() {
+		if Unreadable(err) {
+			err = nil
+		}
+	}()
 	origin, err := OriginOf(op)
 	if err != nil {
 		return VoiceSuggestion{}, false, err

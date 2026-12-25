@@ -3,6 +3,7 @@ package projector
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -203,8 +204,12 @@ func (s step) readable() bool {
 	return all
 }
 
+// errOtherKind is a write of terms that holds voices, or the reverse.
+var errOtherKind = errors.New("it holds what an operation of another kind writes")
+
 // CheckWrite reads an operation that writes terms or voices as every reader of
-// the log will, and refuses one that says it changed something it does not
+// the log will, and refuses one that a reader would have to leave out in whole
+// or in part. It also refuses one that says it changed something it does not
 // write: a record it does not put, a field no record has, or a value other than
 // the one in the record it puts. A venue asks it of every such operation that
 // is pushed to it, whether it takes effect or stands as a suggestion.
@@ -214,6 +219,14 @@ func CheckWrite(ctx context.Context, log LogReader, op workspace.Op) error {
 		return err
 	}
 	for _, s := range steps {
+		concepts := len(s.PutConcepts) + len(s.DeleteConcepts) + len(s.PutRelations) + len(s.DeleteRelations) + len(s.ConceptChanges) + len(s.RemovedConcepts)
+		voices := len(s.CreateProfiles) + len(s.UpdateProfiles) + len(s.DeleteProfiles) + len(s.VoiceChanges) + len(s.RemovedProfiles)
+		switch {
+		case s.unread:
+			return unreadable(op, errors.New("it lists a voice profile that is not there"))
+		case op.Kind == KindTerms && voices > 0, op.Kind == KindVoice && concepts > 0:
+			return unreadable(op, errOtherKind)
+		}
 		s.eachChange(true, func(_ map[string]recordChange, id string, fault error) {
 			if err == nil && fault != nil {
 				err = fmt.Errorf("projector: read what %s %s changed in %s: %w", op.Kind, workspace.ShortOpID(op.ID), id, fault)

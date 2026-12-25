@@ -339,6 +339,9 @@ func eachStep(ctx context.Context, log LogReader, key workspace.ProjectKey, kind
 	}
 	for _, op := range ops {
 		steps, origin, err := decodeSteps(ctx, log, op)
+		if Unreadable(err) {
+			continue
+		}
 		if err != nil {
 			return err
 		}

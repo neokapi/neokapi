@@ -77,7 +77,7 @@ func (r *txReach) load(ctx context.Context) error {
 				return err
 			}
 			if n == 0 {
-				warnUnread(ctx, p.ID, fold.Unread)
+				WarnUnread(ctx, p.ID, fold.Unread)
 			}
 			for _, c := range fold.Concepts {
 				r.concepts[c.ID] = appendNew(r.concepts[c.ID], p.ID)

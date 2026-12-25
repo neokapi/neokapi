@@ -31,6 +31,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -109,12 +110,21 @@ func (l *Log) Fold(ctx context.Context, q storage.Runner) (*Folded, error) {
 		for id, op := range fold.Removed {
 			candidates[id] = append(candidates[id], candidate{project: p.ID, entry: byOp[op], removed: true})
 		}
+		unread := fold.Unread
 		for _, sg := range rd.Suggestions {
-			if sg.Kind == projector.KindVoice {
-				out.Suggestions[p.ID] = append(out.Suggestions[p.ID], sg)
-				out.SuggestedBy[sg.ID] = rd.SuggestedBy[sg.ID]
+			if sg.Kind != projector.KindVoice {
+				continue
 			}
+			if _, err := projector.VoiceChangeOf(ctx, rd.Reader, sg); projector.Unreadable(err) {
+				unread = append(unread, sg.ID)
+				continue
+			} else if err != nil {
+				return nil, err
+			}
+			out.Suggestions[p.ID] = append(out.Suggestions[p.ID], sg)
+			out.SuggestedBy[sg.ID] = rd.SuggestedBy[sg.ID]
 		}
+		admission.WarnUnread(ctx, p.ID, unread)
 	}
 	out.Recorded = map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(candidates)) {

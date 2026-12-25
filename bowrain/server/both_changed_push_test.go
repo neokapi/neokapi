@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
@@ -227,4 +229,39 @@ func TestPush_AnEntryThatSaysMoreThanItsRecordIsRefused(t *testing.T) {
 		accepted, raw := env.pushOps(t, pAdmin, f, projectID, pushedWriter(pAdmin), op)
 		require.True(t, accepted, raw)
 	}
+}
+
+// A voice write that lists no profile where one belongs is refused on both
+// routes. Where the log holds one already, the voices are read, pushed to and
+// listed as if it were not there.
+func TestPush_AVoiceWriteNobodyCanReadStopsNobody(t *testing.T) {
+	env, f, _ := changeSetEnv(t)
+	env.bearer[pOwner] = env.owner
+	empty := func() workspace.Op {
+		return newOp(t)(workspace.Op{Project: f.KeyA, Kind: projector.KindVoice, At: time.Now(), Payload: []byte(`{"steps":[{"create_profiles":[null]}]}`)}, nil)
+	}
+	for _, p := range []principalKind{pOwner, pTranslator} {
+		op := empty()
+		accepted, raw := env.pushOps(t, p, f, f.A, pushedWriter(p), op)
+		assert.False(t, accepted)
+		assert.Contains(t, raw, workspace.ShortOpID(op.ID), "it names the entry")
+		assert.GreaterOrEqual(t, env.commitOps(t, p, f, f.A, pushedWriter(p), op), 400)
+	}
+
+	env.logWrite(t, f, platstore.Member(matrixManager), empty())
+	suggested := empty()
+	data, err := workspace.EncodeSegment([]workspace.Op{suggested})
+	require.NoError(t, err)
+	verdict, err := admission.VerdictSegment(f.KeyA, suggested.ID, []string{suggested.ID}, nil, "")
+	require.NoError(t, err)
+	require.NoError(t, env.cs.PutContextObjects(t.Context(), f.A, platstore.Member(matrixManager), []platstore.ContextObject{{Name: workspace.SegmentName("mxlog", suggested.ID), Data: data}}))
+	require.NoError(t, env.cs.PutContextObjects(t.Context(), f.A, platstore.ServerPusher(), []platstore.ContextObject{verdict}))
+
+	env.pushAsOwner(t, f, f.A, newOp(t)(projector.VoiceWrite(f.KeyA, time.Now(), projector.Origin{By: "import"}, []*profile.VoiceProfile{{ID: "mx-next", Name: "MX next"}}, nil)))
+	_, err = voicescope.InWorkspace(env.s.VoiceStore, "test-ws").GetProfile(t.Context(), "mx-next")
+	require.NoError(t, err, "the voice another member pushes is there")
+	status, body := env.send(t, pAdmin, f, http.MethodGet, "/api/v1/test/"+f.A+"/voice/suggestions", nil)
+	assert.Equal(t, http.StatusOK, status, string(body))
+	status, body = env.send(t, pAdmin, f, http.MethodGet, "/api/v1/test/review/queue", nil)
+	assert.Equal(t, http.StatusOK, status, string(body))
 }

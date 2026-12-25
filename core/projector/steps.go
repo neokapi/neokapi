@@ -75,13 +75,24 @@ type step struct {
 	// governance.write
 	Governance *Governance `json:"governance,omitempty"`
 
-	// unread says that the step names changes nobody can read (readable).
+	// unread says that the step holds something nobody can read, which its
+	// reader left out (readSteps, readable).
 	unread bool
 }
 
-// unreadIn reports whether one of the steps names changes nobody can read.
+// unreadIn reports whether one of the steps holds something nobody can read.
 func unreadIn(steps []step) bool {
 	return slices.ContainsFunc(steps, func(s step) bool { return s.unread })
+}
+
+// dropMissing leaves out the entries of the profile lists that hold no profile.
+func (s *step) dropMissing() {
+	for _, list := range []*[]*coreprofile.VoiceProfile{&s.CreateProfiles, &s.UpdateProfiles, &s.RemovedProfiles} {
+		if slices.Contains(*list, nil) {
+			*list = slices.DeleteFunc(*list, func(p *coreprofile.VoiceProfile) bool { return p == nil })
+			s.unread = true
+		}
+	}
 }
 
 // profiles are the voice profiles the step puts. Creating and updating both put

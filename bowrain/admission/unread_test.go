@@ -3,6 +3,8 @@ package admission_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +35,19 @@ func says(t *testing.T, op workspace.Op, id, field string, was, now any) workspa
 	op.Payload, err = json.Marshal(body)
 	require.NoError(t, err)
 	return op
+}
+
+// unreadContent is content that is not what a write of terms or voices holds,
+// or that the push does not carry.
+func unreadContent() map[string]string {
+	return map[string]string{
+		"no profile where one is created":  `{"steps":[{"create_profiles":[null]}]}`,
+		"no profile where one is updated":  `{"steps":[{"update_profiles":[null]}]}`,
+		"no profile where one was removed": `{"steps":[{"delete_profiles":["house"],"removed_profiles":[null]}]}`,
+		"no list of steps":                 `{"steps":7}`,
+		"no origin":                        `{"origin":7}`,
+		"content it does not carry":        fmt.Sprintf(`{"origin":{"by":"test"},"blob":%q}`, workspace.BlobAddress([]byte("lost"))),
+	}
 }
 
 const translates = platauth.PermViewContent | platauth.PermTranslate
@@ -81,6 +96,17 @@ func TestAdmit_RefusesAChangeThatIsNotInItsRecord(t *testing.T) {
 				return says(t, w.concept(w.a, nil, "never seen", define("New.")), "never seen", "colour", nil, "red")
 			},
 		}
+		about := map[string]bool{}
+		for name := range cases {
+			about[name] = true
+		}
+		for name, payload := range unreadContent() {
+			for _, kind := range []string{projector.KindTerms, projector.KindVoice} {
+				cases[name+" in "+kind] = func() workspace.Op {
+					return workspace.Op{Project: key, Kind: kind, At: at, Payload: json.RawMessage(payload)}
+				}
+			}
+		}
 		for name, bad := range cases {
 			for as, rights := range map[string]platauth.Permission{"in force": platauth.PermAll, "as a suggestion": translates} {
 				t.Run(name+" "+as, func(t *testing.T) {
@@ -92,7 +118,7 @@ func TestAdmit_RefusesAChangeThatIsNotInItsRecord(t *testing.T) {
 					refused, ok := errors.AsType[*contextop.AdmitError](err)
 					require.True(t, ok, "%v", err)
 					assert.Equal(t, []any{contextop.RefusedUnreadable, op.ID}, []any{refused.Reason, refused.Op}, "it names the entry")
-					require.ErrorIs(t, err, venue.ErrFieldChange)
+					assert.Equal(t, about[name], errors.Is(err, venue.ErrFieldChange), "%v", err)
 					assert.Equal(t, before, len(gated(t, w.s, w.a).Admitted)+len(gated(t, w.s, w.a).Suggestions), "nothing is stored")
 				})
 			}
@@ -134,13 +160,26 @@ func TestAdmit_ReadsPastAChangeNobodyCanRead(t *testing.T) {
 		store(unread(w.concept(w.a, held.Concepts(w.a.ID), "save", define("Stored.")), "save"), platstore.Member("ben"), true)
 		store(unread(w.voice(w.a, held.Voices(w.a.ID), "house", func(v *coreprofile.VoiceProfile) { v.Description = "Stored." }), "house"), platstore.Member("ben"), true)
 
+		for _, payload := range unreadContent() {
+			for _, judged := range []bool{true, false} {
+				if judged && strings.Contains(payload, "removed_profiles") {
+					continue // It removes the voice, whatever it says the voice was.
+				}
+				op := workspace.Op{ID: w.shared().NextID(at), Project: key, Kind: projector.KindVoice, At: at, Payload: json.RawMessage(payload)}
+				store(op, platstore.Member("ben"), judged)
+			}
+		}
+
 		now := w.shared()
 		assert.Equal(t, "Stored.", now.Concepts(w.a.ID)["save"].Definition, "the record stands whole")
 		assert.Equal(t, "Stored.", now.Voices(w.a.ID)["house"].Description)
-		assert.Equal(t, []string{waits.ID}, opIDs(gated(t, w.s, w.a).Suggestions))
+		assert.Contains(t, opIDs(gated(t, w.s, w.a).Suggestions), waits.ID)
 
 		require.NoError(t, w.push(w.b, w.concept(w.b, now.Concepts(w.b.ID), "open", define("Another member's."))))
 		require.NoError(t, w.push(w.a, w.concept(w.a, now.Concepts(w.a.ID), "save", func(c *termtypes.Concept) { c.Domain = "files" })))
+		require.NoError(t, w.push(w.b, w.voice(w.b, now.Voices(w.b.ID), "house", func(v *coreprofile.VoiceProfile) { v.MinScore = 70 })))
+		house := w.shared().Voices(w.a.ID)["house"]
+		assert.Equal(t, []any{"Stored.", 70}, []any{house.Description, house.MinScore})
 		saved := w.shared().Concepts(w.a.ID)["save"]
 		assert.Equal(t, []string{"Stored.", "files"}, []string{saved.Definition, saved.Domain})
 

@@ -155,7 +155,7 @@ func ReadShared(ctx context.Context, tx platstore.ContextTx, projectID string) (
 		if in.voices, err = projector.FoldVoice(ctx, reader, l.Project.Key, time.Time{}); err != nil {
 			return nil, err
 		}
-		warnUnread(ctx, l.Project.ID, append(slices.Clip(in.terms.Unread), in.voices.Unread...))
+		WarnUnread(ctx, l.Project.ID, append(slices.Clip(in.terms.Unread), in.voices.Unread...))
 		for _, e := range l.Entries {
 			in.entries[e.Op.ID] = e
 		}

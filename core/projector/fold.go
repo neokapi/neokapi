@@ -81,8 +81,9 @@ type TermsFold struct {
 	// Suggestions are the writes the gate refused that nothing has kept or
 	// dropped since, in log order.
 	Suggestions []workspace.Op
-	// Unread are the operations that name changes nobody can read. Each puts
-	// its record whole.
+	// Unread are the operations nobody can read, or can read in part. One
+	// that says it changed something no reader knows puts its record whole.
+	// One whose content cannot be read at all is left out.
 	Unread []string
 }
 
@@ -194,6 +195,10 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 	var order []string
 	for _, op := range ops {
 		steps, origin, err := decodeSteps(ctx, log, op)
+		if Unreadable(err) {
+			out.Unread = append(out.Unread, op.ID)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -314,7 +319,7 @@ func OriginOf(op workspace.Op) (Origin, error) {
 		return Origin{}, nil
 	}
 	if err := json.Unmarshal(op.Payload, &body); err != nil {
-		return Origin{}, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
+		return Origin{}, unreadable(op, err)
 	}
 	return body.Origin, nil
 }

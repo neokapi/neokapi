@@ -106,12 +106,68 @@ func TestCheckWrite(t *testing.T) {
 			assert.Contains(t, err.Error(), workspace.ShortOpID(op.ID), "it names the entry")
 		})
 	}
-	t.Run("content nobody holds", func(t *testing.T) {
+	for name, payload := range badContent() {
 		for kind, op := range good {
-			op.Payload = fmt.Appendf(nil, `{"origin":{"by":"import"},"blob":%q}`, workspace.BlobAddress([]byte("lost")))
-			require.Error(t, projector.CheckWrite(t.Context(), m.ws, op), kind)
+			t.Run(name+" in "+kind, func(t *testing.T) {
+				op.Payload = json.RawMessage(payload)
+				err := projector.CheckWrite(t.Context(), m.ws, op)
+				require.True(t, projector.Unreadable(err), "%v", err)
+				assert.Contains(t, err.Error(), workspace.ShortOpID(op.ID))
+			})
+		}
+	}
+	t.Run("what another kind writes", func(t *testing.T) {
+		terms, voice := good[projector.KindTerms], good[projector.KindVoice]
+		terms.Payload, voice.Payload = voice.Payload, terms.Payload
+		for _, op := range []workspace.Op{terms, voice} {
+			require.True(t, projector.Unreadable(projector.CheckWrite(t.Context(), m.ws, op)), op.Kind)
 		}
 	})
+}
+
+// badContent is content that is not what an operation of terms or voices
+// writes, or that the log does not hold.
+func badContent() map[string]string {
+	return map[string]string{
+		"no profile where one is created":  `{"steps":[{"create_profiles":[null]}]}`,
+		"no profile where one is updated":  `{"steps":[{"update_profiles":[null]}]}`,
+		"no profile where one was removed": `{"steps":[{"delete_profiles":["house"],"removed_profiles":[null]}]}`,
+		"no list of steps":                 `{"steps":7}`,
+		"no origin":                        `{"origin":7}`,
+		"no object":                        `[]`,
+		"content the log does not hold":    fmt.Sprintf(`{"origin":{"by":"import"},"blob":%q}`, workspace.BlobAddress([]byte("lost"))),
+	}
+}
+
+// An entry whose content nobody can read is left out, and named.
+func TestFold_LeavesOutContentNobodyCanRead(t *testing.T) {
+	for name, payload := range badContent() {
+		t.Run(name, func(t *testing.T) {
+			m, _ := shared(t)
+			want := []any{m.concept(t).Domain, m.voice(t).Description}
+			var unread []string
+			for _, kind := range []string{projector.KindTerms, projector.KindVoice} {
+				op := workspace.Op{ID: workspace.NewOpID(time.Now(), ""), At: time.Now(), Project: key, Kind: kind, Payload: json.RawMessage(payload)}
+				_, err := m.ws.Record(t.Context(), op)
+				require.NoError(t, err)
+				unread = append(unread, op.ID)
+			}
+			m.edit(t, func(c *termtypes.Concept) { c.Definition = "A place for a ship." })
+			fold, err := projector.FoldTerms(t.Context(), m.ws, key, time.Time{}, nil)
+			require.NoError(t, err)
+			voices, err := projector.FoldVoice(t.Context(), m.ws, key, time.Time{})
+			require.NoError(t, err)
+			assert.Equal(t, unread, append(fold.Unread, voices.Unread...))
+			assert.Equal(t, "A place for a ship.", fold.Concepts[0].Definition, "the entries after it count")
+			if name != "no profile where one was removed" {
+				assert.Equal(t, want, []any{fold.Concepts[0].Domain, voices.Profiles[houseID].Description})
+			}
+			_, err = m.OpenChoices(t.Context())
+			require.NoError(t, err)
+			_, err = projector.WaitingVoice(t.Context(), m.ws, key)
+			require.NoError(t, err)
+		})
+	}
 }
 
 // An entry whose changes nobody can read is there all the same: a remote that

@@ -334,11 +334,11 @@ func (l *logTx) checkWrites(ctx context.Context) error {
 	return nil
 }
 
-// warnUnread names the operations of a project's log that say they changed
-// something nobody can read. Each stands with its whole record.
-func warnUnread(ctx context.Context, projectID string, ops []string) {
+// WarnUnread names the operations of a project's log that a read of it could
+// not read, or could read in part (projector.TermsFold.Unread).
+func WarnUnread(ctx context.Context, projectID string, ops []string) {
 	for _, op := range ops {
-		slog.WarnContext(ctx, "admission: an operation names changes nobody can read; its record stands whole", "project", projectID, "op", op)
+		slog.WarnContext(ctx, "admission: an operation of the log cannot be read in full; the read goes on", "project", projectID, "op", op)
 	}
 }
 
