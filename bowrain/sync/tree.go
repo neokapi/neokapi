@@ -111,9 +111,9 @@ func treeItem(itemName string, rows []platstore.BlockHashRow) venue.TreeItem {
 	return ti
 }
 
-// MarkDecided names the verdicts on each block of a tree (venue.TreeItem.Decided)
-// from the ledgers of streams, where a later stream answers before an earlier
-// one: an overlay's own verdict before main's beneath it.
+// MarkDecided names the verdicts on the equal texts of each document in a tree
+// (venue.TreeItem.Decided) from the ledgers of streams, where a later stream answers
+// before an earlier one: an overlay's own verdict before main's beneath it.
 func (d *DiffEngine) MarkDecided(ctx context.Context, projectID string, tree venue.Tree, streams ...string) error {
 	type unit struct{ item, unit, variant string }
 	verdicts := map[unit]platstore.UnitVerdict{}
@@ -138,14 +138,35 @@ func (d *DiffEngine) MarkDecided(ctx context.Context, projectID string, tree ven
 		slices.SortFunc(list, func(a, b platstore.UnitVerdict) int {
 			return cmp.Or(cmp.Compare(a.Unit, b.Unit), cmp.Compare(a.Variant, b.Variant))
 		})
-		decided := platstore.DecidedByUnit(list)
-		ti.Decided = make([]string, len(ti.Keys))
-		for i, key := range ti.Keys {
-			ti.Decided[i] = decided[key]
-		}
+		ti.Decided = decidedRepeats(ti, platstore.DecidedByUnit(list))
 		tree[name] = ti
 	}
 	return nil
+}
+
+// decidedRepeats lists what decided says of each block whose text the document has
+// under another key too. It is nil where it says nothing of any of them.
+func decidedRepeats(ti venue.TreeItem, decided map[string]string) []string {
+	key, repeats := make(map[string]string, len(ti.Keys)), map[string]bool{}
+	for i, content := range ti.Content {
+		if first, seen := key[content]; seen && first != ti.Keys[i] {
+			repeats[content] = true
+			continue
+		}
+		key[content] = ti.Keys[i]
+	}
+	var out []string
+	for i, content := range ti.Content {
+		said := decided[ti.Keys[i]]
+		if said == "" || !repeats[content] {
+			continue
+		}
+		if out == nil {
+			out = make([]string, len(ti.Keys))
+		}
+		out[i] = said
+	}
+	return out
 }
 
 // TreeTag names everything a tree says: its content (TreeRootHash), the order of
