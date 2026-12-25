@@ -224,7 +224,7 @@ The other `kapi.yaml` key families are described in other ADs:
 - `source_only: true` marks a collection with no target language. A
   collection that has this key and also a target is rejected at load.
 - `defaults.frozen_languages` lists languages the project no longer drafts
-  but still publishes. The loop does not converge them, and a server keeps
+  but still publishes. `kapi up` leaves them as they are, and a server keeps
   their stored translations in its delivery bundle. A language is either a
   target or frozen; a `kapi.yaml` that lists one in both fails to load
   ([Content delivery](../server/content-delivery.md#delivery-bars)).

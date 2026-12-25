@@ -216,7 +216,7 @@ the change states that revision, and one that states another is refused with
 "the question changed, read it again". A decision that sets the change aside
 takes no revision.
 
-A voice profile on a hosted venue belongs to every project of the workspace. A
+A voice profile on a server belongs to every project of the workspace. A
 decision about an edit of it is therefore recorded in the log of each project,
 in one transaction with the write of the profile. The logs of two projects hold
 the same suggestion when its operation has the same id and the same content.

@@ -530,7 +530,7 @@ kgrep -r "team space" docs/              # the same question over files not yet 
 Then apply only what the user approved, and drop the rest. Do not fold a
 declined item into a later change set "for consistency".
 
-## 4. Apply, converge, verify
+## 4. Apply, update, verify
 
 ```bash
 kapi apply refresh.jsonl         # every term lands, or none does; fix a refused one and re-run

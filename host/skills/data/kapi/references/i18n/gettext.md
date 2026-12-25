@@ -110,7 +110,7 @@ kapi run translate-qa -i po/en.po --target-lang fr --json   # translate + checks
 ```
 
 For recurring locales scaffold a project (`kapi init --target-locale fr …`) so
-convergence owns the loop; one-off files need no project.
+`kapi up` keeps them up to date; one-off files need no project.
 
 ## Verify (all paths)
 

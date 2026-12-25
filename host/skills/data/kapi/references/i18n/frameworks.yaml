@@ -28,7 +28,7 @@ frameworks:
       grade: T0
       buys:
         - "w: @neokapi/i18n-react-lint strict preset (finds the t() escape hatches)"
-        - "s: neokapi-i18n extract in CI + kapi convergence"
+        - "s: neokapi-i18n extract in CI + `kapi up`"
         - "r: kapi pseudo-translate qps gate + translate-qa"
     watch: { repo: https://github.com/neokapi/neokapi, latest_verified: "1.0.1", verified: 2026-07-10 }
     notes: "Zero-wrapper: plain JSX is extracted at build time; source text is the key."
@@ -48,7 +48,7 @@ frameworks:
       grade: T2
       buys:
         - "x: official i18next-cli extract --ci (i18next-parser is deprecated)"
-        - "s: i18next-cli sync/status + kapi project convergence"
+        - "s: i18next-cli sync/status + `kapi up` in a project"
     watch: { repo: https://github.com/i18next/i18next, latest_verified: "i18next 26.x / react-i18next 17.x / i18next-cli 1.x", verified: 2026-07-10 }
     notes: "Stable feature-scoped IDs + defaultValue is the maintainers' idiom; suffix plurals (key_one/key_other)."
 
@@ -140,7 +140,7 @@ frameworks:
       recommended: { w: 2, x: 2, s: 1, r: 1, e: 1 }
       grade: T2
       buys:
-        - "s: eslint-plugin-vue-i18n (no-missing-keys, no-raw-text) in CI + kapi convergence"
+        - "s: eslint-plugin-vue-i18n (no-missing-keys, no-raw-text) in CI + `kapi up`"
         - "perf/CSP: @intlify/unplugin-vue-i18n is mandatory, not optional"
     watch: { repo: https://github.com/intlify/vue-i18n, latest_verified: "11.x (v9/v10 EOL 2025-07)", verified: 2026-07-10 }
     notes: "Composition API only; Legacy API and v-t die in v12. Intlify format, not ICU."
@@ -159,7 +159,7 @@ frameworks:
       recommended: { w: 2, x: 2, s: 1, r: 1, e: 0 }
       grade: T2
       buys:
-        - "s: same lint stack as vue-i18n + kapi convergence"
+        - "s: same lint stack as vue-i18n + `kapi up`"
     watch: { repo: https://github.com/nuxt-modules/i18n, latest_verified: "10.x", verified: 2026-07-10 }
     notes: "The only sane default on Nuxt; owns routing/SEO/detection. Inherits vue-i18n's message toil."
 
@@ -287,7 +287,7 @@ frameworks:
       recommended: { w: 2, x: 3, s: 1, r: 1, e: 1 }
       grade: T3
       buys:
-        - "s: kapi convergence over the JSON dictionaries"
+        - "s: `kapi up` over the JSON dictionaries"
     watch: { repo: https://github.com/solidjs-community/solid-primitives, latest_verified: "maintained (solidjs-community)", verified: 2026-07-10 }
     notes: "Minimalist by design, with no extractor/ICU/routing. SolidStart SSR or >2 locales → Paraglide."
 
@@ -325,7 +325,7 @@ frameworks:
       recommended: { w: 2, x: 2, s: 1, r: 1, e: 0 }
       grade: T2
       buys:
-        - "s/r: HardcodedText + MissingTranslation lint as CI errors; kapi convergence + qa"
+        - "s/r: HardcodedText + MissingTranslation lint as CI errors; `kapi up` + qa"
     watch: { repo: https://developer.android.com/guide/topics/resources/localization, latest_verified: "AGP 8.8 localeFilters; per-app language API 33+", verified: 2026-07-10 }
     notes: "IDs mandatory; no alternative exists. English quantity=\"zero\" is silently ignored, a known plural trap."
 
@@ -343,7 +343,7 @@ frameworks:
       recommended: { w: 2, x: 2, s: 1, r: 1, e: 0 }
       grade: T2
       buys:
-        - "s: untranslated-messages-file report in CI + kapi convergence over ARB"
+        - "s: untranslated-messages-file report in CI + `kapi up` over ARB"
     watch: { repo: https://github.com/flutter/flutter, latest_verified: "gen_l10n; synthetic package:flutter_gen removed (~3.29–3.32 churn)", verified: 2026-07-10 }
     notes: "gen_l10n is the default (ICU-complete, typed). slang is the DX alternative; easy_localization is avoid-for-production."
 
@@ -435,7 +435,7 @@ frameworks:
       recommended: { w: 2, x: 2, s: 1, r: 1, e: 0 }
       grade: T2
       buys:
-        - "s: i18n-tasks health as a CI gate from day one (missing/unused/normalize) + kapi convergence"
+        - "s: i18n-tasks health as a CI gate from day one (missing/unused/normalize) + `kapi up`"
     watch: { repo: https://github.com/glebm/i18n-tasks, latest_verified: "i18n-tasks active 2026", verified: 2026-07-10 }
     notes: "Key-based YAML is the paved road; without i18n-tasks it is T3. gettext_i18n_rails is the niche source-as-key alternative (hybrid toil)."
 
@@ -472,7 +472,7 @@ frameworks:
       recommended: { w: 2, x: 3, s: 1, r: 1, e: 0 }
       grade: T3
       buys:
-        - "s: kapi convergence + CI locale-parity check (the platform ships no merge/fuzzy/unused tooling)"
+        - "s: `kapi up` + CI locale-parity check (the platform ships no merge/fuzzy/unused tooling)"
         - "r: ICU4J MessageFormat from day one (never ChoiceFormat)"
     watch: { repo: https://unicode-org.github.io/icu/, latest_verified: "ResourceBundle frozen; ICU4J healthy (MF2 still tech preview)", verified: 2026-07-10 }
     notes: "No extraction exists (X=3), so the T3 warning stands even with tooling. Typed Messages facade recommended."
@@ -492,7 +492,7 @@ frameworks:
       grade: T3
       buys:
         - "w: string-as-key IStringLocalizer (English fallback for free)"
-        - "s: ResXManager/TMS + kapi convergence over .resx"
+        - "s: ResXManager/TMS + `kapi up` over .resx"
         - "r: an ICU MessageFormat library, because string.Format has no plural engine"
     watch: { repo: https://learn.microsoft.com/dotnet/core/extensions/localization, latest_verified: ".NET 10; resx unchanged", verified: 2026-07-10 }
     notes: "No extraction (X=3), so the T3 warning stands. Typed resx only for desktop (WPF/WinForms/MAUI)."
@@ -529,9 +529,9 @@ frameworks:
       recommended: { w: 1, x: 1, s: 1, r: 1, e: 0 }
       grade: T1
       buys:
-        - "s: kapi project convergence over docs content (this repo dogfoods exactly this: web/docs → i18n/nb)"
+        - "s: `kapi up` in a project over docs content (this repo dogfoods exactly this: web/docs → i18n/nb)"
     watch: { repo: https://github.com/facebook/docusaurus, latest_verified: "write-translations JSON + file-copy content model", verified: 2026-07-10 }
-    notes: "Content model is whole-file copies with no native drift detection; kapi's convergence is the fix. Source locale strict, target locales warn."
+    notes: "Content model is whole-file copies with no native drift detection; `kapi up` is the fix. Source locale strict, target locales warn."
 
   - id: sphinx
     ecosystem: docs
@@ -564,6 +564,6 @@ frameworks:
       recommended: { w: 2, x: 3, s: 1, r: 1, e: 0 }
       grade: T3
       buys:
-        - "s: kapi convergence over i18n/*.yaml and content copies"
+        - "s: `kapi up` over i18n/*.yaml and content copies"
     watch: { repo: https://gohugo.io, latest_verified: "manual key-based UI strings; per-language content files", verified: 2026-07-10 }
     notes: "Fully manual beyond small sites; the T3 warning applies."
