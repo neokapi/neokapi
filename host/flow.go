@@ -2412,9 +2412,9 @@ func requireNamedTermsStore(cmd Command, sel StoreSelection) error {
 // as the caller gave it, with the command that creates it.
 func missingTermsStore(given string) error {
 	if strings.ContainsAny(given, "/\\") || strings.HasSuffix(given, ".db") {
-		return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --file %s`", given, given)
+		return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --file %s`", given, termtext.ShellArg(given))
 	}
-	return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --name %s`, or list the named stores with `kapi terms list`", given, given)
+	return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --name %s`, or list the named stores with `kapi terms list`", given, termtext.ShellArg(given))
 }
 
 // governedTermsPath returns the file behind the terms store a resolved
@@ -2715,7 +2715,7 @@ func refuseProjectFlowOverKpz(inputPaths []string) error {
 		if IsKpzPath(p) {
 			//nolint:staticcheck // ST1005: two sentences a person reads, the second ending in a full stop.
 			return WithExitCode(ExitUsage, fmt.Errorf("%s is a package, and a project flow runs over the project's files. "+
-				"Run `kapi exec <tool> %s` to run one tool on the package, or `kapi merge %s` to bring it into the project first.", p, p, p))
+				"Run `kapi exec <tool> %s` to run one tool on the package, or `kapi merge %s` to bring it into the project first.", p, termtext.ShellArg(p), termtext.ShellArg(p)))
 		}
 	}
 	return nil

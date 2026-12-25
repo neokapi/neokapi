@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // What a submitted rule carries beyond its subject (the context operations AD): the point it holds
@@ -112,7 +113,7 @@ func (s *contextOpsSession) narrowScope(scope contextop.Scope, point map[string]
 		if held, ok := out[name]; ok && !space.Contains(name, held, value) {
 			return scope, fmt.Errorf("%s=%s: the evidence sits at %s=%s, and a note may narrow where it holds, never widen it. "+
 				"Name a value within %s, or record it there and ask a person to widen it with `kapi context review --keep <id> --widen-to %s`",
-				name, value, name, held, held, name)
+				name, value, name, held, held, termtext.ShellArg(name))
 		}
 		out[name] = value
 	}

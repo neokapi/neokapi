@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -497,7 +498,7 @@ func recordedOutput(op ContextOperation) contextRecordOutput {
 		Session:     op.Actor.Session,
 		Project:     string(op.Project),
 		Recorded:    op.Subject.Describe(),
-		Review:      "kapi context review --session " + op.Actor.Session,
+		Review:      "kapi context review --session " + termtext.ShellArg(op.Actor.Session),
 	}
 }
 
@@ -522,7 +523,7 @@ func sessionOutput(s contextop.SessionSummary, o SessionOutcomes) contextSession
 		Failing:     o.Failing,
 		Caught:      o.Caught,
 		Files:       o.Files,
-		Review:      "kapi context review --session " + s.Session,
+		Review:      "kapi context review --session " + termtext.ShellArg(s.Session),
 	}
 	if !s.First.IsZero() {
 		out.First = s.First.UTC().Format(time.RFC3339)

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/termtext"
 	coretools "github.com/neokapi/neokapi/core/tools"
 
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -360,7 +361,7 @@ then ` + "`kapi voice import`" + ` it.`,
 				if err := os.WriteFile(out, data, 0o644); err != nil {
 					return fmt.Errorf("write %s: %w", out, err)
 				}
-				fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s. Fill it in, then: kapi voice import %s\n", out, out)
+				fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s. Fill it in, then: kapi voice import %s\n", out, termtext.ShellArg(out))
 				return nil
 			}
 			_, err := cmd.OutOrStdout().Write(data)

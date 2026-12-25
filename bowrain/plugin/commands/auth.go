@@ -12,6 +12,7 @@ import (
 
 	clivenue "github.com/neokapi/neokapi/cli/venue"
 
+	"github.com/neokapi/neokapi/core/termtext"
 	venueauth "github.com/neokapi/neokapi/host/venue/auth"
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
@@ -266,7 +267,7 @@ func findClaimed(ctx context.Context, signIn *config.StoredAuth, projectID strin
 	if errors.As(err, &refused) && (refused.StatusCode == http.StatusNotFound || refused.StatusCode == http.StatusForbidden) {
 		return output.AuthClaimOutput{}, fmt.Errorf(
 			"the project has been claimed or deleted, or its claim has expired, and none of your workspaces on %s holds it. If someone else claimed project %s, ask them to add you to it, then run `kapi auth claim` again. The server deletes a project that nobody claims in time: to start again, remove the `%s:` block from kapi.yaml and run `kapi init --server %s --anonymous`",
-			signIn.ServerURL, projectID, schema.VenueKey, signIn.ServerURL)
+			signIn.ServerURL, projectID, schema.VenueKey, termtext.ShellArg(signIn.ServerURL))
 	}
 	if err != nil {
 		return output.AuthClaimOutput{}, fmt.Errorf("look for project %s in your workspaces: %w", projectID, err)

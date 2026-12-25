@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/core/termtext"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -128,7 +129,7 @@ func newFormatsListCmd(a *App) *cobra.Command {
 // refuseFormatName answers a format named where a listing takes none, pointing
 // at the command that describes one format.
 func refuseFormatName(name string) error {
-	return WithExitCode(ExitUsage, fmt.Errorf("kapi formats takes a format name only with --ops; to describe one format, run kapi formats info %s", name))
+	return WithExitCode(ExitUsage, fmt.Errorf("kapi formats takes a format name only with --ops; to describe one format, run kapi formats info %s", termtext.ShellArg(name)))
 }
 
 // listFormats prints the registered formats, narrowed by MIME type and file

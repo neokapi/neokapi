@@ -21,6 +21,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // readScopedSource reads a file a diff-scoped check covers. A test replaces it
@@ -266,7 +267,7 @@ func (a *App) runDiffCheck(ctx context.Context, run diffCheckRun) (check.Report,
 				src := displayRelative(u.SourcePath)
 				entry.Reason = fmt.Sprintf("the %s edition of %s, and a check of a diff covers source content: "+
 					"to check the translation, run `kapi check %s --target %s --target-lang %s`",
-					u.Locale, src, src, entry.Path, u.Locale)
+					u.Locale, src, termtext.ShellArg(src), termtext.ShellArg(entry.Path), termtext.ShellArg(u.Locale))
 			}
 		default:
 			// The recipe binds a format under the path as it resolved it.
@@ -404,7 +405,7 @@ func (a *App) checkDiffFile(ctx context.Context, run diffCheckRun, f diffscope.F
 	}
 	// A file whose touched blocks cannot be told apart is still checked
 	// whole, so the reason ends with the command that does it.
-	whole := fmt.Sprintf("; to check the whole file, run `kapi check %s`", entry.Path)
+	whole := fmt.Sprintf("; to check the whole file, run `kapi check %s`", termtext.ShellArg(entry.Path))
 	notRun := func(reason string) ([]check.Diagnostic, int, error) {
 		entry.Status, entry.Reason = check.ScopeDidNotRun, reason+whole
 		return nil, 0, nil

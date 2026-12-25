@@ -548,7 +548,7 @@ func pluginUpdateAdvice(p *pluginhost.Plugin) string {
 				return fmt.Sprintf("Install version %s, released with this kapi: %s", version, pluginInstallCommand(hint.Plugin, version))
 			}
 		}
-		return "Update the plugin: kapi plugin update " + p.Name()
+		return "Update the plugin: kapi plugin update " + termtext.ShellArg(p.Name())
 	}
 	return "Replace the plugin in " + p.Dir + " with a newer release; kapi's installer does not manage " + p.Source.Label
 }

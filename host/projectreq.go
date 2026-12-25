@@ -11,6 +11,7 @@ import (
 
 	"github.com/mattn/go-isatty"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/pluginhost"
 	pluginreg "github.com/neokapi/neokapi/host/pluginhost/registry"
 )
@@ -117,7 +118,7 @@ func (a *App) LoadProjectInteractive(ctx context.Context, recipePath string, opt
 		// tooling and docs continue to point users to the same fix.
 		if !opts.AssumeYes && !isTTY() {
 			return nil, fmt.Errorf("kapi.yaml requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)",
-				req.Plugin, req.Constraint, req.Plugin)
+				req.Plugin, req.Constraint, termtext.ShellArg(req.Plugin))
 		}
 
 		// Resolve the install directory before asking, so an install discovery
@@ -138,7 +139,7 @@ func (a *App) LoadProjectInteractive(ctx context.Context, recipePath string, opt
 			}
 			if !ok {
 				return nil, fmt.Errorf("kapi.yaml requires plugin %q (%s) but no matching extension is registered (install with `kapi plugin install %s`)",
-					req.Plugin, req.Constraint, req.Plugin)
+					req.Plugin, req.Constraint, termtext.ShellArg(req.Plugin))
 			}
 		}
 

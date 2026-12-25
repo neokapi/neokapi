@@ -17,6 +17,7 @@ import (
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -325,8 +326,8 @@ func SetTrackedTarget(proj *coreproj.KapiProject, recipePath, pattern, target st
 		return true, e.coll, nil
 	}
 	if c.IsBareEntry() {
-		return false, -1, fmt.Errorf("%s is already tracked with target %q. To change it, edit that target in %s, or run 'kapi rm %s' and add it again with --target",
-			pattern, *e.target, recipe, pattern)
+		return false, -1, fmt.Errorf("%s is already tracked with target %q. To change it, edit that target in %s, or run `kapi rm %s` and add it again with --target",
+			pattern, *e.target, recipe, termtext.ShellArg(pattern))
 	}
 	return false, -1, fmt.Errorf("%s is already tracked in collection %q with target %q. To change it, edit that target in %s",
 		pattern, c.Name, *e.target, recipe)
@@ -365,8 +366,8 @@ func ErrTargetClaimsNothing(pattern, target, recipePath string, elsewhere []outp
 		}
 	}
 	if len(entries) == 1 {
-		return fmt.Errorf("every file %q matches is tracked first by %q, so a target given with %q would apply to none of them. Set it on that entry instead: kapi add %q --target %q",
-			pattern, entries[0], pattern, entries[0], target)
+		return fmt.Errorf("every file %q matches is tracked first by %q, so a target given with %q would apply to none of them. Set it on that entry instead: `kapi add %s --target %s`",
+			pattern, entries[0], pattern, termtext.ShellArg(entries[0]), termtext.ShellArg(target))
 	}
 	return fmt.Errorf("every file %q matches is tracked first by an earlier entry (%s), so a target given with %q would apply to none of them. Set the target on those entries in %s",
 		pattern, strings.Join(entries, ", "), pattern, filepath.Base(recipePath))

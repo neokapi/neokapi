@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // NewRunCmd creates the "run" command for executing composed flows.
@@ -61,7 +63,7 @@ Use -p to name the kapi.yaml to run a flow from:
 				return a.WithPrintedOps(cmd, func() error { return a.RunFlow(cmd.Context(), cmd, flowName) })
 			}
 
-			return fmt.Errorf("unknown flow: %q\nUse \"flows\" to list available flows, or execute a tool directly (\"kapi exec %s\")", flowName, flowName)
+			return fmt.Errorf("unknown flow: %q\nUse \"flows\" to list available flows, or execute a tool directly (\"kapi exec %s\")", flowName, termtext.ShellArg(flowName))
 		},
 	}
 

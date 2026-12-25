@@ -147,6 +147,8 @@ func TestShellArg(t *testing.T) {
 	tests := []struct{ name, in, want string }{
 		{"a plain id", "open-it_2.a/b", "open-it_2.a/b"},
 		{"nothing", "", "''"},
+		{"an address", "https://bowrain.example:8443/acme/@me", "https://bowrain.example:8443/acme/@me"},
+		{"an address with more behind it", "https://x.example;id", "'https://x.example;id'"},
 		{"a space", "open it", "'open it'"},
 		{"what a shell expands", "a.kpz!b$c", "'a.kpz!b$c'"},
 		{"a quote", "it's", `'it'\''s'`},
