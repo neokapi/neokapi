@@ -294,20 +294,21 @@ func CheckoutExists(root string) bool {
 	return err == nil
 }
 
-// RecordedElsewhereAt reports whether kapi recorded the state of another
-// directory at root's location: one with another identity than root has now.
-func RecordedElsewhereAt(root string) bool {
+// RecordedElsewhereAt lists the state directories kapi recorded for other
+// directories at root's location: ones with another identity than root has now.
+func RecordedElsewhereAt(root string) []Checkout {
 	path := NormalizePath(root)
 	id, err := identity(path)
 	if err != nil {
-		return false
+		return nil
 	}
+	var out []Checkout
 	for _, c := range Checkouts() {
 		if c.Record.Path == path && c.Record.Identity != id {
-			return true
+			out = append(out, c)
 		}
 	}
-	return false
+	return out
 }
 
 // CheckoutRootOf returns the root of the checkout whose state directory is

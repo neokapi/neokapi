@@ -69,15 +69,17 @@ next to the state, records the location and the identity.
   record whose location resolves to the same folder.
 - **Another folder at a recorded location** (a checkout was deleted and
   something else was cloned there) gets fresh state. kapi keeps the earlier
-  state under its own key and reports this once. If the earlier state belongs
-  to this project, the notice prints the relink command. Otherwise the notice
-  says that the state belongs to another project.
+  state under its own key. If that state holds more than `work/`, which kapi
+  rebuilds, kapi reports it once. If the earlier state belongs to this
+  project, the notice prints the relink command. Otherwise the notice says
+  that the state belongs to another project.
 - **A copy, a restored backup or a checkout moved to another volume** has
   a different identity and starts without state. kapi rebuilds `work/`. To
   bring the rest across, run `kapi state relink --from <old location>`.
 - **A volume mounted again with new device numbers** gives the checkout fresh
-  state. kapi reports the earlier record at the location once. The vault and
-  the sync state stay where they are until you run `kapi state relink`.
+  state. kapi reports the earlier state at the location once, if it holds more
+  than `work/`. The vault and the sync state stay where they are until you run
+  `kapi state relink`.
 - **A state directory with no record** (for example, one that a CI cache
   restored into the directory printed by `kapi state path`) belongs to the
   checkout through its key alone. kapi writes the record on first use.
@@ -96,9 +98,9 @@ that has none.
 
 ## One-time notices {#one-time-notices}
 
-There are two one-time notices. One reports state recorded for another folder
-at the location. The other reports state that an earlier kapi left in the
-checkout. kapi records a notice as given in `checkout.json` only when a person
+There are two one-time notices. One reports state kept for another folder at
+the location, when a relink has something to bring across. The other reports
+state that an earlier kapi left in the checkout. kapi records a notice as given in `checkout.json` only when a person
 saw it (`project.StateNotice`, `project.RecordStateNoticeGiven`). That is the
 case when all of these are true:
 
