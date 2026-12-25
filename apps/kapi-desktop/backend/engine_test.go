@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/dataroot"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/memory"
@@ -18,9 +19,11 @@ import (
 )
 
 // storeProject scaffolds a saved project whose store already exists, and returns
-// its tab and root.
+// its tab and root. The projects of these tests share a name, so each test gets a
+// workspace of its own.
 func storeProject(t *testing.T, app *App) (*TabInfo, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root := t.TempDir()
 	path := filepath.Join(root, project.RecipeFileName)
 	require.NoError(t, project.Save(path, &project.KapiProject{Version: project.CurrentVersion, Name: "Engine"}))
