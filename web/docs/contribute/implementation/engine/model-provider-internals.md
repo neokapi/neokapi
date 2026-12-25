@@ -1,7 +1,7 @@
 ---
 sidebar_position: 18
 id: model-provider-internals
-title: "Note: Model provider internals (providers/ai, providers/mt)"
+title: "Model provider internals (providers/ai, providers/mt)"
 description: The model catalog checks, the block-by-block and batched paths of the translate tool, the steps of the MT translate tool, why the credential resolver clears the endpoint, and where the app config file is read from.
 keywords: [model catalog, modelcheck, translate tool, batching, MTTranslateTool, credentials, base_url, app config, implementation note]
 architecture: ../../architecture/engine/model-providers.md

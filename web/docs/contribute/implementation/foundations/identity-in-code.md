@@ -1,7 +1,7 @@
 ---
 sidebar_position: 4
 id: identity-in-code
-title: "Note: Identity in code (core/id, core/reconcile, core/blockstore)"
+title: "Identity in code (core/id, core/reconcile, core/blockstore)"
 description: How core/id generates an entity ID by rejection sampling, the passes reconcile.Blocks runs over a read, and how blockstore.StoreKey seeds the store key.
 keywords: [core/id, base62, rejection sampling, reconcile, passes, StoreKey, implementation note]
 architecture: ../../architecture/foundations/identity.md

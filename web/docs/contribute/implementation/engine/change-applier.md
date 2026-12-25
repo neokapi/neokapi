@@ -1,7 +1,7 @@
 ---
 sidebar_position: 7
 id: change-applier
-title: "Note: The change applier (core/change)"
+title: "The change applier (core/change)"
 description: "The core/change package: the kapi.change/v1 contract types, strict decoding, the generated schema and TypeScript types, ApplyBlock, the capabilities a format declares, the status effects of an edit, Diff, and how tools write content through it."
 keywords: [core/change, ApplyBlock, change set, edition revision, if_match, Diff, "@neokapi/contract-types", implementation note]
 architecture:

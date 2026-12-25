@@ -1,7 +1,7 @@
 ---
 sidebar_position: 19
 id: plugin-host
-title: "Note: The plugin host and plugin distribution (host/pluginhost)"
+title: "The plugin host and plugin distribution (host/pluginhost)"
 description: The dispatch cache, the daemon pool limits, the registry index cache, the packages a plugin author imports, the release platforms, and the shape of a plugin release.
 keywords: [pluginhost, dispatch cache, daemon pool, KAPI_MAX_DAEMONS, registry index, release, tarball, implementation note]
 architecture: ../../architecture/engine/plugin-system.md

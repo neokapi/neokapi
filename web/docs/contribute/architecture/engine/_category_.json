@@ -1,12 +1,5 @@
 {
   "key": "architecture-engine",
   "label": "Engine",
-  "position": 2,
-  "collapsible": true,
-  "collapsed": true,
-  "link": {
-    "type": "generated-index",
-    "slug": "/contribute/architecture/engine",
-    "description": "How documents are read, processed by tools and flows, and written back."
-  }
+  "position": 2
 }
