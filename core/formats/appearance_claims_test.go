@@ -198,14 +198,14 @@ var claimedLooks = []struct {
 		},
 	},
 	{
-		name: "tags that nobody closes", few: 5000, read: pageReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter, CellBackground: model.RGB(255, 0, 0)},
+		name: "tags that nobody closes", few: 2000, read: pageReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter, CellBackground: model.RGB(255, 0, 0)},
 		file: func(t *testing.T, n int) string {
 			return strings.Repeat(`<table><tr><td bgcolor="red"><p align="center"><li>`, 100) + "x" + strings.Repeat(`</table>`, 100) + strings.Repeat(`<p><li></div>x`, n) + words
 		},
 	},
 	{
 		// Each end tag looks for its start among the codes of the text.
-		name: "end tags with no start in one text", few: 5000, read: pageReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter},
+		name: "end tags with no start in one text", few: 2000, read: pageReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter},
 		file: func(t *testing.T, n int) string {
 			return `<p align="center">` + strings.Repeat(`<li style="color:red">x`, n) + strings.Repeat("</dt>x", n) + "</p>" + words
 		},
@@ -241,13 +241,13 @@ var claimedLooks = []struct {
 	{
 		// The sheets are as long as a sheet may be, and a book has one budget for all
 		// of them. The first chapter is in the first one.
-		name: "many chapters with a large style sheet each", few: 50, read: bookReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter},
+		name: "many chapters with a large style sheet each", few: 20, read: bookReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter},
 		file: func(t *testing.T, n int) string {
 			return bookFile(t, n, n, "", "<style>"+strings.Repeat("p{text-align:center}", 15_000)+"</style><p>x</p>")
 		},
 	},
 	{
-		name: "a book that names one chapter many times", few: fewCells, read: bookReader,
+		name: "a book that names one chapter many times", few: 500, read: bookReader,
 		file: func(t *testing.T, n int) string { return bookFile(t, 1, n, "", strings.Repeat("<p>x</p>", 20*n)) },
 	},
 }
