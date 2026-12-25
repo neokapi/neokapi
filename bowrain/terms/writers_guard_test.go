@@ -93,6 +93,7 @@ var conceptWriters = map[string]conceptWriter{
 	"knowledge.(*Engine).seedConcept":             {writerCopy, "TestEveryConceptWriterIsListed"},
 	"knowledge.(*Engine).ConceptUsage":            {writerCopy, "TestEveryConceptWriterIsListed"},
 	"server.(*Server).recheckConceptViolations":   {writerCopy, "TestEveryConceptWriterIsListed"},
+	"jobs.termsInMemory":                          {writerCopy, "TestEveryConceptWriterIsListed"},
 }
 
 // conceptDeleters lists every function under the same trees that deletes a

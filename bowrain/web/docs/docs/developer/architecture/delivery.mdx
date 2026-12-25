@@ -49,6 +49,14 @@ store holds and never drafted. A set the bucket already holds is not written aga
 identical to the current one moves nothing. Only the pointer changes, and only
 the pointer is invalidated on the CDN.
 
+## Checked when published {#checked-when-published}
+
+The worker runs the checks on each translation as it publishes, with the terms,
+the voice and the limits in force where the text stands. It reads no earlier
+result, because a rule can change without anybody editing the text. If a bound
+voice no longer exists, the worker cannot check the text, so it publishes
+nothing and the last bundle stays.
+
 ## Revocation {#revocation}
 
 The server asks for a revocation only after the change that caused it has

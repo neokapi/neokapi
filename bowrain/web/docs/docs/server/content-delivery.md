@@ -67,6 +67,10 @@ translation must meet to leave Bowrain:
 - By default, a translation is published when it has passed its checks, or a
   person has approved it, and no check fails on it. A draft that no run has
   checked yet stays out.
+- Bowrain runs the checks again when it builds a bundle, with the terms, the
+  voice and the length limits in force at that moment. After your team changes
+  a rule, the next bundle leaves out every translation that breaks it, also one
+  that nobody has edited since.
 - A translation the bar leaves out is not in the bundle. The build keeps the
   source text for that block, the same fallback it uses for a block nobody has
   translated.
@@ -77,6 +81,10 @@ publish only approved translations of a legal page, with
 the origins it admits (`ai`, `memory`, `human`), the lowest review state, and
 whether a failing check holds a translation back. `GET .../delivery/bars`
 lists the bars in force.
+
+If the voice that a project or a collection uses no longer exists, Bowrain
+can't check the translations there. It then publishes nothing new, and the last
+bundle stays in place until you choose another voice.
 
 A bundle names no person. It carries each translation's status and where it
 came from (AI, content memory or a person), never who wrote or approved it.

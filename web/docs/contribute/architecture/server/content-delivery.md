@@ -93,6 +93,12 @@ number of records included, and the number of translations excluded with the
 reasons. A build can read from the manifest exactly which standard a
 publication met.
 
+The server checks each translation when it publishes, at the place where the
+text stands, with the terms, the voice and the limits in force at that time. A
+stored result would say what held when somebody last checked the text. If the
+server cannot establish which voice applies, it publishes nothing, and the last
+publication stays.
+
 A bundle holds the project's target languages and its frozen languages
 (`defaults.frozen_languages`). A frozen language is never drafted. Its
 records are the translations the server holds, admitted by the same bar, and

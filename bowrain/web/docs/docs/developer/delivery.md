@@ -78,6 +78,12 @@ cannot finish after a revocation. It then:
    one language at a time.
 2. Builds a record per block and admits it through the language's delivery
    bar (`bundle.Bar.Admits`): origin, minimum review state, no failing checks.
+   `jobs.StreamChecks` runs the checks on each translation that meets the rest
+   of the bar: the standard checks and the length limits at the block's place,
+   and the terms and the voice in force there. It reads the terms once for a
+   publication, and what holds at a place once for each collection and
+   language. A finding about the source text does not count against its
+   translation. The record names the rules that fail, never a term.
    The default bar admits `translated` and above with no failing check; a
    pseudo-locale's admits every review state. Held records are counted by
    reason.
@@ -89,6 +95,11 @@ cannot finish after a revocation. It then:
 
 A record carries the source, the translation, the review state, the check
 outcome and an origin kind, engine and tool. It names no person.
+
+When a bound voice cannot be read because the workspace does not hold it, the
+publication stops with `jobs.ErrVoiceUnresolved` and the pointer keeps naming
+the last manifest. The consumer logs it as a warning and does not retry. Any
+other failed read is an error, which the group retries.
 
 ## Bucket keys and caching {#bucket-keys-and-caching}
 
