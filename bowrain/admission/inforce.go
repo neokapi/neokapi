@@ -114,6 +114,20 @@ func Differ(before, after InForce) []Difference {
 	return out
 }
 
+// repeatedBy reports whether d only adds a rule of a project's context log that
+// f holds already, word for word and in the same place, under another id.
+func (f InForce) repeatedBy(d Difference) bool {
+	if d.Key.Kind != RuleLedger || d.Before != "" {
+		return false
+	}
+	for k, content := range f {
+		if k.Kind == RuleLedger && k.Project == d.Key.Project && content == d.After {
+			return true
+		}
+	}
+	return false
+}
+
 // where is the place a concept's rules apply.
 type where struct {
 	Projects []string `json:"projects,omitempty"`

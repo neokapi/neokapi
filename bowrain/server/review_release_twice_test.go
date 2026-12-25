@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -77,6 +78,15 @@ func (env *matrixEnv) pushTwiceAfter(t *testing.T, f *matrixFixture, at checkout
 // the member's one open change of the project.
 func (env *matrixEnv) waitingChange(t *testing.T, at checkout) *knowledge.ChangeSet {
 	t.Helper()
+	cs := env.openChange(t, at)
+	require.NotNil(t, cs, "the push left no change in review")
+	return cs
+}
+
+// openChange is the member's change-set of the project that is in review, nil
+// when there is none.
+func (env *matrixEnv) openChange(t *testing.T, at checkout) *knowledge.ChangeSet {
+	t.Helper()
 	open, err := env.s.KnowledgeStore.ListChangeSets(t.Context(), "test-ws", knowledge.ChangeSetInReview)
 	require.NoError(t, err)
 	for _, cs := range open {
@@ -85,7 +95,6 @@ func (env *matrixEnv) waitingChange(t *testing.T, at checkout) *knowledge.Change
 			return cs
 		}
 	}
-	require.FailNow(t, "the push left no change in review")
 	return nil
 }
 
@@ -394,24 +403,92 @@ func TestMergeRelease_TheSameRuleFromTwoCheckouts(t *testing.T) {
 	assert.Equal(t, string(model.TermForbidden), env.termStatus(t, word.ID))
 }
 
-// Two members can push the same rule, each in a change of their own. Once the
-// first is merged the second has nothing to put in force: its merge is
-// refused, and the rule stays as it is.
-func TestMergeRelease_TheSameRuleFromTwoMembers(t *testing.T) {
+// Two members can push the same edit, each in a change of their own. Merging
+// the first closes the second, which has nothing left to put in force, and the
+// second member's next push opens no change for it.
+func TestMergeRelease_TheSameEditFromTwoMembers(t *testing.T) {
+	const id = "c-tw-us"
+	word := banned(id, "usword")
+	for name, push := range map[string]func(*testing.T, *matrixEnv, *matrixFixture, checkout) *knowledge.ChangeSet{
+		"a rule": func(t *testing.T, env *matrixEnv, f *matrixFixture, at checkout) *knowledge.ChangeSet {
+			return env.pushTwice(t, f, at, create(word))
+		},
+		"a rule that kapi apply records": func(t *testing.T, env *matrixEnv, f *matrixFixture, at checkout) *knowledge.ChangeSet {
+			d := newDesktop(t, at.key)
+			_, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+				Project: at.key, Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: payloadActor(at.who)}, Kind: contextop.KindEdit,
+				Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{Term: "usword"}},
+			})
+			require.NoError(t, err)
+			return env.pushTwiceAfter(t, f, at, desktopOps(t, d, at.key), "", create(word))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, f := writerEnv(t)
+			ann, ben := checkout{f.A, f.KeyA, pManager}, checkout{f.A, f.KeyA, pAdmin}
+			first, second := push(t, env, f, ann), push(t, env, f, ben)
+			require.NotEqual(t, first.ID, second.ID)
+			status, res := env.approveAndMerge(t, pOwner, f, first)
+			require.Equal(t, http.StatusOK, status, res.Conflicts)
+			assert.Equal(t, knowledge.ChangeSetAbandoned, env.changeStatus(t, second.ID), "nothing is left of it to approve")
+			assert.Equal(t, string(model.TermForbidden), env.termStatus(t, id))
+
+			// The project's limit on pushes leaves room for one more.
+			if name == "a rule" {
+				plain := termtypes.Concept{ID: "c-tw-plain", Terms: []termtypes.Term{{Text: "plainword", Locale: "en", Status: model.TermApproved}}}
+				require.Less(t, env.commitOps(t, ben.who, f, ben.project, pushedWriter(ben.who), newOp(t)(projector.TermsWrite(
+					ben.key, time.Now(), projector.Origin{By: "apply"}, projector.TermsChange{PutConcepts: []termtypes.Concept{plain}},
+				))), 300)
+				assert.Nil(t, env.openChange(t, ben), "a push opens no change that holds nothing")
+				return
+			}
+			later := env.pushTwice(t, f, ben, create(banned("c-tw-own", "ownword")))
+			ops, err := env.s.KnowledgeStore.ListOps(t.Context(), "test-ws", later.ID)
+			require.NoError(t, err)
+			releases, err := knowledge.LogReleases(changeSetOpValues(ops))
+			require.NoError(t, err)
+			require.Len(t, releases, 1)
+			for _, c := range releases[0].Changes {
+				assert.NotContains(t, c.Text, "usword", "a later change leaves out the rule that is in force")
+			}
+			status, res = env.approveAndMerge(t, pOwner, f, later)
+			require.Equal(t, http.StatusOK, status, res.Conflicts)
+			assert.Equal(t, string(model.TermForbidden), env.termStatus(t, "c-tw-own"))
+		})
+	}
+	t.Run("a removal", func(t *testing.T) {
+		env, f := writerEnv(t)
+		ann, ben := checkout{f.A, f.KeyA, pManager}, checkout{f.A, f.KeyA, pAdmin}
+		env.inForce(t, f, ann, word)
+		first, second := env.pushTwice(t, f, ann, env.remove(t, f, id)), env.pushTwice(t, f, ben, env.remove(t, f, id))
+		status, res := env.approveAndMerge(t, pOwner, f, first)
+		require.Equal(t, http.StatusOK, status, res.Conflicts)
+		assert.Equal(t, knowledge.ChangeSetAbandoned, env.changeStatus(t, second.ID))
+		assert.Empty(t, env.termStatus(t, id))
+	})
+}
+
+// changeStatus is the status of a change-set.
+func (env *matrixEnv) changeStatus(t *testing.T, id string) knowledge.ChangeSetStatus {
+	t.Helper()
+	cs, err := env.s.KnowledgeStore.GetChangeSet(t.Context(), "test-ws", id)
+	require.NoError(t, err)
+	return cs.Status
+}
+
+// A merge closes no change that still puts something in force: another
+// member's change with a second rule in it stays with its reviewer.
+func TestMergeRelease_AChangeThatStillHoldsARuleStaysOpen(t *testing.T) {
 	env, f := writerEnv(t)
-	word := banned("c-tw-us", "usword")
-	first := env.pushTwice(t, f, checkout{f.A, f.KeyA, pManager}, create(word))
-	second := env.pushTwice(t, f, checkout{f.A, f.KeyA, pAdmin}, create(word))
-	require.NotEqual(t, first.ID, second.ID)
+	ann, ben := checkout{f.A, f.KeyA, pManager}, checkout{f.A, f.KeyA, pAdmin}
+	first := env.pushTwice(t, f, ann, create(banned("c-tw-shared", "sharedword")))
+	second := env.pushTwice(t, f, ben, create(banned("c-tw-shared", "sharedword")), create(banned("c-tw-own", "ownword")))
 	status, res := env.approveAndMerge(t, pOwner, f, first)
 	require.Equal(t, http.StatusOK, status, res.Conflicts)
-	_, rev, _ := env.conceptRow(t, word.ID)
-
-	status, _ = env.approveAndMerge(t, pOwner, f, second)
-	assert.Equal(t, http.StatusConflict, status)
-	_, now, _ := env.conceptRow(t, word.ID)
-	assert.Equal(t, rev, now)
-	assert.Equal(t, string(model.TermForbidden), env.termStatus(t, word.ID))
+	open := env.openChange(t, ben)
+	require.NotNil(t, open)
+	assert.Equal(t, second.ID, open.ID)
+	assert.Empty(t, env.termStatus(t, "c-tw-own"))
 }
 
 // A concept that somebody else put in force under the same id with other
@@ -426,13 +503,13 @@ func TestMergeRelease_AConceptSomebodyElseWrote(t *testing.T) {
 			c.Terms[0].Validity = &graph.Validity{ValidFrom: &from}
 		},
 	}
-	for name, differs := range other {
+	refused := func(t *testing.T, name string, differs func(*termtypes.Concept), from func(*matrixFixture) checkout) {
 		t.Run(name, func(t *testing.T) {
 			env, f := writerEnv(t)
-			word := banned("c-tw-held-"+name, "heldword")
+			word := banned("c-tw-held", "heldword")
 			theirs := banned(word.ID, "heldword")
 			differs(&theirs)
-			mine := env.pushTwice(t, f, checkout{f.B, f.KeyB, pAdmin}, create(word))
+			mine := env.pushTwice(t, f, from(f), create(word))
 			env.inForce(t, f, checkout{f.A, f.KeyA, pManager}, theirs)
 			held, rev, _ := env.conceptRow(t, word.ID)
 
@@ -443,6 +520,10 @@ func TestMergeRelease_AConceptSomebodyElseWrote(t *testing.T) {
 			assert.Equal(t, rev, nowRev, "the refused merge changes nothing")
 			assert.Equal(t, platstore.ConceptProjects(held), platstore.ConceptProjects(now))
 		})
+	}
+	for name, differs := range other {
+		refused(t, name+", in another project", differs, func(f *matrixFixture) checkout { return checkout{f.B, f.KeyB, pAdmin} })
+		refused(t, name+", in the same project", differs, func(f *matrixFixture) checkout { return checkout{f.A, f.KeyA, pAdmin} })
 	}
 }
 

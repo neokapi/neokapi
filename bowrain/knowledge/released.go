@@ -214,6 +214,46 @@ func (e *Engine) written(ctx context.Context, ops []ChangeSetOp) (map[int64]bool
 	return out, conflicts, nil
 }
 
+// InForce reports whether the terms hold all that ops propose already, so that
+// merging them would change nothing. projectID is the project whose log ops
+// release beside their edits; what a release changes is the log's to say, and
+// InForce leaves it out. An edit of anything but a concept, a term or a
+// relation counts as one that is still to come.
+func (e *Engine) InForce(ctx context.Context, ops []ChangeSetOp, projectID string) (bool, error) {
+	w, ok := e.concepts.(sqlterms.ConceptWriter)
+	if !ok {
+		return false, nil
+	}
+	in := map[string]bool{projectID: true}
+	for _, op := range ops {
+		if op.Op == OpLogRelease {
+			continue
+		}
+		var says bool
+		if id := relationIDOf(op); id != "" {
+			now, err := storedRelation(ctx, w, id)
+			if err != nil {
+				return false, err
+			}
+			if says, err = relationStands(op, now); err != nil {
+				return false, err
+			}
+		} else if id := conceptIDOf(op); id != "" {
+			now, err := conceptHeld(ctx, w, id)
+			if err != nil {
+				return false, err
+			}
+			if says, err = conceptStands(op, now.concept, in); err != nil {
+				return false, err
+			}
+		}
+		if !says {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // addDeleted adds to scopes each concept that a release deleted, as it was
 // before.
 func (r *released) addDeleted(scopes map[string]*termtypes.Concept, ops []ChangeSetOp, written map[int64]bool) {

@@ -901,6 +901,12 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 		s.emitApprovedContext(c, projectID, "", "", all...)
 	}
 	s.closeChangeSetReviewTasks(ctx, wsID, cs.ID, actor)
+	for projectID := range inProject {
+		// The merge stands when this fails.
+		if err := s.settleReleases(ctx, wsID, actor, projectID); err != nil {
+			slog.ErrorContext(ctx, "bring the open change-sets to a merged one", "project_id", projectID, "change_set_id", cs.ID, "error", err)
+		}
+	}
 	return c.JSON(http.StatusOK, res)
 }
 
