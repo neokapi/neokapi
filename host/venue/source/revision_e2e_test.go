@@ -38,7 +38,9 @@ func e2eServerURL() string {
 }
 
 // e2eSession is a person signed in to the live server, with a project of
-// their own written in en-US and translated into French.
+// their own written in en-US and translated into French. The project waits for
+// a person to start a run, so no draft the server makes on its own lands
+// between two steps of a test.
 type e2eSession struct {
 	url, token, ws, pid string
 }
@@ -58,6 +60,8 @@ func newE2ESession(t *testing.T) e2eSession {
 	}
 	require.NoError(t, json.Unmarshal([]byte(resp.body), &created))
 	s.pid = created.ID
+	resp = s.call(t, http.MethodPatch, "/api/v1/"+s.ws+"/"+s.pid, `{"converge_policy":"manual"}`)
+	require.Equal(t, http.StatusOK, resp.code, resp.body)
 	return s
 }
 
@@ -133,19 +137,12 @@ func (s e2eSession) do(t *testing.T, req *http.Request) e2eResponse {
 
 // checkout is a checkout of the session's project holding an ARB catalog
 // that declares en, with a placeholder, so a translation carries a code.
-//
-// Its pushes turn the server's own convergence off, so no draft the server
-// makes on its own lands between two steps of a test.
 func (s e2eSession) checkout(t *testing.T) *Connector {
 	t.Helper()
-	c := checkoutAt(t, s.url, "/"+s.ws+"/"+s.pid, s.pid, s.token, "en-US", map[string]string{
+	return checkoutAt(t, s.url, "/"+s.ws+"/"+s.pid, s.pid, s.token, "en-US", map[string]string{
 		arbSource: `{"@@locale": "en", "greeting": "Hello {name}, read the guide", ` +
 			`"@greeting": {"placeholders": {"name": {}}}, "farewell": "Goodbye now"}` + "\n",
 	}, coreproj.Collection{Name: "app", Path: arbSource, Target: "l10n/app_{lang}.arb"})
-	settings := apiclient.NewPushContext(nil)
-	settings.Settings = venue.ProjectSettings{venue.SettingConvergePolicy: "manual"}
-	c.SetPushContext(settings)
-	return c
 }
 
 // settle waits until the worker has applied the push pushID.
