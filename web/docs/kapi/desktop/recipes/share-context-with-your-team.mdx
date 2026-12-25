@@ -58,9 +58,9 @@ so when the plugin is missing. The note in the
 The command, `kapi init --server`, writes the server's block into
 `kapi.yaml`, and from then on the server keeps the project's context. The
 first sync sends the context this Mac holds to the server. In a folder
-without a `kapi.yaml`, it writes the recipe first. Commit the recipe, so every
+without a `kapi.yaml`, it writes one first. Commit `kapi.yaml`, so every
 checkout of the project connects to the same project on the server.
-Credentials never go in the recipe: each person signs in with their own
+Credentials never go in `kapi.yaml`: each person signs in with their own
 account.
 
 ## Sync {#sync}
@@ -84,7 +84,7 @@ next assistant session reads the team's decisions. The result appears under
 the rung, such as "Pulled 3, pushed 2, rules files written". Running it twice
 changes nothing, and two people who sync at once both succeed.
 
-A teammate who pulls the recipe opens the project and clicks **Sync now**
+A teammate who pulls `kapi.yaml` opens the project and clicks **Sync now**
 under the same rung. The first sync on their machine reads the context in.
 
 When kapi cannot connect to the server, the rung shows "The server could not
@@ -92,9 +92,9 @@ be reached." and the error the server returned. Nothing changes here: what
 this Mac recorded stays local, and the next sync shares it.
 
 When `kapi.yaml` cannot be read, for example when it still holds a `context:`
-block, the current rung shows "kapi.yaml could not be read." and the recipe
-check's message. Remove the `context:` block: the `server:` block decides
-where the context is kept.
+block, the current rung shows "kapi.yaml could not be read." and the message
+of the check that failed. Remove the `context:` block: the `server:` block
+decides where the context is kept.
 
 ## The same on the command line {#the-same-on-the-command-line}
 

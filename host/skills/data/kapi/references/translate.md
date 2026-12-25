@@ -27,7 +27,7 @@ yourself under voice + terminology guardrails**: bind a project first
 edition of its source with `kapi apply` (below); `kapi extract → fill the
 targets → kapi merge` is the route for a bilingual file a translator or a CAT
 tool fills. Inside a project, `kapi extract` and `kapi merge` operate on the
-project's content; run them inside one (or with `-p <recipe>`).
+project's content; run them inside one (or with `-p <path to kapi.yaml>`).
 
 ## Commands at a glance (use these exact forms)
 
@@ -60,7 +60,7 @@ change through kapi, or edit the source.)
 
 ### Write each block as an edition of its source
 
-Inside a project, the file of a translation the recipe keeps is an edition of
+Inside a project, the file of a translation `kapi.yaml` keeps is an edition of
 its source document. Read the source's blocks, write the translation of each one,
 and send them to `kapi apply` (MCP: `apply_edits`) at the source document with
 the language as the edition: one `set_content` per block, with `if_match:
@@ -160,7 +160,7 @@ kapi up --json               # NDJSON event stream (one event per line, final
                              #   record = the result); use this to drive the loop
 ```
 
-`kapi up` is the one verb that runs the loop. With no `defaults.flow` in the recipe it
+`kapi up` is the one verb that runs the loop. With no `defaults.flow` in `kapi.yaml` it
 runs the built-in default flow (content memory recycle → AI translate) and materializes the
 translated files. Drift is never an error: a behind locale is *pending*, and work
 a machine can't finish *waits for review* (reported, exit 0), so neither blocks you.
@@ -203,7 +203,7 @@ changes nothing. Every file left out of the change set is named on stderr. A run
 target file whole from its source, and `kapi apply` edits the file as it
 stands, so a target file the two would write differently (an entry only the
 target holds, or a key the source gained that `kapi apply` cannot add there,
-or adds in another place) is left out, and `kapi up` writes it. So are a file the recipe does not keep there (an `-o` path), a
+or adds in another place) is left out, and `kapi up` writes it. So are a file `kapi.yaml` does not keep there (an `-o` path), a
 conversion, an archive, and every file of a locale `kapi up` would hold back at
 its ship gate. In a project, `kapi translate`, `pseudo-translate` and `run` without
 `-o` write no file, so they print nothing: use `kapi up --print-ops`. A printing
@@ -215,7 +215,7 @@ state, and prints a one-line `note:` saying so. Use
 expose the same loop and dry run to an assistant. `kapi run <flow>` is only for a
 *custom* one-off pipeline (one named flow, one pass); the daily loop is `kapi up`.
 
-In a server-connected project (recipe has a `server:` block), `kapi up` runs on
+In a server-connected project (`kapi.yaml` has a `server:` block), `kapi up` runs on
 the Bowrain server by default and streams progress back; `kapi up --local`
 runs the loop on this machine and pushes the results. The server run outlives
 the stream that watches it, so with `--json` the first record is `run_started`
@@ -228,7 +228,7 @@ before the run did and the run may still be going: read `run.state`, and ask
 `kapi sync`.
 
 Review approves a translation, moving it past `translated` to the approved rung.
-Output a person reads says "approved"; JSON, the recipe and `kapi apply` keep the
+Output a person reads says "approved"; JSON, `kapi.yaml` and `kapi apply` keep the
 status value `established`. The queue and the approval are two commands:
 
 ```bash

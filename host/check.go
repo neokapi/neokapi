@@ -1403,7 +1403,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			before := len(diags)
 			refs := voiceExamples(g.at.profile)
 			if len(refs) == 0 {
-				return nil, errors.New("--voice needs a voice profile with examples. Bind one in the recipe, or name it with --profile/--pack/--profile-file")
+				return nil, errors.New("--voice needs a voice profile with examples. Bind one in kapi.yaml, or name it with --profile/--pack/--profile-file")
 			}
 			t, closeT, pluginVersion, derr := dialVoicePlugin(ctx)
 			if derr != nil {

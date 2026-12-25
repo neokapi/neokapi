@@ -84,15 +84,15 @@ Keep as it is in this file:
 `kapi check` applies the same boundary. "Space" in a file under `legal/` is a finding
 there, and it fails the check unless the rule is advisory.
 
-With no file in hand (an ad-hoc draft, a starter pack), name a product from the
-recipe, a stored voice profile or a starter pack instead:
+With no file in hand (an ad-hoc draft, a starter pack), name a product from
+`kapi.yaml`, a stored voice profile or a starter pack instead:
 
 ```bash
 kapi context --profile marketing
 ```
 
 `--json` gives the whole answer as data. `--explain` adds how kapi built it:
-which part of the project the file sits in, which recipe line chose the voice,
+which part of the project the file sits in, which line of `kapi.yaml` chose the voice,
 which project and which state of your context it read, whether the files on disk still match what kapi last read,
 and any notes. Two answers read from the same state can be compared directly. A
 `stale` answer means files changed since kapi last read them, and `kapi up`
@@ -269,10 +269,10 @@ change the entry to `.kapi/*` and add `!.kapi/rules.md`.
 
 Different parts of a project can need different guidance. A framework and its
 companion app may have distinct voices; a marketing page and an API reference
-may use different registers. The recipe assigns each file to a part of the
+may use different registers. `kapi.yaml` assigns each file to a part of the
 project along two structural axes:
 
-| Axis        | Identifies                     | In the recipe                                  |
+| Axis        | Identifies                     | In `kapi.yaml`                                  |
 | ----------- | ------------------------------ | ---------------------------------------------- |
 | **product** | which thing this belongs to    | a key under `profiles:`                        |
 | **channel** | which surface it ships on      | a `channel:` on the collection, as `product/channel` |
@@ -309,8 +309,8 @@ A collection's `channel:` is always written `product/channel`. A bare channel
 name is a load error, even when exactly one product declares it, and the error
 message shows the qualified form to paste. Products and channels are lowercase,
 stable identifiers that are never translated, so guidance stays attached when
-a term is reworded. The [project file
-reference](/reference/project-file#profiles-and-channels) covers the field
+a term is reworded. The [project manifest
+reference](/reference/project-manifest#profiles-and-channels) covers the field
 shapes in full.
 
 ### Further axes {#further-axes}
@@ -341,18 +341,18 @@ notes take different guidance. Declare whatever axis your content needs.
 
 An axis can be given a kind under `axes:`, and with a kind one value can sit
 inside another. A geo axis takes places: countries, their counties, and the
-cities and territories your recipe declares. A rule kept for Norway then applies
+cities and territories your `kapi.yaml` declares. A rule kept for Norway then applies
 to content written for Oslo. [Place content in markets and areas](/kapi/places)
 walks through it.
 
 Product and channel are never written under `coordinates:`. They come from a
-collection's `channel:`, and a recipe that repeats them there is rejected at
+collection's `channel:`, and a `kapi.yaml` that repeats them there is rejected at
 load.
 
 ### What applies to a product {#what-holds-for-a-product}
 
 The voice, the terms and the content memory are kept in your
-[workspace](/kapi/project-store), one set per project. The recipe sets which
+[workspace](/kapi/project-store), one set per project. `kapi.yaml` sets which
 voice and which terms apply to each product:
 
 | Context | Contains | Chosen by |
@@ -378,8 +378,8 @@ the project's terms. The [voice profile
 reference](/reference/serialization/voice-profile#term-rules) lists the fields.
 
 Mark a collection with no target language with `source_only: true`. A run then
-reads and checks it and writes nothing back; the [project file
-reference](/reference/project-file#collections) covers it.
+reads and checks it and writes nothing back; the [project manifest
+reference](/reference/project-manifest#collections) covers it.
 
 ### When more than one voice could apply {#how-a-point-resolves}
 
@@ -391,7 +391,7 @@ The most specific guidance wins:
     { grade: "2", name: "product", gloss: "profiles.<name>.voice / termstore:" },
     { grade: "3", name: "channel", gloss: "the matching override inside that voice" },
   ]}
-  caption="A file takes the most specific guidance the recipe gives it; a collection with no channel takes the project default."
+  caption="A file takes the most specific guidance kapi.yaml gives it; a collection with no channel takes the project default."
 />
 
 - **A product sets a voice and terms.** Its `voice:` is used as written;
@@ -406,7 +406,7 @@ Terms apply on every channel. The words a product uses and avoids are the same
 on every surface it ships on, so a channel changes the register and leaves the
 terms alone.
 
-kapi checks these declarations when it loads the recipe, and rejects unknown
+kapi checks these declarations when it loads `kapi.yaml`, and rejects unknown
 channels, unqualified channel references, invalid identifiers and a voice named
 two ways.
 
@@ -446,7 +446,7 @@ _recognise the old name until March_, where an undated one means _never use it_.
 
 ### One more axis: language {#one-more-axis-language}
 
-Adding `target_languages` to the recipe does not change where guidance
+Adding `target_languages` to `kapi.yaml` does not change where guidance
 applies. A translated block takes the guidance of its source: the voice of
 `acme/landing` is the voice its Norwegian landing page is written in, and the
 terms of `acme/docs` are the terms its German documentation uses.
@@ -473,5 +473,5 @@ backups, and reading context files into a project.
 - [Content governance for AI](/kapi/recipes/content-governance-for-ai): the how-to; set up the context and gate on it.
 - [Keep terms consistent](/kapi/recipes/terminology-checks): building and enforcing the terms.
 - [The project store](/kapi/project-store): where the context is kept on this machine.
-- [Project file reference](/reference/project-file#profiles-and-channels): the `profiles:`, `channel:` and `coordinates:` fields in full.
+- [Project manifest reference](/reference/project-manifest#profiles-and-channels): the `profiles:`, `channel:` and `coordinates:` fields in full.
 - [`kapi context`](/reference/commands/context) and [`kapi context search`](/reference/commands/context-search): each command's flags and output.

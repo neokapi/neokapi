@@ -55,7 +55,7 @@ func (s *Server) HandleApproveAxis(c *echo.Context) error {
 		return err
 	}
 	if s.RecipeChangeStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "recipe changes not configured"})
+		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kapi.yaml changes not configured"})
 	}
 
 	var req ApproveAxisRequest
@@ -112,7 +112,7 @@ func (s *Server) HandleApproveAxis(c *echo.Context) error {
 		CreatedBy:   recipeChangeActor(c),
 	}
 	if err := s.RecipeChangeStore.ProposeRecipeChange(c.Request().Context(), ch); err != nil {
-		return serverErr(c, fmt.Errorf("propose recipe change %s: %w", ch.Path, err))
+		return serverErr(c, fmt.Errorf("propose kapi.yaml change %s: %w", ch.Path, err))
 	}
 	return c.JSON(http.StatusOK, ch)
 }
@@ -212,7 +212,7 @@ func (s *Server) HandleListPendingRecipeChanges(c *echo.Context) error {
 	}
 	changes, err := s.RecipeChangeStore.PendingRecipeChanges(c.Request().Context(), c.Param("id"))
 	if err != nil {
-		return serverErr(c, fmt.Errorf("list pending recipe changes: %w", err))
+		return serverErr(c, fmt.Errorf("list pending kapi.yaml changes: %w", err))
 	}
 	if changes == nil {
 		changes = []*bstore.PendingRecipeChange{}
@@ -229,14 +229,14 @@ func (s *Server) HandleMarkRecipeChangeApplied(c *echo.Context) error {
 		return err
 	}
 	if s.RecipeChangeStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "recipe changes not configured"})
+		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kapi.yaml changes not configured"})
 	}
 	err := s.RecipeChangeStore.MarkRecipeChangeApplied(c.Request().Context(), projectParam(c), c.Param("changeID"))
 	if errors.Is(err, bstore.ErrRecipeChangeNotFound) {
-		return apiErr(c, http.StatusNotFound, "recipe change not found")
+		return apiErr(c, http.StatusNotFound, "kapi.yaml change not found")
 	}
 	if err != nil {
-		return serverErr(c, fmt.Errorf("mark recipe change applied: %w", err))
+		return serverErr(c, fmt.Errorf("mark kapi.yaml change applied: %w", err))
 	}
 	return c.NoContent(http.StatusNoContent)
 }

@@ -318,7 +318,7 @@ func emptyMergeNote(sc materializeScope, pulls bool) string {
 	case len(sc.Held) == 0:
 		return fmt.Sprintf("The project store holds no translation for %s. kapi up drafts them into the store, and kapi merge -i merges a file a translator returned.", joinLocales(sc.Asked))
 	case sc.Compared == 0:
-		return fmt.Sprintf("The project store holds translations for %s, but none of the %d file(s) the recipe declares.", joinLocales(sc.Held), sc.Files)
+		return fmt.Sprintf("The project store holds translations for %s, but none of the %d file(s) kapi.yaml declares.", joinLocales(sc.Held), sc.Files)
 	default:
 		return fmt.Sprintf("Compared %d target file(s) for %s with the project store. Each already holds the stored translation.", sc.Compared, joinLocales(sc.Held))
 	}

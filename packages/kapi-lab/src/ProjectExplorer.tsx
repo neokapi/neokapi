@@ -350,14 +350,14 @@ export default function ProjectExplorer({
           </details>
         </div>
         <div className={s.card}>
-          <div className={s.cardTitle}>kapi.yaml (the recipe, committed config)</div>
+          <div className={s.cardTitle}>kapi.yaml (the project manifest, committed)</div>
           <CodeView text={recipe} lang="yaml" lineNumbers={false} maxHeight="18rem" />
         </div>
 
         <div className={s.card} style={{ gridColumn: "1 / -1" }}>
           <div className={s.cardTitle}>Project state</div>
           <div className={s.kv}>
-            <span className={s.kvKey}>recipe</span>
+            <span className={s.kvKey}>languages</span>
             <span>en → {TARGETS.join(", ")}</span>
             <span className={s.kvKey}>content</span>
             <span>{sample.filename}</span>
@@ -442,7 +442,7 @@ export default function ProjectExplorer({
         </details>
       ) : null}
       <p style={{ fontSize: "0.85rem", opacity: 0.8, marginTop: "0.6rem" }}>
-        A project declares its inputs and flows in a recipe. A process-only run stores target
+        A project declares its inputs and flows in kapi.yaml. A process-only run stores target
         content; merge writes the target files. This browser exercise uses an in-memory block store,
         which survives between these commands but resets when the browser runtime reloads.
       </p>

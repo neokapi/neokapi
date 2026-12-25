@@ -34,7 +34,7 @@ func (a *App) ContextMap(tabID string, req ContextMapRequest) (*contextnav.MapSu
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("the tab has no project recipe on disk")
+		return nil, errors.New("the tab has no kapi.yaml on disk")
 	}
 	mr := contextnav.MapRequest{Point: req.Point, Zoom: req.Zoom, By: contextnav.MapBy(req.By), GroupBy: req.GroupBy}
 	for _, w := range req.Where {

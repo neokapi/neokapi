@@ -96,7 +96,7 @@ func TestRunFlagsThatWouldNotActAreRefused(t *testing.T) {
 		{[]string{"up", "-p", "kapi.yaml", "-o", "out/"}, "collections[].target, or collections[].content[].target in a collection with a content list"},
 		{[]string{"up", "-p", "kapi.yaml", "--output=out/"}, "run kapi translate <file> --target-lang <locale> -o <path>"},
 		{[]string{"up", "-p", "kapi.yaml", "-i", "src/messages_en.json"}, "collections[].path, or collections[].content[].path in a collection with a content list"},
-		{[]string{"up", "-p", "kapi.yaml", "--target-lang", "de"}, "the recipe sets the languages, under defaults.target_languages"},
+		{[]string{"up", "-p", "kapi.yaml", "--target-lang", "de"}, "kapi.yaml sets the languages, under defaults.target_languages"},
 		{[]string{"up", "-p", "kapi.yaml", "--stats"}, "unknown flag: --stats"},
 		{[]string{"up", "-p", "kapi.yaml", "--format", "properties"}, "collections[].format.name"},
 		{[]string{"up", "-p", "kapi.yaml", "--engine", "native"}, "defaults.engine"},

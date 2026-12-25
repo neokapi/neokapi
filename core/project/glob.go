@@ -596,7 +596,7 @@ func ExpandItems(p *KapiProject, root string, items []IteratedItem, opts GlobOpt
 				if it.Collection != nil && it.Collection.Name != "" {
 					where = fmt.Sprintf("content collection %q", it.Collection.Name)
 				}
-				badErr = fmt.Errorf("%s: pattern %q cannot be expanded: %s, so its content would resolve to nothing. Fix the pattern in the recipe: %w",
+				badErr = fmt.Errorf("%s: pattern %q cannot be expanded: %s, so its content would resolve to nothing. Fix the pattern in kapi.yaml: %w",
 					where, it.Item.Path, patternFault(pattern), doublestar.ErrBadPattern)
 			}
 			continue

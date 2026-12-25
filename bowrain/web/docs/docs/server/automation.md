@@ -1,7 +1,7 @@
 ---
 title: Automation
 sidebar_position: 11
-description: Bowrain's two layers of automation, server-side rules that respond to events across a workspace, and local rules declared on a project recipe for kapi-driven CLI and CI workflows.
+description: Bowrain's two layers of automation, server-side rules that respond to events across a workspace, and local rules declared in kapi.yaml for kapi-driven CLI and CI workflows.
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
@@ -13,7 +13,7 @@ starting them by hand. Bowrain has two layers:
 
 - **Server-side rules**, set in the web app, respond to events across the
   workspace.
-- **Local rules**, declared in a project recipe, run around kapi commands in
+- **Local rules**, declared in `kapi.yaml`, run around kapi commands in
   CLI and CI workflows.
 
 ## Server-side automation {#server-side-automation}
@@ -104,12 +104,12 @@ did not do what you expected.
 ## Local automation (CLI) {#local-automation-cli}
 
 Local automations run in kapi with the bowrain plugin. You declare them at the
-top level of your project's `kapi.yaml` recipe. They run actions before or
+top level of your project's `kapi.yaml`. They run actions before or
 after a push or a pull, for developer and CI workflows.
 
 ### Configuration {#configuration}
 
-Add an `automations:` section to your `kapi.yaml` recipe:
+Add an `automations:` section to `kapi.yaml`:
 
 ```yaml
 automations:
@@ -153,14 +153,14 @@ A local `run_flow` action takes these parameters:
 
 | Parameter       | Meaning                                                                                              |
 | --------------- | ---------------------------------------------------------------------------------------------------- |
-| `flow`          | The flow to run: one declared under `flows:` on the recipe, or a built-in flow such as `qa`. Required. |
+| `flow`          | The flow to run: one declared under `flows:` in `kapi.yaml`, or a built-in flow such as `qa`. Required. |
 | `fail_on_error` | `true` aborts the command when the flow's check steps report findings, or when its checks did not run: the flow has no check step, or its check steps read no content. Default `false`: report and continue. |
 
 The flow runs as `kapi run <flow>` runs it inside the project:
 
-- over every file the recipe's collections match;
+- over every file the project's collections match;
 - one pass per target language the flow applies to;
-- with the recipe's voice profile and terms bound;
+- with the project's voice profile and terms bound;
 - with the results committed to the project store, and target files left as
   they are.
 

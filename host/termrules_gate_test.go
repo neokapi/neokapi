@@ -230,23 +230,23 @@ ship_gate: { translated: 0 }
 	require.True(t, ok)
 	assert.Equal(t, check.VerdictDidNotRun, g.Verdict)
 	require.NotEmpty(t, g.Findings)
-	assert.Contains(t, g.Findings[0].Message, "the recipe's term_rules for de")
+	assert.Contains(t, g.Findings[0].Message, "the term_rules in kapi.yaml for de")
 
 	status := profileTermsStatus(t, root)
 	assert.Equal(t, []string{"terms"}, scopeCoverage(t, status, "app", "fr").NotGoverned)
 	var text bytes.Buffer
 	require.NoError(t, status.FormatText(&text))
-	assert.Contains(t, text.String(), "No terms govern fr: neither the terms bound where its content sits nor the recipe's "+
-		"term_rules have a rule for it, so terminology is not a bar to shipping there.")
+	assert.Contains(t, text.String(), "No terms govern fr: neither the terms bound where its content sits nor the term_rules "+
+		"in kapi.yaml have a rule for it, so terminology is not a bar to shipping there.")
 }
 
 // declaredTermRulesWhere names the recipe's rules for the gate's message.
 func TestDeclaredTermRulesWhere(t *testing.T) {
 	assert.Empty(t, declaredTermRulesWhere(coreprofile.RecipeTermRules{}))
-	assert.Equal(t, "the recipe's term_rules", declaredTermRulesWhere(coreprofile.RecipeTermRules{
+	assert.Equal(t, "the term_rules in kapi.yaml", declaredTermRulesWhere(coreprofile.RecipeTermRules{
 		All: []coreprofile.TermRule{{Term: "a", Replacement: "b"}},
 	}))
-	assert.Equal(t, "the recipe's term_rules for de, nb", declaredTermRulesWhere(coreprofile.RecipeTermRules{
+	assert.Equal(t, "the term_rules in kapi.yaml for de, nb", declaredTermRulesWhere(coreprofile.RecipeTermRules{
 		ByLocale: map[string][]coreprofile.TermRule{
 			"nb": {{Term: "a", Replacement: "b"}},
 			"de": {{Term: "a", Replacement: "c"}},

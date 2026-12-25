@@ -476,7 +476,7 @@ func TestRegisterSchemaExtensions_PluginDeclaringARetiredVenueKey(t *testing.T) 
 
 	_, found := project.VenueKey()
 	assert.False(t, found, "a retired key is not registered as the venue")
-	assert.Contains(t, cw.joined(), `declares the recipe key bowrain:, which kapi no longer reads (use server`)
+	assert.Contains(t, cw.joined(), `declares the kapi.yaml key bowrain:, which kapi no longer reads (use server`)
 	assert.Contains(t, cw.joined(), "kapi plugin update venue")
 }
 

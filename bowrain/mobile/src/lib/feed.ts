@@ -459,7 +459,7 @@ function recipeSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode
   if (groups.length > 1) {
     const count = groups.reduce((sum, n) => sum + n, 0);
     return tx(
-      "{count, plural, one {{actor} made {count, number} change to the recipe} other {{actor} made {count, number} changes to the recipe}}",
+      "{count, plural, one {{actor} made {count, number} change to the project settings} other {{actor} made {count, number} changes to the project settings}}",
       { ...s, count },
     );
   }

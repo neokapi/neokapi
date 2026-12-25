@@ -225,7 +225,9 @@ export function ProjectFeedView({
         description={
           filtered
             ? t("Turn a filter off to see more of the project's activity.")
-            : t("Pushes, runs, reviews, recipe changes and context changes appear here.")
+            : t(
+                "Pushes, runs, reviews, and changes to the project settings and the context appear here.",
+              )
         }
       />
     );

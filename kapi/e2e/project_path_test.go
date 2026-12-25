@@ -160,7 +160,7 @@ defaults:
 }
 
 // A recipe with a YAML error, named by -p or found by the upward walk, fails
-// with the parser's line and problem, not as "not a kapi recipe".
+// with the parser's line and problem, not as "not a project manifest".
 func TestProjectWithAYAMLErrorReportsTheParseError(t *testing.T) {
 	for _, tc := range []struct{ name, body, says string }{
 		{"duplicate key", "version: v1\nname: dup\ndefaults:\n  target_languages: [fr]\n  target_languages: [de]\n", "line 5"},
@@ -192,7 +192,7 @@ func TestProjectWithAYAMLErrorReportsTheParseError(t *testing.T) {
 				cmd.Env = env
 				out, err := cmd.CombinedOutput()
 				require.Error(t, err, "%s", out)
-				assert.NotContains(t, string(out), "not a kapi recipe")
+				assert.NotContains(t, string(out), "not a project manifest")
 				assert.Contains(t, string(out), tc.says, "%s", out)
 			})
 		}

@@ -15,7 +15,7 @@ const ReviewFeedbackKey = "review_feedback"
 
 // ErrReviewFeedbackFromConfig is the refusal of review feedback written into
 // a step's configuration rather than granted by a host.
-var ErrReviewFeedbackFromConfig = errors.New("review_feedback comes from the project's review decisions, and a recipe or step configuration cannot set it")
+var ErrReviewFeedbackFromConfig = errors.New("review_feedback comes from the project's review decisions, and kapi.yaml or a step configuration cannot set it")
 
 // ReviewFeedbackGrant is what a host hands a step under ReviewFeedbackKey.
 type ReviewFeedbackGrant struct {

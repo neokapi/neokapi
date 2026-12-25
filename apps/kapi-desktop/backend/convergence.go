@@ -35,7 +35,7 @@ func (a *App) checkProjectOnDisk(op *openProject) error {
 	}
 	if _, err := os.Stat(probe); err != nil {
 		if op.missingWarned.CompareAndSwap(false, true) {
-			a.logger.Printf("project tab %s: recipe unreadable at %s (%v), reporting missing/moved to the UI", op.ID, op.Path, err)
+			a.logger.Printf("project tab %s: kapi.yaml unreadable at %s (%v), reporting missing/moved to the UI", op.ID, op.Path, err)
 		}
 		return errProjectFilesMissing
 	}
@@ -133,7 +133,7 @@ func (a *App) BringUpToDateWith(tabID string, opts RunAIOptions) error {
 		return fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil {
-		return errors.New("project has no recipe loaded")
+		return errors.New("project has no kapi.yaml loaded")
 	}
 	if op.Path == "" {
 		return errors.New("project has no file path; save it before bringing it up to date")

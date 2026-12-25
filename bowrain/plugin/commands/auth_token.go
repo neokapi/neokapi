@@ -46,7 +46,7 @@ Requires a project connected to a server workspace.`,
 			return err
 		}
 		if !proj.Recipe.HasServer() || proj.Recipe.Server.Workspace() == "" {
-			return errors.New("no workspace configured in the project recipe")
+			return errors.New("no workspace configured in kapi.yaml")
 		}
 
 		resp, err := client.CreateToken(cmd.Context(), stored.ServerURL, stored.AccessToken, proj.Recipe.Server.Workspace(),
@@ -80,7 +80,7 @@ var authTokenListCmd = &cobra.Command{
 			return err
 		}
 		if !proj.Recipe.HasServer() || proj.Recipe.Server.Workspace() == "" {
-			return errors.New("no workspace configured in the project recipe")
+			return errors.New("no workspace configured in kapi.yaml")
 		}
 
 		tokens, err := client.ListTokens(cmd.Context(), stored.ServerURL, stored.AccessToken, proj.Recipe.Server.Workspace())
@@ -121,7 +121,7 @@ var authTokenDeleteCmd = &cobra.Command{
 			return err
 		}
 		if !proj.Recipe.HasServer() || proj.Recipe.Server.Workspace() == "" {
-			return errors.New("no workspace configured in the project recipe")
+			return errors.New("no workspace configured in kapi.yaml")
 		}
 
 		tokenID := args[0]

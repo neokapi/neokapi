@@ -66,7 +66,7 @@ export const LAB_SCENARIOS: LabScenario[] = [
     walkthrough: [
       {
         prose:
-          "The redact step is bare, yet it knows what to redact: the rules live at PROJECT level (defaults.tools in the recipe), and every flow in the project inherits them. The config panel shows the inherited preset.",
+          "The redact step is bare, yet it knows what to redact: the rules live at PROJECT level (defaults.tools in kapi.yaml), and every flow in the project inherits them. The config panel shows the inherited preset.",
         select: "tool-0",
         mode: "configure",
       },
@@ -238,9 +238,9 @@ export const LAB_SCENARIOS: LabScenario[] = [
   },
   {
     id: "project",
-    label: "Project & recipe",
+    label: "Project manifest",
     description:
-      "The canvas is a view over a kapi.yaml recipe, the committed file kapi works from. Project scope (defaults.tools) pins presets every flow inherits; the flow's steps are the nodes; Source and Sink are bindings, not steps.",
+      "The canvas is a view over kapi.yaml, the project manifest: the committed file kapi works from. Project scope (defaults.tools) pins presets every flow inherits; the flow's steps are the nodes; Source and Sink are bindings, not steps.",
     steps: [{ tool: "segmentation" }, { tool: "redact" }, { tool: "translate" }],
     presets: {
       redact: {
@@ -252,7 +252,7 @@ export const LAB_SCENARIOS: LabScenario[] = [
     walkthrough: [
       {
         prose:
-          "A flow never lives alone: everything on this canvas serializes to a kapi.yaml recipe, the same committed YAML kapi uses on disk. The Project panel that just opened shows it live: the highlighted defaults block is PROJECT scope, the flow's steps are your nodes.",
+          "A flow never lives alone: everything on this canvas serializes to kapi.yaml, the same committed YAML kapi uses on disk. The Project panel that just opened shows it live: the highlighted defaults block is PROJECT scope, the flow's steps are your nodes.",
         recipe: true,
         select: null,
       },
@@ -265,13 +265,13 @@ export const LAB_SCENARIOS: LabScenario[] = [
       },
       {
         prose:
-          "Source and Sink are BINDINGS rather than steps, and the flow itself owns no I/O. In a real project, extract reads the recipe's content globs into the project store, an in-project run is process-only over that store, and merge writes localized files back out. Here the bindings are file in → file out, so you can watch the whole loop.",
+          "Source and Sink are BINDINGS rather than steps, and the flow itself owns no I/O. In a real project, extract reads the content globs in kapi.yaml into the project store, an in-project run is process-only over that store, and merge writes localized files back out. Here the bindings are file in → file out, so you can watch the whole loop.",
         // About the binding pills themselves, not the inspector's content.
         select: "endpoint-source",
         mode: "highlight",
       },
       {
-        prose: "Run the flow, exactly what `kapi run` does with this recipe.",
+        prose: "Run the flow, exactly what `kapi run` does with this kapi.yaml.",
         run: true,
         select: null,
       },

@@ -423,10 +423,10 @@ func connectableRecipe(recipe string) error {
 		return err
 	}
 	if info, err := statNamed(dir); err != nil || !info.IsDir() {
-		return fmt.Errorf("no folder at %s: name an existing folder, or a recipe in one", dir)
+		return fmt.Errorf("no folder at %s: name an existing folder, or the kapi.yaml in one", dir)
 	}
 	if filepath.Base(recipe) != project.RecipeFileName {
-		return fmt.Errorf("no recipe at %s: kapi connect writes a new recipe as %s, so name the folder or a recipe that exists",
+		return fmt.Errorf("no kapi.yaml at %s: kapi connect writes a new one as %s, so name the folder or a kapi.yaml that exists",
 			recipe, project.RecipeFileName)
 	}
 	return nil

@@ -194,7 +194,7 @@ rules are terms, so they also flow through the ordinary terminology tools:
 `term-check` and `dnt-check` take them as `term_rules:`, and voice guardrails
 and terminology share one enforcement path.
 The `term-lookup` and `term-enforce` stages in `terms/tool.go` are library
-code rather than recipe names: the runner appends them behind any tool whose
+code, with no name you can put in `kapi.yaml`: the runner appends them behind any tool whose
 schema requires terms, and neither appears in `kapi tools`.
 
 ## MCP integration {#mcp-integration}

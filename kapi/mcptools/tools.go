@@ -69,7 +69,7 @@ func registerKapiTools(server *mcp.Server, a *cli.App) {
 	if a.MCPSurface.AllFlows {
 		mcp.AddTool(server, &mcp.Tool{
 			Name:        "list_flows",
-			Description: "List the processing flows run_flow can run: the project's own (inline in its recipe, then its flows_dir files), then kapi's built-in flows, each name once",
+			Description: "List the processing flows run_flow can run: the project's own (inline in its kapi.yaml, then its flows_dir files), then kapi's built-in flows, each name once",
 		}, func(ctx context.Context, req *mcp.CallToolRequest, input ListFlowsInput) (*mcp.CallToolResult, ListFlowsOutput, error) {
 			return handleListFlows(ctx, a, input)
 		})
@@ -110,7 +110,7 @@ type DetectFormatOutput struct {
 type RunFlowInput struct {
 	FlowName   string `json:"flow_name" jsonschema:"Name of the flow to run (e.g. pseudo-translate or qa)"`
 	Path       string `json:"path,omitempty" jsonschema:"Input file path (optional when project has content patterns)"`
-	Project    string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in); the flow runs scoped to it"`
+	Project    string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in); the flow runs scoped to it"`
 	SourceLang string `json:"source_lang,omitempty" jsonschema:"Source language (default: en)"`
 	TargetLang string `json:"target_lang,omitempty" jsonschema:"Target language"`
 	OutputPath string `json:"output_path,omitempty" jsonschema:"Output file path (default: auto-generated)"`
@@ -144,7 +144,7 @@ type ListFormatsOutput struct {
 }
 
 type ListFlowsInput struct {
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in); its own flows are listed"`
+	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in); its own flows are listed"`
 }
 
 type FlowEntry struct {
@@ -228,7 +228,7 @@ func handleRunFlow(ctx context.Context, a *cli.App, input RunFlowInput) (*mcp.Ca
 	}
 
 	if input.Path == "" {
-		return nil, RunFlowOutput{}, errors.New("path is required (or specify a project file)")
+		return nil, RunFlowOutput{}, errors.New("path is required (or name a kapi.yaml in project)")
 	}
 
 	targetLang := input.TargetLang

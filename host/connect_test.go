@@ -373,7 +373,7 @@ func TestConnectHosts_RefusesARecipeItCannotWrite(t *testing.T) {
 		recipe  string
 		message string
 	}{
-		{name: "another name", recipe: filepath.Join(dir, "custom.yaml"), message: "no recipe at " + filepath.Join(dir, "custom.yaml")},
+		{name: "another name", recipe: filepath.Join(dir, "custom.yaml"), message: "no kapi.yaml at " + filepath.Join(dir, "custom.yaml")},
 		{name: "a missing folder", recipe: filepath.Join(dir, "missing", "kapi.yaml"), message: "no folder at " + filepath.Join(dir, "missing")},
 	} {
 		for _, dry := range []bool{true, false} {

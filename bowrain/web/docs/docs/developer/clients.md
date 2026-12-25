@@ -32,7 +32,7 @@ plans, terms and activity. It does not mount the browser's route tree.
 order. A decision removes a card locally. Putting one off moves it to the
 end. After a lost response the client can use the activity feed to
 distinguish an earlier successful attempt, someone else's decision or a
-card that simply disappeared. The server owns the set of valid actions.
+card that disappeared. The server owns the set of valid actions.
 See [Review plans, decks and decisions](/developer/review).
 
 ## Checkout and automation {#checkout}
@@ -40,7 +40,7 @@ See [Review plans, decks and decisions](/developer/review).
 The `kapi-bowrain` plugin adds a connection step to the framework's
 `init` command. `bowrain/plugin/cmd/kapi-bowrain/manifest.json` declares
 `server` as the flag that activates it. `commands/init_connect.go` connects
-the recipe. `host/venue/source` implements the checkout side of
+`kapi.yaml`. `host/venue/source` implements the checkout side of
 [content exchange](/developer/connectors#connector-interfaces).
 A checkout can hold local files, working state and a copy of project
 context. Sharing a server URL does not give the web app access to those

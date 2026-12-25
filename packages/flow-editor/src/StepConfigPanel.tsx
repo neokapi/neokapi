@@ -269,7 +269,7 @@ export function StepConfigPanel({
             }}
           >
             <span className="font-semibold">Project preset: </span>
-            this tool inherits defaults from the project recipe (
+            this tool inherits defaults from kapi.yaml (
             <span className="font-mono">defaults.tools</span>). Values set here override them per
             key.
             <div className="mt-1 flex flex-col gap-0.5">

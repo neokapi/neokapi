@@ -4,7 +4,7 @@ How kapi selects the engine that reads a file whose extension more than one
 format claims, where that decision is made, and where a person steers it.
 
 This is a working note for contributors. The user-facing description is the
-[Format engines](../../web/docs/reference/project-file.mdx) section of the
+[Format engines](../../web/docs/reference/project-manifest.mdx) section of the
 recipe reference, and the architecture is in
 [The format system](../../web/docs/contribute/architecture/engine/format-system.md).
 

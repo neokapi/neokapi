@@ -70,7 +70,7 @@ ALLOWLIST=(
   "web/docs/kapi/project-store.mdx"
   "web/docs/kapi/context.mdx"
   # The recipe and serialization references document the file shapes.
-  "web/docs/reference/project-file.mdx"
+  "web/docs/reference/project-manifest.mdx"
   "web/docs/reference/serialization/terms.mdx"
   "web/docs/reference/serialization/project-state.mdx"
   "web/docs/reference/serialization/project-archive.mdx"

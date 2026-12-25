@@ -1781,7 +1781,7 @@ func convergeFlowSpec(proj *project.KapiProject, projectDir string, runConfig ma
 			return cf, err
 		}
 		if pf == nil {
-			return cf, fmt.Errorf("defaults.flow %q names no flow under the recipe's `flows:`, no file in its `flows_dir:` and no built-in flow", cf.name)
+			return cf, fmt.Errorf("defaults.flow %q names no flow under `flows:` in kapi.yaml, no file in its `flows_dir:` and no built-in flow", cf.name)
 		}
 		cf.spec, cf.notes = pf.Spec, pf.Notes
 	}

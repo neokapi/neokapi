@@ -361,26 +361,26 @@ the project. Each operation in those parts is then judged where it lands, and
 an edit its pusher may not make is kept as a suggestion. A viewer's commit is
 refused.
 
-The recipe's governance travels in the ledger part as a `governance.write`
-operation. It holds the governance document (the recipe minus flows, plugins,
-gates and platform keys) and the recipe-owned settings: `converge_policy`,
+The governance in `kapi.yaml` travels in the ledger part as a `governance.write`
+operation. It holds the governance document (`kapi.yaml` minus flows, plugins,
+gates and platform keys) and the settings that `kapi.yaml` owns: `converge_policy`,
 `translate_after` and `term_rules`. Each write names the write it replaces.
 The server applies one only when it names the project's current governance
 write, and refuses a stale one with `409 governance_moved`. A write from a
 caller without `manage_project` is kept as a suggestion and changes nothing.
 The server refuses a write whose document it cannot read, or whose settings
-fall outside the recipe schema. When the server applies a write, it replaces
+fall outside the schema of `kapi.yaml`. When the server applies a write, it replaces
 the project's governance document and its settings in the same transaction.
 Each change is recorded as a `project.setting_changed` audit event with the
 actor and the value before and after.
 
-`term_rules` contains the recipe's rules as `core/profile.RecipeTermRules`
+`term_rules` contains the rules of `kapi.yaml` as `core/profile.RecipeTermRules`
 encodes them: `all` for the rules on flow steps and in `defaults.tools`, and
 `locales` for the ones under `defaults.locales.<lang>.tools`. The project stores
 them in its `term_rules` property. The ship-state pass, the review queue and
 approve-passing read them through the term gate (`store.RecipeTermRulesOf`),
 and the translation and recycle jobs add them to the rules the workspace terms
-give, a recipe rule replacing the stored rule for the same term.
+give, a `kapi.yaml` rule replacing the stored rule for the same term.
 
 A pull walks the stream's change log forward from the client's cursor and
 serves each changed block under the item it belongs to. A page contains each
@@ -588,7 +588,7 @@ POST /api/v1/:ws/:id/blocks/:ref/bulk-review  # One review decision on the trans
 POST /api/v1/:ws/:id/context/redraft          # Queue a new draft of one block in one language; it lands in review
 GET  /api/v1/projects/:id/ship.json           # Public per-locale ship manifest
 GET  /api/v1/:ws/audit-log/verify             # Verify the workspace audit chain
-GET  /api/v1/:ws/:id/feed                     # The project's feed: pushes, runs, reviews, recipe, context and change sets
+GET  /api/v1/:ws/:id/feed                     # The project's feed: pushes, runs, reviews, changes to kapi.yaml, context and change sets
 GET  /api/v1/:ws/:id/feed/:entry/decisions    # The decisions a review entry counts, with the translations as they stand
 GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and terms an entry affected, paged
 ```
@@ -619,7 +619,7 @@ the member who started the job is recorded as its director (`directed_by`).
 or the terms, the term verdict, and where its voice score stands against the
 voice's bar. A row names the revisions of the source and the translation it
 judged, and the gate's fingerprint. The fingerprint covers the source language,
-the terms snapshot, the recipe's term rules and the voice of each language. A
+the terms snapshot, the term rules of `kapi.yaml` and the voice of each language. A
 collection with a voice of its own has a fingerprint of its own. The ship states
 and the compliance rate count the rows that match both. The review queue, the
 deck, the document page and `approve-passing` hold the text, so they judge it

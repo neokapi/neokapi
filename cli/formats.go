@@ -77,11 +77,11 @@ that reads it, the engine the format belongs to (native, or a plugin such as
 okapi-bridge), the rule that chose the engine, the engines consulted in order
 and every format claiming the file's extension.
 
-The recipe in scope supplies its declared plugins, its engine preference
+The kapi.yaml in scope supplies its declared plugins, its engine preference
 (defaults.engine) and its per-format pins (defaults.formats.<name>.engine);
 a content item that names the file's format is reported as such. Without a
-recipe the installed engines apply, native first. --engine ranks an engine
-above the recipe's preference, as it does on a run, and --format names the
+kapi.yaml the installed engines apply, native first. --engine ranks an engine
+above the preference in kapi.yaml, as it does on a run, and --format names the
 format outright: a reference such as html@okapi-bridge resolves to that
 engine's format for the same files.`,
 		Example: `  kapi formats explain src/messages.json

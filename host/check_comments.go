@@ -130,7 +130,7 @@ func (a *App) checkCommentFile(ctx context.Context, file string, p comment.Provi
 // recipe declares for its comments alone. The format supplies the comments, and
 // its reader never reads the values.
 func (a *App) checkCommentsOnlyFile(ctx context.Context, file, fmtName string, validateMode format.ValidationMode, opts checkRunOptions) ([]*model.Block, []check.Diagnostic, error) {
-	return a.checkCommentLayer(ctx, file, validateMode, opts, "The recipe declares the file for its comments alone, so no reader parses its values.", func(src []byte) (*commentLayer, error) {
+	return a.checkCommentLayer(ctx, file, validateMode, opts, "kapi.yaml declares the file for its comments alone, so no reader parses its values.", func(src []byte) (*commentLayer, error) {
 		return a.declaredComments(ctx, file, fmtName, src, opts.formats.directivesFor(file))
 	})
 }

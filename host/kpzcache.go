@@ -145,7 +145,7 @@ func (c *kpzCache) save() error {
 	if c.meta.Recipe != nil {
 		yml, err := yaml.Marshal(c.meta.Recipe)
 		if err != nil {
-			return fmt.Errorf("kpz cache: marshal recipe: %w", err)
+			return fmt.Errorf("kpz cache: marshal kapi.yaml: %w", err)
 		}
 		c.meta.RecipeYAML = string(yml)
 	} else {
@@ -317,7 +317,7 @@ func openKpzCache(kpzPath string) (*kpzCache, bool, error) {
 	if meta.RecipeYAML != "" {
 		var r project.KapiProject
 		if err := yaml.Unmarshal([]byte(meta.RecipeYAML), &r); err != nil {
-			return nil, false, fmt.Errorf("kpz cache: parse recipe: %w", err)
+			return nil, false, fmt.Errorf("kpz cache: parse kapi.yaml: %w", err)
 		}
 		meta.Recipe = &r
 	}

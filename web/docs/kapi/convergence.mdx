@@ -23,7 +23,7 @@ first because a defect in the source is copied into every target language.
 Work that needs a person's judgement **waits for review**, and `kapi up` still
 finishes. A monolingual project stops after the first half.
 
-You declare what *caught up* means in the recipe: the target languages, the
+You declare what *caught up* means in `kapi.yaml`: the target languages, the
 flow that produces them and the gates a language must clear to ship. Every run
 compares the working tree with that declaration and completes the work it can.
 
@@ -40,8 +40,8 @@ Three roles, kept separate:
 The model behind the loop (derived state, the lifecycle ladders, coverage
 gates) is called **the update loop** in the
 [architecture pages](/contribute/architecture/context/block-state-and-decisions).
-Each `kapi up` pass brings the working tree up to date with the state the
-recipe declares, the way `terraform apply` brings infrastructure in line with
+Each `kapi up` pass brings the working tree up to date with the state
+`kapi.yaml` declares, the way `terraform apply` brings infrastructure in line with
 a program. In these pages, the term is *the loop*.
 :::
 
@@ -80,7 +80,7 @@ Source content has its own, shorter ladder:
   caption="Source authoring readiness: the source-side counterpart."
 />
 
-The recipe and the JSON reports spell the approved rung `established`, so a
+`kapi.yaml` and the JSON reports spell the approved rung `established`, so a
 gate threshold on it reads `established: 80`.
 
 Where state is recorded depends on the file that stores it. A plain target file
@@ -162,7 +162,7 @@ ship_gates:
 ```
 
 The full schema (threshold forms, rule selection, the named registry) is in
-the [project-file reference](/reference/project-file#ship-gates); a worked
+the [project manifest reference](/reference/project-manifest#ship-gates); a worked
 per-market strategy is
 [Tier gates per market](/kapi/recipes/machine-ship-strategy).
 
@@ -275,7 +275,7 @@ name, the way a test runner runs tests. See
 
 ## Running the loop: `kapi up` {#running-the-loop-kapi-up}
 
-`kapi up` runs the loop. It reads what the recipe declares, then runs the
+`kapi up` runs the loop. It reads what `kapi.yaml` declares, then runs the
 project's default flow (`defaults.flow`) over all content across every target
 language, **looping** until every gated locale is shippable or waits for
 review:
@@ -286,7 +286,7 @@ defaults:
 ```
 
 Without `defaults.flow`, `up` runs the built-in default flow (content-memory
-reuse, then AI translate), so a recipe needs no flow YAML to catch up.
+reuse, then AI translate), so a `kapi.yaml` needs no flow YAML to catch up.
 The translate step reads the content memory too. With `reuse: prior` (its
 default), a block whose source was edited gets the translation approved for its
 earlier wording as reference, when the same governing context applies.
@@ -342,7 +342,7 @@ the checkout's `work/` loses none of them, and a project that
 [shares its context](/kapi/context-portability) shares them too.
 
 A language's file can also appear another way: you write it, `kapi pull` or a
-checkout brings it, or you switch the recipe to `materialize: manual` and a pass
+checkout brings it, or you switch `kapi.yaml` to `materialize: manual` and a pass
 writes it. From then on, the file stores the language. The next `kapi up` drops
 the kept drafts the file supersedes and keeps any wording a person or an agent
 wrote that the file does not contain; `kapi status` lists that wording, and
@@ -431,7 +431,7 @@ Not yet up to date: some languages wait for review (never a build failure).
 ```
 
 Locales are independent within a pass, so `up` catches them up **concurrently**:
-`--jobs N` sets how many run at once (default 4; recipe override `defaults.jobs`;
+`--jobs N` sets how many run at once (default 4; `defaults.jobs` in `kapi.yaml` overrides it;
 `--jobs 1` runs them one at a time). At the end of each pass, kapi waits for
 every locale, then re-derives coverage, runs the checks and determines which
 blocks wait for review, once for all locales together.
@@ -568,7 +568,7 @@ stay separate, each with its own command or setting:
 
 In a **file-only** project the loop runs locally. The open-source `kapi`
 binary contains no server code, so local is the only option it has. In a
-**server-connected** project (a recipe that declares a server) the same
+**server-connected** project (a `kapi.yaml` that declares a server) the same
 `kapi up` runs on the server by default: it pushes the drift, the server runs
 the loop on the org's keys and shared assets, progress streams back live into
 the same terminal view, results pull down, and blocks waiting for review are added
@@ -580,7 +580,7 @@ where runs happen and the `server.converge` policy alongside the coverage grid.
 machine and then pushing the results so the server is never left stale;
 `kapi up --server` requires a declared server and fails in a project that
 declares none, for CI that must never spend local keys. When no installed plugin
-reads the recipe's server block, `kapi up` fails and names the plugin version to
+reads the server block of `kapi.yaml`, `kapi up` fails and names the plugin version to
 install.
 
 **`kapi push` only moves data; it never translates.** A server that keeps the
@@ -588,7 +588,7 @@ project continuously caught up (`server.converge`) is an explicit per-project
 policy, in the way that CI running on `git push` is a repository policy.
 
 :::note
-The server connection (the platform's recipe block, `kapi push`/`pull`/`up --local`, the
+The server connection (the platform's block in `kapi.yaml`, `kapi push`/`pull`/`up --local`, the
 continuous catch-up policy, and the server-side Runs surface) is provided by
 the connected platform's plugin, which you install beside the open-source `kapi` binary. See the platform
 documentation for setting up a connected project and running the update loop on a server.

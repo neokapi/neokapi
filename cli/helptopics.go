@@ -104,7 +104,7 @@ help languages lists the commands and topics for content in other languages.`,
 
 // languagesLead opens `kapi help languages`: how a project gets the Languages
 // group, and where the bilingual exchange verbs are listed.
-const languagesLead = `To work in another language, add it to the recipe under
+const languagesLead = `To work in another language, add it to kapi.yaml under
 defaults.target_languages and give each collection a target path. kapi --help
 then lists these commands, and kapi up translates the content. kapi extract
 and kapi merge, listed by kapi help --all, exchange bilingual files with a

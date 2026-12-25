@@ -170,7 +170,7 @@ func NewSourceConnector(ctx context.Context, app *host.App, project *Project, fo
 func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry, stream string) (*Connector, error) {
 	recipe := project.Recipe
 	if !recipe.HasServer() {
-		return nil, fmt.Errorf("no server configuration in the kapi recipe (add a `%s:` block)", schema.VenueKey)
+		return nil, fmt.Errorf("no server configuration in kapi.yaml (add a `%s:` block)", schema.VenueKey)
 	}
 
 	serverURL := config.NormalizeServerURL(recipe.Server.ServerURL())
@@ -178,10 +178,10 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	workspace := recipe.Server.Workspace()
 
 	if serverURL == "" {
-		return nil, fmt.Errorf("server URL not configured in the recipe's `%s:` block", schema.VenueKey)
+		return nil, fmt.Errorf("server URL not configured in the `%s:` block of kapi.yaml", schema.VenueKey)
 	}
 	if projectID == "" {
-		return nil, fmt.Errorf("server project ID not configured in the recipe's `%s:` block", schema.VenueKey)
+		return nil, fmt.Errorf("server project ID not configured in the `%s:` block of kapi.yaml", schema.VenueKey)
 	}
 
 	cache := LoadSyncCache(project.Layout)
@@ -209,7 +209,7 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	if cache.ServerURL != "" &&
 		(config.NormalizeServerURL(cache.ServerURL) != serverURL || cache.ProjectID != projectID) {
 		if cache.ClaimToken != "" {
-			fmt.Fprintf(os.Stderr, "kapi: the sync state's claim token was issued for %s, not for the server and project this recipe names, so kapi does not send it\n", cache.ServerURL)
+			fmt.Fprintf(os.Stderr, "kapi: the sync state's claim token was issued for %s, not for the server and project kapi.yaml names, so kapi does not send it\n", cache.ServerURL)
 		}
 		cache = bproject.NewEmptySyncCache()
 		cache.ServerURL = serverURL
@@ -308,12 +308,12 @@ func signInFor(serverURL string) (*config.StoredAuth, error) {
 func NewBundleConnectorOnStream(ctx context.Context, app *host.App, project *Project, formatReg *registry.FormatRegistry, stream string) (*Connector, error) {
 	recipe := project.Recipe
 	if !recipe.HasServer() {
-		return nil, fmt.Errorf("no server configuration in the kapi recipe (add a `%s:` block)", schema.VenueKey)
+		return nil, fmt.Errorf("no server configuration in kapi.yaml (add a `%s:` block)", schema.VenueKey)
 	}
 	serverURL := config.NormalizeServerURL(recipe.Server.ServerURL())
 	projectID := recipe.Server.ProjectID()
 	if serverURL == "" || projectID == "" {
-		return nil, fmt.Errorf("the recipe's `%s:` block names no server and project", schema.VenueKey)
+		return nil, fmt.Errorf("the `%s:` block of kapi.yaml names no server and project", schema.VenueKey)
 	}
 	cache := LoadSyncCache(project.Layout)
 	cacheRead := cache.Clone()
@@ -1523,13 +1523,13 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	for _, r := range recipeChanges {
 		switch {
 		case r.Err != nil:
-			slog.WarnContext(ctx, "a recipe change from the venue could not be applied",
+			slog.WarnContext(ctx, "a change to kapi.yaml from the server could not be applied",
 				"path", r.Path, "error", r.Err)
 		case r.Conflict != "":
-			slog.WarnContext(ctx, "the recipe already says something else here; left as it is",
+			slog.WarnContext(ctx, "kapi.yaml already says something else here; left as it is",
 				"path", r.Path, "recipe", r.Conflict)
 		case r.Applied:
-			slog.InfoContext(ctx, "recipe updated from the venue; review it with git diff", "path", r.Path)
+			slog.InfoContext(ctx, "kapi.yaml updated from the server; review it with git diff", "path", r.Path)
 		}
 	}
 
@@ -1917,7 +1917,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 					// a failure that holds the cursor, so the pull retries once
 					// the format can be read.
 					writeErrs = append(writeErrs, fmt.Errorf(
-						"%s (%s): no format is registered for this file. The recipe names none and no plugin claims its extension, so its translations cannot be written",
+						"%s (%s): no format is registered for this file. kapi.yaml names none and no plugin claims its extension, so its translations cannot be written",
 						itemName, loc))
 					continue
 				}
@@ -2578,7 +2578,7 @@ func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName
 	// What the recipe says this file is, before anything the push asks for: the
 	// extraction rules determine which of its leaves are content at all.
 	if err := c.configureReaderFor(reader, formatName, filePath); err != nil {
-		return nil, nil, fmt.Errorf("apply the recipe's format config for %s: %w", formatName, err)
+		return nil, nil, fmt.Errorf("apply the format config in kapi.yaml for %s: %w", formatName, err)
 	}
 
 	// Enable media extraction if the format supports it.

@@ -88,8 +88,8 @@ the commit of the rules files.
 ```text
 $ kapi init
 Initialized kapi project "acme-docs"
-  recipe: /path/to/acme-docs/kapi.yaml
-  collections (proposed from the files here; edit the recipe to change them):
+  file:   /path/to/acme-docs/kapi.yaml
+  collections (proposed from the files here; edit kapi.yaml to change them):
     README.md  markdown, 1 file
     docs/*.md  markdown, 5 files
   mcp:    .mcp.json (created: kapi mcp --project kapi.yaml)
@@ -138,9 +138,9 @@ Keep the `id:` line. It lets your local checkouts share one
 [project store](/kapi/project-store). Each checkout keeps its own working
 state outside the repository. Run `kapi state path` to see where.
 
-A teammate who clones the repository gets the recipe and assistant rules.
+A teammate who clones the repository gets `kapi.yaml` and assistant rules.
 To share the decisions behind those rules, follow step 7. See the
-[project file reference](/reference/project-file) for the recipe fields.
+[project manifest reference](/reference/project-manifest) for the fields of `kapi.yaml`.
 
 Like git, kapi finds the project from any folder inside it.
 

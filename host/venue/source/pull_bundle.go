@@ -29,7 +29,7 @@ func (c *Connector) openBundle(ctx context.Context, ref string) (*bundle.Bundle,
 		return nil, err
 	}
 	if b.Manifest.Project != "" && b.Manifest.Project != c.project.Recipe.Server.ProjectID() {
-		return nil, fmt.Errorf("bundle %s is a publication of project %s, and this recipe names project %s", b.Digest, b.Manifest.Project, c.project.Recipe.Server.ProjectID())
+		return nil, fmt.Errorf("bundle %s is a publication of project %s, and this kapi.yaml names project %s", b.Digest, b.Manifest.Project, c.project.Recipe.Server.ProjectID())
 	}
 	return b, nil
 }

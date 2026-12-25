@@ -18,7 +18,7 @@ func TestResolveRunBindingsWarnsOfAProjectThatIsNotThere(t *testing.T) {
 	cmd.(*EnvCommand).SetErr(&stderr)
 
 	(&App{}).resolveRunBindings("", cmd)
-	assert.Contains(t, stderr.String(), "applies no recipe")
+	assert.Contains(t, stderr.String(), "applies no kapi.yaml")
 	assert.Contains(t, stderr.String(), missing)
 }
 

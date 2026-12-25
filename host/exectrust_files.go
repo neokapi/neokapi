@@ -72,7 +72,7 @@ func execSurfaceOf(recipePath string, proj *project.KapiProject) (execSurface, e
 	dirs := map[string]bool{}
 	for i, site := range sites {
 		if keys := site.KapiOwnedKeys(); len(keys) > 0 {
-			return execSurface{}, fmt.Errorf("%s %s sets %s, which kapi sets itself: a recipe's command runs in the project root and learns where kapi started from %s. Remove %s from the recipe",
+			return execSurface{}, fmt.Errorf("%s %s sets %s, which kapi sets itself: a project's command runs in the project root and learns where kapi started from %s. Remove %s from kapi.yaml",
 				site.Where, site.Name, strings.Join(keys, " and "), envInvokeDir, strings.Join(keys, " and "))
 		}
 		named := map[string]string{}
@@ -326,7 +326,7 @@ func (a *App) recipeCommandConfig(toolName string, config map[string]any) (map[s
 	}
 	for _, key := range []string{"working_dir", "invoke_dir"} {
 		if _, set := config[key]; set {
-			return nil, fmt.Errorf("the %s step sets %s, which kapi sets itself: a recipe's command runs in the project root and learns where kapi started from %s. Remove %s from the recipe",
+			return nil, fmt.Errorf("the %s step sets %s, which kapi sets itself: a project's command runs in the project root and learns where kapi started from %s. Remove %s from kapi.yaml",
 				toolName, key, envInvokeDir, key)
 		}
 	}

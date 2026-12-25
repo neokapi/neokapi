@@ -36,7 +36,7 @@ const mcpChangeOrigin = "mcp"
 
 // mcpProjectArg is the description of the per-call project argument the edit
 // tools take, as every project-scoped tool does.
-const mcpProjectArg = "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
+const mcpProjectArg = "the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"
 
 // readBlocksInput names the blocks a read_blocks call returns.
 type readBlocksInput struct {
@@ -144,7 +144,7 @@ func registerEditMCPTools(server *mcp.Server, a *App) {
 			"content was written, which carries its error. Re-read the documents before you send more. mode preview computes " +
 			"and checks the change set and returns a diff per document without writing. " +
 			"A source edit lists the translations it made stale under invalidates. Every operation is recorded as yours, " +
-			"the calling agent's, in this server's session. Writing a term, a content-memory pair or a recipe field and " +
+			"the calling agent's, in this server's session. Writing a term, a content-memory pair or a field of kapi.yaml and " +
 			"deciding a review are a person's: those operations are refused as not_permitted. Record a term rule as a " +
 			"suggestion with context_note, with from and to for wording you changed. " +
 			"Each document's findings say what the commit check found on the edit; run check_file after a native write, " +

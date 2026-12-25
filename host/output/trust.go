@@ -143,7 +143,7 @@ func (o TrustShowOutput) FormatText(w io.Writer) error {
 	if len(o.Sites) == 0 {
 		fmt.Fprintf(w, "%s runs no commands; there is nothing to decide.\n", o.Path)
 	} else {
-		fmt.Fprintf(w, "%s runs commands chosen by the recipe:\n\n", o.Path)
+		fmt.Fprintf(w, "%s runs commands chosen by kapi.yaml:\n\n", o.Path)
 		writeTrustSites(w, o.Sites)
 		fmt.Fprintln(w)
 	}
@@ -154,7 +154,7 @@ func (o TrustShowOutput) FormatText(w io.Writer) error {
 	case TrustShowDeclined:
 		fmt.Fprintf(w, "Decision: %s (recorded %s); kapi trust revoke %s answers again\n", s.Error.Render("declined"), o.Recorded.RecordedAt, o.Path)
 	case TrustShowChanged:
-		fmt.Fprintf(w, "Decision: %s; the recipe changed what it runs since the %s recorded %s, so the next run asks again\n",
+		fmt.Fprintf(w, "Decision: %s; kapi.yaml changed what it runs since the %s recorded %s, so the next run asks again\n",
 			s.Warn.Render("changed"), o.Recorded.Decision, o.Recorded.RecordedAt)
 	case TrustShowUndecided:
 		fmt.Fprintf(w, "Decision: %s; the next run asks, or kapi trust allow -p %s approves it now\n", s.Warn.Render("undecided"), o.Path)

@@ -485,7 +485,7 @@ func TestSaveSetsDefaultVersion(t *testing.T) {
 func TestLoadFileNotFound(t *testing.T) {
 	_, err := Load("/nonexistent/path.kapi")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "read project file")
+	assert.Contains(t, err.Error(), "read project manifest")
 }
 
 func TestLoadInvalidYAML(t *testing.T) {
@@ -495,7 +495,7 @@ func TestLoadInvalidYAML(t *testing.T) {
 
 	_, err := Load(path)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "parse project file")
+	assert.Contains(t, err.Error(), "parse project manifest")
 }
 
 func TestParallelSteps(t *testing.T) {

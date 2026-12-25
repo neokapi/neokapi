@@ -16,8 +16,8 @@ func TestPushOutput_FormatRecipeGovernance(t *testing.T) {
 		g    RecipeGovernance
 		want string
 	}{
-		{RecipeGovernance{State: "written", Write: "0vgg0vbexnmgk32r65p0eeg9"}, "Sent the recipe's governance and project settings (write "},
-		{RecipeGovernance{State: "written", DryRun: true}, "Would send the recipe's governance and project settings.\n"},
+		{RecipeGovernance{State: "written", Write: "0vgg0vbexnmgk32r65p0eeg9"}, "Sent the governance and project settings in kapi.yaml (write "},
+		{RecipeGovernance{State: "written", DryRun: true}, "Would send the governance and project settings in kapi.yaml.\n"},
 		{RecipeGovernance{State: "behind", Head: "0vgg0vbexnmgk32r65p0eeg9"}, "kapi.yaml does not hold the server's governance (write "},
 		{RecipeGovernance{State: "agreed"}, ""},
 	} {

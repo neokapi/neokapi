@@ -194,7 +194,7 @@ func (h *Home) contain(path string) error {
 			return nil
 		}
 		return &change.Error{Code: change.CodeInvalid, Field: "at/doc",
-			Message: path + " lies outside the project. Move the recipe or the target so the target lies inside the project"}
+			Message: path + " lies outside the project. Move kapi.yaml or the target so the target lies inside the project"}
 	}
 	if _, err := rootpath.Contain(absRoot, path); err != nil {
 		return &change.Error{Code: change.CodeInvalid, Field: "at/doc", Message: err.Error()}

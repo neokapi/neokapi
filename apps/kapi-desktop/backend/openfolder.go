@@ -128,10 +128,10 @@ func draftRecipe(root, id, sourceLocale string, formats *registry.FormatRegistry
 	data := host.ScaffoldRecipe(yamlName(filepath.Base(root)), id, sourceLocale, nil, proposals)
 	var proj project.KapiProject
 	if err := yaml.Unmarshal(data, &proj); err != nil {
-		return nil, nil, fmt.Errorf("read the recipe for %s: %w", root, err)
+		return nil, nil, fmt.Errorf("read kapi.yaml of %s: %w", root, err)
 	}
 	if err := proj.Validate(); err != nil {
-		return nil, nil, fmt.Errorf("the recipe for %s: %w", root, err)
+		return nil, nil, fmt.Errorf("kapi.yaml of %s: %w", root, err)
 	}
 	return &proj, data, nil
 }

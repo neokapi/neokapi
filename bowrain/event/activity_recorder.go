@@ -643,7 +643,7 @@ func recipeChangeSummary(counts map[string]int) string {
 		parts = append(parts, fmt.Sprintf(k.noun, pluralCount(n, unit)))
 	}
 	if len(parts) == 0 {
-		return "changed the recipe"
+		return "changed the project settings"
 	}
 	return strings.Join(parts, " · ")
 }

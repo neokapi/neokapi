@@ -101,13 +101,13 @@ func LoadRecipe(path string) (*Recipe, error) {
 	var r Recipe
 	data, err := coreproj.LoadDocument(path, &r)
 	if err != nil {
-		return nil, fmt.Errorf("load recipe: %w", err)
+		return nil, fmt.Errorf("load kapi.yaml: %w", err)
 	}
 	if err := coreproj.CheckRetiredKeys(path, data); err != nil {
 		return nil, err
 	}
 	if err := checkRecipe(data, &r); err != nil {
-		return nil, fmt.Errorf("invalid recipe: %w", err)
+		return nil, fmt.Errorf("invalid kapi.yaml: %w", err)
 	}
 	if err := r.LoadContextFilesAt(filepath.Dir(path)); err != nil {
 		return nil, fmt.Errorf("invalid context file: %w", err)
@@ -123,10 +123,10 @@ func LoadRecipe(path string) (*Recipe, error) {
 func ParseRecipe(data []byte) (*Recipe, error) {
 	var r Recipe
 	if err := yaml.Unmarshal(data, &r); err != nil {
-		return nil, fmt.Errorf("parse recipe: %w", coreproj.RecipeYAMLError(err))
+		return nil, fmt.Errorf("parse kapi.yaml: %w", coreproj.RecipeYAMLError(err))
 	}
 	if err := checkRecipe(data, &r); err != nil {
-		return nil, fmt.Errorf("invalid recipe: %w", err)
+		return nil, fmt.Errorf("invalid kapi.yaml: %w", err)
 	}
 	return &r, nil
 }
@@ -150,12 +150,12 @@ func EditRecipe(ctx context.Context, path string, edit func(*Recipe) error) (*Re
 			r.Version = coreproj.CurrentVersion
 		}
 		if err := checkRecipe(data, &r); err != nil {
-			return fmt.Errorf("invalid recipe: %w", err)
+			return fmt.Errorf("invalid kapi.yaml: %w", err)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("edit recipe: %w", err)
+		return nil, fmt.Errorf("edit kapi.yaml: %w", err)
 	}
 	return &r, nil
 }
@@ -189,7 +189,7 @@ func SaveRecipeContext(ctx context.Context, path string, r *Recipe) error {
 		r.Version = coreproj.CurrentVersion
 	}
 	if err := coreproj.SaveDocument(ctx, path, r); err != nil {
-		return fmt.Errorf("write recipe: %w", err)
+		return fmt.Errorf("write kapi.yaml: %w", err)
 	}
 	return nil
 }

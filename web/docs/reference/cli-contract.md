@@ -15,7 +15,7 @@ Three exceptions have been made. In 1.3 the content-memory counts in the `kapi m
 
 ## Field names {#field-names}
 
-Every machine-readable document kapi writes uses snake_case field names: `--json` results, NDJSON event streams, the result of every MCP tool, and the inputs those tools take. The recipe uses snake_case keys too, the tool and format config keys under `config:` included ([Tool registration invariants](#tool-registration-invariants)). A word that is two words in English is two words in the key: `failing_checks`, `pending_push`, `via_ai`.
+Every machine-readable document kapi writes uses snake_case field names: `--json` results, NDJSON event streams, the result of every MCP tool, and the inputs those tools take. `kapi.yaml` uses snake_case keys too, the tool and format config keys under `config:` included ([Tool registration invariants](#tool-registration-invariants)). A word that is two words in English is two words in the key: `failing_checks`, `pending_push`, `via_ai`.
 
 One family is exempt. The content model on the wire (the blocks, runs and properties inside a `.kbf` bundle) follows the canonical protobuf JSON mapping, which writes lowerCamelCase (`sourceLocale`, `pcOpen`). [The content-model wire schema](../contribute/architecture/foundations/wire-schema.md) fixes those names. A document from an external standard keeps that standard's names.
 
@@ -195,7 +195,7 @@ The directory is found by the checkout's location and the identity of its folder
 
 `kapi state import` and `kapi state relink` list every file with its size and the server any sync state was issued by, ask you to confirm (or take `--yes`), take exactly what they listed, and refuse a link or an irregular file. `import` leaves the copies in `.kapi/` unless you pass `--remove`. An agent cannot run either.
 
-`kapi state relink` takes only this project's state. kapi records the project (the recipe's `id:`, and its name) beside each checkout's state, and rejects state recorded for another project, printing both names, so one project's vault and server sign-in stay out of another project's checkout. When the record does not show which project the state belongs to (an earlier kapi wrote it, or a recipe has no `id:`), relink brings the saved filters and leaves the vault and the sync state where they are; pass `--same-project` to take those too. The sync state is bound to one server project, and relink brings it only to a recipe that connects to that server project; when the recipe connects to none, only with `--same-project`. Relink removes the directory it took from only once every file is in place and read back, and prints that before you confirm. `kapi init --mint-id` gives a recipe an id.
+`kapi state relink` takes only this project's state. kapi records the project (the `id:` in `kapi.yaml`, and its name) beside each checkout's state, and rejects state recorded for another project, printing both names, so one project's vault and server sign-in stay out of another project's checkout. When the record does not show which project the state belongs to (an earlier kapi wrote it, or a `kapi.yaml` has no `id:`), relink brings the saved filters and leaves the vault and the sync state where they are; pass `--same-project` to take those too. The sync state is bound to one server project, and relink brings it only to a `kapi.yaml` that connects to that server project; when `kapi.yaml` connects to none, only with `--same-project`. Relink removes the directory it took from only once every file is in place and read back, and prints that before you confirm. `kapi init --mint-id` gives a `kapi.yaml` an id.
 
 A claim token in the sync state is sent only to the server and project the sync state records it for. A sync state that records none sends no token, and kapi prints the reason.
 
@@ -271,7 +271,7 @@ An application reads and changes content through one of four channels. Each impl
 
 | Channel | For | How |
 | --- | --- | --- |
-| The Go library | a Go program | `host.App.ChangeService` builds the change service for a project, with the recipe's formats, its governance and its history; `core/change` with `core/change/filehome` builds one over a directory. The service has `Read`, `Apply`, `Describe` and `History`. |
+| The Go library | a Go program | `host.App.ChangeService` builds the change service for a project, with the formats `kapi.yaml` binds, its governance and its history; `core/change` with `core/change/filehome` builds one over a directory. The service has `Read`, `Apply`, `Describe` and `History`. |
 | `kapi apply -` | a program in any language that can start a process | write a change set to standard input; with `--json` the `kapi.change-result/v1` result is written to standard output, and the exit status follows [Change sets](#change-sets-kapi-apply). `kapi inspect --jsonl` is the matching read. |
 | MCP over standard input and output | an agent host, or any MCP client | `kapi mcp` serves `read_blocks`, `apply_edits`, `describe_format` and the rest of the [MCP tools](/reference/mcp). |
 | The browser build | a web page | `@neokapi/engine` loads the WebAssembly build of kapi and calls the functions of its [engine ABI](/contribute/implementation/surfaces/wasm-engine-abi). |
@@ -365,7 +365,7 @@ established from the start, and `evidence` records where the wording behind it w
 seen: a file (`path`, `block`, `quote`) or a web page (`url`). A change set
 takes no actor: `apply_edits` sends every change set as the calling agent in
 the server's session, so the change policy rejects its term, content-memory
-and recipe operations, a `decide` other than `prereview`, an `if_match` of `*` and
+and `kapi.yaml` operations, a `decide` other than `prereview`, an `if_match` of `*` and
 the `report` gate, and `kapi apply` records the person or agent its
 environment names. See
 [Growing context](/kapi/context-decisions).
@@ -459,18 +459,18 @@ The `up` tool takes an optional `local` field, mirroring `kapi up --local`: in a
 
 `review_queue` takes an optional `language` field, mirroring `kapi status --review --lang`: the queue contains every language the project has work in, so `language` narrows it to one, the project's source language included. The rows carry `language`, `isSource`, `status` and `held`, and the result carries `languages` with the pending count per language.
 
-`context_redraft`, in parity with `kapi context redraft` and served in the `review` set, drafts one block again into one language. It takes a `decision` written `document|unit|variant`, or a `block` with a `locale`, plus an optional `file` when two files hold the block's content key and `local` for a project whose recipe declares a server. It returns `document`, `unit`, `locale`, the new `target`, its `status` (`draft`), the `producer` (`ai` or `mt`) and `engine`, and `flow` (`redraft`), the origin the edit is recorded under. It was added in one additive change.
+`context_redraft`, in parity with `kapi context redraft` and served in the `review` set, drafts one block again into one language. It takes a `decision` written `document|unit|variant`, or a `block` with a `locale`, plus an optional `file` when two files hold the block's content key and `local` for a project whose `kapi.yaml` declares a server. It returns `document`, `unit`, `locale`, the new `target`, its `status` (`draft`), the `producer` (`ai` or `mt`) and `engine`, and `flow` (`redraft`), the origin the edit is recorded under. It was added in one additive change.
 
-## Running commands a recipe names {#running-commands-a-recipe-names}
+## Running commands that `kapi.yaml` names {#running-commands-a-recipe-names}
 
 `external-command` and `script` run code the configuration chooses. They stay
 available on every surface where the argv is the user's own: `kapi exec
 external-command --command …` runs the command it is given, unchanged.
 
-What a **recipe** does with them is gated. A project whose recipe names either
+What a **project** does with them is gated. A project whose `kapi.yaml` names either
 tool prompts once, showing the command it would run, and the answer is
 remembered under the kapi config directory against a fingerprint of what was
-approved, so an unrelated recipe edit keeps the approval and a changed command
+approved, so an unrelated edit of `kapi.yaml` keeps the approval and a changed command
 prompts again. The fingerprint also covers the flow files in `flows_dir:` and
 the content of the regular files the commands name in the project, and it
 is checked at every run. With no terminal attached, kapi fails with exit
@@ -513,7 +513,7 @@ Four properties of a built-in tool's registration are asserted over the populate
 
 Withholding a tool from the CLI is a separate decision, declared with `internal: true` on its `ToolMeta` and never expressed by omitting a config factory, which would make a forgotten tool indistinguishable from one deliberately withheld. An internal tool is still configurable: a flow may name it as a step.
 
-Step config keys are **snake_case** (`normalize_spaces`, `flag_extra`, `text_unit_ids`), the same as every other key in the recipe. A key is the config field's `json` tag, or the field name in snake_case when it has none. A camelCase spelling of a key is refused when the recipe or flow loads, with the key to write instead:
+Step config keys are **snake_case** (`normalize_spaces`, `flag_extra`, `text_unit_ids`), the same as every other key in `kapi.yaml`. A key is the config field's `json` tag, or the field name in snake_case when it has none. A camelCase spelling of a key is refused when `kapi.yaml` or the flow loads, with the key to write instead:
 
 ```text
 flows.translate.steps[1].config: fillIfTargetIsEmpty is now fill_if_target_is_empty

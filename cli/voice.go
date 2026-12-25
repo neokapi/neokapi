@@ -435,7 +435,7 @@ The document states the profile entire, so a section you delete is gone from the
 profile, including 'constraints:'. An editor that exits with an error, and a
 document you save unchanged, both leave the store as it was.
 
-With no --profile it edits the profile the recipe binds. Your editor is $VISUAL,
+With no --profile it edits the profile kapi.yaml binds. Your editor is $VISUAL,
 or $EDITOR when $VISUAL is unset.`,
 		Example: "  kapi voice edit\n" +
 			"  kapi voice edit --profile acme-docs\n" +
@@ -450,7 +450,7 @@ or $EDITOR when $VISUAL is unset.`,
 			return output.Print(cmd, res)
 		},
 	}
-	cmd.Flags().String("profile", "", "profile in the project's voice store (default: the one the recipe binds)")
+	cmd.Flags().String("profile", "", "profile in the project's voice store (default: the one kapi.yaml binds)")
 	AddProjectFlag(cmd)
 	output.AddFlags(cmd.Flags())
 	return cmd

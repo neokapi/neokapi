@@ -12,7 +12,7 @@ const config: WalkthroughEmbedConfig = {
     {
       command: "kapi extract messages.json -o work.kpz --target-lang qps",
       narration:
-        "extract reads the source into a portable .kpz and records a recipe (locales + output layout).",
+        "extract reads the source into a portable .kpz and records the settings of the run (locales + output layout).",
     },
     {
       command: "kapi pseudo-translate work.kpz",

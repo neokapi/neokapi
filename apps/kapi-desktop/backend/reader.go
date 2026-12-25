@@ -187,7 +187,7 @@ func (a *App) readerProject(tabID string) (*openProject, error) {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.contextOnly || op.Project == nil || op.Path == "" {
-		return nil, errors.New("the tab has no project recipe on disk")
+		return nil, errors.New("the tab has no kapi.yaml on disk")
 	}
 	return op, nil
 }

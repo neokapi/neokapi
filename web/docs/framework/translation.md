@@ -37,7 +37,7 @@ step, including on-device translation with Ollama.
 Because every backend is a value of `--provider` on the same `translate`
 command, switching between them is a configuration change only. Replace
 `provider: anthropic` with `provider: ollama` and the rest of a flow is
-unchanged. kapi never reads the API key from the recipe; you supply credentials
+unchanged. kapi never reads the API key from `kapi.yaml`; you supply credentials
 out of band (see the recipe).
 
 ## Related AI tools {#related-ai-tools}

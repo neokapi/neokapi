@@ -437,8 +437,8 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 			"but their targets could not be read to check. They do not ship.\n", termsNotChecked)
 	}
 	if len(ungoverned) > 0 {
-		fmt.Fprintf(w, "\nNo terms govern %s: neither the terms bound where its content sits nor the recipe's "+
-			"term_rules have a rule for it, so terminology is not a bar to shipping there.\n", strings.Join(ungoverned, ", "))
+		fmt.Fprintf(w, "\nNo terms govern %s: neither the terms bound where its content sits nor the "+
+			"term_rules in kapi.yaml have a rule for it, so terminology is not a bar to shipping there.\n", strings.Join(ungoverned, ", "))
 	}
 	if unknown > 0 {
 		fmt.Fprintf(w, "\n%d block(s) hold a decision recorded before its source basis; they count as current "+

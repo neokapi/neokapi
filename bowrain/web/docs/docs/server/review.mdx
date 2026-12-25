@@ -212,7 +212,7 @@ writing stays in the editor.
 An unclear source makes unclear translations, and you pay for each one. A
 project can therefore hold its translations until the source has been
 [written or approved](/server/staying-up-to-date#source-first). The setting is
-`translate_after` in the recipe, and [every push sends it](/connect#settings-a-push-carries).
+`translate_after` in `kapi.yaml`, and [every push sends it](/connect#settings-a-push-carries).
 
 When a run finds source that is not ready:
 
@@ -236,8 +236,8 @@ Bowrain works out one state per language, for each project and each collection. 
 | `pending` | **Pending** | Something is missing, fails a check, was rejected, or was decided for a source that has since changed |
 
 A translation with a forbidden word, or without a required one, fails a check,
-unless the rule only advises. That covers your terms and the `term_rules:` in the
-recipe. Where terms apply, a text without a result for them also keeps the
+unless the rule only advises. That covers your terms and the `term_rules:` in
+`kapi.yaml`. Where terms apply, a text without a result for them also keeps the
 language at `pending`. A low voice score does not change the state. It only keeps
 the text out of **Approve all that pass**.
 
@@ -266,9 +266,8 @@ to.
 
 Choose the bar that suits the content. A legal notice needs a person
 (`established`). A help article may ship when its checks pass (`translated`). The
-recipe's
-[`ship_gate`](https://neokapi.github.io/reference/project-file#ship-gates) keeps
-that choice, for the project or for one part of it.
+[`ship_gate`](https://neokapi.github.io/reference/project-file#ship-gates) in
+`kapi.yaml` keeps that choice, for the project or for one part of it.
 
 ## Read the text where it ships {#review-in-place}
 

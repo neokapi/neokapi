@@ -45,7 +45,7 @@ func recipeOwnedMessage(coll *store.Collection) string {
 		subject = fmt.Sprintf("collection %q", coll.Name)
 	}
 	return fmt.Sprintf(
-		"%s is declared by the project's kapi.yaml recipe, which is authoritative for it; "+
-			"edit the recipe's context entry and push, and the change arrives here.",
+		"%s is declared by the project's kapi.yaml, which is authoritative for it; "+
+			"edit its context entry there and push, and the change arrives here.",
 		subject)
 }

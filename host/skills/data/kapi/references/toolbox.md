@@ -108,7 +108,7 @@ write, the edit is refused, nothing is written, and `ksed` exits 2.
 **Inside a project, `ksed` reads a project's file as `kapi apply` does.** A
 file under the root of the project found from the working directory (or named
 by `KAPI_PROJECT`) is named by its project-relative path and read with the
-format the recipe binds, and a translation's file is that translation of its
+format `kapi.yaml` binds, and a translation's file is that translation of its
 source. So the printed change set applies from any directory of the project,
 and `ksed -i` and `kapi apply` lock the file the same way. A file outside the
 project is read with the format detection finds, a file no format claims as

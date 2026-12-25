@@ -35,7 +35,7 @@ policies apply to every generator here:
   turns every source edit into visible pending target work, which is exactly
   the drift detection Docusaurus lacks:
   ```bash
-  kapi init --target-locale nb    # then map docs/** → the i18n/nb tree in the recipe
+  kapi init --target-locale nb    # then map docs/** → the i18n/nb tree in kapi.yaml
   kapi run                        # converge: (re)translate what changed
   ```
   Build target locales with broken-link *warnings*, keeping strict link

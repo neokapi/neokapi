@@ -24,7 +24,7 @@ project's context store.
 A surface profile describes one rendering environment: its form factor, its
 modality (screen, notification or speech), and for each slot kind (button,
 tab, label, heading, title, toast, notification-title, body) how much text
-such a slot typically holds. A channel in the recipe names a profile with
+such a slot typically holds. A channel in kapi.yaml names a profile with
 'surface: <id>'. A text over a profile's guidance is reported, and fails only
 where the slot is marked 'fails: true'.
 

@@ -53,7 +53,7 @@ with **Keep**, **Not a rule** or **Later**. A kept suggestion becomes a rule
 that fails a check; one kept with `--advisory` only reports.
 
 Word rules are stored in the **terms store**. Tone, style measures and pattern
-rules are stored in the **voice profile**, which the recipe binds with `defaults.voice`.
+rules are stored in the **voice profile**, which `kapi.yaml` binds with `defaults.voice`.
 See [Growing context](/kapi/context-decisions).
 
 ## Check every edit {#check-every-edit}
@@ -73,11 +73,11 @@ accuracy and overall quality need their own review. See
 
 ## Add languages when you need them {#add-languages-when-you-need-them}
 
-Add a target language to the recipe when the project needs one. `kapi up` then
+Add a target language to `kapi.yaml` when the project needs one. `kapi up` then
 translates changed content into each language, reuses earlier translations
 from the content memory, and leaves what needs a person for review. The
 language commands appear in
-`kapi --help` once the recipe declares a target language. Until then,
+`kapi --help` once `kapi.yaml` declares a target language. Until then,
 `kapi help languages` lists them. See
 [Add languages](/kapi/get-started/add-languages) and
 [the kapi loop](/kapi/convergence).
@@ -94,7 +94,7 @@ for each. `kapi help --all` lists every command, including the engine's. See
 ## Three ways to run it {#three-ways-to-run-it}
 
 The CLI, your agent and Kapi Desktop work on the same
-[kapi project](/reference/project-file), so a rule kept in one applies in all:
+[kapi project](/reference/project-manifest), so a rule kept in one applies in all:
 
 - **Kapi CLI**: one binary that operates on files, for scripts and CI.
 - **Your agent**: `kapi connect` writes the rules files, the kapi skill and an

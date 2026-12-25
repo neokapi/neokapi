@@ -33,7 +33,7 @@ var pullCmd = &cobra.Command{
 	Short: "Download translations and governed terminology from the server",
 	Long: `Download translations from the server and update local files.
 
-Only changed blocks are transferred. Runs the recipe's post-pull automations if any.
+Only changed blocks are transferred. Runs the post-pull automations in kapi.yaml, if any.
 
 When the project is claimed into a workspace, pull also snapshots the
 workspace's governed concepts and their relations into the project's own
@@ -49,7 +49,7 @@ goes on with the context this machine read last. --dry-run, --at and --bundle
 read no context.
 
 Pull also reports the collections the server holds and how it governs them. It
-does not apply them: for a collection this recipe declares, kapi.yaml is the
+does not apply them: for a collection this project declares, kapi.yaml is the
 authority, so a divergence is reported and resolved in git rather than pulled
 down over the local governance.
 
@@ -217,7 +217,7 @@ func init() {
 	pullCmd.Flags().StringVar(&pullLastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
 	pullCmd.Flags().StringVar(&pullAt, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
 	pullCmd.Flags().StringVar(&pullBundle, "bundle", "", "published bundle to pull the translations of, read without the server: latest (under $KAPI_BUNDLE_BASE), the project's delivery root URL, or the URL or path of a bundle pointer or manifest")
-	pullCmd.Flags().StringArrayVar(&pullCollections, "collection", nil, "write only the files of this recipe collection (repeatable); the checkout's position in the stream stays where it was")
+	pullCmd.Flags().StringArrayVar(&pullCollections, "collection", nil, "write only the files of this collection of kapi.yaml (repeatable); the checkout's position in the stream stays where it was")
 	pullCmd.Flags().BoolVar(&pullConceptsOnly, "concepts", false, "Sync only the workspace terminology (concepts + relations) into the local terms; no content transport, no automations")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pullCmd) })
 }

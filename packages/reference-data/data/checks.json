@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T09:39:09Z",
+  "generatedAt": "2026-12-24T23:34:52Z",
   "kind": "check",
   "entries": [
     {
@@ -101,7 +101,7 @@
         "parameters": {
           "--max-chars": {
             "description": "Maximum characters a block may hold, overriding the declared limit.",
-            "help": "Reports a block whose text is longer than this many characters. It\nreplaces the limit the recipe or the format sets, and a translation still\ntakes its language's allowance over it. Counted in runes. Left off by\n`0`, which is the default.\n",
+            "help": "Reports a block whose text is longer than this many characters. It\nreplaces the limit `kapi.yaml` or the format sets, and a translation still\ntakes its language's allowance over it. Counted in runes. Left off by\n`0`, which is the default.\n",
             "values": "integer ≥ 0 (default `0`, off)"
           },
           "--max-words": {

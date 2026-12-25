@@ -179,7 +179,7 @@ func (a *App) GetReviewUnit(tabID, locale, file, key string) (*ReviewUnitDetail,
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.Project == nil || op.Path == "" {
-		return nil, errors.New("project has no recipe loaded")
+		return nil, errors.New("project has no kapi.yaml loaded")
 	}
 
 	loc, err := requireLocale(locale)

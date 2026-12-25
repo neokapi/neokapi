@@ -440,7 +440,7 @@ func (l *dirChangeLayout) Locate(_ context.Context, doc string) (filehome.Doc, e
 			d.SourceLocale, d.LanguageNamed = lang, true
 		}
 		d.NoEditionFile = fmt.Sprintf("outside a project %s holds one edition, its own (%s); "+
-			"to write a translation of it, name the file with kapi apply --out, or work in a project whose recipe names a target for it", ref, d.SourceLocale)
+			"to write a translation of it, name the file with kapi apply --out, or work in a project whose kapi.yaml names a target for it", ref, d.SourceLocale)
 		if l.out != "" {
 			d.EditionFile = l.editionOut(ref)
 		}
@@ -1185,7 +1185,7 @@ func (c *changeAssets) Prepare(ctx context.Context, actor change.Actor, op chang
 		}
 	case kindRecipe:
 		if e.Path == "" {
-			return &change.Error{Code: change.CodeInvalid, Field: "path", Message: "the recipe field is empty"}
+			return &change.Error{Code: change.CodeInvalid, Field: "path", Message: "the field of kapi.yaml is empty"}
 		}
 	}
 	return nil

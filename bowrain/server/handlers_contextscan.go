@@ -368,7 +368,7 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 	if unknown := s.undeclaredAxes(ctx, c, req.At); len(unknown) > 0 {
 		return c.JSON(http.StatusConflict, ErrorResponse{
 			Error: fmt.Sprintf(
-				"cannot bind at %s: this workspace declares no content on %s. Declare the axis in a recipe and push before binding anything at it.",
+				"cannot bind at %s: this workspace declares no content on %s. Declare the axis in the kapi.yaml of a project and push before binding anything at it.",
 				formatPoint(req.At), strings.Join(unknown, ", ")),
 		})
 	}

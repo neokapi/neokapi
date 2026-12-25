@@ -322,7 +322,7 @@ func (a *App) dispatchPluginVerb(ctx context.Context, verb string, args []string
 func missingPluginOffer(hint PluginHint, verb string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n`kapi %s` comes from the %s plugin, which is not installed.\n", verb, hint.Plugin)
-	fmt.Fprintf(&b, "This project's recipe declares a `%s:` block, so it expects it.\n\n", hint.RecipeKey)
+	fmt.Fprintf(&b, "This project's kapi.yaml declares a `%s:` block, so it expects it.\n\n", hint.RecipeKey)
 	fmt.Fprintf(&b, "  Install it:  kapi plugin install %s\n", hint.Plugin)
 	fmt.Fprintf(&b, "               brew install %s\n\n", hint.Formula)
 	return b.String()
@@ -333,6 +333,6 @@ func missingPluginOffer(hint PluginHint, verb string) string {
 // envelope) instead of being printed behind the caller's back.
 func missingPluginError(hint PluginHint, verb string) error {
 	return fmt.Errorf("`kapi %s` comes from the %s plugin, which is not installed "+
-		"(this project's recipe declares a `%s:` block). %s",
+		"(this project's kapi.yaml declares a `%s:` block). %s",
 		verb, hint.Plugin, hint.RecipeKey, pluginInstallAdvice(hint))
 }

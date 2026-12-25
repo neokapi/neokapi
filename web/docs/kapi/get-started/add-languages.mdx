@@ -12,9 +12,9 @@ import { PendingMedia, PhaseFlow, ThemedImage } from "@neokapi/docs-shared";
 
 Add a target language, and kapi keeps it caught up with the source: it reuses earlier translations, translates the rest, and leaves what needs a person for review. A language that is behind is pending work and never breaks a build.
 
-In Kapi Desktop you add a language in **Settings** and click **Translate** under **Content → Languages**. On the command line you declare it in the recipe and run `kapi up`. An assistant can do either for you.
+In Kapi Desktop you add a language in **Settings** and click **Translate** under **Content → Languages**. On the command line you declare it in `kapi.yaml` and run `kapi up`. An assistant can do either for you.
 
-In the installed kapi, declaring a target language in the recipe also adds the language commands (`translate`, `pseudo-translate`, `memory`) to `kapi --help`. Before that, `kapi help languages` lists them.
+In the installed kapi, declaring a target language in `kapi.yaml` also adds the language commands (`translate`, `pseudo-translate`, `memory`) to `kapi --help`. Before that, `kapi help languages` lists them.
 
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
@@ -30,7 +30,7 @@ In the installed kapi, declaring a target language in the recipe also adds the l
 />
 
 2. **Translate.** **Content → Languages** counts what is left to translate and what waits for review. Targets the content memory has an exact match for are already filled: the app recycles them when it reads the files, and the page counts them, such as **12 blocks recycled**. **Plan…** previews the rest first: the blocks left to recycle, the AI work, a token estimate, nothing written. Then click the button that names the work, such as **Translate 12 blocks**; kapi runs the default flow over every locale that is short of its gate, looping until each scope ships or a gate holds it back for a person.
-3. **Review.** Click **waiting for review** to open **Review**, on **Translations**: inspect each translation, edit if needed, approve or reject. Approvals raise the approved coverage that an `{ established: … }` gate measures; the recipe spells the approved rung `established`.
+3. **Review.** Click **waiting for review** to open **Review**, on **Translations**: inspect each translation, edit if needed, approve or reject. Approvals raise the approved coverage that an `{ established: … }` gate measures; `kapi.yaml` spells the approved rung `established`.
 
 <PendingMedia kind="video" scene="harness/demos/kapi-desktop-projects/demo.yaml">
   Adding two target locales in Settings, pressing Translate,
@@ -44,12 +44,12 @@ Ask for the outcome:
 
 > Add French and German to this project and bring both up to date.
 
-Claude adds `target_languages` to the recipe, runs `kapi up`, reads `kapi status` for what is waiting for a person, and goes through the review worklist with you; you approve, it records the decisions with `kapi apply`. See [Use with Claude](/kapi/get-started/use-with-claude).
+Claude adds `target_languages` to `kapi.yaml`, runs `kapi up`, reads `kapi status` for what is waiting for a person, and goes through the review worklist with you; you approve, it records the decisions with `kapi apply`. See [Use with Claude](/kapi/get-started/use-with-claude).
 
 </TabItem>
 <TabItem value="cli" label="CLI">
 
-Declare the locales in the recipe (or pass `--target-locale` at `kapi init` time):
+Declare the locales in `kapi.yaml` (or pass `--target-locale` at `kapi init` time):
 
 ```yaml title="kapi.yaml"
 defaults:
@@ -65,9 +65,9 @@ The `target:` sets where a translated file goes. `kapi add` writes it for you
 a pattern `kapi init` already added without one. It rejects two cases. The
 first is a target inside the pattern it comes from, which would make the
 collection track its own output as source. The second is a pattern whose entry
-already declares a different target; change that one in the recipe.
+already declares a different target; change that one in `kapi.yaml`.
 
-A file belongs to the first entry in the recipe whose pattern matches it, so a
+A file belongs to the first entry in `kapi.yaml` whose pattern matches it, so a
 target applies to the files its entry matches first. `kapi add` counts those,
 lists each other file with the entry that matched it, and rejects a pattern
 whose files all belong to earlier entries.

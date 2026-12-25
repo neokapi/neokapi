@@ -29,7 +29,7 @@ export function kindLabel(kind: string): string {
     case "review_summary":
       return t("Review", "project feed kind");
     case "recipe_change":
-      return t("Recipe", "project feed kind");
+      return t("Project settings", "project feed kind");
     case "context_change":
       return t("Context", "project feed kind");
     case "change_set":
@@ -593,7 +593,7 @@ function recipeSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
     // The preview lists each change; the sentence counts them.
     const count = added.length + removed.length + collections.length + settings.length;
     return tx(
-      "{count, plural, one {{actor} made # change to the recipe} other {{actor} made # changes to the recipe}}",
+      "{count, plural, one {{actor} made # change to the project settings} other {{actor} made # changes to the project settings}}",
       { actor, count },
     );
   }

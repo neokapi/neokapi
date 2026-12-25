@@ -134,7 +134,7 @@ func (a *App) RunFromProject(cmd Command, flowName, projectPath string, opts Run
 		spec = pf.Spec
 	}
 	if spec == nil {
-		return fmt.Errorf("flow %q not found in project file %s", flowName, projectPath)
+		return fmt.Errorf("flow %q not found in project manifest %s", flowName, projectPath)
 	}
 
 	if len(inputPaths) > 0 {
@@ -162,7 +162,7 @@ func (a *App) RunFromProject(cmd Command, flowName, projectPath string, opts Run
 			inputPaths = append(inputPaths, rf.Path)
 		}
 		if len(inputPaths) == 0 {
-			return errors.New("no input files found. Specify --input (-i) or add content patterns to the project file")
+			return errors.New("no input files found. Specify --input (-i) or add content patterns to kapi.yaml")
 		}
 	}
 

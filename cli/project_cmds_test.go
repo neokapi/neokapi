@@ -266,7 +266,7 @@ func TestInitCmd_mintID(t *testing.T) {
 	require.NoError(t, project.ValidateID(p.ID))
 	assert.Equal(t, "existing", p.Name)
 	assert.Contains(t, first, p.ID)
-	assert.Contains(t, first, "written to the recipe")
+	assert.Contains(t, first, "written to kapi.yaml")
 
 	body, err := os.ReadFile(recipePath)
 	require.NoError(t, err)

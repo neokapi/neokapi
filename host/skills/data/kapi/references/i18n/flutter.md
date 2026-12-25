@@ -56,7 +56,7 @@ three are catalog-first: add the key + text, run codegen, reference it.
   ```bash
   kapi init --framework flutter --target-locale fr --target-locale de
   ```
-  writes the recipe mapping `lib/l10n/app_en.arb` → `lib/l10n/app_{lang}.arb`.
+  writes `kapi.yaml` mapping `lib/l10n/app_en.arb` → `lib/l10n/app_{lang}.arb`.
   ARB is auto-detected natively; ICU placeholders and `@`/`@@` metadata are
   preserved. Always pseudo-translate first:
   ```bash

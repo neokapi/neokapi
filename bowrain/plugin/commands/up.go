@@ -47,15 +47,15 @@ var upCmd = &cobra.Command{
 flow over all content across every target language, looping until every gated
 scope ships or waits for review.
 
-In a server-connected project (a recipe with a server: block) the loop runs on
+In a server-connected project (a kapi.yaml with a server: block) the loop runs on
 the Bowrain server by default, on the org's keys, against the org's Memory and
 terminology, and this command pushes local changes, streams the server run's
 live progress, and pulls the produced targets when the run finishes. Translations
 waiting for review land in the team's review queue on the server.
 
 The push phase carries the same payload as kapi push: content blocks, governed
-terminology edits, and the recipe-bound voice profile (upserted into the
-workspace's voice profiles by name; the recipe states whether one is bound).
+terminology edits, and the voice profile kapi.yaml binds (upserted into the
+workspace's voice profiles by name; kapi.yaml states whether one is bound).
 
   --local   run the loop on this machine instead, then push the results so the
             server stays up to date.

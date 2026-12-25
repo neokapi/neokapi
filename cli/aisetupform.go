@@ -77,7 +77,7 @@ func (formPrompter) APIKey(providerLabel string) (string, error) {
 		huh.NewGroup(
 			huh.NewInput().
 				Title(providerLabel + " API key").
-				Description("Stored in the OS keychain, never in the recipe.").
+				Description("Stored in the OS keychain, never in kapi.yaml.").
 				EchoMode(huh.EchoModePassword).
 				Value(&key).
 				Validate(func(s string) error {

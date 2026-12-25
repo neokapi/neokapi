@@ -171,7 +171,7 @@ func (h *navHistory) GoverningAt(ctx context.Context, document, variant string, 
 	if in.Voice != nil && strings.HasPrefix(in.VoiceSource, "pack:") {
 		in.Limits = append(in.Limits, "The voice is a starter pack, which ships with kapi rather than the log, so it is read as this release holds it.")
 	}
-	in.Limits = append(in.Limits, "The recipe is read as it is now: its history is in version control, not the operation log.")
+	in.Limits = append(in.Limits, "kapi.yaml is read as it is now: its history is in version control, not the operation log.")
 	return in, nil
 }
 

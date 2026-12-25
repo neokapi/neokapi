@@ -51,9 +51,9 @@ func TestDogfoodRecipeResolves(t *testing.T) {
 			collection: "neokapi-docs",
 			profile:    "neokapi",
 			channel:    "docs",
-			source:     "web/docs/reference/project-file.mdx",
+			source:     "web/docs/reference/project-manifest.mdx",
 			wantPath:   "web/docs/**/*.mdx",
-			wantTarget: "web/i18n/nb/docusaurus-plugin-content-docs/current/reference/project-file.mdx",
+			wantTarget: "web/i18n/nb/docusaurus-plugin-content-docs/current/reference/project-manifest.mdx",
 		},
 		{
 			collection: "neokapi-demos",

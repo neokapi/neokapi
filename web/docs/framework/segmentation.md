@@ -159,7 +159,7 @@ stable whichever engine ran. Pass `--trim-leading-whitespace=false` /
 segment detail, use `kapi inspect`. For every flag, see the
 [command reference](/commands).
 
-## In a flow and a recipe {#in-a-flow-and-a-recipe}
+## In a flow and in `kapi.yaml` {#in-a-flow-and-a-recipe}
 
 Segmentation is a normal annotation stage. Put it ahead of translation so each
 segment translates as its own unit and memory lookup keys on sentences:
@@ -173,7 +173,7 @@ steps:
   - tool: translate          # translate the remainder
 ```
 
-In a [`kapi.yaml` project](/reference/project-file) the same stage is defined in a named
+In a [`kapi.yaml` project](/reference/project-manifest) the same stage is defined in a named
 flow, so every run segments consistently and the boundaries feed the
 project's content memory.
 

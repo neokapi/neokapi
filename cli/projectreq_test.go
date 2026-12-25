@@ -71,7 +71,7 @@ func TestLoadProjectInteractive_NonTTY_NoYes_ReturnsActionableError(t *testing.T
 		AssumeYes: false,
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `recipe requires plugin "bowrain"`)
+	assert.Contains(t, err.Error(), `kapi.yaml requires plugin "bowrain"`)
 	assert.Contains(t, err.Error(), "kapi plugin install bowrain")
 }
 
@@ -138,7 +138,7 @@ func TestLoadProjectInteractive_TTY_DeclineConfirm_ReturnsActionableError(t *tes
 		InstallFn: stubInstall,
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `recipe requires plugin "bowrain"`)
+	assert.Contains(t, err.Error(), `kapi.yaml requires plugin "bowrain"`)
 	assert.Equal(t, 0, installCalls, "decline should skip install entirely")
 }
 
@@ -227,7 +227,7 @@ func TestLoadProjectInteractive_PostInstallValidateRequires_FailsWhenStillMissin
 		InstallFn: stubInstall,
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `recipe requires plugin "bowrain"`)
+	assert.Contains(t, err.Error(), `kapi.yaml requires plugin "bowrain"`)
 }
 
 func TestConfirm_AcceptsYesAndEmpty(t *testing.T) {

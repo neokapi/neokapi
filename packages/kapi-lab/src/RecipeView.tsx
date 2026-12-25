@@ -33,15 +33,15 @@ export default function RecipeView({ recipe }: RecipeViewProps): React.ReactElem
     <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-card p-3">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-          The recipe this canvas is
+          The kapi.yaml this canvas is
         </span>
         <span className="text-[10px] text-muted-foreground">
           highlighted: project scope (<code>defaults</code>)
         </span>
       </div>
       <p className="text-[11px] leading-relaxed text-muted-foreground">
-        Everything you design here serializes to a <code>kapi.yaml</code> recipe, the committed file
-        kapi works from. <code>defaults.tools</code> is project scope (every flow inherits it; a
+        Everything you design here serializes to <code>kapi.yaml</code>, the committed file kapi
+        works from. <code>defaults.tools</code> is project scope (every flow inherits it; a
         step&apos;s own config wins per key); the flow&apos;s steps are the nodes on the canvas.
         Edit the flow and watch the YAML follow.
       </p>

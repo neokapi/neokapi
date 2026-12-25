@@ -30,7 +30,7 @@ func (c *Connector) collectionFilter(names []string) (map[string]bool, error) {
 	for _, n := range names {
 		if !declared[n] {
 			slices.Sort(known)
-			return nil, fmt.Errorf("pull --collection: the recipe declares no collection named %q. It declares: %s", n, strings.Join(known, ", "))
+			return nil, fmt.Errorf("pull --collection: kapi.yaml declares no collection named %q. It declares: %s", n, strings.Join(known, ", "))
 		}
 		only[n] = true
 	}

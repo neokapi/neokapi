@@ -213,7 +213,7 @@ person can land an edit over its findings, so do not try to override one.
 
 An agent's term is recorded as a suggestion, which a person keeps in review.
 An agent's change is refused as `not_permitted` when it writes a
-content-memory pair or the recipe (record a suggestion instead), records a
+content-memory pair or a field of `kapi.yaml` (record a suggestion instead), records a
 review decision other than a pre-review, or sends `if_match: "*"` in place of
 the revision it read. The refusal names what to do instead. Both refusals exit
 on the gate code (3).
@@ -328,7 +328,7 @@ they apply:
 
 ## Write a translation
 
-In a project, the file of a translation the recipe keeps (`de/guide.md` for
+In a project, the file of a translation `kapi.yaml` keeps (`de/guide.md` for
 `docs/guide.md`) is an edition of its source: write it through the source
 document, with the language as the edition. A block the translation does not
 hold yet takes `if_match: "absent"`, and the change set creates the file. Keep
@@ -387,7 +387,7 @@ verbatim in every language, or `false` to clear that. One that omits it leaves
 the flag as it is.
 
 A `term`, `memory` or `recipe` operation writes the project's context or its
-recipe directly, which is a person's decision, and so is a `decide` other than
+`kapi.yaml` directly, which is a person's decision, and so is a `decide` other than
 `prereview`. kapi records each operation as whoever runs the command, so run from
 your shell such an operation is refused, and the change set with it. Send your
 content edits on their own, record the rule as a suggestion instead

@@ -281,7 +281,7 @@ wholly new, and reads each changed file once. `kapi check --staged` checks what
 a commit made now would record: the staged changes, with each file read from the
 index. An unstaged edit or an untracked file leaves the result unchanged, and a
 finding's lines are the lines in the index. Inside a project, a staged file
-is content when the recipe declares its path, whether or not the working tree
+is content when `kapi.yaml` declares its path, whether or not the working tree
 still contains it. An index with an unresolved merge conflict is rejected.
 `--diff-file <path>` reads a unified diff you already have, or standard input
 with `-`. Named files narrow the scope.
@@ -294,12 +294,12 @@ untracked files and uncommitted edits never count, a finding's lines are the
 lines in B, and the range checks the same from any checkout, including one
 at another commit.
 
-Every diff check uses the recipe, voice profiles and terms on disk
+Every diff check uses `kapi.yaml`, voice profiles and terms on disk
 where kapi runs. For a range, those are the current rules, never the
 versions in B, so each commit in a range is checked against today's rules. A pull
 request check needs that, and so does a search of history for the commit where
 a file first broke a rule. Inside a project, a file in B is
-content when that recipe declares its path.
+content when that `kapi.yaml` declares its path.
 [Check changes in git](/kapi/recipes/verify-content#check-changes-in-git) has a
 pre-commit hook, a pull request check, a sweep for the commits that added
 findings and a `git bisect run` wrapper built on these flags.
@@ -318,7 +318,7 @@ changed line inside a comment checks that comment whole, and a change to code or
 to directives alone leaves the file `untouched`. Where the language has a
 formatter, it compares only the comments the change touched, and it catches its
 canary as it does when kapi checks the whole file.
-When a recipe declares the comments of a file a reader parses, such as a YAML,
+When a `kapi.yaml` declares the comments of a file a reader parses, such as a YAML,
 Markdown or PO file with `comments: true`, each comment is a block beside the
 reader's blocks, and a changed line takes whichever block it sits in.
 
@@ -337,7 +337,7 @@ The report's `scope` lists every file the diff names with a status:
   rename or a mode change;
 - `no_content`, `no_reader` or `deleted`, where the reason of a `no_reader`
   file the project declares in a plugin's format names the plugin to install;
-- `out_of_scope`, for a file a project's recipe does not declare as content, or
+- `out_of_scope`, for a file a project's `kapi.yaml` does not declare as content, or
   one outside the files named;
 - `did_not_run`, with the reason, for a changed file whose touched content
   cannot be located: a format that keeps no record of where its content sits, a

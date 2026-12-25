@@ -214,7 +214,7 @@ func ApplyChange(proj *project.KapiProject, change Change) (*project.KapiProject
 				return &out, nil
 			}
 		}
-		return nil, fmt.Errorf("move: the recipe declares no collection %q", change.Collection)
+		return nil, fmt.Errorf("move: kapi.yaml declares no collection %q", change.Collection)
 	case ChangeVoice:
 		binding := &project.VoiceBinding{Profile: change.Voice}
 		if pack, ok := strings.CutPrefix(change.Voice, "pack:"); ok {
@@ -227,7 +227,7 @@ func ApplyChange(proj *project.KapiProject, change Change) (*project.KapiProject
 		}
 		prof, ok := proj.Profiles[change.Profile]
 		if !ok {
-			return nil, fmt.Errorf("voice: the recipe declares no profile %q (write %s=<voice> for defaults.voice)",
+			return nil, fmt.Errorf("voice: kapi.yaml declares no profile %q (write %s=<voice> for defaults.voice)",
 				change.Profile, DefaultsVoice)
 		}
 		prof.Voice = binding

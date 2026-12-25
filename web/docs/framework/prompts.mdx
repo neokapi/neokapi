@@ -69,7 +69,7 @@ provider: anthropic  model: claude-sonnet-5
   [constraint · framework]
   Preserve placeholders such as {0}, %s and {{name}} exactly.
 
-  [instruction · --instruction / recipe]
+  [instruction · --instruction / kapi.yaml]
   Instruction (apply when translating):
   Informal register. Keep product names in English.
 
@@ -116,7 +116,7 @@ A kapi prompt is a document assembled from sections with **different owners**:
       sub: "the steering surface",
       role: "translate",
       steps: [
-        "instruction: from --instruction or the recipe",
+        "instruction: from --instruction or kapi.yaml",
         "voice profile: from your voice profile",
         "terminology: from your terms store",
       ],
@@ -140,7 +140,7 @@ placeholder or mangles an inline tag cannot be written back into the source
 file: it breaks the round trip. No flag or setting removes these rules.
 
 **Your project supplies the steering.** The instruction, the voice profile and the
-pinned terms make the output fit your project. You declare them in the recipe,
+pinned terms make the output fit your project. You declare them in `kapi.yaml`,
 the [voice profile](/framework/checks/voice) and the
 [terms store](/framework/terminology), and never type them into a prompt.
 
@@ -157,7 +157,7 @@ prompt is fixed.
 | You want                              | You set                                                |
 | ------------------------------------- | ------------------------------------------------------ |
 | A one-off directive for this run      | `--instruction "informal register"`                    |
-| A standing directive for the project  | `defaults.tools.translate.instruction` in the recipe   |
+| A standing directive for the project  | `defaults.tools.translate.instruction` in `kapi.yaml`   |
 | Consistent tone and phrasing          | A [voice profile](/framework/checks/voice) |
 | Specific terms translated a fixed way | A [terms store](/framework/terminology)                |
 | A term kept exactly as written        | A concept marked do-not-translate, or `--dnt`          |
@@ -174,7 +174,7 @@ defaults:
       instruction: "Informal register. Keep product names in English."
 ```
 
-Everything in that recipe is visible in the prompt, and `--explain-prompts`
+Everything in that `kapi.yaml` is visible in the prompt, and `--explain-prompts`
 shows which section each line landed in. If a pinned term is not reaching
 the model, this is how you find out.
 

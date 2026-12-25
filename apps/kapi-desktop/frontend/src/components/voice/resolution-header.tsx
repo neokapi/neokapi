@@ -86,10 +86,10 @@ export function ResolutionChain({ point }: { point: VoicePoint }) {
  * profile was selected and where it lives sit in the tooltip.
  */
 export function bindingPhrase(field?: string): string {
-  if (field === "defaults.voice") return t("Bound in the recipe's defaults");
+  if (field === "defaults.voice") return t("Bound in the project's defaults");
   const profile = field ? /^profiles\.([^.]+)\.voice$/.exec(field)?.[1] : undefined;
   if (profile) return t("Bound in the {profile} profile", { profile });
-  return t("Bound in the recipe");
+  return t("Bound in kapi.yaml");
 }
 
 /**

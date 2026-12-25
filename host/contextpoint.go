@@ -533,7 +533,7 @@ func (a *App) ContextSourcesAt(cmd Command, req ContextPointRequest) (ContextPoi
 	proj, lerr := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true})
 	if lerr != nil {
 		src.Path = req.Path
-		src.RecipeErr = fmt.Errorf("this project's recipe could not be read, so no point could be resolved: %w", lerr)
+		src.RecipeErr = fmt.Errorf("this project's kapi.yaml could not be read, so no point could be resolved: %w", lerr)
 		return src, noop
 	}
 	a.AttachContextAssets(ctx, root, proj)
@@ -719,15 +719,15 @@ func (a *App) adHocVoice(ctx context.Context, cmd Command, src *ContextPointSour
 		if p, lerr := lookupProfileIn(ctx, store, req.Profile); lerr == nil {
 			src.Voice = coreprofile.ResolveProfile(p, req.Locale, "", "")
 			src.VoiceSource = "store:" + req.Profile
-			return "no recipe declares this profile: answered from the local voice store, so no terms or governance window applies"
+			return "no kapi.yaml declares this profile: answered from the local voice store, so no terms or governance window applies"
 		}
 	}
 	if p, perr := packs.Load(req.Profile); perr == nil {
 		src.Voice = coreprofile.ResolveProfile(p, req.Locale, "", "")
 		src.VoiceSource = "pack:" + req.Profile
-		return "no recipe declares this profile: answered from the built-in pack, so no terms or governance window applies"
+		return "no kapi.yaml declares this profile: answered from the built-in pack, so no terms or governance window applies"
 	}
-	src.ProfileErr = fmt.Errorf("no profile named %q is declared by a recipe, held in the local voice store, or shipped as a pack", req.Profile)
+	src.ProfileErr = fmt.Errorf("no profile named %q is declared by the project's kapi.yaml, held in the local voice store, or shipped as a pack", req.Profile)
 	return ""
 }
 
@@ -1362,7 +1362,7 @@ func (r *ContextAnswer) suggestedLines() []string {
 func (r *ContextAnswer) where() string {
 	if r.Scope == ScopeProfile {
 		if r.Point.Profile != "" {
-			return fmt.Sprintf("Profile `%s`, addressed by name: no recipe point stands behind it.", r.Point.Profile)
+			return fmt.Sprintf("Profile `%s`, addressed by name: no point in a project stands behind it.", r.Point.Profile)
 		}
 		return "No point resolved."
 	}

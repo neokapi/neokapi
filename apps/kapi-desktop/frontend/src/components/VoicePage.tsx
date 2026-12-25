@@ -495,7 +495,7 @@ export function VoicePage({ tabID, result, editable = true, save, valueSets }: V
               <PageContainer width="narrow">
                 <EmptyHint
                   title={t("This project declares no points")}
-                  description={t("Open the recipe to bind a voice profile.")}
+                  description={t("Open kapi.yaml to bind a voice profile.")}
                 />
               </PageContainer>
             ) : (

@@ -226,7 +226,7 @@ type NoStoreError struct {
 }
 
 func (e *NoStoreError) Error() string {
-	return fmt.Sprintf("%s %q does not exist under %s, and a recipe never creates one", e.Kind, e.Name, e.Dir)
+	return fmt.Sprintf("%s %q does not exist under %s, and kapi.yaml never creates one", e.Kind, e.Name, e.Dir)
 }
 
 // Is reports fs.ErrNotExist.

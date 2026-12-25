@@ -94,9 +94,9 @@ well. It connects the checkout to the project in your workspace.
 A project you created without `--server` is local and has no link. Connect it
 with step 3.
 
-## What the recipe records {#what-the-recipe-records}
+## What `kapi.yaml` records {#what-the-recipe-records}
 
-`kapi.yaml` is the recipe. Connecting adds two entries to it:
+`kapi.yaml` is the **project manifest**. Connecting adds two entries to it:
 
 ```yaml title="kapi.yaml"
 requires:
@@ -115,7 +115,7 @@ server:
 | `assets` | Whether images are sent (`enabled`), up to what size (`max_size`), and which are left out (`exclude`) |
 
 Collections, languages, gates and flows are kapi's own keys, described in
-<KapiLink to="/reference/project-file">the project file reference</KapiLink>.
+<KapiLink to="/reference/project-manifest">the project manifest reference</KapiLink>.
 
 ## What to commit {#what-to-commit}
 
@@ -131,7 +131,7 @@ under [Context](/server/context).
 
 ## Settings a push carries {#settings-a-push-carries}
 
-Three settings in the recipe control what the server does with the project. A
+Three settings in `kapi.yaml` control what the server does with the project. A
 push sends them, and the server applies them when you push to the project's
 default stream, which is `main` unless the project records another.
 
@@ -146,7 +146,7 @@ can make one looser. For anyone else the server keeps its value, and the push
 says so:
 
 ```text
-Server setting translate_after stays established: the recipe asks for none, which allows more than the project does. A workspace owner or admin (manage_project) applies it by pushing the recipe.
+Server setting translate_after stays established: kapi.yaml asks for none, which allows more than the project does. A workspace owner or admin (manage_project) applies it by pushing kapi.yaml.
 ```
 
 The audit log records each change with the person who pushed it.

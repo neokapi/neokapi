@@ -90,7 +90,7 @@ file as it is.
 Every assistant also reads the project's **rules files**. Connect writes the
 project's rules into `AGENTS.md` and `CLAUDE.md`, at the root and in each
 folder whose rules differ, where an assistant loads them as it starts. A folder
-opened without a recipe gets its `kapi.yaml` first, since the server entry
+opened without a `kapi.yaml` gets one first, since the server entry
 refers to it.
 
 The files sit in the project, and you commit them like any other file, so a

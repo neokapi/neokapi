@@ -57,7 +57,7 @@ defaults:
 	// Unknown keys: never invented, hint names the accepted surface.
 	_, err = RecipeConfigGet(recipe, "nonsense.key")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "unknown recipe key")
+	assert.Contains(t, err.Error(), "unknown kapi.yaml key")
 	err = RecipeConfigSet(recipe, "bogus", "x")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "kapi config get/set")

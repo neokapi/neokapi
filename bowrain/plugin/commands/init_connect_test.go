@@ -170,7 +170,7 @@ func TestInitConnectRefusesTheEarlierServerKey(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, body, 0o600))
 
 	err := runInitConnectCommand(t, root, "--server", srv.URL, "--anonymous")
-	require.ErrorContains(t, err, "bowrain: is no longer a recipe key. Use server")
+	require.ErrorContains(t, err, "bowrain: is no longer a key of kapi.yaml. Use server")
 	assert.NotContains(t, err.Error(), "no kapi project found")
 	assert.Empty(t, requests(), "no project is created")
 	after, err := os.ReadFile(path)

@@ -81,7 +81,7 @@ kapi terms list
 
 ### 3. A project's authoritative store {#3-a-projects-authoritative-store}
 
-When a command runs inside a [kapi project](/reference/project-file), and no
+When a command runs inside a [kapi project](/reference/project-manifest), and no
 `--name`, `--local`, or `--file` flag is given, `kapi memory` and `kapi terms`
 use the project's authoritative stores. Both are tables in the project's context
 store, which sits in a workspace under your data directory, outside the
@@ -193,4 +193,4 @@ matches.
   [`kapi terms`](/reference/commands/terms), command references.
 - [Pre-translate from memory](/kapi/recipes/pre-translate-from-memory): a
   pipeline that uses these stores.
-- [Project file](/reference/project-file): the `kapi.yaml` recipe and discovery.
+- [Project manifest](/reference/project-manifest): the format of `kapi.yaml`, and how kapi finds it.
