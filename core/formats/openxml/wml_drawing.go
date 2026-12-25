@@ -337,7 +337,7 @@ func (p *wmlParser) extractTxbxContent(
 				if err := p.extractTxbxParagraph(idec, out, partPath, emitBlock, txbxCfs); err != nil {
 					return err
 				}
-			} else if t.Name.Local == "tbl" || t.Name.Local == "tr" || t.Name.Local == "tc" {
+			} else if holdsTxbxBlocks(t.Name.Local) {
 				p.names().writeRawStartElementTo(out, t)
 				if err := p.extractTxbxContent(dec, out, t, partPath, emitBlock, txbxCfs); err != nil {
 					return err
@@ -364,16 +364,23 @@ func (p *wmlParser) extractTxbxContent(
 	}
 }
 
+// holdsTxbxBlocks reports whether an element of a text box holds paragraphs: a
+// table with its rows and cells, a content control (ECMA-376-1 §17.5.2), a
+// custom XML element or a smart tag (§17.5.1). Its properties are copied like
+// any other element.
+func holdsTxbxBlocks(name string) bool {
+	switch name {
+	case "tbl", "tr", "tc", "sdt", "sdtContent", "customXml", "smartTag":
+		return true
+	}
+	return false
+}
+
 // extractTxbxParagraph parses a <w:p> from a textbox body: the
 // caller has already positioned the decoder right after the <w:p>
-// start tag. We re-implement a minimal subset of parseParagraph's
-// behaviour here, capturing pPr verbatim and collecting <w:r>
-// runs for blocking, then emit the paragraph block and write a
-// `<w:p><pPr/><!--KAPI-PARA:id--></w:p>` to out.
-//
-// Hyperlinks, sdt, ins/del/moveTo/moveFrom, and AlternateContent
-// inside textboxes are rare; we skip them via skipElement to keep
-// this scoped. Future fixtures can extend.
+// start tag. It captures pPr verbatim and reads the rest with
+// paragraphContent, as the body does, then emits the paragraph block and
+// writes a `<w:p><pPr/><!--KAPI-PARA:id--></w:p>` to out.
 //
 // cfs is the textbox-scoped complex-field state shared across sibling
 // paragraphs inside one `<w:txbxContent>` so a HYPERLINK that opens in
@@ -383,8 +390,7 @@ func (p *wmlParser) extractTxbxContent(
 // paragraphs.
 func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, partPath string, emitBlock func(*model.Block), cfs *complexFieldState) error {
 	var paraProps string
-	var runs []textRun
-	var bms bookmarkSkipState
+	content := paragraphContent{p: p, cfs: cfs}
 
 	for {
 		tok, err := dec.Token()
@@ -393,72 +399,22 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
-			switch t.Name.Local {
-			case "pPr":
+			if t.Name.Local == "pPr" {
 				raw, _, err := captureParaProps(dec, t)
 				if err != nil {
 					return err
 				}
 				paraProps = raw
-			case "r":
-				rawStart := p.names().startElementToRaw(t)
-				rs, err := p.parseRunWithFieldState(dec, cfs, rawStart)
-				if err != nil {
-					return err
-				}
-				rs = filterFieldRuns(rs, cfs)
-				if cfs.active && !cfs.extractable {
-					rs = dropTextRuns(rs)
-				}
-				if cfs.active && cfs.extractable && !cfs.atResult {
-					rs = dropTextRuns(rs)
-				}
-				runs = append(runs, rs...)
-			case "bookmarkStart", "bookmarkEnd":
-				// See parseParagraph for the bookmark capture rationale.
-				bookmark, captured, err := p.captureBookmark(dec, t, &bms)
-				if err != nil {
-					return err
-				}
-				if captured {
-					runs = append(runs, bookmark)
-				}
-			case "fldSimple":
-				// See parseParagraph for the fldSimple rationale.
-				raw, err := captureRawElement(dec, t)
-				if err != nil {
-					return err
-				}
-				raw = protectFieldPayloadFromStripping(raw)
-				runs = append(runs, textRun{text: "\u0018:fldSimple", data: raw})
-			case "smartTag":
-				// See parseParagraph for the smartTag rationale —
-				// transparent run-container unwrap per ECMA-376
-				// Part 1 §17.5.1.9 and upstream Okapi RunContainer.
-				rawStart := p.names().startElementToRaw(t)
-				if err := p.parseSmartTag(dec, &runs, cfs, rawStart); err != nil {
-					return err
-				}
-			case "commentRangeStart", "commentRangeEnd":
-				// See parseParagraph for the comment-range rationale.
-				marker, err := p.captureCommentRangeMarker(dec, t)
-				if err != nil {
-					return err
-				}
-				runs = append(runs, marker)
-			case "proofErr", "permStart", "permEnd":
-				if err := skipElement(dec); err != nil {
-					return err
-				}
-			default:
-				if err := skipElement(dec); err != nil {
-					return err
-				}
+				continue
+			}
+			if err := content.child(dec, t); err != nil {
+				return err
 			}
 		case xml.EndElement:
 			if t.Name.Local != "p" {
 				continue
 			}
+			runs := content.runs
 			commonRPr := commonRPrChildren(runs)
 			commonRPrXML := joinRPrChildren(commonRPr)
 			merged := mergeRuns(runs)
