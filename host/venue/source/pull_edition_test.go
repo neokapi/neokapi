@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -235,6 +236,8 @@ type pulling struct {
 	root   string
 	conn   *Connector
 	served []apiclient.SyncBlock
+	// decisions are the server's new decisions.
+	decisions []venue.UnitDecision
 }
 
 // newPulling writes files under a new project root and connects the project,
@@ -262,7 +265,7 @@ func newPulling(t *testing.T, target model.LocaleID, item coreproj.Collection, f
 			http.Error(w, "down", http.StatusBadGateway)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(apiclient.RichPullResponse{Cursor: 42, Blocks: p.served})
+		_ = json.NewEncoder(w).Encode(apiclient.RichPullResponse{Cursor: 42, Blocks: p.served, Decisions: p.decisions})
 	})
 	mux.HandleFunc("POST "+metaPath+"/sync/main/wordings", func(w http.ResponseWriter, r *http.Request) {
 		if p.wordings == nil {

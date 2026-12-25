@@ -247,13 +247,15 @@ func TestPull_KeepsAWordingTheServerNeverHad(t *testing.T) {
 	})
 }
 
-// Every format writes a translation in its own way: escaped, with entities, or
-// with its lines broken elsewhere. A new machine must read each wording in the
-// file as the one the server had, or a pull would leave old drafts everywhere.
-func TestPull_KnowsTheServersWordingInEveryFormat(t *testing.T) {
+// pulledFormat is a document of a format, and where its translation goes.
+type pulledFormat struct{ file, target, source string }
+
+// pulledFormats are documents whose texts each format writes in a way of its own.
+func pulledFormats(t *testing.T) map[string]pulledFormat {
+	t.Helper()
 	word, err := os.ReadFile(filepath.FromSlash("../../../core/formats/openxml/testdata/formatted.docx"))
 	require.NoError(t, err)
-	cases := map[string]struct{ file, target, source string }{
+	return map[string]pulledFormat{
 		"json":       {"en.json", "{lang}.json", `{"a": "Save \"all\" & 5 < 6", "b": "It's R&D\nnext line", "c": "Hi {name}, caf\u00e9", "d": "Path C:\\temp\\new"}`},
 		"yaml":       {"en.yaml", "{lang}.yaml", "a: \"Save: \\\"all\\\" # now\"\nb: |\n  Two\n  lines\nc: it's & that\nd: >\n  Folded text\n  goes on\n"},
 		"properties": {"en.properties", "{lang}.properties", "a=Save all\\: now\nb=It''s {0} \\\n  long\nc=Caf\\u00e9 \\\\ temp\n"},
@@ -277,7 +279,13 @@ func TestPull_KnowsTheServersWordingInEveryFormat(t *testing.T) {
 		"srt":          {"en.srt", "{lang}.srt", "1\n00:00:00,000 --> 00:00:02,000\nSave all & more\nnow\n\n2\n00:00:03,000 --> 00:00:04,000\nIt's done\n"},
 		"openxml":      {"en.docx", "{lang}.docx", string(word)},
 	}
-	for name, tc := range cases {
+}
+
+// Every format writes a translation in its own way: escaped, with entities, or
+// with its lines broken elsewhere. A new machine must read each wording in the
+// file as the one the server had, or a pull would leave old drafts everywhere.
+func TestPull_KnowsTheServersWordingInEveryFormat(t *testing.T) {
+	for name, tc := range pulledFormats(t) {
 		t.Run(name, func(t *testing.T) {
 			item := coreproj.Collection{Path: tc.file, Target: tc.target, Format: &coreproj.FormatSpec{Name: name}}
 			s := newWordingServer(item)

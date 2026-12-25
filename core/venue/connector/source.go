@@ -280,6 +280,10 @@ type PullResult struct {
 	// pull wrote), and each names its rule. A held translation never fails a
 	// pull, --fail-on-unwritten included: its language lags for that string.
 	Held []UnwrittenEdition
+	// Filled lists the translations the pull took from what earlier pulls
+	// brought, because the files here lacked them: the file held the source's
+	// words, or nothing.
+	Filled []FilledEdition
 }
 
 // Reasons a pull skips an item, in SkippedItem.Reason.

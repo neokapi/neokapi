@@ -693,6 +693,9 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	for _, u := range res.Held {
 		resp.Held = append(resp.Held, &pb.UnwrittenEdition{File: u.File, Block: u.Block, Language: u.Language, Reason: u.Reason, Rule: u.Rule})
 	}
+	for _, f := range res.Filled {
+		resp.Filled = append(resp.Filled, &pb.FilledEdition{File: f.File, Block: f.Block, Language: f.Language})
+	}
 	for _, s := range res.Skipped {
 		resp.Skipped = append(resp.Skipped, &pb.SkippedItem{Item: s.Item, Language: s.Language, Collection: s.Collection, Reason: s.Reason})
 	}
@@ -747,15 +750,12 @@ func (d *daemonService) Health(ctx context.Context, req *pb.HealthRequest) (*pb.
 	return &pb.HealthResponse{
 		Version:       pluginVersion,
 		UptimeSeconds: int64(time.Since(d.startedAt).Seconds()),
-		// host/pluginhost.FeaturePushPreview: this daemon acts on
-		// PushRequest.preview and its overlay origin. "push.preview" stays
-		// for a kapi that predates origins: its preview reaches the daemon,
-		// which refuses it for naming no origin, rather than being refused
-		// as a feature the plugin lacks. "push.replace_settings"
-		// (host/pluginhost.FeaturePushReplaceSettings): this daemon acts on
-		// PushRequest.replace_settings. "pull.collections"
-		// (host/pluginhost.FeaturePullCollections): this daemon acts on
-		// PullRequest.collections.
+		// This daemon acts on PushRequest.preview and its overlay origin
+		// (host/pluginhost.FeaturePushPreview), on PushRequest.replace_settings
+		// (FeaturePushReplaceSettings) and on PullRequest.collections
+		// (FeaturePullCollections). "push.preview" stays for a kapi that
+		// predates origins. The daemon then refuses its preview for naming no
+		// origin, and kapi does not say that the plugin lacks the feature.
 		Features: []string{"push.preview", "push.preview.origin", "push.replace_settings", "pull.collections"},
 	}, nil
 }

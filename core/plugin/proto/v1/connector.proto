@@ -324,6 +324,17 @@ message PullResponse {
   // The items the pull skipped because their source file is not in the
   // checkout, one entry per item and language.
   repeated SkippedItem skipped = 18;
+
+  // The translations of earlier pulls that this one wrote into files that
+  // lacked them.
+  repeated FilledEdition filled = 19;
+}
+
+// FilledEdition is a translation a pull wrote into a file that lacked it.
+message FilledEdition {
+  string file = 1;
+  string block = 2;
+  string language = 3;
 }
 
 // SkippedItem is one item and language a pull skipped because the item's

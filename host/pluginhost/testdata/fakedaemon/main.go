@@ -294,6 +294,13 @@ func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*
 			return nil, err
 		}
 	}
+	// FAKE_DAEMON_FILLED is the list of translations the pull filled in, as
+	// JSON.
+	if raw := os.Getenv("FAKE_DAEMON_FILLED"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &resp.Filled); err != nil {
+			return nil, err
+		}
+	}
 	// FAKE_DAEMON_SKIPPED is the list of skipped items the pull reports, as
 	// JSON.
 	if raw := os.Getenv("FAKE_DAEMON_SKIPPED"); raw != "" {

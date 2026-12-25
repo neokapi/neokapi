@@ -405,6 +405,40 @@ func TestPullRouteReportsTheHeldTranslations(t *testing.T) {
 	}
 }
 
+// TestPullRouteReportsWhatItFilledIn pins what `kapi pull` says about the
+// translations it wrote into files that lacked them: how many, each one with
+// --all, and always each one with --json.
+func TestPullRouteReportsWhatItFilledIn(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	const counted = "Filled in 2 translations your files were missing\n"
+	t.Setenv("KAPI_NO_PROJECT", "")
+	t.Setenv("KAPI_PROJECT", "")
+	t.Setenv("FAKE_DAEMON_UNWRITTEN", "")
+	t.Setenv("FAKE_DAEMON_HELD", "")
+	t.Setenv("FAKE_DAEMON_FILLED", `[{"file": "nb.json", "block": "open", "language": "nb"}, {"file": "nb.json", "block": "save", "language": "nb"}]`)
+	pull := func(args ...string) string {
+		r := newConnectorRoute(t)
+		return stdoutOf(t, func() {
+			require.NoError(t, r.dispatch(t, "pull", append([]string{"-p", proj}, args...)...))
+		})
+	}
+	out := pull()
+	assert.Contains(t, out, counted)
+	assert.NotContains(t, out, "block open")
+	assert.Contains(t, pull("--all"), counted+"  nb.json (nb), block open\n  nb.json (nb), block save\n")
+
+	var got struct {
+		Filled []map[string]string `json:"filled"`
+	}
+	out = pull("--json")
+	require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+	assert.Equal(t, []map[string]string{
+		{"file": "nb.json", "block": "open", "language": "nb"},
+		{"file": "nb.json", "block": "save", "language": "nb"},
+	}, got.Filled)
+}
+
 // TestPullRouteReportsTheLevel pins what `kapi pull` does with a pull that
 // fell back: it forwards --last-known, says which translations it wrote, and
 // fails only when it wrote none and --fail-on-unwritten asks for the failure.

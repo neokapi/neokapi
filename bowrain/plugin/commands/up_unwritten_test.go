@@ -104,6 +104,22 @@ func TestPullOutput_ListsTheUnwrittenTranslations(t *testing.T) {
 	assert.NotContains(t, string(data), "unwritten")
 }
 
+// What a pull filled in is counted in the text and listed in the JSON.
+func TestPullOutput_SaysWhatItFilledIn(t *testing.T) {
+	out := output.PullOutput{FilesWritten: 1, Filled: []connector.FilledEdition{{File: "nb.json", Block: "open", Language: "nb"}}}
+	var text bytes.Buffer
+	require.NoError(t, out.FormatText(&text))
+	assert.Contains(t, text.String(), "Filled in 1 translation your files were missing\n")
+	assert.NotContains(t, text.String(), "block open")
+
+	data, err := json.Marshal(out)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"filled":[{"file":"nb.json","block":"open","language":"nb"}]`)
+	data, err = json.Marshal(output.PullOutput{BlocksPulled: 5})
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "filled")
+}
+
 // An unwritten translation is reported and, by default, is not a failure:
 // kapi-action treats any non-zero exit as a failed run and delivers nothing.
 // --fail-on-unwritten is for a pipeline that would rather stop.

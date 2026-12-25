@@ -459,6 +459,9 @@ func pullServerResults(cmd *cobra.Command, stream *output.NDJSONStream, proj *pr
 		return nil, fmt.Errorf("post-pull automation: %w", err)
 	}
 	sendProjectContext(ctx, proj, pull.Context)
+	if !app.Quiet {
+		connector.WriteFilled(cmd.ErrOrStderr(), pull.Filled, false)
+	}
 	if jsonOut {
 		return pull.Unwritten, emitContext(cmd, stream, joinExchanges(exchange, pull.Context))
 	}

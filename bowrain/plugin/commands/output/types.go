@@ -215,8 +215,11 @@ type PullOutput struct {
 	// file, block, language, rule and reason. None was written and none fails
 	// the pull.
 	Held []connector.UnwrittenEdition `json:"held,omitempty"`
-	// ListHeld lists each held translation in text output (--all); JSON
-	// always carries every one.
+	// Filled lists the translations of earlier pulls that this one wrote into
+	// files that lacked them.
+	Filled []connector.FilledEdition `json:"filled,omitempty"`
+	// ListHeld lists each held and each filled in translation in text output
+	// (--all); JSON always carries every one.
 	ListHeld bool `json:"-"`
 
 	// Level says which translations the pull wrote: "live" (the server's),
@@ -263,6 +266,7 @@ func (o PullOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "%s %d governed concept(s), %d relation(s) into the local terms\n",
 			verb, o.ConceptsPulled, o.ConceptRelationsPulled)
 	}
+	connector.WriteFilled(w, o.Filled, o.ListHeld)
 	connector.WriteUnwritten(w, o.Unwritten)
 	connector.WriteHeld(w, o.Held, o.ListHeld)
 	if len(o.GovernanceDiverged) > 0 {

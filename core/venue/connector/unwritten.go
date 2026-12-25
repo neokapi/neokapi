@@ -145,3 +145,31 @@ func writeHeldLines(w io.Writer, held []UnwrittenEdition) {
 			termtext.Plain(u.Reason, unwrittenReasonLimit))
 	}
 }
+
+// FilledEdition is a translation that an earlier pull brought and that this one
+// wrote into a file that lacked it.
+type FilledEdition struct {
+	File     string `json:"file"`
+	Block    string `json:"block"`
+	Language string `json:"language"`
+}
+
+// WriteFilled says how many translations a pull filled in (PullResult.Filled),
+// and lists each when all is set (--all). It writes nothing when there are none.
+func WriteFilled(w io.Writer, filled []FilledEdition, all bool) {
+	switch n := len(filled); {
+	case n == 0:
+		return
+	case n == 1:
+		fmt.Fprintln(w, "Filled in 1 translation your files were missing")
+	default:
+		fmt.Fprintf(w, "Filled in %d translations your files were missing\n", n)
+	}
+	if !all {
+		return
+	}
+	for _, f := range filled {
+		fmt.Fprintf(w, "  %s (%s), block %s\n", termtext.Plain(f.File, unwrittenFileLimit),
+			termtext.Plain(f.Language, unwrittenLanguageLimit), termtext.Plain(f.Block, unwrittenBlockLimit))
+	}
+}
