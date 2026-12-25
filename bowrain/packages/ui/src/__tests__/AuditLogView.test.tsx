@@ -60,6 +60,24 @@ describe("AuditLogView", () => {
     expect(screen.getByText(/Kept their own work/)).toBeInTheDocument();
   });
 
+  it("tells a change that somebody withdrew from one that had nothing left to do", () => {
+    const closed = (id: number, data: Record<string, string>) => ({
+      ...entry,
+      id,
+      event_type: "changeset.abandoned",
+      data: JSON.stringify(data),
+    });
+    render(
+      <AuditLogView
+        title="Audit log"
+        entries={[closed(1, {}), closed(2, { nothing_left: "true" })]}
+        nameOf={nameOf}
+      />,
+    );
+    expect(screen.getByText(/Withdrew a change/)).toBeInTheDocument();
+    expect(screen.getByText(/Closed a change that had nothing left to do/)).toBeInTheDocument();
+  });
+
   it("keeps a resource's code out of the row", () => {
     render(
       <AuditLogView

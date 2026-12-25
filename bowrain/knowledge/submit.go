@@ -188,6 +188,9 @@ func PlatformEvent(ev MergeEvent, source, wsSlug, fallbackActor string, summary 
 	put("profile_id", ev.ProfileID)
 	put("project_id", ev.ProjectID)
 	put("stream", ev.Stream)
+	if ev.NothingLeft {
+		data["nothing_left"] = "true"
+	}
 	if ev.Change != nil {
 		maps.Copy(data, ev.Change.Data())
 	}

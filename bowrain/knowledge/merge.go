@@ -69,6 +69,9 @@ type MergeEvent struct {
 	// DecisionID names the act the event is part of, when no change-set does
 	// (OneDecision).
 	DecisionID string `json:"decision_id,omitempty"`
+	// NothingLeft says that nobody withdrew the change-set: it closed because a
+	// merge of it would change nothing anymore. The feed leaves it out.
+	NothingLeft bool `json:"nothing_left,omitempty"`
 }
 
 // MergeResult reports the outcome of merging a change-set: the conflicts that

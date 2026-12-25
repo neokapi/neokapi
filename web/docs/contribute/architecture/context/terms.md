@@ -284,6 +284,12 @@ or a claim token never approves. A tool stays the author of what it wrote,
 and the member who issued its token is recorded as the one it acted for.
 Every self-review is audited.
 
+Two members can send the same edit, each in a change-set of their own. An
+approval of one can leave the other with nothing to decide: every rule and
+term in it is in force already. The server then closes the other change-set,
+and a push proposes no change that would change nothing. A change-set that
+still changes one rule stays open for its reviewer.
+
 A member may approve a change when they hold the review permission and could
 make all of it themselves: each waiting operation would take effect as their
 own, and they decide each concept a change-set edits, as the concept stands and

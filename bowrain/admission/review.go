@@ -542,16 +542,60 @@ func Changes(ctx context.Context, tx platstore.ContextTx, project Project, ids [
 	return out[0], nil
 }
 
+// Undecided returns those of the waiting operations ids that leave a reviewer
+// something to decide, and what they change, for a change-set that is yet to be
+// proposed. Two members can record the same rule. Once one of the two is
+// approved, the other records again what the project's context log puts in
+// force already, word for word, and Undecided leaves it out. It returns nothing
+// when nothing else is left.
+func Undecided(ctx context.Context, tx platstore.ContextTx, project Project, ids []string) ([]string, []Difference, error) {
+	out, before, err := changesEach(ctx, tx, project, [][]string{ids})
+	if err != nil {
+		return nil, nil, err
+	}
+	again := map[string]bool{}
+	var left []Difference
+	for _, d := range out[0] {
+		if before.repeatedBy(d) {
+			again[d.Key.ID] = true
+		} else {
+			left = append(left, d)
+		}
+	}
+	if len(left) == 0 {
+		return nil, nil, nil
+	}
+	rest := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return again[id] })
+	if len(rest) == len(ids) {
+		return ids, out[0], nil
+	}
+	without, err := Changes(ctx, tx, project, rest)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ChangeDigest(without) != ChangeDigest(left) {
+		// Something else among ids rests on what they record again.
+		return ids, out[0], nil
+	}
+	return rest, left, nil
+}
+
 // ChangesEach is Changes for each group of waiting operations, reading the
 // log and folding the rules in force once.
 func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, groups [][]string) ([][]Difference, error) {
+	out, _, err := changesEach(ctx, tx, project, groups)
+	return out, err
+}
+
+// changesEach is ChangesEach, with the rules in force that it compared with.
+func changesEach(ctx context.Context, tx platstore.ContextTx, project Project, groups [][]string) ([][]Difference, InForce, error) {
 	logs, err := workspaceLogs(ctx, tx, project)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	waiting := waitingIn(entries)
 	shown := func(logs []ProjectLog) (InForce, error) {
@@ -563,11 +607,11 @@ func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, g
 	}
 	before, err := shown(logs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	c, err := newCarrier(ctx, tx, logs, entries)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make([][]Difference, len(groups))
 	for g, ids := range groups {
@@ -575,7 +619,7 @@ func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, g
 		for _, id := range ids {
 			i := slices.IndexFunc(entries, func(e Entry) bool { return e.Op.ID == id })
 			if i < 0 || !waiting[id] {
-				return nil, fmt.Errorf("%w: %s", errNotWaiting, workspace.ShortOpID(id))
+				return nil, nil, fmt.Errorf("%w: %s", errNotWaiting, workspace.ShortOpID(id))
 			}
 			ops = append(ops, entries[i].Op)
 		}
@@ -583,18 +627,18 @@ func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, g
 		// write. Nobody can approve it (MayApprove).
 		carried, err := c.writes(ctx, ops)
 		if _, unwritable := errors.AsType[*contextop.AdmitError](err); err != nil && !unwritable {
-			return nil, err
+			return nil, nil, err
 		}
 		after, err := shown(withOps(logs, slices.Concat(ops, carried)))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out[g] = Differ(before, after)
 		if err := markStated(out[g], project.ID, c.language); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return out, nil
+	return out, before, nil
 }
 
 // ChangeDigest names a list of differences: two lists have the same digest
