@@ -325,6 +325,13 @@ approve any of it. The change-set decides the waiting changes as follows:
   change waiting. A merge takes effect whole. When one of its edits would only
   stand as a suggestion of the member who merges, nothing is merged and the
   change-set stays as it was, for a member who manages all of its terms.
+  A push sends a governed edit twice: as a write in the context log, and as an
+  edit of the change-set, which the reviewer reads. The log puts it in force, in
+  the projects its write reaches, and the change-set's own edit then writes
+  nothing. The merge compares the two. It is refused when the edit says
+  something else than the term that stands after the release. Before the release
+  it checks the change-set's edits against the terms as they are, so a term that
+  somebody else wrote or changed in the meantime is a conflict and stays theirs.
 - **Approval elsewhere.** A change approved on its own, exactly as the
   change-set proposed it, counts as settled: a merge skips it and applies the
   rest. A change-set that held only such changes is retired. One that held
