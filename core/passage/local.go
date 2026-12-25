@@ -77,6 +77,7 @@ func (d *Documents) pass(ctx context.Context, q Query) (st *Stretch, own model.E
 	}
 	after := 0
 	var language model.LocaleID
+	var texts model.CellTexts
 	page, err := d.Service.ReadEach(ctx, req, func(b *model.Block, r change.BlockRead) error {
 		if !r.Ref.Edition.IsZero() && !b.IsSourceEdition(r.Ref.Edition) {
 			own = r.Ref.Edition
@@ -86,6 +87,9 @@ func (d *Documents) pass(ctx context.Context, q Query) (st *Stretch, own model.E
 			language = b.SourceLocale
 		}
 		blk := Block{Block: b}
+		if t := texts.Of(b); t != b {
+			blk.Shows = t
+		}
 		if e, ok := r.Editions[change.Ref{Edition: q.Edition}.EditionText()]; ok && !q.Edition.IsZero() {
 			blk.Status, blk.Stale = e.Status, e.Stale
 		}

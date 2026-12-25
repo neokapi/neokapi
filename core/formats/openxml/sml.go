@@ -2,6 +2,7 @@ package openxml
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -29,7 +30,12 @@ type smlParser struct {
 	grid          model.Grid
 	skeletonStore *format.SkeletonStore
 	skelBuf       bytes.Buffer
-	sharedStrings []string // pre-parsed shared string table
+	// shared is the workbook's shared texts, which the cells of a worksheet show.
+	// It is nil when the reader surfaces nothing of a cell that only names one.
+	// The part that holds them fills it instead of emitting them.
+	shared *sharedTexts
+	// merged is what the merged ranges the scans have kept come to (maxMerged).
+	merged int
 	// sheetNames maps a worksheet part path to its display name, so a grid can
 	// be labelled with the tab a reader would see.
 	sheetNames map[string]string
@@ -82,12 +88,12 @@ func (p *smlParser) closeGroup(id string) {
 
 // parsePart reads a part with the parser for the relationship type that names
 // it. The bodies of comments are read by emitXLSXCommentData.
-func (p *smlParser) parsePart(data []byte, partPath, relType string, emitBlock func(*model.Block)) error {
+func (p *smlParser) parsePart(ctx context.Context, data []byte, partPath, relType string, emitBlock func(*model.Block)) error {
 	switch relType {
 	case relTypeSharedStrings:
 		return p.parseSharedStringsPart(data, partPath, emitBlock)
 	case relTypeWorksheet:
-		return p.parseWorksheet(data, partPath, emitBlock)
+		return p.parseWorksheet(ctx, data, partPath, emitBlock)
 	case relTypeTable:
 		return p.parseTable(data, partPath, emitBlock)
 	}
@@ -175,12 +181,12 @@ func (p *smlParser) parseSharedStringsPart(data []byte, partPath string, emitBlo
 			switch t.Name.Local {
 			case "si":
 				merged := mergeRuns(currentRuns)
+				var block *model.Block
 				if !isEmptyRuns(merged) {
 					*p.blockCounter++
 					blockID := fmt.Sprintf("tu%d", *p.blockCounter)
 					p.skelRef(blockID)
-					block := p.buildBlock(blockID, merged, partPath, siIndex, siPhonetic, d.UptoString(siInnerOff))
-					emitBlock(block)
+					block = p.buildBlock(blockID, merged, partPath, siIndex, siPhonetic, d.UptoString(siInnerOff))
 				} else {
 					// Nothing translatable in this item: replay its content.
 					p.skelWriteString(d.UptoString(siInnerOff))
@@ -188,6 +194,11 @@ func (p *smlParser) parseSharedStringsPart(data []byte, partPath string, emitBlo
 				p.skelWriteEndElement(d)
 				inSI = false
 				siIndex++
+				if p.shared != nil {
+					p.shared.add(rstText(merged), block)
+				} else if block != nil {
+					emitBlock(block)
+				}
 
 			case "r":
 				continue
@@ -354,69 +365,102 @@ func (rp runProps) smlRPrEqual(other runProps) bool {
 }
 
 // parseWorksheet parses a buffered worksheet XML part.
-func (p *smlParser) parseWorksheet(data []byte, partPath string, emitBlock func(*model.Block)) error {
-	merges, width := scanWorksheet(bytes.NewReader(data))
-	return p.parseWorksheetFrom(newRawDecoder(data), merges, width, partPath, emitBlock)
+func (p *smlParser) parseWorksheet(ctx context.Context, data []byte, partPath string, emitBlock func(*model.Block)) error {
+	scan := &sheetScan{}
+	if err := p.scanWorksheet(ctx, bytes.NewReader(data), scan, nil); err != nil {
+		return err
+	}
+	return p.parseWorksheetFrom(newRawDecoder(data), scan, partPath, emitBlock)
 }
 
 // parseWorksheetStream parses a worksheet straight from its zip entry, which
-// open re-opens for each of the two passes the part needs.
+// open re-opens for each of the two passes the part needs. scan is what the
+// first of them found, and nil where nobody has made it yet.
 //
-// A worksheet is the largest part in a spreadsheet — tens of megabytes
-// uncompressed is ordinary — and buffering it was the last thing in the reader
-// whose cost scaled with the document. Two passes cost one extra decompression;
-// holding it cost the whole part for the length of the parse.
-func (p *smlParser) parseWorksheetStream(open func() (io.ReadCloser, error), partPath string, emitBlock func(*model.Block)) error {
-	scan, err := open()
-	if err != nil {
-		return err
+// A worksheet is the largest part in a spreadsheet: tens of megabytes
+// uncompressed is ordinary, and holding it would cost all of that for the length
+// of the parse. Two passes cost one extra decompression.
+func (p *smlParser) parseWorksheetStream(ctx context.Context, open func() (io.ReadCloser, error), scan *sheetScan, partPath string, emitBlock func(*model.Block)) error {
+	if scan == nil {
+		var err error
+		if scan, err = p.scanSheet(ctx, open); err != nil {
+			return err
+		}
 	}
-	merges, width := scanWorksheet(scan)
-	if cerr := scan.Close(); cerr != nil {
-		return cerr
-	}
-
 	parse, err := open()
 	if err != nil {
 		return err
 	}
 	defer parse.Close()
-	return p.parseWorksheetFrom(newRawDecoderStream(parse), merges, width, partPath, emitBlock)
+	return p.parseWorksheetFrom(newRawDecoderStream(parse), scan, partPath, emitBlock)
 }
 
-// scanWorksheet reads a worksheet once for the two facts the parse pass needs
-// up front but cannot learn in document order: each merged range's extent
-// (<mergeCells> follows <sheetData>) and the grid's width (the last cell settles
-// it). Nothing per cell is retained.
-func scanWorksheet(r io.Reader) (map[string]mergeSpan, int) {
-	merges := map[string]mergeSpan{}
-	width := 0
+// scanWorksheet reads a worksheet once. scan, when it is not nil, gets what the
+// parse pass needs up front but cannot learn in document order. cell, when it is
+// not nil, is told of each cell that names a shared text, with the value that
+// names it. Nothing per cell is retained. It ends with an error when ctx does, and
+// with what it found at the end of the sheet or where the sheet is malformed.
+func (p *smlParser) scanWorksheet(ctx context.Context, r io.Reader, scan *sheetScan, cell func(ref, value string)) error {
+	const tokensBetweenLooks = 4096
 	d := newRawDecoderStream(r)
-	for {
+	if scan != nil {
+		defer scan.finish()
+	}
+	var ref string // of the cell being read, when it names a shared text
+	var value strings.Builder
+	var inValue bool
+	for n := 1; ; n++ {
+		if n%tokensBetweenLooks == 0 && ctx.Err() != nil {
+			return ctx.Err()
+		}
 		tok, err := d.Token()
 		if err != nil {
-			return merges, width
+			return nil
 		}
-		se, ok := tok.(xml.StartElement)
-		if !ok {
-			continue
-		}
-		switch se.Name.Local {
-		case "c":
-			if col, _, ok := parseCellRefA1(attrVal(se, "r")); ok && col >= width {
-				width = col + 1
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch t.Name.Local {
+			case "c":
+				at := attrVal(t, "r")
+				if col, _, ok := parseCellRefA1(at); ok && scan != nil && col >= scan.width {
+					scan.width = col + 1
+				}
+				ref = ""
+				value.Reset()
+				if cell != nil && attrVal(t, "t") == "s" {
+					ref = at
+				}
+			case "v":
+				inValue = ref != ""
+			case "mergeCell":
+				if scan != nil {
+					scan.merges.add(attrVal(t, "ref"), scan.width, &p.merged)
+				}
 			}
-		case "mergeCell":
-			addMergeSpan(merges, attrVal(se, "ref"))
+		case xml.CharData:
+			// One byte too many is enough for index to refuse the value.
+			if inValue && value.Len() <= longestSharedIndex {
+				value.Write(t[:min(len(t), longestSharedIndex+1-value.Len())])
+			}
+		case xml.EndElement:
+			switch t.Name.Local {
+			case "v":
+				inValue = false
+			case "c":
+				if ref != "" {
+					cell(ref, value.String())
+				}
+				ref = ""
+			}
 		}
 	}
 }
 
-// parseWorksheetFrom emits blocks for a worksheet's cells, given the merged
-// spans and grid width its scan pass established.
-func (p *smlParser) parseWorksheetFrom(d *rawDecoder, merges map[string]mergeSpan, width int,
-	partPath string, emitBlock func(*model.Block)) error {
-
+// parseWorksheetFrom emits blocks for a worksheet's cells, given what its scan
+// pass found.
+func (p *smlParser) parseWorksheetFrom(d *rawDecoder, scan *sheetScan, partPath string, emitBlock func(*model.Block)) error {
+	merges, width := scan.merges, scan.width
+	sweep := merges.sweep(width)
 	p.emitSheetHeading(partPath, emitBlock)
 	p.grid = model.Grid{}
 
@@ -576,7 +620,8 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, merges map[string]mergeSpa
 					text := cellText.String()
 					translatable := false
 					emitCell := emitBlock
-					if p.hiddenSheet || rowHidden || p.inHiddenCol(cellRef) {
+					covered := sweep.covers(cellRef)
+					if p.hiddenSheet || rowHidden || covered || p.inHiddenCol(cellRef) {
 						emitCell = func(b *model.Block) {
 							b.SetVisibility(model.VisibilityHidden)
 							emitBlock(b)
@@ -598,7 +643,7 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, merges map[string]mergeSpa
 
 					switch cellType {
 					case "s":
-						// Shared string references are handled in sharedStrings.xml.
+						// The text is in the shared string table (sharedTexts).
 						// Pass the <v>index</v> through to skeleton unchanged.
 						translatable = false
 					case "str":
@@ -655,10 +700,7 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, merges map[string]mergeSpa
 						// Intrinsic cell-grid geometry (WS2): a literal/inline-string
 						// cell lives at a single (col,row), so its position is the
 						// cell address itself; a merged cell additionally spans
-						// W columns × H rows. Shared-string cells are deduplicated in
-						// sharedStrings.xml — one block backs many cells — so the
-						// translatable text has no single position (handled there); we
-						// surface their position separately as a grid anchor below.
+						// W columns × H rows.
 						if g := cellGeometry(cellRef, partPath, merges); g != nil {
 							block.SetGeometry(g)
 						}
@@ -669,19 +711,18 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, merges map[string]mergeSpa
 						// exactly as it was read: self-closing form, child
 						// order, whitespace and escaping included.
 						p.skelWriteString(d.FromString(cellOff))
-						// A shared-string or value cell carries no translatable text of
-						// its own (a shared string is deduplicated in sharedStrings.xml;
-						// a number/formula result is not translated), but it does occupy
-						// a position in the grid. Surface that position as a
-						// non-translatable grid anchor so previews and structural
-						// exports can reconstruct the worksheet — otherwise invisible as
-						// a grid. Additive and skeleton-free, so it never affects
-						// extraction, word count, or round-trip.
+						// Its text or value still occupies a place in the grid, which
+						// previews, the document view and structural exports show. What
+						// is sent for it has no part in the skeleton.
 						if cellRef != "" && p.cfg != nil && p.cfg.ExtractNonTranslatableContent() {
 							switch {
 							case cellType == "s":
-								openRow()
-								p.emitSharedCellAnchor(text, cellRef, partPath, merges, emitCell)
+								// The sheet does not show the text here, and it
+								// is sent at a cell that does or after the sheets.
+								if p.shared != nil && !covered {
+									openRow()
+									p.emitSharedCell(text, cellRef, partPath, merges, emitCell)
+								}
 							case strings.TrimSpace(text) != "":
 								openRow()
 								display, code := p.cellDisplay(text, cellType, cellStyle)
@@ -822,46 +863,6 @@ func (p *smlParser) inHiddenCol(cellRef string) bool {
 	return p.hiddenCols[col]
 }
 
-// emitSharedCellAnchor surfaces a shared-string worksheet cell as a
-// non-translatable grid anchor. idxText is the cell's <v> body (the index into
-// the shared string table); it is resolved to the actual string so a preview
-// can place the text at its (col,row). The block carries no skeleton ref, so
-// the writer ignores it and the round-trip is unaffected; its siIndex property
-// links back to the translatable shared-string block (under sharedStrings.xml)
-// so a consumer can join to that block's targets/overlays. Gated by the caller
-// behind ExtractNonTranslatableContent, matching the comment-surfacing path.
-func (p *smlParser) emitSharedCellAnchor(idxText, cellRef, partPath string, merges map[string]mergeSpan, emitBlock func(*model.Block)) {
-	idx, err := strconv.Atoi(strings.TrimSpace(idxText))
-	if err != nil || idx < 0 || idx >= len(p.sharedStrings) {
-		return
-	}
-	text := p.sharedStrings[idx]
-	if strings.TrimSpace(text) == "" {
-		return
-	}
-
-	sheetTag := strings.TrimSuffix(strings.TrimPrefix(partPath, "xl/worksheets/"), ".xml")
-	block := &model.Block{
-		ID: fmt.Sprintf("cell-%s-%s", sheetTag, cellRef),
-		// The cell reference is the address; nothing computed beats it.
-		Name:         model.StructuralPath(append(strings.Split(partPath, "/"), cellRef)...),
-		Type:         "cell",
-		Translatable: false,
-		Properties: map[string]string{
-			"partPath": partPath,
-			"cell":     cellRef,
-			"siIndex":  strconv.Itoa(idx),
-		},
-	}
-	block.SetSourceRuns([]model.Run{{Text: &model.TextRun{Text: text}}})
-	p.ids.Assign(block)
-	if g := cellGeometry(cellRef, partPath, merges); g != nil {
-		block.SetGeometry(g)
-	}
-	p.markGridCell(block, cellRef)
-	emitBlock(block)
-}
-
 // cellDisplay renders a value cell's stored text the way the sheet shows it,
 // through the number format its style names, and returns the code it used.
 // A boolean shows as TRUE or FALSE; an error value and an ISO date string
@@ -892,34 +893,16 @@ func (p *smlParser) cellDisplay(text, cellType, styleIdx string) (display, code 
 	return display, code
 }
 
-// emitLiteralCellAnchor surfaces a non-string worksheet cell (a number, boolean,
-// or cached formula result) as a non-translatable grid anchor, so a structural
-// export or preview can place it in the grid. The block's text is the value
-// as stored, which is what the round-trip and the block's identity rest on;
-// the value as the sheet displays it travels beside it as PropCellDisplay,
-// with the number-format code that produced it as PropCellFormat. Like the
-// shared-string anchor it is additive and skeleton-free.
-func (p *smlParser) emitLiteralCellAnchor(text, display, code, cellRef, partPath string, merges map[string]mergeSpan, emitBlock func(*model.Block)) {
-	sheetTag := strings.TrimSuffix(strings.TrimPrefix(partPath, "xl/worksheets/"), ".xml")
-	block := &model.Block{
-		ID: fmt.Sprintf("cell-%s-%s", sheetTag, cellRef),
-		// The cell reference is the address; nothing computed beats it.
-		Name:         model.StructuralPath(append(strings.Split(partPath, "/"), cellRef)...),
-		Type:         "cell",
-		Translatable: false,
-		Properties: map[string]string{
-			"partPath":            partPath,
-			"cell":                cellRef,
-			model.PropCellDisplay: display,
-			model.PropCellFormat:  code,
-		},
-	}
-	block.SetSourceRuns([]model.Run{{Text: &model.TextRun{Text: text}}})
-	p.ids.Assign(block)
-	if g := cellGeometry(cellRef, partPath, merges); g != nil {
-		block.SetGeometry(g)
-	}
-	p.markGridCell(block, cellRef)
+// emitLiteralCellAnchor sends a non-string worksheet cell: a number, a boolean, or
+// a cached formula result. The block's text is the value as stored, which is what
+// the block's identity rests on; the value as the sheet displays it travels
+// beside it as PropCellDisplay, with the number-format code that produced it as
+// PropCellFormat.
+func (p *smlParser) emitLiteralCellAnchor(text, display, code, cellRef, partPath string, merges mergedRanges, emitBlock func(*model.Block)) {
+	block := newCellBlock(text, cellRef, partPath)
+	block.Properties[model.PropCellDisplay] = display
+	block.Properties[model.PropCellFormat] = code
+	p.placeCell(block, cellRef, partPath, merges)
 	emitBlock(block)
 }
 
@@ -956,13 +939,10 @@ func (p *smlParser) markGridCell(block *model.Block, cellRef string) {
 	block.Properties[projection.PropFlatRow] = strconv.Itoa(row)
 }
 
-// mergeSpan is a merged-cell range's extent in cells (cols × rows), ≥1 each.
-type mergeSpan struct{ cols, rows int }
-
 // cellGeometry builds the cell-grid geometry for a worksheet cell: BBox X/Y are
 // the zero-based column/row, W/H the merged-cell span (1×1 when unmerged). Nil
 // for a malformed reference or a non-worksheet part.
-func cellGeometry(cellRef, partPath string, merges map[string]mergeSpan) *model.GeometryAnnotation {
+func cellGeometry(cellRef, partPath string, merges mergedRanges) *model.GeometryAnnotation {
 	col, row, ok := parseCellRefA1(cellRef)
 	if !ok {
 		return nil
@@ -971,35 +951,12 @@ func cellGeometry(cellRef, partPath string, merges map[string]mergeSpan) *model.
 	if sheet <= 0 {
 		return nil
 	}
-	w, h := 1, 1
-	if m, ok := merges[cellRef]; ok {
-		w, h = m.cols, m.rows
-	}
+	w, h, _ := merges.at(col, row)
 	return &model.GeometryAnnotation{
 		Page:   sheet,
 		BBox:   model.Rect{X: float64(col), Y: float64(row), W: float64(w), H: float64(h)},
 		Origin: model.OriginCellGrid,
 	}
-}
-
-// parseMergeCells scans a worksheet part for <mergeCell ref="A1:B2"/> ranges and
-// returns each range's extent keyed by its top-left cell reference. Malformed
-// refs are skipped.
-func addMergeSpan(out map[string]mergeSpan, ref string) {
-	lo, hi, ok := strings.Cut(ref, ":")
-	if !ok {
-		return
-	}
-	c0, r0, ok0 := parseCellRefA1(lo)
-	c1, r1, ok1 := parseCellRefA1(hi)
-	if !ok0 || !ok1 {
-		return
-	}
-	cols, rows := c1-c0+1, r1-r0+1
-	if cols < 1 || rows < 1 {
-		return
-	}
-	out[lo] = mergeSpan{cols: cols, rows: rows}
 }
 
 // parseCellRefA1 parses an A1-style cell reference ("A1", "AB12") into a
@@ -1299,10 +1256,8 @@ func (p *smlParser) buildBlock(id string, runs []textRun, partPath string, siInd
 		props[cellSourceProp] = form
 	}
 	block := &model.Block{
-		ID: id,
-		// A shared string is addressed by the index every cell references it
-		// by — the format's own key, and a better name than any count.
-		Name:         model.StructuralPath(append(strings.Split(partPath, "/"), "si["+strconv.Itoa(siIndex)+"]")...),
+		ID:           id,
+		Name:         sharedTextName(partPath, siIndex),
 		Type:         "shared-string",
 		Translatable: true,
 		Properties:   props,
@@ -1413,6 +1368,8 @@ func (p *smlParser) skelWriteTableColumn(d *rawDecoder, t xml.StartElement, part
 	block.Name = blockName
 	block.Type = "table-column"
 	block.Properties["partPath"] = partPath
+	// The sheet shows the header cell of the column, which has the same words.
+	block.SetLayoutLayer(model.LayerMetadata)
 	emitBlock(block)
 }
 

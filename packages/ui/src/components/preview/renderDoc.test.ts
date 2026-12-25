@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { ContentNode, ContentTree } from "./types";
-import { colLabel, treeToRenderDoc, entryKey, lineSideText } from "./renderDoc";
+import { colLabel, entryKey, lineSideText, parseCellRef, treeToRenderDoc } from "./renderDoc";
 import { sheetGrid, type SheetGrid } from "./sheetGrid";
 
 function cell(ref: string, text: string, siIndex?: string): ContentNode {
@@ -16,43 +16,41 @@ function cell(ref: string, text: string, siIndex?: string): ContentNode {
   } as ContentNode;
 }
 
-function sharedString(
+/** A text of the workbook's table, sent at the first cell that shows it. */
+function textAt(
+  ref: string,
   siIndex: string,
   text: string,
   targets?: Record<string, string>,
 ): ContentNode {
+  const at = parseCellRef(ref)!;
   return {
     kind: "block",
     id: `tu-si-${siIndex}`,
+    translatable: true,
     source: [{ text }],
     properties: { partPath: "xl/sharedStrings.xml", siIndex },
+    geometry: { page: 1, x: at.col, y: at.row, w: 1, h: 1, origin: "cell-grid" },
+    structure: { role: "table-cell" },
     ...(targets
       ? { targets: Object.fromEntries(Object.entries(targets).map(([l, t]) => [l, [{ text: t }]])) }
       : {}),
   } as ContentNode;
 }
 
-function sheetTree(cells: ContentNode[], shared: ContentNode[] = []): ContentTree {
-  const root: ContentNode[] = [
-    { kind: "layer", id: "L", name: "xl/worksheets/sheet1.xml", children: cells } as ContentNode,
-  ];
-  if (shared.length > 0) {
-    root.push({
-      kind: "layer",
-      id: "SS",
-      name: "xl/sharedStrings.xml",
-      children: shared,
-    } as ContentNode);
-  }
+function sheetTree(...sheets: ContentNode[][]): ContentTree {
+  // The second tab is the first part of the package.
+  const root = sheets.map((children, i) => ({
+    kind: "layer",
+    id: `L${i}`,
+    name: `xl/worksheets/sheet${sheets.length - i}.xml`,
+    children,
+  }));
   return { format: "openxml", root } as ContentTree;
 }
 
 describe("renderDoc — xlsx grid from cell anchors", () => {
-  it("reconstructs a worksheet grid from cell-anchored blocks (shared-string case)", () => {
-    // Shared-string cells are non-translatable grid anchors emitted by the SML
-    // reader; they carry properties.cell + the resolved text, which is enough to
-    // place them in a grid even though the translatable text lives once in
-    // sharedStrings.xml.
+  it("reconstructs a worksheet grid from the references of its cells", () => {
     const doc = treeToRenderDoc(
       sheetTree([cell("A1", "ID"), cell("B1", "Artist"), cell("B2", "Nordlys")]),
     );
@@ -67,31 +65,36 @@ describe("renderDoc — xlsx grid from cell anchors", () => {
     expect(doc.sheet!.rows).toBe(2);
   });
 
-  it("joins cell anchors to their shared-string block for targets", () => {
-    // The translatable text + its translations live once in sharedStrings.xml;
-    // the worksheet cell only references it by siIndex. The grid should render
-    // the shared-string block's source and targets, keyed to the cell position.
+  it("draws a text at its cell, and in each cell that repeats it, translation included", () => {
+    const heading = {
+      kind: "block",
+      id: "tab",
+      source: [{ text: "Plan" }],
+      structure: { role: "heading", level: 2 },
+    } as ContentNode;
     const doc = treeToRenderDoc(
       sheetTree(
-        [cell("A1", "0", "0"), cell("B1", "1", "1")],
         [
-          sharedString("0", "Hello", { "fr-FR": "Bonjour" }),
-          sharedString("1", "World", { "fr-FR": "Monde" }),
+          heading,
+          textAt("B2", "0", "Hello", { "fr-FR": "Bonjour" }),
+          cell("A3", "Hello", "0"),
+          cell("B3", "7"),
         ],
+        [cell("A1", "Hello", "0")],
       ),
     );
     expect(doc.kind).toBe("sheet");
-    const a1 = doc.sheet!.cells.find((c) => c.ref === "A1")!;
-    const b1 = doc.sheet!.cells.find((c) => c.ref === "B1")!;
-    // Source resolves from the shared-string block (not the raw "0"/"1" index).
-    expect(a1.text).toBe("Hello");
-    expect(b1.text).toBe("World");
-    // Targets ride along so the grid can show translations.
-    expect(a1.targets?.["fr-FR"]).toBe("Bonjour");
-    expect(b1.targets?.["fr-FR"]).toBe("Monde");
-    // Each cell keeps its own id (one shared string backs many cells).
-    expect(a1.id).toBe("cell-sheet1-A1");
-    expect(b1.id).toBe("cell-sheet1-B1");
+    const [first, second] = doc.sheets!;
+    expect(first.name).toBe("xl/worksheets/sheet2.xml");
+    expect(first.title?.text).toBe("Plan");
+    expect(first.cells.map((c) => [c.ref, c.id, c.text, c.targets?.["fr-FR"]])).toEqual([
+      ["B2", "tu-si-0", "Hello", "Bonjour"],
+      ["A3", "cell-sheet1-A3", "Hello", "Bonjour"],
+      ["B3", "cell-sheet1-B3", "7", undefined],
+    ]);
+    expect([first.cols, first.rows]).toEqual([2, 3]);
+    // A text shown on another sheet too has its translation there.
+    expect(second.cells[0].targets?.["fr-FR"]).toBe("Bonjour");
   });
 
   it("shows a value cell through its formatted display, keeping the stored value out of the grid", () => {

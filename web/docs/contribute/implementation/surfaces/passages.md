@@ -66,6 +66,14 @@ size the table states, or at the last row and column a cell of the table begins
 in, among the units of the answer. A position or a size past the last row or
 column of a worksheet (1,048,576 and 16,384) is left out.
 
+A cell that repeats a text (`CellPosition.Repeats`) has no translation of its own.
+`passage.Block.Shows` holds the text, and `Reader` gives the unit the text's runs,
+revisions and languages. A checkout finds the text among the blocks it has parsed,
+which come in reading order (`model.CellTexts`). A server looks among the blocks of
+the answer first, and reads the rest by name from the same item of the same stream
+(`streamPassages.repeated`). It reads no more texts than the answer has units.
+`RoleIn` is `RoleOf` for a format that names its blocks by a key.
+
 The surfaces lay a table out with `tableGrid` in `packages/ui`, and the writers and
 the drawn document with `layOut` in `core/projection`. Both are tested on
 `core/projection/testdata/table-layout.json`. A table with far more empty cells

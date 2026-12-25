@@ -19,10 +19,12 @@ import {
   Clock,
   Component,
   Ellipsis,
+  EyeOff,
   FileText,
   History,
   Info,
   Lock,
+  Repeat,
   SearchX,
   SquareArrowOutUpRight,
   TriangleAlert,
@@ -52,6 +54,7 @@ import {
   passageDoc,
   placePassage,
   runForms,
+  signs,
   type Gap,
   type PlacedText,
   type PlacedUnit,
@@ -257,6 +260,7 @@ export function PassageView({
   const unfold = (gap: Gap) => setUnfolded({ place, gaps: new Set([...open, gap.id]) });
   const apart = picture ? undefined : headsApart(passage.units);
   const byId = React.useMemo(() => new Map(shown.map((u) => [u.id, u])), [shown]);
+  const said = React.useMemo(() => signs(shown, passage), [shown, passage]);
   const doc = React.useMemo(() => passageDoc(passage, shown, first), [passage, shown, first]);
   const someWritten = units.some((u) => u.edition);
 
@@ -309,8 +313,11 @@ export function PassageView({
   const { words: _words, occurrence: _occurrence, ...here } = passage.ref;
   const goTo = whole ? onPlace : undefined;
   const choose = (u: PlacedUnit) => {
-    chosen.current = u.unit.ref.block;
-    goTo?.({ ...here, block: u.unit.ref.block });
+    // What is recorded about a text that several cells show, and what a reader
+    // can do with it, is at the first of them.
+    const { block } = u.unit.repeats ?? u.unit.ref;
+    chosen.current = block === u.unit.ref.block ? block : undefined;
+    goTo?.({ ...here, block });
   };
   const focused = shown.find((u) => u.focus);
   const after = (fits: FitsText) =>
@@ -373,7 +380,7 @@ export function PassageView({
           onKeyDown: (e) => {
             if (e.target !== e.currentTarget || !["ArrowDown", "Enter"].includes(e.key)) return;
             e.preventDefault();
-            followed.current = u.unit.ref.block;
+            followed.current = (u.unit.repeats ?? u.unit.ref).block;
             choose(u);
           },
         }),
@@ -394,7 +401,10 @@ export function PassageView({
         const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
         if (!by || e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
-        const next = shown[shown.findIndex((s) => s.id === u.id) + by];
+        // A cell that repeats a text would lead back to it.
+        let to = shown.findIndex((s) => s.id === u.id) + by;
+        while (shown[to]?.unit.repeats) to += by;
+        const next = shown[to];
         if (!next) return;
         followed.current = next.unit.ref.block;
         choose(next);
@@ -433,6 +443,7 @@ export function PassageView({
             other={otherText(u, first)}
             {...(someWritten ? { asked } : {})}
             source={passage}
+            hidden={said.hidden.has(u.id)}
           />
         )}
       </>
@@ -449,7 +460,7 @@ export function PassageView({
     const beside = other ?? (u.focus && writing && here.edition ? u.source : undefined);
     // The lines left out after the place have the button beneath the text.
     const gap = gaps.find((g) => g.side === "before" && g.after === u.id);
-    return (
+    const drawnBlock = (
       <div
         className={cn(styles.unit, u.focus ? styles.place : styles.around)}
         data-both={reading === "both" && beside ? "true" : undefined}
@@ -493,6 +504,7 @@ export function PassageView({
             passage={passage}
             recorded={rev}
             showStatus={showStatus}
+            {...(goTo && u.unit.repeats ? { onRepeated: () => choose(u) } : {})}
           />
         )}
         {u.focus && !parts?.editor && (parts?.actions || linkOf) && (
@@ -512,6 +524,13 @@ export function PassageView({
         )}
         {gap && !gapInTable(gap) && <Unfold gap={gap} onUnfold={unfold} />}
       </div>
+    );
+    if (picture || said.others !== u.id) return drawnBlock;
+    return (
+      <>
+        <h2 className={styles.others}>{t("Other texts in this file")}</h2>
+        {drawnBlock}
+      </>
     );
   };
 
@@ -820,19 +839,28 @@ function Aside({
   other,
   asked,
   source,
+  hidden,
 }: {
   unit: PlacedUnit;
   main: PlacedText;
   other: PlacedText | undefined;
   asked?: string;
   source: Passage;
+  /** Whether to say here that the document hides the text. */
+  hidden: boolean;
 }): React.ReactElement | null {
   const untold = unit.missing && asked !== undefined && main.side === "source";
   // A note about the original is worth knowing to a reader of its translation.
   const marks = [...main.whole, ...(other?.whole ?? [])].filter((m) => !isHistory(m));
-  if (marks.length === 0 && !untold) return null;
+  if (marks.length === 0 && !untold && !hidden) return null;
   return (
     <span className={styles.aside}>
+      {hidden && (
+        <span className={styles.asideText}>
+          <EyeOff aria-hidden className={styles.asideIcon} />
+          {t("Hidden", "the document holds this text and does not show it")}
+        </span>
+      )}
       {untold && (
         <span className={styles.asideText}>{notWritten(asked, source.document.language)}</span>
       )}
@@ -895,6 +923,7 @@ function PlaceDetails({
   passage,
   recorded,
   showStatus,
+  onRepeated,
 }: {
   unit: PlacedUnit;
   main: PlacedText;
@@ -902,6 +931,8 @@ function PlaceDetails({
   passage: Passage;
   recorded: string | undefined;
   showStatus: boolean;
+  /** Goes to the text this one repeats. */
+  onRepeated?: () => void;
 }): React.ReactElement | null {
   const madeBy = useMaker();
   const { words, ref, document } = passage;
@@ -925,10 +956,38 @@ function PlaceDetails({
       </Fact>,
     );
   }
-  if (unit.unit.fixed) {
+  if (unit.unit.repeats) {
+    facts.push(
+      <Fact key="repeats" icon={Repeat}>
+        {t("The same text as in an earlier cell")}
+        {onRepeated && (
+          <Button variant="link" size="xs" className="h-auto p-0" onClick={onRepeated}>
+            {t("Go to that cell")}
+          </Button>
+        )}
+      </Fact>,
+    );
+  } else if (unit.unit.fixed) {
     facts.push(
       <Fact key="fixed" icon={Lock}>
         {t("The same in every language")}
+      </Fact>,
+    );
+  }
+  const others = unit.unit.cell?.others ?? 0;
+  if (others > 0) {
+    facts.push(
+      <Fact key="others" icon={Repeat}>
+        {t("{count, plural, one {Also in # other cell} other {Also in # other cells}}", {
+          count: others,
+        })}
+      </Fact>,
+    );
+  }
+  if (unit.unit.hidden) {
+    facts.push(
+      <Fact key="hidden" icon={EyeOff}>
+        {t("Hidden in the document")}
       </Fact>,
     );
   }

@@ -131,7 +131,8 @@ func (g *Grid) Properties() map[string]string {
 func (g *Grid) Place(b *Block, row, column int) { g.PlaceMerged(b, row, column, 1, 1) }
 
 // PlaceMerged is Place for a cell that covers columns columns and rows rows. The
-// numbers are the document's own (see LimitPlace).
+// numbers are the document's own (see LimitPlace). A cell that is placed again,
+// in a table made of part of its sheet, still shows the text it did.
 func (g *Grid) PlaceMerged(b *Block, row, column, columns, rows int) {
 	at := LimitPlace(row, column, columns, rows)
 	s := b.structureOrNew()
@@ -139,7 +140,11 @@ func (g *Grid) PlaceMerged(b *Block, row, column, columns, rows int) {
 		if g.table == "" {
 			g.table = b.Name
 		}
-		s.Cell = &CellPosition{Table: g.table, Row: at.Row, Column: at.Column, Columns: g.columns}
+		cell := &CellPosition{Table: g.table, Row: at.Row, Column: at.Column, Columns: g.columns}
+		if s.Cell != nil {
+			cell.Others, cell.Repeats = s.Cell.Others, s.Cell.Repeats
+		}
+		s.Cell = cell
 	}
 	if at.Columns > 1 {
 		s.ColSpan = at.Columns

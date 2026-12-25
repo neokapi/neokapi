@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -123,14 +124,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		return
 	}
 
-	// For XLSX, pre-parse the shared string table and the sheet names.
 	if info.docType == docTypeXLSX {
-		info.sharedStrings, err = parseSharedStrings(zr, info.related(info.mainDocumentPart, relTypeSharedStrings))
-		if err != nil {
-			ch <- model.PartResult{Error: fmt.Errorf("openxml: parsing shared strings: %w", err)}
-			return
-		}
-		info.sheetNames, info.hiddenSheets = parseSheetNames(zr, info)
 		info.cellStyles = parseCellStyles(zr, info)
 	}
 
@@ -208,6 +202,19 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		looks = readWMLLooks(styles, parseTheme(related(relTypeTheme)))
 	}
 
+	var shared *sharedTexts
+	var scans map[string]*sheetScan
+	if info.docType == docTypeXLSX && r.cfg.ExtractNonTranslatableContent() {
+		shared, scans, err = r.readSharedTexts(ctx, zr, info, &smlParser{ns: ns, cfg: r.cfg, blockCounter: &blockCounter})
+		if err != nil {
+			select {
+			case ch <- model.PartResult{Error: err}:
+			case <-ctx.Done():
+			}
+			return
+		}
+	}
+
 	// Process each translatable part
 	for _, partPath := range info.translatableParts {
 		zf := zipFileByName(zr, partPath)
@@ -244,7 +251,9 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 		// Emit skeleton part-boundary marker so the writer knows
 		// which ZIP entry each skeleton segment belongs to.
-		r.skelPartStart(partPath)
+		if shared == nil || partPath != shared.part {
+			r.skelPartStart(partPath)
+		}
 
 		// Build relationship map for this part
 		relsMap := relsByID(info, partRelsPath(partPath))
@@ -274,6 +283,16 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				Name:       name,
 				Properties: props,
 			}})
+		}
+
+		// What no cell shows, after the sheets. The part itself has been read.
+		if shared != nil && partPath == shared.part {
+			for _, block := range shared.rest() {
+				block.SetLayoutLayer(model.LayerMetadata)
+				emitBlock(block)
+			}
+			r.emit(ctx, ch, &model.Part{Type: model.PartLayerEnd, Resource: childLayer})
+			continue
 		}
 
 		// The core properties are format-independent
@@ -383,7 +402,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				blockCounter:  &blockCounter,
 				ids:           &ids,
 				skeletonStore: r.skeletonStore,
-				sharedStrings: info.sharedStrings,
+				shared:        shared,
 				sheetNames:    info.sheetNames,
 				hiddenSheet:   info.hiddenSheets[partPath],
 				styles:        info.cellStyles,
@@ -394,10 +413,9 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			}
 			if streamSheet {
 				err = parser.parseWorksheetStream(
-					func() (io.ReadCloser, error) { return safeio.DefaultZipLimits.OpenXML(zf) },
-					partPath, emitBlock)
+					ctx, zipOpener(zf), scans[partPath], partPath, emitBlock)
 			} else {
-				err = parser.parsePart(partData, partPath, info.partTypes[partPath], emitBlock)
+				err = parser.parsePart(ctx, partData, partPath, info.partTypes[partPath], emitBlock)
 			}
 			if err != nil {
 				ch <- model.PartResult{Error: err}
@@ -431,6 +449,49 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	// End root layer
 	r.emit(ctx, ch, &model.Part{Type: model.PartLayerEnd, Resource: rootLayer})
+}
+
+// readSharedTexts reads the shared string table of a workbook ahead of its
+// sheets, and scans the sheets for how many cells show each text. p reads the
+// table: where its texts are translated it numbers their blocks and writes the
+// part's skeleton, as for any other part. It returns nil for a workbook without a
+// table.
+func (r *Reader) readSharedTexts(ctx context.Context, zr *zip.Reader, info *containerInfo, p *smlParser) (*sharedTexts, map[string]*sheetScan, error) {
+	part := info.related(info.mainDocumentPart, relTypeSharedStrings)
+	zf := zipFileByName(zr, part)
+	if zf == nil {
+		return nil, nil, nil
+	}
+	data, err := readZipFile(zf)
+	if err != nil {
+		return nil, nil, fmt.Errorf("openxml: reading %s: %w", part, err)
+	}
+	p.shared = &sharedTexts{part: part, translated: slices.Contains(info.translatableParts, part)}
+	if p.shared.translated {
+		p.skeletonStore = r.skeletonStore
+		r.skelPartStart(part)
+	}
+	if err := p.parseSharedStringsPart(data, part, nil); err != nil {
+		return nil, nil, err
+	}
+	p.skelFlush()
+	if p.shared.translated {
+		r.skelPartEnd(part)
+	} else {
+		clear(p.shared.block)
+	}
+	scans := map[string]*sheetScan{}
+	for _, sheet := range info.translatableParts {
+		if info.partTypes[sheet] != relTypeWorksheet {
+			continue
+		}
+		if zf := zipFileByName(zr, sheet); zf != nil {
+			if scans[sheet], err = p.scanSheet(ctx, zipOpener(zf)); err != nil {
+				return nil, nil, fmt.Errorf("openxml: reading %s: %w", sheet, err)
+			}
+		}
+	}
+	return p.shared, scans, nil
 }
 
 // emitSettingsLangSkeleton emits a skeleton segment for a WordprocessingML
@@ -741,6 +802,7 @@ func parseCoreProperties(data []byte, partPath string, blockCounter *int, emitBl
 					block.Type = "property"
 					block.Properties["partPath"] = partPath
 					block.Properties["element"] = currentElement
+					block.SetLayoutLayer(model.LayerMetadata)
 					emitBlock(block)
 				} else {
 					// Nothing was extracted, so the element goes back as

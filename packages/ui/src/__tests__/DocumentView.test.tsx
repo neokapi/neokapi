@@ -294,12 +294,26 @@ describe("DocumentView", () => {
     expect(asked).toHaveLength(2);
   });
 
-  it("opens from its start when the place has gone", async () => {
-    const { read } = readerOf(longDocument);
-    render(<Page open={{ doc: DOC, block: "p-99" }} read={read} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open the document" }));
+  it("opens from its start when the place has gone, and says so", async () => {
+    const { read, asked } = readerOf(longDocument);
+    render(<Page open={{ doc: DOC, block: "p-99", edition: "nb" }} read={read} />);
     expect(await screen.findByRole("heading", { name: "Send an alert" })).toBeTruthy();
     expect(place()).toBeNull();
+    const said = "The text this link leads to is no longer in the document.";
+    expect(screen.getByText(said)).toBeTruthy();
+    expect(asked.map((r) => r.ref)).toEqual([
+      { doc: DOC, block: "p-99", edition: "nb" },
+      { doc: DOC, edition: "nb" },
+    ]);
+    // What comes after it is asked for without the text that is gone.
+    fireEvent.click(screen.getByRole("button", { name: "Show more after" }));
+    await waitFor(() => expect(asked).toHaveLength(3));
+    expect(asked[2].ref).toEqual({ doc: DOC, edition: "nb" });
+    expect(screen.getByText(said)).toBeTruthy();
+    // Another text in it is a place like any other.
+    fireEvent.click(screen.getByText(/reads the log of export 3/));
+    await waitFor(() => expect(place()).toBeTruthy());
+    expect(screen.queryByText(said)).toBeNull();
   });
 
   it("marks all of the page as content, its title and a place that is gone too", async () => {

@@ -62,8 +62,9 @@ const layoutPart = "layout="
 
 // ComputeLayoutHash is a short hash of where a document puts a block and how
 // it shows it: its place in a table, the size of the table and of the empty
-// ones beside it, and its appearance. It is empty for a block that is in no
-// table and looks like the document's default, which most blocks are.
+// ones beside it, its appearance, and whether a reader of the document meets it
+// at all. It is empty for a block of the page that is in no table and looks like
+// the document's default, which most blocks are.
 //
 // It decides whether a stored block is transferred again and nothing else. A
 // text that only changed its colour or its row is the same text: its content
@@ -75,14 +76,21 @@ func ComputeLayoutHash(b *Block) string {
 		Before, After    []TableSize          `json:",omitempty"`
 		Whole            AppearanceAnnotation `json:"whole,omitzero"`
 		Looks            []TextLook           `json:"looks,omitempty"`
-	}{Whole: b.Appearance(), Looks: b.TextLooks()}
+		Hidden, Outside  bool                 `json:",omitempty"`
+	}{Whole: b.Appearance(), Looks: b.TextLooks(), Hidden: b.Visibility() == VisibilityHidden, Outside: b.LayoutLayer() == LayerMetadata}
 	if s, ok := b.Structure(); ok && s != nil {
 		l.Cell, l.Before, l.After = s.Cell, s.TablesBefore, s.TablesAfter
 		if s.Cell != nil {
 			l.ColSpan, l.RowSpan = s.ColSpan, s.RowSpan
+			if g, ok := b.Geometry(); ok && g != nil && g.Origin == OriginCellGrid && l.ColSpan == 0 && l.RowSpan == 0 {
+				// A worksheet records a merged cell in its geometry.
+				if w, h := int(min(g.BBox.W, MaxTableColumns)), int(min(g.BBox.H, MaxTableRows)); w > 1 || h > 1 {
+					l.ColSpan, l.RowSpan = w, h
+				}
+			}
 		}
 	}
-	if l.Cell == nil && len(l.Before) == 0 && len(l.After) == 0 && l.Whole.IsZero() && len(l.Looks) == 0 {
+	if l.Cell == nil && len(l.Before) == 0 && len(l.After) == 0 && l.Whole.IsZero() && len(l.Looks) == 0 && !l.Hidden && !l.Outside {
 		return ""
 	}
 	data, err := json.Marshal(l)

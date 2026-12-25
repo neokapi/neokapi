@@ -6,7 +6,8 @@
 // their key above them. The chips switch between the source and a
 // translation; a block with no translation in that language reads as its
 // source, muted. Colours, sizes and edges are the document's, as far as they
-// can be read on this screen (drawLook).
+// can be read on this screen (drawLook). A cell that shows the text of an
+// earlier one has that text's translation.
 import type { DocumentBlock, DocumentPage, ProjectScope } from "@neokapi/bowrain-client";
 import {
   drawLook,
@@ -27,7 +28,7 @@ import {
   View,
   type ListViewToken,
 } from "react-native";
-import { activeLocale } from "@neokapi/i18n-react/runtime";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
 import { languageLabel } from "../../lib/feed";
@@ -52,13 +53,37 @@ export function documentKey(scope: ProjectScope, item: string, locale: string) {
   return ["explore-document", scope.workspace, scope.project, item, locale] as const;
 }
 
+/** A block and what the list says over it. */
+interface Row {
+  block: DocumentBlock;
+  /** The document hides the block, or all that it heads. */
+  hidden: boolean;
+  /** The first of the texts that are on no page of the document. */
+  others: boolean;
+}
+
+/** The blocks as the document shows them. */
+function rowsOf(blocks: readonly DocumentBlock[]): Row[] {
+  const texts = new Map(blocks.filter((b) => b.translatable).map((b) => [b.name, b]));
+  let beside = blocks.length;
+  while (blocks[beside - 1]?.outside) beside--;
+  return blocks.map((block, i) => {
+    const text = block.repeats && !block.translatable ? texts.get(block.repeats) : undefined;
+    return {
+      block: text ? { ...block, source: text.source, target: text.target } : block,
+      hidden: !!block.hidden && (block.role === "heading" || !blocks[i - 1]?.hidden),
+      others: i === beside && i > 0,
+    };
+  });
+}
+
 /** One block, laid out by its role. */
 function DocumentRow({
-  block,
+  row: { block, hidden, others },
   locale,
   focused,
 }: {
-  block: DocumentBlock;
+  row: Row;
   locale: string;
   focused: boolean;
 }) {
@@ -101,7 +126,7 @@ function DocumentRow({
   } else {
     body = <RunText runs={runs} size="base" {...shown} />;
   }
-  return (
+  const drawn = (
     <View
       testID={focused ? "explore-document-focus" : undefined}
       accessibilityState={focused ? { selected: true } : undefined}
@@ -109,6 +134,9 @@ function DocumentRow({
         focused ? "bg-primary/10 border-primary border-l-4" : ""
       }`}
     >
+      {hidden ? (
+        <Text className="text-muted-foreground text-xs">{t("Hidden in the document")}</Text>
+      ) : null}
       {block.key ? (
         <Text className="text-muted-foreground text-xs" style={{ fontFamily: MONO }}>
           {block.key}
@@ -125,6 +153,22 @@ function DocumentRow({
       ) : (
         body
       )}
+      {focused && block.others ? (
+        <Text className="text-muted-foreground text-xs">
+          {t("{count, plural, one {Also in # other cell} other {Also in # other cells}}", {
+            count: block.others,
+          })}
+        </Text>
+      ) : null}
+    </View>
+  );
+  if (!others) return drawn;
+  return (
+    <View className="border-border mt-6 gap-1 border-t pt-3">
+      <Text accessibilityRole="header" className="text-muted-foreground px-7 text-xs font-medium">
+        {t("Other texts in this file")}
+      </Text>
+      {drawn}
     </View>
   );
 }
@@ -169,7 +213,7 @@ export function DocumentView({
 }: DocumentViewProps) {
   const { client } = useAuth();
   const [locale, setLocale] = useState(initialLocale);
-  const list = useRef<ComponentRef<typeof FlatList<DocumentBlock>>>(null);
+  const list = useRef<ComponentRef<typeof FlatList<Row>>>(null);
   const placed = useRef<string | null>(null);
 
   const doc = useInfiniteQuery({
@@ -196,6 +240,7 @@ export function DocumentView({
   });
 
   const blocks = useMemo(() => doc.data?.pages.flatMap((p) => p.blocks) ?? [], [doc.data]);
+  const rows = useMemo(() => rowsOf(blocks), [blocks]);
   const focus = unit ? blocks.findIndex((b) => b.unit === unit) : -1;
 
   // Open at the block: once the list first reports what is on screen, and
@@ -272,10 +317,10 @@ export function DocumentView({
       className="bg-background flex-1"
       contentInsetAdjustmentBehavior="automatic"
       contentContainerClassName="gap-1 pb-10"
-      data={blocks}
-      keyExtractor={(b) => b.id}
-      renderItem={({ item: b, index }) => (
-        <DocumentRow block={b} locale={locale} focused={index === focus} />
+      data={rows}
+      keyExtractor={(r) => r.block.id}
+      renderItem={({ item: r, index }) => (
+        <DocumentRow row={r} locale={locale} focused={index === focus} />
       )}
       ListHeaderComponent={
         <>

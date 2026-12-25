@@ -17,12 +17,11 @@ import (
 	"github.com/neokapi/neokapi/memory"
 )
 
-// servedEntities reads a block through the editor's blocks route and returns
-// the entities the route serves on it.
-func servedEntities(t *testing.T, srv *Server, pid, bid string) []EntityInfoResponse {
+// servedBlocks reads the blocks of an item through the blocks route.
+func servedBlocks(t *testing.T, srv *Server, pid, item string) []BlockInfoResponse {
 	t.Helper()
 	e := echo.New()
-	r := httptest.NewRequest(http.MethodGet, "/api/v1/acme/"+pid+"/blocks/main?item=greetings.txt", nil)
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/acme/"+pid+"/blocks/main?item="+item, nil)
 	w := httptest.NewRecorder()
 	c := e.NewContext(r, w)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "ref", Value: "main"}})
@@ -31,7 +30,14 @@ func servedEntities(t *testing.T, srv *Server, pid, bid string) []EntityInfoResp
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var payload []BlockInfoResponse
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
-	for _, b := range payload {
+	return payload
+}
+
+// servedEntities reads a block through the blocks route and returns the entities
+// the route serves on it.
+func servedEntities(t *testing.T, srv *Server, pid, bid string) []EntityInfoResponse {
+	t.Helper()
+	for _, b := range servedBlocks(t, srv, pid, "greetings.txt") {
 		if b.ID == bid {
 			return b.Entities
 		}

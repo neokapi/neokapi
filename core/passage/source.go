@@ -80,6 +80,54 @@ type Block struct {
 	// Access and SourceAccess limit who may change the edition asked for and
 	// the document's own, where the source holds a text back.
 	Access, SourceAccess *Access
+	// Shows is the text of the same document the block shows again
+	// (model.CellPosition.Repeats). Nil is a block with words of its own, and one
+	// that names a text the document does not hold.
+	Shows *model.Block
+}
+
+// Repeated is the name of the text b shows again, and empty for a block with
+// words of its own. The name comes from the file, so a source looks it up in the
+// document the block is from and nowhere else, and shows the block's own words
+// where that document has no such text.
+func Repeated(b *model.Block) string {
+	if b == nil || b.Translatable {
+		return ""
+	}
+	if s, ok := b.Structure(); ok && s != nil && s.Cell != nil {
+		return s.Cell.Repeats
+	}
+	return ""
+}
+
+// asShown is b with the words a reader of the document sees in it: the text it
+// repeats, in every edition that has one, or what a worksheet shows for the value
+// it stores.
+func (b Block) asShown() Block {
+	if b.Translatable {
+		return b
+	}
+	if b.Shows != nil {
+		b.Block = b.Showing(b.Shows)
+		return b
+	}
+	display, valued := b.Properties[model.PropCellDisplay]
+	if !valued {
+		return b
+	}
+	stored := model.RunsText(b.SourceRuns())
+	shown := *b.Block
+	shown.Editions = make(map[model.EditionKey]*model.Edition, len(b.Editions))
+	for k, e := range b.Editions {
+		own := *e
+		// A translated file can hold another value than the document.
+		if model.RunsText(e.Runs) == stored {
+			own.Runs = []model.Run{{Text: &model.TextRun{Text: display}}}
+		}
+		shown.Editions[k] = &own
+	}
+	b.Block = &shown
+	return b
 }
 
 // Marker gathers marks. It is asked about the blocks of one answer at a time,

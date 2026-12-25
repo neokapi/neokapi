@@ -160,6 +160,21 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   as a cell**, with its border and no text, no count and no mark. The size is the
   document's own claim, so a surface draws no more empty cells than the units
   account for, and joins those that stand beside one another beyond that.
+- **A text that stands in several cells.** A workbook holds such a text once,
+  however many cells show it, and so does the project. The text is the unit of the
+  first cell, in the order of the sheets, and `others` on its position counts the
+  other cells. Each of those is a unit that `repeats` the text: it names the text's
+  block and has its words in both editions. Marks, edits and decisions belong to
+  the text. A surface that is asked for one of them at a cell that repeats the text
+  goes to the first cell. The name of the repeated text comes from whoever sent the
+  document, so the holder looks it up in that document and nowhere else. A cell
+  that names no text of the document shows its own words.
+- **What the document does not show.** A unit is `hidden` when it is in a hidden
+  sheet, row or column. A unit is `outside` when it is on no page, such as a
+  property of the file or a text of a workbook that no cell shows. Units that are
+  outside come after the pages and are in no section of them. A surface draws both
+  and says which they are, because their words are translated and written to the
+  file like all others.
 - **What the document looks like**, on a unit and on parts of its own edition:
   alignment, colours and relative size, by the names of the
   [content model](../foundations/content-model.md#appearance). The colour of a
@@ -301,7 +316,7 @@ one set of codes.
 | Situation | Answer |
 | --- | --- |
 | The document does not exist, or the caller may not see it | `not_found` on `doc`. The two cases read the same |
-| The document exists and the block has gone | `not_found` on `block`. A surface can still open the document |
+| The document exists and the block has gone | `not_found` on `block`. A surface opens the document from its start, and says that the text is no longer in it |
 | The project does not write the edition's language | `not_found` on `edition`, with the editions it does write |
 | The edition has not been written for a unit | an answer. The unit's edition has the revision `absent` and no runs |
 | The edition no longer says the words | an answer, with `words.found` false. The block is still the place |

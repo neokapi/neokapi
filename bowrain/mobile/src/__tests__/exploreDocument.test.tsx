@@ -202,6 +202,54 @@ describe("a block's document", () => {
     expect(styleOf(translated).color).toBe("#f1f3f5");
   });
 
+  it("shows a workbook's texts in their cells, and what no sheet shows at the end", async () => {
+    const at = (
+      id: string,
+      source: string,
+      over: Partial<DocumentPage["blocks"][number]> = {},
+    ) => ({
+      id,
+      unit: id,
+      role: "cell",
+      source: [{ text: source }],
+      translatable: true,
+      ...over,
+    });
+    const nb = (text: string) => ({ target: [{ text }] });
+    mockDocument.mockResolvedValue({
+      blocks: [
+        at("s1", "Rota", { role: "heading", level: 2, translatable: false }),
+        at("a1", "On call", { name: "si0", others: 2, ...nb("På vakt") }),
+        at("a2", "On call", { translatable: false, repeats: "si0", hidden: true }),
+        at("b2", "Olaf", { hidden: true, ...nb("Olav") }),
+        at("s2", "Last year", { role: "heading", level: 2, translatable: false, hidden: true }),
+        at("c1", "Lost text", { translatable: false, repeats: "si9", hidden: true }),
+        at("x1", "Sweep the slipway", { outside: true, ...nb("Fei slippen") }),
+        at("x2", "Harbour office", { outside: true }),
+      ],
+    } satisfies DocumentPage);
+    await render(
+      withTestProviders(
+        <DocumentView
+          scope={scope}
+          item="rota.xlsx"
+          unit="a1"
+          locales={["nb"]}
+          initialLocale="nb"
+        />,
+      ),
+    );
+    expect(await screen.findAllByText("På vakt")).toHaveLength(2);
+    // A name that leads to no text leaves the cell its own words.
+    expect(screen.getByText("Lost text")).toBeTruthy();
+    expect(screen.getByTestId("explore-document-focus")).toHaveTextContent(
+      "På vaktAlso in 2 other cells",
+    );
+    // Once for the hidden row, and once for the hidden sheet.
+    expect(screen.getAllByText("Hidden in the document")).toHaveLength(2);
+    expect(screen.getAllByText("Other texts in this file")).toHaveLength(1);
+  });
+
   it("says so when the block is not in the file", async () => {
     mockDocument.mockResolvedValue({
       blocks: [

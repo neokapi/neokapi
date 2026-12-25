@@ -1081,7 +1081,8 @@ func (r *FileRunner) RunFileWithReaderWriter(ctx context.Context, flowName strin
 		return err
 	}
 
-	if !sameFormat && structuralExportWriters[writer.Name()] {
+	tables := !sameFormat && structuralExportWriters[writer.Name()]
+	if tables {
 		// Cross-format export to a structural document writer: synthesize table
 		// structure from spreadsheet cell geometry so a worksheet renders as a
 		// real table rather than a flat list of cell values. A no-op when the
@@ -1089,7 +1090,9 @@ func (r *FileRunner) RunFileWithReaderWriter(ctx context.Context, flowName strin
 		counter := 0
 		parts = structure.SpreadsheetGridToTables(parts, &counter)
 	}
-	return r.runPipelineToWriter(ctx, flowName, tools, sliceFeeder(parts), outputPath, targetLang, writer, skeletonStore, srcPath, preReadContent, doc)
+	feed := sliceFeeder(parts)
+	feed.cells = tables
+	return r.runPipelineToWriter(ctx, flowName, tools, feed, outputPath, targetLang, writer, skeletonStore, srcPath, preReadContent, doc)
 }
 
 // partFeed supplies a pipeline's Part stream and owns whatever produces it: an
@@ -1106,6 +1109,9 @@ type partFeed struct {
 	// source is the file the parts were read from, for SeedBlockState when
 	// the write path hands the writer no source path (a cached replay).
 	source string
+	// cells is set where the writer draws the cells of a worksheet, so each cell
+	// needs the text it shows (model.CellTexts).
+	cells bool
 }
 
 // Feed streams the Parts into inCh and closes it.
@@ -1397,11 +1403,15 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 	// so the no-trace path (writerIn == outCh) is byte-for-byte unchanged.
 	// The same relay shows each block to the caller following the document
 	// (DocumentRun.Leave) as the writer receives it.
+	//
+	// It is also where a cell that repeats a text of its workbook gets that text,
+	// in every language the tools have left it in.
 	writerIn := outCh
-	if r.cfg.Recorder != nil || doc.following() {
+	if r.cfg.Recorder != nil || doc.following() || feed.cells {
 		tapCh := make(chan *model.Part, cap(outCh))
 		go func() {
 			defer close(tapCh)
+			var texts model.CellTexts
 			for p := range outCh {
 				if r.cfg.Recorder != nil && p != nil && p.Resource != nil {
 					key := PartKey(p)
@@ -1410,6 +1420,10 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 				}
 				if p != nil && p.Type == model.PartBlock {
 					if b, ok := p.Resource.(*model.Block); ok && b != nil {
+						if feed.cells {
+							b = b.Showing(texts.Of(b))
+							p = &model.Part{Type: p.Type, Resource: b}
+						}
 						doc.leave(b)
 					}
 				}

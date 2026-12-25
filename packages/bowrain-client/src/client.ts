@@ -1650,17 +1650,26 @@ export function documentPageOf(
 ): DocumentPage {
   const blocks = body.map((b) => {
     const target = locale ? targetRunsOf(b, locale) : [];
+    const role = b.role || "text";
+    // What a worksheet shows for a number it stores.
+    const display = b.properties?.["cell.display"];
     return {
       id: b.id,
       unit: b.source_id || b.id,
-      key: b.name || undefined,
-      role: b.role || "text",
+      // The name of a text on a page is its path in the file.
+      key: role === "text" ? b.name || undefined : undefined,
+      name: b.name || undefined,
+      role,
       level: b.level || undefined,
       markup: b.markup || undefined,
       appearance: b.appearance,
       looks: b.looks,
       cellBackground: b.cell_background,
-      source: sourceRunsOf(b),
+      repeats: b.repeats,
+      others: b.others,
+      hidden: b.hidden,
+      outside: b.outside,
+      source: display && b.translatable === false ? [{ text: display }] : sourceRunsOf(b),
       target: target.length ? target : undefined,
       translatable: b.translatable ?? true,
     };

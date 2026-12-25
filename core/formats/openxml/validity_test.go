@@ -366,9 +366,12 @@ func extractRawFormulaElements(t *testing.T, data []byte) []string {
 // parseSharedStringTable returns the shared string values from xl/sharedStrings.xml.
 func parseSharedStringTable(t *testing.T, zr *zip.Reader) []string {
 	t.Helper()
-	table, err := parseSharedStrings(zr, "xl/sharedStrings.xml")
+	data, err := readZipFile(zipFileByName(zr, "xl/sharedStrings.xml"))
 	require.NoError(t, err)
-	return table
+	n := 0
+	p := &smlParser{blockCounter: &n, shared: &sharedTexts{}}
+	require.NoError(t, p.parseSharedStringsPart(data, "xl/sharedStrings.xml", nil))
+	return p.shared.text
 }
 
 // parseTableColumnNames returns all <tableColumn name="..."> values from table XMLs.

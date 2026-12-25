@@ -52,35 +52,20 @@ func blockResource(p *model.Part) *model.Block {
 // "column" property so column-aware writers align sparse rows while sequential
 // writers still see a filled rectangle.
 //
-// A cell that references a deduplicated shared block via the "siIndex" property
-// is the canonical position+text for that string; the now-redundant standalone
-// shared block (same siIndex, no cell geometry) is dropped so it is not also
-// rendered as a loose paragraph. Streams without any cell-grid blocks are
-// returned unchanged, so non-spreadsheet exports are unaffected.
+// The name of an Excel table's column is dropped: it repeats the text of the
+// table's header row. Streams without any cell-grid blocks are returned
+// unchanged, so non-spreadsheet exports are unaffected.
 func SpreadsheetGridToTables(parts []*model.Part, groupCounter *int) []*model.Part {
-	// Pass 1: which shared-string indices are represented by a grid cell, so the
-	// deduplicated source blocks they came from can be dropped.
-	claimed := map[string]bool{}
-	hasGrid := false
-	for _, p := range parts {
+	if !slices.ContainsFunc(parts, func(p *model.Part) bool {
 		b := blockResource(p)
-		if b == nil {
-			continue
-		}
-		if _, ok := gridCellOf(b); ok {
-			hasGrid = true
-			if si := b.Properties["siIndex"]; si != "" {
-				claimed[si] = true
-			}
-		}
-	}
-	if !hasGrid {
+		return b != nil && isGridCell(b)
+	}) {
 		return parts
 	}
 
-	// Pass 2: replace each contiguous run of grid cells (a worksheet's cells sit
-	// between its layer markers) with table groups; drop the now-redundant
-	// shared-string source blocks; pass everything else through in order.
+	// Replace each contiguous run of grid cells (a worksheet's cells sit between
+	// its layer markers) with table groups, and pass everything else through in
+	// order.
 	out := make([]*model.Part, 0, len(parts))
 	dropBracket := tableBracketFilter()
 	var run []*model.Block
@@ -96,8 +81,8 @@ func SpreadsheetGridToTables(parts []*model.Part, groupCounter *int) []*model.Pa
 		switch {
 		case b != nil && isGridCell(b):
 			run = append(run, b)
-		case b != nil && isRedundantForGrid(b, claimed):
-			// Represented in the grid already — drop.
+		case b != nil && b.Type == "table-column":
+			// The header row has the text.
 		case dropBracket(p):
 			// Already bracketed by the reader; this pass rebuilds it.
 		default:
@@ -143,22 +128,6 @@ func tableBracketFilter() func(*model.Part) bool {
 		}
 		return false
 	}
-}
-
-// isRedundantForGrid reports whether a non-grid block merely duplicates content
-// the grid already carries, so it should not also render as a loose paragraph:
-//   - a deduplicated shared-string source block whose index a grid cell claims;
-//   - an Excel table-column name block, which exists only to keep the worksheet
-//     valid on round-trip and repeats the header row's text.
-func isRedundantForGrid(b *model.Block, claimed map[string]bool) bool {
-	if isGridCell(b) {
-		return false
-	}
-	if b.Type == "table-column" {
-		return true
-	}
-	si := b.Properties["siIndex"]
-	return si != "" && claimed[si]
 }
 
 // gridTableParts emits one table per geometry Page, in first-seen page order.

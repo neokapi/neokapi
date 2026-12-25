@@ -198,7 +198,7 @@ func TestUnbracketedCellsKeepTheRowHint(t *testing.T) {
 
 	sheet := xlsxPart(t, data, "xl/worksheets/sheet1.xml")
 	var cells int
-	require.NoError(t, p.parseWorksheet(sheet, "xl/worksheets/sheet1.xml", func(b *model.Block) {
+	require.NoError(t, p.parseWorksheet(t.Context(), sheet, "xl/worksheets/sheet1.xml", func(b *model.Block) {
 		if b.Type != "cell" {
 			return
 		}
