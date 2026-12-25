@@ -2,15 +2,18 @@ package host
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/schema"
 	"github.com/neokapi/neokapi/core/tool"
@@ -198,17 +201,37 @@ func (a *App) specChecksRedactionTokens(spec *flow.StepsSpec) bool {
 // flow would read the values. The wording follows the refusal a run of one
 // tool gives (toolRunPolicyFor).
 func (a *App) checkRedactEntities(flowName string, t tool.Tool, entitiesProduced bool) error {
-	if entitiesProduced || t == nil || t.Name() != "redact" {
-		return nil
-	}
-	cfg, ok := t.Config().(*tools.RedactConfig)
-	if !ok || !hasDetector(cfg.Detectors, tools.DetectEntities) {
+	if entitiesProduced || !redactsEntities(t) {
 		return nil
 	}
 	if resolved := a.flowRedactionPolicy(); resolved.Spec != nil && hasDetector(resolved.Spec.Detectors, tools.DetectEntities) {
 		return fmt.Errorf("the project's redaction policy (%s) detects entities, which needs an entity-extract step that flow %q does not have ahead of its redact step, so the flow would send the values the policy withholds. Add entity-extract ahead of redact, or set %s.detectors to [rules]", resolved.At, flowName, resolved.At)
 	}
-	return fmt.Errorf("the redact step of flow %q detects entities, which needs an entity-extract step that the flow does not have ahead of it, so the flow would send the values the step is meant to withhold. Add entity-extract ahead of redact, or set the step's detectors to [rules]", flowName)
+	return fmt.Errorf("the redact step of flow %q detects entities, which needs an entity-extract step that the flow does not have ahead of it, so the flow would let through the values the step is meant to withhold. Add entity-extract ahead of redact, or let the step detect by rules alone (detectors: [rules], and no entity_types)", flowName)
+}
+
+// redactsEntities reports whether t is a redact step that detects entities, as its
+// own settings and the policy together have it (applyFlowRedaction).
+func redactsEntities(t tool.Tool) bool {
+	if t == nil || t.Name() != "redact" {
+		return false
+	}
+	cfg, ok := t.Config().(*tools.RedactConfig)
+	return ok && cfg.DetectsEntities()
+}
+
+// refuseTypedInstruction refuses --instruction for a flow with a redact step that
+// detects entities. An extractor reads the blocks and not the flag, so a name typed
+// there would go to the model. An instruction in kapi.yaml is a rule of the
+// project, like its voice and terms, and is sent.
+func refuseTypedInstruction(flowName string, t tool.Tool, cmd ...Command) error {
+	if len(cmd) == 0 || cmd[0] == nil || !redactsEntities(t) {
+		return nil
+	}
+	if typed, _ := cmd[0].Flags().GetString("instruction"); strings.TrimSpace(typed) == "" {
+		return nil
+	}
+	return fmt.Errorf("flow %q withholds the names entity-extract finds in the text, and nothing looks for names in --instruction, so kapi did not send it. Leave --instruction out, or write the instruction in kapi.yaml, on the step that translates", flowName)
 }
 
 // placeholderBlocks counts the blocks a report holds a failing placeholder
@@ -258,7 +281,8 @@ func (c toolChain) tools(main tool.Tool) []tool.Tool {
 }
 
 // chainFor puts the policy's steps around t and checks the result against the
-// redaction rule. With no policy the chain is t alone.
+// redaction rule. With no policy the chain is t alone. A redact tool that detects
+// entities runs over a document that brings entity marks along (entityMarks).
 func (a *App) chainFor(pol toolRunPolicy, toolName string, config map[string]any, t tool.Tool) (toolChain, error) {
 	c := toolChain{main: t}
 	if r := pol.redaction; r != nil {
@@ -280,8 +304,60 @@ func (a *App) chainFor(pol toolRunPolicy, toolName string, config map[string]any
 	if err := a.checkChainCoverage(toolName, config, c, pol.declared); err != nil {
 		return toolChain{}, err
 	}
+	if redactsEntities(t) {
+		c.before = append(c.before, newEntityMarks())
+	}
 	return c, nil
 }
+
+// entityMarks refuses a document with text and no entity mark in it. A redact step
+// that detects entities reads the marks an entity-extract step leaves, and a run of
+// one tool has no such step. Without marks it would write each name as it stands
+// and report nothing. A reader can bring marks along, and then
+// redact has what it needs.
+type entityMarks struct{ *tool.BaseTool }
+
+func newEntityMarks() tool.Tool {
+	return &entityMarks{&tool.BaseTool{
+		ToolName:        "redact", // an error names the tool the person ran
+		ToolDescription: "Refuses a document that brings no entity marks along",
+	}}
+}
+
+// Process reads the document before it passes a part on, so nothing is written of
+// one it refuses.
+func (t *entityMarks) Process(ctx context.Context, in <-chan *model.Part, out chan<- *model.Part) error {
+	parts, err := tool.ReadAll(ctx, in)
+	if err != nil {
+		return err
+	}
+	text, marked := false, false
+	for _, p := range parts {
+		if b, ok := p.Resource.(*model.Block); ok && p.Type == model.PartBlock && b != nil {
+			text = text || strings.TrimSpace(redaction.VisibleForms(b.SourceRuns())) != ""
+			marked = marked || entityMarked(b)
+		}
+	}
+	if text && !marked {
+		return errNoEntityMarks
+	}
+	for _, p := range parts {
+		select {
+		case out <- p:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
+// entityMarked reports whether b holds an entity mark.
+func entityMarked(b *model.Block) bool {
+	o := b.OverlayOf(model.OverlayEntity)
+	return o != nil && len(o.Spans) > 0
+}
+
+var errNoEntityMarks = errors.New("redact detects entities by the marks an entity-extract step leaves, and this text has none, so every name would stay in it. Run the flow redact-pii, which has both steps (kapi run redact-pii -i <file> --target-lang <language>), or let redact detect by rules alone")
 
 // checkChainCoverage holds a run's chain to the rule a flow is held to
 // (FlowDefinition.CheckRedactionCoverage, then CheckPlacement): under a

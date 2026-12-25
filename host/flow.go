@@ -1603,6 +1603,12 @@ func (a *App) buildFlowTools(flowName, inputPath string, cmd ...Command) ([]tool
 		if toolCleanup != nil {
 			cleanups = append(cleanups, toolCleanup)
 		}
+		for i := range t {
+			if err := refuseTypedInstruction(flowName, t[i], cmd...); err != nil {
+				cleanup()
+				return nil, nil, err
+			}
+		}
 	}
 
 	return a.tapFindings(builtTools, inputPath), cleanup, nil

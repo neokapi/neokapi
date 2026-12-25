@@ -37,11 +37,31 @@ type SecretAnnotation struct {
 	Policy *Policy
 	// Place is where the block sits, which is how a message names it.
 	Place Place
-	// Unplaced says that an entity step named a value the block's text does not
-	// write, so nothing says which part of the text to withhold. The redact step
-	// withholds all of it, and no request carries the block ([Egress.Redact]).
-	Unplaced bool
+	// Hold says why no request carries the block, or is empty when one may
+	// ([Egress.Redact]). The redact step withholds all of a held block's text.
+	Hold HoldReason
 }
+
+// A HoldReason says why nothing tells which part of a block's text to withhold.
+type HoldReason string
+
+const (
+	// HoldUnplaced: an entity step named a value the text does not write.
+	HoldUnplaced HoldReason = "unplaced"
+	// HoldUnread: an entity step did not look at the text ([EntitiesUnread]).
+	HoldUnread HoldReason = "unread"
+)
+
+// EntitiesUnreadKey is the block annotation an entity step leaves on a text it
+// was given and did not look at. A redact step that withholds entities reads it
+// and holds the block, since a text nobody looked at is no text without names.
+const EntitiesUnreadKey = "redaction.entities-unread"
+
+// EntitiesUnread is the annotation under [EntitiesUnreadKey].
+type EntitiesUnread struct{}
+
+// TypeName identifies this annotation.
+func (*EntitiesUnread) TypeName() string { return EntitiesUnreadKey }
 
 // A Place is a block's document, as its path in the project, and its number
 // among the texts the redact step read there, counted from 1. Doc is empty when

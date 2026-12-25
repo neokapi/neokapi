@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -609,7 +610,7 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 			cleanup()
 			return nil, nil, fmt.Errorf("flow %q: %w", flowName, &FlowToolBuildError{Tool: step.Tool, Locale: a.TargetLang, Err: err})
 		}
-		if err := a.checkRedactEntities(flowName, t, entitiesProduced); err != nil {
+		if err := cmp.Or(a.checkRedactEntities(flowName, t, entitiesProduced), refuseTypedInstruction(flowName, t, cmd)); err != nil {
 			cleanup()
 			return nil, nil, err
 		}

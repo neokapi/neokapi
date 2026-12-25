@@ -17,6 +17,7 @@
 package redaction
 
 import (
+	"cmp"
 	"context"
 	"sort"
 	"strings"
@@ -273,9 +274,10 @@ func ValuesAt(runs []model.Run, start, end int) []string {
 	return []string{text, strings.Join(words, " ")}
 }
 
-// NormalizeMatches sorts matches by start offset and drops overlaps. When
-// two matches overlap, the one starting earlier wins; on an equal start, the
-// longer span wins. Zero-width matches are discarded.
+// NormalizeMatches sorts matches by start offset and joins overlaps: one match
+// covers both, so no part of either value stays in the text. It has the category
+// of the one that starts earlier, or of the longer one on an equal start.
+// Zero-width matches are discarded.
 func NormalizeMatches(matches []Match) []Match {
 	if len(matches) == 0 {
 		return nil
@@ -288,16 +290,41 @@ func NormalizeMatches(matches []Match) []Match {
 		return matches[i].End > matches[j].End
 	})
 	out := make([]Match, 0, len(matches))
-	prevEnd := -1
 	for _, m := range matches {
 		if m.End <= m.Start {
 			continue
 		}
-		if m.Start < prevEnd {
-			continue // overlaps a kept match
+		if len(out) > 0 && m.Start < out[len(out)-1].End {
+			out[len(out)-1].extend(m)
+			continue
 		}
 		out = append(out, m)
-		prevEnd = m.End
 	}
 	return out
+}
+
+// extend makes m cover o as well, which starts inside it.
+func (m *Match) extend(o Match) {
+	if o.End <= m.End {
+		return
+	}
+	if m.whole != "" || o.whole != "" {
+		m.whole = joinValues(cmp.Or(m.whole, m.Original), cmp.Or(o.whole, o.Original))
+	}
+	if shared := m.End - o.Start; shared <= len(o.Original) {
+		m.Original += o.Original[shared:]
+	}
+	m.End = o.End
+	m.escaped = max(m.escaped, o.escaped)
+}
+
+// joinValues writes first and then second, with what the end of first and the
+// beginning of second share written once.
+func joinValues(first, second string) string {
+	for at := range first {
+		if rest, ok := strings.CutPrefix(second, first[at:]); ok {
+			return first + rest
+		}
+	}
+	return first + second
 }

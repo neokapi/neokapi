@@ -22,7 +22,8 @@ type Provider interface {
 	DetectEntities(ctx context.Context, req Request) (*Response, error)
 
 	// DetectEntitiesBatch detects entities in multiple texts.
-	// Implementations should batch API calls according to provider limits.
+	// Implementations should batch API calls according to provider limits. The
+	// responses pair with reqs by position, one for each.
 	DetectEntitiesBatch(ctx context.Context, reqs []Request) ([]Response, error)
 
 	// SupportedLocales returns the locales this provider can process.
@@ -42,6 +43,9 @@ type Request struct {
 // Response contains the detected entities for a single text.
 type Response struct {
 	Entities []DetectedEntity
+	// Unread says that the provider did not look at the whole text, so Entities
+	// is not all that the text holds. A text without entities is no such text.
+	Unread bool
 }
 
 // DetectedEntity is a single entity detected by the NER provider.

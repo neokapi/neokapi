@@ -24,9 +24,29 @@ func TestNormalizeMatches(t *testing.T) {
 			want: []Match{{Start: 0, End: 3}, {Start: 5, End: 8}},
 		},
 		{
-			name: "drops overlap, earlier start wins",
-			in:   []Match{{Start: 0, End: 5}, {Start: 3, End: 9}},
-			want: []Match{{Start: 0, End: 5}},
+			name: "joins an overlap under the earlier category",
+			in:   []Match{{Start: 3, End: 9, Category: "b", Original: "defghi"}, {Start: 0, End: 5, Category: "a", Original: "abcde"}},
+			want: []Match{{Start: 0, End: 9, Category: "a", Original: "abcdefghi"}},
+		},
+		{
+			name: "joins a chain of overlaps",
+			in:   []Match{{Start: 0, End: 3, Original: "abc"}, {Start: 2, End: 5, Original: "cde"}, {Start: 4, End: 7, Original: "efg"}},
+			want: []Match{{Start: 0, End: 7, Original: "abcdefg"}},
+		},
+		{
+			name: "joins the values rules name",
+			in:   []Match{{Start: 0, End: 9, Original: "Dr<b>Jane", whole: "Dr Jane"}, {Start: 5, End: 13, Original: "Jane Doe"}},
+			want: []Match{{Start: 0, End: 13, Original: "Dr<b>Jane Doe", whole: "Dr Jane Doe"}},
+		},
+		{
+			name: "joins one a JSON string escapes and one it writes plainly",
+			in:   []Match{{Start: 0, End: 7, Original: "Dr Jane"}, {Start: 3, End: 12, Original: `Jane\nDoe`, whole: "Jane Doe", escaped: 1}},
+			want: []Match{{Start: 0, End: 12, Original: `Dr Jane\nDoe`, whole: "Dr Jane Doe", escaped: 1}},
+		},
+		{
+			name: "keeps one that holds the other",
+			in:   []Match{{Start: 0, End: 9, Category: "a"}, {Start: 3, End: 5, Category: "b"}},
+			want: []Match{{Start: 0, End: 9, Category: "a"}},
 		},
 		{
 			name: "equal start keeps longer",

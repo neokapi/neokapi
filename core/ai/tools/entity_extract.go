@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/neokapi/neokapi/core/ai/ner"
 	"github.com/neokapi/neokapi/core/ai/prompt"
@@ -31,7 +32,65 @@ type AIEntityExtractTool struct {
 	knownTerms  map[string]bool // terms already in terms (skip during extraction)
 	batchSize   int
 	concurrency int
+	unread      unreadTexts
 }
+
+// unreadTexts counts the texts an extractor was given and did not look at, by
+// what went wrong. Its zero value is ready to use, from several goroutines.
+type unreadTexts struct {
+	mu sync.Mutex
+	by []unreadCount
+}
+
+type unreadCount struct {
+	why   string
+	first error // the first error of this kind, or nil
+	texts int
+}
+
+func (u *unreadTexts) add(why string, err error, texts int) {
+	if texts == 0 {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	i := slices.IndexFunc(u.by, func(c unreadCount) bool { return c.why == why })
+	if i < 0 {
+		i, u.by = len(u.by), append(u.by, unreadCount{why: why, first: err})
+	}
+	u.by[i].texts += texts
+}
+
+// NotRead returns a line for each reason why the run did not look for names in
+// some of its texts.
+func (t *AIEntityExtractTool) NotRead() []string {
+	t.unread.mu.Lock()
+	defer t.unread.mu.Unlock()
+	var lines []string
+	for _, c := range t.unread.by {
+		texts, it := "1 text", "it"
+		if c.texts > 1 {
+			texts, it = fmt.Sprintf("%d texts", c.texts), "them"
+		}
+		line := fmt.Sprintf("entity-extract did not look for names in %s: %s", texts, c.why)
+		if c.why == unansweredByModel || c.why == unansweredByFinder {
+			line += " for " + it
+		}
+		if c.first != nil {
+			line += ": " + c.first.Error()
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// What can go wrong with an extractor, as NotRead writes it.
+const (
+	unansweredByModel  = "the model gave no answer"
+	unansweredByFinder = "the recognizer gave no answer"
+	failedFinder       = "the recognizer failed"
+	partlyRead         = "the recognizer did not read the whole text"
+)
 
 // Extraction engines for AIEntityExtractConfig.Engine.
 const (
@@ -226,38 +285,40 @@ func (t *AIEntityExtractTool) Process(ctx context.Context, in <-chan *model.Part
 func (t *AIEntityExtractTool) annotate(v tool.BlockView) error {
 	// A withheld value reads as its visible token; mergeAndAttach anchors
 	// what the extractors report back in the runs.
-	sourceText, _ := redaction.VisibleSource(v.SourceRuns())
+	sourceText := redaction.VisibleForms(v.SourceRuns())
 	if strings.TrimSpace(sourceText) == "" {
 		return nil
 	}
 
 	// Run NER if available.
-	var nerEntities []ner.DetectedEntity
+	var found extracted
 	if t.nerProvider != nil {
 		resp, err := t.nerProvider.DetectEntities(v.Context(), ner.Request{
 			Text:   sourceText,
 			Locale: t.locale,
 		})
 		if err == nil && resp != nil {
-			nerEntities = resp.Entities
+			found.recognized(resp, &t.unread)
+		} else {
+			found.unread = true
+			t.unread.add(recognizerFailed(err), err, 1)
 		}
 	}
 
 	// Run LLM extraction (skipped for the ner engine: t.llm is nil and the
 	// local model's entities are the whole result).
-	var llmResult *llmExtractionResult
 	if t.llm != nil {
-		var err error
-		llmResult, err = t.extractWithLLM(v.Context(), []extractionEntry{
+		answers, err := t.extractWithLLM(v.Context(), []extractionEntry{
 			{blockID: v.ID(), text: sourceText},
 		})
 		if err != nil {
 			return fmt.Errorf("entity-extract: %w", err)
 		}
+		found.llm = answers[0]
 	}
 
 	// Merge and attach annotations.
-	t.attachAnnotations(v, nerEntities, llmResult)
+	t.mergeAndAttach(v, found)
 
 	return nil
 }
@@ -291,7 +352,7 @@ func (t *AIEntityExtractTool) processBatched(ctx context.Context, in <-chan *mod
 		if !ok {
 			continue
 		}
-		text, _ := redaction.VisibleSource(block.SourceRuns())
+		text := redaction.VisibleForms(block.SourceRuns())
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
@@ -302,17 +363,24 @@ func (t *AIEntityExtractTool) processBatched(ctx context.Context, in <-chan *mod
 	}
 
 	// 3. Run NER batch (if available).
-	nerResults := make(map[int][]ner.DetectedEntity)
+	found := make([]extracted, len(entries))
 	if t.nerProvider != nil {
 		reqs := make([]ner.Request, len(entries))
 		for i, e := range entries {
 			reqs[i] = ner.Request{Text: e.text, Locale: t.locale}
 		}
 		responses, err := t.nerProvider.DetectEntitiesBatch(ctx, reqs)
-		if err == nil {
-			for i, resp := range responses {
-				nerResults[i] = resp.Entities
+		// Responses pair with requests by position, so another number of them
+		// says of no text what was found in it.
+		if err == nil && len(responses) == len(reqs) {
+			for i := range responses {
+				found[i].recognized(&responses[i], &t.unread)
 			}
+		} else {
+			for i := range found {
+				found[i].unread = true
+			}
+			t.unread.add(recognizerFailed(err), err, len(reqs))
 		}
 	}
 
@@ -320,44 +388,33 @@ func (t *AIEntityExtractTool) processBatched(ctx context.Context, in <-chan *mod
 	// the ner engine: t.llm is nil). Each batch writes its own result slot,
 	// so no mutex is needed; goBatches returns the first error.
 	batches := chunkBlocks(entries, t.batchSize)
-	llmResults := make([]*llmExtractionResult, len(batches))
 	if t.llm != nil {
 		if err := goBatches(batches, t.concurrency, func(idx int, batch []extractionEntry) error {
-			llmEntries := make([]extractionEntry, len(batch))
-			copy(llmEntries, batch)
 			blocks := make([]*model.Block, len(batch))
 			for i, e := range batch {
 				blocks[i] = e.block
 			}
-			result, err := t.extractWithLLM(redaction.BindBlocks(ctx, blocks...), llmEntries)
+			answers, err := t.extractWithLLM(redaction.BindBlocks(ctx, blocks...), batch)
 			if err != nil {
 				return err
 			}
-			llmResults[idx] = result
+			for i, answer := range answers {
+				found[idx*t.batchSize+i].llm = answer
+			}
 			return nil
 		}); err != nil {
 			return err
 		}
 	}
 
-	// 5. Merge each batch's LLM result with its NER results and attach.
-	entryOffset := 0
-	for batchIdx, batch := range batches {
-		llmResult := llmResults[batchIdx]
-		for i, entry := range batch {
-			globalIdx := entryOffset + i
-			var nerEnts []ner.DetectedEntity
-			if ents, ok := nerResults[globalIdx]; ok {
-				nerEnts = ents
-			}
-			if err := tool.WriteAs(ctx, entry.block, t.ToolName, func(v tool.VariantView) error {
-				t.attachAnnotationsFromBatch(v, nerEnts, llmResult, entry.blockID)
-				return nil
-			}); err != nil {
-				return err
-			}
+	// 5. Merge what the extractors found in each block and attach it.
+	for i, entry := range entries {
+		if err := tool.WriteAs(ctx, entry.block, t.ToolName, func(v tool.VariantView) error {
+			t.mergeAndAttach(v, found[i])
+			return nil
+		}); err != nil {
+			return err
 		}
-		entryOffset += len(batch)
 	}
 
 	// 6. Write all parts in original order.
@@ -465,10 +522,56 @@ func extractionSchema() aiprovider.JSONSchema {
 	}
 }
 
-func (t *AIEntityExtractTool) extractWithLLM(ctx context.Context, entries []extractionEntry) (*llmExtractionResult, error) {
+// extractWithLLM asks the model about entries and returns its answer for each. It
+// asks once more about the ones the answer leaves out. A text without an answer
+// then has nil.
+func (t *AIEntityExtractTool) extractWithLLM(ctx context.Context, entries []extractionEntry) ([]*llmBlockResult, error) {
+	answers, err := t.askLLM(ctx, entries)
+	if err != nil {
+		return nil, err
+	}
+	var left []extractionEntry
+	var at []int
+	for i, a := range answers {
+		if a == nil {
+			left, at = append(left, entries[i]), append(at, i)
+		}
+	}
+	if len(left) == 0 {
+		return answers, nil
+	}
+	again, err := t.askLLM(ctx, left)
+	if err != nil {
+		return nil, err
+	}
+	unread := 0
+	for i, a := range again {
+		answers[at[i]] = a
+		if a == nil {
+			unread++
+		}
+	}
+	t.unread.add(unansweredByModel, nil, unread)
+	return answers, nil
+}
+
+// askLLM asks the model about entries in one request, or in smaller ones when the
+// answer is too long. An answer belongs to the text whose id it repeats: two files
+// of one run can hold blocks with the same id, so a repeated id is asked about
+// under a number of its own.
+func (t *AIEntityExtractTool) askLLM(ctx context.Context, entries []extractionEntry) ([]*llmBlockResult, error) {
 	blocks := make([]prompt.EntityBlock, 0, len(entries))
-	for _, entry := range entries {
-		blocks = append(blocks, prompt.EntityBlock{ID: entry.blockID, Text: entry.text})
+	asked := make(map[string]int, len(entries))
+	for i, entry := range entries {
+		id := entry.blockID
+		for n := 2; ; n++ {
+			if _, taken := asked[id]; !taken {
+				break
+			}
+			id = fmt.Sprintf("%s#%d", entry.blockID, n)
+		}
+		asked[id] = i
+		blocks = append(blocks, prompt.EntityBlock{ID: id, Text: entry.text})
 	}
 
 	turns := prompt.EntityExtract{
@@ -508,23 +611,35 @@ func (t *AIEntityExtractTool) extractWithLLM(ctx context.Context, entries []extr
 		return nil, fmt.Errorf("unmarshal extraction result: %w", err)
 	}
 
-	return &result, nil
+	answers := make([]*llmBlockResult, len(entries))
+	for _, b := range result.Blocks {
+		i, ok := asked[b.BlockID]
+		switch {
+		case !ok:
+		case answers[i] == nil:
+			answers[i] = &b
+		default:
+			answers[i].Entities = append(answers[i].Entities, b.Entities...)
+			answers[i].TermCandidates = append(answers[i].TermCandidates, b.TermCandidates...)
+		}
+	}
+	return answers, nil
 }
 
 // extractSplitAndRetry halves a batch the model could not answer in one reply and
 // merges the two halves' results. Recursion bottoms out at a single block, whose
 // reply can no longer be shrunk by batching.
-func (t *AIEntityExtractTool) extractSplitAndRetry(ctx context.Context, entries []extractionEntry) (*llmExtractionResult, error) {
+func (t *AIEntityExtractTool) extractSplitAndRetry(ctx context.Context, entries []extractionEntry) ([]*llmBlockResult, error) {
 	mid := len(entries) / 2
-	first, err := t.extractWithLLM(ctx, entries[:mid])
+	first, err := t.askLLM(ctx, entries[:mid])
 	if err != nil {
 		return nil, err
 	}
-	second, err := t.extractWithLLM(ctx, entries[mid:])
+	second, err := t.askLLM(ctx, entries[mid:])
 	if err != nil {
 		return nil, err
 	}
-	return &llmExtractionResult{Blocks: append(first.Blocks, second.Blocks...)}, nil
+	return append(first, second...), nil
 }
 
 // extractOutputBudget is the cap to request for one extraction batch's reply:
@@ -544,53 +659,63 @@ func extractOutputBudget(entries []extractionEntry) int {
 // Annotation attachment
 // ---------------------------------------------------------------------------
 
-func (t *AIEntityExtractTool) attachAnnotations(v tool.BlockView, nerEntities []ner.DetectedEntity, llmResult *llmExtractionResult) {
-	// Find the LLM block result matching this block.
-	var blockResult *llmBlockResult
-	if llmResult != nil {
-		for i := range llmResult.Blocks {
-			if llmResult.Blocks[i].BlockID == v.ID() {
-				blockResult = &llmResult.Blocks[i]
-				break
-			}
-		}
-	}
-	t.mergeAndAttach(v, nerEntities, blockResult)
+// extracted is what the extractors said of one block.
+type extracted struct {
+	ner []ner.DetectedEntity
+	llm *llmBlockResult // nil when the model did not answer for the block, or did not run
+	// unread says that the recognizer did not look at the whole text.
+	unread bool
 }
 
-func (t *AIEntityExtractTool) attachAnnotationsFromBatch(v tool.BlockView, nerEntities []ner.DetectedEntity, llmResult *llmExtractionResult, blockID string) {
-	var blockResult *llmBlockResult
-	if llmResult != nil {
-		for i := range llmResult.Blocks {
-			if llmResult.Blocks[i].BlockID == blockID {
-				blockResult = &llmResult.Blocks[i]
-				break
-			}
-		}
+func (x *extracted) recognized(resp *ner.Response, unread *unreadTexts) {
+	x.ner, x.unread = resp.Entities, resp.Unread
+	if resp.Unread {
+		unread.add(partlyRead, nil, 1)
 	}
-	t.mergeAndAttach(v, nerEntities, blockResult)
+}
+
+// recognizerFailed says what went wrong with a recognizer. err is nil when it
+// gave no answer, or another number of answers than it was asked for.
+func recognizerFailed(err error) string {
+	if err == nil {
+		return unansweredByFinder
+	}
+	return failedFinder
+}
+
+// markUnread leaves [redaction.EntitiesUnread] on a block an extractor of this
+// step did not look at.
+func (t *AIEntityExtractTool) markUnread(v tool.BlockView, found extracted) {
+	if found.unread || t.llm != nil && found.llm == nil {
+		v.Annotate(redaction.EntitiesUnreadKey, &redaction.EntitiesUnread{})
+	}
 }
 
 // mergeAndAttach writes what the extractors found on the block. New marks take
 // the place of the ones an earlier extraction left, and the marks a person made
 // stay: an extractor adds none on the same words.
-func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner.DetectedEntity, llmBlock *llmBlockResult) {
+func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, found extracted) {
+	nerEntities, llmBlock := found.ner, found.llm
+	t.markUnread(v, found)
+
 	// The extractors read the block with each withheld value as its visible
 	// token, and report spans in that text. A model counts badly, so the words it
 	// names say where a span is, and the offsets only when the text does not write
-	// the words. A span is anchored at the same text in the runs; one that touches
-	// a token names a withheld value and is dropped.
+	// the words. A span is anchored at the same text in the runs. No span holds a
+	// token, which names a value that is withheld already.
 	visible, toSource := redaction.VisibleSource(v.SourceRuns())
 	read := []model.Run{model.TextR(visible)}
-	anchor := func(text string, offset, length int) (at model.Anchor, written, ok bool) {
-		start, end, written := redaction.LocateNear(read, text, offset, offset+length)
-		if !written {
-			start, end = offset, offset+length
+	locate := func(text string, offset, length int) (start, end int, written bool) {
+		if start, end, written = redaction.LocateNear(read, text, offset, offset+length); written {
+			return start, end, true
 		}
+		return offset, offset + length, false
+	}
+	anchor := func(start, end int) (at model.Anchor, ok bool) {
 		if start, end, ok = toSource(start, end); ok {
 			at = model.RangeAnchorForBytes(v.SourceRuns(), start, end)
 		}
-		return at, written, ok
+		return at, ok
 	}
 
 	// An extractor that gave no answer for this block replaces nothing.
@@ -606,23 +731,13 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 	// The entities extractors found, to add each one once.
 	seen := map[entityMention]bool{}
 	for _, s := range entities.spans {
-		if a, ok := s.Value.(*model.EntityAnnotation); ok && extracted(a) {
+		if a, ok := s.Value.(*model.EntityAnnotation); ok && byExtractor(a) {
 			from, to := s.Range.ByteSpan(v.SourceRuns())
 			_, _, written := redaction.LocateNear(v.SourceRuns(), a.Text, from, to)
 			seen[mentionOf(entities.words(s.Range), a, written)] = true
 		}
 	}
-	addEntity := func(offset, length int, ann *model.EntityAnnotation) {
-		at, placed, ok := anchor(ann.Text, offset, length)
-		placed = placed || strings.TrimSpace(ann.Text) == ""
-		if !ok {
-			if placed {
-				return
-			}
-			// The text does not write the name and does not have the offsets. The mark
-			// goes on all of the text, so a redact step after this one knows of it.
-			at = model.RangeAnchorForBytes(v.SourceRuns(), 0, len(model.RunsText(v.SourceRuns())))
-		}
+	mark := func(at model.Anchor, ann *model.EntityAnnotation, placed bool) {
 		mention := mentionOf(entities.words(at), ann, placed)
 		if seen[mention] {
 			return
@@ -632,6 +747,34 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 			entities.add(at, ann)
 		} else {
 			entities.put(at, ann)
+		}
+	}
+	everything := func() model.Anchor {
+		return model.RangeAnchorForBytes(v.SourceRuns(), 0, len(model.RunsText(v.SourceRuns())))
+	}
+	addEntity := func(offset, length int, ann *model.EntityAnnotation) {
+		start, end, placed := locate(ann.Text, offset, length)
+		placed = placed || strings.TrimSpace(ann.Text) == ""
+		at, ok := anchor(start, end)
+		switch {
+		case ok:
+			mark(at, ann, placed)
+		case placed:
+			// The name touches a value that is withheld, or stands in a plural form
+			// that holds one. The rest of it is a name too.
+			for _, part := range redaction.BesideTokens(v.SourceRuns(), start, end) {
+				rest := *ann
+				rest.Text = visible[part[0]:part[1]]
+				if at, ok := anchor(part[0], part[1]); ok {
+					mark(at, &rest, true)
+				} else {
+					mark(everything(), &rest, false)
+				}
+			}
+		default:
+			// The text does not write the name and does not have the offsets. The mark
+			// goes on all of the text, so a redact step after this one knows of it.
+			mark(everything(), ann, false)
 		}
 	}
 
@@ -670,7 +813,8 @@ func (t *AIEntityExtractTool) mergeAndAttach(v tool.BlockView, nerEntities []ner
 			if t.knownTerms[strings.ToLower(tc.Text)] {
 				continue
 			}
-			at, _, ok := anchor(tc.Text, tc.Offset, tc.Length)
+			start, end, _ := locate(tc.Text, tc.Offset, tc.Length)
+			at, ok := anchor(start, end)
 			if !ok {
 				continue
 			}
@@ -708,9 +852,9 @@ func mentionOf(words [2]int, a *model.EntityAnnotation, placed bool) entityMenti
 	return m
 }
 
-// extracted reports whether an extractor made the mark. Any other mark is a
+// byExtractor reports whether an extractor made the mark. Any other mark is a
 // person's, and an extractor adds none on the words of it.
-func extracted(a *model.EntityAnnotation) bool {
+func byExtractor(a *model.EntityAnnotation) bool {
 	return a.Source == model.ExtractionSourceLLM || a.Source == model.ExtractionSourceNER
 }
 
@@ -737,7 +881,7 @@ func newMarkSet(v tool.BlockView, kind model.OverlayType, old func(model.Payload
 		}
 		m.spans = append(m.spans, s)
 		m.ids[s.ID] = true
-		if a, ok := s.Value.(*model.EntityAnnotation); !ok || !extracted(a) {
+		if a, ok := s.Value.(*model.EntityAnnotation); !ok || !byExtractor(a) {
 			m.covered[m.words(s.Range)] = true
 		}
 	}
