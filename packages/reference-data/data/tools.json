@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T23:34:52Z",
+  "generatedAt": "2026-12-25T03:57:33Z",
   "kind": "tool",
   "entries": [
     {
@@ -2537,7 +2537,7 @@
           },
           "check_code_difference": {
             "description": "Verify that the target has the same inline codes as the source.",
-            "help": "Reports findings when inline codes are missing from or extra in the target\ncompared with the source, counted by code type.\n",
+            "help": "Reports findings when inline codes are missing from or extra in the target\ncompared with the source, counted by code type.\nThe forms of a plural are compared one by one, because each language has\nforms of its own. A form that stands for one number only in the target\nlanguage, such as `one` in German, may leave that number out. In French\n`one` stands for 0 and 1, so the number has to be there.\n",
             "values": "`true` / `false` (default `true`)"
           },
           "check_corrupted_characters": {

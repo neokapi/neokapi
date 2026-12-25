@@ -15,6 +15,7 @@ import (
 	"golang.org/x/text/encoding/ianaindex"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/icu"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/schema"
 	"github.com/neokapi/neokapi/core/tool"
@@ -746,7 +747,7 @@ func (h *checkRouteHandler) checkPatternAndCodeIssues(conf *RuleCheckConfig, v t
 		sourceRuns := v.SourceRuns()
 		if runsHaveInline(sourceRuns) && v.HasTarget(conf.TargetLocale) {
 			targetRuns := v.TargetRuns(conf.TargetLocale)
-			findings = append(findings, checkCodeDifferencesRuns(sourceRuns, targetRuns, conf.StrictCodeOrder)...)
+			findings = append(findings, checkCodeDifferencesRuns(conf.TargetLocale, sourceRuns, targetRuns, conf.StrictCodeOrder)...)
 		}
 	}
 
@@ -1217,18 +1218,21 @@ func (h *checkRouteHandler) checkPatterns(sourceText, targetText string) []check
 	return findings
 }
 
-// checkCodeDifferencesRuns compares the inline codes of a target with its
-// source's by type.
+// checkCodeDifferencesRuns compares the inline codes of a target in locale with
+// its source's by type.
 //
 // A message with plural forms is held form by form, because a language writes
 // the forms it has: Japanese writes other alone, and Russian four. The target's
 // other form carries the codes of the source's other form. Every further form
 // carries, of each type, as many codes as one of the source's forms or a number
 // between them, so "One file" beside "{count} files" leaves a translation free
-// to name the count for one. The cases of a select are compared by name.
-func checkCodeDifferencesRuns(source, target []model.Run, strictOrder bool) []check.Finding {
+// to name the count for one. A form that stands for one number alone in the
+// target's language may leave that number out, and carries every other code
+// (model.OneNumberForm). The cases of a select are compared by name.
+func checkCodeDifferencesRuns(locale model.LocaleID, source, target []model.Run, strictOrder bool) []check.Finding {
 	sourceForms, sourceCases := codeBranches(source)
 	targetForms, targetCases := codeBranches(target)
+	pivots := pluralPivots(source, target)
 
 	var findings []check.Finding
 	reported := map[string]bool{}
@@ -1244,39 +1248,46 @@ func checkCodeDifferencesRuns(source, target []model.Run, strictOrder bool) []ch
 	}
 	reordered := false
 	for _, name := range union(sourceCases, targetCases) {
-		// The fewest and the most codes of each type one form of the source
-		// holds.
-		fewest := countStrings(inlineCodeTypes(source, model.PluralOther, name))
-		most := maps.Clone(fewest)
-		for _, form := range sourceForms {
-			counts := countStrings(inlineCodeTypes(source, form, name))
-			for typ, n := range fewest {
-				fewest[typ] = min(n, counts[typ])
-			}
-			for typ, n := range counts {
-				most[typ] = max(most[typ], n)
-			}
-		}
 		for _, form := range targetForms {
-			targetTypes := inlineCodeTypes(target, form, name)
-			sourceTypes := inlineCodeTypes(source, form, name)
-			atLeast, atMost := fewest, most
-			if form == model.PluralOther {
-				atLeast = countStrings(sourceTypes)
-				atMost = atLeast
+			targetCodes := inlineCodes(target, form, name, pivots)
+			sourceCodes := inlineCodes(source, form, name, pivots)
+			var free []string
+			if model.OneNumberForm(string(locale), form) {
+				free = pivotsWriting(target, form)
 			}
-			targetCounts := countStrings(targetTypes)
-			for _, typ := range slices.Sorted(maps.Keys(atLeast)) {
-				if n := targetCounts[typ]; n < atLeast[typ] {
-					report("missing-code", typ, "Inline code %q missing from target (%d in source, %d in target)", atLeast[typ], n)
+			// The fewest and the most codes of each type one form of the
+			// source holds. The target's other form answers to the source's.
+			against := sourceForms
+			if form == model.PluralOther {
+				against = sourceForms[:1]
+			}
+			var fewest, most map[string]int
+			for _, sourceForm := range against {
+				codes := inlineCodes(source, sourceForm, name, pivots)
+				counts, owed := countCodes(codes, nil), codesOwed(codes, targetCodes, free)
+				if fewest == nil {
+					fewest, most = owed, counts
+					continue
+				}
+				for typ, n := range fewest {
+					fewest[typ] = min(n, owed[typ])
+				}
+				for typ, n := range counts {
+					most[typ] = max(most[typ], n)
+				}
+			}
+			targetCounts := countCodes(targetCodes, nil)
+			for _, typ := range slices.Sorted(maps.Keys(fewest)) {
+				if n := targetCounts[typ]; n < fewest[typ] {
+					report("missing-code", typ, "Inline code %q missing from target (%d in source, %d in target)", fewest[typ], n)
 				}
 			}
 			for _, typ := range slices.Sorted(maps.Keys(targetCounts)) {
-				if n := targetCounts[typ]; n > atMost[typ] {
-					report("extra-code", typ, "Extra inline code %q in target (%d in source, %d in target)", atMost[typ], n)
+				if n := targetCounts[typ]; n > most[typ] {
+					report("extra-code", typ, "Extra inline code %q in target (%d in source, %d in target)", most[typ], n)
 				}
 			}
-			if len(sourceTypes) == len(targetTypes) && !slices.Equal(sourceTypes, targetTypes) {
+			if len(sourceCodes) == len(targetCodes) && !slices.EqualFunc(sourceCodes, targetCodes, func(a, b inlineCode) bool { return a.typ == b.typ }) {
 				reordered = true
 			}
 		}
@@ -1289,6 +1300,40 @@ func checkCodeDifferencesRuns(source, target []model.Run, strictOrder bool) []ch
 		})
 	}
 	return findings
+}
+
+// inlineCode is one inline code a reader meets: its type, and the pivot of the
+// plural whose number it writes, empty for any other code.
+type inlineCode struct {
+	typ   string
+	pivot string
+}
+
+// countCodes counts codes by type: all of them, or only those writing the
+// number of a plural on one of pivots.
+func countCodes(codes []inlineCode, pivots []string) map[string]int {
+	out := map[string]int{}
+	for _, c := range codes {
+		if pivots == nil || slices.Contains(pivots, c.pivot) {
+			out[c.typ]++
+		}
+	}
+	return out
+}
+
+// codesOwed counts by type the codes a target owes a form of its source: all of
+// them but the numbers of the plurals on the pivots in free that the target
+// leaves out.
+func codesOwed(source, target []inlineCode, free []string) map[string]int {
+	owed := countCodes(source, nil)
+	if len(free) == 0 {
+		return owed
+	}
+	written := countCodes(target, free)
+	for typ, n := range countCodes(source, free) {
+		owed[typ] -= max(0, n-written[typ])
+	}
+	return owed
 }
 
 // codeBranches returns the plural forms and the select cases runs write, at any
@@ -1334,45 +1379,104 @@ func union(a, b []string) []string {
 	return out
 }
 
-// inlineCodeTypes returns the types of the inline codes a reader meets, in
-// order, when every plural in runs shows form and every select the case name.
-// A plural without the form, and a select without the case, shows its other.
-func inlineCodeTypes(runs []model.Run, form model.PluralForm, name string) []string {
-	var types []string
-	for _, r := range runs {
-		switch {
-		case r.Ph != nil:
-			types = append(types, r.Ph.Type)
-		case r.PcOpen != nil:
-			types = append(types, r.PcOpen.Type)
-		case r.PcClose != nil:
-			types = append(types, r.PcClose.Type)
-		case r.Sub != nil:
-			types = append(types, "sub")
-		case r.Plural != nil:
-			branch, ok := r.Plural.Forms[form]
-			if !ok {
-				branch = r.Plural.Forms[model.PluralOther]
+// inlineCodes returns the inline codes a reader meets, in order, when every
+// plural in runs shows form and every select the case name. A plural without the
+// form, and a select without the case, shows its other. pivots are the plurals
+// of the message, by which a code that writes one's number is known.
+func inlineCodes(runs []model.Run, form model.PluralForm, name string, pivots []string) []inlineCode {
+	var codes []inlineCode
+	var walk func(rs []model.Run, inside string)
+	walk = func(rs []model.Run, inside string) {
+		for _, r := range rs {
+			switch {
+			case r.Ph != nil:
+				codes = append(codes, inlineCode{typ: r.Ph.Type, pivot: numberOf(r.Ph, inside, pivots)})
+			case r.PcOpen != nil:
+				codes = append(codes, inlineCode{typ: r.PcOpen.Type})
+			case r.PcClose != nil:
+				codes = append(codes, inlineCode{typ: r.PcClose.Type})
+			case r.Sub != nil:
+				codes = append(codes, inlineCode{typ: "sub"})
+			case r.Plural != nil:
+				branch, ok := r.Plural.Forms[form]
+				if !ok {
+					branch = r.Plural.Forms[model.PluralOther]
+				}
+				walk(branch, r.Plural.Pivot)
+			case r.Select != nil:
+				branch, ok := r.Select.Cases[name]
+				if !ok {
+					branch = r.Select.Cases[selectOther]
+				}
+				walk(branch, inside)
 			}
-			types = append(types, inlineCodeTypes(branch, form, name)...)
-		case r.Select != nil:
-			branch, ok := r.Select.Cases[name]
-			if !ok {
-				branch = r.Select.Cases[selectOther]
-			}
-			types = append(types, inlineCodeTypes(branch, form, name)...)
 		}
 	}
-	return types
+	walk(runs, "")
+	return codes
 }
 
-// countStrings counts occurrences of each string.
-func countStrings(ss []string) map[string]int {
-	counts := make(map[string]int)
-	for _, s := range ss {
-		counts[s]++
+// numberOf returns the pivot of the plural whose number ph writes, or empty for
+// a code that writes something else. ICU's # writes the number of the plural it
+// stands in, inside, and any other placeholder the number of the plural on the
+// argument it names. A plural that names no pivot is one whose number cannot be
+// told from its other codes.
+func numberOf(ph *model.PlaceholderRun, inside string, pivots []string) string {
+	if ph.Data == "#" {
+		return inside
 	}
-	return counts
+	for _, s := range []string{ph.Equiv, ph.Data} {
+		if slices.Contains(pivots, s) {
+			return s
+		}
+		nodes, err := icu.Parse(s)
+		if err == nil && len(nodes) == 1 && !nodes[0].Type.Picker() && slices.Contains(pivots, nodes[0].ArgName) {
+			return nodes[0].ArgName
+		}
+	}
+	return ""
+}
+
+// pluralPivots returns the argument each plural in messages chooses its form
+// by, at any depth, once each.
+func pluralPivots(messages ...[]model.Run) []string {
+	var out []string
+	for _, runs := range messages {
+		walkPlurals(runs, func(p *model.PluralRun) {
+			if p.Pivot != "" && !slices.Contains(out, p.Pivot) {
+				out = append(out, p.Pivot)
+			}
+		})
+	}
+	return out
+}
+
+// pivotsWriting returns the pivots of the plurals in runs that write form.
+func pivotsWriting(runs []model.Run, form model.PluralForm) []string {
+	var out []string
+	walkPlurals(runs, func(p *model.PluralRun) {
+		if _, ok := p.Forms[form]; ok && p.Pivot != "" && !slices.Contains(out, p.Pivot) {
+			out = append(out, p.Pivot)
+		}
+	})
+	return out
+}
+
+// walkPlurals calls visit for each plural in runs, at any depth.
+func walkPlurals(runs []model.Run, visit func(*model.PluralRun)) {
+	for _, r := range runs {
+		if r.Plural != nil {
+			visit(r.Plural)
+			for _, branch := range r.Plural.Forms {
+				walkPlurals(branch, visit)
+			}
+		}
+		if r.Select != nil {
+			for _, branch := range r.Select.Cases {
+				walkPlurals(branch, visit)
+			}
+		}
+	}
 }
 
 // RuleCheckCanaries is the known-bad input the rule checker must flag under

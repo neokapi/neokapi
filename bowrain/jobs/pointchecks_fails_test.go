@@ -103,19 +103,28 @@ func TestFailsChecks_InlineCodes(t *testing.T) {
 		}
 		return []model.Run{{Plural: p}}
 	}
+	// one names its number in words, and every other form writes it.
+	inWords := func(one, noun string) []model.Run {
+		runs := files(noun, model.PluralOther)
+		runs[0].Plural.Forms[model.PluralOne] = []model.Run{model.TextR(one)}
+		return runs
+	}
 	for name, tc := range map[string]struct {
 		source, target []model.Run
 		fails          bool
+		locale         model.LocaleID
 	}{
-		"kept":                 {bold("Save"), bold("Enregistrer"), false},
-		"lost":                 {bold("Save"), []model.Run{model.TextR("Enregistrer")}, true},
-		"fewer plural forms":   {files("files", model.PluralOne, model.PluralOther), files("fichiers", model.PluralOther), false},
-		"further plural forms": {files("files", model.PluralOne, model.PluralOther), files("fichiers", model.PluralOne, model.PluralFew, model.PluralMany, model.PluralOther), false},
+		"kept":                 {bold("Save"), bold("Enregistrer"), false, "fr"},
+		"lost":                 {bold("Save"), []model.Run{model.TextR("Enregistrer")}, true, "fr"},
+		"fewer plural forms":   {files("files", model.PluralOne, model.PluralOther), files("fichiers", model.PluralOther), false, "fr"},
+		"further plural forms": {files("files", model.PluralOne, model.PluralOther), files("fichiers", model.PluralOne, model.PluralFew, model.PluralMany, model.PluralOther), false, "fr"},
+		"one is 1 alone":       {files("files", model.PluralOne, model.PluralOther), inWords("Eine Datei", "Dateien"), false, "de"},
+		"one is 0 and 1":       {files("files", model.PluralOne, model.PluralOther), inWords("Un fichier", "fichiers"), true, "fr"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := model.NewRunsBlock("b1", tc.source)
-			b.SetTargetRuns("fr", tc.target)
-			assert.Equal(t, tc.fails, FailsChecks(t.Context(), b, PointChecks{TargetLocale: "fr"}))
+			b.SetTargetRuns(tc.locale, tc.target)
+			assert.Equal(t, tc.fails, FailsChecks(t.Context(), b, PointChecks{TargetLocale: tc.locale}))
 		})
 	}
 }

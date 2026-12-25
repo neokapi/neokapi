@@ -70,6 +70,34 @@ func readCategories(tag language.Tag) []PluralForm {
 	return out
 }
 
+// OneNumberForm reports whether a plural's form stands for one whole number
+// alone in the locale, so a text may leave the number out of it and still say
+// how many: "Eine Datei" for one in German, a noun in the dual for two in
+// Arabic. An explicit value, such as =1, names one number in every language.
+//
+// French one stands for 0 and 1, Russian one for 1, 21 and 31, and Slovenian
+// two for 2 and 102, so each of those needs the number. A category the locale
+// does not have, and every category of a locale CLDR does not describe, stands
+// for none. The region counts: one is 1 in pt-PT, and 0 and 1 in pt.
+func OneNumberForm(locale string, form PluralForm) bool {
+	if strings.HasPrefix(string(form), "=") {
+		return true
+	}
+	if _, known := PluralCategories(locale); !known {
+		return false
+	}
+	tag := language.Make(strings.ReplaceAll(locale, "_", "-"))
+	numbers := 0
+	for i := range 1000 {
+		if formOf[cldr.Cardinal.MatchPlural(tag, i, 0, 0, 0, 0)] == form {
+			if numbers++; numbers > 1 {
+				return false
+			}
+		}
+	}
+	return numbers == 1
+}
+
 // privateUse reports whether a language subtag is in the private-use range
 // qaa-qtz, which CLDR gives no plural rules.
 func privateUse(base string) bool {

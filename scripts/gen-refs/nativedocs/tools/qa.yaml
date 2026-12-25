@@ -136,6 +136,10 @@ parameters:
     help: |
       Reports findings when inline codes are missing from or extra in the target
       compared with the source, counted by code type.
+      The forms of a plural are compared one by one, because each language has
+      forms of its own. A form that stands for one number only in the target
+      language, such as `one` in German, may leave that number out. In French
+      `one` stands for 0 and 1, so the number has to be there.
     values: "`true` / `false` (default `true`)"
   strict_code_order:
     description: Report codes that appear in a different order.
