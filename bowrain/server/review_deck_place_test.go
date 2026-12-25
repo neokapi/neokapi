@@ -84,4 +84,37 @@ func TestReviewDeck_SaysWhereATextStands(t *testing.T) {
 		}
 	}
 	assert.Equal(t, want, got)
+
+	// A stream with one changed text: its cards say the same, and so do those of
+	// main once the stream is merged.
+	changed := waiting("p2", "timetable/p#2", "Adults", "Voksne")
+	branches := s.ContentStore.(platstore.StreamBranchStore)
+	for _, st := range []*platstore.Stream{
+		{Name: "draft", Parent: "main"},
+		{Name: "pr", Parent: "main", Kind: platstore.StreamKindOverlay},
+	} {
+		st.ProjectID = proj.ID
+		require.NoError(t, branches.CreateStream(ctx, st))
+		if st.IsOverlay() {
+			require.NoError(t, s.ContentStore.(platstore.OverlayStore).CopyItemsFromParent(ctx, proj.ID, st.Name, []string{"timetable.md", "strings.json"}))
+		}
+		require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, proj.ID, st.Name, "timetable.md", []*model.Block{changed}))
+		places := map[string]passage.Place{}
+		for _, c := range readDeck(t, s, wsID, proj.ID, url.Values{"locale": {"nb"}, "ref": {st.Name}}).Cards {
+			places[c.SourceText] = c.Place
+		}
+		assert.Equal(t, passage.Place{Title: "Timetable"}, places["Adults"], st.Name)
+		assert.Equal(t, passage.Place{Title: "Timetable"}, places["The ferry runs daily."], st.Name)
+		assert.Equal(t, passage.Place{Key: "fares.adult"}, places["One way"], st.Name)
+	}
+	_, err := branches.MergeStream(ctx, proj.ID, "draft", platstore.MergeOptions{})
+	require.NoError(t, err)
+	for _, c := range readDeck(t, s, wsID, proj.ID, url.Values{"locale": {"nb"}}).Cards {
+		if c.SourceText == "Adults" || c.SourceText == "The ferry runs daily." {
+			assert.Equal(t, passage.Place{Title: "Timetable"}, c.Place)
+		}
+		if c.SourceText == "Child" {
+			assert.Equal(t, passage.Place{Title: "Prices", Cell: "B91"}, c.Place)
+		}
+	}
 }

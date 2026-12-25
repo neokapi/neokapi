@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
@@ -104,22 +105,22 @@ func (s *PostgresStore) LimitedBlocks(ctx context.Context, projectID, stream str
 // owner. Returns an error if the block does not exist.
 func (s *PostgresStore) SetBlockAccess(ctx context.Context, projectID, stream, blockID, access, ownerID string) error {
 	stream = storeutil.DefaultStream(stream)
-	var res sql.Result
-	var err error
-	if ownerID != "" {
-		res, err = s.db.ExecContext(ctx,
-			`UPDATE blocks SET access = $1, owner_id = $2, updated_at = NOW() WHERE project_id = $3 AND stream = $4 AND id = $5`,
-			access, ownerID, projectID, stream, blockID)
-	} else {
-		res, err = s.db.ExecContext(ctx,
-			`UPDATE blocks SET access = $1, updated_at = NOW() WHERE project_id = $2 AND stream = $3 AND id = $4`,
-			access, projectID, stream, blockID)
+	// Shared with other block writes, so a push or a merge applying to the
+	// stream commits first or waits for this write to.
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
+	if err != nil {
+		return err
 	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx,
+		`UPDATE blocks SET access = $1, owner_id = CASE WHEN $2 <> '' THEN $2 ELSE owner_id END, updated_at = $3
+		 WHERE project_id = $4 AND stream = $5 AND id = $6`,
+		access, ownerID, time.Now().UTC(), projectID, stream, blockID)
 	if err != nil {
 		return fmt.Errorf("set block access: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("block %s not found: %w", blockID, sql.ErrNoRows)
 	}
-	return nil
+	return tx.Commit()
 }

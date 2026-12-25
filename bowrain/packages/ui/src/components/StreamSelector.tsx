@@ -87,7 +87,8 @@ export function StreamSelector({
                 <span className="text-sm">Compare with {activeStream.parent || "main"}</span>
               </DropdownMenuItem>
             )}
-            {isNonMain && onMergeStream && (
+            {/* The server refuses to merge a preview. */}
+            {isNonMain && activeStream.kind !== "overlay" && onMergeStream && (
               <DropdownMenuItem
                 onClick={() => onMergeStream(activeStream.name)}
                 className="flex items-center gap-2"

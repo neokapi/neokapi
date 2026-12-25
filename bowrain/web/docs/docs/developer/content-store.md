@@ -142,8 +142,14 @@ stream's `kind` and properties are set when it is created and never change.
 A stream is stored in one of two forms:
 
 - **Branch stream** (empty `kind`). Creation copies the parent's content into
-  the stream, and the reconciler drafts it like main. `MergeStream` copies it
-  back only when the parent has not moved past `base_cursor`.
+  the stream in one transaction, and the reconciler drafts it like main.
+  `MergeStream` copies it back while it holds the write lock of both streams.
+  It refuses when anything it would replace on the parent was written or
+  removed after the copy: a text, its access, a note or a decision. For that,
+  the stream's `branched_at` property holds the database cluster and snapshot
+  the copy read, and the number of rows in each table. It replaces only the
+  rows it copies back (`branchStreamCopies`). The parent's edit history, source
+  proposals and conflicts stay, and the branch's edit history is added to it.
 - **Overlay** (`kind = "overlay"`, `bowrain/core/store/overlay.go`). The stream
   starts empty and holds only the items that differ from its parent. Before an
   item is first written, `CopyItemsFromParent` copies the parent's version of
@@ -152,7 +158,7 @@ A stream is stored in one of two forms:
   read of an overlay is the parent's current content with the overlay's items
   over it. A preview push creates it, AI drafting stays off unless the stream
   opts in, and it is deleted when its origin closes or after 14 days with no
-  preview.
+  preview. `MergeStream` refuses it.
 
 The word *overlay* also refers to target and annotation layers on a block
 in `bowrain/store/blockstore`. These layers are independent of stream kind.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -396,7 +397,7 @@ func (r *writeRecorder) markDrafts(ctx context.Context, item string, drafts []dr
 	}
 	for start := 0; start < len(drafts); start += draftChunk {
 		chunk := drafts[start:min(start+draftChunk, len(drafts))]
-		args := []any{r.projectID, r.stream, item}
+		args := []any{r.projectID, r.stream, item, time.Now().UTC()}
 		values := make([]string, len(chunk))
 		for i, d := range chunk {
 			n := len(args)
@@ -404,7 +405,7 @@ func (r *writeRecorder) markDrafts(ctx context.Context, item string, drafts []dr
 			args = append(args, d.unit, d.variant, d.basis)
 		}
 		if _, err := r.tx.ExecContext(ctx,
-			`UPDATE unit_decisions d SET draft_basis=v.basis, updated_at=NOW()
+			`UPDATE unit_decisions d SET draft_basis=v.basis, updated_at=$4
 			 FROM (VALUES `+strings.Join(values, ",")+`) AS v(unit, variant, basis)
 			 WHERE d.project_id=$1 AND d.stream=$2
 			   AND d.item_id = (SELECT id FROM items WHERE project_id=$1 AND stream=$2 AND name=$3)

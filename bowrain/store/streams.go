@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,17 +32,33 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 	now := time.Now().UTC()
 	st.CreatedAt = now
 
+	// One transaction reading one state of the parent: a copy that fails leaves
+	// no stream behind, and a push that lands meanwhile is in the copy whole or
+	// not at all. The branch keeps the name of that state, so a merge can ask
+	// for what was written to the parent outside it. Nobody waits for the copy.
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	if st.Parent != "" {
-		parent := storeutil.DefaultStream(st.Parent)
-		cursor, err := s.LatestCursor(ctx, st.ProjectID, parent)
+		cursor, err := latestCursorOn(ctx, tx, st.ProjectID, st.Parent)
 		if err != nil {
 			return fmt.Errorf("get parent cursor: %w", err)
 		}
 		st.BaseCursor = cursor
 	}
+	if !st.IsOverlay() {
+		copied, err := stateToCopy(ctx, tx, st.ProjectID, storeutil.DefaultStream(st.Parent))
+		if err != nil {
+			return err
+		}
+		st.CopiedState = copied
+	}
 	// The new stream starts from what its parent holds, content model included.
 	if parent := storeutil.DefaultStream(st.Parent); parent != st.Name {
-		from, err := s.GetStream(ctx, st.ProjectID, parent)
+		from, err := scanStreamPg(tx.QueryRowContext(ctx, streamSelect, st.ProjectID, parent))
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("get parent stream: %w", err)
 		}
@@ -56,11 +71,16 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 		}
 	}
 
-	propsJSON, err := json.Marshal(st.Properties)
+	stored := st.Properties
+	if st.CopiedState != "" {
+		stored = map[string]string{platstore.StreamPropertyBranchedAt: st.CopiedState}
+		maps.Copy(stored, st.Properties)
+	}
+	propsJSON, err := json.Marshal(stored)
 	if err != nil {
 		return fmt.Errorf("marshal stream properties: %w", err)
 	}
-	_, err = s.db.ExecContext(ctx,
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO streams (project_id, name, parent, base_cursor, archived, description, created_at, created_by, properties, kind)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		st.ProjectID, st.Name, st.Parent, st.BaseCursor, st.Archived,
@@ -69,20 +89,30 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 		return fmt.Errorf("insert stream: %w", err)
 	}
 
+	// A stream deleted earlier under the same name can have left rows that say
+	// who wrote its translations.
+	for _, q := range []string{
+		`DELETE FROM edition_writers WHERE project_id=$1 AND stream=$2`,
+		`DELETE FROM translation_credits WHERE project_id=$1 AND stream=$2`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, st.ProjectID, st.Name); err != nil {
+			return fmt.Errorf("clear the writers left under the name %q: %w", st.Name, err)
+		}
+	}
+
 	// A pull request's overlay starts empty and holds only the items that
 	// differ from its parent (CopyItemsFromParent).
 	if st.IsOverlay() {
-		return nil
+		return tx.Commit()
 	}
 
 	// Copy content, translations and approvals with their existing IDs so the
 	// branch remains comparable to its parent and retains review decisions.
 	parentStream := storeutil.DefaultStream(st.Parent)
-	if err := branchStreamContent(ctx, s.db.DB, st.ProjectID, parentStream, st.Name, true, now); err != nil {
+	if err := branchStreamContent(ctx, tx, st.ProjectID, parentStream, st.Name, true, now); err != nil {
 		return fmt.Errorf("branch %q from %q: %w", st.Name, parentStream, err)
 	}
-
-	return nil
+	return tx.Commit()
 }
 
 // ensureMainStream writes the row of a project's main stream. A project created
@@ -119,6 +149,16 @@ func raiseContentModel(ctx context.Context, ex Execer, projectID, stream string,
 	return nil
 }
 
+// streamCopy is one table a branch copies from its parent.
+type streamCopy struct {
+	table, columns, stamp string
+	mintID                bool
+	where                 string
+	ofFiles               bool
+	branchOnly            string
+	rowVersion            bool
+}
+
 // branchStreamCopies lists the tables and columns copied into a new stream.
 // Update them when adding a stream-scoped column.
 //
@@ -136,22 +176,27 @@ func raiseContentModel(ctx context.Context, ex Execer, projectID, stream string,
 // ofFiles marks rows about the files that push to a stream. A new branch
 // starts from its parent's files, so it copies them. A merge brings the parent
 // content and no files, so the parent keeps its own rows.
-var branchStreamCopies = []struct {
-	table, columns, stamp string
-	mintID                bool
-	where                 string
-	ofFiles               bool
-}{
+//
+// branchOnly are columns a branch takes and an overlay leaves empty. An
+// overlay's reviewed_by says that somebody decided on the overlay itself, and
+// such a decision goes to main (promoteOverlayDecisions).
+//
+// rowVersion marks a table without a written_xid column. The transaction that
+// wrote a row is then the one its row version names (rowVersionXid).
+var branchStreamCopies = []streamCopy{
 	{table: "items", columns: "id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at", stamp: "updated_at", where: itemIsLive},
 	{table: "blocks", columns: "id, project_id, item_name, item_id, source_id, name, type, mime_type, translatable, " +
-		"content_hash, context_hash, source_revision, source_json, overlays, word_count, properties, owner_id, access, stored_at", stamp: "updated_at"},
+		"content_hash, context_hash, source_revision, source_json, overlays, word_count, properties, owner_id, access, position, stored_at", stamp: "updated_at"},
 	{table: "translations", columns: "project_id, block_id, locale, text, target_json, provider, metadata", stamp: "updated_at"},
-	{table: "annotations", columns: "project_id, block_id, kind, payload", stamp: "updated_at"},
-	{table: "overlays_ext", columns: "project_id, block_id, kind, payload", stamp: "updated_at"},
+	{table: "annotations", columns: "project_id, block_id, kind, payload", stamp: "updated_at", rowVersion: true},
+	{table: "overlays_ext", columns: "project_id, block_id, kind, payload", stamp: "updated_at", rowVersion: true},
 	{table: "pre_reviews", columns: "project_id, block_id, locale, score, reviewer, reasons, revision, created_at"},
 	{table: "unit_decisions", columns: "project_id, item_id, item_name, unit, variant, status, " +
-		"revision, basis, review_state, decided_by, decided_at, note, parked, assignee, governing_fingerprint, updated, verdict_at", stamp: "updated_at",
-		where: decisionOnLiveItem},
+		"revision, basis, review_state, decided_by, decided_at, note, reasons, agent_host, by_reviewer, parked, assignee, " +
+		"draft_basis, rejection_basis, rejection_count, governing_fingerprint, updated, verdict_at", stamp: "updated_at",
+		where: decisionOnLiveItem, branchOnly: "reviewed_by, reviewed_at"},
+	{table: "edition_writers", columns: "project_id, item_name, unit, variant, revision, author, origin, written_at, directed", rowVersion: true},
+	{table: "translation_credits", columns: "project_id, block_id, variant, revision, author, created_at", rowVersion: true},
 	{table: "pushed_blocks", columns: "project_id, block_id, content_hash, context_hash, source_revision, translatable, gone",
 		stamp: "updated_at", ofFiles: true},
 }
@@ -166,7 +211,11 @@ func branchStreamContent(ctx context.Context, ex Execer, projectID, from, to str
 		if c.ofFiles && !files {
 			continue
 		}
-		cols, sel := "stream, "+c.columns, "$1, "+c.columns
+		columns := c.columns
+		if c.branchOnly != "" {
+			columns += ", " + c.branchOnly
+		}
+		cols, sel := "stream, "+columns, "$1, "+columns
 		args := []any{to}
 		next := 2
 		if c.mintID {
@@ -207,7 +256,7 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 		return fmt.Errorf("read overlay %q: %w", overlay, err)
 	}
 	parent := storeutil.DefaultStream(st.Parent)
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
@@ -238,6 +287,18 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 		return nil
 	}
 
+	// A file the overlay held and dropped can have left rows that say who wrote
+	// its translations.
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM edition_writers WHERE project_id=$1 AND stream=$2 AND item_name=ANY($3)`, projectID, overlay, names); err != nil {
+		return fmt.Errorf("clear the writers of the items to copy: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM translation_credits WHERE project_id=$1 AND stream=$2 AND block_id IN
+		 (SELECT id FROM blocks WHERE project_id=$1 AND stream=$3 AND item_name=ANY($4))`, projectID, overlay, parent, names); err != nil {
+		return fmt.Errorf("clear the credited writers of the items to copy: %w", err)
+	}
+
 	now := time.Now().UTC()
 	for _, c := range branchStreamCopies {
 		cols := "stream, " + c.columns
@@ -254,7 +315,7 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 		switch c.table {
 		case "items":
 			filter = fmt.Sprintf("name = ANY($%d)", next+2)
-		case "blocks", "unit_decisions":
+		case "blocks", "unit_decisions", "edition_writers":
 			filter = fmt.Sprintf("item_name = ANY($%d)", next+2)
 		default:
 			filter = fmt.Sprintf(`block_id IN (SELECT id FROM blocks WHERE project_id = $%d AND stream = $%d AND item_name = ANY($%d))`,
@@ -273,11 +334,12 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 	return tx.Commit()
 }
 
+// streamSelect reads the row of project $1's stream $2 (scanStreamPg).
+const streamSelect = `SELECT project_id, name, parent, base_cursor, archived, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
+	 FROM streams WHERE project_id = $1 AND name = $2`
+
 func (s *PostgresStore) GetStream(ctx context.Context, projectID, name string) (*platstore.Stream, error) {
-	row := s.db.QueryRowContext(ctx,
-		`SELECT project_id, name, parent, base_cursor, archived, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
-		 FROM streams WHERE project_id = $1 AND name = $2`, projectID, name)
-	return scanStreamPg(row)
+	return scanStreamPg(s.db.QueryRowContext(ctx, streamSelect, projectID, name))
 }
 
 func (s *PostgresStore) ListStreams(ctx context.Context, projectID string, includeArchived bool) ([]*platstore.Stream, error) {
@@ -389,14 +451,14 @@ func (s *PostgresStore) UpdateStream(ctx context.Context, st *platstore.Stream) 
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE streams SET parent=$1, base_cursor=$2, archived=$3, description=$4, locked=$5, locked_by=$6, locked_at=$7,
 		   properties = (
-		     (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb) FROM jsonb_each(`+jsonObject("$8")+`) WHERE NOT (starts_with(key, $11) OR key = $12))
+		     (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb) FROM jsonb_each(`+jsonObject("$8")+`) WHERE NOT (starts_with(key, $11) OR key = ANY($12)))
 		     || (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb)
-		         FROM jsonb_each(`+jsonObject("streams.properties")+`) WHERE starts_with(key, $11) OR key = $12)
+		         FROM jsonb_each(`+jsonObject("streams.properties")+`) WHERE starts_with(key, $11) OR key = ANY($12))
 		   )::text
 		 WHERE project_id=$9 AND name=$10`,
 		st.Parent, st.BaseCursor, st.Archived, st.Description,
 		st.Locked, st.LockedBy, st.LockedAt, string(propsJSON), st.ProjectID, st.Name,
-		platstore.StreamPropertyOverlayPrefix, venue.ContentModelEpochProperty)
+		platstore.StreamPropertyOverlayPrefix, []string{venue.ContentModelEpochProperty, platstore.StreamPropertyBranchedAt})
 	if err != nil {
 		return fmt.Errorf("update stream: %w", err)
 	}
@@ -432,9 +494,11 @@ func (s *PostgresStore) DeleteStream(ctx context.Context, projectID, name string
 		return fmt.Errorf("stream %q not found in project %s: %w", name, projectID, sql.ErrNoRows)
 	}
 
-	// What the ship gate recorded of the stream goes too. A merge leaves it to
-	// the parent, whose next pass judges what the merge moved.
-	tables := append(storeutil.StreamScopedTables(), "ship_verdicts", "ship_gate_failures", "ship_feed", "voice_days")
+	// Who wrote its translations goes too, and what the ship gate recorded of
+	// the stream. A merge leaves the latter to the parent, whose next pass
+	// judges what the merge moved.
+	tables := append(storeutil.StreamScopedTables(), "edition_writers", "translation_credits",
+		"ship_verdicts", "ship_gate_failures", "ship_feed", "voice_days")
 	for _, table := range tables {
 		//nolint:gosec // table is a fixed literal, never user input
 		if _, err := tx.ExecContext(ctx,
@@ -454,103 +518,83 @@ func (s *PostgresStore) DeleteStream(ctx context.Context, projectID, name string
 // translations and approvals. It rejects the merge if the parent has changed
 // since branching; divergent edits require an explicit decision by a person.
 // The store copies rows because streams are stored as content rows, not commits.
+//
+// It is one transaction, which holds the write lock of both streams and the
+// branch's row from before the parent is compared until the merge is in. So no
+// push, edit or decision lands in between, and the branch is not deleted.
 func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName string, opts platstore.MergeOptions) (*platstore.MergeResult, error) {
-	stream, err := s.GetStream(ctx, projectID, streamName)
+	named, err := s.GetStream(ctx, projectID, streamName)
 	if err != nil {
 		return nil, fmt.Errorf("get stream: %w", err)
 	}
-	if stream.Parent == "" {
+	if named.Parent == "" {
 		return nil, refusal.Newf("stream %q has no parent to merge into", streamName)
 	}
-	parentStream := storeutil.DefaultStream(stream.Parent)
-
-	// Has the parent moved since this branch was taken? base_cursor is where it
-	// stood then; anything past it is work the branch never saw.
-	parentCursor, err := s.LatestCursor(ctx, projectID, parentStream)
-	if err != nil {
-		return nil, fmt.Errorf("read parent cursor: %w", err)
+	parentStream := storeutil.DefaultStream(named.Parent)
+	// An overlay holds only the items its change alters. As the parent's whole
+	// content it would delete every other one.
+	if named.IsOverlay() {
+		return nil, refusal.Newf("%q is a preview and cannot be merged: push the change itself to %q", streamName, parentStream)
 	}
-	if parentCursor != stream.BaseCursor {
+
+	// The parent's lock is taken before the branch's, so two merges down one
+	// line of streams wait for each other in one order.
+	query := streamSelect
+	var tx *sql.Tx
+	if opts.DryRun {
+		tx, err = s.db.BeginTx(ctx, nil)
+	} else {
+		query += ` FOR UPDATE`
+		tx, err = beginStreamWrite(ctx, s.db, projectID, parentStream, true)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("begin the merge of %q: %w", streamName, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if !opts.DryRun {
+		if err := lockStream(ctx, tx, projectID, streamName, true); err != nil {
+			return nil, err
+		}
+	}
+	stream, err := scanStreamPg(tx.QueryRowContext(ctx, query, projectID, streamName))
+	if err != nil {
+		return nil, fmt.Errorf("get stream: %w", err)
+	}
+	// The parent's content becomes the branch's. Its rows go first, because a
+	// fast-forward replaces state rather than merging into it. Exactly the rows
+	// the copy brings back go: what people proposed on the parent, its open
+	// conflicts, its history and what its files last pushed stay. All of it is
+	// one transaction, so a refusal or a failure leaves the parent as it was.
+	moved, err := movedSinceBranch(ctx, tx, stream, parentStream, !opts.DryRun)
+	if err != nil {
+		return nil, err
+	}
+	if moved || storeutil.DefaultStream(stream.Parent) != parentStream {
 		return nil, refusal.Newf(
 			"%q has moved since %q branched from it: merge is fast-forward only, so branch again or bring the changes across",
 			parentStream, streamName)
 	}
 
-	changes, err := s.GetChanges(ctx, projectID, streamName, stream.BaseCursor, nil, MaxChangesPerRequest)
+	result, err := branchChanges(ctx, tx, stream)
 	if err != nil {
-		return nil, fmt.Errorf("get stream changes: %w", err)
+		return nil, err
 	}
-
-	result := &platstore.MergeResult{}
-	blockChanges := map[string]string{}
-	for _, c := range changes.Changes {
-		blockChanges[c.BlockID] = c.ChangeType
-	}
-	for _, blockID := range slices.Sorted(maps.Keys(blockChanges)) {
-		changeType := blockChanges[blockID]
-		var ct platstore.ChangeType
-		switch {
-		case changeType == "source_added":
-			ct = platstore.ChangeAdded
-			result.AddedBlocks++
-		case changeType == "source_removed":
-			ct = platstore.ChangeRemoved
-			result.RemovedBlocks++
-		default:
-			ct = platstore.ChangeModified
-			result.ModifiedBlocks++
-		}
-		result.Changes = append(result.Changes, platstore.BlockChange{BlockID: blockID, ChangeType: ct})
-	}
-	result.MergedBlocks = len(blockChanges)
-
 	if opts.DryRun {
 		return result, nil
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("begin tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	// A retired item of the parent keeps its row and its decisions, unless the
-	// branch holds a file at the same path. The branch's file then takes the
-	// path, as a push that returns the file does, and the retired content stays
-	// under the reserved stream value, where a later write to the path finds
-	// it.
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE items p SET retired_at=NULL WHERE p.project_id=$1 AND p.stream=$2 AND p.retired_at IS NOT NULL
-		 AND EXISTS (SELECT 1 FROM items b WHERE b.project_id=$1 AND b.stream=$3 AND (b.name=p.name OR b.id=p.id))`,
-		projectID, parentStream, streamName); err != nil {
-		return nil, fmt.Errorf("return the items %q brings back: %w", streamName, err)
-	}
-
-	// The parent becomes the branch. Its rows go first, because a
-	// fast-forward replaces state rather than merging into it. All of it is
-	// one transaction, so a failure leaves the parent exactly as it was.
-	for _, table := range storeutil.StreamScopedTables() {
-		switch table {
-		case "change_log":
-			continue // the parent's history is appended to below, not replaced
-		case "pushed_blocks":
-			continue // the parent's own files are what pushes to it next
-		}
-		//nolint:gosec // table is a fixed literal from storeutil, never user input
-		q := `DELETE FROM ` + table + ` WHERE project_id=$1 AND stream=$2`
-		switch table {
-		case "items":
-			q += ` AND ` + itemIsLive
-		case "unit_decisions":
-			q += ` AND ` + decisionOnLiveItem
-		}
-		if _, err := tx.ExecContext(ctx, q, projectID, parentStream); err != nil {
-			return nil, fmt.Errorf("clear %s on %q: %w", table, parentStream, err)
-		}
+	if err := returnRetiredItems(ctx, tx, projectID, streamName, parentStream); err != nil {
+		return nil, err
 	}
 	now := time.Now().UTC()
 	if err := branchStreamContent(ctx, tx, projectID, streamName, parentStream, false, now); err != nil {
 		return nil, fmt.Errorf("fast-forward %q onto %q: %w", parentStream, streamName, err)
+	}
+	if err := appendBranchHistory(ctx, tx, projectID, streamName, parentStream); err != nil {
+		return nil, err
+	}
+	if err := lapseMergedApprovals(ctx, tx, projectID, parentStream, now); err != nil {
+		return nil, err
 	}
 	if err := raiseContentModel(ctx, tx, projectID, parentStream, stream.ContentModel()); err != nil {
 		return nil, err
@@ -562,11 +606,11 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 		return nil, fmt.Errorf("drop what the files of %q pushed of the blocks the merge removed: %w", parentStream, err)
 	}
 
-	for _, blockID := range slices.Sorted(maps.Keys(blockChanges)) {
-		changeType := blockChanges[blockID]
-		if err := logChange(ctx, tx, projectID, parentStream, blockID, changeType, "", ""); err != nil {
-			return nil, fmt.Errorf("log merge change: %w", err)
-		}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO change_log (project_id, stream, block_id, change_type, correlation_id, logged_at)
+		 SELECT $1, $4, block_id, change_type, $5, $6 FROM (`+latestBranchChanges+`) c ORDER BY block_id`,
+		projectID, streamName, stream.BaseCursor, parentStream, ChangeContextFromContext(ctx).CorrelationID, now); err != nil {
+		return nil, fmt.Errorf("log merge changes: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -574,6 +618,233 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 	}
 
 	return result, nil
+}
+
+// rowVersionXid is the transaction that wrote a row, from the row version
+// itself. A row version holds the lower half of the transaction's id, and no
+// row is as old as a whole turn of that half. A write inside a savepoint has an
+// id of its own there, so a table written in one needs a written_xid column.
+const rowVersionXid = `(SELECT (CASE WHEN here > now THEN here - 4294967296 ELSE here END)::text::xid8
+	FROM (SELECT now, now - now % 4294967296 + xmin::text::bigint AS here
+	      FROM (SELECT pg_snapshot_xmax(pg_current_snapshot())::text::bigint AS now) n) v)`
+
+// branchedAt is the state of its parent a branch copied: the database's name
+// for it, and how many rows each table a merge replaces held in it.
+//
+// The snapshot counts transactions, which is a count of one database cluster. A
+// database restored from a dump into another begins to count anew.
+type branchedAt struct {
+	Cluster  string         `json:"cluster"`
+	Snapshot string         `json:"snapshot"`
+	Rows     map[string]int `json:"rows"`
+}
+
+// replaced asks about the rows of one table a merge replaces on project $1's
+// stream $2: how many there are, and how many of them were written outside the
+// state $3. With clear it removes them, so what is asked about and what goes
+// are the same rows.
+func (c streamCopy) replaced(clear bool) string {
+	wrote, where := "written_xid", ` WHERE project_id=$1 AND stream=$2`
+	if c.rowVersion {
+		wrote = rowVersionXid
+	}
+	if c.where != "" {
+		where += ` AND ` + c.where
+	}
+	rows := `SELECT ` + wrote + ` AS wrote FROM ` + c.table + where
+	if clear {
+		rows = `DELETE FROM ` + c.table + where + ` RETURNING ` + wrote + ` AS wrote`
+	}
+	return `WITH held AS (` + rows + `)
+		SELECT count(*), count(*) FILTER (WHERE NOT pg_visible_in_snapshot(wrote, $3::pg_snapshot)) FROM held`
+}
+
+// clusterOf names the database cluster the store is in. It names nothing where
+// the server's role may not read the name.
+func clusterOf(ctx context.Context, tx *sql.Tx) (string, error) {
+	var may bool
+	if err := tx.QueryRowContext(ctx, `SELECT has_function_privilege('pg_control_system()', 'execute')`).Scan(&may); err != nil {
+		return "", fmt.Errorf("name the database cluster: %w", err)
+	}
+	if !may {
+		return "", nil
+	}
+	var name string
+	if err := tx.QueryRowContext(ctx, `SELECT system_identifier::text FROM pg_control_system()`).Scan(&name); err != nil {
+		return "", fmt.Errorf("name the database cluster: %w", err)
+	}
+	return name, nil
+}
+
+// stateToCopy names the state of a parent the transaction reads, for the branch
+// that is about to copy it.
+func stateToCopy(ctx context.Context, tx *sql.Tx, projectID, parent string) (string, error) {
+	cluster, err := clusterOf(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	at := branchedAt{Cluster: cluster, Rows: map[string]int{}}
+	if err := tx.QueryRowContext(ctx, `SELECT pg_current_snapshot()::text`).Scan(&at.Snapshot); err != nil {
+		return "", fmt.Errorf("name the state of %q: %w", parent, err)
+	}
+	for _, c := range branchStreamCopies {
+		if c.ofFiles {
+			continue
+		}
+		var held, outside int
+		if err := tx.QueryRowContext(ctx, c.replaced(false), projectID, parent, at.Snapshot).Scan(&held, &outside); err != nil {
+			return "", fmt.Errorf("count the %s of %q: %w", c.table, parent, err)
+		}
+		at.Rows[c.table] = held
+	}
+	b, err := json.Marshal(at)
+	if err != nil {
+		return "", fmt.Errorf("record the state of %q: %w", parent, err)
+	}
+	return string(b), nil
+}
+
+// movedSinceBranch reports whether the parent of a branch holds or lacks
+// anything the branch did not copy. Every row of a table a merge replaces names
+// the transaction that last wrote it, whatever it changed: a text, an access, a
+// note or a decision. The database keeps that name, so no write has to remember
+// it. With no row written since, a removed one shows in the count. With clear
+// it also removes the rows, and the caller rolls back when the parent moved.
+func movedSinceBranch(ctx context.Context, tx *sql.Tx, st *platstore.Stream, parent string, clear bool) (bool, error) {
+	cursor, err := latestCursorOn(ctx, tx, st.ProjectID, parent)
+	if err != nil {
+		return false, fmt.Errorf("read parent cursor: %w", err)
+	}
+	if cursor != st.BaseCursor {
+		return true, nil
+	}
+	unknown := refusal.Newf("%q does not say which state of %q it copied, so it cannot be merged: create the stream again", st.Name, parent)
+	cluster, err := clusterOf(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+	var at branchedAt
+	if err := json.Unmarshal([]byte(st.CopiedState), &at); err != nil || at.Snapshot == "" || at.Cluster != cluster {
+		return false, unknown
+	}
+	// A cluster that has not counted as far as the snapshot is another one too.
+	var counted bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT pg_snapshot_xmax($1::pg_snapshot) <= pg_snapshot_xmax(pg_current_snapshot())`, at.Snapshot).Scan(&counted); err != nil {
+		return false, fmt.Errorf("compare the state %q copied with the database: %w", st.Name, err)
+	}
+	if !counted {
+		return false, unknown
+	}
+	for _, c := range branchStreamCopies {
+		if c.ofFiles {
+			continue
+		}
+		var held, outside int
+		if err := tx.QueryRowContext(ctx, c.replaced(clear), st.ProjectID, parent, at.Snapshot).Scan(&held, &outside); err != nil {
+			return false, fmt.Errorf("compare the %s of %q with what %q copied: %w", c.table, parent, st.Name, err)
+		}
+		if outside > 0 || held != at.Rows[c.table] {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// returnRetiredItems makes room for the files of a branch at whose path the
+// parent holds a retired one. The branch's file takes the path with the
+// decisions of the retired one it has none of its own for, as a push that
+// returns the file keeps them. The retired content stays under the reserved
+// stream value, where a later write to the path finds it. Any other retired
+// item stays as it is.
+func returnRetiredItems(ctx context.Context, tx *sql.Tx, projectID, branch, parent string) error {
+	const returned = `items p JOIN items b ON b.project_id=p.project_id AND b.stream=$3 AND (b.name=p.name OR b.id=p.id)`
+	for _, q := range []string{
+		`DELETE FROM unit_decisions d USING ` + returned + `
+		 JOIN unit_decisions o ON o.project_id=b.project_id AND o.stream=b.stream AND o.item_id=b.id
+		 WHERE p.project_id=$1 AND p.stream=$2 AND p.retired_at IS NOT NULL
+		   AND d.project_id=p.project_id AND d.stream=p.stream AND d.item_id=p.id AND o.unit=d.unit AND o.variant=d.variant`,
+		`UPDATE unit_decisions d SET item_id=b.id, item_name=b.name FROM ` + returned + `
+		 WHERE p.project_id=$1 AND p.stream=$2 AND p.retired_at IS NOT NULL
+		   AND d.project_id=p.project_id AND d.stream=p.stream AND d.item_id=p.id`,
+		`DELETE FROM items d USING ` + returned + `
+		 WHERE p.project_id=$1 AND p.stream=$2 AND p.retired_at IS NOT NULL
+		   AND d.project_id=p.project_id AND d.stream=p.stream AND d.id=p.id`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, projectID, parent, branch); err != nil {
+			return fmt.Errorf("return the items %q brings back: %w", branch, err)
+		}
+	}
+	return nil
+}
+
+// latestBranchChanges is the latest change of each block of project $1's stream
+// $2 since the cursor $3.
+const latestBranchChanges = `SELECT DISTINCT ON (block_id) block_id, change_type FROM change_log
+	WHERE project_id=$1 AND stream=$2 AND seq > $3 ORDER BY block_id, seq DESC`
+
+// branchChanges counts what a merge of the branch brings, and lists the first
+// MaxChangesPerRequest of it.
+func branchChanges(ctx context.Context, tx *sql.Tx, st *platstore.Stream) (*platstore.MergeResult, error) {
+	rows, err := tx.QueryContext(ctx, latestBranchChanges, st.ProjectID, st.Name, st.BaseCursor)
+	if err != nil {
+		return nil, fmt.Errorf("get stream changes: %w", err)
+	}
+	defer rows.Close()
+	result := &platstore.MergeResult{}
+	for rows.Next() {
+		var blockID, changeType string
+		if err := rows.Scan(&blockID, &changeType); err != nil {
+			return nil, fmt.Errorf("scan a stream change: %w", err)
+		}
+		ct := platstore.ChangeModified
+		switch changeType {
+		case "source_added":
+			ct = platstore.ChangeAdded
+			result.AddedBlocks++
+		case "source_removed":
+			ct = platstore.ChangeRemoved
+			result.RemovedBlocks++
+		default:
+			result.ModifiedBlocks++
+		}
+		result.MergedBlocks++
+		if len(result.Changes) < MaxChangesPerRequest {
+			result.Changes = append(result.Changes, platstore.BlockChange{BlockID: blockID, ChangeType: ct})
+		}
+	}
+	return result, rows.Err()
+}
+
+// historyColumns are the columns of block_history a merge brings to the parent.
+// The database numbers each row it writes.
+const historyColumns = `project_id, block_id, locale, change_type, text, coded_text, origin, author, actor_role,
+	edit_reason, correlation_id, basis, basis_from, directed_by, directed, created_at`
+
+// appendBranchHistory puts the edits made on a branch after its parent's own.
+// A branch merges once, so no edit comes twice.
+func appendBranchHistory(ctx context.Context, tx *sql.Tx, projectID, branch, parent string) error {
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO block_history (stream, `+historyColumns+`)
+		 SELECT $3, `+historyColumns+` FROM block_history WHERE project_id=$1 AND stream=$2 ORDER BY id`, projectID, branch, parent); err != nil {
+		return fmt.Errorf("bring the history of %q to %q: %w", branch, parent, err)
+	}
+	return nil
+}
+
+// lapseMergedApprovals ends the open proposals to approve a source the merge
+// replaced, as a push that changes the source does (lapseSourceApprovalsPg).
+func lapseMergedApprovals(ctx context.Context, tx *sql.Tx, projectID, stream string, now time.Time) error {
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE proposed_source_changes c
+		 SET status='lapsed', decided_by='system', decision_reason='source content changed', decided_at=$3, updated_at=$3
+		 FROM blocks b
+		 WHERE c.project_id=$1 AND c.stream=$2 AND c.kind='approve' AND c.status='open'
+		   AND b.project_id=c.project_id AND b.stream=c.stream AND b.item_name=c.item_name AND b.source_id=c.unit
+		   AND b.source_revision <> c.source_revision`, projectID, stream, now); err != nil {
+		return fmt.Errorf("lapse the proposed approvals of %q: %w", stream, err)
+	}
+	return nil
 }
 
 // DiffStream compares a stream against its parent, by content.
@@ -794,6 +1065,8 @@ func scanStreamPg(row scanner) (*platstore.Stream, error) {
 			return nil, fmt.Errorf("unmarshal stream properties: %w", err)
 		}
 	}
+	st.CopiedState = st.Properties[platstore.StreamPropertyBranchedAt]
+	delete(st.Properties, platstore.StreamPropertyBranchedAt)
 	return &st, nil
 }
 

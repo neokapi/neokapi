@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -32,13 +33,14 @@ import (
 // revisions make through the real changes route.
 
 // deckCall calls a review route as the router would: in workspace "rc", as
-// user, holding perms, with the query given.
+// user, holding perms, with the query given. The query's ref names the stream,
+// main where it has none.
 func deckCall(t *testing.T, s *Server, h echo.HandlerFunc, wsID, projID, bid, user string, perms platauth.Permission, langs []string, query url.Values) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequest(http.MethodGet, "/?"+query.Encode(), nil)
 	rec := httptest.NewRecorder()
 	c := echo.New().NewContext(r, rec)
-	names, values := []string{"ws", "id", "ref"}, []string{"rc", projID, "main"}
+	names, values := []string{"ws", "id", "ref"}, []string{"rc", projID, cmp.Or(query.Get("ref"), "main")}
 	if bid != "" {
 		names, values = append(names, "bid"), append(values, bid)
 	}

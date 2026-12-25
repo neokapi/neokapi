@@ -71,6 +71,15 @@ merge raises the parent's to that of the stream. Each stream
 has its own freshness ref and pull cursor
 ([Freshness and the composite ref](../context/freshness.md#streams)).
 
+The copy is complete: the texts keep their order, each decision keeps every part
+of its record, and the server knows who wrote each translation that the stream
+took over. A merge is possible only while the parent has not changed
+since the stream was created. It replaces the parent's content, translations
+and decisions with those of the stream. The parent keeps its history of edits,
+its proposals and its open conflicts, and the edits made on the stream join its
+history. A proposal to approve a source text lapses if the merge replaced that
+text.
+
 A **release tag** marks a stream's state at one moment. The server stores a
 copy of the stream's translations with the tag, and `kapi pull --at <tag>` reads
 that copy ([Push, pull and the sync tree](push-and-pull.md#the-pull)). If a
@@ -144,7 +153,8 @@ drafting.
 
 ### End of a preview stream {#when-a-preview-stream-ends}
 
-The server never merges a preview stream. When its pull request merges, the
+The server never merges a preview stream, and it refuses a request to do so. The
+stream holds only the items its change alters. When its pull request merges, the
 push of the merged source to main marks the work on main. The server copies the
 decisions reviewers made in the preview stream to main. When the pull request
 closes, merged or not, the server removes the preview stream. The server also
