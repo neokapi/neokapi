@@ -784,7 +784,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 				return nil, serr
 			}
 			for _, b := range srcs {
-				if b.Translatable {
+				if b.AsksForTranslation() {
 					tally.Add(s, string(model.TargetStatusTranslated))
 					// The terminology check reads the target, and this one cannot be
 					// read. Where terms govern the unit it has no terminology result,
@@ -806,7 +806,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 				return nil, serr
 			}
 			for _, b := range srcs {
-				if b.Translatable {
+				if b.AsksForTranslation() {
 					tally.Add(s, "")
 				}
 			}
@@ -823,7 +823,6 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			if !b.Translatable {
 				continue
 			}
-			read := recorded.apply(unitState(b, u.Locale), b)
 			// A unit failing the project's bound checks is recorded as such and
 			// then tallied at the rung it actually holds. The finding withholds
 			// the scope's verdict (convergence.RollupGates) rather than rewriting
@@ -834,6 +833,12 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			if excl.excluded(u.SourcePath, b, u.Locale) {
 				tally.NoteFailingCheck(s)
 			}
+			if !b.AsksForTranslation() {
+				// An empty original is no work for anybody. A translation
+				// written for it is checked all the same, above.
+				continue
+			}
+			read := recorded.apply(unitState(b, u.Locale), b)
 			// The basis: a decision blessed a specific source, and if that
 			// source has been rewritten the translation under it renders a
 			// sentence the project no longer has. Derived on every read; the

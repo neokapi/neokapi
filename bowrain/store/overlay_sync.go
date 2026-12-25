@@ -570,7 +570,8 @@ type TargetLocaleState struct {
 }
 
 // LoadBlockTargetStates returns, per block, the (locale, status) pairs of its
-// stored targets. The status is extracted from target_json in SQL so the run
+// stored targets. A translation somebody emptied has no runs and is none of
+// them: it is written again like one that was never there. The status is extracted from target_json in SQL so the run
 // payloads never leave the database: the same lightweight-projection contract
 // GetBlockStats holds for source_json.
 func LoadBlockTargetStates(
@@ -760,13 +761,15 @@ func sqlListTranslationLocalesByBlocks(dialect string, nblocks int) string {
 // status extracted from the target_json payload in SQL: jsonb ->> on Postgres,
 // json_extract on SQLite. COALESCE keeps a missing status as the empty string.
 func sqlListTranslationStatesByBlocks(dialect string, nblocks int) string {
-	statusExpr := `COALESCE(target_json->>'status', '')`
+	statusExpr := `COALESCE(t.target_json->>'status', '')`
+	unwritten := pgUnwritten
 	if dialect == "sqlite" {
-		statusExpr = `COALESCE(json_extract(target_json, '$.status'), '')`
+		statusExpr = `COALESCE(json_extract(t.target_json, '$.status'), '')`
+		unwritten = `COALESCE(json_array_length(t.target_json, '$.runs'), 0) = 0`
 	}
-	return `SELECT block_id, locale, ` + statusExpr + ` FROM translations
-		WHERE project_id = ` + placeholder(dialect, 1) + ` AND stream = ` + placeholder(dialect, 2) + `
-		AND block_id IN (` + placeholderList(dialect, 3, nblocks) + `)`
+	return `SELECT t.block_id, t.locale, ` + statusExpr + ` FROM translations t
+		WHERE t.project_id = ` + placeholder(dialect, 1) + ` AND t.stream = ` + placeholder(dialect, 2) + `
+		AND t.block_id IN (` + placeholderList(dialect, 3, nblocks) + `) AND NOT (` + unwritten + `)`
 }
 
 func placeholder(dialect string, n int) string {

@@ -285,3 +285,35 @@ func TestShipFeed_AWaitOfMoreThanADayWithholds(t *testing.T) {
 
 	assert.True(t, read(func(*platstore.ShipStateInputs) {}).Shippable, "the pass ends, and the language is back")
 }
+
+// A site shows the same words for a translation that is its source's text with
+// the language as without it, so the manifest goes on offering the language. In
+// the app the language is pending, and any other failure withholds it here too.
+func TestShipFeed_ATranslationThatIsItsSourcesTextWithholdsNothing(t *testing.T) {
+	srv, cs, proj := shipFeedServer(t)
+	store := func(bye string) {
+		t.Helper()
+		var blocks []*model.Block
+		for source, target := range map[string]string{"Hello {name}": "Hei {name}", "Status": "Status", "Bye {name}": bye} {
+			b := &model.Block{ID: source, Translatable: true}
+			b.SetSourceText(source)
+			b.SetTargetText("nb", target)
+			b.SetTargetText("de", target)
+			blocks = append(blocks, b)
+		}
+		require.NoError(t, cs.StoreBlocksForItem(t.Context(), proj.ID, "main", "en.json", blocks))
+		srv.invalidateDashboardCache(proj.WorkspaceID, proj.ID)
+	}
+
+	store("Ha det, {name}")
+	code, feed := askFeed(t, srv, proj.ID, "")
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, shipManifestEntry{Shippable: true, State: convergence.ShipStateTranslated, NotGoverned: []string{"terms"}}, feed["nb"])
+	stats, err := srv.shipDashboardStats(t.Context(), proj, "main", proj.WorkspaceID)
+	require.NoError(t, err)
+	assert.Equal(t, platstore.ShipStatePending, localeByCode(t, stats.LocaleStats, "nb").ShipState)
+
+	store("Ha det")
+	_, feed = askFeed(t, srv, proj.ID, "")
+	assert.False(t, feed["nb"].Shippable, "a translation lost its placeholder")
+}

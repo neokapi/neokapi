@@ -63,7 +63,7 @@ func (s *Server) newPointChecks(ctx context.Context, proj *platstore.Project, st
 // set, and the failure to resolve them is logged once per derive.
 func (c *derivePointChecks) fails(ctx context.Context, item string, block *model.Block, loc model.LocaleID) bool {
 	if c == nil {
-		return blockFailsChecks(ctx, block, loc)
+		return blockFailsChecks(ctx, block, loc, nil)
 	}
 	return jobs.FailsChecks(ctx, block, c.checks(ctx, item, loc))
 }

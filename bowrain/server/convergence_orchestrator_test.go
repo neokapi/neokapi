@@ -558,17 +558,18 @@ func TestBlockCoverage_CountsTranslatablesPerLocale(t *testing.T) {
 	translated.SetEdition(model.Variant(fr), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Oui"}}}})
 	untranslated := model.NewBlock("b2", "No")
 	nonTranslatable := &model.Block{ID: "b3", Translatable: false}
+	emptyOriginal := model.NewBlock("b4", "")
 
 	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "coverage.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cs.Close() })
 	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{ID: "p1", Name: "p1"}))
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main",
-		[]*model.Block{translated, untranslated, nonTranslatable}))
+		[]*model.Block{translated, untranslated, nonTranslatable, emptyOriginal}))
 
 	cov, err := blockCoverage(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de})
 	require.NoError(t, err)
-	assert.Equal(t, 2, cov[fr].total, "the non-translatable block is not a unit")
+	assert.Equal(t, 2, cov[fr].total, "neither the non-translatable block nor the empty original is a unit")
 	assert.Equal(t, 1, cov[fr].translated)
 	assert.Equal(t, 2, cov[de].total)
 	assert.Zero(t, cov[de].translated, "nothing is translated into German")

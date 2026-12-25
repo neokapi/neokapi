@@ -177,6 +177,12 @@ publishes nothing.
   changed, publishes `quality.gate.fail` and is recorded.
 - An announced failure whose gate is met again publishes `quality.gate.pass`
   and is cleared.
+- Translations that fail because the server's checks changed publish nothing.
+  A verdict names the revision of the checks that made it (`shipGateAlgorithm`).
+  When a translation passed another revision and was not written since, its
+  verdict is marked `found_by_new_checks` until the translation passes. A
+  `checks` gate that is unmet only because of marked translations opens no
+  failure.
 - Any other result publishes nothing. A gate the derivation did not evaluate,
   such as the checks below full coverage, opens and clears nothing. The `checks`
   and `terms` gates of a language with translations that still wait to be judged

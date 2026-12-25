@@ -334,5 +334,5 @@ func TestRunChecksOnBlockCancellationIsNotCleanContent(t *testing.T) {
 	issues, err := runChecksOnBlock(ctx, block, pointChecks{TargetLocale: "fr"})
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Nil(t, issues)
-	assert.True(t, blockFailsChecks(ctx, block, "fr"))
+	assert.True(t, blockFailsChecks(ctx, block, "fr", nil))
 }

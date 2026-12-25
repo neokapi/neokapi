@@ -63,10 +63,10 @@ func TestCoverageParity_FileScanVsBlockStore(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "src"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "src", "en.json"),
-		[]byte(`{"a":"Hello","b":"World","c":"Bye"}`), 0o644))
-	// fr covers 2 of the 3 units.
+		[]byte(`{"a":"Hello","b":"World","c":"Bye","d":"","e":" "}`), 0o644))
+	// fr covers 2 of the 3 units that have something to translate.
 	require.NoError(t, os.WriteFile(filepath.Join(root, "src", "fr.json"),
-		[]byte(`{"a":"Bonjour","b":"Monde"}`), 0o644))
+		[]byte(`{"a":"Bonjour","b":"Monde","d":""}`), 0o644))
 
 	proj := &project.KapiProject{
 		Version: project.CurrentVersion,
@@ -105,7 +105,7 @@ func TestCoverageParity_FileScanVsBlockStore(t *testing.T) {
 	require.NoError(t, err)
 	stats, err := project.ExtractToBlockStore(ctx, app.FormatReg, pctx, store, db, resolved)
 	require.NoError(t, err)
-	require.Equal(t, 3, stats.Blocks)
+	require.Equal(t, 5, stats.Blocks)
 
 	translated := map[string]bool{"Hello": true, "World": true}
 	sess, err := store.Begin(ctx)

@@ -34,6 +34,21 @@ func names(p *passage.Passage) []string {
 	return out
 }
 
+// Nobody has to translate an empty text.
+func TestAnEmptyTextIsNotUntranslated(t *testing.T) {
+	r := checkout(t, map[string]string{
+		"app.arb":    `{"@@locale": "en", "open": "Open the case", "suffix": "", "prefix": ""}`,
+		"nb/app.arb": `{"@@locale": "nb", "suffix": ""}`,
+	})
+	p, err := r.Read(t.Context(), passage.Request{
+		Ref: passage.At("app.arb", "", model.Variant("nb")), Extent: passage.ExtentDocument,
+		Only: &passage.Only{Standing: passage.StandingUntranslated},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"open"}, names(p))
+	assert.Equal(t, &passage.Counts{All: 3, Untranslated: 1}, p.Counts)
+}
+
 func TestReadOnlySomeOfADocument(t *testing.T) {
 	r := halfDone(t)
 	nb := passage.At("app.arb", "", model.Variant("nb"))

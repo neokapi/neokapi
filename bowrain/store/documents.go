@@ -50,7 +50,8 @@ func (s *PostgresStore) ListDocuments(ctx context.Context, q platstore.DocumentQ
 		if err != nil {
 			return none, err
 		}
-		stands = `SELECT f.name, count(*) AS texts, count(*) FILTER (WHERE ` + pgUnwritten + `) AS untranslated,
+		stands = `SELECT f.name, count(*) FILTER (WHERE ` + storeutil.PgAsksForTranslation + `) AS texts,
+				count(*) FILTER (WHERE ` + storeutil.PgAsksForTranslation + ` AND ` + pgUnwritten + `) AS untranslated,
 				count(*) FILTER (WHERE ` + pgAwaits + `) AS waiting, count(*) FILTER (WHERE ` + rejectedNow + `) AS rejected
 			` + texts + `
 			LEFT JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.locale = ` + bind(q.Locale) + `
@@ -136,7 +137,7 @@ func (s *PostgresStore) CountStandings(ctx context.Context, projectID, stream st
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, t.locale, count(*) FILTER (WHERE NOT (`+pgUnwritten+`)),
+		`SELECT b.item_name, t.locale, count(*) FILTER (WHERE `+storeutil.PgAsksForTranslation+` AND NOT (`+pgUnwritten+`)),
 			count(*) FILTER (WHERE `+pgAwaits+`), count(*) FILTER (WHERE `+rejectedNow+`)
 		 FROM blocks b
 		 JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id

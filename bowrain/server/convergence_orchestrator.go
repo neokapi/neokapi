@@ -1205,7 +1205,7 @@ func blockCoverage(
 		platstore.DefaultBlockBatch,
 		func(batch []*venue.StoredBlock) error {
 			for _, sb := range batch {
-				if sb == nil || sb.Block == nil || !sb.Block.Translatable || skip[sb.ItemName] {
+				if sb == nil || sb.Block == nil || !sb.Block.AsksForTranslation() || skip[sb.ItemName] {
 					continue
 				}
 				for _, loc := range locales {

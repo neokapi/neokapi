@@ -122,6 +122,9 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 			}
 			if gate.AdmitsBlock(sb.Block) {
 				est.Source.Ready++
+				if !sb.Block.AsksForTranslation() {
+					continue // an empty original, where the gate holds nothing
+				}
 				ready = append(ready, sb)
 			} else {
 				est.Source.Held++

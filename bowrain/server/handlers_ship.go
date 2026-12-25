@@ -303,15 +303,17 @@ func shipWaiting(ls store.LocaleTranslationStats) bool {
 // not_governed names terminology when the locale's compliance basis leaves it
 // out. The project-wide LocaleStats already carry the weakest-scope answer
 // (established requires every block established), so this matches the CLI's
-// per-collection BuildShipManifest without re-deriving per collection.
+// per-collection BuildShipManifest without re-deriving per collection. A
+// language held back only by translations that are their source's text ships
+// (heldBySameText).
 func shipManifestFromStats(stats *store.TranslationDashboardStats) map[string]shipManifestEntry {
 	out := make(map[string]shipManifestEntry, len(stats.LocaleStats))
 	for _, ls := range stats.LocaleStats {
 		entry := shipManifestEntry{State: convergence.ShipStateWithheld}
-		switch ls.ShipState {
-		case store.ShipStateEstablished:
+		switch {
+		case ls.ShipState == store.ShipStateEstablished:
 			entry.Shippable, entry.State = true, convergence.ShipStateEstablished
-		case store.ShipStateTranslated:
+		case ls.ShipState == store.ShipStateTranslated, heldBySameText(ls):
 			entry.Shippable, entry.State = true, convergence.ShipStateTranslated
 		}
 		if ls.ComplianceBasis != "" && !ls.ComplianceBasis.GovernsTerms() {
@@ -320,6 +322,25 @@ func shipManifestFromStats(stats *store.TranslationDashboardStats) map[string]sh
 		out[ls.Locale] = entry
 	}
 	return out
+}
+
+// heldBySameText reports whether a language is held back only by translations
+// that are their source's text. A site shows the same words for one of them
+// with the language as without it, so the public manifest offers the language.
+// Everywhere else these translations wait for a person, and the language is
+// pending.
+func heldBySameText(ls store.LocaleTranslationStats) bool {
+	held := false
+	for _, g := range ls.ShipGates {
+		if g.Met {
+			continue
+		}
+		if g.Gate != store.ShipGateNameChecks || g.NotChecked || g.Actual != ls.SameTextBlocks {
+			return false
+		}
+		held = true
+	}
+	return held
 }
 
 // shipETag is a strong validator over the manifest body, a truncated SHA-256,

@@ -256,3 +256,76 @@ func TestShipGateEvents_QualityGateFailTriggerRunsItsRule(t *testing.T) {
 		return err == nil && len(runs) == 1
 	}, 5*time.Second, 20*time.Millisecond, "the rule on quality.gate.fail must run")
 }
+
+// judgedByEarlierChecks leaves a language of the project as a server with other
+// checks left it: every translation judged, and none failing.
+func judgedByEarlierChecks(t *testing.T, srv *Server, projectID, locale string) {
+	t.Helper()
+	proj, err := srv.ContentStore.GetProject(t.Context(), projectID)
+	require.NoError(t, err)
+	_, err = srv.shipDashboardStats(t.Context(), proj, "main", "test-ws")
+	require.NoError(t, err)
+	cs, ok := srv.ContentStore.(*bstore.PostgresStore)
+	require.True(t, ok)
+	res, err := cs.DB().ExecContext(t.Context(), `
+		UPDATE ship_verdicts SET gate = 'earlier', checks = '', fails = FALSE, same_text = FALSE
+		WHERE project_id = $1 AND locale = $2`, projectID, locale)
+	require.NoError(t, err)
+	n, err := res.RowsAffected()
+	require.NoError(t, err)
+	require.NotZero(t, n)
+}
+
+// A language that shipped does not announce what a change of the checks finds
+// in it. It announces the translations that fail after that.
+func TestShipGateEvents_AChangeOfTheChecksAnnouncesNothing(t *testing.T) {
+	const fail = "quality.gate.fail checks nb actual=%d required=0 not_checked=false"
+	srv, _ := newTestServer(t)
+	events := captureGateEvents(t, srv)
+	pid := seedGateProject(t, srv, "nb", "Sentence 1", "Sentence 2", "Setning 3", "Setning 4")
+	judgedByEarlierChecks(t, srv, pid, "nb")
+	after := func(targets ...string) []string {
+		t.Helper()
+		if len(targets) > 0 {
+			storeGateBlocks(t, srv, pid, "nb", targets...)
+		}
+		srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+		return gateLines(events.drain(t, srv))
+	}
+
+	assert.Empty(t, after(), "two translations fail by the new checks alone")
+	assert.Empty(t, after(), "and a later change of something else says nothing of them")
+	assert.Zero(t, shipGateFailureRows(t, srv, pid))
+	assert.Empty(t, after("Setning 1", "Sentence 2", "Setning 3", "Setning 4"), "one of them is translated")
+
+	assert.Equal(t, []string{fmt.Sprintf(fail, 2)}, after("Setning 1", "Sentence 2", "Sentence 3", "Setning 4"),
+		"a translation fails that did not")
+	assert.Equal(t, []string{"quality.gate.pass checks nb actual=0 required=0 not_checked=false"},
+		after("Setning 1", "Setning 2", "Setning 3", "Setning 4"))
+	assert.Equal(t, []string{fmt.Sprintf(fail, 1)}, after("Setning 1", "Setning 2", "Setning 3", "Sentence 4"))
+}
+
+// The first change after the new checks is announced when it breaks a
+// translation, although it is also what judges the others again.
+func TestShipGateEvents_TheFirstChangeUnderNewChecksIsAnnounced(t *testing.T) {
+	srv, _ := newTestServer(t)
+	events := captureGateEvents(t, srv)
+	pid := seedGateProject(t, srv, "nb", "Sentence 1", "Setning 2")
+	judgedByEarlierChecks(t, srv, pid, "nb")
+
+	storeGateBlocks(t, srv, pid, "nb", "Sentence 1", "Sentence 2")
+	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+
+	assert.Equal(t, []string{"quality.gate.fail checks nb actual=2 required=0 not_checked=false"}, gateLines(events.drain(t, srv)))
+}
+
+// A project judged for the first time announces its failure.
+func TestShipGateEvents_ANewProjectAnnouncesItsFirstFailure(t *testing.T) {
+	srv, _ := newTestServer(t)
+	events := captureGateEvents(t, srv)
+	pid := seedGateProject(t, srv, "nb", "Sentence 1", "Setning 2")
+
+	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+
+	assert.Equal(t, []string{"quality.gate.fail checks nb actual=1 required=0 not_checked=false"}, gateLines(events.drain(t, srv)))
+}

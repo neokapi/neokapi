@@ -10,7 +10,7 @@ import (
 )
 
 // CountCollectionCoverage implements platstore.CollectionCoverageStore with
-// two grouped queries: the translatable blocks per collection, and the
+// two grouped queries: the blocks with something to translate per collection, and the
 // established ones per collection and locale. The items join is LEFT, so a
 // block whose item has no row counts in the ungrouped bucket.
 func (s *SQLiteStore) CountCollectionCoverage(ctx context.Context, projectID, stream string, locales []string) ([]platstore.CollectionCoverage, error) {
@@ -18,7 +18,7 @@ func (s *SQLiteStore) CountCollectionCoverage(ctx context.Context, projectID, st
 	rows, err := s.db.QueryContext(ctx, `SELECT COALESCE(i.collection_id, ''), count(*)
 		FROM blocks b LEFT JOIN items i
 		ON i.project_id = b.project_id AND i.stream = ? AND i.name = b.item_name
-		WHERE b.project_id = ? AND b.stream = ? AND b.translatable
+		WHERE b.project_id = ? AND b.stream = ? AND `+storeutil.SQLiteAsksForTranslation+`
 		GROUP BY 1 ORDER BY 1`, stream, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("count collection blocks: %w", err)
@@ -51,7 +51,7 @@ func (s *SQLiteStore) CountCollectionCoverage(ctx context.Context, projectID, st
 		ON t.project_id = b.project_id AND t.block_id = b.id AND t.stream = ?
 		LEFT JOIN items i
 		ON i.project_id = b.project_id AND i.stream = ? AND i.name = b.item_name
-		WHERE b.project_id = ? AND b.stream = ? AND b.translatable
+		WHERE b.project_id = ? AND b.stream = ? AND `+storeutil.SQLiteAsksForTranslation+`
 		AND t.locale IN (?%s) AND (%s) = 'established'
 		GROUP BY 1, 2`, strings.Repeat(",?", len(locales)-1), sqliteStatusBucket)
 	est, err := s.db.QueryContext(ctx, q, args...)

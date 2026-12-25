@@ -968,7 +968,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		}
 		feedbackRel := blockstore.SourceNamespace(basis.root, u.SourcePath)
 		for _, b := range blocks {
-			if !b.Translatable {
+			if !b.AsksForTranslation() {
 				continue
 			}
 			// "Already produced" is the shared run-aware presence question

@@ -245,7 +245,9 @@ point. A translation that fails and that a model wrote is drafted once more,
 and the draft is told which check failed and what it found. A translation a
 person, an agent or the content memory wrote is never drafted again: it stays
 failing until a person reviews it. A check that only binding the voice again
-can fix is no reason to draft.
+can fix is no reason to draft. Neither is a translation that is its source's
+text: a model that returned the source once mostly returns it again, and a name
+or a number is its own translation.
 
 Each translation gets one redraft per revision of its source. The server
 records the redraft, by item, unit, language and source revision, before it

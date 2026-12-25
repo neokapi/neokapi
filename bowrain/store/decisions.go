@@ -661,7 +661,7 @@ func unitDecision(ctx context.Context, q Runner, projectID, stream, itemName, un
 // TallyDecisionBasis implements platstore.DecisionStore. The basis a decision
 // blessed and the block's source revision are both venue.SourceRevision, so
 // grading is an equality join on (project, item, unit → source_id), over the
-// translatable blocks the store holds.
+// blocks the store holds that have something to translate.
 //
 // A decision is stale when its basis names another revision than the block's
 // (platstore.BasisStale), and unknown when it names none.
@@ -711,7 +711,7 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 			AND b.stream = d.stream
 			AND b.item_id = d.item_id
 			AND b.source_id = d.unit
-		 WHERE d.project_id=$1 AND d.stream=$2 AND b.translatable
+		 WHERE d.project_id=$1 AND d.stream=$2 AND `+storeutil.PgAsksForTranslation+`
 		 GROUP BY d.item_name, d.variant
 		 ORDER BY d.item_name, d.variant`,
 		projectID, stream)
@@ -736,7 +736,7 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 		 FROM translations t
 		 JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
 		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.id = b.item_id
-		 WHERE t.project_id=$1 AND t.stream=$2 AND b.translatable
+		 WHERE t.project_id=$1 AND t.stream=$2 AND `+storeutil.PgAsksForTranslation+`
 		   AND `+pgDerivedStale+`
 		   AND NOT EXISTS (SELECT 1 FROM unit_decisions d
 			WHERE d.project_id = b.project_id AND d.stream = b.stream

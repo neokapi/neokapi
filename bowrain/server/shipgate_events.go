@@ -71,6 +71,10 @@ func (s *Server) subscribeShipGatesOnPush() {
 // checks and terms, and an overlay with one is not reported: the pass announces
 // them when it ends (shipJudge).
 //
+// Translations that fail because the checks changed, and not the project,
+// announce nothing (LocaleTranslationStats.FoundByNewChecks). The checks gate of
+// a language is announced when another translation fails.
+//
 // Only project-wide language scopes are announced. A store that keeps no failure
 // record cannot tell a change from a repeat, and announces nothing. A result that
 // cannot be recorded is logged and its event is skipped, so a write never fails
@@ -109,6 +113,9 @@ func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, str
 		undecided := shipUndecided(ls)
 		for _, g := range ls.ShipGates {
 			if undecided && (g.Gate == store.ShipGateNameChecks || g.Gate == store.ShipGateNameTerms) {
+				continue
+			}
+			if g.Gate == store.ShipGateNameChecks && !g.Met && !g.NotChecked && g.Actual == ls.FoundByNewChecks {
 				continue
 			}
 			var news bool

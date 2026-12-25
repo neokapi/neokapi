@@ -7,12 +7,10 @@ import (
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
+	coretools "github.com/neokapi/neokapi/core/tools"
 )
-
-// checkCategoryTargetSameAsSource is the check finding raised for a target
-// identical to its source.
-const checkCategoryTargetSameAsSource = "target-same-as-source"
 
 // identicalTargetRule is the one definition of when a target identical to its
 // source is a settled outcome rather than a unit nobody translated. Every
@@ -22,7 +20,7 @@ const checkCategoryTargetSameAsSource = "target-same-as-source"
 //
 // Either of two things settles it:
 //
-//   - The project's terms keep the string unchanged (ProtectedTerms), such as a
+//   - The project's terms keep the string unchanged (profile.ProtectedTerms), such as a
 //     product name.
 //   - The project's record approves the unit in this locale, with both halves of
 //     the pairing still on disk. A person read the exact pairing. A rejection
@@ -107,7 +105,7 @@ func (d *identicalTargets) settles(b *model.Block) bool {
 // suppresses reports whether a check finding is answered by the project's record,
 // and so is not a defect to report or to gate on.
 func (d *identicalTargets) suppresses(f check.Finding, b *model.Block) bool {
-	return f.Category == checkCategoryTargetSameAsSource && d.settles(b)
+	return f.Category == coretools.TargetSameAsSourceCategory && d.settles(b)
 }
 
 // protected returns the source texts the terms bound where sourcePath sits keep
@@ -121,5 +119,5 @@ func (r *identicalTargetRule) protected(sourcePath, locale string) []string {
 	if err != nil {
 		return nil
 	}
-	return ProtectedTerms(rules)
+	return profile.ProtectedTerms(rules)
 }

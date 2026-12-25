@@ -3566,4 +3566,20 @@ var Migrations = []storage.Migration{
 				ADD COLUMN IF NOT EXISTS was TEXT NOT NULL DEFAULT '';
 		`,
 	},
+	{
+		Version:     120,
+		Description: "what a ship verdict was made with and why it fails",
+		SQL: `
+			-- same_text marks a verdict whose only failure is that the
+			-- translation is its source's text. checks names the revision of
+			-- the checks that made it, and is empty for every verdict made
+			-- before the column. found_by_new_checks marks a translation that
+			-- began to fail when the checks changed and has not passed since:
+			-- nobody's change made it fail, so no event announces it.
+			ALTER TABLE ship_verdicts
+				ADD COLUMN IF NOT EXISTS same_text BOOLEAN NOT NULL DEFAULT FALSE,
+				ADD COLUMN IF NOT EXISTS checks TEXT NOT NULL DEFAULT '',
+				ADD COLUMN IF NOT EXISTS found_by_new_checks BOOLEAN NOT NULL DEFAULT FALSE;
+		`,
+	},
 }

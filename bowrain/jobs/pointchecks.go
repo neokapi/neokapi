@@ -56,6 +56,13 @@ type PointChecks struct {
 	// DNT are the terms that must survive verbatim. Empty leaves that check
 	// out of the set.
 	DNT []string
+	// Kept are texts the project's terms keep unchanged in the target
+	// language, for a caller that holds them resolved and hands over no Terms,
+	// TermRules or DNT.
+	Kept []string
+	// AllowIdentical leaves out the finding that a translation is its source's
+	// text.
+	AllowIdentical bool
 	// Constraints are the length and modality constraints the recipe binds at
 	// the item's collection, as the push carried them. Each block is held to
 	// them combined with its own format facts, the way `kapi check` holds it.
@@ -228,6 +235,10 @@ func bindingPoint(tier coreprofile.BindingTier, collection string) string {
 // when the project declares any. They judge the target for checks'
 // TargetLocale against the block's source. At the source locale there is no
 // target to judge, and they find nothing.
+//
+// A finding fails here when it fails in `kapi check` (tools.RuleCheckFails),
+// and a translation that is its source's text is not reported where the
+// project settles that (keepsSource).
 func StandardFindings(ctx context.Context, block *model.Block, checks PointChecks) ([]check.Finding, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -263,7 +274,35 @@ func StandardFindings(ctx context.Context, block *model.Block, checks PointCheck
 		}
 	}
 
-	return append(check.Findings(tool.NewBlockViewWithContext(ctx, &scratch)), LengthFindings(block, checks)...), nil
+	var out []check.Finding
+	for _, f := range check.Findings(tool.NewBlockViewWithContext(ctx, &scratch)) {
+		if f.Category == tools.TargetSameAsSourceCategory && keepsSource(ctx, block, checks) {
+			continue
+		}
+		if tools.RuleCheckFails(f.Category) {
+			f.Fails = true
+		}
+		out = append(out, f)
+	}
+	return append(out, LengthFindings(block, checks)...), nil
+}
+
+// keepsSource reports whether the project settles that a block's translation
+// is its source's text: its terms keep the text in the target language, or a
+// person approved the pair, which a translation shows by being established.
+// Local kapi settles it by the same two (host's identicalTargetRule).
+func keepsSource(ctx context.Context, block *model.Block, checks PointChecks) bool {
+	if checks.AllowIdentical {
+		return true
+	}
+	if e, ok := block.TargetEdition(checks.TargetLocale); ok && model.TargetStatus(e.Status).Rank() >= model.TargetStatusEstablished.Rank() {
+		return true
+	}
+	text := block.SourceText()
+	if slices.Contains(checks.Kept, text) || slices.Contains(checks.DNT, text) {
+		return true
+	}
+	return slices.Contains(coreprofile.ProtectedTerms(MandatedTermRules(ctx, checks.Terms, checks.TermRules, checks.SourceLocale, checks.TargetLocale)), text)
 }
 
 // LengthFindings holds a block to the constraint it resolves to at the point:
@@ -337,11 +376,20 @@ func FailsChecks(ctx context.Context, block *model.Block, checks PointChecks) bo
 }
 
 // Redraftable reports whether a block's target fails a check at its point that
-// a new draft could change: every check except an unresolved voice binding
-// (VoiceUnresolvedCheck), which only binding the voice again changes.
+// a new draft could change (redraftable).
 func Redraftable(ctx context.Context, block *model.Block, checks PointChecks) bool {
+	return FailsChecks(ctx, block, redraftable(checks))
+}
+
+// redraftable is the set of checks a failed translation is drafted again for.
+// It leaves out an unresolved voice binding (VoiceUnresolvedCheck), which only
+// binding the voice again changes, and a translation that is its source's
+// text: a model that returned the source once mostly returns it again, and a
+// name or a number is its own translation. That one waits for a person.
+func redraftable(checks PointChecks) PointChecks {
 	checks.VoiceUnresolved = ""
-	return FailsChecks(ctx, block, checks)
+	checks.AllowIdentical = true
+	return checks
 }
 
 // FailingCheck names the first check at its point that a block's target for
