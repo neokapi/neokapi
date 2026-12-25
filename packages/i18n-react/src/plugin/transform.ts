@@ -30,7 +30,7 @@ import {
 } from "../extract/ast.ts";
 import { branchContext, conditionalLiteralBranches } from "../extract/branches.ts";
 import { buildJSXPath, FRAGMENT_DESCRIPTOR } from "../extract/jsx-path.ts";
-import { buildRuns, type Occurrence } from "../extract/runs.ts";
+import { buildRuns, edgeSpaces, type EdgeSpaces, type Occurrence } from "../extract/runs.ts";
 import { hasTranslatableText, isAllInlineContent, resolvePolicy } from "../extract/translatable.ts";
 import { collectTIdentifiers, collectTxIdentifiers, walkTCalls } from "../extract/messages.ts";
 import { parseSyntaxFor } from "../parse-syntax.ts";
@@ -850,6 +850,7 @@ function processElement(
     options,
     contentStart,
     contentEnd,
+    edges: edgeSpaces(el.children ?? []),
     ops,
     hashes,
   });
@@ -918,6 +919,7 @@ function processFragment(
     options,
     contentStart,
     contentEnd,
+    edges: edgeSpaces(frag.children ?? []),
     ops,
     hashes,
   });
@@ -1000,10 +1002,13 @@ function emitBlockContent(args: {
   options: PluginOptions;
   contentStart: number;
   contentEnd: number;
+  /** The spaces shown around the text, which the text itself leaves out. */
+  edges: EdgeSpaces;
   ops: TransformOp[];
   hashes: Set<string>;
 }): "runtime-t" | "runtime-tx" | null {
-  const { hk, text, paramList, mode, dict, options, contentStart, contentEnd, ops, hashes } = args;
+  const { hk, text, paramList, mode, dict, options, contentStart, contentEnd, edges, ops, hashes } =
+    args;
   const slots = paramSlots(paramList);
 
   // ICU (plural/select) pivots are runtime values — the chosen form
@@ -1035,7 +1040,7 @@ function emitBlockContent(args: {
       // Bake the translated ICU template into a runtime call. The
       // dict lookup misses (inline builds load no dict) and the
       // baked fallback carries the translation.
-      const call = buildRuntimeCall(hk, translated ?? text, paramList, {
+      const call = buildRuntimeCall(hk, translated ?? text, paramList, edges, {
         fallbackOverride: translated ?? text,
       });
       ops.push({
@@ -1050,13 +1055,14 @@ function emitBlockContent(args: {
     ops.push({
       offset: contentStart,
       deleteCount: contentEnd - contentStart,
-      insert: (slice) => inlineTranslation(resolved, paramList, slice),
+      insert: (slice) =>
+        edges.leading + inlineTranslation(resolved, paramList, slice) + edges.trailing,
       slots,
     });
     return null;
   }
 
-  const call = buildRuntimeCall(hk, text, paramList, {});
+  const call = buildRuntimeCall(hk, text, paramList, edges, {});
   ops.push({
     offset: contentStart,
     deleteCount: contentEnd - contentStart,
@@ -1099,6 +1105,7 @@ function buildRuntimeCall(
   hk: string,
   text: string,
   paramList: ParamInfo[],
+  edges: EdgeSpaces,
   opts: { fallbackOverride?: string },
 ): { build: (slice: SliceFn) => string; usedTx: boolean } {
   const hasInlineElements = paramList.some((p) => p.name.startsWith("="));
@@ -1128,7 +1135,9 @@ function buildRuntimeCall(
             : markersObj !== ""
               ? ", undefined"
               : "";
-        return `{__tx("${hk}", ${fallbackText}, ${elementsObj}${paramsObj}${markersObj})}`;
+        const call = `{__tx("${hk}", ${fallbackText}, ${elementsObj}${paramsObj}${markersObj})}`;
+        const space = (s: string) => (s === "" ? "" : `{${JSON.stringify(s)}}`);
+        return space(edges.leading) + call + space(edges.trailing);
       },
       usedTx: true,
     };
@@ -1143,7 +1152,10 @@ function buildRuntimeCall(
         opts.fallbackOverride !== undefined
           ? JSON.stringify(opts.fallbackOverride)
           : buildFallbackExpr(text, paramList, slice);
-      return `{__t("${hk}", ${fallbackExpr}${paramsObj})}`;
+      // One expression, so a block that is a string stays a string child.
+      const before = edges.leading === "" ? "" : `${JSON.stringify(edges.leading)} + `;
+      const after = edges.trailing === "" ? "" : ` + ${JSON.stringify(edges.trailing)}`;
+      return `{${before}__t("${hk}", ${fallbackExpr}${paramsObj})${after}}`;
     },
     usedTx: false,
   };

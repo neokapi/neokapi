@@ -144,7 +144,7 @@ export function ErrorNotice({
           <span className="min-w-0 break-words">
             <span className="font-medium">{headline}</span>
             {detail && <span className="text-destructive/80"> · {detail}</span>}
-            {recovery && <span className="text-muted-foreground"> {recovery}</span>}
+            {recovery && <span className="text-muted-foreground"> · {recovery}</span>}
           </span>
           <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
             {retry}

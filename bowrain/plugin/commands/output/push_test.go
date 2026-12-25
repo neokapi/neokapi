@@ -58,7 +58,7 @@ func TestPushOutput_FormatText_LoopFooter(t *testing.T) {
 			},
 			contains: []string{
 				"Pushed 12 blocks (12 uploaded), 240 words (scanned 3 files)",
-				"Convergence: on-push. The server now translates, checks, and queues review for this push",
+				"The server now translates and checks what you pushed. What needs a person waits in Review",
 				"Project: https://bowrain.example.com/acme/p/proj123/s/main",
 				"Review:  https://bowrain.example.com/acme/review",
 			},
@@ -71,7 +71,7 @@ func TestPushOutput_FormatText_LoopFooter(t *testing.T) {
 				ProjectURL:   "https://bowrain.example.com/acme/p/proj123/s/main",
 			},
 			contains: []string{
-				"Convergence: manual. Run 'kapi up' (or start a run from the web) to converge",
+				"The server waits. Run 'kapi up', or start a run in the web app, to translate what you pushed",
 				"Project: https://bowrain.example.com/acme/p/proj123/s/main",
 			},
 			absent: []string{"Review:"},
@@ -85,7 +85,7 @@ func TestPushOutput_FormatText_LoopFooter(t *testing.T) {
 				ProjectURL:   "https://bowrain.example.com/acme/p/proj123/s/main",
 			},
 			contains: []string{"Would push 12 blocks"},
-			absent:   []string{"Convergence:", "Project:"},
+			absent:   []string{"The server", "Project:"},
 		},
 		{
 			name: "no-op push stays footer-free",
@@ -95,13 +95,13 @@ func TestPushOutput_FormatText_LoopFooter(t *testing.T) {
 				ProjectURL: "https://bowrain.example.com/acme/p/proj123/s/main",
 			},
 			contains: []string{"Already up to date."},
-			absent:   []string{"Convergence:", "Project:"},
+			absent:   []string{"The server", "Project:"},
 		},
 		{
 			name:     "no server coordinates, no footer",
 			out:      PushOutput{BlocksPushed: 2, WordCount: 4, FilesScanned: 1},
 			contains: []string{"Pushed 2 blocks"},
-			absent:   []string{"Convergence:", "Project:", "Review:"},
+			absent:   []string{"The server", "Project:", "Review:"},
 		},
 	}
 

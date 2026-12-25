@@ -91,6 +91,10 @@ That space is a character the reader reads, so the block's text carries it:
 nothing in it read the same way, and a run of whitespace collapses to one space
 just as JSX text does.
 
+A space at the start or the end of an element is shown, and the block's text
+leaves it out: `<b>{name}: </b>` gives the translator `"{name}:"`, and the page
+keeps the space after the colon.
+
 A literal with text in it, such as `{"!"}`, becomes a placeholder like any other
 expression.
 
