@@ -101,8 +101,9 @@ bringing its own AI key.
 
 Credits are spent by the operations that call an AI model on your behalf:
 
-- **Drafting** in a run, whether the run started from a push, from `kapi up`,
-  from a connector, or from the Runs view.
+- **Drafting** in a run, whoever or whatever started it. A push, an uploaded file and
+  new content from a connected site start one without a second click, unless the
+  project [waits](/server/staying-up-to-date#draft-at-once-or-wait).
 - **Inline AI actions** in the editor.
 - **Context scans**, which read your content and draft a voice and terms.
 
