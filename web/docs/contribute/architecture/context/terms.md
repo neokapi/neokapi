@@ -102,7 +102,11 @@ syncs its concepts with the server in both directions. Each sync compares
 against a baseline recorded at the last pull:
 
 - **Pull** writes the server's concepts and relations into the project's terms
-  store. It deletes the ones the server removed since the baseline. When pull
+  store. It deletes the ones the server removed since the baseline. A change
+  this checkout has not pushed yet stays: the pull makes it again in the
+  server's concept (`projector.TermsUnsent`), and a concept or relation the
+  person removed is not written back. Where both changed the same part, the
+  later write stands. When pull
   received any changes, it records a context observation whose actor is the
   server's workspace. `kapi context log` can then show these changes apart from
   local work.

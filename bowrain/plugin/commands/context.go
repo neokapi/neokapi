@@ -232,6 +232,7 @@ func PullProject(ctx context.Context, proj *bproject.Project, conn *source.Conne
 	// terminology waits for the next pull that reaches it.
 	if out.Level == connector.LevelLive {
 		out.Concepts, out.ConceptsError = pullConceptsInto(ctx, proj, conn, opts.DryRun)
+		withoutKept(out.Context, out.Concepts)
 	}
 	refreshRulesFiles(ctx, proj, out.Context)
 	return out, nil
@@ -251,6 +252,15 @@ func pullConceptsInto(ctx context.Context, proj *bproject.Project, conn *source.
 		conn.ObserveTermsRef(res.TermsRef)
 	}
 	return res, nil
+}
+
+// withoutKept takes out of the exchange's conflicts each concept where the pull
+// of the terminology kept what both changed: they changed different parts.
+func withoutKept(exchange *connector.ContextExchange, res *PullConceptsResult) {
+	if exchange == nil || res == nil {
+		return
+	}
+	exchange.Conflicts = slices.DeleteFunc(exchange.Conflicts, func(x connector.ContextConflict) bool { return res.Kept[x.ConceptID] })
 }
 
 // logPosition is the workspace log's local position now (workspace.Op.Seq).
@@ -281,25 +291,25 @@ func baselineWithArrivals(ctx context.Context, proj *bproject.Project, baseline 
 	if err != nil {
 		return nil, err
 	}
-	after := baseline.LogPosition
+	after, copied := baseline.LogPosition, baseline.CopiedPosition
 	if head, err := ws.Head(ctx); err != nil {
 		return nil, err
 	} else if head < after {
-		// The position is of a log this workspace no longer holds.
-		after = 0
+		// The positions are of a log this workspace no longer holds.
+		after, copied = 0, 0
 	}
 	pulled, err := ws.PulledOps(ctx, w.Key())
 	if err != nil {
 		return nil, err
 	}
-	arrived, err := projector.TermsArrived(ctx, ws, w.Key(), after, pulled)
+	arrived, err := projector.TermsArrived(ctx, ws, w.Key(), after, copied, pulled)
 	if err != nil {
 		return nil, err
 	}
 	out := &bproject.ConceptBaseline{
 		Concepts:    maps.Clone(baseline.Concepts),
 		Relations:   maps.Clone(baseline.Relations),
-		LogPosition: baseline.LogPosition,
+		LogPosition: baseline.LogPosition, CopiedPosition: baseline.CopiedPosition,
 	}
 	if out.Concepts == nil {
 		out.Concepts = map[string]bproject.BaselineConcept{}
@@ -327,6 +337,28 @@ func baselineWithArrivals(ctx context.Context, proj *bproject.Project, baseline 
 	maps.Copy(out.Concepts, put.Concepts)
 	maps.Copy(out.Relations, put.Relations)
 	return out, nil
+}
+
+// unsentTerms is what this checkout changed in the project's terms and has not
+// pushed yet, nil for a project whose writes no log holds.
+func unsentTerms(ctx context.Context, proj *bproject.Project) (*projector.UnsentTerms, error) {
+	w, err := app.Projector(ctx, proj.Root)
+	if err != nil || !w.Logged() {
+		return nil, err
+	}
+	ws, err := app.Workspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pulled, err := ws.PulledOps(ctx, w.Key())
+	if err != nil {
+		return nil, err
+	}
+	known, err := ws.RemoteOps(ctx, w.Key())
+	if err != nil {
+		return nil, err
+	}
+	return projector.TermsUnsent(ctx, ws, w.Key(), pulled, known)
 }
 
 // contextConflicts lists the concepts that the context read since the log
@@ -359,7 +391,7 @@ func contextConflicts(ctx context.Context, proj *bproject.Project, before int64)
 	}
 	out := make([]connector.ContextConflict, 0, len(found))
 	for _, f := range found {
-		x := connector.ContextConflict{Concept: f.ConceptID, Kept: connector.KeptTheirs}
+		x := connector.ContextConflict{Concept: f.ConceptID, ConceptID: f.ConceptID, Kept: connector.KeptTheirs}
 		if f.Mine {
 			x.Kept = connector.KeptYours
 		}

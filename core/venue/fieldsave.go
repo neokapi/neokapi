@@ -72,6 +72,16 @@ const (
 	ConceptTerms          ConceptField = "terms"
 )
 
+// The fields of a concept that only a checkout's own writes change. A save of a
+// person's edit names none of them: the properties say in which project a
+// concept applies.
+const (
+	conceptAdvisory   ConceptField = "advisory"
+	conceptProject    ConceptField = "project_id"
+	conceptSource     ConceptField = "source"
+	conceptProperties ConceptField = "properties"
+)
+
 // VoiceField is a field of a voice profile that a save can change.
 type VoiceField string
 
@@ -122,32 +132,64 @@ var ErrFieldChange = errors.New("the change cannot be read")
 // rival's name) the caller asks of the merged concept: two changes that are each
 // ordinary can add up to one that is not.
 func MergeConcept(held termtypes.Concept, changes []FieldChange) (termtypes.Concept, FieldMerge, error) {
-	infos := TermInfos(held.Terms)
-	termEntries := entries[TermInfo]{
-		list: &infos, name: termName, unique: true, check: checkTerm,
-	}
-	merge, err := mergeFields(changes, func(c FieldChange) (field, bool) {
-		switch ConceptField(c.Field) {
-		case ConceptDefinition:
-			return single[string]{&held.Definition}, true
-		case ConceptDomain:
-			return single[string]{&held.Domain}, true
-		case ConceptDoNotTranslate:
-			return single[bool]{&held.DoNotTranslate}, true
-		case ConceptTerms:
-			return termEntries, true
-		}
-		return nil, false
-	})
+	c := openConcept(held)
+	merge, err := mergeFields(changes, c.savedField)
 	if err != nil {
 		return termtypes.Concept{}, merge, err
 	}
-	merged := make([]termtypes.Term, len(infos))
-	for i, t := range infos {
-		merged[i] = t.Term()
+	return c.concept(), merge, nil
+}
+
+// conceptFields is a concept with its fields open for changes.
+type conceptFields struct {
+	held  termtypes.Concept
+	terms []TermInfo
+}
+
+func openConcept(held termtypes.Concept) *conceptFields {
+	return &conceptFields{held: held, terms: TermInfos(held.Terms)}
+}
+
+func (f *conceptFields) concept() termtypes.Concept {
+	c := f.held
+	c.Terms = make([]termtypes.Term, len(f.terms))
+	for i, t := range f.terms {
+		c.Terms[i] = t.Term()
 	}
-	held.Terms = merged
-	return held, merge, nil
+	return c
+}
+
+// savedField is a field a person's save may change.
+func (f *conceptFields) savedField(c FieldChange) (field, bool) {
+	switch ConceptField(c.Field) {
+	case ConceptDefinition:
+		return single[string]{&f.held.Definition}, true
+	case ConceptDomain:
+		return single[string]{&f.held.Domain}, true
+	case ConceptDoNotTranslate:
+		return single[bool]{&f.held.DoNotTranslate}, true
+	case ConceptTerms:
+		return entries[TermInfo]{list: &f.terms, name: termName, unique: true, check: checkTerm}, true
+	}
+	return nil, false
+}
+
+// loggedField is a field a checkout's own write may change, which its project's
+// log holds: every field of the concept, with any value a term can hold.
+func (f *conceptFields) loggedField(c FieldChange) (field, bool) {
+	switch ConceptField(c.Field) {
+	case ConceptTerms:
+		return entries[TermInfo]{list: &f.terms, name: termName, unique: true}, true
+	case conceptAdvisory:
+		return single[bool]{&f.held.Advisory}, true
+	case conceptProject:
+		return single[string]{&f.held.ProjectID}, true
+	case conceptSource:
+		return single[termtypes.TermSource]{&f.held.Source}, true
+	case conceptProperties:
+		return named[string, string]{&f.held.Properties}, true
+	}
+	return f.savedField(c)
 }
 
 // MergeVoice is MergeConcept for a voice profile.
@@ -206,14 +248,18 @@ func MergeVoice(held profile.VoiceProfile, changes []FieldChange) (profile.Voice
 }
 
 // ConceptChanges are the changes that take a concept from was to now: what a
-// client sends that holds both. A term is matched by its language and its text,
-// in any case.
+// client sends that holds both, and what a checkout changed. A term is matched by
+// its language and its text, in any case.
 func ConceptChanges(was, now termtypes.Concept) ([]FieldChange, error) {
 	d := &fieldDiff{}
 	diffSingle(d, string(ConceptDefinition), was.Definition, now.Definition)
 	diffSingle(d, string(ConceptDomain), was.Domain, now.Domain)
 	diffSingle(d, string(ConceptDoNotTranslate), was.DoNotTranslate, now.DoNotTranslate)
 	diffEntries(d, string(ConceptTerms), TermInfos(was.Terms), TermInfos(now.Terms), termName)
+	diffSingle(d, string(conceptAdvisory), was.Advisory, now.Advisory)
+	diffSingle(d, string(conceptProject), was.ProjectID, now.ProjectID)
+	diffSingle(d, string(conceptSource), was.Source, now.Source)
+	diffNamed(d, string(conceptProperties), was.Properties, now.Properties)
 	return d.changes, d.err
 }
 
@@ -331,7 +377,13 @@ func checkTerm(now *TermInfo) error {
 
 // A field makes one change in the record it belongs to.
 type field interface {
+	// take makes the change if the record still holds what the sender started
+	// from.
 	take(c FieldChange) (taken, error)
+	// set makes the change whatever the record holds.
+	set(c FieldChange) error
+	// about reports whether two changes of the field are about one entry of it.
+	about(a, b FieldChange) bool
 }
 
 // taken is what became of one change.
@@ -392,6 +444,16 @@ func (f single[T]) take(c FieldChange) (taken, error) {
 	return taken{changed: true}, nil
 }
 
+func (f single[T]) set(c FieldChange) error {
+	now, _, err := value[T](c.Now)
+	if err == nil {
+		*f.at = now
+	}
+	return err
+}
+
+func (f single[T]) about(a, b FieldChange) bool { return true }
+
 // entries is a field that holds a list. An entry is found by its content, so a
 // changed one keeps its place, and two that share a name stay apart.
 type entries[E any] struct {
@@ -448,6 +510,61 @@ func (f entries[E]) take(c FieldChange) (taken, error) {
 	return taken{changed: true}, nil
 }
 
+// set puts the new entry where the one it replaces stands, whether that is
+// still the one the writer started from or another one of its name by now.
+func (f entries[E]) set(c FieldChange) error {
+	was, had, now, wants, err := sides[E](c)
+	if err != nil {
+		return err
+	}
+	list := slices.Clone(*f.list)
+	at := -1
+	if had {
+		if at = slices.IndexFunc(list, func(e E) bool { return same(e, was) }); at < 0 {
+			at = slices.IndexFunc(list, func(e E) bool { return f.name(e) == f.name(was) })
+		}
+	}
+	if wants {
+		// The name belongs to one entry, or this entry is there already.
+		twin := slices.IndexFunc(list, func(e E) bool {
+			return same(e, now) || f.unique && f.name(e) == f.name(now)
+		})
+		switch {
+		case at < 0 && twin < 0:
+			list = append(list, now)
+		case at < 0:
+			list[twin] = now
+		default:
+			list[at] = now
+			if twin >= 0 && twin != at {
+				list = slices.Delete(list, twin, twin+1)
+			}
+		}
+	} else if at >= 0 {
+		list = slices.Delete(list, at, at+1)
+	}
+	*f.list = list
+	return nil
+}
+
+func (f entries[E]) about(a, b FieldChange) bool {
+	names := func(c FieldChange) (out []string) {
+		was, had, now, wants, err := sides[E](c)
+		if err != nil {
+			return nil
+		}
+		if had {
+			out = append(out, f.name(was))
+		}
+		if wants {
+			out = append(out, f.name(now))
+		}
+		return out
+	}
+	of := names(b)
+	return slices.ContainsFunc(names(a), func(n string) bool { return slices.Contains(of, n) })
+}
+
 // named is a field that holds its entries by name.
 type named[K ~string, V any] struct{ at *map[K]V }
 
@@ -481,6 +598,29 @@ func (f named[K, V]) take(c FieldChange) (taken, error) {
 	*f.at = next
 	return taken{changed: true}, nil
 }
+
+func (f named[K, V]) set(c FieldChange) error {
+	if c.Key == "" {
+		return errors.New("an entry is named by its key")
+	}
+	_, _, now, wants, err := sides[V](c)
+	if err != nil {
+		return err
+	}
+	next := maps.Clone(*f.at)
+	if wants {
+		if next == nil {
+			next = map[K]V{}
+		}
+		next[K(c.Key)] = now
+	} else {
+		delete(next, K(c.Key))
+	}
+	*f.at = next
+	return nil
+}
+
+func (f named[K, V]) about(a, b FieldChange) bool { return a.Key == b.Key }
 
 // sides reads the change of an entry: what it was, and what it shall be.
 func sides[T any](c FieldChange) (was T, had bool, now T, wants bool, err error) {

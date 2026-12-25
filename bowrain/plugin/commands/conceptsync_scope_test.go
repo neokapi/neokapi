@@ -52,7 +52,7 @@ func TestPullConceptsAsksForTheProjectsTerms(t *testing.T) {
 	// A concept of the checkout's own, which no pull brought.
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-local", Terms: []termtypes.Term{{Text: "workbench", Locale: "en", Status: model.TermApproved}}}))
 
-	_, before, err := PullConcepts(ctx, client, tb, false)
+	_, before, err := PullConcepts(ctx, client, tb, nil, false)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"proj1"}, asked, "the pull names the project")
 
@@ -61,7 +61,7 @@ func TestPullConceptsAsksForTheProjectsTerms(t *testing.T) {
 	mu.Lock()
 	concepts = concepts[:1]
 	mu.Unlock()
-	_, after, err := PullConcepts(ctx, client, tb, false)
+	_, after, err := PullConcepts(ctx, client, tb, nil, false)
 	require.NoError(t, err)
 	require.NoError(t, dropWithdrawnTerms(ctx, tb, before, after))
 

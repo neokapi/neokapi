@@ -29,15 +29,17 @@ type ArrivedTerms struct {
 // TermsArrived returns the terms writes from elsewhere that the log received
 // after the local position after. pulled names the operations a pull read
 // (workspace.Workspace.PulledOps), and a write whose origin is OriginPull
-// counts as one of them. A write a venue's verdict demoted is left out, as a
-// fold leaves it out.
-func TermsArrived(ctx context.Context, log LogReader, key workspace.ProjectKey, after int64, pulled map[string]bool) (*ArrivedTerms, error) {
+// counts as one of them once the log is past the position copied: up to there
+// such a write copied the state the caller compares with, together with what
+// this checkout had not sent (TermsUnsent). A write a venue's verdict demoted
+// is left out, as a fold leaves it out.
+func TermsArrived(ctx context.Context, log LogReader, key workspace.ProjectKey, after, copied int64, pulled map[string]bool) (*ArrivedTerms, error) {
 	out := &ArrivedTerms{
 		Concepts:  map[string]*termtypes.Concept{},
 		Relations: map[string]*termtypes.ConceptRelation{},
 	}
 	err := eachTermsWrite(ctx, log, key, func(op workspace.Op, origin Origin, steps []step) {
-		if op.Seq <= after || (!pulled[op.ID] && origin.By != OriginPull) {
+		if op.Seq <= after || (!pulled[op.ID] && (origin.By != OriginPull || op.Seq <= copied)) {
 			return
 		}
 		for _, s := range steps {
@@ -116,6 +118,10 @@ func eachTermsWrite(ctx context.Context, log LogReader, key workspace.ProjectKey
 	if err != nil {
 		return err
 	}
+	return decodeEach(ctx, log, ops, fn)
+}
+
+func decodeEach(ctx context.Context, log LogReader, ops []workspace.Op, fn func(workspace.Op, Origin, []step)) error {
 	for _, op := range ops {
 		steps, origin, err := decodeSteps(ctx, log, op)
 		if err != nil {
