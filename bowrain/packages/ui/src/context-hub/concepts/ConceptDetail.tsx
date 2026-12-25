@@ -39,6 +39,7 @@ import {
 } from "../../hooks/useConceptsApi";
 import { useUserDisplayNames } from "../../hooks/useMembersApi";
 import { useProjects } from "../../hooks/useProjectApi";
+import type { ConceptInfo, TermInfo } from "../../types/api";
 import type { Market, ConceptStoryEntry } from "../../types/brand-graph";
 import { conceptFromInfo, isGovernedEditError } from "./restConceptSource";
 import {
@@ -97,14 +98,13 @@ export function ConceptDetail({
   };
 
   const approve = useMutation({
-    mutationFn: async (term: Term) => {
-      if (!source.setTermStatus) return;
-      await source.setTermStatus(conceptId, { locale: term.locale, text: term.text }, "approved");
-    },
-    onSuccess: (_r, term) => {
+    mutationFn: ({ opened, term }: { opened: ConceptInfo; term: TermInfo }) =>
+      source.saveTermStatus(opened, term, "approved"),
+    onSuccess: (_r, { term }) => {
       capture(AnalyticsEvents.glossarySaved, { status: "approved", locale: term.locale });
       refresh();
     },
+    onError: refresh,
   });
 
   // The list's copy stands in while the full record is read.
@@ -142,7 +142,10 @@ export function ConceptDetail({
   const languages = languagesInOrder(concept, naming.sourceLocale);
   const coordinates = coordinatesOf(full.data?.properties);
   const profile = full.data?.properties?.profile;
-  const canApprove = headline?.status === "proposed" && !!source.setTermStatus;
+  const proposed =
+    headline?.status === "proposed"
+      ? full.data?.terms.find((t) => t.locale === headline.locale && t.text === headline.text)
+      : undefined;
   const approveError =
     approve.error && !isGovernedEditError(approve.error) ? approve.error : undefined;
 
@@ -164,13 +167,13 @@ export function ConceptDetail({
           }
           actions={
             <>
-              {canApprove && headline && (
+              {full.data && proposed && (
                 <Button
                   size="sm"
                   variant="success"
                   data-slot="concept-approve"
                   disabled={approve.isPending}
-                  onClick={() => approve.mutate(headline)}
+                  onClick={() => approve.mutate({ opened: full.data, term: proposed })}
                 >
                   <Check size={13} />
                   Approve
@@ -201,12 +204,7 @@ export function ConceptDetail({
       }
     >
       {approveError ? (
-        <ErrorNotice
-          variant="inline"
-          error={approveError}
-          title={t("The term was not approved")}
-          hint={t("Approving a term needs permission to edit terms in this workspace.")}
-        />
+        <ErrorNotice variant="inline" error={approveError} title={t("The term was not approved")} />
       ) : null}
 
       {concept.definition && (

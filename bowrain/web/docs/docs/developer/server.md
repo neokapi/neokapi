@@ -580,6 +580,37 @@ that records itself on an entry, or a merge that adds its origin, leaves the
 revision where it was, so it never causes an edit someone is making to be
 rejected.
 
+### Saving a concept or a voice by field {#saving-by-field}
+
+A concept (`PATCH /api/v1/:ws/concepts/:cid`) and a voice profile
+(`PATCH /api/v1/:ws/voice-profiles/:id`) are saved field by field, so several
+people can edit one at the same time. The body lists the changes:
+
+```json
+{
+  "changes": [
+    { "field": "definition", "was": "Writes your work.", "now": "Keeps your work." },
+    { "field": "terms", "now": { "text": "Speichern", "locale": "de", "status": "approved" } }
+  ]
+}
+```
+
+- `was` is what the field held when the person opened the record, and `now` is
+  what it shall hold.
+- `terms`, the patterns and the examples hold entries, and a change names one
+  whole entry as it was read. Without `was` it adds the entry, and without `now`
+  it removes it. `personas`, `channels` and `locales` name the entry in `key`.
+- `ConceptField` and `VoiceField` in `@neokapi/contract-types` list the fields.
+  `conceptChanges` and `voiceChanges` in `@neokapi/ui` compute the changes
+  between two versions.
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Saved. The body is the record as it stands, with what others changed. |
+| `202` | The person may not decide it. The save waits as a suggestion. |
+| `400` | The body names no field, a field the record does not have, or a value of another kind. |
+| `409` | With `code: "both_changed"`: a field holds something else than `was`. `fields` lists each such change with `theirs`, what the field holds, and `current` is the record as it stands. Nothing was written. Without the code: a governed edit of a concept, which goes through a change set. |
+
 ### Review and delivery {#review-and-delivery}
 
 ```

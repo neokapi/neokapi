@@ -1,11 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { FieldChange } from "@neokapi/contract-types";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import type {
   VoiceRollupOptions,
   VoiceCorrectionRequest,
   CreateVoiceProfileRequest,
-  UpdateVoiceProfileRequest,
 } from "../voice/types";
 
 export function useVoiceProfiles() {
@@ -55,12 +55,12 @@ export function useUpdateVoiceProfile() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: UpdateVoiceProfileRequest) => api.updateVoiceProfile(ws, data),
-    onSuccess: (_result, variables) => {
+    mutationFn: ({ profileId, changes }: { profileId: string; changes: FieldChange[] }) =>
+      api.updateVoiceProfile(ws, profileId, { changes }),
+    // A refused save names a later version of the profile, so read it then too.
+    onSettled: (_result, _error, { profileId }) => {
       void queryClient.invalidateQueries({ queryKey: ["voice-profiles", ws] });
-      void queryClient.invalidateQueries({
-        queryKey: ["voice profile", ws, variables.id],
-      });
+      void queryClient.invalidateQueries({ queryKey: ["voice profile", ws, profileId] });
     },
   });
 }

@@ -17,7 +17,13 @@ import type {
   RulesDecideView,
   ScreenMember,
 } from "@neokapi/project-screens";
-import type { Passage, PassageRequest, ReadPage, ReadRequest } from "@neokapi/contract-types";
+import type {
+  FieldSave,
+  Passage,
+  PassageRequest,
+  ReadPage,
+  ReadRequest,
+} from "@neokapi/contract-types";
 import type {
   User,
   Workspace,
@@ -40,7 +46,6 @@ import type {
   ConceptInfo,
   TermSearchResult,
   AddConceptRequest,
-  UpdateConceptRequest,
   BlockTermMatch,
   ReviewContext,
   BlockNote,
@@ -176,7 +181,6 @@ import type {
   VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  UpdateVoiceProfileRequest,
   CandidateRule,
   DriftResult,
   VoiceRollup,
@@ -1056,8 +1060,16 @@ export interface ApiAdapter {
   ): Promise<TermSearchResult>;
   getTermCount(workspaceSlug: string): Promise<number>;
   addConcept(workspaceSlug: string, req: AddConceptRequest): Promise<ConceptInfo>;
-  /** Says whether the edit waits for approval. */
-  updateConcept(workspaceSlug: string, req: UpdateConceptRequest): Promise<{ suggested: boolean }>;
+  /**
+   * Saves the fields that changed. It is refused with `both_changed` when one of
+   * them no longer holds what the change started from. The answer is the concept
+   * as it stands after the save, or null when the save waits for approval.
+   */
+  updateConcept(
+    workspaceSlug: string,
+    conceptId: string,
+    save: FieldSave,
+  ): Promise<ConceptInfo | null>;
   /** Make a concept limited to some projects apply in every project of the workspace. */
   widenConcept?(workspaceSlug: string, conceptId: string): Promise<void>;
   deleteConcept(workspaceSlug: string, conceptId: string): Promise<void>;
@@ -1189,7 +1201,12 @@ export interface ApiAdapter {
   listVoiceProfiles(workspaceSlug: string): Promise<VoiceProfile[]>;
   getVoiceProfile(workspaceSlug: string, profileId: string): Promise<VoiceProfile>;
   createVoiceProfile(workspaceSlug: string, data: CreateVoiceProfileRequest): Promise<VoiceProfile>;
-  updateVoiceProfile(workspaceSlug: string, data: UpdateVoiceProfileRequest): Promise<VoiceProfile>;
+  /** updateConcept for a voice profile. A renamed one answers with its new id. */
+  updateVoiceProfile(
+    workspaceSlug: string,
+    profileId: string,
+    save: FieldSave,
+  ): Promise<VoiceProfile | null>;
   /** Deletes a profile at the revision the caller read; the server refuses a stale one. */
   deleteVoiceProfile(workspaceSlug: string, profileId: string, baseRevision: string): Promise<void>;
   getVoiceSummary(workspaceSlug: string, projectId: string, stream?: string): Promise<VoiceSummary>;

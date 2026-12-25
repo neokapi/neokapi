@@ -174,6 +174,7 @@ export * from "./components/icons";
 
 // Shared error display: parseAppError + ErrorNotice + JSON highlighting.
 export * from "./errors";
+export { conceptChanges, voiceChanges } from "./api/fieldChanges";
 
 // Shared PostHog surface init — registers the {surface, environment} taxonomy.
 export { initPostHogSurface, type PostHogSurfaceOptions } from "./analytics/posthog-surface";
@@ -594,7 +595,6 @@ export type {
   ConceptInfo,
   TermSearchResult,
   AddConceptRequest,
-  UpdateConceptRequest,
   BlockTermMatch,
   TermEnforceResult,
   ReviewContext,
@@ -812,7 +812,6 @@ export type {
   VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  UpdateVoiceProfileRequest,
   SuggestedRule,
   RuleDecisionStatus,
   CandidateRule,

@@ -49,17 +49,13 @@ func TestVoiceProfile_AnswersAListWhereTheFileLeavesOneOut(t *testing.T) {
 			require.Len(t, list, 1)
 			profile("list", list[0])
 
-			rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPut, ws, id, body)
+			rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPatch, ws, id, body)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			profile("update", rec.Body.Bytes())
 
-			rec, _ = upsertVoiceProfile(t, srv, ws, "u-1", body)
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			var push struct {
-				Profile json.RawMessage `json:"profile"`
-			}
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &push))
-			profile("push", push.Profile)
+			approved, err := json.Marshal(upsertVoiceProfile(t, srv, ws, "u-1", body).Response)
+			require.NoError(t, err)
+			profile("approval of a scan", approved)
 
 			for what, raw := range answers {
 				assert.NotContains(t, string(raw), "null", what)

@@ -1,0 +1,740 @@
+{
+  "concept": [
+    {
+      "name": "nothing changed",
+      "was": {
+        "definition": "Writes your work.",
+        "domain": "ui",
+        "terms": [
+          {
+            "text": "save",
+            "locale": "en",
+            "status": "approved",
+            "forms": [
+              "saves"
+            ]
+          },
+          {
+            "text": "keep",
+            "locale": "en",
+            "status": "admitted",
+            "competitor_term": true,
+            "validity": {
+              "valid_from": "2026-01-01T00:00:00Z",
+              "tags": {
+                "market": "dach"
+              }
+            }
+          }
+        ]
+      },
+      "now": {
+        "definition": "Writes your work.",
+        "domain": "ui",
+        "terms": [
+          {
+            "text": "save",
+            "locale": "en",
+            "status": "approved",
+            "forms": [
+              "saves"
+            ]
+          },
+          {
+            "text": "keep",
+            "locale": "en",
+            "status": "admitted",
+            "competitor_term": true,
+            "validity": {
+              "valid_from": "2026-01-01T00:00:00Z",
+              "tags": {
+                "market": "dach"
+              }
+            },
+            "forms": []
+          }
+        ],
+        "do_not_translate": false
+      },
+      "changes": []
+    },
+    {
+      "name": "each field",
+      "was": {
+        "definition": "Writes your work.",
+        "domain": "ui",
+        "terms": [
+          {
+            "text": "save",
+            "locale": "en",
+            "status": "approved",
+            "forms": [
+              "saves"
+            ]
+          },
+          {
+            "text": "keep",
+            "locale": "en",
+            "status": "admitted",
+            "competitor_term": true,
+            "validity": {
+              "valid_from": "2026-01-01T00:00:00Z",
+              "tags": {
+                "market": "dach"
+              }
+            }
+          }
+        ]
+      },
+      "now": {
+        "definition": "",
+        "domain": "office",
+        "do_not_translate": true,
+        "terms": [
+          {
+            "text": "save",
+            "locale": "en",
+            "status": "approved",
+            "forms": [
+              "saves"
+            ]
+          },
+          {
+            "text": "keep",
+            "locale": "en",
+            "status": "admitted",
+            "competitor_term": true,
+            "validity": {
+              "valid_from": "2026-01-01T00:00:00Z",
+              "tags": {
+                "market": "dach"
+              }
+            }
+          }
+        ]
+      },
+      "changes": [
+        {
+          "field": "definition",
+          "was": "Writes your work.",
+          "now": ""
+        },
+        {
+          "field": "domain",
+          "was": "ui",
+          "now": "office"
+        },
+        {
+          "field": "do_not_translate",
+          "was": false,
+          "now": true
+        }
+      ]
+    },
+    {
+      "name": "a term changed, one removed and one added",
+      "was": {
+        "definition": "Writes your work.",
+        "domain": "ui",
+        "terms": [
+          {
+            "text": "save",
+            "locale": "en",
+            "status": "approved",
+            "forms": [
+              "saves"
+            ]
+          },
+          {
+            "text": "keep",
+            "locale": "en",
+            "status": "admitted",
+            "competitor_term": true,
+            "validity": {
+              "valid_from": "2026-01-01T00:00:00Z",
+              "tags": {
+                "market": "dach"
+              }
+            }
+          }
+        ]
+      },
+      "now": {
+        "definition": "Writes your work.",
+        "domain": "ui",
+        "terms": [
+          {
+            "text": "Save",
+            "locale": "en",
+            "status": "preferred",
+            "forms": [
+              "saves"
+            ]
+          },
+          {
+            "text": "Speichern",
+            "locale": "de",
+            "status": "approved"
+          }
+        ]
+      },
+      "changes": [
+        {
+          "field": "terms",
+          "was": {
+            "text": "save",
+            "locale": "en",
+            "status": "approved",
+            "forms": [
+              "saves"
+            ]
+          },
+          "now": {
+            "text": "Save",
+            "locale": "en",
+            "status": "preferred",
+            "forms": [
+              "saves"
+            ]
+          }
+        },
+        {
+          "field": "terms",
+          "was": {
+            "text": "keep",
+            "locale": "en",
+            "status": "admitted",
+            "competitor_term": true,
+            "validity": {
+              "valid_from": "2026-01-01T00:00:00Z",
+              "tags": {
+                "market": "dach"
+              }
+            }
+          }
+        },
+        {
+          "field": "terms",
+          "now": {
+            "text": "Speichern",
+            "locale": "de",
+            "status": "approved"
+          }
+        }
+      ]
+    }
+  ],
+  "voice": [
+    {
+      "name": "nothing changed",
+      "was": {
+        "name": "Docs",
+        "tone": {
+          "personality": [
+            "clear"
+          ],
+          "formality": "formal",
+          "emotion": "neutral",
+          "humor": "none"
+        },
+        "style": {
+          "active_voice": false,
+          "sentence_length": "short",
+          "person_pov": "second",
+          "contractions": "never",
+          "prohibited_patterns": [
+            {
+              "regex": "\\beasily\\b",
+              "description": "No promises",
+              "fails": true
+            }
+          ]
+        },
+        "examples": [
+          {
+            "before": "Utilize it",
+            "after": "Use it"
+          },
+          {
+            "before": "Click here",
+            "after": "Open the guide"
+          }
+        ],
+        "personas": {
+          "ada": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "none"
+            }
+          },
+          "grace": {}
+        },
+        "locales": {
+          "nb": {
+            "formality": "casual"
+          }
+        }
+      },
+      "now": {
+        "name": "Docs",
+        "tone": {
+          "personality": [
+            "clear"
+          ],
+          "formality": "formal",
+          "emotion": "neutral",
+          "humor": "none",
+          "guidelines": ""
+        },
+        "style": {
+          "active_voice": false,
+          "sentence_length": "short",
+          "person_pov": "second",
+          "contractions": "never",
+          "prohibited_patterns": [
+            {
+              "regex": "\\beasily\\b",
+              "description": "No promises",
+              "fails": true
+            }
+          ]
+        },
+        "examples": [
+          {
+            "before": "Utilize it",
+            "after": "Use it"
+          },
+          {
+            "before": "Click here",
+            "after": "Open the guide"
+          }
+        ],
+        "personas": {
+          "ada": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "none"
+            }
+          },
+          "grace": {}
+        },
+        "locales": {
+          "nb": {
+            "formality": "casual"
+          }
+        },
+        "description": "",
+        "min_score": 0,
+        "channels": {}
+      },
+      "changes": []
+    },
+    {
+      "name": "each setting",
+      "was": {
+        "name": "Docs",
+        "tone": {
+          "personality": [
+            "clear"
+          ],
+          "formality": "formal",
+          "emotion": "neutral",
+          "humor": "none"
+        },
+        "style": {
+          "active_voice": false,
+          "sentence_length": "short",
+          "person_pov": "second",
+          "contractions": "never",
+          "prohibited_patterns": [
+            {
+              "regex": "\\beasily\\b",
+              "description": "No promises",
+              "fails": true
+            }
+          ]
+        },
+        "examples": [
+          {
+            "before": "Utilize it",
+            "after": "Use it"
+          },
+          {
+            "before": "Click here",
+            "after": "Open the guide"
+          }
+        ],
+        "personas": {
+          "ada": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "none"
+            }
+          },
+          "grace": {}
+        },
+        "locales": {
+          "nb": {
+            "formality": "casual"
+          }
+        }
+      },
+      "now": {
+        "name": "Manuals",
+        "tone": {
+          "personality": [
+            "clear",
+            "warm"
+          ],
+          "formality": "neutral",
+          "emotion": "warm",
+          "humor": "light",
+          "guidelines": "Short."
+        },
+        "style": {
+          "active_voice": true,
+          "sentence_length": "medium",
+          "person_pov": "third",
+          "contractions": "always",
+          "prohibited_patterns": [
+            {
+              "regex": "\\beasily\\b",
+              "description": "No promises",
+              "fails": true
+            }
+          ],
+          "comments": {
+            "doc_words": 60
+          }
+        },
+        "examples": [
+          {
+            "before": "Utilize it",
+            "after": "Use it"
+          },
+          {
+            "before": "Click here",
+            "after": "Open the guide"
+          }
+        ],
+        "personas": {
+          "ada": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "none"
+            }
+          },
+          "grace": {}
+        },
+        "locales": {
+          "nb": {
+            "formality": "casual"
+          }
+        },
+        "description": "For the manuals.",
+        "min_score": 80
+      },
+      "changes": [
+        {
+          "field": "name",
+          "was": "Docs",
+          "now": "Manuals"
+        },
+        {
+          "field": "description",
+          "was": "",
+          "now": "For the manuals."
+        },
+        {
+          "field": "min_score",
+          "was": 0,
+          "now": 80
+        },
+        {
+          "field": "tone.personality",
+          "was": [
+            "clear"
+          ],
+          "now": [
+            "clear",
+            "warm"
+          ]
+        },
+        {
+          "field": "tone.formality",
+          "was": "formal",
+          "now": "neutral"
+        },
+        {
+          "field": "tone.emotion",
+          "was": "neutral",
+          "now": "warm"
+        },
+        {
+          "field": "tone.humor",
+          "was": "none",
+          "now": "light"
+        },
+        {
+          "field": "tone.guidelines",
+          "was": "",
+          "now": "Short."
+        },
+        {
+          "field": "style.active_voice",
+          "was": false,
+          "now": true
+        },
+        {
+          "field": "style.sentence_length",
+          "was": "short",
+          "now": "medium"
+        },
+        {
+          "field": "style.person_pov",
+          "was": "second",
+          "now": "third"
+        },
+        {
+          "field": "style.contractions",
+          "was": "never",
+          "now": "always"
+        },
+        {
+          "field": "style.comments",
+          "now": {
+            "doc_words": 60
+          }
+        }
+      ]
+    },
+    {
+      "name": "the entries of each list",
+      "was": {
+        "name": "Docs",
+        "tone": {
+          "personality": [
+            "clear"
+          ],
+          "formality": "formal",
+          "emotion": "neutral",
+          "humor": "none"
+        },
+        "style": {
+          "active_voice": false,
+          "sentence_length": "short",
+          "person_pov": "second",
+          "contractions": "never",
+          "prohibited_patterns": [
+            {
+              "regex": "\\beasily\\b",
+              "description": "No promises",
+              "fails": true
+            }
+          ]
+        },
+        "examples": [
+          {
+            "before": "Utilize it",
+            "after": "Use it"
+          },
+          {
+            "before": "Click here",
+            "after": "Open the guide"
+          }
+        ],
+        "personas": {
+          "ada": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "none"
+            }
+          },
+          "grace": {}
+        },
+        "locales": {
+          "nb": {
+            "formality": "casual"
+          }
+        }
+      },
+      "now": {
+        "name": "Docs",
+        "tone": {
+          "personality": [
+            "clear"
+          ],
+          "formality": "formal",
+          "emotion": "neutral",
+          "humor": "none"
+        },
+        "style": {
+          "active_voice": false,
+          "sentence_length": "short",
+          "person_pov": "second",
+          "contractions": "never",
+          "prohibited_patterns": [
+            {
+              "regex": "\\beasily\\b",
+              "description": "No promises",
+              "fails": false
+            }
+          ],
+          "required_patterns": [
+            {
+              "regex": "\\.$",
+              "description": ""
+            }
+          ]
+        },
+        "examples": [
+          {
+            "before": "Utilize it",
+            "after": "Use it"
+          },
+          {
+            "before": "Utilize it",
+            "after": "Apply it"
+          }
+        ],
+        "personas": {
+          "ada": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "light"
+            }
+          },
+          "lin": {}
+        },
+        "locales": {},
+        "channels": {
+          "push": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "none"
+            }
+          }
+        }
+      },
+      "changes": [
+        {
+          "field": "style.prohibited_patterns",
+          "was": {
+            "regex": "\\beasily\\b",
+            "description": "No promises",
+            "fails": true
+          },
+          "now": {
+            "regex": "\\beasily\\b",
+            "description": "No promises",
+            "fails": false
+          }
+        },
+        {
+          "field": "style.required_patterns",
+          "now": {
+            "regex": "\\.$",
+            "description": ""
+          }
+        },
+        {
+          "field": "examples",
+          "was": {
+            "before": "Click here",
+            "after": "Open the guide"
+          }
+        },
+        {
+          "field": "examples",
+          "now": {
+            "before": "Utilize it",
+            "after": "Apply it"
+          }
+        },
+        {
+          "field": "personas",
+          "key": "ada",
+          "was": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "none"
+            }
+          },
+          "now": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "light"
+            }
+          }
+        },
+        {
+          "field": "personas",
+          "key": "grace",
+          "was": {}
+        },
+        {
+          "field": "personas",
+          "key": "lin",
+          "now": {}
+        },
+        {
+          "field": "channels",
+          "key": "push",
+          "now": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "none"
+            }
+          }
+        },
+        {
+          "field": "locales",
+          "key": "nb",
+          "was": {
+            "formality": "casual"
+          }
+        }
+      ]
+    }
+  ]
+}

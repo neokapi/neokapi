@@ -168,7 +168,7 @@ type thingRequest struct{ id, method, path, body string }
 func (e *thingsEnv) ofWorkspace() []thingRequest {
 	named := `{"project_id":"` + e.pid + `"}`
 	text := `{"source":"Hello","target":"Bonjour","source_locale":"en","target_locale":"fr","base_revision":"1"}`
-	concept := `{"base_revision":"1","terms":[{"text":"feed","locale":"en"}]}`
+	concept := `{"changes":[{"field":"definition","was":"","now":"Mine now"}]}`
 	op := `{"op":"term.add","payload":{"concept_id":"c-open","term":{"text":"feed","locale":"en","status":"approved"}}}`
 	return []thingRequest{
 		{e.task, "GET", "/tasks/%s", ""},
@@ -197,7 +197,7 @@ func (e *thingsEnv) ofWorkspace() []thingRequest {
 		{e.concept, "GET", "/concepts/%s/observations", ""},
 		{e.concept, "GET", "/concepts/%s/comments", ""},
 		{e.concept, "GET", "/context/concepts/%s/projects", ""},
-		{e.concept, "PUT", "/concepts/%s", concept},
+		{e.concept, "PATCH", "/concepts/%s", concept},
 		{e.concept, "DELETE", "/concepts/%s", ""},
 		{e.concept, "POST", "/concepts/%s/widen", ""},
 		{e.concept, "POST", "/concepts/%s/relations", `{"target_id":"c-open","relation_type":"RELATED"}`},

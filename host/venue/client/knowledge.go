@@ -612,10 +612,8 @@ type CreateConceptParams struct {
 	Terms          []TermInfo `json:"terms"`
 }
 
-// UpdateConceptParams applies an ordinary concept edit (PUT
-// /api/v1/:ws/concepts/:cid): domain, definition, and the full terms list.
-// The PUT must not entail a governed status transition or the server refuses it
-// with a 409. A concept-sync push keeps the governed terms at their baseline
+// UpdateConceptParams is an ordinary concept edit in a push: domain, definition,
+// and the full terms list. A push keeps the governed terms at their baseline
 // status here and routes the real transition through a change-set.
 type UpdateConceptParams struct {
 	Domain     string `json:"domain"`
@@ -680,12 +678,6 @@ func (c *Client) CreateConcept(ctx context.Context, params CreateConceptParams) 
 		return nil, err
 	}
 	return &out, nil
-}
-
-// UpdateConcept applies an ordinary concept edit (PUT /api/v1/:ws/concepts/:cid).
-// The server replies 204 No Content, so nothing is decoded.
-func (c *Client) UpdateConcept(ctx context.Context, conceptID string, params UpdateConceptParams) error {
-	return c.knowledgeWrite(ctx, http.MethodPut, "/concepts/"+url.PathEscape(conceptID), params, nil)
 }
 
 // DeleteConcept requests a direct concept deletion (DELETE

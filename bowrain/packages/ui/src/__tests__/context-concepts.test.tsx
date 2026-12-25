@@ -1,12 +1,13 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import type { ReactNode } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { FieldSave } from "@neokapi/contract-types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import type { ApiAdapter } from "../api/adapter";
-import { governedRefusalError } from "../errors/ApiError";
+import { apiErrorFromResponse, governedRefusalError } from "../errors/ApiError";
 import type { ConceptInfo, Membership, Workspace } from "../types/api";
 import type { ConceptStory } from "../types/brand-graph";
 import { ConceptsSection } from "../context-hub/concepts/ConceptsSection";
@@ -96,20 +97,21 @@ function mockAdapter(overrides: Partial<ApiAdapter> = {}): ApiAdapter {
       .mockResolvedValue([
         { id: "p-1", name: "Website", default_source_language: "en-US", target_languages: [] },
       ]),
-    updateConcept: vi.fn().mockResolvedValue(undefined),
+    updateConcept: vi.fn().mockImplementation(async () => paiement),
     ...overrides,
   } as unknown as ApiAdapter;
 }
 
 function renderSection(ui: ReactNode, adapter: ApiAdapter) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <ApiProvider adapter={adapter}>
         <WorkspaceProvider initialWorkspace={workspace}>{ui}</WorkspaceProvider>
       </ApiProvider>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("ConceptsSection", () => {
@@ -200,16 +202,11 @@ describe("ConceptsSection", () => {
     await user.click(approve);
 
     await waitFor(() => expect(adapter.updateConcept).toHaveBeenCalledTimes(1));
-    const [, request] = (adapter.updateConcept as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(request.concept_id).toBe("c-pay");
-    expect(request.base_revision).toBe("rev-pay");
-    expect(request.terms).toContainEqual(
-      expect.objectContaining({ text: "payment", locale: "en-US", status: "approved" }),
-    );
+    const [payment] = paiement.terms;
     // Only the headline term moves.
-    expect(request.terms).toContainEqual(
-      expect.objectContaining({ text: "Paiement", status: "proposed" }),
-    );
+    expect(adapter.updateConcept).toHaveBeenCalledWith("demo", "c-pay", {
+      changes: [{ field: "terms", was: payment, now: { ...payment, status: "approved" } }],
+    });
   });
 
   it("offers no Approve on a concept whose headline term is already decided", async () => {
@@ -289,8 +286,9 @@ describe("ConceptsSection", () => {
 
   it("saves the definition at once and sends do-not-translate for review", async () => {
     const user = userEvent.setup();
-    const updateConcept = vi.fn().mockImplementation(async (_ws, req) => {
-      if (req.do_not_translate !== undefined) throw refusal;
+    const updateConcept = vi.fn().mockImplementation(async (_ws, _id, { changes }: FieldSave) => {
+      if (changes.some((c) => c.field === "do_not_translate")) throw refusal;
+      return { ...paiement, definition: "Settling an order." };
     });
     const appendChangesetOp = vi.fn().mockResolvedValue({});
     const adapter = mockAdapter({
@@ -311,17 +309,66 @@ describe("ConceptsSection", () => {
 
     await waitFor(() => expect(appendChangesetOp).toHaveBeenCalled());
     expect(updateConcept).toHaveBeenCalledTimes(2);
-    expect(updateConcept.mock.calls[0][1]).toMatchObject({
-      concept_id: "c-pay",
-      definition: "Settling an order.",
-      domain: "commerce",
-      terms: paiement.terms,
-      base_revision: "rev-pay",
+    expect(updateConcept.mock.calls[0][2]).toEqual({
+      changes: [{ field: "definition", was: "Paying for an order.", now: "Settling an order." }],
     });
-    expect(updateConcept.mock.calls[0][1]).not.toHaveProperty("do_not_translate");
     expect(appendChangesetOp).toHaveBeenCalledWith("demo", "cs-new", {
       op: "concept.update",
       payload: { concept_id: "c-pay", do_not_translate: true },
+    });
+  });
+
+  describe("while a colleague changes the same concept", () => {
+    const opened = paiement.definition;
+
+    /** Opens the edit dialog, writes a definition, and lets the page read the colleague's version. */
+    async function editBeside(theirs: ConceptInfo, updateConcept: ReturnType<typeof vi.fn>) {
+      const user = userEvent.setup();
+      const adapter = mockAdapter({ updateConcept });
+      const client = renderSection(<ConceptsSection selectedId="c-pay" />, adapter);
+      await user.click(await screen.findByRole("button", { name: /Edit/ }));
+      const definition = await screen.findByLabelText("Definition");
+      await user.clear(definition);
+      await user.type(definition, "Mine.");
+      vi.mocked(adapter.getConcept).mockResolvedValue(theirs);
+      const read = vi.mocked(adapter.getConcept).mock.calls.length;
+      await act(() => client.invalidateQueries({ queryKey: ["concept"] }));
+      expect(vi.mocked(adapter.getConcept).mock.calls.length).toBeGreaterThan(read);
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      expect(updateConcept).toHaveBeenCalledExactlyOnceWith("demo", "c-pay", {
+        changes: [{ field: "definition", was: opened, now: "Mine." }],
+      });
+      return definition;
+    }
+
+    it("sends only the field the person changed, and goes on from what the server answers", async () => {
+      const theirs = { ...paiement, domain: "billing" };
+      await editBeside(theirs, vi.fn().mockResolvedValue({ ...theirs, definition: "Mine." }));
+      await waitFor(() => expect(screen.getByLabelText("Domain")).toHaveValue("billing"));
+      expect(screen.getByLabelText("Definition")).toHaveValue("Mine.");
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    });
+
+    it("says so when both changed the same field, and keeps what the person wrote", async () => {
+      const theirs = { ...paiement, definition: "Money for goods." };
+      const refused = apiErrorFromResponse(
+        409,
+        JSON.stringify({
+          code: "both_changed",
+          error: "someone else changed the same part of this concept after you opened it",
+          fields: [
+            {
+              change: { field: "definition", was: opened, now: "Mine." },
+              theirs: theirs.definition,
+            },
+          ],
+          current: theirs,
+        }),
+      );
+      const definition = await editBeside(theirs, vi.fn().mockRejectedValue(refused));
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Someone else changed this after you opened it · Definition");
+      expect(definition).toHaveValue("Mine.");
     });
   });
 

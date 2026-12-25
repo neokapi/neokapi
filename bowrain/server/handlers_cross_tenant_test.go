@@ -125,7 +125,7 @@ func TestCrossTenantVoiceProfileIDOR(t *testing.T) {
 	})
 	t.Run("update via foreign workspace slug is 404", func(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound,
-			do(t, s, http.MethodPut, "/api/v1/attacker/voice-profiles/victim", attackerToken, `{"name":"pwned"}`),
+			do(t, s, http.MethodPatch, "/api/v1/attacker/voice-profiles/victim", attackerToken, `{"changes":[{"field":"name","was":"Victim","now":"pwned"}]}`),
 			"cross-tenant voice profile update must be denied (fail-closed 404)")
 	})
 	t.Run("delete via foreign workspace slug is 404", func(t *testing.T) {

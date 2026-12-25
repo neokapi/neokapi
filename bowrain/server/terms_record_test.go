@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -91,10 +90,10 @@ func TestTermsWrites_AreRecordedInTheProjectsLogs(t *testing.T) {
 	assert.Equal(t, map[string]string{berth.ID: "berth"}, foldedTerms(t, s, "p-b"),
 		"a concept limited to another project stays out of this project's log")
 
-	// A person's edit, at the revision they read.
-	rec := memoryReq(t, s, http.MethodPut, "/api/v1/test/concepts/"+berth.ID, token,
-		fmt.Sprintf(`{"domain":"harbour","terms":[{"text":"mooring","locale":"en","status":"approved"}],"base_revision":%q}`, berth.Revision))
-	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	// A person's edit of the word.
+	rec := memoryReq(t, s, http.MethodPatch, "/api/v1/test/concepts/"+berth.ID, token,
+		`{"changes":[{"field":"terms","was":{"text":"berth","locale":"en","status":"approved"},"now":{"text":"mooring","locale":"en","status":"approved"}}]}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "mooring", foldedTerms(t, s, "p-a")[berth.ID])
 	assert.Equal(t, "mooring", foldedTerms(t, s, "p-b")[berth.ID])
 

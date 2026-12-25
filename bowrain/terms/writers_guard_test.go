@@ -20,7 +20,8 @@ import (
 // between its read and its write.
 const (
 	// writerPerson writes a person's edit made on what they read: it names
-	// that revision and is refused (409) when the concept moved.
+	// that revision, or what the fields it changes held, and is refused (409)
+	// when that moved.
 	writerPerson = "person"
 	// writerDerives asks for an outcome, not a value: it reads again and
 	// derives again (sqlterms.Rederive, sqlterms.Rewrite).
@@ -64,7 +65,7 @@ type conceptWriter struct {
 // without saying what it does in the race, and naming the test that shows it.
 var conceptWriters = map[string]conceptWriter{
 	"server.(*Server).HandleCreateConcept": {writerCreates, "TestConceptAPI_DoNotTranslateIsGoverned"},
-	"server.(*Server).HandleUpdateConcept": {writerPerson, "TestConceptWriters_APersonsUpdateNamesTheRevisionItRead"},
+	"server.(*Server).HandleUpdateConcept": {writerPerson, "TestConceptWriters_APersonsSaveKeepsAnEditMadeMeanwhile"},
 	"server.(*Server).HandleWidenConcept":  {writerDerives, "TestConceptWriters_WideningKeepsAnEditMadeMeanwhile"},
 	"server.(*Server).keepCandidate":       {writerPerson, "TestConceptWriters_ADeckDecisionActsAtTheDealtRevision"},
 	"server.(*Server).keepProposal": {writerPerson,

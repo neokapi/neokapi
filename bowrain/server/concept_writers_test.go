@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -18,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms"
 )
 
@@ -51,37 +53,78 @@ func storedConcept(t *testing.T, tb terms.Terminology, id string) termtypes.Conc
 
 func memoryScopeBackend(t *testing.T) terms.Store { return termstest.Memory() }
 
-// A person's update names the revision they read. One that names an older
-// revision is refused with the concept as it stands, one that names none is
-// told to update the app, and the current revision lands.
-func TestConceptWriters_APersonsUpdateNamesTheRevisionItRead(t *testing.T) {
+// A person's save changes the fields it names in the concept as it stands, and
+// a colleague's edit that lands between its read and its write stays. One that
+// names a field the colleague changed too writes nothing, and the answer has
+// all three: what the person started from, theirs, and the person's own.
+func TestConceptWriters_APersonsSaveKeepsAnEditMadeMeanwhile(t *testing.T) {
 	h := newKGHarness(t)
 	ctx := t.Context()
-	require.NoError(t, h.tb(t).AddConcept(ctx, termtypes.Concept{ID: "c-save", Domain: "ui",
-		Terms: []termtypes.Term{{Text: "Save", Locale: "en", Status: model.TermApproved}}}))
-	read := conceptRevision(t, h.tb(t), "c-save")
-	rewriteConcept(t, h.tb(t), termtypes.Concept{ID: "c-save", Domain: "ui", Definition: personsEdit,
-		Terms: []termtypes.Term{{Text: "Save", Locale: "en", Status: model.TermApproved}}})
+	base := interleaveTerms(t, h.srv, kgTestWS)
+	for _, id := range []string{"c-save", "c-both"} {
+		require.NoError(t, base.AddConcept(ctx, termtypes.Concept{ID: id, Domain: "ui", Definition: "Keeps your work.",
+			Terms: []termtypes.Term{{Text: "Save", Locale: "en", Status: model.TermApproved}}}))
+	}
+	save := func(id string, edit func(*termtypes.Concept)) *httptest.ResponseRecorder {
+		t.Helper()
+		c, rec := h.req(http.MethodPatch, "/", conceptSave(t, storedConcept(t, base, id), edit), platauth.PermManageTerms, "cid", id)
+		require.NoError(t, h.srv.HandleUpdateConcept(c))
+		return rec
+	}
 
-	body := `{"domain":"ui","definition":"mine","terms":[{"text":"Save","locale":"en","status":"approved"}]}`
-	c, rec := h.req(http.MethodPut, "/", withBase(body, read), platauth.PermManageTerms, "cid", "c-save")
-	require.NoError(t, h.srv.HandleUpdateConcept(c))
+	rec := save("c-save", func(c *termtypes.Concept) {
+		c.Domain = "office"
+		c.Terms = append(c.Terms, termtypes.Term{Text: "Speichern", Locale: "de", Status: model.TermApproved})
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var saved ConceptInfoResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &saved))
+	for _, got := range []termtypes.Concept{storedConcept(t, base, "c-save"), conceptOf(saved)} {
+		assert.Equal(t, personsEdit, got.Definition, "the colleague's edit stays")
+		assert.Equal(t, "office", got.Domain)
+		assert.Len(t, got.Terms, 2)
+	}
+	assert.Equal(t, conceptRevision(t, base, "c-save"), saved.Revision)
+
+	rec = save("c-both", func(c *termtypes.Concept) { c.Domain, c.Definition = "office", "Mine." })
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
-	var changed ChangedResponse
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &changed))
-	assert.Equal(t, "concept_changed", changed.Code)
-	current, _ := json.Marshal(changed.Current)
-	assert.Contains(t, string(current), personsEdit, "the refusal carries the concept as it stands")
-	assert.Equal(t, personsEdit, storedConcept(t, h.tb(t), "c-save").Definition, "and nothing was written")
+	var refused struct {
+		venue.BothChanged
+		Current ConceptInfoResponse `json:"current"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused))
+	assert.Equal(t, "both_changed", refused.Code)
+	require.Len(t, refused.Fields, 1, "the domain is the person's alone")
+	assert.Equal(t, "definition", refused.Fields[0].Change.Field)
+	assert.Equal(t, `"Keeps your work."`, string(refused.Fields[0].Change.Was))
+	assert.Equal(t, `"`+personsEdit+`"`, string(refused.Fields[0].Theirs))
+	assert.Equal(t, `"Mine."`, string(refused.Fields[0].Change.Now))
+	assert.Equal(t, personsEdit, refused.Current.Definition)
+	assert.Equal(t, "ui", storedConcept(t, base, "c-both").Domain, "a refused save writes none of its fields")
+}
 
-	c, rec = h.req(http.MethodPut, "/", body, platauth.PermManageTerms, "cid", "c-save")
-	require.NoError(t, h.srv.HandleUpdateConcept(c))
-	assert.Equal(t, http.StatusPreconditionRequired, rec.Code, "an update that names no revision is refused")
-
-	c, rec = h.req(http.MethodPut, "/", withBase(body, conceptRevision(t, h.tb(t), "c-save")), platauth.PermManageTerms, "cid", "c-save")
-	require.NoError(t, h.srv.HandleUpdateConcept(c))
-	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
-	assert.Equal(t, "mine", storedConcept(t, h.tb(t), "c-save").Definition)
+// A save that makes the concept what it is already writes nothing, and one
+// that names no field, or a field no concept has, is refused.
+func TestConceptSaveWithNothingToWrite(t *testing.T) {
+	h := newKGHarness(t)
+	require.NoError(t, h.tb(t).AddConcept(t.Context(), termtypes.Concept{ID: "c-save", Domain: "ui",
+		Terms: []termtypes.Term{{Text: "Save", Locale: "en", Status: model.TermApproved}}}))
+	rev := conceptRevision(t, h.tb(t), "c-save")
+	for _, tt := range []struct {
+		name, body string
+		want       int
+	}{
+		{"a field a colleague gave the same value", `{"changes":[{"field":"domain","was":"office","now":"ui"}]}`, http.StatusOK},
+		{"a term already removed", `{"changes":[{"field":"terms","was":{"text":"Keep","locale":"en","status":"approved"}}]}`, http.StatusOK},
+		{"no field", `{"changes":[]}`, http.StatusBadRequest},
+		{"a whole concept", `{"domain":"office","terms":[]}`, http.StatusBadRequest},
+		{"a field no concept has", `{"changes":[{"field":"tone.humor","now":"light"}]}`, http.StatusBadRequest},
+	} {
+		c, rec := h.req(http.MethodPatch, "/", tt.body, platauth.PermManageTerms, "cid", "c-save")
+		require.NoError(t, h.srv.HandleUpdateConcept(c), tt.name)
+		assert.Equal(t, tt.want, rec.Code, "%s: %s", tt.name, rec.Body.String())
+	}
+	assert.Equal(t, rev, conceptRevision(t, h.tb(t), "c-save"), "nothing was written")
 }
 
 // Widening applies to the concept as it stands when written.
