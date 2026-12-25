@@ -214,6 +214,12 @@ describe("what a feed entry touched", () => {
     expect(screen.getByText("Handlekurv")).toBeTruthy();
     expect(mockNeighbours).not.toHaveBeenCalled();
     expect(screen.getByText("2 things")).toBeTruthy();
+    // The block alone stands in a document.
+    await fireEvent.press(screen.getByTestId("touched-document"));
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: "/[ws]/[project]/document",
+      params: { ws: "ws", project: "p", item: "a.json", unit: "u-1", locales: "nb" },
+    });
     await fireEvent.press(screen.getByTestId("touched-filter-collection"));
     expect(screen.queryByText("Shopping Cart")).toBeNull();
     expect(screen.getByText("Website")).toBeTruthy();

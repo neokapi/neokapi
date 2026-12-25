@@ -28,7 +28,7 @@ import {
   CardContent,
   Textarea,
 } from "@neokapi/ui-primitives";
-import type { ChangeResult } from "@neokapi/contract-types";
+import type { ChangeResult, PassageAddress } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 
 import { api, call } from "../hooks/useApi";
@@ -56,6 +56,8 @@ export interface KeptConflictsProps {
    * of none.
    */
   source?: ConflictSource;
+  /** Opens a text in its document. Absent for documents outside a project. */
+  onOpenText?: (at: PassageAddress) => void;
 }
 
 /** A list of conflicts and the query key it is cached under. */
@@ -101,6 +103,7 @@ export function KeptConflicts({
   rebase: propRebase,
   discard: propDiscard,
   source,
+  onOpenText,
 }: KeptConflictsProps) {
   const queryClient = useQueryClient();
   const conflictsKey = source?.key ?? qk.keptConflicts(tabID);
@@ -288,6 +291,23 @@ export function KeptConflicts({
                           {" · "}
                           <PlaceholderText text={b.source} className="inline text-xs" />
                         </>
+                      )}
+                      {onOpenText && (
+                        <Button
+                          variant="link"
+                          size="xs"
+                          onClick={() => {
+                            const edition = editionOf(c, b);
+                            onOpenText({
+                              doc: c.doc,
+                              block: b.block,
+                              ...(edition && { edition }),
+                            });
+                          }}
+                          data-slot="kept-conflict-open"
+                        >
+                          {t("Open the document")}
+                        </Button>
                       )}
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">

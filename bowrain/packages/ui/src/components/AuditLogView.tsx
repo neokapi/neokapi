@@ -178,6 +178,9 @@ function ownerAlone(data: Record<string, string>): boolean {
 
 function describeEvent(eventType: string, data: Record<string, string>): string {
   if (eventType === "context.self_review" && ownerAlone(data)) return "Kept their own work";
+  if (eventType === "changeset.abandoned" && data.nothing_left) {
+    return "Closed a change that had nothing left to do";
+  }
   return EVENT_DESCRIPTIONS[eventType] ?? eventType.replace(/\./g, " ");
 }
 

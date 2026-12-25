@@ -5,6 +5,7 @@ import { createBowrainClient, type DeckCard } from "@neokapi/bowrain-client";
 import type { Run } from "@neokapi/kapi-format";
 import { dehydrate, hydrate, onlineManager, type QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { router } from "expo-router";
 
 import { DecisionNotices } from "../components/DecisionNotices";
 import {
@@ -18,6 +19,8 @@ import {
 } from "../lib/decisions";
 import { discardedBySignOut } from "../lib/signOut";
 import { createDecisionTestClient, withTestProviders } from "./testProviders";
+
+jest.mock("expo-router", () => jest.requireActual("./routerMock").expoRouter);
 
 const name: Run = { ph: { id: "1", type: "x-var", data: "{{name}}", equiv: "{{name}}" } };
 const scope = { workspace: "ws", project: "p" };
@@ -209,7 +212,16 @@ describe("a correction the server refuses", () => {
     expect(screen.getByText(/Someone changed this translation/)).toBeTruthy();
 
     await type(screen.getByTestId("editor-field-0"), "Lagre hele arbeidsområdet for ");
-    await press(screen.getByTestId("kept-save"));
+    // The text opens in its document, and the typed words are there afterwards.
+    await press(current);
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: "/[ws]/[project]/document",
+      params: expect.objectContaining({ item: "i18n/en.json", unit: "b1", locale: "nb" }),
+    });
+    expect(screen.queryByTestId("kept-save")).toBeNull();
+    await press(screen.getByTestId("notice-open-words"));
+    expect(typed()).toBe("Lagre hele arbeidsområdet for ");
+    await press(await screen.findByTestId("kept-save"));
     await waitFor(() => expect(screen.queryByTestId("notice-stale")).toBeNull());
     await send(qc);
     expect(s.sent).toHaveLength(2);

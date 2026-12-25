@@ -92,6 +92,9 @@ type PushResult struct {
 	AssetsPushed int
 	AssetsFailed int
 	AssetErrors  []string
+	// AssetsFirst and AssetsTooLarge are those of venueconn.PushResult.
+	AssetsFirst    []string
+	AssetsTooLarge []string
 
 	// Ingest is what the server did with the upload: applied, queued, or
 	// unknown. A failed ingest never reaches here: it is an error from the
@@ -137,6 +140,10 @@ type PushResult struct {
 	Returned []string
 	Kept     []string
 	Outside  *venue.PushOutside
+
+	// Translations says what became of the translations the project's files
+	// hold and the venue lacked (connector.PushResult.Translations).
+	Translations *connector.PushedTranslations
 }
 
 // PullResult holds the structured result of a pull.
@@ -279,6 +286,8 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		AssetsPushed:          result.AssetsPushed,
 		AssetsFailed:          result.AssetsFailed,
 		AssetErrors:           result.AssetErrors,
+		AssetsFirst:           result.AssetsFirst,
+		AssetsTooLarge:        result.AssetsTooLarge,
 		Ingest:                result.Ingest,
 		Governance:            result.Governance,
 		VerdictsRetired:       result.VerdictsRetired,
@@ -287,10 +296,11 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		Returned:              result.Returned,
 		Kept:                  result.Kept,
 		Outside:               result.Outside,
+		Translations:          result.Translations,
 	}
 	if opts.DryRun {
 		pr.DryRun = true
-	} else if result.BlocksPushed == 0 && len(result.Gone) == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
+	} else if result.BlocksPushed == 0 && (result.Translations == nil || venue.CountTranslations(result.Translations.Sent) == 0) && len(result.Gone) == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
 		pr.UpToDate = true
 	}
 	if pushCtx != nil {
@@ -335,6 +345,8 @@ func pushPreview(ctx context.Context, conn *source.Connector, opts PushOptions) 
 		AssetsPushed:   result.AssetsPushed,
 		AssetsFailed:   result.AssetsFailed,
 		AssetErrors:    result.AssetErrors,
+		AssetsFirst:    result.AssetsFirst,
+		AssetsTooLarge: result.AssetsTooLarge,
 		Ingest:         result.Ingest,
 		Kept:           result.Kept,
 		DryRun:         opts.DryRun,

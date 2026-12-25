@@ -20,6 +20,7 @@ import {
   type LoggedDecision,
   type WithdrawVars,
 } from "../../../lib/decisions";
+import { openText } from "../../../lib/documents";
 import { ageLabel, languageLabel } from "../../../lib/feed";
 
 /** Where a decision is, in the reader's words. */
@@ -117,6 +118,7 @@ export default function ReviewedScreen() {
               item.vars.kind === "fix" && item.vars.runs ? item.vars.runs : item.vars.card.target
             }
             source={item.vars.card.source}
+            onOpen={() => openText(item.vars.scope, item.vars.card)}
             reasons={item.vars.reasons}
             note={item.vars.note}
             canUndo={planUndo(qc, item) !== null}

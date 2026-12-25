@@ -403,10 +403,12 @@ export interface ApiAdapter {
     data: { description?: string; properties?: Record<string, string> },
   ): Promise<StreamInfo>;
   deleteStream(workspaceSlug: string, projectId: string, streamName: string): Promise<void>;
+  /** Compares a stream with its parent, from the change `offset` on. */
   diffStream(
     workspaceSlug: string,
     projectId: string,
     streamName: string,
+    offset?: number,
   ): Promise<StreamDiffResult>;
   mergeStream(
     workspaceSlug: string,

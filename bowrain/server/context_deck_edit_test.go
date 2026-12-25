@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"slices"
@@ -13,16 +14,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/contextop"
 )
 
-// sodAuthStore is the workspace's separation-of-duties policy and two
-// members, the caller and another, neither the sole owner. Every other call
-// is outside what a deck decision reads.
+// sodAuthStore is the workspace's separation-of-duties policy, its owner
+// member-b and its admin member-a, who may approve what the owner decides. Every
+// other call is outside what a deck decision reads.
 type sodAuthStore struct {
-	auth.AuthStore
+	plainAuthStore
 	mode platauth.SoDMode
 	// err, when set, is what reading the policy fails with.
 	err error
@@ -32,13 +32,22 @@ func (a *sodAuthStore) GetSoDMode(context.Context, string) (platauth.SoDMode, er
 	return a.mode, a.err
 }
 
-func (a *sodAuthStore) GetMembership(_ context.Context, ws, user string) (*platauth.Membership, error) {
-	return &platauth.Membership{WorkspaceID: ws, UserID: user, Role: platauth.RoleMember}, nil
+func (a *sodAuthStore) GetMembership(ctx context.Context, ws, user string) (*platauth.Membership, error) {
+	members, err := a.ListMembers(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range members {
+		if m.UserID == user {
+			return m, nil
+		}
+	}
+	return nil, sql.ErrNoRows
 }
 
 func (a *sodAuthStore) ListMembers(_ context.Context, ws string) ([]*platauth.Membership, error) {
 	return []*platauth.Membership{
-		{WorkspaceID: ws, UserID: "member-a", Role: platauth.RoleMember},
+		{WorkspaceID: ws, UserID: "member-a", Role: platauth.RoleAdmin},
 		{WorkspaceID: ws, UserID: "member-b", Role: platauth.RoleOwner},
 	}, nil
 }

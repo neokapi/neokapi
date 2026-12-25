@@ -667,11 +667,15 @@ func detectMediaMIME(filename string) string {
 	switch ext {
 	case ".png":
 		return "image/png"
-	case ".jpg", ".jpeg":
+	case ".jpg", ".jpeg", ".jpe", ".jfif":
 		return "image/jpeg"
 	case ".gif":
 		return "image/gif"
-	case ".bmp":
+	case ".webp":
+		return "image/webp"
+	case ".wdp", ".jxr":
+		return "image/vnd.ms-photo"
+	case ".bmp", ".dib":
 		return "image/bmp"
 	case ".tiff", ".tif":
 		return "image/tiff"
@@ -681,6 +685,42 @@ func detectMediaMIME(filename string) string {
 		return "image/x-emf"
 	case ".wmf":
 		return "image/x-wmf"
+	case ".mp4", ".m4v":
+		return "video/mp4"
+	case ".mov", ".qt":
+		return "video/quicktime"
+	case ".wmv", ".asf":
+		return "video/x-ms-wmv"
+	case ".avi":
+		return "video/x-msvideo"
+	case ".mpg", ".mpeg", ".mpe":
+		return "video/mpeg"
+	case ".webm":
+		return "video/webm"
+	case ".mkv":
+		return "video/x-matroska"
+	case ".ogv":
+		return "video/ogg"
+	case ".mp3":
+		return "audio/mpeg"
+	case ".m4a", ".mp4a":
+		return "audio/mp4"
+	case ".wav":
+		return "audio/wav"
+	case ".wma":
+		return "audio/x-ms-wma"
+	case ".aac", ".adts":
+		return "audio/aac"
+	case ".ogg", ".oga":
+		return "audio/ogg"
+	case ".aif", ".aiff", ".aifc":
+		return "audio/aiff"
+	case ".au", ".snd":
+		return "audio/basic"
+	case ".mid", ".midi", ".rmi":
+		return "audio/midi"
+	case ".flac":
+		return "audio/flac"
 	default:
 		return "application/octet-stream"
 	}

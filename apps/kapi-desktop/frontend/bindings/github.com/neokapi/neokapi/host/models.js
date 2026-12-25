@@ -3214,8 +3214,8 @@ export class ContextPush {
         }
         if (/** @type {any} */(false)) {
             /**
-             * LeftToReview and OutsideRegion are connector.ContextExchange's, for this
-             * push.
+             * LeftToReview, OutsideRegion and InEffect are connector.ContextExchange's,
+             * for this push.
              * @member
              * @type {string[] | undefined}
              */
@@ -3227,6 +3227,13 @@ export class ContextPush {
              * @type {string[] | undefined}
              */
             this["outside_region"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["in_effect"] = undefined;
         }
 
         Object.assign(this, $$source);
@@ -3242,6 +3249,7 @@ export class ContextPush {
         const $$createField12_0 = $$createType91;
         const $$createField13_0 = $$createType0;
         const $$createField14_0 = $$createType0;
+        const $$createField15_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("remote" in $$parsedSource) {
             $$parsedSource["remote"] = $$createField0_0($$parsedSource["remote"]);
@@ -3254,6 +3262,9 @@ export class ContextPush {
         }
         if ("outside_region" in $$parsedSource) {
             $$parsedSource["outside_region"] = $$createField14_0($$parsedSource["outside_region"]);
+        }
+        if ("in_effect" in $$parsedSource) {
+            $$parsedSource["in_effect"] = $$createField15_0($$parsedSource["in_effect"]);
         }
         return new ContextPush(/** @type {Partial<ContextPush>} */($$parsedSource));
     }

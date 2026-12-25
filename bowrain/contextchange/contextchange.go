@@ -112,10 +112,14 @@ func ActsOnHeld(batch []workspace.Op) bool {
 
 // Pushed is the change a push makes: what admission decided about the batch it
 // carried, and the binding when the push bound the project's context to its
-// key. The change is attributed to the actors its operations record.
+// key. The change is attributed to the actors its operations record, and says so
+// when some of it took effect because nobody else could approve it.
 func Pushed(judged contextop.Judged, batch []workspace.Op, subjects Subjects, bound bool) event.ContextChange {
 	change := build(counted(judged, batch), subjects)
 	change.Source = SourcePush
+	if len(judged.Alone) > 0 {
+		change.ReviewBasis = string(contextop.BasisSoloOwner)
+	}
 	if bound {
 		change.Counts.Add(event.ContextItemBinding, event.ContextOpAdd, 1)
 	}

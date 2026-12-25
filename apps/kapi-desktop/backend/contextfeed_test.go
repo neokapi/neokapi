@@ -710,6 +710,18 @@ func TestACheckRunNamesItsHook(t *testing.T) {
 	assert.Equal(t, "stop", checkRunDTO(rec(""), nil).Hook)
 }
 
+func TestAnImportNamesItsFileAndWhatItRead(t *testing.T) {
+	read := contextop.Record{Kind: contextop.KindImport, Import: &contextop.ImportSource{
+		Source: contextop.ImportDecisions, Path: "context/state", Count: 285,
+	}}
+	assert.Equal(t, &ContextImportDTO{Source: "decisions", Path: "context/state", Count: 285},
+		contextFeedEntry(read, "", "").Import)
+
+	read.Import.Attributes = true
+	assert.Nil(t, contextFeedEntry(read, "", "").Import, "who wrote a file is no import of it")
+	assert.Nil(t, contextFeedEntry(contextop.Record{Kind: contextop.KindEdit}, "", "").Import)
+}
+
 func TestSubjectDTO_StatesAStandingOrALanguage(t *testing.T) {
 	plain := subjectDTO(optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Replacement: "sign in"}})
 	assert.Equal(t, "sign in", plain.Replacement)

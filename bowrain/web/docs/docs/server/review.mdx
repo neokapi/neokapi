@@ -171,12 +171,10 @@ Each approval writes two records:
 
 ### Notices {#notifying-reviewers}
 
-When a run leaves text for review, Bowrain creates a review task for each
-language in which something waits, tells its reviewers, and shows the number
-waiting in the app. The task closes by itself once nothing in the language
-waits. Text that arrives later opens a new task, and the reviewers hear of it
-again. A change to the rules or terms
-that waits for your approval also reaches you by email, unless you
+When a run leaves text for review, Bowrain tells the reviewers of each language in
+which something waits, and shows the number waiting in the app. They hear of that
+language again when new text waits after everything was decided. A change to the
+rules or terms that waits for your approval also reaches you by email, unless you
 [turn that email off](/server/workspaces#emails).
 
 ### After the last approval {#after-the-last-approval}
@@ -222,11 +220,10 @@ project can therefore hold its translations until the source has been
 
 When a run finds source that is not ready:
 
-- it stops for that text and says how much waits. **Runs** shows **Source not
-  ready**. The run does not count as failed.
-- it creates a source review task for someone who may edit the source. Work
-  through its terms, placeholders and words that must not be translated. While
-  the task is open, no second one follows.
+- it stops for that text. **Drafting waits for the source text**, under **Needs
+  you** on **Home**, names the documents. The run does not count as failed.
+- it tells the people who may edit the source, once. Work through the terms, the
+  placeholders and the words that must not be translated.
 
 A source text with a forbidden word, or one that fails a rule of the voice, is
 not ready either, so it is never sent to the AI. Its earlier translations stay.
@@ -234,13 +231,13 @@ not ready either, so it is never sent to the AI. Its earlier translations stay.
 When you edit or approve the source text in Bowrain, or push it again, the next
 run looks at that text again and translates what is ready. In a project that
 runs on every push, that run starts by itself. A change to the term or the voice
-and a lower `translate_after` start one too. The task closes once no source text holds a translation back. To
-translate without waiting, set `translate_after: none`.
+and a lower `translate_after` start one too. To translate without waiting, set
+`translate_after: none`.
 
 ## What a language can ship as {#ship-states}
 
-Bowrain works out one state per language, for each project and each collection. In
-**Content**, **Languages** shows them:
+Bowrain works out one state per language. **Languages** on the project's **Home**
+shows them:
 
 | State | In the app | Meaning |
 | --- | --- | --- |

@@ -308,10 +308,11 @@ type ContextPush struct {
 	// Review names what the push left waiting for review on a remote that
 	// reviews governed terms, nil when nothing waits.
 	Review *ContextReview `json:"review,omitempty"`
-	// LeftToReview and OutsideRegion are connector.ContextExchange's, for this
-	// push.
+	// LeftToReview, OutsideRegion and InEffect are connector.ContextExchange's,
+	// for this push.
 	LeftToReview  []string `json:"left_to_review,omitempty"`
 	OutsideRegion []string `json:"outside_region,omitempty"`
+	InEffect      []string `json:"in_effect,omitempty"`
 }
 
 // ContextReview names the governed terms a push left waiting for review,
@@ -333,6 +334,10 @@ type reviewWaiter interface {
 	// outside the region their sender manages terms in, whose changes stand as
 	// suggestions.
 	OutsideRegion() []string
+	// InEffect names the terms and rules changed since the last call that took
+	// effect without a reviewer, because nobody but their sender could approve
+	// them.
+	InEffect() []string
 }
 
 // pushed is the report of a push through s that took seconds.
@@ -342,7 +347,7 @@ func pushed(s *workspace.Sync, report workspace.PushReport, seconds float64) *Co
 		if terms, id, link := rw.WaitingForReview(); id != "" {
 			out.Review = &ContextReview{Waiting: terms, ChangesetID: id, URL: link}
 		}
-		out.LeftToReview, out.OutsideRegion = rw.LeftToReview(), rw.OutsideRegion()
+		out.LeftToReview, out.OutsideRegion, out.InEffect = rw.LeftToReview(), rw.OutsideRegion(), rw.InEffect()
 	}
 	return out
 }
@@ -371,6 +376,7 @@ func (r ContextPush) FormatText(w io.Writer) error {
 			fmt.Fprintf(w, "Review it at %s\n", r.Review.URL)
 		}
 	}
+	connector.WriteInEffect(w, r.InEffect)
 	connector.WriteLeftToReview(w, r.LeftToReview)
 	connector.WriteOutsideRegion(w, r.OutsideRegion)
 	fmt.Fprintln(w, SyncLine(&r.SyncStatus))

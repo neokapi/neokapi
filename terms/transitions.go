@@ -99,8 +99,22 @@ func GovernedEdit(old, next termtypes.Concept) string {
 		return "a change to where or when a term applies, or to its competitor mark"
 	case old.DoNotTranslate != next.DoNotTranslate:
 		return "setting or clearing a concept's do-not-translate flag"
+	case governs(next) && !sameReach(old, next):
+		return "a change to where a governed term applies, or to whether it fails a check"
 	}
 	return ""
+}
+
+// governs reports whether c holds a term rule that takes a review.
+func governs(c termtypes.Concept) bool {
+	return c.DoNotTranslate || GovernedCreate(c.Terms)
+}
+
+// sameReach reports whether the rules of two concepts hold at the same point and
+// for the same texts, and fail a check alike.
+func sameReach(a, b termtypes.Concept) bool {
+	return a.Profile() == b.Profile() && maps.Equal(a.Coordinates(), b.Coordinates()) &&
+		a.TextScope() == b.TextScope() && a.Advisory == b.Advisory
 }
 
 // governedTerms reports whether replacing oldTerms with newTerms entails a

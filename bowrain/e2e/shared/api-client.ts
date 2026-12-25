@@ -1,8 +1,8 @@
 /**
  * Unified Bowrain API client for all e2e test suites, covering health, auth,
  * workspaces, projects, file upload, pseudo-translate, content memory, terms,
- * invites, automations, brand profiles, streams, tasks, notifications, and
- * activities.
+ * invites, automations, brand profiles, streams, notifications, and
+ * the feed.
  *
  * Two route families reach the server, and the split is the whole of it
  * (Bowrain AD-011). `/api/v1/workspaces` carries the collection verbs alone —
@@ -202,18 +202,6 @@ export interface Stream {
   [key: string]: unknown;
 }
 
-export interface Task {
-  id: string;
-  title: string;
-  description?: string;
-  project_id?: string;
-  type?: string;
-  priority?: string;
-  status?: string;
-  assignee_id?: string;
-  [key: string]: unknown;
-}
-
 export interface Notification {
   id: string;
   read: boolean;
@@ -229,8 +217,13 @@ export interface NotificationPreferences {
   }>;
 }
 
-export interface Activity {
+/** An entry of a workspace's feed: what changed, who changed it, and where it leads. */
+export interface FeedEntry {
   id: string;
+  kind: string;
+  state?: string;
+  name?: string;
+  link: { [key: string]: unknown };
   [key: string]: unknown;
 }
 
@@ -1071,70 +1064,6 @@ export class BowrainAPI {
   }
 
   // -----------------------------------------------------------------------
-  // Tasks
-  // -----------------------------------------------------------------------
-
-  async listTasks(wsSlug: string): Promise<Task[]> {
-    const result = await this.get<{ tasks: Task[]; next_cursor: string }>(`/${wsSlug}/tasks`);
-    return result.tasks;
-  }
-
-  async createTask(
-    wsSlug: string,
-    task: {
-      title: string;
-      project_id: string;
-      description?: string;
-      type?: string;
-      priority?: string;
-      assignee_id?: string;
-    },
-  ): Promise<Task> {
-    return this.post(`/${wsSlug}/tasks`, task);
-  }
-
-  async getTask(wsSlug: string, taskId: string): Promise<Task> {
-    return this.get(`/${wsSlug}/tasks/${taskId}`);
-  }
-
-  async updateTask(wsSlug: string, taskId: string, updates: Partial<Task>): Promise<Task> {
-    return this.patch(`/${wsSlug}/tasks/${taskId}`, updates);
-  }
-
-  async deleteTask(wsSlug: string, taskId: string): Promise<void> {
-    return this.del(`/${wsSlug}/tasks/${taskId}`);
-  }
-
-  async assignTask(wsSlug: string, taskId: string, assigneeId?: string): Promise<unknown> {
-    // If no assigneeId provided, get current user's ID for self-assignment.
-    let uid = assigneeId;
-    if (!uid) {
-      const me = await this.me();
-      uid = me.id;
-    }
-    return this.post(`/${wsSlug}/tasks/${taskId}/assign`, { assignee_id: uid });
-  }
-
-  async completeTask(wsSlug: string, taskId: string): Promise<unknown> {
-    return this.post(`/${wsSlug}/tasks/${taskId}/complete`);
-  }
-
-  async cancelTask(wsSlug: string, taskId: string): Promise<unknown> {
-    return this.post(`/${wsSlug}/tasks/${taskId}/cancel`);
-  }
-
-  /**
-   * "My tasks" is a filter on the task list, not a route of its own: the server
-   * resolves the literal `me` to the authenticated user.
-   */
-  async myTasks(wsSlug: string): Promise<Task[]> {
-    const result = await this.get<{ tasks: Task[]; next_cursor: string }>(
-      `/${wsSlug}/tasks?assignee_id=me`,
-    );
-    return result.tasks;
-  }
-
-  // -----------------------------------------------------------------------
   // Notifications
   // -----------------------------------------------------------------------
 
@@ -1168,14 +1097,13 @@ export class BowrainAPI {
   }
 
   // -----------------------------------------------------------------------
-  // Activities
+  // Feed
   // -----------------------------------------------------------------------
 
-  async listActivities(wsSlug: string): Promise<Activity[]> {
-    const result = await this.get<{ activities: Activity[]; next_cursor: string }>(
-      `/${wsSlug}/activities`,
-    );
-    return result.activities ?? [];
+  /** What changed in the workspace, the newest first. `kind` narrows it. */
+  async listFeed(wsSlug: string, kind: string): Promise<FeedEntry[]> {
+    const result = await this.get<{ entries: FeedEntry[] }>(`/${wsSlug}/feed?kind=${kind}`);
+    return result.entries;
   }
 }
 

@@ -145,6 +145,18 @@ type ContextFeedEntry struct {
 	// Voice is what a whole voice-profile write changed, for the edit that
 	// records one.
 	Voice *ContextVoiceEditDTO `json:"voice,omitempty"`
+	// Import is the context file an import read. It is absent from a record
+	// that only says who wrote a file, because that one read nothing.
+	Import *ContextImportDTO `json:"import,omitempty"`
+}
+
+// ContextImportDTO is a context file an import read, and how much of what it
+// held.
+type ContextImportDTO struct {
+	// Source is "terms", "memory", "voice" or "decisions".
+	Source string `json:"source"`
+	Path   string `json:"path,omitempty"`
+	Count  int    `json:"count,omitempty"`
 }
 
 // ContextVoiceEditDTO is what a whole voice-profile write changed: the
@@ -1165,6 +1177,9 @@ func contextFeedEntry(r contextop.Record, projectName, recipe string) ContextFee
 	}
 	if r.Correction != nil {
 		out.Correction = &ContextCorrectionDTO{From: r.Correction.From, To: r.Correction.To}
+	}
+	if in, ok := r.ImportOf(); ok && in.Source != "" && !in.Attributes {
+		out.Import = &ContextImportDTO{Source: in.Source, Path: in.Path, Count: in.Count}
 	}
 	for _, e := range r.Evidence {
 		out.Evidence = append(out.Evidence, screentypes.ContextEvidenceDTO{Path: e.Path, Unit: e.Unit, Quote: e.Quote})

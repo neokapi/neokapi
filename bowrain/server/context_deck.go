@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
@@ -23,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -74,6 +76,13 @@ type contextDeckCard struct {
 	// governs reports that keeping the item changes a governed rule in
 	// force, so the keeper needs the review permission too.
 	governs bool
+	// decidedBy reports whether another reviewer, who holds the permission
+	// need, decides the item where it applies. Without it every other reviewer
+	// counts as one who does.
+	decidedBy func(other *termDecider, need platauth.Permission) (bool, error)
+	// alone reports that the reader decides the item although no other person
+	// can (deckReviewer.alone). judge sets it, and it is asked once at most.
+	alone func() bool
 	// Approval is what the operations that wait to settle the item change,
 	// for the reviewer to see before keeping the card.
 	Approval *contextReview `json:"approval,omitempty"`
@@ -156,8 +165,9 @@ type contextDeckCard struct {
 	// Origin is the bulk operation that brought the item in or last changed
 	// it: an import of a context file, or a whole voice-profile write.
 	Origin *contextDeckOrigin `json:"origin,omitempty"`
-	// Reviewed says an attestation covers the item at its current revision.
-	// Only a listing of an origin's items deals reviewed ones.
+	// Reviewed says that nobody is asked about the item at its current
+	// revision: an attestation covers it, or the owner of the workspace decided
+	// it alone. Only a listing of an origin's items deals reviewed ones.
 	Reviewed bool `json:"reviewed,omitempty"`
 	// SelfReview is the self-review of the item at its current revision: the
 	// member who directed the agent's work has seen and checked it, and a
@@ -180,6 +190,10 @@ type contextDeckCard struct {
 	// term, whose concept is concept.
 	may     termDecision
 	concept termtypes.Concept
+	// stands is a concept card's concept, and runs are what the owner decided of
+	// it (settlesAlone).
+	stands termtypes.Concept
+	runs   conceptRuns
 }
 
 // contextDeckReach is the blocks that use a candidate term, in all and per
@@ -418,14 +432,19 @@ func coAuthoredFilter(cards []contextDeckCard, value string) ([]contextDeckCard,
 	return nil, false
 }
 
-// deckReviewer is who reads the deck: their id and name, what they may do in
-// the project, and whether they are the workspace's only reviewer.
+// deckReviewer is who reads the deck: their id and name, and what they may do in
+// the project.
 type deckReviewer struct {
 	userID string
 	name   string
 	perms  platauth.Permission
 	reach  platauth.CoordinateReach
-	solo   bool
+	// solo reports that nobody else may decide what the deck deals. alone
+	// answers it for one card, from what each other reviewer of the workspace
+	// may do about it, and holds only for a reader who owns the workspace
+	// (Server.aloneIn). Without either the reader is not alone.
+	solo  bool
+	alone func(may func(other *termDecider) (bool, error)) bool
 	// languages are the target languages the reviewer may review; empty is
 	// every language.
 	languages []string
@@ -438,6 +457,56 @@ type deckReviewer struct {
 	// terms answers what the reader may do about a term the server puts to
 	// them. A deal for no reader in particular has none.
 	terms *termDecider
+}
+
+// aloneIn answers for the owner of the workspace wsID whether no other reviewer
+// may decide an item (deckReviewer.alone), and with no for anybody else. The
+// other reviewers are read once, when it is first asked.
+func (s *Server) aloneIn(ctx context.Context, wsID, userID string) func(may func(other *termDecider) (bool, error)) bool {
+	others := admission.ReadOnce(s.otherReviewers())
+	deciders := map[string]*termDecider{}
+	return func(may func(other *termDecider) (bool, error)) bool {
+		theirs, owns := admission.AskOthers(ctx, others, nil, wsID, userID, 1, func(_ context.Context, member principal.Member) ([][]bool, error) {
+			other, read := deciders[member.UserID]
+			if !read {
+				other = s.deciderAt(wsID, member.At)
+				deciders[member.UserID] = other
+			}
+			could, err := may(other)
+			return [][]bool{{could}}, err
+		})
+		return owns && theirs[0].Nothing()
+	}
+}
+
+// decidedIn is contextDeckCard.decidedBy for an item of a project that a
+// reviewer decides who holds the permission there and whom reaches passes.
+func decidedIn(projectID string, reaches func(d *termDecider, p principal.Principal) (bool, error)) func(*termDecider, platauth.Permission) (bool, error) {
+	return func(d *termDecider, need platauth.Permission) (bool, error) {
+		p, err := d.principal(projectID)
+		if err != nil || !p.Project.Has(need) {
+			return false, err
+		}
+		return reaches(d, p)
+	}
+}
+
+// reachesEverywhere passes a reviewer without a limit to one region.
+func reachesEverywhere(_ *termDecider, p principal.Principal) (bool, error) {
+	return p.Coordinates.Unconstrained(), nil
+}
+
+// decidesTerm is contextDeckCard.decidedBy for a term that the server puts to a
+// person in the project. A term they keep becomes the preferred one, which
+// needs the review permission too.
+func decidesTerm(ctx context.Context, project *platstore.Project, cp termtypes.Concept) func(*termDecider, platauth.Permission) (bool, error) {
+	return decidedIn(project.ID, func(d *termDecider, p principal.Principal) (bool, error) {
+		if !p.Project.Has(reviewPermission) {
+			return false, nil
+		}
+		may, err := d.may(ctx, project.ID, project.DefaultSourceLanguage, cp)
+		return may == termDecides, err
+	})
 }
 
 // in is the reviewer as they read what waits in another project of the
@@ -472,6 +541,9 @@ type deckSource struct {
 	// waitsOn looks up what of waiting settles a suggestion
 	// (admission.WaitingOn). It is nil where no log was read.
 	waitsOn func(id string) (ids, senders []string)
+	// decidedAlone are the operations of the log that the owner of the workspace
+	// decided while nobody else could approve them.
+	decidedAlone map[string]bool
 	// lapsed are the rules whose answer takes no effect any more, with why
 	// (admission.LapsedIn).
 	lapsed map[string]workspace.Lapse
@@ -670,8 +742,8 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // under every separation-of-duties policy: the member answers for the agent's
 // work by keeping it. Another person's work is reviewed by a peer. An item
 // the reviewer wrote by hand, or one no record names an author for, needs
-// another person, unless the reviewer is the workspace's only one
-// (solo_owner).
+// another person, unless the reviewer owns the workspace and no other member
+// may decide it (solo_owner).
 //
 // A card whose decision is recorded in the log (suggests) offers its
 // decisions to any reader who may write to the project: admission keeps a
@@ -683,6 +755,15 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // term they may suggest a wording for. A suggestion is a wording, so such a
 // card offers no reject.
 func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound, suggests bool) {
+	card.alone = sync.OnceValue(func() bool {
+		return rv.solo || rv.alone != nil && rv.alone(func(other *termDecider) (bool, error) {
+			if card.decidedBy == nil {
+				return true, nil
+			}
+			return card.decidedBy(other, need)
+		})
+	})
+	manages := rv.perms.Has(need) && reaches
 	author := card.Author.judged()
 	coAuthored, directedBy := card.Author.coAuthorship()
 	if len(card.waiting) > 0 {
@@ -706,13 +787,13 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	// names has nobody who answers for it. That holds for a scan the server
 	// started on its own too: nobody can keep its candidates on its behalf.
 	// A scan a member requested is directed by that member (scanWork).
-	undirected := coAuthored && len(directedBy) == 0 && !rv.solo
+	undirected := func() bool { return coAuthored && len(directedBy) == 0 && !card.alone() }
 	card.selfReview = coAuthored && rv.userID != "" && slices.Contains(directedBy, rv.userID)
 	switch {
-	case undirected && rv.sod == platauth.SoDBlock:
+	case rv.sod == platauth.SoDBlock && undirected():
 		// No keep basis: the check fails closed (keep_refused
 		// unknown_author).
-	case card.selfReview && !rv.solo && rv.sod != platauth.SoDOff:
+	case card.selfReview && rv.sod != platauth.SoDOff && !card.alone():
 		// In a team under a warn or block policy, the member who directed
 		// the work reviews it first and a peer decides it: their keep is a
 		// self-review, which moves the card to a peer.
@@ -722,14 +803,14 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	case author.userID != "" && author.userID == rv.userID,
 		author.userID == "" && rv.named(author.Name):
 		card.OwnWork = true
-		if rv.solo {
+		if card.alone() {
 			card.Basis = contextop.BasisSoloOwner
 		}
 	case author.userID == "" && author.Name == "":
 		// No record says who wrote the item, so no reviewer can be shown to
-		// be someone other than its author. Only a workspace's sole member
-		// may keep it.
-		if rv.solo {
+		// be someone other than its author. Only an owner whom nobody else can
+		// stand in for may keep it.
+		if card.alone() {
 			card.Basis = contextop.BasisSoloOwner
 		}
 	default:
@@ -739,7 +820,9 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	card.KeepRefused = ""
 	card.Suggests = false
 	card.decides = rv.perms.Has(need) && reaches && (!approves || rv.person)
-	offered := card.decides || (suggests && rv.perms&admission.WritePermission != 0)
+	// Turning a governed item down changes no rule in force, so it needs no
+	// review permission.
+	offered := card.decides || card.governs && manages || (suggests && rv.perms&admission.WritePermission != 0)
 	if bound && offered {
 		switch {
 		case card.Basis == "" && card.OwnWork:
@@ -762,7 +845,7 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 				card.Actions = append(card.Actions, deckActionEdit)
 			}
 		}
-		if card.Kind != deckKindVoiceRule && (card.decides || card.Kind != deckKindTermTranslation) {
+		if card.Kind != deckKindVoiceRule && (manages || card.Kind != deckKindTermTranslation) {
 			card.Actions = append(card.Actions, deckActionReject)
 		}
 	} else if bound {
@@ -935,9 +1018,17 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		by, reaches := rv, rv.reach.Unconstrained() || rv.reach.Reaches(cards[i].Where.Coordinates)
 		if len(cards[i].waiting) > 0 {
 			// A keep of the card approves the change that waits.
-			by.solo, reaches, unwritable[i] = alone[0], approves[0].May, approves[0].Unwritable
+			by.solo, by.alone = alone[0], nil
+			reaches, unwritable[i] = approves[0].May, approves[0].Unwritable
 			alone, approves = alone[1:], approves[1:]
 		}
+		at := cards[i].Where.Coordinates
+		cards[i].decidedBy = decidedIn(src.project.ID, func(_ *termDecider, p principal.Principal) (bool, error) {
+			return p.Coordinates.Unconstrained() || p.Coordinates.Reaches(at), nil
+		})
+		// A keep by a reader who does not manage terms is a suggestion, and puts
+		// no rule in force.
+		cards[i].governs = subjects[i] == optypes.SubjectTerm && rv.perms.Has(platauth.PermManageTerms)
 		cards[i].judge(by, governingPermission(subjects[i]), reaches, bound, true)
 		if unwritable[i] {
 			cards[i].Actions = slices.DeleteFunc(cards[i].Actions, func(action string) bool {
@@ -980,7 +1071,9 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 			concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
 		}
 		reaches := rv.reach.Unconstrained()
+		concepts[i].decidedBy = decidedIn(src.project.ID, reachesEverywhere)
 		if concepts[i].Proposed {
+			concepts[i].decidedBy, concepts[i].governs = decidesTerm(ctx, src.project, concepts[i].concept), true
 			if concepts[i].may, err = rv.terms.may(ctx, src.project.ID, src.project.DefaultSourceLanguage, concepts[i].concept); err != nil {
 				return nil, err
 			}
@@ -997,6 +1090,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		if tr.may, err = rv.terms.may(ctx, src.project.ID, src.project.DefaultSourceLanguage, tr.concept); err != nil {
 			return nil, err
 		}
+		tr.decidedBy = decidesTerm(ctx, src.project, tr.concept)
 		tr.judgeTranslation(rv, bound)
 		cards = append(cards, tr)
 	}
@@ -1013,6 +1107,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		if voice[i].Origin == nil {
 			voice[i].Origin = voiceOrigin(origins, voice[i])
 		}
+		voice[i].decidedBy = decidedIn(src.project.ID, reachesEverywhere)
 		voice[i].judge(rv, platauth.PermManageVoice, rv.reach.Unconstrained(), bound, false)
 	}
 	cards = append(cards, voice...)
@@ -1022,6 +1117,9 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 	}
 	reviews := contextop.Reviews(src.records)
 	selfReviews := contextop.SelfReviews(src.records)
+	if err := s.settlesAlone(ctx, src, rv, cards, reviews); err != nil {
+		return nil, err
+	}
 	for i := range cards {
 		review := reviews[cards[i].Item]
 		if cards[i].Lapsed != nil {
@@ -1275,19 +1373,20 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, reader string
 			card.Flags = append(card.Flags, "competitor")
 		}
 		if merged := latest[cp.ID]; merged != nil {
-			card.Revision = "r" + strconv.FormatInt(merged.Rev, 10)
+			card.Revision = mergedRevision(merged)
 			card.At = merged.CreatedAt
 		} else {
-			card.Revision = "u" + strconv.FormatInt(cp.UpdatedAt.UnixNano(), 10)
+			card.Revision = writtenRevision(cp)
 		}
 		card.Author = contextDeckAuthor{Kind: string(optypes.ActorPerson)}
 		writer, written := writers.of[cp.ID]
 		if before, ok := writers.settledBy(cp); ok {
 			// What is left to ask about is the concept without the rules.
 			if card.Reviewed = before.ID == ""; !card.Reviewed && latest[cp.ID] == nil {
-				card.Revision = "u" + strconv.FormatInt(before.UpdatedAt.UnixNano(), 10)
+				card.Revision = writtenRevision(before)
 			}
 		}
+		card.stands, card.runs = cp, writers.runs(cp.ID)
 		if author, ok := mergedBy[cp.ID]; ok {
 			card.Author = author
 		} else if written && !writer.filed {
@@ -1439,16 +1538,18 @@ func (h voiceEditHistory) introduced(list, rev string) *voiceEditStep {
 // patternKeys are a profile's pattern rules keyed by list and revision.
 func patternKeys(p *coreprofile.VoiceProfile) map[[2]string]bool {
 	out := map[[2]string]bool{}
-	for list, patterns := range map[string][]coreprofile.Pattern{
-		"prohibited": p.Style.ProhibitedPatterns,
-		"required":   p.Style.RequiredPatterns,
-	} {
+	for list, patterns := range patternLists(p) {
 		for _, pat := range patterns {
 			_, rev := patternIdentity(list, pat)
 			out[[2]string{list, rev}] = true
 		}
 	}
 	return out
+}
+
+// patternLists are a profile's pattern rules by list.
+func patternLists(p *coreprofile.VoiceProfile) map[string][]coreprofile.Pattern {
+	return map[string][]coreprofile.Pattern{"prohibited": p.Style.ProhibitedPatterns, "required": p.Style.RequiredPatterns}
 }
 
 // originByID is the origin of the operation id names, or nil.

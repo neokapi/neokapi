@@ -676,7 +676,7 @@ func (x *SyncManifest) GetExpectedRef() *SyncRef {
 type ChunkRef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Index         int32                  `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
-	ContentType   string                 `protobuf:"bytes,2,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"` // "blocks", "terms", "memory", "media"
+	ContentType   string                 `protobuf:"bytes,2,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"` // "blocks", "translations", "terms", "memory", "media"
 	Hash          string                 `protobuf:"bytes,3,opt,name=hash,proto3" json:"hash,omitempty"`                                  // SHA-256 of compressed bytes
 	RecordCount   int32                  `protobuf:"varint,4,opt,name=record_count,json=recordCount,proto3" json:"record_count,omitempty"`
 	ByteSize      int64                  `protobuf:"varint,5,opt,name=byte_size,json=byteSize,proto3" json:"byte_size,omitempty"`
@@ -760,6 +760,7 @@ type SyncChunk struct {
 	Terms         []*SyncTerm        `protobuf:"bytes,11,rep,name=terms,proto3" json:"terms,omitempty"`
 	MemoryEntries []*SyncMemoryEntry `protobuf:"bytes,12,rep,name=memory_entries,json=memoryEntries,proto3" json:"memory_entries,omitempty"`
 	Media         []*SyncMedia       `protobuf:"bytes,13,rep,name=media,proto3" json:"media,omitempty"`
+	Translations  []*SyncTranslation `protobuf:"bytes,14,rep,name=translations,proto3" json:"translations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -832,6 +833,13 @@ func (x *SyncChunk) GetMemoryEntries() []*SyncMemoryEntry {
 func (x *SyncChunk) GetMedia() []*SyncMedia {
 	if x != nil {
 		return x.Media
+	}
+	return nil
+}
+
+func (x *SyncChunk) GetTranslations() []*SyncTranslation {
+	if x != nil {
+		return x.Translations
 	}
 	return nil
 }
@@ -1139,6 +1147,84 @@ func (x *SyncSegmentList) GetDerived() *SyncDerivation {
 	return nil
 }
 
+// SyncTranslation is one translation a file of the project holds, sent apart
+// from the block it translates: the venue may hold the block already, and a
+// block carries only the translations its own file holds.
+//
+// A venue takes it only where it holds no translation of the unit in the
+// variant, so it never replaces wording the venue has.
+type SyncTranslation struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	ItemName string                 `protobuf:"bytes,1,opt,name=item_name,json=itemName,proto3" json:"item_name,omitempty"`
+	// The unit of the block, as SyncBlock.unit names it.
+	Unit string `protobuf:"bytes,2,opt,name=unit,proto3" json:"unit,omitempty"`
+	// The edition key in text form, as SyncBlock.targets keys a translation.
+	Variant string `protobuf:"bytes,3,opt,name=variant,proto3" json:"variant,omitempty"`
+	// The wording, with the revision of the source text it stands beside in the
+	// files as its basis (SyncSegmentList.derived).
+	Content       *SyncSegmentList `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SyncTranslation) Reset() {
+	*x = SyncTranslation{}
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SyncTranslation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SyncTranslation) ProtoMessage() {}
+
+func (x *SyncTranslation) ProtoReflect() protoreflect.Message {
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SyncTranslation.ProtoReflect.Descriptor instead.
+func (*SyncTranslation) Descriptor() ([]byte, []int) {
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SyncTranslation) GetItemName() string {
+	if x != nil {
+		return x.ItemName
+	}
+	return ""
+}
+
+func (x *SyncTranslation) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *SyncTranslation) GetVariant() string {
+	if x != nil {
+		return x.Variant
+	}
+	return ""
+}
+
+func (x *SyncTranslation) GetContent() *SyncSegmentList {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
 // SyncDerivation is model.Derivation on the sync wire. from is the edition
 // key's text form ("" for the edition a document is written in), rev that
 // edition's revision (model.EditionRevision).
@@ -1152,7 +1238,7 @@ type SyncDerivation struct {
 
 func (x *SyncDerivation) Reset() {
 	*x = SyncDerivation{}
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[10]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1164,7 +1250,7 @@ func (x *SyncDerivation) String() string {
 func (*SyncDerivation) ProtoMessage() {}
 
 func (x *SyncDerivation) ProtoReflect() protoreflect.Message {
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[10]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1177,7 +1263,7 @@ func (x *SyncDerivation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncDerivation.ProtoReflect.Descriptor instead.
 func (*SyncDerivation) Descriptor() ([]byte, []int) {
-	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{10}
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SyncDerivation) GetFrom() string {
@@ -1212,7 +1298,7 @@ type SyncTerm struct {
 
 func (x *SyncTerm) Reset() {
 	*x = SyncTerm{}
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[11]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1224,7 +1310,7 @@ func (x *SyncTerm) String() string {
 func (*SyncTerm) ProtoMessage() {}
 
 func (x *SyncTerm) ProtoReflect() protoreflect.Message {
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[11]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1237,7 +1323,7 @@ func (x *SyncTerm) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncTerm.ProtoReflect.Descriptor instead.
 func (*SyncTerm) Descriptor() ([]byte, []int) {
-	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{11}
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SyncTerm) GetConceptId() string {
@@ -1314,7 +1400,7 @@ type SyncTermTranslation struct {
 
 func (x *SyncTermTranslation) Reset() {
 	*x = SyncTermTranslation{}
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[12]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1326,7 +1412,7 @@ func (x *SyncTermTranslation) String() string {
 func (*SyncTermTranslation) ProtoMessage() {}
 
 func (x *SyncTermTranslation) ProtoReflect() protoreflect.Message {
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[12]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1339,7 +1425,7 @@ func (x *SyncTermTranslation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncTermTranslation.ProtoReflect.Descriptor instead.
 func (*SyncTermTranslation) Descriptor() ([]byte, []int) {
-	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{12}
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SyncTermTranslation) GetLocale() string {
@@ -1391,7 +1477,7 @@ type SyncMemoryEntry struct {
 
 func (x *SyncMemoryEntry) Reset() {
 	*x = SyncMemoryEntry{}
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[13]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1403,7 +1489,7 @@ func (x *SyncMemoryEntry) String() string {
 func (*SyncMemoryEntry) ProtoMessage() {}
 
 func (x *SyncMemoryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[13]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1416,7 +1502,7 @@ func (x *SyncMemoryEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncMemoryEntry.ProtoReflect.Descriptor instead.
 func (*SyncMemoryEntry) Descriptor() ([]byte, []int) {
-	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{13}
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SyncMemoryEntry) GetId() string {
@@ -1505,7 +1591,7 @@ type SyncMedia struct {
 
 func (x *SyncMedia) Reset() {
 	*x = SyncMedia{}
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[14]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1517,7 +1603,7 @@ func (x *SyncMedia) String() string {
 func (*SyncMedia) ProtoMessage() {}
 
 func (x *SyncMedia) ProtoReflect() protoreflect.Message {
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[14]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1530,7 +1616,7 @@ func (x *SyncMedia) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncMedia.ProtoReflect.Descriptor instead.
 func (*SyncMedia) Descriptor() ([]byte, []int) {
-	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{14}
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SyncMedia) GetId() string {
@@ -1687,7 +1773,7 @@ type SyncContextEntry struct {
 
 func (x *SyncContextEntry) Reset() {
 	*x = SyncContextEntry{}
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[15]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1699,7 +1785,7 @@ func (x *SyncContextEntry) String() string {
 func (*SyncContextEntry) ProtoMessage() {}
 
 func (x *SyncContextEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[15]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1712,7 +1798,7 @@ func (x *SyncContextEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncContextEntry.ProtoReflect.Descriptor instead.
 func (*SyncContextEntry) Descriptor() ([]byte, []int) {
-	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{15}
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SyncContextEntry) GetName() string {
@@ -1813,7 +1899,7 @@ type SyncPreviewSource struct {
 
 func (x *SyncPreviewSource) Reset() {
 	*x = SyncPreviewSource{}
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[16]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1825,7 +1911,7 @@ func (x *SyncPreviewSource) String() string {
 func (*SyncPreviewSource) ProtoMessage() {}
 
 func (x *SyncPreviewSource) ProtoReflect() protoreflect.Message {
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[16]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1838,7 +1924,7 @@ func (x *SyncPreviewSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncPreviewSource.ProtoReflect.Descriptor instead.
 func (*SyncPreviewSource) Descriptor() ([]byte, []int) {
-	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{16}
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SyncPreviewSource) GetKind() string {
@@ -1875,7 +1961,7 @@ type SyncItemMeta struct {
 
 func (x *SyncItemMeta) Reset() {
 	*x = SyncItemMeta{}
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[17]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1887,7 +1973,7 @@ func (x *SyncItemMeta) String() string {
 func (*SyncItemMeta) ProtoMessage() {}
 
 func (x *SyncItemMeta) ProtoReflect() protoreflect.Message {
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[17]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1900,7 +1986,7 @@ func (x *SyncItemMeta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncItemMeta.ProtoReflect.Descriptor instead.
 func (*SyncItemMeta) Descriptor() ([]byte, []int) {
-	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{17}
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SyncItemMeta) GetName() string {
@@ -1973,7 +2059,7 @@ type SyncPullRequest struct {
 
 func (x *SyncPullRequest) Reset() {
 	*x = SyncPullRequest{}
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[18]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1985,7 +2071,7 @@ func (x *SyncPullRequest) String() string {
 func (*SyncPullRequest) ProtoMessage() {}
 
 func (x *SyncPullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[18]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1998,7 +2084,7 @@ func (x *SyncPullRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncPullRequest.ProtoReflect.Descriptor instead.
 func (*SyncPullRequest) Descriptor() ([]byte, []int) {
-	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{18}
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SyncPullRequest) GetProjectId() string {
@@ -2066,7 +2152,7 @@ type SyncPullResponse struct {
 
 func (x *SyncPullResponse) Reset() {
 	*x = SyncPullResponse{}
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[19]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2078,7 +2164,7 @@ func (x *SyncPullResponse) String() string {
 func (*SyncPullResponse) ProtoMessage() {}
 
 func (x *SyncPullResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[19]
+	mi := &file_core_proto_sync_v1_sync_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2091,7 +2177,7 @@ func (x *SyncPullResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncPullResponse.ProtoReflect.Descriptor instead.
 func (*SyncPullResponse) Descriptor() ([]byte, []int) {
-	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{19}
+	return file_core_proto_sync_v1_sync_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SyncPullResponse) GetCursor() int64 {
@@ -2226,7 +2312,7 @@ const file_core_proto_sync_v1_sync_proto_rawDesc = "" +
 	"\fcontent_type\x18\x02 \x01(\tR\vcontentType\x12\x12\n" +
 	"\x04hash\x18\x03 \x01(\tR\x04hash\x12!\n" +
 	"\frecord_count\x18\x04 \x01(\x05R\vrecordCount\x12\x1b\n" +
-	"\tbyte_size\x18\x05 \x01(\x03R\bbyteSize\"\xb1\x02\n" +
+	"\tbyte_size\x18\x05 \x01(\x03R\bbyteSize\"\xf7\x02\n" +
 	"\tSyncChunk\x12!\n" +
 	"\fcontent_type\x18\x01 \x01(\tR\vcontentType\x12!\n" +
 	"\frecord_count\x18\x02 \x01(\x05R\vrecordCount\x122\n" +
@@ -2234,7 +2320,8 @@ const file_core_proto_sync_v1_sync_proto_rawDesc = "" +
 	" \x03(\v2\x1a.neokapi.sync.v1.SyncBlockR\x06blocks\x12/\n" +
 	"\x05terms\x18\v \x03(\v2\x19.neokapi.sync.v1.SyncTermR\x05terms\x12G\n" +
 	"\x0ememory_entries\x18\f \x03(\v2 .neokapi.sync.v1.SyncMemoryEntryR\rmemoryEntries\x120\n" +
-	"\x05media\x18\r \x03(\v2\x1a.neokapi.sync.v1.SyncMediaR\x05media\"\xfb\b\n" +
+	"\x05media\x18\r \x03(\v2\x1a.neokapi.sync.v1.SyncMediaR\x05media\x12D\n" +
+	"\ftranslations\x18\x0e \x03(\v2 .neokapi.sync.v1.SyncTranslationR\ftranslations\"\xfb\b\n" +
 	"\tSyncBlock\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\titem_name\x18\x02 \x01(\tR\bitemName\x12\x12\n" +
@@ -2274,7 +2361,12 @@ const file_core_proto_sync_v1_sync_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8c\x01\n" +
 	"\x0fSyncSegmentList\x12>\n" +
 	"\bsegments\x18\x01 \x03(\v2\".neokapi.content.v1.SegmentMessageR\bsegments\x129\n" +
-	"\aderived\x18\x02 \x01(\v2\x1f.neokapi.sync.v1.SyncDerivationR\aderived\"6\n" +
+	"\aderived\x18\x02 \x01(\v2\x1f.neokapi.sync.v1.SyncDerivationR\aderived\"\x98\x01\n" +
+	"\x0fSyncTranslation\x12\x1b\n" +
+	"\titem_name\x18\x01 \x01(\tR\bitemName\x12\x12\n" +
+	"\x04unit\x18\x02 \x01(\tR\x04unit\x12\x18\n" +
+	"\avariant\x18\x03 \x01(\tR\avariant\x12:\n" +
+	"\acontent\x18\x04 \x01(\v2 .neokapi.sync.v1.SyncSegmentListR\acontent\"6\n" +
 	"\x0eSyncDerivation\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x10\n" +
 	"\x03rev\x18\x02 \x01(\tR\x03rev\"\xb6\x03\n" +
@@ -2403,7 +2495,7 @@ func file_core_proto_sync_v1_sync_proto_rawDescGZIP() []byte {
 	return file_core_proto_sync_v1_sync_proto_rawDescData
 }
 
-var file_core_proto_sync_v1_sync_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_core_proto_sync_v1_sync_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_core_proto_sync_v1_sync_proto_goTypes = []any{
 	(*SyncRef)(nil),              // 0: neokapi.sync.v1.SyncRef
 	(*SyncPushInit)(nil),         // 1: neokapi.sync.v1.SyncPushInit
@@ -2415,69 +2507,72 @@ var file_core_proto_sync_v1_sync_proto_goTypes = []any{
 	(*SyncChunk)(nil),            // 7: neokapi.sync.v1.SyncChunk
 	(*SyncBlock)(nil),            // 8: neokapi.sync.v1.SyncBlock
 	(*SyncSegmentList)(nil),      // 9: neokapi.sync.v1.SyncSegmentList
-	(*SyncDerivation)(nil),       // 10: neokapi.sync.v1.SyncDerivation
-	(*SyncTerm)(nil),             // 11: neokapi.sync.v1.SyncTerm
-	(*SyncTermTranslation)(nil),  // 12: neokapi.sync.v1.SyncTermTranslation
-	(*SyncMemoryEntry)(nil),      // 13: neokapi.sync.v1.SyncMemoryEntry
-	(*SyncMedia)(nil),            // 14: neokapi.sync.v1.SyncMedia
-	(*SyncContextEntry)(nil),     // 15: neokapi.sync.v1.SyncContextEntry
-	(*SyncPreviewSource)(nil),    // 16: neokapi.sync.v1.SyncPreviewSource
-	(*SyncItemMeta)(nil),         // 17: neokapi.sync.v1.SyncItemMeta
-	(*SyncPullRequest)(nil),      // 18: neokapi.sync.v1.SyncPullRequest
-	(*SyncPullResponse)(nil),     // 19: neokapi.sync.v1.SyncPullResponse
-	nil,                          // 20: neokapi.sync.v1.SyncPushInit.ItemHashesEntry
-	nil,                          // 21: neokapi.sync.v1.SyncItemDiff.BlockHashesEntry
-	nil,                          // 22: neokapi.sync.v1.SyncManifest.ContextEntry
-	nil,                          // 23: neokapi.sync.v1.SyncBlock.TargetsEntry
-	nil,                          // 24: neokapi.sync.v1.SyncBlock.PropertiesEntry
-	nil,                          // 25: neokapi.sync.v1.SyncBlock.ConnectorDataEntry
-	nil,                          // 26: neokapi.sync.v1.SyncTerm.PropertiesEntry
-	nil,                          // 27: neokapi.sync.v1.SyncMemoryEntry.PropertiesEntry
-	nil,                          // 28: neokapi.sync.v1.SyncMedia.PropertiesEntry
-	nil,                          // 29: neokapi.sync.v1.SyncContextEntry.CoordinatesEntry
-	nil,                          // 30: neokapi.sync.v1.SyncItemMeta.ConnectorDataEntry
-	(*v1.SegmentMessage)(nil),    // 31: neokapi.content.v1.SegmentMessage
-	(*v1.OverlayMessage)(nil),    // 32: neokapi.content.v1.OverlayMessage
+	(*SyncTranslation)(nil),      // 10: neokapi.sync.v1.SyncTranslation
+	(*SyncDerivation)(nil),       // 11: neokapi.sync.v1.SyncDerivation
+	(*SyncTerm)(nil),             // 12: neokapi.sync.v1.SyncTerm
+	(*SyncTermTranslation)(nil),  // 13: neokapi.sync.v1.SyncTermTranslation
+	(*SyncMemoryEntry)(nil),      // 14: neokapi.sync.v1.SyncMemoryEntry
+	(*SyncMedia)(nil),            // 15: neokapi.sync.v1.SyncMedia
+	(*SyncContextEntry)(nil),     // 16: neokapi.sync.v1.SyncContextEntry
+	(*SyncPreviewSource)(nil),    // 17: neokapi.sync.v1.SyncPreviewSource
+	(*SyncItemMeta)(nil),         // 18: neokapi.sync.v1.SyncItemMeta
+	(*SyncPullRequest)(nil),      // 19: neokapi.sync.v1.SyncPullRequest
+	(*SyncPullResponse)(nil),     // 20: neokapi.sync.v1.SyncPullResponse
+	nil,                          // 21: neokapi.sync.v1.SyncPushInit.ItemHashesEntry
+	nil,                          // 22: neokapi.sync.v1.SyncItemDiff.BlockHashesEntry
+	nil,                          // 23: neokapi.sync.v1.SyncManifest.ContextEntry
+	nil,                          // 24: neokapi.sync.v1.SyncBlock.TargetsEntry
+	nil,                          // 25: neokapi.sync.v1.SyncBlock.PropertiesEntry
+	nil,                          // 26: neokapi.sync.v1.SyncBlock.ConnectorDataEntry
+	nil,                          // 27: neokapi.sync.v1.SyncTerm.PropertiesEntry
+	nil,                          // 28: neokapi.sync.v1.SyncMemoryEntry.PropertiesEntry
+	nil,                          // 29: neokapi.sync.v1.SyncMedia.PropertiesEntry
+	nil,                          // 30: neokapi.sync.v1.SyncContextEntry.CoordinatesEntry
+	nil,                          // 31: neokapi.sync.v1.SyncItemMeta.ConnectorDataEntry
+	(*v1.SegmentMessage)(nil),    // 32: neokapi.content.v1.SegmentMessage
+	(*v1.OverlayMessage)(nil),    // 33: neokapi.content.v1.OverlayMessage
 }
 var file_core_proto_sync_v1_sync_proto_depIdxs = []int32{
-	20, // 0: neokapi.sync.v1.SyncPushInit.item_hashes:type_name -> neokapi.sync.v1.SyncPushInit.ItemHashesEntry
+	21, // 0: neokapi.sync.v1.SyncPushInit.item_hashes:type_name -> neokapi.sync.v1.SyncPushInit.ItemHashesEntry
 	0,  // 1: neokapi.sync.v1.SyncPushInitResponse.ref:type_name -> neokapi.sync.v1.SyncRef
-	21, // 2: neokapi.sync.v1.SyncItemDiff.block_hashes:type_name -> neokapi.sync.v1.SyncItemDiff.BlockHashesEntry
+	22, // 2: neokapi.sync.v1.SyncItemDiff.block_hashes:type_name -> neokapi.sync.v1.SyncItemDiff.BlockHashesEntry
 	6,  // 3: neokapi.sync.v1.SyncManifest.chunks:type_name -> neokapi.sync.v1.ChunkRef
-	17, // 4: neokapi.sync.v1.SyncManifest.items:type_name -> neokapi.sync.v1.SyncItemMeta
-	22, // 5: neokapi.sync.v1.SyncManifest.context:type_name -> neokapi.sync.v1.SyncManifest.ContextEntry
-	15, // 6: neokapi.sync.v1.SyncManifest.contexts:type_name -> neokapi.sync.v1.SyncContextEntry
+	18, // 4: neokapi.sync.v1.SyncManifest.items:type_name -> neokapi.sync.v1.SyncItemMeta
+	23, // 5: neokapi.sync.v1.SyncManifest.context:type_name -> neokapi.sync.v1.SyncManifest.ContextEntry
+	16, // 6: neokapi.sync.v1.SyncManifest.contexts:type_name -> neokapi.sync.v1.SyncContextEntry
 	0,  // 7: neokapi.sync.v1.SyncManifest.expected_ref:type_name -> neokapi.sync.v1.SyncRef
 	8,  // 8: neokapi.sync.v1.SyncChunk.blocks:type_name -> neokapi.sync.v1.SyncBlock
-	11, // 9: neokapi.sync.v1.SyncChunk.terms:type_name -> neokapi.sync.v1.SyncTerm
-	13, // 10: neokapi.sync.v1.SyncChunk.memory_entries:type_name -> neokapi.sync.v1.SyncMemoryEntry
-	14, // 11: neokapi.sync.v1.SyncChunk.media:type_name -> neokapi.sync.v1.SyncMedia
-	31, // 12: neokapi.sync.v1.SyncBlock.source:type_name -> neokapi.content.v1.SegmentMessage
-	23, // 13: neokapi.sync.v1.SyncBlock.targets:type_name -> neokapi.sync.v1.SyncBlock.TargetsEntry
-	24, // 14: neokapi.sync.v1.SyncBlock.properties:type_name -> neokapi.sync.v1.SyncBlock.PropertiesEntry
-	25, // 15: neokapi.sync.v1.SyncBlock.connector_data:type_name -> neokapi.sync.v1.SyncBlock.ConnectorDataEntry
-	32, // 16: neokapi.sync.v1.SyncBlock.overlays:type_name -> neokapi.content.v1.OverlayMessage
-	31, // 17: neokapi.sync.v1.SyncSegmentList.segments:type_name -> neokapi.content.v1.SegmentMessage
-	10, // 18: neokapi.sync.v1.SyncSegmentList.derived:type_name -> neokapi.sync.v1.SyncDerivation
-	12, // 19: neokapi.sync.v1.SyncTerm.translations:type_name -> neokapi.sync.v1.SyncTermTranslation
-	26, // 20: neokapi.sync.v1.SyncTerm.properties:type_name -> neokapi.sync.v1.SyncTerm.PropertiesEntry
-	27, // 21: neokapi.sync.v1.SyncMemoryEntry.properties:type_name -> neokapi.sync.v1.SyncMemoryEntry.PropertiesEntry
-	28, // 22: neokapi.sync.v1.SyncMedia.properties:type_name -> neokapi.sync.v1.SyncMedia.PropertiesEntry
-	29, // 23: neokapi.sync.v1.SyncContextEntry.coordinates:type_name -> neokapi.sync.v1.SyncContextEntry.CoordinatesEntry
-	16, // 24: neokapi.sync.v1.SyncContextEntry.preview:type_name -> neokapi.sync.v1.SyncPreviewSource
-	30, // 25: neokapi.sync.v1.SyncItemMeta.connector_data:type_name -> neokapi.sync.v1.SyncItemMeta.ConnectorDataEntry
-	8,  // 26: neokapi.sync.v1.SyncPullResponse.blocks:type_name -> neokapi.sync.v1.SyncBlock
-	11, // 27: neokapi.sync.v1.SyncPullResponse.terms:type_name -> neokapi.sync.v1.SyncTerm
-	13, // 28: neokapi.sync.v1.SyncPullResponse.memory_entries:type_name -> neokapi.sync.v1.SyncMemoryEntry
-	14, // 29: neokapi.sync.v1.SyncPullResponse.media:type_name -> neokapi.sync.v1.SyncMedia
-	15, // 30: neokapi.sync.v1.SyncPullResponse.contexts:type_name -> neokapi.sync.v1.SyncContextEntry
-	0,  // 31: neokapi.sync.v1.SyncPullResponse.ref:type_name -> neokapi.sync.v1.SyncRef
-	9,  // 32: neokapi.sync.v1.SyncBlock.TargetsEntry.value:type_name -> neokapi.sync.v1.SyncSegmentList
-	33, // [33:33] is the sub-list for method output_type
-	33, // [33:33] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	12, // 9: neokapi.sync.v1.SyncChunk.terms:type_name -> neokapi.sync.v1.SyncTerm
+	14, // 10: neokapi.sync.v1.SyncChunk.memory_entries:type_name -> neokapi.sync.v1.SyncMemoryEntry
+	15, // 11: neokapi.sync.v1.SyncChunk.media:type_name -> neokapi.sync.v1.SyncMedia
+	10, // 12: neokapi.sync.v1.SyncChunk.translations:type_name -> neokapi.sync.v1.SyncTranslation
+	32, // 13: neokapi.sync.v1.SyncBlock.source:type_name -> neokapi.content.v1.SegmentMessage
+	24, // 14: neokapi.sync.v1.SyncBlock.targets:type_name -> neokapi.sync.v1.SyncBlock.TargetsEntry
+	25, // 15: neokapi.sync.v1.SyncBlock.properties:type_name -> neokapi.sync.v1.SyncBlock.PropertiesEntry
+	26, // 16: neokapi.sync.v1.SyncBlock.connector_data:type_name -> neokapi.sync.v1.SyncBlock.ConnectorDataEntry
+	33, // 17: neokapi.sync.v1.SyncBlock.overlays:type_name -> neokapi.content.v1.OverlayMessage
+	32, // 18: neokapi.sync.v1.SyncSegmentList.segments:type_name -> neokapi.content.v1.SegmentMessage
+	11, // 19: neokapi.sync.v1.SyncSegmentList.derived:type_name -> neokapi.sync.v1.SyncDerivation
+	9,  // 20: neokapi.sync.v1.SyncTranslation.content:type_name -> neokapi.sync.v1.SyncSegmentList
+	13, // 21: neokapi.sync.v1.SyncTerm.translations:type_name -> neokapi.sync.v1.SyncTermTranslation
+	27, // 22: neokapi.sync.v1.SyncTerm.properties:type_name -> neokapi.sync.v1.SyncTerm.PropertiesEntry
+	28, // 23: neokapi.sync.v1.SyncMemoryEntry.properties:type_name -> neokapi.sync.v1.SyncMemoryEntry.PropertiesEntry
+	29, // 24: neokapi.sync.v1.SyncMedia.properties:type_name -> neokapi.sync.v1.SyncMedia.PropertiesEntry
+	30, // 25: neokapi.sync.v1.SyncContextEntry.coordinates:type_name -> neokapi.sync.v1.SyncContextEntry.CoordinatesEntry
+	17, // 26: neokapi.sync.v1.SyncContextEntry.preview:type_name -> neokapi.sync.v1.SyncPreviewSource
+	31, // 27: neokapi.sync.v1.SyncItemMeta.connector_data:type_name -> neokapi.sync.v1.SyncItemMeta.ConnectorDataEntry
+	8,  // 28: neokapi.sync.v1.SyncPullResponse.blocks:type_name -> neokapi.sync.v1.SyncBlock
+	12, // 29: neokapi.sync.v1.SyncPullResponse.terms:type_name -> neokapi.sync.v1.SyncTerm
+	14, // 30: neokapi.sync.v1.SyncPullResponse.memory_entries:type_name -> neokapi.sync.v1.SyncMemoryEntry
+	15, // 31: neokapi.sync.v1.SyncPullResponse.media:type_name -> neokapi.sync.v1.SyncMedia
+	16, // 32: neokapi.sync.v1.SyncPullResponse.contexts:type_name -> neokapi.sync.v1.SyncContextEntry
+	0,  // 33: neokapi.sync.v1.SyncPullResponse.ref:type_name -> neokapi.sync.v1.SyncRef
+	9,  // 34: neokapi.sync.v1.SyncBlock.TargetsEntry.value:type_name -> neokapi.sync.v1.SyncSegmentList
+	35, // [35:35] is the sub-list for method output_type
+	35, // [35:35] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_core_proto_sync_v1_sync_proto_init() }
@@ -2491,7 +2586,7 @@ func file_core_proto_sync_v1_sync_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_proto_sync_v1_sync_proto_rawDesc), len(file_core_proto_sync_v1_sync_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   31,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

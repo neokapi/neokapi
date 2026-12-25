@@ -18,7 +18,7 @@ func TestContextMessageCarriesEveryField(t *testing.T) {
 		Read: 1, Sent: 2, Skipped: "skipped", NotRead: "not read", SendError: "send error", RulesFilesError: "files error",
 		Conflicts:    []venueconn.ContextConflict{{Kind: venueconn.ConflictTerm, ID: "c-1", Name: "basket", Removed: venueconn.SideYours}},
 		RulesFiles:   []venueconn.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
-		LeftToReview: []string{"boat"}, OutsideRegion: []string{"ship"},
+		LeftToReview: []string{"boat"}, OutsideRegion: []string{"ship"}, InEffect: []string{"quay"},
 		Waiting: []venueconn.WaitingChange{{Kind: venueconn.ConflictTerm, Name: "wharf", Change: venueconn.ChangeRemoved}},
 	}
 	for i, v := 0, reflect.ValueOf(*in); i < v.NumField(); i++ {
@@ -37,5 +37,6 @@ func TestContextMessageCarriesEveryField(t *testing.T) {
 	assert.Equal(t, "updated", got.GetRulesFiles()[0].GetAction())
 	assert.Equal(t, []string{"boat"}, got.GetLeftToReview())
 	assert.Equal(t, []string{"ship"}, got.GetOutsideRegion())
+	assert.Equal(t, []string{"quay"}, got.GetInEffect())
 	assert.Equal(t, "term wharf removed", strings.Join([]string{got.GetWaiting()[0].GetKind(), got.GetWaiting()[0].GetName(), got.GetWaiting()[0].GetChange()}, " "))
 }

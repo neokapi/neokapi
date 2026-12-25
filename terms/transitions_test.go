@@ -110,6 +110,49 @@ func TestGovernedEdit_DoNotTranslate(t *testing.T) {
 	assert.Empty(t, terms.GovernedEdit(flagged, termtypes.Concept{DoNotTranslate: true, Definition: "A name."}))
 }
 
+// A rule that moves is another rule: where it leaves, and where it comes to
+// apply. A term that governs nothing moves as part of an ordinary edit.
+func TestGovernedEdit_WhereAConceptApplies(t *testing.T) {
+	acme := func(c *termtypes.Concept) { c.ScopeToPoint("", map[string]string{"brand": "acme"}) }
+	reaches := map[string]struct{ one, other func(*termtypes.Concept) }{
+		"one brand":              {acme, func(*termtypes.Concept) {}},
+		"another brand":          {acme, func(c *termtypes.Concept) { c.ScopeToPoint("", map[string]string{"brand": "globex"}) }},
+		"one channel of a brand": {acme, func(c *termtypes.Concept) { c.ScopeToPoint("", map[string]string{"brand": "acme", "channel": "docs"}) }},
+		"one voice":              {func(c *termtypes.Concept) { c.ScopeToProfile("harbour") }, func(*termtypes.Concept) {}},
+		"one kind of text":       {func(c *termtypes.Concept) { c.SetTextScope("prose") }, func(*termtypes.Concept) {}},
+		"only a report":          {func(c *termtypes.Concept) { c.Advisory = true }, func(*termtypes.Concept) {}},
+	}
+	word := func(status model.TermStatus) termtypes.Concept {
+		return termtypes.Concept{Terms: []termtypes.Term{{Locale: "en", Text: "utilise", Status: status}}}
+	}
+	rival := word(model.TermAdmitted)
+	rival.Terms[0].CompetitorTerm = true
+	kept := word(model.TermApproved)
+	kept.DoNotTranslate = true
+	for name, held := range map[string]struct {
+		concept termtypes.Concept
+		governs bool
+	}{
+		"a word to avoid":     {word(model.TermForbidden), true},
+		"a word to write":     {word(model.TermPreferred), true},
+		"a rival's name":      {rival, true},
+		"a name that is kept": {kept, true},
+		"a word in use":       {word(model.TermApproved), false},
+		"no words":            {termtypes.Concept{Definition: "a rope"}, false},
+	} {
+		for reach, at := range reaches {
+			t.Run(name+"/"+reach, func(t *testing.T) {
+				one, other := held.concept, held.concept
+				at.one(&one)
+				at.other(&other)
+				assert.Equal(t, held.governs, terms.GovernedEdit(one, other) != "")
+				assert.Equal(t, held.governs, terms.GovernedEdit(other, one) != "", "and back")
+				assert.Empty(t, terms.GovernedEdit(one, one))
+			})
+		}
+	}
+}
+
 func TestGovernedCreate(t *testing.T) {
 	term := termtypes.Term{Locale: "en", Text: "Backup+", Status: model.TermApproved}
 	assert.False(t, terms.GovernedCreate([]termtypes.Term{term}))

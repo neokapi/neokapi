@@ -25,7 +25,7 @@ decide about it when it suits you. A suggestion you keep becomes a **rule**.
 />
 
 In Kapi Desktop you decide in **Review** and go back to an earlier state from
-**Activity**, a tab of **Home**. On the command line, the commands are these:
+**Activity**, which **All activity** on **Home** opens. On the command line, the commands are these:
 
 | Command | Does |
 | --- | --- |
@@ -444,22 +444,24 @@ them.
 
 ## Who recorded a note {#how-kapi-knows-who-recorded-a-note}
 
-The MCP server identifies the caller as an assistant, uses the client's name,
+The MCP server records everything as the assistant's, uses the client's name,
 and groups its notes under one session. For shell commands, kapi recognises
-supported agent hosts from their environment and assigns an assistant identity
-and session automatically. Three variables cover the rest:
+Claude Code and Codex from their environment. In any other tool that runs `kapi`
+for an assistant, set `KAPI_ACTOR=agent`: without it, kapi records what the
+assistant does as your own decision.
 
 | Variable | Sets |
 | --- | --- |
-| `KAPI_ACTOR` | `agent` or `person`, for a shell kapi would otherwise read the other way |
-| `KAPI_AGENT_NAME` | what the assistant is called, for a host kapi does not recognise |
+| `KAPI_ACTOR` | who runs the command: `agent` or `person` |
+| `KAPI_AGENT_NAME` | what the assistant is called, in a tool that kapi does not recognise |
 | `KAPI_AGENT_SESSION` | the id that groups this run, for the same case |
+
+Setting the name or the session is enough to say that an assistant is at work.
 
 When the host provides no session id, kapi derives one from the process tree,
 so the commands of one run share a session. On Windows, where that information
 is unavailable, each command is its own session unless `KAPI_AGENT_SESSION` is
-set. When kapi cannot identify the caller, it treats the caller as an assistant, so what it
-records stays a suggestion for you to review.
+set.
 
 ## `kapi apply` writes the same history {#kapi-apply-writes-the-same-history}
 

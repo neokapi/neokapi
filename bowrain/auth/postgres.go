@@ -38,6 +38,15 @@ func (s *PostgresAuthStore) Bind(tx storage.Runner) *PostgresAuthStore {
 	return &bound
 }
 
+// On is Bind to the transaction that tx, a transaction of another store of the
+// same database, runs on. A tx that runs on none leaves the reads on the pool.
+func (s *PostgresAuthStore) On(tx any) *PostgresAuthStore {
+	if on, ok := tx.(interface{ Runner() storage.Runner }); ok {
+		return s.Bind(on.Runner())
+	}
+	return s
+}
+
 // DB is the database this store was built on.
 func (s *PostgresAuthStore) DB() *storage.PgDB { return s.db }
 

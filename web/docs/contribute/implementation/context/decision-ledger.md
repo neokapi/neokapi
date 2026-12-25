@@ -258,6 +258,16 @@ for each checkout, document and variant (`equal_texts`), and a document without
 equal texts has none. `Follow` puts the noted texts beside the records, with no
 verdict. For this comparison, "undecided" is a verdict of its own.
 
+The note can be about another version of the document than the records. `Follow` then
+leaves it out. It tells this from a record whose words are in the document and not in
+the note, where the note has other words under the record's key
+(`matching.unnoted`). When the note has the record's words under other keys only, the
+note is right: the text of the record was written anew, and the record kept its key.
+
+A record and the note can name one source by different revisions (`Reading.Bases`), for
+example when the decision came with an approval of the source. `matching.sameWords` compares
+them by the text of the document that lists both.
+
 A decision names the translation it is about. The text can have another one since,
 for example after a rejection. `Follow` therefore looks for the text of a record by
 the translation in the note. The recorder of edits renews the note when kapi writes

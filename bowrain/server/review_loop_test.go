@@ -201,9 +201,7 @@ func TestReviewLoop_LastApprovalAutoContinuesToDelivery(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	assert.Nil(t, stub.Published(), "delivery must not fire while a block is still pending review")
 	assert.Nil(t, reviewRun(t, s, projID), "no completing run before the last review is approved")
-	open, err := s.TaskStore.CountOpenByType(ctx, wsID, projID, "review")
-	require.NoError(t, err)
-	assert.Equal(t, 1, open, "the fr review task stays open while a block is pending")
+	assert.Equal(t, 1, openReviews(t, s, wsID, projID), "the fr review task stays open while a block is pending")
 
 	// Approve the LAST: the project has zero pending review → auto-continue.
 	rec = decideFromBody(t, s, projID, ids["Goodbye"], `{"target_locale":"fr","reviewed":true}`, reviewer)
@@ -235,9 +233,7 @@ func TestReviewLoop_LastApprovalAutoContinuesToDelivery(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, res.Tasks, 1, "no new review tasks may be created by the completing run")
 	assert.Equal(t, bstore.TaskStatusCompleted, res.Tasks[0].Status)
-	open, err = s.TaskStore.CountOpenByType(ctx, wsID, projID, "review")
-	require.NoError(t, err)
-	assert.Equal(t, 0, open, "the review queue is empty and stays empty (no loop)")
+	assert.Zero(t, openReviews(t, s, wsID, projID), "the review queue is empty and stays empty (no loop)")
 }
 
 // TestApprovePassing_ExcludesFailingBlocks (RV-D) proves the bulk endpoint

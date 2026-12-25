@@ -853,9 +853,15 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// of the diff", never "re-key everything": without priors, resolution below
 	// would mint a fresh unit for every block and the declared tree would ask
 	// the venue to drop every translation it holds.
+	translated, err := c.translatedFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var serverTree *apiclient.TreeResponse
 	if c.client != nil {
-		fetch := c.client.Tree
+		fetch := func(ctx context.Context, scope venue.Scope) (*apiclient.TreeResponse, error) {
+			return c.client.TreeLacking(ctx, scope, languagesHeld(translated, blockMap))
+		}
 		if c.preview {
 			fetch = c.client.OverlayTree
 		}
@@ -948,6 +954,13 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		}
 	}
 
+	// The translations the project's files hold and the venue lacks.
+	carried, err := c.fileTranslations(ctx, translated, serverTree, blockMap, localKeys)
+	if err != nil {
+		return nil, err
+	}
+	sentTranslations := carried.sent()
+
 	pushWords := 0
 	for _, ib := range changed {
 		pushWords += ib.block.WordCount()
@@ -992,7 +1005,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	ours := venue.DecisionsComponent(decisions)
 	venueHoldsRecord := ours == "" ||
 		(serverTree != nil && serverTree.Ref != nil && serverTree.Ref.Decisions == ours)
-	sendRecord := recordChangedHere || !venueHoldsRecord
+	sendRecord := recordChangedHere || !venueHoldsRecord || decided(sentTranslations, decisions)
 	if !sendRecord {
 		decisions = nil // the venue holds these decisions, and none changed here
 	}
@@ -1002,13 +1015,14 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// was made from and who wrote it. A run that wrote translations and
 	// changed no source block still has these to send. Each goes until the
 	// venue applied a push that carried it, and again when it changes.
-	current, werr := c.projectEditionWrites(ctx, blockMap, localKeys)
+	current, made, werr := c.projectEditionWrites(ctx, blockMap, localKeys)
 	if werr != nil {
 		return nil, werr
 	}
+	carried.stampOrigins(made)
 	writes := current
 	if !opts.Force {
-		writes = c.unsentWrites(current)
+		writes = c.unsentWrites(current, sentTranslations)
 	}
 	sendWrites := len(writes) > 0
 	if c.preview {
@@ -1023,6 +1037,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			Gone:         missing.gone,
 			Retired:      missing.gone,
 			Kept:         missing.kept,
+			Translations: carried.settled(nil),
 		}, nil
 	}
 
@@ -1038,13 +1053,13 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// comparing the two trees is how it is seen. A push whose tree fetch failed
 	// cannot make that comparison and does not pretend to: it stays additive.
 	if len(changed) == 0 && len(missing.gone) == 0 && !missing.moved && !venueHoldsMoreBlocks(serverTree, localTree) &&
-		!c.PushContextChanged() && !sendRecord && !sendWrites && !c.pushPartsPending() {
+		!c.PushContextChanged() && !sendRecord && !sendWrites && len(carried.send) == 0 && !c.pushPartsPending() {
 		if serverTree != nil && !c.preview && len(opts.Paths) == 0 {
 			if err := c.noteAllSent(ctx, hashMap); err != nil {
 				return nil, err
 			}
 		}
-		return &venueconn.PushResult{FilesScanned: len(hashMap), Kept: missing.kept}, nil
+		return &venueconn.PushResult{FilesScanned: len(hashMap), Kept: missing.kept, Translations: carried.settled(nil)}, nil
 	}
 
 	// Generate per-item editor metadata (BlockIndex + PreviewHTML) for changed items.
@@ -1073,6 +1088,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		apiclient.DeclareBlockProperties(venue.BlockPropertyKeys(allScannedBlocks(blockMap))),
 		apiclient.DeclareTree(scope, localTree),
 		apiclient.CarryEditionWrites(writes),
+		apiclient.CarryTranslations(carried.send),
 		apiclient.CarryTerms(c.pushTerms),
 		apiclient.CarryContextObjects(c.pushLedger),
 	}
@@ -1143,6 +1159,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	if c.preview {
 		c.refs.Consume(c.stream, lastCursor)
 		c.refs.Touch(time.Now())
+		firstAssets := c.firstAssets(assets)
 		if err := c.saveSyncState(ctx); err != nil {
 			return nil, err
 		}
@@ -1153,6 +1170,8 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 			AssetsPushed:   assets.Pushed,
 			AssetsFailed:   assets.Failed,
 			AssetErrors:    assets.Errors,
+			AssetsFirst:    firstAssets,
+			AssetsTooLarge: scan.tooLarge,
 			FilesScanned:   len(hashMap),
 			WordCount:      pushWords,
 			PushID:         pushID,
@@ -1208,6 +1227,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	c.recordGovernanceAfterPush(ctx, pushID, ingest, served)
 	c.refs.Touch(time.Now())
 
+	firstAssets := c.firstAssets(assets)
 	if err := c.saveSyncState(ctx); err != nil {
 		return nil, err
 	}
@@ -1226,6 +1246,8 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		AssetsPushed:          assets.Pushed,
 		AssetsFailed:          assets.Failed,
 		AssetErrors:           assets.Errors,
+		AssetsFirst:           firstAssets,
+		AssetsTooLarge:        scan.tooLarge,
 		FilesScanned:          len(hashMap),
 		WordCount:             pushWords,
 		PushID:                pushID,
@@ -1236,6 +1258,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		Terms:                 parts.Terms,
 		Ledger:                parts.Ledger,
 		VoiceLeft:             parts.VoiceLeft,
+		Translations:          carried.settled(parts.Translations),
 		Gone:                  missing.gone,
 		Retired:               removed,
 		Returned:              parts.Returned,
@@ -1356,6 +1379,9 @@ func (c *Connector) pushAssets(
 				continue // best-effort, per asset
 			}
 			res.Pushed++
+			if kind := string(model.MediaKindOf(m.MimeType)); !slices.Contains(res.Kinds, kind) {
+				res.Kinds = append(res.Kinds, kind)
+			}
 		}
 	}
 	return res
@@ -1366,9 +1392,30 @@ func (c *Connector) pushAssets(
 // per item so their hashes are kept out of the sync cache.
 type assetPushResult struct {
 	Pushed    int
+	Kinds     []string // the kinds of those that landed (model.MediaKind)
 	Failed    int
 	Errors    []string
 	FailedIDs map[string]map[string]bool // itemName → assetID → failed
+}
+
+// firstAssets is the kinds of media res sent, when no push of this checkout has told
+// that it sends any, and notes that this one does. A push that ends in an error tells
+// nothing, so it does not ask.
+func (c *Connector) firstAssets(res *assetPushResult) []string {
+	if c.cache.AssetsTold || res.Pushed == 0 {
+		return nil
+	}
+	c.cache.AssetsTold = true
+	return res.Kinds
+}
+
+// sizeText is a size as a person reads it.
+func sizeText(size int64) string {
+	const mb = 1_000_000
+	if size < mb {
+		return fmt.Sprintf("%d kB", max(size/1000, 1))
+	}
+	return fmt.Sprintf("%.1f MB", float64(size)/mb)
 }
 
 // maxAssetErrorsReported bounds how many asset failures are named. The count is
@@ -2119,6 +2166,8 @@ type localScan struct {
 	// mediaHashes maps item → media id → blob key, and media item → media.
 	mediaHashes map[string]map[string]string
 	media       map[string][]*model.Media
+	// tooLarge names the media that stays out for its size (AssetRules.TooLarge).
+	tooLarge []string
 	// formatless lists the files the scan matched and read nothing from
 	// because no format reads them, slash-separated and relative to the root.
 	// A push leaves them out of the scope it declares (excludePaths).
@@ -2189,7 +2238,6 @@ func (c *Connector) scanLocal(ctx context.Context, paths []string) (*localScan, 
 	mediaHashMap, mediaMap := scan.mediaHashes, scan.media
 
 	recipe := c.project.Recipe
-	assetsEnabled := recipe.AssetsEnabled()
 
 	// The declared redaction policy applies HERE, where content enters kapi,
 	// before anything hashes, stores or transmits it. Each file is redacted
@@ -2248,46 +2296,41 @@ func (c *Connector) scanLocal(ctx context.Context, paths []string) (*localScan, 
 		}
 		redactSpec := host.RedactionFor(&recipe.KapiProject, filepath.ToSlash(relPath))
 
-		// Extract blocks and optionally media.
-		if assetsEnabled {
-			blocks, media, err := c.readBlocksAndMedia(ctx, absPath, formatName)
-			if err != nil {
-				return nil, fmt.Errorf("read %s as %s: %w", relPath, formatName, err)
+		rules, err := recipe.AssetRulesFor(c.itemFor(absPath))
+		if err != nil {
+			return nil, err
+		}
+		blocks, media, err := c.readBlocksAndMedia(ctx, absPath, formatName, func(m *model.Media) bool {
+			if rules.Exclude(m.Filename, m.Properties["zipPath"], filepath.ToSlash(relPath)) {
+				return false
 			}
-			if err := host.RedactFileAtIngest(ctx, relPath, blocks, redactSpec, c.project.Root, vaultPath, srcLocale); err != nil {
-				return nil, fmt.Errorf("redact %s: %w", relPath, err)
+			if rules.TooLarge(m.Size) {
+				scan.tooLarge = append(scan.tooLarge, fmt.Sprintf("%s: %s (%s)", filepath.ToSlash(relPath), m.Filename, sizeText(m.Size)))
+				return false
 			}
+			return true
+		})
+		if err != nil {
+			return nil, fmt.Errorf("read %s as %s: %w", relPath, formatName, err)
+		}
+		if err := host.RedactFileAtIngest(ctx, relPath, blocks, redactSpec, c.project.Root, vaultPath, srcLocale); err != nil {
+			return nil, fmt.Errorf("redact %s: %w", relPath, err)
+		}
 
-			fileHashes := map[string]string{}
-			for _, b := range blocks {
-				fileHashes[convergence.BlockKey(b)] = venue.RecordHash(b, c.sourceLanguage())
-			}
-			hashMap[relPath] = fileHashes
-			blockMap[relPath] = blocks
+		fileHashes := map[string]string{}
+		for _, b := range blocks {
+			fileHashes[convergence.BlockKey(b)] = venue.RecordHash(b, c.sourceLanguage())
+		}
+		hashMap[relPath] = fileHashes
+		blockMap[relPath] = blocks
 
-			if len(media) > 0 {
-				assetHashes := map[string]string{}
-				for _, m := range media {
-					assetHashes[m.ID] = m.BlobKey
-				}
-				mediaHashMap[relPath] = assetHashes
-				mediaMap[relPath] = media
+		if len(media) > 0 {
+			assetHashes := map[string]string{}
+			for _, m := range media {
+				assetHashes[m.ID] = m.BlobKey
 			}
-		} else {
-			blocks, err := c.readBlocks(ctx, absPath, formatName)
-			if err != nil {
-				return nil, fmt.Errorf("read %s as %s: %w", relPath, formatName, err)
-			}
-			if err := host.RedactFileAtIngest(ctx, relPath, blocks, redactSpec, c.project.Root, vaultPath, srcLocale); err != nil {
-				return nil, fmt.Errorf("redact %s: %w", relPath, err)
-			}
-
-			fileHashes := map[string]string{}
-			for _, b := range blocks {
-				fileHashes[convergence.BlockKey(b)] = venue.RecordHash(b, c.sourceLanguage())
-			}
-			hashMap[relPath] = fileHashes
-			blockMap[relPath] = blocks
+			mediaHashMap[relPath] = assetHashes
+			mediaMap[relPath] = media
 		}
 	}
 
@@ -2511,7 +2554,7 @@ func carryResolvedKeys(blocks, scanned []*model.Block) {
 
 // readBlocks reads a file and extracts blocks using the format reader.
 func (c *Connector) readBlocks(ctx context.Context, filePath, formatName string) ([]*model.Block, error) {
-	blocks, _, err := c.readBlocksAndMedia(ctx, filePath, formatName)
+	blocks, _, err := c.readBlocksAndMedia(ctx, filePath, formatName, func(*model.Media) bool { return false })
 	return blocks, err
 }
 
@@ -2570,7 +2613,9 @@ func (c *Connector) heldLanguage(reader format.DataFormatReader, f *os.File, fil
 // than left pointing into a document that is about to close. That is the one
 // consumer that needs the bytes; everything else on the read path
 // keeps them in the container.
-func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName string) ([]*model.Block, []*model.Media, error) {
+//
+// take says whether to read a medium, before anything of it is held.
+func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName string, take func(*model.Media) bool) ([]*model.Block, []*model.Media, error) {
 	reader, err := c.formatReg.NewReader(registry.FormatID(formatName))
 	if err != nil {
 		return nil, nil, fmt.Errorf("create reader for %s: %w", formatName, err)
@@ -2651,6 +2696,9 @@ func (c *Connector) readBlocksAndMedia(ctx context.Context, filePath, formatName
 			if m, ok := pr.Part.Resource.(*model.Media); ok {
 				if _, placed := m.Picture(); placed {
 					continue // it says where a picture stands, and holds none
+				}
+				if !take(m) {
+					continue
 				}
 				if merr := m.Materialize(); merr != nil {
 					continue // best-effort: skip an asset we cannot read

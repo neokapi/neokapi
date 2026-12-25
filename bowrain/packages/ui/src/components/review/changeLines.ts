@@ -278,11 +278,38 @@ function releasedTerm(rules?: string): ReleasedTerm {
   }
 }
 
-/** What a term says beside its words, its status and its note, such as its dates. */
+/** The part of the content a rule is limited to, in words, empty for all of it. */
+function pointOf(rules?: string): string {
+  try {
+    const parsed = JSON.parse(rules ?? "");
+    const { coordinates = {}, profile } = (Array.isArray(parsed) ? parsed[0] : parsed) ?? {};
+    const at = Object.entries(coordinates)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([axis, value]) => `${axis} ${value}`);
+    return [...at, ...(profile ? [`“${profile}”`] : [])].join(", ");
+  } catch {
+    return "";
+  }
+}
+
+/** Says which content a rule applies to, where a push limits or moves it. */
+function appliesTo(c: ReleasedChange): string[] {
+  const [was, is] = [pointOf(c.before), pointOf(c.after)];
+  if (was === is) return [];
+  const now = is ? t("Applies only to {point}", { point: is }) : t("Applies to all content now");
+  if (!c.before) return [now];
+  return [
+    now,
+    was ? t("Until now only to {point}", { point: was }) : t("Until now to all content"),
+  ];
+}
+
+/** What a term says beside its words, its status, its note and its point, such as its dates. */
 function besideWords(rules?: string): string {
   try {
     const [{ where, ...rest }, ...more] = JSON.parse(rules ?? "");
-    for (const shown of ["text", "locale", "status", "forms", "note"]) delete rest[shown];
+    for (const shown of ["text", "locale", "status", "forms", "note", "coordinates", "profile"])
+      delete rest[shown];
     const { projects, ...wider } = where ?? {};
     return JSON.stringify([rest, wider, projects?.length > 1 ? projects : [], more]);
   } catch {
@@ -332,6 +359,7 @@ function releasedTermLine(c: ReleasedChange, named: string): ChangeLine {
     is.note && is.note !== was.note && noteNow(is.note),
     is.forms?.length &&
       t("Other forms: {forms}", { forms: is.forms.map((form) => `“${form}”`).join(", ") }),
+    ...appliesTo(c),
     unnamed(c, was, is),
   ].filter(Boolean);
   return {
@@ -378,6 +406,8 @@ function releaseLines({ changes }: LogReleasePayload, nameOf: NameOf): ChangeLin
     lines.set(JSON.stringify([text, c.locale]), {
       text: c.after ? text : t("Remove {rule}", { rule: text }),
       locale: c.locale,
+      ...(c.kind === "do_not_translate" &&
+        c.after && { detail: appliesTo(c).join(". ") || undefined }),
     });
   }
   return [...lines.values()];

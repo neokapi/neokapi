@@ -328,7 +328,7 @@ func (s *Server) subscribeConvergeOnPush() {
 				return s.markVoiceReach(ev)
 			}
 			return nil
-		case platev.EventSourceReviewCompleted, platev.EventSourceApprovalAccepted:
+		case platev.EventSourceApprovalAccepted:
 			// Settled source releases the work held on it
 			// (convergence_holds.go).
 			return s.releaseSourceHolds(ev)
@@ -1703,7 +1703,7 @@ func (o *convergenceOrchestrator) createSourceReviewTasks(ctx context.Context, p
 			"stall_reason":      convergence.StallSourceNotReady,
 		},
 	}
-	o.server.createSourceReviewTask(ctx, event.AutomationAction{Config: map[string]string{}}, ev, "")
+	o.server.createSourceReviewTask(ctx, ev, "")
 }
 
 // streamItemNames lists the stream's items, comma-separated; "" when the

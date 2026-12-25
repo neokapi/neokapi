@@ -122,6 +122,26 @@ func (a pushApply) StoreBlocksForItem(ctx context.Context, projectID, stream, it
 	return storeBlocksTx(a.attributed(ctx), a.tx, projectID, stream, itemName, blocks, nil)
 }
 
+// WriteBackBlocks implements platstore.PushApplier.
+func (a pushApply) WriteBackBlocks(ctx context.Context, projectID, stream string, reads []*venue.StoredBlock) (platstore.WriteBackResult, error) {
+	if err := a.hold(ctx, projectID, stream); err != nil {
+		return platstore.WriteBackResult{}, err
+	}
+	wb, blocks := storeutil.NewWriteBack(reads)
+	if len(blocks) == 0 {
+		return platstore.WriteBackResult{}, nil
+	}
+	if err := storeBlocksTx(a.attributed(ctx), a.tx, projectID, stream, "", blocks, wb); err != nil {
+		return platstore.WriteBackResult{}, err
+	}
+	return platstore.WriteBackResult{Written: len(blocks) - len(wb.Skipped()), Skipped: wb.Skipped()}, nil
+}
+
+// LimitedBlocks implements platstore.PushApplier, on the push's transaction.
+func (a pushApply) LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]platstore.BlockAccess, error) {
+	return limitedBlocksOn(ctx, a.tx, projectID, stream, blockIDs)
+}
+
 func (a pushApply) SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error {
 	if err := a.hold(ctx, projectID, stream); err != nil {
 		return err

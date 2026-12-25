@@ -39,11 +39,11 @@ import { ActionBar } from "../../../components/ActionBar";
 import { ContextSheet } from "../../../components/ContextSheet";
 import { PagesList } from "../../../components/PagesList";
 import { DecisionNotices } from "../../../components/DecisionNotices";
+import { DeskList } from "../../../components/DeskList";
 import { FixSheet } from "../../../components/FixSheet";
 import { CoAuthoredToggle } from "../../../components/CoAuthoredToggle";
 import { ReadingToggle } from "../../../components/ReadingToggle";
 import { ReviewCard } from "../../../components/ReviewCard";
-import { RunText } from "../../../components/RunText";
 import {
   StackedCard,
   SwipeCard,
@@ -555,6 +555,7 @@ export default function DeckScreen() {
             </View>
           ) : (
             <EndState
+              scope={scope}
               reviewed={reviewed.length}
               desk={view.desk}
               canUndo={canUndo}
@@ -662,6 +663,7 @@ function ViewSwitch({
 
 /** The deck after its last card: what was done here, then the desk cards. */
 function EndState({
+  scope,
   reviewed,
   desk,
   canUndo,
@@ -671,6 +673,7 @@ function EndState({
   next,
   onNext,
 }: {
+  scope: ProjectScope;
   reviewed: number;
   desk: DeckCard[];
   canUndo: boolean;
@@ -765,33 +768,7 @@ function EndState({
           </Pressable>
         ) : null}
       </View>
-      {desk.length > 0 ? <DeskList cards={desk} /> : null}
+      {desk.length > 0 ? <DeskList scope={scope} cards={desk} /> : null}
     </ScrollView>
-  );
-}
-
-function DeskList({ cards }: { cards: DeckCard[] }) {
-  return (
-    <View className="gap-3">
-      <Text className="text-foreground text-base font-semibold">
-        {t(
-          "{count, plural, one {1 card for the desk} other {{count, number} cards for the desk}}",
-          { count: cards.length },
-        )}
-      </Text>
-      <Text className="text-muted-foreground text-sm">
-        These need a closer look than a phone allows. Review them in Bowrain on a computer.
-      </Text>
-      {cards.map((c) => (
-        <View
-          key={c.key}
-          testID="desk-card"
-          className="bg-card border-border gap-2 rounded-xl border p-3"
-        >
-          <RunText runs={c.source} />
-          {c.reason ? <Text className="text-muted-foreground text-xs">{c.reason}</Text> : null}
-        </View>
-      ))}
-    </View>
   );
 }

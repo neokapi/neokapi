@@ -46,7 +46,6 @@ A rule fires on one of these events:
 | `project.updated` | Project settings change |
 | `quality.gate.fail` | A language stops meeting a ship gate |
 | `push.automations.completed` | Every automation for a push has completed |
-| `source.review.completed` | A source review task is completed |
 
 No trigger covers an upload or a fetch, so a rule cannot react to them. They
 [start a run](/server/staying-up-to-date#who-starts-a-run) without a rule. No
@@ -227,11 +226,9 @@ admin. See
 the policy [in the web app](/server/staying-up-to-date#draft-at-once-or-wait),
 and the next `kapi pull` writes it into `kapi.yaml`.
 
-Every run, started by a push, by `kapi up`, or manually, appears on the
-project's **Runs** page, with its state (*Running*,
-*Up to date*, *Waiting for review*), its trigger, the pass count, and a per-locale summary
-such as "3 shippable · 1 waiting for review". A **Run now** button starts a run from the
-app, and an in-flight run can be canceled. Translations waiting for review land in the
+The project's **Home** says when Bowrain drafts, and links to the page of the run.
+**Run now** there starts a run by hand, and **Stop** on its page ends it. See
+[How drafting goes](/server/runs). Translations that wait for a person are in the
 project's [review](/server/review).
 
 ## Quality gate events {#quality-gate-events}
@@ -293,8 +290,8 @@ keep the notifications and stop the emails, turn off **Work that stopped** in
 When the workspace reaches its monthly AI usage limit or runs out of credits,
 Bowrain keeps completed translations and holds the remaining work. When the
 hold clears, Bowrain opens a run or adds the work to the active run. See
-[Held work](/server/runs#held-work) for what to do if a manual run finishes
-before it picks up that work.
+[Why drafting waits](/server/runs#held-work) for what to do if a run you started
+yourself finishes before it picks up that work.
 
 ## Loop prevention {#loop-prevention}
 

@@ -17,6 +17,7 @@ import {
   WITHDRAW_KEY,
   type WithdrawVars,
 } from "../../lib/decisions";
+import { openText } from "../../lib/documents";
 import { ageLabel } from "../../lib/feed";
 import { DecisionRow, type DecisionRowKind } from "../DecisionRow";
 
@@ -92,6 +93,7 @@ export function ReviewDecisions({
           status={`${d.current ? "" : `${t("Changed since")} · `}${ageLabel(d.at, activeLocale())}`}
           target={d.card.target}
           source={d.card.source}
+          onOpen={() => openText({ workspace: ws, project }, d.card)}
           dimmed={!d.current}
           reasons={d.reasons}
           note={d.note}

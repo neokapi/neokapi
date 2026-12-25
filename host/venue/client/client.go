@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/storage/compression"
 	"github.com/neokapi/neokapi/core/venue"
@@ -280,6 +282,9 @@ type PushStatusResponse struct {
 	Retired  []string           `json:"retired,omitempty"`
 	Returned []string           `json:"returned,omitempty"`
 	Outside  *venue.PushOutside `json:"outside_recipe,omitempty"`
+	// Translations is what the venue did with the translations of the
+	// project's files (venue.PushParts.Translations).
+	Translations *venue.PushTranslations `json:"translations,omitempty"`
 }
 
 // BlockContent represents a block with its translations from the server.
@@ -950,20 +955,33 @@ type MergeStreamResponse struct {
 	RemovedBlocks  int `json:"removed_blocks"`
 }
 
-// BlockChangeInfo represents a single block change in a diff.
-type BlockChangeInfo struct {
-	BlockID    string `json:"block_id"`
-	ChangeType string `json:"change_type"`
-	OldHash    string `json:"old_hash,omitempty"`
-	NewHash    string `json:"new_hash,omitempty"`
+// StreamChange is a text or a translation that reads differently in a stream and
+// its parent, or that only one of them has.
+type StreamChange struct {
+	// ChangeType is added for what only the stream has, removed for what only the
+	// parent has, and modified.
+	ChangeType string          `json:"change_type"`
+	Place      passage.Address `json:"place"`
+	// Locale is the language of a translation, empty for the text itself.
+	Locale string      `json:"locale,omitempty"`
+	Source []model.Run `json:"source"`
+	Text   []model.Run `json:"text,omitempty"`
+	// Was is what the parent says where the two differ.
+	Was []model.Run `json:"was,omitempty"`
 }
 
-// DiffStreamResponse is the response from diffing a stream.
-type DiffStreamResponse struct {
-	StreamName string            `json:"stream_name"`
-	ParentName string            `json:"parent_name"`
-	Changes    []BlockChangeInfo `json:"changes"`
+// StreamDiff is how a stream and its parent differ. The numbers count every change.
+type StreamDiff struct {
+	StreamName string         `json:"stream_name"`
+	ParentName string         `json:"parent_name"`
+	Added      int            `json:"added"`
+	Modified   int            `json:"modified"`
+	Removed    int            `json:"removed"`
+	Changes    []StreamChange `json:"changes"`
 }
+
+// Total is how many changes there are.
+func (d *StreamDiff) Total() int { return d.Added + d.Modified + d.Removed }
 
 // ListStreams returns all streams for the current project.
 func (c *Client) ListStreams(ctx context.Context, includeArchived bool) ([]StreamInfo, error) {
@@ -1102,9 +1120,26 @@ func (c *Client) MergeStream(ctx context.Context, streamName string, dryRun bool
 	return &mergeResult, nil
 }
 
-// DiffStream gets the diff between a stream and its parent.
-func (c *Client) DiffStream(ctx context.Context, streamName string) (*DiffStreamResponse, error) {
-	u := c.projectPrefix() + "/streams/" + url.PathEscape(streamName) + "/diff"
+// DiffStream compares a stream with its parent. The answer lists the first
+// changes, and all of them when whole is set.
+func (c *Client) DiffStream(ctx context.Context, streamName string, whole bool) (*StreamDiff, error) {
+	diff, err := c.diffStreamFrom(ctx, streamName, 0)
+	for err == nil && whole && len(diff.Changes) < diff.Total() {
+		var next *StreamDiff
+		if next, err = c.diffStreamFrom(ctx, streamName, len(diff.Changes)); err != nil || len(next.Changes) == 0 {
+			break
+		}
+		diff.Added, diff.Modified, diff.Removed = next.Added, next.Modified, next.Removed
+		diff.Changes = append(diff.Changes, next.Changes...)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return diff, nil
+}
+
+func (c *Client) diffStreamFrom(ctx context.Context, streamName string, offset int) (*StreamDiff, error) {
+	u := c.projectPrefix() + "/streams/" + url.PathEscape(streamName) + "/diff?offset=" + strconv.Itoa(offset)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -1122,11 +1157,11 @@ func (c *Client) DiffStream(ctx context.Context, streamName string) (*DiffStream
 		return nil, NewStatusError("diff stream", resp.StatusCode, respBody)
 	}
 
-	var diffResult DiffStreamResponse
-	if err := json.NewDecoder(resp.Body).Decode(&diffResult); err != nil {
+	var diff StreamDiff
+	if err := json.NewDecoder(resp.Body).Decode(&diff); err != nil {
 		return nil, fmt.Errorf("decode diff: %w", err)
 	}
-	return &diffResult, nil
+	return &diff, nil
 }
 
 // ArchiveStream archives a stream. The server answers DELETE on the stream

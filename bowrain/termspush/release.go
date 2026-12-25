@@ -14,15 +14,16 @@ import (
 
 // WaitingRelease is what of a project's context log waits for review and
 // was sent by sender, with what it changes of the governed rules in force,
-// read on tx. It is nil when nothing waits. A push proposes it in its
-// change-set (Params.Release), whose merge puts it in force.
+// read on tx. It leaves out what is in force already, and is nil when nothing
+// is left for a reviewer to decide (admission.Undecided). A push proposes it in
+// its change-set (Params.Release), whose merge puts it in force.
 func WaitingRelease(ctx context.Context, tx platstore.ContextTx, project admission.Project, sender string) (*knowledge.LogReleasePayload, error) {
 	ids, err := admission.WaitingFrom(ctx, tx, project, sender)
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
-	diffs, err := admission.Changes(ctx, tx, project, ids)
-	if err != nil {
+	ids, diffs, err := admission.Undecided(ctx, tx, project, ids)
+	if err != nil || len(diffs) == 0 {
 		return nil, err
 	}
 	return &knowledge.LogReleasePayload{
@@ -124,6 +125,20 @@ func LeftToReview(ctx context.Context, tx platstore.ContextTx, project admission
 	}
 	slices.Sort(names)
 	return slices.Compact(names), nil
+}
+
+// InEffect names the governed rules a push changed without another member's
+// approval, because its sender owns the workspace and nobody else could give it
+// (contextop.Judged.Alone), as a change that waits names them.
+func InEffect(ctx context.Context, tx platstore.ContextTx, project admission.Project, judged contextop.Judged) ([]string, error) {
+	if len(judged.Alone) == 0 {
+		return nil, nil
+	}
+	diffs, err := admission.ChangedBy(ctx, tx, project, judged.Alone)
+	if err != nil {
+		return nil, err
+	}
+	return waitingNames(releaseChanges(diffs)), nil
 }
 
 // releaseChanges is diffs as a release records them.

@@ -40,6 +40,7 @@ what it would cost, and changes nothing.
 | Sent | What the server does with it |
 | --- | --- |
 | The text of every file your collections cover | Stores what changed. It compares your files with its own first, so only changed files are uploaded |
+| Translations your files already have | Stores those it has none of. See [Translations you already have](#translations-you-already-have) |
 | Where each collection applies: product, channel and brand | Selects the voice and terms that apply to it |
 | Rules, suggestions and decisions recorded on your machine | Adds them to the project's context, after reading what others shared first |
 | Terms you edited | Applies ordinary edits. An edit to a preferred or forbidden term becomes a suggestion for a person |
@@ -48,11 +49,38 @@ what it would cost, and changes nothing.
 | [Three settings](/connect#settings-a-push-carries) from `kapi.yaml` | Applies them from the default stream |
 
 The server stores a push as a whole or not at all. If you may not send one part
-of it, the push is refused with the reason, and nothing changes. An approval is
-the exception: the content is stored, and the approval is reported as not
-accepted.
+of it, the push is refused with the reason, and nothing changes. There are two
+exceptions. An approval that does not count, and a translation into a language
+you may not translate into, are left out and reported, and the rest is stored.
 
 `kapi push --dry-run` shows what would be sent.
+
+### Translations you already have {#translations-you-already-have}
+
+Your repository can hold translations before you connect it, and a colleague can
+add some by hand later. A push sends each one Bowrain has no translation for:
+
+```text
+Pushed 1204 blocks (1204 uploaded), 9310 words (scanned 38 files)
+Sent 812 translations your files already had (de 402, fr 410)
+```
+
+Bowrain drafts only the texts that are still missing. The translations it got
+from your files are not approved. An approval you recorded with kapi is sent with
+them and [checked like every other](#which-decisions-count).
+
+A translation Bowrain already has stays as it is, so a push never replaces an
+edit somebody made in the web app. That includes a correction you make in a
+translated file later: it is not sent, and the next pull writes Bowrain's wording
+over it. Correct the translation in the web app instead.
+
+A push leaves out these translations, and names the files or languages:
+
+- A translated page with more or fewer texts than its original, because nothing
+  says which belong together.
+- Languages you may not translate into in this project.
+
+A text that reads the same in both languages is not sent either.
 
 ### When a push is finished {#when-a-push-is-finished}
 
@@ -118,6 +146,10 @@ your version until your next pull, which reads that it waits and names it:
 | You removed a rule | The rule applies again |
 
 After the approval, the next pull brings your version back.
+
+If you own the workspace and nobody else can approve your edit, it takes effect
+with the push, and the push names the term. An edit that an agent made still
+waits for you in Review.
 
 ### Files you deleted or moved {#files-you-deleted-or-moved}
 
@@ -249,10 +281,9 @@ After you change a sentence, a pull holds its old translation back until Bowrain
 has the new one. It also holds back a translation that a reviewer rejected. The
 output counts these translations, and `--all` lists them.
 
-A translation you approved in your checkout stays in your file. A push sends the
-approval and not the text, so Bowrain may draft another one for the same
-sentence. The pull leaves that draft out until somebody approves or edits it in
-Bowrain.
+A translation you approved in your checkout stays in your file. When Bowrain has
+another draft for the same sentence, the pull leaves that draft out until
+somebody approves or edits it in Bowrain.
 
 A language file can have another format than its source, such as `nb.yaml` for
 `en.json`. A pull writes such a file whole, and a text with no new translation

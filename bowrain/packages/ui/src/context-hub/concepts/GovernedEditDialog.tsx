@@ -1,7 +1,8 @@
 // The prompt an edit raises when the server refuses it as governed: banning or
 // promoting a term, un-forbidding one, a do-not-translate flag or a replaced-by
 // relation. Sending it for review puts the edit into a change-set, which another
-// person decides in Changes.
+// person decides in Changes. The owner of a workspace where nobody else may
+// approve it decides it by sending it.
 import {
   Button,
   Dialog,
@@ -11,7 +12,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import { GitPullRequest } from "../../components/icons";
+import { useWorkspace } from "../../context/WorkspaceContext";
 import { ErrorNotice } from "../../errors";
 import { useProposeChange } from "../../hooks/useChangesetsApi";
 import type { GovernedEditError } from "./restConceptSource";
@@ -20,11 +23,12 @@ export interface GovernedEditDialogProps {
   /** The refusal to explain, or null when the dialog is closed. */
   error: GovernedEditError | null;
   onClose: () => void;
-  /** The edit was sent for review: open its change-set. */
+  /** The edit waits for a review: open its change-set. */
   onProposed?: (changesetId: string) => void;
 }
 
 export function GovernedEditDialog({ error, onClose, onProposed }: GovernedEditDialogProps) {
+  const { activeWorkspace } = useWorkspace();
   const propose = useProposeChange();
   const proposal = error?.proposal;
 
@@ -42,7 +46,11 @@ export function GovernedEditDialog({ error, onClose, onProposed }: GovernedEditD
             This change needs review
           </DialogTitle>
           <DialogDescription>
-            It takes effect once a reviewer approves it and it merges.
+            {activeWorkspace?.role === "owner"
+              ? t(
+                  "It takes effect once another member approves it, or at once if nobody else here can.",
+                )
+              : t("It takes effect once a reviewer approves it and it merges.")}
           </DialogDescription>
         </DialogHeader>
         {proposal && (
@@ -69,7 +77,7 @@ export function GovernedEditDialog({ error, onClose, onProposed }: GovernedEditD
                 propose.mutate(proposal, {
                   onSuccess: (changeset) => {
                     close();
-                    onProposed?.(changeset.id);
+                    if (changeset.status !== "merged") onProposed?.(changeset.id);
                   },
                 })
               }

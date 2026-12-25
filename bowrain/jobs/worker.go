@@ -90,7 +90,11 @@ type WorkerDeps struct {
 	// People answers whether a name a pushed context operation records is
 	// an account, so admission refuses one recorded as another account's
 	// work. Nil accepts no recorded name but the pusher's.
-	People    admission.People
+	People admission.People
+	// Others lists the members besides the owner of a workspace who review, so
+	// that the owner's push takes effect where nobody else could approve it.
+	// Nil has every change to a governed rule wait for approval.
+	Others    admission.Others
 	CredStore *credentials.Store
 	// ProviderStore resolves per-workspace BYO AI provider configs from Postgres
 	// (Epic 004). It replaces the machine-global keychain/file CredStore for

@@ -548,6 +548,14 @@ function SyncResultLine({ result }: { result: ContextSyncResult }) {
           </ul>
         </div>
       )}
+      {(result.push?.in_effect?.length ?? 0) > 0 && (
+        <p data-slot="share-sync-in-effect" className="mt-1 text-xs text-muted-foreground">
+          {t(
+            "In effect without a review, because you own the workspace and nobody else can approve this:",
+          )}{" "}
+          <span translate="no">{result.push?.in_effect?.join("; ")}</span>
+        </p>
+      )}
       {(result.push?.left_to_review?.length ?? 0) > 0 && (
         <p data-slot="share-sync-left-to-review" className="mt-1 text-xs text-muted-foreground">
           {t("Saved as a suggestion. A reviewer decides the change already proposed to:")}{" "}

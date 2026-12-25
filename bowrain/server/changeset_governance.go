@@ -6,7 +6,6 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
-	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 )
 
@@ -94,11 +93,4 @@ func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs 
 		return false, nil
 	}
 	return s.soloReview(ctx, wsID, actor, ops)
-}
-
-// soleReviewer reports whether actor owns the workspace and no other member
-// holds the review permission, which is when the owner may review their own
-// work. It fails closed, as soloReviewOverride describes.
-func (s *Server) soleReviewer(ctx context.Context, wsID, actor string) bool {
-	return auth.SoleReviewer(ctx, s.AuthStore, wsID, actor, reviewPermission)
 }

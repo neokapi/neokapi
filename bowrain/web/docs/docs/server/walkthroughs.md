@@ -108,7 +108,7 @@ The steps run from project creation to the French files.
 3. Enter "Website" as the project name
 4. Select **English** as the source language
 5. Select **French** as the target language
-6. Click **Create**; the project's Overview opens
+6. Click **Create**; the project's Home opens
 7. Open **Content** and drag your HTML files onto **Documents** (or click **Upload**)
 8. **Documents** lists each file with its number of words and how much of it is in French
 9. Click a file name to open its [page](/server/project-overview#document), and choose **French** in the menu at the top
@@ -135,7 +135,7 @@ Let an AI provider produce the first draft, then review and refine it.
 2. Create a new project with your JSON file (follow steps 1-8 above)
 3. The upload starts a [run](/server/staying-up-to-date) that drafts the file. In a
    project [set to wait](/server/staying-up-to-date#draft-at-once-or-wait), open
-   **Runs** and click **Run now**
+   **Home** and click [**Run now**](/server/runs#run-now)
 4. Open the [review](/server/review) of the file
 5. Approve, reject or edit each draft, or approve everything that passes the
    checks and the voice bar in one action

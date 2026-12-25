@@ -61,6 +61,10 @@ type PushLedgerOutcome struct {
 	// region the pusher manages terms in. The venue recorded each change
 	// that holds one as a suggestion, whole.
 	OutsideRegion []string `json:"outside_region,omitempty"`
+	// InEffect names the terms and rules the push changed that would wait for a
+	// reviewer, and took effect because the pusher owns the workspace and
+	// nobody else could approve them.
+	InEffect []string `json:"in_effect,omitempty"`
 }
 
 // PushParts is what a venue reports about the terminology and ledger parts
@@ -86,6 +90,9 @@ type PushParts struct {
 	// Merges is what the push left of the source texts somebody changed on
 	// the venue since their files last pushed them. Nil when it met none.
 	Merges *PushMerges `json:"merges,omitempty"`
+	// Translations is what the venue did with the translations the push sent
+	// from the files. Nil when it sent none.
+	Translations *PushTranslations `json:"translations,omitempty"`
 }
 
 // PushOutside counts the items outside the recipe and names the first of them
@@ -121,7 +128,7 @@ func OutsideOf(held, declared Tree, scope Scope) *PushOutside {
 // Empty reports whether the push carried none of its parts.
 func (p PushParts) Empty() bool {
 	return p.Terms == nil && p.Ledger == nil && len(p.VoiceLeft) == 0 &&
-		len(p.Retired) == 0 && len(p.Returned) == 0 && p.Outside == nil && p.Merges.Empty()
+		len(p.Retired) == 0 && len(p.Returned) == 0 && p.Outside == nil && p.Merges.Empty() && p.Translations.Empty()
 }
 
 // PushMerges is what a push left of the source texts somebody changed on the

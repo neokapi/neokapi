@@ -212,51 +212,6 @@ export const BRAND_PROFILE = {
 };
 
 // ---------------------------------------------------------------------------
-// Task Definitions
-// ---------------------------------------------------------------------------
-
-export interface TaskDef {
-  title: string;
-  description?: string;
-  type?: string;
-  priority?: string;
-  /** Index into PROJECTS array to associate with a project */
-  projectIndex?: number;
-}
-
-export const TASKS: TaskDef[] = [
-  {
-    title: "Review French translations for Company Website",
-    description:
-      "Check all French translations for the about-us and landing pages. Pay attention to brand terminology.",
-    type: "review",
-    priority: "high",
-    projectIndex: 0,
-  },
-  {
-    title: "Translate Dashboard App to German",
-    description: "Complete the German translations for all app strings and navigation.",
-    type: "translation",
-    priority: "medium",
-    projectIndex: 1,
-  },
-  {
-    title: "Verify release notes terminology",
-    description: "Ensure release notes use approved terminology from the terms store.",
-    type: "review",
-    priority: "low",
-    projectIndex: 2,
-  },
-  {
-    title: "Translate API docs to Japanese",
-    description: "First pass translation of the API reference documentation into Japanese.",
-    type: "translation",
-    priority: "high",
-    projectIndex: 3,
-  },
-];
-
-// ---------------------------------------------------------------------------
 // Automation Rules
 // ---------------------------------------------------------------------------
 

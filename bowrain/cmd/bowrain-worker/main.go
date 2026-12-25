@@ -22,6 +22,7 @@ import (
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
@@ -320,6 +321,9 @@ func runWorker(dbURL string) error {
 			}
 			return err == nil, err
 		}
+		translationDeps.Others = admission.OthersIn(func(tx store.ContextTx) principal.MemberStore {
+			return authStore.On(tx)
+		})
 	}
 
 	// Voice context (parity with the CLI flow's project bindings): the voice

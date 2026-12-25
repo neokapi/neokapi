@@ -173,6 +173,10 @@ type Judged struct {
 	// Reinstated names the held operations, demoted before, that this
 	// append admits.
 	Reinstated []string
+	// Alone names the admitted operations that change a governed rule and would
+	// have waited for another member's approval, had there been a member to give
+	// it. The one who sent them decided them alone.
+	Alone []string
 }
 
 // IDs returns the ids of the operations admission decided o for.

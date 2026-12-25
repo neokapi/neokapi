@@ -566,13 +566,12 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 	}
 	// Transformer placement gate (AD-006) over the compiled steps graph:
 	// unconditional at load, like the built-in flow path. The gate sees each
-	// node's preset-merged config (defaults.tools), so a preset that enables
-	// entity detection drives the same contract resolution the runtime uses.
+	// node's config with the presets of the project and the language merged in, so a
+	// preset that enables entity detection, or an engine, resolves the same
+	// contract the run does.
 	if nodes, edges, err := flow.StepsToGraph(spec); err == nil {
-		if b := a.ProjectBindings; b != nil && len(b.ToolPresets) > 0 {
-			for i := range nodes {
-				nodes[i].Config = MergeToolPreset(b.ToolPresets[nodes[i].Name], nodes[i].Config)
-			}
+		for i := range nodes {
+			nodes[i].Config = a.withToolPresets(nodes[i].Name, nodes[i].Config)
 		}
 		def := &flow.FlowDefinition{ID: flowName, Name: flowName, Nodes: nodes, Edges: edges}
 		// The tools are built once for every file of the pass, so a policy
@@ -591,6 +590,7 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 
 	var tools []tool.Tool
 	entitiesProduced := false // an earlier step produces the entity port
+	entitiesRedacted := false // an earlier step redacts the entities found
 	for _, step := range spec.Steps {
 		if onProgress != nil {
 			// Live progress for AI tools; non-marshalable config values are
@@ -610,6 +610,13 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 			cleanup()
 			return nil, nil, err
 		}
+		if entitiesRedacted {
+			if err := a.refuseUnreadTranslations(flowName, step.Tool, a.withToolPresets(step.Tool, step.Config), t); err != nil {
+				cleanup()
+				return nil, nil, err
+			}
+		}
+		entitiesRedacted = entitiesRedacted || redactsEntities(t)
 		if info := a.ToolReg.ResolveToolInfo(registry.ToolID(step.Tool), step.Config); info != nil {
 			for _, p := range info.Produces {
 				if p.Type == string(model.OverlayEntity) {

@@ -1,6 +1,7 @@
 package event
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -93,7 +94,7 @@ func TestAutomationLoopPrevention(t *testing.T) {
 		// Simulate re-emitting an event (which would loop without prevention).
 		bus.Publish(platev.Event{
 			Type:        platev.EventBlockUpdated,
-			CausationID: NextCausationID(event),
+			CausationID: fmt.Sprintf("%s:%d", event.ID, chainDepth(event.CausationID)+1),
 		})
 		return nil
 	})

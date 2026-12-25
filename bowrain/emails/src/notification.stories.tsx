@@ -43,18 +43,6 @@ export const FlowFailed: Story = {
   },
 };
 
-export const DeadlineApproaching: Story = {
-  args: {
-    settingsURL: "https://bowrain.example/acme/user-settings?show=emails",
-    title: "Deadline approaching: Review mobile content",
-    body: 'The task "Review mobile content" for ja-JP is due in less than 24 hours. There are 42 blocks remaining to review. Please complete your review to avoid delays in the release schedule.',
-    category: "Task",
-    priority: "high",
-    actionURL: "https://app.bowrain.cloud/acme/review?project=proj_7hK2",
-    actionLabel: "Open Task",
-  },
-};
-
 export const TaskAssigned: Story = {
   args: {
     settingsURL: "https://bowrain.example/acme/user-settings?show=emails",

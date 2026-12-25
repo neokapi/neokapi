@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -205,6 +206,15 @@ func (s *Shared) concept(id string) *WorkspaceConcept {
 	return &s.terms.Concepts[at]
 }
 
+// WrittenBy is the operation that wrote the version of a concept that stands in
+// the workspace, empty where none does.
+func (s *Shared) WrittenBy(id string) string {
+	if c := s.concept(id); c != nil {
+		return c.Op
+	}
+	return ""
+}
+
 // voice is the version of a voice that stands in the workspace, nil where the
 // last write removed it, or nobody made one.
 func (s *Shared) voice(id string) *coreprofile.VoiceProfile {
@@ -238,14 +248,7 @@ func sharedWrite(kind string) bool { return kind == projector.KindTerms || kind 
 // What a term is related to and where it applies stay each log's own. So does a
 // term or a voice that the push makes under an id another project has already:
 // neither changes the other, and the version accepted last is the workspace's.
-//
-// A push was made over what its checkout had, so only what it changed is
-// brought. whole brings each term and voice as the project's log has it now, where
-// that is the workspace's version: the writes that carry out a rule were made
-// over the workspace's version, and what an approval puts in force becomes it, as
-// its reviewer was shown. byPush says that the change came with a push, which
-// admission judged by itself.
-func bring(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, pushed []workspace.Op, before *Shared, whole, byPush bool) error {
+func bring(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, pushed []workspace.Op, before *Shared, how brought) error {
 	if len(pushed) == 0 || before == nil || before.in(project.ID) == nil {
 		return nil
 	}
@@ -262,11 +265,11 @@ func bring(ctx context.Context, tx platstore.ContextTx, p principal.Principal, p
 	if err != nil {
 		return err
 	}
-	puts, err := changedConcepts(before, after, project.ID, written, whole)
+	puts, err := changedConcepts(before, after, project.ID, written, how.whole)
 	if err != nil {
 		return err
 	}
-	voices, removed, err := changedVoices(before, after, project.ID, written, whole)
+	voices, removed, err := changedVoices(before, after, project.ID, written, how.whole)
 	if err != nil {
 		return err
 	}
@@ -274,30 +277,51 @@ func bring(ctx context.Context, tx platstore.ContextTx, p principal.Principal, p
 	for _, in := range after.projects {
 		id := after.NextID(at)
 		var ops []workspace.Op
+		var alone []string
 		record := func(op workspace.Op) {
 			op.ID = id
 			id = workspace.NewOpID(at, id)
 			ops = append(ops, op)
 		}
-		for _, stream := range slices.Sorted(maps.Keys(puts)) {
-			change := projector.TermsChange{Stream: stream}
-			for _, c := range puts[stream] {
-				if held, ok := in.concepts[c.ID]; ok {
-					change.PutConcepts = append(change.PutConcepts, PlacedAs(c, held))
-				}
-			}
-			change, err := change.Over(in.concepts)
-			if err != nil {
-				return err
-			}
-			if change.Empty() {
-				continue
+		write := func(change projector.TermsChange) (writes bool, err error) {
+			if change, err = change.Over(in.concepts); err != nil || change.Empty() {
+				return false, err
 			}
 			op, err := projector.TermsWrite(in.project.Key, at, origin, change)
 			if err != nil {
-				return err
+				return false, err
 			}
 			record(op)
+			return true, nil
+		}
+		for _, stream := range slices.Sorted(maps.Keys(puts)) {
+			// What the owner decided alone is an operation of its own.
+			theirs, other := projector.TermsChange{Stream: stream}, projector.TermsChange{Stream: stream}
+			for _, put := range puts[stream] {
+				held, ok := in.concepts[put.concept.ID]
+				if !ok {
+					continue
+				}
+				c, into := PlacedAs(put.concept, held), &other
+				if how.alone {
+					only, err := onlyChanges(held, c, put.changes)
+					if err != nil {
+						return err
+					}
+					if only {
+						into = &theirs
+					}
+				}
+				into.PutConcepts = append(into.PutConcepts, c)
+			}
+			if writes, err := write(theirs); err != nil {
+				return err
+			} else if writes {
+				alone = append(alone, ops[len(ops)-1].ID)
+			}
+			if _, err := write(other); err != nil {
+				return err
+			}
 		}
 		gone := slices.DeleteFunc(slices.Clone(removed), func(id string) bool { return in.voices.Profiles[id] == nil })
 		op, writes, err := projector.VoiceWriteOver(in.project.Key, at, origin, in.voices.Profiles, voices, gone)
@@ -308,11 +332,35 @@ func bring(ctx context.Context, tx platstore.ContextTx, p principal.Principal, p
 			record(op)
 		}
 		if len(ops) > 0 {
-			parts = append(parts, Part{Project: in.project, Batch: Batch{Ops: ops, brings: true, byPush: byPush}})
+			parts = append(parts, Part{Project: in.project, Batch: Batch{Ops: ops, brings: true, byPush: how.byPush, Alone: alone}})
 		}
 	}
 	_, err = AdmitAnswer(ctx, tx, p, parts)
 	return err
+}
+
+// brought says how a change of one log comes to the others (bring).
+type brought struct {
+	// whole brings each term and voice as the project's log has it now, where that
+	// is the workspace's version: the writes that carry out a rule were made over
+	// the workspace's version, and what an approval puts in force becomes it, as
+	// its reviewer was shown. A push was made over what its checkout had, so only
+	// what it changed is brought.
+	whole bool
+	// byPush says that the change came with a push, which admission judged by
+	// itself.
+	byPush bool
+	// alone says that the owner of the workspace decided all of it alone
+	// (Batch.Alone).
+	alone bool
+}
+
+// onlyChanges reports whether a concept that a log has as held becomes now by
+// changes and nothing else. Two logs can hold a concept in two versions, and a
+// write of the one that stands brings a log what the others say of it besides.
+func onlyChanges(held, now termtypes.Concept, changes []venue.FieldChange) (bool, error) {
+	changed, err := venue.ReplayConcept(held, changes)
+	return err == nil && terms.SameConcept(PlacedAs(changed, held), PlacedAs(now, held)), err
 }
 
 // PlacedAs is c applying where held does.
@@ -363,12 +411,18 @@ func writtenBy(ctx context.Context, log projector.LogReader, ops []workspace.Op)
 	return out, nil
 }
 
+// changedConcept is a concept as the workspace has it with changes made in it.
+type changedConcept struct {
+	concept termtypes.Concept
+	changes []venue.FieldChange
+}
+
 // changedConcepts are the concepts among written that one project's log changed
 // between two readings, as the workspace has them with those changes, by the
 // stream they were put on. whole is bring's.
-func changedConcepts(before, after *Shared, projectID string, written recordIDs, whole bool) (map[string][]termtypes.Concept, error) {
+func changedConcepts(before, after *Shared, projectID string, written recordIDs, whole bool) (map[string][]changedConcept, error) {
 	was, is := before.in(projectID), after.in(projectID)
-	out := map[string][]termtypes.Concept{}
+	out := map[string][]changedConcept{}
 	for _, now := range is.terms.Concepts {
 		had, held := was.concepts[now.ID]
 		if !held || !written.concepts[now.ID] {
@@ -393,7 +447,7 @@ func changedConcepts(before, after *Shared, projectID string, written recordIDs,
 			c.UpdatedAt = now.UpdatedAt
 		}
 		stream := is.terms.Streams[now.ID]
-		out[stream] = append(out[stream], c)
+		out[stream] = append(out[stream], changedConcept{c, changes})
 	}
 	return out, nil
 }

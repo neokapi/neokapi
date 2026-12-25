@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo } from "react";
 import type { InfiniteData } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { FeedTouchedView, PageContainer, feedKey, useWorkspace } from "@neokapi/ui";
 import type { FeedEntry, FeedPage } from "@neokapi/ui";
 import { t } from "@neokapi/i18n-react/runtime";
 import { refString } from "@neokapi/context-explorer";
 import type { RelationSubject } from "@neokapi/context-explorer";
+import { passagePage } from "../../passage-link";
 import { inProject, useProjectScope } from "../project-scope";
 
 /** An entry of the feed already loaded, when the reader arrived from it. */
@@ -61,6 +62,9 @@ export function ProjectFeedEntryRoute() {
         entryId={entryId}
         entry={entry}
         onOpenNode={onOpenNode}
+        link={(at, props) => (
+          <Link {...passagePage({ ws, projectId, stream: stream || "main" }, at)} {...props} />
+        )}
         onBack={() =>
           void navigate({
             to: "/$workspace",

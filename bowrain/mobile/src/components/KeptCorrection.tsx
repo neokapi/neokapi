@@ -1,7 +1,7 @@
 // A correction the server refused, with the person's words beside the text as
 // it stands now. They save their words over it or keep the current text, and
 // can type on first. The words are kept on the device as they are typed.
-import { ApiError, type DeckCard } from "@neokapi/bowrain-client";
+import { ApiError, type DeckCard, type ProjectScope } from "@neokapi/bowrain-client";
 import type { Run } from "@neokapi/kapi-format";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useQuery } from "@tanstack/react-query";
@@ -24,6 +24,8 @@ export interface KeptCorrectionProps {
   onEdit: (notice: DecisionNotice, runs: Run[]) => void;
   onSave: (notice: DecisionNotice, card: DeckCard, runs: Run[]) => void;
   onDiscard: (notice: DecisionNotice) => void;
+  /** Opens a text as it stands now in its document. */
+  onOpen: (scope: ProjectScope, text: Pick<DeckCard, "item" | "blockId" | "locale">) => void;
   onClose: () => void;
 }
 
@@ -69,6 +71,7 @@ export function KeptCorrectionBody({
   onEdit,
   onSave,
   onDiscard,
+  onOpen,
   onClose,
 }: KeptCorrectionProps & { notice: DecisionNotice; vars: DecisionVars }) {
   const mine = vars.runs ?? [];
@@ -146,10 +149,19 @@ export function KeptCorrectionBody({
             </Section>
             <Section title="Current text">
               {now.texts.map((x) => (
-                <View
+                <Pressable
                   key={x.blockId}
                   testID="kept-current"
-                  className="bg-card border-border gap-1 rounded-xl border p-3"
+                  accessibilityRole="link"
+                  accessibilityHint="Opens the document at this text."
+                  onPress={() =>
+                    onOpen(vars.scope, {
+                      item: x.item,
+                      blockId: x.blockId,
+                      locale: vars.card.locale,
+                    })
+                  }
+                  className="bg-card border-border gap-1 rounded-xl border p-3 active:opacity-70"
                 >
                   <RunText runs={x.target} />
                   {now.texts.length > 1 ? (
@@ -158,7 +170,7 @@ export function KeptCorrectionBody({
                   {x.reviewed ? (
                     <Text className="text-muted-foreground text-xs">Already approved</Text>
                   ) : null}
-                </View>
+                </Pressable>
               ))}
             </Section>
           </>

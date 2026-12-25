@@ -185,8 +185,8 @@ type approvedRule func(b *model.Block, sent model.Edition) *gateHold
 
 // approvedHere returns the rule that keeps a translation of itemName into locale
 // somebody approved, while the server has a machine's other one for the same
-// source. A push sends an approval without the text it approves, so the server
-// can draft one of its own.
+// source. A push sends the approved text only to a server that has none, so the
+// server can hold a draft beside the approval.
 //
 // The project's record answers, with the server's decisions merged into it
 // (recordPulledDecisions). A later approval of the server's wording therefore

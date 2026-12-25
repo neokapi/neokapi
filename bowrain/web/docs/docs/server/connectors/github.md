@@ -73,9 +73,9 @@ A file is left out of the delivery when:
   another language
 - the translated file, or a folder above it, is a symbolic link
 
-The pull/merge request lists the files that were left out. The **Languages** page
-shows the last delivery to each repository under **Delivery**, with the number
-of files left out and the first few names. A file that went to another repository
+The pull/merge request lists the files that were left out. **Delivery** on the
+project's **Home** shows the last delivery to each repository, with the number of
+files left out and their names. A file that went to another repository
 of the project is not counted. A delivery that changes nothing opens
 no pull/merge request and leaves an open one as it is.
 

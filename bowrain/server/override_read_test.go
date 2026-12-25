@@ -29,7 +29,8 @@ func TestRoleOverrideReadFailure_GrantsNothing(t *testing.T) {
 	require.NoError(t, readable.AddMember(ctx, "solo-ws", "user-member", platauth.RoleViewer))
 
 	t.Run("readable overrides", func(t *testing.T) {
-		assert.True(t, srv.soleReviewer(ctx, "solo-ws", pw.ownerID))
+		alone, _ := srv.soloReview(ctx, "solo-ws", pw.ownerID, nil)
+		assert.True(t, alone)
 		assert.ElementsMatch(t, []string{pw.ownerID, "user-admin"}, srv.changeSetReviewers(ctx, pw.wsID, nil))
 	})
 
@@ -37,7 +38,8 @@ func TestRoleOverrideReadFailure_GrantsNothing(t *testing.T) {
 	t.Cleanup(func() { srv.AuthStore = readable })
 
 	t.Run("the owner's self-review is withheld", func(t *testing.T) {
-		assert.False(t, srv.soleReviewer(ctx, "solo-ws", pw.ownerID))
+		alone, _ := srv.soloReview(ctx, "solo-ws", pw.ownerID, nil)
+		assert.False(t, alone)
 	})
 	t.Run("a summons reaches no one", func(t *testing.T) {
 		assert.Empty(t, srv.changeSetReviewers(ctx, pw.wsID, nil))

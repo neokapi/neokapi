@@ -241,6 +241,17 @@ func TestPushOutput_FormatText_VoiceLine(t *testing.T) {
 			},
 		},
 		{
+			name: "a term that nobody else could approve",
+			out: PushOutput{
+				BlocksPushed: 1, ContextObjects: 1, ContextOperations: 2,
+				Context: &connector.ContextExchange{InEffect: []string{"boat"}},
+			},
+			contains: []string{
+				"Context: stored 2 recorded operation(s) in 1 object(s)\nIn effect: boat. You own the workspace",
+			},
+			absent: []string{"waits for review"},
+		},
+		{
 			name:   "nothing undeclared, no line",
 			out:    PushOutput{BlocksPushed: 1},
 			absent: []string{"no longer declares"},

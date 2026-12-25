@@ -13,7 +13,7 @@ var (
 
 	// VerdictCalls build a review gate verdict, a system operation only
 	// admission records.
-	VerdictCalls = []string{"GateVerdict", "GateVerdictBy", "GateVerdictReview", "GateApproval"}
+	VerdictCalls = []string{"GateVerdict", "GateVerdictOf", "GateVerdictBy", "GateVerdictOn", "GateApproval", "GateLapse"}
 
 	// FirstSegmentCalls build the server's first segment of a new project's
 	// log, which the store writes in the transaction that creates the

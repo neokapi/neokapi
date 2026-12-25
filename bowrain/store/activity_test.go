@@ -255,7 +255,7 @@ func TestActivityStore_RejectsForeignCursor(t *testing.T) {
 }
 
 // A row is filed under the id of its workspace, and an older one under its key.
-// The list and the unseen count of the workspace have both.
+// The list of the workspace has both.
 func TestActivityStore_ListsRowsUnderTheKeyToo(t *testing.T) {
 	store := newTestActivityStore(t)
 	ctx := t.Context()
@@ -273,11 +273,6 @@ func TestActivityStore_ListsRowsUnderTheKeyToo(t *testing.T) {
 	for _, a := range res.Activities {
 		assert.Equal(t, "ws-uuid-1", a.WorkspaceID, "an answer names the workspace by its id")
 	}
-
-	require.NoError(t, store.SetActivitySeenAt(ctx, "u", "ws-uuid-1", time.Now().Add(-time.Hour)))
-	n, err := store.CountNewActivities(ctx, "u", "ws-uuid-1", nil)
-	require.NoError(t, err)
-	assert.Equal(t, 2, n)
 }
 
 // The address of one workspace is the id of another one. A row filed under that
@@ -318,16 +313,11 @@ func TestActivityStore_ANameOfTwoWorkspaces(t *testing.T) {
 			assert.Equal(t, ws, a.WorkspaceID)
 		}
 		assert.ElementsMatch(t, want, got)
-
-		require.NoError(t, store.SetActivitySeenAt(ctx, "u", ws, time.Now().Add(-time.Hour)))
-		unseen, err := store.CountNewActivities(ctx, "u", ws, nil)
-		require.NoError(t, err)
-		assert.Equal(t, len(want), unseen)
 	}
 }
 
-// ProjectIDs keeps a listing and the count of unseen rows to a set of projects. An empty set matches no row, and an empty id in the set
-// matches the rows filed under no project.
+// ProjectIDs keeps a listing to a set of projects. An empty set matches no row,
+// and an empty id in the set matches the rows filed under no project.
 func TestActivityStore_ProjectSet(t *testing.T) {
 	store := newTestActivityStore(t)
 	ctx := t.Context()
@@ -336,7 +326,6 @@ func TestActivityStore_ProjectSet(t *testing.T) {
 			WorkspaceID: "acme", ProjectID: pid, ActorID: "u", Type: ActivityItemPushed, Summary: pid,
 		}))
 	}
-	require.NoError(t, store.SetActivitySeenAt(ctx, "u", "acme", time.Now().Add(-time.Hour)))
 	for _, tc := range []struct {
 		name string
 		set  []string
@@ -353,10 +342,6 @@ func TestActivityStore_ProjectSet(t *testing.T) {
 			res, err := store.List(ctx, ActivityQuery{WorkspaceID: "acme", ProjectIDs: tc.set})
 			require.NoError(t, err)
 			assert.Len(t, res.Activities, tc.want)
-
-			unseen, err := store.CountNewActivities(ctx, "u", "acme", tc.set)
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, unseen)
 		})
 	}
 }

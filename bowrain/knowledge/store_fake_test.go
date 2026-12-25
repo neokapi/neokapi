@@ -293,16 +293,6 @@ func (s *memStore) ListOpenChanges(ctx context.Context, ws string) ([]OpenChange
 	return out, nil
 }
 
-func (s *memStore) CountChangeSetsByStatus(_ context.Context, ws string) (map[ChangeSetStatus]int, error) {
-	out := map[ChangeSetStatus]int{}
-	for _, cs := range s.changesets {
-		if cs.WorkspaceID == ws {
-			out[cs.Status]++
-		}
-	}
-	return out, nil
-}
-
 func (s *memStore) SetChangeSetImpact(_ context.Context, ws, id string, summary *ImpactSummary) error {
 	cs, ok := s.changesets[csKey(ws, id)]
 	if !ok {

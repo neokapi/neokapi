@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
@@ -239,4 +241,69 @@ func TestSyncTree_OverlayReadsMainBeneathIt(t *testing.T) {
 	}
 	assert.Equal(t, main.RootHash, unbornTree("?overlay=1").RootHash)
 	assert.Empty(t, unbornTree("").Items)
+}
+
+// A producer that names languages learns which texts have no translation in
+// each, and which of them it may not translate into. The answer says which
+// languages it covers, and covers none for an overlay or a request that names
+// none.
+func TestSyncTree_NamesTheTextsWithNoTranslation(t *testing.T) {
+	srv, token := newTestServer(t)
+	pid := createProject(t, srv, token)
+	ctx := t.Context()
+	hello := model.NewBlock("a", "Hello")
+	hello.SetTargetText("nb", "Hei")
+	require.NoError(t, srv.ContentStore.StoreBlocksForItem(ctx, pid, "main", "docs/a.json", []*model.Block{hello, model.NewBlock("b", "World")}))
+	require.NoError(t, srv.ContentStore.(platstore.StreamBranchStore).CreateStream(ctx, &platstore.Stream{
+		ProjectID: pid, Name: "pr/4", Parent: "main", Kind: platstore.StreamKindOverlay,
+	}))
+
+	type answer struct {
+		Items []struct {
+			Lacks map[string][]int `json:"lacks"`
+		} `json:"items"`
+		Languages []string `json:"languages"`
+		Refused   []string `json:"refused_languages"`
+	}
+	ask := func(who changeCaller, stream, body string) (answer, string) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/acme/"+pid+"/sync/"+stream+"/tree", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(r, rec)
+		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "stream", Value: stream}})
+		setCallerPermissions(c, who.perms)
+		if who.langs != nil {
+			setCallerLanguages(c, who.langs)
+		}
+		require.NoError(t, srv.HandleSyncTree(c))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out answer
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out, rec.Header().Get("ETag")
+	}
+
+	got, tag := ask(fullCaller, "main", `{"languages":["nb","fr"]}`)
+	assert.Equal(t, []string{"nb", "fr"}, got.Languages)
+	assert.Empty(t, got.Refused)
+	require.Len(t, got.Items, 1)
+	assert.Equal(t, map[string][]int{"nb": {1, 1}, "fr": {0, 1}}, got.Items[0].Lacks)
+
+	norwegian := changeCaller{perms: platauth.PermViewContent | platauth.PermManageFiles | platauth.PermTranslate, langs: []string{"nb"}}
+	got, _ = ask(norwegian, "main", `{"languages":["nb","fr"]}`)
+	assert.Equal(t, []string{"fr"}, got.Refused)
+	assert.Equal(t, map[string][]int{"nb": {1, 1}, "fr": {0, 1}}, got.Items[0].Lacks, "the gap is named all the same, so a push can say what it leaves out")
+
+	filesOnly := changeCaller{perms: platauth.PermViewContent | platauth.PermManageFiles}
+	got, _ = ask(filesOnly, "main", `{"languages":["nb"]}`)
+	assert.Equal(t, []string{"nb"}, got.Refused)
+
+	got, plain := ask(fullCaller, "main", `{}`)
+	assert.Nil(t, got.Languages)
+	assert.Nil(t, got.Items[0].Lacks)
+	assert.NotEqual(t, plain, tag)
+
+	got, _ = ask(fullCaller, "pr/4", `{"languages":["nb"]}`)
+	assert.Nil(t, got.Languages)
+	assert.Nil(t, got.Items[0].Lacks)
 }

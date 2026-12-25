@@ -434,7 +434,9 @@ kind registry (`contextop.RuleOf`). Each entry declares:
   aside a rule, so `PersonDecides` applies);
 - the permission its author needs: a store's custodian, the project's
   manager, the subject's custodian read through the operation it acts on
-  (`NeedOf`), or the rule for each setting name (`SettingRuleOf`);
+  (`NeedOf`), or the rule for each setting name (`SettingRuleOf`). An `attest`
+  needs the custodian of the item it names: a term, a rule of a voice, or the
+  operation that it reviews;
 - the reach of its effect: the project, every project with a shared concept,
   or the workspace;
 - whether a rejected write is kept as a suggestion, and whether only the
@@ -442,9 +444,9 @@ kind registry (`contextop.RuleOf`). Each entry declares:
 
 The registry rejects a kind it does not list. It also rejects an operation
 whose subject cannot be read: a target that is not in the log, an
-undecodable payload, or an undeclared subject kind. Needs are framework
-terms. A server maps each need to one of its own permissions, so kapi and a
-server read one table.
+undecodable payload, an undeclared subject kind, or an `attest` that names one
+item and is about another. Needs are framework terms. A server maps each need to
+one of its own permissions, so kapi and a server read one table.
 
 ### Admission {#admission}
 

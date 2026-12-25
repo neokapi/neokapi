@@ -145,22 +145,16 @@ test.describe("Governance chrome", () => {
     const afterPilot = await api.trialFindings(wsSlug, cs.id, projectId, "main");
     expect(afterPilot.raised_total).toBe(trial.raised_total);
 
-    // ── Approve ──────────────────────────────────────────────────────────
-    const submitted = await api.submitChangeset(wsSlug, cs.id);
-    expect(submitted.status).toBe("in_review");
-
+    // ── Send ─────────────────────────────────────────────────────────────
     const detail = await api.getChangeset(wsSlug, cs.id);
     expect(detail.governed, "a forbidden transition is governed").toBe(true);
     expect(
       detail.solo_review,
-      "the only member holding manage_voice is the author, so a verdict is admitted on the solo-owner basis",
+      "the only member holding manage_voice is the author, so nobody else approves it",
     ).toBe(true);
 
-    const approved = await api.approveChangeset(wsSlug, cs.id, "Reads better.");
-    expect(approved.status).toBe("approved");
-
-    const merged = await api.mergeChangeset(wsSlug, cs.id);
-    expect(merged.conflicts ?? []).toHaveLength(0);
+    const submitted = await api.submitChangeset(wsSlug, cs.id);
+    expect(submitted.status, "the owner decides alone by sending it").toBe("merged");
 
     // ── The ledger ───────────────────────────────────────────────────────
     const final = await api.getChangeset(wsSlug, cs.id);
@@ -169,13 +163,13 @@ test.describe("Governance chrome", () => {
     expect(final.reviews?.[0]?.verdict).toBe("approve");
     expect(final.reviews?.[0]?.basis).toBe("solo_owner");
 
-    // And the decision reached the activity feed, which is the readable half of
-    // the ledger the audit chain also carries.
+    // And the decision reached the feed, which is the readable half of the
+    // ledger the audit chain also carries.
     await expect
       .poll(
         async () => {
-          const activities = await api.listActivities(wsSlug);
-          return activities.some((a) => (a as { entity_id?: string }).entity_id === cs.id);
+          const entries = await api.listFeed(wsSlug, "change_set");
+          return entries.some((e) => e.state === "merged" && e.link.id === cs.id);
         },
         { timeout: 30_000, intervals: [1_000] },
       )

@@ -69,12 +69,6 @@ func TestRouteLookups_ARefusalReturnsErrAnswered(t *testing.T) {
 		assert.Nil(t, run)
 		assertAnswered(t, err, rec, http.StatusNotFound)
 	})
-	t.Run("task", func(t *testing.T) {
-		c, rec := lookupContext(echo.PathValue{Name: "taskId", Value: "no-such-task"})
-		task, err := f.s.taskInRoute(c)
-		assert.Nil(t, task)
-		assertAnswered(t, err, rec, http.StatusNotFound)
-	})
 	t.Run("review item", func(t *testing.T) {
 		c, rec := lookupContext()
 		item, err := f.s.reviewItemInRoute(c, "no-such-item")
