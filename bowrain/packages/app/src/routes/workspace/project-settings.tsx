@@ -135,7 +135,7 @@ export function ProjectSettingsRoute() {
         </Card>
       </section>
 
-      {/* What runs, and what is skipped: the translator workflow and its gate. */}
+      {/* What runs, and what is skipped. */}
       <section>
         <SectionHeading className="mb-3" icon={<Workflow size={14} />}>
           What runs, and what is skipped
@@ -178,39 +178,6 @@ export function ProjectSettingsRoute() {
                 aria-label="Enable translator workflow"
               />
             </SettingsRow>
-            {workflowEnabled && (
-              <div className="border-t border-border/50">
-                <SettingsRow
-                  label="Mode"
-                  help="Review: translators verify AI translations. Translate: translators work from source."
-                >
-                  <Select
-                    value={project.properties?.workflow_mode ?? "review"}
-                    onValueChange={(v) => void setProperty("workflow_mode", v)}
-                  >
-                    <SelectTrigger className="w-32" aria-label="Workflow mode">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="review">Review</SelectItem>
-                      <SelectItem value="translate">Translate</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </SettingsRow>
-                <SettingsRow
-                  label="Source review gate"
-                  help="Require source review before translation fan-out."
-                >
-                  <Switch
-                    checked={project.properties?.workflow_source_review === "true"}
-                    onCheckedChange={(checked) =>
-                      void setProperty("workflow_source_review", checked ? "true" : "false")
-                    }
-                    aria-label="Enable source review gate"
-                  />
-                </SettingsRow>
-              </div>
-            )}
             <div className="border-t border-border/50">
               <SettingsRow
                 label="When the AI prompt changes"
