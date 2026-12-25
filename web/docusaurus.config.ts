@@ -112,6 +112,9 @@ const analyticsEnvironment = baseUrl.includes("/prs/") ? "preview" : "prod";
 // playground serves wasm same-origin (see KapiPlayground/config.ts).
 const cdnBaseUrl = process.env.DOCS_CDN_URL ?? "";
 const cdnWasmVersion = process.env.DOCS_CDN_VERSION ?? "dev";
+// The published site names "engine" here: the CDN keeps the builds under
+// /kapi/engine/ and deletes those under /kapi/wasm/ after 30 days.
+const cdnWasmDir = process.env.DOCS_CDN_WASM_DIR ?? "wasm";
 
 // ICU4X (the `icu` npm package, used by the Segmentation Lab) loads its wasm via
 // a hardcoded `new URL('icu_capi.wasm', import.meta.url)` — no wasmPaths-style
@@ -240,6 +243,7 @@ const config: Config = {
     cdnBaseUrl,
     cdnSitePrefix: "kapi",
     cdnWasmVersion,
+    cdnWasmDir,
     cdnModelsVersion,
     posthogKey,
     posthogHost,
