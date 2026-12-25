@@ -2993,6 +2993,7 @@ func (r *Reader) emitTable(ctx context.Context, ch chan<- model.PartResult, node
 			}
 			grid.Place(block, rowNum, colNum)
 			r.addInlineRuns(block, cell, source)
+			block.MarkAppearance(model.AppearanceAnnotation{Align: cellAlign(cell, block.SourceText())}, nil)
 			r.skelEmitGap(start)
 			r.skelRef(blockID)
 			r.skelAdvance(stop)
@@ -3019,6 +3020,23 @@ func (r *Reader) emitTable(ctx context.Context, ch chan<- model.PartResult, node
 	r.skelEmitGap(end)
 
 	r.emit(ctx, ch, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: tableID}})
+}
+
+// cellAlign is the alignment the delimiter row gives the column of a cell, for
+// the text of the cell.
+func cellAlign(cell ast.Node, text string) model.Align {
+	c, ok := cell.(*east.TableCell)
+	if !ok {
+		return ""
+	}
+	switch c.Alignment {
+	case east.AlignCenter:
+		return model.AlignCenter
+	case east.AlignLeft, east.AlignRight:
+		return model.AlignAt(c.Alignment == east.AlignRight, text)
+	case east.AlignNone:
+	}
+	return ""
 }
 
 // tableCellSpan returns the absolute byte range of a cell's content, without

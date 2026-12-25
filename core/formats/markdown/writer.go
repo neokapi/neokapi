@@ -2989,7 +2989,7 @@ func (w *Writer) writeFromEvents(ctx context.Context, events []*model.Part, out 
 				return err
 			}
 		}
-		return w.writeTable(rows, 0, out)
+		return w.writeTable(rows, 0, nil, out)
 	}
 
 	for i := 0; i < len(events); i++ {
@@ -3024,8 +3024,8 @@ func (w *Writer) writeFromEvents(ctx context.Context, events []*model.Part, out 
 			}
 			switch g.Type {
 			case "table":
-				end, rows, columns := w.collectTable(events, i)
-				if err := w.writeTable(rows, columns, out); err != nil {
+				end, rows, columns, sides := w.collectTable(events, i)
+				if err := w.writeTable(rows, columns, sides, out); err != nil {
 					return err
 				}
 				i = end
@@ -3482,8 +3482,9 @@ type mdRow struct {
 
 // collectTable walks from the `table` GroupStart at index start to its matching
 // GroupEnd. It returns the index of the matching GroupEnd (so the caller can
-// resume after it), the rows, and how many columns the table has.
-func (w *Writer) collectTable(events []*model.Part, start int) (end int, rows []mdRow, columns int) {
+// resume after it), the rows, how many columns the table has, and on which side
+// the texts of a column stand.
+func (w *Writer) collectTable(events []*model.Part, start int) (end int, rows []mdRow, columns int, sides map[int]projection.Side) {
 	// The shared assembler (projection.AssembleTable) groups and places the
 	// cells; the writer keeps its locale choice (cellRuns) and cell escaping. A
 	// GFM cell is one line, so the blocks of one cell are lines of it, and a
@@ -3501,7 +3502,7 @@ func (w *Writer) collectTable(events []*model.Part, start int) (end int, rows []
 		}
 		rows = append(rows, mr)
 	}
-	return end, rows, asm.Columns
+	return end, rows, asm.Columns, asm.ColumnSides(w.cellRuns)
 }
 
 // cellLineBreak separates the lines of a GFM table cell.
@@ -3510,8 +3511,9 @@ const cellLineBreak = "<br>"
 // writeTable renders accumulated rows as a GFM table of columns columns, or as
 // wide as its widest row where that is 0. The header row is the first row
 // flagged as a header (or carrying header cells); when none is present a blank
-// header is synthesised so the output is valid GFM.
-func (w *Writer) writeTable(rows []mdRow, columns int, out io.Writer) error {
+// header is synthesised so the output is valid GFM. sides is where the texts of a
+// column stand, for the columns that say.
+func (w *Writer) writeTable(rows []mdRow, columns int, sides map[int]projection.Side, out io.Writer) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -3557,11 +3559,7 @@ func (w *Writer) writeTable(rows []mdRow, columns int, out io.Writer) error {
 	var sb strings.Builder
 	sb.WriteString(tableRowLine(header))
 	sb.WriteByte('\n')
-	sep := make([]string, numCols)
-	for i := range sep {
-		sep[i] = "---"
-	}
-	sb.WriteString(tableRowLine(sep))
+	sb.WriteString(tableRowLine(delimiters(numCols, sides)))
 	lines := newBodyRows(numCols)
 	for _, r := range body {
 		sb.WriteByte('\n')
@@ -3570,6 +3568,24 @@ func (w *Writer) writeTable(rows []mdRow, columns int, out io.Writer) error {
 
 	_, err := io.WriteString(out, sb.String())
 	return err
+}
+
+// delimiters are the cells of the line under the heading of a table.
+func delimiters(numCols int, sides map[int]projection.Side) []string {
+	out := make([]string, numCols)
+	for i := range out {
+		switch sides[i] {
+		case projection.SideLeft:
+			out[i] = ":---"
+		case projection.SideCenter:
+			out[i] = ":---:"
+		case projection.SideRight:
+			out[i] = "---:"
+		case projection.SideNone:
+			out[i] = "---"
+		}
+	}
+	return out
 }
 
 // rowWidth returns the column count a row occupies: the max explicit column

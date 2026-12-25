@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -157,14 +159,16 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block) error {
 		}
 		rendered[id] = []byte(text)
 	}
+	out := &cellWriter{out: w.Output}
 	renderRef := func(block *model.Block) ([]byte, error) {
 		// A nil block contributes nothing, matching a map miss.
 		if block == nil {
 			return nil, nil
 		}
+		out.cell = block.Type == blockTypeCell
 		return rendered[block.ID], nil
 	}
-	return format.BufferedSkeletonWrite(w.skeletonStore, blocks, w.Output, renderRef, nil)
+	return format.BufferedSkeletonWrite(w.skeletonStore, blocks, out, renderRef, nil)
 }
 
 // blockText renders a block's content for the byte-exact skeleton path: the
@@ -231,14 +235,19 @@ func (w *Writer) altError(block *model.Block, err error) error {
 // (renderInlineAsciidoc), not echoed from the source format's Data, so a foreign
 // document projects to clean AsciiDoc.
 func (w *Writer) blockTextNormalized(block *model.Block) string {
+	return renderInlineAsciidoc(w.runsNormalized(block))
+}
+
+// runsNormalized are the runs of a block in the language that is written. A
+// spreadsheet value cell shows its formatted display, never the stored value
+// (projection.DisplayRuns).
+func (w *Writer) runsNormalized(block *model.Block) []model.Run {
 	src, _ := block.Edition(block.Authoritative(model.AuthorityPolicy{}))
 	runs := src.Runs
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
 		runs = block.TargetRuns(w.Locale)
 	}
-	// A spreadsheet value cell shows its formatted display, never the stored
-	// value (projection.DisplayRuns).
-	return renderInlineAsciidoc(projection.DisplayRuns(block, runs))
+	return projection.DisplayRuns(block, runs)
 }
 
 // writeFromEvents renders a normalized AsciiDoc document from the ordered block
@@ -309,12 +318,13 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	// AsciiDoc has no blank-line row boundary to infer the column count from, so
 	// it collapses the grid into a single column (the reported bug). Promote the
 	// first row to a header when it is one.
+	sides := table.ColumnSides(w.runsNormalized)
 	if cols := table.Columns; cols > 0 {
 		attr := ""
 		if len(table.Rows) > 0 && table.Rows[0].Header {
 			attr = "%header,"
 		}
-		if _, err = fmt.Fprintf(w.Output, "[%scols=%d]\n", attr, cols); err != nil {
+		if _, err = fmt.Fprintf(w.Output, "[%scols=%s]\n", attr, colsValue(cols, sides)); err != nil {
 			return end, err
 		}
 	}
@@ -330,10 +340,18 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	for _, row := range table.Rows {
 		for _, c := range row.Cells {
 			var lines []string
-			for _, b := range c.Blocks() {
+			blocks := c.Blocks()
+			for _, b := range blocks {
 				lines = append(lines, escapeCellPipes(w.proseNormalized(b)))
 			}
-			if _, err = io.WriteString(w.Output, cellLine(c.ColSpan, c.RowSpan, lines)); err != nil {
+			spec := cellSpan(c.ColSpan, c.RowSpan)
+			if side := projection.SideOf(blocks, w.runsNormalized); side != sides[c.Column] && len(blocks) > 0 {
+				if side == projection.SideNone {
+					side = projection.StartSide(blocks[0], w.runsNormalized)
+				}
+				spec += sideMark[side]
+			}
+			if _, err = io.WriteString(w.Output, cellLine(spec, lines)); err != nil {
 				return end, err
 			}
 		}
@@ -342,10 +360,58 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	return end, err
 }
 
-// cellLine is a table cell on a line of its own. Its blocks are lines of it, and
-// a cell with none is empty.
-func cellLine(colSpan, rowSpan int, lines []string) string {
-	line := cellSpan(colSpan, rowSpan) + "|"
+// sideMark is how AsciiDoc writes the side of a column or a cell.
+var sideMark = map[projection.Side]string{
+	projection.SideLeft: "<", projection.SideCenter: "^", projection.SideRight: ">",
+}
+
+// colsValue is the value of a cols attribute for a table of columns columns.
+func colsValue(columns int, sides map[int]projection.Side) string {
+	if len(sides) == 0 {
+		return strconv.Itoa(columns)
+	}
+	// The columns are in groups that begin at from and stand on one side. A table
+	// can claim far more columns than it has cells, so only those with a side are
+	// gone through.
+	type group struct {
+		from int
+		mark string
+	}
+	var groups []group
+	add := func(from int, mark string) {
+		if len(groups) == 0 || groups[len(groups)-1].mark != mark {
+			groups = append(groups, group{from, mark})
+		}
+	}
+	next := 0
+	for _, column := range slices.Sorted(maps.Keys(sides)) {
+		if column > next {
+			add(next, "")
+		}
+		add(column, sideMark[sides[column]])
+		next = column + 1
+	}
+	if next < columns {
+		add(next, "")
+	}
+	specs := make([]string, len(groups))
+	for i, g := range groups {
+		to := columns
+		if i+1 < len(groups) {
+			to = groups[i+1].from
+		}
+		specs[i] = g.mark + "1"
+		if n := to - g.from; n > 1 {
+			specs[i] = strconv.Itoa(n) + "*" + specs[i]
+		}
+	}
+	return `"` + strings.Join(specs, ",") + `"`
+}
+
+// cellLine is a table cell on a line of its own, after its specifier. Its blocks
+// are lines of it, and a cell with none is empty.
+func cellLine(spec string, lines []string) string {
+	line := spec + "|"
 	if len(lines) > 0 {
 		line += " " + strings.Join(lines, " +\n")
 	}
@@ -402,7 +468,7 @@ func (w *Writer) writeBlockNormalized(block *model.Block, sep func() error) erro
 	switch role {
 	case model.RoleTableHeader, model.RoleTableCell:
 		at := block.TablePlace()
-		_, err := io.WriteString(w.Output, cellLine(at.Columns, at.Rows, []string{text}))
+		_, err := io.WriteString(w.Output, cellLine(cellSpan(at.Columns, at.Rows), []string{text}))
 		return err
 	case model.RoleListItem:
 		level := max(block.HeadingLevel(), 1)

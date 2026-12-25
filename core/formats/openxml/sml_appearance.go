@@ -16,8 +16,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"golang.org/x/text/unicode/bidi"
-
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -391,29 +389,10 @@ func (l cellLook) alignment(text string) model.Align {
 	case "justify", "distributed":
 		return model.AlignJustify
 	case "left", "right":
-		fromRight := l.xf.order == "2" || l.xf.order != "1" && startsFromRight(text)
+		fromRight := l.xf.order == "2" || l.xf.order != "1" && model.RunsFromRight(text)
 		if fromRight == (l.xf.align == "left") {
 			return model.AlignEnd
 		}
 	}
 	return ""
-}
-
-// startsFromRight reports whether the first letter of text is of a script that
-// runs from right to left. It gives up on a text that has none for long, because a
-// text is asked about for each of its cells.
-func startsFromRight(text string) bool {
-	for i, r := range text {
-		if i >= 200 {
-			return false
-		}
-		p, _ := bidi.LookupRune(r)
-		switch p.Class() {
-		case bidi.L:
-			return false
-		case bidi.R, bidi.AL:
-			return true
-		}
-	}
-	return false
 }

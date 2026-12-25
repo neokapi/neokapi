@@ -70,11 +70,7 @@ func fragmentTableMarkdown(node *projection.RenderNode) string {
 	var b strings.Builder
 	b.WriteString(line(cells(grid[0])))
 	b.WriteByte('\n')
-	sep := make([]string, width)
-	for i := range sep {
-		sep[i] = "---"
-	}
-	b.WriteString(line(sep))
+	b.WriteString(line(delimiters(width, nil)))
 	for _, r := range grid[1:] {
 		b.WriteByte('\n')
 		b.WriteString(line(cells(r)))

@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/formats"
+	"github.com/neokapi/neokapi/core/formats/asciidoc"
 	"github.com/neokapi/neokapi/core/formats/html"
 	"github.com/neokapi/neokapi/core/formats/openxml"
 	"github.com/neokapi/neokapi/core/model"
@@ -285,6 +286,24 @@ var claimedLooks = []struct {
 		name: "a book that names one chapter many times", few: 100, read: bookReader,
 		file: func(t *testing.T, n int) string { return bookFile(t, 1, n, "", strings.Repeat("<p>x</p>", 20*n)) },
 	},
+	{
+		name: "a mark for each of many columns", few: fewCells, read: asciidocReader, looks: model.AppearanceAnnotation{Align: model.AlignEnd},
+		file: func(_ *testing.T, n int) string {
+			return `[cols="` + strings.Repeat(">,^,", n/2) + "1\"]\n|===\n" + strings.Repeat("|x\n", n) + "|===\n"
+		},
+	},
+	{
+		name: "many tables with a mark for every column there can be", few: fewCells, read: asciidocReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter},
+		file: func(_ *testing.T, n int) string {
+			return strings.Repeat("[cols=999999999*^]\n|===\n|x\n|===\n\n", n)
+		},
+	},
+	{
+		name: "many cells that repeat over every column there can be", few: fewCells, read: asciidocReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter},
+		file: func(_ *testing.T, n int) string {
+			return "[cols=999999999]\n|===\n" + strings.Repeat("999999999*^|x\n", n) + "|===\n"
+		},
+	},
 }
 
 func officeReader() format.DataFormatReader { return openxml.NewReader() }
@@ -317,6 +336,8 @@ func sheetFile(t *testing.T, styles, texts string, sheets, rows int, row func(b 
 
 // redOnYellow is one cell format that has a colour, on a cell that has another.
 const redOnYellow = `<fonts><font/><font><color rgb="FFFF0000"/></font></fonts><fills><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill></fills>`
+
+func asciidocReader() format.DataFormatReader { return asciidoc.NewReader() }
 
 func pageReader() format.DataFormatReader { return html.NewReader() }
 
