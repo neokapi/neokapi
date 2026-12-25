@@ -84,6 +84,20 @@ sends both. A language somebody turned off in Bowrain leaves your list too.
 
 Two checkouts that push the same `kapi.yaml` do not get in each other's way.
 
+### Rules that wait for approval {#rules-that-wait-for-approval}
+
+An edit to a preferred or forbidden term waits until somebody approves it in
+[Review](/server/review). The push names those terms. Your checkout keeps using
+your version until your next pull, which reads that it waits and names it:
+
+| Your change | After that pull, until it is approved |
+| --- | --- |
+| You added a rule | It is a suggestion, and `kapi check` doesn't fail on it |
+| You changed a rule | The old wording applies |
+| You removed a rule | The rule applies again |
+
+After the approval, the next pull brings your version back.
+
 ### Files you deleted or moved {#files-you-deleted-or-moved}
 
 - **Deleted.** After a push to `main`, the file leaves the project's lists,

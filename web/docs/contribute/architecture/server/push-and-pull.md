@@ -752,6 +752,12 @@ The contracts are:
   The report lists the terms at those points under `outside_region`, only from
   what the push sent, so the person can send the others in a change of their
   own. An edit that stands as a suggestion is never counted as applied.
+- **A pull says what waits for approval.** A rule applies in the checkout that
+  wrote it until a pull reads that the server keeps it for approval. From then
+  on a new rule is a suggestion there, a changed rule applies as it was before,
+  and a removed rule applies again. The pull that reads this lists each change
+  under `waiting`, and says what applies until somebody approves it. A machine
+  that never had the change in force lists nothing.
 - **A refused context part is named.** The server answers with a code. The
   message then states the number of operations and that nothing was stored,
   content included (`transfer.ContextRefusedError`).

@@ -27,6 +27,10 @@ type ContextExchange struct {
 	// region the sender manages terms in. The venue recorded each change that
 	// holds one as a suggestion.
 	OutsideRegion []string `json:"outside_region,omitempty"`
+	// Waiting lists the changes this checkout had in force that the venue
+	// keeps for a person to approve, by what the command read. Each is listed
+	// by the command that first reads it.
+	Waiting []WaitingChange `json:"waiting,omitempty"`
 	// Skipped says why the command exchanged no context, such as a project
 	// that is in no workspace.
 	Skipped string `json:"skipped,omitempty"`
@@ -75,6 +79,12 @@ func (c ContextExchange) Plain() ContextExchange {
 		files = append(files, RulesFileChange{Path: termtext.Plain(f.Path, contextPathLimit), Action: termtext.Plain(f.Action, contextPathLimit)})
 	}
 	c.RulesFiles = files
+	waiting := make([]WaitingChange, 0, len(c.Waiting))
+	for _, change := range c.Waiting {
+		change.Name = termtext.Plain(change.Name, contextConceptLimit)
+		waiting = append(waiting, change)
+	}
+	c.Waiting = waiting
 	c.LeftToReview, c.OutsideRegion = plainNames(c.LeftToReview), plainNames(c.OutsideRegion)
 	return c
 }
@@ -138,6 +148,7 @@ func WriteContext(w io.Writer, exchange *ContextExchange) {
 	if c.Read > 0 {
 		fmt.Fprintf(w, "Read %s of the project's context\n", operations(c.Read))
 	}
+	WriteWaiting(w, c.Waiting)
 	WriteOpenConflicts(w, c.Conflicts)
 	if c.Sent > 0 {
 		fmt.Fprintf(w, "Sent %s of the project's context\n", operations(c.Sent))

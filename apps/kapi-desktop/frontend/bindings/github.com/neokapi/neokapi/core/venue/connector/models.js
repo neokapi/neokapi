@@ -239,6 +239,16 @@ export class ContextExchange {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Waiting lists the changes this checkout had in force that the venue
+             * keeps for a person to approve, by what the command read. Each is listed
+             * by the command that first reads it.
+             * @member
+             * @type {WaitingChange[] | undefined}
+             */
+            this["waiting"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Skipped says why the command exchanged no context, such as a project
              * that is in no workspace.
              * @member
@@ -302,8 +312,9 @@ export class ContextExchange {
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType3;
         const $$createField3_0 = $$createType3;
-        const $$createField7_0 = $$createType5;
+        const $$createField4_0 = $$createType5;
         const $$createField8_0 = $$createType7;
+        const $$createField9_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("left_to_review" in $$parsedSource) {
             $$parsedSource["left_to_review"] = $$createField2_0($$parsedSource["left_to_review"]);
@@ -311,11 +322,14 @@ export class ContextExchange {
         if ("outside_region" in $$parsedSource) {
             $$parsedSource["outside_region"] = $$createField3_0($$parsedSource["outside_region"]);
         }
+        if ("waiting" in $$parsedSource) {
+            $$parsedSource["waiting"] = $$createField4_0($$parsedSource["waiting"]);
+        }
         if ("conflicts" in $$parsedSource) {
-            $$parsedSource["conflicts"] = $$createField7_0($$parsedSource["conflicts"]);
+            $$parsedSource["conflicts"] = $$createField8_0($$parsedSource["conflicts"]);
         }
         if ("rules_files" in $$parsedSource) {
-            $$parsedSource["rules_files"] = $$createField8_0($$parsedSource["rules_files"]);
+            $$parsedSource["rules_files"] = $$createField9_0($$parsedSource["rules_files"]);
         }
         return new ContextExchange(/** @type {Partial<ContextExchange>} */($$parsedSource));
     }
@@ -426,12 +440,63 @@ export class UnwrittenEdition {
     }
 }
 
+/**
+ * WaitingChange is a change to a term or a voice that this checkout had in
+ * force, and that the venue keeps for a person to approve.
+ */
+export class WaitingChange {
+    /**
+     * Creates a new WaitingChange instance.
+     * @param {Partial<WaitingChange>} [$$source = {}] - The source object to create the WaitingChange.
+     */
+    constructor($$source = {}) {
+        if (!("kind" in $$source)) {
+            /**
+             * Kind is ConflictTerm or ConflictVoice.
+             * @member
+             * @type {string}
+             */
+            this["kind"] = "";
+        }
+        if (!("name" in $$source)) {
+            /**
+             * Name is the word the change is about, or the voice's name.
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("change" in $$source)) {
+            /**
+             * Change is ChangeAdded, ChangeChanged or ChangeRemoved.
+             * @member
+             * @type {string}
+             */
+            this["change"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new WaitingChange instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {WaitingChange}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new WaitingChange(/** @type {Partial<WaitingChange>} */($$parsedSource));
+    }
+}
+
 // Private type creation functions
 const $$createType0 = ConflictVersion.createFrom;
 const $$createType1 = ConflictField.createFrom;
 const $$createType2 = $Create.Array($$createType1);
 const $$createType3 = $Create.Array($Create.Any);
-const $$createType4 = ContextConflict.createFrom;
+const $$createType4 = WaitingChange.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = RulesFileChange.createFrom;
+const $$createType6 = ContextConflict.createFrom;
 const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = RulesFileChange.createFrom;
+const $$createType9 = $Create.Array($$createType8);

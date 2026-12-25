@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -18,6 +19,7 @@ func TestContextMessageCarriesEveryField(t *testing.T) {
 		Conflicts:    []venueconn.ContextConflict{{Kind: venueconn.ConflictTerm, ID: "c-1", Name: "basket", Removed: venueconn.SideYours}},
 		RulesFiles:   []venueconn.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
 		LeftToReview: []string{"boat"}, OutsideRegion: []string{"ship"},
+		Waiting: []venueconn.WaitingChange{{Kind: venueconn.ConflictTerm, Name: "wharf", Change: venueconn.ChangeRemoved}},
 	}
 	for i, v := 0, reflect.ValueOf(*in); i < v.NumField(); i++ {
 		assert.False(t, v.Field(i).IsZero(), "the test sets %s", v.Type().Field(i).Name)
@@ -35,4 +37,5 @@ func TestContextMessageCarriesEveryField(t *testing.T) {
 	assert.Equal(t, "updated", got.GetRulesFiles()[0].GetAction())
 	assert.Equal(t, []string{"boat"}, got.GetLeftToReview())
 	assert.Equal(t, []string{"ship"}, got.GetOutsideRegion())
+	assert.Equal(t, "term wharf removed", strings.Join([]string{got.GetWaiting()[0].GetKind(), got.GetWaiting()[0].GetName(), got.GetWaiting()[0].GetChange()}, " "))
 }

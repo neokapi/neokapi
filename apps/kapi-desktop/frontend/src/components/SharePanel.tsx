@@ -34,6 +34,7 @@ import { usePreviewPort } from "../lib/previewPort";
 import { api } from "../hooks/useApi";
 import type {
   ContextSyncResult,
+  WaitingChange,
   ProjectServer,
   ProjectSharing,
   ShareRungID,
@@ -495,6 +496,19 @@ function ContactTime({ iso }: { iso: string }) {
   return <When iso={iso} dateStyle={sameDay ? "none" : "medium"} timeStyle="short" />;
 }
 
+/** What applies in this checkout until somebody approves the change. */
+function untilApproved({ kind, change }: WaitingChange): string {
+  const voice = kind === "voice";
+  switch (change) {
+    case "removed":
+      return t("still applies");
+    case "changed":
+      return voice ? t("applies in its old version") : t("applies in its old wording");
+    default:
+      return voice ? t("doesn't apply") : t("is a suggestion, and a check doesn't fail on it");
+  }
+}
+
 /** What one sync did: "Pulled 3, pushed 2, rules files written". */
 function SyncResultLine({ result }: { result: ContextSyncResult }) {
   const pulled = result.pull?.merged ?? 0;
@@ -517,6 +531,22 @@ function SyncResultLine({ result }: { result: ContextSyncResult }) {
               more: (result.pull?.passed_over_total ?? 0) - (result.pull?.passed_over?.length ?? 0),
             })}
         </p>
+      )}
+      {(result.pull?.waiting?.length ?? 0) > 0 && (
+        <div data-slot="share-sync-waiting" className="mt-1 text-xs text-muted-foreground">
+          <p>{t("These changes wait for approval. Until then:")}</p>
+          <ul className="list-disc pl-4">
+            {/* Two rules can name the same word, so the position is part of the key. */}
+            {result.pull?.waiting?.map((change, i) => (
+              <li key={`${i} ${change.kind} ${change.name}`}>
+                <span translate="no" className="font-medium text-foreground">
+                  {change.name}
+                </span>{" "}
+                {untilApproved(change)}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {(result.push?.left_to_review?.length ?? 0) > 0 && (
         <p data-slot="share-sync-left-to-review" className="mt-1 text-xs text-muted-foreground">

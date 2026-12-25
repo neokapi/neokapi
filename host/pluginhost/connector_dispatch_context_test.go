@@ -29,7 +29,7 @@ func TestPullRouteReportsTheContext(t *testing.T) {
 	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
 	t.Setenv("KAPI_NO_PROJECT", "")
 	t.Setenv("KAPI_PROJECT", "")
-	t.Setenv("FAKE_DAEMON_CONTEXT", `{"read":3,"conflicts":[{"kind":"term","id":"c-1","name":"basket","fields":[{"field":"definition","yours":{"entry":"0wsv3m38zdabcdefghjkmnpq","value":"\"Holds it.\""},"theirs":{"entry":"0wsv3p9c2tabcdefghjkmnpq","value":"null","by":"Ben"}}]}],"rules_files":[{"path":".kapi/rules.md","action":"updated"}],"left_to_review":["boat"],"outside_region":["ship"]}`)
+	t.Setenv("FAKE_DAEMON_CONTEXT", `{"read":3,"conflicts":[{"kind":"term","id":"c-1","name":"basket","fields":[{"field":"definition","yours":{"entry":"0wsv3m38zdabcdefghjkmnpq","value":"\"Holds it.\""},"theirs":{"entry":"0wsv3p9c2tabcdefghjkmnpq","value":"null","by":"Ben"}}]}],"rules_files":[{"path":".kapi/rules.md","action":"updated"}],"left_to_review":["boat"],"outside_region":["ship"],"waiting":[{"kind":"term","name":"wharf","change":"removed"}]}`)
 	r := newConnectorRoute(t)
 
 	var err error
@@ -40,6 +40,7 @@ func TestPullRouteReportsTheContext(t *testing.T) {
 	assert.Contains(t, out, ".kapi/rules.md (updated)")
 	assert.Contains(t, out, "Your decision on 1 rule is saved as a suggestion: boat.")
 	assert.Contains(t, out, "1 term is outside the region you manage: ship.")
+	assert.Contains(t, out, "1 change to the project's rules waits for approval:\n  wharf: removed. Until then it still applies.")
 
 	out = stdoutOf(t, func() { err = r.dispatch(t, "pull", "-p", proj, "--json") })
 	require.NoError(t, err)
@@ -54,6 +55,7 @@ func TestPullRouteReportsTheContext(t *testing.T) {
 		RulesFiles:    []connector.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
 		LeftToReview:  []string{"boat"},
 		OutsideRegion: []string{"ship"},
+		Waiting:       []connector.WaitingChange{{Kind: connector.ConflictTerm, Name: "wharf", Change: connector.ChangeRemoved}},
 	}, *got.Context)
 }
 
