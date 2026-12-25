@@ -463,8 +463,13 @@ For **plugin-contributed members**, segmentation connects its engines from the
 manifest `segmenters[]` capability to the segmentation engine sub-registry over
 a dedicated `Segment` RPC ([the plugin system](plugin-system.md)). Segmentation
 members are small sub-components (text → boundaries) and are not full tools. The
-other groups' members are full block-processing tools. A manifest and daemon
-transport for adding those is **not yet built**.
+other groups' members are full block-processing tools.
+
+:::note[Not built yet]
+A plugin cannot add a member to a group other than segmentation. Neither the
+manifest nor the plugin protocol has a form for it
+([#5322](https://github.com/neokapi/neokapi/issues/5322)).
+:::
 
 A group is a single registry entry, so consumers that expect a flat list work
 unchanged. One group definition supports two renderings:

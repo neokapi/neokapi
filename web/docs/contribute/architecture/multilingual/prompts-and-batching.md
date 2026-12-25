@@ -405,6 +405,13 @@ segment, so output tokens grow, and output costs several times as much as
 input. The two effects cancel out, and the cost stays flat. On *every*
 provider, batching increases throughput.
 
+:::note[Not built yet]
+kapi never asks a provider to cache the fixed part of a prompt. Caching charges
+the overhead of each call at a fraction of the input rate. It is the largest
+saving that the measurements show and kapi does not use. It would also reduce
+the cost advantage of batching ([#5325](https://github.com/neokapi/neokapi/issues/5325)).
+:::
+
 **The output limit constrains a batch in practice, and it raises cost instead
 of breaking output.** A blocking call can emit at most our own non-streaming
 limit. This is not a model limit. It exists because a synchronous HTTP
@@ -427,22 +434,17 @@ shows on that scale.
 The record exists because model aliases are not stable: the same alias points
 to different weights over time. Run the sweep again when the models change.
 
-## Open questions {#open}
+### Limits of the measurement {#limits-of-the-measurement}
 
-- **No provider uses prompt caching.** Caching targets exactly the fixed
-  per-call overhead that dominates the cost of small batches, at a fraction of
-  the input rate. It is the largest unused saving the eval has found. Using it
-  would also reduce the cost advantage of batching.
 - **Routes billed by subscription have no cost figure.** They are not billed
-  per token, and their reported token counts do not describe an API call. To
-  cost them, you would need a sweep against the metered API.
-- **Streaming could raise the output limit.** The measured gains from batching
-  level off before that limit, so these results do not show a benefit from
-  raising it.
-- **The measurement uses one target language.** German was chosen to test the
-  output budget with relatively long translations. Other languages may have
-  different length and tokenization costs. The harness accepts a target flag
-  for more measurements.
+  per token, and their reported token counts do not describe an API call. Their
+  cost takes a sweep against the metered API.
+- **A higher output limit shows no benefit.** Streaming would allow one, but the
+  measured gains from batching level off before the present limit.
+- **There is one target language.** German was chosen to test the output budget
+  with relatively long translations. Other languages may have different length
+  and tokenization costs. The harness accepts a target flag for more
+  measurements.
 
 ## Related {#related}
 

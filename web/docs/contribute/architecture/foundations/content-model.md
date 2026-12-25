@@ -417,10 +417,17 @@ point of its own.
 A preview shows span facts separately from judgements
 ([how](../../implementation/foundations/content-model-in-go.md#span-facts-in-a-preview)).
 
-:::note[Not yet built]
-Readers other than [those listed](../../implementation/foundations/content-model-in-go.md#span-facts-readers-record) do not record span facts yet. A voice profile has
-no form per language. So a span's words are checked only against its language's
-terms, and no voice applies to them.
+:::note[Not built yet]
+Only [some readers](../../implementation/foundations/content-model-in-go.md#span-facts-readers-record)
+record span facts. The others leave words in another language, quotations and
+code unmarked ([#5323](https://github.com/neokapi/neokapi/issues/5323)).
+:::
+
+:::note[Not built yet]
+A voice profile adjusts its tone and examples per language, but not its patterns
+and style limits. So the words of a span in another language are checked against
+that language's terms, and no rule of the voice applies to them
+([#5324](https://github.com/neokapi/neokapi/issues/5324)).
 :::
 
 Overlay span values and annotation values are both typed payloads. They are
