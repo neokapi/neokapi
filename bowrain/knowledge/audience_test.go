@@ -96,6 +96,9 @@ func TestAudiences_ComeFromWhatAChangeSetNames(t *testing.T) {
 			Replaces: &termtypes.ConceptRelation{ID: "r2", SourceID: "open", TargetID: "of-c"},
 		})}}, want: Audience{OneOf: [][]string{{"a"}, {"c"}}}},
 		{name: "a relation it removes", ops: []ChangeSetOp{{Op: OpRelationRemove, Payload: payload(t, RelationRemovePayload{RelationID: "r1"})}}, want: Audience{OneOf: [][]string{{"c"}}}, file: "c", named: true},
+		{name: "a relation that is gone, as its author read it", ops: []ChangeSetOp{{Op: OpRelationRemove, Payload: payload(t, RelationRemovePayload{
+			RelationID: "r9", Relation: &termtypes.ConceptRelation{ID: "r9", SourceID: "open", TargetID: "of-c", Note: "a note"},
+		})}}, want: Audience{OneOf: [][]string{{"c"}}}, file: "c", named: true},
 		{name: "a relation that is gone", ops: []ChangeSetOp{{Op: OpRelationRemove, Payload: payload(t, RelationRemovePayload{RelationID: "r9"})}}, named: true},
 		{name: "a context log it releases", ops: []ChangeSetOp{{Op: OpLogRelease, Payload: payload(t, LogReleasePayload{ProjectID: "a"})}}, want: Audience{OneOf: [][]string{{"a"}}}, file: "a", named: true},
 		{name: "a push", from: "a", ops: []ChangeSetOp{about("open")}, want: Audience{OneOf: [][]string{{"a"}}}, file: "a", named: true},
@@ -181,6 +184,11 @@ func TestEditsOf(t *testing.T) {
 		{ops: op(OpRelationAdd, RelationAddPayload{Relation: termtypes.ConceptRelation{ID: "r2", SourceID: "open", TargetID: "of-a"}}), want: edit{at: []string{"of-a in a", "open"}}},
 		{ops: op(OpRelationRemove, RelationRemovePayload{RelationID: "r1"}), want: edit{at: []string{"of-c in c", "open"}}},
 		{ops: op(OpRelationRemove, RelationRemovePayload{RelationID: "r9"}), want: edit{unknown: true}},
+		// What an author says of a relation adds to what the workspace holds.
+		{
+			ops:  op(OpRelationRemove, RelationRemovePayload{RelationID: "r1", Relation: &termtypes.ConceptRelation{ID: "r1", SourceID: "open", TargetID: "of-a"}}),
+			want: edit{at: []string{"of-a in a", "of-c in c", "open"}},
+		},
 		{ops: op(OpLogRelease, LogReleasePayload{ProjectID: "a", Ops: []string{"op1", "op2"}, Digest: "d"}), want: edit{waiting: "op1 of a"}, more: edits{{waiting: "op2 of a"}}},
 		{ops: []ChangeSetOp{{Op: OpTermAdd, Payload: []byte(`{"concept_id":7}`)}}, want: edit{unread: true}},
 		{ops: []ChangeSetOp{{Op: "term.move", Payload: []byte(`{"concept_id":"of-a"}`)}}, want: edit{unread: true}},
