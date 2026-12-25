@@ -27,23 +27,6 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// reach answers where an effect wider than one project lands, as the
-// workspace's logs stand when the append is judged (txReach).
-type reach interface {
-	// Bound returns the projects of the workspace whose logs are bound.
-	Bound(ctx context.Context) ([]string, error)
-	// ConceptProjects returns the projects a concept applies in, every bound
-	// project once it is widened. held is false for a concept no project
-	// holds.
-	ConceptProjects(ctx context.Context, conceptID string) (projects []string, held bool, err error)
-	// RelationConcepts returns the two concepts a relation joins. held is
-	// false for a relation no project holds.
-	RelationConcepts(ctx context.Context, relationID string) (concepts []string, held bool, err error)
-	// Holding returns the bound projects whose logs hold the write op as an
-	// open suggestion.
-	Holding(ctx context.Context, op workspace.Op) ([]string, error)
-}
-
 // Project is the project an append lands in.
 type Project struct {
 	ID  string
@@ -152,6 +135,7 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		adm contextop.Admission
 	}
 	out := make([]judgedPart, len(parts))
+	logs := &sharedReading{tx: tx}
 	answer, suggested := false, false
 	for i, part := range parts {
 		project, batch := part.Project, part.Batch
@@ -166,7 +150,7 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		}
 		lt := &logTx{
 			tx: tx, project: project, pusher: p.Pusher(), batch: batch,
-			reach:   &txReach{tx: tx, project: project.ID},
+			logs: logs, limited: p.Limited(),
 			canRead: p.At(project.ID).Has(platauth.PermViewContent),
 		}
 		judgedAs := Principal(p, project.ID)
@@ -338,10 +322,15 @@ type logTx struct {
 	project Project
 	pusher  platstore.Pusher
 	batch   Batch
-	reach   reach
+	// logs reads the logs of the workspace, for where a write lands.
+	logs *sharedReading
 	// wrote is what the operations judged so far in this append put, by
 	// where each lands (landing).
 	wrote batchWrites
+	// limited reports that the principal's grants reach less than everything
+	// (principal.Principal.Limited), so landing works out the points of a
+	// write.
+	limited bool
 
 	// A repeated removal needs evidence from this project's readable log
 	// as it stood before the push. The batch cannot supply its own proof.
@@ -466,15 +455,24 @@ func (l *logTx) base(ctx context.Context, op workspace.Op) (string, error) {
 // landing works out where an operation's effect lands. A workspace write
 // lands in the workspace and every bound project. A terms write lands in
 // this project and in every project each concept it puts applies in. A keep or
-// a drop lands in every project whose log holds the suggestion too.
+// a drop lands in every project whose log holds the suggestion too. For a
+// principal with a limit the landing holds the points the write governs.
 func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.KindRule, byID map[string]workspace.Op) (contextop.Landing, error) {
+	logs, err := l.logs.read(ctx, l.project)
+	if err != nil {
+		return contextop.Landing{}, err
+	}
 	switch rule.Reach {
 	case contextop.ReachWorkspace:
-		bound, err := l.reach.Bound(ctx)
+		bound, err := logs.reach.Bound(ctx)
 		if err != nil {
 			return contextop.Landing{}, err
 		}
-		return contextop.Landing{Workspace: true, Projects: bound}, nil
+		points, err := l.points(ctx, op, byID)
+		if err != nil {
+			return contextop.Landing{}, err
+		}
+		return contextop.Landing{Workspace: true, Projects: bound, Points: points}, nil
 	case contextop.ReachShared:
 		out := contextop.Landing{Projects: []string{l.project.ID}}
 		if op.Kind != projector.KindTerms {
@@ -504,7 +502,7 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 			}
 			concepts := []string{t.concept}
 			if t.relation != "" {
-				joined, held, err := l.reach.RelationConcepts(ctx, t.relation)
+				joined, held, err := logs.reach.RelationConcepts(ctx, t.relation)
 				if err != nil {
 					return contextop.Landing{}, err
 				}
@@ -521,7 +519,7 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 				concepts = joined
 			}
 			for _, id := range concepts {
-				projects, held, err := l.reach.ConceptProjects(ctx, id)
+				projects, held, err := logs.reach.ConceptProjects(ctx, id)
 				if err != nil {
 					return contextop.Landing{}, err
 				}
@@ -539,17 +537,72 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 		}
 		if cause, ok := resolves(op); ok {
 			if suggestion, ok := byID[cause]; ok {
-				holding, err := l.reach.Holding(ctx, suggestion)
+				holding, err := logs.reach.Holding(ctx, suggestion)
 				if err != nil {
 					return contextop.Landing{}, err
 				}
 				add(holding)
 			}
 		}
+		if out.Points, err = l.points(ctx, op, byID); err != nil {
+			return contextop.Landing{}, err
+		}
 		l.wrote.record(change, out.Projects)
 		return out, nil
 	}
 	return contextop.Landing{}, nil
+}
+
+// points are the points a write of terms, or of where terms apply, governs,
+// for a principal with a limit. The write says itself what it changes, and an
+// answer to a suggestion governs the points of the suggestion too. A write
+// whose points cannot be told governs the whole project.
+func (l *logTx) points(ctx context.Context, op workspace.Op, byID map[string]workspace.Op) ([]contextop.Point, error) {
+	if !l.limited || op.Kind != projector.KindTerms && op.Kind != projector.KindRules {
+		return nil, nil
+	}
+	ops := []workspace.Op{op}
+	if cause, ok := resolves(op); ok {
+		if suggestion, ok := byID[cause]; ok {
+			ops = append(ops, suggestion)
+		}
+	}
+	logs, err := l.logs.read(ctx, l.project)
+	if err != nil {
+		return nil, err
+	}
+	var points []contextop.Point
+	for _, op := range ops {
+		change, whole, err := l.termsOf(ctx, op)
+		if err != nil {
+			return nil, err
+		}
+		if whole {
+			points = append(points, contextop.Point{})
+		}
+		at, err := logs.pointsOf(ctx, change, l.wrote, l.project.ID)
+		if err != nil {
+			return nil, err
+		}
+		points = append(points, at...)
+	}
+	if len(points) == 0 {
+		points = append(points, contextop.Point{})
+	}
+	return points, nil
+}
+
+// termsOf is the change of terms a write makes. A rules write changes the
+// concepts it puts in force across the workspace, or takes back from it. whole
+// reports one that also changes a rule of another kind, which holds in every
+// place.
+func (l *logTx) termsOf(ctx context.Context, op workspace.Op) (change projector.TermsChange, whole bool, err error) {
+	if op.Kind == projector.KindTerms {
+		change, err = projector.TermsChangeOf(ctx, l.reader(), op)
+		return change, false, err
+	}
+	concepts, others, err := projector.WidenedConceptsOf(ctx, l.reader(), op)
+	return projector.TermsChange{DeleteConcepts: concepts}, others, err
 }
 
 // WritePermission is what a principal needs to write to a project's log at

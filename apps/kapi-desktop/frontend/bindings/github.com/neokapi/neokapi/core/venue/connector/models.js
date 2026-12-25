@@ -87,6 +87,16 @@ export class ContextExchange {
         }
         if (/** @type {any} */(false)) {
             /**
+             * OutsideRegion names the terms this machine sent for a point outside the
+             * region the sender manages terms in. The venue recorded each change that
+             * holds one as a suggestion.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["outside_region"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Skipped says why the command exchanged no context, such as a project
              * that is in no workspace.
              * @member
@@ -149,17 +159,21 @@ export class ContextExchange {
      */
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType0;
-        const $$createField6_0 = $$createType2;
-        const $$createField7_0 = $$createType4;
+        const $$createField3_0 = $$createType0;
+        const $$createField7_0 = $$createType2;
+        const $$createField8_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("left_to_review" in $$parsedSource) {
             $$parsedSource["left_to_review"] = $$createField2_0($$parsedSource["left_to_review"]);
         }
+        if ("outside_region" in $$parsedSource) {
+            $$parsedSource["outside_region"] = $$createField3_0($$parsedSource["outside_region"]);
+        }
         if ("conflicts" in $$parsedSource) {
-            $$parsedSource["conflicts"] = $$createField6_0($$parsedSource["conflicts"]);
+            $$parsedSource["conflicts"] = $$createField7_0($$parsedSource["conflicts"]);
         }
         if ("rules_files" in $$parsedSource) {
-            $$parsedSource["rules_files"] = $$createField7_0($$parsedSource["rules_files"]);
+            $$parsedSource["rules_files"] = $$createField8_0($$parsedSource["rules_files"]);
         }
         return new ContextExchange(/** @type {Partial<ContextExchange>} */($$parsedSource));
     }

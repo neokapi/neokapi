@@ -206,8 +206,10 @@ type ContextObjectsPushed struct {
 	// Terms is set when governed terms wait for review: the change-set they
 	// wait in, and the terms (its ChangesetID and Waiting).
 	Terms *venue.PushTermsOutcome `json:"terms"`
-	// LeftToReview is venue.PushLedgerOutcome's, for this batch.
-	LeftToReview []string `json:"left_to_review,omitempty"`
+	// LeftToReview and OutsideRegion are venue.PushLedgerOutcome's, for this
+	// batch.
+	LeftToReview  []string `json:"left_to_review,omitempty"`
+	OutsideRegion []string `json:"outside_region,omitempty"`
 }
 
 // PutContextObjects writes one batch of objects, which the server writes in

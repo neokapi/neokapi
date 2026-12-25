@@ -784,6 +784,21 @@ records it: the server records its members' answers in each of those logs, as on
 append. Only an operation of the suggestion's own kind answers it. A keep or a
 drop that names a store write of another kind is refused.
 
+A member's permission can be limited to a region: some of the project's
+[coordinates](coordinates-and-governance.md). A terms write then needs the
+region at every point it changes, in every project where it lands:
+
+- the coordinates a concept it puts has in the write, and those it had before;
+- the coordinates of a concept it deletes, widens or narrows;
+- both ends of a relation it puts or deletes, and the ends the relation had;
+- for a keep or a drop, the points of the suggestion it answers, as the terms
+  stand when the answer is recorded.
+
+A concept without coordinates applies to the whole project, and so does a point
+that cannot be found. Only a permission without a limit reaches those. A write
+that reaches a point outside the region stands as a suggestion, whole. What is
+in force stays in force when a permission is limited later.
+
 If no project holds a concept or relation, a write must create it or
 repeat a removal that already took effect. For a repeated removal, the
 pusher must be able to read the project receiving the push. Its log must
@@ -963,11 +978,12 @@ permissions on the project in the request and in the workspace. Each permission 
 
 A tool never has review permission. A token whose scopes do not parse is
 rejected and is never resolved to its role. A write that lands in a project
-other than the one the principal was resolved on is evaluated by the narrower
-of its project and workspace permissions. A write that lands in several
-projects is evaluated by the intersection over them. The server resolves the
-principal once per request. The push worker reads the principal that the
-commit recorded in its manifest. The review gate uses the same resolver to
+other than the one the principal was resolved on is evaluated by what the
+member holds there. A write that lands in several projects is evaluated by the
+intersection over them, of the permissions and of the regions they reach. The
+server resolves the principal once per request. The push worker reads the
+principal that the commit recorded in its manifest, with what it holds in each
+project of the workspace. The review gate uses the same resolver to
 resolve the principal recorded in a stored write's stamp. The operation kinds,
 their effects and `PersonDecides` stay in `core/contextop`.
 

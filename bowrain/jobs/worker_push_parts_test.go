@@ -84,8 +84,10 @@ func newPartsEnvGranting(t *testing.T, granted platauth.Permission) *partsEnv {
 	// newPartsEnv's author manages terms, so the review gate gives the
 	// terminology part effect.
 	manager := func(string) termslog.Principals {
-		return func(_ context.Context, projectID string, by store.Pusher) (principal.Principal, error) {
-			return principal.Principal{Kind: principal.Person, UserID: by.UserID, ProjectID: projectID, Project: granted, Workspace: granted}, nil
+		return func(_ context.Context, by store.Pusher) (func(projectID string) (principal.Principal, error), error) {
+			return func(projectID string) (principal.Principal, error) {
+				return principal.Principal{Kind: principal.Person, UserID: by.UserID, ProjectID: projectID, Project: granted, Workspace: granted}, nil
+			}, nil
 		}
 	}
 	transition, err := NewPostgresPushTransition(t.Context(), db, cs, voice, ks, manager)
