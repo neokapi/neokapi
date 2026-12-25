@@ -1058,6 +1058,8 @@ func NewServer(cfg Config) *Server {
 	// The stream activity events create review tasks and announce ship
 	// gates (convergence_consumers.go).
 	s.subscribeConvergenceConsumers()
+	// Tasks whose work is done close by themselves (task_settle.go).
+	s.subscribeTaskSettle()
 	s.subscribePendingCarries()
 	// The review plan and the review inbox read a snapshot of each
 	// project's counts, recomputed in the background after changes.

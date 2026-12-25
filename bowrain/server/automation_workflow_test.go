@@ -127,6 +127,7 @@ func TestCreateReviewTasks_FanOutPerLocale(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{
 		"workflow_enabled": "true",
 	})
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 
 	frUser := addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 	deUser := addProjectMember(t, srv, wsID, projID, "reviewer", []string{"de-DE"})
@@ -173,6 +174,7 @@ func TestCreateReviewTasks_TranslateMode(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{
 		"workflow_enabled": "true",
 	})
+	textWaiting(t, srv, projID, "main")
 	addProjectMember(t, srv, wsID, projID, "translator", []string{"fr-FR"})
 
 	action := event.AutomationAction{
@@ -212,6 +214,7 @@ func TestCreateReviewTasks_DefaultOnWhenPropertyMissing(t *testing.T) {
 	srv, _, wsID := newWorkflowTestServer(t)
 
 	projID := createWorkflowProject(t, srv, wsID, nil) // no workflow_enabled property
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 	frUser := addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 
 	action := event.AutomationAction{Type: "create_review_tasks"}
@@ -246,6 +249,7 @@ func TestCreateReviewTasks_NoMembersReachesOwner(t *testing.T) {
 	srv, _, wsID := newWorkflowTestServer(t)
 
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{"workflow_enabled": "true"})
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 	// Deliberately add no project members.
 
 	srv.createReviewTasks(t.Context(),
@@ -352,6 +356,7 @@ func TestCompletionReviewTasks_ReviewGateSemantics(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			srv, _, wsID := newWorkflowTestServer(t)
 			projID := createWorkflowProject(t, srv, wsID, tt.props)
+			textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 			addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 
 			srv.convergence = newConvergenceOrchestrator(srv)
@@ -600,6 +605,7 @@ func TestWorkflowEndToEnd(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{
 		"workflow_enabled": "true",
 	})
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 	frUser := addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 	deUser := addProjectMember(t, srv, wsID, projID, "reviewer", []string{"de-DE"})
 
@@ -668,6 +674,7 @@ func TestWorkflowEndToEnd_SourceReviewGate(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{
 		"workflow_enabled": "true",
 	})
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 	addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 	addProjectMember(t, srv, wsID, projID, "reviewer", []string{"de-DE"})
 
@@ -776,6 +783,7 @@ func TestWorkflowDeduplication(t *testing.T) {
 	projID := createWorkflowProject(t, srv, wsID, map[string]string{
 		"workflow_enabled": "true",
 	})
+	textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
 	addProjectMember(t, srv, wsID, projID, "reviewer", []string{"fr-FR"})
 
 	action := event.AutomationAction{

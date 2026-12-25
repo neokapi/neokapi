@@ -76,7 +76,7 @@ the project can see. A rule that saves will fire.
 | ---------------------- | ---------------------------------------------------------------------------- |
 | `run_flow`             | Runs a flow over the project's stored content and writes the results back    |
 | `auto_translate`       | Starts translation jobs for the pushed items in every target language        |
-| `create_review_tasks`  | Opens a review task per target language for the project's reviewers          |
+| `create_review_tasks`  | Opens a review task for each target language in which something waits        |
 | `create_source_review` | Opens a source review task                                                    |
 | `notify`               | Tells the project's members in the app that the rule ran                     |
 

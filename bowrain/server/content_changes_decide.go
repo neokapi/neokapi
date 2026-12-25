@@ -63,6 +63,9 @@ type streamDecisions struct {
 	reviewed map[model.LocaleID]bool
 	// applied counts the decisions that moved a translation.
 	applied int
+	// sourcesApproved are the documents in which a decision approved the
+	// wording of a source.
+	sourcesApproved []string
 	// heldForSecondReviewer are the approvals of the sender's own
 	// correction that the separation-of-duties policy refuses, keyed by
 	// block id and locale. The correction lands, and Apply refuses the

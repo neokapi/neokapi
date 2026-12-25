@@ -587,13 +587,7 @@ func (s *Server) completeSourceProposalTasksOf(ctx context.Context, workspaceID,
 	if s.TaskStore == nil || len(ids) == 0 {
 		return
 	}
-	res, err := s.TaskStore.List(ctx, bstore.TaskQuery{
-		WorkspaceID: workspaceID,
-		ProjectID:   projectID,
-		Type:        string(bstore.TaskSourceReview),
-		Statuses:    []string{string(bstore.TaskStatusOpen), string(bstore.TaskStatusInProgress)},
-		Limit:       500,
-	})
+	open, err := s.openTasks(ctx, &platstore.Project{ID: projectID, WorkspaceID: workspaceID}, bstore.TaskSourceReview)
 	if err != nil {
 		return
 	}
@@ -601,7 +595,7 @@ func (s *Server) completeSourceProposalTasksOf(ctx context.Context, workspaceID,
 	if completedBy == "" {
 		completedBy = "system"
 	}
-	for _, t := range res.Tasks {
+	for _, t := range open {
 		if !ids[t.Data["proposal_id"]] {
 			continue
 		}

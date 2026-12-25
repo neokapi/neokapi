@@ -244,6 +244,8 @@ func (s *Server) HandleDeleteEditorProject(c *echo.Context) error {
 	if proj, err := s.ContentStore.GetProject(c.Request().Context(), pid); err == nil {
 		// An archived project does not publish (delivery.go).
 		s.requestContentRevoke(c, proj.WorkspaceID, pid, "archived")
+		by, _ := c.Get("user_id").(string)
+		s.settleTasks(context.WithoutCancel(c.Request().Context()), proj, by)
 	}
 
 	// Archiving is the delete a person performs; permanent deletion empties the
