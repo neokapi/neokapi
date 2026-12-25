@@ -12,13 +12,13 @@ import (
 )
 
 // Rules name the people of Forms. One name is written with its accent as a
-// character of its own.
+// character of its own, and one is found only as words of its own.
 func Rules() []redaction.Rule {
 	var out []redaction.Rule
 	for _, name := range []string{"Jane Quimby", "Zoë Quimby", "Rene\u0301e Quimby", "Griffin Quimby", "Anne-Quimby", "O'Quimby", "R&Quimby", "𠮷 Quimby"} {
 		out = append(out, redaction.Rule{Term: name, Category: redaction.CategoryPerson})
 	}
-	return out
+	return append(out, redaction.Rule{Term: "Max Quimby", Category: redaction.CategoryPerson, Flags: []string{redaction.FlagWholeWord}})
 }
 
 // Form is one way a text writes a name of Rules.
@@ -61,6 +61,31 @@ var Forms = []Form{
 	{"escaped", `Jane\u00a0Quimby`},
 	{"escaped, over two lines", `Jane\nQuimby`},
 	{"escaped, as a reference", `R\u0026amp;Quimby`},
+	{"a whole word", "Max Quimby"},
+	{"a whole word before a trademark sign", "Max Quimby™"},
+	{"a whole word before a service mark", "Max Quimby\u2120"},
+	{"a whole word between raised numbers", "¹Max Quimby²"},
+	{"a whole word before a sign and a word", "Max Quimby™Labs"},
+	{"a whole word before a space without width", "Max Quimby\u200bLabs"},
+	{"a whole word after a joiner", "Labs\u2060Max Quimby"},
+	{"a whole word before a variation selector", "Max Quimby\ufe0fLabs"},
+	{"a whole word before a soft hyphen", "Max Quimby\u00adLabs"},
+	{"a whole word before a reference", "Max Quimby&trade;"},
+	{"a whole word before a reference to nothing", "Max Quimby&#8203;Labs"},
+	{"a whole word, escaped", `Max Quimby\u2122`},
+}
+
+// Longer are the ways a text writes a longer word that begins or ends as the name
+// Rules look for as words of its own. None of them is that name.
+var Longer = []Form{
+	{"a longer word", "Max Quimbyton"},
+	{"a word that ends in the name", "McMax Quimby"},
+	{"a longer word with a soft hyphen", "Max Quim\u00adbyton"},
+	{"a longer word with a space without width", "Max Quim\u200bbyton"},
+	{"a longer word with an accent", "Max Quimbyé"},
+	{"a longer word with an accent of its own", "Max Quimbye\u0301"},
+	{"a longer word with a ligature", "Max Quimby\ufb01"},
+	{"a number", "Max Quimby2"},
 }
 
 // Sentence is a text that writes f.

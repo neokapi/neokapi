@@ -419,11 +419,43 @@ func (f *folded) find(w wording, category string) []Match {
 		}
 		r = f.anyCase
 	}
-	var out []Match
-	for _, at := range w.in(r.text) {
-		out = append(out, f.match(r, at, category))
+	if w.text == "" {
+		return nil
 	}
-	return out
+	var out []Match
+	for from := 0; ; {
+		i := strings.Index(r.text[from:], w.text)
+		if i < 0 {
+			return out
+		}
+		at := span{from + i, from + i + len(w.text)}
+		if w.apart && !f.standsApart(r, at) {
+			_, n := utf8.DecodeRuneInString(r.text[at.from:])
+			from = at.from + n
+			continue
+		}
+		out = append(out, f.match(r, at, category))
+		from = at.to
+	}
+}
+
+// standsApart reports whether at, a span of r, is no part of a longer word. Each
+// of its ends is one when r has one there, or when the text has. Folding can join
+// what a reader sees apart: ™ is read as TM, ² as 2, and a character that shows
+// nothing is left out.
+func (f *folded) standsApart(r *reading, at span) bool {
+	text, own := f.text.text, f.written(r, at)
+	if joined(r.text, at.from) && (f.written(r, span{at.from - 1, at.from}).to > own.from || joined(text, own.from)) {
+		return false
+	}
+	return !joined(r.text, at.to) || f.written(r, span{at.to, at.to + 1}).from >= own.to && !joined(text, own.to)
+}
+
+// joined reports whether a word of text goes on across the byte at.
+func joined(text string, at int) bool {
+	before, _ := utf8.DecodeLastRuneInString(text[:at])
+	after, _ := utf8.DecodeRuneInString(text[at:])
+	return isWord(before) && isWord(after)
 }
 
 // written returns the span of the text under search that at, a span of r, covers.
@@ -610,42 +642,12 @@ func wordingOf(value string) wording {
 	return wording{text: text}
 }
 
-// in returns each place where text writes w.
-func (w wording) in(text string) []span {
-	if w.text == "" {
-		return nil
-	}
-	var out []span
-	for at := 0; ; {
-		i := strings.Index(text[at:], w.text)
-		if i < 0 {
-			return out
-		}
-		from, to := at+i, at+i+len(w.text)
-		if w.apart && !wordEndsAt(text, from, to) {
-			_, n := utf8.DecodeRuneInString(text[from:])
-			at = from + n
-			continue
-		}
-		out = append(out, span{from, to})
-		at = to
-	}
-}
-
-// wordEndsAt reports whether text[from:to] is no part of a longer word.
-func wordEndsAt(text string, from, to int) bool {
-	first, _ := utf8.DecodeRuneInString(text[from:])
-	last, _ := utf8.DecodeLastRuneInString(text[:to])
-	before, _ := utf8.DecodeLastRuneInString(text[:from])
-	after, _ := utf8.DecodeRuneInString(text[to:])
-	return !(isWord(before) && isWord(first)) && !(isWord(last) && isWord(after))
-}
-
 // isWord reports whether r is part of a word. A script that writes no spaces
-// between words has no word ends to look for.
+// between words has no word ends to look for, and a character that shows nothing
+// can stand between two words.
 func isWord(r rune) bool {
 	if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar) {
 		return false
 	}
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r)
+	return (unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r)) && !invisible(r)
 }

@@ -215,19 +215,62 @@ func (m Match) asWritten(text string) Match {
 }
 
 // Locate returns the first place where runs write value, in the coordinates of
-// [TextOf], and whether they write it at all.
+// [TextOf], and whether they write it at all. It reads the text in the ways
+// [DetectRuns] does. A place where value stands as a word of its own comes first,
+// and one that writes it in another case last.
 func Locate(runs []model.Run, value string) (start, end int, ok bool) {
-	w := wordingOf(value)
-	if w.text == "" {
+	part := wordingOf(value)
+	if part.text == "" {
 		return 0, 0, false
 	}
-	for _, r := range runsReadings(runs) {
-		if found := fold(r).find(w, ""); len(found) > 0 {
-			m := r.match(found[0])
-			return m.Start, m.End, true
+	word := part
+	word.apart = true
+	var texts []*folded
+	for _, r := range readingsOf(runsReadings(runs), nil) {
+		texts = append(texts, fold(r))
+	}
+	for _, w := range []wording{word, part, word.inAnyCase(), part.inAnyCase()} {
+		for _, text := range texts {
+			if found := text.find(w, ""); len(found) > 0 {
+				m := text.text.match(found[0])
+				return m.Start, m.End, true
+			}
 		}
 	}
 	return 0, 0, false
+}
+
+// LocateNear is [Locate] for a value an extractor reports from start to end. That
+// span is the place when it writes the value exactly, counted in bytes or in
+// characters.
+func LocateNear(runs []model.Run, value string, start, end int) (int, int, bool) {
+	text := TextOf(runs)
+	if start >= 0 && start < end {
+		if end <= len(text) && text[start:end] == value {
+			return start, end, true
+		}
+		if chars := []rune(text); end <= len(chars) && string(chars[start:end]) == value {
+			from := len(string(chars[:start]))
+			return from, from + len(value), true
+		}
+	}
+	return Locate(runs, value)
+}
+
+// ValuesAt returns the value runs write from start to end, in the coordinates of
+// [TextOf]: as the text runs write it, and with a space at each inline code
+// inside it, since a code can be a line break between two words.
+func ValuesAt(runs []model.Run, start, end int) []string {
+	text := TextOf(runs)[start:end]
+	pieces := splitAtCodes(runs, []Match{{Start: start, End: end, Original: text}})
+	if len(pieces) < 2 {
+		return []string{text}
+	}
+	words := make([]string, len(pieces))
+	for i, p := range pieces {
+		words[i] = p.Original
+	}
+	return []string{text, strings.Join(words, " ")}
 }
 
 // NormalizeMatches sorts matches by start offset and drops overlaps. When

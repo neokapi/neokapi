@@ -72,9 +72,11 @@ block in every language, with its earlier translations and its notes
 (`blockTexts`), also without their formatting and codes. Extract rejects the file
 when any of these finds a value. A value can remain in the markup, in a
 translation beside its text, or in a field the reader does not extract. The path
-of the file is read too, because the package and its name carry it. A policy that
-detects entities is rejected before anything is read, because extract runs no
-`entity-extract` step.
+of the file is read too, because the package and its name carry it.
+
+Extract runs no `entity-extract` step, so `resolveRedaction` rejects a policy that
+detects entities before anything is read, whatever the format.
+`RedactFileAtIngest` rejects one too, for the deeper look.
 
 The manifest records `redaction.vaultId` (`kpz.Redaction`), and the vault file
 records the same ID. In a project, `kapi extract --format kpz` stores the vault
@@ -342,9 +344,27 @@ JSON string gets an escaped token. The vault entry keeps the value as the string
 writes it, and in `Whole` as the rule names it. The tag of a token is no
 formatting: the text on its two sides belongs to no one value.
 
-`core/redaction/redactiontest` lists the written forms. The redact step, a
-request, an XLIFF extract, a PO extract and a package are each tested against all
-of them, with the way back.
+`wholeword`, and a short value an entity step found, need a word end on each side
+(`folded.standsApart`). An end counts when the folded text has one or when the
+text itself has. Folding can join what a reader sees apart: ™ becomes `TM`, and a
+space without width is left out.
+
+`Egress.Redact` looks up to three times. A value it meets for the first time is
+known from then on, and a known value is looked for in longer words as well.
+
+`redaction.LocateNear` finds the name an extractor reports: at the span the
+extractor gives when that writes the name, else through every reading, where a
+word of its own comes first and another case last. `entity-extract` anchors its
+spans with it. The redact step looks for each name in the whole block
+(`RedactTool.lookFor`), and once more with a space at each inline code
+(`ValuesAt`), since an extractor reads the text without its codes. A name in no
+reading makes the block `SecretAnnotation.Unplaced`. The redact step then
+withholds all of its text, and `Egress` returns a `HeldError` for each request
+that carries it.
+
+`core/redaction/redactiontest` lists the written forms, and the longer words that
+are no such form. The redact step, a request, an XLIFF extract, a PO extract and a
+package are each tested against all of them, with the way back.
 
 ### The last check {#the-last-check}
 

@@ -122,7 +122,13 @@ extracted file, kapi also finds that text when it is written:
   `ignorecase` flag.
 
 The placeholder replaces all of it, and restoring it gives back what the file
-said. With the `wholeword` flag, kapi finds a term only as a word of its own.
+said. With the `wholeword` flag, a term is found only as a word of its own. A sign
+such as ™ ends a word, and so does a character that shows nothing.
+
+Before a request or an extract leaves, kapi also looks for each name it has
+withheld inside longer words, `Halcyons` for `Halcyon`, whatever the flag. In a
+request the name gets a placeholder there. An extract leaves such a text out and
+names it.
 
 A `pattern:` rule is a regular expression and means what it says: a space in it
 matches one plain space. Write `\s+` where the value can stand over two lines, as
@@ -144,6 +150,10 @@ and its number there:
 ```text
 warning: no draft for docs/launch.md, text 4: the request still holds a value a redaction rule withholds, so kapi did not send it
 ```
+
+With the `entities` detector, `entity-extract` can name a person the text doesn't
+write that way, `John Roe` for `J. Roe`. kapi can't tell then which words to
+withhold, so it withholds the whole text and names it the same way.
 
 A check that asks a model (`kapi voice check --ai`, a quality check, a review)
 stops with that message, because a check that skips a text would report it as
@@ -208,6 +218,11 @@ Redaction finds sensitive spans with one or both detectors:
   placement pass accepts it ahead of `redact` without qualification. The
   browser [Flow workspace lab](/framework/explorers/flow-workspace?c=redaction) runs this end to end with a GLiNER ONNX model loaded
   in the page.
+
+  This detector works in a flow that runs `entity-extract` before `redact`. A
+  command that runs no such step stops under a policy that lists `entities`:
+  `kapi extract`, `kapi exec` with a tool that asks a provider, and the deeper
+  look with AI.
 
 Each match is assigned a category. The recommended categories are `person`,
 `role`, `product`, `org`, `location`, and `custom`, but categories are
@@ -474,8 +489,7 @@ Extract rejects a file it cannot redact into a package: one in which the
 policy's rules still find a value once the blocks are redacted (in its markup,
 in a translation beside its text, or in a field kapi does not read as a block),
 one whose path holds a value, and one whose block IDs change once the values are
-withheld. It also rejects a policy that detects entities, since a `.kpz`
-extraction runs no entity-extract step.
+withheld.
 
 ## Related {#related}
 

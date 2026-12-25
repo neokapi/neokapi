@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/ai/ner"
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/formats/markdown"
@@ -255,6 +256,48 @@ func TestAITranslate_NamesARefusedDraftByItsPlaceUnderARule(t *testing.T) {
 			}
 			assert.Contains(t, labels, tc.want)
 			assert.Equal(t, !tc.rule, strings.Contains(strings.Join(bodies(), "\n"), "ada-lovelace/p"))
+		})
+	}
+}
+
+// An extractor can name a person otherwise than the text does. Nothing says then
+// what to withhold, so that text goes in no request and is named by its place. The
+// other texts are translated, and the name is withheld wherever they write it.
+func TestAITranslate_LeavesOutATextWhoseEntityIsNowhereInIt(t *testing.T) {
+	const text = "Thank her.\n\nWrite to A. Lovelace.\n\nAsk Ada\nLovelace first.\n\nGo on.\n"
+	for route, size := range map[string]int{"one text per request": 1, "a batch": 8} {
+		t.Run(route, func(t *testing.T) {
+			p, bodies := standInModel(t, "Merci.")
+			extract := aitools.NewAIEntityExtractTool(nil, &mockNERProvider{entities: map[string][]ner.DetectedEntity{
+				"Write": {{Text: "Ada Lovelace", Type: model.EntityPerson, Offset: 9, Length: 11}},
+				"Ask":   {{Text: "Ada Lovelace", Type: model.EntityPerson, Offset: 70, Length: 12}},
+			}}, aitools.AIEntityExtractConfig{Locale: "en"})
+			redact, err := libtools.NewRedactTool(&libtools.RedactConfig{Detectors: []string{libtools.DetectEntities}})
+			require.NoError(t, err)
+			translate := aitools.NewAITranslateTool(p, aitools.AITranslateConfig{
+				SourceLocale: "en", TargetLocale: "fr", Provider: "ollama", Model: "stand-in", BatchSize: size, BatchConcurrency: 1,
+			})
+			unredact, err := libtools.NewUnredactTool(&libtools.UnredactConfig{})
+			require.NoError(t, err)
+			ctx := blockstore.WithSourceRel(t.Context(), "docs/guide.md")
+			parts := readMarkdown(t, text)
+			for _, step := range []tool.Tool{extract, redact, translate, unredact} {
+				parts = runStepIn(ctx, t, step, parts)
+			}
+
+			for _, b := range bodies() {
+				assert.NotContains(t, b, "Lovelace")
+			}
+			left := translate.LeftOut()
+			require.Len(t, left, 1)
+			assert.Equal(t, "docs/guide.md, text 2: entity-extract named a value kapi cannot find in the text, so kapi did not send it", left[0].Error())
+			var sources []string
+			for _, part := range parts {
+				if b, ok := part.Resource.(*model.Block); ok && b.Translatable {
+					sources = append(sources, b.SourceText())
+				}
+			}
+			assert.Equal(t, []string{"Thank her.", "Write to A. Lovelace.", "Ask Ada\nLovelace first.", "Go on."}, sources)
 		})
 	}
 }

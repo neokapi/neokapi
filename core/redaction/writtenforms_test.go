@@ -3,6 +3,7 @@ package redaction_test
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,6 +70,30 @@ func TestEgress_FindsAValueInEveryWrittenForm(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A request keeps a longer word that begins or ends as a name found only as words
+// of its own.
+func TestEgress_LeavesALongerWord(t *testing.T) {
+	for _, f := range redactiontest.Longer {
+		t.Run(f.Name, func(t *testing.T) {
+			e := redaction.NewEgress(formsPolicy(t))
+			texts := []string{f.Sentence(), payload(t, f.Sentence(), true)}
+			got, err := e.Redact(t.Context(), slices.Clone(texts))
+			require.NoError(t, err)
+			assert.Equal(t, texts, got)
+		})
+	}
+}
+
+// A name a request holds is looked for in its longer words as well, the ones the
+// first look left included, and the text still goes out.
+func TestEgress_WithholdsAKnownNameInALongerWord(t *testing.T) {
+	entry := &redaction.SecretAnnotation{Policy: formsPolicy(t, redaction.Rule{Term: "Quimby", Category: "person", Flags: []string{redaction.FlagWholeWord}})}
+	got, err := redaction.NewEgress(entry.Policy, entry).Redact(t.Context(), []string{"The Quimbys of Quimby", "Quimbyton"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"The [REDACTED:Person]s of [REDACTED:Person]", "[REDACTED:Person]ton"}, got)
+	require.Len(t, entry.Values, 1)
 }
 
 // A payload can hold a text that is JSON itself.
@@ -159,6 +184,8 @@ func TestRuleDetector_WhatATermMeans(t *testing.T) {
 		"a whole word after a part of one": {redaction.Rule{Term: "an an", Flags: []string{"wholeword"}}, "van an an", []string{"an an"}},
 		"a whole word with an accent":      {redaction.Rule{Term: "Åsé", Flags: []string{"wholeword"}}, "Åsés, Åsé kom", []string{"Åsé"}},
 		"a whole word in Hindi":            {redaction.Rule{Term: "राम", Flags: []string{"wholeword"}}, "रामायण और राम", []string{"राम"}},
+		"the end of a sign":                {redaction.Rule{Term: "M", Flags: []string{"wholeword"}}, "a ™", nil},
+		"the beginning of a sign":          {redaction.Rule{Term: "T", Flags: []string{"wholeword"}}, "™ a", nil},
 		"any case":                         {redaction.Rule{Term: "Jane Doe", Flags: []string{"ignorecase"}}, "JANE\u00a0DOE", []string{"JANE\u00a0DOE"}},
 		"any case, with accents":           {redaction.Rule{Term: "Åsé Straße", Flags: []string{"ignorecase"}}, "ÅSÉ STRASSE, åsé strasse", []string{"ÅSÉ STRASSE", "åsé strasse"}},
 		"one case":                         {redaction.Rule{Term: "Jane Doe"}, "JANE DOE", nil},
@@ -197,5 +224,51 @@ func TestEgress_ReadsNoValueAcrossASentence(t *testing.T) {
 		held, err := e.Holds(t.Context(), text)
 		require.NoError(t, err)
 		assert.Equal(t, want, held, text)
+	}
+}
+
+// A short value an entity step found is no part of a longer word, and a sign or
+// a character that shows nothing ends a word.
+func TestFoundValues_AShortValueIsAWordOfItsOwn(t *testing.T) {
+	found := &redaction.FoundValues{}
+	found.Add("Ann", "person")
+	for text, want := range map[string]int{
+		"Ann": 1, "Ann™": 1, "Ann²": 1, "Ann\u200bBell": 1, "Bell\u2060Ann": 1, "Ann\ufe0fBell": 1, "Ann's": 1,
+		"Annette": 0, "An\u00adnette": 0, "JoAnn": 0, "Ann2": 0, "Anné": 0, "Ann\u0308": 0,
+	} {
+		ms, err := found.Detect(t.Context(), text, "en")
+		require.NoError(t, err)
+		assert.Len(t, ms, want, "%q", text)
+	}
+}
+
+// Where a name stands as a word of its own is the place, and a place in another
+// case comes last.
+func TestLocateNear(t *testing.T) {
+	for name, tc := range map[string]struct {
+		text, value string
+		start, end  int
+		want        string
+		at          int
+	}{
+		"where it says":        {"Ann and Ann", "Ann", 8, 11, "Ann", 8},
+		"counted in letters":   {"Zoë and Ann", "Ann", 8, 11, "Ann", 9},
+		"a wrong place":        {"Annette met Ann", "Ann", 3, 6, "Ann", 12},
+		"outside the text":     {"Annette met Ann", "Ann", 40, 43, "Ann", 12},
+		"in a longer word":     {"Annette left", "Ann", 5, 8, "Ann", 0},
+		"in another case":      {"ACME CORP and more", "Acme Corp", 0, 4, "ACME CORP", 0},
+		"as a reference":       {"See AT&amp;T today", "AT&T", 0, 0, "AT&amp;T", 4},
+		"with formatting":      {"See Jane **Doe** today", "Jane Doe", 0, 0, "Jane **Doe", 4},
+		"in an address":        {"See /jane%20doe today", "jane doe", 0, 0, "jane%20doe", 5},
+		"nowhere":              {"See the owner today", "Jane Doe", 0, 3, "", 0},
+		"nothing to look for":  {"See the owner today", " ", 40, 41, "", 0},
+		"before the beginning": {"Ann", "Ann", -1, 2, "Ann", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			start, end, ok := redaction.LocateNear([]model.Run{model.TextR(tc.text)}, tc.value, tc.start, tc.end)
+			require.Equal(t, tc.want != "", ok)
+			assert.Equal(t, tc.want, tc.text[start:end])
+			assert.Equal(t, tc.at, start)
+		})
 	}
 }

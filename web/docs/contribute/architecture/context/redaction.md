@@ -144,7 +144,14 @@ contract derived from config. When `redact`'s config enables entities, a
 contract resolver makes its `entity` port required. A flow with no upstream
 producer then fails data-flow validation. It does not pass content through
 unredacted
-([the tool system](../engine/tool-system.md)).
+([the tool system](../engine/tool-system.md)). A route that runs no entity step
+at all, such as an extract, rejects a policy that detects entities.
+
+An entity annotation has a name and a place, and a model often gets the place
+wrong. `redact` therefore withholds the name wherever it stands in the text, in
+every form a rule finds a term in. **An entity is never skipped.** When the name is
+nowhere in the text, no part of the text can be singled out, so `redact` withholds
+all of it and no request carries it.
 
 ### Redaction as a structured edit {#redaction-is-a-structured-edit}
 
@@ -262,8 +269,8 @@ The redact step stores its policy on each block's secret annotation. A tool's
 view of the block binds the redaction egress to the call's context. Every AI
 tool wraps its provider in a redacting wrapper. The wrapper redacts every text
 part and request field before the provider sends it. It matches the policy's
-rules. It also matches, by literal text, every original that the request's
-blocks have already withheld. A value that an entity step found is therefore
+rules. It also matches every original that the request's blocks have already
+withheld, inside a longer word too, since a language adds endings to a name. A value that an entity step found is therefore
 also redacted where it appears outside the block. A withheld value is shown as
 the token that the request already uses for it. A value found only outside
 the block gets a new token, stored in the block's entry, so `unredact` can

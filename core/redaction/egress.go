@@ -225,11 +225,39 @@ func bindEntries(entries []*SecretAnnotation) *Egress {
 //
 // What Redact returns is checked once more. When a value is still in it, the
 // texts are not returned, and the error (HeldError) names the blocks of the
-// request by their file and position.
+// request by their file and position. A request for an Unplaced block is refused
+// the same way.
 func (e *Egress) Redact(ctx context.Context, texts []string) ([]string, error) {
 	if e == nil {
 		return texts, nil
 	}
+	egressMu.Lock()
+	unplaced := e.unplaced()
+	egressMu.Unlock()
+	if unplaced != nil {
+		return nil, unplaced
+	}
+	for range redactPasses {
+		out, held, err := e.redactOnce(ctx, texts)
+		if err != nil {
+			return nil, err
+		}
+		if !held {
+			return out, nil
+		}
+		texts = out
+	}
+	return nil, &HeldError{Places: e.places()}
+}
+
+// redactPasses bounds how often Redact replaces what it finds. A value met for
+// the first time is known from then on, and a known value is looked for in longer
+// words too, so a second pass can find more.
+const redactPasses = 3
+
+// redactOnce returns texts with each value it finds replaced by a token, and
+// whether they still hold one.
+func (e *Egress) redactOnce(ctx context.Context, texts []string) (out []string, held bool, err error) {
 	egressMu.Lock()
 	tagOf := phTagOf(ctx)
 	known := e.known(tagOf)
@@ -242,30 +270,24 @@ func (e *Egress) Redact(ctx context.Context, texts []string) ([]string, error) {
 		}
 		ms, err := e.find(ctx, s, known)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		found[i] = ms
 		hit = hit || len(found[i]) > 0
 	}
 	if !hit {
-		return texts, nil
+		return texts, false, nil
 	}
 	shown := strings.Join(texts, "\x00")
 
 	egressMu.Lock()
 	defer egressMu.Unlock()
-	out := make([]string, len(texts))
+	out = make([]string, len(texts))
 	for i, s := range texts {
 		out[i] = e.replace(s, found[i], shown, tagOf)
 	}
-	held, err := e.holds(ctx, out, tagOf)
-	if err != nil {
-		return nil, err
-	}
-	if held {
-		return nil, &HeldError{Places: e.places()}
-	}
-	return out, nil
+	held, err = e.holds(ctx, out, tagOf)
+	return out, held, err
 }
 
 // known is what the entries say when a search starts: the values they withhold,
@@ -337,8 +359,18 @@ func (e *Egress) Holds(ctx context.Context, s string) (bool, error) {
 }
 
 // Check returns a HeldError when s, the text of one request, holds a value the
-// policy withholds outside the tokens s shows, and nil otherwise.
+// policy withholds outside the tokens s shows, or when it is for an Unplaced
+// block, and nil otherwise.
 func (e *Egress) Check(ctx context.Context, s string) error {
+	if e == nil {
+		return nil
+	}
+	egressMu.Lock()
+	unplaced := e.unplaced()
+	egressMu.Unlock()
+	if unplaced != nil {
+		return unplaced
+	}
 	held, err := e.Holds(ctx, s)
 	if err != nil {
 		return err
@@ -349,6 +381,26 @@ func (e *Egress) Check(ctx context.Context, s string) error {
 	return nil
 }
 
+// unplaced returns the refusal of a request that carries an Unplaced block, or
+// nil. It names only those blocks.
+func (e *Egress) unplaced() error {
+	held := &HeldError{Unplaced: true}
+	found := false
+	for _, a := range e.entries {
+		if !a.Unplaced {
+			continue
+		}
+		found = true
+		if a.Place != (Place{}) {
+			held.Places = append(held.Places, a.Place)
+		}
+	}
+	if !found {
+		return nil
+	}
+	return held
+}
+
 // HeldError refuses a request that still holds a value a redaction rule
 // withholds. It names blocks by their place, and never the value or a block's
 // name, which a reader can make from the words of a heading.
@@ -356,6 +408,9 @@ type HeldError struct {
 	// Places are the blocks the request carries. Empty when no redact step
 	// counted them.
 	Places []Place
+	// Unplaced says that an entity step named a value kapi cannot find in the
+	// text of these blocks (SecretAnnotation.Unplaced).
+	Unplaced bool
 }
 
 // LeftOut keeps what a tool left out of its run because the request still held
@@ -388,7 +443,10 @@ func (l *LeftOut) All() []*HeldError {
 const maxPlacesNamed = 5
 
 func (e *HeldError) Error() string {
-	const why = "the request still holds a value a redaction rule withholds, so kapi did not send it"
+	why := "the request still holds a value a redaction rule withholds, so kapi did not send it"
+	if e.Unplaced {
+		why = "entity-extract named a value kapi cannot find in the text, so kapi did not send it"
+	}
 	if len(e.Places) == 0 {
 		return why
 	}
