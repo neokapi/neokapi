@@ -130,6 +130,7 @@ var engineExports = []struct {
 	{"kapiExportWorkspace", kapiExportWorkspace},
 	{"kapiImportWorkspace", kapiImportWorkspace},
 	{"kapiSyncContext", kapiSyncContext},
+	{"labPicture", labPicture},
 }
 
 // registerEngineABI installs every engine entry point plus the additive
