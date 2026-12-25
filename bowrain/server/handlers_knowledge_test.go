@@ -35,8 +35,8 @@ import (
 // of the surface that are decidable at the handler layer: route registration,
 // permission gating, DTO bind/validate, governed-edit 409s on the direct path,
 // the separation-of-duties self-review refusal, and graceful 503s when the graph
-// is unconfigured. Live-Postgres handler flows (op append → merge → concept read)
-// live behind //go:build integration in handlers_knowledge_integration_test.go.
+// is unconfigured. The flows over a real PostgreSQL (op append → merge → concept
+// read) are in handlers_knowledge_postgres_test.go.
 
 const kgTestWS = "ws-kg"
 
