@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms"
@@ -58,6 +59,9 @@ type InForce map[RuleKey]string
 type Difference struct {
 	Key           RuleKey
 	Before, After string
+	// Stated reports a term that a ledger rule among the same differences states
+	// in full (markStated), so a reader of the rule needs no line for the term.
+	Stated bool
 }
 
 // Text names what the difference changes for a reader: a term by its text,
@@ -86,46 +90,11 @@ func (d Difference) subject() *optypes.Subject {
 	if d.Key.Text != "" || d.Key.Kind != RuleLedger {
 		return nil
 	}
-	var rule struct {
-		Subject optypes.Subject `json:"subject"`
-	}
+	var rule ledgerRule
 	if json.Unmarshal([]byte(cmp.Or(d.After, d.Before)), &rule) != nil {
 		return nil
 	}
 	return &rule.Subject
-}
-
-// StatedBy reports that whoever read the difference rule, of a rule that a
-// ledger establishes, read d too: d puts a term of that rule in force, with the
-// standing the rule gives it and in the project alone. A term that had a
-// standing before, gets another one, or holds in other projects too is not in
-// what the rule says.
-func (d Difference) StatedBy(rule Difference, project string) bool {
-	subject := rule.subject()
-	if d.Key.Kind != RuleTerm || d.Before != "" || rule.After == "" || subject == nil || subject.Term == nil {
-		return false
-	}
-	var puts []termRule
-	if json.Unmarshal([]byte(d.After), &puts) != nil || len(puts) != 1 {
-		return false
-	}
-	t, says := puts[0], subject.Term
-	if t.Where.Widened || t.Where.Stream != "" || !slices.Equal(t.Where.Projects, []string{project}) || t.Advisory != says.Advisory {
-		return false
-	}
-	if named := subject.Language(); named != "" && model.NormalizeLocale(named) != model.NormalizeLocale(t.Locale) {
-		return false
-	}
-	is := func(word string) bool { return strings.EqualFold(word, t.Text) }
-	avoided := says.AllForms()
-	if slices.ContainsFunc(avoided, is) {
-		return t.Status == subject.TermStatus() && t.Competitor == says.Competitor
-	}
-	stands := model.TermPreferred
-	if len(avoided) == 0 {
-		stands = subject.TermStatus()
-	}
-	return is(says.Replacement) && t.Status == stands && !t.Competitor
 }
 
 // Differ returns the rules before and after do not share, sorted.
@@ -180,36 +149,55 @@ type doNotTranslateRule struct {
 	Advisory  bool       `json:"advisory,omitempty"`
 }
 
-// addConcept adds the rules a concept puts in force.
-func (f InForce) addConcept(c WorkspaceConcept) error {
+// whereOf is where the rules of c apply.
+func whereOf(c WorkspaceConcept) where {
 	at := where{Stream: c.Stream, Widened: c.Widened}
 	if !c.Widened {
 		at.Projects = c.Projects
 	}
-	byKey := map[RuleKey][]termRule{}
+	return at
+}
+
+// ruleOf is what the term t of c holds content to.
+func ruleOf(c WorkspaceConcept, t termtypes.Term) termRule {
+	return termRule{
+		Where: whereOf(c), Text: t.Text, Locale: t.Locale, Status: t.Status, Competitor: t.CompetitorTerm,
+		Forms: terms.NormalizeForms(t.Text, t.Forms), Validity: sqlterms.StoredValidity(t.Validity),
+		Advisory: c.Concept.Advisory, TextScope: c.Concept.TextScope(),
+	}
+}
+
+// putTerms puts the terms of c that say reports, each as what say makes of it.
+func putTerms[T any](f InForce, c WorkspaceConcept, say func(termtypes.Term) (T, bool)) error {
+	byKey := map[RuleKey][]T{}
+	for _, t := range c.Concept.Terms {
+		if says, ok := say(t); ok {
+			id := termtypes.TermIdentity(t)
+			k := RuleKey{Kind: RuleTerm, ID: c.Concept.ID, Locale: id.Locale, Text: id.Text}
+			byKey[k] = append(byKey[k], says)
+		}
+	}
+	for k, says := range byKey {
+		if err := f.put(k, says); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// addConcept adds the rules a concept puts in force.
+func (f InForce) addConcept(c WorkspaceConcept) error {
 	locales := map[model.LocaleID]bool{}
 	for _, t := range c.Concept.Terms {
 		locales[t.Locale] = true
-		if !terms.IsGovernedTerm(t) {
-			continue
-		}
-		id := termtypes.TermIdentity(t)
-		k := RuleKey{Kind: RuleTerm, ID: c.Concept.ID, Locale: id.Locale, Text: id.Text}
-		byKey[k] = append(byKey[k], termRule{
-			Where: at, Text: t.Text, Locale: t.Locale, Status: t.Status, Competitor: t.CompetitorTerm,
-			Forms: terms.NormalizeForms(t.Text, t.Forms), Validity: sqlterms.StoredValidity(t.Validity),
-			Advisory: c.Concept.Advisory, TextScope: c.Concept.TextScope(),
-		})
 	}
-	for k, rules := range byKey {
-		if err := f.put(k, rules); err != nil {
-			return err
-		}
+	if err := putTerms(f, c, func(t termtypes.Term) (termRule, bool) { return ruleOf(c, t), terms.IsGovernedTerm(t) }); err != nil {
+		return err
 	}
 	if !c.Concept.DoNotTranslate {
 		return nil
 	}
-	rule := doNotTranslateRule{Where: at, TextScope: c.Concept.TextScope(), Advisory: c.Concept.Advisory}
+	rule := doNotTranslateRule{Where: whereOf(c), TextScope: c.Concept.TextScope(), Advisory: c.Concept.Advisory}
 	for _, loc := range slices.Sorted(maps.Keys(locales)) {
 		if t := c.Concept.HeadTerm(loc); t != nil {
 			rule.Keeps = append(rule.Keeps, keptTerm{t.Text, t.Locale, terms.NormalizeForms(t.Text, t.Forms)})
@@ -284,6 +272,15 @@ func (f InForce) addWidened(project string, rules map[string]workspace.Rule) err
 	return nil
 }
 
+// ledgerRule is what a rule of a project's context ledger holds content to.
+type ledgerRule struct {
+	Subject optypes.Subject `json:"subject"`
+	Scope   contextop.Scope `json:"scope"`
+	// Profile is the voice profile the rule holds under, for one that is limited
+	// to a product.
+	Profile string `json:"profile,omitempty"`
+}
+
 // addLedger adds the term rules a project's context ledger established. A
 // contested rule stays established until somebody decides it.
 func (f InForce) addLedger(ctx context.Context, l ProjectLog) error {
@@ -301,10 +298,11 @@ func (f InForce) addLedger(ctx context.Context, l ProjectLog) error {
 		if _, ok := r.Rule(); !ok || !r.Established || r.Subject.Kind != optypes.SubjectTerm {
 			continue
 		}
-		if err := f.put(RuleKey{Kind: RuleLedger, Project: l.Project.ID, ID: r.ID}, struct {
-			Subject optypes.Subject `json:"subject"`
-			Scope   contextop.Scope `json:"scope"`
-		}{r.Subject, r.Scope}); err != nil {
+		rule := ledgerRule{Subject: r.Subject, Scope: r.Scope}
+		if _, limited := r.Scope.Coordinates[project.ProductAxis]; limited {
+			rule.Profile = r.Basis.Profile
+		}
+		if err := f.put(RuleKey{Kind: RuleLedger, Project: l.Project.ID, ID: r.ID}, rule); err != nil {
 			return err
 		}
 	}

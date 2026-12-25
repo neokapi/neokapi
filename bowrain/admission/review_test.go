@@ -84,7 +84,7 @@ func TestReview_ReleaseComparesItsOwnDifference(t *testing.T) {
 			pushAs(t, s, a, mine)
 			pushAs(t, s, b, other)
 			shown := changes(t, s, a, mine.ID)
-			require.Len(t, shown, 1)
+			require.Len(t, shown, 2, "the forbidden word, and the approved one that the same write brings")
 
 			require.NoError(t, release(t, s, b, []string{other.ID}, changes(t, s, b, other.ID)))
 			require.NoError(t, release(t, s, a, []string{mine.ID}, shown), "an unrelated approval does not overtake it")

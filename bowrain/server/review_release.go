@@ -375,7 +375,7 @@ func (s *Server) renewReleases(ctx context.Context, wsSlug, wsID, changeSetID st
 					return err
 				}
 				renewed = true
-				fresh, gone := termspush.ChangedSince(r.ProjectID, r, now)
+				fresh, gone := termspush.ChangedSince(r, now)
 				for _, c := range slices.Concat(fresh, gone) {
 					if c.Kind == string(admission.RuleTerm) {
 						edited[r.ProjectID] = append(edited[r.ProjectID], c.Text)

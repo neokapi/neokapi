@@ -270,7 +270,11 @@ arrives, so one it admitted under an earlier rule stays in effect.
 
 Approval is bound to what the reviewer saw. A client shows the difference a
 waiting change makes and sends back the waiting operations and a digest of
-that difference. The server puts the change in force only while both still
+that difference. The difference holds every term the change writes, with what it
+said before, whatever its standing: an approval can take the place of a word that
+somebody retired since, which is an ordinary edit. The server marks a term that a
+rule of the same change states in full, and a client leaves out only those. The
+digest covers the marks. The server puts the change in force only while both still
 match, and answers that the change is stale otherwise. The difference of a pushed
 change is read after the direct edits of the same push, so a push never makes its
 own change stale. An approval of a whole change-set names the digests of what it
@@ -296,7 +300,8 @@ When they left the workspace, review no longer, or no longer decide one of the
 terms because it now applies elsewhere, nothing is merged and the change-set
 waits for an approval again. The same happens when somebody edited one of the
 terms since the approval. The refusal names those terms, and from then on the
-change-set shows what it does now.
+change-set shows what it does now. An approval of that merges it, and what the
+other member decided in between gives way.
 
 The owner of the workspace approves a change they wrote themselves only while no
 other member may approve any edit of it. When another member may approve some of

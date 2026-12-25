@@ -932,6 +932,13 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 	if mergeErr != nil {
 		switch {
 		case errors.Is(mergeErr, knowledge.ErrMergeConflict):
+			if len(releases) > 0 {
+				// Its author sends it again, which makes another change. In
+				// review, this one can be rejected meanwhile.
+				if err := s.returnForApproval(c, wsID, cs, changeSetOpValues(opPtrs)); err != nil {
+					return refusedOr(c, http.StatusConflict, err)
+				}
+			}
 			return c.JSON(http.StatusConflict, map[string]any{
 				"error":     "terms this change edits were edited after it was written; bring it up to date and send it again",
 				"conflicts": res.Conflicts,

@@ -260,6 +260,8 @@ export interface LogReleasePayload {
     text?: string;
     before?: string;
     after?: string;
+    /** A term that a rule among these changes states in full. */
+    stated?: boolean;
   }[];
   digest: string;
   /** Whether `changes` holds the terms that the approval of a rule writes. */

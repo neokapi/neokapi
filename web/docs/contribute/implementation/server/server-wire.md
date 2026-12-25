@@ -542,7 +542,10 @@ of this batch. The client keeps the latest answer of a sync
 (`contextremote.Remote.WaitingForReview`), and the review page is
 `<server>/<ws>/context/changes/<changeset_id>`. The change-set holds the
 release as one `log.release` operation, `{project_id, ops, changes, digest,
-terms}`, where `terms` says that `changes` holds the terms its approval writes.
+terms}`, where `terms` says that `changes` holds the terms its approval writes. A
+change is `{kind, id, locale, text, before, after, stated}`. `stated` marks a term
+that a rule among the changes states in full, and a client shows every change
+without it.
 Only the server writes one: a client operation of that type is refused.
 
 `POST /:ws/changesets/:id/approve` takes `{comment, shown}`. `shown` lists the
@@ -550,7 +553,8 @@ digest of every `log.release` in the change-set as the client displayed it. For 
 change-set that holds one, an approval without `shown` gets 428 `update_app`, and
 one with other digests 409 `change_edited`. A merge of a release whose difference
 moved since the approval gets 409 `stale`: the server stores the new difference in
-the operation, and the change-set goes back to `in_review`.
+the operation, and the change-set goes back to `in_review`. So does a change-set
+with a release whose other operations conflict with an edit since.
 
 `left_to_review` names, by what they say, the rules that a decision in this
 batch was about when the server recorded that decision as a suggestion because

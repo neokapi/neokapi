@@ -35,7 +35,7 @@ func WaitingRelease(ctx context.Context, tx platstore.ContextTx, project admissi
 //
 // A release from before an approval wrote the terms of a rule (Terms) lists the
 // rule without them. There a term counts as shown when a rule in the list states
-// it (admission.Difference.StatedBy).
+// it (admission.Difference.Stated).
 func ReleaseNow(ctx context.Context, tx platstore.ContextTx, project admission.Project, r knowledge.LogReleasePayload) (now knowledge.LogReleasePayload, shown bool, err error) {
 	diffs, err := admission.Changes(ctx, tx, project, r.Ops)
 	if err != nil {
@@ -46,40 +46,40 @@ func ReleaseNow(ctx context.Context, tx platstore.ContextTx, project admission.P
 	if r.Terms {
 		return now, now.Digest == r.Digest, nil
 	}
-	fresh, gone := ChangedSince(project.ID, r, now)
+	fresh, gone := ChangedSince(r, now)
 	return now, len(fresh)+len(gone) == 0, nil
 }
 
-// ChangedSince compares what the release r of a project lists with what it does
-// now: what a reviewer of r was not shown, and what it no longer does.
-func ChangedSince(projectID string, r, now knowledge.LogReleasePayload) (fresh, gone []knowledge.LogReleaseChange) {
-	same := func(a knowledge.LogReleaseChange) func(b knowledge.LogReleaseChange) bool {
-		return func(b knowledge.LogReleaseChange) bool { return a == b }
+// ChangedSince compares what the release r lists with what it does now: what a
+// reviewer of r was not shown, and what it no longer does. The rule that states a
+// term is among what it does now, so it counts as not shown where r lacks it.
+func ChangedSince(r, now knowledge.LogReleasePayload) (fresh, gone []knowledge.LogReleaseChange) {
+	// says is c as r lists it, without the mark.
+	says := func(c knowledge.LogReleaseChange) knowledge.LogReleaseChange {
+		c.Stated = false
+		if !r.Terms {
+			c.Before = admission.EarlierRule(admission.RuleKind(c.Kind), c.Before)
+			c.After = admission.EarlierRule(admission.RuleKind(c.Kind), c.After)
+		}
+		return c
 	}
+	listed := map[knowledge.LogReleaseChange]bool{}
 	for _, was := range r.Changes {
-		if !slices.ContainsFunc(now.Changes, same(was)) {
-			gone = append(gone, was)
-		}
+		listed[says(was)] = true
 	}
+	stands := map[knowledge.LogReleaseChange]bool{}
 	for _, is := range now.Changes {
-		stated := func(was knowledge.LogReleaseChange) bool {
-			return !r.Terms && differenceOf(is).StatedBy(differenceOf(was), projectID)
-		}
-		if !slices.ContainsFunc(r.Changes, same(is)) && !slices.ContainsFunc(r.Changes, stated) {
+		stands[says(is)] = true
+		if !listed[says(is)] && (r.Terms || !is.Stated) {
 			fresh = append(fresh, is)
 		}
 	}
-	return fresh, gone
-}
-
-// differenceOf is the difference that a release lists as c. The text of a rule
-// that a ledger established is made of what the rule says.
-func differenceOf(c knowledge.LogReleaseChange) admission.Difference {
-	key := admission.RuleKey{Kind: admission.RuleKind(c.Kind), ID: c.ID, Locale: c.Locale, Text: c.Text}
-	if key.Kind == admission.RuleLedger {
-		key.Text = ""
+	for _, was := range r.Changes {
+		if !stands[says(was)] {
+			gone = append(gone, was)
+		}
 	}
-	return admission.Difference{Key: key, Before: c.Before, After: c.After}
+	return fresh, gone
 }
 
 // LeftToReview names the rules a push answered whose answer stands as a
@@ -131,7 +131,7 @@ func releaseChanges(diffs []admission.Difference) []knowledge.LogReleaseChange {
 	var out []knowledge.LogReleaseChange
 	for _, d := range diffs {
 		out = append(out, knowledge.LogReleaseChange{
-			Kind: string(d.Key.Kind), ID: d.Key.ID, Locale: d.Key.Locale, Text: d.Text(), Before: d.Before, After: d.After,
+			Kind: string(d.Key.Kind), ID: d.Key.ID, Locale: d.Key.Locale, Text: d.Text(), Before: d.Before, After: d.After, Stated: d.Stated,
 		})
 	}
 	return out

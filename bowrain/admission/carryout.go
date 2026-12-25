@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -273,8 +274,8 @@ func (s *sentWords) decision(r contextop.Record) decided {
 
 // since reports that somebody wrote each word of the rule r after the decision
 // about it, and that the terms still do what r says: a word to avoid is
-// forbidden, a rival's name, or as r marks it, and a word to write may be
-// written. What that person wrote stays.
+// forbidden, a rival's name, or as r marks it, with what r says to write instead,
+// and a word to write may be written. What that person wrote stays.
 func (s *sentWords) since(r contextop.Record, concepts []termtypes.Concept) bool {
 	rule, _ := r.Rule()
 	avoids := len(rule.AllForms()) > 0
@@ -285,12 +286,13 @@ func (s *sentWords) since(r contextop.Record, concepts []termtypes.Concept) bool
 	d := s.decision(r)
 	return !slices.ContainsFunc(forms, func(form string) bool {
 		return !slices.ContainsFunc(s.past.inLanguages(r, form), func(word pastWord) bool {
-			t, ok := word.in(concepts)
+			c, t, ok := word.in(concepts)
 			if !ok || !d.before(s.past.written[word]) {
 				return false
 			}
 			if avoids {
-				return t.CompetitorTerm || t.Status == model.TermForbidden || t.Status == r.Subject.TermStatus()
+				return (t.CompetitorTerm || t.Status == model.TermForbidden || t.Status == r.Subject.TermStatus()) &&
+					(rule.Replacement == "" || strings.EqualFold(terms.Replacement(c, t), rule.Replacement))
 			}
 			return !t.CompetitorTerm && !t.Status.Discouraged()
 		})
@@ -305,7 +307,7 @@ func (s *sentWords) standing(r contextop.Record, concepts []termtypes.Concept) c
 		return r
 	}
 	for _, word := range s.past.inLanguages(r, rule.Replacement) {
-		if t, ok := word.in(concepts); ok && s.put[s.decision(r).at][word] {
+		if _, t, ok := word.in(concepts); ok && s.put[s.decision(r).at][word] {
 			entry := optypes.TermEntry{}
 			if r.Subject.Entry != nil {
 				entry = *r.Subject.Entry
@@ -318,13 +320,13 @@ func (s *sentWords) standing(r contextop.Record, concepts []termtypes.Concept) c
 	return r
 }
 
-// in finds the word among the terms.
-func (w pastWord) in(concepts []termtypes.Concept) (termtypes.Term, bool) {
+// in finds the word among the terms, with the concept it is in.
+func (w pastWord) in(concepts []termtypes.Concept) (termtypes.Concept, termtypes.Term, bool) {
 	i := terms.IndexOfTerm(concepts, w.text, w.language)
 	if i < 0 {
-		return termtypes.Term{}, false
+		return termtypes.Concept{}, termtypes.Term{}, false
 	}
-	return concepts[i].Terms[terms.TermIndex(&concepts[i], w.text, w.language)], true
+	return concepts[i], concepts[i].Terms[terms.TermIndex(&concepts[i], w.text, w.language)], true
 }
 
 // over collects writes over the terms own and concepts, which follow ops in the

@@ -74,23 +74,39 @@ function relationRemovedText(r: ConceptRelation, nameOf: NameOf): string {
     : t("Remove the link: {link}", { link: relationText(r, nameOf) });
 }
 
-/** The lines of a change's operations. What a push also recorded says nothing twice. */
+/**
+ * The lines of a change's operations. What a push also recorded says nothing
+ * twice: its line goes, and what that says beside the words stays.
+ */
 export function changeSetLines(
   ops: ChangeSetOp[],
   nameOf: NameOf,
 ): { op: ChangeSetOp; lines: ChangeLine[] }[] {
   const all = ops.map((op) => ({ op, lines: changeLines(op, nameOf) }));
-  const said = new Set(
-    all.flatMap(({ op, lines }) => (op.op === "log.release" ? [] : lines.map((l) => l.text))),
-  );
+  const words = (l: ChangeLine) => JSON.stringify([l.text, l.locale ?? ""]);
+  const said = new Map<string, ChangeLine>();
+  for (const { op, lines } of all) {
+    if (op.op !== "log.release") lines.forEach((l) => said.set(words(l), l));
+  }
   return all.map(({ op, lines }) => ({
     op,
-    lines: op.op === "log.release" ? lines.filter((l) => !said.has(l.text)) : lines,
+    lines:
+      op.op !== "log.release"
+        ? lines
+        : lines.filter((l) => {
+            const line = said.get(words(l));
+            if (!line) return true;
+            line.detail ??= l.detail;
+            return l.detail !== undefined && l.detail !== line.detail;
+          }),
   }));
 }
 
 /** What giving a term a status does. */
-function statusText(term: string, to: TermStatus): string {
+function statusText(term: string, to: TermStatus, from?: string): string {
+  if (from === "forbidden" && to !== "forbidden" && to !== "preferred") {
+    return t("Allow “{term}”", { term });
+  }
   switch (to) {
     case "forbidden":
       return t("Avoid “{term}”", { term });
@@ -183,15 +199,7 @@ export function changeLines(op: ChangeSetOp, nameOf: NameOf): ChangeLine[] {
     }
     case "term.status": {
       const p = op.payload as TermStatusPayload;
-      return [
-        {
-          text:
-            p.from === "forbidden" && p.to !== "preferred"
-              ? t("Allow “{term}”", { term: p.text })
-              : statusText(p.text, p.to),
-          locale: p.locale,
-        },
-      ];
+      return [{ text: statusText(p.text, p.to, p.from), locale: p.locale }];
     }
     case "relation.add": {
       const { relation, replaces } = op.payload as RelationAddPayload;
@@ -225,8 +233,10 @@ export function changeLines(op: ChangeSetOp, nameOf: NameOf): ChangeLine[] {
   }
 }
 
+type ReleasedChange = LogReleasePayload["changes"][number];
+
 /** The replacement a push recorded, as the relation it is. */
-function releasedReplacement(c: LogReleasePayload["changes"][number]): ConceptRelation | undefined {
+function releasedReplacement(c: ReleasedChange): ConceptRelation | undefined {
   try {
     const { source, target, note, validity } = JSON.parse(c.after || c.before || "");
     if (typeof source !== "string" || typeof target !== "string") return undefined;
@@ -251,24 +261,98 @@ export function releaseDigests(ops: ChangeSetOp[]): string[] {
   );
 }
 
-/** The status a released rule gives a term, before or after. */
-function releasedStatus(rules?: string): TermStatus | undefined {
+/** What a push says of a term, before or after. */
+interface ReleasedTerm {
+  text?: string;
+  status?: TermStatus;
+  forms?: string[];
+  note?: string;
+  where?: { projects?: string[]; widened?: boolean; stream?: string };
+}
+
+function releasedTerm(rules?: string): ReleasedTerm {
   try {
-    return JSON.parse(rules ?? "")[0]?.status;
+    return JSON.parse(rules ?? "")[0] ?? {};
   } catch {
-    return undefined;
+    return {};
   }
 }
 
-/** The rules a push brought, each once. */
-function releaseLines({ changes }: LogReleasePayload, nameOf: NameOf): ChangeLine[] {
-  // A recorded rule says what it holds the text to, so it stands for the
-  // terms it names.
-  const rules = changes.flatMap((c) =>
-    c.kind === "ledger" && c.text ? [c.text.toLowerCase()] : [],
+/** What a term says beside its words, its status and its note, such as its dates. */
+function besideWords(rules?: string): string {
+  try {
+    const [{ where, ...rest }, ...more] = JSON.parse(rules ?? "");
+    for (const shown of ["text", "locale", "status", "forms", "note"]) delete rest[shown];
+    const { projects, ...wider } = where ?? {};
+    return JSON.stringify([rest, wider, projects?.length > 1 ? projects : [], more]);
+  } catch {
+    return rules ?? "";
+  }
+}
+
+/** Says that a term has or changes something its line does not name. */
+function unnamed(c: ReleasedChange, was: ReleasedTerm, is: ReleasedTerm): string | false {
+  if (!c.before) {
+    return (
+      besideWords(c.after) !== besideWords("[{}]") &&
+      t("It also has details that aren’t shown here.")
+    );
+  }
+  const moved = JSON.stringify(was.where?.projects) !== JSON.stringify(is.where?.projects);
+  return (
+    (moved || besideWords(c.before) !== besideWords(c.after) || Boolean(was.forms && !is.forms)) &&
+    t("It also changes details that aren’t shown here.")
   );
+}
+
+/** Says the note a term had. One that begins with "use:" names what to write instead. */
+function noteUntilNow(note: string): string {
+  const use = /^use: (.+)$/.exec(note)?.[1];
+  return use
+    ? t("Written instead until now: “{use}”", { use })
+    : t("Note until now: {note}", { note });
+}
+
+/** Says the note a term gets. */
+function noteNow(note: string): string {
+  const use = /^use: (.+)$/.exec(note)?.[1];
+  return use ? t("Write “{use}” instead", { use }) : t("Note: {note}", { note });
+}
+
+/** The line of a term that a push adds or changes. */
+function releasedTermLine(c: ReleasedChange, named: string): ChangeLine {
+  const [was, is] = [releasedTerm(c.before), releasedTerm(c.after)];
+  const term = is.text ?? named;
+  const adds = !c.before && is.status !== "forbidden" && is.status !== "preferred";
+  const details = [
+    was.status &&
+      was.status !== is.status &&
+      t("Status until now: {status}", { status: termStatusLabel(was.status).toLowerCase() }),
+    was.note && was.note !== is.note && noteUntilNow(was.note),
+    is.note && is.note !== was.note && noteNow(is.note),
+    is.forms?.length &&
+      t("Other forms: {forms}", { forms: is.forms.map((form) => `“${form}”`).join(", ") }),
+    unnamed(c, was, is),
+  ].filter(Boolean);
+  return {
+    text: !is.status
+      ? `“${term}”`
+      : adds
+        ? t("Add “{term}”", { term })
+        : statusText(term, is.status, was.status),
+    locale: c.locale,
+    detail: details.join(". ") || undefined,
+  };
+}
+
+/**
+ * What a push changes of the rules, each once. A term that one of its rules
+ * states in full, as the server marks it, has no line of its own.
+ */
+function releaseLines({ changes }: LogReleasePayload, nameOf: NameOf): ChangeLine[] {
   const lines = new Map<string, ChangeLine>();
   for (const c of changes) {
+    if (c.stated) continue;
     if (c.kind === "replaced_by") {
       const relation = releasedReplacement(c);
       if (relation) {
@@ -279,19 +363,10 @@ function releaseLines({ changes }: LogReleasePayload, nameOf: NameOf): ChangeLin
         continue;
       }
     }
-    if (c.kind === "term" && c.text) {
-      const [was, is] = [releasedStatus(c.before), releasedStatus(c.after)];
-      if (was && is && was !== is) {
-        // The rule does not say that the term had another status until now.
-        lines.set(JSON.stringify([c.text, c.locale]), {
-          text: statusText(c.text, is),
-          locale: c.locale,
-          detail: t("Status until now: {status}", { status: termStatusLabel(was).toLowerCase() }),
-        });
-        continue;
-      }
-      const quoted = JSON.stringify(c.text).toLowerCase();
-      if (rules.some((r) => r.includes(quoted))) continue;
+    if (c.kind === "term" && c.text && c.after) {
+      const line = releasedTermLine(c, c.text);
+      lines.set(JSON.stringify([line.text, c.locale]), line);
+      continue;
     }
     const named = c.text || c.kind === "ledger" ? c.text : nameOf(c.id ?? "");
     const text = !named

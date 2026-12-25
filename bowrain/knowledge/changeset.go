@@ -74,6 +74,9 @@ type LogReleaseChange struct {
 	Text   string `json:"text,omitempty"`
 	Before string `json:"before,omitempty"`
 	After  string `json:"after,omitempty"`
+	// Stated reports a term that a ledger rule among the same changes states in
+	// full. A page may leave it out, and lists every other change.
+	Stated bool `json:"stated,omitempty"`
 }
 
 // LogReleases returns the log releases among ops, decoded.

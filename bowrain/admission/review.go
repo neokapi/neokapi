@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -553,7 +554,14 @@ func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, g
 		return nil, err
 	}
 	waiting := waitingIn(entries)
-	before, err := RulesInForce(ctx, logs)
+	shown := func(logs []ProjectLog) (InForce, error) {
+		rules, w, err := inForce(ctx, logs)
+		if err != nil {
+			return nil, err
+		}
+		return rules.withStandings(w)
+	}
+	before, err := shown(logs)
 	if err != nil {
 		return nil, err
 	}
@@ -577,23 +585,30 @@ func ChangesEach(ctx context.Context, tx platstore.ContextTx, project Project, g
 		if _, unwritable := errors.AsType[*contextop.AdmitError](err); err != nil && !unwritable {
 			return nil, err
 		}
-		after, err := RulesInForce(ctx, withOps(logs, slices.Concat(ops, carried)))
+		after, err := shown(withOps(logs, slices.Concat(ops, carried)))
 		if err != nil {
 			return nil, err
 		}
 		out[g] = Differ(before, after)
+		if err := markStated(out[g], project.ID, c.language); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
 
 // ChangeDigest names a list of differences: two lists have the same digest
-// exactly when they hold the same differences in the same order. Differ
-// sorts what it returns, so the digest of a change is stable.
+// exactly when they hold the same differences in the same order, and mark the
+// same ones as stated. A page leaves those out, so the digest covers what its
+// reader saw. Differ sorts what it returns, so the digest of a change is stable.
 func ChangeDigest(diffs []Difference) string {
 	h := sha256.New()
 	for _, d := range diffs {
 		for _, f := range []string{string(d.Key.Kind), d.Key.Project, d.Key.ID, d.Key.Locale, d.Key.Text, d.Before, d.After} {
 			_, _ = fmt.Fprintf(h, "%d:%s", len(f), f)
+		}
+		if d.Stated {
+			_, _ = io.WriteString(h, "stated")
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))

@@ -418,18 +418,32 @@ turns at a project's lock, and the second one finds the column set. The server
 logs how many rules of a project it put in force, took out and left waiting.
 
 For a decision that a push brought, the carrier also reads who wrote its words
-(`sentWords`). A write that somebody made after the decision stays, unless it says
-the opposite. A rule that records no status takes the one its push gave the word
+(`sentWords`). A write that somebody made after the decision stays if the terms
+still do what the rule says, with the same word to write instead. A rule that records no status takes the one its push gave the word
 to write, so a word entered as `approved` does not become `preferred`. Everything
 else is written as the rule says, and the difference shows it.
 
+What waits is decided on the governed rules (`admission.InForce`). What a reviewer
+is shown (`admission.Changes`) holds each term with its whole standing instead
+(`InForce.withStandings`): its status, forms, note, period, kind of text and point.
+`markStated` sets `Difference.Stated` on a term that a ledger rule of the same
+change states. It renders the terms that `projector.WithRule` writes for the rule
+where the project has none, and compares the whole of both, so a new field of a
+term counts as a difference until a rule can say it. A form of the word to avoid
+that the rule names is no difference.
+
 A `log.release` with `terms: true` lists what its operations change together with
 the store writes that its approval adds. One without the field comes from a server
-that added none. `termspush.ReleaseNow` compares either list with what the
-operations change now. For a release without the field, a term that is not in the
-list counts as shown if a rule in the list states it
-(`admission.Difference.StatedBy`): the term had no governed status before, gets the
-one the rule gives it, and applies in that project alone.
+that listed governed terms alone and added no writes. `termspush.ReleaseNow`
+compares either list with what the operations change now. For a release without the
+field it reads the differences as that server listed them
+(`admission.EarlierRule`), and a term that is not in the list counts as shown if it
+is `Stated`, by a rule that then has to be in the list itself.
+
+An operation of the change-set about terms alone repeats what the release does.
+The merge checks it after the release (`knowledge.Engine.written`), and not
+against the term as it was when the operation was written: the digest already
+binds the approval to what the term is now.
 
 ### Co-authorship filters {#co-authorship-filters}
 
