@@ -173,12 +173,12 @@ func TestDiffComparesContentRatherThanHistory(t *testing.T) {
 	write("changed")
 	write("text of greeting") // and back again
 
-	diff, err := s.DiffStream(ctx, p.ID, "feature")
+	diff, err := s.DiffStream(ctx, p.ID, "feature", 0)
 	require.NoError(t, err)
 	assert.Empty(t, diff.Changes, "a unit edited back to its parent's wording is not a difference")
 
 	write("genuinely different")
-	diff, err = s.DiffStream(ctx, p.ID, "feature")
+	diff, err = s.DiffStream(ctx, p.ID, "feature", 0)
 	require.NoError(t, err)
 	require.Len(t, diff.Changes, 1)
 	assert.Equal(t, platstore.ChangeModified, diff.Changes[0].ChangeType)
@@ -197,7 +197,7 @@ func TestDiffReportsAChangeToAnInlineCodeAlone(t *testing.T) {
 		ProjectID: p.ID, Name: "feature", Parent: "main",
 	}))
 
-	diff, err := s.DiffStream(ctx, p.ID, "feature")
+	diff, err := s.DiffStream(ctx, p.ID, "feature", 0)
 	require.NoError(t, err)
 	assert.Empty(t, diff.Changes)
 
@@ -205,7 +205,7 @@ func TestDiffReportsAChangeToAnInlineCodeAlone(t *testing.T) {
 	require.Equal(t, linkedBlock("guide", "the guide", "/v1/guide").SourceText(), moved.SourceText())
 	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "feature", "en.json", []*model.Block{moved}))
 
-	diff, err = s.DiffStream(ctx, p.ID, "feature")
+	diff, err = s.DiffStream(ctx, p.ID, "feature", 0)
 	require.NoError(t, err)
 	require.Len(t, diff.Changes, 1, "the link moved on the branch")
 	assert.Equal(t, platstore.ChangeModified, diff.Changes[0].ChangeType)
@@ -230,7 +230,7 @@ func TestMergeFastForwardsTheParentOntoTheBranch(t *testing.T) {
 	assert.Equal(t, "the branch's wording", sourceOf(t, s, p.ID, "main", "greeting"),
 		"a fast-forward moves the branch's content onto its parent")
 
-	diff, err := s.DiffStream(ctx, p.ID, "feature")
+	diff, err := s.DiffStream(ctx, p.ID, "feature", 0)
 	require.NoError(t, err)
 	assert.Empty(t, diff.Changes, "after a fast-forward the two streams agree")
 }

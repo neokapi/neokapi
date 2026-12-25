@@ -470,10 +470,18 @@ project no longer runs by is left out of the list.
 | --- | --- | --- |
 | `<P>/streams` | GET, `?include_archived=true` | `[{name, parent, base_cursor, archived, description, created_at, created_by}]` |
 | `<P>/streams` | POST | `{name, parent?, description?}` |
-| `<P>/streams/<name>/diff` | GET | `{stream_name, parent_name, changes: [{block_id, change_type, old_hash, new_hash}]}` |
+| `<P>/streams/<name>/diff?offset=<n>` | GET | `{stream_name, parent_name, added, modified, removed, changes: [{change_type, place: {doc, block, edition?}, locale?, source, text?, was?}]}` |
 | `<P>/streams/<name>/merge` | POST | `{dry_run}` → `{merged_blocks, added_blocks, modified_blocks, removed_blocks}` |
 | `<P>/streams/<name>` | DELETE | archives the stream; its history stays |
 | `<P>/tags` | POST | `{name, stream, kind: "release"}` → `{name, stream, kind, cursor, snapshot, created_by, created_at}`; kapi reports a tag with `snapshot: false` |
+
+A comparison names each text and each translation that reads differently, or
+that only one of the two streams has. `change_type` is `added` for what only the
+stream has, `removed` for what only its parent has, and `modified`. `source`,
+`text` and `was` are lists of runs: the original, the translation that `locale`
+names, and what the parent says. The changes come by document, in reading order.
+`added`, `modified` and `removed` count all of them. An answer can list fewer, so
+a client asks again from the `offset` after the last one it has.
 
 A server removes a preview stream when its pull request closes, and after a
 period with no preview push. The reference server that kapi is developed against

@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   ConfirmDialog,
   Dialog,
@@ -22,6 +23,7 @@ import {
   type StreamMergeResult,
 } from "@neokapi/ui";
 import { t } from "@neokapi/i18n-react/runtime";
+import { passagePage } from "../../passage-link";
 import { voiceProfilesQueryOptions } from "../../queries";
 
 export function StreamDialogs({
@@ -66,6 +68,16 @@ export function StreamDialogs({
       }),
     [run, api, ws, project.id],
   );
+  const compareMore = (shown: StreamDiffResult) =>
+    void run(async () => {
+      const next = await api.diffStream(ws, project.id, shown.stream_name, shown.changes.length);
+      // Nothing more to list: the streams have come closer since the first part.
+      if (next.changes.length === 0) {
+        setDiff(await api.diffStream(ws, project.id, shown.stream_name));
+        return;
+      }
+      setDiff({ ...next, changes: [...shown.changes, ...next.changes] });
+    });
 
   const { setActions } = useStreamActions();
   useEffect(() => {
@@ -124,11 +136,30 @@ export function StreamDialogs({
         />
       )}
       <Dialog open={diff !== null} onOpenChange={(open) => !open && setDiff(null)}>
-        <DialogContent className="sm:max-w-[800px]">
-          <DialogHeader>
-            <DialogTitle>{t("Stream comparison")}</DialogTitle>
-          </DialogHeader>
-          {diff && <StreamDiffView diff={diff} />}
+        <DialogContent
+          className="flex max-h-[85vh] flex-col sm:max-w-3xl"
+          aria-describedby={undefined}
+        >
+          {diff && (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {t("{stream} compared with {parent}", {
+                    stream: diff.stream_name,
+                    parent: diff.parent_name,
+                  })}
+                </DialogTitle>
+              </DialogHeader>
+              <StreamDiffView
+                diff={diff}
+                sourceLocale={project.default_source_language}
+                link={(place, stream, props) => (
+                  <Link {...passagePage({ ws, projectId: project.id, stream }, place)} {...props} />
+                )}
+                onMore={() => compareMore(diff)}
+              />
+            </>
+          )}
         </DialogContent>
       </Dialog>
       <ConfirmDialog

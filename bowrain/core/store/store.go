@@ -82,8 +82,10 @@ type StreamBranchStore interface {
 	// MergeStream fast-forwards a stream's parent onto it, or refuses because
 	// the parent has moved since the branch was taken.
 	MergeStream(ctx context.Context, projectID, streamName string, opts MergeOptions) (*MergeResult, error)
-	// DiffStream compares a stream against its parent by content.
-	DiffStream(ctx context.Context, projectID, streamName string) (*StreamDiff, error)
+	// DiffStream compares the texts and translations of a stream with its
+	// parent's. The answer lists the changes from offset on, as many as one
+	// answer holds, and none past the last.
+	DiffStream(ctx context.Context, projectID, streamName string, offset int) (*StreamDiff, error)
 }
 
 // TagSnapshotStore is the optional capability behind a pull at a release tag:

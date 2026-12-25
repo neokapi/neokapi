@@ -2,6 +2,7 @@
  * Shared fixtures for component Storybook stories.
  */
 
+import type { Run } from "@neokapi/kapi-format";
 import type {
   User,
   Workspace,
@@ -196,20 +197,76 @@ export const sampleTags: StreamTag[] = [mergeTag, releaseTag, milestoneTag, cust
 // Stream Diff & Merge
 // ---------------------------------------------------------------------------
 
+const text = (words: string): Run[] => [{ text: words }];
+
 export const sampleDiff: StreamDiffResult = {
   stream_name: "feature/translations",
   parent_name: "main",
+  added: 2,
+  modified: 3,
+  removed: 1,
   changes: [
-    { block_id: "blk-hero", change_type: "modified", old_hash: "abc1234", new_hash: "def5678" },
-    { block_id: "blk-cta", change_type: "modified", old_hash: "111aaaa", new_hash: "222bbbb" },
-    { block_id: "blk-banner", change_type: "added", old_hash: "", new_hash: "333cccc" },
-    { block_id: "blk-footer-old", change_type: "removed", old_hash: "444dddd", new_hash: "" },
+    {
+      change_type: "modified",
+      place: { doc: "docs/tickets.md", block: "h/title" },
+      source: text("Tickets and passes"),
+      was: text("Tickets"),
+    },
+    {
+      change_type: "added",
+      place: { doc: "docs/tickets.md", block: "h/title", edition: "fr" },
+      locale: "fr",
+      source: text("Tickets and passes"),
+      text: text("Billets et abonnements"),
+    },
+    {
+      change_type: "modified",
+      place: { doc: "docs/tickets.md", block: "h/title/p", edition: "nb" },
+      locale: "nb",
+      source: text("Buy your ticket at the entrance or on our website."),
+      text: text("Kjøp billett i inngangen eller på nettsiden vår."),
+      was: text("Kjøp billetten i luka eller på nettsiden vår."),
+    },
+    {
+      change_type: "removed",
+      place: { doc: "docs/tickets.md", block: "h/title/p#2" },
+      source: text("Children under six do not need a ticket."),
+    },
+    {
+      change_type: "added",
+      place: { doc: "ui/en.json", block: "checkout.pay" },
+      source: [
+        { text: "Pay " },
+        {
+          ph: {
+            id: "1",
+            type: "code:variable",
+            data: "{amount}",
+            equiv: "{amount}",
+            disp: "{amount}",
+          },
+        },
+      ],
+    },
+    {
+      change_type: "modified",
+      place: { doc: "ui/en.json", block: "checkout.back", edition: "ar" },
+      locale: "ar",
+      source: text("Back to your basket"),
+      text: text("العودة إلى سلة التسوق"),
+      was: text("العودة إلى السلة"),
+    },
   ],
 };
+
+export const partOfADiff: StreamDiffResult = { ...sampleDiff, modified: 214 };
 
 export const emptyDiff: StreamDiffResult = {
   stream_name: "feature/translations",
   parent_name: "main",
+  added: 0,
+  modified: 0,
+  removed: 0,
   changes: [],
 };
 

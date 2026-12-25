@@ -1,8 +1,12 @@
 package commands
 
 import (
+	"cmp"
+
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/core/model"
+	shared "github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/venue/client"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
@@ -29,9 +33,18 @@ var streamCreateCmd = &cobra.Command{
 
 var streamDiffCmd = &cobra.Command{
 	Use:   "diff <stream>",
-	Short: "Show differences between stream and parent",
-	Args:  cobra.ExactArgs(1),
-	RunE:  runStreamDiff,
+	Short: "Compare a stream with its parent",
+	Long: `Compare a stream with the stream it was created from, as both are now:
+
+  +  a text or a translation that only the stream has
+  ~  one that reads differently, with what the parent says below it
+  -  one that only the parent has
+
+The list goes by document, in reading order, with the language in front of a
+translation. Text output lists the first differences. Add --all for every one, or
+--json.`,
+	Args: cobra.ExactArgs(1),
+	RunE: runStreamDiff,
 }
 
 var streamMergeCmd = &cobra.Command{
@@ -66,9 +79,9 @@ KAPI_STREAM, kapi.yaml, or the current git branch).`,
 var streamStatusCmd = &cobra.Command{
 	Use:   "status [stream]",
 	Short: "Show the status of a stream",
-	Long: `Show the status of the current (or named) stream: its state, how far
-ahead it is of its base/parent, how many remote changes are available to pull,
-and how many local blocks are pending push.
+	Long: `Show the status of the current (or named) stream: its state, how many
+texts and translations differ from its parent, how many remote changes are
+available to pull, and how many local blocks are pending push.
 
 With no argument, the active stream (resolved from --stream, KAPI_STREAM,
 kapi.yaml, or the current git branch) is used.`,
@@ -81,6 +94,8 @@ func init() {
 	streamCreateCmd.Flags().String("parent", "main", "Parent stream to branch from")
 	streamCreateCmd.Flags().String("description", "", "Stream description")
 	streamMergeCmd.Flags().Bool("dry-run", false, "Show what would be merged without merging")
+
+	shared.AddAllFlag(streamDiffCmd.Flags())
 
 	addProjectFlag(streamCmd)
 	streamCmd.AddCommand(streamListCmd)
@@ -110,22 +125,23 @@ func runStreamList(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	out := output.StreamListOutput{Streams: make([]output.StreamEntry, 0, len(streams)+1)}
-	// Always include "main" as implicit first entry.
-	out.Streams = append(out.Streams, output.StreamEntry{
-		Name:   "main",
-		Active: conn.Stream() == "main" || conn.Stream() == "",
-	})
+	return output.Print(cmd, listedStreams(streams, conn.Stream()))
+}
+
+// listedStreams lists the streams of a project. active is the one the checkout is
+// on, and a checkout that names none is on main.
+func listedStreams(streams []client.StreamInfo, active string) output.StreamListOutput {
+	out := output.StreamListOutput{Streams: make([]output.StreamEntry, 0, len(streams))}
 	for _, s := range streams {
 		out.Streams = append(out.Streams, output.StreamEntry{
 			Name:        s.Name,
 			Parent:      s.Parent,
 			Description: s.Description,
 			Archived:    s.Archived,
-			Active:      conn.Stream() == s.Name,
+			Active:      s.Name == cmp.Or(active, "main"),
 		})
 	}
-	return output.Print(cmd, out)
+	return out
 }
 
 func runStreamCreate(cmd *cobra.Command, args []string) error {
@@ -194,23 +210,21 @@ func runStreamDiff(cmd *cobra.Command, args []string) error {
 	}
 	defer conn.Close()
 
-	diff, err := conn.Client().DiffStream(cmd.Context(), args[0])
+	limit := shared.TextLimit(cmd)
+	diff, err := conn.Client().DiffStream(cmd.Context(), args[0], limit == 0 || output.ResolveFormat(cmd) != output.FormatText)
 	if err != nil {
 		return err
 	}
-
-	changes := make([]output.DiffChangeEntry, len(diff.Changes))
-	for i, c := range diff.Changes {
-		changes[i] = output.DiffChangeEntry{
-			BlockID:    c.BlockID,
-			ChangeType: c.ChangeType,
-		}
-	}
-
 	out := output.StreamDiffOutput{
-		Stream:  diff.StreamName,
-		Parent:  diff.ParentName,
-		Changes: changes,
+		Stream: diff.StreamName, Parent: diff.ParentName,
+		Added: diff.Added, Modified: diff.Modified, Removed: diff.Removed,
+		Changes: make([]output.DiffChangeEntry, len(diff.Changes)), TextLimit: limit,
+	}
+	for i, c := range diff.Changes {
+		out.Changes[i] = output.DiffChangeEntry{
+			ChangeType: c.ChangeType, Document: c.Place.Doc, Block: c.Place.Block, Locale: c.Locale,
+			Source: model.RunsReadText(c.Source), Text: model.RunsReadText(c.Text), Was: model.RunsReadText(c.Was),
+		}
 	}
 	return output.Print(cmd, out)
 }
@@ -304,33 +318,24 @@ func runStreamStatus(cmd *cobra.Command, args []string) error {
 			break
 		}
 	}
-	// "main" is the implicit base stream — it always exists but is never listed.
+	// main has no parent to compare it with.
 	if target == "main" {
 		out.Exists = false // rendered as the base stream, no parent diff
 		out.Parent = ""
 	}
 
-	// Ahead vs parent: diff the stream against its parent (only meaningful for
+	// Compare the stream with its parent (only meaningful for
 	// non-main streams that exist on the server).
 	if out.Exists && target != "main" {
-		diff, err := conn.Client().DiffStream(cmd.Context(), target)
+		diff, err := conn.Client().DiffStream(cmd.Context(), target, false)
 		if err != nil {
 			return err
 		}
 		if diff.ParentName != "" {
 			out.Parent = diff.ParentName
 		}
-		for _, ch := range diff.Changes {
-			switch ch.ChangeType {
-			case "added":
-				out.AddedVsParent++
-			case "modified":
-				out.ModifiedVsParent++
-			case "removed":
-				out.RemovedVsParent++
-			}
-		}
-		out.Ahead = len(diff.Changes)
+		out.AddedVsParent, out.ModifiedVsParent, out.RemovedVsParent = diff.Added, diff.Modified, diff.Removed
+		out.Ahead = diff.Total()
 	}
 
 	// Behind / pending push: reuse the connector's sync status, which counts
