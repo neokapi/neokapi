@@ -63,6 +63,12 @@ func (sg suggestedTerm) holders() []string {
 	return ids
 }
 
+// appliesWhereHeld reports whether a concept applies in a project whose log
+// holds the suggestion.
+func (sg suggestedTerm) appliesWhereHeld(cp termtypes.Concept) bool {
+	return slices.ContainsFunc(sg.heldBy, func(p admission.Project) bool { return termscope.AppliesIn(cp, p.ID) })
+}
+
 // suggestedInProject is the writes of terms that stand as suggestions in one
 // project's log, oldest first, with the log they were read from.
 type suggestedInProject struct {
@@ -281,7 +287,7 @@ func (s *Server) suggestedTermRows(ctx context.Context, p *queueProject, rv deck
 // suggestedEntry is a suggested write as an entry of the project, for a caller
 // whose languages reach it, narrowed to locales.
 func (p *queueProject) suggestedEntry(sg suggestedTerm, held map[string]termtypes.Concept, locales []string) (queueEntry, bool) {
-	e, ok := sg.queued(held, p.ID, p.DefaultSourceLanguage)
+	e, ok := sg.queued(held, p.DefaultSourceLanguage)
 	if !ok || e.Locale == "" {
 		return e, ok
 	}
@@ -324,11 +330,11 @@ func conceptName(cp termtypes.Concept, source model.LocaleID) termtypes.Term {
 	return termtypes.Term{}
 }
 
-// queued is the write as an entry of the project's review queue: what it adds,
-// changes and removes, and how many relations it writes. held are the concepts
-// it names that the workspace holds. It reports false for a write that would
-// change nothing in the project.
-func (sg suggestedTerm) queued(held map[string]termtypes.Concept, projectID string, source model.LocaleID) (queueEntry, bool) {
+// queued is the write as an entry of the review queue: what it adds, changes
+// and removes in the projects whose logs hold it, and how many relations it
+// writes. held are the concepts it names that the workspace holds. It reports
+// false for a write that would change nothing there.
+func (sg suggestedTerm) queued(held map[string]termtypes.Concept, source model.LocaleID) (queueEntry, bool) {
 	ch := sg.change
 	term := queueTerm{
 		Item:  contextop.ItemRef{Kind: contextop.ItemOp, ID: sg.op.ID},
@@ -338,7 +344,7 @@ func (sg suggestedTerm) queued(held map[string]termtypes.Concept, projectID stri
 	removed := 0
 	for _, id := range ch.DeleteConcepts {
 		cp, ok := held[id]
-		if !ok || !termscope.AppliesIn(cp, projectID) {
+		if !ok || !sg.appliesWhereHeld(cp) {
 			continue
 		}
 		if removed++; removed == 1 {
@@ -354,7 +360,7 @@ func (sg suggestedTerm) queued(held map[string]termtypes.Concept, projectID stri
 		added, translates := addedTranslation(was, cp, source)
 		line := fmt.Sprintf("Add “%s” to the terms", term.Text)
 		switch {
-		case edits && !termscope.AppliesIn(was, projectID):
+		case edits && !sg.appliesWhereHeld(was):
 			term.OtherProject = true
 			line = "Change a term of another project"
 		case edits && alone && sameTerms(was, cp):
@@ -403,6 +409,23 @@ const (
 	appliesInWorkspace = "workspace"
 )
 
+// projectsNamed is how many projects a card names of those a concept applies
+// in.
+const projectsNamed = 10
+
+// contextDeckApplies is where a concept applies.
+type contextDeckApplies struct {
+	// Applies is project, projects or workspace.
+	Applies string `json:"applies,omitempty"`
+	// Projects names the projects of a concept that applies in others than the
+	// card's, and MoreProjects counts those left out. A reader who manages no
+	// terms in one of them gets neither (Server.nameProjects).
+	Projects     []string `json:"projects,omitempty"`
+	MoreProjects int      `json:"more_projects,omitempty"`
+
+	ids []string
+}
+
 // contextDeckWrite is one concept as a kept write would leave it, its terms in
 // the source language first.
 type contextDeckWrite struct {
@@ -411,8 +434,7 @@ type contextDeckWrite struct {
 	// Advisory marks a concept whose rules report and fail no check.
 	Advisory bool                     `json:"advisory,omitempty"`
 	Terms    []contextDeckConceptTerm `json:"terms"`
-	// Applies is where the concept applies: project, projects or workspace.
-	Applies string `json:"applies,omitempty"`
+	contextDeckApplies
 	// Was is the concept as it is now. One that the write adds has none.
 	Was *contextDeckWrite `json:"was,omitempty"`
 	// MoreDetails says the write also changes something of the concept that
@@ -425,9 +447,9 @@ type contextDeckWrite struct {
 
 // contextDeckRemoval is a concept a kept write would remove from the project.
 type contextDeckRemoval struct {
-	Text    string `json:"text"`
-	Locale  string `json:"locale,omitempty"`
-	Applies string `json:"applies,omitempty"`
+	Text   string `json:"text"`
+	Locale string `json:"locale,omitempty"`
+	contextDeckApplies
 	// Stays says the concept still applies in other projects.
 	Stays bool `json:"stays,omitempty"`
 }
@@ -444,16 +466,53 @@ func deckWrite(cp termtypes.Concept, source model.LocaleID) contextDeckWrite {
 	return contextDeckWrite{Definition: cp.Definition, DoNotTranslate: cp.DoNotTranslate, Advisory: cp.Advisory, Terms: conceptTerms(cp, source)}
 }
 
-// appliesIn is where a concept applies, as a card says it.
-func appliesIn(c *admission.WorkspaceConcept) string {
+// appliesIn is where a concept applies, as a card of the project says it.
+func appliesIn(c *admission.WorkspaceConcept, projectID string) contextDeckApplies {
 	switch {
 	case c.Widened:
-		return appliesInWorkspace
-	case len(c.Projects) == 1:
-		return appliesInProject
+		return contextDeckApplies{Applies: appliesInWorkspace}
+	case slices.Equal(c.Projects, []string{projectID}):
+		return contextDeckApplies{Applies: appliesInProject}
 	default:
-		return appliesInProjects
+		return contextDeckApplies{Applies: appliesInProjects, ids: c.Projects}
 	}
+}
+
+// nameProjects names the projects the card says its concepts apply in, for a
+// reader who manages terms in each.
+func (s *Server) nameProjects(ctx context.Context, wsID string, card *contextDeckCard) error {
+	var at []*contextDeckApplies
+	for i := range card.Writes {
+		at = append(at, &card.Writes[i].contextDeckApplies)
+		if was := card.Writes[i].Was; was != nil {
+			at = append(at, &was.contextDeckApplies)
+		}
+	}
+	for i := range card.Removed {
+		at = append(at, &card.Removed[i].contextDeckApplies)
+	}
+	if !slices.ContainsFunc(at, func(a *contextDeckApplies) bool { return len(a.ids) > 0 }) {
+		return nil
+	}
+	listed, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
+	if err != nil {
+		return fmt.Errorf("name the projects a term applies in: %w", err)
+	}
+	names := make(map[string]string, len(listed))
+	for _, p := range listed {
+		names[p.ID] = p.Name
+	}
+	for _, a := range at {
+		for _, id := range a.ids {
+			if name := names[id]; name != "" {
+				a.Projects = append(a.Projects, name)
+			}
+		}
+		slices.Sort(a.Projects)
+		shown := min(len(a.Projects), projectsNamed)
+		a.Projects, a.MoreProjects = a.Projects[:shown], len(a.ids)-shown
+	}
+	return nil
 }
 
 // unlisted reports whether now differs from was in something a card does not
@@ -492,8 +551,10 @@ func onMain(stream string) bool { return stream == "" || stream == "main" }
 
 // show puts on the card what keeping the write sg would change: what it was
 // and would be of each concept that applies in the project, and of one that
-// does not only that it exists. The concepts come in the order sg names them.
-func (card *contextDeckCard) show(sg suggestedTerm, effect admission.Effect, projectID string, source model.LocaleID) {
+// does not only that it exists. keeps shows a reader who may keep the write
+// what stands in each project whose log holds it. The concepts come in the
+// order sg names them.
+func (card *contextDeckCard) show(sg suggestedTerm, effect admission.Effect, projectID string, keeps bool, source model.LocaleID) {
 	named := make(map[string]int, len(sg.change.PutConcepts))
 	for i, cp := range sg.change.PutConcepts {
 		named[cp.ID] = i - len(sg.change.PutConcepts)
@@ -502,7 +563,11 @@ func (card *contextDeckCard) show(sg suggestedTerm, effect admission.Effect, pro
 	slices.SortStableFunc(concepts, func(a, b admission.ConceptEffect) int { return named[a.ID] - named[b.ID] })
 	level := contextop.LevelProject
 	for _, ce := range concepts {
-		if ce.Elsewhere {
+		hidden := ce.Elsewhere || ce.Before != nil && !ce.Before.In(projectID) && !keeps
+		if hidden && ce.After == nil {
+			continue
+		}
+		if hidden {
 			w := deckWrite(ce.After.Concept, source)
 			w.OtherProject = true
 			card.Writes = append(card.Writes, w)
@@ -514,18 +579,18 @@ func (card *contextDeckCard) show(sg suggestedTerm, effect admission.Effect, pro
 		if !ce.After.In(projectID) {
 			name := conceptName(ce.Before.Concept, source)
 			card.Removed = append(card.Removed, contextDeckRemoval{
-				Text: name.Text, Locale: string(name.Locale), Applies: appliesIn(ce.Before), Stays: ce.After != nil,
+				Text: name.Text, Locale: string(name.Locale), contextDeckApplies: appliesIn(ce.Before, projectID), Stays: ce.After != nil,
 			})
 			continue
 		}
 		w := deckWrite(ce.After.Concept, source)
-		w.Applies = appliesIn(ce.After)
+		w.contextDeckApplies = appliesIn(ce.After, projectID)
 		var before termtypes.Concept
 		from := ""
 		if ce.Before != nil {
 			before, from = ce.Before.Concept, ce.Before.Stream
 			was := deckWrite(before, source)
-			was.Applies = appliesIn(ce.Before)
+			was.contextDeckApplies = appliesIn(ce.Before, projectID)
 			w.Was = &was
 		}
 		w.MoreDetails = unlisted(before, ce.After.Concept) || from != ce.After.Stream && !(onMain(from) && onMain(ce.After.Stream))
@@ -588,6 +653,13 @@ func (s *Server) suggestedTermCard(ctx context.Context, src deckSource, rv deckR
 	if err != nil {
 		return contextDeckCard{}, suggestedTerm{}, false, err
 	}
+	may, err := rv.terms.answers(src.project.ID, sg)
+	if err == nil && may.keeps {
+		err = s.nameProjects(ctx, src.wsID, &card)
+	}
+	if err != nil {
+		return contextDeckCard{}, suggestedTerm{}, false, err
+	}
 	reviews := contextop.SelfReviews(src.records)
 	if card.Basis == contextop.BasisSelfReview && sg.selfReviewed(src, rv, reviews) {
 		return contextDeckCard{}, sg, false, nil
@@ -619,7 +691,7 @@ func (s *Server) cardOfSuggested(ctx context.Context, project *platstore.Project
 		Author:  s.pusherAuthor(ctx, sg.by, names),
 		governs: len(effect.Rules) > 0,
 	}
-	card.show(sg, *effect, project.ID, source)
+	card.show(sg, *effect, project.ID, may.keeps, source)
 	card.judge(rv, platauth.PermManageTerms, may.drops, key != "", suggests)
 	switch {
 	case effect.Elsewhere():
@@ -642,12 +714,20 @@ func (s *Server) cardOfSuggested(ctx context.Context, project *platstore.Project
 // that brings the concept a term to use in the proposal's language, where its
 // card offers them a keep. Each is named with the operation of the write. A
 // proposal is shown again once the write is dropped.
-func (s *Server) settledBySuggestion(ctx context.Context, rv deckReviewer, wsSlug string, logs map[string]suggestedInProject, waiting map[termproposal.Pair]bool) (map[termproposal.Pair]string, error) {
+func (s *Server) settledBySuggestion(ctx context.Context, rv deckReviewer, wsID, wsSlug string, logs map[string]suggestedInProject, waiting map[termproposal.Pair]bool) (map[termproposal.Pair]string, error) {
 	out := map[termproposal.Pair]string{}
+	if !slices.ContainsFunc(slices.Collect(maps.Values(logs)), func(in suggestedInProject) bool {
+		return slices.ContainsFunc(in.writes, func(sg suggestedTerm) bool { return sg.effect != nil })
+	}) {
+		return out, nil
+	}
+	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
+	if err != nil {
+		return nil, fmt.Errorf("read the projects of the suggested terms: %w", err)
+	}
 	names := map[string]string{}
-	for _, projectID := range slices.Sorted(maps.Keys(logs)) {
-		in := logs[projectID]
-		var project *platstore.Project
+	for _, project := range projects {
+		projectID, in := project.ID, logs[project.ID]
 		for _, sg := range in.writes {
 			if sg.effect == nil {
 				continue
@@ -659,12 +739,8 @@ func (s *Server) settledBySuggestion(ctx context.Context, rv deckReviewer, wsSlu
 			if !may.keeps {
 				continue
 			}
-			if project == nil {
-				if project, err = s.ContentStore.GetProject(ctx, projectID); err != nil {
-					return nil, err
-				}
-			}
-			adds := sg.translates(waiting, project.DefaultSourceLanguage)
+			// The other logs that hold the suggestion may have settled it already.
+			adds := slices.DeleteFunc(sg.translates(waiting, project.DefaultSourceLanguage), func(pair termproposal.Pair) bool { return out[pair] != "" })
 			if len(adds) == 0 {
 				continue
 			}
@@ -850,7 +926,7 @@ func (s *Server) refuseStaleSuggested(c *echo.Context, src deckSource, rv deckRe
 }
 
 // errOtherProject refuses a keep that would write over a term of a project
-// other than the suggestion's.
+// whose log does not hold the suggestion.
 var errOtherProject = errors.New("the suggestion would change a term of another project")
 
 // suggestionAnswerErr answers for an answer that recordSuggestionAnswer did not

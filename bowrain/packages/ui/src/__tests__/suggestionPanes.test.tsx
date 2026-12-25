@@ -299,7 +299,7 @@ describe("a term somebody suggested", () => {
     );
     expect(screen.getByText("In a check").nextSibling).toHaveTextContent("Fails Reports");
     expect(screen.getByText("Applies in").nextSibling).toHaveTextContent(
-      /^This project and others$/,
+      /^Returns portal, Storefront$/,
     );
     expect(screen.getByText("It also changes details that aren’t shown here.")).toBeInTheDocument();
     expect(act("reject")).toHaveTextContent("Reject");
@@ -401,6 +401,33 @@ describe("a term somebody suggested", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("Where a parcel is.")).toBeInTheDocument();
     expect(props.onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("says where a term applies, with the projects a reader decides in", async () => {
+    const [write] = suggestedTermCard.writes!;
+    const places = [
+      [{ projects: undefined }, "This project and others"],
+      [{ more_projects: 1 }, "Returns portal, Storefront and 1 other project"],
+      [{ more_projects: 4 }, "Returns portal, Storefront and 4 other projects"],
+    ] as const;
+    for (const [place, words] of places) {
+      const adapter = createMockAdapter([]);
+      adapter.contextCards = [
+        { ...suggestedTermCard, writes: [{ ...write, was: undefined, ...place }] },
+      ];
+      adapter.contextUses = { blocks: 0, places: [], complete: true };
+      const { unmount } = renderPane(
+        adapter,
+        <TermDetail
+          {...paneProps(suggestedTermEntry)}
+          item={suggestedTermCard.item}
+          projectId="p1"
+          stream="main"
+        />,
+      );
+      expect((await screen.findByText("Applies in")).nextSibling).toHaveTextContent(words);
+      unmount();
+    }
   });
 
   it("is a term or not a term when the project does not have it yet", async () => {

@@ -87,10 +87,13 @@ Follow them in `server/handlers_context_deck.go`.
    records that wording as rejected for this language.
 5. The card of a term that somebody suggested names the operation in the log
    (`kind=op`). The server works out what a keep would change by folding the
-   workspace's logs with the keep accepted last (`admission.EffectOf`). The
-   card lists each concept the operation writes beside the concept as it is now
-   (`writes`), the concepts it removes (`removed`) and how many links it
-   changes (`links`). `more_details` says that it changes something else of a
+   workspace's logs with the keep accepted last in every log that holds the
+   suggestion (`admission.EffectOf`). The card lists each concept the operation
+   writes beside the concept as it is now (`writes`), the concepts it removes
+   (`removed`) and how many links it changes (`links`). `applies` says where
+   each concept applies: in the project, in several or in the whole workspace.
+   A reader who may keep the write gets the names of several (`projects`).
+   `more_details` says that it changes something else of a
    concept. A concept of another project is marked `other_project`, nothing of
    it as it is now is sent, and the card offers no keep. A term that applies in
    a project where the reader does not manage terms offers none either, with

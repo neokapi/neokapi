@@ -30,6 +30,9 @@ type Reading struct {
 	parts  []projectInForce
 	before InForce
 	stands WorkspaceTerms
+	// effects are what the suggestions asked about would change, by the first
+	// project that holds each and its id (EffectOf).
+	effects map[[2]string]Effect
 }
 
 // ReadWorkspace reads the logs of the workspace that project belongs to.
@@ -45,7 +48,7 @@ func ReadWorkspace(ctx context.Context, tx platstore.ContextTx, project Project)
 		projects = append(projects, project)
 	}
 	blobs := &keptObjects{ObjectReader: tx, kept: map[[2]string]*platstore.ContextObject{}}
-	r := &Reading{blobs: blobs}
+	r := &Reading{blobs: blobs, effects: map[[2]string]Effect{}}
 	if r.read, err = readLogs(ctx, tx, projects); err != nil {
 		return nil, err
 	}
@@ -169,42 +172,44 @@ func (r *Reading) fold(ctx context.Context) error {
 }
 
 // EffectOf reads what keeping the suggestion op of a project's log would
-// change. An operation that is no open suggestion of the log is refused
-// (IsNotWaiting).
+// change: the keep in every log that holds the suggestion (Copies), as an
+// answer records it. An operation that is no open suggestion of the log is
+// refused (IsNotWaiting).
 func (r *Reading) EffectOf(ctx context.Context, projectID, op string) (Effect, error) {
-	at := r.at(projectID)
-	if at < 0 {
+	copies := r.Copies(projectID, op)
+	if len(copies) == 0 {
 		return Effect{}, fmt.Errorf("%w: %s", errNotWaiting, workspace.ShortOpID(op))
 	}
-	own := r.logs[at]
-	i := slices.IndexFunc(own.Suggestions, func(o workspace.Op) bool { return o.ID == op })
-	if i < 0 {
-		return Effect{}, fmt.Errorf("%w: %s", errNotWaiting, workspace.ShortOpID(op))
+	holders := make([]string, len(copies))
+	for i, cp := range copies {
+		holders[i] = cp.Project.ID
 	}
-	last := op
-	for _, e := range own.Entries {
-		last = max(last, e.Op.ID)
+	// Every copy reads the same effect.
+	key := [2]string{slices.Min(holders), op}
+	if effect, ok := r.effects[key]; ok {
+		return effect, nil
 	}
-	now := time.Now()
-	keep, err := projector.KeepSuggestion(ctx, ObjectBlobs{R: r.blobs, ProjectID: projectID}, own.Suggestions[i], now)
-	if err != nil {
-		return Effect{}, err
-	}
-	keep.ID = workspace.NewOpID(now, last)
 	if err := r.fold(ctx); err != nil {
 		return Effect{}, err
 	}
-	kept, err := own.with([]workspace.Op{keep}).inForce(ctx)
+	keeps, err := r.Answers(ctx, copies, projector.OriginKeep)
 	if err != nil {
 		return Effect{}, err
 	}
 	parts := slices.Clone(r.parts)
-	parts[at] = kept
+	for i, keep := range keeps {
+		at := r.at(copies[i].Project.ID)
+		if parts[at], err = r.logs[at].with(keep.Batch.Ops).inForce(ctx); err != nil {
+			return Effect{}, err
+		}
+	}
 	after, would, err := joinInForce(parts)
 	if err != nil {
 		return Effect{}, err
 	}
-	return effectBetween(projectID, r.before, after, r.stands, would), nil
+	effect := effectBetween(holders, r.before, after, r.stands, would)
+	r.effects[key] = effect
+	return effect, nil
 }
 
 // Lands reads where a change recorded in a project's log lands, as admission

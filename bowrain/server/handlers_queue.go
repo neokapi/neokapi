@@ -1069,7 +1069,7 @@ func (s *Server) proposedTerms(c *echo.Context, projects []*queueProject, terms 
 			if found.concepts, err = s.heldConcepts(ctx, c.Param("ws"), namedIn(found.suggested)); err != nil {
 				return held, err
 			}
-			if settled, err = s.settledBySuggestion(ctx, reviewer(), c.Param("ws"), found.suggested, waiting); err != nil {
+			if settled, err = s.settledBySuggestion(ctx, reviewer(), wsID, c.Param("ws"), found.suggested, waiting); err != nil {
 				return held, err
 			}
 		}

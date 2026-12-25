@@ -190,7 +190,7 @@ func (s *Server) withoutSuggested(ctx context.Context, src deckSource, rv deckRe
 		if err != nil {
 			return nil, err
 		}
-		if rv.terms.settled, err = s.settledBySuggestion(ctx, rv, src.wsSlug, logs, pairs); err != nil {
+		if rv.terms.settled, err = s.settledBySuggestion(ctx, rv, src.wsID, src.wsSlug, logs, pairs); err != nil {
 			return nil, err
 		}
 	}

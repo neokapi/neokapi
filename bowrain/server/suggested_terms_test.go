@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
@@ -328,10 +329,10 @@ func TestSuggestedTerm_ShowsWhatElseItWrites(t *testing.T) {
 	assert.False(t, ok)
 
 	// What the project does not have, or no more, is not removed from it.
-	gone := suggestedTerm{change: projector.TermsChange{DeleteConcepts: []string{"theirs", mole}}}
+	gone := suggestedTerm{heldBy: []admission.Project{{ID: f.A}}, change: projector.TermsChange{DeleteConcepts: []string{"theirs", mole}}}
 	theirs := termtypes.Concept{ID: "theirs", Terms: enTerm("mx berth")}
 	termscope.Limit(&theirs, f.B)
-	_, listed := gone.queued(map[string]termtypes.Concept{"theirs": theirs}, f.A, "en")
+	_, listed := gone.queued(map[string]termtypes.Concept{"theirs": theirs}, "en")
 	assert.False(t, listed)
 }
 

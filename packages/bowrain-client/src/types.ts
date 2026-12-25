@@ -366,14 +366,25 @@ export interface ContextTerm {
  */
 export type ContextApplies = "project" | "projects" | "workspace";
 
+/** Where a concept applies, on a card. */
+export interface ContextPlace {
+  applies?: ContextApplies;
+  /**
+   * The names of the projects, where they are not this one alone or all of the
+   * workspace. Only a reader who manages terms in each gets them.
+   */
+  projects?: string[];
+  /** How many projects the names leave out. */
+  more_projects?: number;
+}
+
 /** A concept as a suggested write would leave it, the source language first. */
-export interface ContextWrite {
+export interface ContextWrite extends ContextPlace {
   definition?: string;
   do_not_translate?: boolean;
   /** Its rules report and fail no check. */
   advisory?: boolean;
   terms: ContextTerm[];
-  applies?: ContextApplies;
   /** The concept as it is now. One that the write adds has none. */
   was?: ContextWrite;
   /** The write also changes something of the concept that is not listed here. */
@@ -386,10 +397,9 @@ export interface ContextWrite {
 }
 
 /** A concept that a suggested write would remove from the project. */
-export interface ContextRemoval {
+export interface ContextRemoval extends ContextPlace {
   text: string;
   locale?: string;
-  applies?: ContextApplies;
   /** It still applies in other projects. */
   stays?: boolean;
 }

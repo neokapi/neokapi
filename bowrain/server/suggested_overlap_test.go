@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
@@ -164,6 +166,29 @@ func TestProposedTerm_StaysWhileTheSuggestionCannotBeKept(t *testing.T) {
 		assert.Contains(t, p.asks(t, pOwner).queue, proposal)
 		assert.NotContains(t, p.asks(t, pAdmin).queue, proposal, "the peer decides the suggestion")
 	})
+}
+
+// A term says how a word of the source language is translated. In a project
+// written in a language the concept has no term in, it says nothing, and the
+// server's proposal gives way to the suggestion in the other project.
+func TestProposedTerm_OneCardWhereASourceLanguageDiffers(t *testing.T) {
+	for _, first := range []bool{true, false} {
+		t.Run(fmt.Sprintf("the first project %v", first), func(t *testing.T) {
+			p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
+			french := min(p.f.A, p.f.B)
+			if !first {
+				french = max(p.f.A, p.f.B)
+			}
+			proj, err := p.s.ContentStore.GetProject(t.Context(), french)
+			require.NoError(t, err)
+			proj.DefaultSourceLanguage = "fr"
+			require.NoError(t, p.s.ContentStore.UpdateProject(t.Context(), proj))
+			require.Equal(t, []string{"varsel"}, p.proposedNow(t, pAdmin))
+			p.suggestTranslation(t, pTranslator, "alarm")
+			assert.Empty(t, p.proposedNow(t, pAdmin))
+			assert.Len(t, p.suggestedAcross(t, pAdmin, ""), 1)
+		})
+	}
 }
 
 // A keep of a suggested term is offered where it takes effect: to whoever
@@ -687,4 +712,70 @@ func TestProposedWrite_OfATermThatExists(t *testing.T) {
 		line("alert", "en", model.TermApproved), line("alarm", "nb", model.TermAdmitted), line("varsel", "nb", model.TermPreferred, "varsler"),
 	}, write.Terms)
 	assert.Equal(t, appliesInWorkspace, write.Applies)
+}
+
+// suggestsInBoth suggests a new term for projects A and B, in the log of each,
+// and returns the suggestion's id.
+func suggestsInBoth(t *testing.T, env *matrixEnv, f *matrixFixture, cp termtypes.Concept) string {
+	t.Helper()
+	termscope.Limit(&cp, f.A, f.B)
+	op := newOp(t)(projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"}, projector.TermsChange{PutConcepts: []termtypes.Concept{cp}}))
+	require.Less(t, env.commitOps(t, pTranslator, f, f.A, "mxsuggests", op), 300)
+	op.Project = f.KeyB
+	require.Less(t, env.commitOps(t, pTranslator, f, f.B, "mxsuggests", op), 300)
+	return op.ID
+}
+
+// The card of a suggestion that the logs of two projects hold shows the keep of
+// both. It names the projects to a member who decides in each. An answer to a
+// card from before one of them settled it is refused.
+func TestSuggestedTerm_TheCardShowsWhatAKeepDoesInEveryProject(t *testing.T) {
+	env, f := writerEnv(t)
+	op := suggestsInBoth(t, env, f, termtypes.Concept{ID: "c-mx-quay", Terms: enTerm("mx quay")})
+	named := func(p principalKind) ([]string, contextDeckCard) {
+		card, _ := suggestedCard(t, env, f, p, entryOf(op))
+		require.Len(t, card.Writes, 1)
+		return []string{card.Writes[0].Applies, strings.Join(card.Writes[0].Projects, ", ")}, card
+	}
+	name := func(id string) string {
+		proj, err := env.s.ContentStore.GetProject(t.Context(), id)
+		require.NoError(t, err)
+		return proj.Name
+	}
+	both := []string{name(f.A), name(f.B)}
+	slices.Sort(both)
+
+	where, card := named(pAdmin)
+	assert.Equal(t, []string{appliesInProjects, strings.Join(both, ", ")}, where)
+	where, theirs := named(pManager)
+	assert.Equal(t, []string{appliesInProjects, ""}, where, "they manage no terms in project B")
+	assert.Equal(t, keepRefusedElsewhere, theirs.KeepRefused)
+
+	ops, _, err := env.s.projectSuggestions(t.Context(), f.B)
+	require.NoError(t, err)
+	require.Len(t, ops, 1)
+	require.Less(t, env.commitOps(t, pAdmin, f, f.B, "mxanswers", newOp(t)(projector.DropSuggestion(ops[0], time.Now()))), 300)
+	fresh := refusedDecision(t, env, f, pAdmin, answerTo(card, deckActionKeep), http.StatusConflict, deckCodeStale)
+	require.Len(t, fresh.Writes, 1)
+	assert.Equal(t, appliesInProject, fresh.Writes[0].Applies)
+
+	_, out := answerSuggested(t, env, f, pAdmin, entryOf(op), deckActionKeep)
+	assert.Equal(t, deckOutcomeKept, out.Outcome)
+	cp, _, ok := env.conceptRow(t, "c-mx-quay")
+	require.True(t, ok)
+	assert.Equal(t, []string{f.A}, termscope.Projects(cp))
+}
+
+// A keep brings the term to every project whose log holds the suggestion, as
+// the card says.
+func TestSuggestedTerm_AKeepReachesEveryProjectOnTheCard(t *testing.T) {
+	env, f := writerEnv(t)
+	op := suggestsInBoth(t, env, f, termtypes.Concept{ID: "c-mx-quay", Terms: enTerm("mx quay")})
+	require.Len(t, suggestedIn(t, env, f, pAdmin, ""), 1)
+	card, out := answerSuggested(t, env, f, pAdmin, entryOf(op), deckActionKeep)
+	assert.Equal(t, deckOutcomeKept, out.Outcome)
+	assert.Equal(t, appliesInProjects, card.Writes[0].Applies)
+	cp, _, ok := env.conceptRow(t, "c-mx-quay")
+	require.True(t, ok)
+	assert.ElementsMatch(t, []string{f.A, f.B}, termscope.Projects(cp))
 }

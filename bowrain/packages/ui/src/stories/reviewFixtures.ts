@@ -244,6 +244,7 @@ export const suggestedTermCard = {
       definition: "The page that shows where an order is.",
       advisory: true,
       applies: "projects",
+      projects: ["Returns portal", "Storefront"],
       more_details: true,
       terms: [
         {
@@ -259,6 +260,7 @@ export const suggestedTermCard = {
       was: {
         definition: "Where an order is.",
         applies: "projects",
+        projects: ["Returns portal", "Storefront"],
         terms: [
           { text: "tracking page", locale: "en", status: "approved" },
           { text: "sporing", locale: "nb", status: "approved" },
