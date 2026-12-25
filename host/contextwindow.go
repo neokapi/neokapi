@@ -32,6 +32,20 @@ func ruleWindow(from, to string) (*time.Time, *time.Time, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("valid_to: %w", err)
 	}
+	for _, bound := range []struct {
+		name, given string
+		at          *time.Time
+	}{{"valid_from", from, start}, {"valid_to", to, end}} {
+		if bound.at == nil {
+			continue
+		}
+		// A year beyond these cannot be written down in every time zone, so
+		// Bowrain takes no term that carries one.
+		if y := bound.at.UTC().Year(); y < 1 || y > 9998 {
+			return nil, nil, fmt.Errorf("%s %s: name a date in the years 1 to 9998, or leave it out for a rule that has no such limit",
+				bound.name, strings.TrimSpace(bound.given))
+		}
+	}
 	if start != nil && end != nil && !end.After(*start) {
 		return nil, nil, fmt.Errorf("valid_to %s is not after valid_from %s: the window holds from valid_from up to, and not including, valid_to",
 			strings.TrimSpace(to), strings.TrimSpace(from))

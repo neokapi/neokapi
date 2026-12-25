@@ -40,7 +40,9 @@ func memberOf(projectID, userID string, perms platauth.Permission) principal.Pri
 func ledgerOp(t *testing.T, by string, kind contextop.Kind, body map[string]any) workspace.Op {
 	t.Helper()
 	at = at.Add(time.Second)
-	body["actor"] = optypes.Actor{Kind: optypes.ActorPerson, Name: by}
+	if body["actor"] == nil {
+		body["actor"] = optypes.Actor{Kind: optypes.ActorPerson, Name: by}
+	}
 	raw, err := json.Marshal(body)
 	require.NoError(t, err)
 	return workspace.Op{ID: workspace.NewOpID(at, ""), Project: key, Kind: contextop.OpKindPrefix + string(kind), At: at, Payload: raw}

@@ -103,3 +103,92 @@ func readShards(t *testing.T, dir string) map[string]string {
 	}
 	return out
 }
+
+// A checkout has a decision on a text that it hasn't written out, or it reads in a
+// snapshot beside what it has. The snapshot has another decision on the same text. The
+// later one stands, whichever it is, and so do the decisions on the other text with the
+// same words. It is the same after a second read, and the other checkout, where the text
+// can have another key, shows what this one does. Only a rejection stays there where the
+// approval of the text under its new key doesn't reach it.
+func TestTheLaterOfALineAndADecisionMadeHereStands(t *testing.T) {
+	const early, mid, late = "2026-03-01T10:00:00Z", "2026-03-04T10:00:00Z", "2026-03-09T10:00:00Z"
+	welcome, open := texts("Welcome", "Velkommen"), texts("Open", "Åpen")
+	before, after := document(open, open), document(welcome, open, open)
+	line := func(doc state.Document, i int, verdict, by, when string) state.UnitState {
+		u := at(decided(doc, i, verdict), verdict, when)
+		u.Decision.By = by
+		return u
+	}
+	type test struct {
+		moved              bool // a paragraph was added, so the text has the key of the other one
+		other              string
+		mine, theirs, when string
+		how                string
+	}
+	var tests []test
+	for _, moved := range []bool{true, false} {
+		for _, other := range []string{"", "approved", "rejected"} {
+			for _, mine := range []string{"approved", "rejected"} {
+				for _, theirs := range []string{"approved", "rejected"} {
+					for _, when := range []string{early, late} {
+						for _, how := range []string{"import", "read in"} {
+							tests = append(tests, test{moved, other, mine, theirs, when, how})
+						}
+					}
+				}
+			}
+		}
+	}
+	for _, tt := range tests {
+		for name, shared := range ledgers(t) {
+			what := map[bool]string{true: "moved", false: "in place"}[tt.moved]
+			t.Run(what+"/other "+tt.other+"/mine "+tt.mine+"/theirs "+tt.theirs+" "+tt.when[:10]+"/"+tt.how+"/"+name, func(t *testing.T) {
+				here, there := shared.checkout("here"), shared.checkout("there")
+				for _, w := range []*state.WorkStore{here, there} {
+					note(t, w, before, before)
+				}
+				given(t, before, 0, tt.mine, "ada", mid, here, there)
+				given(t, before, 1, tt.other, "bo", "2026-03-05T10:00:00Z", here, there)
+				doc, first := before, 0
+				if tt.moved {
+					doc, first = after, 1
+					moved := after
+					moved.Written = written(before)
+					refiled(t, here, moved)
+					note(t, here, after, after)
+				}
+				want := make([]string, len(doc.Units))
+				want[first], want[first+1] = tt.mine, tt.other
+				require.Equal(t, want, verdicts(t, here, asWritten(doc)))
+				lines := []state.UnitState{line(doc, first, tt.theirs, "cy", tt.when)}
+				if tt.other != "" {
+					lines = append(lines, line(doc, first+1, tt.other, "bo", "2026-03-05T10:00:00Z"))
+				}
+				who, left := "cy", 0
+				if tt.when == late {
+					want[first] = tt.theirs
+				} else {
+					who, left = "ada", 1
+				}
+				for _, again := range []string{"once", "twice"} {
+					if tt.how == "import" {
+						require.NoError(t, state.WriteCommitted(shared.committed("here"), slices.Clone(lines)))
+						require.NoError(t, here.Import(t.Context()))
+					} else {
+						n, err := here.ReadIn(t.Context(), slices.Clone(lines))
+						require.NoError(t, err)
+						assert.Equal(t, left, n, "left out")
+					}
+					assert.Equal(t, want, verdicts(t, here, asWritten(doc)), again)
+					assert.Equal(t, who, decisionsOn(t, here, asWritten(doc))[first].By, again)
+					assert.Empty(t, lost(t, here), again)
+				}
+				if tt.moved && tt.other == "" && tt.mine == "rejected" {
+					want[first] = "rejected"
+				}
+				assert.Equal(t, want[first:], verdicts(t, there, before), "in the other checkout")
+				assert.Empty(t, lost(t, there), "in the other checkout")
+			})
+		}
+	}
+}

@@ -53,6 +53,7 @@ import type {
   RunError,
   ProjectServer,
   ReviewContext,
+  ReviewLanguage,
   ReviewQueue,
   ReviewUnitDetail,
   ReviewAIActionResult,
@@ -69,7 +70,6 @@ import type {
   ContextDigest,
   ContextFeed,
   ContextFeedEntry,
-  ContextNews,
   ContextDecisionRequest,
   ContextResetRequest,
   ContextResetSummary,
@@ -216,6 +216,9 @@ export const api = {
    *  count per language. */
   reviewQueue: (tabID: string, filter: ProjectFilter) =>
     call<ReviewQueue>("ReviewQueue", tabID, filter),
+  /** How many units reviewQueue lists, per language, without reading their findings. */
+  reviewCounts: (tabID: string, filter: ProjectFilter) =>
+    call<ReviewLanguage[]>("ReviewCounts", tabID, filter),
   getReviewUnit: (tabID: string, locale: string, file: string, key: string) =>
     call<ReviewUnitDetail>("GetReviewUnit", tabID, locale, file, key),
   /** Per-unit AI action (fix-findings | retranslate | explain). Explicit
@@ -564,7 +567,6 @@ export const api = {
   contextFeed: (projectKey: string, limit: number) =>
     call<ContextFeed>("ContextFeed", projectKey, limit),
   /** What each project's digest holds that the person has not seen. */
-  contextNews: () => call<ContextNews[]>("ContextNews"),
   /** Make a candidate binding, with whatever edit and widening was asked for. */
   keepContextSuggestion: (req: ContextDecisionRequest) =>
     call<ContextFeedEntry>("KeepContextSuggestion", req),

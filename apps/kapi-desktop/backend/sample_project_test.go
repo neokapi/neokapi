@@ -14,7 +14,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
-	"github.com/neokapi/neokapi/terms/ktb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -392,19 +391,10 @@ func TestCreateSampleProject_ArrivesWithAnAssistantSession(t *testing.T) {
 	require.NotNil(t, row.Context)
 	assert.Equal(t, 1, row.Context.Conflicts)
 	assert.Equal(t, 5, row.Context.Suggested, "three names, a word and a note")
-	assert.Equal(t, 6, row.Context.Rules, "the team's six kept notes; a file read in is not a rule decided in review")
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(tab.Path), sample.ContextTermsRel))
+	assert.Empty(t, row.Context.Unreadable)
+	questions, err := app.RulesDecideView(tab.ID)
 	require.NoError(t, err)
-	file, err := ktb.Unmarshal(raw)
-	require.NoError(t, err)
-	listed := app.GetTermsStats(app.GetProjectTermsHandle(tab.ID))
-	require.NotNil(t, listed, "the Terms section opens on the sample's terms store")
-	assert.Equal(t, listed.Count, row.Context.Terms, "the home counts what the Terms section lists")
-	assert.Equal(t, len(file.Concepts), row.Context.Terms, "the concepts the sample's terms file carries")
-	require.NotNil(t, row.Context.Latest)
-	assert.Equal(t, "codex", row.Context.Latest.Actor.Name)
-	assert.Equal(t, 2, row.Context.Latest.Recorded)
-	assert.Equal(t, map[string]int{host.DigestThemeNames: 1, host.DigestThemeWords: 1}, row.Context.Latest.NewByTheme)
+	assert.Len(t, questions.Decisions, row.Context.Conflicts+row.Context.Suggested, "the home counts what Review lists")
 
 	before, err := app.hostEngine().ContextOperations(t.Context(), host.ContextLogRequest{Project: tab.Path})
 	require.NoError(t, err)

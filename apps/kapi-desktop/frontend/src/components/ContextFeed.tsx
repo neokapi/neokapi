@@ -124,7 +124,7 @@ const MOVE_KEYS = new Set(["j", "k", "ArrowDown", "ArrowUp"]);
 const NONE: ReadonlySet<string> = new Set();
 
 /** What an operation did, in the active UI language. */
-function kindLabel({ kind, signal }: Pick<ContextFeedEntry, "kind" | "signal">): string {
+export function kindLabel({ kind, signal }: Pick<ContextFeedEntry, "kind" | "signal">): string {
   switch (kind) {
     case "observe":
       return t("recorded", "context operation kind");
@@ -490,7 +490,7 @@ export function checkCounts(c: CheckOutcomes): string[] {
 }
 
 /** The one line a session's counts read out. */
-function SessionCounts({ group }: { group: ContextFeedGroup }) {
+export function SessionCounts({ group }: { group: ContextFeedGroup }) {
   const parts: string[] = [];
   // The same labels as the Assistants page's session rows, for the same counts.
   if (group.recorded > 0)
@@ -1323,7 +1323,7 @@ export function WidenPicker({
  * The rule or fact an operation is about, on one line: its own, or that of the
  * operation it acts on.
  */
-function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
+export function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
   const { about, correction } = entry;
   if (entry.kind === "reset") {
     return about ? (

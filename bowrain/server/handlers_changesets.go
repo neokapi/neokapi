@@ -101,6 +101,10 @@ type AddChangeSetOpRequest struct {
 // ReviewRequest carries an optional reviewer comment on approve/reject.
 type ReviewRequest struct {
 	Comment string `json:"comment,omitempty"`
+	// Shown are the digests of the log releases the reviewer read, in any order.
+	// An approval of a change-set that holds one names them, and holds for
+	// exactly what they say.
+	Shown []string `json:"shown,omitempty"`
 }
 
 // StartPilotRequest binds a change-set to a project's content stream as a pilot.
@@ -765,6 +769,20 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	if err != nil {
 		return serverErr(c, err)
 	}
+	if verdict == knowledge.VerdictApprove && len(releases) > 0 {
+		if len(req.Shown) == 0 {
+			return c.JSON(http.StatusPreconditionRequired, ErrorResponse{
+				Error: "this app does not say what it showed of the change; update the app and refresh", Code: deckCodeUpdateApp,
+			})
+		}
+		var digests []string
+		for _, r := range releases {
+			digests = append(digests, r.Digest)
+		}
+		if !sameSet(req.Shown, digests) {
+			return s.verdictRefusal(c, wsID, errChangeSetEdited)
+		}
+	}
 	by, err := s.withdrawsAs(c, releases)
 	if err != nil {
 		return err
@@ -895,15 +913,32 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 	if errors.Is(mergeErr, errMergeSuggests) {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: mergeErr.Error(), Code: codeMergeSuggests})
 	}
+	if isOvertaken(mergeErr) {
+		words, renewed, err := s.renewReleases(ctx, c.Param("ws"), wsID, cs.ID, s.viewableProjects(c))
+		if err != nil {
+			return s.verdictRefusal(c, wsID, err)
+		}
+		if renewed {
+			s.tellReturned(c, wsID, cs, changeSetOpValues(opPtrs))
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: renewedSentence(words), Code: deckCodeStale})
+		}
+	}
 	if mergeErr != nil && (isOvertaken(mergeErr) || admission.IsNotWaiting(mergeErr)) {
 		return c.JSON(http.StatusConflict, ErrorResponse{
-			Error: "the terms this change puts in force were edited after it was proposed; its author pushes again to propose what it changes now",
+			Error: "the terms this change puts in force were edited after it was proposed; decide on each of them in Review, which shows what it changes now",
 			Code:  deckCodeStale,
 		})
 	}
 	if mergeErr != nil {
 		switch {
 		case errors.Is(mergeErr, knowledge.ErrMergeConflict):
+			if len(releases) > 0 {
+				// Its author sends it again, which makes another change. In
+				// review, this one can be rejected meanwhile.
+				if err := s.returnForApproval(c, wsID, cs, changeSetOpValues(opPtrs)); err != nil {
+					return refusedOr(c, http.StatusConflict, err)
+				}
+			}
 			return c.JSON(http.StatusConflict, map[string]any{
 				"error":     "terms this change edits were edited after it was written; bring it up to date and send it again",
 				"conflicts": res.Conflicts,

@@ -39,7 +39,8 @@ export { opens } from "./port";
 export { ConflictLine, ConflictQuestion, RuleLine, RuleSentence, themeLabel } from "./DigestRule";
 export { RecordedBy, RecordedMark, memberName, toolName, unnamedMember } from "./RecordedBy";
 
-export { OverviewView, decideRowKey, type OverviewViewProps } from "./OverviewView";
+export { OverviewView, ReadLine, decideRowKey, type OverviewViewProps } from "./OverviewView";
+export { OverviewSteps, type OverviewStepsProps } from "./OverviewSteps";
 export { FilesList, type FilesListProps } from "./FilesList";
 export {
   DocumentsView,
@@ -108,5 +109,16 @@ export {
   type WordProposal,
 } from "./queue";
 export { shown } from "@neokapi/kapi-format";
-export { NeedsYou, type NeedsYouLinkProps, type NeedsYouProps, type PausedWork } from "./NeedsYou";
+export {
+  NEEDS_YOU_COVER,
+  NeedsYou,
+  NeedsYouFrame,
+  NeedsYouPaused,
+  NeedsYouRow,
+  waitingLabel,
+  type NeedsYouFrameProps,
+  type NeedsYouLinkProps,
+  type NeedsYouProps,
+  type PausedWork,
+} from "./NeedsYou";
 export { ReviewView, queueKindLabel, type QueueScope, type ReviewViewProps } from "./ReviewView";

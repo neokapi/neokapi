@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./useApi";
 import { qk } from "../lib/queryKeys";
 import { useInvalidateOnEvent } from "./useInvalidateOnEvent";
-import type { ContextProjectStanding, WorkspaceHome } from "../types/api";
 
 /** The schemes a link may hand to the system browser. */
 const EXTERNAL_SCHEMES = new Set(["http:", "https:", "mailto:"]);
@@ -64,8 +63,7 @@ export function openInSystemBrowser(url: string): void {
  * watcher picks it up within a second and emits `workspace:changed`, and this
  * refetches. Nothing tells the app directly.
  *
- * Each project's context in numbers rides on its row of the workspace list,
- * so the home's standings follow the same query and the same events.
+ * What waits in each project rides on its row of the workspace list.
  */
 export function useAppInit() {
   const qc = useQueryClient();
@@ -88,7 +86,6 @@ export function useAppInit() {
   const startHereDismissed = settingsQuery.data
     ? (startHereOverride ?? !!settingsQuery.data.start_here_dismissed)
     : true;
-  const standings = useMemo(() => standingsOf(workspace), [workspace]);
 
   const refreshWorkspace = useCallback(() => {
     void qc.invalidateQueries({ queryKey: qk.workspaceProjects() });
@@ -152,26 +149,10 @@ export function useAppInit() {
   return {
     workspace,
     workspaceError,
-    standings,
     startHereDismissed,
     refreshWorkspace,
     forgetProject,
     dismissStartHere,
     restoreStartHere,
   };
-}
-
-/**
- * Every project's context in numbers, from the rows of the workspace list.
- * A row the backend could not read the standing of is left out. Null while
- * the workspace is being read.
- */
-export function standingsOf(workspace: WorkspaceHome | null): ContextProjectStanding[] | null {
-  if (!workspace) return null;
-  const out: ContextProjectStanding[] = [];
-  for (const row of workspace.projects) {
-    if (!row.context) continue;
-    out.push({ ...row.context, project_name: row.context.project_name || row.name });
-  }
-  return out;
 }

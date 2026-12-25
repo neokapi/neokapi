@@ -17,6 +17,7 @@ import {
   sinceHasNews,
   widestReach,
 } from "../lib/contextDeck";
+import { keptBeforeText } from "../lib/labels";
 
 const rule: Card = {
   item: { kind: "op", id: "0a1" },
@@ -363,6 +364,26 @@ describe("ContextCard", () => {
     expect(screen.getByTestId("context-keep-refused")).toHaveTextContent(
       "You suggested this. Another member decides it.",
     );
+  });
+
+  it("says that a rule was kept once, and why it waits again", async () => {
+    await render(
+      <ContextCard card={{ ...concept, lapsed: { by: "Ada Lovelace", why: "rights" } }} />,
+    );
+    expect(screen.getByTestId("context-kept-before")).toHaveTextContent(
+      "Kept by Ada Lovelace, who can no longer decide about this term.",
+    );
+    expect(keptBeforeText({ why: "rights" })).toBe(
+      "Kept by a member who can no longer decide about this term.",
+    );
+    expect(keptBeforeText({ why: "token" })).toBe(
+      "Kept with an API token that can't decide about this term.",
+    );
+    expect(keptBeforeText({ by: "Ada", why: "terms" })).toBe(
+      "Kept by Ada, but the terms say to write this word.",
+    );
+    expect(keptBeforeText({ by: "Ada", why: "dates" })).toBeUndefined();
+    expect(keptBeforeText()).toBeUndefined();
   });
 
   it("marks a note recorded in an agent host's shell, changed since its review", async () => {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -312,6 +313,8 @@ type ContextTx interface {
 type ContextProject struct {
 	ID  string
 	Key string
+	// Language is the one the project's source texts are written in.
+	Language model.LocaleID
 }
 
 // ContextTxStore runs work on one transaction of its context objects. The

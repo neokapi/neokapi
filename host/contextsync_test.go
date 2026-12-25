@@ -2,8 +2,10 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -200,6 +202,88 @@ func TestAResetTravelsWithTheContext(t *testing.T) {
 		statuses[op.ID] = string(op.Status)
 	}
 	assert.Equal(t, "reset", statuses[kept.ID], "the log keeps what the reset set aside")
+}
+
+// TestARuleKeptTwiceIsOneTerm has a rule kept in a checkout and, before that
+// travels, by somebody else, who sends the term with it as the server does. The
+// checkout that kept it holds what it held, with nothing more to review, and
+// every checkout comes to the same terms.
+func TestARuleKeptTwiceIsOneTerm(t *testing.T) {
+	ctx := t.Context()
+	first, second := sharedVenueProject(t)
+	third := t.TempDir()
+	require.NoError(t, os.CopyFS(third, os.DirFS(first)))
+	appA, _ := contextOpsApp(t)
+	appB, _ := contextOpsApp(t)
+	appC, _ := contextOpsApp(t)
+	rows := func(app *App, root string) map[string][]string {
+		t.Helper()
+		db, err := app.ProjectDB(ctx, root)
+		require.NoError(t, err)
+		return projectionRows(t, app, db)
+	}
+	words := func(app *App, root string) []string {
+		t.Helper()
+		var out []string
+		w, err := app.Projector(ctx, root)
+		require.NoError(t, err)
+		concepts, err := w.Terms().Concepts(ctx)
+		require.NoError(t, err)
+		for _, c := range concepts {
+			for _, term := range c.Terms {
+				out = append(out, c.ID+" "+term.Text+" "+string(term.Status))
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	review := func(app *App, root string) string {
+		t.Helper()
+		digest, err := app.ContextDigest(ctx, ContextDigestRequest{Project: recipeOf(root)})
+		require.NoError(t, err)
+		body, err := json.Marshal([]any{digest.Suggested, digest.Conflicts})
+		require.NoError(t, err)
+		return string(body)
+	}
+	push := func(app *App, root string) {
+		t.Helper()
+		_, err := app.PushProjectContext(ctx, recipeOf(root))
+		require.NoError(t, err)
+	}
+	pull := func(app *App, root string) {
+		t.Helper()
+		_, err := app.PullProjectContext(ctx, recipeOf(root))
+		require.NoError(t, err)
+	}
+	keep := func(app *App, root, id string) {
+		t.Helper()
+		_, err := app.KeepContextOperation(ctx, ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: id})
+		require.NoError(t, err)
+	}
+
+	rule := proposeUtilise(t, appA, first, agentIn("s1")).ID
+	push(appA, first)
+	pull(appB, second)
+	pull(appC, third)
+	keep(appA, first, rule)
+	held, asks := words(appA, first), review(appA, first)
+	require.Len(t, held, 2)
+
+	keep(appC, third, rule)
+	push(appC, third)
+	pull(appA, first)
+	assert.Equal(t, held, words(appA, first))
+	assert.JSONEq(t, asks, review(appA, first))
+	pull(appB, second)
+	assert.Equal(t, held, words(appB, second))
+	assert.JSONEq(t, asks, review(appB, second), "a checkout that kept nothing asks as little")
+
+	push(appA, first)
+	pull(appB, second)
+	pull(appC, third)
+	assert.Equal(t, rows(appA, first), rows(appB, second))
+	assert.Equal(t, rows(appA, first), rows(appC, third))
+	assert.Equal(t, held, words(appB, second))
 }
 
 // TestContextTravelsThroughARemoteTheCallerHolds is the browser engine's

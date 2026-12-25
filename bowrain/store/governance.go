@@ -10,16 +10,18 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
-// GetProjectGovernance implements platstore.GovernanceReader.
+// GetProjectGovernance implements platstore.GovernanceReader. A push writes the
+// document of main alone (governlog), so a stream answers with main's.
 func (s *PostgresStore) GetProjectGovernance(ctx context.Context, projectID, stream string) (*platstore.ProjectGovernance, error) {
 	return getProjectGovernance(ctx, s.db, projectID, stream)
 }
 
 func getProjectGovernance(ctx context.Context, q Runner, projectID, stream string) (*platstore.ProjectGovernance, error) {
-	g := platstore.ProjectGovernance{ProjectID: projectID, Stream: storeutil.DefaultStream(stream)}
+	g := platstore.ProjectGovernance{ProjectID: projectID}
 	err := q.QueryRowContext(ctx,
-		`SELECT digest, document, pushed_by, pushed_at FROM project_governance WHERE project_id = $1 AND stream = $2`,
-		projectID, g.Stream).Scan(&g.Digest, &g.Document, &g.PushedBy, &g.PushedAt)
+		`SELECT stream, digest, document, pushed_by, pushed_at FROM project_governance
+		 WHERE project_id = $1 AND stream IN ($2, $3) ORDER BY stream = $2 DESC LIMIT 1`,
+		projectID, storeutil.DefaultStream(stream), mainStream).Scan(&g.Stream, &g.Digest, &g.Document, &g.PushedBy, &g.PushedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

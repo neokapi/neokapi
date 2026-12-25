@@ -193,6 +193,10 @@ func TestFollowNumbersInKeys(t *testing.T) {
 // part of the document share a guess. A text without a record that was there all
 // along moves none, so before names it, or nobody knows of it.
 func TestFollowGuesses(t *testing.T) {
+	unsure := func(i int, doc []reconcile.Text) []reconcile.Text {
+		doc[i].Unsure = true
+		return doc
+	}
 	sources := func(records ...reconcile.Record) map[string]string {
 		out := map[string]string{}
 		for _, r := range records {
@@ -219,6 +223,11 @@ func TestFollowGuesses(t *testing.T) {
 		{"each part for itself", recorded("x=X", "a=A", "x=X"), read("x=X", "x=X", "a=A", "x=X", "x=X"), nil, []int{1, 0, 2}},
 		{"one that left its part", recorded("x=X", "x=X", "a=A", "x=X"), read("x=X", "a=A", "x=X", "x=X"), nil, []int{3, 3, 0, 3}},
 		{"both moved", recorded("x=X", "a=A", "x=X", "b=B"), read("a=A", "b=B", "x=X", "x=X"), nil, []int{0, 0, 0, 0}},
+		{"one has another translation", recorded("a=A", "x=X", "x=X"), read("a=A", "x=Y", "x=X"), nil, []int{0, 0, 0}},
+		{"one has another translation and all moved", recorded("a=A", "x=X", "x=X"), read("n", "a=A", "x=Y", "x=X"), nil, []int{0, 1, 1}},
+		{"the same behind an anchor", recorded("x=X", "a=A", "x=X", "x=X"), read("x=X", "n", "a=A", "x=X", "x=Y"), nil, []int{0, 0, 1, 1}},
+		{"one translation is unsure", recorded("a=A", "x=X", "x=X"), unsure(2, read("a=A", "x=X", "x=X")), nil, []int{0, 1, 1}},
+		{"one is unsure in another part", recorded("x=X", "x=X", "a=A", "x=X"), unsure(3, read("x=X", "x=X", "a=A", "x=X")), nil, []int{0, 0, 0, 1}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

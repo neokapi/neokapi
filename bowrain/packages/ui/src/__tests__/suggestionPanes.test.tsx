@@ -146,6 +146,38 @@ describe("a proposed term", () => {
     expect(screen.queryByText(/nobody else here can approve it/)).toBeNull();
   });
 
+  it("says that a rule was kept once, and why it waits again", async () => {
+    open({ lapsed: { by: "Ada Lovelace", why: "rights" } });
+    expect(
+      await screen.findByText("Kept by Ada Lovelace, who can no longer decide about this term."),
+    ).toBeVisible();
+    cleanup();
+    open({ lapsed: { why: "rights" } });
+    expect(
+      await screen.findByText("Kept by a member who can no longer decide about this term."),
+    ).toBeVisible();
+    cleanup();
+    open({ lapsed: { by: "Ada Lovelace", why: "token" } });
+    expect(
+      await screen.findByText(
+        "Kept by Ada Lovelace with an API token that can’t decide about this term.",
+      ),
+    ).toBeVisible();
+    cleanup();
+    open({ lapsed: { by: "Ada Lovelace", why: "terms" } });
+    expect(
+      await screen.findByText("Kept by Ada Lovelace, but the terms say to write this word."),
+    ).toBeVisible();
+    cleanup();
+    open({ actions: ["reject"], keep_refused: "dates", lapsed: { by: "Ada", why: "dates" } });
+    expect(
+      await screen.findByText(
+        "The dates of this rule are too far away, so nobody can keep it. Reject it.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/Kept by/)).toBeNull();
+  });
+
   it("says that a term also applies where the reader manages none", async () => {
     open({ actions: ["reject"], keep_refused: "elsewhere" });
     expect(

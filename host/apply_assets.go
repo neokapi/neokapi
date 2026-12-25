@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"strings"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
-	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -214,8 +212,13 @@ func termSubject(e changeEntry) optypes.Subject {
 		rule.Term, rule.Replacement = e.Term, e.Replacement
 		rule.Advisory = e.Advisory || status == model.TermDeprecated
 	}
-	if status == model.TermDeprecated || (status == model.TermAdmitted && !e.Competitor) {
+	switch status {
+	case model.TermDeprecated:
 		entry.Status = status
+	case model.TermApproved, model.TermAdmitted:
+		if !e.Competitor {
+			entry.Status = status
+		}
 	}
 	subject := optypes.Subject{Kind: optypes.SubjectTerm, Term: rule}
 	if entry != (optypes.TermEntry{}) {
@@ -330,7 +333,7 @@ func (a *App) applyTermEntryTo(ctx context.Context, w *projector.Projector, e ch
 		status = model.TermPreferred
 	}
 
-	decision := termDecision{
+	placement := terms.Placement{
 		Text:           e.Term,
 		Locale:         model.LocaleID(locale),
 		Status:         status,
@@ -340,74 +343,24 @@ func (a *App) applyTermEntryTo(ctx context.Context, w *projector.Projector, e ch
 		Advisory:       e.Advisory,
 		Competitor:     e.Competitor,
 	}
-	if err := terms.CheckReplaces(concepts, decision); err != nil {
+	if err := terms.CheckReplaces(concepts, placement.Decision); err != nil {
 		return errResult(res, err.Error())
 	}
-
-	held := len(concepts)
-	concepts, target, left, changed := upsertTerm(concepts, decision)
-	// A rule widened to the project holds under every profile, so the concept
-	// it joins stops being scoped to one.
-	if e.AllProfiles && target < held && concepts[target].Profile() != "" {
-		concepts[target].Unscope()
-		changed = true
-	}
-	if e.Rescope && target < held && !sameScope(concepts[target], e.Profile, e.Coordinates) {
-		concepts[target].ScopeToPoint(e.Profile, e.Coordinates)
-		changed = true
-	}
-	// A rule kept with a lifetime writes it onto the term, so a check, the
-	// retrieval answer and drafting all stop reading it at the same instant.
-	if e.Validity != nil {
-		if i := termIndex(&concepts[target], e.Term, model.LocaleID(locale)); i >= 0 && !sameValidity(concepts[target].Terms[i].Validity, e.Validity) {
-			v := *e.Validity
-			concepts[target].Terms[i].Validity = &v
-			changed = true
-		}
-	}
-	if !changed {
+	concepts, changed := terms.Place(concepts, placement)
+	if len(changed) == 0 {
 		res.Status = "skipped"
 		res.Detail = "already present"
 		return res
 	}
-	// A new concept for a rule seen at a profile's point holds there. A term
-	// joining a concept the project already holds keeps that concept's scope.
-	// A term that moved out of a concept keeps the point it held at.
-	if target >= held && left < 0 {
-		concepts[target].ScopeToPoint(e.Profile, e.Coordinates)
-	}
-	if left >= 0 {
-		if err := tb.AddConcept(ctx, concepts[left]); err != nil {
-			return errResult(res, fmt.Sprintf("write concept %s: %v", concepts[left].ID, err))
+	for _, i := range changed {
+		if err := tb.AddConcept(ctx, concepts[i]); err != nil {
+			return errResult(res, fmt.Sprintf("write concept %s: %v", concepts[i].ID, err))
 		}
-	}
-	if err := tb.AddConcept(ctx, concepts[target]); err != nil {
-		return errResult(res, fmt.Sprintf("write concept %s: %v", concepts[target].ID, err))
 	}
 
 	res.Status = "applied"
 	res.Detail = landedTerms
 	return res
-}
-
-// sameValidity reports whether two term windows bound the same instants.
-func sameValidity(a, b *graph.Validity) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	same := func(x, y *time.Time) bool {
-		if x == nil || y == nil {
-			return x == y
-		}
-		return x.Equal(*y)
-	}
-	return same(a.ValidFrom, b.ValidFrom) && same(a.ValidTo, b.ValidTo) && maps.Equal(a.Tags, b.Tags)
-}
-
-// sameScope reports whether a concept is scoped to exactly this profile and
-// these coordinates.
-func sameScope(c termtypes.Concept, profile string, coordinates map[string]string) bool {
-	return c.Profile() == profile && maps.Equal(c.Coordinates(), coordinates)
 }
 
 // termDecision is one term entry as apply reads it off the ledger
@@ -417,17 +370,6 @@ type termDecision = terms.Decision
 // upsertTerm lands a term decision in the concept set (terms.UpsertDecision).
 func upsertTerm(concepts []termtypes.Concept, d termDecision) ([]termtypes.Concept, int, int, bool) {
 	return terms.UpsertDecision(concepts, d)
-}
-
-// indexOfTerm returns the index of the concept declaring text in locale, or -1.
-func indexOfTerm(concepts []termtypes.Concept, text string, locale model.LocaleID) int {
-	return terms.IndexOfTerm(concepts, text, locale)
-}
-
-// termIndex returns the index of the concept's term with this text in this
-// locale, or -1.
-func termIndex(c *termtypes.Concept, text string, locale model.LocaleID) int {
-	return terms.TermIndex(c, text, locale)
 }
 
 // ---------------------------------------------------------------------------

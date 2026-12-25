@@ -402,9 +402,9 @@ export class TermEntry {
     constructor($$source = {}) {
         if (/** @type {any} */(false)) {
             /**
-             * Status is admitted for a word the project accepts, and deprecated for a
-             * word to avoid that is retired. Empty is preferred for a word to write
-             * and forbidden for a word to avoid (Subject.TermStatus).
+             * Status is approved or admitted for a word the project accepts, and
+             * deprecated for a word to avoid that is retired. Empty is preferred for a
+             * word to write and forbidden for a word to avoid (Subject.TermStatus).
              * @member
              * @type {model$0.TermStatus | undefined}
              */

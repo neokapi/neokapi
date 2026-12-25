@@ -255,6 +255,14 @@ a ref inside the host paragraph's region, or a marker in the host block's
 payload, and is compared like any other block. A translated textbox causes its
 host paragraph to render.
 
+**Paragraph content.** `paragraphContent` reads the content of a `<w:p>` for the body
+and for a text box. Runs, links, content controls, insertions, moved text and smart tags
+hold words to translate, and each can stand inside another. A simple field and a formula
+go into the block as one code. A deletion is left out, and so is a bookmark or a comment
+range inside a control, an insertion or a smart tag. In a text box, the paragraphs can
+also stand in a table, a content control, a custom XML element or a smart tag
+(`holdsTxbxBlocks`).
+
 **Core properties.** `docProps/core.xml` keeps its byte order mark. Go's
 decoder reports the mark as character data in the prolog, so
 `parseCoreProperties` keeps it away from the decoder and writes it to the

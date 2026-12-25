@@ -56,12 +56,8 @@ export function ContextDigestPanel({
   useEffect(() => {
     if (held !== null || !query.data) return;
     setHeld(query.data.since || NEVER);
-    // The home's standings count what is new since the marker, so they are
-    // read again once it moves.
-    void api.markProjectContextDigestSeen(tabID).then(() => {
-      void qc.invalidateQueries({ queryKey: qk.workspaceProjects() });
-    });
-  }, [held, query.data, tabID, qc]);
+    void api.markProjectContextDigestSeen(tabID);
+  }, [held, query.data, tabID]);
 
   useInvalidateOnEvent("workspace:changed", [["context-digest", tabID]]);
 

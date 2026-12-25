@@ -106,6 +106,19 @@ func (r *Reading) Log(projectID string) ([]Entry, []workspace.Op, projector.LogR
 	return r.read[i].entries, r.logs[i].Suggestions, ObjectBlobs{R: r.blobs, ProjectID: projectID}
 }
 
+// from is the logs as admitted, the project's own first.
+func (r *Reading) from(project Project) []ProjectLog {
+	out := []ProjectLog{{Project: project, Blobs: r.blobs}}
+	for _, l := range r.logs {
+		if l.Project.ID == project.ID {
+			out[0] = l
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
 // sameWrite reports whether two logs hold the same write: one id, and the same
 // change.
 func sameWrite(a, b workspace.Op) bool {

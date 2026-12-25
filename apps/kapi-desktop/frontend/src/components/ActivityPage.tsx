@@ -5,11 +5,10 @@
 // the height it is given.
 
 import { useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
 import { ErrorNotice, LoadingSpinner, PageHeader } from "@neokapi/ui-primitives";
 import { api } from "../hooks/useApi";
-import { qk } from "../lib/queryKeys";
+import { useProjectKey } from "../hooks/useProjectKey";
 import { ContextFeedPanel } from "./ContextFeedPanel";
 import type { ContextFeed } from "../types/api";
 
@@ -37,37 +36,26 @@ export function ActivityPage({ tabID, defaultSelected, feed }: ActivityPageProps
   );
 }
 
-/**
- * The project's own feed. The feed is narrowed by the workspace's key for the
- * project, which the digest's first read carries; this shares that read.
- */
+/** The project's own feed, narrowed by the workspace's key for the project. */
 function ProjectActivity({ tabID, defaultSelected }: { tabID: string; defaultSelected?: string }) {
-  const qc = useQueryClient();
-  const digest = useQuery({
-    queryKey: qk.projectContextDigest(tabID, ""),
-    queryFn: () => api.projectContextDigest(tabID, ""),
-  });
-  const key = digest.data?.project;
+  const { key, isPending, error } = useProjectKey(tabID);
   // Activity lists every operation, so opening it moves the "since you last
-  // looked" marker: Home opens a project here when its news is a rule kept
-  // elsewhere rather than something to decide.
+  // looked" marker.
   useEffect(() => {
     if (!key) return;
-    void api.markProjectContextDigestSeen(tabID).then(() => {
-      void qc.invalidateQueries({ queryKey: qk.workspaceProjects() });
-    });
-  }, [key, tabID, qc]);
+    void api.markProjectContextDigestSeen(tabID);
+  }, [key, tabID]);
   if (key) return <ContextFeedPanel projectKey={key} defaultSelected={defaultSelected} />;
-  if (digest.isError) {
+  if (error) {
     return (
       <ErrorNotice
         className="px-6 py-4"
-        error={digest.error}
+        error={error}
         title="This project's activity could not be read"
         detailsLabel={t("Details")}
       />
     );
   }
-  if (digest.isPending) return <LoadingSpinner />;
+  if (isPending) return <LoadingSpinner />;
   return <p className="px-6 py-4 text-sm text-muted-foreground">Nothing is recorded yet.</p>;
 }

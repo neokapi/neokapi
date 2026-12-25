@@ -116,7 +116,6 @@ function view(effectiveView: string, project: KapiProject, navigate = vi.fn()) {
             onDismissStartHere={vi.fn()}
             onRestoreStartHere={vi.fn()}
             hasOpenProject
-            onOpenWhatsNew={vi.fn()}
             onOpenProjectOn={vi.fn()}
             onOpenCheckout={vi.fn()}
             onOpenContext={vi.fn()}

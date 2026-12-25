@@ -77,25 +77,37 @@ func TestCurrentRef_ComponentsMoveIndependently(t *testing.T) {
 	assert.Equal(t, afterContext.Context, afterDecision.Context)
 }
 
-// TestCurrentRef_IsPerStream: a ref describes one stream, so a branch's
-// components are not the default stream's.
+// TestCurrentRef_IsPerStream: a ref describes what one stream declares. What
+// main declares is not the branch's, though the branch sees it: a change there
+// leaves the branch's ref alone, and the branch's own first one moves it.
 func TestCurrentRef_IsPerStream(t *testing.T) {
 	cs, projectID := newRefStore(t)
 	ctx := t.Context()
-	src := RefSource{Content: cs}
-
-	require.NoError(t, cs.CreateCollection(ctx, &platstore.Collection{
+	declared := func(stream string) string {
+		t.Helper()
+		r, err := CurrentRef(ctx, RefSource{Content: cs}, projectID, stream)
+		require.NoError(t, err)
+		return r.Context
+	}
+	docs := &platstore.Collection{
 		ProjectID: projectID, Name: "docs", Kind: platstore.CollectionConnected,
 		Stream: "main", Owner: venue.ContextOwnerRecipe, ContextHash: "h1",
-	}))
+	}
+	require.NoError(t, cs.CreateCollection(ctx, docs))
+	main, branch := declared("main"), declared("release")
+	assert.NotEmpty(t, main)
+	assert.NotEmpty(t, branch, "none declared is an answer, so that a first one can be told from it")
+	assert.NotEqual(t, main, branch)
 
-	main, err := CurrentRef(ctx, src, projectID, "main")
-	require.NoError(t, err)
-	branch, err := CurrentRef(ctx, src, projectID, "release")
-	require.NoError(t, err)
+	docs.ContextHash = "h2"
+	require.NoError(t, cs.UpdateCollection(ctx, docs))
+	assert.NotEqual(t, main, declared("main"))
+	assert.Equal(t, branch, declared("release"))
 
-	assert.NotEmpty(t, main.Context)
-	assert.Empty(t, branch.Context, "a branch that declares nothing claims nothing")
+	own := *docs
+	own.ID, own.Stream = "", "release"
+	require.NoError(t, cs.CreateCollection(ctx, &own))
+	assert.NotEqual(t, branch, declared("release"))
 }
 
 // TestCurrentRef_TermsComponentTracksTheWorkspaceVocabulary wires the one

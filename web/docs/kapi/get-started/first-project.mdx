@@ -152,19 +152,19 @@ Like git, kapi finds the project from any folder inside it.
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-The project opens on its **Home**. It shows the same things as `kapi explain`:
-how many files, blocks, rules and findings the project has, and suggested rules
-under **Suggestions**. The files are under **Content**.
+The project opens on its **Home**. **Needs you** says how many suggestions wait
+for you. At the side are the number of files and the findings, which are what
+the checks found. The files are under **Content**.
 
 A new project has no rules yet. kapi looks at how your files are already
 written and suggests rules from that, without using an AI model. In
-`acme-docs`, **Suggestions** lists *email*, used in 5 of 7 places.
+`acme-docs`, one suggestion waits: *email*, used in 5 of 7 places.
 The two uses of *e-mail* show up as findings, but they don't fail anything
 yet. Open **Content** and click `docs/guide.md` to see each finding underlined
 on its words.
 
 <ThemedImage
-  alt="A project's Home: the files, blocks, rules and findings counts, and the Suggestions list"
+  alt="A project's Home: the first steps, Needs you, What changed, and the files and findings at the side"
   sources={{
     light: "/img/desktop/light/overview.png",
     dark: "/img/desktop/dark/overview.png",
@@ -214,11 +214,11 @@ Desktop shows the same list under **First steps** on the project's **Home**.
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-Click **Decide** on **Home**. For each suggestion you see which forms your
-files use, how many blocks use each one, what keeping it does, and a sentence
-where it was found. **Keep** (`a`) makes the marked form a rule. **Not a
-rule** (`r`) removes the suggestion. **Later** (`l`) keeps it as a suggestion
-for now.
+On **Home**, click the row under **Needs you** to open **Review**. For each
+suggestion you see which forms appear in your files, how many blocks have each
+one, what keeping it does, and a sentence where it was found. **Keep** (`a`)
+makes the marked form a rule. **Not a rule** (`r`) removes the suggestion.
+**Later** (`l`) keeps it as a suggestion for now.
 
 <ThemedImage
   alt="The question about which spelling the project should use, with the options, what keeping one does, and the sentence it was seen in"
@@ -240,7 +240,7 @@ gets for one file, including the one you kept:
     dark: "/video/kapi/kapi-desktop-context-dark.webm",
   }}
   outdated="interface"
-  outdatedNote="The clip shows an earlier layout. In the app, the question about a suggestion is under Review, and the counts are on the project's Home."
+  outdatedNote="The clip shows an earlier layout. In the app, the question about a suggestion is under Review, and Home shows how many wait."
 />
 
 Only a person can keep or drop a suggestion. See

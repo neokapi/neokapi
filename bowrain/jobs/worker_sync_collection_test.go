@@ -53,6 +53,13 @@ func captureLogs(t *testing.T) *logSink {
 // collection filled in, which is the field the binding under test reads.
 func stageSyncPushWithCollection(t *testing.T, deps *WorkerDeps, projectID, jobID, itemName, collection string) string {
 	t.Helper()
+	return stageSyncPushTo(t, deps, projectID, "main", jobID, itemName, collection)
+}
+
+// stageSyncPushTo is stageSyncPushWithCollection to a stream: a preview push to
+// one that is not main.
+func stageSyncPushTo(t *testing.T, deps *WorkerDeps, projectID, stream, jobID, itemName, collection string) string {
+	t.Helper()
 	ctx := t.Context()
 
 	blocks := []*pb.SyncBlock{{Id: "b1", ItemName: itemName, SourceText: "Hello", Translatable: true}}
@@ -71,7 +78,8 @@ func stageSyncPushWithCollection(t *testing.T, deps *WorkerDeps, projectID, jobI
 	manifestData, err := json.Marshal(map[string]any{
 		"upload_id":  "upload-" + jobID,
 		"project_id": projectID,
-		"stream":     "main",
+		"stream":     stream,
+		"preview":    stream != "main",
 		"chunks": []map[string]any{{
 			"index":        0,
 			"content_type": "blocks",
@@ -182,6 +190,21 @@ func TestProcessSyncPush_ItemCollectionBinding(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A file a preview adds stands in the collection main's push declared, so the
+// voice and the limits there hold for it.
+func TestProcessSyncPush_ANewFileOfAPreviewIsInItsCollection(t *testing.T) {
+	deps := newTestWorkerDeps(t)
+	ctx := t.Context()
+	require.NoError(t, deps.ContentStore.CreateProject(ctx, &store.Project{ID: "p", Name: "P"}))
+	require.NoError(t, deps.ContentStore.CreateCollection(ctx, &store.Collection{ID: "all", ProjectID: "p", Name: "default", IsDefault: true}))
+	require.NoError(t, deps.ContentStore.CreateCollection(ctx, &store.Collection{ID: "docs", ProjectID: "p", Name: "docs", Stream: "main"}))
+
+	require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, stageSyncPushTo(t, deps, "p", "pr/7", "job-new-file", "new.json", "docs")))
+	item, err := deps.ContentStore.GetItem(ctx, "p", "pr/7", "new.json")
+	require.NoError(t, err)
+	assert.Equal(t, "docs", item.CollectionID)
 }
 
 // TestProcessSyncPush_RePushKeepsExistingCollectionBinding pins the other half

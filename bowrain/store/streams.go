@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -89,14 +90,11 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 		return fmt.Errorf("insert stream: %w", err)
 	}
 
-	// A stream deleted earlier under the same name can have left rows that say
-	// who wrote its translations.
-	for _, q := range []string{
-		`DELETE FROM edition_writers WHERE project_id=$1 AND stream=$2`,
-		`DELETE FROM translation_credits WHERE project_id=$1 AND stream=$2`,
-	} {
-		if _, err := tx.ExecContext(ctx, q, st.ProjectID, st.Name); err != nil {
-			return fmt.Errorf("clear the writers left under the name %q: %w", st.Name, err)
+	// A stream deleted earlier under the same name can have left rows: work that
+	// was going on when it was deleted writes them afterwards.
+	if st.Name != mainStream {
+		if err := eraseStream(ctx, tx, st.ProjectID, st.Name); err != nil {
+			return err
 		}
 	}
 
@@ -331,6 +329,9 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 			return fmt.Errorf("copy %s into the overlay: %w", c.table, err)
 		}
 	}
+	if err := fileUnderSeen(ctx, tx, projectID, overlay); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -469,18 +470,64 @@ func (s *PostgresStore) UpdateStream(ctx context.Context, st *platstore.Stream) 
 	return nil
 }
 
+// erasedWithAStream are the tables besides storeutil.StreamScopedTables that
+// hold the work of one stream: who wrote its translations, what runs, checks
+// and the ship gate found on it, what waits to be done, and what is derived
+// from its content.
+var erasedWithAStream = []string{
+	"edition_writers", "translation_credits",
+	"assets", "project_governance",
+	"check_redrafts", "decision_checks", "decision_texts",
+	"convergence_activity", "convergence_runs", "convergence_streams", "convergence_work",
+	"ship_feed", "ship_gate_failures", "ship_verdicts", "voice_days",
+	"block_texts", "context_reach", "item_check_tallies", "item_coordinates", "item_coordinate_state",
+	"review_deck_facts", "review_plan_snapshots",
+}
+
+// eraseStream removes everything filed under a stream's name. stream_members
+// and stream_tags follow the stream's row on their foreign key.
+func eraseStream(ctx context.Context, tx *sql.Tx, projectID, name string) error {
+	for _, table := range slices.Concat(storeutil.StreamScopedTables(), erasedWithAStream) {
+		//nolint:gosec // table is a fixed literal, never user input
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM `+table+` WHERE project_id=$1 AND stream=$2`, projectID, name); err != nil {
+			return fmt.Errorf("delete %s of stream %q: %w", table, name, err)
+		}
+	}
+	// Its own collections, except one that a file of a stream made from it still
+	// names because that stream sees no other by the name.
+	streams, err := madeFrom(ctx, tx, projectID, name)
+	if err != nil {
+		return err
+	}
+	if err := fileUnderSeen(ctx, tx, projectID, streams...); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM collections c WHERE c.project_id=$1 AND c.stream=$2 AND NOT c.is_default
+		 AND NOT EXISTS (SELECT 1 FROM items i WHERE i.project_id=$1 AND i.collection_id=c.id)`, projectID, name); err != nil {
+		return fmt.Errorf("delete the collections of stream %q: %w", name, err)
+	}
+	// A task stays as the record of who was asked. An open one has no work left.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE tasks SET status='completed', completed_by='system', completed_at=$3, updated_at=$3
+		 WHERE project_id=$1 AND stream=$2 AND status IN ('open', 'in_progress')`, projectID, name, time.Now().UTC()); err != nil {
+		return fmt.Errorf("close the tasks of stream %q: %w", name, err)
+	}
+	return nil
+}
+
 // DeleteStream removes a stream and everything filed under it. A deleted stream
-// is ERASED, not retained: its items, targets, annotations, overlays, history,
-// notes, change log, decision ledger and source proposals go with it, so a
-// stream created again under the same name starts empty instead of inheriting a
-// dead one's work. stream_members and stream_tags follow on their foreign key.
+// is ERASED, not retained, so a stream created again under the same name starts
+// empty instead of inheriting a dead one's work. It waits for the push and the
+// block writes that hold the stream.
 func (s *PostgresStore) DeleteStream(ctx context.Context, projectID, name string) error {
-	if name == "main" {
+	if name == mainStream {
 		return errors.New("cannot delete the main stream")
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginStreamWrite(ctx, s.db, projectID, name, true)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return fmt.Errorf("delete stream: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -493,20 +540,9 @@ func (s *PostgresStore) DeleteStream(ctx context.Context, projectID, name string
 	if n == 0 {
 		return fmt.Errorf("stream %q not found in project %s: %w", name, projectID, sql.ErrNoRows)
 	}
-
-	// Who wrote its translations goes too, and what the ship gate recorded of
-	// the stream. A merge leaves the latter to the parent, whose next pass
-	// judges what the merge moved.
-	tables := append(storeutil.StreamScopedTables(), "edition_writers", "translation_credits",
-		"ship_verdicts", "ship_gate_failures", "ship_feed", "voice_days")
-	for _, table := range tables {
-		//nolint:gosec // table is a fixed literal, never user input
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM `+table+` WHERE project_id=$1 AND stream=$2`, projectID, name); err != nil {
-			return fmt.Errorf("delete %s for stream %q: %w", table, name, err)
-		}
+	if err := eraseStream(ctx, tx, projectID, name); err != nil {
+		return err
 	}
-
 	return tx.Commit()
 }
 
@@ -596,6 +632,12 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 	if err := lapseMergedApprovals(ctx, tx, projectID, parentStream, now); err != nil {
 		return nil, err
 	}
+	if err := s.bringCollections(ctx, tx, projectID, streamName, parentStream); err != nil {
+		return nil, err
+	}
+	if err := bringQuestions(ctx, tx, projectID, streamName, parentStream); err != nil {
+		return nil, err
+	}
 	if err := raiseContentModel(ctx, tx, projectID, parentStream, stream.ContentModel()); err != nil {
 		return nil, err
 	}
@@ -659,9 +701,16 @@ func (c streamCopy) replaced(clear bool) string {
 		SELECT count(*), count(*) FILTER (WHERE NOT pg_visible_in_snapshot(wrote, $3::pg_snapshot)) FROM held`
 }
 
-// clusterOf names the database cluster the store is in. It names nothing where
-// the server's role may not read the name.
-func clusterOf(ctx context.Context, tx *sql.Tx) (string, error) {
+// ClusterName names the database cluster the store is in, or nothing where the
+// server's role may not read the name. A merge then notices that the database
+// was restored from a dump only while the cluster it is in now has counted fewer
+// transactions than the one the stream was copied in.
+func (s *PostgresStore) ClusterName(ctx context.Context) (string, error) {
+	return clusterOf(ctx, s.db)
+}
+
+// clusterOf is ClusterName against an arbitrary runner.
+func clusterOf(ctx context.Context, tx Runner) (string, error) {
 	var may bool
 	if err := tx.QueryRowContext(ctx, `SELECT has_function_privilege('pg_control_system()', 'execute')`).Scan(&may); err != nil {
 		return "", fmt.Errorf("name the database cluster: %w", err)
@@ -843,6 +892,33 @@ func lapseMergedApprovals(ctx context.Context, tx *sql.Tx, projectID, stream str
 		   AND b.project_id=c.project_id AND b.stream=c.stream AND b.item_name=c.item_name AND b.source_id=c.unit
 		   AND b.source_revision <> c.source_revision`, projectID, stream, now); err != nil {
 		return fmt.Errorf("lapse the proposed approvals of %q: %w", stream, err)
+	}
+	return nil
+}
+
+// bringQuestions moves the source proposals, with the tasks about them, and the
+// conflicts of a branch to its parent, which holds the texts they are about now.
+// The parent keeps its own.
+//
+// Two rows that ask the same stay two: an open proposal to approve a revision
+// the parent has an open one for, and an open conflict on a text the parent has
+// an open one on, stay on the branch. A text has one open conflict at a time,
+// and the push that carries the branch's file to the parent asks again.
+func bringQuestions(ctx context.Context, tx *sql.Tx, projectID, branch, parent string) error {
+	for _, q := range []string{
+		`UPDATE proposed_source_changes c SET stream=$3 WHERE c.project_id=$1 AND c.stream=$2
+		 AND NOT (c.kind='approve' AND c.status='open' AND EXISTS (
+			SELECT 1 FROM proposed_source_changes p WHERE p.project_id=$1 AND p.stream=$3 AND p.kind='approve' AND p.status='open'
+			AND p.item_name=c.item_name AND p.unit=c.unit AND p.source_revision=c.source_revision))`,
+		`UPDATE block_conflicts c SET stream=$3 WHERE c.project_id=$1 AND c.stream=$2
+		 AND NOT (c.status='open' AND EXISTS (
+			SELECT 1 FROM block_conflicts p WHERE p.project_id=$1 AND p.stream=$3 AND p.status='open' AND p.block_id=c.block_id))`,
+		`UPDATE tasks t SET stream=$3 FROM proposed_source_changes c WHERE t.project_id=$1 AND t.stream=$2
+		 AND c.project_id=$1 AND c.stream=$3 AND c.id=t.data->>'proposal_id'`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, projectID, branch, parent); err != nil {
+			return fmt.Errorf("bring the open questions of %q to %q: %w", branch, parent, err)
+		}
 	}
 	return nil
 }

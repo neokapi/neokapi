@@ -95,7 +95,7 @@ func TestReviewChangeSet_AnAnswerWithoutReviewLeavesAColleaguesChange(t *testing
 				rules, changeSetID := proposeKeeps(t, env, f, "mx-rule-held")
 				base, want := "/api/v1/test/changesets/"+changeSetID, knowledge.ChangeSetInReview
 				if approved {
-					status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+					status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 					require.Equal(t, http.StatusOK, status, string(body))
 					want = knowledge.ChangeSetApproved
 				}
@@ -322,7 +322,7 @@ func TestReviewChangeSet_ADroppedSuggestionWithoutReviewLeavesIt(t *testing.T) {
 			op, waits := pushWaiting(t, env, f, pManager, banned("c-cs-held", "heldword"))
 			base := "/api/v1/test/changesets/" + waits.ChangesetID
 			if approved {
-				status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", map[string]any{})
+				status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
 				require.Equal(t, http.StatusOK, status, string(body))
 			}
 

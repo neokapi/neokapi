@@ -76,9 +76,19 @@ of its record, and the server knows who wrote each translation that the stream
 took over. A merge is possible only while the parent has not changed
 since the stream was created. It replaces the parent's content, translations
 and decisions with those of the stream. The parent keeps its history of edits,
-its proposals and its open conflicts, and the edits made on the stream join its
-history. A proposal to approve a source text lapses if the merge replaced that
-text.
+its proposals and its open conflicts. The stream's own join them. A proposal to
+approve a source text lapses if the merge replaced that text. A text has one
+open conflict at a time: where the parent has one, it stays, and the next push
+of the other wording to the parent asks again.
+
+The limits and the rules by place in `kapi.yaml` come from main and hold on
+every stream, preview streams included. A stream sees the collections that main
+declares. If a push to a stream declares a collection differently, the change
+holds on that stream only. A merge brings the collections that the parent does
+not have. The others stay as main declares them until a push to main carries the
+new `kapi.yaml`.
+
+A deleted stream leaves nothing for a later stream of the same name.
 
 A **release tag** marks a stream's state at one moment. The server stores a
 copy of the stream's translations with the tag, and `kapi pull --at <tag>` reads
