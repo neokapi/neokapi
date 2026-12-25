@@ -215,8 +215,8 @@ const sidebars: SidebarsConfig = {
     },
   ],
 
-  // What each part is for and what it promises, by area, with the notes on how
-  // the code does it under their decision. plugins/architecture-sidebar.ts
+  // What each part is for and what it promises, by area. The notes on how the
+  // code does it stand beside their decision. plugins/architecture-sidebar.ts
   // builds the areas from the files.
   architectureSidebar: [
     { type: "doc", id: "contribute/architecture/README", label: "Overview" },
