@@ -356,6 +356,40 @@ func TestPictures_Slide(t *testing.T) {
 	}
 }
 
+// TestPictures_SlideOfOtherMarkup: a slide can hold any number of pictures in
+// markup that its parser gives no shape. None of them is a picture of the shape
+// after it, and each is passed once.
+func TestPictures_SlideOfOtherMarkup(t *testing.T) {
+	const many = 20_000
+	at := `<p:spPr><a:xfrm><a:ext cx="952500" cy="476250"/></a:xfrm></p:spPr>`
+	// The numbers differ, because a package refuses a part that is one line repeated.
+	each := func(shape string) string {
+		var b strings.Builder
+		for i := range many {
+			fmt.Fprintf(&b, shape, i*7919)
+		}
+		return b.String()
+	}
+	strange := each(`<wps:wsp id="%d"><wps:spPr><a:blipFill><a:blip r:embed="rTwo"/></a:blipFill></wps:spPr></wps:wsp>`)
+	plain := each(`<p:sp id="%d"><p:spPr/></p:sp>`)
+	pic := `<p:pic><p:nvPicPr><p:cNvPr id="9" name="Shape 9"/></p:nvPicPr><p:blipFill><a:blip r:embed="rPic"/></p:blipFill>` + at + `</p:pic>`
+
+	s := &slidePictures{}
+	s.read([]byte(strange + pic + strange))
+	require.Len(t, s.found, 2*many+1)
+	first := s.found[0].end
+	_, ok := s.of(first + 1)
+	assert.False(t, ok, "a shape that ends elsewhere")
+	assert.Len(t, s.found, 2*many, "what ended before is passed for good")
+	f, ok := s.of(int64(len(strange + strings.TrimSuffix(pic, "</p:pic>"))))
+	assert.True(t, ok)
+	assert.Equal(t, "rPic", f.embed)
+	assert.Len(t, s.found, many)
+
+	assert.Equal(t, []string{"Welcome", "[below from=ppt/media/pier.png slide=2 size=100x50]"},
+		unnamed(shownIn(streamOf(t, deckPictures(t, strange+plain+pic), "a.pptx", nil))))
+}
+
 func TestPictures_Sheet(t *testing.T) {
 	cell := func(at, s string) string {
 		return `<c r="` + at + `" t="inlineStr"><is><t>` + s + `</t></is></c>`

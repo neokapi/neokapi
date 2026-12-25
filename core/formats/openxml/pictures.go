@@ -480,6 +480,22 @@ func (s *slidePictures) read(slide []byte) {
 	}
 }
 
+// of is the picture of the shape that ends at end, which is after every shape asked
+// for before. A picture that ended earlier is in no shape the parser comes to, and
+// is passed for good.
+func (s *slidePictures) of(end int64) (foundPicture, bool) {
+	i := 0
+	for i < len(s.found) && s.found[i].end < end {
+		i++
+	}
+	if s.found = s.found[i:]; len(s.found) == 0 || s.found[0].end != end {
+		return foundPicture{}, false
+	}
+	f := s.found[0]
+	s.found = s.found[1:]
+	return f, true
+}
+
 // text says that a text of the slide went before.
 func (s *slidePictures) text() {
 	if s == nil {
@@ -510,12 +526,10 @@ func (p *dmlParser) sendPicture(end int64) {
 	if s == nil {
 		return
 	}
-	i := slices.IndexFunc(s.found, func(f foundPicture) bool { return f.end >= end })
-	if i < 0 || s.found[i].end != end {
+	f, ok := s.of(end)
+	if !ok {
 		return
 	}
-	f := s.found[i]
-	s.found = s.found[i+1:]
 	if f.cx == 0 && f.placeholder {
 		if box, ok := p.placeholders.resolve(p.partPath, f.phType, f.phIdx); ok {
 			f.cx, f.cy = float64(box.cx), float64(box.cy)
