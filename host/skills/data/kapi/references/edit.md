@@ -381,7 +381,7 @@ neither is written:
 {"ops": [
   {"op": "replace_text", "at": {"doc": "draft.md", "block": "intro/p"}, "if_match": "r:5e10a2b3c4d5e6f7",
    "edits": [{"find": "control panel", "text": "dashboard"}]},
-  {"op": "term", "action": "upsert", "term": "dashboard", "locale": "en", "status": "preferred", "replaces": "control panel"}
+  {"op": "term", "action": "upsert", "term": "control panel", "locale": "en", "status": "forbidden", "replacement": "dashboard"}
 ]}
 ```
 
