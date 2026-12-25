@@ -49,6 +49,15 @@ tell whether it calls a model. See
 [Understanding the CLI layers](/kapi/direct-execution-layer) for the flow and
 single-tool surfaces.
 
+`kapi exec redact` finds no names by itself. With `--entity-types` or
+`--detectors entities` it stops and writes nothing when the file has no entity
+marks. The flow `redact-pii` finds and withholds them. Its first step sends the text
+to the model you name, so name one on your machine when the names may not leave it:
+
+```bash
+kapi run redact-pii -i docs/launch.md --target-lang fr --provider ollama --model <model>
+```
+
 The policy also covers `external-command`, because the program it runs may
 send what it reads anywhere. The program reads each withheld value as its
 placeholder, and kapi puts the original back into the program's output. This
@@ -88,11 +97,22 @@ own, and kapi restores it when the model copies it into a translation. A tool
 that reads text alone, such as term extraction, review or voice inference,
 reads each withheld value as its visible placeholder (`[REDACTED:Person]`).
 
-Entity detection reads the blocks only, not the rest of a request.
-A person named only in the voice profile or a previous version is redacted
-there when a rule matches them, or when a block of the same request withholds
-the same text. The same applies to a reviewer's note: anything else a
-reviewer types into it is sent to the model as written.
+Entity detection reads what the blocks say now, not the rest of a request. With
+the `entities` detector, kapi therefore leaves out what can name a person nobody
+looked for:
+
+- the block's previous version and its approved translation;
+- the wording of a rejected draft and the reviewer's note. The reasons the reviewer
+  picked are sent;
+- the block's key;
+- an instruction typed with `--instruction`. kapi stops such a run before the first
+  request. Write the instruction in `kapi.yaml` instead.
+
+The voice profile, the term rules and an instruction in `kapi.yaml` are your
+project's own rules, so kapi sends them. A person named there is redacted when a
+rule matches them, or when a block of the same request withholds the same text. The
+same is true of the translation that a review or a quality check reads beside its
+source.
 
 `kapi voice check --ai` applies the policy of the file it reads, or
 `defaults.redaction` for text given inline. `kapi terms expand` applies the
@@ -125,6 +145,10 @@ The placeholder replaces all of it, and restoring it gives back what the file
 said. With the `wholeword` flag, a term is found only as a word of its own. A sign
 such as ™ ends a word, and so does a character that shows nothing.
 
+When two rules find values that overlap, such as `Dr Jane` and `Jane Roe` in
+`Dr Jane Roe`, one placeholder covers both. It has the category of the value that
+starts first.
+
 Before a request or an extract leaves, kapi also looks for each name it has
 withheld inside longer words, `Halcyons` for `Halcyon`, whatever the flag. In a
 request the name gets a placeholder there. An extract leaves such a text out and
@@ -138,7 +162,12 @@ pattern as it does for a term, and also matches it without the characters that
 show nothing.
 
 Another spelling, an inflected form or a translation of a name needs a rule of
-its own.
+its own. So does a name with look-alike letters from another alphabet, and a term
+with a sign inside it, such as `Halcyon™ Labs` for `Halcyon Labs`.
+
+With the `entities` detector, the wording of a new translation can differ more from
+the version before, because the model sees neither that version nor a reviewer's
+note.
 
 ### Texts kapi leaves out {#texts-kapi-leaves-out}
 
@@ -154,6 +183,19 @@ warning: no draft for docs/launch.md, text 4: the request still holds a value a 
 With the `entities` detector, `entity-extract` can name a person the text doesn't
 write that way, `John Roe` for `J. Roe`. kapi can't tell then which words to
 withhold, so it withholds the whole text and names it the same way.
+
+`entity-extract` can also name a person whose name is partly withheld already,
+`[REDACTED:Person] Roe`. kapi then withholds the rest too, unless it is an ending
+such as the `’s` in `[REDACTED:Person]’s`.
+
+A text that `entity-extract` didn't look at is also withheld whole, because
+nothing says whether it names anyone. This happens when the recognizer fails, or
+when the model gives no answer for the text. The run also says how many texts
+that was:
+
+```text
+warning: entity-extract did not look for names in 2 texts: the model gave no answer for them
+```
 
 A check that asks a model (`kapi voice check --ai`, a quality check, a review)
 stops with that message, because a check that skips a text would report it as

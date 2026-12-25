@@ -265,21 +265,30 @@ revisions and hashes, and the workspace home keeps no edition.
 
 ### Request contents {#what-a-request-carries}
 
-| String | Source | Prompts |
-| --- | --- | --- |
-| The block, its translations, its plural forms | the block | every prompt |
-| The neighbouring blocks | the document | translate |
-| The block's key | the block's name | translate |
-| The previous source and approved translation | the content memory (`prompt.Context.Prior`) | translate |
-| Rejected drafts and reviewers' notes | the decision record (`BlockContext.Rejections`) | translate |
-| Each term and its replacement, the do-not-translate terms | the term rules (`profile.TermRuleMap`) | translate, review |
-| Guidance, style, patterns, examples | the voice profile (`profile.RenderVoiceGuide`) | translate, review, voice-check |
-| The instruction | `--instruction`, `kapi.yaml`, a fix pass's findings | translate, segment |
-| The domain | a tool preset | term-extract, voice-infer |
-| The known terms | the terms store | entity-extract |
-| The neighbouring lines | the document | media-refine |
+A string goes into a request when the policy's detector has read it, or when it is
+a rule the project wrote. Rules read the whole request. Entity detection reads the
+blocks, so the last column says what happens under a policy that names it.
 
-The rejection reasons are phrases that kapi writes, and they are sent unchanged.
+| String | Source | Prompts | With entity detection |
+| --- | --- | --- | --- |
+| The block and its plural forms | the block | every prompt | Read |
+| Its translation | the block | review, quality check | Searched for the block's values, and read by no extractor |
+| The neighbouring blocks | the document | translate | Read. A block no extractor read is one placeholder |
+| The neighbouring lines | the document | media-refine | Read |
+| The block's key | the block's name | translate | Left out |
+| The previous source and approved translation | the content memory (`prompt.Context.Prior`) | translate | Left out |
+| Rejected drafts, reviewers' notes, what a check says of a draft | the decision record (`BlockContext.Rejections`) | translate | Left out, except a wording the model returned in the same run |
+| The reasons of a rejection | phrases kapi writes | translate | Sent |
+| Each term and its replacement, the do-not-translate terms | the term rules (`profile.TermRuleMap`) | translate, review | A rule of the project, sent |
+| Guidance, style, patterns, examples, the terms of a starter pack with their notes | the voice profile (`profile.RenderVoiceGuide`) | translate, review, voice-check | A rule of the project, sent |
+| The instruction in `kapi.yaml` | the step or a tool preset | translate, segment | A rule of the project, sent |
+| The instruction of one run | `--instruction` | translate | The flow is refused (`refuseTypedInstruction`) |
+| The instruction of a review action, with its findings | Kapi Desktop | translate | The action is refused |
+| The domain | a tool preset | term-extract, voice-infer | A rule of the project, sent |
+| The known terms | the terms store | entity-extract | A rule of the project, sent |
+
+No prompt holds the path or the title of the document.
+
 A Markdown block's name is made of the headings above it, in their own words and
 in lower case. Under a policy the block's structural address
 (`model.Block.StructuralAddress`, `h#2/p`) is sent as its key. No draft is stored
@@ -306,7 +315,13 @@ sent.
 
 The Egress matches the policy's rules. It also matches every original that the
 request's blocks already withhold. A value that an entity step found is
-therefore also redacted outside the block.
+therefore also redacted outside the block. `Policy.Entities` says that an entity
+step names values. The translate tool then leaves out the prior version
+(`priorFor`), the key (`keyUnder`) and all of a rejection but its reasons
+(`rejectionsFor`), and their digest in the cache key follows. The model is not
+shown a rejected wording, so it can return it. `repeatsRejected` puts the withheld
+values back into the draft and compares its hash with the one the rejection
+recorded. The text is then asked for once more, with that wording shown.
 
 ### How a value is found {#how-a-value-is-found}
 
@@ -341,11 +356,13 @@ differs.
 
 A match maps back to the span of the string it was read from, and a span in a
 JSON string gets an escaped token. The vault entry keeps the value as the string
-writes it, and in `Whole` as the rule names it. The tag of a token is no
+writes it, and in `Whole` as the rule names it. `NormalizeMatches` joins matches
+that overlap into one over both, with the category of the first. The tag of a token is no
 formatting: the text on its two sides belongs to no one value.
 
 `wholeword`, and a short value an entity step found, need a word end on each side
-(`folded.standsApart`). An end counts when the folded text has one or when the
+(`folded.standsApart`). In a script without capitals two letters can be a whole name
+and a particle can follow directly, so a found value in one needs no word end. An end counts when the folded text has one or when the
 text itself has. Folding can join what a reader sees apart: ™ becomes `TM`, and a
 space without width is left out.
 
@@ -360,9 +377,16 @@ the same words are two marks. Marks of names the text does not write can share a
 place, and are told apart by the name as well. The redact step looks for each name in the whole block
 (`RedactTool.lookFor`), and once more with a space at each inline code
 (`ValuesAt`), since an extractor reads the text without its codes. A name in no
-reading makes the block `SecretAnnotation.Unplaced`. The redact step then
-withholds all of its text, and `Egress` returns a `HeldError` for each request
-that carries it.
+reading sets `SecretAnnotation.Hold`. The redact step then withholds all of the
+block's text, and `Egress` returns a `HeldError` for each request that carries it.
+
+`entity-extract` reads `redaction.VisibleForms`, which adds the plural forms and
+select cases the visible text does not show. It pairs the model's answers with the
+texts by id, under a number of its own where two texts share one, and asks once
+more about a text without an answer. A text still without one, and a text the
+recognizer failed on or read in part (`ner.Response.Unread`), gets the block
+annotation `redaction.EntitiesUnread`. The redact step turns it into a hold and
+removes it. `NotRead` gives the run its warning.
 
 `core/redaction/redactiontest` lists the written forms, and the longer words that
 are no such form. The redact step, a request, an XLIFF extract, a PO extract and a
@@ -416,8 +440,10 @@ Some prompts contain only text: review, quality check, term-extract,
 voice-check, voice-infer, entity-extract, axis inference, the media-refine
 neighbours, and the deeper look. These prompts render each placeholder as its
 visible token (`redaction.VisibleText`). entity-extract reports spans in the
-text it sent, and `redaction.VisibleSource` maps each span back to the runs. A
-span on a token refers to a withheld value and is dropped. The LLM segmenter
+text it sent, and `redaction.VisibleSource` maps each span back to the runs. Of a
+span that touches a token it keeps the parts beside the token
+(`redaction.BesideTokens`), except an ending: one to three small letters, or an
+apostrophe and one or two. The LLM segmenter
 masks each inline code, as every segmentation engine does, because its chunks
 must align with the runs.
 
@@ -438,8 +464,11 @@ receives the visible token as text, because it could translate the token.
 
 - `kapi run secure-translate -i <file> --target-lang <l>`: the in-process flow
   `reader → redact → translate → unredact → writer`.
-- `kapi run redact-pii -i <file>`: `entity-extract` then `redact` for the
+- `kapi run redact-pii -i <file> --target-lang <l>`: `entity-extract` then `redact` for the
   common categories.
+- `kapi exec redact`: the one step. With entity detection it refuses a document
+  that brings no entity marks along (`entityMarks`), as the MCP tool `redact` does
+  a text.
 - `kapi extract --redact` (or `--redact-rules <path>`): a redacted bilingual
   file and its batch sidecar.
 - `kapi merge`: restores originals from the batch sidecar after applying the

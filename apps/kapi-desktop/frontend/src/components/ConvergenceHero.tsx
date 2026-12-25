@@ -169,10 +169,7 @@ export function ConvergenceHero({
   // driven by the content memory, so a produced unit the corpus cannot fill is
   // work the run will do — and a hero that read only the missing ones claimed a
   // project was up to date while the plan beside it quoted provider calls.
-  const planned =
-    (totalsPlanned?.missing_target ?? 0) +
-    (totalsPlanned?.stale ?? 0) +
-    (totalsPlanned?.unanswered ?? 0);
+  const planned = totalsPlanned ? plannedBlocks(totalsPlanned) : 0;
   const parked = convergence?.review?.length ?? 0;
   const locales = convergence?.locales ?? [];
   const gated = locales.filter((l) => l.gated);
@@ -368,21 +365,21 @@ export function ConvergenceHero({
                   {[
                     fromMemory > 0 &&
                       t("{count} recycled", "how many blocks content-memory reuse fills", {
-                        count: fromMemory,
+                        count: fromMemory.toLocaleString(),
                       }),
                     fromDrafts > 0 &&
                       t("{count} from stored drafts", "how many blocks a stored draft fills", {
-                        count: fromDrafts,
+                        count: fromDrafts.toLocaleString(),
                       }),
                     byAI > 0 &&
                       (plan?.plan?.subscription
                         ? t("{count} by the AI model", "how many blocks the AI model drafts", {
-                            count: byAI,
+                            count: byAI.toLocaleString(),
                           })
                         : t(
                             "{count} by the AI model, about {tokens} tokens",
                             "how many blocks the AI model drafts, and the token estimate",
-                            { count: byAI, tokens: tokens.toLocaleString() },
+                            { count: byAI.toLocaleString(), tokens: tokens.toLocaleString() },
                           )),
                   ]
                     .filter(Boolean)
@@ -449,7 +446,6 @@ export function ConvergenceHero({
             onClick={() => setPlanOpen(true)}
             disabled={!loaded}
             data-slot="hero-plan"
-            aria-label={t("Preview the catch-up plan")}
           >
             <ClipboardList size={13} />
             {t("Plan…")}
@@ -645,11 +641,17 @@ function scopeName(s: UpPlanScope) {
   );
 }
 
+/** The blocks a run works on: without a translation, translated from an earlier
+ *  text, or not in the content memory. */
+function plannedBlocks(n: Pick<UpPlanScope, "missing_target" | "stale" | "unanswered">): number {
+  return n.missing_target + (n.stale ?? 0) + (n.unanswered ?? 0);
+}
+
 /**
- * The pre-flight plan dialog: the dry-run work `kapi up --plan` derives — per
- * (collection, locale): units missing a target, exact content-memory leverage, remaining
- * AI work — with the total token estimate and its disclosed heuristic. Nothing
- * runs until the user confirms.
+ * What a run translates, from the plan `kapi up --plan` computes: one row for
+ * each language of a collection, with the blocks to translate, where each
+ * translation comes from, and the estimated tokens. A run starts when the
+ * person confirms.
  */
 export function ConvergePlanDialog({
   open,
@@ -666,20 +668,17 @@ export function ConvergePlanDialog({
   const subscription = !!plan?.plan?.subscription;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg" data-slot="converge-plan-dialog">
+      <DialogContent
+        className="flex max-h-[85vh] flex-col sm:max-w-2xl"
+        data-slot="converge-plan-dialog"
+      >
         <DialogHeader>
-          <DialogTitle>{t("Catch-up plan")}</DialogTitle>
-          <DialogDescription>
-            {t("A dry run of the pending work. Nothing is written and no provider is called.")}
-          </DialogDescription>
+          <DialogTitle>{t("What will be translated")}</DialogTitle>
+          <DialogDescription>{t("Nothing is written yet.")}</DialogDescription>
         </DialogHeader>
 
         {tabID !== undefined && (
-          <div
-            className="flex items-center gap-2 text-xs text-muted-foreground"
-            data-slot="plan-model"
-          >
-            {t("Model")}
+          <div data-slot="plan-model">
             <ActiveModelBadge tabID={tabID} />
           </div>
         )}
@@ -691,13 +690,10 @@ export function ConvergePlanDialog({
           >
             <Cloud size={12} className="shrink-0" />
             {server.host
-              ? t(
-                  "Connected to Bowrain ({host}): kapi up runs on the server; catching up here runs the same engine locally.",
-                  { host: server.host },
-                )
-              : t(
-                  "Connected to Bowrain: kapi up runs on the server; catching up here runs the same engine locally.",
-                )}
+              ? t("Connected to Bowrain ({host}). Translating here runs on this computer.", {
+                  host: server.host,
+                })
+              : t("Connected to Bowrain. Translating here runs on this computer.")}
           </p>
         )}
 
@@ -710,75 +706,77 @@ export function ConvergePlanDialog({
             {t("Every block is translated.")}
           </p>
         ) : (
-          <Table className="text-xs" data-slot="plan-table">
-            <TableHeader>
-              <TableRow className="text-muted-foreground hover:bg-transparent">
-                <TableHead className="h-auto py-1.5 pr-2 text-muted-foreground">
-                  {t("Scope")}
-                </TableHead>
-                <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
-                  {t("Missing")}
-                </TableHead>
-                <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
-                  {t("Recycled")}
-                </TableHead>
-                <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
-                  {t("Stored drafts")}
-                </TableHead>
-                <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
-                  {t("AI work")}
-                </TableHead>
-                <TableHead className="h-auto py-1.5 pl-2 text-right text-muted-foreground">
-                  {t("~tokens")}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {scopes.map((s, i) => (
-                <TableRow
-                  key={`${s.locale}-${s.collection}-${i}`}
-                  className="border-border/50 hover:bg-transparent"
-                >
-                  <TableCell className="py-1.5 pr-2">{scopeName(s)}</TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {s.missing_target}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {s.memory_exact}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {s.drafts ?? 0}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {s.ai_remaining}
-                  </TableCell>
-                  <TableCell className="py-1.5 pl-2 text-right tabular-nums">
-                    {s.token_estimate}
-                  </TableCell>
+          <div className="min-h-0 overflow-y-auto" data-slot="plan-rows">
+            <Table className="text-xs" data-slot="plan-table">
+              <TableHeader>
+                <TableRow className="text-muted-foreground hover:bg-transparent">
+                  <TableHead className="h-auto py-1.5 pr-2 text-muted-foreground">
+                    {t("Language")}
+                  </TableHead>
+                  <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
+                    {t("Blocks", "the number of blocks to translate")}
+                  </TableHead>
+                  <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
+                    {t("Recycled")}
+                  </TableHead>
+                  <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
+                    {t("Stored drafts")}
+                  </TableHead>
+                  <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
+                    {t("AI model", "the blocks the AI model translates")}
+                  </TableHead>
+                  <TableHead className="h-auto py-1.5 pl-2 text-right text-muted-foreground">
+                    {t("Tokens", "the estimated number of AI tokens")}
+                  </TableHead>
                 </TableRow>
-              ))}
-              {totals && (
-                <TableRow className="font-medium hover:bg-transparent" data-slot="plan-totals">
-                  <TableCell className="py-1.5 pr-2">{t("Total")}</TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {totals.missing_target}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {totals.memory_exact}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {totals.drafts ?? 0}
-                  </TableCell>
-                  <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                    {totals.ai_remaining}
-                  </TableCell>
-                  <TableCell className="py-1.5 pl-2 text-right tabular-nums">
-                    {totals.token_estimate}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {scopes.map((s, i) => (
+                  <TableRow
+                    key={`${s.locale}-${s.collection}-${i}`}
+                    className="border-border/50 hover:bg-transparent"
+                  >
+                    <TableCell className="py-1.5 pr-2">{scopeName(s)}</TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {plannedBlocks(s).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {s.memory_exact.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {(s.drafts ?? 0).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {s.ai_remaining.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="py-1.5 pl-2 text-right tabular-nums">
+                      {s.token_estimate.toLocaleString()}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {totals && (
+                  <TableRow className="font-medium hover:bg-transparent" data-slot="plan-totals">
+                    <TableCell className="py-1.5 pr-2">{t("Total")}</TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {plannedBlocks(totals).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {totals.memory_exact.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {(totals.drafts ?? 0).toLocaleString()}
+                    </TableCell>
+                    <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                      {totals.ai_remaining.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="py-1.5 pl-2 text-right tabular-nums">
+                      {totals.token_estimate.toLocaleString()}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
         )}
 
         {subscription && (
@@ -787,9 +785,18 @@ export function ConvergePlanDialog({
           </p>
         )}
 
-        {plan?.plan?.note && (
-          <p className="text-[11px] text-muted-foreground" data-slot="plan-note">
-            {plan.plan.note}
+        {(totals?.out_of_reach ?? 0) > 0 && (
+          <p className="text-xs" data-slot="plan-out-of-reach">
+            {t(
+              "{count, plural, one {# block stays} other {# blocks stay}} as they are, because no step of the flow translates new text.",
+              { count: totals?.out_of_reach ?? 0 },
+            )}
+          </p>
+        )}
+
+        {scopes.length > 0 && (
+          <p className="text-xs text-muted-foreground" data-slot="plan-note">
+            {t("The number of tokens is an estimate from the length of the texts.")}
           </p>
         )}
 
@@ -901,58 +908,63 @@ export function HeldBackDialog({
   const checks = toGo(onOpenChecks);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg" data-slot="held-back-dialog">
+      <DialogContent
+        className="flex max-h-[85vh] flex-col sm:max-w-lg"
+        data-slot="held-back-dialog"
+      >
         <DialogHeader>
           <DialogTitle>{t("Held back from shipping")}</DialogTitle>
           <DialogDescription>
-            {t("Catch up redrafts and checks what it can. The rest waits for a person.")}
+            {t("The next run translates and checks what it can. The rest waits for a person.")}
           </DialogDescription>
         </DialogHeader>
-        <Table className="text-xs">
-          <TableHeader>
-            <TableRow className="text-muted-foreground hover:bg-transparent">
-              <TableHead className="h-auto py-1.5 pr-2 text-muted-foreground">
-                {t("Language")}
-              </TableHead>
-              <TableHead className="h-auto py-1.5 pl-2 text-muted-foreground">
-                {t("Held back by")}
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {scopes.map((l, i) => {
-              const reasons = heldBackReasons(l);
-              return (
-                <TableRow
-                  key={`${l.collection ?? ""}-${l.locale}-${i}`}
-                  className="border-border/50 align-top hover:bg-transparent"
-                >
-                  <TableCell className="py-1.5 pr-2">
-                    {scopeName({
-                      locale: l.locale,
-                      collection: l.collection,
-                      missing_target: 0,
-                      memory_exact: 0,
-                      ai_remaining: 0,
-                      token_estimate: 0,
-                    })}
-                  </TableCell>
-                  <TableCell className="py-1.5 pl-2 whitespace-normal">
-                    {reasons.length > 0 ? (
-                      <ul className="space-y-0.5">
-                        {reasons.map((r) => (
-                          <li key={r}>{r}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <span className="text-muted-foreground">{t("Not yet translated")}</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <div className="min-h-0 overflow-y-auto">
+          <Table className="text-xs">
+            <TableHeader>
+              <TableRow className="text-muted-foreground hover:bg-transparent">
+                <TableHead className="h-auto py-1.5 pr-2 text-muted-foreground">
+                  {t("Language")}
+                </TableHead>
+                <TableHead className="h-auto py-1.5 pl-2 text-muted-foreground">
+                  {t("Held back by")}
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {scopes.map((l, i) => {
+                const reasons = heldBackReasons(l);
+                return (
+                  <TableRow
+                    key={`${l.collection ?? ""}-${l.locale}-${i}`}
+                    className="border-border/50 align-top hover:bg-transparent"
+                  >
+                    <TableCell className="py-1.5 pr-2">
+                      {scopeName({
+                        locale: l.locale,
+                        collection: l.collection,
+                        missing_target: 0,
+                        memory_exact: 0,
+                        ai_remaining: 0,
+                        token_estimate: 0,
+                      })}
+                    </TableCell>
+                    <TableCell className="py-1.5 pl-2 whitespace-normal">
+                      {reasons.length > 0 ? (
+                        <ul className="space-y-0.5">
+                          {reasons.map((r) => (
+                            <li key={r}>{r}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-muted-foreground">{t("Not yet translated")}</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
         <DialogFooter>
           {failing && checks && (
             <Button variant="outline" size="sm" onClick={checks}>

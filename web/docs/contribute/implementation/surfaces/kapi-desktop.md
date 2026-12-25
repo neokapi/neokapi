@@ -81,9 +81,9 @@ that takes the place of two, gets a name of its own.
 | Header | the project's name; when the store sync last found the block cache current with the files on disk ("Last read 2 minutes ago"), and the number of files in the cache, shown only when it differs from the files count; **Run on everything** | `OverviewSummary` |
 | Notices | plugins the project requires and does not have, a sample from an earlier kapi, and the conflicts `kapi status` lists | `GetKeptConflicts` for the conflicts |
 | First steps | the steps of a new project, with what each has left | `OverviewSummary` |
-| **Needs you** | a row for each kind that waits in Review, and what stops the translations | `RulesDecideView` for the questions, `ReviewCounts` for the texts, the convergence report and the run plan for what stands still |
+| **Needs you** | a row for each kind that waits in Review, and what stops the translations | `RulesDecideView` for the questions, `ReviewCounts` for the texts, the status report and the run plan for what stands still |
 | **What changed** | the newest sessions of the project | `ContextFeed` with the project's key |
-| Languages, with a target language | how much of each is translated and approved, over all of its collections | the convergence report |
+| Languages, with a target language | how much of each is translated and approved, over all of its collections | the status report |
 | Files and findings | the project manifest's resolved content files, and the last checks run over every file. Findings has the warning ink only when it is above zero | the block cache, the tab's last whole-project `RunChecks` |
 
 `OverviewSummary` returns data the app already has, and reads no file that the

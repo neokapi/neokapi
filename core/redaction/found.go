@@ -44,7 +44,8 @@ func (f *FoundValues) Name() string { return "found" }
 // Detect returns the values that stand in text. A short value, or one with no
 // letter in it, is found as a word of its own only: "Ann" is not found in
 // "Announcement". A longer one is found inside a word too, since a language can
-// add an ending to it or join it to another word.
+// add an ending to it or join it to another word. So is one in a script without
+// capitals, where two letters are a whole name.
 func (f *FoundValues) Detect(_ context.Context, text string, _ model.LocaleID) ([]Match, error) {
 	return NormalizeMatches(f.detectIn(fold(&reading{text: text}))), nil
 }
@@ -59,7 +60,8 @@ func (f *FoundValues) detectIn(text *folded) []Match {
 	return out
 }
 
-// joins reports whether value is long enough to be told apart inside a word.
+// joins reports whether value can be told apart inside a word.
 func joins(value string) bool {
-	return utf8.RuneCountInString(value) >= 5 && strings.ContainsFunc(value, unicode.IsLetter)
+	return utf8.RuneCountInString(value) >= 5 && strings.ContainsFunc(value, unicode.IsLetter) ||
+		strings.ContainsFunc(value, func(r rune) bool { return unicode.IsLetter(r) && !hasCase(r) })
 }

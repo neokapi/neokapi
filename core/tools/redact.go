@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -96,15 +97,12 @@ func (c *RedactConfig) Validate() error {
 	return nil
 }
 
-// entityDetectionEnabled reports whether the config selects the entity
-// detector: by name in Detectors, or by naming entity categories to redact (e.g.
-// "redact dates"). When true, redact needs an upstream entity overlay (see
-// ResolveRedactContract).
-func (c *RedactConfig) entityDetectionEnabled() bool {
-	if slices.Contains(c.Detectors, DetectEntities) {
-		return true
-	}
-	return len(c.EntityTypes) > 0
+// DetectsEntities reports whether the config selects the entity detector: by name
+// in Detectors, or by naming entity categories to redact (e.g. "redact dates").
+// When true, redact needs an upstream entity overlay (see ResolveRedactContract).
+// It is the one place that decides, for the tool and for a host.
+func (c *RedactConfig) DetectsEntities() bool {
+	return slices.Contains(c.Detectors, DetectEntities) || len(c.EntityTypes) > 0
 }
 
 // RedactSchema returns the auto-generated schema for the redact tool.
@@ -147,7 +145,7 @@ func ResolveRedactContract(config map[string]any, base registry.ToolInfo) regist
 	if err := schema.ApplyConfig(config, &cfg); err != nil {
 		return base
 	}
-	if !cfg.entityDetectionEnabled() {
+	if !cfg.DetectsEntities() {
 		return base
 	}
 	consumes := make([]schema.IOPort, len(base.Consumes))
@@ -209,40 +207,31 @@ func NewRedactTool(cfg *RedactConfig) (*RedactTool, error) {
 	}
 
 	t := &RedactTool{
-		cfg:        cfg,
-		entityCats: map[string]bool{},
-		opts:       redaction.RedactOptions{Placeholder: cfg.Placeholder},
+		cfg:         cfg,
+		useEntities: cfg.DetectsEntities(),
+		entityCats:  map[string]bool{},
+		opts:        redaction.RedactOptions{Placeholder: cfg.Placeholder},
 	}
 
-	for _, d := range cfg.Detectors {
-		switch d {
-		case DetectRules:
-			rules := cfg.Rules
-			if cfg.RulesPath != "" {
-				rf, err := redaction.LoadRulesFile(cfg.RulesPath)
-				if err != nil {
-					return nil, err
-				}
-				rules = append(rules, rf.Rules...)
-				if cfg.Placeholder == redaction.DefaultPlaceholder && rf.Placeholder != "" {
-					t.opts.Placeholder = rf.Placeholder
-				}
-			}
-			det, err := redaction.NewRuleDetector(rules)
+	if slices.Contains(cfg.Detectors, DetectRules) {
+		rules := cfg.Rules
+		if cfg.RulesPath != "" {
+			rf, err := redaction.LoadRulesFile(cfg.RulesPath)
 			if err != nil {
 				return nil, err
 			}
-			t.rules = det
-		case DetectEntities:
-			t.useEntities = true
+			rules = append(rules, rf.Rules...)
+			if cfg.Placeholder == redaction.DefaultPlaceholder && rf.Placeholder != "" {
+				t.opts.Placeholder = rf.Placeholder
+			}
 		}
+		det, err := redaction.NewRuleDetector(rules)
+		if err != nil {
+			return nil, err
+		}
+		t.rules = det
 	}
 
-	// Naming entity categories to redact (e.g. "redact dates") implies entity
-	// detection, so the user doesn't also have to list the "entities" detector.
-	if len(cfg.EntityTypes) > 0 {
-		t.useEntities = true
-	}
 	cats := cfg.EntityTypes
 	if len(cats) == 0 {
 		cats = defaultEntityCategories
@@ -255,7 +244,7 @@ func NewRedactTool(cfg *RedactConfig) (*RedactTool, error) {
 		}
 	}
 
-	t.egress = &redaction.Policy{Options: t.opts, Locale: cfg.SourceLocale}
+	t.egress = &redaction.Policy{Options: t.opts, Locale: cfg.SourceLocale, Entities: t.useEntities}
 	var dets redaction.Detectors
 	if t.rules != nil {
 		dets = append(dets, t.rules)
@@ -461,7 +450,7 @@ func unionPolicy(earlier, later *redaction.Policy) *redaction.Policy {
 			dets = append(dets, d)
 		}
 	}
-	union := &redaction.Policy{Options: later.Options, Locale: later.Locale}
+	union := &redaction.Policy{Options: later.Options, Locale: later.Locale, Entities: earlier.Entities || later.Entities}
 	switch len(dets) {
 	case 1:
 		union.Detector = dets[0]
@@ -506,9 +495,9 @@ func (t *RedactTool) redactRuns(v tool.BlockView, runs []model.Run, locale model
 		return nil, nil, nil, nil
 	}
 	var matches []redaction.Match
-	if look.unplaced != "" {
+	if look.hold != "" {
 		if text := redaction.TextOf(runs); strings.TrimSpace(text) != "" {
-			matches = []redaction.Match{{End: len(text), Category: look.unplaced, Original: text}}
+			matches = []redaction.Match{{End: len(text), Category: look.category, Original: text}}
 		}
 	} else {
 		ms, err := redaction.DetectRuns(v.Context(), look.detector, runs, locale)
@@ -589,6 +578,11 @@ func appendSecrets(secrets []tool.Secret, records []redaction.Redacted, locale m
 // applier calls it before the rewrite lands, so a vault failure aborts the
 // transform fail-closed.
 func (t *RedactTool) vaultSecrets(v tool.BlockView, secrets []tool.Secret) error {
+	hold := t.lookFor(v).hold
+	if t.useEntities {
+		// The hold has the place of the mark from here on.
+		v.RemoveAnnotation(redaction.EntitiesUnreadKey)
+	}
 	toValue := func(s tool.Secret) redaction.RedactedValue {
 		locale := s.Locale
 		if locale.IsEmpty() {
@@ -623,7 +617,7 @@ func (t *RedactTool) vaultSecrets(v tool.BlockView, secrets []tool.Secret) error
 	if ann.Values == nil {
 		ann.Values = make(map[string]redaction.RedactedValue, len(secrets))
 	}
-	ann.Unplaced = ann.Unplaced || t.lookFor(v).unplaced != ""
+	ann.Hold = cmp.Or(ann.Hold, hold)
 	for _, s := range secrets {
 		ann.Values[s.Token] = toValue(s)
 		if s.Locale.IsEmpty() {
@@ -655,10 +649,11 @@ type lookout struct {
 	// at are the entities where the extractor placed them, in the source's own
 	// text. Entity overlays anchor to that text, so they hold there only.
 	at []redaction.Match
-	// unplaced is the category of an entity the source does not write in any
-	// form, or "". Nothing says then which part to withhold, so each text of the
-	// block is withheld whole, and no request carries the block.
-	unplaced string
+	// hold is set when nothing says which part to withhold: an entity step did
+	// not look at the block, or named an entity its source writes in no form.
+	// Each text of the block is then withheld whole, under category.
+	hold     redaction.HoldReason
+	category string
 }
 
 // lookFor returns what the redact step looks for in the block: the rules, and
@@ -672,6 +667,9 @@ func (t *RedactTool) lookFor(v tool.BlockView) lookout {
 	}
 	runs, named := v.SourceRuns(), &redaction.FoundValues{}
 	look.detector = redaction.Detectors{t.rules, named}
+	if _, unread := v.Annotations()[redaction.EntitiesUnreadKey]; unread {
+		look.hold, look.category = redaction.HoldUnread, redaction.CategoryOther
+	}
 	for _, span := range v.OverlaySpans(model.OverlayEntity) {
 		ea, ok := span.Value.(*model.EntityAnnotation)
 		if !ok {
@@ -692,7 +690,7 @@ func (t *RedactTool) lookFor(v tool.BlockView) lookout {
 			values = append(values, redaction.ValuesAt(runs, start, end)...)
 		}
 		if len(values) == 0 && !withheldEarlier(v, name) {
-			look.unplaced = cat
+			look.hold, look.category = redaction.HoldUnplaced, cat
 		}
 		for _, value := range append(values, name) {
 			named.Add(value, cat)

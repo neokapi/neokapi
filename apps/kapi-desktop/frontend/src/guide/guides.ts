@@ -321,7 +321,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("Plan…", "tour step title"),
           body: t(
-            "**Plan…** shows the pending work for each language before anything runs. Nothing is written and no provider is called.",
+            "**Plan…** shows what will be translated in each language. Nothing is written until you click **Translate**.",
             "tour step",
           ),
         },

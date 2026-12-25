@@ -65,7 +65,7 @@ improved its workflow.
   - UTF-8 properties (fine since Java 9; kill any ISO-8859-1 escaping).
   - A **typed `Messages` facade** (generated constants) so keys can't dangle
     into a runtime `MissingResourceException`.
-  - **kapi convergence + a CI locale-parity check.** The platform ships no
+  - **`kapi up` + a CI locale-parity check.** The platform ships no
     merge/fuzzy/unused tooling, so CI diffing the locale files *is* the sync
     layer (S3 → S1).
 - **kapi:** properties is a full read/write format:
@@ -94,7 +94,7 @@ mode of a stock .NET app.
     layer resx doesn't have.
   - **A real ICU MessageFormat library** (Messageformat.NET, SmartFormat) for
     any counted or gendered string.
-  - kapi convergence over the `.resx` files (below).
+  - `kapi up` over the `.resx` files (below).
   - **Typed resx classes only for desktop** (WPF/WinForms/MAUI
     satellite-assembly deployments); web apps take string-as-key.
 - **kapi:** resx is supported (`.resx`/`.resw`):

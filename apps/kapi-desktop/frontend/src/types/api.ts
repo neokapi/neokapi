@@ -1996,6 +1996,9 @@ export interface UpPlanScope {
   /** Units left for AI translation after content-memory leverage and stored
    *  drafts. */
   ai_remaining: number;
+  /** Units that no step of the flow can translate. A run leaves them as they
+   *  are. */
+  out_of_reach?: number;
   /** Produced units translated from source wording that has since changed: the
    *  pass re-drafts them and they return to review. */
   stale?: number;

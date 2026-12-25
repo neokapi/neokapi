@@ -46,7 +46,7 @@ three are catalog-first: add the key + text, run codegen, reference it.
      ```
   2. **`untranslated-messages-file` report wired into CI** (the sync buy):
      it's a machine-readable gap report per locale: fail or post it on PRs,
-     and pair it with kapi convergence to fill the gaps. Known caveats:
+     and pair it with `kapi up` to fill the gaps. Known caveats:
      false positives for intentionally-inherited regional locales, and no
      configurable fallback language.
   3. The build **fails on template placeholder errors** (a missing
