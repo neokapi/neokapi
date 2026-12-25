@@ -121,6 +121,10 @@ type PullConceptsResult struct {
 	Concepts  int
 	Terms     int
 	Relations int
+	// Kept says, for each concept pulled, whether every change the checkout
+	// had not pushed stands beside what others changed. It is false where both
+	// changed the same part.
+	Kept map[string]bool
 	// Recorded is the id of the context operation the pull left in the
 	// project's history, empty when the workspace's terminology stood where
 	// this checkout last saw it.
@@ -173,9 +177,14 @@ const conceptPushOrigin = "kapi-push/concepts"
 // reads it, so the pull ends there. The project's context history gets a line
 // for the arrival, which conceptPull records once it has the project in hand.
 //
+// unsent reads what the checkout changed and has not pushed yet. It stays in
+// the store: the pull writes the workspace's terminology with these changes in
+// it. It is read once the server has answered, so an edit made meanwhile stays
+// too. Nil is a checkout with no edits of its own.
+//
 // tb is the project's terms store, handed in rather than opened: it is a schema
 // of the project's one store, and the handle belongs to the caller's App.
-func PullConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store, dryRun bool) (*PullConceptsResult, *bproject.ConceptBaseline, error) {
+func PullConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store, unsent func(context.Context) (*projector.UnsentTerms, error), dryRun bool) (*PullConceptsResult, *bproject.ConceptBaseline, error) {
 	concepts, kept, err := fetchServerConcepts(ctx, client)
 	if err != nil {
 		return nil, nil, err
@@ -188,7 +197,13 @@ func PullConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store,
 	}
 
 	if !dryRun {
-		if err := writeConceptsToTerms(ctx, tb, concepts, kept); err != nil {
+		var own *projector.UnsentTerms
+		if unsent != nil {
+			if own, err = unsent(ctx); err != nil {
+				return nil, nil, err
+			}
+		}
+		if res.Kept, err = writeConceptsToTerms(ctx, tb, concepts, kept, own); err != nil {
 			return nil, nil, err
 		}
 		// The terms component the workspace stands at, taken from the server
@@ -267,23 +282,34 @@ func fetchServerConcepts(ctx context.Context, client *apiclient.Client) ([]termt
 // project's terms store, refreshing any concept already present. Relations are
 // added after all concepts so the store's referential check (both endpoints must
 // exist) is satisfied. What the store already holds is not written again: each
-// write is recorded in the project's log and travels to every member.
+// write is recorded in the project's log. What unsent holds stays as the
+// checkout changed it, and the answer is PullConceptsResult.Kept.
 //
 // It neither opens nor closes: the store is a schema of the project's one store
 // and the App owns the pool, so closing it here would take the content memory,
 // the block cache and the working set with it.
-func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termtypes.Concept, relations []termtypes.ConceptRelation) error {
+func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termtypes.Concept, relations []termtypes.ConceptRelation, unsent *projector.UnsentTerms) (map[string]bool, error) {
 	if tb == nil {
-		return errors.New("write concepts: the project has no terms store")
+		return nil, errors.New("write concepts: the project has no terms store")
 	}
-	for _, c := range concepts {
-		if err := tb.AddConcept(ctx, c); err != nil {
-			return fmt.Errorf("write concept %s: %w", c.ID, err)
+	kept, removed := map[string]bool{}, map[string]bool{}
+	for _, theirs := range concepts {
+		merged, err := unsent.Merge(theirs)
+		if err != nil {
+			return nil, fmt.Errorf("write concept %s: %w", theirs.ID, err)
+		}
+		kept[theirs.ID] = !merged.BothChanged
+		if merged.Removed {
+			removed[theirs.ID] = true
+			continue
+		}
+		if err := tb.AddConcept(ctx, merged.Concept); err != nil {
+			return nil, fmt.Errorf("write concept %s: %w", theirs.ID, err)
 		}
 	}
 	local, err := tb.ListRelations(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("list local relations: %w", err)
+		return nil, fmt.Errorf("list local relations: %w", err)
 	}
 	held := make(map[string]termtypes.ConceptRelation, len(local))
 	for _, rel := range local {
@@ -293,11 +319,14 @@ func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termty
 		if have, ok := held[rel.ID]; ok && sameRelation(have, rel) {
 			continue
 		}
+		if removed[rel.SourceID] || removed[rel.TargetID] || unsent.KeepsRelation(rel, sameRelation) {
+			continue
+		}
 		if err := tb.AddRelation(ctx, rel); err != nil {
-			return fmt.Errorf("write relation %s: %w", rel.ID, err)
+			return nil, fmt.Errorf("write relation %s: %w", rel.ID, err)
 		}
 	}
-	return nil
+	return kept, nil
 }
 
 // fetchConceptRelations fetches the typed relations touching every concept in
@@ -904,7 +933,8 @@ func conceptPull(ctx context.Context, proj *bproject.Project, dryRun bool) (*Pul
 		return nil, nil, err
 	}
 	before := bproject.LoadSyncCache(proj.Layout).ConceptBaseline
-	res, baseline, err := PullConcepts(ctx, client, tb, dryRun)
+	unsent := func(ctx context.Context) (*projector.UnsentTerms, error) { return unsentTerms(ctx, proj) }
+	res, baseline, err := PullConcepts(ctx, client, tb, unsent, dryRun)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -922,6 +952,7 @@ func conceptPull(ctx context.Context, proj *bproject.Project, dryRun bool) (*Pul
 	if err != nil {
 		return nil, nil, err
 	}
+	baseline.CopiedPosition = after
 	if after == position {
 		return res, baseline, nil
 	}
