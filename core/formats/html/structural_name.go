@@ -7,6 +7,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/safeio"
 )
 
 // A block's Name is its structural address in the DOM: the element path from
@@ -40,6 +41,7 @@ const textStepName = "text()"
 // ordinalStep renders one path step, suffixing the ordinal only past the first
 // occurrence.
 func ordinalStep(name string, ordinal int) string {
+	name = model.SharedStep(name)
 	if ordinal > 1 {
 		return name + model.NameOrdinalSeparator + strconv.Itoa(ordinal)
 	}
@@ -49,7 +51,7 @@ func ordinalStep(name string, ordinal int) string {
 // idStep renders the step for an element carrying an id. The `-id` suffix marks
 // the step as a natural key rather than a tag name, and keeps a page whose
 // element is `<p id="p">` from naming it the same as a bare second `<p>`.
-func idStep(id string) string { return id + "-id" }
+func idStep(id string) string { return model.SharedStep(id) + "-id" }
 
 // domNamer names the nodes of one parsed document. A node's ordinal depends on
 // every preceding sibling. Counting them on each call makes naming every child
@@ -165,10 +167,15 @@ func (d *domNamer) attributePath(n *html.Node, attrKey string) string {
 // pathFrame is one open element on the tokenizer path. The tokenizer has no DOM
 // to climb, so the path is kept as elements open and close.
 type pathFrame struct {
-	tag  string
-	a    atom.Atom
-	id   string
-	step string
+	tag string
+	// interactive is the element or the nearest one around it that a link may not
+	// go inside, "" for none.
+	interactive string
+	// path is the steps down to the element from the nearest id anchor or the root,
+	// the same composition domNamer.path performs on the DOM side, and steps is how
+	// many they are.
+	path  string
+	steps int
 	// childOrdinals counts this element's children by name. The counts live
 	// on the parent, which is exactly what scopes an ordinal to it.
 	childOrdinals map[string]int
@@ -185,8 +192,26 @@ func (f *pathFrame) reserveOrdinal(name string) int {
 // pushPath records an element that stays open: a container whose end tag the
 // main loop will see. An element consumed whole (a leaf block, a script body) is
 // never an ancestor of anything and must not be pushed.
+//
+// An element whose end tag is left out stays open here for the rest of the page.
+// So a path has as many steps as a page can be deep, and one further in has the
+// path of the element around it.
 func (s *tokenReaderState) pushPath(tag string, a atom.Atom, id, step string) {
-	s.pathStack = append(s.pathStack, pathFrame{tag: tag, a: a, id: id, step: step})
+	f := pathFrame{}
+	if n := len(s.pathStack); n > 0 {
+		f = s.pathStack[n-1]
+	}
+	f.tag, f.childOrdinals = tag, nil
+	if interactiveTag(a) {
+		f.interactive = a.String()
+	}
+	switch {
+	case id != "":
+		f.path, f.steps = model.StructuralPath(step), 1
+	case !implicitStructureTags[a] && f.steps < safeio.DefaultMaxDepth:
+		f.path, f.steps = joinPath(f.path, step), f.steps+1
+	}
+	s.pathStack = append(s.pathStack, f)
 }
 
 // popPath closes the innermost open element when it is the one ending. A
@@ -198,28 +223,21 @@ func (s *tokenReaderState) popPath(tag string) {
 	}
 }
 
-// ancestorPath renders the open elements as path steps, dropping the implicit
-// html/head/body wrappers and stopping at the nearest id anchor, the same
-// composition domNamer.path performs on the DOM side.
-func (s *tokenReaderState) ancestorPath() []string {
-	var steps []string
-	for i := len(s.pathStack) - 1; i >= 0; i-- {
-		f := &s.pathStack[i]
-		if f.id == "" && implicitStructureTags[f.a] {
-			continue
-		}
-		steps = append(steps, f.step)
-		if f.id != "" {
-			break
-		}
+// structuralName composes the path of the innermost open element with more steps.
+func (s *tokenReaderState) structuralName(step ...string) string {
+	if n := len(s.pathStack); n > 0 {
+		return joinPath(s.pathStack[n-1].path, step...)
 	}
-	reverse(steps)
-	return steps
+	return model.StructuralPath(step...)
 }
 
-// structuralName composes the open-element path with one more step.
-func (s *tokenReaderState) structuralName(step ...string) string {
-	return model.StructuralPath(append(s.ancestorPath(), step...)...)
+// joinPath adds steps to a path.
+func joinPath(path string, step ...string) string {
+	rest := model.StructuralPath(step...)
+	if path == "" || rest == "" {
+		return path + rest
+	}
+	return path + model.PathSeparator + rest
 }
 
 // reserveStep assigns tag's sibling ordinal under the innermost open element

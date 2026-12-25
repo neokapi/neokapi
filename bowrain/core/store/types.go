@@ -67,17 +67,26 @@ func NormalizeConvergePolicy(v string) string {
 
 // Item represents a file or data object within a project.
 type Item struct {
-	ID           string            `json:"id"`
-	ProjectID    string            `json:"project_id"`
-	Name         string            `json:"name"`
-	Format       string            `json:"format"`
-	ItemType     string            `json:"item_type"`
-	CollectionID string            `json:"collection_id,omitempty"`
-	BlockIndex   string            `json:"block_index"`
-	PreviewHTML  string            `json:"preview_html,omitempty"`
-	Properties   map[string]string `json:"properties,omitempty"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	ID           string `json:"id"`
+	ProjectID    string `json:"project_id"`
+	Name         string `json:"name"`
+	Format       string `json:"format"`
+	ItemType     string `json:"item_type"`
+	CollectionID string `json:"collection_id,omitempty"`
+	// BlockIndex and PreviewHTML are for StoreItem. A read of the item leaves
+	// them empty (ItemStore.ItemPreview).
+	BlockIndex  string            `json:"block_index"`
+	PreviewHTML string            `json:"preview_html,omitempty"`
+	Properties  map[string]string `json:"properties,omitempty"`
+	CreatedAt   time.Time         `json:"created_at"`
+	UpdatedAt   time.Time         `json:"updated_at"`
+}
+
+// ItemPreview is how an item was drawn when it was stored.
+type ItemPreview struct {
+	// HTML is the document as a page, and BlockIndex its blocks as JSON, for an
+	// item stored without a page.
+	HTML, BlockIndex string
 }
 
 // Item.Properties keys this server assigns meaning to. Everything else in the

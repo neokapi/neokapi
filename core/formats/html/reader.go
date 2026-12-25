@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/internal/css"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/safeio"
 	"golang.org/x/net/html"
@@ -110,6 +111,17 @@ type Reader struct {
 	vocab         *model.VocabularyRegistry
 	skeletonStore *format.SkeletonStore
 	tables        *format.TableSizes
+	// sheet gives a style sheet a page links to, nil where none is at hand, and
+	// styling is what the pages that share them may cost together.
+	sheet   func(href string) *css.Sheet
+	styling *css.Budget
+}
+
+// SetStyleSheets gives the reader the style sheets a page links to. A page on
+// its own is read without them. sheet returns nil for one that is not there, and
+// budget is one for all the pages of a book.
+func (r *Reader) SetStyleSheets(sheet func(href string) *css.Sheet, budget *css.Budget) {
+	r.sheet, r.styling = sheet, budget
 }
 
 // SetSkeletonStore sets the skeleton store for tokenizer-based streaming.
@@ -229,8 +241,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			return
 		}
 
-		visitor := &readerVisitor{reader: r, ctx: ctx, ch: ch, names: &domNamer{rules: r.cfg.rules()}}
+		visitor := &readerVisitor{reader: r, ctx: ctx, ch: ch, names: &domNamer{rules: r.cfg.rules()}, looks: newPageLooks(content, r.sheet, r.styling)}
 		walker := newDOMWalker(r.cfg, visitor)
+		walker.looks = visitor.looks
+		walker.tables.fills = r.tables
 		visitor.tables = walker.tables
 		walker.walk(doc)
 	}
@@ -247,6 +261,14 @@ type readerVisitor struct {
 	// names gives each block its structural name. See structural_name.go.
 	names  *domNamer
 	tables *tablePlaces
+	looks  *pageLooks
+}
+
+// mark records how b looks, which stands directly in the node n.
+func (v *readerVisitor) mark(b *model.Block, n *html.Node) {
+	if v.looks != nil {
+		v.looks.mark(b, v.looks.node(n))
+	}
 }
 
 func (v *readerVisitor) emitBlock(block *model.Block) {
@@ -304,6 +326,7 @@ func (v *readerVisitor) onTextBlock(blockID string, n *html.Node) {
 	block := model.NewBlock(blockID, text)
 	block.Name = v.names.path(n)
 	markInteractiveAncestor(block, domInteractiveAncestor(n.Parent))
+	v.mark(block, n.Parent)
 	v.emitBlock(block)
 }
 
@@ -313,6 +336,9 @@ func (v *readerVisitor) onAttributeBlock(blockID string, n *html.Node, attrKey s
 	block.Name = v.names.attributePath(n, attrKey)
 	block.Type = attrKey
 	block.IsReferent = true
+	if v.looks != nil {
+		v.looks.markCell(block, v.looks.node(n))
+	}
 	v.emitBlock(block)
 }
 
@@ -358,6 +384,7 @@ func (v *readerVisitor) onBlockElement(blockID string, n *html.Node, preserveWS 
 	// The block's own element counts: a standalone <a> or <button> is a
 	// block of its own whose text sits inside it.
 	markInteractiveAncestor(block, domInteractiveAncestor(n))
+	v.mark(block, n)
 	v.emitBlock(block)
 }
 
@@ -379,6 +406,7 @@ func (v *readerVisitor) onMixedContentBlock(blockID string, parent *html.Node, r
 	v.reader.applyStructuralRole(block, parent)
 	v.reader.applyStructureFacets(block, parent)
 	markInteractiveAncestor(block, domInteractiveAncestor(parent))
+	v.mark(block, parent)
 	v.emitBlock(block)
 }
 

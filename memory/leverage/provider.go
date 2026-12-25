@@ -152,7 +152,9 @@ func (p *Provider) Lookup(ctx context.Context, req corememory.Request) (corememo
 }
 
 // PriorVersion answers what a block said before, when the rules it was approved
-// under still hold.
+// under still hold. It answers by the block's durable key alone
+// (corememory.VersionRequest.Unit): the corpus names no file, so a block without
+// one gets no answer.
 //
 // A store that cannot answer version queries returns nothing rather than
 // erroring: an in-memory corpus seeded for one run has no history worth the

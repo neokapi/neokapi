@@ -31,6 +31,17 @@ func limited(id, projects string) termtypes.Concept {
 	return c
 }
 
+// withForeignFields is the payload of a term.add about a concept, with fields
+// of the other operations, which a merge does not read.
+func withForeignFields(t *testing.T, conceptID string) []byte {
+	t.Helper()
+	return payload(t, map[string]any{
+		"concept_id": conceptID, "term": map[string]string{"text": "gadget", "locale": "en"},
+		"concept": limited("gone", "c"), "relation": map[string]string{"source_id": "of-c"}, "relation_id": "r1",
+		"properties": limited("", "c").Properties, "project_id": "c",
+	})
+}
+
 // The audience of a change-set is the limits of everything it names, whichever
 // operation names it.
 func TestAudiences_ComeFromWhatAChangeSetNames(t *testing.T) {
@@ -89,6 +100,7 @@ func TestAudiences_ComeFromWhatAChangeSetNames(t *testing.T) {
 		{name: "a context log it releases", ops: []ChangeSetOp{{Op: OpLogRelease, Payload: payload(t, LogReleasePayload{ProjectID: "a"})}}, want: Audience{OneOf: [][]string{{"a"}}}, file: "a", named: true},
 		{name: "a push", from: "a", ops: []ChangeSetOp{about("open")}, want: Audience{OneOf: [][]string{{"a"}}}, file: "a", named: true},
 		{name: "an operation that cannot be read", ops: []ChangeSetOp{{Op: OpTermAdd, Payload: []byte(`{"concept_id":7}`)}}, want: Audience{Unknown: true}},
+		{name: "fields of another operation", ops: []ChangeSetOp{{Op: OpTermAdd, Payload: withForeignFields(t, "of-a")}}, want: Audience{OneOf: [][]string{{"a"}}}, file: "a", named: true},
 		{name: "many concepts", ops: many, want: Audience{OneOf: [][]string{{"a"}, {"d"}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -116,6 +128,98 @@ func TestAudiences_ComeFromWhatAChangeSetNames(t *testing.T) {
 			assert.Equal(t, tc.named, named)
 		})
 	}
+}
+
+// What a change-set edits is each concept it names as the workspace holds it,
+// and as it creates the concept or writes where it applies.
+func TestEditsOf(t *testing.T) {
+	ctx := t.Context()
+	tb := termstest.Memory()
+	for _, c := range []termtypes.Concept{limited("open", ""), limited("of-a", "a"), limited("of-c", "c")} {
+		_, err := tb.CreateConcept(ctx, c, "")
+		require.NoError(t, err)
+	}
+	require.NoError(t, tb.AddRelation(ctx, termtypes.ConceptRelation{ID: "r1", SourceID: "open", TargetID: "of-c", RelationType: graph.LabelBroader}))
+	op := func(kind OpType, v any) []ChangeSetOp { return []ChangeSetOp{{Op: kind, Payload: payload(t, v)}} }
+	about := func(id string) TermAddPayload {
+		return TermAddPayload{ConceptID: id, Term: term("gadget", "en-US", model.TermApproved)}
+	}
+	many := op(OpConceptCreate, ConceptCreatePayload{Concept: limited("new", "b")})
+	for i := range 2 * manyConcepts {
+		many = append(many, op(OpConceptCreate, ConceptCreatePayload{Concept: limited("new-"+strconv.Itoa(i), "")})...)
+	}
+
+	type edit struct {
+		// at are the edited concepts, as "id" or "id in projects".
+		at      []string
+		unknown bool
+		waiting string
+	}
+	type edits []edit
+	var sets [][]ChangeSetOp
+	want := []edits{}
+	for _, tc := range []struct {
+		ops  []ChangeSetOp
+		want edit
+		// more are the edits after the first.
+		more edits
+	}{
+		{ops: op(OpTermAdd, about("of-a")), want: edit{at: []string{"of-a in a"}}},
+		{ops: op(OpTermAdd, about("gone")), want: edit{unknown: true}},
+		{ops: op(OpConceptUpdate, ConceptUpdatePayload{ConceptID: "open"}), want: edit{at: []string{"open"}}},
+		{ops: op(OpConceptUpdate, ConceptUpdatePayload{ConceptID: "of-a", Properties: limited("", "c").Properties}), want: edit{at: []string{"of-a in a", "of-a in c"}}},
+		{ops: op(OpConceptUpdate, json.RawMessage(`{"concept_id":"of-a","properties":{}}`)), want: edit{at: []string{"of-a", "of-a in a"}}},
+		{ops: op(OpConceptCreate, ConceptCreatePayload{Concept: limited("new", "b")}), want: edit{at: []string{"new in b"}}},
+		{ops: op(OpConceptDelete, ConceptDeletePayload{ConceptID: "of-c"}), want: edit{at: []string{"of-c in c"}}},
+		{ops: op(OpRelationAdd, RelationAddPayload{Relation: termtypes.ConceptRelation{ID: "r2", SourceID: "open", TargetID: "of-a"}}), want: edit{at: []string{"of-a in a", "open"}}},
+		{ops: op(OpRelationRemove, RelationRemovePayload{RelationID: "r1"}), want: edit{at: []string{"of-c in c", "open"}}},
+		{ops: op(OpRelationRemove, RelationRemovePayload{RelationID: "r9"}), want: edit{unknown: true}},
+		{ops: op(OpLogRelease, LogReleasePayload{ProjectID: "a", Ops: []string{"op1", "op2"}, Digest: "d"}), want: edit{waiting: "op1 of a"}, more: edits{{waiting: "op2 of a"}}},
+		{ops: []ChangeSetOp{{Op: OpTermAdd, Payload: []byte(`{"concept_id":7}`)}}, want: edit{unknown: true}},
+		{ops: []ChangeSetOp{{Op: "term.move", Payload: []byte(`{"concept_id":"of-a"}`)}}, want: edit{unknown: true}},
+		// An edit of a concept that another edit creates knows it.
+		{
+			ops:  slices.Concat(op(OpTermAdd, about("made")), op(OpConceptCreate, ConceptCreatePayload{Concept: limited("made", "b")}), op(OpTermAdd, about("of-c"))),
+			want: edit{at: []string{"made in b"}}, more: edits{{at: []string{"made in b"}}, {at: []string{"of-c in c"}}},
+		},
+		// A field that the merge does not read for the type has no part in it.
+		{ops: op(OpTermAdd, json.RawMessage(withForeignFields(t, "of-a"))), want: edit{at: []string{"of-a in a"}}},
+		{ops: op(OpTermAdd, json.RawMessage(withForeignFields(t, "gone"))), want: edit{unknown: true}},
+	} {
+		sets, want = append(sets, tc.ops), append(want, append(edits{tc.want}, tc.more...))
+	}
+	read := func(all ...[]ChangeSetOp) []edits {
+		t.Helper()
+		got, err := NewEngine(nil, tb, nil).EditsOf(ctx, all...)
+		require.NoError(t, err)
+		out := make([]edits, len(got))
+		for i, set := range got {
+			for _, e := range set {
+				read := edit{unknown: e.Unknown}
+				if e.Waiting != "" {
+					read.waiting = e.Waiting + " of " + e.Project
+				}
+				for _, c := range e.Concepts {
+					at := c.ID
+					if projects := platstore.ConceptProjects(c); len(projects) > 0 {
+						at += " in " + projects[0]
+					}
+					read.at = append(read.at, at)
+				}
+				slices.Sort(read.at)
+				out[i] = append(out[i], read)
+			}
+		}
+		return out
+	}
+	assert.Equal(t, want, read(sets...))
+	assert.Equal(t, want, read(append(slices.Clone(sets), many)...)[:len(sets)], "from one read of all the concepts")
+
+	assert.Empty(t, read(nil)[0])
+
+	none, err := NewEngine(nil, nil, nil).EditsOf(ctx, op(OpTermAdd, about("of-a")))
+	require.NoError(t, err)
+	assert.True(t, none[0][0].Unknown, "without a terms store no concept is found")
 }
 
 // A reader needs one project of every limit. An entry filed under a project

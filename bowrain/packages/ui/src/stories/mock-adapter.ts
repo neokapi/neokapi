@@ -261,6 +261,8 @@ export interface MockAdapter extends ApiAdapter {
    * the revision the surface read is refused stale.
    */
   editElsewhere: (blockId: string, locale: string, text: string) => void;
+  /** Rewrites a block's original, as a push of its file does. */
+  rewriteOriginal: (blockId: string, text: string) => void;
   /**
    * A translation another person saves just before the next change set lands,
    * so a story that opens a block and then saves or decides meets the stale
@@ -698,6 +700,10 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     editElsewhere: (blockId, locale, text) => {
       const blk = _blocks.find((b) => b.id === blockId);
       if (blk) writeTranslation(blk, locale, text, [{ text }], "translated");
+    },
+    rewriteOriginal: (blockId, text) => {
+      const blk = _blocks.find((b) => b.id === blockId);
+      if (blk) blk.source = text;
     },
     approvePassingReviewCalls,
     createSourceProposalCalls,
@@ -2059,6 +2065,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       reviews: [],
       pilots: [],
       solo_review: false,
+      may_withdraw: true,
     }),
     createChangeset: async (_ws, req) => ({
       ...mockChangeset("cs-new", "draft"),

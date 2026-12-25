@@ -485,6 +485,7 @@ const FEED_STATES: Phrases = {
   created: () => t("opened"),
   abandoned: () => t("abandoned"),
   superseded: () => t("superseded"),
+  returned: () => t("sent back"),
 };
 
 /** A run's outcome or a change set's step; an unknown one as sent. */

@@ -90,6 +90,22 @@ func (s *Server) ledgerMemberOf(c *echo.Context) LedgerMember {
 	return m
 }
 
+// memberEverywhere is member, who sent the request, with what they hold on each
+// project of the workspace. An answer to a suggestion that a change waits to
+// settle decides that change too, wherever it applies. A non-nil error means
+// the answer has been written.
+func (s *Server) memberEverywhere(c *echo.Context, member LedgerMember) (LedgerMember, error) {
+	if member.Principal == nil {
+		return member, nil
+	}
+	p, err := s.withLogProjects(c, *member.Principal)
+	if err != nil {
+		return member, err
+	}
+	member.Principal = &p
+	return member, nil
+}
+
 // ErrOutsideReach reports a context operation that governs a point the
 // member's grants do not reach, or that the member's permissions do not
 // cover.

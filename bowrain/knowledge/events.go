@@ -32,6 +32,9 @@ const (
 	// EventChangeSetSuperseded: a newer change-set from the same origin
 	// replaced this one before it was decided.
 	EventChangeSetSuperseded EventType = "changeset.superseded"
+	// EventChangeSetReturned: an approved change-set waits for an approval
+	// again, because its approver no longer decides every one of its terms.
+	EventChangeSetReturned EventType = "changeset.returned"
 
 	// Pilots.
 	EventPilotStarted EventType = "pilot.started"

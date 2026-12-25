@@ -6530,13 +6530,11 @@ export class UpPlanScope {
         }
         if (/** @type {any} */(false)) {
             /**
-             * UnreadTargets is the count of produced units the plan does not judge.
-             * Their committed translation has not been read into the project store
-             * yet, so the corpus has not been asked about them. A run reads them first:
-             * the seed phase absorbs the committed record before the pass. So this is a
-             * disclosure, not work. Pricing them would quote a provider call for every
-             * translation the run will recycle, and quoting zero would promise a free
-             * run.
+             * UnreadTargets is the count of units the plan cannot price. The run works
+             * on them when it passes over their language. The files show no reason why
+             * it should, and the checks that could give one read the project store,
+             * which this checkout does not have yet. `kapi up` creates the store before
+             * it prices its run, so its own line counts none.
              * @member
              * @type {number | undefined}
              */

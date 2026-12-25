@@ -302,7 +302,9 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				return err
 			}
 
-			set := change.Set{}
+			// The checks judged each translation beside its original as this
+			// batch read it, so an approval binds to that original too.
+			set := change.Set{RequireBasis: true}
 			pending := 0
 			for _, sb := range batch {
 				if sb == nil || sb.Block == nil || !sb.Block.Translatable || skipItems[sb.ItemName] {
@@ -357,6 +359,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 						set.Ops = append(set.Ops, change.Op{Kind: change.KindDecide,
 							At:      change.Ref{Doc: sb.ItemName, Block: sb.Block.ID, Edition: model.EditionKey{Locale: loc}},
 							IfMatch: platstore.TargetRevision(sb, loc),
+							Basis:   sb.SourceRevision,
 							Body:    &change.Decide{Outcome: change.OutcomeEstablish, Reasons: reasons}})
 					}
 				}
@@ -376,8 +379,8 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				return err
 			}
 			// What this batch leaves pending: the excluded targets, and an
-			// approval the change service refused because its translation
-			// moved since the pass read it.
+			// approval the change service refused because its translation or
+			// its original moved since the pass read it.
 			landed := 0
 			if res != nil && res.Status != change.SetRefused {
 				for i, op := range res.Ops {

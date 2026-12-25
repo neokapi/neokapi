@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/blockstore"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -109,9 +110,8 @@ var _ corememory.Provider = (*stubPriors)(nil)
 
 func blockNamed(name, source string) *model.Block {
 	b := model.NewBlock(name, source)
-	// Name, not just ID: a chain is keyed on the block's durable identity, and
-	// an ID is assigned per read.
-	b.Name = name
+	// A chain is keyed on the block's durable key.
+	b.Name, b.Key = name, name
 	b.Translatable = true
 	return b
 }
@@ -489,4 +489,45 @@ func TestReuseMovesTheConfigFingerprint(t *testing.T) {
 	assert.NotEqual(t,
 		aitools.ExportCacheFingerprint(aitools.NewAITranslateTool(&recordingProvider{}, on), t.Context(), block),
 		aitools.ExportCacheFingerprint(aitools.NewAITranslateTool(&recordingProvider{}, off), t.Context(), block))
+}
+
+// filePriors answers by the file a block is in and the block's key there.
+type filePriors struct {
+	stubPriors
+	of    map[[2]string]string
+	units []string
+}
+
+func (f *filePriors) PriorVersion(ctx context.Context, req corememory.VersionRequest) (corememory.Version, bool) {
+	f.units = append(f.units, req.Unit)
+	target, ok := f.of[[2]string{blockstore.SourceRel(ctx), req.UnitKey}]
+	return corememory.Version{Source: "Start " + target, Target: target}, ok
+}
+
+// A block with no durable key is asked for by its key in its file, and a run
+// over two files with a block of one key asks for each.
+func TestABlockWithoutAKeyIsAskedForByItsFile(t *testing.T) {
+	t.Parallel()
+
+	priors := &filePriors{of: map[[2]string]string{{"a.json", "title"}: "Tittel A", {"b.json", "title"}: "Tittel B"}}
+	cfg := baseConfig()
+	cfg.Memory = priors
+	p := &recordingProvider{}
+	tl := aitools.NewAITranslateTool(p, cfg)
+	for _, file := range []string{"a.json", "b.json", "c.json"} {
+		b := model.NewBlock("tu1", "Title of "+file)
+		b.Name, b.Translatable = "title", true
+		in, out := make(chan *model.Part, 1), make(chan *model.Part, 1)
+		in <- &model.Part{Type: model.PartBlock, Resource: b}
+		close(in)
+		require.NoError(t, tl.Process(blockstore.WithSourceRel(t.Context(), file), in, out))
+	}
+	require.Len(t, p.prompts, 3)
+	assert.Contains(t, flatten(p.prompts[0]), "Tittel A")
+	assert.Contains(t, flatten(p.prompts[1]), "Tittel B")
+	assert.NotContains(t, flatten(p.prompts[1]), "Tittel A")
+	assert.NotContains(t, flatten(p.prompts[2]), "Tittel")
+	for _, unit := range priors.units {
+		assert.Empty(t, unit, "the block has no durable key")
+	}
 }

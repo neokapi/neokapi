@@ -81,10 +81,12 @@ A document opens as one page, under **Content**, then **Documents**. You read th
 whole text with its headings, lists and tables. Words with a finding are
 underlined.
 
-A Word document has its own alignment, colours and text sizes on the page. A
-colour that would be hard to read is shown lighter or darker. A translation has
-the colours of its paragraphs and table cells, but the ones of single words show
-only in the original.
+A Word document, a presentation, a web page or an e-book has its own alignment,
+colours and text sizes on the page. A colour that would be hard to read is shown
+lighter or darker. The background of a slide is not shown, and neither are the
+colours a web page takes from a separate style sheet. A translation has the
+colours of its paragraphs and table cells, but the ones of single words show only
+in the original.
 
 The menu at the top switches the language. Each language shows how many of its
 translations wait for your approval. In a translation, select a text to see its

@@ -214,14 +214,26 @@ once per binding group, so a recycle lookup uses its group's point
 ### Version chains and the prior version {#version-chains-and-governed-reuse}
 
 When a block's source is rewritten, a new entry is written beside the old one,
-because the key is the text. The entry's unit records that the two entries
-are successive translations of one block. The unit's value is the block's
-history key, which stays the same when an edit rewrites the source or a
-reorder moves it. A version chain is therefore a query over the store, with no
-separate storage. It returns a block's prior translations, newest first, at
+because the key is the text. What says that the two entries are successive
+translations of one block depends on what a block is known by:
+
+- **In a project on disk**, a block has a name in its file. Another file has a
+  block of the same name, and in many formats a text takes another name when one
+  is added above it. So the project's own record says what a text said before:
+  the decision on a translation, or the write that left it. Each names the
+  document and the source the translation was made from. The memory has the words.
+  An entry counts only when it holds the source and the translation that the
+  record names. A new text has no prior version, and a text that moves keeps its
+  own. Where the record cannot say which of several texts a translation belonged
+  to, there is none.
+- **On a server**, a block has a history key, which stays the same when an edit
+  rewrites the source or a reorder moves it. The entry's unit holds that key.
+
+By the history key, a version chain is a query over the store, with no separate
+storage. It returns a block's prior translations, newest first, at
 one point or across every point where the block has been. Where several
 projects share a memory, a chain is one project's: two projects that hold the
-same file give its blocks the same history key, and what the one approved is
+same file can give its blocks the same history key, and what the one approved is
 no history of the other. A match can come from any project. An earlier version
 comes from the block's own. A text approved with a pair another text brought in
 finds that pair in its own chain, at its own point. A chain can also be asked for one language. Its
@@ -231,8 +243,8 @@ language approved after it.
 A chain is not a matcher. A lookup ranks candidates. A chain returns the
 block's earlier text and has no score.
 
-`PriorVersionFor` returns the last translation approved for a block in the
-target language, with the source it was approved for. It returns it only when
+The provider returns the last translation of a block in the target language,
+with the source it was made from. It returns it only when
 that translation's context fingerprint equals the current one. An empty
 fingerprint on either side returns nothing. The check is inside the lookup,
 because callers can forget a check that each of them must apply. That failure is silent: wording approved

@@ -1050,11 +1050,7 @@ func (tm *SQLiteStore) LookupText(ctx context.Context, source string, sourceLoca
 }
 
 func (tm *SQLiteStore) tieredLookup(ctx context.Context, plainKey, structKey, generalKey string, entityAnnotations []*model.EntityAnnotation, sourceLocale, targetLocale model.LocaleID, opts LookupOptions) ([]Match, error) {
-	return TieredLookup(ctx, plainKey, structKey, generalKey, entityAnnotations, sourceLocale, targetLocale, opts, CandidateSource{
-		Exact:           tm.exactTiers(),
-		FuzzyCandidates: tm.queryFuzzyCandidates,
-		Cosmetic:        tm.queryCosmeticCandidates,
-	})
+	return TieredLookup(ctx, plainKey, structKey, generalKey, entityAnnotations, sourceLocale, targetLocale, opts, tm.Candidates())
 }
 
 // queryCosmeticCandidates finds the entries whose source-locale variant has

@@ -168,12 +168,17 @@ type Match struct {
 // VersionRequest asks what a block said before.
 type VersionRequest struct {
 	// Unit is the block's identity across edits: what links its successive
-	// approved answers into one chain. See model.Block.ChainKey — never the
-	// block ID, which is assigned per read.
-	//
-	// Required. An empty unit would select every entry approved before the
-	// chain existed, which is never a useful answer.
+	// approved answers into one chain (model.Block.ChainKey). Empty for a block
+	// nothing has given a durable key, and a corpus asked by the unit alone then
+	// answers nothing.
 	Unit string
+
+	// UnitKey is the block's key in its file (model.Block.UnitKey), and the
+	// file is the one the call's context names (blockstore.SourceRel). Another
+	// file has blocks of the same key, and a block takes another key when a
+	// text is added above it. Only a provider that holds a record of the file's
+	// texts answers by it.
+	UnitKey string
 
 	// Point is where the content sits, so a wording approved for one surface
 	// does not steer another.

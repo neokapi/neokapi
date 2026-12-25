@@ -669,7 +669,7 @@ export interface BlockInfo {
   targets_runs?: Record<string, Run[]>;
   properties?: Record<string, string>;
   target_revisions?: Record<string, string>;
-  /** The revision of the source edition, once the server serves it. */
+  /** The revision of the source edition. */
   source_revision?: string;
   /** How the block reads in its document: heading, paragraph, list_item, code, ... */
   role?: string;
@@ -1069,6 +1069,8 @@ export interface FeedEntry {
   samples?: FeedSample[];
   /** Who proposed what the actor approved, when that was someone else. */
   proposed_by?: FeedMember[];
+  /** The actor approved work of their own, which no other member could approve. */
+  approved_alone?: boolean;
   /** A run's result per language. */
   standing?: FeedStanding[];
   /** A change set's name. */

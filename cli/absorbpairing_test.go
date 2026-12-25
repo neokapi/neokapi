@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/host"
 )
 
@@ -29,6 +30,7 @@ import (
 // the same word in all four languages.
 func writeThreeLocaleProject(t *testing.T) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	// Dogfood isolation contract (CLAUDE.md): the repo root holds a live recipe
 	// that an upward walk would otherwise find and act on.
 	t.Setenv("KAPI_NO_PROJECT", "1")

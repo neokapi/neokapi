@@ -194,6 +194,13 @@ func pushStream(ctx context.Context, cs store.ContentStore, bs store.StreamBranc
 // It reads the manifest, downloads chunks, deserializes protobuf,
 // and stores content via the full model.
 func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64) error {
+	// A push of a large file is applied in one transaction that can outlast the
+	// stale-job sweeper's threshold. Renewing the hold keeps the sweeper from
+	// handing the job to a second worker, which would wait for the first, and
+	// from marking it failed while it runs.
+	stopHeartbeat := startLeaseHeartbeatEvery(ctx, deps.JobStore, job.ID, epoch, cmp.Or(deps.HeartbeatInterval, jobHeartbeatInterval))
+	defer stopHeartbeat()
+
 	manifestKey := job.Model
 	projectID := job.ProjectID
 	pushID := job.PushID

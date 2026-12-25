@@ -1,7 +1,7 @@
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import type { ActivityInfo } from "../types/api";
 import { cn, formatWhen } from "@neokapi/ui-primitives";
-import { activityActor, activitySentence } from "../project-feed/activitySentence";
+import { activityActor, activityNote, activitySentence } from "../project-feed/activitySentence";
 import { ActivityFeedSkeleton } from "./skeletons";
 
 export interface ActivityFeedProps {
@@ -92,7 +92,12 @@ export function ActivityFeed({
                   {activitySentence(activity, locale, actor)}
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  {project ? t("{time} in {project}", { time: when, project }) : when}
+                  {[
+                    project ? t("{time} in {project}", { time: when, project }) : when,
+                    activityNote(activity),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               </div>
             </div>

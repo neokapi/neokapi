@@ -113,6 +113,67 @@ func TestWithdraw_AReviewerOrTheSenderOfAll(t *testing.T) {
 	}
 }
 
+// A reviewer withdraws what they may approve: a change in the region they
+// manage, and none outside it. On both stores.
+func TestWithdraw_AReviewerLimitedToARegion(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			waits := func(brand string) string {
+				t.Helper()
+				c := atBrand("c-"+brand, brand)
+				c.Terms = []termtypes.Term{{Text: "boat", Locale: "en", Status: model.TermForbidden}}
+				ban := changeOp(t, puts(c))
+				judged, err := admit(t, s, memberOf(proj.ID, "ada", termsOnly), proj, admission.Batch{Ops: []workspace.Op{ban}, Pushed: true})
+				require.NoError(t, err)
+				require.Equal(t, []string{ban.ID}, judged.IDs(contextop.Suggested))
+				return ban.ID
+			}
+			acme, globex := waits("acme"), waits("globex")
+			limited := limitedTo(acmeOnly, proj.ID)
+
+			require.ErrorIs(t, withdraw(t, s, limited, proj, globex), admission.ErrMayNotWithdraw)
+			require.ErrorIs(t, withdraw(t, s, limited, proj, acme, globex), admission.ErrMayNotWithdraw, "one of them is outside the region")
+			assert.Equal(t, []string{acme, globex}, waitingNow(t, s, proj), "a refusal withdraws none")
+			require.NoError(t, withdraw(t, s, limited, proj, acme))
+			assert.Equal(t, []string{globex}, waitingNow(t, s, proj))
+		})
+	}
+}
+
+// A decision ends somebody else's change only when its author may approve that
+// change. A rule of one brand that a member keeps for another is left to who
+// reviews it there. On both stores.
+func TestAdmit_ADecisionOnWhatGovernsElsewhere(t *testing.T) {
+	at := func(brand string) contextop.Scope {
+		return contextop.Scope{Coordinates: map[string]string{"brand": brand}}
+	}
+	for name, open := range backends(t) {
+		for kept, want := range map[string]contextop.Outcome{"acme": contextop.Admitted, "globex": contextop.Suggested} {
+			t.Run(name+", kept for "+kept, func(t *testing.T) {
+				s := open(t)
+				proj := project(t, s)
+				seen := ledgerOp(t, "ada", contextop.KindObserve, map[string]any{"scope": at("acme"), "subject": map[string]any{
+					"kind": "term", "term": profile.TermRule{Term: "boat", Replacement: "vessel"},
+				}})
+				keep := ledgerOp(t, "ada", contextop.KindKeep, map[string]any{"target": seen.ID, "scope": at(kept)})
+				_, err := admit(t, s, memberOf(proj.ID, "ada", termsOnly), proj, admission.Batch{Ops: []workspace.Op{seen, keep}, Pushed: true})
+				require.NoError(t, err)
+				require.Equal(t, []string{keep.ID}, waitingNow(t, s, proj))
+
+				judged, err := admit(t, s, limitedTo(acmeOnly, proj.ID), proj,
+					admission.Batch{Ops: []workspace.Op{decision(t, "grace", contextop.KindDrop, seen.ID)}, Pushed: true})
+				require.NoError(t, err)
+				assert.Equal(t, want, judged.Ops[0].Outcome)
+				if want == contextop.Suggested {
+					assert.Equal(t, admission.HeldWhy, judged.Ops[0].Why)
+				}
+			})
+		}
+	}
+}
+
 // A decision on a suggestion somebody else's change waits to settle stands
 // as a suggestion, pushed or recorded by the server, unless its author may
 // withdraw that change. The change stays with its reviewer, who can still

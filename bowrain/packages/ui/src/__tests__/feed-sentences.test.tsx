@@ -68,6 +68,11 @@ describe("feed sentences", () => {
       "Proposed by Bo and Cy",
     );
   });
+
+  it("says that the owner approved their own work alone", () => {
+    const alone = entry({ kind: "change_set", state: "approved", approved_alone: true });
+    expect(proposedByLine(alone, "en")).toBe("Approved alone, as the only reviewer");
+  });
 });
 
 describe("a context change's card", () => {

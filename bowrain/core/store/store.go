@@ -132,8 +132,19 @@ type CollectionStore interface {
 
 // ItemStore manages items (stream-scoped).
 type ItemStore interface {
+	// StoreItem writes an item whole, its preview and block index included, so
+	// an item read back needs its ItemPreview before it is stored again.
 	StoreItem(ctx context.Context, projectID, stream string, item *Item) error
+	// GetItem, GetItemByID and ListItems read what an item is. They leave out
+	// its preview and block index, which grow with the document to many times
+	// the size of its texts.
 	GetItem(ctx context.Context, projectID, stream, itemName string) (*Item, error)
+	// ItemPreview reads the preview and block index an item was stored with.
+	ItemPreview(ctx context.Context, projectID, stream, itemName string) (ItemPreview, error)
+	// FormatPreview reads the preview of an item that its format drew. It is
+	// empty for an item with no preview and for one whose preview lists its
+	// blocks (editor.GenericPreviewMark).
+	FormatPreview(ctx context.Context, projectID, stream, itemName string) (string, error)
 	ListItems(ctx context.Context, projectID, stream string) ([]*Item, error)
 	DeleteItem(ctx context.Context, projectID, stream, itemName string) error
 	GetItemByID(ctx context.Context, projectID, stream, itemID string) (*Item, error)

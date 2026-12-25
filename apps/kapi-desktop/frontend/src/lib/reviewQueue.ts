@@ -2,6 +2,7 @@
 // for a person, as the entries the shared ReviewView draws. The questions come
 // first, then the original text, then the translations.
 
+import type { BlockRead, EditionRead } from "@neokapi/contract-types";
 import {
   queueKey,
   type QueueCounts,
@@ -133,6 +134,15 @@ export function waitingCounts(
       .map(([locale, waiting]) => ({ locale, waiting }))
       .sort((a, b) => at(a.locale) - at(b.locale) || a.locale.localeCompare(b.locale)),
   };
+}
+
+/** The original of a translation, which a read of the translation holds beside it. */
+export function originalIn(
+  read: BlockRead | null | undefined,
+  sourceLocale: string,
+): EditionRead | undefined {
+  const wanted = sourceLocale.toLowerCase();
+  return Object.entries(read?.editions ?? {}).find(([k]) => k.toLowerCase() === wanted)?.[1];
 }
 
 /**

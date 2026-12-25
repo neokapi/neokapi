@@ -234,15 +234,18 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
 
   const decide = async (at: PlaceText, outcome: "establish" | "reject", why?: Why) => {
     setFailure(undefined);
-    await sender.send([decideOp(at.ref, at.text.rev, outcome, why?.reasons)], {
-      note: why?.note,
-      context: { action: outcome, locale: at.locale ?? "", codes: editionOf(at).codes },
-      onRefused: (error) => {
-        if (isSelfReviewed(error)) {
-          setSaid(t("Recorded as your self-review. Another member approves it next."));
-        } else setFailure({ title: t("The decision was not recorded"), error });
+    await sender.send(
+      [decideOp(at.ref, { rev: at.text.rev, basis: at.unit.source.rev }, outcome, why?.reasons)],
+      {
+        note: why?.note,
+        context: { action: outcome, locale: at.locale ?? "", codes: editionOf(at).codes },
+        onRefused: (error) => {
+          if (isSelfReviewed(error)) {
+            setSaid(t("Recorded as your self-review. Another member approves it next."));
+          } else setFailure({ title: t("The decision was not recorded"), error });
+        },
       },
-    });
+    );
   };
 
   return {
@@ -527,6 +530,7 @@ function Answers({
       {stale && (
         <StalePrompt
           current={stale.current}
+          original={stale.original}
           codes={context?.codes}
           locale={locale}
           {...(context && {

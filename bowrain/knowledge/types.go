@@ -113,6 +113,9 @@ const (
 	ChangeSetSuperseded ChangeSetStatus = "superseded"
 )
 
+// Open reports whether a change-set of the status can still take effect.
+func (s ChangeSetStatus) Open() bool { return len(allowedChangeSetTransitions[s]) > 0 }
+
 // IsValid reports whether s is one of the known change-set statuses.
 func (s ChangeSetStatus) IsValid() bool {
 	switch s {

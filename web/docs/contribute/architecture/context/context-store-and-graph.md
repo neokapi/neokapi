@@ -95,7 +95,7 @@ two lifetimes independent storage and independent write locks.
 | term | terms store | [Terms](terms.md) | `concept` node, `uses_term` edge |
 | decision | decision ledger | [Block state and the decision record](block-state-and-decisions.md) | `unit_state` node, `blesses` edge |
 | memory entry | content memory | [Content memory](content-memory.md) | none |
-| prior version | content memory's version chain | [Content memory](content-memory.md) | none |
+| prior version | the project's record with the content memory; on a server, the memory's version chain | [Content memory](content-memory.md) | none |
 | operation | operation log | [Context operations](context-operations.md) | none |
 
 The graph copy connects a block to a collection and the collection to a

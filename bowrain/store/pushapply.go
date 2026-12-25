@@ -255,7 +255,7 @@ func (a pushApply) ReturnItem(ctx context.Context, projectID, itemName string, b
 // for the collection a returning item was filed under.
 func (a pushApply) GetItem(ctx context.Context, projectID, stream, itemName string) (*platstore.Item, error) {
 	row := a.tx.QueryRowContext(ctx,
-		`SELECT id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at, updated_at
+		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=$1 AND stream=$2 AND name=$3`,
 		projectID, storeutil.DefaultStream(stream), itemName)
 	return scanItemPg(row)

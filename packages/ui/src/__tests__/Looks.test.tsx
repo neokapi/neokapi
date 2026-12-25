@@ -3,6 +3,8 @@
 // have them, under what is recorded about them, and never as what a file says.
 import type { Color, Passage, PassageUnit, TextLook } from "@neokapi/contract-types";
 import { cleanup, render } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { PassageView } from "../components/passage";
 import { passageDoc, placePassage, textPieces } from "../components/passage/place";
@@ -136,6 +138,95 @@ describe("the look of single words", () => {
     }
     expect(cut).toBe(10_000);
     expect(reads).toBeLessThan(60_000);
+  });
+});
+
+describe("the text of a page", () => {
+  const element = (id: string, tag: string): [Run, Run] => [
+    { pcOpen: { id, type: "code:markup", subType: `html:${tag}`, data: `<${tag} class="x">` } },
+    { pcClose: { id, type: "code:markup", subType: `html:${tag}`, data: `</${tag}>` } },
+  ];
+  const read = (content: Run[]) =>
+    view(paragraph(content, {})).querySelector("[data-passage-side=source]")!;
+
+  it.each(["span", "font", "small", "big"])("is read without the <%s> around it", (tag) => {
+    const [open, close] = element("1", tag);
+    const [inner, end] = element("2", "span");
+    const [strong, now, weak] = bold("3", "18:00");
+    const text = read([
+      open,
+      { text: "Shut " },
+      inner,
+      { text: "at " },
+      end,
+      strong,
+      now,
+      weak,
+      close,
+    ]);
+    expect(text.textContent).toBe("Shut at 18:00");
+    expect(text.querySelectorAll("[data-inline-code]")).toHaveLength(0);
+    expect(text.querySelector("strong")?.textContent).toBe("18:00");
+  });
+
+  it("still shows where an element stands that holds no text", () => {
+    const [icon, end] = element("1", "span");
+    const [open, close] = element("2", "span");
+    const text = read([open, icon, end, { text: " Shut" }, close]);
+    expect(text.querySelectorAll("[data-inline-code]")).toHaveLength(2);
+    expect(text.textContent).toContain(" Shut");
+  });
+});
+
+describe("the text of a slide", () => {
+  const properties = (id: string): [Run, Run] => [
+    {
+      pcOpen: { id, type: "fmt:dml-run-props", data: "", attrs: { "openxml:dml-rpr": "<a:rPr/>" } },
+    },
+    { pcClose: { id, type: "fmt:dml-run-props", data: "" } },
+  ];
+
+  it("is read without the properties of its runs, and with every other code", () => {
+    const [open, close] = properties("1");
+    const [again, end] = properties("2");
+    const [strong, now, weak] = bold("3", "18:00");
+    const runs = [
+      open,
+      { text: "Shut at " },
+      close,
+      again,
+      strong,
+      now,
+      weak,
+      variable("4", "day"),
+      end,
+    ];
+    const drawn = view(paragraph(runs, { looks: [look(runs, "18:00", { color: RED })] }));
+    const text = drawn.querySelector("[data-passage-side=source]")!;
+    expect(text.textContent).toBe("Shut at 18:00day");
+    expect(text.querySelectorAll("[data-inline-code]")).toHaveLength(1);
+    expect(text.querySelector("strong")?.textContent).toBe("18:00");
+    expect(lookedAt(drawn).map((l) => l.words)).toEqual(["18:00"]);
+  });
+});
+
+describe("a browser that does not know light-dark()", () => {
+  it("has none of the document's colours, rather than half of them", () => {
+    const css = readFileSync(
+      join(import.meta.dirname, "../components/preview/FormatPreview.module.css"),
+      "utf8",
+    );
+    const [before, rules] = css.split("@supports (color: light-dark(#000, #fff)) {");
+    expect(rules).toContain("color: var(--look-ink)");
+    // The block goes on to the end of the file.
+    expect(rules.trimEnd().split("\n").slice(0, -1).join("\n")).not.toMatch(/^\S/m);
+    expect(before).not.toContain("--look-");
+
+    // And no element states one of them itself.
+    const root = view(form);
+    for (const el of root.querySelectorAll<HTMLElement>("[data-look]")) {
+      expect(el.style.color + el.style.background + el.style.backgroundColor).toBe("");
+    }
   });
 });
 

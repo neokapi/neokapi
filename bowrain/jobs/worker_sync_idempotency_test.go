@@ -6,7 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
@@ -199,4 +202,109 @@ func TestProcessSyncPush_RepeatedContentInOnePushStaysDistinct(t *testing.T) {
 		sourceIDs[b.SourceID] = struct{}{}
 	}
 	assert.Equal(t, map[string]struct{}{"title": {}, "button": {}}, sourceIDs)
+}
+
+// renewals reports each renewal of a job's hold on seen, when somebody waits
+// for it.
+type renewals struct {
+	JobStore
+	seen chan struct{}
+}
+
+func (s *renewals) RenewLease(ctx context.Context, id string, epoch int64) (bool, error) {
+	owner, err := s.JobStore.RenewLease(ctx, id, epoch)
+	if owner {
+		select {
+		case s.seen <- struct{}{}:
+		default:
+		}
+	}
+	return owner, err
+}
+
+// await returns after a renewal that began after the call. The first one seen can
+// have written its row before it.
+func (s *renewals) await(t *testing.T) {
+	t.Helper()
+	for range 2 {
+		select {
+		case <-s.seen:
+		case <-time.After(10 * time.Second):
+			require.Fail(t, "the hold on the job is not renewed")
+		}
+	}
+}
+
+// slowBlobs runs during in the first download of a push.
+type slowBlobs struct {
+	corestorage.BlobStore
+	once   sync.Once
+	during func()
+}
+
+func (b *slowBlobs) Download(ctx context.Context, key string) (io.ReadCloser, error) {
+	b.once.Do(b.during)
+	return b.BlobStore.Download(ctx, key)
+}
+
+// A push that runs longer than the stale-job sweeper waits keeps its job: the
+// sweeper neither gives it to a second worker nor marks it failed, on its last
+// attempt included.
+func TestProcessSyncPush_KeepsItsJobHoweverLongItTakes(t *testing.T) {
+	deps := newTestWorkerDeps(t)
+	db := deps.JobStore.(*jobStore).db
+	ctx := t.Context()
+	require.NoError(t, deps.ContentStore.CreateProject(ctx, &store.Project{ID: "long-push", Name: "Long push"}))
+	jobID := stageSyncPush(t, deps, "long-push", "job-long", []*pb.SyncBlock{
+		{Id: "greeting", ItemName: "en.json", SourceText: "Hello, world!", Translatable: true},
+	})
+	_, err := db.ExecContext(ctx, `UPDATE translation_jobs SET attempts = $1 WHERE id = $2`, defaultMaxJobAttempts-1, jobID)
+	require.NoError(t, err)
+
+	jobs := deps.JobStore
+	held := &renewals{JobStore: jobs, seen: make(chan struct{})}
+	deps.JobStore, deps.HeartbeatInterval = held, time.Millisecond
+	deps.BlobStore = &slowBlobs{BlobStore: deps.BlobStore, during: func() {
+		backdateUpdatedAt(t, db, jobID, defaultStaleJobThreshold+time.Minute)
+		held.await(t)
+		requeued, failed, err := jobs.SweepStaleProcessing(ctx, defaultStaleJobThreshold, defaultMaxJobAttempts)
+		require.NoError(t, err)
+		assert.Empty(t, requeued)
+		assert.Zero(t, failed)
+	}}
+	require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, jobID))
+	job, err := jobs.GetJob(ctx, jobID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusCompleted, job.Status)
+}
+
+// The renewals end with the worker, so the sweeper finds the job of one that died
+// as long after its last renewal as it waits for any job.
+func TestStartLeaseHeartbeat_EndsWithTheWorker(t *testing.T) {
+	jobs, db := newPgJobStore(t)
+	job := newQueuedJob(t, jobs)
+	ok, epoch, err := jobs.ClaimJob(t.Context(), job.ID)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	held := &renewals{JobStore: jobs, seen: make(chan struct{})}
+	worker, die := context.WithCancel(t.Context())
+	stop := startLeaseHeartbeatEvery(worker, held, job.ID, epoch, time.Millisecond)
+	held.await(t)
+	die()
+	stop()
+
+	for _, tt := range []struct {
+		since time.Duration
+		found []string
+	}{
+		{defaultStaleJobThreshold - time.Minute, nil},
+		{defaultStaleJobThreshold + time.Minute, []string{job.ID}},
+	} {
+		backdateUpdatedAt(t, db, job.ID, tt.since)
+		requeued, failed, err := jobs.SweepStaleProcessing(t.Context(), defaultStaleJobThreshold, defaultMaxJobAttempts)
+		require.NoError(t, err)
+		assert.Equal(t, tt.found, requeued, tt.since)
+		assert.Zero(t, failed)
+	}
 }

@@ -835,6 +835,10 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		byID[r.ID] = r
 	}
 	asked := src.asked()
+	// subjects is what each card is about, and waits what waits for review to
+	// settle each that a change settles.
+	var subjects []optypes.SubjectKind
+	var waits, senders [][]string
 
 	for _, r := range src.records {
 		if !r.Kind.Bears() || !r.Status.Answers() {
@@ -881,8 +885,25 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 			continue
 		}
 		card.waiting, card.waitingBy = src.waitingForAny(asked.IDs(r.ID))
-		card.judge(rv, governingPermission(r.Subject.Kind), rv.reach.Unconstrained() || rv.reach.Reaches(r.Scope.Coordinates), bound, true)
 		cards = append(cards, card)
+		subjects = append(subjects, r.Subject.Kind)
+		if len(card.waiting) > 0 {
+			waits, senders = append(waits, card.waiting), append(senders, card.waitingBy)
+		}
+	}
+	approves, err := s.mayApprove(ctx, nil, src.project.ID, src.key, rv.terms, waits...)
+	if err != nil {
+		return nil, err
+	}
+	alone := s.approvesAlone(ctx, src, rv, waits, senders)
+	for i := range cards {
+		by, reaches := rv, rv.reach.Unconstrained() || rv.reach.Reaches(cards[i].Where.Coordinates)
+		if len(cards[i].waiting) > 0 {
+			// A keep of the card approves the change that waits.
+			by.solo, reaches = alone[0], approves[0].May
+			alone, approves = alone[1:], approves[1:]
+		}
+		cards[i].judge(by, governingPermission(subjects[i]), reaches, bound, true)
 	}
 
 	if err := s.dealApprovals(ctx, src, cards); err != nil {

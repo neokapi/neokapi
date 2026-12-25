@@ -46,6 +46,7 @@ type docPath struct {
 // ordinalStep renders a step, suffixing the ordinal only past the first
 // occurrence so appending a sibling never renames the one already there.
 func ordinalStep(name string, ordinal int) string {
+	name = model.SharedStep(name)
 	if ordinal > 1 {
 		return name + model.NameOrdinalSeparator + strconv.Itoa(ordinal)
 	}

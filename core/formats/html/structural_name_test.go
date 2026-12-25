@@ -1,6 +1,7 @@
 package html_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -256,4 +257,21 @@ func htmlUnits(blocks []*model.Block, res map[string]reconcile.Result) []reconci
 		out = append(out, u)
 	}
 	return out
+}
+
+// An element whose end tag is left out is open for the rest of the page. A name
+// has no more steps than a page can be deep.
+func TestStructuralName_ElementsLeftOpen(t *testing.T) {
+	for open, steps := range map[int]int{3: 3, 500: 500, 600: 512} {
+		page := `<div id="a"><button><form>` + strings.Repeat("<form>", open-3) + "<p>Text</p>"
+		var b *model.Block
+		for _, got := range testutil.FilterBlocks(readPage(t, page, true)) {
+			b = got
+		}
+		require.NotNil(t, b)
+		assert.True(t, strings.HasPrefix(b.Name, "a-id/button/form"), "%.40s", b.Name)
+		assert.True(t, strings.HasSuffix(b.Name, "/p"), "%.40s", b.Name)
+		assert.Equal(t, steps, strings.Count(b.Name, "/"), "%d elements", open)
+		assert.Equal(t, "button", b.Properties[htmlfmt.PropInteractiveAncestor])
+	}
 }

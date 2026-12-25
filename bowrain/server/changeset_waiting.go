@@ -77,11 +77,12 @@ func (s *Server) proposeRelease(ctx context.Context, projectID string, key works
 // brings the open change-sets up to what still waits. A change-set left as it
 // was would hold a change that its merge refuses as out of date.
 //
-// Every withdrawal follows one rule, all of ops or none
-// (admission.MayWithdraw). Admission applied it to the answer too: an answer
-// by a member who may not withdraw ops stands as a suggestion and settles
-// nothing, and its caller names whose change still waits. The answer stands
-// when this fails, so a failure is logged.
+// Every withdrawal follows one rule, all of ops or none: p may approve each of
+// them, or sent it (admission.Withdraw). Admission applied it to the answer
+// too: an answer by a member who may not withdraw ops stands as a suggestion
+// and settles nothing, and its caller names whose change still waits. p holds
+// what the member may do on each project of the workspace (memberEverywhere).
+// The answer stands when this fails, so a failure is logged.
 func (s *Server) settleAnswered(ctx context.Context, wsID string, project admission.Project, p principal.Principal, ops []string) {
 	if len(ops) == 0 {
 		return
