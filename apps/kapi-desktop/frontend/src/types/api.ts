@@ -1252,6 +1252,8 @@ export interface ContextSubject {
   replacement?: string;
   /** The rule reports without failing a check. */
   advisory?: boolean;
+  /** A term rule whose standing or language is not the usual one, in full. */
+  sentence?: string;
   /** The other forms a term rule avoids, beside `term`. */
   forms?: string[];
   source?: string;

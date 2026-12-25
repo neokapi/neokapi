@@ -1162,7 +1162,9 @@ export interface FeedSample {
   /** term_rule, note or voice_rule. */
   kind: string;
   operation?: string;
+  /** The word a term rule avoids. */
   term?: string;
+  /** The word a term rule writes. */
   replacement?: string;
   text?: string;
 }

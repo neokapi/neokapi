@@ -1,9 +1,9 @@
 ---
-title: Local Development
+title: Local development
 sidebar_position: 10
 ---
 
-# Local Development
+# Local development
 
 A full bowrain instance is a few cooperating processes: the **server** (REST +
 gRPC API; also drives the runs), an **async worker** (processes the
@@ -28,7 +28,7 @@ is up, and the same Traefik falls back to the host server when it is gone. The
 *standalone* mode is a separate, self-contained project (its own deps, no Traefik)
 for CI and quick starts.
 
-For running a production instance, see [Self-Hosting](../server/self-hosting.md)
+For running a production instance, see [Self-hosting](../server/self-hosting.md)
 instead. All commands below run from the `bowrain/` directory.
 
 ## Prerequisites {#prerequisites}

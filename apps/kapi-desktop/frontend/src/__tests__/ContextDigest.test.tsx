@@ -126,7 +126,7 @@ describe("Decide as a list", () => {
     const themes = all("digest-theme").map((h) => h.textContent);
     expect(themes).toEqual([
       "Names and spellings10",
-      "Words to avoid10",
+      "Words10",
       "How the project writes10",
       "Wording in other languages10",
     ]);

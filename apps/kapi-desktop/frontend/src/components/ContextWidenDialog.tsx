@@ -58,7 +58,7 @@ export function widenRuleOfEntry(entry: ContextFeedEntry): ContextWidenRule {
   return {
     project_key: entry.project_key,
     id: entry.id,
-    term: entry.subject.term ?? "",
+    term: entry.subject.term || entry.subject.replacement || "",
     scope: entry.scope.describe,
   };
 }
@@ -68,7 +68,7 @@ export function widenRuleOfDigestItem(project: string, item: DigestItem): Contex
   return {
     project_key: project,
     id: item.id,
-    term: item.subject.term?.term ?? "",
+    term: item.subject.term?.term || item.subject.term?.replacement || "",
     scope: item.scope,
   };
 }

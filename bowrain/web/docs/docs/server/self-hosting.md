@@ -1,12 +1,12 @@
 ---
-title: Self-Hosting
+title: Self-hosting
 sidebar_position: 12
 description: Run your own Bowrain instance with Docker, the cooperating services a self-hosted deployment needs and how they fit together.
 ---
 
 import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
-# Self-Hosting
+# Self-hosting
 
 Run your own Bowrain instance with Docker, on infrastructure you control. A
 deployment is a set of cooperating services:

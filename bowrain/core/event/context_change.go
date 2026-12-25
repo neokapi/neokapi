@@ -114,7 +114,8 @@ const MaxContextSamples = 3
 const maxSampleText = 140
 
 // ContextSample is one item a context change touched, as data: a term rule's
-// term and replacement, or the start of a note.
+// term to avoid and the replacement to write, either of which may be all it
+// states, or the start of a note.
 type ContextSample struct {
 	Kind        ContextItemKind  `json:"kind"`
 	Operation   ContextOperation `json:"operation,omitempty"`
@@ -129,7 +130,7 @@ func (c *ContextChange) AddSample(s ContextSample) {
 	if len(c.Samples) >= MaxContextSamples {
 		return
 	}
-	if s.Term == "" && s.Text == "" {
+	if s.Term == "" && s.Replacement == "" && s.Text == "" {
 		return
 	}
 	if r := []rune(s.Text); len(r) > maxSampleText {

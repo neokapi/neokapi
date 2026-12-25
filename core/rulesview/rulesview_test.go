@@ -63,7 +63,7 @@ func TestQuestions(t *testing.T) {
 			records: []contextop.Record{suggested("n1", term("Quickcast", "Quick cast", "QuickCast", "Quick cast"), claude, -1)},
 			want: []Decision{{
 				ID: "n1", Short: contextop.ShortID("n1"), Kind: DecisionName, Question: "Which spelling should the project use?",
-				Sentence: "Write Quickcast, not Quick cast, QuickCast or Quick cast.", SuggestedBy: "claude",
+				Sentence: "Write Quickcast, not Quick cast or QuickCast.", SuggestedBy: "claude",
 				Options: []Option{{Form: "Quickcast", Scope: docs}, {Form: "Quick cast", Scope: docs}, {Form: "QuickCast", Scope: docs}},
 			}},
 		},
@@ -205,6 +205,12 @@ func TestCounterFill(t *testing.T) {
 		assert.Equal(t, "If you keep it: the content memory holds this wording. Applies to docs.", pair.Consequence)
 	})
 
+	t.Run("a word to write reports nothing", func(t *testing.T) {
+		d := Decision{Kind: DecisionWord, Subject: term("studio", ""), Scope: docs}
+		counter(d).Fill(&d)
+		assert.Equal(t, "If you keep it: the project's terms hold this word. No check reports it. Applies to docs.", d.Consequence)
+	})
+
 	t.Run("no blocks count no use", func(t *testing.T) {
 		d := suggestion(Item{ID: "n", Subject: term("Quickcast", "Quick cast")}, docs)
 		Counter{Applies: counter().Applies}.Fill(&d)
@@ -224,6 +230,29 @@ func TestConsequenceOfATypedForm(t *testing.T) {
 	assert.Equal(t, 2, reported.Blocks)
 }
 
+func TestSentence(t *testing.T) {
+	rule := func(r profile.TermRule, entry *optypes.TermEntry) optypes.Subject {
+		return optypes.Subject{Kind: optypes.SubjectTerm, Term: &r, Entry: entry}
+	}
+	tests := []struct {
+		name    string
+		subject optypes.Subject
+		want    string
+	}{
+		{"one word for another", term("use", "utilise", "utilize"), "Write use, not utilise or utilize."},
+		{"a word to write", term("encryption", ""), "Write encryption."},
+		{"a word to avoid", rule(profile.TermRule{Term: "widgetron"}, nil), "Avoid widgetron."},
+		{"a word that is accepted", rule(profile.TermRule{Replacement: "log on"}, &optypes.TermEntry{Status: model.TermAdmitted}), "Accept log on."},
+		{"a retired word", rule(profile.TermRule{Term: "log on", Replacement: "sign in"}, &optypes.TermEntry{Status: model.TermDeprecated}), "Write sign in, not log on, which is deprecated."},
+		{"a word in another language", rule(profile.TermRule{Replacement: "passord"}, &optypes.TermEntry{Locale: "nb"}), "In nb, write passord."},
+		{"a standing that contradicts the rule", rule(profile.TermRule{Term: "log on"}, &optypes.TermEntry{Status: model.TermPreferred}), "Avoid log on."},
+		{"a rule that says nothing", rule(profile.TermRule{}, nil), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { assert.Equal(t, tt.want, Sentence(tt.subject)) })
+	}
+}
+
 func TestDecisionLabelAndAvoided(t *testing.T) {
 	name := Decision{Kind: DecisionName, Subject: term("Quickcast", "Quick cast", "QuickCast")}
 	assert.Equal(t, "Quickcast", name.Label())
@@ -231,6 +260,9 @@ func TestDecisionLabelAndAvoided(t *testing.T) {
 	word := Decision{Kind: DecisionWord, Subject: term("studio", "business", "biz", "")}
 	assert.Equal(t, "business", word.Label())
 	assert.Equal(t, 2, word.Avoided())
+	write := Decision{Kind: DecisionWord, Subject: term("studio", "")}
+	assert.Equal(t, "studio", write.Label())
+	assert.Equal(t, 0, write.Avoided())
 	pair := Decision{Kind: DecisionMemory, Subject: optypes.Subject{Kind: optypes.SubjectMemory, Memory: &optypes.MemoryPair{Source: "Save"}}}
 	assert.Equal(t, "Save", pair.Label())
 }

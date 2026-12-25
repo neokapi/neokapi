@@ -180,7 +180,10 @@ function titleOf(entry: ProjectEntryProps["entry"], card?: ContextCard): string 
 function wordings(entry: ProjectEntryProps["entry"], card: ContextCard): string[] {
   const words = queued(entry) ?? written(card);
   if (words) return [words.avoid || words.text || (words.removes ?? "")];
-  if (card.term) return [card.term.term, ...(card.term.forms ?? [])];
+  if (card.term) {
+    const { term, forms = [], replacement = "" } = card.term;
+    return term ? [term, ...forms] : [replacement];
+  }
   if (card.translation) return [card.translation.term];
   return card.terms?.[0] ? [card.terms[0].text] : [];
 }

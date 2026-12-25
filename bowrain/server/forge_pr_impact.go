@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +28,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/primpact"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -35,13 +38,13 @@ import (
 // A pull request on a repository a project is bound to gets one `Bowrain`
 // check per head commit and, depending on the connection's comment setting,
 // one comment that every push edits. Both say what the pull request means for
-// the project's content: blocks added, changed and removed per collection,
-// and per target language the blocks to translate and how many content memory
-// covers. The server reads the changed files through the GitHub App, at the
-// head commit, with the readers a forge ingest uses, and diffs them against
-// the blocks the base branch's stream holds. Nothing in this path calls an AI
-// provider, starts a run or writes content: a pull request from a fork gets
-// exactly what the App can read, and nothing more.
+// the project's content: blocks added, changed and removed per collection, the
+// texts it writes with a link to each, and per target language the blocks to
+// translate and how many content memory covers. The server reads the changed
+// files through the GitHub App, at the head commit, with the readers a forge
+// ingest uses, and diffs them against the blocks the base branch's stream holds.
+// Nothing in this path calls an AI provider, starts a run or writes content: a
+// pull request from a fork gets exactly what the App can read, and nothing more.
 
 const (
 	// prImpactDebounce is how long a report waits for a newer push before it
@@ -461,7 +464,7 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 	names := map[string]string{}
 	collectionName := func(id string) string {
 		if id == "" {
-			return "Not in a collection"
+			return ""
 		}
 		if n, ok := names[id]; ok {
 			return n
@@ -475,7 +478,12 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 	}
 
 	rows := map[string]*primpact.CollectionImpact{}
+	slug := s.workspaceSlugOf(ctx, proj.WorkspaceID)
+	open := func(at passage.Address) string {
+		return s.absoluteAppURL(applink.Passage(slug, projectID, passage.MainStream, at))
+	}
 	var toTranslate []*model.Block
+	var heldAt []string // the document the project holds each of them in, or ""
 	reads := 0
 	for _, f := range files {
 		p := f.Filename
@@ -514,7 +522,10 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 		}
 
 		var base []*model.Block
+		held := map[*model.Block]passage.Address{}
+		doc, docURL := "", ""
 		if item != nil {
+			doc, docURL = item.Name, open(passage.At(item.Name, "", model.EditionKey{}))
 			sbs, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: projectID, Stream: "main", ItemName: item.Name})
 			if err != nil {
 				return rep, fmt.Errorf("read blocks of %s: %w", item.Name, err)
@@ -522,6 +533,7 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 			for _, sb := range sbs {
 				if sb != nil && sb.Block != nil {
 					base = append(base, sb.Block)
+					held[sb.Block] = passage.At(item.Name, cmp.Or(sb.SourceID, sb.Block.ID), model.EditionKey{})
 				}
 			}
 		}
@@ -552,28 +564,89 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 			rows[name] = row
 		}
 		row.Add(d)
-		toTranslate = append(toTranslate, d.New...)
-		toTranslate = append(toTranslate, d.Changed...)
+		for _, w := range d.Written {
+			text := primpact.Text{Text: model.RunsDisplayText(w.Head.SourceRuns()), New: w.Base == nil, Path: p, FileURL: docURL}
+			if w.Base != nil {
+				text.URL = open(held[w.Base])
+			}
+			rep.Texts = append(rep.Texts, text)
+			toTranslate, heldAt = append(toTranslate, w.Head), append(heldAt, doc)
+		}
 	}
 	for _, row := range rows {
 		rep.Collections = append(rep.Collections, *row)
 	}
 
-	if len(toTranslate) > 0 {
+	// Content memory belongs to the workspace and holds the texts of its other
+	// projects too. The report on a pull request from a fork in a public repository
+	// leaves out what it covers, and nothing is looked up.
+	rep.MemoryLeftOut = ev.Fork() && !ev.Private
+	switch {
+	case len(toTranslate) == 0:
+	case rep.MemoryLeftOut:
+		for _, loc := range proj.TargetLanguages {
+			rep.Languages = append(rep.Languages, primpact.LanguageImpact{Locale: string(loc), NeedsWork: len(toTranslate)})
+		}
+	default:
 		tm, tb := s.prImpactMemory(ctx, cfg, proj)
 		for _, loc := range proj.TargetLanguages {
 			covered, err := jobs.MemoryCoverage(ctx, tm, tb, proj, toTranslate, loc)
 			if err != nil {
 				slog.WarnContext(ctx, "pull request impact: content memory lookup failed; reporting no coverage",
 					"project", projectID, "locale", string(loc), "error", err)
-				covered = 0
+				covered = make([]bool, len(toTranslate))
 			}
-			rep.Languages = append(rep.Languages, primpact.LanguageImpact{
-				Locale: string(loc), NeedsWork: len(toTranslate), Covered: covered,
-			})
+			row := primpact.LanguageImpact{Locale: string(loc), NeedsWork: len(toTranslate)}
+			for i, is := range covered {
+				if is {
+					row.Covered++
+				} else {
+					rep.Texts[i].Languages = append(rep.Texts[i].Languages, string(loc))
+				}
+			}
+			rep.Languages = append(rep.Languages, row)
+		}
+	}
+	// Whoever reads the pull request reads the report. The project's rules are not
+	// in the repository, so a public one does not show which words they rule out.
+	if ev.Private {
+		if err := s.markAvoidedWords(ctx, slug, proj, heldAt, toTranslate, rep.Texts); err != nil {
+			slog.WarnContext(ctx, "pull request impact: the terms cannot be read; no word is marked",
+				"project", projectID, "error", err)
+			rep.TermsNotRead = true
 		}
 	}
 	return rep, nil
+}
+
+// markAvoidedWords names, for the texts the report shows, the words in each that
+// a term rule in force in its document says not to use. A file the project does
+// not hold is judged by the rules of the whole project.
+func (s *Server) markAvoidedWords(ctx context.Context, slug string, proj *platstore.Project, docs []string, blocks []*model.Block, texts []primpact.Text) error {
+	if slug == "" {
+		return errors.New("the workspace cannot be read")
+	}
+	at := map[string]jobs.PointChecks{}
+	for i, b := range blocks[:min(len(blocks), primpact.TextsShown)] {
+		checks, known := at[docs[i]]
+		if !known {
+			var err error
+			if checks, err = s.checksAtPoint(ctx, proj.ID, passage.MainStream, docs[i], proj.WorkspaceID, slug, proj.DefaultSourceLanguage); err != nil {
+				return err
+			}
+			at[docs[i]] = checks
+		}
+		found, err := jobs.WordFindings(ctx, b, checks)
+		if err != nil {
+			return err
+		}
+		for _, f := range found {
+			if f.Fails && !f.Suggested && !slices.Contains(texts[i].Avoided, f.OriginalText) {
+				texts[i].Avoided = append(texts[i].Avoided, f.OriginalText)
+			}
+		}
+	}
+	return nil
 }
 
 // prImpactMemory resolves the workspace's content memory and the project's

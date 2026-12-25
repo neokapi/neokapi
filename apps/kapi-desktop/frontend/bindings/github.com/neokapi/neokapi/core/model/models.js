@@ -484,6 +484,41 @@ export const SpanRole = {
     SpanRoleCode: "code",
 };
 
+/**
+ * TermStatus represents the lifecycle state of a term.
+ * @readonly
+ * @enum {string}
+ */
+export const TermStatus = {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero: "",
+
+    TermProposed: "proposed",
+    TermApproved: "approved",
+
+    /**
+     * use this term
+     */
+    TermPreferred: "preferred",
+
+    /**
+     * acceptable alternative
+     */
+    TermAdmitted: "admitted",
+
+    /**
+     * was valid, now outdated
+     */
+    TermDeprecated: "deprecated",
+
+    /**
+     * never use this term
+     */
+    TermForbidden: "forbidden",
+};
+
 // Private type creation functions
 var $$createType0 = /** @type {(...args: any[]) => any} */(function $$initCreateType0(...args) {
     if ($$createType0 === $$initCreateType0) {

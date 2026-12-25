@@ -292,7 +292,7 @@ type Term struct {
 	Locale         string `json:"locale,omitempty" jsonschema:"the term's language; omitted is the project's source language"`
 	Status         string `json:"status,omitempty" jsonschema:"preferred, admitted, deprecated or forbidden"`
 	Replacement    string `json:"replacement,omitempty" jsonschema:"the wording to use instead of a discouraged term"`
-	Replaces       string `json:"replaces,omitempty" jsonschema:"a term this one replaces"`
+	Replaces       string `json:"replaces,omitempty" jsonschema:"a term the project already holds, or the id of its concept; the new term joins that concept"`
 	DoNotTranslate *bool  `json:"do_not_translate,omitempty" jsonschema:"true keeps the term verbatim in every language, false clears that"`
 	Advisory       bool   `json:"advisory,omitempty" jsonschema:"a use of a discouraged term reports without failing a check"`
 	Competitor     bool   `json:"competitor,omitempty" jsonschema:"the term is a competitor's name"`

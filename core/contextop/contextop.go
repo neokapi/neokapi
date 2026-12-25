@@ -371,6 +371,10 @@ type Record struct {
 // and whether it states one.
 func (r Record) Rule() (profile.TermRule, bool) { return r.Subject.Rule() }
 
+// CheckedRule returns the rule the operation holds texts to from the log, and
+// whether it holds them to one (optypes.Subject.CheckedRule).
+func (r Record) CheckedRule() (profile.TermRule, bool) { return r.Subject.CheckedRule() }
+
 // payload is the part of a Record that is written into the workspace log. The
 // id, the sequence, the project, the timestamp and the folded status are the
 // log's own and are not repeated here.

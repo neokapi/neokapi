@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host"
@@ -674,4 +676,15 @@ func TestACheckRunNamesItsHook(t *testing.T) {
 	assert.Equal(t, "edit", checkRunDTO(rec(contextop.CheckHookEdit), nil).Hook)
 	assert.Equal(t, "stop", checkRunDTO(rec(contextop.CheckHookStop), nil).Hook)
 	assert.Equal(t, "stop", checkRunDTO(rec(""), nil).Hook)
+}
+
+func TestSubjectDTO_StatesAStandingOrALanguage(t *testing.T) {
+	plain := subjectDTO(optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Replacement: "sign in"}})
+	assert.Equal(t, "sign in", plain.Replacement)
+	assert.Empty(t, plain.Sentence, "the fields say it all")
+	said := subjectDTO(optypes.Subject{
+		Kind: optypes.SubjectTerm, Term: &profile.TermRule{Replacement: "logg på"},
+		Entry: &optypes.TermEntry{Status: model.TermAdmitted, Locale: "nb"},
+	})
+	assert.Equal(t, "In nb, accept logg på.", said.Sentence)
 }

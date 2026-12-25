@@ -1137,6 +1137,11 @@ func widenScope(target contextop.Record, to string) (contextop.Scope, error) {
 		if target.Subject.Kind == optypes.SubjectNote {
 			return contextop.Scope{}, fmt.Errorf("a note holds within its project: widen it with --widen-to %s or past one of its axes instead", WidenToProject)
 		}
+		// Every project applies a workspace rule in the language it is
+		// written in.
+		if language := target.Subject.Language(); language != "" {
+			return contextop.Scope{}, fmt.Errorf("this rule is about a word in %s, and a workspace rule holds in the language each project is written in: widen it with --widen-to %s instead", language, WidenToProject)
+		}
 		scope.Level = contextop.LevelWorkspace
 		scope.AllProfiles = false
 		scope.Coordinates = withoutProfileAxes(scope.Coordinates)

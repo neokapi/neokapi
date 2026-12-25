@@ -22,6 +22,7 @@ import {
   type ResourceInfo,
 } from "@neokapi/ui-primitives";
 import { api } from "../hooks/useApi";
+import { useProjectHandles } from "../hooks/useProjectHandles";
 import { qk } from "../lib/queryKeys";
 import { useError } from "./ErrorBanner";
 import { useActiveFilter } from "../context/ActiveFilterContext";
@@ -79,17 +80,12 @@ export function MemoriesPage({
 
   // Project-scoped content-memory handle + source locale (auto-selects the project's own content memory
   // rather than a blank picker). Read-only server state via react-query.
-  const projectHandlesQuery = useQuery({
-    queryKey: qk.projectHandles(tabID ?? ""),
-    queryFn: () => api.getProjectHandles(tabID!),
-    enabled: !!tabID,
-  });
+  const projectHandle = useProjectHandles(tabID).memoryHandle ?? null;
   const projectQuery = useQuery({
     queryKey: qk.project(tabID ?? ""),
     queryFn: () => api.getProject(tabID!),
     enabled: !!tabID,
   });
-  const projectHandle = tabID ? (projectHandlesQuery.data?.memoryHandle ?? null) : null;
   const sourceLang = projectQuery.data?.defaults?.source_language ?? "";
 
   // Focus the content memory on the Active Filter's languages: the multi-language view shows

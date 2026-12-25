@@ -1,7 +1,7 @@
 // Package primpact computes and renders what a pull request means for a
 // project's multilingual content: the blocks it adds, changes and removes per
-// collection, and per target language the blocks that need translating and
-// how many of them content memory already covers.
+// collection, the texts it writes, and per target language the blocks that need
+// translating and how many of them content memory already covers.
 //
 // The package holds no I/O. The server reads the pull request's files and the
 // base stream's blocks, and this package diffs them and writes the check run
@@ -10,10 +10,13 @@ package primpact
 
 import (
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -61,12 +64,18 @@ func ValidCommentMode(s string) bool {
 }
 
 // BlockDiff is how a file's translatable blocks moved between the base and
-// the head of a pull request. New and Changed hold head blocks, Removed holds
-// base blocks.
+// the head of a pull request.
 type BlockDiff struct {
-	New     []*model.Block
-	Changed []*model.Block
+	// Written are the new and the changed blocks, in the order of the file.
+	Written []Written
+	// Removed are the blocks of the base that the head no longer has.
 	Removed []*model.Block
+}
+
+// Written is a block as the head of a pull request has it, and the block of the
+// base it replaces, which is nil for a new one.
+type Written struct {
+	Head, Base *model.Block
 }
 
 // Diff compares the translatable blocks of one file. A head block whose text
@@ -83,7 +92,7 @@ func Diff(base, head []*model.Block) BlockDiff {
 		byPlace[place(b)] = append(byPlace[place(b)], b)
 	}
 	used := map[*model.Block]bool{}
-	take := func(cands []*model.Block, prefer string) bool {
+	take := func(cands []*model.Block, prefer string) *model.Block {
 		pick := -1
 		for i, c := range cands {
 			if used[c] {
@@ -98,24 +107,19 @@ func Diff(base, head []*model.Block) BlockDiff {
 			}
 		}
 		if pick < 0 {
-			return false
+			return nil
 		}
 		used[cands[pick]] = true
-		return true
-	}
-	var rest []*model.Block
-	for _, h := range translatable(head) {
-		if !take(byText[h.SourceText()], place(h)) {
-			rest = append(rest, h)
-		}
+		return cands[pick]
 	}
 	var d BlockDiff
-	for _, h := range rest {
-		if take(byPlace[place(h)], "") {
-			d.Changed = append(d.Changed, h)
-			continue
+	for _, h := range translatable(head) {
+		if take(byText[h.SourceText()], place(h)) == nil {
+			d.Written = append(d.Written, Written{Head: h})
 		}
-		d.New = append(d.New, h)
+	}
+	for i, w := range d.Written {
+		d.Written[i].Base = take(byPlace[place(w.Head)], "")
 	}
 	for _, b := range translatable(base) {
 		if !used[b] {
@@ -125,9 +129,13 @@ func Diff(base, head []*model.Block) BlockDiff {
 	return d
 }
 
-// place is where a block sits in its file: the context half of its identity.
+// place is where a block sits in its file: the context half of its identity. A
+// block the project holds also carries the server's own stamps, which the same
+// block read from a file does not have.
 func place(b *model.Block) string {
-	return model.ComputeIdentity(b).ContextHash
+	props := maps.Clone(b.Properties)
+	maps.DeleteFunc(props, func(key, _ string) bool { return store.VenueOwnedProperty(key) })
+	return model.ComputeContextHash(b.Name, b.Type, props)
 }
 
 func translatable(blocks []*model.Block) []*model.Block {
@@ -141,17 +149,9 @@ func translatable(blocks []*model.Block) []*model.Block {
 	return out
 }
 
-// Words counts the words of the blocks' source text.
-func Words(blocks []*model.Block) int {
-	n := 0
-	for _, b := range blocks {
-		n += model.CountWords(b.SourceText())
-	}
-	return n
-}
-
-// CollectionImpact is one collection's row of the report. Words counts the
-// words of the new and changed blocks, the text that needs translating.
+// CollectionImpact is one collection's row of the report, or the row of the files
+// in none when Name is empty. Words counts the words of the new and changed
+// blocks, the text that needs translating.
 type CollectionImpact struct {
 	Name    string
 	New     int
@@ -162,10 +162,15 @@ type CollectionImpact struct {
 
 // Add folds a file's diff into the row.
 func (c *CollectionImpact) Add(d BlockDiff) {
-	c.New += len(d.New)
-	c.Changed += len(d.Changed)
+	for _, w := range d.Written {
+		if w.Base == nil {
+			c.New++
+		} else {
+			c.Changed++
+		}
+		c.Words += model.CountWords(w.Head.SourceText())
+	}
 	c.Removed += len(d.Removed)
-	c.Words += Words(d.New) + Words(d.Changed)
 }
 
 // LanguageImpact is one target language's row: the new and changed blocks
@@ -175,6 +180,25 @@ type LanguageImpact struct {
 	Locale    string
 	NeedsWork int
 	Covered   int
+}
+
+// Text is one new or changed text of the pull request.
+type Text struct {
+	// Text is what a reader sees of the text at the head.
+	Text string
+	// URL opens the text the project holds now in its document, or is "" for a
+	// new text.
+	URL string
+	New bool
+	// Path is the file it is in, and FileURL opens the document the project
+	// holds for it, or is "" for a file it does not hold.
+	Path    string
+	FileURL string
+	// Languages are the target languages in which content memory does not cover
+	// it.
+	Languages []string
+	// Avoided are the words in it that the project's terms say not to use.
+	Avoided []string
 }
 
 // NotRead is a changed file the server could not read the way the project
@@ -191,7 +215,15 @@ type Report struct {
 	ProjectURL  string
 	Collections []CollectionImpact
 	Languages   []LanguageImpact
-	NotRead     []NotRead
+	// MemoryLeftOut leaves out what content memory covers: the column of the
+	// languages, and the languages of each text.
+	MemoryLeftOut bool
+	// Texts are the texts the pull request writes, in its order. The report
+	// shows the first TextsShown.
+	Texts []Text
+	// TermsNotRead reports that the words to avoid could not be looked up.
+	TermsNotRead bool
+	NotRead      []NotRead
 	// Truncated reports that the pull request changes more files than the
 	// report reads.
 	Truncated bool
@@ -288,16 +320,31 @@ func (r Report) body(heading bool) string {
 			if c.New+c.Changed+c.Removed == 0 {
 				continue
 			}
-			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d |\n", Escape(c.Name), c.New, c.Changed, c.Removed, c.Words)
+			name := "Not in a collection"
+			if c.Name != "" {
+				name = verbatim(c.Name)
+			}
+			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d |\n", name, c.New, c.Changed, c.Removed, c.Words)
 		}
 	}
 
 	if t.New+t.Changed > 0 && len(r.Languages) > 0 {
-		b.WriteString("\n| Language | Blocks to translate | Covered by content memory |\n|---|--:|--:|\n")
+		row := func(language, needsWork, covered string) {
+			fmt.Fprintf(&b, "| %s | %s |", language, needsWork)
+			if !r.MemoryLeftOut {
+				fmt.Fprintf(&b, " %s |", covered)
+			}
+			b.WriteByte('\n')
+		}
+		b.WriteByte('\n')
+		row("Language", "Blocks to translate", "Covered by content memory")
+		row("---", "--:", "--:")
 		for _, l := range r.Languages {
-			fmt.Fprintf(&b, "| %s | %d | %d |\n", Escape(l.Locale), l.NeedsWork, l.Covered)
+			row(languageTag(l.Locale), strconv.Itoa(l.NeedsWork), strconv.Itoa(l.Covered))
 		}
 	}
+
+	r.writeTexts(&b)
 
 	if len(r.NotRead) > 0 || r.Truncated {
 		b.WriteString("\n**Not read here**\n\n")
@@ -307,7 +354,7 @@ func (r Report) body(heading bool) string {
 				fmt.Fprintf(&b, "- and %d more\n", len(r.NotRead)-shown)
 				break
 			}
-			fmt.Fprintf(&b, "- <code>%s</code>: %s\n", Escape(n.Path), Escape(n.Reason))
+			fmt.Fprintf(&b, "- %s: %s\n", verbatim(n.Path), Escape(n.Reason))
 		}
 		if r.Truncated {
 			b.WriteString("- The pull request changes more files than the report reads.\n")
@@ -327,20 +374,148 @@ func (r Report) body(heading bool) string {
 	return b.String()
 }
 
+const (
+	// TextsShown bounds the texts a report lists.
+	TextsShown = 20
+	// textShown and pathShown bound the characters of a text and of a path.
+	textShown, pathShown = 120, 120
+	// listShown bounds the languages and the words named beside a text.
+	listShown = 5
+	// textsBytes bounds the table. GitHub takes 65,536 characters in all.
+	textsBytes = 40_000
+)
+
+// writeTexts lists the texts the pull request writes, each with its link, the
+// languages it needs work in and the words in it that the terms say not to use.
+func (r Report) writeTexts(b *strings.Builder) {
+	if len(r.Texts) == 0 {
+		return
+	}
+	any := func(is func(Text) bool) bool { return slices.ContainsFunc(r.Texts, is) }
+	translated := len(r.Languages) > 0 && !r.MemoryLeftOut
+	avoided := any(func(t Text) bool { return len(t.Avoided) > 0 })
+	row := func(text, change, file, languages, words string) string {
+		cells := []string{text, change, file}
+		if translated {
+			cells = append(cells, languages)
+		}
+		if avoided {
+			cells = append(cells, words)
+		}
+		return "| " + strings.Join(cells, " | ") + " |\n"
+	}
+	b.WriteString("\n" + row("Text", "Change", "File", "To translate into", "Words to avoid"))
+	b.WriteString(row("---", "---", "---", "---", "---"))
+	start, shown := b.Len(), 0
+	for _, t := range r.Texts[:min(len(r.Texts), TextsShown)] {
+		change := "Changed"
+		if t.New {
+			change = "New"
+		}
+		line := row(link(cut(t.Text, textShown), t.URL), change, link(cut(t.Path, pathShown), t.FileURL),
+			r.languagesOf(t), list(t.Avoided, func(w string) string { return verbatim(cut(w, textShown)) }))
+		if b.Len()-start+len(line) > textsBytes {
+			break
+		}
+		b.WriteString(line)
+		shown++
+	}
+	if more := len(r.Texts) - shown; more > 0 {
+		fmt.Fprintf(b, "\nAnd %s more.\n", plural(more, "text", "texts"))
+	}
+	if r.TermsNotRead {
+		b.WriteString("\nThe project's terms could not be read, so no word is marked. The next push tries again.\n")
+	}
+	if any(func(t Text) bool { return t.URL != "" || t.FileURL != "" }) {
+		b.WriteString("\nA link opens what the project holds now.\n")
+	}
+}
+
+// languagesOf names the languages a text needs work in.
+func (r Report) languagesOf(t Text) string {
+	if n := len(t.Languages); n > 1 && n == len(r.Languages) {
+		return "all languages"
+	}
+	return list(t.Languages, languageTag)
+}
+
+// list writes the first words of a list, and how many more there are.
+func list(words []string, write func(string) string) string {
+	out := make([]string, 0, listShown)
+	for _, w := range words[:min(len(words), listShown)] {
+		out = append(out, write(w))
+	}
+	said := strings.Join(out, ", ")
+	if more := len(words) - len(out); more > 0 {
+		said += fmt.Sprintf(" and %d more", more)
+	}
+	return said
+}
+
+// link is a label from a repository, and a link of this deployment when there
+// is one.
+func link(label, url string) string {
+	if url == "" {
+		return verbatim(label)
+	}
+	return "[" + verbatim(label) + "](" + url + ")"
+}
+
+// cut shortens a text to n characters, on one line.
+func cut(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if runes := []rune(s); len(runes) > n {
+		return strings.TrimSpace(string(runes[:n])) + "…"
+	}
+	return s
+}
+
+// verbatim writes a string that came from a repository as it stands. GitHub
+// turns names, issue numbers, emoji codes and math into links and pictures after
+// it has read the markdown, also behind a backslash. It leaves the content of a
+// code element alone, so that is where every text, path, name and word stands.
+func verbatim(s string) string { return "<code>" + Escape(s) + "</code>" }
+
+// languageTag keeps the characters a language tag is made of.
+func languageTag(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x80 && (unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_') {
+			return r
+		}
+		return -1
+	}, s)
+}
+
 // Escape makes a string that came from a repository (a path, a collection
-// or project name, a locale) safe to write anywhere in the report's markdown:
+// or project name) safe to write anywhere in the report's markdown:
 // table cells, list items and inline HTML alike. Line breaks and control and
 // format characters become spaces, so the string stays on its line, and every
 // ASCII punctuation character with a meaning in inline markdown is
 // backslash-escaped, so it renders as itself and never opens a link, an
-// image, an HTML tag or entity, a code span, emphasis, a mention, an emoji or
-// math. The few left as they are (plainText) mean nothing mid-line.
-// Every repository-derived string in the report passes through it.
+// image, an HTML tag or entity, a code span or emphasis. The few left as they
+// are (plainText) mean nothing mid-line. A joiner that a script or an emoji is
+// written with stays.
+//
+// What GitHub makes of the rendered text (a mention, an issue, an emoji, math)
+// takes a code element or a link around it as well (verbatim).
 func Escape(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + len(s)/4)
+	www := 0
 	for _, r := range s {
+		dot := r == '.' && www >= 3
+		if r == 'w' || r == 'W' {
+			www++
+		} else {
+			www = 0
+		}
 		switch {
+		case dot:
+			b.WriteString(`\.`) // an address is a link from its "www." on
+		case r == '@':
+			b.WriteString(`\@<!-- -->`) // and an email address around its "@"
+		case r == '\u200c' || r == '\u200d':
+			b.WriteRune(r)
 		case unicode.IsControl(r), unicode.Is(unicode.Cf, r),
 			unicode.Is(unicode.Zl, r), unicode.Is(unicode.Zp, r):
 			b.WriteByte(' ')

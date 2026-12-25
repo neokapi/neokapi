@@ -60,10 +60,16 @@ export function impactKey(scope: ProjectScope, card: ContextCard) {
 
 /**
  * Whether the server can say what keeping the card would change: a
- * suggested term rule with a replacement, which the impact route measures.
+ * suggested term rule that replaces one word with another, which the impact
+ * route measures.
  */
 export function measuresImpact(card: ContextCard): boolean {
-  return card.kind === "term_rule" && card.status === "suggested" && !!card.term?.replacement;
+  return (
+    card.kind === "term_rule" &&
+    card.status === "suggested" &&
+    !!card.term?.replacement &&
+    !!card.term.term
+  );
 }
 
 /** The impact line: what keeping the card reaches, as the server measured it. */

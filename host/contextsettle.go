@@ -149,7 +149,7 @@ func (s *contextOpsSession) recordMerge(ctx context.Context, req ContextSettleRe
 	var out []ContextOperation
 	// Oldest first, so the signals read in the order the suggestions were made.
 	for _, r := range slices.Backward(candidates) {
-		rule, ok := r.Rule()
+		rule, ok := r.CheckedRule()
 		// A merge outside a suggestion's window says nothing about it: the
 		// suggestion held nowhere while the change was made.
 		if !ok || rule.Replacement == "" || r.Established || !r.Status.Advisory() || !r.Scope.InForce(s.app.GovernanceInstant()) {

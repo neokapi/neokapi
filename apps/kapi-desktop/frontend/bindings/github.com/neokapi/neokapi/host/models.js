@@ -3903,8 +3903,9 @@ export class ContextSuggestion {
         if (/** @type {any} */(false)) {
             /**
              * Term is the form a term suggestion avoids, Forms the other forms it
-             * avoids, and Replacement the form to write instead. All are empty for a
-             * note.
+             * avoids, and Replacement the form to write. A suggestion of a word to
+             * write names no Term, and one of a word to avoid may name no
+             * Replacement. All are empty for a note.
              * @member
              * @type {string | undefined}
              */
@@ -3923,6 +3924,16 @@ export class ContextSuggestion {
              * @type {string | undefined}
              */
             this["replacement"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Sentence states a term suggestion whose standing or language is not the
+             * usual one: a word the project accepts, a deprecated one, or a word in
+             * another language than the project is written in.
+             * @member
+             * @type {string | undefined}
+             */
+            this["sentence"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -4005,8 +4016,8 @@ export class ContextSuggestion {
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType0;
         const $$createField5_0 = $$createType0;
-        const $$createField13_0 = $$createType14;
-        const $$createField14_0 = $$createType85;
+        const $$createField14_0 = $$createType14;
+        const $$createField15_0 = $$createType85;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("contested_by" in $$parsedSource) {
             $$parsedSource["contested_by"] = $$createField3_0($$parsedSource["contested_by"]);
@@ -4015,10 +4026,10 @@ export class ContextSuggestion {
             $$parsedSource["forms"] = $$createField5_0($$parsedSource["forms"]);
         }
         if ("evidence" in $$parsedSource) {
-            $$parsedSource["evidence"] = $$createField13_0($$parsedSource["evidence"]);
+            $$parsedSource["evidence"] = $$createField14_0($$parsedSource["evidence"]);
         }
         if ("standing" in $$parsedSource) {
-            $$parsedSource["standing"] = $$createField14_0($$parsedSource["standing"]);
+            $$parsedSource["standing"] = $$createField15_0($$parsedSource["standing"]);
         }
         return new ContextSuggestion(/** @type {Partial<ContextSuggestion>} */($$parsedSource));
     }

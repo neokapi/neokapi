@@ -1331,17 +1331,29 @@ function SubjectLine({ entry }: { entry: ContextFeedEntry }) {
     );
   }
   if (subject.kind === "term") {
+    const avoided = [subject.term, ...(subject.forms ?? [])].filter(Boolean);
+    const write = subject.replacement && (
+      <span className="font-mono text-foreground" translate="no">
+        {subject.replacement}
+      </span>
+    );
+    const avoid = avoided.length > 0 && (
+      <span className="font-mono text-foreground" translate="no">
+        {formatList(avoided, { type: "unit" })}
+      </span>
+    );
     return (
       <>
-        <span className="font-mono" translate="no">
-          {formatList([subject.term, ...(subject.forms ?? [])], { type: "unit" })}
-        </span>
-        {subject.replacement && (
-          <span className="ml-2 text-muted-foreground">
-            use{" "}
-            <span className="font-mono text-foreground" translate="no">
-              {subject.replacement}
-            </span>
+        {subject.sentence ? (
+          <span translate="no">{subject.sentence}</span>
+        ) : write && avoid ? (
+          <>
+            {avoid}
+            <span className="ml-2 text-muted-foreground">use {write}</span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">
+            {write ? <>use {write}</> : <>avoid {avoid}</>}
           </span>
         )}
         {subject.advisory && (

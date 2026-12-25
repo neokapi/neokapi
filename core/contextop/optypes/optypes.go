@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 )
 
@@ -120,7 +121,9 @@ const (
 	// subject of its own.
 	SubjectNone SubjectKind = ""
 	// SubjectTerm is a term rule: the form to avoid (and its other forms), what
-	// to write instead, how hard it bites.
+	// to write instead, how hard it bites. A rule with a replacement and no
+	// form to avoid states a word the project writes, and one with a form and
+	// no replacement states a word it avoids.
 	SubjectTerm SubjectKind = "term"
 	// SubjectMemory is a source and target pair for the content memory.
 	SubjectMemory SubjectKind = "memory"
@@ -136,12 +139,29 @@ type MemoryPair struct {
 	TargetLocale string `json:"target_locale"`
 }
 
-// Subject is what an operation is about. Exactly one field is set, and Kind
-// says which.
+// TermEntry is the standing and the language of a term entry of a change set,
+// which its rule cannot hold. A suggestion carries both, so keeping it writes
+// the entry that was suggested. A surface that offers to keep a suggestion
+// with one prints its sentence (rulesview.Sentence), which says them.
+type TermEntry struct {
+	// Status is admitted for a word the project accepts, and deprecated for a
+	// word to avoid that is retired. Empty is preferred for a word to write
+	// and forbidden for a word to avoid (Subject.TermStatus).
+	Status model.TermStatus `json:"status,omitempty"`
+	// Locale is the term's language when it is not the language the project is
+	// written in.
+	Locale model.LocaleID `json:"locale,omitempty"`
+}
+
+// Subject is what an operation is about. Kind says which of Term, Memory and
+// Text states it.
 type Subject struct {
-	Kind   SubjectKind       `json:"kind,omitempty"`
-	Term   *profile.TermRule `json:"term,omitempty"`
-	Memory *MemoryPair       `json:"memory,omitempty"`
+	Kind SubjectKind       `json:"kind,omitempty"`
+	Term *profile.TermRule `json:"term,omitempty"`
+	// Entry is the standing and the language of a term rule, nil when they
+	// are the usual ones.
+	Entry  *TermEntry  `json:"entry,omitempty"`
+	Memory *MemoryPair `json:"memory,omitempty"`
 	// Text is the prose of a note, or what the observer said about a term rule
 	// in their own words.
 	Text string `json:"text,omitempty"`
@@ -154,6 +174,40 @@ func (s Subject) Rule() (profile.TermRule, bool) {
 		return *s.Term, true
 	}
 	return profile.TermRule{}, false
+}
+
+// TermStatus is the standing the terms store gives the subject's term: a word
+// to avoid is forbidden or deprecated, and a word to write is preferred or
+// admitted. What the entry says decides within those, so an entry cannot turn
+// a rule into its opposite.
+func (s Subject) TermStatus() model.TermStatus {
+	rule, _ := s.Rule()
+	status, other := model.TermForbidden, model.TermDeprecated
+	if len(rule.AllForms()) == 0 {
+		status, other = model.TermPreferred, model.TermAdmitted
+	}
+	if s.Entry != nil && s.Entry.Status == other {
+		return other
+	}
+	return status
+}
+
+// Language is the language of a term rule's words, empty for the language the
+// project is written in.
+func (s Subject) Language() model.LocaleID {
+	if s.Entry == nil {
+		return ""
+	}
+	return s.Entry.Locale
+}
+
+// CheckedRule returns the rule a check can hold a text to from the operation
+// log, and whether the subject states one. A word to write avoids nothing, so
+// no text breaks it. A rule in a language of its own answers from the terms
+// store, which knows the language of a text.
+func (s Subject) CheckedRule() (profile.TermRule, bool) {
+	rule, ok := s.Rule()
+	return rule, ok && len(rule.AllForms()) > 0 && s.Language() == ""
 }
 
 // Describe renders the subject as the one line a log prints for it.
@@ -169,7 +223,9 @@ func (s Subject) Describe() string {
 
 // Phrase renders what the subject says without naming its kind, for a line
 // that names the kind elsewhere: `"Quickcast", not "Quick cast"` for a term
-// rule, the quoted prose of a note.
+// rule, `"Quickcast"` for a word to write, `not "Quick cast"` for a word to
+// avoid, the quoted prose of a note. The standing and the language of a term
+// follow when they are not the usual ones: `"logg på" (admitted, nb)`.
 func (s Subject) Phrase() string {
 	switch s.Kind {
 	case SubjectTerm:
@@ -177,14 +233,30 @@ func (s Subject) Phrase() string {
 		if !ok {
 			return ""
 		}
-		if rule.Replacement == "" {
-			return strconv.Quote(rule.Term)
+		avoid := rule.AllForms()
+		for i, form := range avoid {
+			avoid[i] = strconv.Quote(form)
 		}
-		avoid := make([]string, 0, 1+len(rule.Forms))
-		for _, form := range append([]string{rule.Term}, rule.Forms...) {
-			avoid = append(avoid, strconv.Quote(form))
+		var phrase string
+		switch {
+		case len(avoid) == 0:
+			phrase = strconv.Quote(rule.Replacement)
+		case rule.Replacement == "":
+			phrase = "not " + strings.Join(avoid, ", ")
+		default:
+			phrase = fmt.Sprintf("%q, not %s", rule.Replacement, strings.Join(avoid, ", "))
 		}
-		return fmt.Sprintf("%q, not %s", rule.Replacement, strings.Join(avoid, ", "))
+		var beside []string
+		if status := s.TermStatus(); status == model.TermAdmitted || status == model.TermDeprecated {
+			beside = append(beside, string(status))
+		}
+		if language := s.Language(); language != "" {
+			beside = append(beside, string(language))
+		}
+		if len(beside) > 0 {
+			phrase += " (" + strings.Join(beside, ", ") + ")"
+		}
+		return phrase
 	case SubjectMemory:
 		if s.Memory == nil {
 			return ""

@@ -4023,6 +4023,15 @@ export class ContextSubjectDTO {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Sentence states a term rule whose standing or language is not the usual
+             * one, which the fields above do not say.
+             * @member
+             * @type {string | undefined}
+             */
+            this["sentence"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Source, Target and TargetLocale are the wording pair, for a content
              * memory subject.
              * @member

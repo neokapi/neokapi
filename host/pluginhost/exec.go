@@ -110,7 +110,9 @@ func pluginCommand(ctx context.Context, p *Plugin, args []string) (*exec.Cmd, er
 // Every launch mode maps its failure here, so each one propagates the plugin's
 // own exit code rather than a generic error and exit 1. stderr is what the
 // plugin wrote there when the person has not seen it, and nil when they have.
-func pluginRunError(ctx context.Context, p *Plugin, err error, stderr []byte) error {
+//
+// shown says the plugin ran on the person's terminal, see pluginExitError.Shown.
+func pluginRunError(ctx context.Context, p *Plugin, err error, stderr []byte, shown bool) error {
 	if err == nil {
 		return nil
 	}
@@ -130,7 +132,7 @@ func pluginRunError(ctx context.Context, p *Plugin, err error, stderr []byte) er
 		if reason := stderrReason(stderr); reason != "" {
 			err = fmt.Errorf("%s (%w)", reason, err)
 		}
-		return withPluginExitCode(exitErr.ExitCode(), fmt.Errorf("plugin %q: %w", p.Name(), err))
+		return withPluginExitCode(exitErr.ExitCode(), fmt.Errorf("plugin %q: %w", p.Name(), err), shown)
 	}
 	return fmt.Errorf("plugin %q: %w", p.Name(), err)
 }
@@ -185,7 +187,7 @@ func execPlugin(ctx context.Context, p *Plugin, args []string, capture bool) ([]
 	}
 
 	if err := cmd.Run(); err != nil {
-		if ctxErr := pluginRunError(ctx, p, err, diag.buf); ctxErr != nil {
+		if ctxErr := pluginRunError(ctx, p, err, diag.buf, !capture); ctxErr != nil {
 			// A cancelled run has no output worth returning; a failed one may.
 			if ctx != nil && ctx.Err() != nil {
 				return nil, ctxErr
@@ -214,7 +216,7 @@ func streamPlugin(ctx context.Context, p *Plugin, args []string, onLine func([]b
 		return fmt.Errorf("plugin %q: open stdout: %w", p.Name(), err)
 	}
 	if err := cmd.Start(); err != nil {
-		return pluginRunError(ctx, p, err, nil)
+		return pluginRunError(ctx, p, err, nil, false)
 	}
 
 	// bufio.Reader.ReadBytes rather than a Scanner: a run's closing result
@@ -234,7 +236,7 @@ func streamPlugin(ctx context.Context, p *Plugin, args []string, onLine func([]b
 
 	// Wait closes the pipe, so it must follow the read loop to its end.
 	err = cmd.Wait()
-	return pluginRunError(ctx, p, err, diag.buf)
+	return pluginRunError(ctx, p, err, diag.buf, false)
 }
 
 // pluginExitError carries the exit code from a plugin subprocess so that
@@ -243,21 +245,27 @@ func streamPlugin(ctx context.Context, p *Plugin, args []string, onLine func([]b
 // Implementing ExitCode() satisfies cli.exitCoder without importing the cli
 // package (which would create an import cycle).
 type pluginExitError struct {
-	code int
-	err  error
+	code  int
+	err   error
+	shown bool
 }
 
 func (e *pluginExitError) Error() string { return e.err.Error() }
 func (e *pluginExitError) Unwrap() error { return e.err }
 func (e *pluginExitError) ExitCode() int { return e.code }
 
+// Shown reports that the plugin ran on the person's terminal and exited with a
+// code of its own, so what it had to say is already there. A plugin that a
+// signal ended said nothing.
+func (e *pluginExitError) Shown() bool { return e.shown }
+
 // withPluginExitCode wraps err with an exit code, mirroring cli.WithExitCode
 // but defined here to avoid an import cycle with the parent cli package.
-func withPluginExitCode(code int, err error) error {
+func withPluginExitCode(code int, err error, shown bool) error {
 	if err == nil {
 		return nil
 	}
-	return &pluginExitError{code: code, err: err}
+	return &pluginExitError{code: code, err: err, shown: shown && code > 0}
 }
 
 // FormatHelpLine returns a single-line summary of a command route used

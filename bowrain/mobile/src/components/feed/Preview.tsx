@@ -239,13 +239,9 @@ function ContextPreview({ entry }: PreviewProps) {
           <View key={`t-${i}`} className="flex-row">
             <View className="bg-chip shrink rounded-xl px-3 py-2">
               <Text className="text-chip-foreground text-[14px]">
-                <Text className="font-semibold">{s.replacement || s.term}</Text>
-                {s.replacement ? (
-                  <>
-                    {"  ←  "}
-                    <Text className="line-through opacity-80">{s.term}</Text>
-                  </>
-                ) : null}
+                {s.replacement ? <Text className="font-semibold">{s.replacement}</Text> : null}
+                {s.replacement && s.term ? "  ←  " : null}
+                {s.term ? <Text className="line-through opacity-80">{s.term}</Text> : null}
               </Text>
             </View>
           </View>

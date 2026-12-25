@@ -172,7 +172,7 @@ function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
 /** The item itself, in the shape its kind takes. */
 export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) {
   if (card.term) {
-    const avoid = [card.term.term, ...(card.term.forms ?? [])];
+    const avoid = [card.term.term, ...(card.term.forms ?? [])].filter(Boolean);
     return (
       <View className="gap-3">
         {card.term.replacement ? (
@@ -183,12 +183,14 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
             </Text>
           </View>
         ) : null}
-        <View className="gap-1">
-          <Label>{t("Instead of")}</Label>
-          <Text testID="context-avoid" className="text-foreground text-lg">
-            {avoid.join(", ")}
-          </Text>
-        </View>
+        {avoid.length > 0 ? (
+          <View className="gap-1">
+            <Label>{card.term.replacement ? t("Instead of") : t("Avoid")}</Label>
+            <Text testID="context-avoid" className="text-foreground text-lg">
+              {avoid.join(", ")}
+            </Text>
+          </View>
+        ) : null}
         {card.text ? <Text className="text-muted-foreground text-sm">{card.text}</Text> : null}
       </View>
     );

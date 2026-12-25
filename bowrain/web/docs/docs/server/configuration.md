@@ -9,7 +9,7 @@ description: The complete reference for configuring bowrain-server and bowrain-w
 Every setting for **bowrain-server** and **bowrain-worker**, as environment
 variables and command-line flags. For the service topology (PostgreSQL, job
 queue, worker and blob storage) and a production walkthrough, see
-[Self-Hosting](/server/self-hosting).
+[Self-hosting](/server/self-hosting).
 
 ## Precedence {#precedence}
 
@@ -282,5 +282,5 @@ bowrain-server \
 ## Next steps {#next-steps}
 
 - [Installation](/server/installation): quick start and native binaries.
-- [Self-Hosting](/server/self-hosting): production deployment, OIDC, backups.
+- [Self-hosting](/server/self-hosting): production deployment, OIDC, backups.
 - [Getting Started](/server/getting-started): first login, workspaces, invitations.
