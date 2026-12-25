@@ -177,8 +177,14 @@ type pathFrame struct {
 	path  string
 	steps int
 	// childOrdinals counts this element's children by name. The counts live
-	// on the parent, which is exactly what scopes an ordinal to it.
+	// on the parent, which is exactly what scopes an ordinal to it. counts is
+	// where on pathStack that is: the element itself, or for one that takes no
+	// step in a path, the element around it, -1 for the document.
 	childOrdinals map[string]int
+	counts        int
+	// excluded says that the texts in the element are not for translation, and
+	// preserveWS that the white space directly in it is kept.
+	excluded, preserveWS bool
 }
 
 func (f *pathFrame) reserveOrdinal(name string) int {
@@ -189,19 +195,19 @@ func (f *pathFrame) reserveOrdinal(name string) int {
 	return f.childOrdinals[name]
 }
 
-// pushPath records an element that stays open: a container whose end tag the
-// main loop will see. An element consumed whole (a leaf block, a script body) is
+// pushPath records an element that stays open: a container whose end the main
+// loop will see. An element consumed whole (a leaf block, a script body) is
 // never an ancestor of anything and must not be pushed.
 //
-// An element whose end tag is left out stays open here for the rest of the page.
-// So a path has as many steps as a page can be deep, and one further in has the
-// path of the element around it.
-func (s *tokenReaderState) pushPath(tag string, a atom.Atom, id, step string) {
+// An element that nothing on the page ends, such as `<b>`, stays open here until
+// the element around it ends. A path has at most as many steps as a page can be
+// deep, and an element further in has the path of the one around it.
+func (s *tokenReaderState) pushPath(tag string, a atom.Atom, id, step string, excluded, preserveWS bool) {
 	f := pathFrame{}
 	if n := len(s.pathStack); n > 0 {
 		f = s.pathStack[n-1]
 	}
-	f.tag, f.childOrdinals = tag, nil
+	f.tag, f.childOrdinals, f.counts, f.excluded, f.preserveWS = tag, nil, len(s.pathStack), excluded, preserveWS
 	if interactiveTag(a) {
 		f.interactive = a.String()
 	}
@@ -212,15 +218,50 @@ func (s *tokenReaderState) pushPath(tag string, a atom.Atom, id, step string) {
 		f.path, f.steps = joinPath(f.path, step), f.steps+1
 	}
 	s.pathStack = append(s.pathStack, f)
+	s.open = append(s.open, elementOf[a])
 }
 
-// popPath closes the innermost open element when it is the one ending. A
-// mismatch means the source left an element unclosed; the frame is left in
-// place rather than popping somebody else's.
-func (s *tokenReaderState) popPath(tag string) {
-	if n := len(s.pathStack); n > 0 && s.pathStack[n-1].tag == tag {
-		s.pathStack = s.pathStack[:n-1]
+// pushInLeaf records a leaf block that is being read, or an element that opens in
+// it. It takes no step in a path. Such an element stays open past the leaf only
+// where a block stands in an inline element, as in `<div><a><h3>`: the heading is
+// a block of its own, named as if the `<div>` had ended before it.
+func (s *tokenReaderState) pushInLeaf(tag string, a atom.Atom, preserveWS bool) {
+	f := pathFrame{counts: -1}
+	if n := len(s.pathStack); n > 0 {
+		f = s.pathStack[n-1]
 	}
+	f.tag, f.childOrdinals, f.excluded, f.preserveWS = tag, nil, false, preserveWS
+	s.pathStack = append(s.pathStack, f)
+	s.open = append(s.open, elementOf[a])
+}
+
+// popPath takes the end tag of an element. The end tag of a block ends what is
+// open in it too. Any other one ends only the innermost element, and closes
+// nothing when that is another one.
+func (s *tokenReaderState) popPath(tag string, a atom.Atom) {
+	if s.endsBlock(tag, a) {
+		s.popTo(s.open.endedByEnd(a))
+	} else if n := len(s.pathStack); n > 0 && s.pathStack[n-1].tag == tag {
+		s.popTo(n - 1)
+	}
+}
+
+// popTo closes the open elements from at on. -1 closes none.
+func (s *tokenReaderState) popTo(at int) {
+	if at >= 0 && at < len(s.pathStack) {
+		s.pathStack, s.open = s.pathStack[:at], s.open[:at]
+	}
+}
+
+// endsBlock reports whether the end tag also ends what is open in its element.
+func (s *tokenReaderState) endsBlock(tag string, a atom.Atom) bool {
+	return elementOf[a]&blockEnds != 0 && !s.rules.inline(tag)
+}
+
+// excluded reports whether the innermost open element is not for translation.
+func (s *tokenReaderState) excluded() bool {
+	n := len(s.pathStack)
+	return n > 0 && s.pathStack[n-1].excluded
 }
 
 // structuralName composes the path of the innermost open element with more steps.
@@ -255,7 +296,9 @@ func (s *tokenReaderState) reserveStep(tag, id string) string {
 // element, or at document level when nothing is open.
 func (s *tokenReaderState) reserveOrdinal(name string) int {
 	if n := len(s.pathStack); n > 0 {
-		return s.pathStack[n-1].reserveOrdinal(name)
+		if at := s.pathStack[n-1].counts; at >= 0 {
+			return s.pathStack[at].reserveOrdinal(name)
+		}
 	}
 	if s.rootOrdinals == nil {
 		s.rootOrdinals = map[string]int{}

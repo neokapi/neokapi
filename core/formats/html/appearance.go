@@ -700,6 +700,8 @@ func (p *pageLooks) look(t, s *style) model.Look {
 type openStyles struct {
 	page *pageLooks
 	open []*style
+	// named are the same elements as open.
+	named openElements
 }
 
 // mostOpen is how many elements can be open at once, which is also how deep a
@@ -736,39 +738,22 @@ func (o *openStyles) cellColor() model.Color {
 	return o.page.cellColor(o.top())
 }
 
-// endsBefore says which open elements the start of an element ends, and where the
-// search for them stops (HTML §13.1.2.4).
-var endsBefore = map[atom.Atom]struct{ ends, within []atom.Atom }{
-	atom.Li:    {[]atom.Atom{atom.Li}, []atom.Atom{atom.Ul, atom.Ol, atom.Menu, atom.Dir}},
-	atom.Dt:    {[]atom.Atom{atom.Dt, atom.Dd}, []atom.Atom{atom.Dl}},
-	atom.Dd:    {[]atom.Atom{atom.Dt, atom.Dd}, []atom.Atom{atom.Dl}},
-	atom.Td:    {[]atom.Atom{atom.Td, atom.Th}, []atom.Atom{atom.Tr}},
-	atom.Th:    {[]atom.Atom{atom.Td, atom.Th}, []atom.Atom{atom.Tr}},
-	atom.Tr:    {[]atom.Atom{atom.Tr}, []atom.Atom{atom.Thead, atom.Tbody, atom.Tfoot}},
-	atom.Thead: {[]atom.Atom{atom.Thead, atom.Tbody, atom.Tfoot, atom.Tr, atom.Caption}, nil},
-	atom.Tbody: {[]atom.Atom{atom.Thead, atom.Tbody, atom.Tfoot, atom.Tr, atom.Caption}, nil},
-	atom.Tfoot: {[]atom.Atom{atom.Thead, atom.Tbody, atom.Tfoot, atom.Tr, atom.Caption}, nil},
-}
-
 // start opens an element. raw is its start tag, and read gives its attributes.
 func (o *openStyles) start(raw []byte, tag string, read func() attrFunc) {
 	if o.page == nil {
 		return
 	}
 	a := atom.Lookup([]byte(strings.ToLower(tag)))
-	if rule, ok := endsBefore[a]; ok {
-		o.close(rule.within, rule.ends...)
-	} else if pImplicitClosers[a] {
-		o.close([]atom.Atom{atom.Td, atom.Th, atom.Caption, atom.Button, atom.Object}, atom.P)
-	}
+	o.closeFrom(o.named.endedByStart(a))
 	if selfClosingElements[a] {
 		return
 	}
 	if len(o.open) == mostOpen {
-		o.page, o.open = nil, nil
+		o.page, o.open, o.named = nil, nil, nil
 		return
 	}
 	o.open = append(o.open, o.page.element(o.top(), string(raw), tag, read))
+	o.named = append(o.named, elementOf[a])
 }
 
 // end closes the innermost element with that name, and what is open in it.
@@ -777,34 +762,25 @@ func (o *openStyles) end(tag string) {
 		return
 	}
 	tag = strings.ToLower(tag)
-	inTable := false
-	switch atom.Lookup([]byte(tag)) {
-	case atom.Table, atom.Thead, atom.Tbody, atom.Tfoot, atom.Tr, atom.Td, atom.Th, atom.Caption:
-		inTable = true
+	if a := atom.Lookup([]byte(tag)); elementOf[a]&blockEnds != 0 {
+		o.closeFrom(o.named.endedByEnd(a))
+		return
 	}
 	for i, s := range slices.Backward(o.open) {
 		if s.Tag == tag {
-			o.open = o.open[:i]
+			o.closeFrom(i)
 			return
 		}
 		// The end of an element outside of a cell does not reach into it.
-		if s.a == atom.Table || !inTable && (s.a == atom.Td || s.a == atom.Th || s.a == atom.Caption) {
+		if elementOf[s.a]&scopeStops != 0 {
 			return
 		}
 	}
 }
 
-// close ends the innermost of the elements in ends, unless one in within or a
-// table stands between.
-func (o *openStyles) close(within []atom.Atom, ends ...atom.Atom) {
-	cut := len(o.open)
-	for i, s := range slices.Backward(o.open) {
-		if s.a == atom.Table || slices.Contains(within, s.a) {
-			break
-		}
-		if slices.Contains(ends, s.a) {
-			cut = i
-		}
+// closeFrom closes the open elements from at on. -1 closes none.
+func (o *openStyles) closeFrom(at int) {
+	if at >= 0 && at < len(o.open) {
+		o.open, o.named = o.open[:at], o.named[:at]
 	}
-	o.open = o.open[:cut]
 }

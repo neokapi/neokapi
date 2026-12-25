@@ -306,12 +306,17 @@ func TestAppearance_LeftOpen(t *testing.T) {
 		})
 	}
 
-	// The tree reader begins a text of its own with each of these.
+	// Each item is a text of its own, and the first one ends the paragraph.
+	items := []string{}
+	for range 5 {
+		items = append(items, "x {#ff0000}")
+	}
+	list := `<p align="center">` + strings.Repeat(`<li style="color:red">x`, 5) + "</li>"
+	assert.Equal(t, append(items, strings.TrimSuffix(strings.TrimPrefix(plenty, "<p>"), "</p>")), looksBothWays(t, list+plenty))
+
+	// A block in a heading is a part of its text for the tokenizer reader.
 	inOneText := func(n int) string {
-		page := `<p align="center">` + strings.Repeat(`<li style="color:red">x`, n) + strings.Repeat("</dt>y", n) + "</p>" + plenty
-		for _, line := range looktest.Lines(testutil.FilterBlocks(readPage(t, page, false))) {
-			assert.NotContains(t, line, "center")
-		}
+		page := `<h1 align="center">` + strings.Repeat(`<li style="color:red">x`, n) + strings.Repeat("</dt>y", n) + "</h1>" + plenty
 		return looktest.Lines(testutil.FilterBlocks(readPage(t, page, true)))[0]
 	}
 	assert.Equal(t, strings.Repeat("x", 500)+strings.Repeat("y", 500)+" {center #ff0000}", inOneText(500))
