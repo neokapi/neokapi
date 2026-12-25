@@ -30,8 +30,9 @@ type RegistryPluginEntry struct {
 // SearchRegistry fetches the registry index and projects the plugins whose name
 // or description matches query (empty matches all) into RegistryPluginEntry,
 // sorted by name so the output is stable — the index is a map, and iterating it
-// directly gave the desktop a nondeterministic order. installed marks entries
-// the caller already has; refresh forces a cache refresh.
+// directly gave the desktop a nondeterministic order. A retired plugin is left
+// out, since every install path refuses it. installed marks entries the caller
+// already has; refresh forces a cache refresh.
 func SearchRegistry(ctx context.Context, indexURL, query string, installed map[string]bool, refresh bool) ([]RegistryPluginEntry, error) {
 	if indexURL == "" {
 		indexURL = pluginhost.DefaultIndexURL()
@@ -51,7 +52,7 @@ func SearchRegistry(ctx context.Context, indexURL, query string, installed map[s
 	out := make([]RegistryPluginEntry, 0, len(names))
 	for _, name := range names {
 		entry := idx.Plugins[name]
-		if !pluginreg.MatchQuery(name, entry.Description, query) {
+		if !pluginreg.MatchQuery(name, entry.Description, query) || isRetired(name, entry) {
 			continue
 		}
 		// Mirror the install path's resolution (constraint "", channel "stable",
@@ -68,6 +69,12 @@ func SearchRegistry(ctx context.Context, indexURL, query string, installed map[s
 		})
 	}
 	return out, nil
+}
+
+// isRetired reports a plugin that this kapi or the registry has retired.
+func isRetired(name string, entry pluginreg.PluginEntry) bool {
+	_, here := pluginhost.LookupTombstone(name)
+	return here || entry.Deprecated != nil && entry.Deprecated.Retired
 }
 
 // InstallPluginFromRegistry refuses a plugin kapi has retired (offline-
