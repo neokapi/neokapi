@@ -97,7 +97,7 @@ export const CONTEXT_DIGEST: ContextDigest = {
         { collection: "docs", items: [QUICKCAST] },
       ],
     },
-    { theme: "words", title: "Words to avoid", groups: [{ items: [CUSTOMER] }] },
+    { theme: "words", title: "Words", groups: [{ items: [CUSTOMER] }] },
     { theme: "writing", title: "How the project writes", groups: [{ items: [ADDRESS] }] },
   ],
   drift: [{ rule: RECORDING, line: RECORDING.usage!.line, rejected: 6, before: 1 }],
@@ -281,7 +281,7 @@ export const SAMPLE_DIGEST: ContextDigest = {
         { collection: "Website", items: [SAMPLE_CHECKOUT, SAMPLE_KAPIMART] },
       ],
     },
-    { theme: "words", title: "Words to avoid", groups: [{ items: [SAMPLE_CART] }] },
+    { theme: "words", title: "Words", groups: [{ items: [SAMPLE_CART] }] },
     { theme: "writing", title: "How the project writes", groups: [{ items: [SAMPLE_SHOPPER] }] },
   ],
   drift: [],
@@ -290,7 +290,7 @@ export const SAMPLE_DIGEST: ContextDigest = {
 
 const MANY_THEMES: Array<{ theme: string; title: string }> = [
   { theme: "names", title: "Names and spellings" },
-  { theme: "words", title: "Words to avoid" },
+  { theme: "words", title: "Words" },
   { theme: "writing", title: "How the project writes" },
   { theme: "memory", title: "Wording in other languages" },
 ];

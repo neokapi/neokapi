@@ -63,7 +63,7 @@ type usageCount struct {
 func newContextUsage(records []contextop.Record, project workspace.ProjectKey, space axis.Space, at time.Time) *contextUsage {
 	u := &contextUsage{byTerm: map[string]contextop.Record{}, counts: map[string]*usageCount{}, match: map[string][2]*regexp.Regexp{}, space: space}
 	for _, r := range records {
-		rule, ok := r.Rule()
+		rule, ok := r.CheckedRule()
 		if !ok || rule.Replacement == "" || r.Project != project || !r.Kind.Bears() || !r.Scope.InForce(at) {
 			continue
 		}

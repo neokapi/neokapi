@@ -594,10 +594,13 @@ func capitalize(s string) string {
 // lookSubjectText states a suggestion's subject as the Overview's one line: the
 // form to write and the forms to avoid, or the note.
 func lookSubjectText(s optypes.Subject, sentence string) string {
-	if rule, ok := s.Rule(); ok {
-		avoid := append([]string{rule.Term}, rule.Forms...)
-		if rule.Replacement == "" {
+	if rule, ok := s.Rule(); ok && s.Entry == nil {
+		avoid := rule.AllForms()
+		switch {
+		case rule.Replacement == "":
 			return "avoid " + strings.Join(avoid, ", ")
+		case len(avoid) == 0:
+			return rule.Replacement
 		}
 		return rule.Replacement + ", not " + strings.Join(avoid, ", ")
 	}

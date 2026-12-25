@@ -189,6 +189,21 @@ describe("History as a list of sessions beside a detail pane", () => {
     expect(entry(CANDIDATE.id).querySelector("[data-slot='keep-suggestion']")).not.toBeNull();
   });
 
+  it("says a word to write, a word to avoid, and a standing or a language in full", () => {
+    const entries = [
+      feedEntry({ id: "write", subject: { kind: "term", replacement: "encryption" } }),
+      feedEntry({ id: "avoid", subject: { kind: "term", term: "widgetron" } }),
+      feedEntry({
+        id: "accept",
+        subject: { kind: "term", replacement: "logg på", sentence: "In nb, accept logg på." },
+      }),
+    ];
+    renderFeed({ ...EMPTY_FEED, groups: [feedGroup({ id: "session:sess-1", entries })] });
+    expect(entry("write").textContent).toContain("use encryption");
+    expect(entry("avoid").textContent).toContain("avoid widgetron");
+    expect(entry("accept").textContent).toContain("In nb, accept logg på.");
+  });
+
   it("edits the replacement before accepting, and hands the edit to the caller", async () => {
     const { onKeep } = renderFeed();
     fireEvent.keyDown(window, { key: "e" });

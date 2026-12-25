@@ -208,7 +208,7 @@ func settle(records []Record, f *settleFacts) {
 		if r.Kind == KindCorrect && r.Correction != nil {
 			corrections = append(corrections, i)
 		}
-		rule, ok := r.Rule()
+		rule, ok := r.CheckedRule()
 		if !r.Kind.Bears() || !ok || rule.Replacement == "" {
 			continue
 		}

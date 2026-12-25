@@ -411,18 +411,14 @@ export function FeedPreview({
             ) : (
               <div key={`t-${i}`}>
                 <span className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-primary/10 px-3 py-1.5 text-sm">
-                  {s.replacement ? (
-                    <>
-                      <span className="font-semibold" translate="no">
-                        {s.replacement}
-                      </span>
-                      <span aria-hidden>←</span>
-                      <span className="text-muted-foreground line-through" translate="no">
-                        {s.term}
-                      </span>
-                    </>
-                  ) : (
+                  {s.replacement && (
                     <span className="font-semibold" translate="no">
+                      {s.replacement}
+                    </span>
+                  )}
+                  {s.replacement && s.term && <span aria-hidden>←</span>}
+                  {s.term && (
+                    <span className="text-muted-foreground line-through" translate="no">
                       {s.term}
                     </span>
                   )}

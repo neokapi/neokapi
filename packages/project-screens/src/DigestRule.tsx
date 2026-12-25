@@ -14,14 +14,18 @@ type RuleItem = Pick<DigestItem, "subject" | "sentence">;
  */
 export function RuleSentence({ item }: { item: RuleItem }) {
   const s = item.subject;
-  if (s.kind === "term" && s.term) {
+  if (s.kind === "term" && s.term && !s.entry) {
+    if (!s.term.replacement) {
+      const avoid = <Forms rule={s.term} />;
+      return <>Avoid {avoid}</>;
+    }
+    const write = <Form>{s.term.replacement}</Form>;
+    if (!s.term.term && !s.term.forms?.length) return <>Write {write}</>;
     const avoid = <Forms rule={s.term} />;
-    return s.term.replacement ? (
+    return (
       <>
-        Write <Form>{s.term.replacement}</Form>, not {avoid}
+        Write {write}, not {avoid}
       </>
-    ) : (
-      <>Avoid {avoid}</>
     );
   }
   if (s.kind === "memory" && s.memory) {
@@ -41,7 +45,7 @@ export function RuleSentence({ item }: { item: RuleItem }) {
  */
 export function RuleLine({ item }: { item: RuleItem }) {
   const s = item.subject;
-  if (s.kind === "term" && s.term) {
+  if (s.kind === "term" && s.term && !s.entry) {
     const avoided = s.term.term || s.term.forms?.[0] || "";
     const struck = <Struck>{avoided}</Struck>;
     if (!s.term.replacement) return <span>Avoid {struck}</span>;
@@ -51,7 +55,7 @@ export function RuleLine({ item }: { item: RuleItem }) {
         {write}, not {struck}
       </span>
     ) : (
-      write
+      <span>Write {write}</span>
     );
   }
   if (s.kind === "memory" && s.memory) {
@@ -106,7 +110,7 @@ export function themeLabel(theme: string): string {
     case "names":
       return t("Names and spellings");
     case "words":
-      return t("Words to avoid");
+      return t("Words");
     case "writing":
       return t("How the project writes");
     case "memory":

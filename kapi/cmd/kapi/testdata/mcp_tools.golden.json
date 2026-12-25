@@ -1207,7 +1207,7 @@
                     "type": "string"
                   },
                   "replaces": {
-                    "description": "a term this one replaces",
+                    "description": "a term the project already holds, or the id of its concept; the new term joins that concept",
                     "type": "string"
                   },
                   "status": {

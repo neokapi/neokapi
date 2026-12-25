@@ -11,6 +11,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -182,4 +183,23 @@ func TestActsOnHeld(t *testing.T) {
 	unknown := Pushed(as(contextop.Admitted, keep), []workspace.Op{keep}, SubjectsIn(), false)
 	assert.Equal(t, platev.ContextCounts{platev.ContextItemDecision: {platev.ContextOpKeep: 1}}, unknown.Counts)
 	assert.Empty(t, unknown.Samples)
+}
+
+// A sample of a term rule says what the rule says: the word to write or to
+// avoid, and in a sentence a standing or a language that is not the usual one.
+func TestPushed_SamplesATermRuleWhole(t *testing.T) {
+	stated := func(rule profile.TermRule, entry *optypes.TermEntry) map[string]any {
+		return map[string]any{"subject": optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule, Entry: entry}}
+	}
+	ops := []workspace.Op{
+		ledgerOp(t, "o1", contextop.KindEdit, stated(profile.TermRule{Replacement: "sign in"}, nil)),
+		ledgerOp(t, "o2", contextop.KindEdit, stated(profile.TermRule{Term: "widgetron"}, nil)),
+		ledgerOp(t, "o3", contextop.KindEdit, stated(profile.TermRule{Replacement: "logg på"}, &optypes.TermEntry{Status: model.TermAdmitted, Locale: "nb"})),
+	}
+	change := Decided(as(contextop.Admitted, ops...), ops, SubjectsIn(ops))
+	var said []string
+	for _, s := range change.Samples {
+		said = append(said, string(s.Kind)+": "+s.Replacement+"|"+s.Term+"|"+s.Text)
+	}
+	assert.Equal(t, []string{"term_rule: sign in||", "term_rule: |widgetron|", "note: ||In nb, accept logg på."}, said)
 }

@@ -9,5 +9,6 @@ export {
     MemoryPair,
     Status,
     Subject,
-    SubjectKind
+    SubjectKind,
+    TermEntry
 } from "./models.js";

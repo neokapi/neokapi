@@ -246,11 +246,12 @@ func ruleForms(rule profile.TermRule) []string {
 // Label is the wording a question is about, for a list that shows each
 // question on one line. For a name it is the form the suggestion says to
 // write, and for a word rule the wording it avoids, which both sides of a
-// disagreement share. A content-memory pair gives its source, an edit of a
-// voice says which, and a note gives its prose.
+// disagreement share, or the word to write where it avoids none. A
+// content-memory pair gives its source, an edit of a voice says which, and a
+// note gives its prose.
 func (d Decision) Label() string {
 	if rule, ok := d.Subject.Rule(); ok {
-		if d.Kind == DecisionName {
+		if d.Kind == DecisionName || rule.Term == "" {
 			return rule.Replacement
 		}
 		return rule.Term
@@ -398,6 +399,12 @@ func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope,
 	avoided := slices.DeleteFunc(append([]string{rule.Term}, rule.Forms...), func(f string) bool {
 		return strings.TrimSpace(f) == "" || f == rule.Replacement
 	})
+	if len(avoided) == 0 {
+		return "If you keep it: the project's terms hold this word. No check reports it." + where, Reported{}
+	}
+	if language := subject.Language(); language != "" {
+		return "If you keep it: checks of text in " + string(language) + " report " + quotedAlternatives(avoided) + "." + where, Reported{}
+	}
 	reported := c.reported(scope, avoided, rule.MatchesCase(), seen)
 	blocks := reported.Blocks
 	lead := "If you keep it: "

@@ -120,6 +120,7 @@ export interface ContextEvidence {
 
 /** A term rule as the operation log holds it. */
 export interface DigestTermRule {
+  /** The word the rule avoids. A rule without one says a word to write. */
   term?: string;
   replacement?: string;
   forms?: string[];
@@ -130,6 +131,8 @@ export interface DigestTermRule {
 export interface DigestSubject {
   kind?: string;
   term?: DigestTermRule;
+  /** A standing or a language that is not the usual one. The item's sentence says it. */
+  entry?: { status?: string; locale?: string };
   memory?: { source: string; target: string; target_locale: string; source_locale?: string };
   text?: string;
 }

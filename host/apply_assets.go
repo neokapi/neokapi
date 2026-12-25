@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -116,6 +117,13 @@ type changeActor struct {
 // moved, and it records an observation or a correction instead.
 func (a *App) applyRecordedAssetEntry(ctx context.Context, cmd Command, who changeActor, e changeEntry) assetResult {
 	ctx = contextop.WithActor(ctx, who.Actor)
+	if e.Kind == kindTerm && e.Locale == "" {
+		// A term that names no language is in the language the project is
+		// written in.
+		if recipe, err := ResolveProjectPath(cmd); err == nil && recipe != "" {
+			e.Locale = ResolveSourceLocale(a.SourceLang, recipeSourceLanguage(recipe))
+		}
+	}
 	if e.Kind == kindTerm && who.Actor.Kind != optypes.ActorPerson {
 		return a.suggestTermEntry(ctx, cmd, who, e)
 	}
@@ -141,6 +149,10 @@ func (a *App) applyRecordedAssetEntry(ctx context.Context, cmd Command, who chan
 // person keeps it in review.
 func (a *App) suggestTermEntry(ctx context.Context, cmd Command, who changeActor, e changeEntry) assetResult {
 	res := assetResult{Kind: e.Kind, Op: e.Op, Target: assetTarget(e)}
+	if e.Replaces != "" || e.DoNotTranslate != nil {
+		return errResult(res, fmt.Sprintf("term %q: replaces and do_not_translate change a whole concept, so a person applies them. "+
+			"Suggest the term without them, or say what you mean in a note", e.Term))
+	}
 	subject, _ := assetSubject(e)
 	if err := a.recordAppliedAsset(ctx, cmd, who, subject, e.Evidence); err != nil {
 		return errResult(res, err.Error())
@@ -177,12 +189,7 @@ func actorRefusal(who changeActor, e changeEntry) (assetResult, bool) {
 func assetSubject(e changeEntry) (optypes.Subject, bool) {
 	switch e.Kind {
 	case kindTerm:
-		return optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{
-			Term:        e.Term,
-			Replacement: e.Replacement,
-			Advisory:    e.Advisory,
-			Competitor:  e.Competitor,
-		}}, true
+		return termSubject(e), true
 	case kindMemory:
 		return optypes.Subject{Kind: optypes.SubjectMemory, Memory: &optypes.MemoryPair{
 			Source:       e.Source,
@@ -192,6 +199,29 @@ func assetSubject(e changeEntry) (optypes.Subject, bool) {
 		}}, true
 	}
 	return optypes.Subject{}, false
+}
+
+// termSubject reads a term entry as the rule it states: a discouraged term and
+// a competitor's name are words to avoid, with what to write instead, and any
+// other term is a word to write. A deprecated term reports and never fails, so
+// its rule is advisory. The entry's standing and language stay beside the rule
+// (optypes.TermEntry).
+func termSubject(e changeEntry) optypes.Subject {
+	rule := &coreprofile.TermRule{Replacement: e.Term, Competitor: e.Competitor}
+	entry := optypes.TermEntry{Locale: model.NormalizeLocale(model.LocaleID(e.Locale))}
+	status := cmp.Or(model.TermStatus(e.Status), model.TermPreferred)
+	if status.Discouraged() || e.Competitor {
+		rule.Term, rule.Replacement = e.Term, e.Replacement
+		rule.Advisory = e.Advisory || status == model.TermDeprecated
+	}
+	if status == model.TermDeprecated || (status == model.TermAdmitted && !e.Competitor) {
+		entry.Status = status
+	}
+	subject := optypes.Subject{Kind: optypes.SubjectTerm, Term: rule}
+	if entry != (optypes.TermEntry{}) {
+		subject.Entry = &entry
+	}
+	return subject
 }
 
 // agentAssetRoute is what an actor refused an asset entry does instead.
@@ -225,6 +255,14 @@ func (a *App) recordAppliedAsset(ctx context.Context, cmd Command, who changeAct
 	s, err := a.contextOps(ctx, recipePath)
 	if err != nil {
 		return err
+	}
+	if subject.Entry != nil && subject.Entry.Locale == model.NormalizeLocale(model.LocaleID(s.sourceLocale())) {
+		entry := *subject.Entry
+		entry.Locale = ""
+		subject.Entry = &entry
+		if entry == (optypes.TermEntry{}) {
+			subject.Entry = nil
+		}
 	}
 	_, err = s.ledger.Append(ctx, s.stamp(contextop.Record{
 		Actor:    who.Actor,
@@ -292,8 +330,7 @@ func (a *App) applyTermEntryTo(ctx context.Context, w *projector.Projector, e ch
 		status = model.TermPreferred
 	}
 
-	held := len(concepts)
-	concepts, target, left, changed := upsertTerm(concepts, termDecision{
+	decision := termDecision{
 		Text:           e.Term,
 		Locale:         model.LocaleID(locale),
 		Status:         status,
@@ -302,7 +339,13 @@ func (a *App) applyTermEntryTo(ctx context.Context, w *projector.Projector, e ch
 		DoNotTranslate: e.DoNotTranslate,
 		Advisory:       e.Advisory,
 		Competitor:     e.Competitor,
-	})
+	}
+	if err := terms.CheckReplaces(concepts, decision); err != nil {
+		return errResult(res, err.Error())
+	}
+
+	held := len(concepts)
+	concepts, target, left, changed := upsertTerm(concepts, decision)
 	// A rule widened to the project holds under every profile, so the concept
 	// it joins stops being scoped to one.
 	if e.AllProfiles && target < held && concepts[target].Profile() != "" {

@@ -46,7 +46,7 @@ func RunContributionSubprocess(ctx context.Context, p *Plugin, args []string, di
 			return fmt.Errorf("plugin %q contribution %q: %w", p.Name(), args[1], ctxErr)
 		}
 		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-			return withPluginExitCode(exitErr.ExitCode(), fmt.Errorf("plugin %q contribution %q: %w", p.Name(), args[1], err))
+			return withPluginExitCode(exitErr.ExitCode(), fmt.Errorf("plugin %q contribution %q: %w", p.Name(), args[1], err), true)
 		}
 		return fmt.Errorf("plugin %q contribution %q: %w", p.Name(), args[1], err)
 	}

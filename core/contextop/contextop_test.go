@@ -350,7 +350,8 @@ func TestSubjectDescribe(t *testing.T) {
 		want    string
 	}{
 		{"a term rule with a replacement", termRule("utilise", "use", false), `term "use", not "utilise"`},
-		{"a term rule without one", termRule("utilise", "", false), `term "utilise"`},
+		{"a word to avoid", termRule("utilise", "", false), `term not "utilise"`},
+		{"a word to write", termRule("", "use", false), `term "use"`},
 		{
 			"a term rule with other forms",
 			optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{

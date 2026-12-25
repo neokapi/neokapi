@@ -70,10 +70,11 @@ func (d Difference) Text() string {
 }
 
 // Term is the term the difference is about: Text, and for a rule about a term
-// that a ledger established the term alone, without what to write instead.
+// that a ledger established the term alone, without what to write instead. A
+// rule that avoids nothing is about the word it writes.
 func (d Difference) Term() string {
 	if subject := d.subject(); subject != nil && subject.Term != nil {
-		return subject.Term.Term
+		return cmp.Or(subject.Term.Term, subject.Term.Replacement)
 	}
 	return d.Text()
 }

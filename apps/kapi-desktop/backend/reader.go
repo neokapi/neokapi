@@ -365,6 +365,10 @@ func readerRules(ans *host.ContextAnswer) ([]screentypes.ReaderRuleDTO, int) {
 		switch {
 		case s.Kind == "note":
 			row.Kind, row.Rule = "note", s.Text
+		case s.Sentence != "":
+			row.Kind, row.Rule = "word", strings.TrimSuffix(s.Sentence, ".")
+		case s.Term == "":
+			row.Kind, row.Rule = "word", s.Replacement
 		case s.Replacement != "" && s.Replacement != s.Term:
 			row.Kind = "word"
 			if spellingKey(s.Replacement) == spellingKey(s.Term) {
