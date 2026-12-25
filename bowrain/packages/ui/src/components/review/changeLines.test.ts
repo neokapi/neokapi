@@ -258,7 +258,9 @@ describe("what a change does, in words", () => {
     expect(detail({})).toBeUndefined();
     expect(detail({ validity })).toBe(has);
     expect(detail({ text_scope: "code" })).toBe(has);
-    expect(detail({ coordinates: { brand: "acme" } })).toBe(has);
+    expect(detail({ coordinates: { brand: "acme" }, validity })).toBe(
+      `Applies only to brand acme. ${has}`,
+    );
     expect(detail({ where: { widened: true } })).toBe(has);
     expect(detail({ where: { projects: ["p-1", "p-2"] } })).toBe(has);
     expect(detail({ validity }, { validity })).toBeUndefined();
@@ -269,6 +271,47 @@ describe("what a change does, in words", () => {
     expect(detail({ validity }, { status: "approved" })).toBe(
       `Status until now: approved. ${changes}`,
     );
+  });
+
+  it("says which content a rule applies to, where a push limits or moves it", () => {
+    const acme = { coordinates: { brand: "acme" } };
+    const docs = { coordinates: { channel: "docs", brand: "acme" }, profile: "harbour" };
+    const detail = (kind: string, after: object, before?: object) => {
+      const rule = (says: object) =>
+        JSON.stringify(
+          kind === "term"
+            ? [{ text: "utilise", locale: "en", status: "forbidden", ...says }]
+            : { keeps: [{ text: "Quay", locale: "en" }], ...says },
+        );
+      return changeLines(
+        op("log.release", {
+          project_id: "p-1",
+          ops: ["op-1"],
+          changes: [
+            {
+              kind,
+              id: "c-1",
+              text: kind === "term" ? "utilise" : "",
+              before: before && rule(before),
+              after: rule(after),
+            },
+          ],
+          digest: "d1",
+        }),
+        nameOf,
+      )[0].detail;
+    };
+    for (const kind of ["term", "do_not_translate"]) {
+      expect(detail(kind, acme)).toBe("Applies only to brand acme");
+      expect(detail(kind, acme, {})).toBe("Applies only to brand acme. Until now to all content");
+      expect(detail(kind, {}, acme)).toBe(
+        "Applies to all content now. Until now only to brand acme",
+      );
+      expect(detail(kind, docs, acme)).toBe(
+        "Applies only to brand acme, channel docs, “harbour”. Until now only to brand acme",
+      );
+      expect(detail(kind, acme, acme)).toBeUndefined();
+    }
   });
 
   it("names a term that a push also adds, once", () => {

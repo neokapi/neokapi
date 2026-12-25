@@ -25,15 +25,13 @@ import (
 type standing struct {
 	termRule
 	Note string `json:"note,omitempty"`
-	// Profile and Coordinates are the point the term's concept is limited to.
-	Profile     string            `json:"profile,omitempty"`
-	Coordinates map[string]string `json:"coordinates,omitempty"`
+	point
 }
 
 // addStandings adds the terms of a concept.
 func (f InForce) addStandings(c WorkspaceConcept) error {
 	return putTerms(f, c, func(t termtypes.Term) (standing, bool) {
-		return standing{ruleOf(c, t), t.Note, c.Concept.Profile(), c.Concept.Coordinates()}, true
+		return standing{ruleOf(c, t), t.Note, pointOf(c.Concept)}, true
 	})
 }
 
@@ -55,37 +53,25 @@ func (f InForce) withStandings(w WorkspaceTerms) (InForce, error) {
 
 // EarlierRule is one side of a Difference (Before, After) as a change listed it
 // before a reviewer was shown every standing of a term: the governed terms
-// alone, without their note and the point they hold at.
+// alone, without their note. A change from then named no point that a rule holds
+// at. The point stays in what this returns, so a rule that holds at one is no
+// rule that such a change listed, and its reviewer is asked again.
 func EarlierRule(kind RuleKind, says string) string {
-	render := func(v any) string {
-		data, err := json.Marshal(v)
-		if err != nil {
-			return says
-		}
-		return string(data)
+	var held []governedTerm
+	if kind != RuleTerm || json.Unmarshal([]byte(says), &held) != nil {
+		return says
 	}
-	switch kind {
-	case RuleTerm:
-		var held []termRule
-		if json.Unmarshal([]byte(says), &held) != nil {
-			return says
-		}
-		held = slices.DeleteFunc(held, func(t termRule) bool {
-			return !terms.IsGovernedTerm(termtypes.Term{Text: t.Text, Status: t.Status, CompetitorTerm: t.Competitor})
-		})
-		if len(held) == 0 {
-			return ""
-		}
-		return render(held)
-	case RuleLedger:
-		var rule ledgerRule
-		if json.Unmarshal([]byte(says), &rule) != nil || rule.Profile == "" {
-			return says
-		}
-		rule.Profile = ""
-		return render(rule)
+	held = slices.DeleteFunc(held, func(t governedTerm) bool {
+		return !terms.IsGovernedTerm(termtypes.Term{Text: t.Text, Status: t.Status, CompetitorTerm: t.Competitor})
+	})
+	if len(held) == 0 {
+		return ""
 	}
-	return says
+	data, err := json.Marshal(held)
+	if err != nil {
+		return says
+	}
+	return string(data)
 }
 
 // markStated marks the differences that a ledger rule among them states: a term
