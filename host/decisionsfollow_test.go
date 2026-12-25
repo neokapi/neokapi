@@ -136,6 +136,19 @@ func (p *followProject) writeSource(paragraphs ...string) {
 	writePairingFile(p.t, p.recipe, p.source(), p.f.write(paragraphs))
 }
 
+// byHand writes the French of the texts into its file as somebody does without
+// kapi.
+func (p *followProject) byHand(texts []string, french ...string) {
+	p.t.Helper()
+	body := p.f.write(texts)
+	for i, text := range texts {
+		body = strings.Replace(body, text, french[i], 1)
+	}
+	path := filepath.Join(filepath.Dir(p.recipe), filepath.FromSlash(p.target()))
+	require.NoError(p.t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(p.t, os.WriteFile(path, []byte(body), 0o644))
+}
+
 func (p *followProject) decide(key, decision string) {
 	p.t.Helper()
 	changed, err := decideUnit(p.t.Context(), p.a, p.recipe, ReviewUnitRef{File: p.source(), Key: key, Locale: "fr"}, decision, "")
