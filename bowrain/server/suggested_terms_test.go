@@ -86,11 +86,12 @@ func addTerm(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, pr
 }
 
 // suggestWrite pushes one write of terms of project A that stands as p's
-// suggestion.
-func suggestWrite(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, change projector.TermsChange) {
+// suggestion, and returns its id.
+func suggestWrite(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, change projector.TermsChange) string {
 	t.Helper()
 	op := newOp(t)(projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"}, change))
 	require.Less(t, env.commitOps(t, p, f, f.A, "mxsuggests", op), 300)
+	return op.ID
 }
 
 func enTerm(text string) []termtypes.Term {
@@ -455,52 +456,19 @@ func TestSuggestedTerm_ThatChangesNothingIsNotListed(t *testing.T) {
 }
 
 // A keep that admission leaves as a suggestion, since the term applies where
-// its author manages nothing, is not a second entry.
+// its author manages nothing, is not a second entry. No card offers one; the
+// keep route of the suggestions takes it.
 func TestSuggestedTerm_AnAnswerThatWaitsIsNotAnotherEntry(t *testing.T) {
 	env, f := writerEnv(t)
 	addTerm(t, env, f, pAdmin, "", "mx quay", "a body of work")
 	env.editConcept(t, pTranslator, f, "mx quay", func(c *termtypes.Concept) { c.Definition = "where ships tie up" })
-	entries := suggestedIn(t, env, f, pManager, "")
+	entries := suggestedIn(t, env, f, pAdmin, "")
 	require.Len(t, entries, 1)
-	_, out := answerSuggested(t, env, f, pManager, entries[0], deckActionKeep)
-	require.Equal(t, deckOutcomeWaiting, out.Outcome)
+	status, raw := env.send(t, pManager, f, http.MethodPost, "/api/v1/test/"+f.A+"/terms/suggestions/"+entries[0].ID+"/keep", nil)
+	require.Equal(t, http.StatusAccepted, status, "%s", raw)
 	again := suggestedIn(t, env, f, pAdmin, "")
 	require.Len(t, again, 1)
 	assert.Equal(t, entries[0].ID, again[0].ID)
-}
-
-// The languages a suggested write adds to a concept are those it had no term to
-// use in, while the reviewer may keep the write.
-func TestSuggestedTerm_NamesTheLanguagesItAdds(t *testing.T) {
-	env, f := writerEnv(t)
-	quay, pier := addTerm(t, env, f, pAdmin, f.A, "mx quay", ""), addTerm(t, env, f, pAdmin, f.A, "mx pier", "")
-	env.editConcept(t, pTranslator, f, "mx quay", func(c *termtypes.Concept) {
-		c.Terms = append(c.Terms, termtypes.Term{Text: "kai", Locale: "nb", Status: model.TermApproved})
-	})
-	env.editConcept(t, pTranslator, f, "mx pier", func(c *termtypes.Concept) { c.Definition = "over water" })
-	entry := suggestedIn(t, env, f, pManager, "&locale=nb")
-	require.NotEmpty(t, entry)
-
-	proj, err := env.s.ContentStore.GetProject(t.Context(), f.A)
-	require.NoError(t, err)
-	src, err := env.s.contextDeckSource(t.Context(), "test-ws", "test", proj, matrixAdmin)
-	require.NoError(t, err)
-	manages := deckReviewer{userID: matrixAdmin, perms: platauth.PermAll, person: true}
-	for name, tc := range map[string]struct {
-		rv       deckReviewer
-		concepts []string
-		want     map[suggestedLanguage]string
-	}{
-		"a manager":              {manages, []string{quay, pier}, map[suggestedLanguage]string{{concept: quay, locale: "nb"}: entry[0].ID}},
-		"another concept":        {manages, []string{pier}, map[suggestedLanguage]string{}},
-		"nobody who may keep it": {deckReviewer{userID: matrixTranslator, perms: platauth.PermTranslate, person: true}, []string{quay}, map[suggestedLanguage]string{}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			got, err := env.s.suggestedLanguages(t.Context(), src, tc.rv, tc.concepts)
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
-		})
-	}
 }
 
 // Whatever a write changes of a concept or a term is listed on the card, or

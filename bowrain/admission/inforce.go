@@ -274,18 +274,42 @@ func RulesInForce(ctx context.Context, logs []ProjectLog) (InForce, error) {
 
 // inForce is RulesInForce with the terms the rules were read from.
 func inForce(ctx context.Context, logs []ProjectLog) (InForce, WorkspaceTerms, error) {
-	out := InForce{}
-	folds := make([]ProjectTerms, 0, len(logs))
+	parts := make([]projectInForce, 0, len(logs))
 	for _, l := range logs {
-		reader := GatedReader(l.Blobs, l.Project.ID, l.Entries)
-		fold, err := projector.FoldTerms(ctx, reader, l.Project.Key, time.Time{}, nil)
+		p, err := l.inForce(ctx)
 		if err != nil {
 			return nil, WorkspaceTerms{}, err
 		}
-		folds = append(folds, TermsOf(l.Project.ID, fold, l.Entries))
-		if err := errors.Join(out.addWidened(l.Project.ID, fold.Rules), out.addLedger(ctx, l.Project.ID, reader)); err != nil {
-			return nil, WorkspaceTerms{}, err
-		}
+		parts = append(parts, p)
+	}
+	return joinInForce(parts)
+}
+
+// projectInForce is what one project's log puts in force: the rules it holds
+// on its own, and its terms.
+type projectInForce struct {
+	rules InForce
+	terms ProjectTerms
+}
+
+func (l ProjectLog) inForce(ctx context.Context) (projectInForce, error) {
+	reader := GatedReader(l.Blobs, l.Project.ID, l.Entries)
+	fold, err := projector.FoldTerms(ctx, reader, l.Project.Key, time.Time{}, nil)
+	if err != nil {
+		return projectInForce{}, err
+	}
+	out := projectInForce{rules: InForce{}, terms: TermsOf(l.Project.ID, fold, l.Entries)}
+	return out, errors.Join(out.rules.addWidened(l.Project.ID, fold.Rules), out.rules.addLedger(ctx, l.Project.ID, reader))
+}
+
+// joinInForce is what the logs of a workspace's projects put in force
+// together.
+func joinInForce(parts []projectInForce) (InForce, WorkspaceTerms, error) {
+	out := InForce{}
+	folds := make([]ProjectTerms, 0, len(parts))
+	for _, p := range parts {
+		maps.Copy(out, p.rules)
+		folds = append(folds, p.terms)
 	}
 	merged := MergeTerms(folds)
 	return out, merged, out.addTerms(merged)

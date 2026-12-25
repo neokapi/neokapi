@@ -170,9 +170,10 @@ export interface ContextAuthor {
 /**
  * Why a card offers no keep to this reader (contextDeckCard.KeepRefused):
  * they wrote it, nobody is recorded as writing it, they may not decide it,
- * they suggested a wording for it already, people disagree about it, it would
- * replace a term of another project, or the terms say already what it would
- * write. The server decides; a client shows it.
+ * they suggested a wording for it already, people disagree about it, it also
+ * applies where they manage no terms, it would replace a term of another
+ * project, or the terms say already what it would write. The server decides; a
+ * client shows it.
  */
 export type ContextKeepRefused =
   | "own_work"
@@ -180,6 +181,7 @@ export type ContextKeepRefused =
   | "no_permission"
   | "suggested"
   | "contested"
+  | "elsewhere"
   | "other_project"
   | "no_change";
 
@@ -281,7 +283,8 @@ export interface ContextCard {
   /**
    * What a term that somebody suggested would leave of each concept it
    * writes, and how many concepts it writes when it lists no more of them.
-   * `terms` and `text` are the first one's.
+   * `terms` and `text` are the first one's. A proposed target term writes its
+   * one concept, whose terms in further languages are not listed.
    */
   writes?: ContextWrite[];
   write_count?: number;

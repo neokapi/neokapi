@@ -273,6 +273,18 @@ func (env *matrixEnv) manages(t *testing.T, user, projectID string, region plata
 	}))
 }
 
+// scopeTo puts the concept at a point.
+func (p *proposedOn) scopeTo(t *testing.T, point platauth.CoordinateFilter) {
+	t.Helper()
+	owner, err := principalsOf(t, p.s, matrixOwner, platauth.RoleOwner)(p.f.A)
+	require.NoError(t, err)
+	cp, rev, _, err := p.tb.GetConceptAt(t.Context(), p.cid)
+	require.NoError(t, err)
+	cp.ScopeToPoint("", point)
+	_, err = p.tb.UpdateConcept(principal.WithContext(platev.WithActor(t.Context(), owner.UserID, owner.UserID), owner), cp, "", rev)
+	require.NoError(t, err)
+}
+
 // A member whose rights are limited to a region in one of the projects a term
 // applies in suggests a wording for it, in the deck, the queue and the
 // decision alike. Holding the region of the term in each of them decides.
@@ -292,13 +304,7 @@ func TestTermDecision_ALimitToARegion(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
-			owner, err := principalsOf(t, p.s, matrixOwner, platauth.RoleOwner)(p.f.A)
-			require.NoError(t, err)
-			cp, rev, _, err := p.tb.GetConceptAt(t.Context(), p.cid)
-			require.NoError(t, err)
-			cp.ScopeToPoint("", tc.point)
-			_, err = p.tb.UpdateConcept(principal.WithContext(platev.WithActor(t.Context(), owner.UserID, owner.UserID), owner), cp, "", rev)
-			require.NoError(t, err)
+			p.scopeTo(t, tc.point)
 			p.manages(t, matrixManager, p.f.A, tc.a)
 			p.manages(t, matrixManager, p.f.B, tc.b)
 

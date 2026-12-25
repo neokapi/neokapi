@@ -538,7 +538,14 @@ func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queue
 		return s.translationSections(c, f, projects)
 	}
 	var out []queueSection
-	proposed := s.proposedTerms(c, projects)
+	wsID, _ := c.Get("workspace_id").(string)
+	terms := s.termDeciderOf(c, wsID)
+	reviewer := sync.OnceValue(func() deckReviewer {
+		rv := s.requestReviewer(c, wsID)
+		rv.terms = terms
+		return rv
+	})
+	proposed := s.proposedTerms(c, projects, terms, reviewer)
 	changes, err := s.openChanges(c)
 	if err != nil {
 		return nil, err
@@ -555,10 +562,6 @@ func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queue
 			out = append(out, sec)
 		}
 	}
-	reviewer := sync.OnceValue(func() deckReviewer {
-		wsID, _ := c.Get("workspace_id").(string)
-		return s.requestReviewer(c, wsID)
-	})
 	for _, p := range projects {
 		if p.governs() {
 			out = append(out, s.suggestionSection(c, f, p, proposed, changes, reviewer))
@@ -936,7 +939,10 @@ func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProje
 		for _, w := range held.in[p.ID] {
 			rows = append(rows, p.termRows(w, f.locales)...)
 		}
-		suggested, err := s.suggestedTermRows(ctx, c.Param("ws"), p, reviewer, f.locales, slices.Collect(maps.Values(asked.records)))
+		if len(held.suggested[p.ID].writes) == 0 {
+			return rows, nil
+		}
+		suggested, err := s.suggestedTermRows(ctx, p, reviewer(), held, f.locales, slices.Collect(maps.Values(asked.records)))
 		return append(rows, suggested...), err
 	})
 	// The key of a question, and of a term somebody suggested, is its rank and
@@ -955,11 +961,19 @@ func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProje
 }
 
 // waitingTerms is the concepts of the terms store that hold a proposal, by the
-// project whose deck decides them.
+// project whose deck decides them, and the terms members suggested.
 type waitingTerms struct {
 	in map[string][]waitingTerm
 	// rules are the word rules among them, by ruleKey.
 	rules map[string]bool
+	// suggested are the suggested writes in the logs of the workspace's
+	// projects, and concepts those the writes name that the workspace holds.
+	suggested map[string]suggestedInProject
+	concepts  map[string]termtypes.Concept
+	// projects are the projects the queue covers, in its order.
+	projects []*queueProject
+	// names caches the names of members.
+	names map[string]string
 }
 
 // waitingTerm is a concept that asks the caller something: whether to keep it,
@@ -1008,11 +1022,11 @@ func (p *queueProject) asks(ctx context.Context, terms *termDecider, userID stri
 }
 
 // proposedTerms reads the concepts that hold a proposal, each under the first
-// project where it asks the caller something.
-func (s *Server) proposedTerms(c *echo.Context, projects []*queueProject) proposedTerms {
+// project where it asks the caller something, and the suggested writes of
+// terms. A proposal that a suggested write settles is listed as that write.
+func (s *Server) proposedTerms(c *echo.Context, projects []*queueProject, terms *termDecider, reviewer func() deckReviewer) proposedTerms {
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
-	terms := s.termDeciderOf(c, wsID)
 	var held waitingTerms
 	var loaded bool
 	return func(ctx context.Context) (waitingTerms, error) {
@@ -1038,13 +1052,34 @@ func (s *Server) proposedTerms(c *echo.Context, projects []*queueProject) propos
 		if err != nil {
 			return held, fmt.Errorf("read the proposed terms: %w", err)
 		}
-		found := waitingTerms{in: map[string][]waitingTerm{}, rules: map[string]bool{}}
+		found := waitingTerms{in: map[string][]waitingTerm{}, rules: map[string]bool{}, projects: projects, names: map[string]string{}}
+		waiting := map[termproposal.Pair]bool{}
+		for _, cp := range concepts {
+			for _, p := range projects {
+				for _, tr := range translations.Waiting(cp, p.DefaultSourceLanguage) {
+					waiting[tr.Pair] = true
+				}
+			}
+		}
+		if found.suggested, err = s.suggestedTerms(ctx, projects[0].Project, func(_ string, sg suggestedTerm) bool { return sg.touches(waiting) }); err != nil {
+			return held, err
+		}
+		var settled map[termproposal.Pair]string
+		if len(found.suggested) > 0 {
+			if found.concepts, err = s.heldConcepts(ctx, c.Param("ws"), namedIn(found.suggested)); err != nil {
+				return held, err
+			}
+			if settled, err = s.settledBySuggestion(ctx, reviewer(), c.Param("ws"), found.suggested, waiting); err != nil {
+				return held, err
+			}
+		}
 		for _, cp := range concepts {
 			for _, p := range projects {
 				w, err := p.asks(ctx, terms, userID, cp, translations)
 				if err != nil {
 					return held, err
 				}
+				w.translations = slices.DeleteFunc(w.translations, func(tr termproposal.Proposal) bool { return settled[tr.Pair] != "" })
 				if !w.candidate && len(w.translations) == 0 {
 					continue
 				}

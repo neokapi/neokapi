@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/labstack/echo/v5"
 
@@ -17,6 +17,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
@@ -43,7 +44,40 @@ type suggestedTerm struct {
 	op     workspace.Op
 	by     platstore.Pusher
 	change projector.TermsChange
-	reader projector.LogReader
+	// heldBy are the projects whose logs hold the suggestion, the one it was
+	// read from first (admission.Reading.Copies). An answer goes to each.
+	heldBy []admission.Project
+	// lands and points are where a keep lands (admission.Reading.Lands).
+	lands  []string
+	points []map[string]string
+	// effect is what a keep would change, for a caller that asked.
+	effect *admission.Effect
+}
+
+// holders are the ids of the projects whose logs hold the suggestion.
+func (sg suggestedTerm) holders() []string {
+	ids := make([]string, len(sg.heldBy))
+	for i, p := range sg.heldBy {
+		ids[i] = p.ID
+	}
+	return ids
+}
+
+// suggestedInProject is the writes of terms that stand as suggestions in one
+// project's log, oldest first, with the log they were read from.
+type suggestedInProject struct {
+	key    workspace.ProjectKey
+	log    []admission.Entry
+	writes []suggestedTerm
+}
+
+// pushers names who pushed each operation of the log, by id.
+func (p suggestedInProject) pushers() map[string]platstore.Pusher {
+	out := make(map[string]platstore.Pusher, len(p.log))
+	for _, e := range p.log {
+		out[e.Op.ID] = e.PushedBy
+	}
+	return out
 }
 
 // self is the item a self-review of the write attests: the first concept it
@@ -64,45 +98,97 @@ func (sg suggestedTerm) self() contextop.ItemRef {
 }
 
 // suggestedTerms reads the writes of terms that stand as suggestions in the
-// project's log, oldest first. One that a change waits to settle is decided
-// with that change, and an answer to a suggestion that stands as a suggestion
-// itself is decided with the one it answers. A write nobody can read is left
+// logs of a workspace's projects, by project, for a page that shows them: the
+// logs are read once. project is any of the projects. effects names the writes
+// whose effect the page shows.
+//
+// A write that a change waits to settle is decided with that change, and an
+// answer to a suggestion that stands as a suggestion itself is decided with the
+// one it answers. A write nobody can read, or whose effect nobody can, is left
 // out, and logged.
-func (s *Server) suggestedTerms(ctx context.Context, src deckSource) ([]suggestedTerm, error) {
-	entries, log, err := s.deckLog(ctx, src)
-	if err != nil || log == nil {
+func (s *Server) suggestedTerms(ctx context.Context, project *platstore.Project, effects func(projectID string, sg suggestedTerm) bool) (map[string]suggestedInProject, error) {
+	objects, ok := s.contextObjects()
+	if !ok || project == nil {
+		return nil, nil
+	}
+	txs, ok := platstore.ContextTxs(s.ContentStore)
+	if !ok {
+		return nil, errNoContextTx
+	}
+	key, err := objects.ContextKey(ctx, project.ID)
+	if err != nil {
 		return nil, err
 	}
-	judged, err := admission.ReadJudged(ctx, log.objects, log.project)
+	out := map[string]suggestedInProject{}
+	err = txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+		logs, err := admission.ReadWorkspace(ctx, tx, admission.Project{ID: project.ID, Key: workspace.ProjectKey(key)})
+		if err != nil {
+			return err
+		}
+		for _, p := range logs.Projects() {
+			in := suggestedInProject{key: p.Key}
+			var open []workspace.Op
+			var blobs projector.LogReader
+			in.log, open, blobs = logs.Log(p.ID)
+			for _, sg := range openTerms(ctx, p.ID, in.log, open, blobs) {
+				for _, held := range logs.Copies(p.ID, sg.op.ID) {
+					sg.heldBy = append(sg.heldBy, held.Project)
+				}
+				sg.lands, sg.points, err = logs.Lands(ctx, p.ID, sg.change)
+				if err == nil && effects(p.ID, sg) {
+					var effect admission.Effect
+					if effect, err = logs.EffectOf(ctx, p.ID, sg.op.ID); err == nil {
+						sg.effect = &effect
+					}
+				}
+				if failed := logs.Failed(); failed != nil {
+					return failed
+				}
+				if err != nil {
+					slog.ErrorContext(ctx, "read what a suggested term changes", "project", p.ID, "op", sg.op.ID, "error", err)
+					continue
+				}
+				in.writes = append(in.writes, sg)
+			}
+			if err := logs.Failed(); err != nil {
+				return err
+			}
+			if len(in.writes) > 0 {
+				out[p.ID] = in
+			}
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("read what the project admitted: %w", err)
+		return nil, fmt.Errorf("read the suggested terms: %w", err)
 	}
-	var gate admission.Gate
-	_, suggestions := gate.Admit(entries, judged)
+	return out, nil
+}
+
+// openTerms is the writes of terms among the open suggestions of a project's
+// log, as suggestedTerms lists them.
+func openTerms(ctx context.Context, projectID string, log []admission.Entry, suggestions []workspace.Op, blobs projector.LogReader) []suggestedTerm {
 	open := make(map[string]bool, len(suggestions))
 	for _, op := range suggestions {
 		open[op.ID] = true
 	}
-	suggestions = slices.DeleteFunc(suggestions, func(op workspace.Op) bool {
-		waiting, _ := src.waitingFor(op.ID)
-		return op.Kind != projector.KindTerms || len(waiting) > 0
+	waitsOn := admission.WaitingOn(log, admission.WaitingIn(log))
+	suggestions = slices.DeleteFunc(slices.Clone(suggestions), func(op workspace.Op) bool {
+		if op.Kind != projector.KindTerms {
+			return true
+		}
+		waiting, _ := waitsOn(op.ID)
+		return len(waiting) > 0
 	})
 	if len(suggestions) == 0 {
-		return nil, nil
+		return nil
 	}
-	by := make(map[string]platstore.Pusher, len(entries))
-	for _, e := range entries {
-		by[e.Op.ID] = e.PushedBy
-	}
-	reads := &storeReads{LogReader: log}
+	by := suggestedInProject{log: log}.pushers()
 	var out []suggestedTerm
 	for _, op := range suggestions {
-		change, err := projector.TermsChangeOf(ctx, reads, op)
-		if reads.failed != nil {
-			return nil, fmt.Errorf("read a suggested term: %w", reads.failed)
-		}
+		change, err := projector.TermsChangeOf(ctx, blobs, op)
 		if err != nil {
-			slog.WarnContext(ctx, "read a suggested term", "project", log.project, "op", op.ID, "error", err)
+			slog.WarnContext(ctx, "read a suggested term", "project", projectID, "op", op.ID, "error", err)
 			continue
 		}
 		answers := false
@@ -110,10 +196,10 @@ func (s *Server) suggestedTerms(ctx context.Context, src deckSource) ([]suggeste
 			answers = (origin.By == projector.OriginKeep || origin.By == projector.OriginDrop) && open[origin.Cause]
 		}
 		if !answers && !change.Empty() {
-			out = append(out, suggestedTerm{op: op, by: by[op.ID], change: change, reader: log})
+			out = append(out, suggestedTerm{op: op, by: by[op.ID], change: change})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // heldConcepts reads the concepts of ids the workspace's terms store holds, by
@@ -152,56 +238,54 @@ func (s *Server) heldConcepts(ctx context.Context, wsSlug string, ids []string) 
 // suggestedTermRows is the entries of the terms somebody suggested in the
 // project, for a caller who may decide them, narrowed to locales. The records
 // are the project's context log. A tool's term the caller has self-reviewed
-// waits for another member, and is left out.
-func (s *Server) suggestedTermRows(ctx context.Context, wsSlug string, p *queueProject, reviewer func() deckReviewer, locales []string, records []contextop.Record) ([]queueRow, error) {
-	if !p.managesTerms() || !p.may.Coordinates.Unconstrained() {
+// waits for another member, and is left out. A suggestion that the logs of
+// several projects hold is an entry of the first of them the queue covers.
+func (s *Server) suggestedTermRows(ctx context.Context, p *queueProject, rv deckReviewer, held waitingTerms, locales []string, records []contextop.Record) ([]queueRow, error) {
+	in := held.suggested[p.ID]
+	if len(in.writes) == 0 {
 		return nil, nil
 	}
-	src := deckSource{wsID: p.WorkspaceID, wsSlug: wsSlug, project: p.Project, records: records}
-	if err := s.readWaiting(ctx, p.ID, &src); err != nil {
-		return nil, err
-	}
-	writes, err := s.suggestedTerms(ctx, src)
-	if err != nil || len(writes) == 0 {
-		return nil, err
-	}
 	slices.SortFunc(records, func(a, b contextop.Record) int { return strings.Compare(a.ID, b.ID) })
-	src.pushers = make(map[string]platstore.Pusher, len(src.log))
-	for _, e := range src.log {
-		src.pushers[e.Op.ID] = e.PushedBy
-	}
-	var ids []string
-	for _, sg := range writes {
-		if puts := sg.change.PutConcepts; len(puts) > 0 {
-			ids = append(ids, puts[0].ID)
-		}
-		ids = append(ids, sg.change.DeleteConcepts...)
-	}
-	held, err := s.heldConcepts(ctx, src.wsSlug, ids)
-	if err != nil {
-		return nil, err
-	}
-	rv := reviewer()
+	src := deckSource{project: p.Project, key: in.key, records: records, pushers: in.pushers()}
 	selfReviews := contextop.SelfReviews(records)
-	names := map[string]string{}
 	var out []queueRow
-	for _, sg := range writes {
-		card := contextDeckCard{Kind: deckKindConcept, Author: s.pusherAuthor(ctx, sg.by, names)}
+	for _, sg := range in.writes {
+		may, err := rv.terms.answers(p.ID, sg)
+		if err != nil {
+			return nil, err
+		}
+		if !may.drops {
+			continue
+		}
+		card := contextDeckCard{Kind: deckKindConcept, Author: s.pusherAuthor(ctx, sg.by, held.names)}
 		card.judge(rv, platauth.PermManageTerms, true, true, false)
 		if card.Basis == contextop.BasisSelfReview && sg.selfReviewed(src, rv, selfReviews) {
 			continue
 		}
-		e, ok := sg.queued(held, p.ID, p.DefaultSourceLanguage)
-		if !ok {
-			continue
-		}
-		if e.Locale != "" && (!p.may.ReachesLanguage(e.Locale) || len(locales) > 0 && !slices.Contains(locales, e.Locale)) {
+		var e queueEntry
+		first := slices.IndexFunc(held.projects, func(q *queueProject) (listed bool) {
+			if slices.Contains(sg.holders(), q.ID) {
+				e, listed = q.suggestedEntry(sg, held.concepts, locales)
+			}
+			return listed
+		})
+		if first < 0 || held.projects[first].ID != p.ID {
 			continue
 		}
 		e.Project, e.ProjectName, e.Stream, e.Mine = p.ID, p.Name, p.stream, card.OwnWork
 		out = append(out, queueRow{key: []string{"1", sg.op.ID}, entry: e})
 	}
 	return out, nil
+}
+
+// suggestedEntry is a suggested write as an entry of the project, for a caller
+// whose languages reach it, narrowed to locales.
+func (p *queueProject) suggestedEntry(sg suggestedTerm, held map[string]termtypes.Concept, locales []string) (queueEntry, bool) {
+	e, ok := sg.queued(held, p.ID, p.DefaultSourceLanguage)
+	if !ok || e.Locale == "" {
+		return e, ok
+	}
+	return e, p.may.ReachesLanguage(e.Locale) && (len(locales) == 0 || slices.Contains(locales, e.Locale))
 }
 
 // addedTranslation is the one term that now has and was has not, where it is a
@@ -487,170 +571,253 @@ func (sg suggestedTerm) selfReviewed(src deckSource, rv deckReviewer, reviews ma
 // suggestedTermCard is the write op as a card for the reviewer: what a keep
 // would change, who wrote it and what the reviewer may do. It reports false for
 // a write that waits for no answer of theirs.
-func (s *Server) suggestedTermCard(ctx context.Context, src deckSource, rv deckReviewer, op string) (contextDeckCard, suggestedTerm, bool, error) {
-	writes, err := s.suggestedTerms(ctx, src)
+func (s *Server) suggestedTermCard(ctx context.Context, src deckSource, rv deckReviewer, op string, suggests bool) (contextDeckCard, suggestedTerm, bool, error) {
+	logs, err := s.suggestedTerms(ctx, src.project, func(projectID string, sg suggestedTerm) bool {
+		return projectID == src.project.ID && sg.op.ID == op
+	})
 	if err != nil {
 		return contextDeckCard{}, suggestedTerm{}, false, err
 	}
+	writes := logs[src.project.ID].writes
 	i := slices.IndexFunc(writes, func(sg suggestedTerm) bool { return sg.op.ID == op })
 	if i < 0 {
 		return contextDeckCard{}, suggestedTerm{}, false, nil
 	}
-	card, ok, err := s.cardOfSuggested(ctx, src, rv, writes[i])
-	return card, writes[i], ok, err
+	sg := writes[i]
+	card, err := s.cardOfSuggested(ctx, src.project, src.key, rv, sg, map[string]string{}, suggests)
+	if err != nil {
+		return contextDeckCard{}, suggestedTerm{}, false, err
+	}
+	reviews := contextop.SelfReviews(src.records)
+	if card.Basis == contextop.BasisSelfReview && sg.selfReviewed(src, rv, reviews) {
+		return contextDeckCard{}, sg, false, nil
+	}
+	if sr := reviews[sg.self()]; sr.Current(sg.op.ID) {
+		card.SelfReview = &contextDeckSelfReview{By: sr.By.Name, At: sr.At}
+	}
+	return card, sg, true, nil
 }
 
-func (s *Server) cardOfSuggested(ctx context.Context, src deckSource, rv deckReviewer, sg suggestedTerm) (contextDeckCard, bool, error) {
+// cardOfSuggested is the card of a write whose effect was read, before
+// anybody's self-review of it. names caches the names of members.
+func (s *Server) cardOfSuggested(ctx context.Context, project *platstore.Project, key workspace.ProjectKey, rv deckReviewer, sg suggestedTerm, names map[string]string, suggests bool) (contextDeckCard, error) {
 	var none contextDeckCard
-	effect, err := s.suggestionEffect(ctx, src.project.ID, src.key, sg.op.ID)
-	if admission.IsNotWaiting(err) {
-		return none, false, nil
-	}
-	if err != nil {
-		return none, false, err
-	}
+	effect := sg.effect
 	base, err := effect.Revision()
 	if err != nil {
-		return none, false, err
+		return none, err
 	}
-	source := src.project.DefaultSourceLanguage
+	may, err := rv.terms.answers(project.ID, sg)
+	if err != nil {
+		return none, err
+	}
+	source := project.DefaultSourceLanguage
 	card := contextDeckCard{
 		Item: contextop.ItemRef{Kind: contextop.ItemOp, ID: sg.op.ID}, Kind: deckKindConcept,
 		Revision: sg.op.ID, BaseRevision: base,
 		Status: string(optypes.StatusSuggested), Language: string(source), At: sg.op.At,
-		Author:  s.pusherAuthor(ctx, sg.by, map[string]string{}),
+		Author:  s.pusherAuthor(ctx, sg.by, names),
 		governs: len(effect.Rules) > 0,
 	}
-	card.show(sg, effect, src.project.ID, source)
-	card.judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), src.key != "", false)
+	card.show(sg, *effect, project.ID, source)
+	card.judge(rv, platauth.PermManageTerms, may.drops, key != "", suggests)
 	switch {
 	case effect.Elsewhere():
 		card.refuseKeep(keepRefusedOtherProject)
 	case !effect.Changes():
 		card.refuseKeep(keepRefusedNoChange)
+	case suggests:
+		// Admission leaves a keep as a suggestion where it lands beyond the
+		// reader's rights.
+	case may.here && !may.drops:
+		card.KeepRefused = keepRefusedElsewhere
+	case !may.keeps:
+		card.refuseKeep(keepRefusedElsewhere)
 	}
-	reviews := contextop.SelfReviews(src.records)
-	if card.Basis == contextop.BasisSelfReview && sg.selfReviewed(src, rv, reviews) {
-		return none, false, nil
-	}
-	if sr := reviews[sg.self()]; sr.Current(sg.op.ID) {
-		card.SelfReview = &contextDeckSelfReview{By: sr.By.Name, At: sr.At}
-	}
-	return card, true, nil
+	return card, nil
 }
 
-// suggestedLanguage is a language a suggested write adds to a concept.
-type suggestedLanguage struct {
-	concept string
-	locale  model.LocaleID
-}
-
-// suggestedLanguages is the languages that the project's suggested writes add
-// to the listed concepts, each with the operation that adds it. A language is
-// added where the concept has no term to use in it and the write brings one. A
-// write whose card offers the reviewer no keep adds none.
-func (s *Server) suggestedLanguages(ctx context.Context, src deckSource, rv deckReviewer, concepts []string) (map[suggestedLanguage]string, error) {
-	out := map[suggestedLanguage]string{}
-	if len(concepts) == 0 {
-		return out, nil
-	}
-	writes, err := s.suggestedTerms(ctx, src)
-	if err != nil {
-		return nil, err
-	}
-	writes = slices.DeleteFunc(writes, func(sg suggestedTerm) bool {
-		return !slices.ContainsFunc(sg.change.PutConcepts, func(cp termtypes.Concept) bool { return slices.Contains(concepts, cp.ID) })
-	})
-	if len(writes) == 0 {
-		return out, nil
-	}
-	held, err := s.heldConcepts(ctx, src.wsSlug, concepts)
-	if err != nil {
-		return nil, err
-	}
-	for _, sg := range writes {
-		added := map[suggestedLanguage]string{}
-		for _, cp := range sg.change.PutConcepts {
-			was, ok := held[cp.ID]
-			if !ok || !slices.Contains(concepts, cp.ID) {
+// settledBySuggestion is which of the server's proposals in waiting the
+// reviewer meets as a member's suggestion: a write in the workspace's logs
+// that brings the concept a term to use in the proposal's language, where its
+// card offers them a keep. Each is named with the operation of the write. A
+// proposal is shown again once the write is dropped.
+func (s *Server) settledBySuggestion(ctx context.Context, rv deckReviewer, wsSlug string, logs map[string]suggestedInProject, waiting map[termproposal.Pair]bool) (map[termproposal.Pair]string, error) {
+	out := map[termproposal.Pair]string{}
+	names := map[string]string{}
+	for _, projectID := range slices.Sorted(maps.Keys(logs)) {
+		in := logs[projectID]
+		var project *platstore.Project
+		for _, sg := range in.writes {
+			if sg.effect == nil {
 				continue
 			}
-			for _, t := range cp.Terms {
-				if !sameLanguage(t.Locale, src.project.DefaultSourceLanguage) && len(cp.UsableTerms(t.Locale)) > 0 && len(was.UsableTerms(t.Locale)) == 0 {
-					added[suggestedLanguage{concept: cp.ID, locale: model.NormalizeLocale(t.Locale)}] = sg.op.ID
+			may, err := rv.terms.answers(projectID, sg)
+			if err != nil {
+				return nil, err
+			}
+			if !may.keeps {
+				continue
+			}
+			if project == nil {
+				if project, err = s.ContentStore.GetProject(ctx, projectID); err != nil {
+					return nil, err
 				}
 			}
-		}
-		if len(added) == 0 {
-			continue
-		}
-		card, ok, err := s.cardOfSuggested(ctx, src, rv, sg)
-		if err != nil {
-			return nil, err
-		}
-		if ok && slices.Contains(card.Actions, deckActionKeep) {
-			maps.Copy(out, added)
+			adds := sg.translates(waiting, project.DefaultSourceLanguage)
+			if len(adds) == 0 {
+				continue
+			}
+			there, err := rv.in(projectID)
+			if err != nil {
+				return nil, err
+			}
+			card, err := s.cardOfSuggested(ctx, project, in.key, there, sg, names, false)
+			if err != nil {
+				return nil, err
+			}
+			if !slices.Contains(card.Actions, deckActionKeep) {
+				continue
+			}
+			if card.Basis == contextop.BasisSelfReview {
+				src, err := s.contextDeckSource(ctx, project.WorkspaceID, wsSlug, project, rv.userID)
+				if err != nil {
+					return nil, err
+				}
+				if sg.selfReviewed(src, there, contextop.SelfReviews(src.records)) {
+					continue
+				}
+			}
+			for _, pair := range adds {
+				out[pair] = sg.op.ID
+			}
 		}
 	}
 	return out, nil
 }
 
-// decideSuggestedTerm answers a decision about a suggested write of terms.
-// Keep records its change again under the member, reject records that it is
-// dropped, and the terms follow the log. A keep acts on what the card showed: it
-// names the card's base_revision, and is refused as stale, with the card as it
-// reads now, when a keep would change something else by then. The keep of a
-// tool's work by the member who directed it is a self-review where the workspace
-// asks a second person.
+// namedIn is the concepts an entry of the queue names: the first each write
+// puts, and those it removes.
+func namedIn(logs map[string]suggestedInProject) []string {
+	named := map[string]bool{}
+	for _, in := range logs {
+		for _, sg := range in.writes {
+			if puts := sg.change.PutConcepts; len(puts) > 0 {
+				named[puts[0].ID] = true
+			}
+			for _, id := range sg.change.DeleteConcepts {
+				named[id] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(named))
+}
+
+// touches reports whether the write puts a term in the language of a waiting
+// proposal for its concept, which translates then reads more closely.
+func (sg suggestedTerm) touches(waiting map[termproposal.Pair]bool) bool {
+	for pair := range waiting {
+		for _, cp := range sg.change.PutConcepts {
+			if cp.ID == pair.Concept && slices.ContainsFunc(cp.Terms, func(t termtypes.Term) bool { return sameLanguage(t.Locale, pair.Locale) }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// translates is the proposals in waiting that the write would settle with a
+// term of its own.
+func (sg suggestedTerm) translates(waiting map[termproposal.Pair]bool, source model.LocaleID) []termproposal.Pair {
+	var out []termproposal.Pair
+	for pair := range waiting {
+		for _, cp := range sg.change.PutConcepts {
+			if cp.ID == pair.Concept && termcandidate.Translated(cp, source, pair.Locale) {
+				out = append(out, pair)
+			}
+		}
+	}
+	return out
+}
+
+// decideSuggestedTerm records the reader's answer to a suggested write of terms
+// from its card. A keep says which terms its card showed (BaseRevision).
 func (s *Server) decideSuggestedTerm(c *echo.Context, src deckSource, rv deckReviewer, req contextDeckDecideRequest) error {
+	if req.Text != "" {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "a wording is not offered on this card", Code: deckCodeNotOffered})
+	}
+	outcome, _, err := s.answerSuggestedTerm(c, src, rv, req, &req.BaseRevision, false)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome})
+}
+
+// answerSuggestedTerm keeps or drops (deckActionReject) the write of terms
+// req.Item that stands as a suggestion, for every route that answers one. The
+// reader may do what the write's card offers them, and admission judges the
+// answer again as it is recorded. Where suggests is set, the card offers an
+// answer to a member who may not decide too, and admission records theirs as a
+// suggestion.
+//
+// A keep records the change again under the member, a drop records that it is
+// set aside, and the terms follow the log. shown is the revision of the terms
+// a keep decided on, nil from a caller that does not say: where a keep would
+// change something else by then it is refused as stale, with the card as it
+// reads now. The keep of a tool's work by the member who directed it is a
+// self-review where the workspace asks a second person.
+//
+// It returns how the answer ended and the operation that records it. It writes
+// a refusal and a self-review itself and returns errAnswered then.
+func (s *Server) answerSuggestedTerm(c *echo.Context, src deckSource, rv deckReviewer, req contextDeckDecideRequest, shown *string, suggests bool) (outcome, op string, err error) {
 	ctx := c.Request().Context()
-	card, sg, ok, err := s.suggestedTermCard(ctx, src, rv, req.Item.ID)
+	card, sg, ok, err := s.suggestedTermCard(ctx, src, rv, req.Item.ID, suggests)
 	keeps := req.Action == deckActionKeep
 	switch {
 	case err != nil:
-		return serverErr(c, err)
+		return "", "", answered(serverErr(c, err))
 	case !ok:
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: errNotOpen, Code: deckCodeNotPending})
-	case keeps && req.BaseRevision != "" && req.BaseRevision != card.BaseRevision:
-		return staleCard(c, card)
-	case !slices.Contains(card.Actions, req.Action) || req.Text != "":
-		return c.JSON(http.StatusForbidden, ErrorResponse{Error: req.Action + " is not offered on this card", Code: deckCodeNotOffered})
-	case keeps && req.BaseRevision == "":
-		return c.JSON(http.StatusPreconditionRequired, ErrorResponse{
+		return "", "", answered(c.JSON(http.StatusConflict, ErrorResponse{Error: errNotOpen, Code: deckCodeNotPending}))
+	case keeps && shown != nil && *shown != "" && *shown != card.BaseRevision:
+		return "", "", answered(staleCard(c, card))
+	case !slices.Contains(card.Actions, req.Action):
+		code := deckCodeNotOffered
+		if suggests {
+			code = cmp.Or(card.KeepRefused, code)
+		}
+		return "", "", answered(c.JSON(http.StatusForbidden, ErrorResponse{Error: req.Action + " is not offered on this card", Code: code}))
+	case keeps && shown != nil && *shown == "":
+		return "", "", answered(c.JSON(http.StatusPreconditionRequired, ErrorResponse{
 			Error: "this app does not say what it showed of the terms it decided on; update the app and refresh", Code: deckCodeUpdateApp,
-		})
+		}))
 	}
+	card.Item = sg.self()
 	by, outcome := projector.OriginDrop, deckOutcomeDropped
 	if keeps {
 		by, outcome = projector.OriginKeep, deckOutcomeKept
-		if card.Basis == contextop.BasisSelfReview && rv.person {
-			card.Item = sg.self()
-			return s.selfReviewCard(c, src, rv, card, req)
+		// Whoever manages no terms has no review to record: their keep stands
+		// as a suggestion.
+		if card.Basis == contextop.BasisSelfReview && rv.person && rv.perms.Has(platauth.PermManageTerms) {
+			return "", "", answered(s.selfReviewCard(c, src, rv, card, req, sg.heldBy[1:]...))
 		}
 	}
-	judged, _, err := s.recordSuggestionAnswer(c, src.project.ID, sg.op, sg.reader, by, &req.BaseRevision)
+	judged, op, err := s.recordSuggestionAnswer(c, admission.Project{ID: src.project.ID, Key: src.key}, sg.op, by, shown)
 	if errors.Is(err, errShownStale) {
-		return s.refuseStaleSuggested(c, src, rv, req.Item.ID)
+		return "", "", answered(s.refuseStaleSuggested(c, src, rv, req.Item.ID))
 	}
 	if err != nil {
-		if resp, ok := suggestionRefusal(c, err); ok {
-			return resp
-		}
-		if resp, ok := admissionRefusal(c, err); ok {
-			return resp
-		}
-		return serverErr(c, err)
+		return "", "", answered(suggestionAnswerErr(c, err))
 	}
 	if len(judged.IDs(contextop.Suggested)) > 0 {
-		return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeWaiting})
+		return deckOutcomeWaiting, op, nil
 	}
 	if err := s.materializeProjectTerms(ctx, src.project.ID); err != nil {
-		return serverErr(c, err)
+		return "", "", answered(serverErr(c, err))
 	}
 	if keeps {
 		s.recordSelfReview(c, src, rv, card)
 	}
-	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome})
+	return outcome, op, nil
 }
 
 // errNotOpen says a suggestion is decided already, or was never one.
@@ -672,7 +839,7 @@ func (s *Server) refuseStaleSuggested(c *echo.Context, src deckSource, rv deckRe
 	if err != nil {
 		return serverErr(c, err)
 	}
-	card, _, ok, err := s.suggestedTermCard(ctx, src, rv, op)
+	card, _, ok, err := s.suggestedTermCard(ctx, src, rv, op, false)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -686,71 +853,99 @@ func (s *Server) refuseStaleSuggested(c *echo.Context, src deckSource, rv deckRe
 // other than the suggestion's.
 var errOtherProject = errors.New("the suggestion would change a term of another project")
 
-// suggestionRefusal answers an error that the suggestion itself caused: it is
-// decided already, or belongs to a term of another project.
-func suggestionRefusal(c *echo.Context, err error) (error, bool) {
+// suggestionAnswerErr answers for an answer that recordSuggestionAnswer did not
+// record.
+func suggestionAnswerErr(c *echo.Context, err error) error {
 	switch {
 	case admission.IsNotWaiting(err):
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: errNotOpen, Code: deckCodeNotPending}), true
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: errNotOpen, Code: deckCodeNotPending})
 	case errors.Is(err, errOtherProject):
-		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: keepRefusedOtherProject}), true
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: keepRefusedOtherProject})
 	}
-	return nil, false
+	if resp, ok := admissionRefusal(c, err); ok {
+		return resp
+	}
+	return serverErr(c, err)
 }
 
-// recordSuggestionAnswer records a keep or a drop (by) of the suggestion op in
-// the project's log under the request's member. It answers how admission
-// judged it, and the id of the operation it recorded.
+// recordSuggestionAnswer records a keep or a drop (by) of the suggestion op of
+// a project under the request's member, in every log that holds the suggestion.
+// The answers stand or fall as one. It returns how admission judged them, and
+// the id they share.
 //
 // A keep never writes over a term of another project (errOtherProject). shown,
 // for an answer to a card, is the base_revision the card carried: the
 // suggestion must still be open, and a keep must still change exactly that
 // (errShownStale). Both are read on the transaction that records the answer,
 // under the lock every write of the workspace's terms takes.
-func (s *Server) recordSuggestionAnswer(c *echo.Context, projectID string, op workspace.Op, reader projector.LogReader, by string, shown *string) (contextop.Judged, string, error) {
-	ctx := c.Request().Context()
+func (s *Server) recordSuggestionAnswer(c *echo.Context, project admission.Project, op workspace.Op, by string, shown *string) (contextop.Judged, string, error) {
 	var judged contextop.Judged
-	var answer workspace.Op
-	var err error
-	if by == projector.OriginKeep {
-		answer, err = projector.KeepSuggestion(ctx, reader, op, time.Now())
-	} else {
-		answer, err = projector.DropSuggestion(op, time.Now())
-	}
-	if err != nil {
-		return judged, "", err
-	}
-	objects, ok := s.contextObjects()
+	txs, ok := platstore.ContextTxs(s.ContentStore)
 	if !ok {
-		return judged, "", errors.New("context objects not configured")
+		return judged, "", errNoContextTx
 	}
-	log := &contextLog{
-		objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
-		member: s.ledgerMemberOf(c), nameOf: s.ledgerName,
+	member := s.ledgerMemberOf(c)
+	if member.Principal != nil {
+		// An answer lands wherever the suggestion is held, and a keep
+		// wherever its terms apply.
+		p, err := s.withLogProjects(c, *member.Principal)
+		if err != nil {
+			return judged, "", err
+		}
+		member.Principal = &p
 	}
-	log.onJudged = func(j contextop.Judged) { judged = j }
-	if keeps := by == projector.OriginKeep; keeps || shown != nil {
-		log.check = func(ctx context.Context, tx platstore.ContextTx) error {
-			effect, err := admission.EffectOf(ctx, tx, admission.Project{ID: projectID, Key: op.Project}, op.ID)
-			if err != nil || !keeps {
-				return err
-			}
-			if effect.Elsewhere() {
-				return errOtherProject
-			}
-			if shown == nil {
-				return nil
-			}
-			now, err := effect.Revision()
-			if err == nil && now != *shown {
-				return errShownStale
-			}
+	id := ""
+	err := txs.InContextTx(c.Request().Context(), func(ctx context.Context, tx platstore.ContextTx) error {
+		if err := tx.LockWorkspace(ctx, project.ID); err != nil {
 			return err
 		}
+		logs, err := admission.ReadWorkspace(ctx, tx, project)
+		if err != nil {
+			return err
+		}
+		if err := stillShown(ctx, logs, project.ID, op.ID, by == projector.OriginKeep, shown); err != nil {
+			return err
+		}
+		copies := logs.Copies(project.ID, op.ID)
+		if len(copies) == 0 {
+			// A change that waits to settle the suggestion settled it
+			// meanwhile, and the answer is recorded beside it.
+			copies = []admission.Copy{{Project: project, Op: op}}
+		}
+		parts, err := logs.Answers(ctx, copies, by)
+		if err != nil {
+			return err
+		}
+		all, err := admission.AdmitAnswer(ctx, tx, member.admissionPrincipal(project.ID), parts)
+		if err == nil {
+			judged, id = all[0], parts[0].Batch.Ops[0].ID
+		}
+		return err
+	})
+	return judged, id, err
+}
+
+// stillShown refuses an answer to a suggestion that is not open any more, or
+// whose keep would write over a term of another project or change something else
+// than the card showed (recordSuggestionAnswer). A drop without a card is
+// recorded whatever the suggestion would change.
+func stillShown(ctx context.Context, logs *admission.Reading, projectID, op string, keeps bool, shown *string) error {
+	if !keeps && shown == nil {
+		return nil
 	}
-	recorded, err := log.Record(ctx, answer)
-	if err != nil || len(recorded) == 0 {
-		return judged, "", err
+	effect, err := logs.EffectOf(ctx, projectID, op)
+	if err != nil || !keeps {
+		return err
 	}
-	return judged, recorded[0].ID, nil
+	if effect.Elsewhere() {
+		return errOtherProject
+	}
+	if shown == nil {
+		return nil
+	}
+	now, err := effect.Revision()
+	if err == nil && now != *shown {
+		return errShownStale
+	}
+	return err
 }

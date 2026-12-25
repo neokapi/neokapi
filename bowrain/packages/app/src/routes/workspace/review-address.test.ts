@@ -36,6 +36,15 @@ describe("the address of an item of the queue", () => {
       },
     ],
     [
+      "suggested:0op1",
+      {
+        ...place,
+        id: "0op1",
+        kind: "suggestion",
+        term: { item: { kind: "op", id: "0op1" }, text: "" },
+      },
+    ],
+    [
       "translation:u-a::b::de",
       {
         ...place,

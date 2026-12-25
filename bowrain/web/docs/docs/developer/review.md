@@ -46,7 +46,11 @@ there, and reads the sections in order until the page is full.
 
 A rule that corrections suggest and that is already proposed for the terms
 store appears once, as the proposed term. A suggestion that a member kept, and
-whose answer waits in an open change, appears once too, as the change.
+whose answer waits in an open change, appears once too, as the change. A
+translation the server proposes gives way to a member's suggestion for the same
+concept and language, for a reader who may keep that suggestion
+(`settledBySuggestion` in `server/suggested_terms.go`). The logs of the
+workspace are read once for a request (`admission.ReadWorkspace`).
 
 The entry has an address and one line. The page reads the rest when it opens the
 entry. For a proposed term, `server/handlers_context_uses.go` finds where the project
@@ -88,14 +92,20 @@ Follow them in `server/handlers_context_deck.go`.
    (`writes`), the concepts it removes (`removed`) and how many links it
    changes (`links`). `more_details` says that it changes something else of a
    concept. A concept of another project is marked `other_project`, nothing of
-   it as it is now is sent, and the card offers no keep.
+   it as it is now is sent, and the card offers no keep. A term that applies in
+   a project where the reader does not manage terms offers none either, with
+   `keep_refused` set to `elsewhere`. The card of a proposal lists its one
+   concept in `writes` the same way.
 6. A keep of such a term sends back the card's `base_revision`, which covers
    every concept and link the operation writes. Without it the server answers
    428. The server compares it again on the transaction that records the keep,
    under the lock that every write of the workspace's terms takes. When
    something changed in the meantime it answers 409 `stale` with the card as it
    reads now. A keep records the same change under the member who keeps it. A
-   reject needs the operation alone, and records that it is dropped.
+   reject needs the operation alone, and records that it is dropped. Both are
+   recorded in every log that holds the suggestion
+   (`admission.Reading.Copies`), so an answer takes the right to manage terms
+   in each of those projects.
 7. A card for a pushed change that waits for review carries `approval`: who
    proposed it (`proposed_by`, by name), the waiting operations, each
    governed rule they change and a digest of those changes.

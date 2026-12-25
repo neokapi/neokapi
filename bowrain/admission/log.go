@@ -147,6 +147,12 @@ func ReadProjectLog(ctx context.Context, r ObjectReader, projectID string, key w
 	if err != nil {
 		return nil, err
 	}
+	return logOf(ctx, r, projectID, key, versions)
+}
+
+// logOf reads a project's log from the segments that versions names
+// (ReadProjectLog).
+func logOf(ctx context.Context, r ObjectReader, projectID string, key workspace.ProjectKey, versions map[string]platstore.ObjectVersion) ([]Entry, error) {
 	// The segments are decoded once for every reader of the log
 	// (platstore.LogSegments).
 	segs, err := platstore.LogSegments.Segments(ctx, r, projectID, key, versions)
@@ -189,6 +195,12 @@ func ReadJudged(ctx context.Context, r ObjectReader, projectID string) (map[stri
 	if err != nil {
 		return nil, err
 	}
+	return judgedBy(ctx, r, projectID, names)
+}
+
+// judgedBy reads what the named judgement objects of a project admitted
+// (ReadJudged).
+func judgedBy(ctx context.Context, r ObjectReader, projectID string, names []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, name := range names {
 		ck := partjoin.NUL(projectID, name)

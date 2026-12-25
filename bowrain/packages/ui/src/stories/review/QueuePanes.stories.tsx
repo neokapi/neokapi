@@ -29,6 +29,7 @@ import {
   sampleProposal,
   shopPlace,
   sourceEntry,
+  elsewhereTermCard,
   otherProjectTermCard,
   otherProjectTermEntry,
   removedTermsCard,
@@ -302,6 +303,22 @@ export const TermsRemoved: StoryObj = story(
   />,
   {
     contextCards: [removedTermsCard],
+    contextUses: { blocks: 2, places: [shopPlace], complete: true },
+  },
+);
+
+/** The reader manages the terms of this project, and not of the others the term applies in. */
+export const TermAlsoElsewhere: StoryObj = story(
+  <TermDetail
+    {...acts}
+    {...read}
+    entry={suggestedTermEntry}
+    item={elsewhereTermCard.item}
+    projectId="p1"
+    stream="main"
+  />,
+  {
+    contextCards: [elsewhereTermCard],
     contextUses: { blocks: 2, places: [shopPlace], complete: true },
   },
 );

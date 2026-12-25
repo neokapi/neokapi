@@ -25,6 +25,8 @@ import {
 import { act, paneProps, renderPane } from "./reviewPane";
 
 const valueOf = (field: HTMLElement) => (field as HTMLInputElement).value;
+/** The line that shows a term of the concept. */
+const line = (text: string) => screen.getByText(text).parentElement;
 
 describe("a proposed term", () => {
   function open(
@@ -102,8 +104,43 @@ describe("a proposed term", () => {
 
   it("names the forms to a reader who may not keep it", async () => {
     open({ actions: ["reject"], keep_refused: "own_work" });
-    expect(await screen.findByText("sporingssiden, sporingssider, sporingssidene")).toBeVisible();
+    expect(await screen.findByText("sporingsside")).toBeVisible();
+    expect(line("sporingsside")).toHaveTextContent(
+      "also sporingssiden, sporingssider, sporingssidene",
+    );
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("shows what a keep leaves of the term, in the wording the reader gives it", async () => {
+    open();
+    const wording = await screen.findByRole("textbox", { name: "Wording to keep" });
+    expect(screen.getByText("Where a parcel is now.")).toBeInTheDocument();
+    expect(line("tracking page")).toHaveTextContent(/^tracking pageApproved$/);
+    expect(line("sporing")).toHaveTextContent(/^sporingDeprecated$/);
+    expect(line("sporingsside")).toHaveTextContent(/^sporingssidePreferredNewalso sporingssiden, /);
+
+    await userEvent.clear(wording);
+    await userEvent.type(wording, "følgeside");
+    expect(line("følgeside")).toHaveTextContent(/^følgesidePreferredNew$/);
+    expect(screen.queryByText("sporingsside")).toBeNull();
+    expect(line("sporing")).toHaveTextContent(/^sporingDeprecated$/);
+
+    // A term it has already is the one to use from then on, and not added.
+    await userEvent.clear(wording);
+    await userEvent.type(wording, "Sporing");
+    expect(line("sporing")).toHaveTextContent(/^sporingDeprecatedPreferred$/);
+    expect(screen.queryByText("Sporing")).toBeNull();
+  });
+
+  it("says that a term also applies where the reader manages none", async () => {
+    open({ actions: ["reject"], keep_refused: "elsewhere" });
+    expect(
+      await screen.findByText(
+        "This also applies where you don’t manage terms, so another member keeps it.",
+      ),
+    ).toBeInTheDocument();
+    expect(act("keep")).toBeDisabled();
+    expect(act("reject")).toBeEnabled();
   });
 
   it("is kept once by Enter, and never by the Enter that ends a composition", async () => {
@@ -255,7 +292,6 @@ describe("a term somebody suggested", () => {
     await waitFor(() => expect(act("keep")).toBeEnabled());
     const crossedOut = [...container.querySelectorAll("del")].map((e) => e.textContent);
     expect(crossedOut).toEqual(["Where an order is.", "sporing", "Fails"]);
-    const line = (text: string) => screen.getByText(text).parentElement;
     expect(line("sporingsside")).toHaveTextContent("sporingssideApprovedNew");
     expect(line("suivi")).toHaveTextContent("suiviAdmittedForbidden");
     expect(line("tracking page")).toHaveTextContent(
