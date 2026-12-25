@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -145,9 +144,10 @@ func TestVoiceParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	var stored VoiceProfileResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &stored))
 	require.NotEmpty(t, stored.Revision)
-	rec = memoryReq(t, srv, http.MethodPut, "/api/v1/test/voice-profiles/"+fixture.VoiceID, token, fmt.Sprintf(
-		`{"name":"Fjordline","description":"Plain, exact writing for people who read closely.","tone":{"personality":["clear","restrained"],"formality":"neutral"},"base_revision":%q}`,
-		stored.Revision))
+	save, err := voiceSave(*stored.VoiceProfile,
+		`{"name":"Fjordline","description":"Plain, exact writing for people who read closely.","tone":{"personality":["clear","restrained"],"formality":"neutral"}}`)
+	require.NoError(t, err)
+	rec = memoryReq(t, srv, http.MethodPatch, "/api/v1/test/voice-profiles/"+fixture.VoiceID, token, save)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	// The decision context of the web approval, after the edit, names the

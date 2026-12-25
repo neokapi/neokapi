@@ -582,21 +582,6 @@ type AddConceptRequest struct {
 	Terms          []TermInfoResponse `json:"terms"`
 }
 
-// UpdateConceptRequest holds parameters for updating a concept.
-type UpdateConceptRequest struct {
-	Domain     string `json:"domain"`
-	Definition string `json:"definition"`
-	// DoNotTranslate names the concept's do-not-translate flag. Setting or
-	// clearing it is governed and refused here; an update that omits it, or
-	// names the stored value, keeps it.
-	DoNotTranslate *bool              `json:"do_not_translate,omitempty"`
-	Terms          []TermInfoResponse `json:"terms"`
-	// BaseRevision is the concept's revision as the editor read it. An update
-	// without one is refused (428); one the concept has moved on from is
-	// refused with the current concept (409).
-	BaseRevision string `json:"base_revision"`
-}
-
 // ImportCSVRequest holds parameters for CSV term import.
 type ImportCSVRequest struct {
 	CSVContent   string `json:"csv_content"`

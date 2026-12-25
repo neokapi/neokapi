@@ -1,6 +1,13 @@
 import { Button, Card, Input, Label, Switch } from "@neokapi/ui-primitives";
 import { useState, useCallback } from "react";
-import type { VoiceProfile, ToneProfile, StyleRules, VoiceExample, PersonaOverride } from "./types";
+import type {
+  CreateVoiceProfileRequest,
+  VoiceProfile,
+  ToneProfile,
+  StyleRules,
+  VoiceExample,
+  PersonaOverride,
+} from "./types";
 import { ArrowLeft, Check } from "../components/icons";
 import { defaultTone, defaultStyle } from "./defaults";
 import { DEFAULT_MIN_SCORE } from "./complianceBar";
@@ -22,12 +29,11 @@ import {
 
 interface VoiceProfileWizardProps {
   profile?: VoiceProfile;
-  onSave: (
-    data: Omit<
-      VoiceProfile,
-      "id" | "workspace_id" | "version" | "created_at" | "updated_at" | "created_by"
-    >,
-  ) => void;
+  /**
+   * `opened` is the profile the person started from. The page can hold a later
+   * one by now, which the person has not seen.
+   */
+  onSave: (data: CreateVoiceProfileRequest, opened?: VoiceProfile) => void;
   onCancel: () => void;
 }
 
@@ -42,6 +48,7 @@ const steps = [
 type StepKey = (typeof steps)[number]["key"];
 
 export function VoiceProfileWizard({ profile, onSave, onCancel }: VoiceProfileWizardProps) {
+  const [opened] = useState(profile);
   const [currentStep, setCurrentStep] = useState<StepKey>("identity");
   const [name, setName] = useState(profile?.name ?? "");
   const [description, setDescription] = useState(profile?.description ?? "");
@@ -71,16 +78,19 @@ export function VoiceProfileWizard({ profile, onSave, onCancel }: VoiceProfileWi
   const handleSubmit = useCallback(() => {
     const bar = parseMinScore(minScoreText);
     if (!bar.valid) return;
-    onSave({
-      name,
-      description,
-      tone,
-      style,
-      examples,
-      personas,
-      min_score: bar.value,
-    });
-  }, [name, description, tone, style, examples, personas, minScoreText, onSave]);
+    onSave(
+      {
+        name,
+        description,
+        tone,
+        style,
+        examples,
+        personas,
+        min_score: bar.value,
+      },
+      opened,
+    );
+  }, [name, description, tone, style, examples, personas, minScoreText, onSave, opened]);
 
   const isLastStep = currentIndex === steps.length - 1;
   const canProceed = currentStep === "identity" ? name.trim().length > 0 && minScore.valid : true;

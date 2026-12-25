@@ -351,12 +351,11 @@ func TestVoiceAnswer_TakesTheRevisionShown(t *testing.T) {
 	}
 	refused("")
 
-	var now struct {
-		Revision string `json:"revision"`
-	}
+	var now coreprofile.VoiceProfile
 	w.get(t, "voice-profiles/docs", w.owner, &now)
-	require.Equal(t, http.StatusOK, do(t, w.srv, http.MethodPut, "/api/v1/test/voice-profiles/docs", w.owner,
-		`{"name":"Docs","tone":{"formality":"casual"},"base_revision":"`+now.Revision+`"}`))
+	casual, err := voiceSave(now, `{"name":"Docs","tone":{"formality":"casual"}}`)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, do(t, w.srv, http.MethodPatch, "/api/v1/test/voice-profiles/docs", w.owner, casual))
 	moved := w.about(t, "p-asked", "voice").Voice
 	require.Equal(t, []screentypes.VoiceChangeDTO{{Field: "tone.formality", From: "casual", To: "formal"}}, moved.Changes)
 	refused(shown)

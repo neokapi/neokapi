@@ -56,7 +56,7 @@ func (s *Server) registerConceptRoutes(g *echo.Group) {
 	g.POST("/concepts/rebuild", s.HandleRebuildTerms)
 
 	g.GET("/concepts/:cid", s.HandleGetConcept)
-	g.PUT("/concepts/:cid", s.HandleUpdateConcept)
+	g.PATCH("/concepts/:cid", s.HandleUpdateConcept)
 	g.DELETE("/concepts/:cid", s.HandleDeleteConcept)
 	g.POST("/concepts/:cid/widen", s.HandleWidenConcept)
 
@@ -92,7 +92,7 @@ func (s *Server) registerConceptRoutes(g *echo.Group) {
 // ---------------------------------------------------------------------------
 // Shared request/response DTOs (concept-graph-specific; concept and term DTOs
 // are reused from editor.go: ConceptInfoResponse, TermInfoResponse,
-// AddConceptRequest, UpdateConceptRequest, TermSearchResponse).
+// AddConceptRequest, TermSearchResponse).
 // ---------------------------------------------------------------------------
 
 // AddConceptRelationRequest creates a relation from the path concept (the
@@ -486,77 +486,6 @@ func (s *Server) HandleGetConcept(c *echo.Context) error {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", c.Param("cid"))})
 	}
 	return c.JSON(http.StatusOK, conceptInfoAt(concept, rev))
-}
-
-// HandleUpdateConcept applies ordinary concept edits (definition, notes,
-// non-status term metadata, adding admitted/approved/proposed/deprecated terms).
-// A governed transition (setting a term forbidden or preferred, un-forbidding a
-// term) is refused with a change-set hint; it travels through a change-set.
-func (s *Server) HandleUpdateConcept(c *echo.Context) error {
-	if s.wsStores == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
-	}
-
-	ws := c.Param("ws")
-	cid := c.Param("cid")
-	wsID, _ := c.Get("workspace_id").(string)
-	actor, _ := c.Get("user_id").(string)
-
-	var req UpdateConceptRequest
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-
-	tb, err := s.wsStores.getTerms(c.Request().Context(), ws)
-	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
-	}
-
-	existing, ok, err := tb.GetConcept(c.Request().Context(), cid)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	if !ok {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
-	}
-	if !termscope.VisibleTo(existing, s.viewableProjects(c)) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
-	}
-	out, err := s.requireConceptWrite(c, existing)
-	if err != nil {
-		return err
-	}
-	if req.BaseRevision == "" {
-		return refuseUnversioned(c, "this concept")
-	}
-
-	newTerms := venue.EditedTerms(existing.Terms, req.Terms)
-	if terms.GovernedUpdate(existing.Terms, newTerms) {
-		return conceptGovernedConflict(c, "a term status transition to/from forbidden or preferred")
-	}
-	if req.DoNotTranslate != nil && *req.DoNotTranslate != existing.DoNotTranslate {
-		return conceptGovernedConflict(c, "setting or clearing a concept's do-not-translate flag")
-	}
-
-	existing.Domain = req.Domain
-	existing.Definition = req.Definition
-	existing.Terms = newTerms
-	existing.UpdatedAt = time.Now()
-
-	// The edit was made on what the person read: the store writes it only
-	// when the concept is still at that revision, in the statement that
-	// writes. The governed-transition checks above read the stored concept,
-	// and a concept that moved since is refused before it could matter.
-	if _, err := tb.UpdateConcept(c.Request().Context(), existing, "", req.BaseRevision); err != nil {
-		return refuseConceptWrite(c, err)
-	}
-
-	if !out.Suggested() {
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptUpdated, wsID, cid, actor),
-		})
-	}
-	return termsWritten(c, out, http.StatusNoContent, nil)
 }
 
 // HandleDeleteConcept refuses a direct concept deletion: a deletion is governed

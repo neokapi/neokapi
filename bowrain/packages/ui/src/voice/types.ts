@@ -28,6 +28,8 @@ export interface StyleRules {
   contractions: "always" | "sometimes" | "never";
   prohibited_patterns?: Pattern[];
   required_patterns?: Pattern[];
+  /** The rules for comments in code, which a checkout sets and the web keeps. */
+  comments?: Record<string, unknown>;
 }
 
 /**
@@ -98,7 +100,7 @@ export interface VoiceProfile {
    */
   min_score?: number;
   version: number;
-  /** Replaced on every write; an update names the revision it was based on. */
+  /** Replaced on every write; a delete names the revision it was based on. */
   revision?: string;
   created_at: string;
   updated_at: string;
@@ -244,12 +246,6 @@ export interface CreateVoiceProfileRequest {
    * bulk approve-passing count as compliant, so every write surface carries it.
    */
   min_score?: number;
-}
-
-export interface UpdateVoiceProfileRequest extends CreateVoiceProfileRequest {
-  id: string;
-  /** The revision of the profile the edit was made on; the server refuses an update without one. */
-  base_revision?: string;
 }
 
 // ── Correction-learning loop (AD-019) ──────────────────────────────────────

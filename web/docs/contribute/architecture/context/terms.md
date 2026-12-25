@@ -136,6 +136,30 @@ gave it its words
 The application records the review. A status alone gives no evidence of
 who approved it. An import can supply the status directly.
 
+### A concept or a voice open in several places {#saved-by-field}
+
+Several people can have one concept or one voice profile open on a server. A
+save (`venue.FieldSave`) names each field it changes, what the field held when
+the person opened the record, and what it shall hold. A term, a pattern, an
+example or a persona is one entry of its field, and a change names that entry
+and no other. The server writes the changes into the record as it stands, in one
+write:
+
+- A field that still holds what the person started from takes the new value.
+  What others changed in the rest of the record stays.
+- A field that already holds the new value has nothing to write.
+- A field that holds anything else was changed by somebody else meanwhile. The
+  server then writes none of the save and answers with each such field, what it
+  holds and the record as it stands (`venue.BothChanged`). The person decides.
+  An entry added under a name the field holds already is such a change too.
+
+The server judges the record the changes add up to: whether the edit is
+governed, and where the person may write. A save that takes a term out and adds
+it again without its validity or its competitor mark is therefore a governed
+edit, as is a new wording for a term that has one. A client sends as the starting value
+what the person saw when they opened the record. If it reads the record again
+and sends that value, the save writes over a change the person never saw.
+
 ### Governed writes in a shared log {#governed-writes-in-a-shared-log}
 
 A project that shares its context through a server also sends its terms

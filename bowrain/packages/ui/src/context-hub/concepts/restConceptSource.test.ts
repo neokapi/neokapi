@@ -121,16 +121,16 @@ function fakeAdapter(over: Partial<ApiAdapter> = {}): ApiAdapter {
     })),
     addConceptRelation: vi.fn(async () => relation({ id: "r-new", target_id: "c9" })),
     deleteConceptRelation: vi.fn(async () => undefined),
-    updateConcept: vi.fn(async () => undefined),
+    updateConcept: vi.fn(async () => conceptInfo()),
   };
   return { ...base, ...over } as unknown as ApiAdapter;
 }
 
 describe("createRestConceptSource", () => {
-  it("advertises every capability", () => {
+  it("says what it can do", () => {
     const source = createRestConceptSource(fakeAdapter(), WS);
     expect(resolveCapabilities(source)).toEqual({
-      editTerms: true,
+      editTerms: false,
       editRelations: true,
       markets: true,
       observations: true,
@@ -299,22 +299,34 @@ describe("createRestConceptSource", () => {
     expect(error.message).toMatch(/needs review/i);
   });
 
-  it("applies an ordinary setTermStatus via a whole-concept update", async () => {
+  it("changes the status of one term of the concept the person opened", async () => {
     const adapter = fakeAdapter();
     const source = createRestConceptSource(adapter, WS);
-
-    await source.setTermStatus!("c1", { locale: "de-DE", text: "Horizon" }, "approved");
-
-    expect(adapter.updateConcept).toHaveBeenCalledWith(WS, {
-      project_id: "p1",
-      concept_id: "c1",
-      domain: "Brand",
-      definition: "The flagship product.",
+    const opened = conceptInfo({
       terms: [
-        { text: "Skyline", locale: "en-US", status: "preferred", part_of_speech: "noun" },
-        { text: "Horizon", locale: "de-DE", status: "approved" },
+        { text: "Skyline", locale: "en-US", status: "preferred" },
+        // What an edit leaves alone travels with the term.
+        { text: "Horizon", locale: "de-DE", status: "admitted", validity: { tags: { a: "b" } } },
       ],
     });
+    const horizon = opened.terms[1];
+
+    await source.saveTermStatus(opened, horizon, "approved");
+
+    expect(adapter.updateConcept).toHaveBeenCalledWith(WS, "c1", {
+      changes: [{ field: "terms", was: horizon, now: { ...horizon, status: "approved" } }],
+    });
+    expect(adapter.getConcept).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing when nothing changed", async () => {
+    const adapter = fakeAdapter();
+    const opened = conceptInfo();
+    const saved = await createRestConceptSource(adapter, WS).saveDetails(opened, {
+      domain: opened.domain,
+    });
+    expect(saved).toBe(opened);
+    expect(adapter.updateConcept).not.toHaveBeenCalled();
   });
 
   it("carries a refused status change as the op to propose", async () => {
@@ -328,8 +340,9 @@ describe("createRestConceptSource", () => {
     });
     const source = createRestConceptSource(adapter, WS, { onGovernedEdit });
 
+    const opened = conceptInfo();
     await expect(
-      source.setTermStatus!("c1", { locale: "en-US", text: "Skyline" }, "forbidden"),
+      source.saveTermStatus(opened, opened.terms[0], "forbidden"),
     ).rejects.toBeInstanceOf(GovernedEditError);
     expect(onGovernedEdit).toHaveBeenCalledTimes(1);
     const refused = onGovernedEdit.mock.calls[0][0] as GovernedEditError;

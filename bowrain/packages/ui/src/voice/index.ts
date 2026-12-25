@@ -50,7 +50,6 @@ export type {
   VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  UpdateVoiceProfileRequest,
   SuggestedRule,
   RuleDecisionStatus,
   CandidateRule,

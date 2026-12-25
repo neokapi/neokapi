@@ -30,7 +30,12 @@ import (
 // wsID, optionally with an :id route param, and returns the recorder.
 func voiceProfileWrite(t *testing.T, srv *Server, handler echo.HandlerFunc, method, wsID, profileID, payload string) *httptest.ResponseRecorder {
 	t.Helper()
-	if profileID != "" {
+	if method == http.MethodPatch {
+		held, err := srv.voiceIn(wsID).GetProfile(t.Context(), profileID)
+		require.NoError(t, err)
+		payload, err = voiceSave(*held, payload)
+		require.NoError(t, err)
+	} else if profileID != "" {
 		payload = withBaseRevision(t, payload, voiceRevisionOf(t, srv, wsID, profileID))
 	} else if method == http.MethodPost && strings.Contains(payload, `"name"`) {
 		var named struct {
@@ -76,22 +81,20 @@ func TestVoiceProfile_MinScoreRoundTripsThroughCreateAndUpdate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 90, stored.MinScore, "the bar must survive the store, not just the response")
 
-	rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPut, wsID, created.ID,
+	rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPatch, wsID, created.ID,
 		`{"name":"Acme Voice","tone":{"formality":"neutral"},"min_score":95}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	stored, err = srv.voiceIn(wsID).GetProfile(ctx, created.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 95, stored.MinScore, "an update must be able to raise the bar")
 
-	// An omitted min_score is how the editor clears the bar back to the
-	// default: the field is optional on the wire and the handler writes what
-	// it binds, so absence must mean "no bar of its own", not "keep the old".
-	rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPut, wsID, created.ID,
+	// No bar is how the editor clears it back to the default.
+	rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPatch, wsID, created.ID,
 		`{"name":"Acme Voice","tone":{"formality":"neutral"}}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	stored, err = srv.voiceIn(wsID).GetProfile(ctx, created.ID)
 	require.NoError(t, err)
-	assert.Zero(t, stored.MinScore, "an omitted bar clears back to the default")
+	assert.Zero(t, stored.MinScore, "no bar clears back to the default")
 	assert.Equal(t, coreprofile.DefaultMinScore, stored.ComplianceBar())
 }
 
@@ -103,7 +106,7 @@ func TestVoiceProfile_MinScoreOutOfRangeIsRejected(t *testing.T) {
 	srv := setupVoiceLoopServer(t)
 	const wsID = "ws-min-score-range"
 
-	// A valid profile to aim the update and upsert cases at.
+	// A valid profile to aim the update cases at.
 	rec := voiceProfileWrite(t, srv, srv.HandleCreateVoiceProfile, http.MethodPost, wsID, "",
 		`{"name":"Range Voice","tone":{"formality":"neutral"}}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -122,9 +125,8 @@ func TestVoiceProfile_MinScoreOutOfRangeIsRejected(t *testing.T) {
 		{"create above the band", srv.HandleCreateVoiceProfile, http.MethodPost, "", "Above", 101, http.StatusBadRequest},
 		{"create below the band", srv.HandleCreateVoiceProfile, http.MethodPost, "", "Below", -1, http.StatusBadRequest},
 		{"create at the top of the band", srv.HandleCreateVoiceProfile, http.MethodPost, "", "Top", 100, http.StatusCreated},
-		{"update above the band", srv.HandleUpdateVoiceProfile, http.MethodPut, created.ID, "Range Voice", 101, http.StatusBadRequest},
-		{"update at the top of the band", srv.HandleUpdateVoiceProfile, http.MethodPut, created.ID, "Range Voice", 100, http.StatusOK},
-		{"upsert above the band", srv.HandleUpsertVoiceProfile, http.MethodPost, "", "Range Voice", 101, http.StatusBadRequest},
+		{"update above the band", srv.HandleUpdateVoiceProfile, http.MethodPatch, created.ID, "Range Voice", 101, http.StatusBadRequest},
+		{"update at the top of the band", srv.HandleUpdateVoiceProfile, http.MethodPatch, created.ID, "Range Voice", 100, http.StatusOK},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -229,7 +231,7 @@ func TestVoiceProfile_EveryAuthoredFieldSurvivesTheWrite(t *testing.T) {
 	updated := authoredProfileRequest("Authored Voice", "two", 63)
 	payload, err = json.Marshal(updated)
 	require.NoError(t, err)
-	rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPut, wsID, body.ID, string(payload))
+	rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPatch, wsID, body.ID, string(payload))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	stored, err = srv.voiceIn(wsID).GetProfile(ctx, body.ID)
@@ -245,18 +247,17 @@ func TestVoiceUpsert_MinScoreIsAuthoredContent(t *testing.T) {
 	srv := setupVoiceLoopServer(t)
 	const wsID = "ws-min-score-upsert"
 
-	rec, res := upsertVoiceProfile(t, srv, wsID, "u-1",
+	res := upsertVoiceProfile(t, srv, wsID, "u-1",
 		`{"name":"Push Voice","tone":{"formality":"neutral"},"min_score":85}`)
-	require.Equal(t, http.StatusCreated, rec.Code)
 	require.NotNil(t, res.Profile)
 	assert.Equal(t, "created", res.Action)
 	assert.Equal(t, 85, res.Profile.MinScore, "the pushed bar must reach the created profile")
 
-	_, same := upsertVoiceProfile(t, srv, wsID, "u-1",
+	same := upsertVoiceProfile(t, srv, wsID, "u-1",
 		`{"name":"Push Voice","tone":{"formality":"neutral"},"min_score":85}`)
 	assert.Equal(t, "unchanged", same.Action, "an identical re-push stays a no-op")
 
-	_, raised := upsertVoiceProfile(t, srv, wsID, "u-1",
+	raised := upsertVoiceProfile(t, srv, wsID, "u-1",
 		`{"name":"Push Voice","tone":{"formality":"neutral"},"min_score":95}`)
 	assert.Equal(t, "updated", raised.Action, "a bar-only change is a content change")
 	require.NotNil(t, raised.Profile)

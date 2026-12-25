@@ -2,10 +2,13 @@ package terms
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"time"
 
-	"github.com/neokapi/neokapi/terms/termtypes"
-
+	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // knownTermStatuses is the term lifecycle vocabulary (model.Term* constants).
@@ -108,4 +111,45 @@ func GovernedUpdate(oldTerms, newTerms []termtypes.Term) bool {
 		}
 	}
 	return false
+}
+
+// RescopedUpdate reports whether replacing oldTerms with newTerms changes where
+// or when a term applies, or whether it is a rival's name. A term of both lists,
+// matched as GovernedUpdate matches them, keeps its validity and its competitor
+// mark, and a term with a new identity has neither. A new wording of a term that
+// has one is therefore such a change: the validity or the mark would come to
+// stand on another word.
+func RescopedUpdate(oldTerms, newTerms []termtypes.Term) bool {
+	return slices.ContainsFunc(newTerms, func(t termtypes.Term) bool {
+		held := false
+		for _, prev := range oldTerms {
+			if termtypes.TermIdentity(prev) != termtypes.TermIdentity(t) {
+				continue
+			}
+			held = true
+			if prev.CompetitorTerm == t.CompetitorTerm && sameValidity(prev.Validity, t.Validity) {
+				return false
+			}
+		}
+		return held || t.CompetitorTerm || !sameValidity(nil, t.Validity)
+	})
+}
+
+// sameValidity reports whether two validities hold at the same points. Dates
+// are compared as instants, and an empty validity is none.
+func sameValidity(a, b *graph.Validity) bool {
+	var none graph.Validity
+	if a == nil {
+		a = &none
+	}
+	if b == nil {
+		b = &none
+	}
+	at := func(x, y *time.Time) bool {
+		if x == nil || y == nil {
+			return x == y
+		}
+		return x.Equal(*y)
+	}
+	return at(a.ValidFrom, b.ValidFrom) && at(a.ValidTo, b.ValidTo) && maps.Equal(a.Tags, b.Tags)
 }

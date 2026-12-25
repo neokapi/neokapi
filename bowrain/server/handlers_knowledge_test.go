@@ -137,7 +137,7 @@ func TestKnowledgeRoutesRegistered(t *testing.T) {
 		"GET /:ws/concepts/locale-coverage",
 		"POST /:ws/concepts",
 		"GET /:ws/concepts/:cid",
-		"PUT /:ws/concepts/:cid",
+		"PATCH /:ws/concepts/:cid",
 		"DELETE /:ws/concepts/:cid",
 		"GET /:ws/concepts/:cid/story",
 		"GET /:ws/concepts/:cid/relations",
@@ -282,8 +282,8 @@ func TestConceptGovernedConflicts(t *testing.T) {
 		}
 		require.NoError(t, h.tb(t).AddConcept(ctx, seed))
 
-		body := withBase(`{"domain":"d","terms":[{"text":"utilize","locale":"en","status":"forbidden"}]}`, conceptRevision(t, h.tb(t), "c-gov"))
-		c, rec := h.req(http.MethodPut, "/", body, platauth.PermManageTerms, "cid", "c-gov")
+		body := conceptSave(t, seed, func(c *termtypes.Concept) { c.Terms[0].Status = model.TermForbidden })
+		c, rec := h.req(http.MethodPatch, "/", body, platauth.PermManageTerms, "cid", "c-gov")
 		require.NoError(t, h.srv.HandleUpdateConcept(c))
 		assertGoverned(t, rec)
 	})
@@ -296,8 +296,8 @@ func TestConceptGovernedConflicts(t *testing.T) {
 				{Text: "Warnung", Locale: "de", Status: status},
 			}}
 			require.NoError(t, h.tb(t).AddConcept(ctx, seed))
-			body := withBase(`{"terms":[{"text":"warning","locale":"en","status":"approved"}]}`, conceptRevision(t, h.tb(t), id))
-			c, rec := h.req(http.MethodPut, "/", body, platauth.PermManageTerms, "cid", id)
+			body := conceptSave(t, seed, func(c *termtypes.Concept) { c.Terms = c.Terms[:1] })
+			c, rec := h.req(http.MethodPatch, "/", body, platauth.PermManageTerms, "cid", id)
 			require.NoError(t, h.srv.HandleUpdateConcept(c))
 			assertGoverned(t, rec)
 		})
@@ -314,10 +314,10 @@ func TestConceptGovernedConflicts(t *testing.T) {
 		}
 		require.NoError(t, h.tb(t).AddConcept(ctx, seed))
 
-		body := withBase(`{"domain":"ui","definition":"the home view","terms":[{"text":"dashboard","locale":"en","status":"admitted"}]}`, conceptRevision(t, h.tb(t), "c-ord"))
-		c, rec := h.req(http.MethodPut, "/", body, platauth.PermManageTerms, "cid", "c-ord")
+		body := conceptSave(t, seed, func(c *termtypes.Concept) { c.Domain, c.Definition = "ui", "the home view" })
+		c, rec := h.req(http.MethodPatch, "/", body, platauth.PermManageTerms, "cid", "c-ord")
 		require.NoError(t, h.srv.HandleUpdateConcept(c))
-		assert.Equal(t, http.StatusNoContent, rec.Code)
+		assert.Equal(t, http.StatusOK, rec.Code)
 
 		got, ok, err := h.tb(t).GetConcept(ctx, "c-ord")
 		require.NoError(t, err)

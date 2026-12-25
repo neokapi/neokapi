@@ -76,9 +76,11 @@ store. A profile contains:
 A stored profile has versions and named tags. Its id is its name slug, both in
 a checkout and on a server. A rename therefore gives the profile a new id. A
 server keys profiles by workspace and slug, and the projects' logs fold into
-those rows. On a server a profile also has a revision. A write or a delete
-states the revision it read, and the server rejects it if the profile has
-changed since. Every write records one context operation
+those rows. A person's save on a server names the fields it changes, so several
+people can edit one profile
+([Terms](terms.md#saved-by-field)). A delete states the revision it read, and
+the server rejects it if the profile has changed since. Every write records one
+context operation
 ([Context operations](context-operations.md)). The profile's fingerprint is a
 digest of every field that affects what the profile governs. A producer stamps
 a context fingerprint on its output. That fingerprint reads the profile

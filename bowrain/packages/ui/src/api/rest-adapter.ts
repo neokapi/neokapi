@@ -13,7 +13,13 @@ import {
   normalizeFeedEntry,
 } from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
-import type { Passage, PassageRequest, ReadPage, ReadRequest } from "@neokapi/contract-types";
+import type {
+  FieldSave,
+  Passage,
+  PassageRequest,
+  ReadPage,
+  ReadRequest,
+} from "@neokapi/contract-types";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
@@ -54,7 +60,6 @@ import type {
   ConceptInfo,
   TermSearchResult,
   AddConceptRequest,
-  UpdateConceptRequest,
   BlockTermMatch,
   ReviewContext,
   BlockNote,
@@ -190,7 +195,6 @@ import type {
   VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
-  UpdateVoiceProfileRequest,
   CandidateRule,
   DriftResult,
   VoiceRollup,
@@ -2447,14 +2451,14 @@ export class RestApiAdapter implements ApiAdapter {
 
   async updateConcept(
     workspaceSlug: string,
-    req: UpdateConceptRequest,
-  ): Promise<{ suggested: boolean }> {
-    // An edit that holds is answered with nothing.
-    const answer = await this.fetchJSON<{ status?: string } | undefined>(
-      `${this.termsEp(workspaceSlug)}/${req.concept_id}`,
-      { method: "PUT", body: JSON.stringify(req) },
+    conceptId: string,
+    save: FieldSave,
+  ): Promise<ConceptInfo | null> {
+    const answer = await this.fetchJSON<ConceptInfo | { status: "suggested" }>(
+      `${this.termsEp(workspaceSlug)}/${conceptId}`,
+      { method: "PATCH", body: JSON.stringify(save) },
     );
-    return { suggested: answer?.status === "suggested" };
+    return "id" in answer ? answer : null;
   }
 
   async widenConcept(workspaceSlug: string, conceptId: string): Promise<void> {
@@ -2861,12 +2865,14 @@ export class RestApiAdapter implements ApiAdapter {
 
   async updateVoiceProfile(
     workspaceSlug: string,
-    data: UpdateVoiceProfileRequest,
-  ): Promise<VoiceProfile> {
-    return this.fetchJSON(`${this.voiceEp(workspaceSlug)}/${encodeURIComponent(data.id)}`, {
-      method: "PUT",
-      body: JSON.stringify(data),
-    });
+    profileId: string,
+    save: FieldSave,
+  ): Promise<VoiceProfile | null> {
+    const answer = await this.fetchJSON<VoiceProfile | { suggestion: string }>(
+      `${this.voiceEp(workspaceSlug)}/${encodeURIComponent(profileId)}`,
+      { method: "PATCH", body: JSON.stringify(save) },
+    );
+    return "id" in answer ? answer : null;
   }
 
   async deleteVoiceProfile(
