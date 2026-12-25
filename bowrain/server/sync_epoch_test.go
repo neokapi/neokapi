@@ -125,3 +125,18 @@ func TestSyncPushInit_ContentModelEpochOfAClaimedProject(t *testing.T) {
 		assert.Equal(t, http.StatusOK, epochInit(t, srv, authHeader, pid, "main", venue.ContentModelEpoch, false).Code, "row: %v", withRow)
 	}
 }
+
+// A file the server reads itself holds what the server's own content model
+// reads, so a push from an older kapi is refused after an upload too.
+func TestSyncPushInit_ContentModelEpochOfAnUpload(t *testing.T) {
+	srv, token := newTestServer(t)
+	authHeader := "Bearer " + token
+	pid := createProject(t, srv, token)
+
+	uploadOnce(t, srv, pid, "en.json", []byte(`{"greeting":"Hello"}`))
+
+	rec := epochInit(t, srv, authHeader, pid, "main", venue.ContentModelEpoch-1, false)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Equal(t, apiclient.PushContentModelNewerCode, pushRefusalCode(t, rec.Body.Bytes()))
+	assert.Equal(t, http.StatusOK, epochInit(t, srv, authHeader, pid, "main", venue.ContentModelEpoch, false).Code)
+}

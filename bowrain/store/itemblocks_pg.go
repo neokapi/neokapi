@@ -9,6 +9,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 var _ platstore.ItemBlockReplaceStore = (*PostgresStore)(nil)
@@ -124,6 +125,11 @@ func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, item
 	if len(blocks) > 0 {
 		if err := storeBlocksTx(ctx, tx, projectID, stream, itemName, blocks, nil); err != nil {
 			return none, fmt.Errorf("store blocks for %q: %w", itemName, err)
+		}
+		// This server read the blocks, so the stream now holds what its content
+		// model reads, and an older kapi would replace them with less.
+		if err := raiseContentModel(ctx, tx, projectID, stream, venue.ContentModelEpoch); err != nil {
+			return none, err
 		}
 	}
 	n, err := pruneItemBlocksTx(ctx, tx, projectID, stream, itemName, keep)

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -87,6 +88,35 @@ func TestContentModel_FollowsTheContent(t *testing.T) {
 	_, err = s.MergeStream(ctx, p.ID, "feature", platstore.MergeOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, 10, modelOf(t, s, p.ID, "main"))
+}
+
+// What this server reads from a file counts as content of its own model, on the
+// stream it is stored on. A read that brings nothing leaves the mark as it is.
+func TestContentModel_OfWhatTheServerReads(t *testing.T) {
+	s := newTestStore(t)
+	p := createTestProject(t, s)
+	ctx := t.Context()
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "feature", Parent: "main"}))
+	read := func(stream string, blocks ...*model.Block) {
+		t.Helper()
+		_, err := platstore.ReplaceItem(ctx, s, p.ID, stream, &platstore.Item{Name: "en.json", Format: "json"}, blocks, nil)
+		require.NoError(t, err)
+	}
+	greeting := func() *model.Block {
+		b := model.NewBlock("greeting", "Hello")
+		b.Name, b.Translatable = "greeting", true
+		return b
+	}
+
+	read("feature")
+	assert.Zero(t, modelOf(t, s, p.ID, "feature"))
+	read("feature", greeting())
+	assert.Equal(t, venue.ContentModelEpoch, modelOf(t, s, p.ID, "feature"))
+	assert.Zero(t, modelOf(t, s, p.ID, "main"))
+
+	raiseModel(t, s, p.ID, "main", venue.ContentModelEpoch+1)
+	read("main", greeting())
+	assert.Equal(t, venue.ContentModelEpoch+1, modelOf(t, s, p.ID, "main"), "a server that is behind lowers nothing")
 }
 
 // A stored mark that is no number reads as none, in Go and in the update.

@@ -169,10 +169,11 @@ that starts to record something new needs no coordination.
 
 **Structure is versioned, and a downgrade is rejected.** Segmentation, the run
 model, overlays and block naming cannot be merged in part. So the framework
-defines a **content-model epoch**. The stream records the highest epoch it has
-received. A push from a lower epoch is rejected at init, before it uploads
-anything. `kapi push --force` overrides the check, because a deliberate
-downgrade is legitimate and an accidental one is not. The epoch changes only when
+defines a **content-model epoch**. The stream records the highest epoch of the
+content it holds, whether a push brought it or the server read the file itself.
+A push from a lower epoch is rejected at init, before it uploads anything.
+`kapi push --force` overrides the check, because a deliberate downgrade is
+legitimate and an accidental one is not. The epoch changes only when
 produced content gains fidelity that an older kapi cannot reproduce from the same
 file. A new block property never changes it.
 
