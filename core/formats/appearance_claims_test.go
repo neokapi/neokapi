@@ -234,7 +234,8 @@ var claimedLooks = []struct {
 		},
 	},
 	{
-		name: "tags that nobody closes", few: 2000, read: pageReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter, CellBackground: model.RGB(255, 0, 0)},
+		// The item ends the paragraph before it.
+		name: "tags that nobody closes", few: 2000, read: pageReader, looks: model.AppearanceAnnotation{CellBackground: model.RGB(255, 0, 0)},
 		file: func(t *testing.T, n int) string {
 			return strings.Repeat(`<table><tr><td bgcolor="red"><p align="center"><li>`, 100) + "x" + strings.Repeat(`</table>`, 100) + strings.Repeat(`<p><li></div>x`, n) + words
 		},
@@ -243,7 +244,15 @@ var claimedLooks = []struct {
 		// Each end tag looks for its start among the codes of the text.
 		name: "end tags with no start in one text", few: 2000, read: pageReader, looks: model.AppearanceAnnotation{Align: model.AlignCenter},
 		file: func(t *testing.T, n int) string {
-			return `<p align="center">` + strings.Repeat(`<li style="color:red">x`, n) + strings.Repeat("</dt>x", n) + "</p>" + words
+			return `<h1 align="center">` + strings.Repeat(`<li style="color:red">x`, n) + strings.Repeat("</dt>x", n) + "</h1>" + words
+		},
+	},
+	{
+		// So does each end tag with a start. In a frameset the parser drops the
+		// elements, so they don't count as nested.
+		name: "codes in codes", few: 2000, read: pageReader,
+		file: func(t *testing.T, n int) string {
+			return "<frameset><p>" + strings.Repeat("<b>x", n) + strings.Repeat("</b>", n) + "</p>" + words
 		},
 	},
 	{
