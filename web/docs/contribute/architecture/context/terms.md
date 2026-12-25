@@ -232,7 +232,9 @@ reviewer. The change-set decides the waiting changes as follows:
   unrelated approval elsewhere does not move them. The merge gate (the
   change-set's status, and an approval that separation of duties admits) is
   checked before anything is written, so a merge it refuses leaves every
-  change waiting.
+  change waiting. A merge takes effect whole. When one of its edits would only
+  stand as a suggestion of the member who merges, nothing is merged and the
+  change-set stays as it was, for a member who manages all of its terms.
 - **Approval elsewhere.** A change approved on its own, exactly as the
   change-set proposed it, counts as settled: a merge skips it and applies the
   rest. A change-set that held only such changes is retired. One that held
