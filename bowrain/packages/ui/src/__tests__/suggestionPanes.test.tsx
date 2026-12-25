@@ -25,6 +25,8 @@ import {
 import { act, paneProps, renderPane } from "./reviewPane";
 
 const valueOf = (field: HTMLElement) => (field as HTMLInputElement).value;
+/** The line that shows a term of the concept. */
+const line = (text: string) => screen.getByText(text).parentElement;
 
 describe("a proposed term", () => {
   function open(
@@ -102,8 +104,43 @@ describe("a proposed term", () => {
 
   it("names the forms to a reader who may not keep it", async () => {
     open({ actions: ["reject"], keep_refused: "own_work" });
-    expect(await screen.findByText("sporingssiden, sporingssider, sporingssidene")).toBeVisible();
+    expect(await screen.findByText("sporingsside")).toBeVisible();
+    expect(line("sporingsside")).toHaveTextContent(
+      "also sporingssiden, sporingssider, sporingssidene",
+    );
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("shows what a keep leaves of the term, in the wording the reader gives it", async () => {
+    open();
+    const wording = await screen.findByRole("textbox", { name: "Wording to keep" });
+    expect(screen.getByText("Where a parcel is now.")).toBeInTheDocument();
+    expect(line("tracking page")).toHaveTextContent(/^tracking pageApproved$/);
+    expect(line("sporing")).toHaveTextContent(/^sporingDeprecated$/);
+    expect(line("sporingsside")).toHaveTextContent(/^sporingssidePreferredNewalso sporingssiden, /);
+
+    await userEvent.clear(wording);
+    await userEvent.type(wording, "følgeside");
+    expect(line("følgeside")).toHaveTextContent(/^følgesidePreferredNew$/);
+    expect(screen.queryByText("sporingsside")).toBeNull();
+    expect(line("sporing")).toHaveTextContent(/^sporingDeprecated$/);
+
+    // A term it has already is the one to use from then on, and not added.
+    await userEvent.clear(wording);
+    await userEvent.type(wording, "Sporing");
+    expect(line("sporing")).toHaveTextContent(/^sporingDeprecatedPreferred$/);
+    expect(screen.queryByText("Sporing")).toBeNull();
+  });
+
+  it("says that a term also applies where the reader manages none", async () => {
+    open({ actions: ["reject"], keep_refused: "elsewhere" });
+    expect(
+      await screen.findByText(
+        "This also applies where you don’t manage terms, so another member keeps it.",
+      ),
+    ).toBeInTheDocument();
+    expect(act("keep")).toBeDisabled();
+    expect(act("reject")).toBeEnabled();
   });
 
   it("is kept once by Enter, and never by the Enter that ends a composition", async () => {
@@ -255,7 +292,6 @@ describe("a term somebody suggested", () => {
     await waitFor(() => expect(act("keep")).toBeEnabled());
     const crossedOut = [...container.querySelectorAll("del")].map((e) => e.textContent);
     expect(crossedOut).toEqual(["Where an order is.", "sporing", "Fails"]);
-    const line = (text: string) => screen.getByText(text).parentElement;
     expect(line("sporingsside")).toHaveTextContent("sporingssideApprovedNew");
     expect(line("suivi")).toHaveTextContent("suiviAdmittedForbidden");
     expect(line("tracking page")).toHaveTextContent(
@@ -263,7 +299,7 @@ describe("a term somebody suggested", () => {
     );
     expect(screen.getByText("In a check").nextSibling).toHaveTextContent("Fails Reports");
     expect(screen.getByText("Applies in").nextSibling).toHaveTextContent(
-      /^This project and others$/,
+      /^Returns portal, Storefront$/,
     );
     expect(screen.getByText("It also changes details that aren’t shown here.")).toBeInTheDocument();
     expect(act("reject")).toHaveTextContent("Reject");
@@ -365,6 +401,33 @@ describe("a term somebody suggested", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("Where a parcel is.")).toBeInTheDocument();
     expect(props.onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("says where a term applies, with the projects a reader decides in", async () => {
+    const [write] = suggestedTermCard.writes!;
+    const places = [
+      [{ projects: undefined }, "This project and others"],
+      [{ more_projects: 1 }, "Returns portal, Storefront and 1 other project"],
+      [{ more_projects: 4 }, "Returns portal, Storefront and 4 other projects"],
+    ] as const;
+    for (const [place, words] of places) {
+      const adapter = createMockAdapter([]);
+      adapter.contextCards = [
+        { ...suggestedTermCard, writes: [{ ...write, was: undefined, ...place }] },
+      ];
+      adapter.contextUses = { blocks: 0, places: [], complete: true };
+      const { unmount } = renderPane(
+        adapter,
+        <TermDetail
+          {...paneProps(suggestedTermEntry)}
+          item={suggestedTermCard.item}
+          projectId="p1"
+          stream="main"
+        />,
+      );
+      expect((await screen.findByText("Applies in")).nextSibling).toHaveTextContent(words);
+      unmount();
+    }
   });
 
   it("is a term or not a term when the project does not have it yet", async () => {

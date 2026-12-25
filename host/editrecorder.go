@@ -153,9 +153,10 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 			e.DocAfter = *res.After
 		}
 		keep := keptRuns{before: keepRuns, after: keepRuns}
+		before := &textsBefore{r: r, ctx: ctx, doc: doc, set: transitions}
 		for _, t := range transitions {
 			if t.Basis == "" && rec.Origin != history.OriginObserved && editsInside(t) {
-				t.Basis = r.basisBefore(e.Doc.Key, t, writes)
+				t.Basis = before.basis(e.Doc.Key, t, writes)
 			} else if statesBases && !stated[basisAt{t.Ref.Block, t.Ref.EditionText()}] {
 				// The writer named the basis of every edition whose source it
 				// knows (WithStatedBases). The service's basis for any other,
@@ -221,15 +222,51 @@ func editsInside(t change.Transition) bool {
 		t.BeforeRev != model.AbsentRevision && t.AfterRev != model.AbsentRevision
 }
 
-// basisBefore is the source the edition was made from before t changed it, as
-// the write that left it so names it. Empty when none does.
-func (r *editRecorder) basisBefore(doc string, t change.Transition, writes *loopWrites) string {
+// textsBefore is a document as it was before the transitions of a change set,
+// which its file already holds.
+type textsBefore struct {
+	r       *editRecorder
+	ctx     context.Context
+	doc     string
+	set     []change.Transition
+	edition map[string]*heldTexts
+}
+
+// reading is what the edition t changed held before it.
+func (b *textsBefore) reading(t change.Transition) state.Reading {
+	read := state.ReadSource(t.Block, model.LocaleID(b.r.app.SourceLocale()))
+	read.Revision = t.BeforeRev
+	return read
+}
+
+// in lists the texts with their translations into edition, read once.
+func (b *textsBefore) in(edition model.EditionKey) *heldTexts {
+	key := editionText(edition)
+	if held, read := b.edition[key]; read {
+		return held
+	}
+	changed := map[string]state.Reading{}
+	for _, t := range b.set {
+		if t.Block != nil && editionText(t.Block.EditionKeyOf(t.Ref.Edition)) == key {
+			changed[t.Ref.Block] = b.reading(t)
+		}
+	}
+	held := b.r.app.documentTexts(b.ctx, b.r.root, b.doc, edition, changed)
+	if b.edition == nil {
+		b.edition = map[string]*heldTexts{}
+	}
+	b.edition[key] = held
+	return held
+}
+
+// basis is the source the edition t changed was made from, as the write that
+// left it so names it. Empty when none does.
+func (b *textsBefore) basis(doc string, t change.Transition, writes *loopWrites) string {
 	if t.Block == nil {
 		return ""
 	}
-	read := state.ReadSource(t.Block, model.LocaleID(r.app.SourceLocale()))
-	read.Revision = t.BeforeRev
-	row, ok := writes.wroteEdition(doc, t.Ref.Block, editionText(t.Block.EditionKeyOf(t.Ref.Edition)), read)
+	edition := t.Block.EditionKeyOf(t.Ref.Edition)
+	row, ok := writes.wroteIn(doc, t.Ref.Block, editionText(edition), b.reading(t), func() *heldTexts { return b.in(edition) })
 	if !ok || row.After != t.BeforeRev {
 		return ""
 	}

@@ -385,8 +385,17 @@ func (a *App) applyReviewDecision(ctx context.Context, scope *reviewScope, ref R
 			if rerr := scope.refile(ctx, document, blocks, ref.Locale); rerr != nil {
 				return false, rerr
 			}
+			texts := func() *heldTexts {
+				return textsIn(blocks, func(o *model.Block) state.Reading {
+					read := state.ReadTarget(o, loc, model.LocaleID(a.SourceLocale()))
+					if o == b {
+						read.Revision = content.targetRev
+					}
+					return read
+				})
+			}
 			return a.recordDecisionState(ctx, scope, document, blockKey(b), loc,
-				content, governing, status, decision, note, reasons, host)
+				content, texts, governing, status, decision, note, reasons, host)
 		}
 	}
 	return false, fmt.Errorf("block %q (%s) under review not found in %s", ref.Key, ref.Locale, ref.File)
@@ -446,6 +455,8 @@ func (c decidedContent) reading() state.Reading {
 // the revision of the source. A later edit to either makes the decision stale
 // on read. Advisory fields already on the record survive the write.
 //
+// texts lists the texts of the document (loopWrites.wroteIn).
+//
 // governing is the fingerprint of the context the decision is made under. The
 // same verdict on the same pairing under a moved context is a new decision.
 //
@@ -454,7 +465,7 @@ func (c decidedContent) reading() state.Reading {
 // basis where the last approval or the producing run put it, so a rejected
 // re-draft stays stale. Where neither recorded one, it names the source in front
 // of the reviewer.
-func (a *App) recordDecisionState(ctx context.Context, scope *reviewScope, file, unit string, locale model.LocaleID, content decidedContent, governing string, status model.TargetStatus, decision, note string, reasons []string, host string) (bool, error) {
+func (a *App) recordDecisionState(ctx context.Context, scope *reviewScope, file, unit string, locale model.LocaleID, content decidedContent, texts func() *heldTexts, governing string, status model.TargetStatus, decision, note string, reasons []string, host string) (bool, error) {
 	st, err := scope.state(ctx)
 	if err != nil {
 		return false, err
@@ -469,7 +480,7 @@ func (a *App) recordDecisionState(ctx context.Context, scope *reviewScope, file,
 		// and a decision on it starts from them as it would from a record. An
 		// undecided record that describes another translation (a basis the
 		// loop's last write superseded) yields to it, as coverage reads it.
-		if loop, ok := scope.loop.record(file, unit, locale, read); ok {
+		if loop, ok := scope.loop.record(file, unit, locale, read, texts); ok {
 			loop.Unit = unit
 			if hadPrev {
 				loop.SourceStatus, loop.ContextHash, loop.AIReview = prev.SourceStatus, prev.ContextHash, prev.AIReview

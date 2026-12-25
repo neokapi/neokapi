@@ -124,7 +124,7 @@ func (l *logTx) priorTerms(ctx context.Context) (*projector.TermsFold, error) {
 		}
 	}
 	demoted := workspace.Demoted(verdicts)
-	log := unjudgedLog{tx: l.tx, project: l.project.ID}
+	log := unjudgedLog{blobs: l.tx, project: l.project.ID}
 	for _, e := range l.history {
 		if demoted[e.Op.ID] || (e.PushedBy.Server && !SystemWrite(e)) {
 			continue

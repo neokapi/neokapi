@@ -423,18 +423,10 @@ func (c *Collection) SourceOnly() bool {
 // Streams
 // ---------------------------------------------------------------------------
 
-// StreamVisibility controls who can see and access a stream.
-type StreamVisibility string
-
-const (
-	StreamPublic  StreamVisibility = "public"  // visible to all workspace members
-	StreamPrivate StreamVisibility = "private" // visible only to creator
-	StreamShared  StreamVisibility = "shared"  // visible to creator + explicit members
-)
-
 // Stream represents a named branch of content within a project.
 // Every project has a "main" stream. Additional streams branch
 // from a parent stream at a specific cursor position (copy-on-write).
+// Everyone who can open the project can see each of its streams.
 type Stream struct {
 	ProjectID   string            `json:"project_id"`
 	Name        string            `json:"name"`           // "main", "v2.0", "feature/new-ui"
@@ -442,13 +434,11 @@ type Stream struct {
 	Parent      string            `json:"parent"`         // parent stream name; empty for "main"
 	BaseCursor  int64             `json:"base_cursor"`    // cursor in parent at branch point
 	Archived    bool              `json:"archived"`
-	Locked      bool              `json:"locked"`                // when true, no further content changes are allowed
-	LockedBy    string            `json:"locked_by,omitempty"`   // user who locked the stream
-	LockedAt    *time.Time        `json:"locked_at,omitempty"`   // when the stream was locked
-	Visibility  StreamVisibility  `json:"visibility"`            // "public", "private", "shared"
-	Description string            `json:"description"`           // human-readable purpose
-	SharedWith  []string          `json:"shared_with,omitempty"` // user IDs (only for "shared" visibility)
-	Properties  map[string]string `json:"properties,omitempty"`  // extensible metadata (voice bindings, etc.)
+	Locked      bool              `json:"locked"`               // when true, no further content changes are allowed
+	LockedBy    string            `json:"locked_by,omitempty"`  // user who locked the stream
+	LockedAt    *time.Time        `json:"locked_at,omitempty"`  // when the stream was locked
+	Description string            `json:"description"`          // human-readable purpose
+	Properties  map[string]string `json:"properties,omitempty"` // extensible metadata (voice bindings, etc.)
 	CreatedAt   time.Time         `json:"created_at"`
 	CreatedBy   string            `json:"created_by"`
 }

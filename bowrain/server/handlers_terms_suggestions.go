@@ -218,13 +218,39 @@ func (s *Server) HandleDropTermsSuggestion(c *echo.Context) error {
 }
 
 // resolveTermsSuggestion records a keep or a drop of one suggestion under the
-// member, in the project's log, and brings the rows to the log.
+// member, as the context deck does (answerSuggestedTerm). A suggestion that a
+// change waits to settle is no card of the deck, and is resolved with that
+// change (resolveWaitingSuggestion).
 func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	// A keep or a drop by a member who may not decide it stands as a
 	// suggestion (admission); only a viewer is refused here.
 	if _, err := s.requireContextWrite(c, c.Param("id"), platauth.PermManageTerms); err != nil {
 		return err
 	}
+	src, rv, err := s.deckRequest(c)
+	if err != nil {
+		return projectErr(c, err)
+	}
+	if waiting, _ := src.waitingFor(c.Param("op")); len(waiting) > 0 {
+		return s.resolveWaitingSuggestion(c, by)
+	}
+	req := contextDeckDecideRequest{Item: contextop.ItemRef{Kind: contextop.ItemOp, ID: c.Param("op")}, Action: deckActionReject}
+	if by == projector.OriginKeep {
+		req.Action = deckActionKeep
+	}
+	outcome, op, err := s.answerSuggestedTerm(c, src, rv, req, nil, true)
+	if err != nil {
+		return err
+	}
+	if outcome == deckOutcomeWaiting {
+		return c.JSON(http.StatusAccepted, suggestedAnswer{Status: string(optypes.StatusSuggested), Op: op})
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
+// resolveWaitingSuggestion keeps or drops a suggestion that a change waits to
+// settle, as the review of that change allows.
+func (s *Server) resolveWaitingSuggestion(c *echo.Context, by string) error {
 	ctx := c.Request().Context()
 	projectID := c.Param("id")
 	ops, view, err := s.projectSuggestions(ctx, projectID)
@@ -252,23 +278,19 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 			// A keep of a change that waits for review is its approval, never
 			// a write of its own.
 			return s.approveSuggestion(c, card)
-		case card.card.Basis == contextop.BasisSelfReview && card.card.decides && card.rv.person:
+		case card.card.Basis == contextop.BasisSelfReview && card.rv.person && card.rv.perms.Has(platauth.PermManageTerms):
 			// The member who issued the tool reviews its work first, and a
-			// peer decides it.
-			return s.selfReviewCard(c, card.src, card.rv, card.card, contextDeckDecideRequest{Item: card.card.Item, Revision: card.card.Revision, Action: deckActionKeep})
+			// peer decides it, wherever the member's own rights reach. One who
+			// manages no terms has no review to record: their keep stands as
+			// a suggestion.
+			return s.selfReviewCard(c, card.src, card.rv, card.card, contextDeckDecideRequest{Item: card.card.Item, Revision: card.card.Revision, Action: deckActionKeep}, card.also...)
 		}
 	}
 	// A suggestion that a change waits to settle is dropped whatever it would
 	// change now.
-	judged, op, err := s.recordSuggestionAnswer(c, projectID, *target, view.reader, by, nil)
+	judged, op, err := s.recordSuggestionAnswer(c, admission.Project{ID: projectID, Key: target.Project}, *target, by, nil)
 	if err != nil {
-		if resp, ok := suggestionRefusal(c, err); ok {
-			return resp
-		}
-		if resp, ok := admissionRefusal(c, err); ok {
-			return resp
-		}
-		return serverErr(c, err)
+		return suggestionAnswerErr(c, err)
 	}
 	// What waits for review to settle the suggestion: a drop settles it too.
 	var src deckSource
@@ -308,13 +330,16 @@ type suggestionCard struct {
 	src  deckSource
 	rv   deckReviewer
 	card contextDeckCard
+	// also are the other projects whose logs hold the suggestion.
+	also []admission.Project
 }
 
 // judgeSuggestionKeep judges a keep of the suggestion op by the request's
-// member with the deck's rule (contextDeckCard.judge). A change that waits
-// for review is approved by a member other than its sender who holds the
-// review permission, or by the workspace's sole reviewer. A tool's
-// suggestion is kept by the member who issued its token as their self-review.
+// member with the deck's rules (contextDeckCard.judge, termDecider.answers). A
+// change that waits for review is approved by a member other than its sender
+// who holds the review permission, or by the workspace's sole reviewer. A
+// tool's suggestion is kept by the member who issued its token as their
+// self-review.
 func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op workspace.Op, view *projectLogView, pusher platstore.Pusher) (*suggestionCard, error) {
 	ctx := c.Request().Context()
 	change, err := projector.TermsChangeOf(ctx, view.reader, op)
@@ -348,6 +373,8 @@ func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op works
 			OnBehalfOf: card.Author.Name, directedBy: directors(pusher.UserID),
 		}
 	}
+	reaches := rv.reach.Unconstrained()
+	var also []admission.Project
 	if sender, ok := src.waiting[op.ID]; ok {
 		card.waiting = []string{op.ID}
 		if sender != "" {
@@ -356,29 +383,45 @@ func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op works
 	} else if src.key != "" {
 		// A suggestion whose keep changes a governed rule is decided as a
 		// governed change-set is: with the review permission too.
-		effect, err := s.suggestionEffect(ctx, projectID, src.key, op.ID)
+		sg := suggestedTerm{op: op, change: change}
+		if err := s.readSuggested(ctx, projectID, src.key, &sg); err != nil {
+			return nil, err
+		}
+		card.governs = len(sg.effect.Rules) > 0
+		may, err := rv.terms.answers(projectID, sg)
 		if err != nil {
 			return nil, err
 		}
-		card.governs = len(effect.Rules) > 0
+		reaches = may.keeps
+		also = sg.heldBy[1:]
 	}
-	card.judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), src.key != "", true)
-	return &suggestionCard{src: src, rv: rv, card: card}, nil
+	card.judge(rv, platauth.PermManageTerms, reaches, src.key != "", true)
+	return &suggestionCard{src: src, rv: rv, card: card, also: also}, nil
 }
 
-// suggestionEffect reads what keeping the suggestion op of a project would
-// change.
-func (s *Server) suggestionEffect(ctx context.Context, projectID string, key workspace.ProjectKey, op string) (admission.Effect, error) {
+// readSuggested reads what keeping the suggestion sg of a project would change
+// and where it lands.
+func (s *Server) readSuggested(ctx context.Context, projectID string, key workspace.ProjectKey, sg *suggestedTerm) error {
 	txs, ok := platstore.ContextTxs(s.ContentStore)
 	if !ok {
-		return admission.Effect{}, errNoContextTx
+		return errNoContextTx
 	}
-	var effect admission.Effect
-	err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
-		effect, err = admission.EffectOf(ctx, tx, admission.Project{ID: projectID, Key: key}, op)
+	return txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+		logs, err := admission.ReadWorkspace(ctx, tx, admission.Project{ID: projectID, Key: key})
+		if err != nil {
+			return err
+		}
+		effect, err := logs.EffectOf(ctx, projectID, sg.op.ID)
+		if err != nil {
+			return err
+		}
+		sg.effect = &effect
+		for _, held := range logs.Copies(projectID, sg.op.ID) {
+			sg.heldBy = append(sg.heldBy, held.Project)
+		}
+		sg.lands, sg.points, err = logs.Lands(ctx, projectID, sg.change)
 		return err
 	})
-	return effect, err
 }
 
 // approveSuggestion puts in force a suggestion that waits for review, as

@@ -553,6 +553,16 @@ export interface ScreencastBeat {
   zoomAt?: number;
   /** The element the beat's highlight selector resolved to, when it declared one. */
   highlight?: ZoomRect | null;
+  /** For a beat filmed in the phone app: its own recording, which tStart and tEnd then count in. */
+  clip?: PhoneClip;
+}
+
+/** One beat filmed on the iOS simulator, a video of the phone's screen (see driver/phone.ts). */
+export interface PhoneClip {
+  /** The file under public/<id>/. */
+  file: string;
+  width: number;
+  height: number;
 }
 
 /** The recorded Kapi Desktop walkthrough — light + dark webms and per-theme beats. */

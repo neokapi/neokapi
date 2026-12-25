@@ -34,7 +34,6 @@ func TestMainStream(t *testing.T) {
 	ctx := t.Context()
 	st, err := s.GetStream(ctx, p.ID, "main")
 	require.NoError(t, err)
-	assert.Equal(t, platstore.StreamPublic, st.Visibility)
 	assert.Empty(t, st.Parent)
 	assert.Zero(t, st.ContentModel())
 

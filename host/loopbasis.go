@@ -40,6 +40,12 @@ type loopWrites struct {
 	byRev map[revisionOf]history.Row
 	// made holds the writes of each document read, by document and edition.
 	made map[[2]string]writesOf
+	// touched holds every change of a document, oldest first, by its edition and
+	// the translations it left and replaced (touching).
+	touched map[string]map[[2]string][]history.Row
+	// placed lists the documents whose texts are named by their place, once one
+	// was asked about (namesByPlace).
+	placed map[string]bool
 }
 
 // revisionOf names an edition of a block in a document at one revision.
@@ -56,7 +62,7 @@ func (a *App) newLoopWrites(ctx context.Context, root string) *loopWrites {
 	return &loopWrites{
 		app: a, ctx: context.WithoutCancel(ctx), root: root,
 		byDoc: map[string]map[[2]string]history.Row{}, byRev: map[revisionOf]history.Row{},
-		made: map[[2]string]writesOf{},
+		made: map[[2]string]writesOf{}, touched: map[string]map[[2]string][]history.Row{},
 	}
 }
 
@@ -121,6 +127,22 @@ func (w *loopWrites) at(doc, block, edition, rev string) (history.Row, bool) {
 type writesOf struct {
 	rows  []history.Row
 	byRev map[string][]history.Row
+	// from holds the latest that left a revision, by the revision and the source
+	// it was made from.
+	from map[[2]string]history.Row
+}
+
+// indexWrites indexes rows, latest first.
+func indexWrites(rows []history.Row) writesOf {
+	of := writesOf{rows: rows, byRev: map[string][]history.Row{}, from: map[[2]string]history.Row{}}
+	for _, r := range rows {
+		of.byRev[r.After] = append(of.byRev[r.After], r)
+		at := [2]string{r.After, r.Basis}
+		if _, later := of.from[at]; !later {
+			of.from[at] = r
+		}
+	}
+	return of
 }
 
 // madeLocked reads the writes of a document in one edition once, with w.mu held.
@@ -128,11 +150,8 @@ func (w *loopWrites) madeLocked(doc, edition string) writesOf {
 	at := [2]string{doc, edition}
 	of, ok := w.made[at]
 	if !ok {
-		of.byRev = map[string][]history.Row{}
-		of.rows, _ = w.hist.Made(w.ctx, doc, edition)
-		for _, r := range of.rows {
-			of.byRev[r.After] = append(of.byRev[r.After], r)
-		}
+		rows, _ := w.hist.Made(w.ctx, doc, edition)
+		of = indexWrites(rows)
 		w.made[at] = of
 	}
 	return of
@@ -143,7 +162,8 @@ func (w *loopWrites) madeLocked(doc, edition string) writesOf {
 // translation in the document under another, made from the source read holds
 // where one was. A text takes its translation along when it takes another name.
 // Failing both, it is the latest change under the block's name, whose After
-// then names another translation.
+// then names another translation. Another text of the document can have the same
+// translation, so a caller that holds the document asks wroteIn.
 func (w *loopWrites) wrote(doc, block, locale string, read state.Reading) (history.Row, bool) {
 	return w.wroteEdition(doc, block, localeEdition(locale), read)
 }
@@ -151,25 +171,44 @@ func (w *loopWrites) wrote(doc, block, locale string, read state.Reading) (histo
 // wroteEdition is wrote for the edition with the key edition.
 func (w *loopWrites) wroteEdition(doc, block, edition string, read state.Reading) (history.Row, bool) {
 	own, ok := w.at(doc, block, edition, read.Revision)
-	if read.Revision == "" || read.Revision == model.AbsentRevision ||
-		(ok && own.After == read.Revision && own.Origin != history.OriginObserved) || w == nil || w.open() == nil {
+	left := ok && own.After == read.Revision && own.Origin != history.OriginObserved
+	if read.Revision == "" || read.Revision == model.AbsentRevision || w == nil || w.open() == nil ||
+		(left && (own.Basis == "" || read.HoldsBasis(own.Basis))) {
 		return own, ok
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if row, found := madeOf(w.madeLocked(doc, edition).byRev[read.Revision], read.HoldsBasis); found {
+	// Where the text's name was another text's, whose translation read the same,
+	// the write from the source it has says more than the one under its name.
+	if row, found := w.madeLocked(doc, edition).made(read); found && (!left || read.HoldsBasis(row.Basis)) {
 		return row, true
 	}
 	return own, ok
 }
 
-// madeOf picks, among the changes that left one translation, latest first, the
-// one made from a source holds reports, else the latest.
-func madeOf(rows []history.Row, holds func(basis string) bool) (history.Row, bool) {
-	if len(rows) == 0 {
-		return history.Row{}, false
+// madeIn is every translation of a document into locale that a write naming its
+// source left (madeLocked).
+func (w *loopWrites) madeIn(doc, locale string) writesOf {
+	if w == nil || w.open() == nil {
+		return writesOf{}
 	}
-	return rows[max(0, slices.IndexFunc(rows, func(r history.Row) bool { return holds(r.Basis) }))], true
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.madeLocked(doc, localeEdition(locale))
+}
+
+// made is the change that left the translation read names, from the source it
+// holds where one was, else the latest.
+func (of writesOf) made(read state.Reading) (history.Row, bool) {
+	for _, basis := range slices.Concat([]string{read.Basis}, read.Bases) {
+		if r, ok := of.from[[2]string{read.Revision, basis}]; ok {
+			return r, true
+		}
+	}
+	if rows := of.byRev[read.Revision]; len(rows) > 0 {
+		return rows[0], true
+	}
+	return history.Row{}, false
 }
 
 // writtenAt is the second a change was made in. A decision made here carries no
@@ -296,8 +335,8 @@ func targetRevision(b *model.Block, locale model.LocaleID) string {
 // governed it and, for a tool's, its stamp, while the translation is the one
 // the write left (read, what the unit holds). It reports false for a
 // translation whose source no write names, or one somebody rewrote since.
-func (w *loopWrites) record(doc, unit string, locale model.LocaleID, read state.Reading) (state.UnitState, bool) {
-	row, ok := w.wrote(doc, unit, string(locale), read)
+func (w *loopWrites) record(doc, unit string, locale model.LocaleID, read state.Reading, texts func() *heldTexts) (state.UnitState, bool) {
+	row, ok := w.wroteIn(doc, unit, localeEdition(string(locale)), read, texts)
 	if read.Revision == "" || !ok || !madeFromSource(row) || row.After != read.Revision {
 		return state.UnitState{}, false
 	}

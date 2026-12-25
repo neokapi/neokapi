@@ -1363,6 +1363,11 @@ func (a *App) resolveVerifyUnits(cmd Command, proj *project.KapiProject, root st
 // UnitsFromProject expands every content item against the project's target
 // languages, pairing each source file with its derived target file per locale.
 func (a *App) UnitsFromProject(proj *project.KapiProject, root string, localeFilter string) ([]VerifyUnit, error) {
+	// Context navigation and the review pane open an App with no registry.
+	a.InitRegistries()
+	if a.FormatReg == nil {
+		return nil, errors.New("read the project's files: no format is registered")
+	}
 	ctx := project.NewProjectContext(proj, filepath.Join(root, "x.kapi"))
 	resolved, err := ctx.ResolveContent(a.FormatReg)
 	if err != nil {

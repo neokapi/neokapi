@@ -404,7 +404,7 @@ export interface ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     streamName: string,
-    data: { description?: string; visibility?: string; properties?: Record<string, string> },
+    data: { description?: string; properties?: Record<string, string> },
   ): Promise<StreamInfo>;
   deleteStream(workspaceSlug: string, projectId: string, streamName: string): Promise<void>;
   diffStream(

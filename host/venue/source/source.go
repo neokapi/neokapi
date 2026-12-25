@@ -1943,7 +1943,11 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 					gated = projectedBlocks(lastKnownOf(), itemName, loc, blocks)
 				}
 				gate := newPullGateFor(gated, loc)
-				gate.record = c.recordedHolds(ctx, gated, loc, decisions, fixed || from == 0 && offline == nil)
+				var approved approvedRule
+				if edition && !fixed {
+					approved = c.approvedHere(ctx, itemName, loc)
+				}
+				gate.record = c.recordedHolds(ctx, gated, loc, decisions, fixed || from == 0 && offline == nil, approved)
 				if edition {
 					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, gate, pulledBases(blocks, loc, decisions), mediaRepl)
 				} else {

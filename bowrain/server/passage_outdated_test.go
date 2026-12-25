@@ -9,6 +9,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 )
 
@@ -67,4 +68,16 @@ func TestReadPassage_AnApprovalBringsATranslationUpToDate(t *testing.T) {
 	assert.Equal(t, [2]bool{false, true}, standing(), "a rejection says nothing about the new source, and ends the wait for a reviewer")
 	send("translator", setText(fr, french().Rev, "Rien du tout."))
 	assert.Equal(t, [2]bool{true, false}, standing(), "a translation of the new source")
+
+	// A translation that comes in with a file records no source. The decision on
+	// the earlier wording names an earlier one, and is not about it.
+	send("reviewer", decide(fr, french().Rev, change.OutcomeEstablish))
+	send("writer", setText(en, source(), "Nothing whatsoever."))
+	b := plansBlock(t, s, projID, "p-2").Block
+	require.True(t, b.SetDerivation(model.Variant("fr"), nil))
+	require.NoError(t, s.ContentStore.StoreBlocks(t.Context(), projID, "main", []*model.Block{b}))
+	assert.True(t, unit().Edition.Stale, "the wording approved for the earlier source")
+	b.SetTargetText("fr", "Rien de rien.")
+	require.NoError(t, s.ContentStore.StoreBlocks(t.Context(), projID, "main", []*model.Block{b}))
+	assert.False(t, unit().Edition.Stale, "a wording nobody decided on")
 }

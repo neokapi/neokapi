@@ -227,43 +227,6 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 	return c.JSON(http.StatusOK, info)
 }
 
-// HandleUpdateStreamName renames a stream's description.
-func (s *Server) HandleUpdateStreamName(c *echo.Context) error {
-	if s.ContentStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
-	}
-
-	projectID := c.Param("id")
-	streamName := c.Param("stream")
-	ctx := c.Request().Context()
-
-	stream, err := s.ContentStore.GetStream(ctx, projectID, streamName)
-	if err != nil {
-		return notFoundOr(c, err, "stream")
-	}
-
-	var req struct {
-		Description string `json:"description"`
-		Visibility  string `json:"visibility"`
-	}
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-
-	if req.Description != "" {
-		stream.Description = req.Description
-	}
-	if req.Visibility != "" {
-		stream.Visibility = store.StreamVisibility(req.Visibility)
-	}
-
-	if err := s.ContentStore.UpdateStream(ctx, stream); err != nil {
-		return serverErr(c, err)
-	}
-
-	return c.JSON(http.StatusOK, stream)
-}
-
 // HandleDeleteEditorProject archives a project (soft delete).
 func (s *Server) HandleDeleteEditorProject(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageProject); err != nil {

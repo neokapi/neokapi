@@ -114,8 +114,10 @@ type contextDeckCard struct {
 	// Pattern is a voice rule.
 	Pattern *contextDeckPattern `json:"pattern,omitempty"`
 	// Writes is what keeping a suggested write of terms (suggested_terms.go)
-	// would leave of each concept it adds or changes, and Removed the concepts
-	// that would no longer apply in the project. Each lists at most
+	// would leave of each concept it adds or changes. A term proposed in one
+	// language writes one concept, listed with its terms in that language and
+	// the source language, as the proposed wording leaves it. Removed is the
+	// concepts that would no longer apply in the project. Each lists at most
 	// suggestedTermsShown, and its count says how many there are. Links is the
 	// relations between concepts it would add, change and remove. Terms and
 	// Text are the first write's.
@@ -431,6 +433,17 @@ type deckReviewer struct {
 	// terms answers what the reader may do about a term the server puts to
 	// them. A deal for no reader in particular has none.
 	terms *termDecider
+}
+
+// in is the reviewer as they read what waits in another project of the
+// workspace.
+func (rv deckReviewer) in(projectID string) (deckReviewer, error) {
+	p, err := rv.terms.principal(projectID)
+	if err != nil {
+		return rv, err
+	}
+	rv.perms, rv.reach = p.Project, p.Coordinates
+	return rv, nil
 }
 
 // deckSource is what the deck of one project is dealt from.
@@ -770,6 +783,9 @@ const (
 	// keepRefusedOtherProject: the item would write over a term of a project
 	// other than the card's.
 	keepRefusedOtherProject = "other_project"
+	// keepRefusedElsewhere: the terms also apply where the reader does not
+	// manage terms.
+	keepRefusedElsewhere = "elsewhere"
 	// keepRefusedNoChange: the terms already read as the item would leave them.
 	keepRefusedNoChange = "no_change"
 )
@@ -911,10 +927,11 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		concepts[i].judge(rv, platauth.PermManageTerms, reaches, bound, false)
 	}
 	cards = append(cards, concepts...)
+	translations = slices.DeleteFunc(translations, func(tr contextDeckCard) bool { return !rv.mayReviewLanguage(tr.Language) })
+	if translations, err = s.withoutSuggested(ctx, src, rv, translations); err != nil {
+		return nil, err
+	}
 	for _, tr := range translations {
-		if !rv.mayReviewLanguage(tr.Language) {
-			continue
-		}
 		if tr.may, err = rv.terms.may(ctx, src.project.ID, src.project.DefaultSourceLanguage, tr.concept); err != nil {
 			return nil, err
 		}

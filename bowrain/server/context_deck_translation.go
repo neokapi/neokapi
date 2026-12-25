@@ -29,6 +29,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/id"
@@ -127,6 +128,7 @@ func (s *Server) translationCards(ctx context.Context, cp termtypes.Concept, pro
 		if err != nil {
 			return nil, err
 		}
+		write := proposedWrite(cp, source, tr)
 		var suggested []contextDeckSuggestion
 		for _, sg := range tr.Suggested {
 			name, _ := s.memberName(ctx, sg.User, names)
@@ -142,6 +144,7 @@ func (s *Server) translationCards(ctx context.Context, cp termtypes.Concept, pro
 				Term: termcandidate.SourceText(cp, source), Proposed: tr.Text, Forms: tr.Forms, Locale: string(tr.Locale),
 				Suggested: suggested,
 			},
+			Writes: []contextDeckWrite{write}, WriteCount: 1,
 			concept: cp,
 			Where:   concept.Where,
 			Reach:   concept.Reach,
@@ -150,6 +153,54 @@ func (s *Server) translationCards(ctx context.Context, cp termtypes.Concept, pro
 		})
 	}
 	return out, nil
+}
+
+// proposedWrite is what keeping the proposal tr as it is worded would leave of
+// the concept, beside what the concept is now.
+func proposedWrite(cp termtypes.Concept, source model.LocaleID, tr termproposal.Proposal) contextDeckWrite {
+	was := termcandidate.InLanguages(cp, source, tr.Locale)
+	now := was
+	termcandidate.KeepTranslation(&now, tr.Locale, tr.Text, tr.Forms)
+	applies := appliesInProjects
+	switch projects := termscope.Projects(cp); len(projects) {
+	case 0:
+		applies = appliesInWorkspace
+	case 1:
+		applies = appliesInProject
+	}
+	before, write := deckWrite(was, source), deckWrite(now, source)
+	before.Applies, write.Applies = applies, applies
+	write.Was = &before
+	return write
+}
+
+// withoutSuggested leaves out the proposals the reader meets as a member's
+// suggestion in the review queue (settledBySuggestion).
+func (s *Server) withoutSuggested(ctx context.Context, src deckSource, rv deckReviewer, cards []contextDeckCard) ([]contextDeckCard, error) {
+	if len(cards) == 0 || rv.terms == nil {
+		return cards, nil
+	}
+	if rv.terms.settled == nil {
+		held, err := s.TermProposals.In(ctx, src.wsID)
+		if err != nil {
+			return nil, err
+		}
+		pairs := held.Pairs()
+		logs, err := s.suggestedTerms(ctx, src.project, func(_ string, sg suggestedTerm) bool { return sg.touches(pairs) })
+		if err != nil {
+			return nil, err
+		}
+		if rv.terms.settled, err = s.settledBySuggestion(ctx, rv, src.wsID, src.wsSlug, logs, pairs); err != nil {
+			return nil, err
+		}
+	}
+	return slices.DeleteFunc(cards, func(card contextDeckCard) bool { return rv.terms.settled[card.proposal()] != "" }), nil
+}
+
+// proposal is the concept and the language a card of a proposed target term is
+// about.
+func (card contextDeckCard) proposal() termproposal.Pair {
+	return termproposal.Pair{Concept: card.concept.ID, Locale: model.LocaleID(card.Language)}
 }
 
 // mayReviewLanguage reports whether a reviewer's language scope covers

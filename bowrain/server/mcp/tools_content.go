@@ -281,9 +281,8 @@ type listStreamsOutput struct {
 	Streams []streamSummary `json:"streams"`
 }
 type streamSummary struct {
-	Name       string `json:"name"`
-	Parent     string `json:"parent"`
-	Visibility string `json:"visibility"`
+	Name   string `json:"name"`
+	Parent string `json:"parent"`
 }
 
 func (s *MCPServer) handleListStreams(ctx context.Context, req *mcp.CallToolRequest, input listStreamsInput) (*mcp.CallToolResult, listStreamsOutput, error) {
@@ -298,9 +297,8 @@ func (s *MCPServer) handleListStreams(ctx context.Context, req *mcp.CallToolRequ
 	var result []streamSummary
 	for _, st := range streams {
 		result = append(result, streamSummary{
-			Name:       st.Name,
-			Parent:     st.Parent,
-			Visibility: string(st.Visibility),
+			Name:   st.Name,
+			Parent: st.Parent,
 		})
 	}
 	return nil, listStreamsOutput{Streams: result}, nil

@@ -30,9 +30,6 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 	if platstore.ReservedStream(st.Name) || platstore.ReservedStream(st.Parent) {
 		return platstore.ErrReservedStream
 	}
-	if st.Visibility == "" {
-		st.Visibility = platstore.StreamPublic
-	}
 	now := time.Now().UTC()
 	st.CreatedAt = now
 
@@ -64,10 +61,10 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 		return fmt.Errorf("marshal stream properties: %w", err)
 	}
 	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO streams (project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, properties, kind)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		`INSERT INTO streams (project_id, name, parent, base_cursor, archived, description, created_at, created_by, properties, kind)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		st.ProjectID, st.Name, st.Parent, st.BaseCursor, st.Archived,
-		string(st.Visibility), st.Description, now, st.CreatedBy, string(propsJSON), string(st.Kind))
+		st.Description, now, st.CreatedBy, string(propsJSON), string(st.Kind))
 	if err != nil {
 		return fmt.Errorf("insert stream: %w", err)
 	}
@@ -92,9 +89,9 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 // before CreateProject wrote it can lack one.
 func ensureMainStream(ctx context.Context, ex Execer, projectID string, now time.Time) error {
 	if _, err := ex.ExecContext(ctx,
-		`INSERT INTO streams (project_id, name, visibility, created_at) VALUES ($1, 'main', $2, $3)
+		`INSERT INTO streams (project_id, name, created_at) VALUES ($1, 'main', $2)
 		 ON CONFLICT (project_id, name) DO NOTHING`,
-		projectID, string(platstore.StreamPublic), now); err != nil {
+		projectID, now); err != nil {
 		return fmt.Errorf("insert the main stream: %w", err)
 	}
 	return nil
@@ -278,7 +275,7 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 
 func (s *PostgresStore) GetStream(ctx context.Context, projectID, name string) (*platstore.Stream, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
+		`SELECT project_id, name, parent, base_cursor, archived, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
 		 FROM streams WHERE project_id = $1 AND name = $2`, projectID, name)
 	return scanStreamPg(row)
 }
@@ -287,11 +284,11 @@ func (s *PostgresStore) ListStreams(ctx context.Context, projectID string, inclu
 	var query string
 	var args []any
 	if includeArchived {
-		query = `SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
+		query = `SELECT project_id, name, parent, base_cursor, archived, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
 				 FROM streams WHERE project_id = $1 ORDER BY name`
 		args = []any{projectID}
 	} else {
-		query = `SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
+		query = `SELECT project_id, name, parent, base_cursor, archived, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
 				 FROM streams WHERE project_id = $1 AND archived = FALSE ORDER BY name`
 		args = []any{projectID}
 	}
@@ -367,7 +364,7 @@ func (s *PostgresStore) SetStreamProperties(ctx context.Context, projectID, stre
 // ListOverlays returns every overlay stream of every project.
 func (s *PostgresStore) ListOverlays(ctx context.Context) ([]*platstore.Stream, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
+		`SELECT project_id, name, parent, base_cursor, archived, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
 		 FROM streams WHERE kind = $1 ORDER BY project_id, name`, string(platstore.StreamKindOverlay))
 	if err != nil {
 		return nil, fmt.Errorf("list overlays: %w", err)
@@ -390,15 +387,15 @@ func (s *PostgresStore) UpdateStream(ctx context.Context, st *platstore.Stream) 
 		return fmt.Errorf("marshal stream properties: %w", err)
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE streams SET parent=$1, base_cursor=$2, archived=$3, visibility=$4, description=$5, locked=$6, locked_by=$7, locked_at=$8,
+		`UPDATE streams SET parent=$1, base_cursor=$2, archived=$3, description=$4, locked=$5, locked_by=$6, locked_at=$7,
 		   properties = (
-		     (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb) FROM jsonb_each(`+jsonObject("$9")+`) WHERE NOT (starts_with(key, $12) OR key = $13))
+		     (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb) FROM jsonb_each(`+jsonObject("$8")+`) WHERE NOT (starts_with(key, $11) OR key = $12))
 		     || (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb)
-		         FROM jsonb_each(`+jsonObject("streams.properties")+`) WHERE starts_with(key, $12) OR key = $13)
+		         FROM jsonb_each(`+jsonObject("streams.properties")+`) WHERE starts_with(key, $11) OR key = $12)
 		   )::text
-		 WHERE project_id=$10 AND name=$11`,
-		st.Parent, st.BaseCursor, st.Archived, string(st.Visibility),
-		st.Description, st.Locked, st.LockedBy, st.LockedAt, string(propsJSON), st.ProjectID, st.Name,
+		 WHERE project_id=$9 AND name=$10`,
+		st.Parent, st.BaseCursor, st.Archived, st.Description,
+		st.Locked, st.LockedBy, st.LockedAt, string(propsJSON), st.ProjectID, st.Name,
 		platstore.StreamPropertyOverlayPrefix, venue.ContentModelEpochProperty)
 	if err != nil {
 		return fmt.Errorf("update stream: %w", err)
@@ -641,56 +638,6 @@ func (s *PostgresStore) DiffStream(ctx context.Context, projectID, streamName st
 }
 
 // ---------------------------------------------------------------------------
-// Stream membership
-// ---------------------------------------------------------------------------
-
-func (s *PostgresStore) AddStreamMember(ctx context.Context, projectID, streamName, userID string) error {
-	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO stream_members (project_id, stream, user_id, added_at) VALUES ($1, $2, $3, $4)
-		 ON CONFLICT(project_id, stream, user_id) DO NOTHING`,
-		projectID, streamName, userID, now)
-	if err != nil {
-		return fmt.Errorf("add stream member: %w", err)
-	}
-	return nil
-}
-
-func (s *PostgresStore) RemoveStreamMember(ctx context.Context, projectID, streamName, userID string) error {
-	res, err := s.db.ExecContext(ctx,
-		`DELETE FROM stream_members WHERE project_id=$1 AND stream=$2 AND user_id=$3`,
-		projectID, streamName, userID)
-	if err != nil {
-		return fmt.Errorf("remove stream member: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("member %s not found in stream %s/%s: %w", userID, projectID, streamName, sql.ErrNoRows)
-	}
-	return nil
-}
-
-func (s *PostgresStore) ListStreamMembers(ctx context.Context, projectID, streamName string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT user_id FROM stream_members WHERE project_id=$1 AND stream=$2 ORDER BY user_id`,
-		projectID, streamName)
-	if err != nil {
-		return nil, fmt.Errorf("list stream members: %w", err)
-	}
-	defer rows.Close()
-
-	var members []string
-	for rows.Next() {
-		var uid string
-		if err := rows.Scan(&uid); err != nil {
-			return nil, fmt.Errorf("scan stream member: %w", err)
-		}
-		members = append(members, uid)
-	}
-	return members, rows.Err()
-}
-
-// ---------------------------------------------------------------------------
 // Scan helper
 // ---------------------------------------------------------------------------
 
@@ -833,15 +780,14 @@ func (s *PostgresStore) ListProjectTags(ctx context.Context, projectID string, k
 
 func scanStreamPg(row scanner) (*platstore.Stream, error) {
 	var st platstore.Stream
-	var visibility, kind string
+	var kind string
 	var propsJSON string
 	err := row.Scan(&st.ProjectID, &st.Name, &st.Parent, &st.BaseCursor,
-		&st.Archived, &visibility, &st.Description, &st.CreatedAt, &st.CreatedBy,
+		&st.Archived, &st.Description, &st.CreatedAt, &st.CreatedBy,
 		&st.Locked, &st.LockedBy, &st.LockedAt, &propsJSON, &kind)
 	if err != nil {
 		return nil, fmt.Errorf("scan stream: %w", err)
 	}
-	st.Visibility = platstore.StreamVisibility(visibility)
 	st.Kind = platstore.StreamKind(kind)
 	if propsJSON != "" {
 		if err := json.Unmarshal([]byte(propsJSON), &st.Properties); err != nil {

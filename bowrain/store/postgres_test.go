@@ -923,10 +923,9 @@ func TestDefaultStream_FirstPush(t *testing.T) {
 
 	// Simulate pushing to a non-main stream ("bowrain-main").
 	_ = s.CreateStream(ctx, &platstore.Stream{
-		ProjectID:  p.ID,
-		Name:       "bowrain-main",
-		Parent:     "main",
-		Visibility: platstore.StreamPublic,
+		ProjectID: p.ID,
+		Name:      "bowrain-main",
+		Parent:    "main",
 	})
 	item := &platstore.Item{Name: "en.json", Format: "json", ItemType: "file"}
 	require.NoError(t, s.StoreItem(ctx, p.ID, "bowrain-main", item))

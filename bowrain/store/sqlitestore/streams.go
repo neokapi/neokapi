@@ -15,11 +15,15 @@ import (
 
 // ---------------------------------------------------------------------------
 // Stream CRUD
+//
+// Branching (CreateStream, MergeStream, DiffStream) is a server concern
+// (store.StreamBranchStore): this store backs the desktop app's offline and
+// cached editing, which works on one stream.
 // ---------------------------------------------------------------------------
 
 func (s *SQLiteStore) GetStream(ctx context.Context, projectID, name string) (*platstore.Stream, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
+		`SELECT project_id, name, parent, base_cursor, archived, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
 		 FROM streams WHERE project_id = ? AND name = ?`,
 		projectID, name)
 	return scanStream(row)
@@ -30,11 +34,11 @@ func (s *SQLiteStore) ListStreams(ctx context.Context, projectID string, include
 	var query string
 	var args []any
 	if includeArchived {
-		query = `SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
+		query = `SELECT project_id, name, parent, base_cursor, archived, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
 				 FROM streams WHERE project_id = ? ORDER BY name`
 		args = []any{projectID}
 	} else {
-		query = `SELECT project_id, name, parent, base_cursor, archived, visibility, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
+		query = `SELECT project_id, name, parent, base_cursor, archived, description, created_at, created_by, locked, locked_by, locked_at, properties, kind
 				 FROM streams WHERE project_id = ? AND archived = 0 ORDER BY name`
 		args = []any{projectID}
 	}
@@ -56,7 +60,7 @@ func (s *SQLiteStore) ListStreams(ctx context.Context, projectID string, include
 	return result, rows.Err()
 }
 
-// UpdateStream updates a stream's description, visibility, and archived status.
+// UpdateStream updates a stream's description, archived status, lock and properties.
 func (s *SQLiteStore) UpdateStream(ctx context.Context, st *platstore.Stream) error {
 	archived := 0
 	if st.Archived {
@@ -77,9 +81,9 @@ func (s *SQLiteStore) UpdateStream(ctx context.Context, st *platstore.Stream) er
 		return fmt.Errorf("marshal stream properties: %w", err)
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE streams SET description = ?, visibility = ?, archived = ?, locked = ?, locked_by = ?, locked_at = ?, properties = ?
+		`UPDATE streams SET description = ?, archived = ?, locked = ?, locked_by = ?, locked_at = ?, properties = ?
 		 WHERE project_id = ? AND name = ?`,
-		st.Description, string(st.Visibility), archived, locked, st.LockedBy, lockedAt, string(propsJSON), st.ProjectID, st.Name)
+		st.Description, archived, locked, st.LockedBy, lockedAt, string(propsJSON), st.ProjectID, st.Name)
 	if err != nil {
 		return fmt.Errorf("update stream: %w", err)
 	}
@@ -125,64 +129,6 @@ func (s *SQLiteStore) DeleteStream(ctx context.Context, projectID, name string) 
 	}
 
 	return tx.Commit()
-}
-
-// ---------------------------------------------------------------------------
-// Stream membership
-//
-// Branching — CreateStream, MergeStream, DiffStream — is deliberately absent.
-// It is a server concern (store.StreamBranchStore): this store backs the
-// desktop app's offline and cached editing, which works on one stream and calls
-// no stream verb at all.
-// ---------------------------------------------------------------------------
-
-func (s *SQLiteStore) AddStreamMember(ctx context.Context, projectID, streamName, userID string) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO stream_members (project_id, stream, user_id, added_at)
-		 VALUES (?, ?, ?, ?)
-		 ON CONFLICT(project_id, stream, user_id) DO NOTHING`,
-		projectID, streamName, userID, now)
-	if err != nil {
-		return fmt.Errorf("add stream member: %w", err)
-	}
-	return nil
-}
-
-// RemoveStreamMember removes a user from a stream's member list.
-func (s *SQLiteStore) RemoveStreamMember(ctx context.Context, projectID, streamName, userID string) error {
-	res, err := s.db.ExecContext(ctx,
-		`DELETE FROM stream_members WHERE project_id = ? AND stream = ? AND user_id = ?`,
-		projectID, streamName, userID)
-	if err != nil {
-		return fmt.Errorf("remove stream member: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("member %s not found in stream %s: %w", userID, streamName, sql.ErrNoRows)
-	}
-	return nil
-}
-
-// ListStreamMembers returns all user IDs that are members of a stream.
-func (s *SQLiteStore) ListStreamMembers(ctx context.Context, projectID, streamName string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT user_id FROM stream_members WHERE project_id = ? AND stream = ? ORDER BY added_at`,
-		projectID, streamName)
-	if err != nil {
-		return nil, fmt.Errorf("list stream members: %w", err)
-	}
-	defer rows.Close()
-
-	var members []string
-	for rows.Next() {
-		var uid string
-		if err := rows.Scan(&uid); err != nil {
-			return nil, fmt.Errorf("scan stream member: %w", err)
-		}
-		members = append(members, uid)
-	}
-	return members, rows.Err()
 }
 
 // ---------------------------------------------------------------------------
@@ -330,11 +276,11 @@ func (s *SQLiteStore) ListProjectTags(ctx context.Context, projectID string, kin
 func scanStream(row scanner) (*platstore.Stream, error) {
 	var st platstore.Stream
 	var archived, locked int
-	var visibility, createdStr, lockedBy, kind string
+	var createdStr, lockedBy, kind string
 	var lockedAtStr *string
 	var propsJSON string
 	err := row.Scan(&st.ProjectID, &st.Name, &st.Parent, &st.BaseCursor,
-		&archived, &visibility, &st.Description, &createdStr, &st.CreatedBy,
+		&archived, &st.Description, &createdStr, &st.CreatedBy,
 		&locked, &lockedBy, &lockedAtStr, &propsJSON, &kind)
 	if err != nil {
 		return nil, fmt.Errorf("scan stream: %w", err)
@@ -354,7 +300,6 @@ func scanStream(row scanner) (*platstore.Stream, error) {
 		}
 		st.LockedAt = &t
 	}
-	st.Visibility = platstore.StreamVisibility(visibility)
 	st.Kind = platstore.StreamKind(kind)
 	if st.CreatedAt, err = storeutil.ParseStoredTime("created_at", createdStr); err != nil {
 		return nil, fmt.Errorf("stream %s: %w", st.Name, err)

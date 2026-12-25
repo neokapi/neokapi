@@ -631,7 +631,6 @@ export type {
   NotificationInfo,
   StreamInfo,
   DashboardVisibility,
-  StreamVisibility,
   BlockChangeInfo,
   StreamDiffResult,
   StreamMergeResult,

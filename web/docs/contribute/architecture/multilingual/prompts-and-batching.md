@@ -278,8 +278,8 @@ neighbours`, with `key` as the default:
   is correct, but it has a cost, so it is opt-in.
 
 A segment can also include a **`prior`**: the block's earlier text and the
-translation approved for it at that time, taken from the content memory's
-version chain ([Content memory](../context/content-memory.md#version-chains-and-governed-reuse)).
+translation it had at that time, as the project's record or the server's
+version chain names it ([Content memory](../context/content-memory.md#version-chains-and-governed-reuse)).
 It is reference material of the second kind. The prompt states that the prior
 is history and not a segment to emit, and that its wording must not be reused
 where the source has changed. kapi includes it only when the memory's

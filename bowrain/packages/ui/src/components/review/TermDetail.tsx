@@ -78,6 +78,8 @@ function keepRefused(reason: ContextCard["keep_refused"]): string | undefined {
       return t("You suggested this. Another member decides it.");
     case "contested":
       return t("Members disagree about this. Settle that first.");
+    case "elsewhere":
+      return t("This also applies where you don’t manage terms, so another member keeps it.");
     case "other_project":
       return t("This changes a term of another project, so it can’t be kept here.");
     case "no_change":
@@ -114,7 +116,39 @@ function queued({ term }: ProjectEntryProps["entry"]) {
 
 /** What a suggested write does, in the words of the queue's line. */
 function written(card?: ContextCard) {
+  if (card?.translation) return undefined;
   return card?.links || card?.writes || card?.removed ? writeInWords(card) : undefined;
+}
+
+/**
+ * The card with the proposed term as the reader words it, which is the one to
+ * use from then on: a term the concept has already is that one, and the one
+ * before it may still be used (Go termcandidate.KeepTranslation).
+ */
+function inWording(card: ContextCard, text: string, forms: readonly string[]): ContextCard {
+  const { translation, writes } = card;
+  if (!translation || !writes) return card;
+  const { proposed, locale } = translation;
+  const kept = text.trim() || proposed;
+  if (kept === proposed && forms.join("\n") === (translation.forms ?? []).join("\n")) return card;
+  return {
+    ...card,
+    writes: writes.map((write) => {
+      const was = write.was?.terms ?? [];
+      const held = was.find(
+        (term) => term.locale === locale && term.text.toLowerCase() === kept.toLowerCase(),
+      );
+      const terms = was.map((term) => {
+        if (term === held) {
+          return { ...term, status: "preferred", forms: forms.length ? [...forms] : term.forms };
+        }
+        if (term.locale !== locale || term.status !== "preferred") return term;
+        return { ...term, status: "admitted" };
+      });
+      if (!held) terms.push({ text: kept, locale, status: "preferred", forms: [...forms] });
+      return { ...write, terms };
+    }),
+  };
 }
 
 /**
@@ -311,7 +345,7 @@ export function TermDetail({
           <HiddenIn text={forms.join(", ")} />
         </div>
       )}
-      <SuggestedWrites card={card} />
+      <SuggestedWrites card={inWording(card, term, forms)} />
       <Facts>
         {translation?.suggested?.length ? (
           <Fact name="Suggested">
@@ -322,13 +356,13 @@ export function TermDetail({
             />
           </Fact>
         ) : null}
-        {!editable && forms.length > 0 && (
+        {!editable && !card.writes && forms.length > 0 && (
           <Fact name={t("Forms", "of a term")}>
             <span translate="no">{forms.map(shown).join(", ")}</span>
           </Fact>
         )}
         {!card.writes && definition && <Fact name="Definition">{shown(definition)}</Fact>}
-        {translation && (
+        {translation && !card.writes && (
           <Fact name="Language">
             <LanguageName locale={translation.locale} />
           </Fact>

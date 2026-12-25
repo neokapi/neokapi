@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type {
-  ContextApplies,
   ContextCard,
+  ContextPlace,
   ContextRemoval,
   ContextTerm,
   ContextWrite,
@@ -126,8 +126,17 @@ function TermLine({
 }
 
 /** Where a concept applies, read from the project the card belongs to. */
-function appliesIn(where: ContextApplies): string {
-  switch (where) {
+function appliesIn({ applies, projects, more_projects: more }: ContextPlace): string {
+  if (projects?.length) {
+    const names = shown(projects.join(", "));
+    return more
+      ? t("{names} and {count, plural, one {# other project} other {# other projects}}", {
+          names,
+          count: more,
+        })
+      : names;
+  }
+  switch (applies) {
     case "workspace":
       return t("Every project in the workspace");
     case "projects":
@@ -197,7 +206,7 @@ function Written({ write }: { write: ContextWrite }) {
         )}
         {write.applies && (
           <Fact name={t("Applies in")}>
-            <Changed was={was?.applies && appliesIn(was.applies)} now={appliesIn(write.applies)} />
+            <Changed was={was?.applies && appliesIn(was)} now={appliesIn(write)} />
           </Fact>
         )}
       </Facts>
@@ -223,9 +232,9 @@ function MoreTerms({ count, shownHere }: { count?: number; shownHere: number }) 
 }
 
 /** What is left of a removed term, where that is not nothing in this project alone. */
-function leftOf({ stays, applies }: ContextRemoval): string | undefined {
-  if (stays) return t("Other projects keep it");
-  return applies && applies !== "project" ? appliesIn(applies) : undefined;
+function leftOf(term: ContextRemoval): string | undefined {
+  if (term.stays) return t("Other projects keep it");
+  return term.applies && term.applies !== "project" ? appliesIn(term) : undefined;
 }
 
 /**
