@@ -175,3 +175,44 @@ func inList(column string, values []string) (string, []any) {
 	}
 	return column + " IN (" + strings.Join(marks, ",") + ")", args
 }
+
+var _ blockstore.SourceFinder = (*cacheStore)(nil)
+
+// BlocksWithSource implements blockstore.SourceFinder.
+func (k *cacheStore) BlocksWithSource(ctx context.Context, hashes []string, fn func(blockstore.Listed) error) error {
+	if k.db == nil {
+		return blockstore.ErrClosed
+	}
+	if len(hashes) == 0 {
+		return nil
+	}
+	wanted, err := json.Marshal(hashes)
+	if err != nil {
+		return fmt.Errorf("blockstore: find blocks by source: %w", err)
+	}
+	rows, err := k.db.QueryContext(ctx, `SELECT collection, unit, payload FROM blocks
+		WHERE source_hash IN (SELECT value FROM json_each(?))
+		ORDER BY document, `+lineExpr+`, rowid`, string(wanted))
+	if err != nil {
+		return fmt.Errorf("blockstore: find blocks by source: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var l blockstore.Listed
+		var payload []byte
+		if err := rows.Scan(&l.Collection, &l.Unit, &payload); err != nil {
+			return fmt.Errorf("blockstore: scan block: %w", err)
+		}
+		l.Block = new(blockstore.Block)
+		if err := json.Unmarshal(payload, l.Block); err != nil {
+			return fmt.Errorf("blockstore: decode block: %w", err)
+		}
+		if err := fn(l); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("blockstore: find blocks by source: %w", err)
+	}
+	return nil
+}

@@ -1,6 +1,7 @@
 package sqlitestore
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -92,4 +93,43 @@ func TestRowsFromBeforeTheUnitColumnsReadAsBefore(t *testing.T) {
 	counts, err := cat.CountBlocks(ctx, blockstore.CountQuery{By: blockstore.CountByDocument})
 	require.NoError(t, err)
 	assert.Equal(t, []blockstore.BlockCount{{Collection: "Docs", Document: "docs/old.md", Blocks: 1, Translatable: 1}}, counts)
+}
+
+// The blocks that say the same are found by the hash of their source text, in
+// the order of their documents.
+func TestBlocksWithSource(t *testing.T) {
+	store, err := New(filepath.Join(t.TempDir(), "store.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	ctx := t.Context()
+
+	sess, err := store.Begin(ctx)
+	require.NoError(t, err)
+	ip, ok := sess.(blockstore.IndexedPutter)
+	require.True(t, ok)
+	for _, b := range []struct{ key, file, hash string }{
+		{"k1", "docs/b.md", "same"}, {"k2", "docs/a.md", "same"}, {"k3", "docs/a.md", "other"}, {"k4", "docs/c.md", "third"},
+	} {
+		require.NoError(t, ip.PutIndexedBlock("Docs", placed(b.key, b.file, 1, "paragraph"), blockstore.BlockIndex{Unit: "unit-" + b.key, SourceHash: b.hash}))
+	}
+	require.NoError(t, sess.PutBlock("Docs", placed("k5", "docs/a.md", 2, "paragraph")))
+	require.NoError(t, sess.Commit())
+
+	finder, ok := store.(blockstore.SourceFinder)
+	require.True(t, ok)
+	find := func(hashes ...string) []string {
+		found := []string{}
+		require.NoError(t, finder.BlocksWithSource(ctx, hashes, func(b blockstore.Listed) error {
+			found = append(found, b.Block.Properties.File+" "+b.UnitOf())
+			return nil
+		}))
+		return found
+	}
+	assert.Equal(t, []string{"docs/a.md unit-k2", "docs/b.md unit-k1"}, find("same"))
+	assert.Equal(t, []string{"docs/a.md unit-k2", "docs/b.md unit-k1", "docs/c.md unit-k4"}, find("third", "same", "nothing"))
+	assert.Empty(t, find("nothing"))
+	assert.Empty(t, find())
+
+	stop := errors.New("enough")
+	require.ErrorIs(t, finder.BlocksWithSource(ctx, []string{"same"}, func(blockstore.Listed) error { return stop }), stop)
 }

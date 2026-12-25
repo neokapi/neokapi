@@ -1850,6 +1850,7 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 
 	resolvers := &sourceCheckResolvers{}
 	defer resolvers.close()
+	links := newLinkCheck(root)
 	var skipped []string
 	for _, u := range units {
 		if u.TargetPath == "" {
@@ -1937,6 +1938,22 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 			return gate, fmt.Errorf("checks gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 		}
 		execution.completed("checks.target", u.DisplayPath, len(gate.Findings)-before, start, canary, true)
+		links.source(u.SourcePath, linkedBlocks(blocks))
+		links.translation(u.SourcePath, u.DisplayPath, model.LocaleID(u.Locale), blocks, func(b *model.Block, f check.Finding) {
+			gate.Findings = append(gate.Findings, verifyFinding{
+				Gate:       gateChecks,
+				File:       u.DisplayPath,
+				Block:      blockKey(b),
+				Rule:       check.RuleID(familyLinks, f.Category),
+				Quote:      f.OriginalText,
+				Locale:     u.Locale,
+				Message:    f.Message,
+				Suggestion: f.Suggestion,
+			})
+		})
+	}
+	if err := links.settle(ctx, a, execution); err != nil {
+		return gate, err
 	}
 	gate.addExecution(execution)
 	unread.settle(&gate, skipped, gate.Coverage.Blocks == 0)
