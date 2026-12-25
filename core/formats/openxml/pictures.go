@@ -5,13 +5,17 @@ import (
 	"cmp"
 	"encoding/xml"
 	"fmt"
+	"io"
+	"io/fs"
 	"math"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/safeio"
 	"github.com/neokapi/neokapi/core/xmlesc"
 )
 
@@ -361,6 +365,19 @@ func pixels(emu float64) int {
 	return int(px)
 }
 
+// OpenPicture implements format.PictureOpener.
+func (*Reader) OpenPicture(doc *model.RawDocument, part string) (io.ReadCloser, error) {
+	zr, err := format.OpenZipDocument(doc, "openxml")
+	if err != nil {
+		return nil, err
+	}
+	f := zipFileByName(zr, part)
+	if f == nil || f.FileInfo().IsDir() {
+		return nil, fs.ErrNotExist
+	}
+	return safeio.DefaultZipLimits.OpenEntry(f)
+}
+
 // pictureParts sends pictures into a stream, each on a part of its own. A nil one
 // sends none.
 type pictureParts struct {
@@ -428,17 +445,63 @@ func (p *wmlParser) sendPicturesAlone(raw string) {
 	}
 }
 
-// sendPicture sends the picture of the shape whose end tag was read last. A slide
-// says what a picture shows in a block of its own, which came right before.
-func (p *dmlParser) sendPicture(end int64) {
-	for len(p.found) > 0 && p.found[0].end < end {
-		p.found = p.found[1:]
+// slidePictures sends the pictures of a slide among its texts. The order of the
+// shapes is the order they are painted in, and a picture behind everything comes
+// first. So one that comes before the first text of its slide follows that text,
+// and the slide before it ends with its own.
+type slidePictures struct {
+	to *pictureParts
+	// slide is the number of the slide in the show.
+	slide int
+	// found are the pictures the parser has not come to, and held the ones that
+	// wait for the first text.
+	found []foundPicture
+	held  []model.Picture
+	begun bool
+}
+
+func (s *slidePictures) read(slide []byte) {
+	if s != nil {
+		s.found = scanPictures(slide)
 	}
-	if len(p.found) == 0 || p.found[0].end != end {
+}
+
+// text says that a text of the slide went before.
+func (s *slidePictures) text() {
+	if s == nil {
 		return
 	}
-	f := p.found[0]
-	p.found = p.found[1:]
+	s.begun = true
+	for _, pic := range s.held {
+		s.to.send(pic)
+	}
+	s.held = nil
+}
+
+// rest sends the pictures of a slide that has no text.
+func (s *slidePictures) rest() {
+	if s == nil {
+		return
+	}
+	for _, pic := range s.held {
+		pic.Slide = s.slide
+		s.to.send(pic)
+	}
+}
+
+// sendPicture sends the picture of the shape whose end tag was read last. A slide
+// says what a picture shows in a text of its own, which came right before.
+func (p *dmlParser) sendPicture(end int64) {
+	s := p.pictures
+	if s == nil {
+		return
+	}
+	i := slices.IndexFunc(s.found, func(f foundPicture) bool { return f.end >= end })
+	if i < 0 || s.found[i].end != end {
+		return
+	}
+	f := s.found[i]
+	s.found = s.found[i+1:]
 	if f.cx == 0 && f.placeholder {
 		if box, ok := p.placeholders.resolve(p.partPath, f.phType, f.phIdx); ok {
 			f.cx, f.cy = float64(box.cx), float64(box.cy)
@@ -452,12 +515,16 @@ func (p *dmlParser) sendPicture(end int64) {
 	if pic.Captioned && !f.shape {
 		pic.At = model.PictureAbove
 	}
-	p.pictures.send(pic)
+	if !s.begun {
+		s.held = append(s.held, pic)
+		return
+	}
+	s.to.send(pic)
 }
 
 // sheetPictures sends the pictures of a sheet among its cells. Each comes after
-// the last cell before the one it begins in, so whoever reads some of the sheet
-// gets the pictures of that stretch.
+// the cell it begins in, or after the last one before it where that cell has no
+// text, so whoever reads some of the sheet gets the pictures of that stretch.
 type sheetPictures struct {
 	to    *pictureParts
 	left  []model.Picture

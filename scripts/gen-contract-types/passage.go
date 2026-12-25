@@ -30,6 +30,7 @@ var passageTypes = []emitType{
 	{"PassageCell", reflect.TypeFor[passage.Cell](), ""},
 	{"PassageTableSize", reflect.TypeFor[passage.TableSize](), ""},
 	{"PassageAppearance", reflect.TypeFor[passage.Appearance](), ""},
+	{"PassagePicture", reflect.TypeFor[passage.Picture](), ""},
 	{"PassageUnit", reflect.TypeFor[passage.Unit](), ""},
 	{"PassageText", reflect.TypeFor[passage.Text](), ""},
 	{"PassageAccess", reflect.TypeFor[passage.Access](), ""},
@@ -58,13 +59,15 @@ var passageUnions = []changeUnion{
 // passageContentTypes are the types of the content model a passage names, which
 // content.gen.ts declares.
 var passageContentTypes = map[reflect.Type]string{
-	reflect.TypeFor[model.Run]():       "Run",
-	reflect.TypeFor[model.Anchor]():    "Anchor",
-	reflect.TypeFor[model.Align]():     "Align",
-	reflect.TypeFor[model.TextSize]():  "TextSize",
-	reflect.TypeFor[model.Color]():     "Color",
-	reflect.TypeFor[model.TextLook]():  "TextLook",
-	reflect.TypeFor[model.BlankFill](): "BlankFill",
+	reflect.TypeFor[model.Run]():          "Run",
+	reflect.TypeFor[model.Anchor]():       "Anchor",
+	reflect.TypeFor[model.Align]():        "Align",
+	reflect.TypeFor[model.TextSize]():     "TextSize",
+	reflect.TypeFor[model.Color]():        "Color",
+	reflect.TypeFor[model.TextLook]():     "TextLook",
+	reflect.TypeFor[model.BlankFill]():    "BlankFill",
+	reflect.TypeFor[model.PicturePlace](): "PicturePlace",
+	reflect.TypeFor[model.Crop]():         "Crop",
 }
 
 // passageFieldTypes overrides the reflected type of a field where the Go type

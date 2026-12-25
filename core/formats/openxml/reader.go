@@ -383,16 +383,22 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				hiddenSlide:   info.hiddenParts[partPath],
 				look:          deck.slide(partPath, partData),
 				sizes:         r.tables,
-				pictures:      pictures,
 				// Surface slide-table topology (a:tbl/a:tr → Groups, cells →
 				// RoleTableCell), as the Word parser does for w:tbl.
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },
 			}
-			err = parser.parsePart(partData, partPath, emitBlock)
+			if slide := slices.Index(info.slideOrder, partPath); slide >= 0 && pictures != nil {
+				parser.pictures = &slidePictures{to: pictures, slide: slide + 1}
+			}
+			err = parser.parsePart(partData, partPath, func(block *model.Block) {
+				emitBlock(block)
+				parser.pictures.text()
+			})
 			if err != nil {
 				ch <- model.PartResult{Error: err}
 				return
 			}
+			parser.pictures.rest()
 			parser.skelFlush()
 			// Surface PowerPoint comment bodies (<p:text>) as informational
 			// Data parts (#928). The comment part itself round-trips verbatim

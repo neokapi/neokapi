@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,9 @@ const (
 	// says in which cell.
 	PictureBelow PicturePlace = "below"
 )
+
+// PicturePlaces lists the places, in the order they are documented.
+var PicturePlaces = []PicturePlace{PictureInText, PictureAbove, PictureBelow}
 
 // Picture is how a document shows a picture in one place. It never holds the
 // picture itself, and it is no part of a text: no key and no hash of a block
@@ -44,6 +48,9 @@ type Picture struct {
 	// Row and Column are the cell of its table the picture begins in, from 1, and
 	// 0 for a picture in no table.
 	Row, Column int
+	// Slide is the number of the slide the picture is on, from 1, where that slide
+	// has no text. Any other picture is 0, and stands on the slide of its block.
+	Slide int
 	// Width and Height are the size the document shows it at, in pixels of 1/96
 	// inch, and 0 where the document does not say.
 	Width, Height int
@@ -84,31 +91,32 @@ func checkedPixels(n int) int {
 const (
 	propPictureAt        = "picture.at"
 	propPictureCode      = "picture.code"
+	propPictureAddress   = "picture.address"
 	propPictureCaptioned = "picture.captioned"
 	propPictureRow       = "picture.row"
 	propPictureColumn    = "picture.column"
+	propPictureSlide     = "picture.slide"
 	propPictureWidth     = "picture.width"
 	propPictureHeight    = "picture.height"
 	propPictureCrop      = "picture.crop"
-	propPicturePart      = "zipPath"
+	propPicturePart      = "picture.part"
 )
 
 // NewPictureMedia returns the Media that carries p through a stream of parts. id
-// tells it from the other media of the document.
+// tells it from the other media of the document. It has no content, and neither a
+// URI nor a file name: whoever loads media by those must not take it for one.
 func NewPictureMedia(id string, p Picture) *Media {
-	m := &Media{ID: id, URI: p.Address, AltText: p.Text, Properties: map[string]string{propPictureAt: string(p.At)}}
-	if p.Part != "" {
-		m.Filename = p.Part[strings.LastIndex(p.Part, "/")+1:]
-		m.Properties[propPicturePart] = p.Part
-	}
-	if p.Code != "" {
-		m.Properties[propPictureCode] = p.Code
+	m := &Media{ID: id, AltText: p.Text, Properties: map[string]string{propPictureAt: string(p.At)}}
+	for name, v := range map[string]string{propPicturePart: p.Part, propPictureAddress: p.Address, propPictureCode: p.Code} {
+		if v != "" {
+			m.Properties[name] = v
+		}
 	}
 	if p.Captioned {
 		m.Properties[propPictureCaptioned] = "true"
 	}
 	for name, n := range map[string]int{
-		propPictureRow: p.Row, propPictureColumn: p.Column,
+		propPictureRow: p.Row, propPictureColumn: p.Column, propPictureSlide: p.Slide,
 		propPictureWidth: checkedPixels(p.Width), propPictureHeight: checkedPixels(p.Height),
 	} {
 		if n > 0 {
@@ -132,9 +140,7 @@ func (m *Media) Picture() (Picture, bool) {
 		return Picture{}, false
 	}
 	at := PicturePlace(m.Properties[propPictureAt])
-	switch at {
-	case PictureInText, PictureAbove, PictureBelow:
-	default:
+	if !slices.Contains(PicturePlaces, at) {
 		return Picture{}, false
 	}
 	num := func(name string) int {
@@ -145,10 +151,10 @@ func (m *Media) Picture() (Picture, bool) {
 		return n
 	}
 	p := Picture{
-		Part: m.Properties[propPicturePart], Address: m.URI,
+		Part: m.Properties[propPicturePart], Address: m.Properties[propPictureAddress],
 		Text: m.AltText, Captioned: m.Properties[propPictureCaptioned] == "true",
 		At: at, Code: m.Properties[propPictureCode],
-		Row: num(propPictureRow), Column: num(propPictureColumn),
+		Row: num(propPictureRow), Column: num(propPictureColumn), Slide: num(propPictureSlide),
 		Width: checkedPixels(num(propPictureWidth)), Height: checkedPixels(num(propPictureHeight)),
 	}
 	if sides := strings.Fields(m.Properties[propPictureCrop]); len(sides) == 4 {

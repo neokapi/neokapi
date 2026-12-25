@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/picture"
 )
 
 // ReadRequest names what to read: a document, optionally only some of its
@@ -37,6 +38,8 @@ type ReadRequest struct {
 	// surface sets it when it knows the document's language, as a project's
 	// recipe gives it.
 	OwnEdition bool `json:"own_edition,omitempty"`
+	// Pictures is Want.Pictures for this read.
+	Pictures func(at *model.Block, p model.Picture) `json:"-"`
 }
 
 // DefaultReadLimit and MaxReadLimit bound a page.
@@ -165,6 +168,45 @@ func (s *Service) ReadEach(ctx context.Context, q ReadRequest, fn func(b *model.
 	return s.read(ctx, q, fn)
 }
 
+// Picture reads a picture that the document doc shows (model.Picture.Part). What
+// the document says of it is not taken on trust (picture.Read). A picture that is
+// not drawn is refused with CodeUnsupported, and one over the limits with
+// CodeBudgetExceeded.
+func (s *Service) Picture(ctx context.Context, doc, part string) (*picture.Image, error) {
+	h, err := s.homeFor(doc)
+	if err != nil {
+		return nil, err
+	}
+	sess, err := h.Open(ctx, doc)
+	if err != nil {
+		if e := asError(err); e != nil {
+			return nil, e
+		}
+		return nil, err
+	}
+	defer sess.Close()
+	ps, ok := sess.(PictureSession)
+	if !ok {
+		return nil, &Error{Code: CodeUnsupported, Capability: "pictures", Message: "whoever holds the document gives none of its pictures"}
+	}
+	r, err := ps.Picture(part)
+	if err != nil {
+		if e := asError(err); e != nil {
+			return nil, e
+		}
+		return nil, err
+	}
+	defer r.Close()
+	img, err := picture.Read(r)
+	switch {
+	case errors.Is(err, picture.ErrTooLarge):
+		return nil, &Error{Code: CodeBudgetExceeded, Field: "picture", Message: "the picture is too large to show"}
+	case errors.Is(err, picture.ErrKind):
+		return nil, &Error{Code: CodeUnsupported, Capability: "picture", Field: "picture", Message: "a picture of this kind is not shown"}
+	}
+	return img, err
+}
+
 // read reads q's document: a page of its blocks, or with each set, every
 // block handed to each.
 func (s *Service) read(ctx context.Context, q ReadRequest, each func(b *model.Block, r BlockRead) error) (*Page, error) {
@@ -218,7 +260,7 @@ func (s *Service) read(ctx context.Context, q ReadRequest, each func(b *model.Bl
 			blocks[i] = k
 		}
 	}
-	want.Blocks = blocks
+	want.Blocks, want.Pictures = blocks, q.Pictures
 
 	var states DocumentStates
 	if s.states != nil {

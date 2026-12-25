@@ -221,6 +221,9 @@ type Unit struct {
 	// its own.
 	TablesBefore []TableSize `json:"tables_before,omitempty"`
 	TablesAfter  []TableSize `json:"tables_after,omitempty"`
+	// Pictures are the pictures the document shows at the unit, in its order. A
+	// picture has no unit of its own.
+	Pictures []Picture `json:"pictures,omitempty"`
 	// Markup is the markup language the text is written in, such as markdown,
 	// and empty for plain text.
 	Markup string `json:"markup,omitempty"`
@@ -307,6 +310,41 @@ type TableSize struct {
 	Columns int `json:"columns"`
 	// Blanks are the colours of its cells.
 	Blanks []model.BlankFill `json:"blanks,omitempty"`
+}
+
+// Picture is a picture the document shows at a unit. An answer never holds the
+// picture itself: a surface asks the holder for it by the document and the id.
+type Picture struct {
+	// ID names what the document holds of the picture, for whoever loads it. No
+	// surface shows it. Two places can show the same picture. It is empty for a
+	// picture the document only links to: nobody loads one of those on the
+	// document's word.
+	ID string `json:"id,omitempty"`
+	// At is where it stands to the unit.
+	At model.PicturePlace `json:"at"`
+	// Code is the id of the inline code it stands for, for one in the text. The code
+	// is in the unit's source text, and in a translation that kept it.
+	Code string `json:"code,omitempty"`
+	// Row and Column are the cell it begins in, in the table the unit is in, and 0
+	// for one in no table. Name is what a worksheet calls the cell.
+	Row    int    `json:"row,omitempty"`
+	Column int    `json:"column,omitempty"`
+	Name   string `json:"name,omitempty"`
+	// Slide is the number of the slide it is on, where that slide has no text and so
+	// no unit. Any other picture leaves it out.
+	Slide int `json:"slide,omitempty"`
+	// Text is its alternative text in the document's language, and Captioned says
+	// that a unit of the document holds that text as well.
+	Text      string `json:"text,omitempty"`
+	Captioned bool   `json:"captioned,omitempty"`
+	// Width and Height are the size the document shows it at, in pixels of 1/96
+	// inch. Both are left out where the document does not say.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
+	// Crop is how much of the picture the document leaves out on each side.
+	Crop model.Crop `json:"crop,omitzero"`
+	// Linked marks a picture that is outside the document.
+	Linked bool `json:"linked,omitempty"`
 }
 
 // Text is one edition of a unit.
