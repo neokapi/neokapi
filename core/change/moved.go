@@ -3,12 +3,14 @@ package change
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
 )
+
+// namedBlocks is how many blocks a refusal names that hold one text.
+const namedBlocks = 3
 
 // followMoved completes the stale refusals of a document whose format counts
 // its texts. A text added above a block gives the block another key, so an
@@ -41,7 +43,7 @@ func (r *applyRun) followMoved(ctx context.Context) {
 				switch {
 				case key == r.res.Ops[i].At.Block && sameText(b, op.Basis):
 					stays[i] = true
-				case key != r.res.Ops[i].At.Block && model.EditionRevision(b, op.At.Edition) == op.IfMatch:
+				case len(moved[i]) <= namedBlocks && key != r.res.Ops[i].At.Block && model.EditionRevision(b, op.At.Edition) == op.IfMatch:
 					moved[i] = append(moved[i], key)
 				}
 			}
@@ -53,11 +55,14 @@ func (r *applyRun) followMoved(ctx context.Context) {
 			if len(keys) == 0 || stays[i] {
 				continue
 			}
+			if len(keys) > namedBlocks {
+				keys[namedBlocks] = "another"
+			}
 			res := &r.res.Ops[i]
 			res.Current = nil
 			res.Error.Message = fmt.Sprintf("%s holds the text you read as %s at %s now: a text added or removed above a block gives it another key. "+
 				"Read the document again, and send the change to the block you mean",
-				strings.Join(slices.Compact(keys), " or "), res.At.Block, r.set.Ops[i].IfMatch)
+				strings.Join(keys, " or "), res.At.Block, r.set.Ops[i].IfMatch)
 		}
 	}
 }

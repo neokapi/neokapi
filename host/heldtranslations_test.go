@@ -222,6 +222,21 @@ func TestAChangeFromAnOldReadNamesWhereTheTextIs(t *testing.T) {
 	}
 }
 
+// A text that stands in many blocks is named a few times.
+func TestAChangeFromAnOldReadNamesAFewBlocks(t *testing.T) {
+	yes := slices.Repeat([]string{"Yes."}, 6)
+	p := newTranslatedProject(t, followFormats[0], append([]string{"Is the gate closed?"}, yes...), nil)
+	first := blockReading(t, p.read(), "Yes.")
+	p.writeSource(append([]string{"Wear a vest.", "Is the gate closed?"}, yes...)...)
+	text := "No."
+	res, err := changeService(t, p.a, p.recipe).Apply(t.Context(), change.Set{Ops: []change.Op{
+		{Kind: change.KindSetContent, At: first.Ref, IfMatch: first.Rev, Body: &change.SetContent{Text: &text}},
+	}}, change.Actor{Kind: change.ActorPerson, Name: "test"})
+	require.NoError(t, err)
+	require.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+	assert.Contains(t, res.Ops[0].Error.Message, "p#3 or p#4 or p#5 or another holds the text you read as p#2")
+}
+
 // A text somebody else changed in place is shown as it stands, and so is one
 // under a key of its own, where another key can hold the same words.
 func TestAChangeFromAnOldReadShowsTheTextThatChanged(t *testing.T) {
