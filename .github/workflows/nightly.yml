@@ -47,16 +47,26 @@ jobs:
       - name: Scan every application module
         run: python3 scripts/govulncheck.py . host cli kapi apps/kapi-desktop bowrain/core bowrain/plugin bowrain
 
-  # The one writer of the Go-stable race build cache: no other job compiles
-  # with Go stable. While stable is the pinned version it writes nothing and
-  # reads the pinned race cache. Otherwise the last step saves the entries
-  # this run used, and prune-full-suite-cache deletes the copy it replaces.
+  # The full suite in two jobs side by side, because one after the other the two
+  # halves can take longer than the time limit.
+  #
+  # The bowrain job is the one writer of the Go-stable race build cache: no job
+  # outside this one compiles with Go stable, and the bowrain suites compile the
+  # packages the other half shares with them. While stable is the pinned version
+  # it writes nothing and both jobs read the pinned race cache. Otherwise its
+  # last step saves the entries it used, and prune-full-suite-cache deletes the
+  # copy it replaces.
   full-suite:
-    name: Full suite (Go stable, race)
+    name: Full suite (${{ matrix.suite }}, Go stable, race)
     runs-on: ubuntu-latest
-    # The framework and CLI suites can take 30 minutes before Bowrain
-    # starts. Leave room for its 30-minute package timeout and job setup.
+    # Either half can take 35 minutes on a slow runner, and a Bowrain package
+    # may take 30 minutes before its own limit names the test that hangs.
     timeout-minutes: 65
+    strategy:
+      # A failure in one half says nothing about the other.
+      fail-fast: false
+      matrix:
+        suite: [framework, bowrain]
     env:
       # A runner is thrown away after the job, so testcontainers' reaper has
       # nothing to reap. Leaving it on costs a pull of testcontainers/ryuk from
@@ -102,6 +112,7 @@ jobs:
 
       # The bowrain suites start test images mirrored on ghcr.io.
       - name: Login to ghcr.io
+        if: matrix.suite == 'bowrain'
         uses: ./.github/actions/registry-login
         with:
           registry: ghcr.io
@@ -111,6 +122,7 @@ jobs:
       # A registry that refuses a pull fails here, by image name, rather than
       # inside whichever test reached for its image first.
       - name: Fetch the container images the suites start
+        if: matrix.suite == 'bowrain'
         run: make -C bowrain pull-test-images
 
       - name: Mark the restored cache entries
@@ -122,12 +134,14 @@ jobs:
       # -race the host package alone comes close to it. A failing shard stops
       # the step, so its results file is the one left for the step below.
       - name: Framework + CLI + kapi (race, stable)
+        if: matrix.suite == 'framework'
         run: |
           make test-framework
           for shard in 1/3 2/3 3/3 rest; do make test-cli SHARD="$shard"; done
           make test-kapi
 
       - name: Platform + bowrain (race, containers, stable)
+        if: matrix.suite == 'bowrain'
         run: |
           make test-platform
           for shard in 1/2 2/2 rest; do make test-bowrain SHARD="$shard"; done
@@ -150,7 +164,7 @@ jobs:
 
       # Saved after a test failure too: what compiled is still in the cache.
       - name: Save the Go-stable race build cache
-        if: ${{ !cancelled() && steps.gostable.outputs.own-cache == 'true' }}
+        if: ${{ !cancelled() && matrix.suite == 'bowrain' && steps.gostable.outputs.own-cache == 'true' }}
         uses: ./.github/actions/save-go-build-cache
         with:
           flavor: race
