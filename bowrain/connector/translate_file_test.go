@@ -2,6 +2,7 @@ package connector
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"io/fs"
@@ -10,10 +11,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/text/encoding/unicode"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/core/edit"
@@ -95,8 +96,8 @@ func TestTranslateFileOfEveryFormat(t *testing.T) {
 		}
 		name := filepath.Base(path)
 		doc, blocks, err := uploaded(t, reg, name, data, "nb", marked)
-		translatable := slices.DeleteFunc(slices.Clone(blocks), func(b *model.Block) bool { return !b.Translatable })
-		if err != nil || len(translatable) == 0 || !WritesIntoFile(reg, registry.FormatID(doc.Format)) {
+		asked := slices.DeleteFunc(slices.Clone(blocks), func(b *model.Block) bool { return !b.AsksForTranslation() })
+		if err != nil || len(asked) == 0 || !WritesIntoFile(reg, registry.FormatID(doc.Format)) {
 			return nil //nolint:nilerr // an upload doesn't take this one
 		}
 		rel, err := filepath.Rel(root, path)
@@ -112,13 +113,13 @@ func TestTranslateFileOfEveryFormat(t *testing.T) {
 		if !assert.NoError(t, err, rel) {
 			return nil
 		}
-		assert.Equal(t, []int{len(translatable), len(translatable), 0}, []int{out.Texts, out.Known, len(out.Missing)}, rel)
+		assert.Equal(t, []int{len(asked), len(asked), 0}, []int{out.Texts, out.Known, len(out.Missing)}, rel)
 		if out.LeftOut == platconn.LeftOutOtherLanguage {
 			assert.Contains(t, []string{"xliff", "xliff2"}, doc.Format, "%s holds another language", rel)
 			assert.Nil(t, out.Content, rel)
 			return nil
 		}
-		assert.Equal(t, len(translatable), out.Translated, rel)
+		assert.Equal(t, len(asked), out.Translated, rel)
 		seen[doc.Format]++
 		if labels[name] || doc.Format == "po" {
 			return nil // a PO file without a header doesn't say its language
@@ -236,6 +237,31 @@ func TestTranslateFileWithTextsLeft(t *testing.T) {
 
 // A bilingual file is for one language. A file of another one is refused
 // before a translation goes over those it holds.
+// An empty original has nothing to translate, so it counts for nothing. What
+// somebody gave it in a language is written all the same.
+func TestTranslateFileWithAnEmptyOriginal(t *testing.T) {
+	const file = `{"title": "Bikes", "suffix": ""}`
+	reg := allFormats(t)
+	for given, want := range map[string]string{"": "", "kr": "kr"} {
+		doc, _, err := uploaded(t, reg, "app.json", []byte(file), "nb", func(b *model.Block) []model.Run {
+			if b.AsksForTranslation() {
+				return inNorwegian(b)
+			}
+			if given == "" {
+				return nil
+			}
+			return []model.Run{model.TextR(given)}
+		})
+		require.NoError(t, err)
+		require.Len(t, doc.Texts, 2)
+		got, err := TranslateFile(t.Context(), reg, doc, []byte(file))
+		require.NoError(t, err)
+		assert.Equal(t, `{"title": "Sykler", "suffix": "`+want+`"}`, string(got.Content))
+		got.Content = nil
+		assert.Equal(t, TranslatedFile{Texts: 1, Known: 1, Translated: 1}, got)
+	}
+}
+
 // A text that the author has since marked as not for translation keeps its words.
 func TestTranslateFileWithATextNotForTranslation(t *testing.T) {
 	const file = `<resources>
@@ -283,8 +309,10 @@ func TestTranslateFileKeepsTheEncoding(t *testing.T) {
 	reg := allFormats(t)
 	const strs = "\ufeff/* Title */\n\"title\" = \"Bikes\";\n"
 	encode := func(s string) []byte {
-		out, err := unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewEncoder().Bytes([]byte(s))
-		require.NoError(t, err)
+		var out []byte
+		for _, unit := range utf16.Encode([]rune(s)) {
+			out = binary.LittleEndian.AppendUint16(out, unit)
+		}
 		return out
 	}
 	doc, _, err := uploaded(t, reg, "Localizable.strings", encode(strs), "nb", inNorwegian)

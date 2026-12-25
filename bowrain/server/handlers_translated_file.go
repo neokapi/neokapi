@@ -75,7 +75,7 @@ func (s *Server) itemInLanguage(ctx context.Context, proj *platstore.Project, st
 	out.doc, _ = texts.into(locale, governed, held)
 	out.counts.FileName = translatedFileName(out.doc)
 	for i, sb := range texts.blocks {
-		if !sb.Block.Translatable {
+		if !sb.Block.AsksForTranslation() {
 			continue
 		}
 		out.translatable[out.doc.Texts[i].Key] = true

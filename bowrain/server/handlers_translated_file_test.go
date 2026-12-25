@@ -284,6 +284,35 @@ func TestTranslatedFileOfAFormatThatIsOnlyRead(t *testing.T) {
 		answeredWith(t, u.translate("nb", "", bikeGuide), http.StatusUnprocessableEntity))
 }
 
+// A file is translated in full when every text with something to translate is.
+func TestTranslatedFileWithAnEmptyOriginal(t *testing.T) {
+	u := newUploadedGuide(t, true)
+	const app = `{"title": "Bikes", "suffix": ""}`
+	rec := u.send(http.MethodPost, "/items/main", "owner", map[string]string{"app.json": app})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	stored, err := u.srv.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: u.project, Stream: "main", ItemName: "app.json"})
+	require.NoError(t, err)
+	require.Len(t, stored, 2)
+	for _, sb := range stored {
+		if sb.Block.SourceText() == "Bikes" {
+			sb.Block.SetTargetText("nb", "Sykler")
+			require.True(t, sb.Block.SetEditionStatus(model.Variant("nb"), model.Status(model.TargetStatusEstablished)))
+			require.NoError(t, u.srv.ContentStore.StoreBlocksForItem(t.Context(), u.project, "main", "app.json", []*model.Block{sb.Block}))
+		}
+	}
+	const path = "/items/main/translated?item=app.json&locale=nb"
+	rec = u.send(http.MethodGet, path, "lead", nil)
+	assert.Equal(t, fileTranslation{Texts: 1, Translated: 1, Writable: true, FileName: "app.nb.json"}, decodeJSON[fileTranslation](t, rec))
+	rec = u.send(http.MethodPost, path, "lead", map[string]string{"app.json": app})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, `{"title": "Sykler", "suffix": ""}`, rec.Body.String())
+	assert.Equal(t, []string{"1", "1"}, []string{rec.Header().Get(headerFileTexts), rec.Header().Get(headerFileTranslated)})
+
+	rec = u.send(http.MethodPost, path, "lead", map[string]string{"app.json": `{"title": "Boats", "suffix": ""}`})
+	assert.Equal(t, map[string]any{"error": "file_differs", "matched": 0.0, "in_file": 1.0, "in_document": 1.0},
+		answeredWith(t, rec, http.StatusConflict), "the empty text matches nothing")
+}
+
 // Two texts with the same words get each its own translation, also in a file
 // that lost the paragraph above them.
 func TestTranslatedFileThatSaysTheSameTwice(t *testing.T) {

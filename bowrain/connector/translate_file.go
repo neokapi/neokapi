@@ -19,7 +19,8 @@ type TranslatedFile struct {
 	Content []byte
 	LeftOut platconn.LeftOutReason
 	// Texts is how many texts the file has to translate, and Known how many of
-	// them the document holds with the same words.
+	// them the document holds with the same words. An empty original has nothing
+	// to translate and counts nowhere (model.Block.AsksForTranslation).
 	Texts, Known int
 	// Missing are the keys of the document's texts the file doesn't have.
 	Missing []string
@@ -101,7 +102,7 @@ func TranslateFile(ctx context.Context, reg *registry.FormatRegistry, doc platco
 		if ok {
 			has[key] = true
 		}
-		if !b.Translatable {
+		if !b.AsksForTranslation() {
 			continue
 		}
 		out.Texts++
@@ -120,6 +121,15 @@ func TranslateFile(ctx context.Context, reg *registry.FormatRegistry, doc platco
 	}
 	if out.Translated, out.LeftOut, _ = c.translate(w, doc, parts, blocks); out.Translated == 0 {
 		return out, nil
+	}
+	translated := make(map[string]bool, len(doc.Texts))
+	for _, t := range doc.Texts {
+		translated[t.Key] = len(t.Translation) > 0
+	}
+	for b, key := range known {
+		if b.Translatable && !b.AsksForTranslation() && translated[key] {
+			out.Translated-- // it is written, as in a delivery
+		}
 	}
 	if out.Content, err = writeDocument(ctx, writer, doc.Locale, original, encoding, parts); err != nil {
 		return TranslatedFile{}, refuse(err, true)
