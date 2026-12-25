@@ -2,7 +2,7 @@ package host
 
 import (
 	"context"
-	"net/http"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -17,7 +17,6 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
-	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -47,7 +46,7 @@ func (r *refusingRemote) Put(ctx context.Context, objs ...workspace.Object) erro
 		save := r.saves
 		r.saves = nil
 		save()
-		return &apiclient.ContextObjectError{StatusCode: http.StatusConflict, Code: venue.CodeBothChanged, Message: "both changed"}
+		return fmt.Errorf("store %s: %w", objs[0].Name, venue.ErrBothChanged)
 	}
 	return r.namingRemote.Put(ctx, objs...)
 }
