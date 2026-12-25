@@ -92,6 +92,10 @@ type pass struct {
 	// writeLocale is the locale the writer writes: empty for the document's
 	// own edition, a target locale to materialize that edition.
 	writeLocale model.LocaleID
+	// declared says the write puts back the file it reads, so a language the
+	// file declares for its translations goes before writeLocale
+	// (declaredLocale).
+	declared bool
 	// writerSource, for a write, is the file the writer may re-read the
 	// original from; empty is the source itself.
 	writerSource source
@@ -370,6 +374,9 @@ func (p pass) buffered(ctx context.Context, reader format.DataFormatReader, writ
 		parts = append(parts, res.Part)
 	}
 	reader.Close()
+	if p.declared {
+		writer.SetLocale(declaredLocale(parts, p.writeLocale))
+	}
 	if err := writer.SetOutputWriter(p.out); err != nil {
 		return err
 	}
@@ -385,6 +392,36 @@ func (p pass) buffered(ctx context.Context, reader format.DataFormatReader, writ
 		return fmt.Errorf("close %s: %w", p.src, err)
 	}
 	return nil
+}
+
+// declaredLocale is the language a writer puts a file's translations back in:
+// told, unless the file declares languages for its translations (an XLIFF
+// target-language or trgLang) and told is none of them. The XLIFF 2 writer
+// fills a target that has no text in its language from the source, so in the
+// language of the project, de, it would take the German of a file that
+// declares de-DE out of every unit.
+func declaredLocale(parts []*model.Part, told model.LocaleID) model.LocaleID {
+	first := model.LocaleID("")
+	for _, part := range parts {
+		layer, ok := part.Resource.(*model.Layer)
+		if !ok || part.Type != model.PartLayerStart {
+			continue
+		}
+		declared := model.LocaleID(layer.Properties["target-language"])
+		if declared.IsEmpty() {
+			continue
+		}
+		if model.NormalizeLocale(declared) == model.NormalizeLocale(told) {
+			return told
+		}
+		if first.IsEmpty() {
+			first = declared
+		}
+	}
+	if first.IsEmpty() {
+		return told
+	}
+	return first
 }
 
 // visit hands fn a block the reader produced. A block the reader left with
