@@ -441,6 +441,7 @@ func runWorker(dbURL string) error {
 			consumer := &delivery.Consumer{
 				Publisher: &delivery.Publisher{
 					Content: pgCS, Bars: bstore.NewDeliveryBarStore(pgdb.DB), Sink: sink,
+					Checks:        translationDeps.CheckBinding,
 					ServerVersion: version.Version,
 				},
 				Claims: bstore.NewEventClaimStore(pgdb.DB),
