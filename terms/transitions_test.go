@@ -249,8 +249,6 @@ func TestGovernedEdit_TheFormsOfATerm(t *testing.T) {
 	assert.Empty(t, terms.GovernedEdit(word(model.TermForbidden), next))
 }
 
-// A name that is kept stays as it is in every language, so which words the
-// concept holds is the rule. Without the flag they are ordinary words.
 func TestGovernedCreate(t *testing.T) {
 	term := termtypes.Term{Locale: "en", Text: "Backup+", Status: model.TermApproved}
 	assert.False(t, terms.GovernedCreate([]termtypes.Term{term}))
