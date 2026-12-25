@@ -112,20 +112,18 @@ const holdQuoteLimit = 100
 // blocks into locale for what the server's record says of it:
 //
 //   - The server made it from an earlier source and has not made it again
-//     (venue.TranslationStale). A sentence can take the place of another, so it
-//     can be the translation of other words altogether. The gate asks once it
-//     knows that the server and this checkout hold one source.
-//   - A reviewer rejected this wording (venue.RejectsWording).
+//     (venue.TranslationStale). It can be the translation of other words
+//     altogether.
+//   - A reviewer rejected this wording (venue.RejectsWording), or a wording that
+//     the record doesn't name, which can be this one.
 //
-// The server shows a translation as stale and as rejected by the same rules.
+// The gate asks once it knows that the server and this checkout hold one source.
 //
 // records is the venue's ledger as the pull carries it. whole says that it is
-// all there is to know: a pull from the start of the feed is sent the whole
-// ledger, and a release tag or a bundle is judged by what it says itself, so
-// that every build of it gets the same translations. Any other pull is sent
-// what changed, so for a translation it was sent no decision on, the one the
-// project recorded counts. A decision on another translation of the block says
-// nothing about this one.
+// all there is to know: the feed from its start, a release tag or a bundle. Any
+// other pull is sent what changed, so for a translation it was sent no decision
+// on, the one the project recorded counts. A decision on another translation of
+// the block says nothing about this one.
 func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBlock, locale string, records []venue.UnitDecision, whole bool) func(string, *model.Block) *gateHold {
 	source := c.project.Recipe.Defaults.SourceLanguage
 	key := model.EditionKey{Locale: model.LocaleID(locale)}
@@ -163,6 +161,7 @@ func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBl
 		if !ok && !whole {
 			d = recorded()(sb.ItemName, local)
 		}
+		unnamed := d.ReviewState == venue.ReviewStateRejected && d.Revision == ""
 		if d.Revision != model.RunsRevision(key, e.Runs) {
 			d = venue.UnitDecision{}
 		}
@@ -176,6 +175,8 @@ func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBl
 			return held(gateStale, "the server made %s from an earlier source than %s, and has no newer translation")
 		case venue.RejectsWording(d, key, e.Runs):
 			return held(gateRejected, "a reviewer rejected %s as the translation of %s, and the server has no newer translation")
+		case unnamed:
+			return held(gateRejected, "a reviewer rejected a translation of %[2]s, and the server has no record of whether it was %[1]s")
 		}
 		return nil
 	}

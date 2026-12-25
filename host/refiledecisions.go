@@ -65,6 +65,7 @@ func (a *App) refileDecisions(ctx context.Context, proj *project.KapiProject, ro
 	source := ResolveSourceLocale(a.SourceLang, proj.Defaults.SourceLanguage)
 	docs := a.documentIndexOrEmpty(ctx, root)
 	sources := newSourceBlockCache(a, ctx)
+	loop := a.newLoopWrites(ctx, root)
 	done := map[edition]bool{}
 	for _, u := range units {
 		scope := docs.Scope(root, u.SourcePath)
@@ -77,7 +78,7 @@ func (a *App) refileDecisions(ctx context.Context, proj *project.KapiProject, ro
 				break // the run that reads the document reports it
 			}
 			done[e] = true
-			if !followSources(records[e], blocks, model.LocaleID(source)).Moved() {
+			if !followSources(records[e], blocks, model.LocaleID(source), loop.translations(scope, string(e.variant.Locale))).Moved() {
 				continue
 			}
 			var filed DocumentRecords

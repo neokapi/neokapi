@@ -323,6 +323,23 @@ func TestPull_HoldsATranslationAReviewerRejected(t *testing.T) {
 		assert.JSONEq(t, withDraft, p.read(t, "msgs/nb.json"))
 	})
 
+	t.Run("a rejection names no wording until another is written", func(t *testing.T) {
+		p := newGateProject(t)
+		bare := rejection[0]
+		bare.Revision, bare.Basis = "", ""
+		p.feed = staleFeed(page([]venue.UnitDecision{bare}, savedBlock(), drafted), page(nil, drafted),
+			page(rejection, doneBlock("Done", "Ferdig", "Done")))
+		for range 2 {
+			res := pullNb(t, p)
+			require.Len(t, res.Held, 1)
+			assert.Equal(t, venueconn.HeldRejected, res.Held[0].Rule)
+			assert.Equal(t, `a reviewer rejected a translation of "Done", and the server has no record of whether it was "Gjort"`, res.Held[0].Reason)
+			assert.JSONEq(t, withSource, p.read(t, "msgs/nb.json"))
+		}
+		assert.Empty(t, pullNb(t, p).Held)
+		assert.JSONEq(t, `{"saved": "Lagret i {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
+	})
+
 	for name, state := range map[string]string{"approved after it": venue.ReviewStateApproved, "taken back": ""} {
 		t.Run(name, func(t *testing.T) {
 			p := newGateProject(t)

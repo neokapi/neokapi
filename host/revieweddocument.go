@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
@@ -73,11 +74,53 @@ func (w *loopWrites) written(doc, locale string) []state.UnitState {
 	return w.latest(doc, locale, loopWrite)
 }
 
-// translations reads the latest write of each translation of a document into
-// locale that names its source, whoever made it (state.Document.Written).
-func (w *loopWrites) translations(doc, locale string) func() []state.UnitState {
-	return func() []state.UnitState {
-		return w.latest(doc, locale, func(history.Row) bool { return true })
+// translations are the writes of the translations of a document into locale,
+// whoever made them.
+func (w *loopWrites) translations(doc, locale string) *documentWrites {
+	return &documentWrites{loop: w, doc: doc, locale: locale}
+}
+
+// documentWrites are the recorded writes of a document's translations into one
+// language. They say what a record is about where it doesn't say it itself. A
+// nil one knows none.
+type documentWrites struct {
+	loop        *loopWrites
+	doc, locale string
+}
+
+// written lists the latest write of each translation that names its source
+// (state.Document.Written).
+func (d *documentWrites) written() []state.UnitState {
+	if d == nil {
+		return nil
+	}
+	return d.loop.latest(d.doc, d.locale, func(history.Row) bool { return true })
+}
+
+// held is the translation that was there under a name at a time, and its source
+// (state.Document.Held).
+func (d *documentWrites) held(unit, at string) (state.UnitState, bool) {
+	if d == nil || d.loop == nil || d.loop.open() == nil {
+		return state.UnitState{}, false
+	}
+	rows, err := d.loop.hist.Edition(d.loop.ctx, d.doc, unit, localeEdition(d.locale), 0)
+	i := slices.IndexFunc(rows, func(r history.Row) bool { return !state.UpdatedBefore(at, writtenAt(r)) })
+	if err != nil || i < 0 || rows[i].After == model.AbsentRevision {
+		return state.UnitState{}, false
+	}
+	return writeOf(rows[i], d.locale), true
+}
+
+// localeEdition names the translation into locale as the block history does.
+func localeEdition(locale string) string {
+	return editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical())
+}
+
+// writeOf is a recorded write as the records of a document are matched.
+func writeOf(row history.Row, locale string) state.UnitState {
+	return state.UnitState{
+		Scope: row.Doc, Unit: row.Block, Variant: model.Variant(model.LocaleID(locale)),
+		Basis: row.Basis, ContentHash: row.ContentHash, Revision: row.After,
 	}
 }
 
@@ -91,23 +134,19 @@ func (w *loopWrites) latest(doc, locale string, of func(history.Row) bool) []sta
 	defer w.mu.Unlock()
 	var out []state.UnitState
 	seen := map[string]bool{}
-	for _, row := range w.madeLocked(doc, editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical())).rows {
+	for _, row := range w.madeLocked(doc, localeEdition(locale)).rows {
 		if seen[row.Block] || !of(row) {
 			continue
 		}
 		seen[row.Block] = true
-		out = append(out, state.UnitState{
-			Scope: doc, Unit: row.Block, Variant: model.Variant(model.LocaleID(locale)),
-			Basis: row.Basis, ContentHash: row.ContentHash, Revision: row.After,
-		})
+		out = append(out, writeOf(row, locale))
 	}
 	return out
 }
 
 // followBlocks matches the records of a document with its translatable blocks
-// (state.Follow), each as read gives it. written is the document's
-// state.Document.Written.
-func followBlocks(records []state.UnitState, blocks []*model.Block, read func(*model.Block) state.Reading, written func() []state.UnitState) state.Names {
+// (state.Follow), each as read gives it. writes are the document's, or nil.
+func followBlocks(records []state.UnitState, blocks []*model.Block, read func(*model.Block) state.Reading, writes *documentWrites) state.Names {
 	if len(records) == 0 {
 		return state.Names{}
 	}
@@ -119,15 +158,21 @@ func followBlocks(records []state.UnitState, blocks []*model.Block, read func(*m
 		}
 	}
 	return state.Follow(records, state.Document{
-		Units: units, Read: func(i int) state.Reading { return read(texts[i]) }, Written: written,
+		Units: units, Read: func(i int) state.Reading { return read(texts[i]) },
+		Written: writes.written, Held: writes.held,
 	})
 }
 
 // followSources matches the records of a document with its own text alone, for
-// a reader that holds no translation of it.
-func followSources(records []state.UnitState, blocks []*model.Block, source model.LocaleID) state.Names {
+// a reader that holds no translation of it. writes are the document's, or nil.
+func followSources(records []state.UnitState, blocks []*model.Block, source model.LocaleID, writes *documentWrites) state.Names {
 	of := make([]state.UnitState, len(records))
 	for i, u := range records {
+		if u.RejectsUnknown() && !u.BasisKnown() {
+			if was, ok := writes.held(u.Unit, u.DecidedAt()); ok {
+				u.Basis, u.ContentHash = was.Basis, was.ContentHash
+			}
+		}
 		of[i] = state.UnitState{Unit: u.Unit, Scope: u.Scope, Variant: u.Variant, Basis: u.Basis, ContentHash: u.ContentHash}
 	}
 	return followBlocks(of, blocks, func(b *model.Block) state.Reading { return state.ReadSource(b, source) }, nil)
@@ -163,12 +208,30 @@ func (a *App) DocumentRecords(ctx context.Context, root, scope string, blocks []
 }
 
 // translationRecords are the records on the translations into locale of a
-// document of the project at root.
+// document of the project at root. A rejection that names no translation gets
+// the name of the one it was made on once somebody has written another
+// (loopWrites.replacedSince).
 func (a *App) translationRecords(ctx context.Context, st *state.WorkStore, root, scope string, blocks []*model.Block, locale model.LocaleID) (DocumentRecords, error) {
-	source := model.LocaleID(a.SourceLocale())
-	return documentRecords(ctx, st, scope, model.Variant(locale), blocks, func(b *model.Block) state.Reading {
-		return state.ReadTarget(b, locale, source)
-	}, a.newLoopWrites(ctx, root).translations(scope, string(locale)))
+	loop, source := a.newLoopWrites(ctx, root), model.LocaleID(a.SourceLocale())
+	read := func(b *model.Block) state.Reading { return state.ReadTarget(b, locale, source) }
+	r, err := documentRecords(ctx, st, scope, model.Variant(locale), blocks, read, loop.translations(scope, string(locale)))
+	if err != nil {
+		return r, err
+	}
+	for _, b := range blocks {
+		if b == nil || !b.Translatable {
+			continue
+		}
+		u, ok := r.Of(blockKey(b))
+		if !ok || !u.RejectsUnknown() {
+			continue
+		}
+		if was, ok := loop.replacedSince(scope, blockKey(b), string(locale), read(b), u.DecidedAt()); ok {
+			u.Revision = was
+			r.units[u.Unit] = u
+		}
+	}
+	return r, nil
 }
 
 // sourceRecords are the records on a document's own text.
@@ -180,7 +243,7 @@ func sourceRecords(ctx context.Context, st *state.WorkStore, scope string, block
 
 // documentRecords reads the records of one document in one variant. With no
 // blocks, because the document cannot be read, each keeps its name.
-func documentRecords(ctx context.Context, st *state.WorkStore, scope string, variant model.EditionKey, blocks []*model.Block, read func(*model.Block) state.Reading, written func() []state.UnitState) (DocumentRecords, error) {
+func documentRecords(ctx context.Context, st *state.WorkStore, scope string, variant model.EditionKey, blocks []*model.Block, read func(*model.Block) state.Reading, writes *documentWrites) (DocumentRecords, error) {
 	held, err := st.Priors(ctx, scope)
 	if err != nil {
 		return DocumentRecords{}, err
@@ -194,7 +257,7 @@ func documentRecords(ctx context.Context, st *state.WorkStore, scope string, var
 		}
 	}
 	if blocks != nil {
-		r.names = followBlocks(records, blocks, read, written)
+		r.names = followBlocks(records, blocks, read, writes)
 	}
 	return r, nil
 }

@@ -173,8 +173,7 @@ A record can also name no translation, by revision or by hash. An approval of
 this kind approves nothing. A rejection of this kind holds back the translation
 that is there until somebody writes another one or decides again.
 
-The
-grading rules, the source revisions accepted under each reader's key and the
+The grading rules, the source revisions accepted under each reader's key and the
 three ship states are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#the-two-halves-of-the-pairing).
 

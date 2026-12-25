@@ -1254,8 +1254,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 	// kind of ID. A push or a format read supplies the caller's own ID. A caller
 	// that read blocks out of this store (the extraction worker, the editor
 	// writing a parsed item back) hands back the internal ID. Treated as a new
-	// caller ID, it would mint a second row for stored content, with two rows
-	// sharing a content_hash (#1527).
+	// caller ID, it would mint a second row for stored content.
 	//
 	// Content that arrives at a path whose file was retired takes the retired
 	// rows back first, so the maps below find them (returnItemTx).

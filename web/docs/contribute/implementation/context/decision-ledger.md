@@ -228,10 +228,14 @@ strongest signal first:
 3. A pair held elsewhere in the document, for a text that moved.
 4. One half of the pair, the record's own block first. The record is stale
    there.
-5. The record's own key, when the records around it kept theirs.
+5. The record's own key, when the records around it kept theirs. A record that
+   names neither half goes as far as the records around it, when both went the
+   same way.
 
 A record compares by revision when it has one and by hash when it has none, as
-in [Pairing halves](#the-two-halves-of-the-pairing).
+in [Pairing halves](#the-two-halves-of-the-pairing). A rejection that names
+neither half is matched by the pair its key held at the time of the rejection,
+where the block history has it (`state.Document.Held`).
 
 Between two anchors, the document can have fewer or more blocks with one pair
 than there are records of it. Which record belongs to which block is then a
@@ -444,8 +448,9 @@ selects the same set.
 
 What withholds a scope from shipping is wider: every translation that still has
 the wording its latest decision rejects (`venue.RejectsWording`, and below for a
-rejection that names no wording). It includes a block that no pass drafts again, because a reviewer rejected its drafts too
-often or because the last draft gave the rejected wording once more. Locally,
+rejection that names no wording). It includes a block that no pass drafts again,
+because a reviewer rejected its drafts too often or because the last draft gave
+the rejected wording once more. Locally,
 `RejectedLeftForPerson` counts the blocks that reached the limit. On the server,
 `DecisionBasisTally.Rejected` counts every such translation, and
 `rejected_awaiting_person_blocks` in the dashboard stats counts those that only a
@@ -459,13 +464,24 @@ count differently:
 - An **approval** approves nothing (`state.UnitState.ApprovesUnknown`), and the
   text waits for review.
 - A **rejection** holds back the translation that is there until somebody writes
-  another one or decides again. On the server, every new translation leaves a
-  draft mark for the current source, and the mark ends the rejection. The ship
-  state, a delivery and the document page all ask
-  `platstore.RejectsTranslation`. In a checkout, a translation that a run or a
-  person wrote there after the rejection ends it. The block history has the time
-  of that write. A pulled translation does not end it, because the checkout
-  cannot tell whether it is the rejected one.
+  another one or decides again.
+
+The write that ends such a rejection also gives it its name. On the server, a
+write that replaces the translation stores the revision of the replaced one on
+the ledger row, in the same transaction (`markWritten`). The rejected wording is
+then rejected again if it comes back, and a pass does not keep a draft that
+repeats it. The ship state, a delivery and the document page all ask
+`platstore.RejectsTranslation`. It also reads the draft mark of the row, for a
+translation written before the server gave the name.
+
+In a checkout, the ledger keeps the record as it is, and each reader finds the
+name in the block history (`loopWrites.replacedSince`): the translation that a
+run or a person replaced first after the rejection. A pulled translation does
+not end the rejection, because the server sends the name with it when it has
+one. The [pull gate](../../architecture/server/push-and-pull.md#the-pull-gate)
+skips the translation until then. The record may name no source either. It then
+[follows its text](#following-a-text) by what the block history has for its key
+at the time of the rejection.
 
 Only a reviewer can take such a record back on the server.
 

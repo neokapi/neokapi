@@ -26,6 +26,7 @@
 package state
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -338,12 +339,22 @@ func (s UnitState) NamesTranslation() bool { return s.Revision != "" || s.Target
 
 // ApprovesUnknown reports whether the record approves a translation without
 // saying which one. Nobody is known to have approved the one that is there, so
-// the record approves none. A rejection that names none is no such case: it
-// still counts, so that a text somebody turned down is not taken for a good
-// one.
+// the record approves none.
 func (s UnitState) ApprovesUnknown() bool {
 	return s.Status.Rank() >= model.TargetStatusEstablished.Rank() && !s.NamesTranslation()
 }
+
+// RejectsUnknown reports whether the record rejects a translation without
+// saying which one. It holds back the one that is there until somebody writes
+// another or decides again, so that a text a reviewer turned down is not taken
+// for a good one.
+func (s UnitState) RejectsUnknown() bool {
+	return s.Status == model.TargetStatusDraft && !s.NamesTranslation()
+}
+
+// DecidedAt is when the record's decision was made, or when the record last
+// changed where the decision carries no time (RFC 3339).
+func (s UnitState) DecidedAt() string { return cmp.Or(s.Decision.At, s.Updated) }
 
 // approves reports whether the record approves its translation or its source
 // wording.

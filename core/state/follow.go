@@ -25,6 +25,10 @@ type Document struct {
 	// or not, by the key it had then. It is asked where records disagree about
 	// equal texts, and is nil where nothing keeps it.
 	Written func() []UnitState
+	// Held returns the source and the translation a key held at a time. It is
+	// asked for a rejection that names neither, and is nil where nothing keeps
+	// them.
+	Held func(unit, at string) (UnitState, bool)
 }
 
 // Names says which record of a document each of its blocks answers to, where
@@ -82,6 +86,7 @@ func Follow(records []UnitState, doc Document) Names {
 	if len(records) == 0 {
 		return Names{}
 	}
+	records = findable(records, doc.Held)
 	first := make(map[string]int, len(doc.Units))
 	for i, unit := range doc.Units {
 		if _, twice := first[unit]; !twice {
@@ -121,6 +126,26 @@ func Follow(records []UnitState, doc Document) Names {
 		}
 	}
 	return n
+}
+
+// findable gives each rejection that names neither its source nor its
+// translation the two its key held when it was made (Document.Held). It holds a
+// text back, and has to be found by that text when another takes its key.
+func findable(records []UnitState, held func(unit, at string) (UnitState, bool)) []UnitState {
+	unnamed := func(u UnitState) bool { return u.RejectsUnknown() && !u.BasisKnown() }
+	if held == nil || !slices.ContainsFunc(records, unnamed) {
+		return records
+	}
+	records = slices.Clone(records)
+	for i, u := range records {
+		if !unnamed(u) {
+			continue
+		}
+		if was, ok := held(u.Unit, u.DecidedAt()); ok {
+			records[i].Basis, records[i].ContentHash, records[i].Revision = was.Basis, was.ContentHash, was.Revision
+		}
+	}
+	return records
 }
 
 // verdictsDisagree reports whether two records of equal texts with equal

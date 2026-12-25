@@ -234,6 +234,8 @@ type reviewedEntry struct {
 	// block history). A record that carries it is graded by it rather than by
 	// targetHash.
 	revision string
+	// at is when the decision was made (state.UnitState.DecidedAt).
+	at string
 	// producerKind is how a flow's write made the translation, as the
 	// producer's origin in the block history records it (model.Origin.Kind).
 	// Empty for a decision, which records who judged it, not how it was made.
@@ -262,7 +264,8 @@ func (e reviewedEntry) approvesUnknown() bool {
 // blessesTarget reports whether nothing contradicts the decision's target half:
 // the translation on disk is the one it judged, or the record names none. An
 // approval that names none applies to no translation all the same
-// (approvesUnknown).
+// (approvesUnknown), and a rejection that names none holds until somebody
+// writes another (loopWrites.replacedSince).
 //
 // It tells apart the two ways a decision stops applying. A decision whose
 // target half still holds but whose source moved is a blessing beside a
@@ -294,6 +297,9 @@ func (d *reviewedDocument) lookup(b *model.Block) (reviewedEntry, bool) {
 		e, recorded = d.index.byUnit[reviewUnitKey(d.scope, unit, d.locale)]
 	}
 	if recorded && e.decided {
+		if e.status == model.TargetStatusDraft && e.revision == "" && e.targetHash == "" {
+			e.revision, _ = d.index.loop.replacedSince(d.scope, blockKey(b), d.locale, d.reading(b), e.at)
+		}
 		return e, true
 	}
 	w, wrote := d.loopWrite(b)
@@ -594,7 +600,7 @@ func decisionEntry(u state.UnitState) (reviewedEntry, bool) {
 		return reviewedEntry{
 			status: u.Status, targetHash: u.TargetHash, revision: u.Revision,
 			contentHash: u.ContentHash, basis: u.Basis, by: u.Decision.By, decided: true,
-			governing: u.GoverningContext(),
+			governing: u.GoverningContext(), at: u.DecidedAt(),
 		}, true
 	}
 	return reviewedEntry{}, false

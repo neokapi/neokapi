@@ -1,9 +1,11 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/history"
@@ -142,7 +144,7 @@ func (w *loopWrites) madeLocked(doc, edition string) writesOf {
 // Failing both, it is the latest change under the block's name, whose After
 // then names another translation.
 func (w *loopWrites) wrote(doc, block, locale string, read state.Reading) (history.Row, bool) {
-	edition := editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical())
+	edition := localeEdition(locale)
 	own, ok := w.at(doc, block, edition, read.Revision)
 	if read.Revision == "" || read.Revision == model.AbsentRevision ||
 		(ok && own.After == read.Revision && own.Origin != history.OriginObserved) || w == nil || w.open() == nil {
@@ -163,6 +165,46 @@ func madeOf(rows []history.Row, holds func(basis string) bool) (history.Row, boo
 		return history.Row{}, false
 	}
 	return rows[max(0, slices.IndexFunc(rows, func(r history.Row) bool { return holds(r.Basis) }))], true
+}
+
+// writtenAt is the second a change was made in. A decision made here carries no
+// finer time (nowRFC3339), so a change in the same second is not known to be
+// later than the decision.
+func writtenAt(r history.Row) string {
+	return r.At.UTC().Truncate(time.Second).Format(time.RFC3339)
+}
+
+// replacedSince returns the revision of the translation that was there at a
+// time, where somebody has written another since: it follows the changes that
+// left the translation read holds back to that time. A change kapi pull made is
+// no answer on its own, because the venue holds the decision too and names what
+// it rejects when a new translation replaces it.
+//
+// A rejection that names no translation is read by it. It holds the text back
+// until somebody writes another translation.
+func (w *loopWrites) replacedSince(doc, block, locale string, read state.Reading, since string) (string, bool) {
+	row, ok := w.wrote(doc, block, locale, read)
+	if !ok || row.After != read.Revision {
+		return "", false
+	}
+	rows, err := w.hist.Edition(w.ctx, doc, row.Block, row.Edition, 0)
+	if err != nil {
+		return "", false
+	}
+	was, written := read.Revision, false
+	for _, r := range rows {
+		if r.Op > row.Op || r.After != was {
+			continue
+		}
+		if !state.UpdatedBefore(since, writtenAt(r)) {
+			break
+		}
+		was, written = cmp.Or(r.Before, model.AbsentRevision), written || r.Origin != history.OriginPull
+	}
+	if !written {
+		return "", false
+	}
+	return was, true
 }
 
 // loopWrite reports whether a row records a translation a tool made from a
