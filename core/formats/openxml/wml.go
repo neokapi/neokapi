@@ -306,6 +306,8 @@ type wmlParser struct {
 	// are additive: they carry no skeleton bytes, so docx→docx round-trip stays
 	// byte-exact. nil disables table-structure emission.
 	emitPart func(*model.Part)
+	// pictures takes the pictures of the part, nil where nobody asks for them.
+	pictures *pictureParts
 	// sizes is what emitPart and the blocks go through. The parser holds it
 	// while a table is open, because a cell's row span and the table's width
 	// are known only at the end of the table. Nil when a caller reads blocks

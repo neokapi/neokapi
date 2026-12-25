@@ -108,6 +108,10 @@ type dmlParser struct {
 	// when a caller reads blocks only; the cells still carry their role.
 	emitPart    func(*model.Part)
 	structStack []structFrame
+	// pictures takes the pictures of a slide, nil where nobody asks for them, and
+	// found are the ones the parser has not come to.
+	pictures *pictureParts
+	found    []foundPicture
 	// cellDepth is the a:tc nesting the parser is inside; a paragraph there is
 	// a table cell. pendingColSpan and pendingRowSpan are the open cell's
 	// gridSpan and rowSpan, applied to its first paragraph; pendingMerged
@@ -319,6 +323,9 @@ func (p *dmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 	// re-rooting would drop the shape scope already pushed.
 	p.path.ensurePart(partPath)
 	p.partPath = partPath
+	if p.pictures != nil {
+		p.found = scanPictures(data)
+	}
 	d := newRawDecoder(data)
 
 	for {
@@ -373,6 +380,8 @@ func (p *dmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 					p.look.closeCell(len(p.gridCols), p.sizes, emitBlock)
 				}
 				p.closeTableStruct(t.Name.Local)
+			case "pic", "sp":
+				p.sendPicture(d.Offset())
 			}
 			p.skelWriteEndElement(d)
 

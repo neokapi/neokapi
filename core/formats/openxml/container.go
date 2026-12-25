@@ -127,6 +127,7 @@ const (
 	relTypeWorksheet     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
 	relTypeSharedStrings = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings"
 	relTypeTable         = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
+	relTypeDrawing       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"
 	// The core properties belong to the packaging standard (ECMA-376 Part 2
 	// §11), whose types have one form.
 	relTypeCoreProps = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"

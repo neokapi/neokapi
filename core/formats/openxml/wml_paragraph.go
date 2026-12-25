@@ -661,6 +661,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 							}
 							attrs := p.drawingAttrs(r.data)
 							if attrs[model.AttrSrc] == "" {
+								p.sendPicturesAlone(r.data)
 								continue
 							}
 							*p.blockCounter++
