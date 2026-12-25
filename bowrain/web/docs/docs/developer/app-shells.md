@@ -47,8 +47,7 @@ The desktop shell is `bowrain/apps/bowrain`. A Wails app hosts the same route
 tree in a webview over hash history, with a Go backend that holds the server
 connection. The backend keeps no local store: every request goes to the chosen
 server through the same REST API the web app uses, by way of a proxy that adds
-the Bearer token from the OS keychain. Uploads and exports behave as in the
-browser.
+the Bearer token from the OS keychain. Uploads behave as in the browser.
 
 - A connection gate before the app mounts: the **ServerConnect** screen signs
   in with PKCE against the server you enter, through the browser and a

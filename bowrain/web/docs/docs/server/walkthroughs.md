@@ -109,21 +109,20 @@ The steps run from project creation to the French files.
 4. Select **English** as the source language
 5. Select **French** as the target language
 6. Click **Create**; the project's Overview opens
-7. Open **Content** and drag your HTML files onto **Documents** (or click **Add Files**)
-8. Files appear in the file list with format detection and word counts
-9. Click a file name to open it in the editor
-10. The editor displays source blocks on the left and empty target cells on the right
-11. Click a target cell and type the French text
-12. Press **Enter** to save and move to the next block
-13. Continue through all blocks, using the progress bar to track completion
-14. In a [connected folder](/connect) that holds the HTML files, run `kapi pull` to write the French ones
+7. Open **Content** and drag your HTML files onto **Documents** (or click **Upload**)
+8. **Documents** lists each file with its number of words and how much of it is in French
+9. Click a file name to open its [page](/server/project-overview#document), and choose **French** in the menu at the top
+10. Select a text. **Edit** changes a draft that Bowrain wrote, and **Translate** starts from an empty field
+11. Type the French text. **Save and next** saves it and opens the next text
+12. Choose **Not translated** under the document's name to see what is left
+13. In a [connected folder](/connect) that holds the HTML files, run `kapi pull` to write the French ones
 
 ### What you learned {#what-you-learned-3}
 
 - Creating a project with source and target languages
 - Uploading files with format auto-detection
-- Manual block-by-block translation
-- Exporting files in their original format
+- Translating a document on its page
+- Writing the translated files with `kapi pull`
 
 ## Use AI to draft a JSON file {#use-ai-to-draft-a-json-file}
 
@@ -131,16 +130,17 @@ Let an AI provider produce the first draft, then review and refine it.
 
 ### Steps {#steps-4}
 
-1. Create a new project with your JSON file (follow steps 1-8 above)
-2. Open the file in the editor
-3. Ensure a provider is configured (the workspace's credits, or a key under
+1. Make sure a provider is configured (the workspace's credits, or a key under
    **Connections** in **Settings**)
-4. Click **AI draft** in the toolbar
-5. Wait for the provider to process all blocks; the progress bar updates in real time
-6. Open the [review](/server/review) of the file
-7. Approve, reject or edit each draft, or approve everything that passes the
+2. Create a new project with your JSON file (follow steps 1-8 above)
+3. The upload starts a [run](/server/staying-up-to-date) that drafts the file. In a
+   project [set to wait](/server/staying-up-to-date#draft-at-once-or-wait), open
+   **Runs** and click **Run now**
+4. Open the [review](/server/review) of the file
+5. Approve, reject or edit each draft, or approve everything that passes the
    checks and the voice bar in one action
-8. Export the finished file
+6. In a [connected folder](/connect) that holds the JSON file, run `kapi pull` to
+   write the translated one
 
 ### What you learned {#what-you-learned-4}
 
@@ -156,18 +156,16 @@ Translate a single source file into several target languages.
 
 1. Create a new project with multiple target languages (for example French, German, Japanese)
 2. Upload your source file
-3. Open the file in the editor
-4. The **target locale selector** in the toolbar shows "French" (the first target language)
-5. Work through all blocks in French
-6. Switch the target locale to **German** using the dropdown
-7. The editor reloads with empty targets for German
-8. Work through all blocks in German (or use **AI draft** for a first pass)
-9. Switch to **Japanese** and repeat
-10. Export the file for each target locale; each export produces the file with that locale's targets
+3. **Documents** shows how much of the file is translated, with a column for each language
+4. Click the file's cell under **French** to open it in French
+5. Edit the drafts, translate what has none, and approve each text
+6. Choose **German** in the menu at the top. The same document opens in German
+7. Choose **Japanese** and repeat
+8. In a [connected folder](/connect) that holds the file, run `kapi pull` to write one file per language
 
 ### What you learned {#what-you-learned-5}
 
 - Creating projects with multiple target languages
-- Switching between target locales in the editor
-- Independent progress per locale
-- Per-locale file export
+- Switching between languages on a document's page
+- Progress of its own for each language
+- Writing one file per language

@@ -54,7 +54,7 @@ and where the agent found them.
 | Where | What you see | What you do |
 | --- | --- | --- |
 | Web | **Review**, then **Suggestions**, shows the question, the forms with their counts, and each sentence your answer affects in its place on the page. | Use the arrows to go through the sentences. Select **Open the document** to read the page. **Assigned to** gives the question to a colleague. |
-| Phone | **Review** opens on **Suggestions**. The card shows **What changes**, **Where it applies** and **Impact**. | Decide on the card. To read the whole page first, open the question on the web. |
+| Phone | **Review** opens on **Suggestions**. The card shows **What changes**, **Where it applies** and **Impact**. | Tap **Session** to answer the questions one after the other. To read the whole page first, open the question on the web. |
 
 The question waits for everyone who may answer it. That takes the
 [permission to manage terms](/server/members-and-roles#project-role-templates).
@@ -75,7 +75,7 @@ where it applies. Three sentences at Fernwell still say "Login":
 | Where | What you see | What you do |
 | --- | --- | --- |
 | Web | The question states the effect above the buttons. Once you keep the rule, **Context**, then **Rules**, lists it with your name. Open a file to see each sentence that breaks the rule marked in place. | Choose **Keep**, **Not a rule** or **Later**. |
-| Phone | **Impact** gives the number of blocks the rule reaches, and how many approvals go back for review. | Tap **Keep** or **Drop**, or **Edit** to keep your own wording. |
+| Phone | **Impact** gives the number of blocks the rule reaches, and how many approvals go back for review. | In a session, swipe right to keep it, left to turn it down, or up to leave it for later. |
 | Agent | `kapi pull` brings the rule to the repository, in the rules file the agent reads. `kapi check` names each file and sentence that breaks it. | Ask the agent to correct them. |
 | Pull request | A [pipeline that runs the check](/connect/ci#check-the-words-your-team-decided-on) fails on a page that still says "Login". | Correct the page, then merge. |
 
@@ -96,7 +96,7 @@ The Norwegian reviewer gets one sentence, on the page it belongs to:
 | Where | What you see | What you do |
 | --- | --- | --- |
 | Web | [Review](/server/review) shows the sentence on its page, beside the source. | **Approve** it, correct it, or **Reject** it for a new draft. |
-| Phone | **Review**, then **Translations**, lists the languages you review with the sentences waiting in each. | The same decisions, [one at a time or on the page](/server/review-on-your-phone). |
+| Phone | **Review**, then **Translations**, lists the languages you review with the sentences waiting in each. | Swipe right to approve it, or left to reject it. **In context** opens it [on its page](/server/review-on-your-phone). |
 | Pull request | For a [connected repository](/server/connectors/github), Bowrain keeps one pull request open with the translations and updates it. | Merge it when you are ready. |
 
 [How content stays up to date](/server/staying-up-to-date) describes the runs
