@@ -220,6 +220,11 @@ profile applies to:
   language of the file. The ship gate fails for it, and `kapi check --ship` then
   reports a finding in place of the warning. See
   [The language of a target file](/reference/project-manifest#the-language-of-a-target-file).
+- `target.no_language`: a PO, XLIFF or Qt Linguist file that holds translations
+  and doesn't name their language, where `kapi.yaml` doesn't either. `source` is
+  the file, and the message shows what to write in it. The check reads the
+  source texts alone. `kapi check --ship` reports a finding that fails in place
+  of the warning.
 
 Warnings never change the summary, the score, the verdict or the exit code. Fix the configuration they name. `kapi check` prints them after the
 verdict, `kapi check --ship` carries the same array, and the MCP check tools

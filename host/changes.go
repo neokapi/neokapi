@@ -372,6 +372,12 @@ func (a *App) holdsEveryLanguage(name registry.FormatID) bool {
 	return a.FormatReg != nil && a.FormatReg.HoldsEveryLanguage(name)
 }
 
+// holdsTranslations reports that a file of a format holds translations beside
+// its source text, in one language or in several.
+func (a *App) holdsTranslations(name registry.FormatID) bool {
+	return a.FormatReg != nil && a.editionsOf(string(name)) == change.EditionsInFile
+}
+
 // targetOf is the language a file of format name holds a translation in:
 // target for a bilingual format, nothing for any other.
 func (a *App) targetOf(name string, target model.LocaleID) model.LocaleID {

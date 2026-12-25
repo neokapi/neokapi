@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
@@ -58,12 +57,12 @@ func OverlayTargets(sourceBlocks, targetBlocks []*model.Block, locale model.Loca
 }
 
 // overlay copies the translation each target block holds onto the source block
-// it pairs with. catalog reports that the file holds every language of each
-// text (targetHeld).
-func overlay(sourceBlocks, targetBlocks []*model.Block, paired []int, locale model.LocaleID, catalog bool) {
+// it pairs with. beside reports that the file holds each translation beside its
+// source text (targetHeld).
+func overlay(sourceBlocks, targetBlocks []*model.Block, paired []int, locale model.LocaleID, beside bool) {
 	for t, i := range paired {
 		if i != reconcile.Lost {
-			carryTarget(sourceBlocks[i], targetBlocks[t], locale, catalog)
+			carryTarget(sourceBlocks[i], targetBlocks[t], locale, beside)
 		}
 	}
 }
@@ -114,7 +113,7 @@ type Overlaid struct {
 // as the texts of any other format do.
 func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sourceBlocks, targetBlocks []*model.Block) Overlaid {
 	paired, _ := a.pairRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
-	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale, a.holdsEveryLanguage(a.formatOf(tf)))
+	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale, a.holdsTranslations(a.formatOf(tf)))
 	over := Overlaid{Outdated: paired.Outdated, Guessed: map[*model.Block]bool{}}
 	for t, i := range paired.At {
 		if i != reconcile.Lost && paired.Guess[t] {
@@ -134,11 +133,11 @@ func (a *App) pairRecorded(ctx context.Context, tf TranslatedFile, source model.
 	file := state.Translated{
 		Units: fileNames.Keys, Keyed: a.FormatReg != nil && a.FormatReg.NamesBlocksByKey(format),
 		Revision: func(i int) string {
-			return model.RunsRevision(model.Variant(tf.Locale), targetHeld(targetBlocks[i], tf.Locale, a.holdsEveryLanguage(format)))
+			return model.RunsRevision(model.Variant(tf.Locale), targetHeld(targetBlocks[i], tf.Locale, a.holdsTranslations(format)))
 		},
 	}
 	file.Paired = reconcile.Place(names, fileNames, !file.Keyed)
-	if (a.FormatReg != nil && a.editionsOf(string(format)) == change.EditionsInFile) ||
+	if a.holdsTranslations(format) ||
 		slices.ContainsFunc(targetBlocks, func(b *model.Block) bool { return len(b.TargetRuns(tf.Locale)) > 0 }) {
 		// A bilingual file, such as kapi's own .kbf.json, holds each translation
 		// beside its source.
@@ -227,17 +226,15 @@ func (a *App) madeTranslations(ctx context.Context, root, sourcePath string, loc
 
 // targetHeld is the translation a block of a translated file holds.
 //
-// A bilingual target file (kapi's own .kbf.json interchange, which keeps the
-// source in place and the translation under targets.<locale>) carries the
-// translation as the block's target runs, which are preferred. A monolingual
-// target file (e.g. fr-FR.json, whose content IS the translation) has none, so
-// the block's own runs or text answer.
+// The target runs of the block come first. The text of a file such as
+// fr-FR.json is the translation itself, so there the block's own runs or text
+// answer.
 //
-// In a catalog, a file that holds every language of each text, the block's own
-// text is the original. A text the catalog has no translation of in locale is
-// not translated, so nothing answers.
-func targetHeld(tb *model.Block, locale model.LocaleID, catalog bool) []model.Run {
-	if tr := tb.TargetRuns(locale); len(tr) > 0 || catalog {
+// In a format that keeps a translation beside its source text (beside), as PO,
+// XLIFF and a string catalog do, the block's own text is the original. An entry
+// with no translation there is not translated, so nothing answers.
+func targetHeld(tb *model.Block, locale model.LocaleID, beside bool) []model.Run {
+	if tr := tb.TargetRuns(locale); len(tr) > 0 || beside {
 		return tr
 	}
 	if runs := tb.SourceRuns(); len(runs) > 0 {
@@ -254,8 +251,8 @@ func targetHeld(tb *model.Block, locale model.LocaleID, catalog bool) []model.Ru
 // builds a fresh Target: every caller downstream, the record absorber most of
 // all, then reads an answer with no governing context recorded, which is the
 // same thing it reads for an answer produced under no governance.
-func carryTarget(sb, tb *model.Block, locale model.LocaleID, catalog bool) {
-	held := targetHeld(tb, locale, catalog)
+func carryTarget(sb, tb *model.Block, locale model.LocaleID, beside bool) {
+	held := targetHeld(tb, locale, beside)
 	if len(held) == 0 {
 		return
 	}
