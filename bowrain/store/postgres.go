@@ -1647,7 +1647,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		}
 	}
 
-	return markWritten(ctx, tx, projectID, stream, changed)
+	return markWritten(ctx, tx, projectID, stream, changed, owed)
 }
 
 // projectSourceLanguagePg is the language a project's source is written in,

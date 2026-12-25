@@ -124,8 +124,8 @@ func TestSyncPush_ARejectionThatNamesNoWordingHoldsItsTranslationBack(t *testing
 
 // The ledger can hold a verdict without a wording. An approval then approves no
 // translation, and a rejection holds back the one there is until somebody writes
-// another. Sent again the record stays without one. Given anew, the verdict
-// judges the translation there is.
+// another, which gives it the name of the one replaced. Sent again the record
+// stays without one. Given anew, the verdict judges the translation there is.
 func TestSyncPush_AStoredVerdictThatNamesNoWordingStaysWithoutOne(t *testing.T) {
 	given := time.Now().Add(-time.Hour)
 	for review, status := range map[string]model.TargetStatus{
@@ -177,7 +177,11 @@ func TestSyncPush_AStoredVerdictThatNamesNoWordingStaysWithoutOne(t *testing.T) 
 
 			p.rewrite("Hei, verden")
 			d, _ := held()
-			assert.Empty(t, d.Revision)
+			replaced := ""
+			if rejected {
+				replaced = model.RunsRevision(model.Variant("nb"), []model.Run{model.TextR("Hallo verden")})
+			}
+			assert.Equal(t, replaced, d.Revision)
 			texts, ready := p.ships()
 			assert.ElementsMatch(t, []string{"Hei, verden", "Ha det"}, texts)
 			assert.True(t, ready)

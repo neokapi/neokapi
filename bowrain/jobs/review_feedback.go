@@ -118,9 +118,10 @@ func unitFeedback(d venue.UnitDecision, tally store.RejectionTally, sb *venue.St
 		Note:    venue.SplitNote(d).Note,
 	}
 	// The rejected wording is sent while the block still holds that draft;
-	// its hash is what lets the tool tell a draft that repeats it.
+	// its hash is what lets the tool tell a draft that repeats it. A rejection
+	// that names no wording holds back the one there is (store.RejectsTranslation).
 	runs := localeTargetRuns(sb.Block, locale)
-	if text := model.RunsText(runs); text != "" && d.Revision != "" && store.VariantRevision(d.Variant, runs) == d.Revision {
+	if text := model.RunsText(runs); text != "" && (d.Revision == "" || store.VariantRevision(d.Variant, runs) == d.Revision) {
 		r.Text = text
 		r.TargetHash = state.TargetHash(text)
 	}

@@ -186,6 +186,9 @@ func TestMigrations_AVerdictNamesTheWordingItJudged(t *testing.T) {
 		if c.then != nil {
 			c.then(st)
 		}
+		// The store of that time gave a rejection no name either when a write
+		// replaced its translation (markWritten).
+		sql(st, `UPDATE unit_decisions SET revision = '' WHERE project_id = $1 AND unit = $2`)
 		// The last verdict counts, which then may have changed.
 		v := &unnamedVerdict{review: listDecisions(t, s, p.ID)["en.json|"+st.unit+"|nb"].ReviewState}
 		if c.revision != "" {

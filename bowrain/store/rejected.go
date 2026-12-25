@@ -162,19 +162,24 @@ func owedRevisions(ctx context.Context, tx Runner, projectID, stream string, blo
 // the source its block holds now. A decided unit somebody has written since is
 // a reviewer's to decide, so no run drafts over it. A unit with no decision
 // has no row, and is given none.
-func markWritten(ctx context.Context, tx Runner, projectID, stream string, changed []platstore.TargetRef) error {
+//
+// owed is what owedRevisions read. A rejection that names no wording held back
+// the translation this write replaces, so it is given that one's name, and the
+// same wording stays rejected when it comes back.
+func markWritten(ctx context.Context, tx Runner, projectID, stream string, changed []platstore.TargetRef, owed map[platstore.TargetRef]string) error {
 	now := time.Now().UTC()
 	for start := 0; start < len(changed); start += draftChunk {
 		chunk := changed[start:min(start+draftChunk, len(changed))]
 		args := []any{projectID, stream, now}
 		values := make([]string, len(chunk))
 		for i, ref := range chunk {
-			values[i] = fmt.Sprintf("($%d::text,$%d::text)", len(args)+1, len(args)+2)
-			args = append(args, ref.BlockID, ref.Locale)
+			values[i] = fmt.Sprintf("($%d::text,$%d::text,$%d::text)", len(args)+1, len(args)+2, len(args)+3)
+			args = append(args, ref.BlockID, ref.Locale, owed[ref])
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE unit_decisions d SET draft_basis = b.source_revision, updated_at = $3
-			 FROM (VALUES `+strings.Join(values, ",")+`) AS v(block_id, variant)
+			`UPDATE unit_decisions d SET draft_basis = b.source_revision, updated_at = $3,
+				revision = CASE WHEN d.review_state = 'rejected' AND d.revision = '' THEN v.replaced ELSE d.revision END
+			 FROM (VALUES `+strings.Join(values, ",")+`) AS v(block_id, variant, replaced)
 			 JOIN blocks b ON b.project_id = $1 AND b.stream = $2 AND b.id = v.block_id
 			 WHERE d.project_id = $1 AND d.stream = $2 AND d.item_id = b.item_id
 				AND d.unit = b.source_id AND d.variant = v.variant
