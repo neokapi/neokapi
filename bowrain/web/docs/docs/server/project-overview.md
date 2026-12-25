@@ -116,7 +116,7 @@ reading:
 Bowrain writes the translation into that file and saves it to your downloads.
 Everything else in the file stays as it is. The file gets approved translations, or
 every translation in a project that ships without review. A text without one keeps the
-language of the original.
+language of the original. In a PO or XLIFF file its translation stays empty.
 
 You choose the file again because Bowrain keeps the texts of a document and not the
 file. It stores neither the file you choose nor the one you get.

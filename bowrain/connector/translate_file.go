@@ -1,12 +1,15 @@
 package connector
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"slices"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
 )
 
@@ -64,7 +67,10 @@ func WritesIntoFile(reg *registry.FormatRegistry, id registry.FormatID) bool {
 // keeps nothing of the file.
 func TranslateFile(ctx context.Context, reg *registry.FormatRegistry, doc platconn.DocumentTranslation, original []byte) (TranslatedFile, error) {
 	c := &FileConnector{formatRegistry: reg}
-	w := &translationWrite{docs: []platconn.DocumentTranslation{doc}, format: registry.FormatID(doc.Format)}
+	// The translation goes into a file of its own, so to stays empty: what the
+	// document holds beside its texts is a translation into this language only
+	// where the document says so.
+	w := &translationWrite{docs: []platconn.DocumentTranslation{doc}, format: registry.FormatID(doc.Format), from: doc.Source}
 	w.multilingual = reg.HoldsEveryLanguage(w.format)
 	var out TranslatedFile
 	refuse := func(err error, read bool) error {
@@ -87,7 +93,16 @@ func TranslateFile(ctx context.Context, reg *registry.FormatRegistry, doc platco
 		return out, fmt.Errorf("a %s document can't be written back into itself", doc.Format)
 	}
 	defer skeleton.Close()
-	parts, blocks, encoding, err := readDocument(ctx, reader, w, doc.Source, original)
+	var otherLanguage bool
+	if !w.multilingual {
+		named, err := format.NamedTranslationLanguages(reader, &model.RawDocument{URI: doc.Source, Reader: io.NopCloser(bytes.NewReader(original))})
+		if err != nil {
+			return out, refuse(err, false)
+		}
+		spelled, other := format.SpellingOf(doc.Locale, doc.SourceLocale, named)
+		w.spelled, otherLanguage = spelled, len(other) > 0
+	}
+	parts, blocks, encoding, err := readDocument(ctx, reader, w, w.from, original)
 	if err != nil {
 		return out, refuse(err, false)
 	}
@@ -117,6 +132,10 @@ func TranslateFile(ctx context.Context, reg *registry.FormatRegistry, doc platco
 	}
 
 	if !slices.ContainsFunc(doc.Texts, func(t platconn.TranslatedText) bool { return len(t.Translation) > 0 }) {
+		return out, nil
+	}
+	if otherLanguage {
+		out.LeftOut = platconn.LeftOutOtherLanguage
 		return out, nil
 	}
 	if out.Translated, out.LeftOut, _ = c.translate(w, doc, parts, blocks); out.Translated == 0 {

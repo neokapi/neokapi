@@ -26,7 +26,8 @@ import (
 )
 
 // uploaded reads a file as an upload does and answers it as the project holds
-// it, with into's translation of each text to translate.
+// it, with into's translation of each text to translate. A nil into reads the
+// file as the translation into locale.
 func uploaded(t *testing.T, reg *registry.FormatRegistry, name string, data []byte, locale model.LocaleID, into func(b *model.Block) []model.Run) (platconn.DocumentTranslation, []*model.Block, error) {
 	t.Helper()
 	id, err := reg.Detect(name, registry.DetectOptions{
@@ -44,7 +45,11 @@ func uploaded(t *testing.T, reg *registry.FormatRegistry, name string, data []by
 	doc := platconn.DocumentTranslation{
 		Source: name, Path: name + "." + string(locale), Format: string(id), Locale: locale, SourceLocale: "en", Ordered: true,
 	}
-	_, blocks, _, err := readDocument(t.Context(), reader, &translationWrite{docs: []platconn.DocumentTranslation{doc}, format: id}, name, data)
+	w := &translationWrite{docs: []platconn.DocumentTranslation{doc}, format: id}
+	if into != nil {
+		w.from = name // an upload is read for no language
+	}
+	_, blocks, _, err := readDocument(t.Context(), reader, w, name, data)
 	if err != nil {
 		return doc, nil, err
 	}
@@ -83,6 +88,9 @@ func TestTranslateFileOfEveryFormat(t *testing.T) {
 	root := filepath.Join("..", "..", "core", "formats")
 	// The structure of this catalog takes no plural in a new language.
 	refused := map[string]bool{"xcstringseditor_variations.xcstrings": true}
+	// The file divides its text into segments, and a translation of the whole
+	// text doesn't say which words belong to which.
+	refused["DifferentCTypes.xlf"] = true
 	// The mark in front of a definition's label is another definition.
 	labels := map[string]bool{"image-alt.md": true, "reference-definitions.md": true}
 	seen := map[string]int{}
@@ -235,8 +243,6 @@ func TestTranslateFileWithTextsLeft(t *testing.T) {
 	assert.Equal(t, TranslatedFile{Texts: 5, Known: 5}, got)
 }
 
-// A bilingual file is for one language. A file of another one is refused
-// before a translation goes over those it holds.
 // An empty original has nothing to translate, so it counts for nothing. What
 // somebody gave it in a language is written all the same.
 func TestTranslateFileWithAnEmptyOriginal(t *testing.T) {
@@ -280,6 +286,8 @@ func TestTranslateFileWithATextNotForTranslation(t *testing.T) {
 	assert.Equal(t, TranslatedFile{Texts: 1, Known: 1, Translated: 1}, got)
 }
 
+// A bilingual file is for one language. A file of another one is refused
+// before a translation goes over those it holds.
 func TestTranslateFileOfAnotherLanguage(t *testing.T) {
 	reg := allFormats(t)
 	file := []byte(`<?xml version="1.0" encoding="UTF-8"?>
@@ -301,6 +309,68 @@ func TestTranslateFileOfAnotherLanguage(t *testing.T) {
 			continue
 		}
 		assert.Equal(t, strings.Replace(string(file), "Vélos", want, 1), string(got.Content))
+	}
+}
+
+// A template names the language it is translated from, or none. The download is
+// for the language asked for, and what stands beside a text in the template is
+// no translation into it. A file that names the language keeps its spelling and
+// the translations it holds.
+func TestTranslateFileNamesItsLanguage(t *testing.T) {
+	const catalog = `msgid ""
+msgstr ""
+"Language: LANG\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Bikes"
+msgstr "Bikes"
+
+msgid "Files"
+msgstr "Akten"
+`
+	reg := allFormats(t)
+	for named, want := range map[string][2]string{
+		"en": {"nb", ""}, "": {"nb", ""}, "nb_NO": {"nb_NO", "Akten"},
+	} {
+		file := []byte(strings.Replace(catalog, "LANG", named, 1))
+		doc, _, err := uploaded(t, reg, "app.po", file, "nb", func(b *model.Block) []model.Run {
+			if b.SourceText() == "Files" {
+				return nil
+			}
+			return inNorwegian(b)
+		})
+		require.NoError(t, err)
+		got, err := TranslateFile(t.Context(), reg, doc, file)
+		require.NoError(t, err)
+		assert.Equal(t, strings.NewReplacer("LANG", want[0], `"Bikes"
+msgstr "Bikes"`, `"Bikes"
+msgstr "Sykler"`, "Akten", want[1]).Replace(catalog), string(got.Content), "named %q", named)
+		assert.Equal(t, []int{2, 2, 1}, []int{got.Texts, got.Known, got.Translated})
+	}
+
+	// An empty file for another language is still that language's.
+	for name := range bilingual {
+		file := []byte(bilingualFile(name, "de", ""))
+		doc, _, err := uploaded(t, reg, name, file, "nb", marked)
+		require.NoError(t, err)
+		got, err := TranslateFile(t.Context(), reg, doc, file)
+		require.NoError(t, err)
+		assert.Equal(t, TranslatedFile{Texts: 1, Known: 1, LeftOut: platconn.LeftOutOtherLanguage}, got, name)
+	}
+
+	for name := range bilingual {
+		spelled := "nb-NO"
+		if name == "app.po" {
+			spelled = "nb_NO"
+		}
+		for named, want := range map[string]string{"": "nb", "en": "nb", spelled: spelled} {
+			file := []byte(bilingualFile(name, named, "Akten"))
+			doc, _, err := uploaded(t, reg, name, file, "nb", func(*model.Block) []model.Run { return []model.Run{model.TextR("Filer")} })
+			require.NoError(t, err)
+			got, err := TranslateFile(t.Context(), reg, doc, file)
+			require.NoError(t, err)
+			assert.Equal(t, bilingualFile(name, want, "Filer"), string(got.Content), "%s named %q", name, named)
+		}
 	}
 }
 
