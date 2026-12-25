@@ -260,6 +260,25 @@ These parts of a page are not read:
 - A colour or a size that is calculated, such as `var()` and `calc()`.
 - The HTML part of a message in an `.eml` file. That format reads the plain text.
 
+**Markdown and AsciiDoc.** Both say for a table which side its columns stand on:
+the delimiter row of Markdown, and `cols` with the specifiers before a cell in
+AsciiDoc (`core/formats/asciidoc/tablespec.go`). They name the left and the right.
+`model.AlignAt` turns a side into the start or the end by the direction of the
+first letter of the cell, and records nothing for the side the text starts at.
+
+A conversion turns this back into a side for the text that is written
+(`core/projection/side.go`). A Markdown column gets a side when all its texts stand
+on it, and AsciiDoc also marks the single cells that differ. HTML gets a
+`text-align` on each cell. A heading counts for a Markdown column only where no
+text stands under it, because a heading is often centred over numbers that are
+not. A worksheet is written to Markdown row by row, before its last cell is known,
+and states no side.
+
+These parts are not read:
+
+- The attributes and styles of HTML inside Markdown.
+- An AsciiDoc role, such as `[.text-center]` on a paragraph.
+
 **On a page.** `drawLook` in `packages/kapi-format/src/look.ts` turns the names
 into a colour for a light page and one for a dark page, for the web and the
 phone. It keeps the colour of the document as long as its contrast with the

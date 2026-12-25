@@ -301,6 +301,8 @@ text and its cell. The look of single words shows only in the original.
 | PowerPoint | Yes | Yes | Yes | Yes | Yes | Yes |
 | Word | Yes | Yes | Yes | Yes | Yes | Yes |
 | Excel | Yes | Yes | No | Yes | Yes | No |
+| AsciiDoc | In part | No | No | No | No | No |
+| Markdown | In part | No | No | No | No | No |
 
 <!-- /appearance-table -->
 

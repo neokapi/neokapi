@@ -290,7 +290,8 @@ func (w *Writer) rowHTML(row projection.TableRow) string {
 		if c.Header {
 			tag = "th"
 		}
-		sb.WriteString("<" + tag + spanAttrs(c.ColSpan, c.RowSpan) + ">" + w.cellHTML(c) + "</" + tag + ">")
+		attrs := spanAttrs(c.ColSpan, c.RowSpan) + w.sideAttr(c.Blocks())
+		sb.WriteString("<" + tag + attrs + ">" + w.cellHTML(c) + "</" + tag + ">")
 	}
 	sb.WriteString("</tr>")
 	return sb.String()
@@ -505,7 +506,7 @@ func (w *Writer) emitBlock(st *semanticState, b *model.Block) error {
 			}
 			// Merged cells carry their extent as colspan / rowspan; advance the
 			// column cursor by the column span so following cells stay aligned.
-			attrs := spanAttrs(at.Columns, at.Rows)
+			attrs := spanAttrs(at.Columns, at.Rows) + w.sideAttr([]*model.Block{b})
 			st.cells++
 			st.merged.Add(model.LimitPlace(st.rowsSeen, st.colCursor, at.Columns, at.Rows))
 			st.colCursor += at.Columns
@@ -573,6 +574,16 @@ func spanAttrs(columns, rows int) string {
 	return attrs
 }
 
+// sideAttr is the style attribute that puts the texts of a cell on their side,
+// for the blocks of one cell.
+func (w *Writer) sideAttr(cell []*model.Block) string {
+	side := projection.SideOf(cell, w.displayRuns)
+	if side == projection.SideNone {
+		return ""
+	}
+	return ` style="text-align:` + string(side) + `"`
+}
+
 // renderInlineHTML renders a block's runs (target locale if set, else source)
 // as escaped HTML inline content: text is HTML-escaped; inline formatting runs
 // become HTML tags from their vocabulary type (so the same clean HTML results
@@ -580,7 +591,9 @@ func spanAttrs(columns, rows int) string {
 // already an HTML tag is emitted verbatim, preserving same-format inline markup.
 // A spreadsheet value cell renders its formatted display in place of the
 // stored value (projection.DisplayRuns).
-func (w *Writer) renderInlineHTML(b *model.Block) string {
+func (w *Writer) renderInlineHTML(b *model.Block) string { return renderRunsHTML(w.displayRuns(b)) }
+
+func (w *Writer) displayRuns(b *model.Block) []model.Run {
 	src, _ := b.Edition(b.Authoritative(model.AuthorityPolicy{}))
 	runs := src.Runs
 	if !w.Locale.IsEmpty() {
@@ -588,7 +601,7 @@ func (w *Writer) renderInlineHTML(b *model.Block) string {
 			runs = t
 		}
 	}
-	return renderRunsHTML(projection.DisplayRuns(b, runs))
+	return projection.DisplayRuns(b, runs)
 }
 
 // InlineHTML is a run sequence as inline HTML: text escaped, and each inline

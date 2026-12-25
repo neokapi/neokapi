@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/bidi"
 )
 
 // Appearance is how a document shows a text: its alignment, its colours and its
@@ -39,6 +41,34 @@ const (
 
 // Aligns lists the alignments, in the order they are documented.
 var Aligns = []Align{AlignStart, AlignCenter, AlignEnd, AlignJustify}
+
+// AlignAt names the alignment of a text at the left or the right of its place, by
+// the direction the text runs in. The side it starts at is the default, "".
+func AlignAt(right bool, text string) Align {
+	if right == RunsFromRight(text) {
+		return ""
+	}
+	return AlignEnd
+}
+
+// RunsFromRight reports whether the first letter of text is of a script that runs
+// from right to left. It gives up on a text that has none for long, because a
+// text can be asked about for each of its cells.
+func RunsFromRight(text string) bool {
+	for i, r := range text {
+		if i >= 200 {
+			return false
+		}
+		p, _ := bidi.LookupRune(r)
+		switch p.Class() {
+		case bidi.L:
+			return false
+		case bidi.R, bidi.AL:
+			return true
+		}
+	}
+	return false
+}
 
 // TextSize is the size of a text against the body text of its document.
 type TextSize string

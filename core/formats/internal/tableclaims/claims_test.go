@@ -399,6 +399,7 @@ func claimedParts(columns int, rows [][]claimedCell, sheet, placed bool) []*mode
 				s.Cell = &model.CellPosition{Table: "t", Row: r + 1, Column: column, Columns: columns}
 			}
 			b.SetStructure(s)
+			b.MarkAppearance(model.AppearanceAnnotation{Align: model.Aligns[n%len(model.Aligns)]}, nil)
 			parts = append(parts, &model.Part{Type: model.PartBlock, Resource: b})
 		}
 		parts = append(parts, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: id}})

@@ -151,3 +151,21 @@ constructs:
     write:
       status: unknown
       notes: Pipes and the table frame round-trip via the skeleton.
+
+  # How a document looks (core/model/appearance.go).
+
+  - construct: appearance.align
+    expressible: true
+    read:
+      status: lossy
+      kinds: {AsciiDoc: lossy}
+      evidence: [asciidoc.TestTable_Alignment]
+      notes: >-
+        The columns and the cells of a table. A role such as [.text-center] on a
+        paragraph and [.red] on a text is not read.
+    write:
+      status: lossless
+      evidence: ["core/formats.TestConvert_KeepsTheSidesOfTableColumns", "core/formats.TestConvert_SidesOfATable"]
+      notes: >-
+        The cols attribute and the cell specifiers of a table from another
+        format.
