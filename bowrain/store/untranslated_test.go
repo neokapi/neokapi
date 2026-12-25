@@ -52,9 +52,9 @@ func TestListUntranslated(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []platstore.UntranslatedUnit{
 		{ItemName: "a.json", Unit: "both", Languages: []string{"de"}},
-		{ItemName: "a.json", Unit: "none", Languages: []string{"de", "fr", "nb"}},
-		{ItemName: "a.json", Unit: "one", Languages: []string{"de", "fr"}},
-		{ItemName: "b.json", Unit: "emptied", Languages: []string{"de", "fr"}},
+		{ItemName: "a.json", Unit: "none", Languages: []string{"nb", "fr", "de"}},
+		{ItemName: "a.json", Unit: "one", Languages: []string{"fr", "de"}},
+		{ItemName: "b.json", Unit: "emptied", Languages: []string{"fr", "de"}},
 	}, got)
 
 	got, err = s.ListUntranslated(ctx, "p1", "", []string{"nb"})

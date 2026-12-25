@@ -16,8 +16,13 @@ var _ platstore.UntranslatedReader = (*PostgresStore)(nil)
 // translations of the languages once and the blocks once, whatever their
 // number.
 func (s *PostgresStore) ListUntranslated(ctx context.Context, projectID, stream string, languages []string) ([]platstore.UntranslatedUnit, error) {
-	languages = slices.Compact(slices.Sorted(slices.Values(languages)))
-	if len(languages) == 0 {
+	var asked []string
+	for _, l := range languages {
+		if !slices.Contains(asked, l) {
+			asked = append(asked, l)
+		}
+	}
+	if len(asked) == 0 {
 		return nil, nil
 	}
 	rows, err := s.db.QueryContext(ctx,
@@ -25,12 +30,13 @@ func (s *PostgresStore) ListUntranslated(ctx context.Context, projectID, stream 
 			SELECT block_id, array_agg(locale) AS locales FROM translations
 			WHERE project_id = $1 AND stream = $2 AND locale = ANY($3) GROUP BY block_id)
 		 SELECT b.item_name, COALESCE(NULLIF(b.source_id, ''), b.id),
-			array_to_string(ARRAY(SELECT l FROM unnest($3::text[]) l WHERE l <> ALL(COALESCE(h.locales, '{}'))), E'\n')
+			array_to_string(ARRAY(SELECT l FROM unnest($3::text[]) WITH ORDINALITY a(l, n)
+				WHERE l <> ALL(COALESCE(h.locales, '{}')) ORDER BY n), E'\n')
 		 FROM blocks b LEFT JOIN held h ON h.block_id = b.id
 		 WHERE b.project_id = $1 AND b.stream = $2 AND COALESCE(cardinality(h.locales), 0) < cardinality($3::text[])
 			AND `+storeutil.PgAsksForTranslation+`
 		 ORDER BY b.item_name, 2`,
-		projectID, storeutil.DefaultStream(stream), languages)
+		projectID, storeutil.DefaultStream(stream), asked)
 	if err != nil {
 		return nil, fmt.Errorf("list the texts without a translation: %w", err)
 	}
