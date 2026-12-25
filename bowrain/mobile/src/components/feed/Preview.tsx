@@ -5,6 +5,7 @@ import {
   CONTEXT_OPERATIONS,
   contextChangeLead,
   contextSamples,
+  settingChanges,
   targetChanges,
   type FeedEntry,
 } from "@neokapi/bowrain-client";
@@ -135,7 +136,7 @@ function ReviewPreview({ entry, onOpenLanguage }: PreviewProps) {
             colour: "bg-primary",
             label: t("Approved"),
           },
-          { key: "fixed", value: c.fixed ?? 0, colour: "bg-prism-3", label: t("Fixed") },
+          { key: "edited", value: c.edited ?? 0, colour: "bg-prism-3", label: t("Changed") },
           {
             key: "rejected",
             value: c.rejected ?? 0,
@@ -207,7 +208,7 @@ function RecipePreview({ entry, onOpenLanguage }: PreviewProps) {
       {collections.length > COLLECTION_CHIPS ? (
         <Chip>{t("+{count, number} more", { count: collections.length - COLLECTION_CHIPS })}</Chip>
       ) : null}
-      {(entry.diff?.settings ?? []).map((s) => (
+      {settingChanges(entry).map((s) => (
         <Chip key={`s-${s.name}`}>{`${s.name}: ${s.after || "–"}`}</Chip>
       ))}
     </ChipRow>

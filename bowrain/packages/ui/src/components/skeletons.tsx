@@ -38,6 +38,26 @@ export function DashboardSkeleton() {
   );
 }
 
+/** Skeleton for Home: what changed, and beside it how the translations stand. */
+export function HomeSkeleton() {
+  return (
+    <PageContainer width="wide">
+      <Skeleton className="mb-6 h-8 w-48" />
+      <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="space-y-8">
+          <Skeleton className="h-28 rounded-xl" />
+          <div className="space-y-3">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-24 rounded-xl" />
+            ))}
+          </div>
+        </div>
+        <Skeleton className="h-64 rounded-xl" />
+      </div>
+    </PageContainer>
+  );
+}
+
 /** Skeleton for the translation editor view. */
 export function EditorSkeleton() {
   return (

@@ -9,6 +9,7 @@ import {
   type Color,
   type DecisionReason,
   type OverlayView,
+  type PassageAddress,
   type PassageAppearance,
   type PersonReason,
   type ReviewContext,
@@ -1094,9 +1095,45 @@ export interface FeedEntry {
   standing?: FeedStanding[];
   /** A change set's name. */
   name?: string;
+  /**
+   * The project the entry is filed under. Absent in the feed of one project, and
+   * on an entry about what the workspace shares.
+   */
+  project?: FeedProject;
+  /** The last few texts somebody reviewed or edited. `counts` holds the full numbers. */
+  texts?: FeedText[];
+  /** What a change set changes, for a reader who may read it. */
+  change?: FeedChange;
   /** What a stream's convergence activity did over its period (FeedStreamActivity). */
   activity?: FeedStreamActivity;
   link: FeedLink;
+}
+
+/** The project of a feed entry (FeedProject). */
+export interface FeedProject {
+  id: string;
+  name: string;
+}
+
+/** A text somebody worked on, with its address in its document (FeedText). */
+export interface FeedText {
+  place: PassageAddress;
+  /** The language they worked in: the source language for the source text. */
+  locale: string;
+  source: Run[];
+  /** The translation as their work left it. Absent for the source text. */
+  text?: Run[];
+  /** What it said before, when they changed it. */
+  was?: Run[];
+}
+
+/** The first of what a change set changes (FeedChange). */
+export interface FeedChange {
+  ops: { op: string; payload: unknown }[];
+  /** It changes more than `ops` holds. */
+  more?: boolean;
+  /** The concepts the operations name, by id. */
+  concept_names?: Record<string, string>;
 }
 
 /**
@@ -1168,8 +1205,10 @@ export interface FeedDecisions {
   bulkApproved: number;
 }
 
-/** The feed's filters (the query parameters of GET /:ws/:id/feed). */
+/** The feed's filters (the query parameters of GET /:ws/:id/feed and GET /:ws/feed). */
 export interface FeedQuery {
+  /** Narrows the feed of a workspace to one project. */
+  project?: string;
   kinds?: FeedKind[];
   locale?: string;
   /** Axis values the entries sit at, such as `{ product: "kapi" }`. */

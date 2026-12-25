@@ -23,7 +23,6 @@ import type {
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
-  OverviewSummary,
   QueuePage,
   ReaderFile,
   RuleConsequence,
@@ -119,12 +118,12 @@ import type {
   ConvergePolicy,
   ConvergenceRun,
   ConvergenceStream,
+  StoppedDrafting,
   TryAgainResult,
   RecheckResult,
   OlderPrompt,
   OlderPromptDecision,
   ConvergenceEstimate,
-  LoopRollup,
   ConvergenceRunScope,
   TaskInfo,
   TaskPage,
@@ -1988,14 +1987,6 @@ export class RestApiAdapter implements ApiAdapter {
 
   // ── The project screens ────────────────────────────────────────────────
 
-  async getOverviewSummary(
-    workspaceSlug: string,
-    projectId: string,
-    stream?: string,
-  ): Promise<OverviewSummary> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/map/${this.ref(stream)}`);
-  }
-
   async getReaderFile(
     workspaceSlug: string,
     projectId: string,
@@ -3100,24 +3091,30 @@ export class RestApiAdapter implements ApiAdapter {
     return this.fetchJSON(`/api/v1/${workspaceSlug}/activities${qs ? `?${qs}` : ""}`);
   }
 
-  async markActivitiesSeen(workspaceSlug: string): Promise<void> {
-    await this.fetchJSON(`/api/v1/${workspaceSlug}/activities/seen`, {
-      method: "POST",
-    });
+  listFeed(workspaceSlug: string, query?: FeedQuery): Promise<FeedPage> {
+    return this.readFeed(BOWRAIN_ROUTES.workspaceFeed(workspaceSlug), query);
   }
 
-  async listProjectFeed(
-    workspaceSlug: string,
-    projectId: string,
-    query?: FeedQuery,
-  ): Promise<FeedPage> {
-    const page = await this.fetchJSON<FeedPage>(
-      `/api/v1${BOWRAIN_ROUTES.feed(workspaceSlug, projectId)}${feedQueryString(query)}`,
-    );
+  private async readFeed(route: string, query?: FeedQuery): Promise<FeedPage> {
+    const page = await this.fetchJSON<FeedPage>(`/api/v1${route}${feedQueryString(query)}`);
     return {
       entries: (page.entries ?? []).map(normalizeFeedEntry),
       next_cursor: page.next_cursor || undefined,
     };
+  }
+
+  async listStoppedDrafting(
+    workspaceSlug: string,
+    scope: { project?: string; stream?: string } = {},
+  ): Promise<StoppedDrafting[]> {
+    const params = new URLSearchParams();
+    if (scope.project) params.set("project_id", scope.project);
+    if (scope.project && scope.stream) params.set("stream", scope.stream);
+    const query = params.size > 0 ? `?${params}` : "";
+    const { stopped } = await this.fetchJSON<{ stopped: StoppedDrafting[] }>(
+      `/api/v1/${workspaceSlug}/drafting${query}`,
+    );
+    return stopped;
   }
 
   // ── Convergence runs (server-side `kapi up`) ──────────────────────────
@@ -3266,10 +3263,6 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  async getLoopRollup(workspaceSlug: string): Promise<LoopRollup> {
-    return this.fetchJSON(`/api/v1/${workspaceSlug}/loop-rollup`);
-  }
-
   // ── Tasks (Bowrain AD-014) ────────────────────────────────────────────────────
 
   private tasksEp(ws: string) {
@@ -3351,17 +3344,6 @@ export class RestApiAdapter implements ApiAdapter {
     await this.fetchJSON(`${this.tasksEp(workspaceSlug)}/${encodeURIComponent(taskId)}/cancel`, {
       method: "POST",
     });
-  }
-
-  async listMyTasks(
-    workspaceSlug: string,
-    query?: Omit<TaskQuery, "assignee_id">,
-  ): Promise<TaskPage> {
-    // "My tasks" is the tasks route filtered to the caller: the server folded
-    // the former dedicated /my/tasks route into /tasks?assignee_id=me
-    // (Bowrain AD-011). The old path fell through to the catch-all and 404'd
-    // on fresh workspaces.
-    return this.listTasks(workspaceSlug, { ...query, assignee_id: "me" });
   }
 
   // ── Notification Preferences (Bowrain AD-014) ─────────────────────────────────

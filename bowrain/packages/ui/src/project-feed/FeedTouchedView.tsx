@@ -50,9 +50,7 @@ export interface FeedTouchedViewProps {
   entry?: FeedEntry;
   /** Open a node's page in the explorer. */
   onOpenNode: (ref: RelationSubject) => void;
-  /** Open the place the entry links to, such as its run or its review. */
-  onOpenLink?: (entry: FeedEntry) => void;
-  /** Back to the project's feed. */
+  /** Back to Home, whose feed holds the entry. */
   onBack?: () => void;
 }
 
@@ -211,7 +209,6 @@ export function FeedTouchedView({
   entryId,
   entry,
   onOpenNode,
-  onOpenLink,
   onBack,
 }: FeedTouchedViewProps) {
   const api = useApi();
@@ -314,12 +311,7 @@ export function FeedTouchedView({
           <div className="flex items-center gap-2">
             {onBack && (
               <Button size="sm" variant="ghost" onClick={onBack}>
-                {t("Back to activity")}
-              </Button>
-            )}
-            {entry && onOpenLink && (
-              <Button size="sm" variant="outline" onClick={() => onOpenLink(entry)}>
-                {t("Open where it happened")}
+                {t("Back to Home")}
               </Button>
             )}
           </div>

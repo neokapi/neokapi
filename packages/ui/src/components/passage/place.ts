@@ -171,9 +171,14 @@ export function placePassage(passage: Passage): PlacedUnit[] {
       focus,
       source,
       ...(edition ? { edition } : {}),
-      missing: asked !== undefined && !written && !unit.fixed,
+      missing: asked !== undefined && !written && !unit.fixed && hasContent(source),
     };
   });
+}
+
+/** Whether a text holds words or a code. An empty original asks for no translation. */
+function hasContent({ text, codes }: PlacedText): boolean {
+  return text.trim() !== "" || codes.length > 0;
 }
 
 /** The colour of the document's own that stands behind a unit's text. */

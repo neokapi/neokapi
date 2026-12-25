@@ -1883,6 +1883,12 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/activities", s.HandleListActivities)
 	g.POST("/activities/seen", s.HandleMarkActivitiesSeen)
 
+	// What changed in the workspace, or in one project: /:ws/feed.
+	g.GET("/feed", s.HandleFeed)
+
+	// Where AI drafting stands still, and why: /:ws/drafting.
+	g.GET("/drafting", s.HandleStoppedDrafting)
+
 	// Loop rollup, workspace-home aggregate (latest convergence run +
 	// ship-state rollup): /:ws/loop-rollup
 	g.GET("/loop-rollup", s.HandleWorkspaceLoopRollup)

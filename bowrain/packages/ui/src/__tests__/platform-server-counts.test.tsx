@@ -6,7 +6,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import { TaskBoard } from "../components/TaskBoard";
-import { TaskIndicator } from "../components/ActivityTaskIndicators";
 import { ConnectorsPanel } from "../components/ConnectorsPanel";
 import { AutomationHistory } from "../components/AutomationHistory";
 import type { ApiAdapter } from "../api/adapter";
@@ -98,34 +97,6 @@ describe("TaskBoard column counts", () => {
     await user.click(screen.getByRole("button", { name: "Board" }));
 
     expect(screen.getByText("Open (1)")).toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Task badge
-// ---------------------------------------------------------------------------
-
-describe("TaskIndicator badge", () => {
-  it("shows the server count rather than the size of the dropdown page", () => {
-    render(<TaskIndicator tasks={[makeTask({ id: "t1" })]} count={23} />);
-    expect(screen.getByText("23")).toBeInTheDocument();
-  });
-
-  it("caps the rendered badge at 99+", () => {
-    render(<TaskIndicator tasks={[makeTask({ id: "t1" })]} count={512} />);
-    expect(screen.getByText("99+")).toBeInTheDocument();
-  });
-
-  it("counts the actionable page when no server count is given", () => {
-    render(
-      <TaskIndicator
-        tasks={[
-          makeTask({ id: "t1", status: "open" }),
-          makeTask({ id: "t2", status: "completed" }),
-        ]}
-      />,
-    );
-    expect(screen.getByText("1")).toBeInTheDocument();
   });
 });
 

@@ -23,7 +23,7 @@ import {
   DocumentChecks,
   KeptRulesScreen,
   OverviewScreen,
-  type ProjectScreensPort,
+  type OverviewPort,
   type ScreenTarget,
 } from "@neokapi/project-screens";
 import {
@@ -50,7 +50,7 @@ export interface VenuePreviewSheetProps {
   onOpenChange: (open: boolean) => void;
   projectName: string;
   /** What the screens read through; keep it stable across renders. */
-  port: ProjectScreensPort;
+  port: OverviewPort;
   /** Where the port reads the project. */
   source?: PreviewSource;
   /** The Bowrain server the recipe connects to, which Sign in names. */
@@ -124,7 +124,7 @@ function watch<T>(read: Promise<T>, on: (r: PreviewRefusal) => void): Promise<T>
 }
 
 /** The port of the two tabs, with every read watched for a refusal. */
-function tabsPort(port: ProjectScreensPort, on: (r: PreviewRefusal) => void): ProjectScreensPort {
+function tabsPort(port: OverviewPort, on: (r: PreviewRefusal) => void): OverviewPort {
   return {
     overviewSummary: () => watch(port.overviewSummary(), on),
     readerFile: port.readerFile.bind(port),
@@ -141,10 +141,7 @@ function tabsPort(port: ProjectScreensPort, on: (r: PreviewRefusal) => void): Pr
  * the person can answer. The document says any other where it stands, and
  * offers to try again.
  */
-function documentPort(
-  port: ProjectScreensPort,
-  on: (r: PreviewRefusal) => void,
-): ProjectScreensPort {
+function documentPort(port: OverviewPort, on: (r: PreviewRefusal) => void): OverviewPort {
   const answerable = (r: PreviewRefusal) => {
     if (r.action) on(r);
   };
@@ -164,7 +161,7 @@ function PreviewBody({
   projectURL,
 }: {
   projectName: string;
-  port: ProjectScreensPort;
+  port: OverviewPort;
   defaultTab: PreviewTab;
   serverURL?: string;
   projectURL?: string | null;

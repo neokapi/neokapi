@@ -5,6 +5,7 @@ import {
   ageOf,
   contextChangeLead,
   mainCount,
+  settingChanges,
   targetChanges,
   type FeedActor,
   type FeedCard,
@@ -317,9 +318,9 @@ function runSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
 function reviewedOneKind(kind: string, s: Subject, count: number, language: string): ReactNode {
   const values = { ...s, count, language };
   switch (kind) {
-    case "fixed":
+    case "edited":
       return tx(
-        "{count, plural, one {{actor} fixed {count, number} translation in {language}} other {{actor} fixed {count, number} translations in {language}}}",
+        "{count, plural, one {{actor} changed {count, number} text in {language}} other {{actor} changed {count, number} texts in {language}}}",
         values,
       );
     case "rejected":
@@ -350,7 +351,7 @@ function reviewSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode
   // Approvals one by one and in bulk read as one count.
   const kinds: Record<string, number> = {
     approved: (c.approved ?? 0) + (c.bulk_approved ?? 0),
-    fixed: c.fixed ?? 0,
+    edited: c.edited ?? 0,
     rejected: c.rejected ?? 0,
     unreviewed: c.unreviewed ?? 0,
   };
@@ -450,7 +451,7 @@ function recipeSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode
     const change = col.change === "added" || col.change === "removed" ? col.change : "moved";
     cols[change].push(col.name);
   }
-  const settings = e.diff?.settings?.length ?? 0;
+  const settings = settingChanges(e).length;
   const groups = [
     added.length,
     removed.length,
@@ -659,11 +660,6 @@ export function foldedSentence(card: FeedCard, uiLanguage: string, actor?: React
       case "context_change":
         return tx(
           "{count, plural, one {{actor} made {count, number} context change} other {{actor} made {count, number} context changes}}",
-          { ...s, count },
-        );
-      case "change_set":
-        return tx(
-          "{count, plural, one {{actor} updated {count, number} change set} other {{actor} updated {count, number} change sets}}",
           { ...s, count },
         );
     }

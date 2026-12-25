@@ -9,7 +9,6 @@ import type {
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
-  OverviewSummary,
   QueuePage,
   ReaderFile,
   RuleConsequence,
@@ -104,12 +103,12 @@ import type {
   ConvergePolicy,
   ConvergenceRun,
   ConvergenceStream,
+  StoppedDrafting,
   TryAgainResult,
   RecheckResult,
   OlderPrompt,
   OlderPromptDecision,
   ConvergenceEstimate,
-  LoopRollup,
   ConvergenceRunScope,
   TaskInfo,
   TaskPage,
@@ -1360,10 +1359,19 @@ export interface ApiAdapter {
     },
   ): Promise<ActivityPage>;
 
-  markActivitiesSeen(workspaceSlug: string): Promise<void>;
-
-  /** One page of a project's feed, newest first (GET /:ws/:id/feed). */
-  listProjectFeed(workspaceSlug: string, projectId: string, query?: FeedQuery): Promise<FeedPage>;
+  /**
+   * One page of what changed in the projects the caller may view, or in the one
+   * `query.project` names, newest first (GET /:ws/feed).
+   */
+  listFeed(workspaceSlug: string, query?: FeedQuery): Promise<FeedPage>;
+  /**
+   * Where AI drafting stands still and why, in the projects the caller may view
+   * or in the named one (GET /:ws/drafting).
+   */
+  listStoppedDrafting(
+    workspaceSlug: string,
+    scope?: { project?: string; stream?: string },
+  ): Promise<StoppedDrafting[]>;
 
   // Convergence runs (server-side `kapi up`): Bowrain AD-022
   /**
@@ -1452,14 +1460,6 @@ export interface ApiAdapter {
     stream?: string,
   ): Promise<ConvergenceEstimate>;
 
-  /**
-   * The workspace home's loop rollup: the most recent convergence run across
-   * the workspace's projects plus a cached-basis ship-state rollup: one
-   * request in place of a per-project fan-out. Absent fields mean "no data";
-   * the corresponding card hides.
-   */
-  getLoopRollup(workspaceSlug: string): Promise<LoopRollup>;
-
   // Tasks (Bowrain AD-014)
   /**
    * One page of the workspace's tasks. `statuses` and `types` are sets matched
@@ -1484,7 +1484,6 @@ export interface ApiAdapter {
   assignTask(workspaceSlug: string, taskId: string, assigneeId: string): Promise<void>;
   completeTask(workspaceSlug: string, taskId: string): Promise<void>;
   cancelTask(workspaceSlug: string, taskId: string): Promise<void>;
-  listMyTasks(workspaceSlug: string, query?: Omit<TaskQuery, "assignee_id">): Promise<TaskPage>;
 
   // Notification preferences (Bowrain AD-014)
   getNotificationPreferences(
@@ -1767,13 +1766,7 @@ export interface ApiAdapter {
    */
   refreshChangesetBlastRadius(workspaceSlug: string, changesetId: string): Promise<ChangeSetImpact>;
 
-  // The project screens: the Overview, the Reader and Decide over one stream.
-  /** The Overview of a project's stream (GET /:ws/:id/map/:ref). */
-  getOverviewSummary(
-    workspaceSlug: string,
-    projectId: string,
-    stream?: string,
-  ): Promise<OverviewSummary>;
+  // The project screens: the Reader and Decide over one stream.
   /**
    * One item as the Reader draws it (GET /:ws/:id/reader/:ref?item=), with the
    * rules for text in `language`, the source language when absent.

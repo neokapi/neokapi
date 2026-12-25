@@ -228,7 +228,7 @@ export {
   type NeighbourhoodTableProps,
   type NeighbourhoodEntry,
 } from "./components/ui/neighbourhood-table";
-export { RunText, type RunTextProps } from "./components/ui/run-text";
+export { CodeMark, RunText, type RunTextProps } from "./components/ui/run-text";
 // The review model's cards, one per layer, drawn identically on both review
 // surfaces over the generated review model (`@neokapi/contract-types`).
 export {

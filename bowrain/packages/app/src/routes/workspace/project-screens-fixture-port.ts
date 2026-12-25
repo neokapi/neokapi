@@ -1,11 +1,10 @@
-// A port over the project screens' Fernwell fixtures, for the route
-// components' stories and tests.
+// A port over the project screens' Fernwell fixtures, for the tests of the
+// route components.
 
 import type { ProjectScreensPort, ScreenMember } from "@neokapi/project-screens";
 import {
   DECIDE_VIEW,
   KEPT_RULES,
-  MAP_PENDING,
   READER_WITH_FIXES,
   readKapiMart,
 } from "@neokapi/project-screens/fixtures";
@@ -19,7 +18,6 @@ export const FERNWELL_MEMBERS: ScreenMember[] = [
 /** The Fernwell fixtures through a port with every action. */
 export function fixtureScreensPort(over: Partial<ProjectScreensPort> = {}): ProjectScreensPort {
   return {
-    overviewSummary: async () => MAP_PENDING,
     readerFile: async () => READER_WITH_FIXES,
     decideView: async () => DECIDE_VIEW,
     keptRules: async () => KEPT_RULES,
@@ -35,7 +33,6 @@ export function fixtureScreensPort(over: Partial<ProjectScreensPort> = {}): Proj
     }),
     assign: async () => {},
     members: async () => FERNWELL_MEMBERS,
-    runChecks: async () => {},
     ...over,
   };
 }

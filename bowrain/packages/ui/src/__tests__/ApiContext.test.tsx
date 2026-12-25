@@ -118,7 +118,6 @@ function createMockAdapter(): ApiAdapter {
     assignTask: vi.fn(),
     completeTask: vi.fn(),
     cancelTask: vi.fn(),
-    listMyTasks: vi.fn(),
     getNotificationPreferences: vi.fn(),
     updateNotificationPreferences: vi.fn(),
   } as ApiAdapter;

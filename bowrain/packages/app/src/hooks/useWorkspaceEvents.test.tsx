@@ -32,7 +32,7 @@ describe("planInvalidations → query-key mapping", () => {
     { type: "flow.completed", expectIncludes: ["flows", "automation-runs"] },
     {
       type: "convergence.activity.summarized",
-      expectIncludes: ["activities", "convergenceRuns", "loopRollup", "translationDashboard"],
+      expectIncludes: ["activities", "convergenceRuns", "stopped-drafting", "translationDashboard"],
     },
     { type: "push.automations.completed", expectIncludes: ["flows", "automation-runs"] },
     { type: "version.created", expectIncludes: ["projects", "project"] },
@@ -109,14 +109,14 @@ describe("planInvalidations → query-key mapping", () => {
     });
     expect(plan.immediate).toContainEqual(["activities", "acme"]);
     expect(plan.debounced).toContainEqual(["convergenceRuns", "acme", "p1"]);
-    expect(plan.debounced).toContainEqual(["loopRollup", "acme"]);
+    expect(plan.debounced).toContainEqual(["stopped-drafting", "acme"]);
     expect(plan.debounced).toContainEqual(["translationDashboard", "acme", "p1"]);
   });
 
   it("reads the runs and rollup at once when a view opens or ends", () => {
     const plan = planInvalidations("acme", { type: "convergence.stream.changed", projectId: "p1" });
     expect(plan.immediate).toContainEqual(["convergenceRuns", "acme", "p1"]);
-    expect(plan.immediate).toContainEqual(["loopRollup", "acme"]);
+    expect(plan.immediate).toContainEqual(["stopped-drafting", "acme"]);
     expect(plan.debounced).not.toContainEqual(["convergenceRuns", "acme", "p1"]);
     expect(plan.debounced).toContainEqual(["project", "acme", "p1"]);
     expect(plan.debounced).toContainEqual(["translationDashboard", "acme", "p1"]);
@@ -127,7 +127,7 @@ describe("planInvalidations → query-key mapping", () => {
     (type) => {
       const plan = planInvalidations("acme", { type, projectId: "p1" });
       expect(plan.debounced).toContainEqual(["convergenceRuns", "acme", "p1"]);
-      expect(plan.debounced).toContainEqual(["loopRollup", "acme"]);
+      expect(plan.debounced).toContainEqual(["stopped-drafting", "acme"]);
     },
   );
 

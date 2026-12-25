@@ -2,16 +2,15 @@ import { useCallback, useEffect, useMemo } from "react";
 import type { InfiniteData } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { FeedTouchedView, PageContainer, projectFeedKey, useWorkspace } from "@neokapi/ui";
+import { FeedTouchedView, PageContainer, feedKey, useWorkspace } from "@neokapi/ui";
 import type { FeedEntry, FeedPage } from "@neokapi/ui";
 import { refString } from "@neokapi/context-explorer";
 import type { RelationSubject } from "@neokapi/context-explorer";
 import { inProject, useProjectScope } from "../project-scope";
-import { useOpenFeedLink } from "./project-feed";
 
 /**
  * One feed entry's own feed: what a push wrote, a review decided on, or a
- * context change touched. The entry's card comes from the project feed already
+ * context change touched. The entry's card comes from the feed already
  * loaded, when the reader arrived from it; a direct link shows the list alone.
  */
 export function ProjectFeedEntryRoute() {
@@ -21,7 +20,6 @@ export function ProjectFeedEntryRoute() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const ws = activeWorkspace?.slug ?? "";
-  const openLink = useOpenFeedLink(ws, projectId, stream);
 
   useEffect(() => {
     if (activeWorkspace) document.title = `Activity · ${activeWorkspace.name} · Bowrain`;
@@ -29,7 +27,7 @@ export function ProjectFeedEntryRoute() {
 
   const entry = useMemo(() => {
     const cached = queryClient.getQueriesData<InfiniteData<FeedPage>>({
-      queryKey: projectFeedKey(ws, projectId),
+      queryKey: feedKey(ws),
     });
     for (const [, data] of cached) {
       for (const page of data?.pages ?? []) {
@@ -38,7 +36,7 @@ export function ProjectFeedEntryRoute() {
       }
     }
     return undefined;
-  }, [queryClient, ws, projectId, entryId]);
+  }, [queryClient, ws, entryId]);
 
   const onOpenNode = useCallback(
     (ref: RelationSubject) =>
@@ -59,11 +57,11 @@ export function ProjectFeedEntryRoute() {
         entryId={entryId}
         entry={entry}
         onOpenNode={onOpenNode}
-        onOpenLink={openLink}
         onBack={() =>
           void navigate({
-            to: "/$workspace/activity",
+            to: "/$workspace",
             params: { workspace: ws },
+            search: inProject(projectId, stream),
           })
         }
       />

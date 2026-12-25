@@ -215,6 +215,10 @@ type ActivityQuery struct {
 	// Kinds narrows them to some kinds.
 	FeedOnly bool
 	Kinds    []FeedKind
+	// News leaves out the rows that tell a reader nothing: a run that drafted
+	// nothing because everything is up to date or waits for a review, and the
+	// steps of a change set nobody else sees (opened, replaced by a newer one).
+	News bool
 	// Locale lists rows that touch this language.
 	Locale string
 	// Coordinates lists rows at every one of these axis values.
@@ -382,33 +386,65 @@ func (s *ActivityStore) Create(ctx context.Context, a *Activity) error {
 	return err
 }
 
-// AddToRollup files the event eventID into the roll-up row a: the row is
-// created with a's counts when it does not exist, and a's counts are added
-// to the row's when it does. The row's id names the roll-up's key, so every
-// event of one key lands on one row. An event already counted is skipped,
-// which makes a redelivered event a no-op.
-func (s *ActivityStore) AddToRollup(ctx context.Context, eventID string, a *Activity) error {
-	if eventID == "" || a.ID == "" {
-		return errors.New("a roll-up needs an event id and a row id")
+// RollupItem is one thing a roll-up row counts: a decision, by the event that
+// announced it, or one text somebody changed.
+type RollupItem struct {
+	// ID names the item. The row counts an item once, however often it is
+	// filed.
+	ID string
+	// BlockID and Locale name the text the item is about, Locale by its variant
+	// and empty for the source text. An item about no single text has neither.
+	BlockID, Locale string
+}
+
+// AddToRollup files items into the roll-up row a: the row is created when it is
+// not there, and otherwise a.Counts is added to its counts. a.Counts is what one
+// item counts, and each item not filed before adds it. An item filed again
+// counts nothing and moves to a.CreatedAt, so a redelivered event is counted
+// once and a text changed twice is one text.
+func (s *ActivityStore) AddToRollup(ctx context.Context, a *Activity, items ...RollupItem) error {
+	if a.ID == "" || slices.ContainsFunc(items, func(it RollupItem) bool { return it.ID == "" }) {
+		return errors.New("a roll-up needs a row id and an id for each item")
+	}
+	if len(items) == 0 {
+		return nil
 	}
 	a.prepare()
 	// The row records no single event: many events share it.
 	a.EventID = ""
 
+	ids, blocks, locales := make([]string, len(items)), make([]string, len(items)), make([]string, len(items))
+	for i, it := range items {
+		ids[i], blocks[i], locales[i] = it.ID, it.BlockID, it.Locale
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx,
-		`INSERT INTO activity_rollup_events (event_id, activity_id) VALUES ($1, $2)
-		 ON CONFLICT (event_id) DO NOTHING`, eventID, a.ID)
-	if err != nil {
-		return err
+	// xmax is zero for a row this statement inserted, and set for one it
+	// updated.
+	var added int
+	if err := tx.QueryRowContext(ctx,
+		`WITH filed AS (
+			INSERT INTO activity_rollup_events (event_id, activity_id, block_id, locale, created_at)
+			SELECT DISTINCT ON (k.id) k.id, $2, k.block, k.locale, $5
+			FROM unnest($1::text[], $3::text[], $4::text[]) AS k(id, block, locale)
+			ORDER BY k.id
+			ON CONFLICT (event_id) DO UPDATE SET created_at = GREATEST(activity_rollup_events.created_at, EXCLUDED.created_at)
+			RETURNING (xmax = 0) AS added
+		 ) SELECT COUNT(*) FILTER (WHERE added) FROM filed`,
+		ids, a.ID, blocks, locales, a.CreatedAt).Scan(&added); err != nil {
+		return fmt.Errorf("file the items of a roll-up: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil
+	if added == 0 {
+		return tx.Commit()
+	}
+	row := *a
+	row.Counts = make(map[string]int, len(a.Counts))
+	for k, n := range a.Counts {
+		row.Counts[k] = n * added
 	}
 	// Each count is added key by key; a key only one side holds keeps its
 	// value.
@@ -420,11 +456,88 @@ func (s *ActivityStore) AddToRollup(ctx context.Context, eventID string, a *Acti
 				COALESCE((activities.counts->>k)::bigint, 0) + COALESCE((EXCLUDED.counts->>k)::bigint, 0)), '{}'::jsonb)
 			FROM jsonb_object_keys(activities.counts || EXCLUDED.counts) AS k
 		 )`,
-		activityInsertArgs(a)...)
+		activityInsertArgs(&row)...)
 	if err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// RollupText is a text a roll-up row counts: when it was last filed, by the
+// variant of its translation, empty for the source text.
+type RollupText struct {
+	BlockID, Locale string
+	At              time.Time
+}
+
+// rollupTextItems is how many of a row's newest items RollupTexts looks for its
+// texts in. A text can be filed several times, for a change and for the decision
+// on it.
+const rollupTextItems = 40
+
+// RollupTexts returns the texts filed last into each of the roll-up rows, newest
+// first and at most per of a row, in one read.
+func (s *ActivityStore) RollupTexts(ctx context.Context, activityIDs []string, per int) (map[string][]RollupText, error) {
+	out := make(map[string][]RollupText, len(activityIDs))
+	if len(activityIDs) == 0 || per <= 0 {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT k.id, x.block_id, x.locale, x.at
+		 FROM unnest($1::text[]) AS k(id)
+		 CROSS JOIN LATERAL (
+			SELECT n.block_id, n.locale, MAX(n.created_at) AS at FROM (
+				SELECT r.block_id, r.locale, r.created_at FROM activity_rollup_events r
+				WHERE r.activity_id = k.id ORDER BY r.created_at DESC LIMIT $3
+			) n WHERE n.block_id <> ''
+			GROUP BY n.block_id, n.locale ORDER BY at DESC, n.block_id LIMIT $2
+		 ) x`, activityIDs, per, max(per, rollupTextItems))
+	if err != nil {
+		return nil, fmt.Errorf("read the texts of a roll-up: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var t RollupText
+		if err := rows.Scan(&id, &t.BlockID, &t.Locale, &t.At); err != nil {
+			return nil, fmt.Errorf("scan a text of a roll-up: %w", err)
+		}
+		out[id] = append(out[id], t)
+	}
+	return out, rows.Err()
+}
+
+// EditedText is one text a change set changed, by the variant of its
+// translation, empty for the source text.
+type EditedText struct{ BlockID, Locale string }
+
+// editedTypes are the change types of the change log that say a person or a
+// tool wrote other words.
+var editedTypes = []string{"source_modified", HistoryTargetAdded, HistoryTargetModified, HistoryTargetRemoved}
+
+// EditedTexts returns the texts of the project that the writes recorded under
+// one correlation id changed. A decision on a text changes none.
+func (s *ActivityStore) EditedTexts(ctx context.Context, projectID, correlationID string) ([]EditedText, error) {
+	if projectID == "" || correlationID == "" {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT DISTINCT block_id, COALESCE(locale, '') FROM change_log
+		 WHERE project_id = $1 AND correlation_id = $2 AND change_type = ANY($3)
+		 ORDER BY 1, 2`, projectID, correlationID, editedTypes)
+	if err != nil {
+		return nil, fmt.Errorf("read the texts of a change: %w", err)
+	}
+	defer rows.Close()
+	var out []EditedText
+	for rows.Next() {
+		var t EditedText
+		if err := rows.Scan(&t.BlockID, &t.Locale); err != nil {
+			return nil, fmt.Errorf("scan a text of a change: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 // Get returns the activity with the id, or nil when there is none.
@@ -440,6 +553,14 @@ func (s *ActivityStore) Get(ctx context.Context, id string) (*Activity, error) {
 	}
 	return a, err
 }
+
+// newsClause is the condition ActivityQuery.News adds.
+const newsClause = `NOT (
+	(kind IN ('` + string(FeedKindConvergenceActivity) + `', '` + string(FeedKindConvergenceRun) + `')
+		AND COALESCE((counts->>'produced')::bigint, 0) = 0
+		AND (COALESCE(data->>'state', 'converged') = 'converged'
+			OR (data->>'state' = 'parked' AND COALESCE(data->>'stall_reason', '') IN ('', 'no_progress', 'checks_failing'))))
+	OR type IN ('` + string(ActivityChangeSetOpened) + `', '` + string(ActivityChangeSetSuperseded) + `'))`
 
 // List returns activities matching the query, newest first.
 func (s *ActivityStore) List(ctx context.Context, q ActivityQuery) (*ActivityResult, error) {
@@ -559,6 +680,9 @@ func (s *ActivityStore) where(ctx context.Context, q ActivityQuery) (string, []a
 			kinds[i] = string(k)
 		}
 		where = append(where, inClause("kind", kinds, ph, &args))
+	}
+	if q.News {
+		where = append(where, newsClause)
 	}
 	if q.Locale != "" {
 		where = append(where, ph()+" = ANY(locales)")

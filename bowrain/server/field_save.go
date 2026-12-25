@@ -93,14 +93,10 @@ func (s *Server) HandleUpdateConcept(c *echo.Context) error {
 		if err != nil {
 			return refuseConceptWrite(c, err)
 		}
+		s.conceptWritten(c, out, knowledge.EventConceptUpdated, platev.ContextOpEdit, next)
 		if out.Suggested() {
 			return termsWritten(c, out, http.StatusOK, nil)
 		}
-		wsID, _ := c.Get("workspace_id").(string)
-		actor, _ := c.Get("user_id").(string)
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-			conceptEvent(knowledge.EventConceptUpdated, wsID, cid, actor),
-		})
 		return c.JSON(http.StatusOK, conceptInfoAt(next, saved))
 	}
 	return refuseConceptWrite(c, sqlterms.ErrKeptChanging)

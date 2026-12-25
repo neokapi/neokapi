@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import userEvent from "@testing-library/user-event";
 import { render, screen, waitFor, within } from "./testUtils";
-import type { ProjectScreensPort } from "@neokapi/project-screens";
+import type { OverviewPort } from "@neokapi/project-screens";
 import {
   DECIDE_VIEW,
   KEPT_RULES,
@@ -26,7 +26,7 @@ import { FERNWELL_PORT } from "../stories/fixtures/fernwellPort";
 import { VENUE_SIGNED_IN_VIEW, VENUE_VIEW, LOCAL_VIEW } from "../stories/fixtures/sharing";
 
 /** The Fernwell fixtures through the preview's reads. */
-function fernwellPort(): ProjectScreensPort {
+function fernwellPort(): OverviewPort {
   return {
     overviewSummary: vi.fn(FERNWELL_PORT.overviewSummary),
     readerFile: vi.fn(FERNWELL_PORT.readerFile),

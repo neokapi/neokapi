@@ -48,6 +48,7 @@ import {
 import type { WorkspaceRouteContext } from "..";
 import { inProject, useProjectScope } from "../project-scope";
 import { ReviewEntry } from "./review-entry";
+import { ReviewPlanButton } from "./review-plan-panel";
 import { changeAddress, entryAt, itemAddress, type ReviewSearch } from "./review-address";
 
 /** How many items one read of the queue answers. */
@@ -329,38 +330,43 @@ export function ReviewRoute() {
         notice={notice}
         later={putOff > 0 ? { count: putOff, onShow: () => setLater(new Set()) } : undefined}
         actions={
-          translations && (
-            <ApprovePassing
-              projectId={projectId}
-              scope={{
-                stream,
-                locales: locale ? [locale] : undefined,
-                item: doc,
-                collection,
-                pinned,
-                coauthored: written,
-              }}
-              onApproved={(res) => {
-                setNotice(
-                  <Approved
-                    count={res.approved}
-                    onOpenRuns={
-                      res.review_completed
-                        ? () =>
-                            void navigate({
-                              to: "/$workspace/runs",
-                              params: { workspace: ws },
-                              search: inProject(projectId, stream),
-                            })
-                        : undefined
-                    }
-                  />,
-                );
-                select(undefined);
-                void qc.invalidateQueries({ queryKey: ["review-queue", ws] });
-                void qc.invalidateQueries({ queryKey: ["review-counts", ws] });
-              }}
-            />
+          projectId && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <ReviewPlanButton ws={ws} projectId={projectId} stream={stream ?? "main"} />
+              {translations && (
+                <ApprovePassing
+                  projectId={projectId}
+                  scope={{
+                    stream,
+                    locales: locale ? [locale] : undefined,
+                    item: doc,
+                    collection,
+                    pinned,
+                    coauthored: written,
+                  }}
+                  onApproved={(res) => {
+                    setNotice(
+                      <Approved
+                        count={res.approved}
+                        onOpenRuns={
+                          res.review_completed
+                            ? () =>
+                                void navigate({
+                                  to: "/$workspace/runs",
+                                  params: { workspace: ws },
+                                  search: inProject(projectId, stream),
+                                })
+                            : undefined
+                        }
+                      />,
+                    );
+                    select(undefined);
+                    void qc.invalidateQueries({ queryKey: ["review-queue", ws] });
+                    void qc.invalidateQueries({ queryKey: ["review-counts", ws] });
+                  }}
+                />
+              )}
+            </div>
           )
         }
         emptyAction={

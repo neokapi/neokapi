@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -169,6 +170,9 @@ func PlatformEvent(ev MergeEvent, source, wsSlug, fallbackActor string, summary 
 	put("profile_id", ev.ProfileID)
 	put("project_id", ev.ProjectID)
 	put("stream", ev.Stream)
+	if ev.Change != nil {
+		maps.Copy(data, ev.Change.Data())
+	}
 	if summary != nil {
 		project, named := summary.Audience.File(ev.ProjectID)
 		put("project_id", project)

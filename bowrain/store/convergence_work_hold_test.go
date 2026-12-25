@@ -176,3 +176,37 @@ func TestConvergenceWork_ReleaseAndOpenRun(t *testing.T) {
 		})
 	}
 }
+
+// Stopped work is what is held and what is left to a person, by project, stream
+// and reason, with the first rows of each. Work a run takes up is not in it.
+func TestConvergenceWork_Stopped(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			be.newProject(t, "proj-1")
+			be.newProject(t, "proj-2")
+			be.newProject(t, "proj-3")
+			rs := store.NewConvergenceRunStore(be.db)
+			require.NoError(t, rs.MarkWork(ctx, "proj-1", "main", []store.WorkMark{{Item: "owed.json", Locale: "fr", Kind: store.WorkDraft}}))
+			require.NoError(t, rs.HoldWork(ctx, "proj-1", "main", "fr", []string{"c.json", "a.json", "b.json"}, "needs_credits"))
+			require.NoError(t, rs.HoldWork(ctx, "proj-1", "feature", "fr", []string{"a.json"}, "needs_credits"))
+			require.NoError(t, rs.HoldWork(ctx, "proj-3", "main", "fr", []string{"a.json"}, "needs_ai_key"))
+			for range store.MaxDraftAttempts {
+				_, err := rs.RecordDraftAttempt(ctx, "proj-2", "main", "a.json", "de", 0, true)
+				require.NoError(t, err)
+			}
+
+			got, err := rs.StoppedWork(ctx, []string{"proj-1", "proj-2"}, 2)
+			require.NoError(t, err)
+			assert.Equal(t, []store.StoppedWork{
+				{ProjectID: "proj-1", Stream: "main", Reason: "needs_credits", Rows: [][2]string{{"a.json", "fr"}, {"b.json", "fr"}}},
+				{ProjectID: "proj-1", Stream: "feature", Reason: "needs_credits", Rows: [][2]string{{"a.json", "fr"}}},
+				{ProjectID: "proj-2", Stream: "main", Rows: [][2]string{{"a.json", "de"}}},
+			}, got)
+			got, err = rs.StoppedWork(ctx, nil, 2)
+			require.NoError(t, err)
+			assert.Empty(t, got, "no project named is no project")
+		})
+	}
+}

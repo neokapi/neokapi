@@ -7,6 +7,7 @@ import {
   cn,
   LocaleLabel,
   SimpleTooltip,
+  When,
 } from "@neokapi/ui-primitives";
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
 import type { ConnectorLastDelivery, LocaleTranslationStats } from "../types/api";
@@ -47,11 +48,8 @@ export interface DeliveryPanelProps {
   className?: string;
 }
 
-function formatLastSync(lastSync?: string): string {
-  const t = lastSync ? new Date(lastSync) : null;
-  const valid = t && !Number.isNaN(t.getTime()) && t.getTime() > 0;
-  return valid ? `Synced ${t.toLocaleString()}` : "Never synced";
-}
+/** Whether the time of a sync is one: the server sends the zero time before the first. */
+const syncedBefore = (at?: string) => !!at && new Date(at).getTime() > 0;
 
 /**
  * A locale awaits review while some translated block has no review decision.
@@ -101,6 +99,39 @@ function DeliveryOutcome({ delivery }: { delivery: ConnectorLastDelivery }) {
           </span>
         </SimpleTooltip>
       )}
+    </div>
+  );
+}
+
+/** Where a connector stands: its last sync, what failed, and its last delivery. */
+export function ConnectorDelivery({ connector: c }: { connector: DeliveryConnectorStatus }) {
+  return (
+    <div className="flex items-start gap-2 text-xs">
+      <Plug className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <span className="text-foreground block truncate font-medium" translate="no">
+          {c.name}
+        </span>
+        <span className="text-muted-foreground inline-flex items-center gap-1">
+          <Clock className="size-3" />
+          {syncedBefore(c.lastSync) ? (
+            <span>
+              Synced <When iso={c.lastSync!} relative />
+            </span>
+          ) : (
+            <span>Never synced</span>
+          )}
+        </span>
+        {c.lastError && (
+          <SimpleTooltip content={c.lastError}>
+            <span className="text-destructive mt-0.5 flex items-center gap-1">
+              <AlertTriangle className="size-3 shrink-0" />
+              <span className="truncate">{c.lastError}</span>
+            </span>
+          </SimpleTooltip>
+        )}
+        {c.lastDelivery && <DeliveryOutcome delivery={c.lastDelivery} />}
+      </div>
     </div>
   );
 }
@@ -155,25 +186,7 @@ export function DeliveryPanel({
         {/* Delivered where/when */}
         <div className="border-border/60 space-y-1.5 border-t pt-3">
           {(connectors ?? []).map((c) => (
-            <div key={c.id} className="flex items-start gap-2 text-xs">
-              <Plug className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <span className="text-foreground block truncate font-medium">{c.name}</span>
-                <span className="text-muted-foreground inline-flex items-center gap-1">
-                  <Clock className="size-3" />
-                  {formatLastSync(c.lastSync)}
-                </span>
-                {c.lastError && (
-                  <SimpleTooltip content={c.lastError}>
-                    <span className="text-destructive mt-0.5 flex items-center gap-1">
-                      <AlertTriangle className="size-3 shrink-0" />
-                      <span className="truncate">{c.lastError}</span>
-                    </span>
-                  </SimpleTooltip>
-                )}
-                {c.lastDelivery && <DeliveryOutcome delivery={c.lastDelivery} />}
-              </div>
-            </div>
+            <ConnectorDelivery key={c.id} connector={c} />
           ))}
           {connectors !== undefined && connectors.length === 0 && (
             <p className="text-muted-foreground text-xs">No connectors deliver this project yet.</p>

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import type { ProjectScreensPort } from "@neokapi/project-screens";
+import type { OverviewPort } from "@neokapi/project-screens";
 import { VenuePreviewSheet } from "../components/VenuePreviewSheet";
 import { PreviewRefusalError } from "../lib/previewPort";
 import type { PreviewRefusal } from "../types/api";
@@ -74,13 +74,13 @@ export const DocumentInsideDark: Story = {
  * The Fernwell fixtures as a Bowrain server answers them: the member who kept
  * a rule is named, and the person signed in is shown by their name.
  */
-const FERNWELL_SERVER: ProjectScreensPort = {
+const FERNWELL_SERVER: OverviewPort = {
   ...FERNWELL_PORT,
   actorName: (actor) => actor.name || (actor.kind === "person" ? "Mira Holt" : undefined),
 };
 
 /** A port whose every read the server refuses. */
-function refusing(refusal: PreviewRefusal): ProjectScreensPort {
+function refusing(refusal: PreviewRefusal): OverviewPort {
   const refuse = async (): Promise<never> => {
     throw new PreviewRefusalError(refusal);
   };

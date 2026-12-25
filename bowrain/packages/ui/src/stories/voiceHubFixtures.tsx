@@ -537,7 +537,6 @@ export const voiceHubOverrides: Partial<ApiAdapter> = {
         : sampleActivities.filter((a) => prefixes.some((p) => a.type.startsWith(p)));
     return { activities: matching, next_cursor: "" };
   },
-  markActivitiesSeen: async () => {},
   listVoiceProfiles: async () => [],
 };
 

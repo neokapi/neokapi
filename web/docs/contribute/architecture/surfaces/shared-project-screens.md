@@ -37,6 +37,7 @@ a file itself.
 | Screen | Question | What a client receives |
 | --- | --- | --- |
 | Overview | What needs attention in this project? | Counts, files, suggestions and next steps |
+| Home | What needs me? | The count of each kind of entry in Review, and where AI drafting is paused, with the reason |
 | Reader | Why did this file get this verdict? | Ordered blocks, findings with their fixes, applicable rules and refused fixes |
 | Decide | What should become a rule, and which change to a voice should take effect? | Questions, the places each answer would affect, evidence and the available answers |
 | Kept rules | Which decisions are in force? | Rules and the actors who kept them |
@@ -65,9 +66,13 @@ A host that loads its own data passes it to a view together with the
 actions it can carry out. For example, the desktop's own Overview passes
 its summary and a callback that runs the checks.
 
+Home counts the entries that Review lists, from the same answer, so its numbers
+add up to the number beside Review.
+
 A host can also implement `ProjectScreensPort`. The screen then reads the
-data and passes it to the view. A port supplies the reads of the Overview,
-of Decide, and of a document's findings and rules. It also reads a
+data and passes it to the view. A port supplies the reads of Decide and of a
+document's findings and rules. `OverviewPort` adds the read of the Overview,
+for a host that shows it. A port also reads a
 [passage](passages.md), so that a screen can show an item in its document. The
 kept rules read and the actions are optional. A host can offer a read-only
 preview by supplying only reads.

@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 import {
   keptRulesFixture,
-  overviewSummaryFixture,
   readerFileFixture,
   rulesDecideViewFixture,
 } from "@neokapi/project-screens/fixtures.ts";
@@ -102,17 +101,7 @@ describe("the review queue", () => {
   });
 });
 
-describe("the Overview and the Reader", () => {
-  it("reads the Overview of a stream", async () => {
-    const fetchMock = mockFetch(overviewSummaryFixture);
-    const out = await api().getOverviewSummary("acme", "proj 1", "release");
-    expect(call(fetchMock)).toMatchObject({
-      path: "/api/v1/acme/proj%201/map/release",
-      method: "GET",
-    });
-    expect(out.file_rows).toEqual(overviewSummaryFixture.file_rows);
-  });
-
+describe("the Reader and the check of the original texts", () => {
   it("reads one item for the Reader by its name, on main when no stream is named", async () => {
     const fetchMock = mockFetch(readerFileFixture);
     const out = await api().getReaderFile("acme", "p1", "docs/release notes.md");

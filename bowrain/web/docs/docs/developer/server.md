@@ -626,6 +626,8 @@ POST /api/v1/:ws/:id/blocks/:ref/bulk-review  # One review decision on the trans
 POST /api/v1/:ws/:id/context/redraft          # Queue a new draft of one block in one language; it lands in review
 GET  /api/v1/projects/:id/ship.json           # Public per-locale ship manifest
 GET  /api/v1/:ws/audit-log/verify             # Verify the workspace audit chain
+GET  /api/v1/:ws/feed                         # The same feed for every project the caller may view, or for ?project_id=
+GET  /api/v1/:ws/drafting                     # The streams whose AI drafting is paused, each with the reason
 GET  /api/v1/:ws/:id/feed                     # The project's feed: pushes, runs, reviews, changes to kapi.yaml, context and change sets
 GET  /api/v1/:ws/:id/feed/:entry/decisions    # The decisions a review entry counts, with the translations as they stand
 GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and terms an entry affected, paged

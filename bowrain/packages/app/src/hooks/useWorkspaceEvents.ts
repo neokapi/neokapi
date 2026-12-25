@@ -64,11 +64,9 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   // decisions themselves.
   debounced(["review-queue", ws], ["review-counts", ws]);
 
-  // An event the project feed is filed from → that project's feed. The
+  // An event the feed is filed from → the feed, of one project or of all. The
   // recorder files the entry just after the event, so the read is debounced.
-  if (isFeedSourceEvent(t)) {
-    debounced(id ? ["projectFeed", ws, id] : ["projectFeed", ws]);
-  }
+  if (isFeedSourceEvent(t)) debounced(["feed", ws]);
 
   // Block + per-block editor changes → the open project's blocks and the
   // translation dashboard counts. Per-block frames arrive in bursts during
@@ -159,21 +157,21 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   }
 
   // A view of a stream opening or ending (convergence.stream.changed) is one
-  // event per view, so the stream's state, its runs and the loop rollup are
+  // event per view, so the stream's state, its runs and what stands still are
   // read at once. Debounced, a view shorter than the debounce would never be
   // seen running: the read would come after it ended. A run that repeats a
   // rejected wording writes no text and hands the translation back to the
   // reviewers, so its end has the project read again too.
   if (t === "convergence.stream.changed") {
-    immediate(id ? ["convergenceRuns", ws, id] : ["convergenceRuns", ws], ["loopRollup", ws]);
+    immediate(id ? ["convergenceRuns", ws, id] : ["convergenceRuns", ws], ["stopped-drafting", ws]);
     plan.sameTexts = ev.runState === "running";
     debounced(projectKey, ...figureKeys);
     return plan;
   }
 
   // The state events of a stream (work.*, item.converged, language.*,
-  // convergence.activity.summarized) → the stream's state and runs, the
-  // workspace loop rollup, and the dashboard aggregates the drafts moved. All
+  // convergence.activity.summarized) → the stream's state and runs, what stands
+  // still, and the dashboard aggregates the drafts moved. All
   // debounced: a burst must not refetch once per event.
   if (
     t.startsWith("convergence.") ||
@@ -184,7 +182,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     immediate(["activities", ws]);
     debounced(
       id ? ["convergenceRuns", ws, id] : ["convergenceRuns", ws],
-      ["loopRollup", ws],
+      ["stopped-drafting", ws],
       ...figureKeys,
     );
     return plan;
