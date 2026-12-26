@@ -9,6 +9,7 @@
 #
 # Before `up`, set the placeholders marked REQUIRED. Traefik routes:
 #   /api/*     → bowrain-server:8080
+#   /mcp/*     → bowrain-server:8080  (agents)
 #   /neokapi.* → bowrain-server:8080  (gRPC)
 #   /*         → bowrain-web:80        (SPA)
 #
@@ -98,6 +99,10 @@ services:
     environment:
       BOWRAIN_DATABASE_URL: postgres://bowrain:${POSTGRES_PASSWORD:-bowrain}@postgres:5432/bowrain?sslmode=disable
       BOWRAIN_JWT_SECRET: "${BOWRAIN_JWT_SECRET:?REQUIRED: set a strong JWT signing secret}"
+      # Set it, and connector secrets and the AI keys of workspaces are encrypted
+      # in the database. Make one with `openssl rand -base64 32`, keep it the same,
+      # and keep a copy: without it the encrypted secrets can't be read.
+      BOWRAIN_SECRETS_KEY: ${BOWRAIN_SECRETS_KEY:-}
       BOWRAIN_OIDC_ISSUER_URL: "${BOWRAIN_OIDC_ISSUER_URL:?REQUIRED: OIDC issuer URL}"
       BOWRAIN_OIDC_CLIENT_ID: ${BOWRAIN_OIDC_CLIENT_ID:-bowrain}
       BOWRAIN_OIDC_CLIENT_SECRET: "${BOWRAIN_OIDC_CLIENT_SECRET:?REQUIRED: OIDC client secret}"
@@ -143,6 +148,8 @@ services:
       AWS_SECRET_ACCESS_KEY: test
       BOWRAIN_EVENT_BACKEND: redis
       BOWRAIN_REDIS_URL: redis://redis:6379
+      # The same key as on the server.
+      BOWRAIN_SECRETS_KEY: ${BOWRAIN_SECRETS_KEY:-}
       LOCAL_BLOB_DIR: /data/blobs
       # REQUIRED for auto-translate: set a real provider + key (gemini/openai/...).
       BOWRAIN_PLATFORM_PROVIDER: ${BOWRAIN_PLATFORM_PROVIDER:-}

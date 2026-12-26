@@ -20,6 +20,15 @@ http:
         - web
       priority: 100
 
+    # Agents → bowrain-server: the MCP endpoint, and the document that tells an
+    # agent how to sign in to it.
+    bowrain-mcp:
+      rule: "PathPrefix(`/mcp/`) || Path(`/.well-known/oauth-protected-resource`)"
+      service: bowrain-api
+      entryPoints:
+        - web
+      priority: 100
+
     # gRPC requests → bowrain-server
     # gRPC paths follow /<package>.<service>/<method> convention.
     # Same reasoning as above, and gRPC responses are not browsed anyway.
