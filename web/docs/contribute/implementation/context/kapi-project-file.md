@@ -333,7 +333,7 @@ a local store has no meaning for a server that manages terminology from a
 shared vocabulary. If a `kapi.yaml` binds a terms store per profile
 (`KapiProject.BindsTermsByProfile`) and also binds a server, kapi prints a
 warning at run time (`host.WarnUnsyncedCoordinates`, called by `kapi run`,
-`kapi up` and `RunFlowAllLocales`). The warning says that the binding applies
+`kapi up` and `RunFlowAllLocales`). The warning states that the binding applies
 to local runs only, and the run continues.
 
 One function resolves governance for every surface:
@@ -654,13 +654,13 @@ independently of plugin discovery. See
     as qualified `profile/channel`.
   - `source_only: true` is rejected when the collection or any item also
     has a `target` or `target_languages`.
-  - `coordinates` may not name `product` or `channel`.
+  - `coordinates` may not contain `product` or `channel`.
   - Each value under `coordinates`, `defaults.coordinates` and an item's
     `coordinates` must be valid for its axis as `axes:` types it
     (`axis.Space.Validate`). On a closed axis it is a declared value, on a geo
     axis a place in the project's gazetteer, and on a range axis an interval.
     The error gives the key, such as `collections[4]: collection "Oslo youth campaign":
-    content[0]: coordinates.market`. An item's `coordinates` may not name
+    content[0]: coordinates.market`. An item's `coordinates` may not contain
     `product` or `channel` either.
   - An item's `comments` is `true`, `false`, or a mapping whose keys are
     `directives`, `channel` and `only`. Each directive, there and under `defaults.comments.directives`,
@@ -688,7 +688,7 @@ independently of plugin discovery. See
   or `none`. The runner applies `written` when it is unset.
 - Each flow must have at least one step
 - Each step must have a non-empty `tool` field (unless it uses `parallel`)
-- A step naming a renamed tool id (`source-gate`) fails with the id that
+- A step with a renamed tool id (`source-gate`) fails with the id that
   replaced it (`translate-after`)
 - Steps with `parallel` can omit `tool` (the parallel branches provide tools)
 - Each `requires:` entry must have a non-empty plugin name and a well-formed

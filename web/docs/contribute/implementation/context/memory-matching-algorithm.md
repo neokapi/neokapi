@@ -41,10 +41,10 @@ producer that ran without governance. `TargetKind` is the target's
 `model.Origin.Kind` (`human`, `agent`, `memory`, `mt` or `ai`) and `ItemPath`
 the file the block sat in. A server approval takes the kind from the stored
 translation's origin; the local absorber takes it from the target's origin or,
-when the file carries none, from the flow's write in the block history. Both
-are empty when the writer did not know them.
+when the file carries none, from the flow's write in the block history. Both are
+empty when the writer did not have them.
 
-`Locale`, `ProjectID`, `Point` and `Unit` say what the origin stands for: the
+`Locale`, `ProjectID`, `Point` and `Unit` show what the origin stands for: the
 language, the project whose approval it records, where that project held the text,
 and the text's history key. A server approval writes one origin for each text, and
 has the unit in its `Key`. The absorber writes one for each file and language, with
@@ -53,12 +53,12 @@ no `Unit`, because it stands for every text of the file that holds the pair.
 a writer that comes back replaces its own.
 
 An origin written before these fields existed is read by the verdict it records,
-where the review history has its person and its time. Otherwise it speaks for a
+where the review history has its person and its time. Otherwise it counts for a
 language only on an entry that holds no other, for a project only when the entry
-and its history name no other, and for any text. An entry then held one approval
-origin for a unit and a language, whoever approved after, so a rejection on that
-unit removes such an origin once no other project stands by the pair there
-(`Entry.ApprovedElsewhere`).
+and its history contain no other, and for any text. An entry then held one
+approval origin for a unit and a language, whoever approved after, so a
+rejection on that unit removes such an origin once no other project stands by
+the pair there (`Entry.ApprovedElsewhere`).
 
 **Review history.** Each `Decision` holds the locale, the action (`approved` or
 `rejected`), who decided and when, the note, the sorted reason codes, the unit,
@@ -82,17 +82,17 @@ history, so the matcher pays nothing for it.
 `RecordDecision` is the server's review path and the only writer of unmarked
 rows. A decision that arrives with an entry write (a bundle, a push, an
 import) is recorded through `memory.ImportedDecisions`: bound to the pair the
-write holds, with `imported` set. Its decider and time stay as the writer
-claimed them. A decision whose `pairHash` names another pair is dropped, and
-one that names none is bound to the pair written. A KMB bundle carries each
+write holds, with `imported` set. Its decider and time stay as the writer sent
+them. A decision whose `pairHash` is that of another pair is dropped, and one
+without a `pairHash` is bound to the pair written. A KMB bundle carries each
 decision's `pairHash`, and `kapi apply` writes a corrected pair without the
 history of the wording it replaces.
 
-`recorded_by` is the authenticated user whose request wrote the row, kept
-apart from the decider the decision names. It comes from the request context
+`recorded_by` is the authenticated user whose request wrote the row, kept apart
+from the decider in the decision. It comes from the request context
 (`memory.WithRecorder`), never from a payload: the push sets the pushing user,
-and the review endpoint sets the member reviewing. A write whose context names
-nobody records it empty. The primary key (entry, pair,
+and the review endpoint sets the member reviewing. A write whose context
+contains nobody records it empty. The primary key (entry, pair,
 locale, unit, action, decider, instant, import mark) makes a repeated delivery
 a no-op and keeps an imported row from standing in for, or blocking, the
 server's own record.
@@ -101,10 +101,10 @@ Server promotion (`PromoteDecisionsToMemory`) records an approval or a
 rejection once its revision matches the stored translation, before it promotes
 or evicts the pair. It takes the ledger's record after the write, and the
 row's time is the record's `VerdictAt`, or the server's clock when the ledger
-holds none, and the approval origin's `Reference` is the same time; the
-time a payload claims is never stored. The push's review gate
-gives a re-sent verdict the ledger's decider, time, note, reasons, agent host
-and governing fingerprint (`withLedgerAttribution`), and the push passes `RecordHistoryFor` with
+holds none, and the approval origin's `Reference` is the same time; the time in
+a payload is never stored. The push's review gate gives a re-sent verdict the
+ledger's decider, time, note, reasons, agent host and governing fingerprint
+(`withLedgerAttribution`), and the push passes `RecordHistoryFor` with
 the verdicts it gave, so a re-sent one promotes without a history row. The local absorber records no history: a local project's
 decisions are already in its own decision record.
 
@@ -114,7 +114,7 @@ store, the review editor and recycling jobs copy nested inline content with
 `model.CloneRuns`, so editing a returned variant changes neither the stored text
 nor its lookup keys.
 
-**One translation, one entry.** The record absorber learns a pair from a
+**One translation, one entry.** The record absorber reads a pair from a
 committed target file and creates the entry (`record:<hash>`). If a merge or a
 delivery later writes the same source and target, it adds a `merge` origin to
 the entry that contains the pair. A merge creates its own entry
@@ -216,15 +216,15 @@ in each place of the target. When the source and the entry's source hold the
 same, an address the target changed is kept if the code's own data writes it
 once, as a Markdown link does. It must hold no character that some format
 escapes or ends an address with (a quote, a bracket, a space, an ampersand), and
-an edit must be allowed to write it (`change.RunsCodeURL`). An Office link names its address by a number of
-its own file, so it always takes the source's code. Of several exact matches,
-one approved with the codes of the source comes first. One that takes over other
-codes scores 0.99 at most.
+an edit must be allowed to write it (`change.RunsCodeURL`). An Office link
+refers to its address by a number of its own file, so it always takes the
+source's code. Of several exact matches, one approved with the codes of the
+source comes first. One that takes over other codes scores 0.99 at most.
 
-`memory/leverage.Provider` answers a block with `ReuseFor`, and reports a match
+`memory/leverage.Provider` looks up a block with `ReuseFor`, and reports a match
 whose codes do not pair up as `Unfit`, which is recorded and never filled. A
-text request carries no codes, and `memory.FirstReusable` answers it by its
-text placeholders. The provider reports the edit kind on the match: `None` for
+text request carries no codes, and `memory.FirstReusable` matches it by its text
+placeholders. The provider reports the edit kind on the match: `None` for
 an exact tier, `Cosmetic` otherwise. The `recycle` tool fills based on the kind
 alone, on its block, flattened-text and segment paths. It fills nothing that its
 provider did not classify. Extract's pre-fill, the `kapi up` plan and the review
@@ -351,24 +351,24 @@ Versions(ctx, q VersionQuery, excludeID string) ([]Version, error)
 
 `Locale` is applied before `Limit`. The server writes an entry for each language
 pair, and kapi's absorber one for each source and point with every language it
-has there, so the newest entry of a unit can hold no text in the language asked
-for.
+has there, so the newest entry of a unit can hold no text in the requested
+language.
 
-An entry names the project and the unit whose approval made it. Another approval
-of the same pair shares the entry, whether another project gave it or the same one
-on another unit. `Project` answers with the languages whose last verdict by that
-project in the review history approves the unit asked for, dated by that approval.
-So a chain holds an entry that names another unit when the history has an approval
-of this one: SQLite and PostgreSQL select by the unit on `tm_entries` and by the project
-and the unit on `memory_entry_decisions`. A language the history does not name is
-an answer for the entry's own project and unit only, approved before the history
-was kept. An imported decision does not count. The fingerprint and the point are
-those the unit's own origin recorded, so a draft that asks from where its project
-holds the text finds it, and what was written on the entry about another text is
-left out.
+An entry records the project and the unit whose approval made it. Another
+approval of the same pair shares the entry, whether another project gave it or
+the same one on another unit. With `Project`, the result contains the languages
+whose last verdict by that project in the review history approves the requested
+unit, dated by that approval. So a chain holds an entry of another unit when the
+history has an approval of this one: SQLite and PostgreSQL select by the unit on
+`tm_entries` and by the project and the unit on `memory_entry_decisions`. A
+language that is not in the history counts for the entry's own project and unit
+only, as approved before the history was kept. An imported decision does not
+count. The fingerprint and the point are those the unit's own origin recorded,
+so a draft with the point where its project holds the text finds it, and what
+was written on the entry about another text is left out.
 
-Without `Project` the history is not read, and the chain holds the entries that
-name the unit.
+Without `Project` the history is not read, and the chain holds the entries of
+the unit.
 
 `review.PriorVersionOf` passes over an answer that is the block's current source
 and translation: once a text is approved, it is the newest answer of its own
@@ -381,20 +381,20 @@ prior translation, or nothing.
 
 ### Versions in a project {#versions-in-a-project}
 
-`host/textversions.go` answers for a project on disk: for a run
+`host/textversions.go` provides this for a project on disk: for a run
 (`recordedMemory`, a `Provider` over the project's memory), for the review pane
 and for the `previous_versions` shelf of the context graph.
 
 1. The document is read as coverage reads it
    ([Following a text](decision-ledger.md#following-a-text)). So the text has the
    decision and the write that are its own, whatever its name was.
-2. `said` lists the translation the file holds, with the source its record names,
-   and the ones before it. Each write names the translation it replaced (`Before`).
-   A rejected translation is left out.
-3. In a format that names its texts by key, the writes are those under the text's
+2. `said` lists the translation the file holds, with the source in its record,
+   and the ones before it. Each write contains the translation it replaced
+   (`Before`). A rejected translation is left out.
+3. In a format with a key for each text, the writes are those under the text's
    own key. In a format that counts its texts, the list ends at a translation that
    the record gives to texts with different sources (`ofOneText`).
-4. `worded` takes the words from the memory. It asks for the entries with the
+4. `worded` takes the words from the memory. It requests the entries with the
    translation the file holds, then for those with the name the text had. The
    entry must have the source and the translation at the revisions of the record.
 
@@ -403,8 +403,8 @@ the translation and the change of the source. A sentence that two files share ha
 one entry, under the name it had in the first. The other file finds it only while
 it still holds the translation.
 
-A `textVersions` answers for one run or one request. It reads each document, each
-translation's writes and each answer of the memory once, so a run with many
+A `textVersions` serves one run or one request. It reads each document, each
+translation's writes and each result of the memory once, so a run with many
 changed texts does the work of one pass over the document.
 
 ### The contract for producers {#producer-contract}
@@ -412,37 +412,37 @@ changed texts does the work of one pass over the document.
 The producer-facing contract is `core/memory.Provider` (`Lookup(ctx, Request)`
 and `PriorVersion(ctx, VersionRequest)`), implemented by
 `memory/leverage.Provider` over any `memory.ContentMemory`. A store that does not
-implement `VersionReader` returns false from `PriorVersion`, and so does one that
-is asked about a block without a history key. The request also has the block's key
+implement `VersionReader` returns false from `PriorVersion`, and so does one for
+a block without a history key. The request also has the block's key
 in its file (`UnitKey`), for a provider that has a project's record. The translate
 tool caches one result per file and block for a run, because a run has one point
 and one governing fingerprint.
 
 The `.kmb` bundle contains `point`, `unit`, each origin's `contextFp`,
 `targetKind`, `itemPath`, `locale`, `projectId`, `point` and `unit`, and each
-entry's `decisions`. The fields are additions within schema version 1.0: a reader that
-does not know one ignores it, and leaves it out of a bundle it writes.
-Compiling a bundle into the store also writes each entry's fingerprint onto the
-record row for the entry's unit, when that row has no fingerprint and is about
-that translation. The absorber that runs after the compile then finds the
-fingerprint there.
+entry's `decisions`. The fields are additions within schema version 1.0: a
+reader without support for one ignores it, and leaves it out of a bundle it
+writes. Compiling a bundle into the store also writes each entry's fingerprint
+onto the record row for the entry's unit, when that row has no fingerprint and
+is about that translation. The absorber that runs after the compile then finds
+the fingerprint there.
 
 ## Absorbing the committed translations {#absorbing-the-committed-translations}
 
 A run imports source and target pairs from the working tree, using content
 digests to skip writes for unchanged inputs. The report lists pairs seen,
 documents read, pairs learned, pairs reconciled, pairs contested and pairs
-refused. The digest controls what is applied again: only an artifact whose
+rejected. The digest controls what is applied again: only an artifact whose
 bytes changed.
 
-The absorber writes `Unit` and the fingerprint as it learns a committed target.
+The absorber writes `Unit` and the fingerprint as it adds a committed target.
 The fingerprint is read from the target's own stamp where the format keeps one,
 and otherwise from the decision record for the unit and locale. That is the
 context in which the decider approved the unit, or the producer's stamp that the
 loop recorded when it wrote the target. The translations of a JSON catalog or a
 `.properties` file get their fingerprint this way.
 
-An entry written under an older identity is learned again instead of migrated.
+An entry written under an older identity is added again instead of migrated.
 The pass drops the stamps that would let it skip a document and reads the record
 again. Afterwards it deletes the entries it had created that the current
 identity does not create. Entries imported from other sources are kept. The
@@ -450,7 +450,7 @@ deletion comes after the pass. An entry written again with the same identity and
 wording therefore stays unchanged, including its three recorded instants: when
 this store first stored it, when it last changed, and when each origin was
 added. A snapshot and a bundle include those instants. A clean clone that reads
-one and then learns the same pairs again keeps the donor's instants. Two
+one and then adds the same pairs again keeps the donor's instants. Two
 snapshots of an unchanged project are byte-identical whatever the current time.
 
 A bundle read by `kapi store import` is written to the same tables through the

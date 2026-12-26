@@ -1,7 +1,7 @@
 ---
 sidebar_position: 13
 title: "Block placement"
-description: How a block entry of a context file assigns a block to channels, how the producers choose a voice and term rules, and how review recomputes the governing fingerprint.
+description: How a block entry of a context file assigns a block to channels, how the producers select a voice and term rules, and how review recomputes the governing fingerprint.
 architecture: ../../architecture/context/coordinates-and-governance.md
 keywords: [block placement, kapictx, block entries, signals, governance, review, implementation note, neokapi]
 ---
@@ -52,8 +52,8 @@ qualified channel and the coordinates, in the order the file writes them. A
 block that matches two entries for the same point has one placement there.
 `BlockPlacement.At` puts the channel in `GovernancePoint.Channel` and the
 coordinates in `GovernancePoint.BlockCoordinates`, a string, so a point stays
-usable as a map key. Comments resolve through `comments.channel`. A point
-that already names a placement has no further placements.
+usable as a map key. Comments resolve through `comments.channel`. A point that
+already has a placement gets no further placements.
 
 ## Drafting and review {#drafting-and-review}
 

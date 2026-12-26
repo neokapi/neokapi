@@ -37,10 +37,10 @@ type ContextBlockEntry struct {
 ```
 
 Decoding rejects an unknown key. A `kapi.yaml` key that binds governance
-(`voice`, `termstore`, `profiles`, `surface`, `allowance`, `redaction`) gets
-an error that says to bind it at a point in `kapi.yaml`. `channels:` and
+(`voice`, `termstore`, `profiles`, `surface`, `allowance`, `redaction`) gets an
+error with the instruction to bind it at a point in `kapi.yaml`. `channels:` and
 `constraints:` get errors that show the context file's own form. A folder's file
-(`.kapictx.yaml`) holding `blocks:` fails, because a key glob names blocks of
+(`.kapictx.yaml`) holding `blocks:` fails, because a key glob matches blocks of
 one file.
 
 `validateContextFiles` then checks each file against `kapi.yaml`: a
@@ -159,8 +159,8 @@ kinds, notes and placements. No server route or table changes for context
 files.
 
 `host.GovernanceAt` computes the document at a commit, with the commit's
-`.kapictx.yaml` files. `recipeAgreesAt` uses it to decide whether the governance a
-push carries is the governance recorded at a commit, so a context file
+`.kapictx.yaml` files. `recipeAgreesAt` uses it to check whether the governance
+a push carries is the governance recorded at a commit, so a context file
 edited but not committed makes the two disagree, as an uncommitted project manifest
 edit does.
 
@@ -198,7 +198,7 @@ skips a non-translatable block skips it too:
   (`seededFeed`), and `host` sets the hook to `keepAsWrittenHook`. In a run that
   holds texts back, `App.sourceHoldHook` follows it: it leaves what the word
   rules and the voice find in the block for the `translate-after` step, which
-  refuses a block nobody judged.
+  rejects a block nobody judged.
 - `App.readBlocksAs`, the read behind status, coverage, checks and
   `kapi up`, applies it after the read.
 - A target file is resolved to its source (`keptProject.sourceRel`, from the
@@ -213,7 +213,7 @@ skips a non-translatable block skips it too:
   advisory, the property stays out of the block's context hash.
 
 The server reads blocks without this hook; its translation tools skip a block
-whose slot says `Untranslated`.
+whose slot is `Untranslated`.
 
 ## `kapi context` {#kapi-context}
 
