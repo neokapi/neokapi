@@ -72,7 +72,7 @@ describe("what a change does, in words", () => {
     [
       "relation.remove",
       { relation_id: "r-1", relation },
-      "Stop asking for “use” in place of “utilize”",
+      "Stop requiring “use” in place of “utilize”",
     ],
     [
       "relation.remove",
@@ -446,7 +446,7 @@ describe("what a change does, in words", () => {
     ]);
     const removed = pushed({ before: rule });
     expect(changeLines(removed, nameOf)).toEqual([
-      { text: "Stop asking for “use” in place of “utilize”", detail: "Plain words." },
+      { text: "Stop requiring “use” in place of “utilize”", detail: "Plain words." },
     ]);
 
     const ops = [op("relation.remove", { relation_id: "r-1", relation }), removed];

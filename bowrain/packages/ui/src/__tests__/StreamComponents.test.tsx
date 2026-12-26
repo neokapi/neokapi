@@ -96,7 +96,9 @@ describe("StreamDiffView", () => {
     compare(sampleDiff);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     compare(emptyDiff);
-    expect(screen.getByText("feature/translations says the same as main.")).toBeInTheDocument();
+    expect(
+      screen.getByText("feature/translations has the same content as main."),
+    ).toBeInTheDocument();
   });
 });
 

@@ -67,15 +67,15 @@ export function measureLabel(measure: LensMeasure): string {
 export function measureUnanswered(measure: LensMeasure): string {
   switch (measure) {
     case "breaks":
-      return t("Breaks (not answered)");
+      return t("Breaks (not available)");
     case "suggestions":
-      return t("Suggestions (not answered)");
+      return t("Suggestions (not available)");
     case "findings":
-      return t("Findings (not answered)");
+      return t("Findings (not available)");
     case "failing_tone":
-      return t("Failing tone rules (not answered)");
+      return t("Failing tone rules (not available)");
     case "waiting":
-      return t("Waiting reviews (not answered)");
+      return t("Waiting reviews (not available)");
   }
 }
 
@@ -153,17 +153,17 @@ export function periodKindLabel(kind: string): string {
 export function periodKindUnanswered(kind: string): string {
   switch (kind) {
     case "decision":
-      return t("Decisions (not answered)");
+      return t("Decisions (not available)");
     case "rule":
-      return t("Rule changes (not answered)");
+      return t("Rule changes (not available)");
     case "suggestion":
-      return t("Suggestions (not answered)");
+      return t("Suggestions (not available)");
     case "check":
-      return t("Checks (not answered)");
+      return t("Checks (not available)");
     case "push":
-      return t("Pushes (not answered)");
+      return t("Pushes (not available)");
     default:
-      return t("{kind} (not answered)", { kind });
+      return t("{kind} (not available)", { kind });
   }
 }
 

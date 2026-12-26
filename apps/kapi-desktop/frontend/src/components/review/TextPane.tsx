@@ -379,7 +379,7 @@ export function TextPane({
       {readQuery.error && (
         <ErrorNotice
           error={readQuery.error}
-          title={t("The text could not be read, so it cannot be decided here")}
+          title={t("The text could not be read, so you cannot decide on it here")}
           variant="inline"
         />
       )}

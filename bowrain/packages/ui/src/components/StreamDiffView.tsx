@@ -47,7 +47,7 @@ export function StreamDiffView({ diff, sourceLocale, link, onMore }: StreamDiffV
   if (total === 0) {
     return (
       <p className="py-6 text-center text-sm text-muted-foreground">
-        {t("{stream} says the same as {parent}.", { stream, parent })}
+        {t("{stream} has the same content as {parent}.", { stream, parent })}
       </p>
     );
   }

@@ -1272,9 +1272,11 @@ function lostSentence(lost: NonNullable<RuleDecision["seen_lost"]>, doc: string)
     case "document":
       return t("{doc} is not part of the project's content.", { doc });
     case "text":
-      return t("{doc} does not say this now.", { doc });
+      return t("{doc} no longer contains this text.", { doc });
     case "several":
-      return t("{doc} says this more than once, so the exact place is not known.", { doc });
+      return t("{doc} contains this text more than once, so the exact place is not known.", {
+        doc,
+      });
   }
 }
 

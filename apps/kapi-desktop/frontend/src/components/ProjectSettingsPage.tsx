@@ -447,7 +447,7 @@ export function ProjectSettingsPage({
                 <SettingsRow
                   label={t("Format engine")}
                   help={t(
-                    "The engine that reads a file whose extension both a built-in format and a plugin's claim. A content item's format and a format default's engine override it.",
+                    "The engine that reads a file when a built-in format and a plugin's format both use its extension. A content item's format and a format default's engine override it.",
                   )}
                 >
                   <Select

@@ -87,7 +87,7 @@ export function RelatesPane({ subject, link, limit, onScopeTo, className }: Rela
           {capabilities.relations === "project" && (
             <ReachNote>
               {t(
-                "This answer covers the project in scope. A workspace answers the same question across every project that pushed.",
+                "This answer covers the project in scope. In a workspace, it covers every project that pushed.",
               )}
             </ReachNote>
           )}

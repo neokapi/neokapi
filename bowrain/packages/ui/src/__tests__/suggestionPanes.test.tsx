@@ -160,13 +160,13 @@ describe("a proposed term", () => {
     open({ lapsed: { by: "Ada Lovelace", why: "token" } });
     expect(
       await screen.findByText(
-        "Kept by Ada Lovelace with an API token that can’t decide about this term.",
+        "Kept by Ada Lovelace with an API token that has no right to decide about this term.",
       ),
     ).toBeVisible();
     cleanup();
     open({ lapsed: { by: "Ada Lovelace", why: "terms" } });
     expect(
-      await screen.findByText("Kept by Ada Lovelace, but the terms say to write this word."),
+      await screen.findByText("Kept by Ada Lovelace, but this is the preferred word in the terms."),
     ).toBeVisible();
     cleanup();
     open({ actions: ["reject"], keep_refused: "dates", lapsed: { by: "Ada", why: "dates" } });

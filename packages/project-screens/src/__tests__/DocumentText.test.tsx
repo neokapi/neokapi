@@ -617,7 +617,7 @@ describe("deciding a translation in its document", () => {
     await press("Draft again");
     expect(screen.queryByText("No draft was written")).toBeNull();
     await act(async () => end.resolve(rejected));
-    expect(screen.getByText("The new draft says the same")).toBeTruthy();
+    expect(screen.getByText("The new draft is the same")).toBeTruthy();
     expect(button("Draft again")).toBeTruthy();
   });
 

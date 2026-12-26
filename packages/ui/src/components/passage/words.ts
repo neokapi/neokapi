@@ -148,7 +148,7 @@ export function markOutcome(mark: PassageMark): string | undefined {
 const TERM_STATES: Record<PassageTermState, { readonly text: string }> = {
   used: {
     get text() {
-      return t("Used as asked", "how a term stands in a text");
+      return t("Used as required", "how a term stands in a text");
     },
   },
   missed: {

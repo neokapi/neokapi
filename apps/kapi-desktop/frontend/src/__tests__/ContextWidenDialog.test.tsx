@@ -80,7 +80,7 @@ describe("the widen preview", () => {
     expect(projects?.textContent).toContain("BowMart");
     expect(projects?.textContent).toContain("Archive");
     expect(projects?.textContent).toContain("no copy on this machine");
-    expect(document.body.textContent).toContain("It would newly answer in 2 other projects");
+    expect(document.body.textContent).toContain("It would newly apply in 2 other projects");
   });
 
   it("says which projects it read units from and which it could not, in the backend's words", () => {

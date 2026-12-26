@@ -137,7 +137,7 @@ describe("a run of the drafting", () => {
       /What it drafted is saved/,
     ],
     ["no_target_locales", "The project has no languages to translate into", undefined],
-    ["ai_unavailable", /The AI service does not answer/, undefined],
+    ["ai_unavailable", /The AI service is not available/, undefined],
   ] as const)("says why it stopped: %s", async (stall_reason, title, detail) => {
     open({ stall_reason });
     expect(await screen.findByText(title)).toBeInTheDocument();

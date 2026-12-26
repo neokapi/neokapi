@@ -290,7 +290,7 @@ export function FeedTouchedView({
     body = (
       <EmptyState
         className="mx-auto w-full max-w-md"
-        title={t("This entry names no texts, terms or collections")}
+        title={t("This entry has no texts, terms or collections")}
       />
     );
   } else {

@@ -126,8 +126,8 @@ export function ContextWidenDialog({
           </DialogTitle>
           <DialogDescription>
             {to === "workspace"
-              ? "The rule answers in every project in your workspace, beneath whatever each project declares for itself."
-              : "The rule stays in this project and answers at every point that differs only in this axis."}
+              ? "The rule applies in every project in your workspace. What a project declares for itself takes precedence."
+              : "The rule stays in this project and applies at every point that differs only in this axis."}
           </DialogDescription>
         </DialogHeader>
 
@@ -187,7 +187,7 @@ function ProjectReach({ preview }: { preview: ContextWidenPreview }) {
       <div className={LABEL}>
         {n === 0
           ? "No other project is in your workspace yet"
-          : `It would newly answer in ${n} other ${n === 1 ? "project" : "projects"}`}
+          : `It would newly apply in ${n} other ${n === 1 ? "project" : "projects"}`}
       </div>
       <ul className="mt-1 space-y-1" data-slot="widen-projects">
         {preview.projects.map((project) => (
@@ -209,15 +209,15 @@ function PointReach({ preview, rule }: { preview: ContextWidenPreview; rule: Con
     return (
       <p className="text-xs text-muted-foreground" data-slot="widen-points">
         {preview.to === "workspace"
-          ? "No project on this machine declares another point the rule would newly answer at."
-          : "This project declares no other point that differs only in this axis, so the rule answers where it already does."}
+          ? "No project on this machine declares another point where the rule would newly apply."
+          : "This project declares no other point that differs only in this axis, so the rule applies where it already does."}
       </p>
     );
   }
   return (
     <div>
       <div className={LABEL}>
-        It would newly answer at {preview.points.length}{" "}
+        It would newly apply at {preview.points.length}{" "}
         {preview.points.length === 1 ? "point" : "points"}
       </div>
       <ul className="mt-1 space-y-1.5" data-slot="widen-points">

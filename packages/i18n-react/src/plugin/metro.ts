@@ -82,7 +82,7 @@ export function withNeokapi<T extends MetroConfigLike>(config: T, options: Metro
   const upstream = config.transformer?.babelTransformerPath;
   if (!upstream) {
     throw new Error(
-      "withNeokapi: the config names no transformer.babelTransformerPath. Pass the config " +
+      "withNeokapi: the config has no transformer.babelTransformerPath. Pass the config " +
         "that expo/metro-config's or @react-native/metro-config's getDefaultConfig returns.",
     );
   }

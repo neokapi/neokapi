@@ -91,7 +91,7 @@ function keepRefused({ keep_refused: reason, approval }: ContextCard): string | 
     case "other_project":
       return t("This changes a term of another project, so it can’t be kept here.");
     case "no_change":
-      return t("The terms say this already.");
+      return t("The terms already contain this.");
     case "dates":
       return t("The dates of this rule are too far away, so nobody can keep it. Reject it.");
     default:
@@ -108,14 +108,14 @@ function keptBefore({ lapsed }: ContextCard): string | undefined {
         : t("Kept by a member who can no longer decide about this term.");
     case "token":
       return lapsed.by
-        ? t("Kept by {name} with an API token that can’t decide about this term.", {
+        ? t("Kept by {name} with an API token that has no right to decide about this term.", {
             name: lapsed.by,
           })
-        : t("Kept with an API token that can’t decide about this term.");
+        : t("Kept with an API token that has no right to decide about this term.");
     case "terms":
       return lapsed.by
-        ? t("Kept by {name}, but the terms say to write this word.", { name: lapsed.by })
-        : t("Kept before, but the terms say to write this word.");
+        ? t("Kept by {name}, but this is the preferred word in the terms.", { name: lapsed.by })
+        : t("Kept before, but this is the preferred word in the terms.");
     default:
       return undefined;
   }

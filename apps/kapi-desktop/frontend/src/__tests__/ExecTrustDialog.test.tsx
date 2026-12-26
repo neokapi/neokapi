@@ -64,7 +64,7 @@ describe("asking about a project's commands before a run", () => {
     expect(slot("exec-trust-inline", dialog)).toBe(
       "Runs code given inline, so kapi cannot see which files it uses: flows.default.steps[1] external-command (node -e)",
     );
-    expect(slot("exec-trust-changed", dialog)).toBe("Changed since it was answered: tools/run.sh");
+    expect(slot("exec-trust-changed", dialog)).toBe("Changed since the last answer: tools/run.sh");
     expect(slot("exec-trust-limit", dialog)).toBe(REQUEST.limit);
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Allow and run" }));
@@ -86,7 +86,7 @@ describe("asking about a project's commands before a run", () => {
 
     await waitFor(() =>
       expect(slot("exec-trust-changed", screen.getByTestId("exec-trust"))).toBe(
-        "Changed since it was answered: tools/other.sh",
+        "Changed since the last answer: tools/other.sh",
       ),
     );
     expect(onResult).not.toHaveBeenCalled();

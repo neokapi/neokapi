@@ -343,7 +343,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
         said ??
         (drafting
           ? t("Draft requested")
-          : request?.end === "same" && t("The new draft says the same"));
+          : request?.end === "same" && t("The new draft is the same"));
       return {
         ...(edit && { onEnter: edit }),
         ...(goOn && { goOn }),

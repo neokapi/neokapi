@@ -292,7 +292,7 @@ describe("the places a question is about", () => {
     expect(slot("decide-quote")!.textContent).toBe("Your customers wait for you.");
     expect(slot("decide-open-file")!.textContent).toBe("streaming.html");
     expect(slot("decide-lost")!.textContent).toBe(
-      "streaming.html says this more than once, so the exact place is not known.",
+      "streaming.html contains this text more than once, so the exact place is not known.",
     );
   });
 

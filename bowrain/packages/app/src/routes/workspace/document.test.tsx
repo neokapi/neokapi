@@ -612,7 +612,7 @@ describe("the page of a document", () => {
 
     it("says that it came back with the same wording", async () => {
       await ask(() => ({ status: "completed" }), rejected);
-      expect(await screen.findByText("The new draft says the same")).toBeTruthy();
+      expect(await screen.findByText("The new draft is the same")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Draft again" })).toBeTruthy();
     });
 

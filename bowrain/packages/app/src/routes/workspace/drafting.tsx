@@ -40,11 +40,11 @@ export function pauseReason(reason: string | undefined): string | undefined {
     case "quota_exceeded":
       return t("The monthly AI limit is reached");
     case "needs_ai_key":
-      return t("The AI provider refuses the key");
+      return t("The AI provider rejects the key");
     case "provider_quota":
       return t("The AI provider's quota is used up");
     case "ai_unavailable":
-      return t("The AI service does not answer. Drafting goes on when it does.");
+      return t("The AI service is not available. Drafting continues when it is back.");
     case "drafting_off":
       return t("Drafting is off for this stream");
     case "source_not_ready":

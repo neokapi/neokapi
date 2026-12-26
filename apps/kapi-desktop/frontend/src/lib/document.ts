@@ -134,7 +134,9 @@ export function useDocumentAccess(tabID: string, doc: string, languages: number)
     };
     const send = async (fixes: ReplaceTextOp[], note: string): Promise<FixOutcome> => {
       const result = await apply(contentChangeSet(fixes, { note }));
-      return result ? fixOutcome(result) : { status: "refused", reason: t("Nothing answered") };
+      return result
+        ? fixOutcome(result)
+        : { status: "refused", reason: t("The change returned no result") };
     };
     return {
       changes,

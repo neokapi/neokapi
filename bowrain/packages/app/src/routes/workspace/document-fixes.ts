@@ -26,7 +26,7 @@ type How = "write" | "propose";
 
 /** Why a change was refused, as the person who sent it reads it. */
 function reasonOf(error: ChangeError | undefined): string {
-  if (!error) return t("The change was refused.");
+  if (!error) return t("The change was rejected.");
   if (error.code === "stale") return t("Somebody changed this text. You now see it as it is.");
   return error.message;
 }

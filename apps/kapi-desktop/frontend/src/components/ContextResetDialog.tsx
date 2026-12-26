@@ -100,8 +100,8 @@ export function ContextResetDialog({
               {plan.restored > 0 && (
                 <p data-slot="reset-restored" className="text-xs text-muted-foreground">
                   {plan.restored === 1
-                    ? "1 suggestion or rule an earlier reset set aside answers again."
-                    : `${plan.restored} suggestions and rules an earlier reset set aside answer again.`}
+                    ? "1 suggestion or rule that an earlier reset set aside comes back."
+                    : `${plan.restored} suggestions and rules that an earlier reset set aside come back.`}
                 </p>
               )}
             </>
