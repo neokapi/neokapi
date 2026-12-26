@@ -12,7 +12,7 @@ Architecture: [One app, two shells](/developer/app-shells).
 In `bowrain/packages/app/src/platform.tsx`, `PlatformAdapter` defines
 what the host supplies to a shared route. `ApiAdapter` in
 `bowrain/packages/ui/src/api/adapter.ts` defines the operations a page
-can ask the server to perform. Keep host-specific work behind the first
+can request from the server. Keep host-specific work behind the first
 interface and server operations behind the second.
 
 Follow a request through `bowrain/packages/ui/src/api/rest-adapter.ts`.

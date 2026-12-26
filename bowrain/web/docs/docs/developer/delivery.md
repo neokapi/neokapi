@@ -25,12 +25,12 @@ The code sits in three places:
 
 ## Events {#events}
 
-The server asks the worker to publish or revoke with these events:
+The server requests a publication or a revocation from the worker with these events:
 
 | Event | Sent when | Worker action |
 | --- | --- | --- |
 | `convergence.activity.summarized` with `deliver: "true"` | Main went quiet after a run cleared work or came up to date after drafting | Publish the stream |
-| `content.publish_requested` | A member called `POST /:ws/:id/delivery/publish` | Publish the named stream |
+| `content.publish_requested` | A member called `POST /:ws/:id/delivery/publish` | Publish the stream in the request |
 | `content.revoke_requested` | Opt-out, a project made non-public, archived or deleted, a workspace deleted | Take the project's bundles down, or every project's for `scope: workspace` |
 
 `delivery.Consumer` reads these in the durable consumer group
@@ -38,11 +38,11 @@ The server asks the worker to publish or revoke with these events:
 An event claim (`event.ClaimEvent`) makes each event run once across worker
 instances. A failed publication or revocation settles as an error, and the
 group retries it. When Sentry is configured, the worker reports the failure
-with the event ID as its reference. A policy refusal follows the normal
-revocation path.
+with the event ID as its reference. A project that may not publish follows the
+normal revocation path.
 
 A manual run can cover the whole stream without clearing any work marks.
-The server asks for delivery when that run queues drafts and comes up to date.
+The server requests delivery when that run queues drafts and comes up to date.
 An unchanged rerun that queues nothing and clears nothing leaves the
 bundle alone. A branch needs an explicit publication request.
 
@@ -53,15 +53,15 @@ goes quiet is summarized at a one-hour cap, but that summary carries no
 
 ## Publishability {#publishability}
 
-`Publisher.Publishable` refuses a project unless the project exists and is not
+`Publisher.Publishable` passes a project only when the project exists and is not
 archived, its workspace exists, the latest opt-in row is enabled, and the
 project's `dashboard_visibility` is `public`. The workspace's visibility is not
 read: only a project in a team workspace can be made public, and that is
 enforced where the visibility is set.
 
 The check runs when a publication starts and again right before the pointer
-moves, because building a publication takes a while. A refusal is logged at
-INFO with the reason, and also clears the project's prefix, so a revocation
+moves, because building a publication takes a while. A project that does not pass
+is logged at INFO with the reason, and its prefix is cleared, so a revocation
 that was lost leaves nothing behind.
 
 The opt-in and the bars are append-only rows (`bowrain/store/delivery_bar.go`).
@@ -76,28 +76,28 @@ cannot finish after a revocation. It then:
 
 1. Walks the stream's translatable blocks with a target, in bounded batches,
    one language at a time.
-2. Builds a record per block and admits it through the language's delivery
+2. Builds a record per block and checks it against the language's delivery
    bar (`bundle.Bar.Admits`): origin, minimum review state, no failing checks.
    `jobs.StreamChecks` runs the checks on each translation that meets the rest
    of the bar: the standard checks and the length limits at the block's place,
    and the terms and the voice in force there. It reads the terms once for a
    publication, and what holds at a place once for each collection and
    language. A finding about the source text does not count against its
-   translation. The record names the rules that fail, never a term.
-   The default bar admits `translated` and above with no failing check; a
-   pseudo-locale's admits every review state. Held records are counted by
+   translation. The record lists the rules that fail, never a term.
+   The default bar accepts `translated` and above with no failing check; a
+   pseudo-locale's accepts every review state. Held records are counted by
    reason.
 3. Groups records into record sets of up to 2,000, gzips each as JSON lines,
    and writes the sets the bucket does not already hold, keyed by digest.
 4. Writes the manifest, then moves the stream's pointer to it and invalidates
-   the pointer on the CDN. A manifest identical to the one the pointer names
-   writes nothing and invalidates nothing.
+   the pointer on the CDN. When the manifest is identical to the current one,
+   nothing is written and nothing is invalidated.
 
 A record carries the source, the translation, the review state, the check
-outcome and an origin kind, engine and tool. It names no person.
+outcome and an origin kind, engine and tool. It never has the name of a person.
 
 When a bound voice cannot be read because the workspace does not hold it, the
-publication stops with `jobs.ErrVoiceUnresolved` and the pointer keeps naming
+publication stops with `jobs.ErrVoiceUnresolved` and the pointer stays at
 the last manifest. The consumer logs it as a warning and does not retry. Any
 other failed read is an error, which the group retries.
 

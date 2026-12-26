@@ -10,19 +10,19 @@ import { KapiLink } from "@neokapi/docs-shared";
 The bundle layout, the delivery bars, the reader's rules and its fallback are
 the contract in
 <KapiLink to="/next/contribute/architecture/server/content-delivery">Content delivery</KapiLink>.
-This page says how Bowrain publishes and revokes bundles.
+This page describes how Bowrain publishes and revokes bundles.
 
-## The worker publishes, the server asks {#the-worker-publishes}
+## The worker publishes at the server's request {#the-worker-publishes}
 
 Only the worker writes the delivery bucket. Its task role is the one
 principal allowed to, so a fault in the API cannot put content on the public
-address. The server's part is to ask, through events on the bus:
+address. The server sends its requests as events on the bus:
 
 - when main goes quiet after a run cleared pending work, or after a run whose
   drafts changed a translation came up to date or parked, including a run a
   person started. A run that parks because some translations fail the checks
-  still asks; the delivery bar keeps the failing translations out of the
-  bundle. A run whose drafts changed no translation does not ask,
+  still leads to a request; the delivery bar keeps the failing translations out
+  of the bundle. A run whose drafts changed no translation leads to none,
 - when a manager asks for a publication now,
 - when a project stops being publishable or its workspace is deleted, for a
   revocation.
@@ -41,8 +41,8 @@ after a revocation.
 
 ## Content-addressed, so cheap to repeat {#content-addressed}
 
-A publication walks the stream's translations in bounded batches, admits each
-through its language's delivery bar, and writes record sets keyed by their
+A publication walks the stream's translations in bounded batches, checks each
+against its language's delivery bar, and writes record sets keyed by their
 digest. The languages are the project's target languages and the frozen
 languages its `kapi.yaml` declares, which are published from the translations the
 store holds and never drafted. A set the bucket already holds is not written again, and a manifest
@@ -59,7 +59,7 @@ nothing and the last bundle stays.
 
 ## Revocation {#revocation}
 
-The server asks for a revocation only after the change that caused it has
+The server requests a revocation only after the change that caused it has
 committed. The worker checks publishability again, so a project that publishes
 again by then keeps its bundles. Otherwise it removes the pointers first, so
 builds stop finding a bundle before its parts go, then the manifests and the

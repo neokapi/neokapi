@@ -24,17 +24,17 @@ language that needs machine work:
   every item of every stream in it; a terms, voice or decision change marks the
   items it reaches.
 - A terms change reaches the items that hold a text using a changed term. The
-  context graph names those texts by content key, one key for every copy of a
-  text (`graph.ConceptUses`), and the store names the items that hold them
+  context graph lists those texts by content key, one key for every copy of a
+  text (`graph.ConceptUses`), and the store returns the items that hold them
   (`ItemsWithTexts`). A server waits until the terms have not changed for five
   seconds, a minute at most, rebuilds the graph and then marks the items
   (`contextgraph_terms.go`).
 - A mark for a changed source starts an item's draft attempts again and frees it
   when it waits for a person. An item that arrives unchanged is therefore never
   marked.
-- A mark made by a decision about the terms or the voice names it
-  (`decisions`). `decision_checks` holds one row per stream such a decision asks
-  to check, with the terms it changed. The view that reads the marks counts for
+- A mark made by a decision about the terms or the voice has its id
+  (`decisions`). `decision_checks` holds one row per stream to check for such a
+  decision, with the terms it changed. The view that reads the marks counts for
   the decision over the derives it makes anyway (`convergence_decisions.go`), and
   closes the row with how many translations it checked and the first thousand of
   them. `decision_texts` holds the translations that failed for a decision, one
@@ -42,11 +42,11 @@ language that needs machine work:
 - The decision is a change set, or else one act of a person: the terms kept from
   one scan, or the terms part of one push. The events of such an act carry one
   `decision_id`, and one of them carries what all of them changed, so the feed
-  has one entry for the act. A view counts for the latest 20 decisions its marks
-  name (`maxDecisions`). The others are checked with them, and their rows are
+  has one entry for the act. A view counts for the latest 20 decisions in its
+  marks (`maxDecisions`). The others are checked with them, and their rows are
   marked `uncounted`.
 - A mark is a **draft** mark (the source changed, a language was added, a
-  target was turned down) or a **check** mark (the context changed, a review
+  target was turned down) or a **check** mark (the context changed, a reviewer
   decided). A draft mark wins over a check mark on the same row. A recheck
   that fails turns its row into a draft mark (`MarkCheckFailed`).
 - A derive reads the stream's rows (`ReadWork`). A view that ends deletes the
@@ -75,14 +75,14 @@ behind, up to date.
 
 ## Holds and releases {#holds-and-releases}
 
-When a gate refuses to queue a draft, the run holds the rows it would have
+When a gate blocks a draft, the run holds the rows it would have
 drafted with a `hold_reason` and parks (`convergence_holds.go`). A held row
 starts no run. A job that fails on an account during the run holds the run's
 work the same way (`aiOutageStop`): its class and quota flag pick the reason,
 and the push's queued jobs stop before their AI step.
 
 For the budget reasons (`ai_unavailable`, `needs_credits`, `quota_exceeded`,
-`provider_quota`), content memory answers first. A refused gate queues
+`provider_quota`), content memory is used first. A gate that blocks drafts queues
 recycle-only jobs (`translation_jobs.recycle_only`,
 `convergence_recycle_hold.go`), which recycle exact and cosmetic matches,
 call no provider and count no draft attempt. The run holds only the items
@@ -95,14 +95,14 @@ recycling, so a job over the limit still delivers what content memory holds.
 | --- | --- | --- |
 | `needs_credits` | The workspace has no spendable credits | A credit change (pack, grant) at once; otherwise a one-minute recheck |
 | `quota_exceeded` | The workspace is over its monthly AI quota | The one-minute recheck, which catches a reset or a raised quota |
-| `ai_unavailable` | The platform's AI key is refused at account level | The outage monitor, when the outage ends |
-| `provider_quota` | The workspace's own provider refused for a used-up quota (a job's `error_quota`) | A saved or removed provider config of the workspace |
-| `needs_ai_key` | The workspace's own provider refused at account level for another reason | A saved or removed provider config of the workspace |
+| `ai_unavailable` | The provider rejects the platform's AI key at account level | The outage monitor, when the outage ends |
+| `provider_quota` | The workspace's own provider rejects calls because a quota is used up (a job's `error_quota`) | A saved or removed provider config of the workspace |
+| `needs_ai_key` | The workspace's own provider rejects calls at account level for another reason | A saved or removed provider config of the workspace |
 | `source_not_ready` | The item's source is below `translate_after`, or fails its checks | An accepted source approval, a changed term or voice, or another `translate_after` level |
 | `drafting_off` | An overlay with drafting off | Turning drafting on |
 
 A release returns rows with the matching reason to `needs_work`. Bowrain
-commits that change and the new run together. The reconciler sees the
+commits that change and the new run together. The reconciler reads the
 released work with its `hold_released` run. If a run is already active,
 it keeps its original trigger. If opening the run fails, the rows stay
 held for the next release attempt.
@@ -115,7 +115,7 @@ the rows for its [next run](/server/runs#held-work).
 
 A push can also mark a held row, and so can an edit or an approval of a
 source text made on the server. That mark returns the row to `needs_work`, and
-the run it starts asks the gate again.
+the run it starts checks the gate again.
 
 ## Tasks close by themselves {#tasks-close-by-themselves}
 
@@ -138,13 +138,13 @@ each summary of a stream's activity.
 
 ## The AI outage monitor {#the-ai-outage-monitor}
 
-A translation job that fails on an account-level refusal of the platform's AI
-key (`resilience.FailurePlatformAI`) holds its run's work instead of failing
-it: the rows are held with `ai_unavailable`, the run parks, and the worker
+A translation job that fails because the provider rejects the platform's AI key
+at account level (`resilience.FailurePlatformAI`) holds its run's work instead of
+failing it: the rows are held with `ai_unavailable`, the run parks, and the worker
 records a suspected outage (`convergence_outage.go`). The run's queued jobs
 still run their content-memory step. Each one then stops before its AI step,
-because another job of its batch was refused (`jobs.refusedInBatch`), and
-ends failed with that job's class. A job that a later run joins takes that
+because the provider rejected another job of its batch (`jobs.refusedInBatch`),
+and ends failed with that job's class. A job that a later run joins takes that
 run's batch, so the released pass drafts what content memory did not cover.
 
 The monitor ticks every 15 seconds on each server. One server per tick
@@ -167,7 +167,7 @@ a person's translation.
 
 `POST /:ws/:id/convergence/streams/:stream/needs-person/try-again`
 (`convergence_try_again.go`, `PermManageProject`) resets the attempts for the
-named rows and starts a run. Rows a person translated since are reported as
+rows in the request and starts a run. Rows a person translated since are reported as
 kept. `POST .../recheck` (`convergence_recheck.go`) marks every translation of
 the stream for a check with no AI; a failing model-written translation becomes
 a draft mark.
@@ -188,5 +188,5 @@ from `bowrain/primpact`. The overlay sweep (`jobs/overlay_sweep.go`) runs at
 start-up and hourly, and deletes overlays whose last preview push is older
 than 14 days. Closing a pull request deletes its overlay; a merge into the
 tracked branch through the workspace's own installation first promotes
-eligible review decisions onto main (`overlay_promote.go`), holding those main
-cannot place or judge yet as pending carries for up to 14 days.
+eligible review decisions onto main (`overlay_promote.go`). Decisions that can't
+be placed or checked on main yet are held as pending carries for up to 14 days.

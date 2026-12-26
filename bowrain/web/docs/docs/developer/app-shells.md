@@ -31,7 +31,7 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
 - Sign-in through the server's identity provider. An expired session redirects
   to `/api/v1/auth/login`, except on the join, claim, device and GitHub setup
   pages, which handle the round-trip themselves.
-- Links to a place in a document. The words such a link names are content, so
+- Links to a place in a document. The words in such a link are content, so
   the page takes them out of its address before it starts error reporting or
   analytics, and keeps them in the tab across sign-in
   (`bowrain/packages/app/src/passage-link.ts`).
@@ -61,8 +61,8 @@ the Bearer token from the OS keychain. Uploads behave as in the browser.
   saves on their way to the server.
 - Links from the operating system. A `bowrain:` link is the address of a page
   with that prefix, and opens the same page in the app. The app opens it only on
-  the server you are signed in to. For another server it asks first, and sends
-  that server nothing until you answer.
+  the server you are signed in to. For another server it shows a prompt first,
+  and sends that server nothing until you confirm.
 - Native menus, the in-app updater, and a telemetry notice with an opt-out in
   Settings.
 - A flow that needs a browser origin, such as registering a passkey, opens the
@@ -81,11 +81,11 @@ The phone app has its own review screens and reads the same server
 decisions. It is the client that keeps a context card approving a change
 that waits for review: it shows the card's difference and sends back the
 approval the card carries (`ContextCard.approval` in
-`@neokapi/bowrain-client`). An approval the server records as a self-review
-answers with the op code `self_reviewed`, and the app files the card as
-decided while it waits for another member. A reject answers `waiting` when
+`@neokapi/bowrain-client`). When the server records an approval as a
+self-review, it returns the op code `self_reviewed`, and the app files the card
+as decided while it waits for another member. A reject returns `waiting` when
 the member may not withdraw a teammate's change to the rule. The reject is
-then a suggestion, and the app says whose change a reviewer still decides
+then a suggestion, and the app shows whose change a reviewer still decides
 (`ContextDecisionResult.proposed_by`). A checkout sends content and
 retrieves results through the kapi plugin. The public activity dashboard and operator console have
 separate API clients. None of these clients mounts the shared browser
@@ -93,13 +93,13 @@ and desktop application.
 
 The phone app reads the link to a place in a document
 (`bowrain/mobile/src/lib/exploreLink.ts`). It opens the document at the block and
-in the language the link names, on the `main` stream only.
+in the language given in the link, on the `main` stream only.
 
 It reads a document as
 [passages](https://neokapi.github.io/next/contribute/architecture/surfaces/passages),
 from the route the web application reads. The two draw a document with components of
-their own, and share the modules that say where each text, mark and table cell stands.
-A review card names where its text stands with the `place` the server gives it.
+their own, and share the modules that determine where each text, mark and table cell
+stands. A review card shows where its text stands, from the `place` the server sends.
 
 ## Implementation pages {#implementation-pages}
 

@@ -31,7 +31,7 @@ initiates its own connection and never registers there.
 
 The integration interface lists and fetches. Taking files is a contract of its
 own, which the connector to a repository implements. The server delivers through
-that contract and refuses a connector that lacks it.
+that contract, and a delivery to a connector that lacks it fails.
 
 A delivery hands over translations, each with the identity of the text it was
 made for and without that text. The connector finds the document in the
@@ -42,10 +42,10 @@ branch, the connector updates its entries by key, with the translations recorded
 as made or approved for the present text. A file the repository keeps as a link
 is not written: the write would change the file the link leads to.
 
-A file of a bilingual format holds translations into one language, which it
-names. A delivery into a file that spells the language in its own way keeps the
-spelling. A file in another language, or one that can't be read for its
-language, stays as it is.
+A file of a bilingual format holds translations into one language, and has the
+code of that language in it. A delivery keeps the spelling of the code in the
+file. A file in another language, or one whose language can't be read, stays as
+it is.
 
 A delivery leaves out a translation recorded as made for other words, and one in
 the wording a reviewer rejected. The project keeps such a one until a new draft
@@ -67,31 +67,32 @@ counts and paths, and shows it to the members of the project it was made for.
 A document that a person uploaded has no repository to go back to, and the server
 keeps no file of it. A member who wants the translated file gives the original
 again, and the server writes the translations into that one, by the rules of a
-delivery: the same translations leave, and each finds its text in the same way. A
-file with other texts than the document is refused with the counts, and the person
-decides whether to go on with the texts that match. The server stores neither file,
-and no log line, error report or answer quotes one.
+delivery: the same translations leave, and each finds its text in the same way.
+When the file has other texts than the document, the server rejects it and returns
+the counts, and the person decides whether to go on with the texts that match. The
+server stores neither file, and no log line, error report or response contains text
+from one.
 
 ## Where connectors run {#where-connectors-run}
 
 A connector is configured per workspace and bound to a project. Its
 credentials are encrypted at rest. The content a connector brings in is
-stored like a push, and the same runs bring it up to date. Storing an item says
-whether one of its texts changed, and a fetch owes work for those items alone.
-A fetch that fails partway still names the items it changed, because the next
-one finds them unchanged.
+stored like a push, and the same runs bring it up to date. Storing an item
+returns whether one of its texts changed, and a fetch marks work for those items
+alone. A fetch that fails partway still reports the items it changed, because the
+next one finds them unchanged.
 
 Translations in fetched content follow the review rules of a push. A status
 in the content is never a verdict, so a translation marked as reviewed is
 stored as translated. Wording the project already holds keeps its status.
-A fetch is nobody's work and never replaces an approved translation: the
+A fetch has no author and never replaces an approved translation: the
 project keeps the approved wording, and the fetch result lists the
 upstream wording as not taken. A file uploaded in the editor follows the
 same rules, except that an uploader who reviews the language replaces an
 approved translation, and the new wording waits for review.
 
 The forge connector is the repository case. A webhook, or the Bowrain GitHub
-App, tells the server about pushes and pull requests. The server delivers
+App, notifies the server of pushes and pull requests. The server delivers
 results as one pull request it keeps up to date, reports a pull request's
 content impact as a check, and keeps a preview stream for it (see
 [Content and streams](/developer/architecture/content-and-streams#streams)).

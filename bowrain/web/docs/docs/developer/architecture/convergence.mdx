@@ -10,7 +10,7 @@ import { KapiLink } from "@neokapi/docs-shared";
 What a server's runs, run events, stream states and hold reasons mean to a
 client is set out in
 <KapiLink to="/next/contribute/architecture/server/server-convergence">the server run contract</KapiLink>.
-This page says how Bowrain is built to keep it.
+This page describes how Bowrain is built to keep it.
 
 ## Marks, not scans {#marks-not-scans}
 
@@ -22,9 +22,9 @@ reaches. A run reads the marks for its stream, works them, and clears the rows
 it found current. A mark made after that read survives, so no change is lost to
 a race with a run.
 
-A mark made by a decision about the terms or the voice names the decision, and
-the run records what it led to: how many translations it checked, which of them
-failed for the decision, and which were drafted again. The feed shows those
+A mark made by a decision about the terms or the voice refers to the decision,
+and the run records what it led to: how many translations it checked, which of
+them failed for the decision, and which were drafted again. The feed shows those
 numbers with the decision, and each opens its texts. A translation counts for
 the latest decision it failed for, and for no other.
 
@@ -37,14 +37,14 @@ that stops gives up its leases and leaves its runs open for another to adopt.
 A server that crashes loses its leases when they expire.
 
 The reconciler does not draft. It enqueues drafting jobs, which the worker
-runs against the AI provider, and it reads their results back to decide the
+runs against the AI provider, and it reads their results back to determine the
 next pass.
 
 ## Gates hold, they don't fail {#gates-hold}
 
 Before a job is queued, gates check that it can succeed: the workspace has
 credits and is under its AI limit, the AI service is up, the source is
-settled, and a preview has drafting on. A gate that refuses moves the rows to
+settled, and a preview has drafting on. A gate that isn't met moves the rows to
 **held** with its reason and starts nothing. Each reason has one releaser:
 
 - a change to the workspace's credits, or a recheck every minute, for credits
@@ -60,7 +60,7 @@ leaves the rows held.
 
 The **outage monitor** runs in every server. Through PostgreSQL, one server
 confirms an outage with a probe, alerts the operators, and releases held
-streams gradually once the provider answers, so recovery does not arrive at
+streams gradually once the provider responds, so recovery does not arrive at
 the provider as one burst.
 
 ## Leaving work to a person {#leaving-work-to-a-person}
@@ -72,11 +72,11 @@ person's translation returns it; a manager can also send it back.
 ## A ship state counts verdicts {#ship-state-verdicts}
 
 A language's ship state, its on-brand rate, the review pages and bulk approval
-ask the same question of each translation: does it pass the checks, the terms
-and the voice in force where its item sits? A page that holds the text works the
-answer out there. A page that counts a whole project reads kept verdicts. A
-kept verdict names the words it judged and a fingerprint of the rules it judged
-them by. It counts only while both are the present ones. When the words, a term
+apply the same test to each translation: does it pass the checks, the terms and
+the voice in force where its item sits? A page that holds the text runs the test
+there. A page that counts a whole project reads kept verdicts. A kept verdict
+records which words it covers and a fingerprint of the rules it was made with.
+It counts only while both are the present ones. When the words, a term
 or a voice changes, the verdict stops counting until the translation is judged
 again.
 
@@ -86,15 +86,15 @@ again.
   place through the same function: a collection's own voice before the
   stream's. The same words can pass in one collection and fail in another.
 - **Judging does not hold up a page.** When many translations need a verdict,
-  the page answers with the number that waits. A server judges them in the
+  the page shows the number that waits. A server judges them in the
   background in short slices and stores each page of verdicts, so a restart
   goes on where the last one stopped.
-- **A rule nobody can read passes nothing.** When the terms or the voice can't
-  be read, Bowrain stores no verdict and says the state is unavailable. When
+- **A rule that can't be read passes nothing.** When the terms or the voice can't
+  be read, Bowrain stores no verdict and shows the state as unavailable. When
   the voice bound to a place is gone or can't be used, its translations have no
   result, and the language doesn't ship until a usable voice is bound.
 - **A rejected wording holds its language back.** The state counts the
-  translations that still have the wording their latest decision rejects. A
+  translations that still have the wording rejected in their latest decision. A
   delivery leaves out the same translations by the same rule. An approval or
   another wording ends it. A text that runs no longer draft, because its drafts
   were rejected too often, still holds the language back.
@@ -118,4 +118,4 @@ again.
 
 - [The reconciler](/developer/convergence): the needs-work set, reconciler pacing, hold releases, the outage monitor's timings, the routes
 - [Event System](/developer/events): the run events and the activity summary
-- [Server API](/developer/server#ship-verdicts): the kept verdicts, the background pass and the public manifest's answers
+- [Server API](/developer/server#ship-verdicts): the kept verdicts, the background pass and the public manifest's responses
