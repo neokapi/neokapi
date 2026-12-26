@@ -74,17 +74,17 @@ has its own freshness ref and pull cursor
 ([Freshness and the composite ref](../context/freshness.md#streams)).
 
 The copy is complete: the texts keep their order, each decision keeps every part
-of its record, and the server knows who wrote each translation that the stream
+of its record, and the server has the writer of each translation that the stream
 took over. A merge is possible only while the parent has not changed
 since the stream was created. It replaces the parent's content, translations
 and decisions with those of the stream. The parent keeps its history of edits,
 its proposals and its open conflicts. The stream's own join them. A proposal to
 approve a source text lapses if the merge replaced that text. A text has one
 open conflict at a time: where the parent has one, it stays, and the next push
-of the other wording to the parent asks again.
+of the other wording to the parent opens a conflict again.
 
 The limits and the rules by place in `kapi.yaml` come from main and hold on
-every stream, preview streams included. A stream sees the collections that main
+every stream, preview streams included. A stream has the collections that main
 declares. If a push to a stream declares a collection differently, the change
 holds on that stream only. A merge brings the collections that the parent does
 not have. The others stay as main declares them until a push to main carries the
@@ -165,7 +165,7 @@ drafting.
 
 ### End of a preview stream {#when-a-preview-stream-ends}
 
-The server never merges a preview stream, and it refuses a request to do so. The
+The server never merges a preview stream, and it rejects a request to do so. The
 stream holds only the items its change alters. When its pull request merges, the
 push of the merged source to main marks the work on main. The server copies the
 decisions reviewers made in the preview stream to main. When the pull request
