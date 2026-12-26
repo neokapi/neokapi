@@ -36,14 +36,14 @@ and custom fields are not included.
 ## Prerequisites and credentials {#prerequisites-and-credentials}
 
 You need a WordPress site whose REST API is reachable from Bowrain Server. If
-the API asks for a sign-in, you also need an account that may read the posts.
+the API requires a sign-in, you also need an account that may read the posts.
 
 The connector accepts the following configuration keys:
 
 | Key | Required | Description |
 | --- | -------- | ----------- |
 | `url` | Yes | The site's base URL, for example `https://blog.example.com`. A trailing slash is trimmed. |
-| `username` | If the API asks for a sign-in | The WordPress username used for authentication. |
+| `username` | If the API requires a sign-in | The WordPress username used for authentication. |
 | `password` | With `username` | The credential paired with `username`. Use a WordPress [application password](https://wordpress.org/documentation/article/application-passwords/) rather than the account login password. |
 | `name` | No | A human-readable name for the connector instance. |
 | `id` | No | A stable identifier for the connector instance, which no other connector of the workspace has. When omitted, Bowrain makes one. |

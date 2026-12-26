@@ -57,12 +57,12 @@ next one. You can also use the keyboard:
 | `b`, `f` | For a conflict, keeps Bowrain's text or takes the file's |
 | `l` | Later |
 
-The address of the page names the open item, so you can send it to a colleague.
+The address of the page includes the open item, so you can send it to a colleague.
 
 ## Reviewing a translation {#the-review-session}
 
 A translation opens in its document, with the source under it. The line beside the
-document's name says whether it passes the checks. Below the document you see what
+document's name shows whether it passes the checks. Below the document you see what
 the checks found, the rules that apply there and how the translation was written.
 
 <ThemedImage
@@ -82,7 +82,7 @@ the checks found, the rules that apply there and how the translation was written
 Each language is decided on its own. Approving the French text changes nothing
 in German, and a French reviewer can approve only French. A translator can edit,
 and cannot approve or reject. One approval is enough, unless your workspace's
-policy asks for more.
+policy requires more.
 
 To review one file, open it under **Content** and choose **Review**. With a project
 picked and **Translations** on, you can also choose who wrote them:
@@ -97,8 +97,8 @@ On your phone, the same text comes as cards, one language at a time. See
 ### When someone changed the text {#when-someone-changed-the-text}
 
 A decision applies to the wording you read. If the translation changed after you
-opened it, Bowrain records nothing, shows you the current one, and asks again. If
-it was removed, you are told.
+opened it, Bowrain records nothing and shows you the current one, and you decide
+again. If it was removed, you see a message.
 
 The same applies to the original beside it. If the original changed, nothing is
 decided, and you see the new one. Read the translation against it, and then decide.
@@ -128,7 +128,7 @@ Sometimes the draft is right and the problem is elsewhere. Under the document:
 With a project picked, **Approve all that pass** approves every translation in the
 list that has no failing check and whose voice score meets the bar you set. The
 score is for the words as they are now, against the voice that applies where the
-text sits. It first says how many that is, and why the rest stay for you to read.
+text sits. You first see how many that is, and why the rest stay for you to read.
 In a workspace that blocks self-approval, that includes the ones you wrote
 yourself.
 
@@ -148,9 +148,9 @@ it:
   and decides.
 
 The same rule covers every way to approve: one at a time, **Approve all that
-pass**, and an approval that `kapi push` brings in. A translation
-whose latest change names nobody, such as one a connector brought in, can be
-approved by anyone with review permission.
+pass**, and an approval that `kapi push` brings in. When the latest change of a
+translation has no author, as with one a connector brought in, anyone with
+review permission can approve it.
 [Which decisions count](/connect/push-and-pull#which-decisions-count) describes
 decisions made in a repository.
 
@@ -171,9 +171,9 @@ Each approval writes two records:
 
 ### Notices {#notifying-reviewers}
 
-When a run leaves text for review, Bowrain tells the reviewers of each language in
-which something waits, and shows the number waiting in the app. They hear of that
-language again when new text waits after everything was decided. A change to the
+When a run leaves text for review, Bowrain notifies the reviewers of each language
+in which something waits, and shows the number waiting in the app. They get the next
+notice for that language when new text waits after everything was decided. A change to the
 rules or terms that waits for your approval also reaches you by email, unless you
 [turn that email off](/server/workspaces#emails).
 
@@ -200,7 +200,7 @@ document, with the difference marked, and who pushed.
 
 | You choose | What it does |
 | --- | --- |
-| **Keep Bowrain's text** | Your file keeps its own text, and later pushes of it don't ask again |
+| **Keep Bowrain's text** | Your file keeps its own text, and later pushes of it don't open the conflict again |
 | **Take the file's text** | Replaces Bowrain's text and drafts its translations again |
 | **Write another** | Opens Bowrain's text in the editor. What you save replaces it, and its translations are drafted again |
 
@@ -221,15 +221,15 @@ project can therefore hold its translations until the source has been
 When a run finds source that is not ready:
 
 - it stops for that text. **Drafting waits for the source text**, under **Needs
-  you** on **Home**, names the documents. The run does not count as failed.
-- it tells the people who may edit the source, once. Work through the terms, the
+  you** on **Home**, lists the documents. The run does not count as failed.
+- it notifies the people who may edit the source, once. Work through the terms, the
   placeholders and the words that must not be translated.
 
 A source text with a forbidden word, or one that fails a rule of the voice, is
 not ready either, so it is never sent to the AI. Its earlier translations stay.
 
 When you edit or approve the source text in Bowrain, or push it again, the next
-run looks at that text again and translates what is ready. In a project that
+run checks that text again and translates what is ready. In a project that
 runs on every push, that run starts by itself. A change to the term or the voice
 and a lower `translate_after` start one too. To translate without waiting, set
 `translate_after: none`.
@@ -273,7 +273,7 @@ manifest your site can read to hide a language that is not ready:
 - from a build, with `kapi status --ship --emit ship.json`.
 
 While Bowrain checks translations again, the server's manifest keeps the last
-finished answer for that language for up to a day, so your site doesn't lose it.
+finished result for that language for up to a day, so your site doesn't lose it.
 A language with a failing check is withheld at once. A text that is the same as
 its source is the exception: your visitors read the same words either way, so the
 server's manifest goes on listing the language.
@@ -310,7 +310,7 @@ you work.
 ## Checks while you review {#checks-in-review}
 
 The checks run on a translation when you open it, and again after you edit it.
-**Check again**, beside the line that says whether it passes, runs them once more.
+**Check again**, beside the line that shows whether it passes, runs them once more.
 What they find is marked in the document and listed under it, with what to write
 instead.
 

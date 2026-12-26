@@ -181,7 +181,7 @@ which opens an in-memory keyring in a test binary, and `check-keychain-door`
 fails on any other route to the system keychain. A test that needs a real
 credential, such as a live provider key, therefore exercises nothing unless the
 credential is supplied explicitly, for example through an environment variable
-the test names. Without it, such a test calls `t.Skip` and prints the variable
+the test reads. Without it, such a test calls `t.Skip` and prints the variable
 it needs.
 
 ## Test Tags {#test-tags}
@@ -200,10 +200,10 @@ schedule there; see [Parity with the Okapi Framework](/contribute/architecture/a
 
 ## Gate Conformance Suite {#gate-conformance-suite}
 
-The gate conformance suite checks the built `kapi` binary against what the gate
-claims. Each case states which findings `kapi check` reports and which it
-leaves alone, what `kapi fix` writes, what `kapi context <path>` names among a
-file's rules, and what the Claude Code plugin's edit and Stop hooks return
+The gate conformance suite tests the gate of the built `kapi` binary. Each case
+lists which findings `kapi check` reports and which it leaves alone, what
+`kapi fix` writes, what `kapi context <path>` lists among a file's rules, and
+what the Claude Code plugin's edit and Stop hooks return
 after an edit. Run it with:
 
 ```bash
@@ -255,10 +255,10 @@ stages:
 ```
 
 A step is a `kapi` command line (run in the project, as the person or as an
-`agent`), a `keep` or `narrow` of a rule named by the sentence `kapi rules`
+`agent`), a `keep` or `narrow` of a rule, given by the sentence `kapi rules`
 prints, or a `write` to a file. A `fix` with no `after` asserts that the file
 keeps its bytes; `args: []` runs `kapi fix` over the whole project, and
-`unchanged` names other files whose bytes must not move. A hook runs the Stop
+`unchanged` lists other files whose bytes must stay the same. A hook runs the Stop
 hook unless it sets `event: edit`, which runs the PostToolUse hook on the
 edit's file; `outside: true` writes that file outside the project. A hook's
 `log` reads

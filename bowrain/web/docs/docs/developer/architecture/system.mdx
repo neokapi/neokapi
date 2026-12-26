@@ -1,7 +1,7 @@
 ---
 title: System architecture
 slug: /developer/architecture
-description: Bowrain's components, the boundaries between them, and how they talk to each other.
+description: Bowrain's components, the boundaries between them, and how they communicate.
 ---
 
 import { SwimlaneDiagram, KapiLink } from "@neokapi/docs-shared";
@@ -9,8 +9,8 @@ import { SwimlaneDiagram, KapiLink } from "@neokapi/docs-shared";
 # System architecture
 
 Bowrain is a server, a worker and their clients around one PostgreSQL
-database. The server answers people and tools. The worker does the work that
-takes time. They share durable state through the database, exchange jobs through
+database. The server handles requests from people and tools. The worker does the work
+that takes time. They share durable state through the database, exchange jobs through
 queues and publish changes on an event bus.
 
 What a server must do for kapi to work against it, whoever builds it, is
@@ -36,7 +36,7 @@ The clients are the web app, the desktop app (the same app in a native
 shell), the mobile app, and kapi with the `kapi-bowrain` plugin. The operator
 console (`ctrl`) is a separate web app over the same API.
 
-## How they talk {#how-they-talk}
+## How they communicate {#how-they-talk}
 
 <SwimlaneDiagram
   actors={[

@@ -311,13 +311,13 @@ translation keeps the one in its file, and stays out of date or rejected.
 kapi records which text each translation was made from, so a translation stays
 with its text when you add a paragraph above it. It has no such record of a file
 somebody translated without kapi, and pairs that file with its source by key or
-by place. If such a file has more or fewer texts than its source, kapi may not
-know which text a translation belongs to. A run without a provider then leaves
-the file as it is, and `kapi status` and `kapi up` name it. Run `kapi up` with a
+by place. If such a file has more or fewer texts than its source, kapi may be unable
+to match each translation to its text. A run without a provider then leaves the file
+as it is, and `kapi status` and `kapi up` list it. Run `kapi up` with a
 provider to translate the file again, or approve the translations that are right
 in Review.
 
-In a project connected to a server, a pull also learns from the server which text
+In a project connected to a server, a pull also fetches from the server which text
 each of its translations belongs to. A fresh clone, such as a CI job's, therefore
 gets the new translations of a document that gained or lost a paragraph.
 
@@ -408,28 +408,29 @@ matches on, so a run in a checkout whose `work/` was deleted reuses them at no
 cost. A changed model, instruction, voice profile or term rule, or an edited
 sentence, puts the block back under **drafted by flow**.
 
-A kapi release that rewords the translation prompt without changing what it
-asks for leaves stored AI translations in use. A release that changes what the
-prompt asks for raises its contract version, and the AI translations made with
-the older prompt are then reported with what translating them again would cost:
+A kapi release that rewords the translation prompt without changing its
+instructions leaves stored AI translations in use. A release that changes the
+instructions raises the prompt's contract version. kapi then reports the AI
+translations made with the older prompt, and what translating them again would
+cost:
 
 ```text
 plan: 4 block(s) missing · 0 recycled · 4 stored · 0 AI · ≈0 tokens · 4 AI translation(s) made with an older prompt, kept (≈13 tokens to translate again with --redraft=redraft)
 ```
 
 `kapi up --redraft=redraft` translates them again and `--redraft=keep` keeps
-them. Without the flag, kapi asks at a terminal and keeps them in CI or under
-`--yes`. A kept translation is recorded as current, so the question comes once
-for each contract version. A rewording of the voice profile's section of the
+them. Without the flag, kapi prompts you at a terminal and keeps them in CI or under
+`--yes`. A kept translation is recorded as current, so you get the question once for
+each contract version. A rewording of the voice profile's section of the
 prompt leaves stored AI translations in use too; a change to the profile
 itself drafts the blocks it governs again.
 
-When the run happens on a server, `--redraft` decides for the whole project and
-needs permission to manage it. Without the flag, the project's setting for a
+When the run happens on a server, `--redraft` applies to the whole project, and you
+need permission to manage the project. Without the flag, the project's setting for a
 prompt change applies.
 
-`kapi up --json` and `kapi up --quiet` print no plan line and ask nothing, so
-they keep these translations unless `--redraft` says otherwise. The result
+`kapi up --json` and `kapi up --quiet` print no plan line and no question, so
+they keep these translations unless you pass `--redraft=redraft`. The result
 record of `--json` reports them as `older_prompt`, with `count`, `tokens` and
 `decision` (`keep` or `redraft`). `--quiet` prints one note on stderr and
 leaves its summary on stdout as it is.
@@ -547,7 +548,7 @@ the exception. Nothing records the source of that wording, so kapi keeps the
 pairing as it stands.
 
 A run that drafts nothing (`--recycle-only`) leaves a stale translation in the
-file unless the content memory answers the new source.
+file unless the content memory has a match for the new source.
 
 For a translation nobody has reviewed, the source it was made from is in the
 record of the write, which the project's context stores beside its decisions. In a project that shares its context through a backend, a fresh
@@ -578,7 +579,7 @@ stay separate, each with its own command or setting:
     { title: "The loop", sub: "kapi up", role: "translate", steps: ["drift → plan", "produce → check", "loop or wait for review"] },
     { title: "Local or remote", sub: "local | server", role: "qa", steps: ["your machine + keys", "or a connected server", "same events either way"] },
   ]}
-  caption="Transport moves state, the loop produces work, and local or remote says where it runs: three separate concerns."
+  caption="Transport moves state, the loop produces work, and you choose whether it runs locally or on a server: three separate concerns."
 />
 
 - **Transport**: `kapi push` and `kapi pull` make a local checkout and a server
@@ -603,8 +604,8 @@ where runs happen and the `server.converge` policy alongside the coverage grid.
 machine and then pushing the results so the server is never left stale;
 `kapi up --server` requires a declared server and fails in a project that
 declares none, for CI that must never spend local keys. When no installed plugin
-reads the server block of `kapi.yaml`, `kapi up` fails and names the plugin version to
-install.
+reads the server block of `kapi.yaml`, `kapi up` fails, and the error message
+includes the plugin version to install.
 
 **`kapi push` only moves data; it never translates.** A server that keeps the
 project continuously caught up (`server.converge`) is an explicit per-project

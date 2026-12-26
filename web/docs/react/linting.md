@@ -247,7 +247,7 @@ It is on only in the `recommendedStrict` preset, because it can fire on data arr
 
 ### Module-level `t()` gotcha {#module-level-t-gotcha}
 
-All `t()`-wrapping fixes above assume the calls happen **per render**. A module-level const freezes each `t()` call at whatever the dict said when the module first loaded, typically the fallback language, because translations load _after_ the initial import.
+All `t()`-wrapping fixes above assume the calls happen **per render**. A module-level const freezes each `t()` call at whatever the dict contained when the module first loaded, typically the fallback language, because translations load _after_ the initial import.
 
 ```tsx
 // ✗ Frozen at load time. "Utility" will still say "Utility" in pseudo.

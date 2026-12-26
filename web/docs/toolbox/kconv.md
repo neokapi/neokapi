@@ -25,8 +25,8 @@ or when the file is `-`, standard input is read.
 
 A conversion that produces a binary document (a same-format `.docx` round-trip,
 say) is never written to a terminal. Pass `-o FILE`, redirect
-stdout, or name standard output explicitly with `-o -` to ask for the bytes
-anyway. Redirected and piped output is never inspected.
+stdout, or pass `-o -` to write the bytes to the terminal anyway. Redirected and
+piped output is never inspected.
 
 Several files convert in one run. Give `-o` a **directory** (a trailing slash,
 or a path that already is one) and each input is written to its own file there,
@@ -118,7 +118,7 @@ kconv -r docs --to html -o site/
 | Flag | Meaning |
 | ---- | ------- |
 | `-t, --to FORMAT` | Target format: a format id (`markdown`, `html`, `doclang`) or an extension (`md`). |
-| `-o, --output PATH` | Write to `PATH`; a directory (`-o out/`) writes one file per input; `-` names standard output explicitly. Default is standard output. |
+| `-o, --output PATH` | Write to `PATH`; a directory (`-o out/`) writes one file per input; `-` writes to standard output even when it is a terminal and the result is binary. Default is standard output. |
 | `-r, --recursive` | Recurse into directory arguments. |
 | `--target LOCALE` | Convert the translation for `LOCALE` instead of the source. |
 | `-f, --format` | Override input format detection (e.g. `-f docling`). |
@@ -139,7 +139,8 @@ Two inputs that *would* resolve to the same output file (`report.md` and
 is written, and so is a conversion that would write over its own input.
 The rest of the run continues; the exit status is 2.
 
-Without a directory, `-o` names a single output file and takes a single input.
+Without a directory, `-o` is a single output file, and you can give only one
+input.
 
 ## Faithful vs. clean {#faithful-vs-clean}
 

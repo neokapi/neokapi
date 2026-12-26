@@ -18,8 +18,8 @@ defect appears in three places:
 
 1. **What is in a prompt, and who owns each part of it?** If a prompt is written
    inline where it is called, the user, the docs and the tests cannot see it.
-2. **How much content goes into one call?** A batch size shown as a form field
-   asks the user a question that nobody has the information to answer.
+2. **How much content goes into one call?** With a form field for the batch
+   size, the user must enter a number that nobody has the information to choose.
 3. **What happens when the content is hostile, or only looks hostile?** If kapi
    sends a numbered block of text and maps the reply back by position, the
    content can imitate the numbering.
@@ -35,8 +35,8 @@ itself) and an origin that records what produced it. Every call also has a
 The slot a block fills reaches the prompt as constraint sections: the
 surface, the slot kind, the hard limits and the guidance. A note that a
 context file states for the block is a section of its own, attributed to the
-context file, and the prompt asks the model to follow it
-([Coordinates and governance](../context/coordinates-and-governance.md#context-files)).
+context file, and the prompt instructs the model to follow it ([Coordinates and
+governance](../context/coordinates-and-governance.md#context-files)).
 
 <PipelineDiagram
   stages={[
@@ -69,8 +69,9 @@ This gives three benefits:
   errors. For example, it could claim that a prompt includes surrounding blocks
   or memory matches when it does not.
 - **The prompt's contract is fingerprinted** into the translate config. kapi
-  reuses a stored translation only while the prompt still asks the model for
-  the same thing ([The reuse key](#the-reuse-key-is-the-contract-not-the-wording)).
+  reuses a stored translation only while the prompt still requires the same
+  thing of the model ([The reuse
+  key](#the-reuse-key-is-the-contract-not-the-wording)).
 
 It follows that **prompts never differ by provider**. Providers differ in
 *mechanism* (one constrains output with a grammar, another with a
@@ -98,8 +99,8 @@ the wording of the prompt:
 | the neighbour context and reuse switches | |
 | the prompt contract (`prompt.TranslateContract`) | |
 
-The **prompt contract** is the version of what the translate prompt asks of the
-model: the task, the constraints, and the shape of the reply. A golden test
+The **prompt contract** is the version of what the translate prompt requires of
+the model: the task, the constraints, and the shape of the reply. A golden test
 stores the rendered prompt. It fails on any change to it until the author
 records the change either as wording (the contract stays the same) or as a
 contract change (after raising the version). The contract therefore never
@@ -152,7 +153,7 @@ model's ceiling, on the length of *their* segments, and on how quality changes
 with N. Nobody has published that curve for segment translation. A form field
 with a default number gives users no real control. It only gives them a way to
 break their run. The user-facing choice is therefore `batching: auto | single`,
-which a user can answer. A hidden numeric override exists for a `kapi.yaml` that
+which a user can set. A hidden numeric override exists for a `kapi.yaml` that
 must reproduce a past run, and for the eval sweep.
 
 One case overrides the setting in the other direction. On-device models
@@ -163,11 +164,11 @@ local provider, unless the user explicitly asked for something smaller.
 
 ## Truncated replies {#a-truncated-reply-is-carried-as-a-signal}
 
-When a model stops at its output limit, it has produced only the *start* of an
-answer. Under a JSON schema, the result is invalid JSON and fails visibly. In
+When a model stops at its output limit, it has produced only the *start* of a
+reply. Under a JSON schema, the result is invalid JSON and fails visibly. In
 free text, which the single-block path of a local provider uses, the result is
 a shorter translation. It looks like any other translation. Saving it would
-corrupt the document, and nothing would notice.
+corrupt the document, and no check would catch it.
 
 kapi therefore **reports truncation explicitly and never guesses it**. Every
 provider reads its API's finish signal in every method it implements (blocking
@@ -191,7 +192,7 @@ the single-block path are therefore the ones already known to be large. That
 path computes its own output limit the same way a batch does and does not fall
 back to a provider's constructor default. The computation only ever *raises*
 the limit. A reasoning model uses the same allowance for its thinking and its
-answer, so reducing a short block's limit to what its words need would cause a
+reply, so reducing a short block's limit to what its words need would cause a
 new kind of truncation.
 
 The output budget also accounts for the **shape** of the reply as well as its
@@ -278,8 +279,9 @@ neighbours`, with `key` as the default:
   is correct, but it has a cost, so it is opt-in.
 
 A segment can also include a **`prior`**: the block's earlier text and the
-translation it had at that time, as the project's record or the server's
-version chain names it ([Content memory](../context/content-memory.md#version-chains-and-governed-reuse)).
+translation it had at that time, as stored in the project's record or the
+server's version chain ([Content
+memory](../context/content-memory.md#version-chains-and-governed-reuse)).
 It is reference material of the second kind. The prompt states that the prior
 is history and not a segment to emit, and that its wording must not be reused
 where the source has changed. kapi includes it only when the memory's
@@ -305,7 +307,7 @@ prompt states the boundary between data and instructions as an attributed
 constraint. You can see it in `--explain-prompts` and in the reference. It is
 only an **extra layer of defence**. No rule in a prompt reliably stops a model
 from following an instruction embedded in its input, and this design does not
-claim that it does.
+depend on one.
 
 These measures limit the damage:
 
@@ -330,9 +332,9 @@ translation. The checks and review passes are there to catch it.
   declared limits as unknown and packs its batches conservatively. The result
   is smaller batches and no truncated replies.
 - Rewording a prompt keeps every reuse key and fails the reference drift check
-  until the docs are regenerated. Changing what a prompt asks raises its
-  contract. Each project then decides what happens to the translations made
-  under the older contract.
+  until the docs are regenerated. Changing what a prompt requires raises its
+  contract. A person or a project setting then determines what happens to the
+  translations made under the older contract.
 - The block limit comes from a measurement of translation itself. It is
   measured again as models change, because a limit checked only once goes out
   of date.
@@ -351,7 +353,7 @@ Scoring structure needs no reference translations. You can therefore measure
 the curve on any corpus, in any language pair, for the cost of the calls.
 
 **The corpus is part of the experiment.** A corpus smaller than the batch size
-tells you nothing about batching. With thirty blocks, N=32 is the whole
+gives no information about batching. With thirty blocks, N=32 is the whole
 document in one call and not a batch of thirty-two, and the sweep would report
 the *corpus's* limit as the models' limit. The corpus therefore scales up. It
 keeps the mix of difficult cases about the same, and every generated block is
@@ -378,8 +380,8 @@ experiments. The way the history is stored is described in
 ### Sweep results {#what-the-sweep-found}
 
 **There is no sudden drop in quality at large batch sizes.** Structural
-integrity stays above 99% at every batch size tested. This includes six
-hundred segments answered in a single call, with nothing dropped, merged,
+integrity stays above 99% at every batch size tested. This includes six hundred
+segments translated in a single call, with nothing dropped, merged,
 renumbered or stripped of a placeholder. The decline with N that the
 batch-prompting literature reports does not apply to translation. The reason
 is simple: translating segment 300 does not depend on correct reasoning about
@@ -406,10 +408,11 @@ input. The two effects cancel out, and the cost stays flat. On *every*
 provider, batching increases throughput.
 
 :::note[Not built yet]
-kapi never asks a provider to cache the fixed part of a prompt. Caching charges
-the overhead of each call at a fraction of the input rate. It is the largest
-saving that the measurements show and kapi does not use. It would also reduce
-the cost advantage of batching ([#5325](https://github.com/neokapi/neokapi/issues/5325)).
+kapi never requests that a provider cache the fixed part of a prompt. Caching
+charges the overhead of each call at a fraction of the input rate. It is the
+largest saving that the measurements show and kapi does not use. It would also
+reduce the cost advantage of batching
+([#5325](https://github.com/neokapi/neokapi/issues/5325)).
 :::
 
 **The output limit constrains a batch in practice, and it raises cost instead

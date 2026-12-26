@@ -245,8 +245,7 @@ for machine translation.
 
 ## Plugin protocols {#plugin-protocols}
 
-A plugin runs in its own process. Its manifest tells the host which
-capabilities it offers. A command can run once, an MCP server can stay
+A plugin runs in its own process. Its manifest lists the capabilities it offers. A command can run once, an MCP server can stay
 open over standard input and output, and a gRPC daemon can serve formats
 or connectors. The [source connector service](https://github.com/neokapi/neokapi/blob/main/core/plugin/proto/v1/connector.proto)
 handles status, file listing and transfers. The

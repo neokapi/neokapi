@@ -17,7 +17,7 @@ app and agent interfaces use this engine. Applications can also import the Go
 library directly.
 
 The engine separates content processing from the project's applicable terms,
-writing guidance and check policy. A check result names the analysis it
+writing guidance and check policy. A check result lists the analysis it
 performed, and a passing gate covers only that analysis: factual accuracy and
 other unassessed qualities stay open. Multilingual content, AI ingestion and programmatic editing
 use the same format-aware processing interfaces.

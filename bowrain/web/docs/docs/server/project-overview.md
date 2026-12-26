@@ -62,9 +62,9 @@ To connect a checkout:
 | Part | What it shows |
 | --- | --- |
 | **Needs you** | What waits for your decision, each kind with its number: changes, suggested rules and terms, conflicts, changes to the source text, and translations by language. **Review** opens the list. When [drafting waits](/server/runs#held-work) for something you can change, that is here too. |
-| **Languages** | A row for each language: [what it can ship as](/server/review#ship-states), how many translations are approved and how many fail a check. Select a language to see its documents. The line under the rows says [how drafting goes](/server/runs). |
+| **Languages** | A row for each language: [what it can ship as](/server/review#ship-states), how many translations are approved and how many fail a check. Select a language to see its documents. The line under the rows shows [how drafting goes](/server/runs). |
 | **Delivery** | When each [connector](/server/connectors) of the project last read its source, and what it last delivered. |
-| **What changed** | What people, their agents and Bowrain did, newest first. A card says who did what, and shows the texts or the rule. Select it to see everything it holds. **Filter** narrows the list to a kind, such as **Push** or **Context**, or to a language. |
+| **What changed** | What people, their agents and Bowrain did, newest first. A card shows who did what, and the texts or the rule. Select it to see everything it holds. **Filter** narrows the list to a kind, such as **Push** or **Context**, or to a language. |
 
 With **All projects** picked, **Home** shows the same for the whole workspace, with a
 row for each project in place of the languages.
@@ -115,7 +115,7 @@ language of the original. In a PO or XLIFF file its translation stays empty.
 You choose the file again because Bowrain keeps the texts of a document and not the
 file. It stores neither the file you choose nor the one you get.
 
-When the file differs from the document, Bowrain says how many texts match. **Download
+When the file differs from the document, Bowrain shows how many texts match. **Download
 anyway** translates those and leaves the others as they are.
 
 A document from a connected repository or folder has no such button. Its translations
@@ -124,8 +124,8 @@ A document from a connected repository or folder has no such button. Its transla
 A script gets the same file from
 `POST /api/v1/{workspace}/{project}/items/main/translated?item={item}&locale={language}`,
 with the original in the `files` part of a multipart form. The caller needs the
-**view content** permission in that language. A file that differs is refused with the
-counts, and `partial=true` accepts it.
+**view content** permission in that language. The server rejects a file that differs
+and returns the counts. With `partial=true` it accepts the file.
 
 ### Edit and approve a text {#edit-and-approve-a-text}
 
@@ -145,9 +145,10 @@ allows:
 original that your translation does not have yet. Select one to put it where the
 cursor is, or around the words you selected.
 
-After a change to the original, the page says how many translations need an
+After a change to the original, the page shows how many translations need an
 update. **The original has changed since** marks a translation of an older
-original. **Approve** says that the translation still holds, and the mark goes.
+original. If the translation is still right, choose **Approve**, and the mark
+goes.
 
 **Restricted** or **Published** beside the buttons means that not everybody may
 change the text. A restricted text takes an edit or a new draft from its owner
@@ -155,11 +156,11 @@ and from the reviewers of its language, and a published one from a project
 manager.
 
 When the files of the project come from a repository or a connector, the
-original has no **Edit**. The page names the place to edit it. You edit and
-approve its translations here.
+original has no **Edit**. The page shows where to edit it. You edit and approve
+its translations here.
 
-A text you have not saved stays open: the page asks you to save or cancel before
-it goes to another text.
+A text you have not saved stays open: you save or cancel before the page goes to
+another text.
 
 ### About the text {#about-the-text}
 
@@ -170,8 +171,8 @@ them.
   this text and for the same words elsewhere, the terms and the voice that
   apply, how the translation was written, and the notes. **Use this wording**
   takes the recycled translation over.
-  - **Earlier versions** lists what the translation said before, with the person
-    and the day. **Restore** writes that wording again, and it waits for
+  - **Earlier versions** lists the earlier wordings of the translation, with the
+    person and the day. **Restore** writes that wording again, and it waits for
     approval.
   - **Other languages** shows the same text in every other language, and marks
     one that needs an update. Select it to open the document in that language.
@@ -187,7 +188,7 @@ a button. The button depends on what your role allows:
 
 | Your role allows | The button | What happens |
 | --- | --- | --- |
-| Editing the text: `edit_source`, or `translate` for a translation | **Fix** | The text changes at once. The page then says how many translations need an update. |
+| Editing the text: `edit_source`, or `translate` for a translation | **Fix** | The text changes at once. The page then shows how many translations need an update. |
 | Reviewing, without editing: `review` | **Suggest this change** | The new words wait for somebody who may edit the original. |
 | Reading | None | You see the finding. |
 
@@ -216,7 +217,7 @@ written, with a link to the text.
 ### Send a teammate to a file {#send-a-teammate-to-a-file}
 
 Select a text in the document, then **Copy link**. The link opens the document at
-that text. Mark some words first, and the button says **Copy link to these
+that text. Mark some words first, and the button changes to **Copy link to these
 words**. The link then opens with those words marked.
 
 The link gives nobody access. Each person sees what their own role allows:
@@ -228,7 +229,7 @@ The link gives nobody access. Each person sees what their own role allows:
 | Somebody who isn't signed in | The sign-in page, and the document after it. |
 | Somebody who isn't a member of the workspace | A workspace of their own. [Invite them](/server/members-and-roles) first. |
 
-When the document or the text has gone, the page says so: *billing.md is no
+When the document or the text has gone, the page shows a message: *billing.md is no
 longer in the project*, or *billing.md no longer holds this text*.
 
 ## Suggestions {#suggestions}
@@ -261,8 +262,8 @@ The list also holds suggested terms and their translations. See
 [Review a term in each language](/server/terminology#review-a-term).
 
 **Accept** takes the change as the question shows it. If the voice changes while
-you read, you are asked to read the question again. A question shows a voice's
-present values to members who may read the voice.
+you read, you have to read the question again before you accept. A question shows
+a voice's present values to members who may read the voice.
 
 Answering a question needs the permission for its kind: `manage_terms` for
 a name or a word, `manage_voice` for a note, and `manage_memory` for a memory
@@ -278,5 +279,5 @@ applies, newest first.
 ## Related {#related}
 
 - [Connect a repository](/connect): what `kapi.yaml` records, and what a push may change
-- [Members and roles](/server/members-and-roles): the permissions named above
+- [Members and roles](/server/members-and-roles): the permissions on this page
 - [Review](/server/review): deciding on translations

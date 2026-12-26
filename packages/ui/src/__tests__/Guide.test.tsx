@@ -5,6 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { GuideProvider, HelpButton, useGuide, useOptionalGuide } from "../components/guide";
 import type { Guide, HelpTopic } from "../components/guide";
 import { placeBubble } from "../components/guide/geometry";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
 
 beforeAll(() => {
   if (typeof globalThis.ResizeObserver === "undefined") {
@@ -309,6 +311,101 @@ describe("tour", () => {
     await waitFor(() => expect(screen.getByTestId("completed").textContent).toBe("tour"));
     get.mockRestore();
     set.mockRestore();
+  });
+});
+
+describe("a tour and a dialog", () => {
+  function Question({ open, children }: { open: boolean; children?: React.ReactNode }) {
+    return (
+      <Dialog open={open}>
+        <DialogContent data-slot="question">
+          <DialogTitle>A question</DialogTitle>
+          <DialogDescription>It needs an answer.</DialogDescription>
+          {children}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  function app(open: boolean, guide: Guide = tour, inDialog?: React.ReactNode) {
+    return (
+      <GuideProvider guides={[guide]} topics={topics} onOpenUrl={vi.fn()} storageKey={STORAGE_KEY}>
+        <div data-slot="first">first</div>
+        <div data-slot="second">second</div>
+        <Controls />
+        <Question open={open}>{inDialog}</Question>
+      </GuideProvider>
+    );
+  }
+
+  const overlay = () => document.querySelector('[data-slot="guide-overlay"]');
+
+  it("waits while a dialog is open and continues at the same step", async () => {
+    const view = render(app(false));
+    fireEvent.click(screen.getByText("start tour"));
+    await bubble();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Run the checks")).toBeTruthy();
+    await bubble();
+
+    view.rerender(app(true));
+    await waitFor(() => expect(overlay()).toBeNull());
+    expect(screen.getByRole("dialog", { name: "A question" })).toBeTruthy();
+    expect(screen.getByTestId("active").textContent).toBe("tour:1");
+
+    // The keys belong to the dialog.
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.getByTestId("active").textContent).toBe("tour:1");
+
+    view.rerender(app(false));
+    await waitFor(() => expect(overlay()).not.toBeNull());
+    const shown = await bubble();
+    expect(within(shown).getByText("Run the checks")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(screen.getByTestId("active").textContent).toBe("tour:2");
+  });
+
+  it("begins once a dialog that is already open closes", async () => {
+    const view = render(app(true));
+    fireEvent.click(screen.getByText("start tour"));
+    expect(screen.getByTestId("active").textContent).toBe("tour:0");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(overlay()).toBeNull();
+
+    view.rerender(app(false));
+    await waitFor(() => expect(overlay()).not.toBeNull());
+    expect(within(await bubble()).getByText("Pick a file")).toBeTruthy();
+  });
+
+  it("stays while a popover is open", async () => {
+    render(
+      <GuideProvider guides={[tour]} topics={topics} onOpenUrl={vi.fn()} storageKey={STORAGE_KEY}>
+        <div data-slot="first">first</div>
+        <Controls />
+        <Popover open>
+          <PopoverTrigger>more</PopoverTrigger>
+          <PopoverContent>Details</PopoverContent>
+        </Popover>
+      </GuideProvider>,
+    );
+    fireEvent.click(screen.getByText("start tour"));
+    expect(await screen.findByText("Pick a file")).toBeTruthy();
+    expect(screen.getByText("Details")).toBeTruthy();
+    expect(overlay()).not.toBeNull();
+  });
+
+  it("shows a step whose target is in the open dialog", async () => {
+    const inside: Guide = {
+      ...tour,
+      steps: [{ id: "in", target: '[data-slot="answer"]', title: "Answer here", body: "Here." }],
+    };
+    render(app(true, inside, <div data-slot="answer">answer</div>));
+    fireEvent.click(screen.getByText("start tour"));
+    expect(await screen.findByText("Answer here")).toBeTruthy();
+    expect(overlay()).not.toBeNull();
   });
 });
 

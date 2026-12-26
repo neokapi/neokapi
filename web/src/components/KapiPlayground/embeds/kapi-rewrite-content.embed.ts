@@ -23,7 +23,7 @@ const config: WalkthroughEmbedConfig = {
     {
       command: "kapi apply edits.jsonl --dry-run",
       narration:
-        "apply is the sibling of inspect. Each operation is one reviewed change, bound to the revision of the block it read; if the block changed since, the change set refuses to land. --dry-run previews and writes nothing.",
+        "apply is the sibling of inspect. Each operation is one reviewed change, bound to the revision of the block it read; if the block changed since, kapi rejects the change set. --dry-run previews and writes nothing.",
     },
     {
       command: "kapi apply edits.jsonl",

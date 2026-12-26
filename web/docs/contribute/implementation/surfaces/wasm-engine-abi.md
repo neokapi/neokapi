@@ -67,9 +67,9 @@ with the workspace in memory.
 - **File system mirror.** `runtime.vol` stays synchronous. The page keeps a
   copy of the engine's file system. A write on the page reaches the Worker
   before the next call, because messages keep their order. The Worker sends the
-  changes a call made before it sends the call's result. A page that reads
-  `vol` after a call therefore sees them. `memfs` reports each changed path
-  (`onChange`) for this purpose.
+  changes a call made before it sends the call's result. A page that reads `vol`
+  after a call therefore reads the changed files. `memfs` reports each changed
+  path (`onChange`) for this purpose.
 - **The ABI descriptor.** The Worker sends `kapiEngineABI()` with its ready
   message, and the facade installs it on the page. `engineABI()` and
   `hasEngineFunction()` then work on the page.
@@ -135,13 +135,13 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   request for one of the pool's files without an answer; Chrome does so at times
   in a new profile. Opening the pool takes three steps: checking its files,
   installing it and reserving spare files. The browser has five seconds for all
-  its answers together (`ANSWER_LIMIT_MS` in `packages/engine/src/storage.ts`).
-  With the waits for another tab, a start therefore takes at most ten seconds
-  longer. After the limit, the Worker sends `no-answer`. The page stops the
-  Worker, because only its end cancels the request, and starts another one in
-  memory. The new Worker fetches the engine again. The labs and the playground
-  then say that the workspace could not be opened this time. The saved workspace
-  is unchanged.
+  its responses together (`ANSWER_LIMIT_MS` in
+  `packages/engine/src/storage.ts`). With the waits for another tab, a start
+  therefore takes at most ten seconds longer. After the limit, the Worker sends
+  `no-answer`. The page stops the Worker, because only its end cancels the
+  request, and starts another one in memory. The new Worker fetches the engine
+  again. The labs and the playground then show that the workspace could not be
+  opened this time. The saved workspace is unchanged.
 - **Handing the workspace over.** `runtime.takeOver()` moves the workspace to
   the tab that calls it. The calls in flight finish first. The facade then
   starts a second Worker that requests the lock with `steal: true`. Stealing
@@ -181,8 +181,8 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   projections of its log, so the export leaves them out. It also leaves out the
   data root, `/tmp` and the lab's own directory (`/.lab`). The facade's
   `exportWorkspace()` and `importWorkspace()` wrap these calls, and the
-  playground's files panel offers both.
-- **Reset and re-import.** A reset forgets each project in the workspace
+  playground's files panel has both.
+- **Reset and re-import.** A reset removes each project from the workspace
   (`workspace.Forget`). It records `project.forget` in the log and keeps the
   operations before it for history. A store starts after the latest removal.
   The workspace treats an operation recorded only before its project's removal
@@ -284,8 +284,8 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   `{ok: false, error, code}` with the change contract's code. It goes through the
   change service, so it reads documents below the working directory, and it applies
   the kinds and limits of `core/picture`.
-- **Resetting a directory.** `kapiReset(dir)` forgets every project checked
-  out at or below `dir` in the workspace. It calls `App.ForgetProjectsUnder`,
+- **Resetting a directory.** `kapiReset(dir)` removes from the workspace every
+  project checked out at or below `dir`. It calls `App.ForgetProjectsUnder`,
   which closes the stores it has open there, reads the registry for the
   projects a previous page registered there, and calls `workspace.Forget` for
   each. `kapiReset` then removes every database there except the workspace's
@@ -293,7 +293,7 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   record. The projector replays, and the context ledger reports, only the log
   entries after a project's latest removal. A project is keyed by its project manifest's
   `id:` or `name:`. The same sample seeded in two directories is therefore one
-  project with one context, and a reset under either directory forgets all of
+  project with one context, and a reset under either directory removes all of
   it. For that reason, the learning labs reset their whole `/learn` tree on
   Play. `KapiRuntime.reset(dir)` calls `kapiReset` and then clears the
   directory's files. The playground's Reset button and the terminal's `rm`
@@ -303,7 +303,7 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   change service's suites beside them ([the change
   contract](#the-change-contract)). A test that needs a subprocess (git, or a
   second writer process), directory permissions that reach a database, or
-  preemption is skipped there, with a message that says which one.
+  preemption is skipped there, with a message that contains the reason.
 
 ## The change contract {#the-change-contract}
 
@@ -406,9 +406,9 @@ service as the change contract's entry points.
   `//go:build !js`, so gRPC and the plugin protobuf stay out of the engine.
   Discovery and the manifest-driven host also build for the browser.
   `host/pluginhost/runtime_js.go` provides stand-ins for the launches that the
-  rest of the build refers to. Each stand-in returns an error saying that the
-  browser runs no plugin. A test that drives the plugin wire is in a file built
-  with `!js`.
+  rest of the build refers to. Each stand-in returns an error with the message
+  that the browser runs no plugin. A test that drives the plugin wire is in a
+  file built with `!js`.
 - **Drift test.** `cli.TestBrowserCommandSurface` compares the two sets. It
   fails when a verb appears in only one of them, or when a gap's help metadata
   differs from the command it replaces. When you add a verb to

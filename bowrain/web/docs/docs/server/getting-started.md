@@ -154,7 +154,7 @@ Invite colleagues to your workspace:
 5. Click **Send invitation**
 
 Bowrain emails the invitation, and you can copy its link from the list. On a
-server that sends no emails the button says **Create link**, and you send the
+server that sends no emails the button is **Create link**, and you send the
 link yourself. The invited person signs in or
 registers and joins the workspace with the assigned role. Members are not
 metered, so you can invite everyone who reads the content.

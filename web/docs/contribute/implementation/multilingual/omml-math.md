@@ -271,7 +271,7 @@ calls it. An HTML/MathML writer can use it without further work in
 `core/math`. `NorTexts`, `TranslatableText`, and `SpliceNorText` are also part
 of the public surface with no production caller. The docx write-back path
 enumerates and splices prose through `NorSpans` and the sub-skeleton (above).
-These standalone helpers are for callers that want the conversion without the
+These standalone helpers are for callers that use the conversion without the
 skeleton mechanism. `nor_test.go` and `math_test.go` exercise them.
 
 ## Coverage-gap ledger {#coverage-gap-ledger}

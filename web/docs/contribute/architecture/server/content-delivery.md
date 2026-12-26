@@ -95,9 +95,9 @@ publication met.
 
 The server checks each translation when it publishes, at the place where the
 text stands, with the terms, the voice and the limits in force at that time. A
-stored result would say what held when somebody last checked the text. If the
-server cannot establish which voice applies, it publishes nothing, and the last
-publication stays.
+stored result would show only what held when somebody last checked the text. If
+the server cannot establish which voice applies, it publishes nothing, and the
+last publication stays.
 
 A bundle holds the project's target languages and its frozen languages
 (`defaults.frozen_languages`). A frozen language is never drafted. Its

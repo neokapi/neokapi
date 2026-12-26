@@ -25,7 +25,7 @@ caller's followed languages and eligible decisions separately.
 ## Check the source {#source-check}
 
 A job checks the source of the main stream on the worker
-(`jobs/projectcheck.go`) and stores one count per document. A count names its
+(`jobs/projectcheck.go`) and stores one count per document. A count has a
 basis: a digest of the document's texts, and a digest of the terms, the voice
 and the limits that apply to it. The next job checks the documents whose basis
 is another one.
@@ -37,7 +37,7 @@ voice is bound and can't be used, that is a finding beside them.
 A run applies the same rules when it settles the source (`StreamChecks.SettleSource`),
 and a finding that fails holds the text. The status it leaves is good for the
 wording it was given at (`store.SourceReady`). The translation worker and a new
-draft asked for in Review judge a text themselves when its status is for another
+draft requested in Review check a text themselves when its status is for another
 wording, and leave it out when its rules can't be read. A finding on the source is
 no finding on its translations.
 
@@ -62,19 +62,19 @@ change to the checks makes them find something else in the same text, raise
 
 ## List what waits {#queue}
 
-`server/handlers_queue.go` answers `GET /api/v1/:ws/review/queue`. It resolves
+`server/handlers_queue.go` handles `GET /api/v1/:ws/review/queue`. It resolves
 the caller on each project, builds one section for each kind they may decide
 there, and reads the sections in order until the page is full.
 
 - Translations come from `PendingReviewPager` in `core/store`: a count by
   language, and a page after the key of the last entry. A page loads the blocks
-  it lists and no others. The languages are the ones `?locale=` names, or the
+  it lists and no others. The languages are the ones in `?locale=`, or the
   ones the caller follows in each project. Whoever has saved no list follows
   every language they may review except the test languages, whose codes are
   `qaa` to `qtz`.
 - Proposals about the source are counted and paged the same way. So are the
   conflicts that pushes leave (`ConflictStore`), which come with both texts.
-  `server/handlers_conflicts.go` lists and answers them.
+  `server/handlers_conflicts.go` lists and settles them.
 - Changes, questions about the context log, terms and the rules that
   corrections suggest are read whole, filtered, and then paged in memory.
 - A term comes from two places. The terms store holds the ones a scan proposed.
@@ -96,8 +96,8 @@ writes it: the database selects the blocks that hold the letters, and
 `rulesview.FormMatcher` keeps the ones that write the word. The walk keeps
 addresses and no text, and stops at a number of blocks or at a time limit.
 
-A test in `server/handlers_queue_test.go` checks that no role sees or counts an
-entry it may not decide.
+A test in `server/handlers_queue_test.go` checks that no member sees or counts an
+entry their role may not decide.
 
 ## Decide a term {#terms}
 
@@ -114,7 +114,7 @@ Follow them in `server/handlers_context_deck.go`.
    keeps it. Rejecting it records the term, so it is not proposed again.
    Only a person decides a candidate or a proposal, and only one who manages
    terms in every project the concept applies in. `server/term_decision.go`
-   answers that for each surface. Somebody who manages terms in this project
+   checks that for each surface. Somebody who manages terms in this project
    alone suggests a wording, which waits in the proposal's row.
 3. `server/context_deck_translation.go` identifies a proposal by concept
    and language. A digest of the wordings it shows identifies the revision.
@@ -123,29 +123,29 @@ Follow them in `server/handlers_context_deck.go`.
 4. The server checks the reviewer, language scope and separation of duties.
    Keeping the proposal or the reviewer's edit writes a term. Rejecting it
    records that wording as rejected for this language.
-5. The card of a term that somebody suggested names the operation in the log
+5. The card of a term that somebody suggested refers to the operation in the log
    (`kind=op`). The server works out what a keep would change by folding the
    workspace's logs with the keep accepted last in every log that holds the
    suggestion (`admission.EffectOf`). The card lists each concept the operation
    writes beside the concept as it is now (`writes`), the concepts it removes
-   (`removed`) and how many links it changes (`links`). `applies` says where
+   (`removed`) and how many links it changes (`links`). `applies` shows where
    each concept applies: in the project, in several or in the whole workspace.
    A reader who may keep the write gets the names of several (`projects`).
-   `more_details` says that it changes something else of a
+   `more_details` is set when it changes something else of a
    concept. A concept of another project is marked `other_project`, nothing of
    it as it is now is sent, and the card offers no keep. A term that applies in
    a project where the reader does not manage terms offers none either, with
    `keep_refused` set to `elsewhere`. The card of a proposal lists its one
    concept in `writes` the same way.
 6. A keep of such a term sends back the card's `base_revision`, which covers
-   every concept and link the operation writes. Without it the server answers
+   every concept and link the operation writes. Without it the server returns
    428. The server compares it again on the transaction that records the keep,
    under the lock that every write of the workspace's terms takes. When
-   something changed in the meantime it answers 409 `stale` with the card as it
+   something changed in the meantime it returns 409 `stale` with the card as it
    reads now. A keep records the same change under the member who keeps it. A
    reject needs the operation alone, and records that it is dropped. Both are
    recorded in every log that holds the suggestion
-   (`admission.Reading.Copies`), so an answer takes the right to manage terms
+   (`admission.Reading.Copies`), so an answer requires the right to manage terms
    in each of those projects.
    A keep of a rule writes the rule's term in the same transaction
    (`admission/carryout.go`), so the server's checks and the next draft follow
@@ -157,11 +157,11 @@ Follow them in `server/handlers_context_deck.go`.
    proposed it (`proposed_by`, by name), the waiting operations, each
    governed rule they change and a digest of those changes.
    `GET /terms/suggestions` lists the same object for a waiting suggestion,
-   and a question of `GET /rules/:stream/decide` names its proposers in
+   and a question of `GET /rules/:stream/decide` lists its proposers in
    `proposed_by`. A keep sends `approval.waiting` and `approval.digest` back,
    on the deck or on `POST /terms/suggestions/:op/keep`. Without them the
-   server answers 428. When the waiting operations or the change differ
-   from what the client sent, it answers 409 and changes nothing. Only a
+   server returns 428. When the waiting operations or the change differ
+   from what the client sent, it returns 409 and changes nothing. Only a
    person approves; the sender approves only as the workspace's sole
    reviewer. Follow it in `server/review_release.go`.
 8. A keep or drop of the rule itself settles what waited on it. The waiting
@@ -170,8 +170,8 @@ Follow them in `server/handlers_context_deck.go`.
    member may withdraw the operations that they may approve and the ones that
    they sent (`admission/withdraw.go`). Anybody else's answer is
    recorded as a suggestion, and the change stays with its reviewer. The
-   deck then answers with the outcome `waiting`, the terms route with
-   status 202, and both, like `POST /rules/:stream/decide`, name the
+   deck then returns the outcome `waiting`, and the terms route returns
+   status 202. Both, like `POST /rules/:stream/decide`, list the
    members whose change still waits in `proposed_by`.
 
 The acceptance cases in `server/context_deck_translation_test.go` cover
@@ -190,5 +190,5 @@ earlier wording and checks. Missing material can appear as a note.
 applicable policy, `server/review_plan_autosettle.go` can run the same pass
 after drafting. It checks the authority of the person who set involvement
 or, as a fallback, confirmed where context applies. If nobody qualifies, the
-plan explains the hold. `server/review_loop.go` connects completion to
+plan shows the reason for the hold. `server/review_loop.go` connects completion to
 the next checks and the next [run](/developer/architecture/convergence).

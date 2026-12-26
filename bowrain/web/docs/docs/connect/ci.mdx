@@ -47,7 +47,7 @@ to the job as `KAPI_SERVER_TOKEN`.
 | Variable | Set it |
 | --- | --- |
 | `KAPI_SERVER_TOKEN` | Always |
-| `KAPI_SERVER_URL` | For your own server. A token is sent only to the server it is for, which is Bowrain Cloud unless this names another |
+| `KAPI_SERVER_URL` | For your own server. kapi sends the token only to this address, or to Bowrain Cloud when it is not set |
 
 `kapi auth token list` and `kapi auth token delete` list and withdraw tokens.
 
@@ -64,7 +64,7 @@ kapi pull
 kapi check --ship
 ```
 
-A page that still says "Login" after your team kept "Sign in" fails the check.
+A page that still uses "Login" after your team kept "Sign in" fails the check.
 A rule marked as advisory is reported and does not fail it. To check one
 language, add `--locale fr`.
 
@@ -89,10 +89,10 @@ Two options make `kapi up` stricter:
 ## Changes to `kapi.yaml` {#changes-to-the-recipe}
 
 A new language in `kapi.yaml` reaches Bowrain with the next push from CI. kapi
-sends the change when the runner can see the commit the server last read
-`kapi.yaml` from, so check out the full history: `fetch-depth: 0` for
-`actions/checkout`, `GIT_DEPTH: 0` on GitLab. With a shallow clone the push
-leaves the server's settings as they are, and names the commit it is missing.
+sends the change when the clone has the commit the server last read `kapi.yaml`
+from, so check out the full history: `fetch-depth: 0` for `actions/checkout`,
+`GIT_DEPTH: 0` on GitLab. With a shallow clone, the push leaves the server's
+settings as they are, and its output shows the missing commit.
 
 ## Related {#related}
 

@@ -10,10 +10,10 @@ description: How the pages for developers are organized. Self-hosting, Bowrain's
 This section is for engineers who run Bowrain or work on it. To use Bowrain,
 start at [Introduction](/introduction) instead.
 
-End-user pages say what you do and what you get. Architecture pages give
-Bowrain's components, their boundaries and how they talk to each other, and
+End-user pages describe what you do and what you get. Architecture pages give
+Bowrain's components, their boundaries and how they communicate, and
 implementation pages hold the schemas, tables, queues, routes and tuning.
-Neither repeats the server contracts in the kapi docs, which say what any
+Neither repeats the server contracts in the kapi docs, which set out what any
 server must do: they link to them and describe only how Bowrain is built.
 
 ## Find a contract and its implementation {#contracts}

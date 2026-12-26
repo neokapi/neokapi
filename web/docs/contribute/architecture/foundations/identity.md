@@ -19,14 +19,15 @@ The framework has four identity primitives. Each one serves a different purpose.
 - **Reconciled identity** (`core/reconcile`) connects a block to its history.
   The reconciler compares those hashes with a previous read and assigns `Block.Key`.
 - An **edition revision** (`model.EditionRevision`) identifies one edition's
-  key and runs. A change or decision can record the revision it saw.
+  key and runs. A change or decision can record the revision it was made
+  against.
 
 The block store (`core/blockstore`) uses a separate key to find overlays under
 the source file that produced them.
 
 ## Context {#context}
 
-Suppose two files both start with a unit called `tu1` that says “Save”. A
+Suppose two files both start with a unit called `tu1` with the text “Save”. A
 reader can preserve `tu1` as `Block.ID` in each file. A memory lookup can reuse
 the text across files. A reviewer still needs to know which button a decision
 belongs to and whether its text or inline codes have changed.
@@ -179,9 +180,10 @@ file. A new block property never changes it.
 
 ### Identity across revisions {#identity-across-revisions}
 
-The two hashes show whether content is the same at one point in time. An
-iterative project also needs to know whether a block is the same block as
-before. Neither hash can show that alone, and neither can a name:
+The two hashes show whether content is the same at one point in time. When
+content changes over time, the project also needs to track whether a block is
+the same block as before. Neither hash can show that alone, and neither can a
+name:
 
 - **Position.** A reader without a natural key numbers blocks in order
   (`para3`, `line5`, `tu2`). If an earlier block is deleted, every block below
@@ -228,10 +230,10 @@ name and the words then match the wrong prior. Equal texts are therefore matched
 first, by their order between the texts that occur once. A caller supplies the
 place of each prior in its document, which a server records with every push and
 every file it reads. When the number of equal texts in one place changes,
-nothing says which one was added or deleted. They keep their keys only when the
-same was decided about all of them. Otherwise each gets a new key, so no decision
-moves to another text. A format that names its blocks by keys of its own needs
-none of this, except for the items of a list.
+there is no way to tell which one was added or deleted. They keep their keys
+only when the same decisions are recorded for all of them. Otherwise each gets a
+new key, so no decision moves to another text. A format whose blocks have keys
+of their own needs none of this, except for the items of a list.
 
 **Content is graded before context.** This resolves the ambiguous case. Suppose
 a paragraph is deleted and the one below moves into its place. Its words match

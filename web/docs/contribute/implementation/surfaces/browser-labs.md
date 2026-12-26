@@ -41,20 +41,21 @@ storage. `web/scripts/assert-opened-file-stays.mjs` checks this on a
 production build, and CI runs it for every pull request that builds the site.
 The labs and the playground share the engine described here.
 
-The front page also offers a finding's replacement and the changed file as a
+The front page also shows a finding's replacement, with the changed file as a
 download. `inspectAnnotated` with `fix: true` gives the finding a change
 operation, and the page gives it back to `apply`. The engine gives none for a
 file that changes when kapi only reads it and writes it back, such as a Word
-file with tracked changes. Before the page offers an operation, it makes it in
-a copy and reads the copy back (`web/src/components/open-file/fixes.ts`). It
+file with tracked changes. Before the page shows an operation, it makes it in a
+copy and reads the copy back (`web/src/components/open-file/fixes.ts`). It
 leaves out one that reads back as anything other than what the engine reported.
 
 The pictures of an Office file are on the page too. `inspectAnnotated` with
-`pictures: true` says where each one stands, and `picture` reads one out of the
-file when a visitor comes near it (`web/src/components/open-file/pictures.ts`).
-Pictures asked for together are read with the file handed to the engine once. The
-page shows each through a `blob:` address of its own, keeps it until the file is
-closed, and requests nothing. A picture that the file only links to stays a frame.
+`pictures: true` returns where each one stands, and `picture` reads one out of
+the file when a visitor comes near it
+(`web/src/components/open-file/pictures.ts`). Pictures requested together are
+read with the file handed to the engine once. The page shows each through a
+`blob:` address of its own, keeps it until the file is closed, and requests
+nothing. A picture that the file only links to stays a frame.
 
 The playground supplies the configuration to its consumers. Its plugin
 manager in `src/plugins.ts` shares boot progress and calls `bootKapiRuntime`.

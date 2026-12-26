@@ -2,7 +2,7 @@
 id: verify-content
 title: "Check content like tests"
 sidebar_label: "Check content like tests"
-description: "Run kapi check over content the way you run tests over code: structured findings, a pass/fail gate, an exit code CI understands, and check --ship as the project's pre-release bar."
+description: "Run kapi check over content the way you run tests over code: structured findings, a pass/fail gate, an exit code for CI, and check --ship as the project's pre-release bar."
 hide_table_of_contents: true
 ---
 
@@ -20,7 +20,7 @@ import { PendingMedia, ThemedImage } from "@neokapi/docs-shared";
 Open your project. It opens on its **Home**, whose **findings** count reports what the checks found.
 
 1. **Run the checkset.** **Run on everything** runs the project's bound rules (hygiene, length, patterns, the word rules held as terms, and the voice's patterns when a profile is bound) over the tracked content.
-2. **Read the findings.** Click the **findings** count. Each finding names its rule, whether it fails or only reports, and the exact block; click through to see the flagged text in context.
+2. **Read the findings.** Click the **findings** count. Each finding shows its rule, its block, and whether it fails or only reports; click through to see the flagged text in context.
 3. **Fix and re-run.** Click **Open the document** and edit the text there, or edit the file in your own editor and re-run; the fixed findings clear. The panel shows the same gate result as the CLI.
 
 <ThemedImage
@@ -62,7 +62,7 @@ summary for a person to read. It opens with the verdict and the counts, then
 counts the findings by rule and lists the files with the most failing findings.
 The first 50 findings follow in full, failing ones first. A warning repeated
 for many files, such as a missing reader for a source language, takes one line
-with the number of files and the plugin to install. The last line says how many
+with the number of files and the plugin to install. The last line shows how many
 findings were left out. `kapi check --all` prints every finding and warning.
 
 `--json` emits the structured `kapi.check/v2` Report: pass, a 0–100 score, one finding per stable rule id, each anchored to a block and marked as failing or reporting, and the state the run was evaluated against:
@@ -135,7 +135,7 @@ kapi check: 1 failing finding remains (voice)
 finding about tone or style, a rule with no replacement, words inside a code
 span, and words that contain a link, a formatting span or a placeholder have no
 automatic fix, and kapi lists them for you to edit. A finding that only reports
-stays as it is. A fix that kapi refuses to write is listed with the reason, and
+stays as it is. A fix that kapi rejects is listed with the reason, and
 the file's other fixes are applied. After writing, `kapi fix` checks the files it
 wrote again and prints how many failing findings remain.
 
@@ -226,7 +226,7 @@ action reports as an unmet gate. A check that did not run fails the job too.
 
 ### Which commits added findings {#which-commits-added-findings}
 
-A range check reads each file from the commit it names, so it can walk history
+A range check reads each file from the commits in the range, so it can walk history
 without checking anything out. This script lists the commits since a base whose
 change adds a finding in the Go files it touches:
 
@@ -258,10 +258,10 @@ done
 ```
 
 `KAPI_NO_PROJECT=1` and `--profile-file` hold every commit to the rules in the
-profile you name, whatever the project's `kapi.yaml` said when the commit was made.
-`.summary.findings` counts every finding, failing or reported. The script
-names the changed Go files, so a commit that changes only other files is left
-out, and a change to Markdown with no comment to check cannot stop the check
+profile you name, whatever the project's `kapi.yaml` contained when the commit was made.
+`.summary.findings` counts every finding, failing or reported. The script passes
+only the changed Go files to `kapi check`, so a commit that changes only other files
+is left out, and a change to Markdown with no comment to check cannot stop the check
 from running.
 
 ### When a file started breaking a rule {#when-a-file-started-breaking-a-rule}
@@ -305,7 +305,7 @@ git bisect reset
 Exit `0` and `3` both mean the check ran, so the wrapper reads the findings: a
 finding for the rule marks the commit bad, and none marks it good. A check that
 did not run, exit `4`, and a kapi error, exit `1`, skip the commit with `125`,
-because that commit can say nothing about the rule. A commit where the file
+because that commit gives no result for the rule. A commit where the file
 does not exist yet counts as good.
 
 ## In a project: the ship gate {#in-a-project-the-ship-gate}
@@ -437,7 +437,7 @@ stays prose. A marker in the middle of a comment splits it into two comments,
 each checked on its own. The markers under `defaults.comments` apply wherever
 kapi reads comments in the project, and an item's own `directives` add to them
 for its files. A marker that is empty, starts with whitespace, or is declared
-twice makes `kapi.yaml` fail to load, with an error naming the key.
+twice makes `kapi.yaml` fail to load, with an error that includes the key.
 
 Comments can also sit at a governance point of their own, so a style written
 for code comments applies to the comments in a file and the values a YAML
@@ -482,7 +482,7 @@ point, as it checks Go comments, and a check of the project reads none of the
 values. The item applies only to the comments. When another item also matches
 those files, that item owns their values wherever either item is listed, so
 `kapi up` brings the values up to date and the comments stay at the comments-only
-item's point. A check that names a file, such as
+item's point. A check of a single file, such as
 `kapi check .github/workflows/release.yaml`, checks its values too, at the next
 item that matches the file or at the project's default point, and
 `kapi context <file>` reports the same item. `kapi up`,
@@ -546,7 +546,7 @@ Each pattern reports where it matches. Add `fails: true` to a pattern to make a
 match fail the check.
 
 `not_after` keeps "is used to" and "an id, used to flag" out of the rule, which
-a regular expression alone cannot say.
+a regular expression alone cannot do.
 
 `kapi context <file> --comments` prints the voice and the limits that apply to
 the comments of a file, such as a Go file, so an assistant about to write a
@@ -555,7 +555,7 @@ file's own content.
 
 ### Repair a comment finding {#repair-a-comment-finding}
 
-A comment finding names the file, the comment's id and its lines, and the JSON
+A comment finding shows the file, the comment's id and its lines, and the JSON
 report gives it a `location.comment_sha256`: the SHA-256 of the comment's bytes.
 Rewrite the comment with `kapi apply` instead of editing the file around it, so
 every other byte of the file stays as it is.
@@ -638,7 +638,7 @@ collections:
 ```
 
 A bare `kapi check`, `kapi check --ship` and a check scoped to a diff read those
-comments as well. If the item also names a `target:`, `kapi up` updates the
+comments as well. If the item also has a `target:`, `kapi up` updates the
 YAML file as it would without the key, each comment stays where it is in every
 file it writes, and the ship gate checks the comments once, in the source
 language. Set on a format whose comments kapi cannot read, the key makes the

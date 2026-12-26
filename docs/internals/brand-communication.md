@@ -20,6 +20,32 @@ content engineer, not a prospect.
   or a generated artifact.
 - One idea per sentence; short sentences over long ones.
 
+## Verbs
+
+Only people and agents say, name, know, decide, ask, answer, refuse, want,
+learn or remember. For a file, a rule, a page, a command or a server, use the
+verb for what happens, or make the reader the subject.
+
+| Don't write | Write |
+| --- | --- |
+| Each finding names its place. | Each finding is marked in the document. |
+| The error names the file. | The error message includes the file name. |
+| The file says which language it is in. | The file sets the language. |
+| The page says when the check ran. | The page shows when the check ran. |
+| The rule decides whether the check fails. | The rule determines whether the check fails. |
+| The server refuses the change. | The server rejects the change. |
+| The memory answers a block. | The memory returns a match for the block. |
+| The command asks for a language. | The command prompts for a language. |
+| The app knows the project's languages. | The app reads the languages from `kapi.yaml`. |
+
+Verbs that fit a program: *read, write, return, accept, reject, require, check,
+send, store, start, stop*. Verbs that fit data and documents: *have, contain,
+list, show, set, identify, describe, apply to, refer to*.
+
+Pick the verb for what happens in the code. Replacing *names* with *identifies*
+throughout gives the same text with a different tic; often the sentence is
+better with the reader as its subject ("You see each finding in the document").
+
 ## Avoid
 
 - **Marketing superlatives and hype:** powerful, seamless, effortless, blazing,

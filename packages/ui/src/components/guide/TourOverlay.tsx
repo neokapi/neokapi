@@ -72,10 +72,40 @@ function isEditable(el: EventTarget | null): boolean {
 }
 
 /**
+ * The dialogs and sheets that block the page beneath them. Each is a child of
+ * the body; a popover, which also has the dialog role, is inside a wrapper.
+ */
+const MODAL = 'body > [role="dialog"], body > [role="alertdialog"]';
+
+/** Whether an open dialog or sheet blocks the page that holds `target`. */
+function isCovered(target: Element | null): boolean {
+  // The last one opened is the last in the body, and on top.
+  const open = document.querySelectorAll(MODAL);
+  const top = open.item(open.length - 1);
+  return !!top && !(target && top.contains(target));
+}
+
+/** Follows `isCovered` as dialogs and sheets open and close. */
+function useCovered(target: Element | null): boolean {
+  const [covered, setCovered] = React.useState(() => isCovered(target));
+  React.useLayoutEffect(() => {
+    const check = () => setCovered(isCovered(target));
+    check();
+    if (typeof MutationObserver === "undefined") return;
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { childList: true });
+    return () => observer.disconnect();
+  }, [target]);
+  return covered;
+}
+
+/**
  * The running tour: a dim layer with a cutout around the step's target and a
  * bubble beside it. It runs the step's `before`, waits for the target, keeps
  * the cutout on the target while it moves or resizes, and handles the
- * keyboard. Rendered by `GuideProvider` while a tour runs.
+ * keyboard. While a dialog covers the target, the tour draws nothing and
+ * leaves the keyboard alone, and it continues at the same step when the dialog
+ * closes. Rendered by `GuideProvider` while a tour runs.
  */
 export function TourOverlay({ guide, step, onNext, onBack, onStop }: TourOverlayProps) {
   const current = guide.steps[step];
@@ -155,6 +185,8 @@ export function TourOverlay({ guide, step, onNext, onBack, onStop }: TourOverlay
 
   const element = state.status === "ready" ? state.element : null;
   const ready = state.status === "ready";
+  const covered = useCovered(element);
+  const shown = ready && !covered;
 
   // Track the target's rect through resizes, scrolls and layout shifts.
   React.useEffect(() => {
@@ -217,16 +249,16 @@ export function TourOverlay({ guide, step, onNext, onBack, onStop }: TourOverlay
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ready, step]);
+  }, [shown, step]);
 
   // Move focus to the bubble when a step is shown.
   React.useEffect(() => {
-    if (ready) bubbleRef.current?.focus({ preventScroll: true });
-  }, [ready, step]);
+    if (shown) bubbleRef.current?.focus({ preventScroll: true });
+  }, [shown, step]);
 
   // A step that advances on the target advances after the click reaches it.
   React.useEffect(() => {
-    if (!ready || !element || current?.advanceOn !== "target") return;
+    if (!shown || !element || current?.advanceOn !== "target") return;
     const onClick = (event: MouseEvent) => {
       if (event.target instanceof Node && element.contains(event.target)) {
         setTimeout(() => handlers.current.onNext(), 0);
@@ -234,10 +266,12 @@ export function TourOverlay({ guide, step, onNext, onBack, onStop }: TourOverlay
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [ready, element, current?.advanceOn]);
+  }, [shown, element, current?.advanceOn]);
 
-  // Keyboard, in the capture phase so it runs before a dialog under the tour.
+  // Keyboard, in the capture phase so it runs before a dialog that holds the
+  // target.
   React.useEffect(() => {
+    if (covered) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key === "Escape") {
@@ -267,9 +301,9 @@ export function TourOverlay({ guide, step, onNext, onBack, onStop }: TourOverlay
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, []);
+  }, [covered]);
 
-  if (!current || typeof document === "undefined") return null;
+  if (!current || covered) return null;
 
   const cutout = rect ? cutoutBox(rect) : null;
   const position: BubblePosition = placeBubble(
@@ -289,8 +323,8 @@ export function TourOverlay({ guide, step, onNext, onBack, onStop }: TourOverlay
       data-slot="guide-overlay"
       className={cn(portalThemeClass, "fixed inset-0")}
       style={{ zIndex: GUIDE_OVERLAY_Z_INDEX, pointerEvents: "none" }}
-      // Pointer events stop here, so a dialog under the tour does not read a
-      // press on the bubble as a press outside itself.
+      // Pointer events stop here, so a dialog that holds the target does not
+      // read a press on the bubble as a press outside itself.
       onPointerDown={(event) => event.stopPropagation()}
     >
       {cutout ? (

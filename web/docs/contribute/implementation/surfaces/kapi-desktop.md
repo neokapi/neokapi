@@ -23,7 +23,7 @@ apps/kapi-desktop/
 
 ## Home for all projects {#home-for-all-projects}
 
-`host.App.ContextStandings` reads the log once and answers with a
+`host.App.ContextStandings` reads the log once and returns a
 `ContextProjectStanding` for each registered project:
 
 - `suggested` and `conflicts`, which the row under **Needs you** adds up
@@ -33,14 +33,14 @@ apps/kapi-desktop/
 The numbers come from the log, so they are there for a project whose stores do
 not open. `projector.CheckContextStores` finds the reason. It compares the
 migration ledger of each store in the project's context database (`terms`,
-`memory`, `voice`, `history`, `workhome`) with the migrations this build knows,
-and writes nothing. A project the workspace holds no context for is not opened.
+`memory`, `voice`, `history`, `workhome`) with the migrations in this build, and
+writes nothing. A project the workspace holds no context for is not opened.
 
 **What changed** reads `ContextFeed` with an empty project key, which is every
 project's log. `changesOf` in `frontend/src/components/WhatChanged.tsx` reduces a
 session to a row for each rule it touched. A session that only counted evidence
-(`signal`) changed no rule and is left out. A person's day can span projects, and
-then each row names its own.
+(`signal`) changed no rule and is left out. A person's day can span projects,
+and then each row shows its own.
 
 A row under **Needs you** opens the project's tab on `review:suggestions`.
 
@@ -60,11 +60,11 @@ address of a page: `<place>:<page>`, or `<place>:<page>:<detail>` for a page
 that opens on one thing. `content:document:<path>:<block>:<edition>:<back>` is a
 [document](#document-page) at one text, with each part URI-encoded and the empty
 ones at the end left out. `home:activity:<session>` is one session of the feed. The prefix `all:` marks a page of All projects, such as
-`all:settings:plugins`. `ViewSwitch` draws the page an address names inside
+`all:settings:plugins`. `ViewSwitch` draws the page of an address inside
 `PlaceFrame`, which draws the tabs.
 
 `SessionState` keeps the open projects and which one was in front, and no
-address. An address can therefore change with the page it names. Every reader of
+address. An address can therefore change with its page. Every reader of
 an address takes it from the table: the tabs, the guided tours
 (`guide/guides.ts`), the targets of the shared screens (`lib/screenTargets.ts`)
 and the action of a failed run (`backend/runerror.go`), whose constants a
@@ -106,18 +106,18 @@ A project with no file yet shows that list on its Home as well.
 
 `RunChecks` gives each finding a `place`, a passage address as JSON, and a `rev`,
 the revision of the text there (`findingPlace`). The frontend sends `place` to the
-`Passage` binding as it is. The binding answers with `passage` or with `error`, the
-change service's error, and opens an engine of its own for each read, because a
+`Passage` binding as it is. The binding returns `passage` or `error`, the change
+service's error, and opens an engine of its own for each read, because a
 check holds the App it runs on.
 
 A checkout finds its marks by checking the file, which takes several times as long
-as reading it. So `PassageAt` with `textFirst` asks twice: for the text at once, and
-for the text with its marks when the reader has stayed on the place for 250 ms. It
-gathers the marks of one place at a time, and asks for none after the reader has left
-the place. A held `j` starts one check, for the finding it stops on. If the second
-read fails, the text stays and the marks are shown as not checked. `useTabPassages`
-keeps an answer for 30 seconds, and reads again when the project's files, its context
-or its written content change.
+as reading it. So `PassageAt` with `textFirst` sends two requests: for the text
+at once, and for the text with its marks when the reader has stayed on the place
+for 250 ms. It gathers the marks of one place at a time, and requests none after
+the reader has left the place. A held `j` starts one check, for the finding it
+stops on. If the second read fails, the text stays and the marks are shown as
+not checked. `useTabPassages` keeps a response for 30 seconds, and reads again
+when the project's files, its context or its written content change.
 
 A project with nothing translated yet has several findings on every block. The list
 shows the first twelve of each file and adds fifty for each **Show more**.
@@ -146,15 +146,17 @@ translation.
 
 One read of `ReaderFile` serves every language of the document, and checking the file
 takes many times as long as reading its rules. So going to another language reads the
-text and the rules, and checks nothing. The findings are read again when the backend
-tells of a change, and when a language is opened more than 30 seconds after the last
-read. In the second case the known findings stay on screen meanwhile. The rules of the
-language before are taken away at once, as its text and its marks are.
+text and the rules, and checks nothing. The findings are read again when the
+backend reports a change, and when a language is opened more than 30 seconds
+after the last read. In the second case the known findings stay on screen
+meanwhile. The rules of the language before are taken away at once, as its text
+and its marks are.
 
-The backend's events tell of a file, a rule or a run. A decision writes none of
+The backend's events report a file, a rule or a run. A decision writes none of
 them, so after each change set the page reads the text and the findings again
 itself. The port it gives `DocumentChecks` stays the same from one read to the next,
-since that panel starts anew with another port and would forget what became of a fix.
+since that panel starts anew with another port and would lose what became of a
+fix.
 
 `TypedTextProvider` holds the tab whose page has words that are not saved. The tab
 manager and the close of a tab ask through its `leave`, and the window's close dialog
@@ -170,7 +172,7 @@ per tab while the app runs (`lastPosition`), for the way back.
 | **Explore** (`context:explore`) | the project's files on a map and the context graph by file and by word, through `@neokapi/context-explorer`; the governs pane renders the same guide the retrieval surface serves ([Context retrieval](../../architecture/context/retrieval.md)) | `ContextAt`, `ContextGoverns`, `ContextLives`, `ContextRelates`, `ContextSearch` |
 | The atlas (`context:atlas`), opened from Explore | the project's context on its axes and over time, through `@neokapi/context-atlas` ([Kapi Desktop](../../architecture/surfaces/kapi-desktop.md#exploring-the-context)) | `ProjectContextAtlas`, over `host.App.ContextAtlas` |
 | **Terms** (`context:terms`) | the terms store: search, facets, provenance, concept relations | `SearchTerms` |
-| **Rules** (`context:rules`) | the rules in force that the operation log names a keeper for, newest first, with the way to Terms and Voice, which hold the others | `KeptRules`, over `host.App.ListRules` |
+| **Rules** (`context:rules`) | the rules in force that have a keeper in the operation log, newest first, with the way to Terms and Voice, which hold the others | `KeptRules`, over `host.App.ListRules` |
 | **Voice** (`context:voice`) | the whole resolved profile per point: tone, style patterns with severities and rates, term rules, examples, and the locale, channel and persona overrides as authored ([Voice profiles](../../architecture/context/voice-profiles.md)); the profile is edited here | `ProjectVoice`, `SaveVoiceProfile` |
 | **Content memory** (`context:memory`) | the content memory: search, facets, activity, provenance; hidden without a target language | `SearchMemoryEntries` |
 | **Activity** (`home:activity`) | the project's feed ([Kapi Desktop](../../architecture/surfaces/kapi-desktop.md#the-feed-of-recorded-context-operations)), with a reset to before each session; `all:home:activity` is the feed of every project | `ContextFeed`, with the project key or without one, `ContextResetScope`, `ResetContext` |

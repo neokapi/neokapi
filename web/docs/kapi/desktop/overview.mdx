@@ -50,15 +50,15 @@ foot:
 | [Settings](#project-settings) | Set up the project, connect an assistant, and share the rules |
 
 A place with more than one page shows them as tabs at the top. If a page does
-the work of a `kapi` command, the terminal icon at the end of the row names
-the command and copies it.
+the work of a `kapi` command, point at the terminal icon at the end of the row
+to see the command, and click the icon to copy it.
 
-The row at the top of the window says which project the pages are about. Each
+The row at the top of the window shows which project the pages are about. Each
 open project has a tab, and the app reopens your tabs from last time. **All
 projects**, the first tab, is always there. With it picked, **Home** covers
 every project and **Settings** holds the app's own settings. **Review**,
-**Content** and **Context** are about one project, so they ask you to choose
-one.
+**Content** and **Context** are about one project, so you choose a project
+first.
 
 ## Home, for all projects {#your-context}
 
@@ -75,7 +75,7 @@ and what changed, with the projects beside it.
 
 - **Needs you** has a row for each project with suggestions to decide, the most
   first. Click one to open the project in [Review](#decide). If a newer version
-  of kapi wrote a project's data, its row asks you to update the app.
+  of kapi wrote a project's data, its row shows that you need to update the app.
 - **What changed** lists the newest sessions in all your projects: who worked,
   when, and which rules they touched. Click a session to open it in
   [Activity](#activity). **All activity** opens the full list.
@@ -115,8 +115,9 @@ A project opens on its **Home**, which shows what needs you and what changed.
   shows the same next step.
 - **Needs you** counts what waits in [Review](#decide): suggested rules and
   terms, changes to the source text, and translations with the number in each
-  language. Click a row to open Review on it. If a run failed or the project
-  has no target folder, a row says so and links to the page where you solve it.
+  language. Click a row to open Review on it. If a run failed or the project has
+  no target folder, a row shows the problem and links to the page where you
+  solve it.
 - **Deeper look with AI** uses your AI model to read the files and suggest
   more rules, like
   [`kapi context suggest --ai`](/kapi/context-decisions#what-kapi-sees-in-the-files).
@@ -160,7 +161,7 @@ translations. `j` and `k` move through the list, and these keys decide:
 | Key | A suggestion | A source text or a translation |
 | --- | --- | --- |
 | `a` | **Keep** makes it a rule in the terms, the voice profile or the content memory. If two suggestions disagree, it keeps the one you picked. | **Approve** |
-| `r` | **Not a rule** removes it. Checks stop reporting it. | **Reject** asks what is wrong, and the next draft gets your answer. Only a translation has it. |
+| `r` | **Not a rule** removes it. Checks stop reporting it. | **Reject** opens the question "What is wrong?", and the next draft gets your answer. Only a translation has it. |
 | `e` | | **Edit** opens the text in an editor above the document. |
 | `l` | **Later** saves nothing. The row comes back when you open Review again. | **Later** does the same. |
 
@@ -168,7 +169,7 @@ Until you decide, checks report a suggestion but never fail on it. You see what
 keeping it does, and below that the sentences a check would then report, each in
 its place on the page, or the sentence the suggestion came from. A rule you keep
 applies to the next check and to every assistant that reads the project. To
-decide, you need a copy of the project on this machine. `kapi rules` asks the
+decide, you need a copy of the project on this machine. `kapi rules` shows the
 same questions. [Review your assistant's
 suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions) walks
 through them on the sample.
@@ -223,8 +224,9 @@ a cell are not shown.
   the cursor is.
 - The menu at the top picks the language. **With original** shows a translation
   beside its original. A translation that waits for a person has **Approve** and
-  **Reject**. **Reject** asks what is wrong, and [the next draft is written with
-  your answer](/kapi/recipes/review-and-approve#what-a-rejected-blocks-next-draft-is-told).
+  **Reject**. **Reject** opens the question "What is wrong?", and [the next
+  draft is written with your
+  answer](/kapi/recipes/review-and-approve#what-a-rejected-blocks-next-draft-is-told).
 - **Find** shows the texts that contain your words, in the translation or in the
   original. In a translation, **Not translated**, **Waiting for approval** and
   **Rejected** show the texts that need you, each with how many there are.

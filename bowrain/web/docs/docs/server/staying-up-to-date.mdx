@@ -45,7 +45,7 @@ For the whole path from a question to a corrected page, see
       edge: "gate met",
     },
   ]}
-  caption="A run drafts and checks. A person reviews what needs a decision. The ship gate says whether a language is ready to release."
+  caption="A run drafts and checks. A person reviews what needs a decision. The ship gate shows whether a language is ready to release."
 />
 
 - **Draft.** A run takes each piece of text as far as it can go without a
@@ -97,8 +97,9 @@ fixed once, instead of once in every language.
    never translate as **protected**, so every translation keeps them unchanged.
 2. **Hold source that is not ready.** `defaults.translate_after` in the project's
    `kapi.yaml` sets the level source text must reach: `written` (the default) or
-   `established`, which means approved. Source below it, or with a forbidden word, is **held**: the run stops with the
-   reason `source_not_ready` and tells the people who may edit the source.
+   `established`, which means approved. Source below it, or with a forbidden word,
+   is **held**: the run stops with the reason `source_not_ready`, and Bowrain
+   notifies the people who may edit the source.
    `translate_after: none` translates without waiting.
 3. **Translate.** The run reuses matches from content memory, translates the
    rest with AI and checks each result.
@@ -153,9 +154,9 @@ and the next run checks them again. To start that check yourself, see
 
 ## Follow a run {#follow-a-run}
 
-- **In the app**, the project's **Home** says how far each language is and
+- **In the app**, the project's **Home** shows how far each language is and
   whether Bowrain drafts now. **Drafting now** opens the run, where you see each
-  language and can stop it. [How drafting goes](/server/runs) explains what you
+  language and can stop it. [How drafting goes](/server/runs) describes what you
   see when drafting waits.
 - **In the terminal**, [`kapi status`](/connect/commands#status) shows how much of
   each language is translated and reviewed, and where runs happen.

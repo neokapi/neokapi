@@ -197,18 +197,19 @@ flattening, and the vocabulary registry.
 | Kapi Lab | wraps the viewer to inspect engine output; the explorers use the tree and browser views |
 | The playground and docs site | the same viewer over output produced by WASM |
 
-A preview requests nothing on a document's word. A document chooses the
-addresses in it, and loading one from the web tells its author that somebody
-opened it. The kit draws a picture, and plays a media node, only from an address
-that holds its own bytes (`data:` or `blob:`). Any other picture shows its text.
-A host that knows an address is safe gives the kit a function that resolves it.
+A preview requests nothing from an address in a document. The author of a
+document sets the addresses in it, and loading one from the web shows the author
+that somebody opened it. The kit draws a picture, and plays a media node, only
+from an address that holds its own bytes (`data:` or `blob:`). Any other picture
+shows its text. A host that has checked that an address is safe gives the kit a
+function that resolves it.
 
-The tree of a document names no picture that an Office file holds. A host that has
-the file says where each one stands (`pictures`), in the form
+The tree of a document contains no picture that an Office file holds. A host
+that has the file provides where each one stands (`pictures`), in the form
 [a passage](passages.md#pictures) gives them, and hands over the bytes of one when
 a reader comes near it (`LoadPictureContext`). The kit draws the picture in its
-text, in its table cell, or above or below its block. Without a host's word, a
-picture in a text stays a small sign with its alternative text.
+text, in its table cell, or above or below its block. Without that information,
+a picture in a text stays a small sign with its alternative text.
 
 The kit has no commit path. This keeps it a light UI package with few
 dependencies, which all of those consumers share. A host that edits builds the

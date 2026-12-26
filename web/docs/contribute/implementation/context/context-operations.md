@@ -94,11 +94,11 @@ that writes the profile.
 A suggested edit has a `voice.write` beside it that contains the whole profile
 and is not in force. `projector.WaitingVoice` reads the writes that wait, and
 `rulesview` matches each to its edit by the fingerprint. The match ignores the
-profile id, because a store may have named the profile by an id of its own.
+profile id, because a store may have given the profile an id of its own.
 `contextop.MergeVoice` applies the fields the edit changed to the profile as it
 is now. Accepting the edit records a `keep` of it and a `voice.write` of the
 merged profile, which settles the one that waited. In each project's log, that
-write names the fields it changes there. An edit that arrived without
+write lists the fields it changes there. An edit that arrived without
 its `voice.write` shows its changes and cannot be accepted, because a record
 shortens long values.
 
@@ -120,8 +120,8 @@ path and the number of items. The evidence entry contains the path and the
 An `attest` operation has an `Attestation`. It contains the item (`op`,
 `concept` or `voice_rule`), the revision read, the verdict `keep`, and a
 `ReviewBasis` (`peer`, `agent_authored`, `solo_owner`, `self_warned`). The
-writer that records the operation sets the basis. The reviewer never chooses
-it. Only a person can attest.
+writer that records the operation sets the basis. The reviewer never sets it.
+Only a person can attest.
 
 ## Term rules from an observation {#term-rules-from-an-observation}
 
@@ -338,8 +338,8 @@ A server runs admission on a log transaction (`contextop.LogTx`: `Select` and
 transaction: the segment, a verdict for each suggestion, and a judgement for
 each admitted governed operation. This works the same on PostgreSQL and
 SQLite. A push, the push worker, the server's context ledger, and the terms
-and voice writers all append through it. Admission judges each append by the
-request's principal. The push worker reads the principal from the commit.
+and voice writers all append through it. Admission checks each append against
+the request's principal. The push worker reads the principal from the commit.
 Every append takes the workspace's lock first, before a store's own lock and
 before any project's lock. So two appends never wait on each other in
 opposite orders.
@@ -398,15 +398,15 @@ difference that the terms do not show yet, or a `rules.write` for a rule of the
 whole workspace. For a release it compares after all released operations, so a
 write that the push brought counts, even if it comes after the keep.
 
-A rule that an agent wrote with `kapi apply` is refused by the gate and waits as a
-suggestion. `ProjectLog.ledger` reads such an operation only once an admitted one
-names it, for example its keep. A correction that still waits is therefore no
-evidence for any rule.
+A rule that an agent wrote with `kapi apply` does not pass the gate and waits as
+a suggestion. `ProjectLog.ledger` reads such an operation only once an admitted
+one refers to it, for example its keep. A correction that still waits is
+therefore no evidence for any rule.
 
 The operations and the writes are admitted as one answer. The writer name of
-their segment is the server's own, and a push under that name is refused. So the
-cause that such a write names can be trusted. When a member wrote a term in a
-checkout, the write counts as settled by its rule only if the same member's
+their segment is the server's own, and a push under that name is rejected. So
+the cause recorded in such a write can be trusted. When a member wrote a term in
+a checkout, the write counts as settled by its rule only if the same member's
 answer was admitted and the term reads as the rule gives it.
 
 `admission.CarryOutPast` handles the answers of older logs. The server calls it
@@ -419,9 +419,10 @@ logs how many rules of a project it put in force, took out and left waiting.
 
 For a decision that a push brought, the carrier also reads who wrote its words
 (`sentWords`). A write that somebody made after the decision stays if the terms
-still do what the rule says, with the same word to write instead. A rule that records no status takes the one its push gave the word
-to write, so a word entered as `approved` does not become `preferred`. Everything
-else is written as the rule says, and the difference shows it.
+still have the effect of the rule, with the same word to write instead. A rule
+that records no status takes the one its push gave the word to write, so a word
+entered as `approved` does not become `preferred`. Everything else is written as
+in the rule, and the difference shows it.
 
 What waits is decided on the governed rules (`admission.InForce`). What a reviewer
 is shown (`admission.Changes`) holds each term with its whole standing instead
@@ -429,8 +430,8 @@ is shown (`admission.Changes`) holds each term with its whole standing instead
 `markStated` sets `Difference.Stated` on a term that a ledger rule of the same
 change states. It renders the terms that `projector.WithRule` writes for the rule
 where the project has none, and compares the whole of both, so a new field of a
-term counts as a difference until a rule can say it. A form of the word to avoid
-that the rule names is no difference.
+term counts as a difference until a rule can contain it. A form of the word to
+avoid that is in the rule is no difference.
 
 A `log.release` with `terms: true` lists what its operations change together with
 the store writes that its approval adds. One without the field comes from a server
@@ -483,8 +484,8 @@ to. Some rows have no admitted operation behind them. Examples are rows
 written before every write was recorded, or while a project of the workspace
 had no log. The server drops such rows when it brings the rows to the logs, for
 terms and voice alike. The server records nothing on its own account to keep
-such a row. A person can restore it with a write that admission judges, such
-as a manager's push.
+such a row. A person can restore it with a write that passes admission, such as
+a manager's push.
 
 At start, the server rebuilds the rows of each workspace whose logs contain an
 object that no reader accepts under the server's writer name
@@ -504,8 +505,8 @@ checkout's log applies that verdict. The verdict stays on the checkout: the
 checkout records it as already present on the remote, so no push sends it.
 Its id sorts just after the operation it refers to. So a later server verdict
 that reinstates the operation sorts after it and applies. kapi rejects a pull
-from a governing remote through a projector that cannot report which kinds
-the remote judges. No push may write under `judged/`.
+from a governing remote through a projector that cannot report which kinds of
+operation need such a verdict. No push may write under `judged/`.
 
 ## Command and agent surfaces {#command-and-agent-surfaces}
 
@@ -539,7 +540,7 @@ piece of evidence by its path in the project (`evidencePath`). An absolute path
 is compared with symbolic links resolved. A relative one is read from the working
 directory when a file is there, and from the project's root otherwise. The
 evidence of a change set follows the same rule when an operation records it
-(`setEvidenceInProject`). kapi refuses a file outside the project.
+(`setEvidenceInProject`). kapi rejects a file outside the project.
 
 Both also find the block of each
 quote (`withBlocks`) and set `Evidence.Unit` to its key. `kapi context suggest`

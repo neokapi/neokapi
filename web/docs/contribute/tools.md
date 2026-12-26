@@ -159,8 +159,8 @@ memoryTool := tools.NewMemoryLeverageTool(&tools.MemoryLeverageConfig{
 ```
 
 The `terms` package offers two library tools for embedding in Go, each taking a
-`Terminology` alongside its config. Neither is a registered flow tool: the tool a
-YAML flow or `kapi exec` names is `term-check`, and when a tool's schema
+`Terminology` alongside its config. Neither is a registered flow tool. In a YAML
+flow or with `kapi exec`, use `term-check`. When a tool's schema
 declares that it requires a terms store, the runner appends `term-lookup` and
 `term-enforce` after it with the run's locales.
 

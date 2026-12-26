@@ -30,8 +30,8 @@ Implements [In-app help](../../architecture/surfaces/in-app-help.md).
   heading to the next heading at the same level or above, and keeps its
   subsections. The heading is the topic's title. The first sentence of the
   first paragraph, without its markup, appears under the title in the topic
-  list. Each embedded section therefore starts with a sentence that says what
-  the part is for.
+  list. Each embedded section therefore starts with a sentence about what the
+  part is for.
 - **Dropped content.** `topicsFromDocs` drops MDX comments and the import
   lines. It also drops screenshots and videos (`ThemedImage`, `ThemedVideo`) on
   purpose, because the screen they show is already in front of the reader. It

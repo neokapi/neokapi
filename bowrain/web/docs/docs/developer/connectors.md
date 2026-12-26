@@ -20,7 +20,7 @@ Choose the interface by who initiates the exchange.
 | Server | [`bowrain/core/connector/integration.go`](https://github.com/neokapi/neokapi/blob/main/bowrain/core/connector/integration.go) | `IntegrationConnector` embeds the same base and adds `List` and `Fetch` with Bowrain content items and options. A connector that takes files, such as the forge connector, also implements `Publisher`. |
 
 A repository can use either route. A developer running kapi initiates a
-push from the checkout. A forge webhook instead asks Bowrain to fetch
+push from the checkout. A forge webhook instead starts a fetch
 from the repository, and Bowrain delivers the translations as a pull request.
 
 ## Categories {#categories}
@@ -60,13 +60,13 @@ config := map[string]string{
 }
 ```
 
-The repository URL must use https, on any port. Before each clone, pull or push, the connector resolves the host and refuses a loopback, private or link-local address. git then connects only to the addresses that passed, and it follows no redirect.
+The repository URL must use https, on any port. Before each clone, pull or push, the connector resolves the host and rejects a loopback, private or link-local address. git then connects only to the addresses that passed, and it follows no redirect.
 
 ### ForgeConnector {#forgeconnector}
 
 Wraps the git connector for GitHub/GitLab repositories and adds branch-and-pull-request delivery: a push webhook triggers the server, and results come back as one pull/merge request that every delivery updates in place. See [GitHub / GitLab connector](/server/connectors/github) for configuration.
 
-`Publish` takes a `DocumentTranslation` for each document and language, and answers a `PublishReport`:
+`Publish` takes a `DocumentTranslation` for each document and language, and returns a `PublishReport`:
 
 1. The delivery branch is recreated from the tracked branch.
 2. The file connector reads each `Source` again with a skeleton (`format.NewWiredSkeleton`). `core/reconcile` matches the texts it reads to the durable keys, content hashes and context hashes in the request, so two equal texts keep their own translations. The format's writer puts the rest of the file back byte for byte.

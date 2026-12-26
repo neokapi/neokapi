@@ -62,7 +62,7 @@ the name's own slug; name it in `--instead-of` when the project avoids it too.
 A note applies only where the assistant found it: in the part of the project
 the file in `--seen-in` belongs to. Applying it more widely is a person's decision
 in review. You can give the file by any path, and kapi records its path in the
-project. It refuses a file outside the project.
+project. The command fails for a file outside the project.
 
 Everything one assistant run records belongs to its **session**. An assistant
 that recorded something ends its report with the session's id and the command
@@ -88,7 +88,7 @@ patterns it finds in them, with no AI model:
 | It finds | It suggests |
 | --- | --- |
 | one word written more than one way, such as `e-mail` and `email` | the form written most often, instead of the others |
-| three or more words a starter voice pack avoids, in a project that binds no voice | a note naming the pack and the words |
+| three or more words a starter voice pack avoids, in a project that binds no voice | a note with the pack and the words |
 | most blocks with a personal pronoun addressing the reader as you, and none saying we | a note that the files address the reader as you |
 
 ```bash
@@ -107,9 +107,9 @@ through `term-extract` and `voice-infer`, and records what the model proposes
 the same way. A term is recorded when it appears in two or more blocks exactly
 as the model wrote it; a term spelled more than one way in the files is left to the
 spelling suggestion in the table. A name with spellings to
-avoid, such as `Harbor Help`, becomes a term rule; a single word becomes a
-note naming the term. Each voice measure the model reads becomes a note that
-names it, such as `(sentence_length: short)`; in a project that binds a voice,
+avoid, such as `Harbor Help`, becomes a term rule; a single word becomes a note
+about the term. Each voice measure the model reads becomes a note that contains the
+measure, such as `(sentence_length: short)`; in a project that binds a voice,
 no voice measures are recorded. These suggestions are recorded as found by
 kapi with the model's name, and the line before them shows the model, the
 blocks it read and the tokens the provider reported. The model reads a
@@ -176,9 +176,9 @@ Suggested
 ```
 
 A suggestion that one assistant records again in a later session stays one
-question, which says how often it was suggested and when last. One answer
-settles all of them. A suggested change to a voice lists each field as the voice
-reads now and after the change:
+question. The question shows how often the suggestion was recorded and when it
+was last recorded, and one answer settles all of them. A suggested change to a
+voice lists each field as it is now and as it is after the change:
 
 ```
 [2/2] Accept this change to the voice "Shop pages"?  #0wrdc6tg5z
@@ -368,10 +368,10 @@ You and Maria Schmidt both changed the term "sign in".
 ```
 
 Keep one with its command, or change the part again to write a third version.
-Then push. Your colleague gets the result and isn't asked again.
+Then push. Your colleague gets the result and does not see the question again.
 
 `kapi pull` and `kapi context review` show the same two versions, and
-`kapi status` names what is open. Until you choose, your checkout works with the
+`kapi status` lists what is still open. Until you choose, your checkout works with the
 later version.
 
 ## Where a rule applies {#where-a-rule-holds}
@@ -456,7 +456,7 @@ assistant does as your own decision.
 | `KAPI_AGENT_NAME` | what the assistant is called, in a tool that kapi does not recognise |
 | `KAPI_AGENT_SESSION` | the id that groups this run, for the same case |
 
-Setting the name or the session is enough to say that an assistant is at work.
+Set either the name or the session, and kapi treats the run as an assistant's.
 
 When the host provides no session id, kapi derives one from the process tree,
 so the commands of one run share a session. On Windows, where that information

@@ -53,7 +53,7 @@ webhook delivery live in `bowrain/event`.
 | Event                        | Emitted when                                   |
 | ---------------------------- | ---------------------------------------------- |
 | `block.created`              | A block is stored for the first time           |
-| `block.updated`              | Blocks are updated. A write of many blocks sends one event per 1,000 blocks, listing them in `block_ids` with their number in `block_count`; a one-block event also names it in `block_id` |
+| `block.updated`              | Blocks are updated. A write of many blocks sends one event per 1,000 blocks, listing them in `block_ids` with their number in `block_count`; a one-block event also has its id in `block_id` |
 | `block.deleted`              | A block is deleted                             |
 | `project.created`            | A project is created                           |
 | `project.updated`            | A project is updated                           |
@@ -88,7 +88,7 @@ webhook delivery live in `bowrain/event`.
 | `review.decided`             | One block's target is approved, rejected, or un-reviewed |
 | `review.bulk_approved`       | An approve-passing pass promotes a language's passing targets |
 | `review.push_decided`        | A push moves review states in a language: one event per push and language, with the count per decision in `decisions` and the push's `correlation_id` |
-| `source.approval.proposed`   | A push contains source approvals the pusher may not make, and they are sent to a reviewer. A push sends one event per 200 approvals, listing them in `proposals` with their number in `proposal_count`; a one-approval event also names it in `proposal_id` |
+| `source.approval.proposed`   | A push contains source approvals the pusher may not make, and they are sent to a reviewer. A push sends one event per 200 approvals, listing them in `proposals` with their number in `proposal_count`; a one-approval event also has its id in `proposal_id` |
 | `source.approval.accepted` / `source.approval.declined` | A reviewer accepts or declines a proposed source approval |
 | `source.approval.lapsed`     | The source of a proposed approval changes before anyone decides it. A write that lapses many sends one event per 200, listed in `proposals` like `source.approval.proposed` |
 | `source.proposal.settled`    | A write gives a text the wording that an open proposal asked for. The proposal is closed, and the actor is who wrote it, or `system` when the text already had the wording as somebody approved the proposal. The data is that of `source.approval.lapsed` |
@@ -114,9 +114,9 @@ and `source.preview.pushed` also carries the overlay's origin as
 `github_pull_request` and `owner/repo#142`. An event about an overlay files
 no activity-feed entry and notifies no one, because an overlay is shown where
 it came from. No `quality.gate.*` event is published for an overlay.
-`forge.draft_label.refused` names the overlay in `stream` but carries no
+`forge.draft_label.refused` has the overlay in `stream` but carries no
 `stream_kind`: it notifies the members who manage the project, and only them,
-because the check on the pull request names none of them.
+because the check on the pull request lists none of them.
 
 When a pull request merges into the tracked branch, a reviewer's decisions on
 recycled translations in its overlay become decisions on main, attributed to
@@ -177,7 +177,7 @@ publishes nothing.
 - An announced failure whose gate is met again publishes `quality.gate.pass`
   and is cleared.
 - Translations that fail because the server's checks changed publish nothing.
-  A verdict names the revision of the checks that made it (`shipGateAlgorithm`).
+  A verdict has the revision of the checks that made it (`shipGateAlgorithm`).
   When a translation passed another revision and was not written since, its
   verdict is marked `found_by_new_checks` until the translation passes. A
   `checks` gate that is unmet only because of marked translations opens no

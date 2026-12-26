@@ -253,10 +253,10 @@ renest, and the JSX follows. Anything the builder cannot match is escaped as
 text, and never emitted raw. An interchange token leaking into the DOM must
 never happen.
 
-ICU is the documented exception. A plural depends on a runtime value, so no
-build step can choose the form. Blocks with ICU therefore keep a runtime call
-**even in inline mode**, with the translated template written in as the call's
-fallback. The dictionary fetch goes away, and the small resolver stays.
+ICU is the documented exception. A plural depends on a runtime value, so the
+form cannot be selected in the build. Blocks with ICU therefore keep a runtime
+call **even in inline mode**, with the translated template written in as the
+call's fallback. The dictionary fetch goes away, and the small resolver stays.
 Emitting the source-locale form would be silently wrong, and inlining a runtime
 choice would produce invalid JSX.
 

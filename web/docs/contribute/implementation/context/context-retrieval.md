@@ -60,8 +60,8 @@ scope, the provenance and every other note, is in the JSON and in `--explain`.
 
 ## Rules files {#rules-files}
 
-kapi also writes the response to files that an agent reads without asking
-(`host/rulesfiles.go`). kapi resolves the response at the project's default
+kapi also writes the response to files that an agent reads without a call to
+kapi (`host/rulesfiles.go`). kapi resolves the response at the project's default
 point and at every place a collection item reads (one response per distinct
 point), and writes these files:
 
@@ -210,7 +210,7 @@ replacements and note text. Agents can use earlier observations as context.
 Only a signal from a person establishes them as rules
 ([Context operations](/contribute/architecture/context/context-operations)).
 
-Thin and empty by-location responses explain the available coverage and ask for
+Thin and empty by-location responses show the available coverage and prompt for
 observations about project names, spelling and writing style. If suggestions
 are pending, the note reports their count and review status. By-content
 responses include this note only when the result is empty.

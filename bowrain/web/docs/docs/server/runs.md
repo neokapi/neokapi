@@ -7,18 +7,18 @@ keywords: [drafting, runs, run now, stop, paused, out of credits, AI usage limit
 
 # How drafting goes
 
-Bowrain drafts in the background. **Home** shows how far it is, and says when it
+Bowrain drafts in the background. **Home** shows how far it is, and when it
 waits for something you can change.
 
-[How content stays up to date](/server/staying-up-to-date) explains what a run
+[How content stays up to date](/server/staying-up-to-date) describes what a run
 does with your content.
 
 ## On Home {#a-streams-state}
 
 Pick a project at the top of the app and open **Home**. **Languages** has a row for
-each language. The line under them says how drafting goes:
+each language. The line under them shows how drafting goes:
 
-| It says | What it means |
+| It shows | What it means |
 | --- | --- |
 | **Drafting now** | A run is at work. Select the words to open [its page](#a-runs-state). |
 | **15 texts to draft** | These texts have no draft, or their draft is of an earlier original. **Run now** drafts them. |
@@ -41,10 +41,10 @@ starts by itself once it is.
 
 ## The page of a run {#a-runs-state}
 
-**Drafting now** opens the page of the run. A card under **What changed** that says
-what Bowrain drafted leads there too.
+**Drafting now** opens the page of the run. So does a card under **What changed**
+that lists what Bowrain drafted.
 
-The page says what started the run and when. Each language has a row: how many of its
+The page shows what started the run and when. Each language has a row: how many of its
 texts are drafted, how many of those with AI and how many recycled, and how many
 fail a check. **Details** has the messages of the run.
 
@@ -63,11 +63,11 @@ Drafts that are done stay, and nothing is charged twice.
 | **The monthly AI limit is reached** | Wait for the first of the month, when the count starts again. The limit guards a workspace against runaway use. Whoever runs the Bowrain server can raise it. |
 | **The AI provider rejects the key** | An owner or admin corrects the workspace's own key under **AI settings**. |
 | **The AI provider's quota is used up** | An owner or admin raises the quota at the provider of the workspace's own key. |
-| **The AI service is not available** | Nothing. Bowrain keeps trying, and continues when the service is back. |
-| **Drafting waits for the source text** | Somebody corrects or approves the source text in kapi and pushes it. **Needs you** names the documents. See [Reviewing the source first](/server/review#source-review-the-first-worklist). |
+| **The AI service is not available** | Nothing. Bowrain keeps trying the service, and goes on when it responds. |
+| **Drafting waits for the source text** | Somebody corrects or approves the source text in kapi and pushes it. **Needs you** lists the documents. See [Reviewing the source first](/server/review#source-review-the-first-worklist). |
 | **Drafting is off for this stream** | The stream belongs to a [pull request preview](/server/pull-request-previews) without drafts. Its texts wait for main, or until somebody turns drafting on. |
 
-Bowrain looks at the credits and the limits every minute. When a reason ends, it
+Bowrain checks the credits and the limits every minute. When a reason ends, it
 starts a run or adds the texts to one that is at work. This is also true in a
 project that [waits until somebody starts a run](/server/staying-up-to-date#draft-at-once-or-wait).
 
@@ -78,7 +78,7 @@ still shows texts to draft after such a run, click **Run now**.
 
 After three drafts of a document in one language that leave texts open, Bowrain
 stops drafting that document in that language. The others go on. **AI could not
-draft some documents** under **Needs you** names them.
+draft some documents** under **Needs you** lists them.
 
 - Translate the open texts yourself. A link opens each document in its language.
 - Or change the original. Bowrain then drafts the document again.
@@ -98,13 +98,13 @@ wrote stays as it is. See
 
 ## Translations made with an older prompt {#older-prompt}
 
-Now and then Bowrain changes what it tells the AI model. **Needs you** then says how
-many AI translations were made with an older prompt, and about how many credits it
-costs to translate them again:
+Now and then the instructions that Bowrain sends to the AI model change. **Needs
+you** then shows how many AI translations were made with an older prompt, and about
+how many credits it costs to translate them again:
 
 - **Translate again** drafts them again on every stream and checks the result.
   What a person wrote stays as it is.
-- **Keep** leaves them as they are. Bowrain asks again only after the next change.
+- **Keep** leaves them as they are. The choice comes back only after the next change.
 
 Both need the permission to manage the project, and the audit log records who chose.
 
@@ -114,7 +114,7 @@ project property `redraft_on_contract_change`:
 
 | Setting | Value | What happens |
 | --- | --- | --- |
-| Ask | `ask` (the default) | **Needs you** asks. |
+| Ask | `ask` (the default) | You choose under **Needs you**. |
 | Translate again | `always` | Each document is drafted again in its next run or check. |
 | Keep them | `never` | They are kept. |
 
@@ -123,7 +123,7 @@ To set it with the API, send
 `PATCH /api/v1/<workspace>/<project>`.
 
 In a terminal, `kapi up --redraft=redraft` and `kapi up --redraft=keep` choose for
-the project before the server's run starts, and say how many translations the
+the project before the server's run starts, and print how many translations the
 choice covers. They need the same permission. Without the flag, the setting applies.
 
 ## In the terminal {#in-the-terminal}

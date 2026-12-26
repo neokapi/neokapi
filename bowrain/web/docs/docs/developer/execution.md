@@ -41,7 +41,7 @@ The runner uses the framework's `core/function` runtime. Blob transfers
 belong to the host in `functionrunner/blobs.go`.
 
 Over HTTP every invoke carries the bearer token
-`BOWRAIN_FUNCTIONS_RUNNER_TOKEN`. To rotate it without refused invokes, start
+`BOWRAIN_FUNCTIONS_RUNNER_TOKEN`. To rotate it without rejected invokes, start
 the runner with the new token there and the old one in
 `BOWRAIN_FUNCTIONS_RUNNER_TOKEN_PREVIOUS`, move the server and worker to the
 new token, then clear the previous one.

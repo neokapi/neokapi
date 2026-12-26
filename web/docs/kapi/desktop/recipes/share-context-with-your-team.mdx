@@ -51,8 +51,8 @@ no access to it until you share it.
 Until the project is connected, the managed rung shows **Preview**, a link
 to more information, and the command that connects the project. **Preview**
 draws the project the way the server's project page draws it. Run the command
-from the project's checkout. It needs the server's plugin, and the rung says
-so when the plugin is missing. The note in the
+from the project's checkout. It needs the server's plugin, and the rung
+shows a note when the plugin is missing. The note in the
 [tour](/kapi/desktop/tour#share) gives the command and the plugin.
 
 The command, `kapi init --server`, writes the server's block into
@@ -94,7 +94,7 @@ this Mac recorded stays local, and the next sync shares it.
 When `kapi.yaml` cannot be read, for example when it still holds a `context:`
 block, the current rung shows "kapi.yaml could not be read." and the message
 of the check that failed. Remove the `context:` block: the `server:` block
-decides where the context is kept.
+determines where the context is kept.
 
 ## The same on the command line {#the-same-on-the-command-line}
 

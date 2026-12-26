@@ -329,7 +329,7 @@ button or an image keeps the prose around it:
 ```
 
 The attribute's key reads `abbr[title]`, `button[aria-label]`, `Badge[label]`,
-and so on. It names the element and the attribute and nothing else, so a
+and so on. It contains the element and the attribute and nothing else, so a
 string keeps its key whether the element stands alone or sits in a sentence,
 and wrapping prose around an existing element does not orphan its translation.
 Nesting goes as deep as the markup does: `<a title="…"><img alt="…" /></a>`

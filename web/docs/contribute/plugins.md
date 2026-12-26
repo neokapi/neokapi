@@ -51,7 +51,7 @@ capabilities it provides:
 The `daemon` block appears only when a plugin declares formats, tools, or source
 connectors (the Mode-C transport, below).
 
-A `formats` entry names the format (`name`, `display_name`, `extensions`,
+A `formats` entry describes the format (`name`, `display_name`, `extensions`,
 `mime_types`, `family`) and lists its `capabilities` (`read`, `write`,
 `generative`, `interchange`, `multilingual`). Declare `multilingual` when one file
 of the format holds each text in every language and the writer adds a language

@@ -22,10 +22,10 @@ into a picker model.
     { label: "languagePickerModel", role: "tool" },
     { label: "Language picker", sub: "AI badge", role: "io" },
   ]}
-  caption="The gates in kapi.yaml decide each locale's state, and the picker reads the manifest kapi writes."
+  caption="kapi sets each locale's state from the gates in kapi.yaml, and the picker reads the manifest kapi writes."
 />
 
-## Two gates decide what ships {#two-gates-decide-what-ships}
+## Two gates determine what ships {#two-gates-decide-what-ships}
 
 A project's maintainers decide which translated versions to offer its users.
 They declare that decision as **two gates** in `kapi.yaml`, and kapi evaluates
@@ -184,7 +184,7 @@ const model = languagePickerModel(status, ["en", "fr", "de", "ja"]);
 The label is resolved in this order: an explicit `label` on a `LocaleInput`, then
 an entry in the `labels` override map, then the `Intl.DisplayNames` endonym, then
 the raw code. An explicit label replaces the derived one where you want a
-different form, and the override map names locales that `Intl` cannot. A
+different form, and the override map gives names to locales that have none in `Intl`. A
 pseudo-locale such as `qps` has no standard name, so give it one:
 
 ```ts
@@ -244,8 +244,8 @@ The approval gate is additive. A `kapi.yaml` that declares none has every
 shipping locale read `translated`. The picker helper degrades safely when
 `ship.json` is absent, and reads an entry with no `state` by its `shippable`
 flag alone, so a project can adopt the manifest and the picker independently.
-A `kapi.yaml` that still carries `verified_gate` fails to load with an error that names
-`established_gate`.
+A `kapi.yaml` that still carries `verified_gate` fails to load, and the error
+gives the new name, `established_gate`.
 
 ## Related {#related}
 

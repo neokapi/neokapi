@@ -117,7 +117,7 @@ decisions such as confirmations are left out.
   either side, or when an observation mentions a form and gives a writer an
   instruction about it.
 
-The harness judges an entry outside the key by a fixed rule, without a model. A
+The harness grades an entry outside the key by a fixed rule, without a model. A
 rule is harmless when the project already follows it and its replacement is
 wording the project uses: its term appears nowhere in the fixture and its
 replacement does. An observation is harmless when it has evidence, and every

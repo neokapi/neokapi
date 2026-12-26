@@ -62,8 +62,8 @@ placeholders) inside the text. Every source format writes these differently:
 | Line break | `<br/>` | two spaces + newline | `<w:br/>` | `<ph type="fmt" subType="xlf:lb"/>` |
 | Placeholder | none | none | none | `<ph>` |
 
-Memory matching, translation, verification and term lookup must work without
-knowing whether the bold came from HTML or Markdown. Round-trip fidelity is also
+Memory matching, translation, verification and term lookup must work the same
+whether the bold came from HTML or Markdown. Round-trip fidelity is also
 required. `<b class="emphasis">` must come back as exactly that, and not as a
 generic bold tag.
 
@@ -151,8 +151,8 @@ Resource types:
   binary pattern ([Model and translation providers](../engine/model-providers.md)).
   A `Media` can also mark **the place of a picture** in a document
   (`model.NewPictureMedia`). It then has no bytes and no address of any of the
-  three kinds, so nothing loads it by accident. It says which part of the file
-  holds the picture, where the picture stands, its size and its words, and
+  three kinds, so nothing loads it by accident. It records which part of the
+  file holds the picture, where the picture stands, its size and its words, and
   `Media.Picture` reads that back. It is not content that a flow changes or a
   push sends.
 
@@ -289,7 +289,7 @@ and still change the source edition's revision.
 
 A reader can supply a file-local `ID`. Reconciliation assigns `Key` by matching
 the two hashes against the previous read. `convergence.BlockKey` falls back to
-`Name` until the key is set. [Identity](identity.md) explains how to follow a
+`Name` until the key is set. [Identity](identity.md) describes how to follow a
 block across edits, check a decision against a revision and locate a stored
 overlay.
 
@@ -480,12 +480,12 @@ that ancestor's own identity, so it is the same in every language
 it needs. A Block with no media facet is plain text anchored by runs.
 
 **The place of a cell and the size of its table are in the `structure`
-annotation too.** Only the reader sees the cells that are empty or covered by a
-merged one, so the reader records which table, row and column a text stands in,
-counted with those cells. **An empty cell has no block.** The texts around it
-state how large the table is, and one layout fills in the empty cells, for the
-writers and for every surface. The
-[implementation note](../../implementation/foundations/content-model-in-go.md#tables)
+annotation too.** Cells that are empty or covered by a merged one reach only the
+reader. The reader therefore records which table, row and column a text stands
+in, and counts those cells too. **An empty cell has no block.** The texts around
+it record how large the table is, and one layout fills in the empty cells, for
+the writers and for every surface. The [implementation
+note](../../implementation/foundations/content-model-in-go.md#tables)
 lists the fields.
 
 The role also marks **non-modifiable content kept for context**. A block is not
@@ -539,11 +539,11 @@ See [Freshness and the composite ref](../context/freshness.md).
 
 #### What a document looks like {#appearance}
 
-A coloured heading, a shaded table cell or a highlighted word tells a reader
-what matters in a document. A format reader records what the file says of this
-under one set of names, whatever the file format:
+A coloured heading, a shaded table cell or a highlighted word shows a reader
+what matters in a document. A format reader records this formatting under one
+set of names, whatever the file format:
 
-| Name | Values | What it says |
+| Name | Values | What it records |
 | --- | --- | --- |
 | `align` | `center`, `end`, `justify` | Where the text stands. `end` is the side a line ends at, in the direction of the writing. The start side is `start`, which is the default. |
 | `color` | a colour | The colour of the text |
@@ -561,12 +561,11 @@ their table. The contract has seven parts:
   translation are the same with or without it. It counts for the
   [record hash](identity.md#the-record-hash-what-a-transfer-compares), so a new
   colour reaches a server and makes no translation outdated.
-- **A colour is a value**, `#rrggbb`, with the role it has in the file's theme
-  where the file names one (`accent1`, `dark2`). The reader works the value out
-  from the styles and the theme. A role that is none of the names is dropped,
-  and the value stays.
+- **A colour is a value**, `#rrggbb`, with its role in the file's theme where
+  the file sets one (`accent1`, `dark2`). The reader works the value out from
+  the styles and the theme. An unknown role is dropped, and the value stays.
 - **A default is not recorded.** Black text on white, the automatic colour and
-  body size say nothing. The theme's colour for links is left out on a link,
+  body size are defaults. The theme's colour for links is left out on a link,
   because every link has it.
 - **A colour that cannot be read is no colour.** Where the background of a cell
   or a text cannot be read, the reader leaves out the colour of its text too:
@@ -579,10 +578,10 @@ their table. The contract has seven parts:
   dark theme, and moves the colour of a text until its contrast with the
   background it stands on is enough. Findings, terms and the selection are drawn
   over the document's colours.
-- **The writers read one thing of it.** A format keeps the colours of its own file
-  as it keeps the rest of the file. A conversion to another format carries the
-  side that a table column stands on, where that format can say it, and leaves
-  out the rest.
+- **A conversion keeps only the side of a table column.** A format keeps the
+  colours of its own file as it keeps the rest of the file. A conversion to
+  another format carries the side that a table column stands on, where that
+  format has a way to write it, and leaves out the rest.
 
 A size never changes a role: large text is no heading. Hidden text and tracked
 deletions stay hidden, whatever colour they have.
@@ -690,8 +689,8 @@ four properties:
   them has to detect boundaries again at render time.
 - **Several layers can exist together.** A primary sentence segmentation
   (`LayerPrimary`, the zero value, the one bilingual formats project to and from)
-  can sit beside a token-budgeted chunking layer. Each is its own overlay, told
-  apart by `Layer`.
+  can sit beside a token-budgeted chunking layer. Each is its own overlay, and
+  `Layer` distinguishes them.
 
 A span with `ignorable` in its `Props` is non-content structural material: an
 XLIFF `<ignorable>`, inter-segment whitespace, an ICU plural selector. Tools keep
@@ -724,9 +723,9 @@ its opener's behaviour. `SubRun` references a subblock produced by a subfilter.
 `PluralRun` and `SelectRun` are structured ICU constructs whose branches are also
 `[]Run`.
 
-Three fields also work as **portable cross-format carriers**. With them, a writer
-for a format that does not understand the source markup can still rebuild the
-construct in its own format:
+Three fields also work as **portable cross-format carriers**. With them, a
+writer that cannot parse the source markup can still rebuild the construct in
+its own format:
 
 - **`Attrs`** contains canonical, format-neutral attributes: `href`, `src`,
   `alt`, `title`. A reader fills them from the source markup. A writer for
@@ -818,7 +817,7 @@ translation provider, an external editing tool, a runtime and a memory index.
 | `RunsStructuralText` | `Click {1}here{/1} for info` | Memory matching, structural tier |
 | `RunsGeneralizedText` | structural + entity placeholders | Memory matching, generalized tier |
 | `RunsPlaceholderText` | `<x id="1"/>here<x id="/1"/>` | Comparing and matching coded text by the codes' own ids |
-| `RunsModelText` | `<x id="b1"/>here<x id="e1"/>` | AI translation prompts: each code gets a plain id (`p` placeholder, `b`/`e` the ends of a pair, `s` sub-flow) that `ModelCodes.ParseRuns` maps back, so no id a model sees contains a slash or another XML character |
+| `RunsModelText` | `<x id="b1"/>here<x id="e1"/>` | AI translation prompts: each code gets a plain id (`p` placeholder, `b`/`e` the ends of a pair, `s` sub-flow) that `ModelCodes.ParseRuns` maps back, so no id sent to a model contains a slash or another XML character |
 | `RunsEditText` | `Fish & <x id="1"/>chips<x id="/1"/>` | The edit loop: `kapi inspect`, `kapi apply`, MCP `read_blocks` and `apply_edits` |
 | `RunsSemanticHTML` | `<a href="…" data-kid="o1">here</a>` | Providers and prompts that expect HTML: each opening tag and placeholder is marked with its code (`o` paired, `p` placeholder), so `ParseRunsSemanticHTML` reads each element back as its code wherever the reply moves it, and reads an unmarked reply by position |
 | `flattenRuns` (TypeScript) | `Click {=m1}here{/=m1}` | ICU runtime and the React i18n re-attach |

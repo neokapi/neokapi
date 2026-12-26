@@ -76,7 +76,7 @@ store. A profile contains:
 A stored profile has versions and named tags. Its id is its name slug, both in
 a checkout and on a server. A rename therefore gives the profile a new id. A
 server keys profiles by workspace and slug, and the projects' logs fold into
-those rows. A person's save on a server names the fields it changes, so several
+those rows. A person's save on a server lists the fields it changes, so several
 people can edit one profile
 ([Terms](terms.md#saved-by-field)). A delete states the revision it read, and
 the server rejects it if the profile has changed since. Every write records one
@@ -132,7 +132,7 @@ A profile's `constraints` are **content rules that belong to the voice**.
   ([the content model](../foundations/content-model.md#span-facts)). It fails
   a check of a translation that changes one of them. The AI translate tool
   replaces the words of each selected span with a sentinel, at the span's
-  position, before the model sees them. It restores them afterwards.
+  position, before the text goes to the model. It restores them afterwards.
 
 A constraint may be scoped to exact locale, channel and persona coordinates.
 It may have an exception with a reason and an asserted approver. Overrides
@@ -251,18 +251,18 @@ The tiers rank the same way for both.
 The locale, channel and persona overrides are applied once, at the end of the
 chain. A `--channel` flag overrides the project manifest's channel for one call.
 
-The most specific tier that binds an id decides. When the store holds no
+The most specific tier that binds an id is used. When the store holds no
 profile under that id, resolution stops with an `UnresolvedBindingError` that
-names the tier and the id. It never falls through to a broader tier, because
+contains the tier and the id. It never falls through to a broader tier, because
 that tier's profile is not the one bound at the point. Each caller reports the
-error where the voice is used. A check reports it as a failing finding that
-names the point and the id. A draft written without the voice says so in its
-output. When a server holds a collection binding that no longer resolves, the
+error where the voice is used. A check reports it as a failing finding with the
+point and the id. The output of a draft written without the voice states this.
+When a server holds a collection binding that no longer resolves, the
 next push sends the collection's context again, so the binding is restored.
 
-A store that could not be read is a different case, and the error says which of
-the two it is. The voice may be there, so nothing is drafted or judged as if
-there were none: the caller tries again, or asks the person to.
+A store that could not be read is a different case, and the error shows which of
+the two it is. The voice may be there, so nothing is drafted or checked as if
+there were none: the caller tries again, or reports that the person must.
 
 ### Project manifest or server {#the-recipe-authors-one-venue-applies}
 

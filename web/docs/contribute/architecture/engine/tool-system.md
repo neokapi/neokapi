@@ -231,7 +231,7 @@ by the source language.
 A block stores its content as peer editions
 ([the content model](../foundations/content-model.md)). The edition the block was read
 in, in the language set by `SourceLocale`, anchors the document skeleton and
-inline code positions. Tools should not need to know whether a locale refers to
+inline code positions. Tools should not need to check whether a locale refers to
 that edition or to a translation. They only need the text for a given locale:
 
 ```go

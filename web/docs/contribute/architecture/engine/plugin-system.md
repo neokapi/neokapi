@@ -114,13 +114,12 @@ identity (`plugin`, `version`, `binary`, `license`, `author`, `homepage`,
 ```
 
 The required fields are `manifest_version`, `plugin`, `version` and `binary`.
-`capabilities.features` optionally names behaviour that an earlier release of
-the plugin lacks. kapi uses it to say what an older plugin leaves undone, and
-ignores a name it does not know.
-The `daemon` block is present only for plugins that declare formats,
-segmenters, comment languages or source connectors (Mode C).
-`manifest.SupportedVersions` lists the manifest-document revisions that a kapi
-binary accepts. The full schema is embedded at
+`capabilities.features` optionally lists behaviour that an earlier release of
+the plugin lacks. kapi uses the list to report what an older plugin leaves
+undone, and ignores an unknown entry. The `daemon` block is present only for
+plugins that declare formats, segmenters, comment languages or source connectors
+(Mode C). `manifest.SupportedVersions` lists the manifest-document revisions
+that a kapi binary accepts. The full schema is embedded at
 `core/plugin/manifest/schema.json`, and the canonical Go types are in
 `core/plugin/manifest/manifest.go`. The wire contract is specified in
 [Plugin protocol v1](/contribute/implementation/engine/plugin-protocol-v1): every
@@ -157,15 +156,16 @@ empty.
 name* as a built-in format replaces the built-in's reader and writer. An
 example is kapi-pdfium's `pdf` over the core PDF reader. A plugin that ships a
 format under the framework's own name is written to replace it. A plugin format
-with its own name that claims an *extension* a built-in also claims (`okf_json`
-beside `json`) does not replace the built-in. Detection checks native formats
-first. The plugin's format handles the extension only where no built-in claims
-it, or where the user selects the plugin's engine with `--engine`, a project manifest's
-`defaults.engine` or `defaults.formats.<name>.engine`, or the config's
-`formats.engine` (see [the format system](format-system.md#format-detection)).
-`SetFormatSource` gives a plugin's formats `format.DefaultPluginPriority`,
-which is below `format.DefaultBuiltInPriority`. So a detector that ranks by
-priority alone (MIME type) agrees with the engine order. When two plugins use
+with its own name that registers an *extension* of a built-in (`okf_json` beside
+`json`) does not replace the built-in. Detection checks native formats
+first. The plugin's format handles the extension only where no built-in
+registers it, or where the user selects the plugin's engine with `--engine`, a
+project manifest's `defaults.engine` or `defaults.formats.<name>.engine`, or the
+config's `formats.engine` (see [the format
+system](format-system.md#format-detection)). `SetFormatSource` gives a plugin's
+formats `format.DefaultPluginPriority`, which is below
+`format.DefaultBuiltInPriority`. So a detector that ranks by priority alone
+(MIME type) gives the same result as the engine order. When two plugins use
 the same name, kapi keeps the first registration.
 
 kapi caches the parsed manifests and their compiled validators. It skips
@@ -191,10 +191,10 @@ kapi's environment **except** the provider API-key variables, because
 installing a plugin does not give it the user's model credentials. The plugin
 keeps no state between calls.
 
-A command that fails says why on stderr and exits with a code above zero. kapi
-passes the code through and prints nothing more, so with `--json` stderr holds
-the plugin's one object. A plugin that a signal ended has said nothing, and
-kapi reports it.
+A command that fails prints the reason on stderr and exits with a code above
+zero. kapi passes the code through and prints nothing more, so with `--json`
+stderr holds the plugin's one object. A plugin that a signal ends prints no
+reason, so kapi reports that failure itself.
 
 #### Extending an existing command {#command-contributions}
 
@@ -326,8 +326,8 @@ released before the key was renamed does, has that extension skipped. kapi
 warns on each run with the plugin's update command, since project manifests now carry
 the replacing key and no plugin would read it.
 
-The plugin's per-machine settings (`config_namespaces`) live in a file named by
-the namespace's `app`, under the user config directory. `<APP>_CONFIG_DIR`
+The plugin's per-machine settings (`config_namespaces`) live in the config file
+of the namespace's `app`, under the user config directory. `<APP>_CONFIG_DIR`
 moves it, and without that variable `KAPI_CONFIG_DIR` does. The server plugin's
 app is `kapi-server`, which also holds the sign-in metadata (`auth.json`), so
 either variable moves both.
@@ -343,12 +343,13 @@ The manifest model alone leaves one gap. When the plugin is not installed, its
 verbs are not in the command tree, so cobra rejects them as unknown commands.
 The error gives neither the cause nor the fix. kapi handles this the same way
 as `requires:`. When the typed verb belongs to a plugin, no installed plugin
-routes it, and `kapi.yaml` declares that plugin's key, kapi explains the
-situation and offers to install the plugin. It prompts on a terminal, installs
+routes it, and `kapi.yaml` declares that plugin's key, kapi reports that the
+plugin is missing and can install it. It prompts on a terminal, installs
 under `--yes`, and then runs the verb the user typed. In CI, behind a pipe, or
 under `--quiet`, it prints both install routes (`kapi plugin install`, at the
-version released with this kapi, and the Homebrew formula) and exits `ExitUsage`. A mistyped verb that no plugin
-claims keeps cobra's error and its suggestions.
+version released with this kapi, and the Homebrew formula) and exits
+`ExitUsage`. A mistyped verb that belongs to no plugin keeps cobra's error and
+its suggestions.
 
 To do this, kapi needs one piece of data that is in the missing manifest: the
 verbs the plugin provides. A compiled-in `host.PluginHint` table stores them:
@@ -585,7 +586,7 @@ plugin. It provides a `sourcecode` reader over tree-sitter grammars. It finds
 which strings in a program are prose, which no other reader can do. A Homebrew
 cask contains both `desc "Desktop workbench…"` and
 `zap trash: ["~/Library/Caches/Kapi"]` as string literals. A pattern cannot
-tell them apart. The syntax tree can, because it records that the first is an
+distinguish them. The syntax tree can, because it records that the first is an
 argument to `desc` and the second is an element of an array. A `kapi.yaml` lists
 the calls that contain prose with `node_path_patterns`, in the same way it
 lists the keys that contain prose in YAML or JSON.

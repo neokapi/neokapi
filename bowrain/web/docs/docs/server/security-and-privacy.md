@@ -93,12 +93,12 @@ Edits are also gated by the workflow status of the content itself. A block that 
 in review requires the review permission to change; a published block requires the
 project-management permission to reopen. Publishing is treated as an approval
 step, and Bowrain can enforce **separation of duties**, so that someone other
-than a block's writer approves it. The workspace chooses the mode: off, warn
-(the self-approval is recorded but allowed), or block (the self-approval is
-rejected). Drafts that a run on the server produced are recorded with machine
-authorship, so a solo reviewer can always approve them. A translation a
-person's push brings in counts as that person's, whatever the push says about
-how it was written.
+than a block's writer approves it. An owner or admin sets the mode for the
+workspace: off, warn (the self-approval is recorded but allowed), or block (the
+self-approval is rejected). Drafts that a run on the server produced are recorded
+with machine authorship, so a solo reviewer can always approve them. A
+translation a person's push brings in counts as that person's, unless the push
+records that an agent or a run wrote it.
 
 ## The audit log {#the-audit-log}
 

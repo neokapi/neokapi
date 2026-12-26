@@ -38,7 +38,7 @@ already has the source files.
 ## One tier per store {#one-tier-per-store}
 
 The same bundle format serves as an individual exchange file and as a
-member of a package. A package producer chooses which records to include.
+member of a package. The producer of a package sets which records it includes.
 
 - The content bundle carries [blocks and editions](../foundations/content-model.md).
 - The memory bundle carries [content memory](../context/content-memory.md)
@@ -71,7 +71,7 @@ the work of reading an archive. See [package encoding and verification](../../im
 
 ## Two tiers of interchange {#two-tiers-native-and-interchange}
 
-Use the native interchange profile when both tools understand the package.
+Use the native interchange profile when both tools can read the package.
 Use XLIFF or PO when a third-party translator needs those formats. The
 [bilingual interchange decision](bilingual-interop.md) specifies how the
 returned units identify the source and target revisions. TMX and TBX serve
@@ -91,8 +91,8 @@ A context recipient checks the project identity and applies the same
 admission policy as a pull. A person cannot grant an operation authority
 by packing it. A checkpoint serves a different purpose. A reader can start
 from a compatible checkpoint and replay later operations. The ordinary
-file export of shared context leaves out checkpoints so that the receiver
-can judge the operations.
+file export of shared context leaves out checkpoints so that the receiver can
+check the operations.
 
 ## Working state, hand-off, and resume {#working-state-hand-off-and-resume}
 
@@ -132,9 +132,8 @@ tool on a package, use `kapi exec`.
 
 The cache tracks each source independently. Two documents can reuse the
 same block ID, so an overlay needs a source as well as a block identity.
-The presence of an overlay in a snapshot says what work was recorded.
-Each consumer decides whether that result still applies to the current
-source and settings.
+An overlay in a snapshot shows what work was recorded. Each consumer checks
+whether that result still applies to the current source and settings.
 
 An optional history records provenance. A broken history chain produces a
 warning on unpack. Corruption of a member's declared bytes still fails the

@@ -140,7 +140,7 @@ const ENGINES: EngineDef[] = [
     kind: "llm",
     modelKey: TEXT_MODEL_KEY,
     sizeBytes: 900_000_000,
-    note: "A small local language model asked to split the text.",
+    note: "A small local language model that splits the text.",
   },
   {
     id: "llm-gemma",
@@ -148,7 +148,7 @@ const ENGINES: EngineDef[] = [
     kind: "llm",
     modelKey: MULTIMODAL_MODEL_KEY,
     sizeBytes: 6_800_000_000,
-    note: "A larger multimodal local model asked to split the text.",
+    note: "A larger multimodal local model that splits the text.",
   },
 ];
 

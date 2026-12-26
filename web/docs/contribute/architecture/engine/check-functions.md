@@ -55,12 +55,12 @@ handles extensions that run as separate programs.
   differently from a slow function.
 - **Function.** Read the source or the requested target. Emit findings
   for blocks already supplied. An empty locale points to the source.
-  A nonempty locale must match the requested target. Finish with a
-  response that says whether the check completed.
+  A nonempty locale must match the requested target. Finish with a response that
+  shows whether the check completed.
 
 A finding can fail a content rule even when the function completes
-successfully. The host supplies the check name on each finding. The
-caller decides which findings affect acceptance of the content.
+successfully. The host supplies the check name on each finding. The rules of the
+calling application determine which findings affect acceptance of the content.
 
 ## Consequences {#consequences}
 

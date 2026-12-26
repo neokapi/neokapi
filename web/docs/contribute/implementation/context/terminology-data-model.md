@@ -226,7 +226,7 @@ for checking, and reads a reference written in it as literal characters.
 lookup options makes eligible once, and indexes them with `check.FormIndex`. The
 index holds one word of each form, the one the fewest forms share. `LookupAll`
 runs the matcher only for the terms whose word occurs in the text, so its cost
-follows the text and not the number of terms. The index names every term the
+follows the text and not the number of terms. The index contains every term the
 matcher can find: each word of a match starts and ends where a word of the text
 does. A write to the store discards the list. The SQL stores read the terms for
 each call and scan for all of them (`LookupAllTiered`).
@@ -437,7 +437,7 @@ compares them as `NormalizeForms` returns them, in any order. Case counts, since
 
 A caller classifying a replacement needs the previous terms as well as
 the proposed terms. If a reviewer bans a term while a proposal is pending,
-the caller must consider the ban before applying the proposal. The
+the caller must check for the ban before applying the proposal. The
 helpers classify the supplied values and do not read the store or record
 an approval.
 
