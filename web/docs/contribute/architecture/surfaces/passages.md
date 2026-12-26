@@ -306,7 +306,7 @@ The state of a term is one of four:
 | `used` | renders the term as its rule requires |
 | `missed` | does not render a term the document's own edition uses. The mark sits on the words that require it |
 | `wanted` | does not exist yet, and the document's own edition uses the term |
-| `avoid` | uses a word that its rule forbids |
+| `avoid` | uses a word that its rule lists as one to avoid |
 
 `fails` and `suggested` mean what they mean in a check report. A mark that fails
 breaks the check. One raised by a rule nobody has established is a suggestion
