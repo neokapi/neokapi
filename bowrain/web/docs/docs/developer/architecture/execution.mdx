@@ -7,7 +7,7 @@ import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
 # Background execution
 
-The server decides which work is due. A worker runs jobs that can take
+The server determines which work is due. A worker runs jobs that can take
 longer than a request, including extraction, translation and context scans.
 A queue transports work between processes. The job record determines
 whether that work still needs to run.
@@ -26,7 +26,7 @@ whether that work still needs to run.
     { from: 2, to: 2, label: "claim job", detail: "save progress" },
     { from: 2, to: 1, label: "acknowledge" },
   ]}
-  caption="The database holds job progress. Queue delivery can repeat. Other processes learn about changes through the event bus."
+  caption="The database holds job progress. Queue delivery can repeat. Other processes receive changes through the event bus."
 />
 
 A worker can receive a job twice or stop while a job is in progress.
@@ -41,7 +41,7 @@ can use spare capacity when no other workspace is waiting. Under contention
 a busy workspace can have a claim deferred. Rate limits apply separately
 to the provider key. Two workspaces using one key share that limit.
 [Usage accounting](/developer/architecture/workspace-access#usage)
-decides which calls count against each workspace.
+determines which calls count against each workspace.
 
 ## Optional runtimes {#runtimes}
 

@@ -1,6 +1,6 @@
 ---
 title: Events and automation
-description: How changes in Bowrain become events, who consumes them, and how automation rules, notifications and live updates hang off one bus.
+description: How changes in Bowrain become events, what consumes them, and how automation rules, notifications and live updates hang off one bus.
 ---
 
 import { KapiLink } from "@neokapi/docs-shared";
@@ -9,18 +9,18 @@ import { KapiLink } from "@neokapi/docs-shared";
 
 The run events a client reads while it watches a run are set out in
 <KapiLink to="/next/contribute/architecture/server/server-convergence">the server run contract</KapiLink>.
-This page says how Bowrain moves events between its own parts.
+This page describes how Bowrain moves events between its own parts.
 
 ## One bus between server and worker {#one-bus}
 
 The server and the worker share one event bus on Redis Streams. Each side
-publishes what it did and subscribes to what it needs: the worker announces a
-completed push, and the server's reconciler marks work from it; the server
-asks for a bundle to be published, and the worker's publisher acts on it.
+publishes what it did and subscribes to what it needs. The worker publishes the
+completion of a push, and the server's reconciler marks work from it. The server
+requests the publication of a bundle, and the worker's publisher acts on it.
 Neither calls the other directly. A single process in development uses an
 in-process bus with the same interface.
 
-Most changes reach the bus without the code that made them knowing: a
+Most changes reach the bus without any call in the code that made them: a
 decorator around the content store publishes an event for each mutation.
 
 ## Consumers {#consumers}
@@ -37,7 +37,7 @@ The main consumers are:
 - the **reconciler**, which turns pushes and context changes into marked work;
 - the **automation engine**, which matches workspace rules and runs their
   actions;
-- **notifications** and the **activity feed**, which tell people what
+- **notifications** and the **activity feed**, which show people what
   happened;
 - the **delivery publisher** in the worker (see
   [Content delivery](/developer/architecture/delivery));
@@ -46,7 +46,7 @@ The main consumers are:
 
 ## Automation {#automation}
 
-An automation rule names an event type and conditions, and runs actions such
+An automation rule has an event type and conditions, and runs actions such
 as a flow or a notice when an event matches. Each event carries the id of the
 event that caused it, so a chain of rules that triggers itself is stopped at
 a fixed depth.

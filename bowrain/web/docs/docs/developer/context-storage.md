@@ -14,8 +14,8 @@ Code paths here are relative to `bowrain/`. Start with
 the operations through the framework's `contextop.Admit`. A write, a
 verdict keeping it as a suggestion and a judgement admitting a governed
 write are distinct records. The store commits the applicable records
-together. For a governed operation to take effect a judgement must name
-it and no verdict may hold it back.
+together. For a governed operation to take effect a judgement must refer
+to it and no verdict may hold it back.
 
 A checkout exchanges log objects through the [server API](/developer/server).
 A push can carry operations with the content. Reading those operations
@@ -49,7 +49,7 @@ repair the log.
 `knowledge/changeset.go` describes the operations in a change set.
 `knowledge/submit.go` and `knowledge/merge.go` handle submission and
 merge. Keep the revision the author saw. A stale revision can return
-`ErrMergeConflict` with per-operation conflicts. The merge result names
+`ErrMergeConflict` with per-operation conflicts. The merge result lists
 the touched concepts and events for the server to publish.
 `knowledge/trial.go` and `knowledge/blastradius.go` evaluate proposals
 before a merge.

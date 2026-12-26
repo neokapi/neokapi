@@ -163,13 +163,13 @@ translations:
   string. Text with no accents never went through the catalog, and a string
   cut off before its closing marker was truncated.
 - **`qpa`** is drafted in a `kapi up` run by the `pseudo-ai` provider.
-  It answers each translate prompt with a copy of the source accented below
-  each letter, with no markers and no padding, and simulates a hosted provider's latency, rate
-  limits and failures. It exercises the whole drafting path at no cost. A
+  For each translate prompt it returns a copy of the source accented below
+  each letter, with no markers and no padding. It simulates a hosted provider's
+  latency, rate limits and failures, and exercises the whole drafting path at no cost. A
   `pseudo-ai` provider works only for the workspaces listed in
   `BOWRAIN_PSEUDO_AI_WORKSPACES`.
 
-The default delivery bar of a pseudo locale admits every review state, so a
+The default delivery bar of a pseudo locale accepts every review state, so a
 `qpa` bundle publishes drafts a real language would hold back.
 
 To see the apps in one of them:

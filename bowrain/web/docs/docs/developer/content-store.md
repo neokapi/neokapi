@@ -128,14 +128,14 @@ nothing.
 A push to main retires the items whose source file is gone. `ApplyPush` gives
 its function a `PushApplier`, whose `RetireItems` and `ReturnItem` move an item's
 content out of main and back in the push's transaction. Other reads of the store
-leave a retired item out, and `RetiredItemStore.RetiredAmong` names the retired
+leave a retired item out, and `RetiredItemStore.RetiredAmong` returns the retired
 ones among a list of paths. The contributor note
 [The server venue wire](https://neokapi.github.io/contribute/implementation/server/server-wire#retired-items)
 describes the rows.
 
 ## Streams {#streams}
 
-Every project has a `main` stream. Any other stream names a parent and records
+Every project has a `main` stream. Any other stream has a parent and records
 `base_cursor`, the parent's change-feed cursor when the stream was created. A
 stream's `kind` and properties are set when it is created and never change.
 
@@ -144,10 +144,10 @@ A stream is stored in one of two forms:
 - **Branch stream** (empty `kind`). Creation copies the parent's content into
   the stream in one transaction, and the reconciler drafts it like main.
   `MergeStream` copies it back while it holds the write lock of both streams.
-  It refuses when anything it would replace on the parent was written or
-  removed after the copy: a text, its access, a note or a decision. For that,
-  the stream's `branched_at` property holds the database cluster and snapshot
-  the copy read, and the number of rows in each table. It replaces only the
+  It fails when anything it would replace on the parent was written or
+  removed after the copy: a text, its access, a note or a decision. For that
+  comparison, the stream's `branched_at` property holds the database cluster and
+  snapshot the copy read, and the number of rows in each table. It replaces only the
   rows it copies back (`branchStreamCopies`). The parent's edit history, source
   proposals and conflicts stay, and the branch's are added to them. A conflict
   on a text where the parent has an open one stays on the branch, because
@@ -160,20 +160,21 @@ A stream is stored in one of two forms:
   read of an overlay is the parent's current content with the overlay's items
   over it. A preview push creates it, AI drafting stays off unless the stream
   opts in, and it is deleted when its origin closes or after 14 days with no
-  preview. `MergeStream` refuses it.
+  preview. `MergeStream` rejects it.
 
 `project_governance` holds a document for main, and `GetProjectGovernance`
-answers with it on every stream. A collection has a `stream` column. A stream
-sees its own collections, then those of the streams it was made from, and the
-nearest of two with one name (`bowrain/store/stream_collections.go`). A file
-names a collection its stream sees: when a stream gets one of its own, when a
-preview copies a file, when a merge replaces files and when a stream is deleted,
-the files that name a hidden one go to the nearest by that name.
+returns it on every stream. A collection has a `stream` column. A stream can use
+its own collections and those of the streams it was made from, and the nearest of
+two with one name (`bowrain/store/stream_collections.go`). The other one is hidden
+from that stream. A file is always in a collection its stream can use. When a
+stream gets a collection of its own, a preview copies a file, a merge replaces
+files or a stream is deleted, the files in a hidden collection move to the nearest
+one with the same name.
 
 `DeleteStream` removes the rows of the stream from the tables in
 `storeutil.StreamScopedTables` and `erasedWithAStream`, and `CreateStream` does
 the same for what was written under the name since. Both close the stream's open
-tasks. A test names every table with a `stream` column that either leaves out,
+tasks. A test lists every table with a `stream` column that either leaves out,
 with the reason.
 
 The word *overlay* also refers to target and annotation layers on a block

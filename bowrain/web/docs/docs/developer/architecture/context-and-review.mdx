@@ -11,22 +11,22 @@ A team can agree on what *dashboard* means across several projects and
 choose different words for it in each language. To make those choices
 portable, the server and a checkout record the same kinds of
 <KapiLink to="/next/contribute/architecture/context/context-operations">context operations</KapiLink>.
-Bowrain decides which operations take effect for the workspace. Clients
-present those decisions to reviewers.
+The server determines which operations take effect for the workspace, and clients
+show the result to reviewers.
 
 ## A project records, a workspace shares {#scope}
 
-The project log carries the operation, its attribution and the server's
-decision about its effect. A suggestion can travel with the project
+The project log carries the operation, its attribution and a judgement of
+whether it takes effect. A suggestion can travel with the project
 without becoming a rule. When the server accepts a governed write it
-records its judgement in the same transaction. Rebuilding a view reads
-that record. It never decides again using the member's current role.
+records the judgement in the same transaction. Rebuilding a view reads
+that record and never checks the member's current role.
 
 Each workspace writes a project's log under a writer id of its own, minted
 for that project and server at its first push there. The first
 account to push under a writer id holds it, and the server records the holder
-in the transaction that stores the push. A push under a writer id that another
-account holds is refused. A writer id that a claim token held passes to the
+in the transaction that stores the push. The server rejects a push under a writer
+id that another account holds. A writer id that a claim token held passes to the
 member who redeemed the claim.
 
 A push lands whole or not at all. Of a push that fails, no reader of the log
@@ -50,7 +50,7 @@ same word different meanings.
     { label: "tableau de bord", sub: "French wording", edge: "review a proposal", role: "translate" },
     { label: "Article in French", sub: "one use of the term", edge: "check the text", role: "qa" },
   ]}
-  caption="The source decision can affect many articles. A translation applies to one language. Approving the article decides that particular use."
+  caption="The source decision can affect many articles. A translation applies to one language. Approving the article covers that one use."
 />
 
 A scan supplies evidence for a concept. Keeping a source candidate can
@@ -81,7 +81,7 @@ the same edit, the server closes it. An answer to the rule itself, a
 keep or a drop, by a member who may approve the change withdraws it too. The
 same answer from anybody else is recorded as a suggestion, unless the waiting
 change is their own, and the change stays with its reviewer. The activity feed lists the write
-as proposed while it waits. The entry for its approval names the reviewer and
+as proposed while it waits. The entry for its approval shows the reviewer and
 the member who proposed it. See <KapiLink to="/next/contribute/architecture/context/terms#governed-writes-in-a-shared-log">governed writes in a shared log</KapiLink>.
 
 An answer about a term rule also writes the term, so the rule governs the
@@ -95,7 +95,7 @@ wording recorded a self-review of it. The card still waits for another
 member's approval, and `own_work` is set only for wording the caller wrote by
 hand.
 
-The workspace graph answers where a concept is already used. To estimate
+The workspace graph shows where a concept is already used. To estimate
 the effect of a proposed change, the knowledge service evaluates the draft
 against content, each project's texts under the terms that apply in that
 project. Stored relationships alone cannot predict matches for a new spelling.
@@ -107,7 +107,8 @@ suggested rule or term, a proposal about a source text and a waiting
 translation are kinds of entry in it. Each entry is an address in the form of
 the <KapiLink to="/next/contribute/architecture/surfaces/passages">passage contract</KapiLink>
 with one line about what waits. The queue holds no copy of a decision: an
-entry comes from the store that owns it, and the route of its kind decides it.
+entry comes from the store that owns it, and is decided through the route of its
+kind.
 
 A suggestion for a term of the whole workspace stands in the log of every
 project. It is one entry, under the first project the queue covers, and one
@@ -121,7 +122,7 @@ suggestion is dropped. A reader who may not keep the suggestion still gets the
 proposal.
 
 The server applies the reader's permissions before it counts. The number a
-reader sees is the number of entries they may answer, so it tells them
+reader sees is the number of entries they may answer, so it reveals
 nothing about work in a project or a language they cannot reach. Pages follow
 the key of the last entry. A decision made between two pages hides no other
 entry.
