@@ -7,6 +7,7 @@
   "job-failures": "{{.Count}} {{.JobKind}} j̣ọḅṣ ḍịḍ ṇọṭ f̣ịṇịṣḥ ({{.WorkspaceName}})",
   "notification": "{{.Title}} (Bowrain)",
   "payment-failed": "P̣ạỵṃẹṇṭ f̣ạịḷẹḍ f̣ọṛ ỵọụṛ ṣụḅṣçṛịp̣ṭịọṇ ({{.WorkspaceName}})",
+  "project-claim": "Ỵọụṛ p̣ṛọj̣ẹçṭ ọṇ Bowrain ịṣ ṛẹạḍỵ",
   "review-request": "Ẉạịṭịṇg̣ f̣ọṛ ỵọụṛ ṛẹṿịẹẉ: {{.ChangeSetName}} ({{.WorkspaceName}})",
   "subscription-changed": "Ỵọụṛ ṣụḅṣçṛịp̣ṭịọṇ ḥạṣ ḅẹẹṇ ụp̣ḍạṭẹḍ ({{.WorkspaceName}})",
   "task-assigned": "{{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}})",

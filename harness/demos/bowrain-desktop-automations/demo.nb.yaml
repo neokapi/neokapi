@@ -1,7 +1,6 @@
 id: bowrain-desktop-automations
 title: Ingen trenger å huske å oversette noe
 subtitle: "En regel utløses ved push, og en kjøring oppdaterer prosjektet."
-tagline: the server-side platform companion to kapi
 kind: use-case
 publishAs: bowrain-desktop-automations
 terminal: desktop
@@ -34,7 +33,7 @@ narration:
     beat: run-now
     caption: En kjøring startet manuelt.
     hold: 15
-    crop: { selector: '[data-testid="runs-list"]' }
+    crop: { selector: '[role="dialog"]' }
     text: >-
       «Kjør nå» starter neste kjøring manuelt. Velg omfanget, så starter en kjøring på serveren med teamets nøkler og kontrollpunkter. Den vises øverst i tabellen med én gang.
   - id: settled
@@ -42,8 +41,7 @@ narration:
     beat: settled
     caption: "Oppdatert, eller venter på vurdering med en begrunnelse."
     hold: 16
-    crop: { selector: '[data-testid="run-row"]' }
-    highlight: { selector: '[data-testid="run-row"]' }
+    crop: { selector: '[data-slot="converge-run-view"]' }
     text: >-
       Hver kjøring oppdaterer prosjektet og avsluttes. Raden viser resultatet for hvert språk. Alt som krever menneskelig vurdering, venter på gjennomgang i stedet for å bli publisert.
   - id: parked

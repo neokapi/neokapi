@@ -599,6 +599,9 @@
               "note": {
                 "usage": "hvorfor"
               },
+              "of": {
+                "usage": "with --choose: only this term or voice, by id, where the version changed several"
+              },
               "peek": {
                 "usage": "la «siden du sist så»-markøren stå der den er"
               },
@@ -889,6 +892,9 @@
               },
               "merger": {
                 "usage": "hvem som slo sammen (committeren for siste commit hvis ikke angitt)"
+              },
+              "no-files": {
+                "usage": "merge the context and leave the rules files (.kapi/rules.md, .claude/rules/) as they are"
               },
               "no-push": {
                 "usage": "les det andre har delt, uten å dele noe tilbake"
@@ -4534,6 +4540,7 @@
                 "usage": "språkinnstilling for målet ved CSV-import"
               }
             },
+            "long": "Import terms from CSV, JSON, TBX, or a native .terms.json bundle.\n\nAn import adds to the terms store and removes nothing. A CSV row adds its\ntranslation to the concept with the same source term, so a list for each\nlanguage can be imported in turn. A term the store has already is changed where\nthe file says something else about it. A term you take out of a file stays in the\nstore: give it another status there to retire it.",
             "short": "Importer termer fra CSV, JSON, TBX eller en .terms.json-pakke i kapi-format"
           },
           "list": {

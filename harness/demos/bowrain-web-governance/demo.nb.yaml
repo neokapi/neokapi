@@ -1,7 +1,6 @@
 id: bowrain-web-governance
 title: En avtalt term bør ikke diskuteres to ganger
 subtitle: "Ett konsept, formuleringen per språk, tilgjengelig der du skriver."
-tagline: the server-side platform companion to kapi
 kind: use-case
 publishAs: bowrain-web-governance
 terminal: desktop

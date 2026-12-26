@@ -1,7 +1,6 @@
 id: bowrain-web-review
 title: Ingen godkjenner sin egen oversettelse
 subtitle: "Én kø, to personer og en regel som serveren håndhever."
-tagline: the server-side platform companion to kapi
 kind: use-case
 publishAs: bowrain-web-review
 terminal: desktop
@@ -14,7 +13,7 @@ outro:
   line: Angi policyen under Medlemmer og roller.
   pointer: kapi pull
 aspects:
-  - One queue per project
+  - One list for all that waits
   - A verdict against every bar
   - Separation of duties, enforced
 
@@ -28,7 +27,7 @@ narration:
     beat: queue
     caption: "Alt som er oversatt, men ennå ikke avgjort."
     hold: 14
-    crop: { x: 0.14, y: 0.05, w: 0.28, h: 0.45 }
+    crop: { x: 0.05, y: 0.08, w: 0.4, h: 0.5 }
     text: >-
       Innboksen i arbeidsområdet samler alle prosjekter som venter på en avgjørelse. I et prosjekt viser køen alt som er oversatt, men ennå ikke avgjort. Køen gjelder ett språk, og kilden er markert.
   - id: focus
@@ -36,8 +35,8 @@ narration:
     beat: focus
     caption: "Vurderingen, før noen tar en avgjørelse."
     hold: 14
-    crop: { selector: '[data-slot="reviewer-unit-header"]' }
-    highlight: { selector: '[data-testid="reviewer-verdict-passing"]' }
+    crop: { selector: '[data-passage-place]' }
+    highlight: { selector: '[data-slot="review-verdict"]' }
     text: >-
       Når du åpner en enhet, vises vurderingen. Serveren bruker kontroller, termer og terskelen for stemmeprofilen når noen trykker på Godkjenn. Statusmerket viser på forhånd om en godkjenning vil bli godtatt.
   - id: approve
@@ -45,7 +44,7 @@ narration:
     beat: approve
     caption: "Godkjent, og køen går videre."
     hold: 13
-    crop: { selector: '[data-slot="review-session-header"]' }
+    crop: { selector: '[data-slot="list-detail-toolbar"]' }
     text: >-
       En kollega har skrevet denne oversettelsen, og den oppfyller alle kravene. Godkjenningen registreres i arbeidsområdet, ikke i en fil på én bærbar PC. Deretter går køen videre til neste enhet.
   - id: duties
@@ -62,7 +61,7 @@ narration:
     beat: second-reviewer
     caption: "En kollega tar avgjørelsen, og antallet synker."
     hold: 13
-    crop: { selector: '[data-slot="review-session-header"]' }
+    crop: { selector: '[data-slot="review-filters"]' }
     text: >-
       En kollega med gjennomgangstillatelse for språket tar avgjørelsen i stedet, og antallet som venter, synker. To personer, én registrering og en regel som ingen brukerflate kan omgå.
   - id: outro

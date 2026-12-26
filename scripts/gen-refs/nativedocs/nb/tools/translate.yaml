@@ -67,7 +67,7 @@ processingNotes:
   - Behandler oversettbare blokker som har kildetekst. Andre deler sendes videre uendret.
   - "Blokker med innebygde koder oversettes med en prompt som bevarer plassholdere, og rekonstrueres fra svaret."
   - "Hver oversettelse registreres som en merknad for alternativ oversettelse, merket med leverandøren."
-  - In a project, a block a reviewer rejected is drafted again, and the prompt carries the latest three rejected drafts of it with the reasons and the reviewer's note. The notes are quoted, cut when long, and stated after the terms and rules, which they do not change. The note is redacted under the project's redaction policy like the rest of the request. A machine translation engine is sent none of it. A draft that comes back in rejected wording is not kept and counts towards the stop. After three rejections of drafts of one source the block is drafted no more and waits for a person. A recipe cannot set `review_feedback`.
+  - "In a project, a block a reviewer rejected is drafted again, and the prompt carries the latest three rejected drafts of it with the reasons and the reviewer's note. The notes are quoted, cut when long, and stated after the terms and rules, which they do not change. The note is redacted under the project's redaction policy like the rest of the request. A machine translation engine is sent none of it. A draft that comes back in rejected wording is not kept and counts towards the stop. After three rejections of drafts of one source the block is drafted no more and waits for a person. A recipe cannot set `review_feedback`."
 examples:
   - title: Oversett med Anthropic
     description: "Oversett blokker som ikke er oversatt, med en Anthropic-modell."

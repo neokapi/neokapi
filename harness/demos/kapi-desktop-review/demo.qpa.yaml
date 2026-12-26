@@ -10,7 +10,7 @@ needsAi: false
 oneshot: true
 aspects:
   - The review list
-  - Source and translation
+  - The translation in its place
   - What helps you judge it
   - Approve
 outro:
@@ -26,7 +26,7 @@ narration:
     beat: queue
     caption: Ẹṿẹṛỵ ṭṛạṇṣḷạṭịọṇ ṭọ ṛẹṿịẹẉ.
     text: >-
-      Ọp̣ẹṇ Ṛẹṿịẹẉ. Ṭḥẹ ḷịṣṭ ọṇ ṭḥẹ ḷẹf̣ṭ ṣḥọẉṣ ẹṿẹṛỵ ṭṛạṇṣḷạṭịọṇ ṭọ ṛẹṿịẹẉ.
+      Ọp̣ẹṇ Ṛẹṿịẹẉ ạṇḍ çḷịçḳ Ṭṛạṇṣḷạṭịọṇṣ. Ṭḥẹ ḷịṣṭ ọṇ ṭḥẹ ḷẹf̣ṭ ṣḥọẉṣ ẹṿẹṛỵ ṭṛạṇṣḷạṭịọṇ ṭọ ṛẹṿịẹẉ.
   - id: filters
     kind: desktop
     beat: filters
@@ -36,27 +36,27 @@ narration:
   - id: open-unit
     kind: desktop
     beat: open-unit
-    caption: Ṭḥẹ Ẹṇg̣ḷịṣḥ ạṇḍ ṭḥẹ ṭṛạṇṣḷạṭịọṇ.
+    caption: Ṭḥẹ ṭṛạṇṣḷạṭịọṇ ịṇ ịṭṣ p̣ḷạçẹ.
     text: >-
-      Çḷịçḳ ạ ṭṛạṇṣḷạṭịọṇ. Ṭḥẹ Ẹṇg̣ḷịṣḥ ạṇḍ ṭḥẹ ṭṛạṇṣḷạṭịọṇ ạp̣p̣ẹạṛ ṣịḍẹ ḅỵ ṣịḍẹ.
-  - id: details
-    kind: desktop
-    beat: details
-    caption: Ṭḥẹ çọṇṭẹx̣ṭ f̣ọṛ ṭḥịṣ ṭṛạṇṣḷạṭịọṇ.
-    text: >-
-      Ḅẹḷọẉ, ṛẹạḍ ṭḥẹ ṭẹx̣ṭ ạṛọụṇḍ ịṭ ạṇḍ ṭḥẹ ṿẹṛṣịọṇ ạp̣p̣ṛọṿẹḍ ḷạṣṭ ṭịṃẹ.
+      Çḷịçḳ ạ ṭṛạṇṣḷạṭịọṇ. Ỵọụ ṣẹẹ ịṭ ịṇ ịṭṣ p̣ḷạçẹ, ẉịṭḥ ṭḥẹ ṭẹx̣ṭ ạṛọụṇḍ ịṭ. Çḷịçḳ Ḅọṭḥ ṭọ ṣẹẹ ṭḥẹ Ẹṇg̣ḷịṣḥ ḅẹṣịḍẹ ịṭ.
   - id: checks
     kind: desktop
     beat: checks
     caption: Ẉḥạṭ ṭḥẹ çḥẹçḳṣ f̣ọụṇḍ.
     text: >-
-      P̣ṛọḅḷẹṃṣ f̣ọụṇḍ ḅỵ ṭḥẹ çḥẹçḳṣ ạp̣p̣ẹạṛ ḥẹṛẹ ạṣ ẉẹḷḷ.
+      P̣ṛọḅḷẹṃṣ f̣ọụṇḍ ḅỵ ṭḥẹ çḥẹçḳṣ ạp̣p̣ẹạṛ ḅẹḷọẉ ṭḥẹ ṭẹx̣ṭ.
+  - id: details
+    kind: desktop
+    beat: details
+    caption: "Ẉḥọ çḥạṇg̣ẹḍ ịṭ, ạṇḍ ẉḥẹṇ."
+    text: >-
+      F̣ụṛṭḥẹṛ ḍọẉṇ, ỵọụ ṣẹẹ ẉḥọ çḥạṇg̣ẹḍ ṭḥịṣ ṭṛạṇṣḷạṭịọṇ, ạṇḍ ẉḥẹṇ.
   - id: decide
     kind: desktop
     beat: decide
     caption: Ạp̣p̣ṛọṿẹ ẉịṭḥ ọṇẹ ḳẹỵ.
     text: >-
-      P̣ṛẹṣṣ Ạ ṭọ ạp̣p̣ṛọṿẹ ịṭ, ạṇḍ ṭḥẹ ṇẹx̣ṭ ṭṛạṇṣḷạṭịọṇ ọp̣ẹṇṣ. Ṭọ ạp̣p̣ṛọṿẹ ạḷḷ ṭṛạṇṣḷạṭịọṇṣ ẉịṭḥọụṭ p̣ṛọḅḷẹṃṣ, çḷịçḳ Ạp̣p̣ṛọṿẹ çḷẹạṇ ḅḷọçḳṣ.
+      P̣ṛẹṣṣ Ạ ṭọ ạp̣p̣ṛọṿẹ ịṭ, ạṇḍ ṭḥẹ ṇẹx̣ṭ ṭṛạṇṣḷạṭịọṇ ọp̣ẹṇṣ. Ṭọ ạp̣p̣ṛọṿẹ ạḷḷ ṭṛạṇṣḷạṭịọṇṣ ẉịṭḥọụṭ p̣ṛọḅḷẹṃṣ, çḷịçḳ Ạp̣p̣ṛọṿẹ ạḷḷ ṭḥạṭ p̣ạṣṣ.
   - id: outro
     kind: outro
     text: >-

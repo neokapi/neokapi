@@ -1,7 +1,6 @@
 id: bowrain-cli-auth-and-workspaces
 title: Fremkall layoutfeil før en oversetter ser dem
 subtitle: "Pseudooversett lokalt, og sjekk deretter hvor innholdet havner."
-tagline: the bowrain plugin handles the server; kapi handles the files.
 kind: use-case
 publishAs: bowrain-cli-auth-and-workspaces
 terminal: shell

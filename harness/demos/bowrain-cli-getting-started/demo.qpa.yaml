@@ -1,7 +1,6 @@
 id: bowrain-cli-getting-started
 title: Ỵọụṛ çọṇṭẹṇṭ ṣṭạỵṣ ịṇ ỵọụṛ ṛẹp̣ọṣịṭọṛỵ
 subtitle: "ịṇịṭ çọṇṇẹçṭṣ ịṭ, p̣ụṣḥ ṃọṿẹṣ ịṭ, ụp̣ ṛụṇṣ ṭḥẹ ḷọọp̣."
-tagline: your files stay yours, and the server adds the team, the memory and the governance.
 kind: use-case
 publishAs: bowrain-cli-getting-started
 # A scripted plain-shell demo (no Claude): the bowrain CLI runs for real against
@@ -65,7 +64,7 @@ narration:
     caption: "Ṭḥẹ ṿẹṇụẹ f̣ịṛṣṭ, ṭḥẹṇ ṭḥẹ ẉọṛḳ."
     hold: 20
     text: >-
-      kapi ụp̣ ṛụṇṣ ṭḥẹ ḷọọp̣, ạṇḍ ịṭ p̣ṛịṇṭṣ ịṭṣ ṿẹṇụẹ f̣ịṛṣṭ: ṣẹṛṿẹṛ, ḅẹçạụṣẹ ṭḥẹ ṛẹçịp̣ẹ ḍẹçḷạṛẹṣ ọṇẹ. Ṭḥẹ ẉọṛḳ ḥạp̣p̣ẹṇṣ ọṇ ṭḥẹ Bowrain ṣẹṛṿẹṛ ẉịṭḥ ṭḥẹ ṭẹạṃ'ṣ ḳẹỵṣ, ṣḥạṛẹḍ ṃẹṃọṛỵ ạṇḍ g̣ạṭẹṣ, ịṇ ṭḥẹ ọṛḍẹṛ ṃẹṃọṛỵ, ṭḥẹṇ ẠỊ, ṭḥẹṇ çḥẹçḳṣ, ạṇḍ ṭḥẹ p̣ṛọg̣ṛẹṣṣ ṣṭṛẹạṃṣ ḅạçḳ ịṇṭọ ỵọụṛ ṭẹṛṃịṇạḷ.
+      kapi ụp̣ ṛụṇṣ ṭḥẹ ḷọọp̣, ạṇḍ ịṭ p̣ṛịṇṭṣ ịṭṣ ṿẹṇụẹ f̣ịṛṣṭ: ṣẹṛṿẹṛ, ḅẹçạụṣẹ kapi.ỵạṃḷ ṇạṃẹṣ ọṇẹ. Ṭḥẹ ẉọṛḳ ḥạp̣p̣ẹṇṣ ọṇ ṭḥẹ Bowrain ṣẹṛṿẹṛ ẉịṭḥ ṭḥẹ ṭẹạṃ'ṣ ḳẹỵṣ, ṣḥạṛẹḍ ṃẹṃọṛỵ ạṇḍ g̣ạṭẹṣ, ịṇ ṭḥẹ ọṛḍẹṛ ṃẹṃọṛỵ, ṭḥẹṇ ẠỊ, ṭḥẹṇ çḥẹçḳṣ, ạṇḍ ṭḥẹ p̣ṛọg̣ṛẹṣṣ ṣṭṛẹạṃṣ ḅạçḳ ịṇṭọ ỵọụṛ ṭẹṛṃịṇạḷ.
   - id: pulled
     kind: terminal
     through: 12
