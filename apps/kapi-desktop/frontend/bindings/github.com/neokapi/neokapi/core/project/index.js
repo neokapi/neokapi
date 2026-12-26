@@ -28,7 +28,8 @@ export {
     SegmentationDefaults,
     ShipGateRule,
     StoreDrift,
-    VoiceBinding
+    VoiceBinding,
+    WordingDefaults
 } from "./models.js";
 
 import * as $models from "./models.js";

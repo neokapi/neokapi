@@ -329,7 +329,7 @@ func TestConnectHosts_ClaudePluginEnabledForTheUser(t *testing.T) {
 func TestConnectHosts_DryRunWithNoRecipeReportsStaleSections(t *testing.T) {
 	app, _ := contextOpsApp(t)
 	dir := connectFolder(t, "site")
-	rules := rulesPlanFiles(rulesPlan{})[0].Content
+	rules := rulesPlanFiles(newProjectRulesPlan())[0].Content
 	stale := agentrules.StartLine + "\n## Writing rules for docs/\n\n- Space, not \"Workspace\"\n" + agentrules.End + "\n"
 	mine := "# Guide notes\n\nKeep this.\n"
 	for rel, body := range map[string]string{

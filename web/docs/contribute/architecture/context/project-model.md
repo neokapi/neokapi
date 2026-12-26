@@ -232,6 +232,10 @@ The other `kapi.yaml` key families are described in other ADs:
   gate keys (`ship_gate`, `ship_gates`, `established_gate`, `gates`) control
   the update loop ([The kapi loop](/kapi/convergence),
   [The context store and graph](context-store-and-graph.md#the-workspace-home)).
+- `defaults.wording` holds the settings of the built-in wording check, which
+  reports things described as people in English content. The check is on
+  without the key, and its findings only report unless the key sets
+  `fails: true` ([Plain Wording](/reference/checks/plain-wording)).
 - `kapi.yaml` addresses folders and files, never blocks inside a file. A
   slot's kind, exact limits and notes are stated on the element or in a
   context file beside the content (`.kapictx.yaml` for a folder,

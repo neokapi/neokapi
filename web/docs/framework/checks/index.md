@@ -392,6 +392,8 @@ A finding's `fails` field is determined by the rule and its status:
   judge, and comment limits, unless the profile sets
   `style.comments.fails: true`.
 - Empty content fails; whitespace and doubled-word findings report.
+- A thing described as a person reports, unless the project sets
+  `defaults.wording.fails: true`.
 - Length and pattern findings from `--max-chars`, `--max-words`, `--forbid` and
   `--require` fail.
 - A dropped or extra placeholder fails, and so does a comment the language's
@@ -433,6 +435,11 @@ checkset):
   defect spanning their join (`the ` + `the cat`) reports. The editor's
   highlights come from these same rules, so a preview and a `kapi check`
   finding agree.
+- **Plain wording**: a file, a rule, a page or a program described as a person,
+  such as "the file says" (`wording.thing-as-person`). On for English content, and
+  a project changes it under
+  [`defaults.wording`](/reference/project-manifest#wording). See the
+  [Plain Wording reference](/reference/checks/plain-wording).
 - **Length**: flag content over a character or word budget (`--max-chars`/
   `--max-words`).
 - **Patterns**: regex that must not appear (`--forbid`) or must appear

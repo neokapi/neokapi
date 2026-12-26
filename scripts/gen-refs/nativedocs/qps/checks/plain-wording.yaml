@@ -1,0 +1,48 @@
+# Native reference doc for the `plain-wording` source-side check.
+# Source: core/check/wording.go (NewPlainWordingTool, personVerbs, thingNouns)
+# and core/project/wording.go (defaults.wording).
+# A check, not a registry tool: it has no schema and no flag of its own.
+# The rule ids are held to the ones core/check.SourceChecks reports.
+displayName: Ṕĺàîñ Ŵöŕḋîñĝ
+description: "Ŕéṕöŕť à ḟîĺé, à ŕüĺé, à ṕàĝé öŕ à ṕŕöĝŕàḿ ťĥàť îš ḋéšćŕîḃéḋ àš à ṕéŕšöñ îñ Éñĝĺîšĥ ťéẋť."
+rules:
+  - id: wording.thing-as-person
+    severity: minor
+    reports: A thing with a verb that fits only a person, such as "the file says" or "a rule named by the project". The finding quotes the subject with its verb, and suggests verbs that fit.
+    fix: Use the verb for what happens. A file sets or contains a value, a page shows it, a program returns or rejects something.
+overview: |
+  Ťĥé **Ṕĺàîñ Ŵöŕḋîñĝ** ćĥéćḱ ḟîñḋš šéñťéñćéš îñ ŵĥîćĥ à ťĥîñĝ àćťš ĺîḱé à
+  ṕéŕšöñ. ÀÎ ḿöḋéĺš ŵŕîťé šüćĥ šéñťéñćéš öḟťéñ, àñḋ ťĥéý ĥîḋé ŵĥàť ĥàṕṕéñš:
+
+  | Ŕéṕöŕťéḋ | Ṕĺàîñ |
+  | --- | --- |
+  | Ťĥé ḟîĺé šàýš ŵĥîćĥ ĺàñĝüàĝé îť îš îñ. | Ťĥé ḟîĺé šéťš ťĥé ĺàñĝüàĝé. |
+  | Éàćĥ ḟîñḋîñĝ ñàḿéš îťš ṕĺàćé. | Éàćĥ ḟîñḋîñĝ šĥöŵš îťš ṕĺàćé. |
+  | Ťĥé šéŕṽéŕ ŕéḟüšéš ťĥé ŕéq̇üéšť. | Ťĥé šéŕṽéŕ ŕéĵéćťš ťĥé ŕéq̇üéšť. |
+
+  Ťĥé ćĥéćḱ ĺööḱš ḟöŕ ťĥé ṽéŕḃš šàý, ťéĺĺ, ñàḿé, ḱñöŵ, ḋéćîḋé, àšḱ, àñšŵéŕ,
+  ŕéḟüšé, ŵàñť, ĺéàŕñ àñḋ ŕéḿéḿḃéŕ. Îť ŕéṕöŕťš öñé öḟ ťĥéḿ ŵĥéñ îťš šüḃĵéćť îš à
+  ŵöŕḋ ḟöŕ à ṕàŕť öḟ šöḟťŵàŕé öŕ à ḋöćüḿéñť, šüćĥ àš *ḟîĺé*, *ŕüĺé*, *ṕàĝé* öŕ
+  *šéŕṽéŕ*, öŕ àñ îñĺîñé ćöḋé šṕàñ. Ťĥé šàḿé šéñťéñćé àḃöüť à ṕéŕšöñ, à ťéàḿ öŕ
+  àñ àĝéñť îš ñöť ŕéṕöŕťéḋ.
+
+  Ťĥé ćĥéćḱ ŕüñš îñ éṽéŕý ṕŕöĵéćť ŵĥöšé šöüŕćé ĺàñĝüàĝé îš Éñĝĺîšĥ. Îťš ḟîñḋîñĝš
+  ŕéṕöŕť àñḋ ñéṽéŕ ḟàîĺ à ćĥéćḱ, üñťîĺ ýöü šéť `fails: true`. Ťĥé šàḿé ŕüĺé šťàñḋš
+  îñ ťĥé ŵŕîťîñĝ ŕüĺéš ťĥàť ḱàṕî ĝîṽéš àñ àššîšťàñť, šö ḿöšť šéñťéñćéš àŕé ŕîĝĥť
+  ḃéḟöŕé ťĥéý àŕé ćĥéćḱéḋ.
+parameters:
+  defaults.wording.off:
+    description: Šéť ťö `true` ťö ťüŕñ ťĥé ćĥéćḱ öḟḟ ḟöŕ ťĥé ṕŕöĵéćť. Ťĥé ŕüĺé ťĥéñ àĺšö ĺéàṽéš ťĥé ŵŕîťîñĝ ŕüĺéš ḟöŕ àššîšťàñťš.
+  defaults.wording.fails:
+    description: Šéť ťö `true` ťö ḿàḱé éàćĥ ḟîñḋîñĝ ḟàîĺ à ćĥéćḱ.
+  defaults.wording.people:
+    description: "Ŵöŕḋš ťĥàť ḿéàñ à ṕéŕšöñ îñ ýöüŕ ćöñťéñť, àĺťĥöüĝĥ ťĥé ćĥéćḱ ĺîšťš ťĥéḿ àš ťĥîñĝš. À ŕéšťàüŕàñť àḋḋš `server`."
+  defaults.wording.things:
+    description: "Ŵöŕḋš ťö ťŕéàť àš ťĥîñĝš îñ àḋḋîťîöñ ťö ťĥé ḃüîĺť-îñ ĺîšť, šüćĥ àš ťĥé ñàḿéš öḟ ýöüŕ ṕŕöḋüćťš."
+limitations:
+  - "Ŕéàḋš Éñĝĺîšĥ öñĺý. Îñ à ṕŕöĵéćť ŵîťĥ àñöťĥéŕ šöüŕćé ĺàñĝüàĝé ťĥé ćĥéćḱ îš šḱîṕṕéḋ, àñḋ ťĥé ŕéṕöŕť ĝîṽéš ťĥé ŕéàšöñ."
+  - "Ŕéàḋš ŵöŕḋ ĺîšťš ŕàťĥéŕ ťĥàñ ĝŕàḿḿàŕ. Îť ḿîššéš à šéñťéñćé ŵĥöšé šüḃĵéćť îť ḋöéš ñöť ĥàṽé öñ îťš ĺîšť, àñḋ îť ĺéàṽéš à šéñťéñćé àĺöñé ŵĥéñ à ṕéŕšöñ šťàñḋš îñ ťĥé šàḿé ćĺàüšé."
+  - "Ḋöéš ñöť ŕéàḋ ťŕàñšĺàťîöñš, öŕ ťĥé ćöḿḿéñťš îñ šöüŕćé ćöḋé."
+processingNotes:
+  - "Ťĥé šüĝĝéšťîöñ îš à ĥîñť. `kapi fix` ḋöéš ñöť àṕṕĺý îť, ḃéćàüšé ťĥé ŕîĝĥť ṽéŕḃ ḋéṕéñḋš öñ ŵĥàť ĥàṕṕéñš."
+  - "À ḟîñḋîñĝ ŵéîĝĥš àš ḿüćĥ àš àñý öťĥéŕ ḟîñḋîñĝ ťĥàť öñĺý ŕéṕöŕťš, ŵĥîćĥ îš 1 ṕöîñť öḟ ťĥé šćöŕé."

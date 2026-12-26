@@ -160,6 +160,9 @@ type ContextAnswer struct {
 	// VoiceParts is that brief in its parts, for a surface that draws them. The
 	// answer as JSON carries the text alone.
 	VoiceParts *coreprofile.VoiceBrief `json:"-"`
+	// Wording is the rule the built-in wording check holds English content to,
+	// empty where that check does not run.
+	Wording string `json:"wording,omitempty"`
 	// Limits are what the recipe binds at this point: the surface with its
 	// guidance per slot kind, the modality, the allowance, and a content
 	// item's slot kind and hard limits. nil when it binds none. A block in a
@@ -988,6 +991,15 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 			"this file sits under the `%s` profile: the rules below are the ones that hold for it, and a rule held elsewhere in the project does not apply here", res.Point.Profile))
 	}
 	res.Elsewhere = src.Elsewhere
+	// The wording check reads a file's own content in the source language, so
+	// its rule is left out for comments and for a translation.
+	if !src.Point.Comments && src.EditionOf == nil {
+		var source model.LocaleID
+		if src.Recipe != nil {
+			source = src.Recipe.Defaults.SourceLanguage
+		}
+		res.Wording = wordingRuleFor(src.Recipe, source)
+	}
 	// A profile that stopped governing on a date has to be visible; a reader is
 	// never told a rule is in force by an answer that just watched it lapse.
 	if src.Governance != nil && src.Governance.Fallback != nil {
@@ -1261,6 +1273,10 @@ func (r *ContextAnswer) FormatText(w io.Writer) error {
 
 	if r.VoiceBrief != "" {
 		fmt.Fprintf(w, "\n%s", r.VoiceBrief)
+	}
+
+	if r.Wording != "" {
+		fmt.Fprintf(w, "\n%s\n", r.Wording)
 	}
 
 	if r.Limits != nil {

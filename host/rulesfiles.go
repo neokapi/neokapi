@@ -227,6 +227,9 @@ type rulesPlan struct {
 	root     rulesSection
 	folders  []rulesFolder
 	comments bool
+	// wording is the rule of the built-in wording check, empty when the check
+	// does not run on the project's content.
+	wording string
 }
 
 // rulesPointAnswer is the answer at one point, as the rules files read it.
@@ -503,10 +506,14 @@ func (a *App) rulesProject(ctx context.Context, recipePath string) (*EnvCommand,
 	return cmd, filepath.Dir(resolved), proj, nil
 }
 
+// newProjectRulesPlan is the plan of a project `kapi init` has just written,
+// whose context is empty.
+func newProjectRulesPlan() rulesPlan { return rulesPlan{wording: wordingRuleFor(nil, "")} }
+
 // planRulesFiles reads the answer at the root and at every place the
 // collections read, and decides what each folder's files say.
 func (a *App) planRulesFiles(cmd Command, root string, proj *project.KapiProject) (rulesPlan, error) {
-	plan := rulesPlan{comments: proj.DeclaresCommentPoint()}
+	plan := rulesPlan{comments: proj.DeclaresCommentPoint(), wording: wordingRuleFor(proj, proj.Defaults.SourceLanguage)}
 	at := a.GovernanceInstant()
 
 	// One answer per point: places that resolve to the same point say the
@@ -1012,6 +1019,9 @@ func renderRootFile(plan rulesPlan, paths map[string]string) string {
 		b.WriteString("\nNo writing rules are recorded for this project yet. Write as the surrounding files do.\n")
 	} else {
 		b.WriteString(body)
+	}
+	if plan.wording != "" {
+		b.WriteString("\n" + plan.wording + "\n")
 	}
 	if plan.comments {
 		b.WriteString("\nCode comments follow a voice of their own: run `kapi context <path> --comments` before you write one.\n")

@@ -474,8 +474,8 @@ func (a *App) connectRecipe(ctx context.Context, root, recipe string, dry bool) 
 
 // connectRulesFiles writes the project's rules files, or reports what a write
 // would do. A dry run over a folder with no recipe reads the plan of a new
-// project, whose context is empty: the root file with no rules, and no
-// folder with rules of its own. A section an earlier kapi wrote into an
+// project, whose context is empty: the root file with the built-in wording
+// rule alone, and no folder with rules of its own. A section an earlier kapi wrote into an
 // AGENTS.md or CLAUDE.md is reported as the real run takes it out, and the
 // notice about it is returned only by a real run.
 func (a *App) connectRulesFiles(ctx context.Context, root, recipe string, haveRecipe, dry bool) ([]ConnectFile, string, error) {
@@ -485,7 +485,7 @@ func (a *App) connectRulesFiles(ctx context.Context, root, recipe string, haveRe
 	)
 	switch {
 	case !haveRecipe:
-		res, err = writeRulesPlan(projectWrites{ctx: ctx, dry: true, root: root}, root, rulesPlan{}, rulesSetUp, false) //nolint:contextcheck // ctx travels on projectWrites
+		res, err = writeRulesPlan(projectWrites{ctx: ctx, dry: true, root: root}, root, newProjectRulesPlan(), rulesSetUp, false) //nolint:contextcheck // ctx travels on projectWrites
 	case dry:
 		res, err = a.PreviewRulesFiles(ctx, recipe)
 	default:

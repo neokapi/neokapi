@@ -364,6 +364,9 @@ type Defaults struct {
 	// them.
 	Comments CommentDefaults `yaml:"comments,omitempty" json:"comments,omitzero"`
 
+	// Wording configures the check that finds things described as people.
+	Wording WordingDefaults `yaml:"wording,omitempty" json:"wording,omitzero"`
+
 	// Voice binds a voice profile as standing project context. When set,
 	// project-scoped commands (voice check/rewrite/guide and project
 	// translation flows) honor it with no profile flag. nil means no bound
