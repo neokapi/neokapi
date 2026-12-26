@@ -288,6 +288,11 @@ const config: Config = {
           // choosing a model.
           { from: "/kapi/get-started/cli-vs-desktop", to: "/kapi/overview" },
           { from: "/kapi/cli", to: "/kapi/overview" },
+          { from: "/kapi/desktop/tour", to: "/kapi/desktop/overview" },
+          {
+            from: "/kapi/desktop/recipes/author-a-project-visually",
+            to: "/kapi/get-started/first-project",
+          },
           {
             from: "/kapi/desktop/recipes/store-ai-credentials",
             to: "/kapi/recipes/choose-a-translation-provider",

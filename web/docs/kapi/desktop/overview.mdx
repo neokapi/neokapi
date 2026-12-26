@@ -1,25 +1,22 @@
 ---
 sidebar_position: 1
-title: Kapi Desktop overview
-description: "Kapi Desktop shows your projects' writing rules, lets you decide on the rules your assistants suggest, and shows who each project's rules are shared with."
-keywords: [Kapi, desktop app, home, review, content, context, settings, activity, first steps, decide, needs you, what changed, suggestion, keep, assistant, sessions, reset, share, sync, voice profile, terms, content memory, checks, help]
+title: Kapi Desktop
+description: "Where to find each part of Kapi Desktop: Home, Review, Content, Context and Settings, the keys to decide with, and the command that does the same."
+keywords: [Kapi, desktop app, tour, home, review, content, context, settings, activity, first steps, decide, needs you, what changed, suggestion, keep, assistant, sessions, reset, share, sync, voice profile, terms, content memory, collections, checks, flows, languages, help]
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
 
 # Kapi Desktop
 
-Kapi Desktop shows your projects' writing rules: terms, voice, and the
-decisions people made. While your assistants work, they suggest new rules. In
-the app you keep each one, change it, or drop it. A rule you keep applies to
-every file and every assistant.
+In Kapi Desktop you read your documents with the findings in place, decide what
+becomes a rule, and see what your assistants changed. The app, the [command
+line](/commands) and the [MCP server](/reference/mcp) use the same project, so
+you can change between them at any time.
 
-The app, the [command line](/commands) and the [MCP server](/reference/mcp) use
-the same project data, so you get the same answer from each.
-
-This page shows where to find each part of the app. [Your first
-project](/kapi/get-started/first-project) walks through one project step by
-step, and [the tour](/kapi/desktop/tour) shows each part in a video.
+If you are new here, start with [your first
+project](/kapi/get-started/first-project). This page describes each part of the
+app. You can read the same text in the app, under **Help**.
 
 {/* The sections whose heading carries an {#id} are also the topics of the
     app's Help panel, which reads them from this file. Keep each id; the app
@@ -27,382 +24,290 @@ step, and [the tour](/kapi/desktop/tour) shows each part in a video.
 
 ## Install {#install}
 
-On macOS, the cask installs the app and bundles the `kapi` CLI:
-
-```bash
-brew install --cask neokapi/tap/kapi
-```
-
-[Installation](/kapi/get-started/installation#install-kapi-desktop) covers the
-Windows installer, the macOS DMG, the Linux tarball and the release channels.
+[Install Kapi Desktop](/kapi/get-started/installation#install-kapi-desktop) on
+macOS, Windows or Linux. Then click **Choose a folder**, or drop a folder on the
+window. The app changes no file until you ask it to.
 
 ## The places {#places}
 
-The rail on the left has five places, with **Help** and **Settings** at its
-foot:
+The bar on the left opens each part of the app:
 
 | Place | What you do there |
 | --- | --- |
 | [Home](#overview) | See what needs you and what changed |
-| [Review](#decide) | Answer what waits for you: suggestions, source texts and translations |
-| [Content](#documents) | Read the documents, see what the checks found, and translate |
-| [Context](#search-and-explore) | Look up the terms, the rules, the voice and the content memory |
+| [Review](#decide) | Decide on suggestions, and approve texts and translations |
+| [Content](#documents) | Read the documents, fix what the checks found, and translate |
+| [Context](#search-and-explore) | Look up and edit the terms, the rules, the voice and the content memory |
 | [Settings](#project-settings) | Set up the project, connect an assistant, and share the rules |
+| [Help](#help) | Take a guided tour, or read about the page you are on |
 
-A place with more than one page shows them as tabs at the top. If a page does
-the work of a `kapi` command, point at the terminal icon at the end of the row
-to see the command, and click the icon to copy it.
-
-The row at the top of the window shows which project the pages are about. Each
-open project has a tab, and the app reopens your tabs from last time. **All
-projects**, the first tab, is always there. With it picked, **Home** covers
-every project and **Settings** holds the app's own settings. **Review**,
-**Content** and **Context** are about one project, so you choose a project
-first.
+Each open project has a tab at the top of the window. **All projects**, the
+first tab, covers all of them. A terminal icon on a page shows the `kapi`
+command that does the same. Click the icon to copy it.
 
 ## Home, for all projects {#your-context}
 
-With **All projects** picked, **Home** shows what waits for you in each project
-and what changed, with the projects beside it.
+With **All projects** picked, **Home** shows what waits for you in each project.
 
 <ThemedImage
-  alt="Home with All projects picked: Needs you with a row per project, What changed with the newest sessions, and the Projects list"
+  alt="Home with All projects picked: Needs you with a row for each project, What changed with the newest sessions, and the list of projects"
   sources={{
     light: "/img/desktop/light/context-home.png",
     dark: "/img/desktop/dark/context-home.png",
   }}
 />
 
-- **Needs you** has a row for each project with suggestions to decide, the most
-  first. Click one to open the project in [Review](#decide). If a newer version
-  of kapi wrote a project's data, its row shows that you need to update the app.
-- **What changed** lists the newest sessions in all your projects: who worked,
-  when, and which rules they touched. Click a session to open it in
-  [Activity](#activity). **All activity** opens the full list.
-- **Projects** lists every project you opened in the CLI or the app, or that
-  an assistant set up. Each row shows who the rules are shared
-  with and when kapi last ran in the project. Clones and worktrees of one
-  project share a row and one set of rules, and the row's `⋯` menu lists each
-  copy. If a project has no copy on this machine, it opens without the pages
-  that need files. **Folder missing** marks a project whose folder was moved or
-  deleted.
+- **Needs you** has a row for each project with suggestions. Click one to open
+  it in [Review](#decide).
+- **What changed** lists the newest sessions: who worked, when, and on which
+  rules. Click one to open it in [Activity](#activity).
+- **Projects** lists every project you opened in the app or on the command line.
+  **Open a folder** adds one, and **New project** makes a new folder for one.
+  Clones and worktrees of one project share a row and one set of rules. The
+  menu of the row lists each copy. **Folder missing** marks a project whose
+  folder was moved or deleted.
 - **Holds in every project** lists the rules that apply to all your projects.
-- **Get started** has three guided tours for your first visit: try the sample
-  and find your way around it, decide what becomes a rule, and connect an
-  assistant. Each tour you finish gets a check. **Hide** removes the card, and
+- **Get started** offers three short tours. **Hide** removes the card, and
   **Show it again** in the app's settings brings it back.
-
-Before the workspace holds two projects, and with none of them open, the app
-shows the ways to open one instead.
 
 ## A project's Home {#overview}
 
 A project opens on its **Home**, which shows what needs you and what changed.
 
 <ThemedImage
-  alt="A project's Home: the first steps, Needs you, What changed, and the languages, files and findings at the side"
+  alt="A project's Home: the first steps, Needs you, What changed, and the numbers of files and findings at the side"
   sources={{
     light: "/img/desktop/light/overview.png",
     dark: "/img/desktop/dark/overview.png",
   }}
 />
 
-- **First steps**, on a new project: decide what becomes a rule, check the
-  files, fix what fails, connect an assistant, and share the rules. Click a row
-  to go to that step, or **Guide** to take the tour of the project. The list
-  goes away when you have decided the rules, connected an assistant and shared
-  the rules, or when you click **Dismiss**. The last line of `kapi explain`
-  shows the same next step.
-- **Needs you** counts what waits in [Review](#decide): suggested rules and
-  terms, changes to the source text, and translations with the number in each
-  language. Click a row to open Review on it. If a run failed or the project has
-  no target folder, a row shows the problem and links to the page where you
-  solve it.
-- **Deeper look with AI** uses your AI model to read the files and suggest
-  more rules, like
-  [`kapi context suggest --ai`](/kapi/context-decisions#what-kapi-sees-in-the-files).
-- **What changed** lists the newest sessions in the project: who worked, when,
-  and which rules they touched. Click one to open it in
-  [Activity](#activity).
-- **Languages**, at the side, shows how much of each language is translated and
-  approved. **Held back** marks a language that isn't ready to ship. Click one
-  to open [Languages](#languages).
-- **Files** and **findings**, under the languages, are the number of files and
-  what the last check found in them. Click a number to see what it counts.
+- **First steps** lists what is left to do in a new project. Click a step to go
+  to its page, or **Guide** to take the tour.
+- **Needs you** counts what waits in [Review](#decide). If a run failed, a row
+  shows the problem and links to the page where you solve it.
+- **Deeper look with AI** sends a part of your text to your [AI
+  model](/kapi/recipes/choose-a-translation-provider), which suggests more rules.
+- **What changed** lists the newest sessions in the project.
 - **Run on everything** runs the [checks](#checks) on every file.
+- **Languages** shows how much of each language is translated and approved.
+  **Held back** marks a language that is not ready to ship.
+- Under them you see the number of files and of findings. Click a number to see
+  the list.
 
 ## Activity {#activity}
 
-**Activity** lists what you and your assistants recorded, one session per row,
-newest first. Open it with **All activity**, beside **What changed** on
-**Home**. Select a session to see what it changed
-and the checks it ran. In a project the list holds that project's sessions.
-With **All projects** picked it holds every project's.
+**Activity** lists what you and your assistants recorded, one session in each
+row, the newest first. To open it, click **All activity** beside **What
+changed** on **Home**. Select a session to see each rule it changed and the
+checks it ran.
 
-**Reset to before this session** undoes the session's changes to your rules,
-and **Take this reset back** undoes the reset. It's the same as
+**Reset to before this session** takes your rules back to that point. It also
+sets aside everything recorded after the session started, by you and by others,
+and it shows the number before you confirm. Nothing is erased: **Take this reset
+back** restores it. On the command line, use
 `kapi context reset --before <session>`.
 
 ## Review {#decide}
 
-**Review** lists everything in the project that waits for you, in this order:
+**Review** lists everything in the project that waits for you: suggested rules
+first, then texts in the original language that hold back their translations,
+then translations nobody has approved.
 
-- **Suggestions** an assistant recorded: a name spelled two ways, a word to
-  avoid, a note about tone.
-- **Source text** that holds its translations back until you correct or approve
-  it. See [Settle the source
-  first](/kapi/recipes/review-and-approve#settle-the-source-first).
-- **Translations** nobody has approved yet, the ones with findings first.
+<ThemedImage
+  alt="Review: the list of suggestions, and beside it the question which spelling the project should use, with the options and the sentences that would become findings"
+  sources={{
+    light: "/img/desktop/light/decide.png",
+    dark: "/img/desktop/dark/decide.png",
+  }}
+/>
 
-Select a row, and beside the list you see it in its document, with the buttons
-to decide. The buttons above the list show one kind, or one language of the
-translations. `j` and `k` move through the list, and these keys decide:
+Select a row to see it in its document. Then decide with a button or a key. `j`
+and `k` move through the list.
 
-| Key | A suggestion | A source text or a translation |
+| Key | A suggestion | A text or a translation |
 | --- | --- | --- |
-| `a` | **Keep** makes it a rule in the terms, the voice profile or the content memory. If two suggestions disagree, it keeps the one you picked. | **Approve** |
-| `r` | **Not a rule** removes it. Checks stop reporting it. | **Reject** opens the question "What is wrong?", and the next draft gets your answer. Only a translation has it. |
-| `e` | | **Edit** opens the text in an editor above the document. |
-| `l` | **Later** saves nothing. The row comes back when you open Review again. | **Later** does the same. |
+| `a` | **Keep** makes it a rule | **Approve** |
+| `r` | **Not a rule** removes it, and the checks stop reporting it | **Reject**, for a translation. You write what is wrong, and the next draft gets your answer. |
+| `e` | | **Edit** |
+| `l` | **Later** leaves it for the next time you open Review | The same |
 
-Until you decide, checks report a suggestion but never fail on it. You see what
-keeping it does, and below that the sentences a check would then report, each in
-its place on the page, or the sentence the suggestion came from. A rule you keep
-applies to the next check and to every assistant that reads the project. To
-decide, you need a copy of the project on this machine. `kapi rules` shows the
-same questions. [Review your assistant's
-suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions) walks
-through them on the sample.
+For a word with several spellings, press the number of the one to keep, or type
+another under **Other…**. Before you decide, **What becomes a finding** shows
+each sentence that a check would then report. Until you decide,
+a suggestion never fails a check.
 
-Under a translation you see what the checks found, what was approved before for
-the same words, and who changed the text. With **Translations** picked,
-**Approve all that pass** approves the ones without findings together. **Open
-the document** shows a text on its page. See [Review and
-approve](/kapi/recipes/review-and-approve).
-
-In a project that is connected to a server, a button at the top opens the
-team's Review there. See [Working as a team](/kapi/working-as-a-team).
+To approve all translations without a finding, pick **Translations** and click
+**Approve all that pass**. See [Review and
+approve](/kapi/recipes/review-and-approve) and [Decide on
+suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions).
 
 ## Documents {#documents}
 
-**Documents**, the first tab of **Content**, lists each content file with its
-blocks and findings, most findings first. Click one to [open it](#reader). A
-file kapi reads no text from opens in a preview.
-
-Which files belong to the project is set in **Settings**, under
-[Files](#project-settings).
+**Documents**, the first tab of **Content**, lists the files of the project, the
+ones with the most findings first. Click a file to [read it](#reader). To change
+which files belong to the project, open [Files](#project-settings) in
+**Settings**.
 
 ## A document {#reader}
 
-A document opens from **Documents**, from a finding on **Checks**, from a
-suggestion and from a translation in **Review**. The page shows its text in the
-order it is read, with each finding underlined on its words. The button at the
-top left takes you back to where you came from.
+A document shows its text in reading order, with each finding underlined. The
+findings and the rules that apply to the file are beside it.
 
-A Word document, a workbook, a presentation, a web page or an e-book has its own
-alignment, colours and text sizes on the page. A colour that would be hard to read
-is shown lighter or darker. The background of a slide, the coloured cells of a
-sheet that hold no text, and the colours a sheet's conditional formats give are
-not shown. Neither are the colours a web page takes from a separate style sheet. A
-translation has the colours of its paragraphs and table cells, but the ones of
-single words show only in the original.
+<ThemedImage
+  alt="A document with two underlined words, the wording to use and a Fix button under each, and the findings and the rules beside it"
+  sources={{
+    light: "/img/desktop/light/reader.png",
+    dark: "/img/desktop/dark/reader.png",
+  }}
+/>
 
-The pictures of a Word document, a workbook and a presentation stand where the file
-has them, at the size it gives them. PNG, JPEG, GIF and WebP pictures are drawn, up
-to 10 MB and 40 megapixels each. A frame stands for any other picture, with its
-alternative text and the reason: a picture in another format, one that is too large,
-or one the file only links to. Kapi never loads a linked picture. Rotation, the
-pictures in the background of a slide, charts, and pictures that Excel places inside
-a cell are not shown.
-
-- **Fix**, under a text, replaces the words with the rule's wording. **Fix
-  all** does the same for every finding in the original that has one.
-- Click a text, then **Edit**, to write it yourself. **Save** writes it into the
+- **Fix** replaces the words with the wording of the rule. **Fix all** does it
+  for every finding that has a wording.
+- To write a text yourself, click it, then **Edit**. **Save** writes it into the
   file. **Save and next**, or Enter with Ctrl or ⌘, also opens the next text.
-- **Missing**, under a translation you write, shows the formatting, links and
-  variables of the original that it does not have yet. Click one to put it where
-  the cursor is.
-- The menu at the top picks the language. **With original** shows a translation
-  beside its original. A translation that waits for a person has **Approve** and
-  **Reject**. **Reject** opens the question "What is wrong?", and [the next
-  draft is written with your
-  answer](/kapi/recipes/review-and-approve#what-a-rejected-blocks-next-draft-is-told).
-- **Find** shows the texts that contain your words, in the translation or in the
-  original. In a translation, **Not translated**, **Waiting for approval** and
-  **Rejected** show the texts that need you, each with how many there are.
+- The menu at the top changes the language. **With original** shows a
+  translation beside its original. You can **Approve** or **Reject** a
+  translation that waits.
+- **Missing**, under a translation you write, lists the formatting, links and
+  variables that it does not have yet. Click one to insert it.
+- **Find** shows the texts that contain your words. In a translation you can also
+  show only the texts that are **Not translated**, **Waiting for approval** or
+  **Rejected**.
+- **This text**, beside the document, shows every change to the text you clicked.
 
-The findings are also listed beside the document, above **Rules here**, which
-shows the same rules as `kapi context <path>`. In a narrow window they are
-behind **About the text**. Once you click a text, a second tab, **This text**,
-shows every change to it. For a translation it also shows what was approved
-before and how the translation was made.
+The rest of the file stays as it was. There is no **Fix** for a finding about
+tone or style, or when the words contain a link or other formatting. Edit those
+words yourself.
 
-A fix or an edit keeps the rest of the file and its formatting as they were.
-Findings about tone or style, and findings on words that contain a link or
-other formatting, have no **Fix**. Edit those words yourself.
+Office files, web pages and e-books show their own colours and pictures, with
+[some limits](#document-looks).
 
 ## Checks and findings {#checks}
 
-A check reads every block of every file and compares it with the project's
-rules: its terms, its voice profile and the rules you kept in Review. Each
-place where a block breaks a rule is a finding.
+A check compares every text with the rules of the project. Each place that
+breaks a rule is a finding.
 
-- **Checks**, a tab of **Content**, lists the findings file by file, the file
-  with the most first. Select one to read it in its place in the document. The
-  findings count on **Home** opens the same list.
-- **Run on everything** on **Home** checks the whole project. The first
-  time you open a project in a session, the app also runs the checks once.
-- Open a document to see its own findings in place.
+- To check everything, click **Run on everything** on **Home**. The app also
+  checks once when you open a project.
+- **Checks**, a tab of **Content**, lists the findings by file. Select one to
+  read it in place. **Apply fix** writes the wording of the rule. If the text
+  changed after the check, the app shows the current text and you confirm first.
+- A document shows its own findings.
 
 A word rule fails the check unless it is marked advisory. A tone rule only
-reports until someone marks it to fail. A suggestion nobody has decided
-reports and never fails. `kapi check` runs the same checks on the command
-line; [Verify content](/kapi/recipes/verify-content) covers it.
+reports until a person marks it to fail. A suggestion only reports. On the
+command line, use `kapi check`. See [Check your
+content](/kapi/recipes/verify-content).
 
 ## In every language {#languages}
 
-**Languages**, a tab of **Content**, shows what is left to do in the languages
-you translate into. In a project without target languages it lets you add the first one:
-pick it under **Translate into** and click **Save Changes**. You can also change
-the languages in **Settings**.
+**Languages**, a tab of **Content**, shows what is left to translate. In a
+project with one language you add the first language here: pick it under
+**Translate into** and click **Save Changes**.
 
-When a source file changes, and when you open the project, the app fills
-every target the content memory has an exact match for, with no run and
-no model. The page counts them, such as **12 blocks recycled**. A near
-match is filled only by a run.
+- When a file changes, the app fills in the translations that the [content
+  memory](#voice-and-terms) has for exactly the same text. It uses no AI model
+  for this. The page shows them as **recycled**.
+- **Translate**, with the number of blocks on the button, translates the rest
+  with your AI model. It is the same as `kapi up`. Then you approve the result
+  in [Review](#decide).
+- **Plan…** shows the work and an estimate of the tokens before anything runs.
+- **Languages held back** lists the languages that are not ready to ship, each
+  with the reason.
 
-When there are blocks to translate, the page shows a button labelled with
-the work, such as **Translate 12 blocks**, with how many are recycled and
-how many come from the AI model. It is the desktop form of `kapi up`: it
-recycles from the content memory, translates the rest, and sends what needs a
-person to **Review**. After
-a failed run the button reads **Run again**, and when the project is up to
-date there is no button. **Plan…** shows the work
-to do and estimates the tokens it uses before anything runs. Next to it,
-three counts show the work: blocks to translate, blocks waiting for a person
-to review, and languages held back.
-
-A project without target languages works as it is. A language that is behind is
-pending work, and it never breaks a build. [Add
-languages](/kapi/get-started/add-languages) covers the same steps on the
-command line.
+See [Add languages](/kapi/get-started/add-languages).
 
 ## Explore {#search-and-explore}
 
-**Explore**, the first tab of **Context**, starts with a map of the project's
-files, grouped by product, channel, collection or file. Click a file to see the
-rules for it. **Search**, under the map, finds a word in the terms, in approved
-text and in the content. Click a text to open it in its document.
+**Explore**, the first tab of **Context**, shows a map of the files in your
+project. Click a file to see the rules for it. **Search**, under the map, finds a
+word in the terms, in approved text and in the documents.
 
-**Open the atlas**, on the same page, shows your rules by product, market and
-other dimensions, and over time: a timeline, flows, a matrix, a map of markets,
-and a list of records. One search filters every view. [Explore your
-context](/kapi/desktop/recipes/explore-your-context) goes through each view,
-and `kapi context atlas --json` prints the same data.
+**Open the atlas** shows the rules by product, market and time. See [Explore your
+context](/kapi/desktop/recipes/explore-your-context). On the command line, use
+`kapi context <path>`.
 
 ## Voice, terms and content memory {#voice-and-terms}
 
-**Terms**, **Voice** and **Content memory**, in the **Context** place, let you
-read and edit those stores directly.
+These are tabs of **Context**:
 
-- **Terms** lists the words decided for the project, one concept per row.
-  Select a concept to see its definition, the forms to avoid with what to
-  write instead, and its terms in each language. **Relate** links it to
-  another concept.
-- **Voice** shows the voice profile that applies: tone, style rules, pattern
-  rules, examples, and the adjustments for a language, channel or persona.
-  Editing it writes the YAML file in your project, the same file a reviewer
-  reads in a pull request.
-- **Content memory**, in a project with target languages, lists approved
-  wording one pair per row: a source sentence and its translation.
+- **Terms** lists the words decided for the project. Select one to see its
+  definition, the forms to avoid, and its translations. A new term comes from a
+  suggestion you keep in [Review](#decide), or from a list you import with
+  `kapi terms import`.
+- **Voice** shows the tone, the style rules, the patterns and the examples that
+  apply. Click **Edit** to change them, or **Create a voice** when there is none.
+  **Save** also writes the voice into the files that your assistants read.
+- **Content memory** lists approved translations, each with its original. It is
+  there when the project has a second language. **Add entry** adds one by hand,
+  **Filters** narrows the list, and **Find similar** finds text like a sentence
+  you type.
 
-[Keep source on brand](/kapi/recipes/keep-source-on-brand) shows the voice
-profile and terms at work in a check.
+See [Write a voice profile](/kapi/recipes/brand-guide-in-10-minutes) and [Work
+with terms](/kapi/recipes/terminology-checks).
 
 ## Rules {#rules}
 
 **Rules**, a tab of **Context**, lists the rules you and your team kept, the
-newest first. Each row shows who kept the rule, when, and where it applies. The
-project's other rules come from its terms and its voice, and the page links to
-both. `kapi rules list` prints all of them.
+newest first: who kept each one, when, and where it applies. The other rules of
+the project come from its terms and its voice, and the page links to both.
+`kapi rules list` prints all of them.
 
 ## Settings {#project-settings}
 
 **Settings** is about the project you picked:
 
-- **General** contains the project's languages, where its content sits, the
-  voice that applies, and which flow runs and which paths it skips.
-- **Files** shows the collections, the files in each, and each file's
-  format. Open a file to preview the text kapi reads from it.
-- **Assistants** and **Sharing** have sections of their own:
-  [Assistants](#assistants) and [Sharing](#share).
-- **Flows** lists the project's flows. You can edit them and run them, with
-  progress for each file. See [Build a flow
-  visually](/kapi/desktop/recipes/build-a-flow-visually).
+- **General**: the languages, the voice, the channels a product has, the flow
+  that runs, and the paths to skip.
+- **Files**: the files that belong to the project, in groups called collections.
+  Beside each pattern you see the files it matches and their format. Click a file
+  to see the text kapi reads from it.
+- [Assistants](#assistants) and [Sharing](#share).
+- **Flows**: the steps kapi runs, such as a translation and the checks after it.
+  See [Build a flow](/kapi/desktop/recipes/build-a-flow-visually).
 
-**App settings**, at the end of the row of tabs, opens the settings of the app
-itself, the same page **Settings** opens with **All projects** picked. It
-contains the app's appearance and language, your AI models, plugins, the
-formats kapi reads with your saved settings for each, and the list of
-languages you pick from, where you can hide one or add your own.
+**Save Changes** writes your settings to [`kapi.yaml`](#the-project-file).
+
+**App settings**, at the end of the tabs, is about the app itself: the
+appearance, the AI models, the plugins, the formats, and the languages you pick
+from. Your keys stay in the keychain of the system.
 
 ## Assistants {#assistants}
 
-**Assistants**, a tab of **Settings**, connects Claude Code, Cursor,
-VS Code, Codex, Agent skills or Claude Desktop to the project.
+**Assistants**, a tab of **Settings**, has a row for Claude Code, Cursor, VS
+Code, Codex, Agent skills and Claude Desktop.
 
-- **Connect** writes the files that assistant reads, the same files
-  `kapi connect` writes.
-- **Show what it reads** shows the rules files kapi writes, which `AGENTS.md`
-  and `CLAUDE.md` load, and the rules for any one file.
-- **Sessions** lists what you and the assistants recorded and, if the check on
-  every edit is on, what it found. Select a session to open it in
-  [Activity](#activity).
+- **Connect** writes the files that the assistant reads, like `kapi connect`.
+- **Show what it reads** shows those rules, and the rules for a file you pick.
+- **Sessions** lists what the assistants recorded.
 
-What a connected assistant suggests is counted under **Needs you** on **Home**,
-and its session appears under **What changed**. You answer the suggestions in
-[Review](#decide). See [Connect an
+What an assistant suggests waits for you in [Review](#decide). See [Connect an
 assistant](/kapi/desktop/recipes/connect-an-assistant).
 
 ## Sharing {#share}
 
-**Sharing**, a tab of **Settings**, shows who can read the project's
-rules, at one of two levels:
+**Sharing**, a tab of **Settings**, shows who can read the rules of the project:
 
-- **On this Mac**: every clone and worktree on this machine reads them.
-- **In a managed workspace**: a server stores the rules for the team and
-  copies them to every machine that syncs the project, with a queue for the
-  decisions and a record of who kept what. **Sync now** runs
-  `kapi context sync`.
+- **On this Mac**: every clone and worktree on this machine. Each project starts
+  here.
+- **In a managed workspace**: a server stores the rules for the team. **Sync
+  now** gets the rules of your team and sends yours, like `kapi context sync`.
 
-Everything else stays on your machine, in your project and your workspace.
-See [Share context with your
-team](/kapi/desktop/recipes/share-context-with-your-team).
+See [Share your rules](/kapi/desktop/recipes/share-context-with-your-team).
 
 ## Help and guided tours {#help}
 
-**Help**, at the foot of the rail, opens the Help panel. The info button
-beside a page's title opens it on the topic for that page. The panel contains
-two lists:
+**Help** opens a panel with **Guides** and **Topics**. The info button beside the
+title of a page opens the topic about that page.
 
-- **Guides**: tours of common tasks, such as finding your way around a
-  project, deciding what becomes a rule, checking the files and fixing a
-  finding, translating into another language, and connecting an assistant.
-  **Start** opens the page the tour is about and highlights each control in turn,
-  with a short note beside it. **Next** and **Back** move through the steps,
-  and the × on the note or Esc ends the tour. A finished tour gets a check.
-- **Topics**: the sections of the [Kapi Desktop
-  overview](/kapi/desktop/overview) in these docs, read in the app. Each ends
-  with a link to the same section on the website.
-
-A tour starts only when you click one. The **Guide** action on a project's
-first steps and the tours under **Get started** on **Home** start the same
-tours.
+**Start** on a guide opens the page and points at each control in turn. **Next**
+and **Back** move through the steps, and Esc ends the tour. The topics are the
+sections of [this page](/kapi/desktop/overview).
 
 ## The command line {#command-line}
 
-Kapi Desktop and the `kapi` command work on the same project files, so you
-can switch between them.
+Kapi Desktop and `kapi` work on the same project:
 
 | In the app | On the command line |
 | --- | --- |
@@ -411,28 +316,46 @@ can switch between them.
 | **Review**, under **Suggestions** | `kapi rules` |
 | **Rules here** | `kapi context <path>` |
 | **Connect** an assistant | `kapi connect` |
-| **Translate _n_ blocks** | `kapi up` |
-| **Sharing** | `kapi context sync` |
+| **Translate** | `kapi up` |
+| **Sync now** | `kapi context sync` |
 
-Run `kapi --help` in a project for the full list, or see
-[Commands](/commands).
+[Commands](/commands) lists them all.
 
 ## The sample {#sample}
 
-**Try the sample** opens KapiMart, a sample store with a voice profile, terms,
-a content memory and five target languages. It comes with two recorded
-assistant sessions that contradict each other, so **Review** has a question for you
-right away. The sample doesn't call an AI model.
+**Try with KapiMart** opens the documents of a sample store, with a voice
+profile, terms, a content memory and five languages to translate into. Two
+assistant sessions in it disagree, so **Review** has a question for you at once.
+Opening the sample calls no AI model.
 
 ## The project manifest {#the-project-file}
 
-Everything you set up is saved in the project's `kapi.yaml` file. Commit it to
-share it with your team, open it again in Kapi Desktop, or run it from the
-command line with `kapi up -p kapi.yaml`. The [project
-manifest reference](/reference/project-manifest) describes every field.
+The setup of the project is in one file, `kapi.yaml`. Commit it, so your team and
+your CI use the same setup. The [project manifest
+reference](/reference/project-manifest) describes every field.
 
-## Next steps {#next-steps}
+## Colours and pictures in a document {#document-looks}
 
-- [Your first project](/kapi/get-started/first-project): one project from an open folder to shared rules, step by step in the app and the CLI
-- [A guided tour](/kapi/desktop/tour): each part of the app in motion
-- [Command reference](/commands): every `kapi` command and its flags
+A Word document, a workbook, a presentation, a web page or an e-book shows its
+own alignment, colours, text sizes and pictures. These parts look different from
+the original:
+
+- A colour that is hard to read is lighter or darker.
+- The background of a slide, coloured cells without text, and the colours of
+  conditional formats are not shown.
+- The colours that a web page takes from a separate style sheet are not shown.
+- A translation shows the colours of whole paragraphs and table cells. The
+  colours of single words show only in the original.
+- PNG, JPEG, GIF and WebP pictures show up to 10 MB and 40 megapixels each. For
+  any other picture you see a frame with its alternative text and the reason.
+- The app never loads a picture that the file only links to.
+- Rotation, charts, pictures in the background of a slide, and pictures that
+  Excel puts inside a cell are not shown.
+
+These limits are about what you see in the app. The file keeps all of it.
+
+## Next {#next-steps}
+
+- [Your first project](/kapi/get-started/first-project)
+- [Connect your agent](/kapi/get-started/use-with-claude)
+- [Commands](/commands)

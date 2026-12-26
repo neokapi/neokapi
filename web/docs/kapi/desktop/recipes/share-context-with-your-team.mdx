@@ -51,8 +51,15 @@ Until the project is connected, the managed rung shows **Preview**, a link
 to more information, and the command that connects the project. **Preview**
 draws the project the way the server's project page draws it. Run the command
 from the project's checkout. It needs the server's plugin, and the rung
-shows a note when the plugin is missing. The note in the
-[tour](/kapi/desktop/tour#share) gives the command and the plugin.
+shows a note when the plugin is missing.
+
+:::note[Works with Bowrain]
+The managed workspace is a project on Bowrain. To connect one, install the
+plugin with `brew install neokapi/tap/bowrain-cli`, then run
+`kapi init --server` in the project. **Preview** shows how the project looks on
+Bowrain before you connect it. It only reads your project. See [How Bowrain and
+kapi fit together](https://bowrain.cloud/docs/getting-started/kapi-vs-bowrain).
+:::
 
 The command, `kapi init --server`, writes the server's block into
 `kapi.yaml`, and from then on the server keeps the project's context. The
