@@ -36,15 +36,15 @@ const start: Entry[] = [
     line: translate({ id: "overview.start.introduction", message: "What Bowrain is and where you work." }),
   },
   {
-    id: "getting-started/the-loop",
+    id: "getting-started/quickstart",
     line: translate({
-      id: "overview.start.loop",
-      message: "Follow one sentence from a draft to every language.",
+      id: "overview.start.quickstart",
+      message: "Your first document, from upload to approval.",
     }),
   },
   {
-    id: "getting-started/quickstart",
-    line: translate({ id: "overview.start.quickstart", message: "Bring your first content in." }),
+    id: "getting-started/finding-your-way",
+    line: translate({ id: "overview.start.places", message: "What each place in the app is for." }),
   },
 ];
 
@@ -64,29 +64,30 @@ const help: Entry[] = [
       message: "Who can see your content and where it is stored.",
     }),
   },
-  {
-    id: "server/walkthroughs",
-    line: translate({ id: "overview.help.walkthroughs", message: "Common work, step by step." }),
-  },
 ];
 
 type Section = { title: string; line: string; pages: string[] };
 
 const sections: Section[] = [
   {
-    title: translate({ id: "overview.review.title", message: "Review" }),
-    line: translate({ id: "overview.review.line", message: "Decide on words and translations." }),
+    title: translate({ id: "overview.work.title", message: "Work in Bowrain" }),
+    line: translate({ id: "overview.work.line", message: "Decide, read and correct." }),
     pages: [
       "server/review",
-      "getting-started/reviewing-a-large-project",
-      "server/staying-up-to-date",
-      "server/pull-request-previews",
+      "server/review-on-your-phone",
+      "server/documents",
+      "server/desktop-app",
     ],
   },
   {
-    title: translate({ id: "overview.context.title", message: "Context and voice" }),
-    line: translate({ id: "overview.context.line", message: "Set your team's words and voice." }),
-    pages: ["server/context", "server/terminology", "server/context-voice", "server/context-scan"],
+    title: translate({ id: "overview.context.title", message: "Words and voice" }),
+    line: translate({ id: "overview.context.line", message: "Set what your team writes by." }),
+    pages: ["server/context", "server/context-scan", "server/terminology", "server/context-voice"],
+  },
+  {
+    title: translate({ id: "overview.members.title", message: "Your workspace" }),
+    line: translate({ id: "overview.members.line", message: "Invite people and see what you use." }),
+    pages: ["server/workspaces", "server/members-and-roles", "server/billing-and-credits"],
   },
   {
     title: translate({ id: "overview.tools.title", message: "Connect your tools" }),
@@ -105,19 +106,9 @@ const sections: Section[] = [
     pages: ["connect/index", "connect/push-and-pull", "connect/ci", "connect/mcp"],
   },
   {
-    title: translate({ id: "overview.members.title", message: "Members and billing" }),
-    line: translate({ id: "overview.members.line", message: "Invite people and see what you use." }),
-    pages: ["server/workspaces", "server/members-and-roles", "server/billing-and-credits"],
-  },
-  {
-    title: translate({ id: "overview.apps.title", message: "Phone and desktop" }),
-    line: translate({ id: "overview.apps.line", message: "Use Bowrain outside the browser." }),
-    pages: ["server/review-on-your-phone", "server/desktop-app", "getting-started/installation"],
-  },
-  {
     title: translate({ id: "overview.hosting.title", message: "Self-hosting" }),
     line: translate({ id: "overview.hosting.line", message: "Run Bowrain on your own servers." }),
-    pages: ["server/self-hosting", "server/installation", "server/configuration"],
+    pages: ["server/overview", "server/installation", "server/configuration"],
   },
   {
     title: translate({ id: "overview.developers.title", message: "Developers" }),

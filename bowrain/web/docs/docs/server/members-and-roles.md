@@ -111,6 +111,19 @@ A template is assembled from individual permissions grouped by area:
   manage automation.
 - **Administration**: manage members, manage project.
 
+### In a document {#in-a-document}
+
+| To do this in a [document](/server/documents) | You need |
+| --- | --- |
+| Read it, and read and add notes | `view_content` |
+| Write a translation, fix a finding in one, or ask for a new draft | `translate` |
+| Approve or reject a translation, or suggest a change to the original | `review` |
+| Edit the original, or fix a finding in it | `edit_source` |
+| Delete a note somebody else wrote | manage project |
+
+A text marked **Restricted** can be changed only by its owner and by the reviewers of
+its language. One marked **Published** can be changed only by a project manager.
+
 ## Project-level members {#project-level-members}
 
 Adding someone to a project uses both of the above. Pick the project, open
@@ -189,7 +202,7 @@ An API token can move content but cannot approve it. A `kapi push` made with an
 API token stores its content and records no approval, of a source or of a translation,
 whatever the token's scope. A person approves with their own sign-in, in the
 web app or by a push from their machine (see
-[Which decisions count](/connect/push-and-pull#which-decisions-count)).
+[Which decisions count](/connect/troubleshooting#which-decisions-count)).
 
 Buying credits, changing the plan and reading invoices take the owner's own
 sign-in, or a token of the owner's with full access.

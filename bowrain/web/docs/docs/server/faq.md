@@ -74,7 +74,7 @@ or until the checks do under your
 [review plan](/reviewing-a-large-project#5-settled-by-the-checks). A translation you
 reject gets a new draft, which waits for approval again.
 
-In a [document](/server/project-overview#document), **Not translated**, **Waiting for
+In a [document](/server/documents#document), **Not translated**, **Waiting for
 approval** and **Rejected** show only the translations with that status. See
 [Review](/server/review).
 

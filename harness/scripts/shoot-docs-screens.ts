@@ -374,6 +374,11 @@ const WEB_SHOTS: WebShot[] = [
     },
   },
   {
+    name: "documents",
+    open: (c) => go(c, `/content?project=${c.pid}`, '[data-slot="document"]'),
+    title: /^Documents · /,
+  },
+  {
     name: "project-document",
     open: async (c) => {
       // The seed writes this document with a word its terms advise against.
@@ -388,9 +393,11 @@ const WEB_SHOTS: WebShot[] = [
   {
     name: "project-rules",
     open: async (c) => {
+      // The list also holds the terms Bowrain suggested. The question is the one
+      // the seed recorded about two ways to write one name.
       const question = '[data-slot="review-item"][data-kind="suggestion"]';
       await go(c, `/review?project=${c.pid}&kind=suggestion`, question);
-      await c.page.locator(question).first().click();
+      await c.page.locator(question).filter({ hasText: "Help Centre" }).first().click();
       await c.page.waitForSelector('[data-slot="decide-question"]', { timeout: 20_000 });
     },
   },
@@ -401,11 +408,10 @@ const WEB_SHOTS: WebShot[] = [
   {
     name: "review-session",
     open: async (c) => {
-      const pid = process.env.BOWRAIN_PROJECT_ID;
-      if (!pid) throw new Error("BOWRAIN_PROJECT_ID is not set: run make -C harness seed");
       const translation = '[data-slot="review-item"][data-kind="translation"]';
-      await go(c, `/review?project=${pid}&kind=translation`, translation);
-      await c.page.locator(translation).first().click();
+      await go(c, `/review?project=${c.pid}&kind=translation`, translation);
+      // A sentence rather than the heading above it, in German.
+      await c.page.locator(translation).filter({ hasText: "After you log in" }).first().click();
       await c.page.waitForSelector('[data-slot="review-translation"] [data-passage-place]', {
         timeout: 20_000,
       });

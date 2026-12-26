@@ -70,7 +70,7 @@ the Bearer token from the OS keychain. Uploads behave as in the browser.
 
 ## How the documentation treats them {#how-the-documentation-treats-them}
 
-The [user documentation](/server/web-overview) describes one application. A
+The [user documentation](/finding-your-way) describes one application. A
 surface both shells share is documented and recorded once, and the page does
 not state which shell it was recorded in. [The desktop app](/server/desktop-app)
 documents what the desktop shell adds, as additions to the same application.

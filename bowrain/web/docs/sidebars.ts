@@ -13,8 +13,9 @@ const part = (label: string, id: string, implementation: string[]) => ({
   items: implementation,
 });
 
-// Each navbar section has its own sidebar. The browser and desktop share
-// the task guides. Connecting a repository with kapi has its own section.
+// Each navbar section has its own sidebar, and each section has one reader: a
+// newcomer, somebody who works in the app, somebody who sets up a workspace,
+// somebody who connects content, somebody who runs a server, or a developer.
 // Architecture lists the parts of Bowrain, each with its implementation pages
 // beside it.
 // Static headings use `collapsible: false`.
@@ -22,146 +23,121 @@ const sidebars: SidebarsConfig = {
   gettingStartedSidebar: [
     {
       type: "category",
-      label: "Get Started",
+      label: "Get started",
       collapsible: false,
       className: "sidebar-section-heading",
       items: [
         "getting-started/introduction",
-        "getting-started/the-loop",
         "getting-started/quickstart",
-        "getting-started/the-context-graph",
-        "getting-started/reviewing-a-large-project",
+        "getting-started/finding-your-way",
+        "getting-started/the-loop",
         "getting-started/installation",
         "getting-started/kapi-vs-bowrain",
       ],
     },
   ],
 
-  usingBowrainSidebar: [
+  // For everybody who works in the app.
+  workSidebar: [
     {
       type: "category",
-      label: "Overview",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "server/web-overview",
-        "server/getting-started",
-        "server/project-overview",
-        "server/walkthroughs",
-      ],
-    },
-    {
-      type: "category",
-      label: "Context & voice",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "server/context",
-        "server/context-scan",
-        "server/context-voice",
-        "server/terminology",
-      ],
-    },
-    {
-      type: "category",
-      label: "Review",
+      label: "Work in Bowrain",
       collapsible: false,
       className: "sidebar-section-heading",
       items: [
         "server/review",
         "server/review-on-your-phone",
-        "server/staying-up-to-date",
+        "server/documents",
+        "server/translation-editor",
         "server/runs",
-        "server/pull-request-previews",
+        "server/desktop-app",
       ],
     },
     {
       type: "category",
-      label: "Workspaces & members",
+      label: "Help",
+      collapsible: false,
+      className: "sidebar-section-heading",
+      items: ["server/troubleshooting", "server/faq"],
+    },
+  ],
+
+  // For the people who set up a workspace: its words, its rules and its members.
+  manageSidebar: [
+    {
+      type: "category",
+      label: "Words and voice",
+      collapsible: false,
+      className: "sidebar-section-heading",
+      items: [
+        "server/context",
+        "server/context-scan",
+        "server/terminology",
+        "server/context-voice",
+        "server/translation-memory",
+        "getting-started/the-context-graph",
+      ],
+    },
+    {
+      type: "category",
+      label: "Drafting and review",
+      collapsible: false,
+      className: "sidebar-section-heading",
+      items: ["getting-started/reviewing-a-large-project", "server/staying-up-to-date"],
+    },
+    {
+      type: "category",
+      label: "Workspace",
       collapsible: false,
       className: "sidebar-section-heading",
       items: [
         "server/workspaces",
         "server/members-and-roles",
         "server/billing-and-credits",
-      ],
-    },
-    {
-      type: "category",
-      label: "Connectors & automation",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "server/connectors",
-        "server/connectors/wordpress",
-        "server/connectors/hubspot",
-        "server/connectors/figma",
-        "server/connectors/github",
-        "server/content-delivery",
-        "server/flows",
-        "server/automation",
-      ],
-    },
-    {
-      type: "category",
-      label: "The editor",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "server/translation-editor",
-        "server/collaboration",
-      ],
-    },
-    {
-      type: "category",
-      label: "Content memory",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "server/translation-memory",
-      ],
-    },
-    {
-      type: "category",
-      label: "The desktop app",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "server/desktop-app",
-      ],
-    },
-    {
-      type: "category",
-      label: "Trust & support",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
         "server/security-and-privacy",
-        "server/troubleshooting",
-        "server/faq",
       ],
     },
   ],
 
+  // Where content comes from and goes to.
   connectSidebar: [
     {
       type: "category",
-      label: "Connect a repository",
+      label: "Tools and websites",
+      collapsible: false,
+      className: "sidebar-section-heading",
+      items: [
+        "server/connectors",
+        "server/connectors/github",
+        "server/connectors/wordpress",
+        "server/connectors/hubspot",
+        "server/connectors/figma",
+      ],
+    },
+    {
+      type: "category",
+      label: "A repository",
       collapsible: false,
       className: "sidebar-section-heading",
       items: [
         "connect/index",
         "connect/push-and-pull",
-        "connect/troubleshooting",
         "connect/kapi-yaml",
+        "connect/troubleshooting",
       ],
     },
     {
       type: "category",
-      label: "Continuous integration",
+      label: "Pull requests and pipelines",
       collapsible: false,
       className: "sidebar-section-heading",
-      items: ["connect/ci", "connect/github-actions", "connect/gitlab", "connect/github-app"],
+      items: [
+        "server/pull-request-previews",
+        "connect/github-app",
+        "connect/ci",
+        "connect/github-actions",
+        "connect/gitlab",
+      ],
     },
     {
       type: "category",
@@ -170,10 +146,16 @@ const sidebars: SidebarsConfig = {
       className: "sidebar-section-heading",
       items: ["connect/mcp", "connect/commands"],
     },
+    {
+      type: "category",
+      label: "Automation and delivery",
+      collapsible: false,
+      className: "sidebar-section-heading",
+      items: ["server/automation", "server/flows", "server/content-delivery"],
+    },
   ],
 
-  forDevelopersSidebar: [
-    "developer/index",
+  selfHostingSidebar: [
     {
       type: "category",
       label: "Self-hosting",
@@ -181,11 +163,15 @@ const sidebars: SidebarsConfig = {
       className: "sidebar-section-heading",
       items: [
         "server/overview",
-        "server/self-hosting",
         "server/installation",
+        "server/self-hosting",
         "server/configuration",
       ],
     },
+  ],
+
+  forDevelopersSidebar: [
+    "developer/index",
     {
       type: "category",
       label: "Working on Bowrain",

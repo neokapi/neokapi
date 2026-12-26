@@ -1,0 +1,117 @@
+---
+sidebar_position: 3
+title: Work with documents
+sidebar_label: Documents
+description: Open a document in any of its languages, correct a text, fix a finding, download the translation and send a colleague a link to a sentence.
+keywords: [document, findings, fix, edit, translation, download, link, language, bowrain]
+---
+
+import { ThemedImage } from "@neokapi/docs-shared";
+
+# Work with documents
+
+Open **Content** and select a file. You read it as one page, in the original or in
+any of its languages.
+
+<ThemedImage
+  alt="A document with two words underlined, its findings and the rules that apply"
+  sources={{
+    light: "/img/web-app/light/project-document.png",
+    dark: "/img/web-app/dark/project-document.png",
+  }}
+/>
+
+## Find what needs you {#document}
+
+| To see | Do this |
+| --- | --- |
+| Another language | Pick it in the menu at the top. Each language shows how many texts wait for approval. |
+| The original beside the translation | Turn on **With original**. |
+| Only the texts that need work | Choose **Not translated**, **Waiting for approval** or **Rejected** under the document's name. |
+| A word | Type it in **Find**. |
+
+## Correct a text {#edit-and-approve-a-text}
+
+Select the text. The buttons under it are what
+[your role](/server/members-and-roles#in-a-document) allows.
+
+| Button | Key | What happens |
+| --- | --- | --- |
+| **Edit** or **Translate** | <kbd>E</kbd> | You write in place. <kbd>Enter</kbd> saves, and <kbd>Esc</kbd> closes the field. <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> saves and opens the next text. |
+| **Approve** | <kbd>A</kbd> | The translation is approved for the original as it is now. |
+| **Reject** | <kbd>R</kbd> | You say what is wrong. The next draft is written with your answer. |
+| **Draft again** or **Draft with AI** | <kbd>D</kbd> | Bowrain writes a new draft, and it waits for approval. |
+| **Suggest a change** | <kbd>E</kbd> | On an original you may not edit. Somebody who may edit it answers in **Review**. |
+
+While you write, **Missing** lists the links, formatting and variables of the original
+that your text lacks. Select one to insert it.
+
+**The original has changed since** marks a translation of an older text. If it is still
+right, choose **Approve**.
+
+An original that comes from a repository or a connected tool has no **Edit**. The page
+shows where to correct it.
+
+## Fix a finding {#fix-a-finding}
+
+A finding is a place that breaks one of your rules. Its words are underlined, and the
+list beside the document has every one. Select a finding to go to its text.
+
+- **Fix** changes the words at once. **Fix all** does it for the whole document.
+- **Suggest this change** sends the new words to somebody who may edit the original.
+- A finding without a button has no known fix, or its text is corrected in the
+  repository or tool it comes from.
+
+## Look up a text {#about-the-text}
+
+Select a text and open **This text** beside the document. You see:
+
+- what was approved before for the same words, with **Use this wording**
+- the terms and the voice that apply
+- earlier versions, with **Restore**
+- the same text in your other languages
+- notes from your colleagues, and a field to add your own
+
+## Download the translation {#download-the-translation}
+
+This works for a document you uploaded.
+
+1. Pick the language and click **Download translation**.
+2. Click **Choose the original file** and pick the file you uploaded.
+
+You get your own file back with the approved translations in it. A text without an
+approved translation keeps the original language. Bowrain keeps the texts of a document
+and never the file, which is why you choose it again. If the file has changed since,
+you see how many texts match, and **Download anyway** translates those.
+
+A document from a repository or a connected tool has no such button. Its translations
+[go back another way](/quickstart#where-the-translations-go).
+
+<details>
+<summary>From a script</summary>
+
+Send the original in the `files` part of a multipart form to
+`POST /api/v1/{workspace}/{project}/items/main/translated?item={item}&locale={language}`.
+The response is the translated file. The caller needs the `view_content` permission in
+that language. The server rejects a file that differs from the document and returns the
+counts. With `partial=true` it accepts the file.
+
+</details>
+
+## Send a link to a sentence {#send-a-teammate-to-a-file}
+
+Select a text and click **Copy link**. Mark some words first to have them marked for
+your colleague too. The link gives nobody access: a colleague needs to be
+[a member](/server/members-and-roles) who may see the project.
+
+## Work at the same time {#live-updates}
+
+Your colleagues' changes appear as they save them. If two of you change the same
+translation, the second to save sees the first one's text and chooses which to keep.
+
+## Related {#related}
+
+- [Review](/server/review): everything that waits for you, in one list
+- [The editor](/server/translation-editor): a file as a table, and work on the whole file at once
+- [How drafting goes](/server/runs): when a text has no translation yet
+- [Troubleshooting](/server/troubleshooting#on-a-document): the page looks different from your file

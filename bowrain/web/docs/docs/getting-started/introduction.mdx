@@ -13,15 +13,23 @@ import { ThemedImage } from "@neokapi/docs-shared";
 Every question, finding and translation, on the page it belongs to. Decide
 once, and your team and its agents work from it.
 
-Bowrain keeps what your team has decided about its content: the words to use,
-the voice, the approved translations, and where each one applies. People and
-agents write from it, and checks compare what they write with it.
+Bowrain keeps what your team has decided about its content: the words to use, the
+voice, the approved translations, and where each one applies. People and agents write
+from it, and checks compare what they write with it.
+
+<ThemedImage
+  alt="Home of a project, with what needs you, what changed and a row for each language"
+  sources={{
+    light: "/img/web-app/light/project-overview.png",
+    dark: "/img/web-app/dark/project-overview.png",
+  }}
+/>
 
 ## The loop {#the-loop}
 
 1. **An agent writes a page.** Where the wording is unclear, it leaves a note.
-2. **A person gets one question**, with the words, the page and the effect.
-3. **They decide.** The decision becomes a rule, and the sentences it reaches are
+2. **You get one question**, with the words, the page and the effect.
+3. **You decide.** The decision becomes a rule, and the sentences it reaches are
    marked.
 4. **The languages follow.** The changed sentences are translated again and
    reviewed on their page.
@@ -33,40 +41,27 @@ agents write from it, and checks compare what they write with it.
 
 | Where | What you do there |
 | --- | --- |
-| [Web](/server/web-overview) | Answer questions, read a page with its findings, review translations, and manage terms and voice. |
-| [Desktop](/server/desktop-app) | The same workspace in a native window for macOS, Windows and Linux. |
-| [Phone](/server/review-on-your-phone) | Decide on a suggestion or review a translation in a spare minute. In beta on iOS. |
-| [Pull request](/server/pull-request-previews) | See what a change means for your content before it merges. |
-| [Your agent](/connect/mcp) | It asks what applies to the file it is editing, and checks its work before you see it. |
-
-<ThemedImage
-  alt="Home of a project, with what needs you, what changed and a row for each language"
-  sources={{
-    light: "/img/web-app/light/project-overview.png",
-    dark: "/img/web-app/dark/project-overview.png",
-  }}
-/>
+| [Browser](/finding-your-way) | Everything: answer questions, read a page with its findings, review translations, manage terms and voice |
+| [Desktop app](/server/desktop-app) | The same, in a window of its own on macOS, Windows and Linux |
+| [Phone](/server/review-on-your-phone) | Decide with a swipe. In beta on iOS |
+| [Pull request](/server/pull-request-previews) | See what a change means for your content before it merges |
+| [Your agent](/connect/mcp) | It reads what applies to the file it edits, and checks its work before you see it |
 
 ## Where your content comes from {#connectors}
 
-Your content stays where it is. A [connector](/server/connectors) reads the
-files and pages you already have. For a repository, the translations come back
-as a pull request.
+Your content stays where it is. Bowrain reads it there.
 
-| Source | Connector | What comes back |
+| Source | How | What comes back |
 | --- | --- | --- |
-| A repository | [GitHub and GitLab](/server/connectors/github) | A pull or merge request with the translations |
+| Files on your computer | [Upload them](/quickstart) | The translated file, as a download |
+| A repository | [GitHub or GitLab](/server/connectors/github) | A pull or merge request with the translations |
 | A website | [WordPress](/server/connectors/wordpress), [HubSpot](/server/connectors/hubspot) | Nothing. Bowrain reads the text only |
 | A design file | [Figma](/server/connectors/figma) | Nothing. Bowrain reads the text only |
 | A checkout or a pipeline | [kapi](/connect) | Files in your working tree |
 
-You can also upload files in the web app. A public project can
-[publish its translations](/server/content-delivery) for a build to read.
+## Next {#whats-next}
 
-## What's next {#whats-next}
-
-- [Quick start](/quickstart): bring in your first content
-- [The context graph](/getting-started/the-context-graph): where each rule applies
-- [How content stays up to date](/server/staying-up-to-date): what runs on the server, and when
+- [Quick start](/quickstart): your first document, from upload to approval
+- [Finding your way](/finding-your-way): what each place in the app is for
 - [Bowrain and kapi](/getting-started/kapi-vs-bowrain): how the two work together
 - [Run your own server](/server/overview): self-hosting
