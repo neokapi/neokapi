@@ -149,7 +149,12 @@ const sidebars: SidebarsConfig = {
       label: "Connect a repository",
       collapsible: false,
       className: "sidebar-section-heading",
-      items: ["connect/index", "connect/push-and-pull"],
+      items: [
+        "connect/index",
+        "connect/push-and-pull",
+        "connect/troubleshooting",
+        "connect/kapi-yaml",
+      ],
     },
     {
       type: "category",

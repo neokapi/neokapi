@@ -3,11 +3,11 @@ title: Connect a repository
 sidebar_label: Connect a repository
 sidebar_position: 1
 slug: /connect
-description: Connect the files in a repository to a Bowrain project, from a checkout or a pipeline with kapi, and choose what is committed and what a push may change.
+description: Connect the files in a repository to a Bowrain project with kapi, from a checkout or a pipeline, and choose what to commit.
 keywords: [kapi, repository, checkout, connect, kapi init, kapi.yaml, server, sign in]
 ---
 
-import { KapiLink, ThemedVideo } from "@neokapi/docs-shared";
+import { KapiLink } from "@neokapi/docs-shared";
 
 # Connect a repository
 
@@ -22,14 +22,6 @@ they are, and you can use both on the same project.
 kapi is a command line tool of its own, and Bowrain is a plugin for it. This
 section covers what a connected project adds. For everything else kapi does, see
 <KapiLink to="/kapi/overview">the kapi documentation</KapiLink>.
-
-<ThemedVideo
-  sources={{
-    light: "/video/bowrain-cli/bowrain-cli-getting-started-light.webm",
-    dark: "/video/bowrain-cli/bowrain-cli-getting-started-dark.webm",
-  }}
-  outdated="wording"
-/>
 
 ## Set it up {#set-it-up}
 
@@ -96,7 +88,7 @@ with step 3.
 
 ## What `kapi.yaml` records {#what-the-recipe-records}
 
-`kapi.yaml` is the **project manifest**. Connecting adds two entries to it:
+Connecting adds two entries to `kapi.yaml`, the **project manifest**:
 
 ```yaml title="kapi.yaml"
 requires:
@@ -105,47 +97,10 @@ server:
   url: https://app.bowrain.cloud/fernwell/abc123
 ```
 
-| Key | What it does |
-| --- | --- |
-| `requires.bowrain` | A kapi without the plugin stops with a message, instead of ignoring the connection |
-| `server.url` | The server, the workspace and the project. Change it when the [address of the workspace](/server/workspaces#workspace-settings) changes |
-| `server.stream` | The stream to work in. By default the branch you are on, or the branch a pipeline runs for |
-| `server.converge` | When the server starts a run: `on-push` (the default) or `manual` |
-| `automations` | [Local rules](#local-rules) that run before or after a push or a pull |
-| `assets` | [The media a push sends](#media): whether it sends any (`enabled`), up to what size (`max_size`), and what stays out (`exclude`) |
-
-Collections, languages, gates and flows are kapi's own keys, described in
-<KapiLink to="/reference/project-manifest">the project manifest reference</KapiLink>.
-
-## Pictures, video and sound {#media}
-
-A push sends the pictures, video and sound inside your Word and PowerPoint files
-along with the text. The first push from a checkout that sends any prints a line
-with the kinds it sent.
-
-```yaml title="kapi.yaml"
-assets:
-  max_size: 20MB
-  exclude:
-    - "*.mp4"
-    - "ppt/media/screenshot*"
-    - "press/**"
-```
-
-- **`enabled: false`** sends none.
-- **`max_size`** leaves out anything larger. Write a number with `kB`, `MB` or
-  `GB`. The push lists what it left out for its size.
-- **`exclude`** leaves out what a pattern matches: the name of the picture, its
-  place inside the file, or the path of the file that holds it. A pattern without
-  a slash matches a name in any folder. Capital and small letters are the same.
-
-For a single entry under `content`, `assets: false` sends none, and
-`asset_max_size` sets a lower limit than the project's.
-
-The media go along with the texts of a push. A push with no change in the texts
-sends no media, also after you change these settings. What an earlier push sent
-stays on the server. A push stops with a message when it cannot read a size or a
-pattern.
+<span id="media" /><span id="settings-a-push-carries" /><span id="local-rules" />
+[Bowrain in `kapi.yaml`](/connect/kapi-yaml) has the other keys: when the server
+starts work, which pictures and video a push sends, and rules that run on your
+machine. It also lists which settings a push carries, and who may change them.
 
 ## What to commit {#what-to-commit}
 
@@ -159,57 +114,10 @@ The project's terms, voice profiles and decisions are stored in Bowrain, where
 every checkout and every teammate reads the same ones. In the browser, they are
 under [Context](/server/context).
 
-## Settings a push carries {#settings-a-push-carries}
-
-Three settings in `kapi.yaml` control what the server does with the project. A
-push sends them, and the server applies them when you push to the project's
-default stream, which is `main` unless the project records another.
-
-| Setting | From strict to loose |
-| --- | --- |
-| `defaults.translate_after` | `established`, `written`, `none` |
-| `server.converge` | `manual`, `on-push` |
-| `term_rules` on flow steps and tools | Rules added, rules removed or changed |
-
-Anyone who may push can make a setting stricter. Only a workspace owner or admin
-can make one looser. For anyone else the server keeps its value, and the push
-prints a message:
-
-```text
-Server setting translate_after stays established: kapi.yaml asks for none, which allows more than the project does. A workspace owner or admin (manage_project) applies it by pushing kapi.yaml.
-```
-
-The audit log records each change with the person who pushed it.
-
-## Local rules {#local-rules}
-
-An automation runs on your machine before or after a push or a pull. This one
-runs the checks in a flow named `qa` before each push, and a finding stops the
-push. Without `fail_on_error`, the findings are only printed.
-
-```yaml title="kapi.yaml"
-automations:
-  - name: check-before-push
-    trigger: pre-push
-    actions:
-      - type: run_flow
-        config:
-          flow: qa
-          fail_on_error: true
-```
-
-| Key | Values |
-| --- | --- |
-| `trigger` | `pre-push`, `post-push`, `pre-pull`, `post-pull` |
-| `actions` | `run_flow`, `pull`, `push` |
-| `enabled` | `true` (the default) or `false` |
-
-`kapi up` runs the `pre-push` and `post-pull` rules. Rules that run on the
-server are under [Automation](/server/automation).
-
 ## Next {#next}
 
 - [What push and pull do](/connect/push-and-pull)
+- [When a push or pull stops](/connect/troubleshooting)
 - [Continuous integration](/connect/ci): the same work in a pipeline, and a check that can stop a merge
 - [Connect an agent](/connect/mcp)
 - [Commands](/connect/commands)

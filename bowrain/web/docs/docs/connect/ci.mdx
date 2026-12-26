@@ -88,14 +88,51 @@ Two options make `kapi up` stricter:
 
 ## Changes to `kapi.yaml` {#changes-to-the-recipe}
 
-A new language in `kapi.yaml` reaches Bowrain with the next push from CI. kapi
-sends the change when the clone has the commit the server last read `kapi.yaml`
-from, so check out the full history: `fetch-depth: 0` for `actions/checkout`,
-`GIT_DEPTH: 0` on GitLab. With a shallow clone, the push leaves the server's
-settings as they are, and its output shows the missing commit.
+A new language in `kapi.yaml` reaches Bowrain with the next push from CI, when
+the token [may manage the project](/connect/kapi-yaml#settings-a-push-carries).
+kapi sends the change when the clone has the commit the server last read
+`kapi.yaml` from, so check out the full history: `fetch-depth: 0` for
+`actions/checkout`, `GIT_DEPTH: 0` on GitLab. With a shallow clone, the push
+leaves the server's settings as they are, and its output shows the missing
+commit.
+
+## When the server cannot be reached {#when-the-server-does-not-answer}
+
+A build does not fail because a server is down. If Bowrain cannot be reached,
+a pull writes the translations of the last pull that reached it. With none
+recorded, your files keep what they had. The output shows which it wrote:
+
+```text
+Wrote the last known translations: …
+Wrote no translations; every file keeps what it held: …
+```
+
+A pipeline starts with an empty machine, so name a file for the last known
+translations and cache it between jobs:
+
+```bash
+kapi pull --last-known .cache/kapi/last-known.json.gz
+```
+
+An expired sign-in or a project that does not exist still fails the pull. So
+does `--fail-on-unwritten` when no translations were recorded.
+
+## The translations of a release {#the-translations-of-a-release}
+
+Tag the translations when you cut a release. Every later build of that release
+then gets the same ones.
+
+```bash
+kapi stream tag v2.4.0
+kapi pull --at v2.4.0
+```
+
+A public project can also [publish its translations](/server/content-delivery).
+`kapi pull --bundle latest` reads the published ones without signing in.
 
 ## Related {#related}
 
 - [What push and pull do](/connect/push-and-pull)
+- [When a push or pull stops](/connect/troubleshooting)
 - [Pull request previews](/server/pull-request-previews): what a pull request would change, before it merges
 - [How content stays up to date](/server/staying-up-to-date)

@@ -66,7 +66,7 @@ provider keys for that directory. Sign in once for each directory you use.
 `kapi push [paths...]` sends your changes.
 [What a push sends](/connect/push-and-pull#what-a-push-sends) describes them.
 The command ends when the server has stored them, and exits `1` when it
-[rejects them](/connect/push-and-pull#when-a-push-is-finished).
+[rejects them](/connect/troubleshooting#when-a-push-is-finished).
 
 With `--json`, `ingest` holds what the server did: `applied`, `failed` with a
 `reason`, `queued` while it is still storing the push, or `unknown` when kapi
@@ -79,7 +79,7 @@ that it sent (`sent`) and those you may not write (`refused`).
 | --- | --- |
 | `--dry-run` | Show what would be sent |
 | `--force` | Send everything again |
-| `--replace-settings` | Send the settings in your `kapi.yaml` [in place of the server's](/connect/push-and-pull#replace-the-servers-settings) |
+| `--replace-settings` | Send the settings in your `kapi.yaml` [in place of the server's](/connect/troubleshooting#replace-the-servers-settings) |
 | `--stream <name>` | Send to this stream |
 | `--preview` | Send only the content, as a [pull request preview](/server/pull-request-previews) |
 | `--pr <number>` | With `--preview`, the pull request it is for, as a number or `owner/repo#<n>` |
@@ -95,13 +95,13 @@ that it sent (`sent`) and those you may not write (`refused`).
 | `--collection <name>` | Only the files of this collection. Repeat for more |
 | `--concepts` | Only the workspace's terms |
 | `--dry-run` | Show what would change |
-| `--all` | List each translation held back because its source changed, a reviewer rejected it, or your file has an approved one or one Bowrain never had, and each one filled in, instead of counting them |
+| `--all` | List each translation that was [held back or filled in](/connect/troubleshooting#translations-that-are-not-written), instead of counting them |
 | `--force` | Read everything again |
 | `--stream <name>` | Read from this stream |
-| `--at <tag>` | The translations of a [release](/connect/push-and-pull#the-translations-of-a-release) |
+| `--at <tag>` | The translations of a [release](/connect/ci#the-translations-of-a-release) |
 | `--bundle <name>` | Published translations, read without the server: `latest`, or an address |
 | `--last-known <file>` | Where to keep the translations a later pull falls back to |
-| `--fail-on-unwritten` | Exit `1` when a translation could not be written |
+| `--fail-on-unwritten` | Exit `1` when a translation could not be written, or when the server could not be reached and no last known translations were recorded |
 
 ## diff {#diff}
 
@@ -189,5 +189,6 @@ in its own `kapi.yaml`.
 ## Related {#related}
 
 - [What push and pull do](/connect/push-and-pull)
-- [Continuous integration](/connect/ci): exit codes
+- [When a push or pull stops](/connect/troubleshooting)
+- [Exit codes](/connect/ci#exit-codes)
 - <KapiLink to="/reference/cli-contract">Scripting and JSON output</KapiLink> in the kapi reference
