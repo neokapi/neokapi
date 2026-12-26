@@ -71,27 +71,27 @@ its own switches, and the last line of each email links to them.
 
 **Email digest** is off until you choose **Daily** or **Weekly**. The digest holds
 what you haven't read since the last one, and nothing is sent when there is nothing
-new. Each workspace sends its own digest and names itself in it. Each line opens what
-it is about, and the digest leaves out what you can no longer open. You can set hours
-in which no digest is sent.
+new. Each workspace has a digest of its own, with the workspace's name in it. Each
+line opens what it is about, and the digest leaves out what you can no longer open.
+You can set hours in which no digest is sent.
 
 ### Workspace settings {#workspace-settings}
 
-**Settings** has five tabs. With **All projects** picked they hold the settings of the workspace. With a project picked they hold the settings of that project, and the heading names it. **Workspace settings** takes you back.
+**Settings** has five tabs. With **All projects** picked they hold the settings of the workspace. With a project picked they hold the settings of that project, and its name is in the heading. **Workspace settings** takes you back.
 
 | Tab | For the workspace | For a project |
 | --- | --- | --- |
 | **General** | Name and description, languages, archived projects, versions | Name and languages, archive, voice profile, what runs |
 | **People** | Members, invitations, roles, governance and the audit log | Who works on the project, and with which role |
 | **Connections** | AI and translation providers, API tokens, coding assistants | The project's connectors |
-| **Automations** | Asks which project | Runs, rules and flows |
+| **Automations** | You choose a project first | Runs, rules and flows |
 | **Billing** | The plan and its credits | The same page |
 
 **General** shows the workspace's name, slug and description, and your role. An owner or admin can change the name and the description.
 
 Your personal workspace has your handle as its slug. To change it, open your user settings and click **Change handle**. The workspace keeps everything it has, and links to the old address stop working. The old handle stays reserved for you for 30 days.
 
-A repository connected with kapi names the workspace in its `kapi.yaml`. Change the address there after you change the handle:
+A repository connected with kapi has the address of the workspace in its `kapi.yaml`. Change it there after you change the handle:
 
 ```yaml title="kapi.yaml"
 server:

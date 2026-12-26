@@ -66,8 +66,8 @@ Rules and the flow definitions they reference are persisted through the
 project-scoped REST API: `/api/v1/:ws/:id/automations` for rules and
 `/api/v1/:ws/:id/flows` for flow definitions. Rules can be reordered, disabled,
 and duplicated from the editor. Bowrain checks a rule when you save it: every
-action must be one the server runs, and a `run_flow` action must name a flow
-the project can see. A rule that saves will fire.
+action must be one the server runs, and the flow of a `run_flow` action must be
+built in or belong to the project. A rule that saves will fire.
 
 ### Actions {#actions}
 
@@ -77,7 +77,7 @@ the project can see. A rule that saves will fire.
 | `auto_translate`       | Starts translation jobs for the pushed items in every target language        |
 | `create_review_tasks`  | Opens a review task for each target language in which something waits        |
 | `create_source_review` | Opens a source review task                                                    |
-| `notify`               | Tells the project's members in the app that the rule ran                     |
+| `notify`               | Notifies the project's members in the app that the rule ran                  |
 
 A `run_flow` action takes these parameters:
 
@@ -89,9 +89,9 @@ A `run_flow` action takes these parameters:
 | `target_locales` | Comma-separated target locales, one pass each. Defaults to the project's target languages.                |
 
 The flow runs in the background over one item at a time, and the run's step
-records what it wrote. A flow the project cannot see, a flow whose tool this
-server lacks, or a tool that fails part way marks the step failed with the
-reason, in the run history and in the execution history.
+records what it wrote. The step is marked as failed, with the reason, when the
+flow is not in the project, when this server lacks one of its tools, or when a
+tool fails part way. You see that in the run history and in the execution history.
 
 ### Run history {#run-history}
 
@@ -226,7 +226,7 @@ admin. See
 the policy [in the web app](/server/staying-up-to-date#draft-at-once-or-wait),
 and the next `kapi pull` writes it into `kapi.yaml`.
 
-The project's **Home** says when Bowrain drafts, and links to the page of the run.
+The project's **Home** shows when Bowrain drafts, and links to the page of the run.
 **Run now** there starts a run by hand, and **Stop** on its page ends it. See
 [How drafting goes](/server/runs). Translations that wait for a person are in the
 project's [review](/server/review).
@@ -249,7 +249,7 @@ again, Bowrain publishes `quality.gate.pass`. An unchanged result publishes
 nothing, and a language whose first result meets every gate publishes no pass.
 When a new version of Bowrain checks more than the one before, the app shows what
 it finds in your translations, and nothing is published until another one fails.
-A fail event for a gate that is unmet because a check has no result states
+When a gate is unmet because a check has no result, the fail event includes
 that reason.
 
 Bowrain looks for changes after each push, edit and review decision, and when a

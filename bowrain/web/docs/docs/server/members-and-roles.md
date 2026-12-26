@@ -87,9 +87,10 @@ and description you can always change.
 
 A template is assembled from individual permissions grouped by area:
 
-- **Content**: view content, edit source, translate, review. `translate` writes
-  a translation and asks for a new draft of one. Approving and rejecting one need
-  `review`, so a template without it can contribute, and only a reviewer decides.
+- **Content**: view content, edit source, translate, review. `translate` covers
+  writing a translation and requesting a new draft of one. Approving and rejecting
+  one need `review`, so a template without it can contribute, and only a reviewer
+  decides.
   Reading a project needs `view_content`, whatever else the template holds: its
   text and translations, notes, history, previews, streams, assets, jobs and
   scores. So does reading what the projects share, such as the voice profiles,
@@ -97,8 +98,8 @@ A template is assembled from individual permissions grouped by area:
   Lists that cover the workspace hold the projects whose content you may view:
   projects, tasks, activity, jobs, connectors, matches from the content memory
   and the number of terms. A change to the terms that waits for review is listed
-  for those who may view every project it concerns, and only they are asked to
-  review it. The live updates of an open page hold the same projects. They follow
+  for those who may view every project it concerns, and only they get it to
+  review. The live updates of an open page hold the same projects. They follow
   a change to your access within 30 seconds, and end within 30 seconds of a
   sign-out. The content memory belongs to the workspace as a whole: a run that
   drafts a project can reuse a translation from any project of the workspace,
@@ -127,11 +128,11 @@ workspace member a **role template** and can limit it:
   the terms, only there. The limit is stored on their membership.
   Somebody who changes a term outside their part suggests the change, and a
   member who manages that term decides it. The same holds for approving a change
-  that waits for review. A term that names no brand, product or channel applies
+  that waits for review. A term without a brand, product or channel applies
   to the whole project, so only somebody without a limit decides it. A voice
   profile belongs to the whole workspace. To change it, somebody needs
   `manage_voice` without a limit in every project. Everybody else suggests the
-  change, and the voice page says so before they save.
+  change, and the voice page shows that before they save.
 
 One project can then have translators for different languages, a reviewer per
 market, a custodian per brand and a project admin, each with the access their
@@ -194,9 +195,9 @@ Buying credits, changing the plan and reading invoices take the owner's own
 sign-in, or a token of the owner's with full access.
 
 A token works only in the workspace it was created in. In any other
-workspace, including one you belong to, requests made with it are answered as
-not found, and the workspace list it sees holds only its own workspace. To
-reach several workspaces from one machine, create a token in each.
+workspace, including one you belong to, requests made with it return not found.
+The workspace list it gets has only its own workspace. To reach several
+workspaces from one machine, create a token in each.
 
 The token value is shown once, at creation, so copy it then. Deleting a token
 revokes access at once for anything using it. From the command line,
@@ -212,19 +213,19 @@ Select **Edit governance** under **People** in **Settings**:
   it to off, warn (record a warning but allow it), or block (reject an approval
   of content the approver wrote). It covers approving a translation block by
   block, over a selection, and through **Approve everything passing**, where a
-  refused target is left pending and counted. A translation written by hand on
+  translation it blocks is left pending and counted. A translation written by hand on
   a laptop, with `kapi apply` or in Kapi Desktop, counts as the work of the
   person who first pushes it. So does any other translation a push brings in
   that the workspace did not hold before, unless the push records that an
   agent wrote it or a run produced it. The rule applies to an approval of it
   in that push or any later one, as in the web app. A translation an agent
   wrote or a run produced, on a laptop or on the server, was directed by the
-  member who pushed it or started the run. That member may review it. With the setting off, or when they are the only
-  member who can review, their approval decides it. In a team under warn or
-  block, their approval is recorded as a self-review, and another reviewer's
-  approval decides it. A translation whose latest change names nobody, such as
-  one a connector brought in, can be approved by anyone with review
-  permission. In context review, a term or rule an agent or a tool wrote
+  member who pushed it or started the run. That member may review it. With the
+  setting off, or when they are the only member who can review, their approval
+  counts. In a team under warn or block, their approval is recorded as a
+  self-review, and another reviewer has to approve it. When the latest change of a
+  translation has no author, as with one a connector brought in, anyone with review
+  permission can approve it. In context review, a term or rule an agent or a tool wrote
   follows the same rule. A term or rule you wrote yourself needs another
   person, and a term from a repository counts as written by whoever pushed it.
   If you own the workspace and nobody else can approve it, your own term or rule
@@ -234,7 +235,7 @@ Select **Edit governance** under **People** in **Settings**:
 - **Teams**: group members so they can be granted project roles in bulk.
 - **Deny rules**: a rule takes permissions away from a user, a workspace role or a
   team, in one project or in the whole workspace, and always overrides what they
-  were given. It binds the people it names and nobody else. An admin who may not
+  were given. It applies to the people it lists and nobody else. An admin who may not
   translate in one project can still invite somebody to the workspace who may. When
   the rule holds in the whole workspace, that admin gives no role that may translate.
   To stop an admin from adding people at all, take `manage_members` from them in the

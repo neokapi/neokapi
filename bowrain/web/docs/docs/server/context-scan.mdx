@@ -25,27 +25,27 @@ correct the draft, and nothing applies until you approve it.
 />
 
 The scan runs on the server, so you can leave the page. When it is done, the page shows
-the draft. A scan that fails says why, and you can start it again.
+the draft. If a scan fails, the page shows the reason, and you can start it again.
 
 ## What a scan reads {#sources}
 
 | Source | What to give it |
 | --- | --- |
 | Paste | Text or a style guide |
-| URL | Public web pages, over `https`. Addresses inside your network are refused |
-| Upload | Documents. Bowrain says at once if it cannot read one |
+| URL | Public web pages, over `https`. Bowrain rejects addresses inside your network |
+| Upload | Documents. You see at once if Bowrain cannot read one |
 | Git repository | A public repository, over `https`. The scan reads its Markdown files |
 
-You can combine them. There is a limit on the total size. The scan says which sources
-it read and which it left out. Bowrain keeps uploaded files for a while, so that you
-can run the scan again on them.
+You can combine them. There is a limit on the total size. The page lists which sources
+the scan read and which it left out. Bowrain keeps uploaded files for a while, so that
+you can run the scan again on them.
 
 ## What it drafts {#what-a-scan-proposes}
 
 ### A voice {#voice-profile}
 
 The tone, the style and a few examples, as a [voice profile](/server/context-voice).
-Each part shows how confident the scan is and what in your text supports it. That note
+Each part shows a level of confidence and what in your text supports it. That note
 stays with the draft and does not become part of the profile.
 
 ### Terms {#term-candidates}
@@ -57,12 +57,12 @@ you already have keeps its concept.
 
 ### Where your content differs {#axes}
 
-**Where this content varies** lists differences the scan noticed, such as two brands, or
+**Where this content varies** lists differences the scan found, such as two brands, or
 tutorials beside reference pages. Approve one when rules should be able to
 [apply to one side only](/getting-started/the-context-graph#profiles-and-coordinates).
 
 You approve each for a project. A product or a channel also needs a collection, because
-the scan cannot tell which one it belongs to. In a connected repository, the next
+the scan does not determine which one it belongs to. In a connected repository, the next
 [`kapi pull`](/connect/push-and-pull#what-a-pull-writes) writes it to `kapi.yaml`, for
 you to review in git. It applies once that change is committed and pushed.
 

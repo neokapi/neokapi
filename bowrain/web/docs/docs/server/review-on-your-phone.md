@@ -59,7 +59,7 @@ Swipe each card, or use the button for it:
 For one or two questions you can stay in the list. Swiping there shows the next card. To
 answer, tap **Keep**, **Drop**, or **Edit** to write another wording first.
 
-Some answers [need a second person](/server/context#tiered-governance). The card then says
+Some answers [need a second person](/server/context#tiered-governance). The card then shows
 that it was sent for review. Answering needs the permission to manage terms or the voice.
 [Review a term in each language](/server/terminology#review-a-term) shows an example from
 start to finish.
@@ -100,7 +100,7 @@ yourself. Another reviewer does that.
 Tap **Fix**, and choose what is wrong: the term, the meaning, the tone, a placeholder or
 the grammar. Bowrain then offers the corrections it has ready: the right term, and a
 translation approved before for the same words or for an earlier version of this text.
-**Suggest a rewrite** asks the AI for another, which uses credits.
+**Suggest a rewrite** has the AI write another, which uses credits.
 
 Take one with **Use this fix**, or tap **Edit the translation** to write your own.
 Placeholders and codes are locked, so you change only the words. A text with plural forms
@@ -115,7 +115,7 @@ Your approval is recorded with your name, and later drafts reuse the wording. Se
 [What an approval leaves behind](/server/review#what-an-approval-leaves-behind).
 
 Your decision applies to the text you read. If someone changed it in the meantime, nothing
-is recorded. The app says so, and the new version comes back as a card.
+is recorded. You see a message, and the new version comes back as a card.
 
 A correction keeps its words when that happens. Tap **See your correction** for the
 current text above your version, then **Save my version** or **Keep the current
@@ -126,8 +126,8 @@ text**. Your version stays on the phone for a day.
 You can keep deciding offline. Your decisions wait on the phone and are sent, in order,
 when the connection returns. The app needs a connection to offer corrections.
 
-If you sign out with decisions still waiting, the app asks first, because signing out
-deletes them.
+If you sign out with decisions still waiting, you have to confirm first, because signing
+out deletes them.
 
 ## Read a document {#documents}
 
