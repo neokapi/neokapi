@@ -191,14 +191,14 @@ bytes the run produced, the runner leaves it alone. A tool or writer error
 discards the staged file, so a failed run leaves no partial destination.
 
 A run with no target language can write the file it reads (`Document.Edits`).
-Before its first tool starts, the runner asks the writer whether that file can
-be edited in place (`format.CheckEdit`,
-[the format system](format-system.md#edits-a-writer-can-write)). If the writer
-refuses, the run fails for that file with the writer's reason, and the file
-keeps its bytes.
+Before its first tool starts, the runner checks whether the writer can edit that
+file in place (`format.CheckEdit`, [the format
+system](format-system.md#edits-a-writer-can-write)). If the writer returns a
+reason not to, the run fails for that file with that reason, and the file keeps
+its bytes.
 
-A run into a language reads which language the destination names before it
-reads the document. A destination in another language keeps its bytes, and the
+A run into a language reads the language of the destination before it reads the
+document. A destination in another language keeps its bytes, and the
 run fails for that file ([the format system](format-system.md)). A run that
 writes a draft first is checked against the file the draft is delivered to
 (`Documents.Destination`).

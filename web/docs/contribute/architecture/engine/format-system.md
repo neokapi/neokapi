@@ -159,8 +159,8 @@ A single `*registry.FormatRegistry` provides factory lookup. Names have the
 `FormatID` string type. Registration takes a factory plus static metadata, so no
 reader instance is built at startup ([the registry API](../../implementation/engine/format-registry.md#the-registry-api)).
 
-There are two tiers of registration. Callers cannot tell built-in and plugin
-formats apart:
+There are two tiers of registration. Callers use built-in and plugin formats in
+the same way:
 
 1. **Built-ins**: `formats.RegisterAll` registers them when the host starts.
 2. **Plugin formats**: `pluginhost.RegisterModeCFormats` registers them from the
@@ -293,18 +293,19 @@ path work together:
    byte-identical to the buffered skeleton path**: the same entries in the same
    order, consumed interleaved instead of after a flush.
 
-`core/safeio` also bounds how deep a document is nested. A reader refuses a
+`core/safeio` also bounds how deep a document is nested. A reader rejects a
 document, or an XML part of a package, whose elements, values, quotes or lists
-are nested more than 512 levels deep. The error names the document or the part,
-and the limit. A reader or a writer may therefore recurse, or repeat work for
-each open ancestor, and its time still grows with the size of the document.
+are nested more than 512 levels deep. The error message includes the name of the
+document or the part, and the limit. A reader or a writer may therefore recurse,
+or repeat work for each open ancestor, and its time still grows with the size of
+the document.
 
 A format streams when both its reader and its writer declare the markers. The
 record- and entry-oriented formats do, and keep only the unit in progress in
 memory. The generated [Format Reference](/formats) lists which formats stream.
-The file runner chooses once per run. A streaming reader with no pre-read source
-is fed concurrently, and a streaming writer then receives the channel-backed
-store. Any other pair receives the temp-file store
+The file runner selects the store once per run. A streaming reader with no
+pre-read source is fed concurrently, and a streaming writer then receives the
+channel-backed store. Any other pair receives the temp-file store
 ([the streaming protocol](/contribute/implementation/engine/skeleton-store#streaming)).
 
 A format that must load its whole input to parse it (a packaged zip-backed
@@ -365,20 +366,20 @@ authoritative source **without loading any plugin**. Neither value is derived
 from `SkeletonStoreConsumer`, because nearly every writer consumes a skeleton if
 it gets one, so that bit does not identify a target. Neither is probed by trial.
 
-A third declared capability says where translations go. In a **multilingual**
-format, one file holds each text in every language. TMX and an Xcode string
-catalog are multilingual. The writer declares it through
+A third declared capability describes where translations go. In a
+**multilingual** format, one file holds each text in every language. TMX and an
+Xcode string catalog are multilingual. The writer declares it through
 `MultilingualWriter.IsMultilingual()`, or a plugin in its manifest, and the
 registry records it on `FormatInfo.Multilingual`. It is separate from
 `interchange`: TMX has both, and a string catalog is a source file of an app, so
 it has only this one. Three rules hold for every surface that writes a
-translation to the file its project names, whether that file is the document
+translation to the file set in the project, whether that file is the document
 itself or a file of its own:
 
 - Several languages can go to one file, and each write adds its language to those
   the file has.
 - A write into one language leaves the wording of every other language as it is,
-  including languages the project does not name.
+  including languages that are not in the project.
 - Writing the same translations again gives the same bytes.
 
 `FormatInfo.HoldsTranslations()` is true for a format that is `interchange` or
@@ -506,11 +507,11 @@ as in a commit, and a tool or flow run with no target language. The document
 then keeps its bytes. A run that writes a translation or a different file does
 not call it.
 
-An edit changes the text it names and nothing beside it. When a writer cannot
-write the edit of one block that way, it returns a `*format.BlockRefusedError`
-with a reason for the person, and the file home refuses the operation on that
-block. The writer never writes the edit with less formatting than the document
-has.
+An edit changes the text it refers to and nothing beside it. When a writer
+cannot write the edit of one block that way, it returns a
+`*format.BlockRefusedError` with a reason for the person, and the file home
+rejects the operation on that block. The writer never writes the edit with less
+formatting than the document has.
 
 **Skeletons are typed per format.** A `SkeletonStore` has an `OriginFormat`
 stamp. `format.WireSkeleton(store, reader, writer)` connects a reader's skeleton
@@ -735,22 +736,23 @@ that translation's key, and marks it with `Block.MarkNative`. `NativeEditions()`
 then lists the editions stored in the file, with the document's own edition
 first.
 
-A file in XLIFF, PO or Qt TS holds translations into one language and names it.
-A project names its languages too, and the two can spell one language
-differently, such as `de` and `de-DE`. A reader that is told the project's
-language uses that spelling for the translations, and the file keeps its own.
-Two names are one language when they imply the same script and region. A file
-that names another language than the caller asks for is never overwritten: the
-write is refused with both languages in the message. A file that can't be read
-for its language, such as one over the size limit of a read, can hold any, and
-is refused too.
+A file in XLIFF, PO or Qt TS holds translations into one language and has a code
+for it. The languages of a project have codes too, and the two can spell one
+language differently, such as `de` and `de-DE`. A reader that receives the
+project's language uses that spelling for the translations, and the file keeps
+its own. Two codes are one language when they imply the same script and region.
+A file in another language than the requested one is never overwritten: the
+write is rejected, and the message includes both languages. A file whose
+language can't be read, such as one over the size limit of a read, can hold any
+language, so the write is rejected too.
 
-A file can also name its source language, as a copied template does when nobody
-corrected the name. A reader files its translations under the language it is
-asked for (`format.TranslationLocale`), with two exceptions. A target that
-repeats its source is no translation yet. A source document whose translations
-have a file of their own holds none (`RawDocument.TargetElsewhere`): the text
-beside each source is in the source language.
+A file can also have the code of its source language there, as a copied template
+does when nobody corrected the code. A reader stores its translations under the
+requested language (`format.TranslationLocale`), with two exceptions. A target
+that repeats its source is no translation yet. A source document whose
+translations have a file of their own holds none
+(`RawDocument.TargetElsewhere`): the text beside each source is in the source
+language.
 
 Each of these readers implements `format.TranslationLanguages`, and each writer
 `format.LanguageNamer`.
