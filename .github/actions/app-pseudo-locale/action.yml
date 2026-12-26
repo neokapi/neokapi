@@ -23,7 +23,7 @@ inputs:
       pseudo-locale action, so the dictionary depends on the app source and
       this version only.
     required: false
-    default: "1.5.0-rc12"
+    default: "1.5.0"
 
 runs:
   using: composite
