@@ -2425,6 +2425,11 @@ export interface ConnectorInfo {
   type?: string;
   /** Stored config with secrets left blank. */
   config?: Record<string, string>;
+  /**
+   * Config fields whose stored secret the server cannot open any more. The
+   * connector does nothing until they are entered again.
+   */
+  needs_secrets?: string[];
 }
 
 /**

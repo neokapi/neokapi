@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/crypto"
@@ -36,16 +37,6 @@ var secretConfigKeys = map[string][]string{
 	"forge":     {"token", "webhook_secret"},
 }
 
-// secretKeySet returns the secret config keys for a connector type as a set.
-func secretKeySet(connectorType string) map[string]struct{} {
-	keys := secretConfigKeys[connectorType]
-	set := make(map[string]struct{}, len(keys))
-	for _, k := range keys {
-		set[k] = struct{}{}
-	}
-	return set
-}
-
 // ConnectorConfig is a workspace-scoped, persisted connector configuration.
 // With it a connector survives a server restart: the ConnectorService holds
 // live instances in memory only.
@@ -58,9 +49,13 @@ type ConnectorConfig struct {
 	// return it decrypted, ready to build a connector from. List and Upsert
 	// return it redacted, safe for a client: a secret is "", with its key kept
 	// to show that it is set, and an address has no user name or password.
-	Config    map[string]string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Config map[string]string
+	// UnreadableSecrets lists the secrets that are stored but do not open with
+	// the server's key, because it was changed or removed. Config has no value
+	// for them, and the connector needs them again before it can be used.
+	UnreadableSecrets []string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 	// LastSyncAt is the timestamp of the last successful fetch or delivery through
 	// this connector, recorded server-side (TouchLastSync). Zero when the
 	// connector has never synced: the status path reports it as "never synced"
@@ -75,6 +70,15 @@ type ConnectorConfig struct {
 	// LastDelivery is how the last delivery of a project's translations through
 	// this connector went (SetLastDelivery), or nil before the first.
 	LastDelivery *ConnectorLastDelivery
+}
+
+// SecretsNeeded is an UnreadableSecretError for a connector that needs its
+// secrets again, and nil for any other.
+func (c *ConnectorConfig) SecretsNeeded() error {
+	if len(c.UnreadableSecrets) == 0 {
+		return nil
+	}
+	return &UnreadableSecretError{Fields: c.UnreadableSecrets}
 }
 
 // ConnectorLastDelivery is how a delivery of a project's translations to a
@@ -143,12 +147,13 @@ func (s *ConnectorConfigStore) Create(ctx context.Context, cfg *ConnectorConfig)
 	return s.Get(ctx, cfg.WorkspaceID, cfg.ID, WithRedactedSecrets())
 }
 
-// seal is config as it is stored, with every secret sealed that sealed does not
-// name. It changes config.
-func (s *ConnectorConfigStore) seal(connectorType string, config map[string]string, sealed map[string]bool) (string, error) {
+// seal is config as it is stored, with every secret sealed. kept names the
+// secrets taken from the stored config. One of them that was saved before the
+// server had a key is sealed now. It changes config.
+func (s *ConnectorConfigStore) seal(connectorType string, config map[string]string, kept map[string]bool) (string, error) {
 	for _, k := range secretConfigKeys[connectorType] {
 		v := config[k]
-		if v == "" || sealed[k] {
+		if v == "" || kept[k] && crypto.Sealed(v) {
 			continue
 		}
 		var err error
@@ -192,11 +197,11 @@ func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig)
 		return ConnectorConfig{}, rawErr
 	}
 
-	toStore, sealed, err := joinStored(cfg, existingSealed, existingType)
+	toStore, kept, err := joinStored(cfg, existingSealed, existingType)
 	if err != nil {
 		return ConnectorConfig{}, err
 	}
-	configJSON, err := s.seal(cfg.Type, toStore, sealed)
+	configJSON, err := s.seal(cfg.Type, toStore, kept)
 	if err != nil {
 		return ConnectorConfig{}, err
 	}
@@ -225,28 +230,49 @@ func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig)
 
 // Resolve is the config Upsert would save for cfg, with its secrets in plain
 // text. It saves nothing, so a caller can build the connector before it saves.
+// A secret that cfg leaves blank and that does not open with the server's key
+// is an UnreadableSecretError.
 func (s *ConnectorConfigStore) Resolve(ctx context.Context, cfg *ConnectorConfig) (map[string]string, error) {
 	stored, storedType, err := s.rawConfig(ctx, cfg.WorkspaceID, cfg.ID)
 	if err != nil && !errors.Is(err, ErrConnectorConfigNotFound) {
 		return nil, err
 	}
-	config, sealed, err := joinStored(cfg, stored, storedType)
+	config, kept, err := joinStored(cfg, stored, storedType)
 	if err != nil {
 		return nil, err
 	}
-	for k := range sealed {
-		if config[k], err = s.cipher.Open(config[k]); err != nil {
-			return nil, fmt.Errorf("open connector secret %q: %w", k, err)
-		}
+	// Only a stored secret is sealed. One that cfg gives is plain text, whatever
+	// it looks like.
+	sealed := slices.DeleteFunc(slices.Clone(secretConfigKeys[cfg.Type]), func(k string) bool { return !kept[k] })
+	if unreadable := s.open(sealed, config); len(unreadable) > 0 {
+		return nil, &UnreadableSecretError{Fields: unreadable}
 	}
 	return config, nil
 }
 
+// open replaces the secrets of config that keys names with their plain text.
+// One that does not open becomes blank. It returns the names of those the
+// connector needs: one that acts as the GitHub App uses no secret of its own.
+func (s *ConnectorConfigStore) open(keys []string, config map[string]string) (unreadable []string) {
+	for _, k := range keys {
+		sealed, ok := config[k]
+		if !ok {
+			continue
+		}
+		opened, err := s.cipher.Open(sealed)
+		if err != nil && config["auth"] != "app" {
+			unreadable = append(unreadable, k)
+		}
+		config[k] = opened
+	}
+	return unreadable
+}
+
 // joinStored is the config to save for cfg, given what is stored under its id:
 // cfg's own values, with the stored one for each secret it leaves blank or out
-// and for each address it sends back as it was shown. sealed names the secrets
+// and for each address it sends back as it was shown. kept names the secrets
 // taken from stored.
-func joinStored(cfg *ConnectorConfig, stored map[string]string, storedType string) (config map[string]string, sealed map[string]bool, err error) {
+func joinStored(cfg *ConnectorConfig, stored map[string]string, storedType string) (config map[string]string, kept map[string]bool, err error) {
 	config = maps.Clone(cfg.Config)
 	if config == nil {
 		config = map[string]string{}
@@ -258,7 +284,7 @@ func joinStored(cfg *ConnectorConfig, stored map[string]string, storedType strin
 	}
 
 	stays := cfg.Type == storedType && sameServer(config, stored)
-	sealed = map[string]bool{}
+	kept = map[string]bool{}
 	var needed []string
 	for _, k := range secretConfigKeys[cfg.Type] {
 		if config[k] != "" {
@@ -268,7 +294,7 @@ func joinStored(cfg *ConnectorConfig, stored map[string]string, storedType strin
 		switch {
 		case stored[k] == "":
 		case stays:
-			config[k], sealed[k] = stored[k], true
+			config[k], kept[k] = stored[k], true
 		default:
 			needed = append(needed, k)
 		}
@@ -277,7 +303,7 @@ func joinStored(cfg *ConnectorConfig, stored map[string]string, storedType strin
 	if len(needed) > 0 && config["auth"] != "app" {
 		return nil, nil, &SecretNeededError{Fields: needed}
 	}
-	return config, sealed, nil
+	return config, kept, nil
 }
 
 // getOptions controls how a read projects secret config values.
@@ -293,7 +319,8 @@ func WithRedactedSecrets() GetOption { return func(o *getOptions) { o.redact = t
 // Get returns one connector config, scoped to the workspace. By default secret
 // values are decrypted (ready to re-instantiate a connector); pass
 // WithRedactedSecrets to blank them instead. Returns ErrConnectorConfigNotFound
-// when the id does not belong to this workspace.
+// when the id does not belong to this workspace, and an UnreadableSecretError
+// when a secret to decrypt does not open.
 func (s *ConnectorConfigStore) Get(ctx context.Context, workspaceID, configID string, opts ...GetOption) (ConnectorConfig, error) {
 	var o getOptions
 	for _, fn := range opts {
@@ -302,7 +329,14 @@ func (s *ConnectorConfigStore) Get(ctx context.Context, workspaceID, configID st
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery
 		 FROM connector_configs WHERE workspace_id=$1 AND id=$2`, workspaceID, configID)
-	return s.scan(row, o.redact)
+	cfg, err := s.scan(row, o.redact)
+	if err == nil && !o.redact {
+		err = cfg.SecretsNeeded()
+	}
+	if err != nil {
+		return ConnectorConfig{}, err
+	}
+	return cfg, nil
 }
 
 // List returns all connector configs for a workspace with secret values
@@ -318,8 +352,10 @@ func (s *ConnectorConfigStore) List(ctx context.Context, workspaceID string) ([]
 }
 
 // ListAll returns every persisted connector config across all workspaces with
-// secret values DECRYPTED. It exists solely for boot-time rehydration, where the
-// server re-instantiates each connector; it is never exposed to a client.
+// secret values DECRYPTED. The server reads it to build each connector at boot
+// and to find the ones a webhook or a delivery is for; it is never exposed to a
+// client. A connector whose secret does not open is among them, with that secret
+// blank and listed in UnreadableSecrets, so that it holds up no other.
 func (s *ConnectorConfigStore) ListAll(ctx context.Context) ([]ConnectorConfig, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery
@@ -429,7 +465,8 @@ func (s *ConnectorConfigStore) scanRows(rows *sql.Rows, redact bool) ([]Connecto
 }
 
 // scan reads one row and projects its config either redacted (secrets blanked)
-// or decrypted (secrets in plaintext), per redact.
+// or decrypted (secrets in plaintext), per redact. A secret that does not open is
+// blank and listed in UnreadableSecrets either way.
 func (s *ConnectorConfigStore) scan(sc storage.Scanner, redact bool) (ConnectorConfig, error) {
 	var cfg ConnectorConfig
 	var configJSON, createdStr, updatedStr, lastSyncStr, lastDelivery string
@@ -463,28 +500,19 @@ func (s *ConnectorConfigStore) scan(sc storage.Scanner, redact bool) (ConnectorC
 		}
 	}
 
-	stored := map[string]string{}
-	if err := json.Unmarshal([]byte(configJSON), &stored); err != nil {
+	if err := json.Unmarshal([]byte(configJSON), &cfg.Config); err != nil {
 		return ConnectorConfig{}, fmt.Errorf("unmarshal connector config: %w", err)
 	}
-	secrets := secretKeySet(cfg.Type)
-	cfg.Config = make(map[string]string, len(stored))
-	for k, v := range stored {
-		if _, isSecret := secrets[k]; isSecret {
-			if redact {
-				cfg.Config[k] = "" // key kept, value hidden
-				continue
-			}
-			opened, oErr := s.cipher.Open(v)
-			if oErr != nil {
-				return ConnectorConfig{}, fmt.Errorf("open connector secret %q: %w", k, oErr)
-			}
-			cfg.Config[k] = opened
-			continue
-		}
-		cfg.Config[k] = v
+	if cfg.Config == nil {
+		cfg.Config = map[string]string{}
 	}
+	cfg.UnreadableSecrets = s.open(secretConfigKeys[cfg.Type], cfg.Config)
 	if redact {
+		for _, k := range secretConfigKeys[cfg.Type] {
+			if _, ok := cfg.Config[k]; ok {
+				cfg.Config[k] = "" // key kept, value hidden
+			}
+		}
 		for _, k := range addressConfigKeys {
 			if v, ok := cfg.Config[k]; ok {
 				cfg.Config[k] = publicAddress(v)

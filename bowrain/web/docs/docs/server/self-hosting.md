@@ -90,9 +90,12 @@ encrypted secrets.
 
 | Situation | What to do |
 | --- | --- |
-| The server ran without a key until now | Set one and run `docker compose up -d`. Everything keeps working. Then enter each connector secret and AI key again, in **Settings**, under **Connections**. Until you do, that one stays unencrypted |
-| The key was changed or removed, and connectors stopped working | Set the old key again and restart |
-| The key is lost | Set a new one and restart. Remove each connector and add it again, and enter each AI key again. Then restart once more |
+| The server ran without a key until now | Set one and run `docker compose up -d`. Everything keeps working. What is stored already stays unencrypted until you save it again: remove each connector and add it again, and enter each AI key again |
+| The key was changed or removed | Set the old key again and restart. Nothing is lost |
+| The key is lost | Set a new one and restart. In **Settings**, under **Connections**, enter each AI key again. Then open each project there, and select **Enter it again** at the connectors that have stopped |
+
+A connector stops when the server can't read its secret. The others go on. The server's
+log has a line for each one that stopped, with its workspace.
 
 ## Sign-in {#oidc-provider-setup}
 

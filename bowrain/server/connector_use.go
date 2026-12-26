@@ -183,6 +183,22 @@ func (s *Server) mayManageConnectors(ctx context.Context, own principal.Principa
 	return nil
 }
 
+// connectorNotLive answers a use of a connector the service does not have: a
+// 409 with the fields to fill in for one that needs its secret again, and a 404
+// for any other. The caller may view the connector.
+func (s *Server) connectorNotLive(c *echo.Context, workspaceID, connectorID string) error {
+	if s.ConnectorConfigStore != nil {
+		cfg, err := s.ConnectorConfigStore.Get(c.Request().Context(), workspaceID, connectorID, bstore.WithRedactedSecrets())
+		if err == nil {
+			err = cfg.SecretsNeeded()
+		}
+		if refused := s.connectorRefusal(c, err); refused != nil {
+			return refused
+		}
+	}
+	return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
+}
+
 // connectorBinding is the project a connector is bound to, empty for none.
 // The stored config decides. A config that cannot be read, or decrypted
 // unless opts blank its secrets, is an error. The live instance answers for a
@@ -224,10 +240,14 @@ func (s *Server) principalOn(ctx context.Context, own principal.Principal, works
 	return p, nil
 }
 
-// connectorRefusal answers a use connectorUse refused with a 403, and one it
-// could not judge with a 503. It returns nil for any other error, and for
-// none.
+// connectorRefusal answers a use connectorUse refused with a 403, one it could
+// not judge with a 503, and one of a connector that needs its secret again with
+// a 409. It returns nil for any other error, and for none.
 func (s *Server) connectorRefusal(c *echo.Context, err error) error {
+	if unreadable, ok := errors.AsType[*bstore.UnreadableSecretError](err); ok {
+		_ = apiErr(c, http.StatusConflict, unreadable.Error())
+		return errAccessDenied
+	}
 	if errors.Is(err, errConnectorPermissions) {
 		return permissionsUnavailable(c, err)
 	}

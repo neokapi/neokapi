@@ -1340,6 +1340,17 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
+  async updateConnector(
+    workspaceSlug: string,
+    connectorId: string,
+    config: Record<string, string>,
+  ): Promise<ConnectorInfo> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}`,
+      { method: "PUT", body: JSON.stringify({ config }) },
+    );
+  }
+
   async removeConnector(workspaceSlug: string, connectorId: string): Promise<void> {
     await this.fetchJSON(`/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}`, {
       method: "DELETE",

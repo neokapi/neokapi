@@ -548,6 +548,8 @@ GET    /api/v1/:ws/connectors/:id/content  # Browse available content
 POST   /api/v1/:ws/connectors/:id/fetch    # Fetch content from the external system
 ```
 
+A connector in the list has `needs_secrets` when the server's key can't open a stored secret, with the names of those fields. The connector doesn't run until an update has a value for each of them. A fetch, a listing of its content or a delivery then returns `409`. In an update, a secret left blank keeps the stored one, and returns `400` if the server can't open it.
+
 The status of a connector to a repository has a `last_delivery` after the first delivery: `at`, `outcome` (`opened`, `updated`, `unchanged` or `failed`), the number of `files` added or changed, the number `left_out`, and the first few of those as `left_out_paths`. The files are those of the project in `project_id`. `last_delivery` is absent once the connector is bound to another project.
 
 ### Flows and automation {#flows-and-automation}

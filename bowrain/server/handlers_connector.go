@@ -57,6 +57,10 @@ type connectorInfo struct {
 	Name     string             `json:"name"`
 	Category venueconn.Category `json:"category"`
 	Config   map[string]string  `json:"config,omitempty"`
+	// NeedsSecrets lists the config fields whose stored secret does not open
+	// with the server's key. The connector does nothing until they are given
+	// again.
+	NeedsSecrets []string `json:"needs_secrets,omitempty"`
 }
 
 // connectorCategory resolves a connector type to its category via the registry.
@@ -76,8 +80,9 @@ func (s *Server) connectorCategory(connectorType string) venueconn.Category {
 // rehydrateConnectors re-instantiates every persisted connector into the live
 // ConnectorService at boot, so remote connectors survive a restart. It is
 // fail-soft: a connector that no longer instantiates (bad config, retired type)
-// is logged and skipped, never aborting boot. No-op when persistence is not
-// wired (the in-memory/desktop path runs connectors live-only).
+// or needs its secret again is logged and skipped, never aborting boot. No-op
+// when persistence is not wired (the in-memory/desktop path runs connectors
+// live-only).
 func (s *Server) rehydrateConnectors(ctx context.Context) {
 	if s.ConnectorConfigStore == nil || s.Services == nil || s.Services.Connector == nil {
 		return
@@ -89,6 +94,11 @@ func (s *Server) rehydrateConnectors(ctx context.Context) {
 	}
 	rehydrated := 0
 	for _, cfg := range configs {
+		if err := cfg.SecretsNeeded(); err != nil {
+			slog.Warn("connector rehydration: a connector needs its secret again, because BOWRAIN_SECRETS_KEY does not open the stored one",
+				"id", cfg.ID, "type", cfg.Type, "workspace", cfg.WorkspaceID, "fields", cfg.UnreadableSecrets)
+			continue
+		}
 		config := cfg.Config
 		if config == nil {
 			config = map[string]string{}
@@ -150,11 +160,12 @@ func (s *Server) HandleListActiveConnectors(c *echo.Context) error {
 				continue
 			}
 			result = append(result, connectorInfo{
-				ID:       cfg.ID,
-				Type:     cfg.Type,
-				Name:     cfg.Name,
-				Category: s.connectorCategory(cfg.Type),
-				Config:   cfg.Config, // secrets already redacted by the store
+				ID:           cfg.ID,
+				Type:         cfg.Type,
+				Name:         cfg.Name,
+				Category:     s.connectorCategory(cfg.Type),
+				Config:       cfg.Config, // secrets already redacted by the store
+				NeedsSecrets: cfg.UnreadableSecrets,
 			})
 		}
 		return c.JSON(http.StatusOK, result)
@@ -225,7 +236,8 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 
 // HandleUpdateConnector reconfigures a connector in place. Secret fields follow
 // preserve-on-blank semantics: an empty secret in the request keeps the stored
-// credential, as long as the connector goes to the same server.
+// credential, as long as the connector goes to the same server and the stored
+// credential opens with the server's key.
 func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
 		return err
@@ -250,7 +262,7 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 
 	// Load the existing config to learn its type (the request may omit it) and
 	// to 404 a missing/cross-tenant id before touching anything.
-	existing, err := s.ConnectorConfigStore.Get(c.Request().Context(), wsID, id)
+	existing, err := s.ConnectorConfigStore.Get(c.Request().Context(), wsID, id, bstore.WithRedactedSecrets())
 	if err != nil {
 		if errors.Is(err, bstore.ErrConnectorConfigNotFound) {
 			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
@@ -381,7 +393,7 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 		return refused
 	}
 	if errors.Is(err, service.ErrConnectorNotFound) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
+		return s.connectorNotLive(c, wsID, connID)
 	}
 	if err != nil {
 		s.setConnectorLastError(c.Request().Context(), wsID, connID, err)
@@ -508,16 +520,17 @@ func (s *Server) HandleConnectorStatusBatch(c *echo.Context) error {
 // git/forge probe re-runs the same clone the ingest does, so a broken import
 // would otherwise 404 every poll and the recorded last_error (with the failed
 // import behind it) would never reach the client. An error is returned only
-// when the probe failed AND no stored row exists.
+// when the probe failed AND no stored row exists. A connector that needs its
+// secret again is not live, so its stored state is the whole answer.
 func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe bool) (*ConnectorStatusResponse, error) {
 	var cfg *bstore.ConnectorConfig
 	if s.ConnectorConfigStore != nil {
-		if got, cfgErr := s.ConnectorConfigStore.Get(ctx, wsID, connID); cfgErr == nil {
+		if got, cfgErr := s.ConnectorConfigStore.Get(ctx, wsID, connID, bstore.WithRedactedSecrets()); cfgErr == nil {
 			cfg = &got
 		}
 	}
 
-	if !probe && cfg != nil {
+	if cfg != nil && (!probe || cfg.SecretsNeeded() != nil) {
 		return storedConnectorStatus(connID, cfg), nil
 	}
 
@@ -556,12 +569,15 @@ func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe
 
 // storedConnectorStatus projects a stored connector row onto a sync status: the
 // authoritative last-sync time plus whatever the last ingest and the last
-// delivery recorded.
+// delivery recorded, and that it needs its secret again when it does.
 func storedConnectorStatus(connID string, cfg *bstore.ConnectorConfig) *ConnectorStatusResponse {
 	status := &ConnectorStatusResponse{
 		ConnectorID:  connID,
 		LastSync:     cfg.LastSyncAt,
 		LastDelivery: boundDelivery(cfg),
+	}
+	if err := cfg.SecretsNeeded(); err != nil {
+		status.Errors = append(status.Errors, err.Error())
 	}
 	if cfg.LastError != "" {
 		status.Errors = append(status.Errors, cfg.LastError)
@@ -667,7 +683,7 @@ func (s *Server) HandleConnectorContent(c *echo.Context) error {
 	}
 	if err != nil {
 		if errors.Is(err, service.ErrConnectorNotFound) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
+			return s.connectorNotLive(c, wsID, connectorIDParam(c))
 		}
 		return serverErr(c, err)
 	}
