@@ -148,7 +148,7 @@ kapi up
 
 ```
 seeded: 5 concept(s) and 5 content-memory entry(ies) from 3 committed source(s)
-absorbed: 86 pair(s) from 3 committed target document(s) — 30 learned, 0 reconciled
+absorbed: 86 pair(s) from 3 committed target document(s): 30 added, 0 reconciled
 plan: 26 block(s) missing · drafting 2 block(s) the content memory does not answer · 5 recycled · 23 AI · ≈241 tokens
   nb         38/38 blocks  (recycled 37 · AI 1)
   de         38/38 blocks  (recycled 35 · AI 3)
