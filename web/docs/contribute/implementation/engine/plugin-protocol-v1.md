@@ -33,7 +33,7 @@ with the [conformance suite](#conformance-suite). The suite runs against a
 *released* kapi module, so a plugin repository never needs to be inside this
 one.
 
-[The plugin system](/contribute/architecture/engine/plugin-system) explains the
+[The plugin system](/contribute/architecture/engine/plugin-system) describes the
 architecture. [Note: Plugin model](plugin-model.md) covers the in-process Go
 registries that a Go plugin binary uses internally. This page specifies the
 wire protocol.
@@ -112,9 +112,9 @@ manifest against the same schema that kapi uses.
 `capabilities.features` is an optional list of strings (`manifest.Feature*`).
 `context.exchange` states that the plugin's `pull`, `push` and `server-up`
 read and send the project's context. Without it, kapi runs the command and
-prints a notice that names `kapi context sync` and the update command
+prints a notice with `kapi context sync` and the update command
 (`pluginhost.NoContextExchangeNotice`). The connector's `PullRequest` sets
-`lists_context` when kapi prints the report itself. A daemon that does not see
+`lists_context` when kapi prints the report itself. A daemon without support for
 the field writes the report to its standard error.
 
 ### Manifest rules {#manifest-rules}
@@ -258,7 +258,7 @@ named `example`. Its executable must implement `command connect`.
 | `kapi init --preview` | No call |
 | `kapi init --name Help --destination staging --preview=false` | `command connect --destination staging --preview=false` |
 
-`engage_when` must name one of the declared flags. Without it, any
+`engage_when` must be one of the declared flags. Without it, any
 explicitly supplied flag from this contribution activates the handler.
 Explicit `false` counts as supplied. Defaults alone never activate it.
 
@@ -514,7 +514,7 @@ limit to 256 MB because plugins that use `inline` stream whole documents.
 
 A daemon serves concurrent RPCs, because a gRPC connection is multiplexed. The
 plugin author chooses the internal design, but two patterns are required.
-Getting them wrong deadlocks the protocol, and does more than slow it down.
+Without them, the protocol deadlocks.
 
 <LanesDiagram
   handoff="internal queue"

@@ -22,8 +22,8 @@ Choose the entry point by where your input comes from.
 | Files already read into parts | `BatchExecutor.Execute` | Builds a chain per file from factories. Returns results in input order. |
 | Items for a chain that generates its own output | `DefaultExecutor.Execute` | Runs a chain per item and passes its output to the collectors. The first input channel starts closed. This path does not read `Item.Input`. |
 
-The `flow.Executor` interface exposes only `Execute`. The default
-implementation prefers tool factories for that method. Without factories
+The `flow.Executor` interface exposes only `Execute`. The default implementation
+uses tool factories for that method when there are any. Without factories
 it reuses the same instances across items, so concurrent runs require
 tools that can safely share their state. For `ExecuteWithChannels`, use
 `AddTool`. A flow containing only factories passes the input through
@@ -75,7 +75,7 @@ commit. For a non-nil `DocumentRun`, `Enter` and `Leave` can overlap
 for different blocks. Protect any shared state the callbacks update.
 
 The follower receives `Commit` once the writer has produced a staged
-document. It decides whether to call the produced document's `Commit`.
+document. It determines whether to call the produced document's `Commit`.
 A run that fails before reaching that point calls `Abort`. The executor
 does not call `Abort` after invoking the follower's `Commit`, even if
 that method returns an error.

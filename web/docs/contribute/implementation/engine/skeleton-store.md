@@ -42,8 +42,8 @@ Each entry is:
 `Lang` lets a writer retarget the document language. When the stored value is
 the same language as the source locale, the writer emits the target locale.
 Otherwise it emits the stored value verbatim. The HTML and OpenXML readers emit
-this entry. A writer that does not understand an entry type must treat it as
-inert. Emitting nothing would drop the attribute value.
+this entry. A writer without support for an entry type must treat it as inert.
+Emitting nothing would drop the attribute value.
 
 `Inserted` marks bytes that the output needs and the source lacks. For example,
 the HTML reader adds a `Content-Type` meta to a head that declares no charset,
@@ -136,8 +136,8 @@ reading. Every runner connects the store through the same functions:
   connects a store wherever a write would. The store keeps nothing
   (`NewDiscardSkeletonStore`), so the read creates no file.
 
-The file runner (`core/flow/filerunner.go`) chooses per run with two
-predicates. `streamingFeed(reader, preReadContent)` is true when the reader
+The file runner (`core/flow/filerunner.go`) selects the store for each run with
+two predicates. `streamingFeed(reader, preReadContent)` is true when the reader
 declares `StreamingReader` and the source was not pre-read.
 `wireSkeleton(reader, writer, streaming)` then picks
 `NewWiredStreamingSkeleton` when the writer also declares `StreamingWriter`,
@@ -347,7 +347,7 @@ pre-scan pass. It writes skeleton entries as it processes tokens.
 
 ### Element classification {#element-classification}
 
-When the tokenizer enters a block-level element, it must decide whether the
+When the tokenizer enters a block-level element, it must determine whether the
 element is a **container** (it has block-level children) or a **leaf block**
 (it contains only inline content). The reader does not pre-scan the whole
 document. It **scans forward** from the current position through the element's
@@ -371,13 +371,13 @@ the page, so the reader keeps a list of the elements that are open
 (`openElements`, `core/formats/html/implied.go`) and applies the rules of the HTML
 standard to it:
 
-- `endedByStart` answers which open element a start tag ends, such as a cell,
+- `endedByStart` returns which open element a start tag ends, such as a cell,
   its row or a paragraph.
-- `endedByEnd` answers which open element an end tag ends, together with
+- `endedByEnd` returns which open element an end tag ends, together with
   everything that is open in it.
 
 The forward scan, the reader of a leaf block, the structural names and the
-colours of a page (`appearance.go`) all ask the same two functions. A page
+colours of a page (`appearance.go`) all call the same two functions. A page
 without its optional end tags therefore has the same blocks under the same names
 as the page with them.
 

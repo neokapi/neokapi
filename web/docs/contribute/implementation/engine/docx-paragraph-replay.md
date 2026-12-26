@@ -30,8 +30,8 @@ form wherever nothing changed.
 These figures were measured over the 185 fixtures without replay. Each
 differing paragraph was normalised one step at a time until both sides
 matched. The first column counts fixtures in which the mechanism appears. The
-second counts paragraphs. The third counts paragraphs where that mechanism
-alone explains the whole difference.
+second counts paragraphs. The third counts paragraphs where that mechanism alone
+causes the whole difference.
 
 | Mechanism | Fixtures | Paragraphs | Sufficient |
 | --- | --- | --- | --- |
@@ -103,15 +103,14 @@ translation too.
 
 ### Choosing at render time {#the-writer-decides-on-the-render}
 
-The writer chooses in the same way that `smlSourceContent` chooses for a
-shared string: it tests the content about to be emitted. `wmlReplayState`
-marks the part buffer at the region's start and renders every block inside as
-usual. A block is unchanged when its rendering for the target equals its
-rendering from the source runs. `renderBlockFromSource` produces the source
-rendering with `Writer.fromSource` set, so `preferredRuns` returns the source,
-including nested textbox blocks. At the region's end, if no block differed, the
-buffer is truncated back to the mark, and a placeholder takes the place of the
-span.
+The writer uses the same method as `smlSourceContent` for a shared string: it
+tests the content about to be emitted. `wmlReplayState` marks the part buffer at
+the region's start and renders every block inside as usual. A block is unchanged
+when its rendering for the target equals its rendering from the source runs.
+`renderBlockFromSource` produces the source rendering with `Writer.fromSource`
+set, so `preferredRuns` returns the source, including nested textbox blocks. At
+the region's end, if no block differed, the buffer is truncated back to the
+mark, and a placeholder takes the place of the span.
 
 The second render happens only for a block whose rendering can differ.
 `changedBlocks` lists every block with target runs for the locale. It also
@@ -172,7 +171,7 @@ comment's range or hidden words, loses only the text. `newRuns`
 box in `<mc:Fallback>` takes the same edit. When the copy holds other text, it
 goes, because it would show the text from before the edit.
 
-The writer refuses the edit of a block in four cases, and the document keeps its
+The writer rejects the edit of a block in four cases, and the document keeps its
 bytes:
 
 | Case | Reason |
@@ -182,10 +181,10 @@ bytes:
 | The text of the block is not in the bytes in exactly one place | `errEditNotPlaced` |
 | Another block of the region has a translation, so the region is rendered | `errEditBesideTranslation` |
 
-An edit that names more words than it changes is written like one that names
-only those, because `model.ApplyTextEdits` leaves out the words both texts start
-and end with. An edit that writes a word into formatting it did not have is one
-of the first case.
+An edit that addresses more words than it changes is written like one that
+addresses only those, because `model.ApplyTextEdits` leaves out the words both
+texts start and end with. An edit that writes a word into formatting it did not
+have is one of the first case.
 
 ### A translated paragraph {#a-translated-paragraph}
 
@@ -290,14 +289,15 @@ longer needs its entry.
 paragraph of every Word, PowerPoint and Excel fixture at once. It compares the run
 properties of each character before and after, and allows no difference. Three
 fixtures (`Outsample.docx`, `Peeksample.docx` and `Tagsample.docx`) have a run
-inside a `<w:t>`, where the schema allows only text, and their edit is refused.
+inside a `<w:t>`, where the schema allows only text, and their edit is rejected.
 `TestTextAddedAtTheEnds` adds a word in front of every paragraph of the Word
-fixtures and one behind it, and reads the paragraphs again. `noRoomAtAnEnd` lists
-the paragraphs that refuse it, all of them beside a field that continues in the
-next paragraph or beside hidden text. `TestEditOfAnyLengthKeepsFormatting` deletes
-a word, adds one, replaces two, and replaces the whole text.
-`TestTranslationKeepsTheIconsOfEveryFile` in `wml_icons_test.go` translates every
-paragraph as one text between two codes, and compares the font of each icon.
+fixtures and one behind it, and reads the paragraphs again. `noRoomAtAnEnd`
+lists the paragraphs where this is rejected, all of them beside a field that
+continues in the next paragraph or beside hidden text.
+`TestEditOfAnyLengthKeepsFormatting` deletes a word, adds one, replaces two, and
+replaces the whole text. `TestTranslationKeepsTheIconsOfEveryFile` in
+`wml_icons_test.go` translates every paragraph as one text between two codes,
+and compares the font of each icon.
 
 `TestByteFidelity_CorpusUntouchedParts` states the weaker contract for parts
 from which the reader extracted nothing. Its exclusions are the same

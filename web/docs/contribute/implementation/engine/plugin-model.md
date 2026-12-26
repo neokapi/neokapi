@@ -62,17 +62,17 @@ func HasExtensionGroup(group string) bool
 
 Registering the same `(Scope, Name)` pair twice panics, because competing init functions are almost always a bug. The same name in different scopes does not conflict (`collection` at `ScopeItem` and at `ScopeDefaults` are distinct).
 
-`Group` lets a `kapi.yaml` declare `requires: { gitlab: "*" }`. Validation then fails when no extension in that group is registered. Use this when a `kapi.yaml` is useless without the plugin. For example, `gitlab-push` does not work unless the gitlab plugin is installed, so a `kapi.yaml` with a `gitlab:` block usually declares `requires: { gitlab: "*" }`. The map form is required. Each entry maps a plugin name to a semver constraint, and `"*"` means any version. The bare-list form (`requires: [gitlab]`) is rejected with an error that says how to fix it.
+`Group` lets a `kapi.yaml` declare `requires: { gitlab: "*" }`. Validation then fails when no extension in that group is registered. Use this when a `kapi.yaml` is useless without the plugin. For example, `gitlab-push` does not work unless the gitlab plugin is installed, so a `kapi.yaml` with a `gitlab:` block usually declares `requires: { gitlab: "*" }`. The map form is required. Each entry maps a plugin name to a semver constraint, and `"*"` means any version. The bare-list form (`requires: [gitlab]`) is rejected with an error that shows the correct form.
 
 `KapiProject.Validate()` calls `HasExtensionGroup` to enforce `requires:`. Plugins usually do not need to call it.
 
 `DependsOn` gives a sibling key at the same scope that must be present for this key to have any effect. A plugin's dependent keys depend on its own top-level key. A `kapi.yaml` that sets the dependent key without its dependency still parses. The host reports the field as inert and continues loading.
 
-`Venue: true` marks the key as the project manifest's binding to a remote server. The framework reads `url:` and `converge:` from it through `KapiProject.Venue()`. It finds the key by asking the registry for the extension with this flag, and does not look up a key by name. The [context backend](../context/kapi-project-file.md#extensions-and-the-venue) reads `server.url` independently of this registry. `VenueKey()` returns the same key without a `kapi.yaml`, so a message about a missing block can still say which block to add. At most one key across all installed plugins should set the flag.
+`Venue: true` marks the key as the project manifest's binding to a remote server. The framework reads `url:` and `converge:` from it through `KapiProject.Venue()`. It finds the key by the flag in the registry, and does not look up a key by name. The [context backend](../context/kapi-project-file.md#extensions-and-the-venue) reads `server.url` independently of this registry. `VenueKey()` returns the same key without a `kapi.yaml`, so a message about a missing block can still state which block to add. At most one key across all installed plugins should set the flag.
 
 ### Forward compatibility {#forward-compatibility}
 
-A `kapi.yaml` with an unknown extension key (no decoder registered for `(scope, key)`) loads successfully. The value stays in `Extras` and round-trips through `Save`. This is intentional. A kapi binary built without a given plugin can still load a `kapi.yaml` that uses the plugin. The loader skips validation by that extension. A `kapi.yaml` author who wants loading to fail when the extension is missing adds a `requires:` declaration.
+A `kapi.yaml` with an unknown extension key (no decoder registered for `(scope, key)`) loads successfully. The value stays in `Extras` and round-trips through `Save`. This is intentional. A kapi binary built without a given plugin can still load a `kapi.yaml` that uses the plugin. The loader skips validation by that extension. To make loading fail when the extension is missing, add a `requires:` declaration to `kapi.yaml`.
 
 ## The CLI registries {#the-cli-registries}
 

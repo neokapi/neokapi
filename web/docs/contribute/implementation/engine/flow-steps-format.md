@@ -41,8 +41,8 @@ normalization) are ordinary entries in `steps:`. They run as part of the step
 list, with no separate structural stage
 ([the tool system](../../architecture/engine/tool-system.md)). `StepsToGraph`
 rejects a flow that declares a `source_transforms:` field. The error message
-links to [the tool system](../../architecture/engine/tool-system.md) and
-explains that the transformers must be listed as ordered steps.
+links to [the tool system](../../architecture/engine/tool-system.md) and states
+that the transformers must be listed as ordered steps.
 
 ```yaml
 steps:

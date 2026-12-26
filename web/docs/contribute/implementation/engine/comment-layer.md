@@ -240,7 +240,7 @@ then applies the voice and terms of that point to each comment block. It
 applies the item's point to each block that the reader extracts
 ([Coordinates and governance](/contribute/architecture/context/coordinates-and-governance)).
 The layer marks its blocks (`comment.IsBlock`), and a check uses that mark to
-tell the two kinds apart.
+distinguish the two kinds.
 
 A block also records whether its comment documents a declaration
 (`comment.doc`), and whether it documents the package or module of its file
@@ -248,7 +248,7 @@ A block also records whether its comment documents a declaration
 plugin's Java provider give that comment the subject `package`. The Rust
 provider gives a file's inner doc comment the subject `module`. Other
 providers do not set this subject. The comment limits of a voice profile
-([Checks](/framework/checks#the-check-families)) use both marks to choose the
+([Checks](/framework/checks#the-check-families)) use both marks to select the
 limit for a comment. `File.LineKinds` classifies each line of a file from the
 spans that a provider located: code, comment, package doc, set aside or blank.
 The density limit uses it to count the lines that a change adds.
@@ -316,8 +316,8 @@ plugin's manifest declares that language writable (`rewrite` on a
 never does. The host reads the comment's layout from the file's bytes, using
 the markers in the manifest. It uses `comment.ParseLayout` for a delimited
 comment and `comment.ParseLineLayout` for a group of line comments. It renders
-the text into that layout and splices it in. `Contain` then asks the plugin to
-locate the rewritten file through `LocateComments`. So the rewrite check runs
+the text into that layout and splices it in. `Contain` then calls
+`LocateComments` in the plugin for the rewritten file. So the rewrite check runs
 in the plugin's grammar and shares no code with the renderer. The text is not
 reflowed, and the entry's `width` does not apply.
 
@@ -329,7 +329,7 @@ manifest, the host looks for its marker files, such as `.prettierrc` or a
 the directories above it. It runs the command of the nearest formatter on the
 file's bytes, from `node_modules/.bin` or `PATH`. The host resolves symbolic
 links in the path it passes to the formatter, because a formatter matches its
-ignore files against that path. Before kapi trusts the output, the formatter
+ignore files against that path. Before kapi accepts the output, the formatter
 must rewrite the manifest's formatter canary at the file's own path. If the
 formatter is not configured, is not installed, or leaves the canary unchanged,
 it counts as not run. `Contain` returns `comment.ErrFormatterNotRun`. The
@@ -357,8 +357,8 @@ configuration file that the formatter can load between the edited file and the
 selecting file. The digest does not cover the modules that this code imports.
 
 `kapi apply` runs the formatter in three cases: under `KAPI_TRUST_EXEC`, on a
-recorded allow, or after it asks a person at a terminal and records the
-answer. With a change set read from standard input, there is no one to ask.
+recorded allow, or after it prompts a person at a terminal and records the
+choice. With a change set read from standard input, there is no such prompt.
 Comment edits run only through `kapi apply`, so the agent surface never starts
 a formatter. An agent that may write files can write the configuration that a
 formatter loads. Without trust, the edit reports did-not-run with the reason

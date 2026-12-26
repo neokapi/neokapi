@@ -431,7 +431,7 @@ reproduces Okapi's output and does not compensate for a model gap. The
 reference output already contains the hoist. The payload is opaque to the
 comparator, so the hoist cannot be removed on both sides. A writer that keeps
 such a transform MUST document the Okapi class and method it reproduces, so a
-reader can tell reproduction from compensation.
+reader can distinguish reproduction from compensation.
 
 > The WordprocessingML side does not qualify for this exception. Native output
 > is faithful and emits the source `<w:rPr>` inline, with no synthesised
