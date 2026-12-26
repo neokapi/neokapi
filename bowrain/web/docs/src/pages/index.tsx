@@ -108,7 +108,7 @@ const sections: Section[] = [
   {
     title: translate({ id: "overview.hosting.title", message: "Self-hosting" }),
     line: translate({ id: "overview.hosting.line", message: "Run Bowrain on your own servers." }),
-    pages: ["server/overview", "server/installation", "server/configuration"],
+    pages: ["server/overview", "server/self-hosting", "server/backup-and-update"],
   },
   {
     title: translate({ id: "overview.developers.title", message: "Developers" }),

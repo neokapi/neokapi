@@ -4,7 +4,7 @@
 #
 # The realm files take their secrets and SMTP relay from the environment
 # through Keycloak's own import placeholders (`${VAR:default}`), so nothing
-# rewrites them at start-up. See bowrain/web/docs/docs/server/self-hosting.md
+# rewrites them at start-up. See bowrain/web/docs/docs/server/configuration.md
 # for the variables.
 #
 # The theme JAR is pre-built (keycloakify requires Maven):

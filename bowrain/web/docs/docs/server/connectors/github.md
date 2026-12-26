@@ -135,9 +135,8 @@ installation. A connector in app mode sets `auth` to `app`:
 }
 ```
 
-A self-hosted server registers its own app once. The events, permissions and
-server settings it needs are listed under
-[Self-hosting: register the app](/connect/github-app#self-hosting-register-the-app).
+For a server you run yourself, register
+[a GitHub App of your own](/server/your-own-github-app) once.
 
 The only per-repository step is to install the app on the repository. GitHub
 then returns you to Bowrain's setup page. An installation joins your workspace
