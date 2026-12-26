@@ -353,7 +353,7 @@ export default function ContextGraphLens({
               <li className="kl-legend--memory">content memory</li>
               <li className="kl-legend--record">the record of what was decided</li>
             </ul>
-            <p className="kl-graph__panel-hint">Press a node for what the engine says about it.</p>
+            <p className="kl-graph__panel-hint">Press a node to see its details.</p>
           </>
         )}
       </aside>

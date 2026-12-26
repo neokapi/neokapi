@@ -732,7 +732,7 @@ export async function layout(img: RGBA, base = MODEL_BASE): Promise<LayoutResult
   };
   const feeds: Record<string, ort.Tensor> = {};
   for (const n of sess.inputNames) {
-    if (!byName[n]) throw new Error(`vision: layout model wants unknown input ${n}`);
+    if (!byName[n]) throw new Error(`vision: layout model has the unknown input ${n}`);
     feeds[n] = byName[n];
   }
   const out = await sess.run(feeds);

@@ -33,7 +33,7 @@ export const compassAxis: Lab = {
   title: "One more axis",
   tagline: "The same content, the same point, and three languages added.",
   summary:
-    "Compass ships in English at four North Sea terminals, and its operators read Norwegian, German and Dutch. Its kapi.yaml adds one line to what the first series governed. This lab reads it, reads the context in, and looks at where every language stands before the loop has run.",
+    "Compass ships in English at four North Sea terminals, and its operators read Norwegian, German and Dutch. Its kapi.yaml adds one line to the one in the first series. This lab reads it, reads the context in, and looks at where every language stands before the loop has run.",
   sample: "compass",
   concepts: ["target languages", "lifecycle ladder", "ship gate", "ship states", "review record"],
   docs: [DOCS.addLanguages, DOCS.loop, DOCS.gates],
@@ -87,7 +87,7 @@ export const compassAxis: Lab = {
       id: "ship",
       title: "What the site may offer",
       narration:
-        "The ship manifest answers one question per language: may a reader be offered it. Nothing is offered yet. A catalog being present is not a decision; the gate is.",
+        "The ship manifest has one value per language: whether a reader may be offered it. Nothing is offered yet. A catalog being present is not a decision; the gate is.",
       command: "kapi status --ship",
       expect: ['"shippable":false'],
       look: { file: "site/ship.json", view: "raw" },
@@ -114,7 +114,7 @@ export const compassConverge: Lab = {
   series: "add-languages",
   position: 2,
   title: "Recycle first, draft the rest",
-  tagline: "One verb catches every language up, and asks a provider only for what is left.",
+  tagline: "One command brings every language up to date, and sends a provider only what is left.",
   summary:
     "kapi up runs the loop: it reuses the wording the project has established, drafts the remainder with the configured provider, checks what it produced, and holds back for review what a machine cannot decide. This lab runs it on Compass with the built-in demo provider and reads what shipped and what waits for review.",
   sample: "compass",
@@ -158,7 +158,7 @@ export const compassConverge: Lab = {
       id: "manifest",
       title: "The contract with the delivery edge",
       narration:
-        "Per language, two answers: is it safe to offer at all, and is every string in it established or only translated. Dutch also notes that no terms govern it.",
+        "Two values per language: is it safe to offer at all, and is every string in it established or only translated. Dutch also notes that no terms govern it.",
       command: "cat site/ship.json",
       expect: ['"nb": {"shippable":true,"state":"translated"}', '"nl": {"shippable":false'],
       look: { file: "site/ship.json", view: "raw" },
@@ -176,7 +176,7 @@ export const compassConverge: Lab = {
       id: "memory",
       title: "What the recycle step read",
       narration:
-        "The project's content memory: approved pairs per language, including what the committed catalogs taught it on this first pass.",
+        "The project's content memory: approved pairs per language, including the pairs it took from the committed catalogs on this first pass.",
       command: "kapi memory search berth | head -8",
       expect: ["SOURCE", "en-GB →"],
     },
@@ -184,7 +184,7 @@ export const compassConverge: Lab = {
       id: "bar",
       title: "The pre-release bar",
       narration:
-        "kapi check --ship names what holds Dutch back: a failing check and no approval yet. Exit 3 in CI, until a review clears it. An ordinary build never runs this.",
+        "kapi check --ship shows what holds Dutch back: a failing check and no approval yet. Exit 3 in CI, until a review clears it. An ordinary build never runs this.",
       command: "kapi check --ship --gate voice",
       exit: 3,
       expect: ["nl/compass-app", "approved coverage 0%"],
@@ -215,7 +215,7 @@ export const compassReview: Lab = {
       id: "queue",
       title: "The review queue",
       narration:
-        "The queue names each unit's document, block and language, which is what a decision addresses. Dutch holds twenty units a person wrote and eighteen the stub drafted.",
+        "The queue lists each unit's document, block and language, which is what a decision refers to. Dutch holds twenty units a person wrote and eighteen the stub drafted.",
       command: "kapi status --review --lang nl | head -14",
       expect: ["awaiting review", "nl.json:nav.berths"],
     },
@@ -253,7 +253,7 @@ export const compassReview: Lab = {
       id: "up",
       title: "Run the loop again",
       narration:
-        "A decision unparks the language. The drafts the loop already made are recycled, so the provider is asked for nothing a second time.",
+        "A decision unparks the language. The drafts the loop already made are recycled, so nothing is sent to the provider a second time.",
       command: "kapi up",
       expect: ["every gated locale is shippable"],
     },

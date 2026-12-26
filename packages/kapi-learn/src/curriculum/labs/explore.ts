@@ -61,7 +61,7 @@ export const flowWorkspace: Lab = {
       id: "redaction",
       title: "Protect before you send",
       narration:
-        "The redact step replaces sensitive spans with placeholders and vaults the originals; translate works on the protected text; unredact puts the originals back into the translation. The rules live at project level, so the step on the canvas is bare and still knows what to redact.",
+        "The redact step replaces sensitive spans with placeholders and vaults the originals; translate works on the protected text; unredact puts the originals back into the translation. The rules live at project level, so the step on the canvas has no settings of its own and still redacts the right spans.",
       hint: "scenario: redaction",
       stage: { scenario: "redaction" },
     },
@@ -200,7 +200,7 @@ export const conversion: Lab = {
       id: "docx-markdown",
       title: "A Word handbook to Markdown",
       narration:
-        "The KapiMart partner handbook: a title, numbered headings at two levels, a list of steps, a fee table with a header row, bold and struck-through text, two links and a figure. Each becomes the Markdown that says the same thing, and the figure keeps its alt text.",
+        "The KapiMart partner handbook: a title, numbered headings at two levels, a list of steps, a fee table with a header row, bold and struck-through text, two links and a figure. Each becomes the matching Markdown, and the figure keeps its alt text.",
       hint: "handbook.docx → Markdown",
       stage: { files: OFFICE, sample: HANDBOOK, target: "markdown" },
     },
@@ -457,9 +457,9 @@ export const kbfAnatomy: Lab = {
     },
     {
       id: "invalid",
-      title: "What validation refuses",
+      title: "What validation rejects",
       narration:
-        "A bundle with an unbalanced pair: the engine names the block, the run and the rule it broke. Fix it in the editor and the preview returns.",
+        "A bundle with an unbalanced pair: the engine reports the block, the run and the rule it broke. Fix it in the editor and the preview returns.",
       hint: "live: an invalid bundle",
       stage: { explorer: "kbf-explorer", sample: "invalid" },
     },
@@ -477,7 +477,7 @@ export const freeTerminal: Lab = {
   title: "Free terminal",
   tagline: "A terminal of your own, with sample files to start from.",
   summary:
-    "The same terminal the labs type into, with nothing scripted. The KapiMart files are in the sandbox, with a page, a release note and a properties file beside them, and the commands below are openers. Type anything the browser engine supports; help lists what the terminal itself knows, and the files pane takes your own files.",
+    "The same terminal the labs type into, with nothing scripted. The KapiMart files are in the sandbox, with a page, a release note and a properties file beside them, and the commands below are openers. Type anything the browser engine supports; help lists the terminal's own commands, and the files pane takes your own files.",
   sample: "mart",
   kind: "playground",
   files: [

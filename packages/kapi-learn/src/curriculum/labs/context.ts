@@ -42,9 +42,9 @@ export const contextEngine: Lab = {
   chapters: [
     {
       id: "content",
-      title: "A project before it knows anything",
+      title: "A project with no context",
       narration:
-        "Compass has one source file, 38 blocks of interface strings, and three editions of it: German and Norwegian nearly complete, Dutch half done. The graph shows the content and the point it sits at, and nothing else: no voice, no terms, no memory, no record. Nothing says who wrote those translations or whether anyone approved them, so every gate would answer from an empty store.",
+        "Compass has one source file, 38 blocks of interface strings, and three editions of it: German and Norwegian nearly complete, Dutch half done. The graph shows the content and the point it sits at, and nothing else: no voice, no terms, no memory, no record. There is no record of who wrote those translations or whether anyone approved them, so every gate would run against an empty store.",
       command: "kapi ls --stats",
       expect: ["en-GB.json"],
       focus: "content",
@@ -80,7 +80,7 @@ export const contextEngine: Lab = {
     },
     {
       id: "uses",
-      title: "The graph learns where words live",
+      title: "The graph shows where words are used",
       narration:
         "Once the engine has read the content, a term is no longer just a rule: it is placed. Each concept now points at the blocks that use it, and a check or a rewrite can go straight to them.",
       command: "kapi terms occurrences berth",
@@ -91,7 +91,7 @@ export const contextEngine: Lab = {
       id: "gate",
       title: "The gate reads the same graph",
       narration:
-        "The ship gate asks each edition the question the picker will ask: translated, and established by a person? Dutch fails on the second count, which is a reviewer's job, and the exit code says so without anyone reading a report.",
+        "The ship gate checks each edition for what the picker needs: is it translated, and is it established by a person? Dutch fails the second check, which is a reviewer's job, and the exit code shows it without anyone reading a report.",
       command: "kapi check --ship --gate voice",
       exit: 3,
       expect: ["nl/compass-app"],

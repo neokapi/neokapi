@@ -48,7 +48,7 @@ export const martFormats: Lab = {
       id: "stats",
       title: "Measure the catalog",
       narration:
-        "Use the word count to estimate the translation work. The block count tells you how many messages to review.",
+        "Use the word count to estimate the translation work. The block count is the number of messages to review.",
       command: "kapi inspect --stats src/en.json",
       expect: ["Words:", "Blocks:"],
     },
@@ -201,7 +201,7 @@ export const martTools: Lab = {
     },
     {
       id: "json",
-      title: "Every command speaks JSON",
+      title: "Every command prints JSON",
       narration:
         "--json prints the structured result and --jq filters it in place, which is what scripts and agents read.",
       command: "kapi inspect --stats src/en.json --json --jq .total.words",
@@ -270,7 +270,7 @@ export const martProject: Lab = {
       id: "add",
       title: "Claim the catalog",
       narration:
-        "kapi add claims the catalog and says where its translations go. The template names the locale, so fr.json, de.json and ja.json are its targets.",
+        "kapi add brings the catalog into the project and sets where its translations go. The template contains the locale, so fr.json, de.json and ja.json are its targets.",
       command: "kapi add src/en.json --target 'src/{lang}.json'",
       expect: ["Added src/en.json"],
       look: { file: "kapi.yaml", view: "raw" },
@@ -295,7 +295,7 @@ export const martProject: Lab = {
       id: "memory",
       title: "What the memory holds",
       narration:
-        "Approved pairs, source beside target. The recycle step reads these before any provider is asked, so a string the shop has already translated is never drafted again.",
+        "Approved pairs, source beside target. The recycle step reads these before any request to a provider, so a string the shop has already translated is never drafted again.",
       command: "kapi memory search cart",
       expect: ["Add to cart", "Ajouter au panier"],
     },
@@ -310,7 +310,7 @@ export const martProject: Lab = {
       id: "draft",
       title: "Hold a draft to the terms",
       narration:
-        "A French draft someone sent back. The terminology check holds it to the terms: chariot where the terms say panier, and two payment brands that went missing.",
+        "A French draft someone sent back. The terminology check holds it to the terms: chariot where the terms have panier, and two payment brands that went missing.",
       files: [{ path: "src/fr-draft.json", content: FR_DRAFT }],
       command: "kapi exec term-check src/en.json --target src/fr-draft.json --target-lang fr",
       expect: ['required translation "panier" missing', "PayPal"],
@@ -328,7 +328,7 @@ export const martProject: Lab = {
       id: "promo",
       title: "Prose is held to the same words",
       narration:
-        "A new promo page uses three words the brand does not. The project's check fails on each and names the replacement.",
+        "A new promo page uses three words the brand does not. The project's check fails on each and shows the replacement.",
       files: [{ path: "src/promo.md", content: PROMO }],
       command: "kapi check",
       exit: 3,
@@ -346,7 +346,7 @@ export const martProject: Lab = {
     {
       id: "pass",
       title: "The check passes",
-      narration: "The page passes the project's checks. Exit 0 is what a build sees.",
+      narration: "The page passes the project's checks. Exit 0 is what a build reads.",
       command: "kapi check",
       exit: 0,
       expect: ["PASS"],
