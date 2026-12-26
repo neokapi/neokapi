@@ -274,7 +274,19 @@ const config: Config = {
           { from: "/kapi/get-started/project-vs-adhoc", to: "/kapi/projects" },
           {
             from: "/kapi/desktop/recipes/review-what-your-assistant-noticed",
-            to: "/kapi/desktop/recipes/review-your-assistants-suggestions",
+            to: "/kapi/context-decisions",
+          },
+          {
+            from: "/kapi/desktop/recipes/review-your-assistants-suggestions",
+            to: "/kapi/context-decisions",
+          },
+          {
+            from: "/kapi/recipes/keep-source-on-brand",
+            to: "/kapi/recipes/brand-guide-in-10-minutes",
+          },
+          {
+            from: "/kapi/recipes/content-governance-for-ai",
+            to: "/kapi/recipes/brand-guide-in-10-minutes",
           },
           // The engine service is retired; the channels an application drives
           // kapi through are listed on the scripting contract.

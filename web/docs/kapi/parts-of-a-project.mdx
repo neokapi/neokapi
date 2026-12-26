@@ -1,0 +1,147 @@
+---
+title: Different rules for different parts
+description: "Give a product, a channel or a kind of page its own voice and terms: declare the parts in kapi.yaml and put each collection in one of them."
+keywords: [kapi, product, channel, profiles, coordinates, brand, mode, axes, voice, termstore, valid_from, valid_to, locales]
+---
+
+import { AxisLadderDiagram } from "@neokapi/docs-shared";
+
+# Different rules for different parts
+
+A landing page and an API reference may need a different tone, and two products
+may use different words. You declare the parts in `kapi.yaml`, and each file
+gets the rules of its part.
+
+If your project has one voice for everything, you need none of this. Set
+`defaults.voice` and stop here.
+
+## Declare products and channels {#products-and-channels}
+
+A **product** is what the text is about. A **channel** is where it appears, such
+as the docs, the app or the website.
+
+```yaml title="kapi.yaml"
+profiles:
+  acme:                              # a product
+    channels: [docs, app, landing]   # where it appears
+    voice:
+      profile: acme
+
+collections:
+  - name: acme-docs
+    channel: acme/docs
+    base: web
+    content:
+      - path: "docs/**/*.md"
+  - name: acme-landing
+    channel: acme/landing
+    content:
+      - path: "site/pages/**/*.mdx"
+```
+
+Add a key under `profiles:` for each product. Two products can each have a
+`docs` channel. In a collection, always write `product/channel`: kapi does not
+load a file with a channel name alone, and the error shows the form to use.
+Write the names in lower case and keep them, because the rules you record belong
+to them.
+
+## Give a part its own voice or terms {#what-holds-for-a-product}
+
+```yaml title="kapi.yaml"
+profiles:
+  acme-labs:
+    channels: [docs]
+    voice:
+      profile: acme-labs      # the voice of this product
+    termstore: labs-terms     # the terms of this product
+```
+
+For a channel, write the difference inside the voice profile, under
+`channels:`. It can replace the tone, the style, or both. See the [voice profile
+reference](/reference/serialization/voice-profile).
+
+A file takes the most specific voice:
+
+<AxisLadderDiagram
+  rungs={[
+    { grade: "1", name: "project default", gloss: "defaults.voice · the project's own terms" },
+    { grade: "2", name: "product", gloss: "profiles.<name>.voice / termstore:" },
+    { grade: "3", name: "channel", gloss: "the matching entry inside that voice" },
+  ]}
+  caption="A file takes the most specific guidance that kapi.yaml gives it. A collection with no channel takes the project default."
+/>
+
+- A product without `voice:` uses the voice profile with the same name as the
+  product, if there is one, else the default.
+- Terms are the same on every channel of a product.
+
+`kapi context <path> --explain` shows which voice a file gets, and why.
+
+## Add another way to divide {#further-axes}
+
+Text can also differ by brand, by market or by kind of page. Declare such an
+**axis** under `coordinates:`, for the project or for one collection:
+
+```yaml title="kapi.yaml"
+defaults:
+  coordinates:
+    brand: acme
+
+collections:
+  - name: acme-docs
+    channel: acme/docs
+    coordinates:
+      mode: how-to
+    content:
+      - path: "docs/**/*.md"
+```
+
+A collection inherits the values of the project and changes only the ones it
+sets. You choose the axes. Two have a usual meaning:
+
+- `brand`: the brand that a product belongs to.
+- `mode`: the kind of page, one of `tutorial`, `how-to`, `reference` and
+  `explanation`.
+
+For a market, use places: a rule for Norway then also applies to a text for
+Oslo. See [Place content in markets and areas](/kapi/places). The product and the
+channel never go under `coordinates:`, and kapi does not load a file that has
+them there.
+
+## Limit a voice in time {#guidance-with-dates}
+
+A product's voice and terms can apply for a period, such as a campaign:
+
+```yaml title="kapi.yaml"
+profiles:
+  acme-relaunch:
+    channels: [landing]
+    voice:
+      profile: acme-relaunch
+    valid_from: 2026-09-01
+    valid_to: 2026-12-01      # the last day is 30 November
+```
+
+Outside the period, the default applies to the files, and the run prints a line:
+
+```text
+governance: profile "acme-relaunch" expired 2026-12-01; governing with the project default
+```
+
+A run uses the time at which it started, also when it is long.
+`kapi context search` marks each such product `active`, `upcoming` or `expired`.
+A single term can have dates too, for example to accept an old name until March.
+
+## Languages {#one-more-axis-language}
+
+A translation follows the rules of its original: the voice of the landing page
+is also the voice of the Norwegian landing page. For one language, add an entry
+under `locales:` in the voice profile, with its formality, its point of view and
+examples. Terms have a translation for each language.
+
+## Next {#next}
+
+- [See the rules for a file](/kapi/context): check the result.
+- [Project manifest](/reference/project-manifest#profiles-and-channels): every
+  field.
+- [Place content in markets and areas](/kapi/places).

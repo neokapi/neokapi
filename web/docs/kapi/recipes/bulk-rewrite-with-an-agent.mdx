@@ -36,7 +36,7 @@ The assistant runs the loop at scale:
 3. `kapi apply` writes the change set. Each operation includes the revision it read, so if someone changed a block since the read, kapi rejects the change set and returns the block's current text. A concurrent edit cannot be overwritten.
 4. `kapi check --forbid "Acme Sync"` proves completion: exit 0 means the sweep is done.
 
-Make the retired name a permanent [term](/kapi/recipes/keep-source-on-brand), so a later use of it fails a check. Recording a term is your decision, so the assistant suggests it and you keep it, or you add the `term` operation to the change set you apply.
+Make the retired name a permanent [term](/kapi/recipes/terminology-checks), so a later use of it fails a check. Recording a term is your decision, so the assistant suggests it and you keep it, or you add the `term` operation to the change set you apply.
 
 </TabItem>
 <TabItem value="cli" label="CLI">
@@ -60,5 +60,5 @@ For a plain substitution that needs no judgment, `ksed -i 's/Acme Sync/Acme Flow
 ## Next {#next}
 
 - [Edit content](/kapi/recipes/rewrite-content): the inspect → edit → apply loop and its guards, in depth.
-- [Content governance for AI](/kapi/recipes/content-governance-for-ai): the standing rules that keep future output clean.
+- [Keep terms consistent](/kapi/recipes/terminology-checks): the terms that later checks use.
 - [Connect your agent](/kapi/get-started/use-with-claude): wiring the assistant that runs this loop.

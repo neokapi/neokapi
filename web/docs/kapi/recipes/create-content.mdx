@@ -87,12 +87,12 @@ When a check flags a term, the durable fix is two changes: correct **this draft*
 kapi apply change.json
 ```
 
-The **content** operation rewrites the block with the file's structure preserved, and is rejected if the block changed since you read it; the **term** operation, applied after it, is written into the [project store](/kapi/project-store)'s terms tables and recorded as a decision, so `kapi context log` lists the new term and the next `kapi check` enforces it. The change set is written whole or not at all: when an operation is rejected, nothing is written, and `kapi apply` reports the rejection and exits non-zero. Resending a change set that was already written is safe, because an operation already in place reports `unchanged`. `apply` also accepts `memory` and `recipe` operations; see [Keep source on brand](/kapi/recipes/keep-source-on-brand) for a `term` operation that adds a word rule.
+The **content** operation rewrites the block with the file's structure preserved, and is rejected if the block changed since you read it; the **term** operation, applied after it, is written into the [project store](/kapi/project-store)'s terms tables and recorded as a decision, so `kapi context log` lists the new term and the next `kapi check` enforces it. The change set is written whole or not at all: when an operation is rejected, nothing is written, and `kapi apply` reports the rejection and exits non-zero. Resending a change set that was already written is safe, because an operation already in place reports `unchanged`. `apply` also accepts `memory` and `recipe` operations.
 
-Writing a rule directly is your decision, so kapi rejects an assistant's `term`, `memory` and `recipe` operations, and the change set that contains them, from its shell and through MCP alike. The assistant applies the content operation on its own and records the rule as a suggestion with `kapi context note --from <old> --to <new> --suggest`, which you keep with `kapi context review` ([Growing context](/kapi/context-decisions)).
+Writing a rule directly is your decision, so kapi rejects an assistant's `term`, `memory` and `recipe` operations, and the change set that contains them, from its shell and through MCP alike. The assistant applies the content operation on its own and records the rule as a suggestion with `kapi context note --from <old> --to <new> --suggest`, which you keep with `kapi context review` ([Decide on suggestions](/kapi/context-decisions)).
 
 ## Next {#next}
 
 - [Edit content](/kapi/recipes/rewrite-content): the edit-existing loop, the change set's shape, and what causes an edit to be rejected.
-- [Keep source on brand](/kapi/recipes/keep-source-on-brand): the voice check and the term operation that adds a word rule.
+- [Write a voice profile](/kapi/recipes/brand-guide-in-10-minutes) and [keep terms consistent](/kapi/recipes/terminology-checks): the rules a draft follows.
 - [Checks](/framework/checks): the `kapi.check/v2` report model and the gate exit codes.

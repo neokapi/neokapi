@@ -5,24 +5,23 @@ description: "Declare the cities, territories and areas your content is written 
 keywords: [kapi, places, market, geo axis, coordinates, city, territory, ISO 3166-2, subdivision, kapi context places, within, made of, map, explore]
 ---
 
-import { PlaceGraphDiagram } from "@neokapi/docs-shared";
+import { PlaceGraphDiagram, ThemedImage } from "@neokapi/docs-shared";
 
 # Place content in markets and areas
 
-A campaign for teenagers in Oslo and a price list for the Nordic countries
-are each written for a place. kapi records the place as a point on a **geo
-axis**. A rule kept for a place applies at every place inside it, so a rule kept
-for Norway applies to the Oslo campaign.
+Some text is written for a place, such as a campaign in Oslo or a price list for
+the Nordic countries. Give your content a place in `kapi.yaml`, and a rule for a
+place applies to everything inside it: a rule for Norway also applies to the Oslo
+campaign.
 
-This guide uses the KapiMart sample. Kapi Desktop opens it with **Try the
-sample**. Run the commands in the sample's folder.
+The examples are from the KapiMart sample. Click **Try the sample** in Kapi
+Desktop, and run the commands in the folder of the sample.
 
 ## Look a place up {#look-a-place-up}
 
-A geo axis takes **place ids**. The built-in places are the world, the UN
-regions, every country and every country's subdivisions (counties, states,
-provinces). The id of a country or a subdivision is its ISO code in lower
-case. Look a place up by name or id:
+kapi has the world, the UN regions, every country and its counties, states or
+provinces. Each has an **id**. For a country it is the ISO code in lower case.
+Find a place by name or id:
 
 ```bash
 kapi context places oslo
@@ -34,16 +33,15 @@ no-03         Oslo          subdivision  world › europe › northern-europe �
 greater-oslo  Greater Oslo  metro        world › europe › northern-europe › no › greater-oslo
 ```
 
-Each line shows the id, the name, the type and the path from the world down.
-`no` is Norway and `no-03` is the county of Oslo. The other two places are
-declared in the sample's `kapi.yaml`. `--within <id>` lists the places directly
-below one place. `--json` prints the result as JSON.
+`no` is Norway, and `no-03` is the county of Oslo. The other two are declared in
+the `kapi.yaml` of the sample. `--within <id>` lists what is directly below a
+place.
 
 ## Declare your own places {#declare-your-own-places}
 
-A city, a neighbourhood or a sales territory is a place you declare under
-`places:` in `kapi.yaml`. Each place either **sits within** places or **is
-made of** places:
+Declare a city, a neighbourhood or a sales territory under `places:`. Use
+`within` for a place that is inside another one, and `of` for a place that is
+made of others:
 
 ```yaml title="kapi.yaml"
 places:
@@ -91,24 +89,17 @@ places:
   ]}
 />
 
-Oslo sits within the county `no-03`, so a rule that applies in Norway also
-applies in Oslo. The Nordics are made of five countries, so a rule for the
-Nordics applies in each of them. Greater Oslo is made of two counties, so content
-at Oslo or Grünerløkka sits inside it.
+Oslo is within the county `no-03`, so a rule for Norway applies in Oslo. The
+Nordics are made of five countries, so a rule for the Nordics applies in each of
+them.
 
-Containment comes from the `within` and `of` declarations alone. The map uses
-a `centroid` or a `shape` file only to draw a place.
-
-`type` is the kind of place (`locality`, `district`, `neighbourhood`,
-`metro`, `territory` and others). A place declared with `of` and no `type` is
-a `territory`. `refs` records the place's ids in Wikidata, GeoNames and
-similar gazetteers. The [project manifest reference](/reference/project-manifest#places)
-lists every key.
+Only `within` and `of` decide what is inside what. `centroid` and `shape` are for
+drawing the map. The [project manifest
+reference](/reference/project-manifest#places) lists every key.
 
 ## Make the market a geo axis {#make-the-market-a-geo-axis}
 
-Name the axis under `axes:` and give it `kind: geo`. Its values are then
-place ids, and kapi checks each value when it loads `kapi.yaml`:
+Give the axis `kind: geo`, so its values are places:
 
 ```yaml title="kapi.yaml"
 axes:
@@ -123,9 +114,8 @@ axes:
 
 ## Put content at a place {#put-content-at-a-place}
 
-A collection sits at a market the way it sits at a brand. The sample's Oslo
-youth campaign is for readers aged 13 to 17 in Oslo. Its pick-up page is
-about one neighbourhood, so that item sits at Grünerløkka:
+This campaign is for readers aged 13 to 17 in Oslo. One of its pages is about a
+neighbourhood, so that page has a place of its own:
 
 ```yaml title="kapi.yaml"
 collections:
@@ -144,32 +134,19 @@ collections:
         target: "{lang}"
 ```
 
-If a value is not a place id, `kapi.yaml` fails to load and the error
-suggests the correct id:
+If a value is not a place, kapi does not load the file, and the error has the
+right id:
 
-```
+```text
 Error: invalid project manifest /srv/site/kapi.yaml: collections[4]: collection "Oslo youth campaign": coordinates.market: axis market: "Oslo" is not a place. Write it in lower case: oslo
 ```
 
-With no arguments, `kapi context places` lists the places your `kapi.yaml`
-declares:
-
-```bash
-kapi context places
-```
-
-```
-greater-oslo  Greater Oslo  metro          world › europe › northern-europe › no › greater-oslo
-grunerlokka   Grünerløkka   neighbourhood  world › europe › northern-europe › no › no-03 › oslo › grunerlokka
-nordics       Nordics       territory      world › europe › northern-europe › nordics
-oslo          Oslo          locality       world › europe › northern-europe › no › no-03 › oslo
-```
+`kapi context places` without a name lists the places you declared.
 
 ## Keep a rule for Norway {#keep-a-rule-for-norway}
 
-In Norway the address form has a field for the county. In other markets it
-has a field for a state or province. Record a note from the store's strings and place it in
-Norway:
+In Norway, an address form asks for the county. Elsewhere it asks for a state or
+province. Record the rule and place it in Norway:
 
 ```bash
 kapi context note --term County --instead-of "State / Province" \
@@ -180,11 +157,9 @@ kapi context note --term County --instead-of "State / Province" \
 #0q9cg2vjqx  2026-10-17T11:32:41Z  person  observe  term "County", not "State / Province"  [suggested]
 ```
 
-A note applies where its evidence was found. Here that is the store's strings,
-on the `kapimart/store` channel. `--point market=no` narrows the note from the
-store's `market: world` to Norway. The Oslo campaign is on the
-`kapimart/marketing` channel, so the note does not yet apply to its pages.
-Keep the note and widen it beyond the channel where it was seen:
+A note applies where it was seen: here, on the channel of the store.
+`--point market=no` limits it to Norway. The campaign is on another channel, so
+apply the rule to every channel when you keep it:
 
 ```bash
 kapi context review --keep 0q9cg2vjqx --widen-to channel
@@ -194,9 +169,6 @@ kapi context review --keep 0q9cg2vjqx --widen-to channel
 #0q9cg9507h  2026-10-17T11:32:48Z  person  keep  of #0q9cg2vjqx
   written to the project's terms store
 ```
-
-Your ids will differ. `kapi context review` lists the open suggestions and
-their ids.
 
 ## Check the rule at the Oslo content {#check-the-rule-at-the-oslo-content}
 
@@ -213,10 +185,9 @@ Say this, not that:
 ...
 ```
 
-The rule was kept for Norway and the page sits at Oslo, which sits within
-Norway, so the rule applies there. It also applies at the Grünerløkka page. The
-store's strings sit at `market: world`, which is wider than Norway, so the rule
-does not apply to them. `kapi context` prints the exclusion:
+The page is in Oslo, and Oslo is in Norway, so the rule applies. The texts of the
+store are for the whole world, which is wider than Norway, so there the rule does
+not apply:
 
 ```bash
 kapi context src/en/checkout-flow.json
@@ -229,34 +200,29 @@ Keep as it is in this file:
 
 ## See it on the map {#see-it-on-the-map}
 
-Open the sample in Kapi Desktop, go to **Context**, click **Open the atlas** on
-**Explore**, and open **Map**. The map opens on the narrowest region, country or place made of
-countries that contains every place `kapi.yaml` declares and every place its
-content sits at. For the sample, that is the Nordics. A note kept for a market
-outside it, such as Japan, appears when you select **World** in the path above
-the map. When the market is filtered, the map opens on the selected records
-instead. Click a place to drill down:
+In Kapi Desktop, open **Context**, click **Open the atlas** on **Explore**, and
+pick **Map**.
 
-1. Click **Norway** to show its counties. The county of Oslo is filled because
-   records sit there. The other counties are hatched where a rule kept for
-   Norway or the Nordics applies.
-2. Click **Oslo** to show the places `kapi.yaml` declares inside it. Oslo is
-   drawn as a circle at its centroid. A declared place with a `shape:` file is
-   drawn as its outline. A place with neither is listed beside the map.
-3. Hover **Greater Oslo** beside the map to outline the two counties it is
-   made of. Click a place to keep only the records that hold there.
+<ThemedImage
+  alt="The map of the sample: Norway is filled because records are placed there, and the other Nordic countries are hatched because a rule for the Nordics applies in them"
+  sources={{
+    light: "/img/desktop/light/atlas-map.png",
+    dark: "/img/desktop/dark/atlas-map.png",
+  }}
+/>
 
-**Grid** draws one tile of equal size per country, so a large country takes
-the same area as a small one. [Explore your
-context](/kapi/desktop/recipes/explore-your-context) covers the rest of the
-view.
+- A place is **filled** when something is recorded for it, and **hatched** when a
+  rule for a wider place applies there.
+- Click a country to see its counties, and a county to see the places you
+  declared in it. The path above the map takes you back.
+- **World** in that path also shows the places outside the first view.
+- **Grid** gives every country the same size.
 
-## Next steps {#next-steps}
+## Next {#next-steps}
 
-- [Project manifest reference](/reference/project-manifest#places): every key of
-  `places:`, and the errors kapi reports when it loads `kapi.yaml`.
-- [`kapi context places`](/reference/commands/context-places): the command and
-  its flags.
-- [Growing context](/kapi/context-decisions): notes, review, and widening a
-  rule.
-- [Context](/kapi/context#further-axes): the axes a project declares.
+- [Different rules for different parts](/kapi/parts-of-a-project): products,
+  channels and other axes.
+- [Explore your rules](/kapi/desktop/recipes/explore-your-context): the rest of
+  the atlas.
+- [Project manifest](/reference/project-manifest#places) and [`kapi context
+  places`](/reference/commands/context-places): every key and option.

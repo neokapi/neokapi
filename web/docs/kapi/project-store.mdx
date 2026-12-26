@@ -28,7 +28,7 @@ project's checkouts in the local workspace.
 | Layer | Lives in | Kind | Lose it? |
 |---|---|---|---|
 | **context store** | a workspace under your data directory | **authored**: terms, voice profiles, content memory, recorded decisions | **back it up with [`kapi store export`](/kapi/context-portability#carrying-context-in-one-file)** |
-| history | the same workspace | every note, suggestion and decision, with the evidence behind each ([Growing context](/kapi/context-decisions)) | shared by `kapi context sync`, and included in an export |
+| history | the same workspace | every note, suggestion and decision, with the evidence behind each ([Decide on suggestions](/kapi/context-decisions)) | shared by `kapi context sync`, and included in an export |
 | drafts waiting for review | the same workspace | **authored**: the drafts of a language whose files `materialize: on-converge` withholds, and the edits made to them | kept until a delivery writes them to their files |
 | checkout index | the checkout's `work/store.db` | **derived from your files**: the block cache, the overlays a run wrote, the extraction stamps | rebuilds on the next run |
 | cache | the checkout's `work/cache/` | **derived**: parse cache, extractions, collections, sync cache | rebuilds on the next run |

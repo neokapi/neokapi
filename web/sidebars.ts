@@ -45,25 +45,20 @@ const sidebars: SidebarsConfig = {
       type: "category",
       label: "Set your rules",
       items: [
-        { type: "doc", id: "kapi/context", label: "What applies to a file" },
-        { type: "doc", id: "kapi/context-decisions", label: "Decide what becomes a rule" },
-        {
-          type: "doc",
-          id: "kapi/desktop/recipes/review-your-assistants-suggestions",
-          label: "Review an assistant's suggestions",
-        },
+        { type: "doc", id: "kapi/context", label: "See the rules for a file" },
+        { type: "doc", id: "kapi/context-decisions", label: "Decide on suggestions" },
         {
           type: "doc",
           id: "kapi/recipes/brand-guide-in-10-minutes",
           label: "Write a voice profile",
         },
         { type: "doc", id: "kapi/recipes/terminology-checks", label: "Keep terms consistent" },
-        { type: "doc", id: "kapi/places", label: "Place content in markets" },
         {
           type: "doc",
-          id: "kapi/recipes/content-governance-for-ai",
-          label: "Rules for AI-written content",
+          id: "kapi/parts-of-a-project",
+          label: "Different rules for different parts",
         },
+        { type: "doc", id: "kapi/places", label: "Place content in markets" },
         {
           type: "doc",
           id: "kapi/desktop/recipes/explore-your-context",
@@ -76,7 +71,6 @@ const sidebars: SidebarsConfig = {
       label: "Check and edit",
       items: [
         { type: "doc", id: "kapi/recipes/verify-content", label: "Check your content" },
-        { type: "doc", id: "kapi/recipes/keep-source-on-brand", label: "Keep source on brand" },
         { type: "doc", id: "kapi/recipes/rewrite-content", label: "Edit a file" },
         { type: "doc", id: "kapi/recipes/create-content", label: "Write a new page" },
         {
@@ -140,6 +134,7 @@ const sidebars: SidebarsConfig = {
           id: "kapi/recipes/memory-and-terms-storage",
           label: "Where terms and translations live",
         },
+        { type: "doc", id: "kapi/suggestions", label: "Where suggestions come from" },
         { type: "doc", id: "kapi/agent-files", label: "Files and hooks for agents" },
         { type: "doc", id: "kapi/direct-execution-layer", label: "Tools and flows" },
         { type: "doc", id: "kapi/desktop/recipes/build-a-flow-visually", label: "Build a flow" },

@@ -22,12 +22,7 @@ agent](/kapi/get-started/use-with-claude).
 | Any tool that reads `SKILL.md` | the kapi skill in `.agents/skills/kapi/` |
 | Claude Desktop, from Kapi Desktop only | a `kapi` entry in your own `claude_desktop_config.json`, after you confirm |
 
-Every agent also gets the rules:
-
-- `.kapi/rules.md` holds the rules of the project.
-- `CLAUDE.md` and `AGENTS.md` load it with the line `@.kapi/rules.md`.
-- A folder with rules of its own gets a file in `.claude/rules/`. Claude Code
-  loads it when it reads a file in that folder.
+Every agent also gets the [rules files](#rules-files).
 
 `kapi connect` and `kapi init` report each file as created, updated, kept or
 deleted. Run `kapi connect` again after you add a target language, so the server
@@ -47,6 +42,35 @@ What kapi leaves alone:
 
 To choose what a new project gets, use `kapi init --agents claude-code,cursor`,
 `--agents all` or `--agents none`. `--no-rules-files` leaves out the rules files.
+
+## The rules files {#rules-files}
+
+| File | What it has |
+| --- | --- |
+| `.kapi/rules.md` | the rules for the whole project, and the list of folders with rules of their own |
+| `.claude/rules/kapi-<folder>.md` | the rules for one folder: its voice, its words, the words to keep as they are, and its notes. Claude Code loads it when it reads a file in that folder. Other agents find it through the list |
+| `CLAUDE.md`, `AGENTS.md` | your own text, and the line `@.kapi/rules.md` that loads the rules |
+
+kapi replaces the first two when the rules change: after a decision on a
+suggestion, after `kapi context sync`, and at the end of `kapi up`. A folder's
+file is deleted when the folder has no rules of its own any more. In a long list, the
+most important rules come first, with the command that prints the rest.
+
+Commit the files. The same rules always give the same files, so a pull request
+shows what changed. To write them now, run `kapi context sync --files-only`.
+
+### From kapi 1.4 or earlier {#rules-files-migration}
+
+Earlier versions wrote the rules inside `AGENTS.md` and `CLAUDE.md`, between
+`<!-- kapi:rules -->` marks. kapi warns about this old section and leaves it. To move the
+rules into the files above, run:
+
+```bash
+kapi context sync --files-only
+```
+
+If your `.gitignore` has `.kapi/`, change it to `.kapi/*` and add
+`!.kapi/rules.md`.
 
 ## Set it up by hand {#set-it-up-by-hand}
 
@@ -84,7 +108,7 @@ tool.
 What an agent records waits for a person, and what you record is your decision.
 kapi recognises Claude Code, Codex and every client of the MCP server. In another
 tool that runs `kapi` for an agent, set `KAPI_ACTOR=agent` in its environment. See
-[who recorded a note](/kapi/context-decisions#how-kapi-knows-who-recorded-a-note).
+[who recorded a note](/kapi/suggestions#how-kapi-knows-who-recorded-a-note).
 
 ## The hooks in Claude Code {#hooks}
 
