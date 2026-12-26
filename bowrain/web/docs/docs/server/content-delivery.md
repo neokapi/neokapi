@@ -1,45 +1,29 @@
 ---
 title: Content delivery
 sidebar_label: Content delivery
-description: Publish a project's translations as a public bundle that a build reads without signing in. What makes a project publishable, what a bundle holds, when Bowrain takes it down, and how a build pulls it.
+description: Publish a project's translations at a public address, so that a website can take them when it is built, with no account. How to turn it on, what is published, and how a build reads it.
 keywords: [content delivery, bundle, publish, cdn, kapi pull --bundle, public project, build, revocation]
 ---
 
 # Content delivery
 
-With content delivery on, Bowrain publishes a project's translations as a
-**bundle** on a public address. A build reads the bundle and writes the
-translated files without a Bowrain account, a token or a connection to the
-server. A site that builds in CI, or a build that runs where no credentials
-should live, takes its translations this way.
+Bowrain can publish a project's translations at a public address. A website or an app
+then takes them when it is built, without a Bowrain account, a token or a connection
+to the server. What Bowrain publishes is called a **bundle**.
 
-A bundle is public: anyone with its address can read it. Delivery is off until
-you turn it on, and only a public project can turn it on. The workspace can be
-public or private.
+**Anybody who has the address can read a bundle.** Bowrain publishes nothing until you
+turn delivery on, and only a public project can turn it on.
 
-## What makes a project publishable {#what-makes-a-project-publishable}
+## Turn it on {#turning-delivery-on}
 
-Bowrain publishes a project only while all of these hold:
+<span id="what-makes-a-project-publishable"></span>The project must be **public**, which
+only a project of a team workspace can be. Unlisted is not enough. It must not be
+archived or deleted. The workspace itself can stay private, and so can its other
+projects.
 
-- The project's visibility is **public**. An *unlisted* project is not
-  enough. Only a project in a team workspace can be made public.
-- The project is **not archived** and **not deleted**.
-- A member has **turned delivery on** for the project. It is off by default.
-
-The workspace's own visibility does not matter. A private workspace can
-publish a public project, and its other projects stay private.
-
-Bowrain checks every condition when it builds a bundle and again just before
-it makes the bundle the latest one. A project that stops meeting one is not
-published, and its bundles are taken down (see
-[Taking a bundle down](#taking-a-bundle-down)).
-
-### Turning delivery on {#turning-delivery-on}
-
-Delivery and visibility are set through the API. Turning delivery on or off
-needs the **manage project** permission. Workspace owners and admins hold it,
-and a [project role](/server/members-and-roles#project-role-templates) can
-grant it.
+An owner or an admin of the workspace turns it on through the API, or somebody whose
+[role in the project](/server/members-and-roles#project-role-templates) allows them to
+manage it:
 
 ```bash
 # Make the project public
@@ -47,147 +31,113 @@ curl -X PATCH "$SERVER/api/v1/<workspace>/<project>" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"dashboard_visibility": "public"}'
 
-# Turn delivery on, with a reason the history keeps
+# Turn delivery on. The reason is kept with the change
 curl -X PUT "$SERVER/api/v1/<workspace>/<project>/delivery/opt-in" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"enabled": true, "reason": "Site build reads the bundle"}'
+  -d '{"enabled": true, "reason": "The website reads it"}'
 ```
 
-`GET` on the same `delivery/opt-in` path returns whether delivery is on
-(`enabled`), whether the project's visibility allows it (`public`), and who set
-it, when and why. Bowrain keeps each change, so the project has a history of its
-delivery settings.
+## Read it in a build {#how-a-build-pulls-the-bundle}
 
-## What a bundle holds {#what-a-bundle-holds}
-
-A bundle holds a stream's translations into every target language of the
-project. Each language is published under its **delivery bar**, the standard a
-translation must meet to leave Bowrain:
-
-- By default, a translation is published when it has passed its checks, or a
-  person has approved it, and no check fails on it. A draft that no run has
-  checked yet stays out.
-- Bowrain runs the checks again when it builds a bundle, with the terms, the
-  voice and the length limits in force at that moment. After your team changes
-  a rule, the next bundle leaves out every translation that breaks it, also one
-  that nobody has edited since.
-- A translation the bar leaves out is not in the bundle. The build keeps the
-  source text for that block, the same fallback it uses for a block nobody has
-  translated.
-
-A manager can set a stricter or looser bar for one language, for example to
-publish only approved translations of a legal page, with
-`PUT /api/v1/<workspace>/<project>/delivery/bars/<language>`. A bar can set
-the origins it admits (`ai`, `memory`, `human`), the lowest review state, and
-whether a failing check holds a translation back. `GET .../delivery/bars`
-lists the bars in force.
-
-If the voice that a project or a collection uses no longer exists, Bowrain
-can't check the translations there. It then publishes nothing new, and the last
-bundle stays in place until you choose another voice.
-
-A bundle has each translation's status and where it came from (AI, content
-memory or a person). It never has the name of the person who wrote or approved
-one.
-
-## When Bowrain publishes {#when-bowrain-publishes}
-
-Bowrain publishes once the project's main stream is up to date. When a run
-finishes and the stream stays quiet for a short while, Bowrain builds a new
-bundle and moves the stream's **latest** pointer to it. A stream that stays
-busy is not published until it goes quiet, so a build never reads a bundle
-taken in the middle of a run.
-
-A manager can also publish at once:
-
-```bash
-curl -X POST "$SERVER/api/v1/<workspace>/<project>/delivery/publish" \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"stream": "main"}'
-```
-
-The server returns `202` when the publication is queued, and `409` when the
-project is not publishable.
-
-## Taking a bundle down {#taking-a-bundle-down}
-
-Bowrain takes a project's bundles down when any of these happens:
-
-- A member turns delivery **off**.
-- The project is made **private** or **unlisted**.
-- The project is **archived** or **deleted**.
-- The workspace is **deleted**. This takes down the bundles of every project
-  in it.
-
-A change to the workspace's visibility takes nothing down.
-
-New publications stop at once. Bowrain then deletes the published bundles and
-clears the cached copies on the delivery network, and retries until that
-succeeds. If the project is publishable again by the time the removal runs, for
-example because delivery was turned off and on again, the bundles stay.
-
-Once the bundles are gone, a build that reads them finds nothing published and
-falls back to the translations it already has (see
-[How a build pulls the bundle](#how-a-build-pulls-the-bundle)). Removal never
-fails a build.
-
-## How a build pulls the bundle {#how-a-build-pulls-the-bundle}
-
-A build runs `kapi pull --bundle` in the project's checkout. It reads the
-bundle from the delivery address and writes each translation through the same
-checks and format writers as an ordinary [`kapi pull`](/connect/push-and-pull#what-a-pull-writes). It
-reads nothing from the server and needs no sign-in.
+Run `kapi pull --bundle` in the project's folder. It writes the translated files as
+[`kapi pull`](/connect/push-and-pull#what-a-pull-writes) does, and needs no sign-in:
 
 ```bash
 export KAPI_BUNDLE_BASE="https://cdn.bowrain.cloud/content/<workspace id>/<project id>"
 kapi pull --bundle latest --locale fr --locale de
 ```
 
-`latest` reads the newest publication of the stream (`main` unless you pass
-`--stream`). `KAPI_BUNDLE_BASE` is the URL of the project's delivery root. You can also
-pass the root URL, or the URL or path of one published pointer or manifest,
-directly to `--bundle`.
+A build doesn't fail because a bundle is missing:
 
-The build never fails because a bundle is missing or late:
+| The bundle is | What the pull does |
+| --- | --- |
+| Published | Writes the translations: `Wrote the published translations` |
+| Not published, taken down, or out of reach | Writes those of the last bundle it read: `Wrote the last known translations`. With none, it changes no file |
+| Damaged, or from another project | Fails |
 
-- **Published.** The pull writes the bundle's translations and reports
-  *Wrote the published translations*.
-- **Not published, taken down, or unreachable.** The pull writes the
-  translations of the last bundle it read, when it has them. With none, it
-  writes nothing, and every file keeps what the checkout holds. A CI runner
-  starts empty, so set a file with `--last-known` and cache it between runs.
-- **Damaged.** A bundle whose content does not match its recorded digest, or
-  one published for a different project, fails the pull.
+A build machine starts empty, so it has no last bundle. Name a file with
+`--last-known`, and keep it between builds. To stop a build that gets no translations,
+add `--fail-on-unwritten`. With `--json`, `level` has what was written: `bundle`,
+`last-known` or `source`.
 
-With `kapi pull --json`, `level` shows what was written: `bundle`,
-`last-known` or `source`. Add `--fail-on-unwritten` when a build should stop
-rather than ship with no translations at all.
+## What is published {#what-a-bundle-holds}
 
-## The delivery address {#the-delivery-address}
+A bundle has the translations of every language of the project. A translation is
+published when it has passed its checks, or somebody has approved it, and no check
+fails on it. Everything else stays in the source language.
 
-A project's bundles sit under one root on Bowrain Cloud's delivery network:
+Bowrain checks again before it publishes, by the rules your team has at that moment. If
+you change a rule, translations that break it stay out of the next bundle.
+
+If the voice of the project or of one of its collections has been deleted, Bowrain
+can't check. It publishes nothing new, and the last bundle stays until you choose
+another voice.
+
+A bundle shows whether AI, the content memory or a person made each translation. It
+never has the name of a person.
+
+### Ask for more, or less, in one language {#delivery-bars}
+
+You can publish only approved translations of one language, for example for legal
+pages:
+
+```bash
+curl -X PUT "$SERVER/api/v1/<workspace>/<project>/delivery/bars/de" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"min_review": "established", "no_failing_checks": true, "reason": "Legal"}'
+```
+
+| Field | What it sets |
+| --- | --- |
+| `min_review` | `established` publishes approved translations only. `translated`, the default, also publishes those that passed their checks. `draft` publishes drafts too |
+| `no_failing_checks` | `true`, the default, keeps back a translation with a failed check. Send it each time: without it, the call sets `false` |
+| `origins` | Publishes only translations made by these: `ai`, `memory`, `human`. Empty allows all |
+
+## When it changes {#when-bowrain-publishes}
+
+<span id="taking-a-bundle-down"></span>
+
+| What happens | What Bowrain does |
+| --- | --- |
+| A run ends, and nothing new arrives for a short while | Publishes a new bundle of the project's main stream |
+| Somebody publishes through the API | Publishes at once |
+| Delivery is turned off | Takes the bundles down |
+| The project is made private or unlisted, archived or deleted | Takes the bundles down |
+| The workspace is deleted | Takes down the bundles of all its projects |
+| The workspace is made private or public | Nothing |
+
+A project that is always busy publishes nothing until it is quiet, so a build never
+gets half of a run. When Bowrain takes bundles down, it also clears the copies on the
+delivery network. A site that is built already keeps the translations it has.
+
+## Addresses and API {#the-delivery-address}
+
+On Bowrain Cloud, a project's bundles are under one address:
 
 ```text
 https://cdn.bowrain.cloud/content/<workspace id>/<project id>/
-  streams/<stream>/latest.json     the stream's latest publication
-  manifests/<digest>.json          one publication: its languages and files
-  objects/<aa>/<bb>/<digest>       the translations, by content digest
+  streams/<stream>/latest.json     which bundle is the latest
+  manifests/<digest>.json          one bundle: its languages and files
+  objects/<aa>/<bb>/<digest>       the translations
 ```
 
-The root uses ids, not names, so renaming a workspace or project keeps the
-address. The project id is the last segment of the `server.url` in the
-project's `kapi.yaml`. The workspace id is the `id` that
-`GET /api/v1/<workspace>` returns.
+The project id is the last part of `server.url` in the project's `kapi.yaml`. The
+workspace id is the `id` in the answer of `GET /api/v1/<workspace>`. Both stay the same
+when you rename the workspace or the project. Only `latest.json` ever changes. It can be
+a minute old.
 
-Only `latest.json` changes. It is cached for a minute and refreshed on every
-publication. Manifests and objects never change once written, so a build can
-cache them indefinitely. A self-hosted server publishes under the address its
-operator configures; see
-[Server settings](/server/configuration#content-delivery).
+| Call, after `/api/v1/<workspace>/<project>` | What it does |
+| --- | --- |
+| `GET /delivery/opt-in` | Shows whether delivery is on, whether the project is public, and who turned it on, when and why |
+| `PUT /delivery/opt-in` | Turns it on or off |
+| `GET /delivery/bars` | Lists the settings of each language |
+| `PUT /delivery/bars/<language>` | Changes them for one language |
+| `POST /delivery/publish` | Publishes now: `{"stream": "main"}`. Answers `202`, or `409` if the project can't be published |
+
+On [your own server](/server/configuration#content-delivery), the operator sets the address.
 
 ## Related {#related}
 
-- [`kapi pull`](/connect/push-and-pull#what-a-pull-writes): every source a pull reads, and how it falls back
-- [Review](/server/review): ship states, and the approvals a delivery bar can require
-- [How content stays up to date](/server/staying-up-to-date): the runs that bring a stream up to date
-- [Members and roles](/server/members-and-roles): who holds the manage project permission
+- [What push and pull do](/connect/push-and-pull): everything a pull writes
+- [How content stays up to date](/server/staying-up-to-date): what a run does
+- [Review](/server/review): approve a translation

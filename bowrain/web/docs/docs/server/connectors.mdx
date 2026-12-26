@@ -1,154 +1,106 @@
 ---
 sidebar_position: 5
 title: Connectors
-description: How content is imported into a Bowrain workspace, from content platforms, design tools, code repositories, and a developer's checkout via kapi, and where the translations go.
+description: Bring content from a website, a design file or a repository into a Bowrain project, and get the translations back.
 keywords: [connectors, wordpress, figma, hubspot, github, gitlab, git, kapi, sync, fetch]
 ---
 
-import { LanesDiagram } from "@neokapi/docs-shared";
-
 # Connectors
 
-A **connector** links a workspace to a system that stores source content. It
-imports the content into a project, where the voice profile, terms and content
-memory that apply at its point are used. A repository also gets its
-translations back.
+A connector brings content from another system into a project. Bowrain then
+checks and drafts it by your voice, your terms and your content memory.
 
-A workspace can run several connectors at once. A marketing site, a design file
-and a product repository can share one set of terms.
+A project can have several connectors. A marketing site, a design file and a
+repository can share one set of terms.
 
-## The connector row {#the-connector-row}
+| Connect | Bowrain reads | You get the translations |
+| --- | --- | --- |
+| <span id="the-connector-row"></span>[WordPress](/server/connectors/wordpress) | The title, the text and the excerpt of your posts | [With a script of your own](#taking-translations-out) |
+| [HubSpot](/server/connectors/hubspot) | The title and the meta description of your site pages | [With a script of your own](#taking-translations-out) |
+| [Figma](/server/connectors/figma) | The text layers of a design file | [With a script of your own](#taking-translations-out) |
+| [GitHub or GitLab](/server/connectors/github) | The files you choose, on one branch | As one pull request, kept current |
+| [A folder on your computer](/connect) | The files you choose | When you run `kapi pull` |
 
-| Connector | What it syncs | Where it runs | Direction |
-| --- | --- | --- | --- |
-| [WordPress](/server/connectors/wordpress) | Site posts: title, body, excerpt | Server-side | In only |
-| [HubSpot](/server/connectors/hubspot) | CMS page title and meta description | Server-side | In only |
-| [Figma](/server/connectors/figma) | Design text layers | Server-side | In only |
-| [GitHub / GitLab](/server/connectors/github) | Repository content files | Server-side | In, back out as a pull/merge request |
-| [kapi](/connect) | A developer's working checkout | On the developer's machine, or in CI | In and back out |
+<span id="choosing-a-route-for-a-repository"></span>For a repository, both of the
+last two work. Choose GitHub or GitLab when nobody wants a command or a pipeline.
+Choose [kapi](/connect) when a developer wants to start the work, or a build has to
+stop on a problem. You can also use both for the same project.
 
-Every row except the last runs **server-side**. Nobody installs anything or
-checks anything out, and the workspace connects to the source system over its API.
-The last row is [a connected repository](/connect): a person or a CI job moves content in and
-out from a repository checkout.
+## Add a connector {#managing-connectors}
 
-[Connector maturity](/connector-maturity) lists each connector's operations and
-the test that runs each one against a fixture endpoint. Check it before you
-rely on an operation the page marks as failed or unverified.
+You need to be an owner or an admin of the workspace. GitHub and GitLab need a
+[paid plan](/server/billing-and-credits#plans).
 
-<LanesDiagram
-  lanes={[
-    {
-      title: "Content platforms",
-      sub: "wordpress · hubspot",
-      role: "io",
-      steps: ["fetch over the API", "draft and check", "read over the API or from a bundle"],
-    },
-    {
-      title: "Design tools",
-      sub: "figma",
-      role: "io",
-      steps: ["fetch text layers", "draft and check", "read over the API or from a bundle"],
-    },
-    {
-      title: "Code repositories",
-      sub: "github · gitlab · git",
-      role: "io",
-      steps: ["push webhook", "draft and check", "deliver a pull request"],
-    },
-    {
-      title: "A developer's checkout",
-      sub: "kapi",
-      role: "io",
-      steps: ["kapi push / kapi up", "draft and check", "results land in the tree"],
-    },
-  ]}
-  caption="Peer routes into the same workspace. The server-side routes need no checkout at all; the last is the developer and CI path."
-/>
+1. In **Settings**, open **Connections**, and choose the project under
+   **Connectors by project**.
+2. Select **Add connector**, choose the system, and fill in its fields. Its page,
+   in the table above, shows where to find each value.
+3. Select **Browse content** to see what Bowrain can read.
+4. Select **Fetch now** to bring it into the project you chose.
 
-## What a connector does {#what-a-connector-does}
+Write the address of a site without a user name or a password. They have fields of
+their own. Bowrain never shows a saved password or key again.
 
-1. **Fetch.** The connector reads source content from the external system and
-   delivers it into the project.
-2. **Draft and check.** The workspace checks the source against the context,
-   reuses matches from content memory, drafts the rest, checks everything
-   against the voice profile and the terms that apply, and sets aside for review
-   the items that need a person. See
-   [How content stays up to date](/server/staying-up-to-date).
-3. **Deliver.** A repository gets the translations as one pull or merge request.
-   In a checkout, `kapi pull` writes them into the files.
+A website, a HubSpot account and a design file belong to the workspace. You add
+each once, and can fetch it into any project. A repository belongs to one project.
 
-## Taking translations to a website or a design {#taking-translations-out}
+To change a connector's settings, remove it and add it again. Content already
+fetched stays in the project.
 
-Bowrain reads from WordPress, HubSpot and Figma and writes nothing to them. A
-script of your own can take the translations from Bowrain in two ways:
+## When new content arrives {#what-a-connector-does}
 
-- **Over the API.** `GET /api/v1/{workspace}/{project}/blocks/main?item={item}`
-  returns the texts of one post, page or design file. Each has its
-  translations under `targets`. The caller needs the **view content** permission.
-- **From a published bundle.** A public project can
-  [publish its translations](/server/content-delivery). A script then reads them
-  without signing in.
+| Connector | New content arrives |
+| --- | --- |
+| WordPress, HubSpot and Figma | When somebody selects **Fetch now**. Bowrain doesn't watch the site or the file |
+| GitHub and GitLab | With each push to the branch |
+| kapi | When somebody, or a pipeline, runs `kapi push` or `kapi up` |
 
-## Managing connectors {#managing-connectors}
+When a fetch brings new or changed text,
+[a run starts](/server/staying-up-to-date#who-starts-a-run). It checks the text,
+drafts the translations, and leaves what needs a person in
+[Review](/server/review). You can also
+[let new content wait](/server/staying-up-to-date#draft-at-once-or-wait) until you
+start a run yourself.
 
-Server-side connectors belong to a workspace. In the web app, pick a project and
-open **Connections** in **Settings**. There you add a connector, browse the
-content it can read and fetch it into the project. Saved credentials are
-write-only: Bowrain uses them for sync and never displays them again. The
-workspace connectors API offers the same operations for scripting. Both need the
-**manage connectors** permission on the project. A connector can belong to one
-project, as a GitHub repository does. You then need the permission on that
-project to browse, fetch, deliver files or remove the connector.
+## Take translations to a website or a design {#taking-translations-out}
 
-Adding a connector never replaces one. A project, or the workspace for a
-connector without a project, connects each site, Figma file, HubSpot account or
-repository once. To give one other settings, change it as described below, or
-remove it and add it again.
+Bowrain only reads from WordPress, HubSpot and Figma. It changes nothing there. A
+developer can bring the translations over with a script, in one of two ways:
 
-Write the address of a site or a repository without a user name or a password.
-They have fields of their own, which Bowrain encrypts. To change a connector,
-send its whole configuration to `PUT /api/v1/{workspace}/connectors/{id}`. A
-credential you leave blank keeps its saved value, as long as the scheme, the
-host and the port of the address stay the same. A connector that moves to
-another server needs its credentials again, because Bowrain never sends a saved
-one there.
+- **From the API**, with one call for each post, page or design file:
 
-For a website or a design file, content moves only when you select **Fetch now**
-or call the fetch endpoint. When a fetch brings new or changed text, it
-[starts a run](/server/staying-up-to-date#who-starts-a-run) that drafts it. To
-decide yourself when drafting starts,
-[set the project to wait](/server/staying-up-to-date#draft-at-once-or-wait).
-Automation rules do not react to a fetch.
+  ```bash
+  curl "$SERVER/api/v1/<workspace>/<project>/blocks/main?item=<item>" \
+    -H "Authorization: Bearer $TOKEN"
+  ```
 
-The GitHub/GitLab connector is configured through the workspace connectors API,
-or under **Connections** once the server has a GitHub App. The plain
-`git` and local `file` connectors are server-side building blocks with no
-web-app page: they back the repository connector and server-hosted
-directories, and only a single-tenant host registers them. The kapi connector
-needs no server-side configuration. It authenticates as the developer and
-connects a project from the command line.
+  Each text in the answer has its translations under `targets`. The page of each
+  connector shows what `<item>` is.
+- **From a published bundle**, without signing in, if the project is public. See
+  [Content delivery](/server/content-delivery).
 
-## Choosing a route for a repository {#choosing-a-route-for-a-repository}
+## The API {#api}
 
-Source files in a repository can be imported by either route. Choose by who starts
-the work:
+A script can do the same as the **Connections** page, with a
+[token](/server/members-and-roles#api-tokens) of an owner or an admin. Each address
+begins with `/api/v1/<workspace>`.
 
-- **[GitHub / GitLab](/server/connectors/github)** when nobody wants a
-  pipeline. A push webhook triggers the server, and results are delivered as one open
-  pull/merge request that every delivery updates in place. There is no CI
-  configuration in the repository and no CLI on anyone's machine.
-- **[kapi](/connect)** when a developer wants the work under
-  their own hand: running it locally before a commit, watching progress stream
-  into their terminal, or gating a release in CI with an explicit exit code.
+| Call | What it does |
+| --- | --- |
+| `GET /connectors` | Lists the connectors |
+| `POST /connectors` | Adds one, from its `type` and its `config`. Returns its `id` |
+| `PUT /connectors/<id>` | Changes one. Send the whole `config` |
+| `DELETE /connectors/<id>` | Removes one |
+| `GET /connectors/<id>/content` | Lists what it can read |
+| `POST /connectors/<id>/fetch` | Fetches into a project: `{"connector_id": "<id>", "project_id": "<project>"}`. Returns the number of items |
+| `GET /connectors/<id>/status` | Shows what the source has now, and the last fetch |
 
-You can use both. A repository can deliver through GitHub while a developer
-also runs kapi locally against the same project.
+In a `PUT`, a password or key you leave empty keeps its saved value. If the
+address moves to another server, send it again: Bowrain never sends a saved one to
+a new address.
 
-## Next steps {#next-steps}
+## Related {#next-steps}
 
-- [How content stays up to date](/server/staying-up-to-date): what a run does and who starts it
-- [Content delivery](/server/content-delivery): publish a public project's translations for a build to read
-- [Automation](/server/automation): rules that run when new content is imported
-- [Connector system](/developer/connectors): the Go interfaces behind a connector
-- [Connector maturity](/connector-maturity): which operations each connector has passed
+- [How content stays up to date](/server/staying-up-to-date): what a run does
+- [Connector maturity](/connector-maturity): which operations are tested
+- [Connector system](/developer/connectors): for developers who write one
