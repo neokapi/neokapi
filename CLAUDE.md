@@ -122,45 +122,45 @@ done when it has been run, not when its tests pass.
 
 - **Run the `verify` skill before every commit of product code**
   (`.claude/skills/verify/`). It finds the surfaces the diff touches, runs the
-  real binary, server or app for each, and says what to record. Its recipes
-  hold the launch commands, so do not rediscover them.
+  real binary, server or app for each, and lists what to record. Its recipes
+  contain the launch commands, so do not rediscover them.
 - **`make reliability-checklist`** prints the checks from past incidents whose
   trigger matches your diff (`docs/internals/reliability-checklist.yaml`).
   When a failure happens twice, or costs a day, it becomes an item there.
 - **Pull request CI does not run everything.** The integration lane, the Docker
   E2E stack, the race detector (unless the pull request carries the `race`
   label) and the release workflows run later or on request. The verify recipes
-  say when to run them yourself.
+  state when to run them yourself.
 - **Merge with `gh pr merge <n> --auto --squash`.** The main branch requires
-  the `CI passed` check, which answers for every job and workflow on the
+  the `CI passed` check, which covers every job and workflow on the
   commit, so a queued pull request merges when all of it is green. Never pass
   `--admin`. Squash a branch yourself only onto `git merge-base HEAD
   origin/main` after a fresh fetch, and before you queue it confirm `git diff
-  origin/main...HEAD --stat` names only files you meant to change: a squash
+  origin/main...HEAD --stat` lists only files you meant to change: a squash
   onto a moved `origin/main` reverted merged work in #3326 and #4246.
 - **A contract change updates its architecture decision.** The
   `check-architecture-docs` guard (pre-push and Repo guards) reads
   `docs/internals/architecture-map.yaml`, which maps each AD to the contract
   code it describes. When a pull request changes a mapped path, it must also
-  change that AD, or its description carries a line `Architecture: unchanged
+  change that AD, or its description must contain a line `Architecture: unchanged
   (<reason>)`. A new AD, or a renamed contract file, needs a map entry too.
   The same check keeps decisions and implementation notes linked both ways:
-  each note names its AD in its front matter, and each AD lists its notes.
+  each note links its AD in its front matter, and each AD lists its notes.
 - **Three rounds, then stop.** When a check still fails after three attempts
   to fix it, bring in the person with what fails and what you tried.
 - **Never weaken a check to pass it**: no skipped or deleted test, no sleep or
   retry, no loosened assertion, no new allowlist entry. A flaky test has a
   cause; find it.
 - **A change to a check needs the person.** A diff that edits a guard, an
-  allowlist, a workflow, `REVIEW.md` or the checklist says so at the top of its
-  description and waits for the person before it merges.
+  allowlist, a workflow, `REVIEW.md` or the checklist needs a note at the top of
+  its description. Do not merge it before the person has approved it.
 - **End the commit message with a `Verified:` trailer** naming the recipes you
   ran, or `Verified: none (<reason>)`. A hook records commits without one
-  (`.claude/hooks/commit-gate.sh`, observe mode). A work-in-progress commit
-  says `Verified: none (work in progress)`. A commit made while a merge is in
+  (`.claude/hooks/commit-gate.sh`, observe mode). Write
+  `Verified: none (work in progress)` in a work-in-progress commit. A commit made while a merge is in
   progress needs no trailer.
 
-`REVIEW.md` tells a reviewer where defects have come from in this repository.
+`REVIEW.md` lists where defects have come from in this repository.
 Read it before reviewing a pull request, your own included.
 
 ## Dogfooding kapi: the in-repo isolation contract
@@ -187,14 +187,14 @@ the kapi process environment:
   it, no other settings file is read, and provider keys and server tokens get a
   keychain name of their own (`core/keychain`), so an isolated `kapi auth login`
   or `logout` leaves the developer's sign-in alone.
-- `KAPI_SERVER_CONFIG_DIR` → a throwaway dir. It names the place of the server
+- `KAPI_SERVER_CONFIG_DIR` → a throwaway dir. It sets the location of the server
   sign-in (`auth.json`) and **wins over `KAPI_CONFIG_DIR`**, so a developer's
   exported value would otherwise stay in force.
 - `KAPI_SERVER_TOKEN=` and `KAPI_SERVER_URL=` (empty). An exported token signs in
   before any file is read. `make import-dogfood-context` is the one target that
   needs a sign-in, the developer's own or a CI job's token, so it leaves the
   `KAPI_SERVER_*` settings and `KAPI_CONFIG_DIR` out of the isolation.
-- `KAPI_DATA_DIR` → a throwaway dir. It names the data root outright and **wins
+- `KAPI_DATA_DIR` → a throwaway dir. It sets the data root itself and **wins
   over `XDG_DATA_HOME`**, so setting only the latter leaves a developer's
   exported `KAPI_DATA_DIR` in force. The root holds the **workspace**
   (`<root>/workspaces/default/`): every project's terms, voice profiles,
@@ -204,9 +204,9 @@ the kapi process environment:
   developer's own context and the dogfood checkout's state.
 
   A Go test binary is covered without the variables: `host.DataDir()`,
-  `host.ConfigDir()` and the sign-in's `config.AuthFilePath()` answer with a
+  `host.ConfigDir()` and the sign-in's `config.AuthFilePath()` return a
   per-process directory under `os.TempDir()` unless `KAPI_DATA_DIR`,
-  `KAPI_CONFIG_DIR` or `KAPI_SERVER_CONFIG_DIR` names one, so no `go test` run
+  `KAPI_CONFIG_DIR` or `KAPI_SERVER_CONFIG_DIR` sets one, so no `go test` run
   can touch the real workspace, configuration or sign-in. A released binary is
   not a test binary, which is why every surface that launches one (the Makefile,
   `kapi/e2e`, `harness/`) sets them.
@@ -238,7 +238,7 @@ Already wired: the Makefile's shared `$(KAPI_ISO_ENV)` prefix, `kapi/e2e`'s
 repo are named by environment variable with a repo-relative default, so a fresh
 clone in the conventional layout needs no environment at all:
 
-| Variable | Default | What it names |
+| Variable | Default | Location |
 | --- | --- | --- |
 | `NEOKAPI_WORKSPACE_DIR` | parent of this repo | The multi-repo workspace — this repo plus `okapi-bridge/`, `registry/`, … |
 | `NEOKAPI_CHECKOUTS_DIR` | parent of the workspace | Unrelated reference checkouts |
@@ -249,7 +249,7 @@ The root Makefile exports all four (`make workspace-paths` prints them); shell
 scripts source `scripts/lib/workspace.sh`. Both are worktree-aware — the
 workspace is the parent of the **main** checkout via `git rev-parse
 --git-common-dir`, because inside `.claude/worktrees/<name>/` the parent is not
-a workspace. Prose names the variable, not a resolved path.
+a workspace. In prose, write the variable, not a resolved path.
 
 `scripts/check-abs-paths.sh` enforces this over every tracked file in `make
 lint`, `make pre-push`, and the *Repo guards* CI job. Watch generated artefacts
@@ -274,12 +274,12 @@ that measured segmentation over text no reader saw. Nothing failed; the content
 was simply gone.
 
 So a projection is **declared**, never looped: a `RunSpec`
-(`packages/kapi-format/src/run-projection.ts`) answers for every kind in
+(`packages/kapi-format/src/run-projection.ts`) has an entry for every kind in
 `RUN_KINDS`, and its type is a mapped type over that list — omit `plural` and it
 does not compile. Each kind is rendered, `{ dropped: "why" }` (nothing, on
 purpose, with the reason), or `{ unsupported: "why" }` (reported, and the spec's
 required `fallback` drawn in its place). A kind added to the model breaks every
-projection until each has said what it does with it.
+projection until each has an entry for it.
 
 `scripts/check-run-projection.sh` enforces it in `make lint`, `make pre-push`
 and the *Repo guards* CI job; its allowlist is for files that map every kind
@@ -352,8 +352,25 @@ descriptions.
 ## Writing user-facing prose
 
 Follow [brand-communication.md](docs/internals/brand-communication.md): an
-academic, restrained register — no marketing superlatives, no emoji. Three rules
-that bite most often:
+academic, restrained register — no marketing superlatives, no emoji.
+
+**Write simple engineering English: things do not act like people.** Only people
+and agents say, name, know, decide, ask, answer, refuse, want, learn or remember.
+For everything else, use the verb for what happens, or make the reader the
+subject. This holds for documentation, UI text, command output, comments, commit
+messages and pull requests.
+
+| Don't write | Write |
+| --- | --- |
+| Each finding names its place. | Each finding is marked in the document. |
+| The file says which language it is in. | The file sets the language. |
+| The rule decides whether the check fails. | The rule determines whether the check fails. |
+| The server refuses the change. | The server rejects the change. |
+| The memory answers a block. | The memory returns a match for the block. |
+
+More pairs are under [Verbs](docs/internals/brand-communication.md#verbs).
+
+Three more rules that bite most often:
 
 - **The vocabulary is fixed.** Content memory, not *translation memory*/*TM*.
   Terms, not *termbase*/*glossary*. Multilingual content or language, not
@@ -361,7 +378,7 @@ that bite most often:
   *localize*. *Translate*, *locale*, *language* and *parity* are real words and
   stay. `grep -niE 'localiz|localis|l10n|termbase|glossar|translation memor'`
   before you commit prose — inflections are what a noun-only search misses.
-  `kapi.yaml` is the **project manifest**, or just `kapi.yaml`. *Recipe* names a
+  `kapi.yaml` is the **project manifest**, or just `kapi.yaml`. A *recipe* is a
   how-to guide.
   **The identifiers now match the concepts.** The retired spellings were swept
   out of `kapi.yaml` keys (`memory:`/`terms:`), state filenames (`memory.db`,
@@ -396,10 +413,10 @@ that bite most often:
   `cli/project_voice_termstore_test.go` guards it, and a vocabulary sweep that
   "corrects" `--termstore` to `--terms` is a regression. That is precisely how
   `kapi/e2e` drifted: #1462 rewrote the flag inside a suite no PR runs, and the
-  nightly said so for a fortnight with nobody listening.
+  nightly failed for a fortnight before anyone read it.
 
   **A store is never called `terms`.** The `kapi.yaml` key followed the flag:
-  a profile binds one with `profiles.<n>.termstore`. `terms` names the
+  a profile binds one with `profiles.<n>.termstore`. `terms` means the
   *contents* — the concepts, and dnt-check's list of strings.
 
   **The constraint on wording is a term rule, at every scope.** One term, what
@@ -472,9 +489,9 @@ has shipped most of them. Check for these before committing prose:
   is the ceiling. Use a comma, a full stop, or two sentences.
 - **Negation reveals.** "It does not write it back", "this is not X, it's Y".
   State the positive: "It reads these files and never writes them."
-- **Abstract subjects doing human things.** "The collection names no target",
-  "the project manifest decides", "the check wants". Name the actor, or rewrite
-  around the behaviour: "a collection with no `target:` is source-only".
+- **Things that act like people.** "The collection names no target", "the project
+  manifest decides", "the check wants". See the table at the top of this section:
+  "a collection with no `target:` is source-only".
 - **Aphorism endings.** A paragraph that closes on a quotable turn ("naming no
   target is the whole statement") is building toward a phrase rather than
   finishing a thought. Cut the flourish.
@@ -517,15 +534,15 @@ and flow name against the code before publishing.
   for a genuinely new concern, and retire one by redirecting its slug in
   `web/docusaurus.config.ts`.
 
-  The corpus names no platform: `scripts/check-docs-bowrain-clean.sh` sweeps it
-  alongside the user-facing docs trees.
+  The corpus must not mention a platform: `scripts/check-docs-bowrain-clean.sh`
+  checks it alongside the user-facing docs trees.
 - **Implementation notes** — `web/docs/contribute/implementation/<area>/`,
   mirroring the AD areas (plus `repo/` for this repository's own build notes).
 
-  The split: an AD says what a part is for, its boundaries, the contracts
-  between parts (what each side promises, states, invariants, failure
-  behaviour) and why; it names contract types and commands, not internals. A
-  note says how one implementation meets the contract: schemas, routes and
+  The split: an AD describes what a part is for, its boundaries, the contracts
+  between parts (guarantees of each side, states, invariants, failure
+  behaviour) and why; it refers to contract types and commands, not internals. A
+  note describes how one implementation meets the contract: schemas, routes and
   payloads, file layouts, algorithms, limits and tuning. If a second
   implementation could do it differently and still be correct, it belongs in a
   note. Every note declares its AD in front matter (`architecture: ../../architecture/<area>/<file>.md`,
