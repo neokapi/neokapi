@@ -180,7 +180,7 @@ steps:
     narration: kapi up takes all three French translations from content memory. The ship gate needs a person's approval first, so kapi up holds them for review and does not write messages.fr.json yet. The command still exits with code 0.
     offline: false
   - command: kapi status --review
-    narration: List translated units awaiting approval, each with the source document, block and language a decision names.
+    narration: List translated units awaiting approval, each with the source document, block and language for a decision.
     # offline: true runs it in the embed against the seeded French file.
     # smoke: false, because it needs the multi-file project seeded and W7 runs
     # each command on its own (as kapi-review-and-approve does).
@@ -191,7 +191,7 @@ steps:
     offline: false
   - comment: A person reads the three translations and records the decisions.
   - command: kapi apply review.jsonl
-    narration: apply records each review decision, bound to the revision of the translation it names.
+    narration: apply records each review decision, bound to one revision of the translation.
     offline: true
     smoke: false
   - command: kapi check --ship

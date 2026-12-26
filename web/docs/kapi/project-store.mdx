@@ -148,7 +148,7 @@ project runs the same query shapes server-side across more dimensions. See
 
 ## Two stages: working, then ship {#two-stages-working-then-ship}
 
-The store also explains the two stages of a run:
+Work goes to the store before it goes to your files, so a run has two stages:
 
 1. **Working**: `kapi run` (with no `-o`, in a project) writes its translations
    as overlays in the block tables of `store.db`, and a `kapi up` under

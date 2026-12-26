@@ -253,15 +253,15 @@ without them.
 kapi 1.5 and later no longer write a `<!-- kapi:rules -->` section inside
 `AGENTS.md` and `CLAUDE.md`. In a project an earlier version set up, a refresh
 writes `.kapi/rules.md`, leaves the old section where it is, and prints a
-warning naming the files that still hold it. To move the rules, run:
+warning that lists the files that still contain it. To move the rules, run:
 
 ```bash
 kapi context sync --files-only
 ```
 
 It takes the old section out of every `AGENTS.md` and `CLAUDE.md`, deletes a
-folder's file that held nothing else, adds `@.kapi/rules.md` to the root files,
-and says so in one line. `kapi init` and `kapi connect` do the same. Commit
+folder's file that held nothing else, adds `@.kapi/rules.md` to the root files, and
+prints one line about the change. `kapi init` and `kapi connect` do the same. Commit
 `.kapi/rules.md` and `.claude/rules/`. If your `.gitignore` ignores `.kapi/`,
 change the entry to `.kapi/*` and add `!.kapi/rules.md`.
 

@@ -30,8 +30,8 @@ file, or when the file is `-`, standard input is read.
 
 Editing a binary document produces a binary document: a `.docx` goes back out as
 a zip. When standard output is a terminal, ksed does not write those bytes
-to it. Use `-i`, redirect stdout to a file, or pass `--force` to ask for the
-bytes anyway. Redirected and piped output is never inspected, so `ksed … >
+to it. Use `-i`, redirect stdout to a file, or pass `--force` to write the bytes to
+the terminal anyway. Redirected and piped output is never inspected, so `ksed … >
 out.docx` and `ksed … | kcat -` write the document as usual. `gzip` and `xz`
 follow the same convention for the same reason.
 

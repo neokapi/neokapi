@@ -133,11 +133,11 @@ kapi unpack --list handoff.kpz             # this archive: what it contains
 kapi pack --dry-run --output-format json   # either, machine-readable
 ```
 
-Each part reports whether it is present and how many items it contains, measured the way `pack` collects it. `sources` counts what the extraction manifests record, not what `kapi.yaml` tracks, so a project that has never been extracted reports none. A part that is absent says what would produce it.
+Each part reports whether it is present and how many items it contains, measured the way `pack` collects it. `sources` counts what the extraction manifests record, not what `kapi.yaml` tracks, so a project that has never been extracted reports none. For a part that is absent, the list shows what would produce it.
 
 A *workspace* `.kpz` is the ad-hoc parcel with a shadow cache. `kapi unpack --list work.kpz` on one reports its documents, locales and whether the cache contains work not yet packed back into the file.
 
-`pack` writes exactly the parts `pack --dry-run` lists and `unpack` restores exactly those parts: the content memory, the terms, the blocks and overlays, the skeletons, and, with `--with-source`, the raw source files, which `unpack` writes back into the tree without overwriting anything already there. To check the round trip, compare `kapi pack --dry-run` on a project with `kapi unpack --list` on its snapshot. `pack` refuses to write an archive with no content.
+`pack` writes exactly the parts `pack --dry-run` lists and `unpack` restores exactly those parts: the content memory, the terms, the blocks and overlays, the skeletons, and, with `--with-source`, the raw source files, which `unpack` writes back into the tree without overwriting anything already there. To check the round trip, compare `kapi pack --dry-run` on a project with `kapi unpack --list` on its snapshot. `pack` fails when the project has no content to write.
 
 ## Do the modes mix? {#do-the-modes-mix}
 

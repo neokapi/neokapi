@@ -112,7 +112,7 @@ equivalent.
   `-r, --recursive`; without it, it is reported and skipped, as in `grep`. The
   one exception is `ksed`, which spells it `-R`: sed's own `-r` means
   `--regexp-extended`, so the letter is left alone.
-- **Binary input is refused.** A file that no format claims and whose bytes are
+- **Binary input is skipped.** A file that no format matches and whose bytes are
   binary (a `.dmg`, an installer, an image with no reader) is reported and
   skipped, so a glob over a downloads folder cannot write raw bytes to the
   terminal or into a converted file. Other files in

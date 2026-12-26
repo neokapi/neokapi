@@ -214,7 +214,7 @@ A kapi hook states its verdict as JSON on stdout and always exits `0`. Claude Co
 
 | What the hook found | On stdout | What happens |
 |---|---|---|
-| The edited file has a failing finding | `{"decision":"block","reason":"…"}` (PostToolUse) | The edit stands. Claude reads the `reason` beside the edit's result: one line per finding, the fix when the rule names one, and the `kapi check <file>` command to run. |
+| The edited file has a failing finding | `{"decision":"block","reason":"…"}` (PostToolUse) | The edit stands. Claude reads the `reason` beside the edit's result: one line per finding, the fix when the rule has one, and the `kapi check <file>` command to run. |
 | A gate fails / the file is a generated target | `{"decision":"block","reason":"…"}` (Stop) · `{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"…"}}` (PreToolUse) | Claude keeps working, or the edit is rejected. The `reason` lists the findings, or the source and locale to change instead. |
 | Nothing to report (the file or the gates pass, the file is not generated or not read by the project, or there is no kapi project) | nothing | The operation proceeds. |
 | **The guard could not run at all** | `{"systemMessage":"…"}` plus the same warning on stderr, with the hook's name | The operation proceeds: kapi hooks fail open, so a broken guard never blocks work. The notice reports the bypass, so you can tell a guard that never ran from one that passed. |

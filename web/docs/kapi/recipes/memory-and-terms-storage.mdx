@@ -139,7 +139,7 @@ kapi exec term-check messages.json --target messages_fr.json \
 
 `--terms` is a different flag on a different tool: the boolean gate on
 [`kapi exec dnt-check`](/reference/commands/exec-dnt-check) that turns
-term-derived do-not-translate detection on. It never names a store.
+term-derived do-not-translate detection on. It does not select a store.
 
 ## Choosing a model {#choosing-a-model}
 
@@ -168,8 +168,8 @@ the English term. A term can have several translations in one language, in one f
 several. kapi prints how many terms it added, how many it changed and how many were
 there already.
 
-- **A term changes** when the file names the same term in the same language and says
-  something else about it, such as another status. A row with no status leaves the
+- **A term changes** when the file has the same term in the same language with something
+  different about it, such as another status. A row with no status leaves the
   stored one as it is. In a list with translations, the status is that of the
   translation, and a source term that is new takes it too.
 - **A term you take out of the file stays in the store.** To retire it, give it the
@@ -192,7 +192,7 @@ a block to *reviewed*.
 `kapi memory annotate` marks a name as an entity of a given type in the entries
 that contain it. Each occurrence, in every language of an entry, becomes an
 entity placeholder, and the entry records the entity once with its wording in
-each language. A lookup can then reuse the entry for a sentence that names a
+each language. A lookup can then reuse the entry for a sentence that has a
 different entity of the same type in the same place.
 
 ```bash

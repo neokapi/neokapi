@@ -24,7 +24,7 @@ The sequence is `status` → `status --review` → `apply` → `status`.
 
 Start from an already-translated project. `kapi status` shows `fr` translated
 100% and approved 0%. `kapi status --review` lists the units awaiting approval,
-each with the source document, block and language a decision names.
+each with the source document, block and language for a decision.
 `kapi apply review.jsonl` records a `decide` operation bound to the revision of
 the translation. The closing `kapi status` shows the resulting increase
 in approved coverage, which counts toward an `{ established: … }` gate.
