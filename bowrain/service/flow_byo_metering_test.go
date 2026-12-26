@@ -31,6 +31,7 @@ func ownKeyTranslateFlow() *flow.FlowDefinition {
 // contract is that it sees every model call in a run.
 func TestFlowRunRecordsAStepOnItsOwnKey(t *testing.T) {
 	fs, _ := newAIFlowFixture(t)
+	fs.allowDoubleProvider(meteredai.Provider)
 	acct := &recordingAccountant{}
 	fs.SetAIAccountant(acct)
 	fs.SetAIProviderResolver(func(context.Context, string, string) (aiprovider.LLMProvider, error) {
@@ -60,6 +61,7 @@ func TestFlowRunRecordsAStepOnItsOwnKey(t *testing.T) {
 // replace the model an author chose.
 func TestFlowRunKeepsTheStepsOwnProviderWhileObservingIt(t *testing.T) {
 	fs, _ := newAIFlowFixture(t)
+	fs.allowDoubleProvider(meteredai.Provider)
 	acct := &recordingAccountant{}
 	fs.SetAIAccountant(acct)
 	granted := aiprovider.NewMockProvider()
@@ -83,6 +85,7 @@ func TestFlowRunKeepsTheStepsOwnProviderWhileObservingIt(t *testing.T) {
 // run: the monthly ceiling bounds runaway usage whoever's key pays for it.
 func TestFlowRunRefusesAnOwnKeyStepOverTheCap(t *testing.T) {
 	fs, _ := newAIFlowFixture(t)
+	fs.allowDoubleProvider(meteredai.Provider)
 	refused := errors.New("workspace monthly AI quota exceeded")
 	acct := &recordingAccountant{admitErr: refused}
 	fs.SetAIAccountant(acct)
@@ -103,6 +106,7 @@ func TestFlowRunRefusesAnOwnKeyStepOverTheCap(t *testing.T) {
 // both against the cap and deducts only for the platform's.
 func TestFlowRunSplitsAMixedRunByWhoseKeyPaid(t *testing.T) {
 	fs, _ := newAIFlowFixture(t)
+	fs.allowDoubleProvider(meteredai.Provider)
 	acct := &recordingAccountant{}
 	fs.SetAIAccountant(acct)
 	fs.SetAIProviderResolver(func(context.Context, string, string) (aiprovider.LLMProvider, error) {
@@ -140,6 +144,7 @@ func TestFlowRunSplitsAMixedRunByWhoseKeyPaid(t *testing.T) {
 // and settles nothing, so a workspace over its cap still runs it.
 func TestFlowRunOnAFreePlatformProviderIsNeitherAdmittedNorRecorded(t *testing.T) {
 	fs, _ := newAIFlowFixture(t)
+	fs.allowDoubleProvider(meteredai.Provider)
 	acct := &recordingAccountant{admitErr: errors.New("workspace monthly AI quota exceeded")}
 	fs.SetAIAccountant(acct)
 	fs.SetAIProviderResolver(func(context.Context, string, string) (aiprovider.LLMProvider, error) {
@@ -165,6 +170,7 @@ func TestFlowRunOnAFreePlatformProviderIsNeitherAdmittedNorRecorded(t *testing.T
 // A step that names a free provider of its own is not counted either.
 func TestFlowRunDoesNotRecordAStepOnAFreeProviderOfItsOwn(t *testing.T) {
 	fs, _ := newAIFlowFixture(t)
+	fs.allowDoubleProvider(meteredai.Provider)
 	acct := &recordingAccountant{}
 	fs.SetAIAccountant(acct)
 

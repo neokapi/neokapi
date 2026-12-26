@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/resilience"
+	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/version"
@@ -327,6 +328,9 @@ func (s *Server) HandleInfo(c *echo.Context) error {
 	slices.Sort(toolNames)
 	tools := make([]registry.ToolInfo, 0, len(toolNames))
 	for _, name := range toolNames {
+		if !service.RunsOnServer(name) {
+			continue
+		}
 		if info := s.ToolRegistry.ToolInfo(name); info != nil {
 			tools = append(tools, *info)
 		} else {

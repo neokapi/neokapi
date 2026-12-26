@@ -196,6 +196,9 @@ func (s *FlowService) storeFlowToolNodes(def *flow.FlowDefinition) ([]flow.FlowN
 	if err := def.Validate(); err != nil {
 		return nil, err
 	}
+	if err := s.CheckFlow(def); err != nil {
+		return nil, err
+	}
 	bound := *def
 	if bound.Binding == nil || bound.Binding.Source == "" {
 		binding := flow.FlowBinding{Source: "store"}
@@ -309,6 +312,9 @@ func (s *FlowService) NewToolForRun(ctx context.Context, aiRun *AIRun, name regi
 // newTool builds one tool from a node's own config plus the pass's target
 // locale, with the workspace's AI provider granted to the steps that call one.
 func (s *FlowService) newTool(ctx context.Context, aiRun *AIRun, name registry.ToolID, config map[string]any, targetLocale string) (tool.Tool, error) {
+	if err := s.checkStep(name, config); err != nil {
+		return nil, err
+	}
 	cfg := make(map[string]any, len(config)+2)
 	maps.Copy(cfg, config)
 	if targetLocale != "" {
@@ -421,7 +427,7 @@ func runBlocksThroughTools(ctx context.Context, name string, tools []tool.Tool, 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	f := &flow.Flow{Name: name, Tools: tools}
+	f := &flow.Flow{Name: name, Tools: limitGrowth(tools, blocks)}
 	exec := flow.NewExecutor(flow.WithFailFast(true))
 	in, out, wait := exec.ExecuteWithChannels(ctx, f)
 

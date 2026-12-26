@@ -19,6 +19,7 @@ import (
 	pb "github.com/neokapi/neokapi/bowrain/proto/v1"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/bowrain/service"
+	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/panics"
 	"github.com/neokapi/neokapi/core/registry"
@@ -288,6 +289,15 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 	ctx, _, err := g.authorizeProject(stream.Context(), "ExecuteFlow", req.ProjectId)
 	if err != nil {
 		return err
+	}
+
+	// The limits of a stored flow hold for one named here (service.CheckFlow).
+	def := &flow.FlowDefinition{Name: cfg.Name}
+	for _, name := range cfg.Tools {
+		def.Nodes = append(def.Nodes, flow.FlowNode{Type: flow.NodeTool, Name: name})
+	}
+	if err := g.srv.Services.Flow.CheckFlow(def); err != nil {
+		return status.Error(codes.InvalidArgument, err.Error())
 	}
 
 	// Build the tools through the flow service, so a model-backed tool named

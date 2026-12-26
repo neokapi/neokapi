@@ -83,6 +83,9 @@ func (s *Server) HandleCreateFlowDefinition(c *echo.Context) error {
 	if err := def.Validate(); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	if err := s.checkFlowLimits(&def); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	if err := s.FlowDefStore.Create(c.Request().Context(), projectID, &def); err != nil {
 		if errors.Is(err, bstore.ErrFlowDefExists) {
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: "a flow with this id exists; save it with a PUT to change it"})
@@ -156,6 +159,9 @@ func (s *Server) HandleUpdateFlowDefinition(c *echo.Context) error {
 	if err := def.Validate(); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	if err := s.checkFlowLimits(&def); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	ctx := c.Request().Context()
 	if err := s.FlowDefStore.Update(ctx, projectID, &def, req.BaseRevision); err != nil {
 		if errors.Is(err, bstore.ErrFlowDefNotFound) {
@@ -204,6 +210,15 @@ func (s *Server) HandleDeleteFlowDefinition(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// checkFlowLimits refuses a definition with a step the server does not run
+// (service.FlowService.CheckFlow), so the person who saves it sees why.
+func (s *Server) checkFlowLimits(def *flow.FlowDefinition) error {
+	if s.Services != nil && s.Services.Flow != nil {
+		return s.Services.Flow.CheckFlow(def)
+	}
+	return service.NewFlowService(nil, nil, s.ToolRegistry).CheckFlow(def)
 }
 
 func isBuiltInFlowID(flowID string) bool {
