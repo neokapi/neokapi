@@ -14,7 +14,7 @@
 #   /*         → bowrain-web:80        (SPA)
 #
 # Images: `latest` is the last release, rebuilt weekly with base-image fixes.
-# To choose when to upgrade, pin one version (say 1.5.0) for every image.
+# To choose when to upgrade, set BOWRAIN_VERSION to one release (say 1.5.0).
 # Sign in with `docker login ghcr.io` first, with an account that can read the
 # neokapi packages.
 #
@@ -25,12 +25,19 @@ services:
   traefik:
     image: traefik:v3.8
     ports:
-      - "80:80"
+      # With a proxy of your own in front, for TLS, open it to this machine only:
+      # STACK_HTTP_PORT=127.0.0.1:8000.
+      - "${STACK_HTTP_PORT:-80}:80"
     volumes:
       - ./traefik.yml:/etc/traefik/dynamic.yml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
     command:
       - "--entrypoints.web.address=:80"
+      # Only if you run a proxy of your own in front, for TLS: its address, or
+      # the Docker network it comes through. Traefik then keeps the scheme and
+      # the client address that proxy sets, and the sign-in address starts with
+      # https. List nothing else, and never 0.0.0.0/0: anybody could then set
+      # them. Empty means that nobody is trusted.
+      - "--entrypoints.web.forwardedheaders.trustedips=${BOWRAIN_TRUSTED_PROXIES:-}"
       - "--providers.file.filename=/etc/traefik/dynamic.yml"
       - "--providers.file.watch=true"
     restart: unless-stopped
@@ -95,7 +102,7 @@ services:
     restart: unless-stopped
 
   bowrain-server:
-    image: ghcr.io/neokapi/bowrain-server:latest
+    image: ghcr.io/neokapi/bowrain-server:${BOWRAIN_VERSION:-latest}
     environment:
       BOWRAIN_DATABASE_URL: postgres://bowrain:${POSTGRES_PASSWORD:-bowrain}@postgres:5432/bowrain?sslmode=disable
       BOWRAIN_JWT_SECRET: "${BOWRAIN_JWT_SECRET:?REQUIRED: set a strong JWT signing secret}"
@@ -108,6 +115,7 @@ services:
       BOWRAIN_OIDC_CLIENT_SECRET: "${BOWRAIN_OIDC_CLIENT_SECRET:?REQUIRED: OIDC client secret}"
       # The links in emails start with it, and it sets which browser origins are allowed.
       BOWRAIN_APP_PUBLIC_URL: "${BOWRAIN_APP_PUBLIC_URL:?REQUIRED: the URL browsers use to reach Bowrain}"
+      BOWRAIN_TRUSTED_PROXIES: ${BOWRAIN_TRUSTED_PROXIES:-}
       # The mail server. Without a host and a sender address, Bowrain sends no emails.
       BOWRAIN_SMTP_HOST: ${BOWRAIN_SMTP_HOST:-}
       BOWRAIN_SMTP_FROM: ${BOWRAIN_SMTP_FROM:-}
@@ -123,6 +131,12 @@ services:
       BOWRAIN_EVENT_BACKEND: redis
       BOWRAIN_REDIS_URL: redis://redis:6379
       BLOB_STORAGE_LOCAL_DIR: /data/blobs
+      # The AI provider for drafts somebody asks for in the editor. The same
+      # values as on the worker, which drafts in a run.
+      BOWRAIN_PLATFORM_PROVIDER: ${BOWRAIN_PLATFORM_PROVIDER:-}
+      BOWRAIN_PLATFORM_API_KEY: ${BOWRAIN_PLATFORM_API_KEY:-}
+      BOWRAIN_PLATFORM_MODEL: ${BOWRAIN_PLATFORM_MODEL:-}
+      BOWRAIN_PLATFORM_BASE_URL: ${BOWRAIN_PLATFORM_BASE_URL:-}
     volumes:
       - blob-data:/data
     expose:
@@ -137,7 +151,7 @@ services:
     restart: unless-stopped
 
   bowrain-worker:
-    image: ghcr.io/neokapi/bowrain-worker:latest
+    image: ghcr.io/neokapi/bowrain-worker:${BOWRAIN_VERSION:-latest}
     environment:
       BOWRAIN_DATABASE_URL: postgres://bowrain:${POSTGRES_PASSWORD:-bowrain}@postgres:5432/bowrain?sslmode=disable
       # Same queue/event backends as the server.
@@ -155,6 +169,7 @@ services:
       BOWRAIN_PLATFORM_PROVIDER: ${BOWRAIN_PLATFORM_PROVIDER:-}
       BOWRAIN_PLATFORM_API_KEY: ${BOWRAIN_PLATFORM_API_KEY:-}
       BOWRAIN_PLATFORM_MODEL: ${BOWRAIN_PLATFORM_MODEL:-}
+      BOWRAIN_PLATFORM_BASE_URL: ${BOWRAIN_PLATFORM_BASE_URL:-}
     volumes:
       - blob-data:/data
     depends_on:
@@ -167,7 +182,7 @@ services:
     restart: unless-stopped
 
   bowrain-web:
-    image: ghcr.io/neokapi/bowrain-web:latest
+    image: ghcr.io/neokapi/bowrain-web:${BOWRAIN_VERSION:-latest}
     expose:
       - "80"
     restart: unless-stopped
