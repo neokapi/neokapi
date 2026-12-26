@@ -211,7 +211,7 @@ export default function LearnTerminal({
     };
 
     term.writeln(
-      "\x1b[1mkapi\x1b[0m runs here, in your browser. Type your own commands any time (\x1b[33mhelp\x1b[0m lists what this terminal knows).",
+      "\x1b[1mkapi\x1b[0m runs here, in your browser. Type your own commands any time (\x1b[33mhelp\x1b[0m lists the commands of this terminal).",
     );
     prompt();
     const disposer = term.onData((d) => void onData(d));

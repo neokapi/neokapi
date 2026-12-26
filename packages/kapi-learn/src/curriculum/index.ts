@@ -56,7 +56,7 @@ export const SERIES: readonly Series[] = [
     title: "The content engine",
     tagline: "Formats, tools, flows and stores, one command at a time.",
     description:
-      "A storefront's catalog and prose, through the engine's own verbs: inspect the model behind any format, run tools and flows with every prompt in the open, then set up a project that remembers its memory and terms and holds a draft to them.",
+      "A storefront's catalog and prose, through the engine's own verbs: inspect the model behind any format, run tools and flows with every prompt in the open, then set up a project with a content memory and terms, and check a draft against them.",
     sample: "mart",
   },
   {
@@ -64,7 +64,7 @@ export const SERIES: readonly Series[] = [
     title: "Engine explorers",
     tagline: "One part of the engine at a time, on a file you bring.",
     description:
-      "The flow workspace, the segmentation comparison, format conversion, document structure from a PDF, vision, audio and video, the bundle format, and a free terminal. A chapter sets what the explorer shows and says what to look at; a playground opens the explorer and leaves it to you. Every explorer takes your own files too.",
+      "The flow workspace, the segmentation comparison, format conversion, document structure from a PDF, vision, audio and video, the bundle format, and a free terminal. A chapter sets what the explorer shows and points out what to look at; a playground opens the explorer and leaves it to you. Every explorer takes your own files too.",
     sample: "engine",
   },
 ];

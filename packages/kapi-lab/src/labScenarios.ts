@@ -66,7 +66,7 @@ export const LAB_SCENARIOS: LabScenario[] = [
     walkthrough: [
       {
         prose:
-          "The redact step is bare, yet it knows what to redact: the rules live at PROJECT level (defaults.tools in kapi.yaml), and every flow in the project inherits them. The config panel shows the inherited preset.",
+          "The redact step has no settings of its own: the rules live at PROJECT level (defaults.tools in kapi.yaml), and every flow in the project inherits them. The config panel shows the inherited preset.",
         select: "tool-0",
         mode: "configure",
       },
@@ -78,7 +78,7 @@ export const LAB_SCENARIOS: LabScenario[] = [
       },
       {
         prose:
-          "What redact did: each block's after-text carries placeholders, and a redaction.secret annotation records what was vaulted. The model downstream only ever sees the placeholders.",
+          "What redact did: each block's after-text carries placeholders, and a redaction.secret annotation records what was vaulted. The model downstream only receives the placeholders.",
         select: "tool-0",
         mode: "inspect",
       },

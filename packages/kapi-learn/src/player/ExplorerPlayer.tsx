@@ -104,7 +104,7 @@ export default function ExplorerPlayer({
       if (d) parts.push(`the ${d.label} plugin${d.sizeBytes ? `, ${mb(d.sizeBytes)}` : ""}`);
     }
     if (parts.length === 0) {
-      return "Runs in your browser. Models download the first time a step asks for them; nothing leaves your machine.";
+      return "Runs in your browser. Models download the first time a step needs them; nothing leaves your machine.";
     }
     return `Runs in your browser: loads ${parts.join(" and ")}. Nothing leaves your machine.`;
   }, [lab]);

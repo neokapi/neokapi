@@ -31,7 +31,7 @@ export const northseaProject: Lab = {
   title: "A project and its files",
   tagline: "What kapi reads, and how it addresses every piece of content.",
   summary:
-    "A kapi project is a manifest, kapi.yaml, beside the files it governs. This lab opens the Northsea repository, reads its manifest, lists the files kapi claims, and looks at how the engine turns a Markdown page and a JSON catalog into the same thing: blocks, each with an address.",
+    "A kapi project is a manifest, kapi.yaml, beside the files it governs. This lab opens the Northsea repository, reads its manifest, lists the files kapi reads, and looks at how the engine turns a Markdown page and a JSON catalog into the same thing: blocks, each with an address.",
   sample: "northsea",
   concepts: ["project", "project manifest", "collection", "point", "block", "format"],
   docs: [DOCS.projects, DOCS.projectManifest, DOCS.contentModel],
@@ -41,7 +41,7 @@ export const northseaProject: Lab = {
       id: "tree",
       title: "A company repository",
       narration:
-        "Northsea Maritime Systems keeps its operator documentation, the strings of its Compass interface and one marketing page in one repository, in one language. The project manifest at the root, kapi.yaml, says which of these files are content.",
+        "Northsea Maritime Systems keeps its operator documentation, the strings of its Compass interface and one marketing page in one repository, in one language. The project manifest at the root, kapi.yaml, sets which of these files are content.",
       command: "ls",
       expect: ["kapi.yaml", "docs/"],
       look: { file: "kapi.yaml", view: "raw" },
@@ -50,7 +50,7 @@ export const northseaProject: Lab = {
       id: "recipe",
       title: "The project manifest",
       narration:
-        "Three collections name files by pattern and bind each to a point: northsea/docs, northsea/app and northsea/landing. The API reference and the changelog sit inside the documentation collection and take a point of their own, because a published record reads differently from a procedure.",
+        "Three collections select files by pattern and bind each to a point: northsea/docs, northsea/app and northsea/landing. The API reference and the changelog sit inside the documentation collection and take a point of their own, because a published record reads differently from a procedure.",
       command: "cat kapi.yaml",
       expect: ["collections:", "northsea/reference"],
       notice: ["channel:"],
@@ -60,7 +60,7 @@ export const northseaProject: Lab = {
       id: "ls",
       title: "The files kapi reads",
       narration:
-        "kapi ls applies kapi.yaml to the tree: every file a collection claims, with the format it is read in. A file no pattern matches is not content.",
+        "kapi ls applies kapi.yaml to the tree: every file that belongs to a collection, with the format it is read in. A file no pattern matches is not content.",
       command: "kapi ls",
       expect: ["7 file(s)", "markdown", "html"],
     },
@@ -76,7 +76,7 @@ export const northseaProject: Lab = {
       id: "inspect",
       title: "Every block has an address",
       narration:
-        "kapi inspect prints the blocks the reader found. Each carries a ref, the document and the block's place in it, and a rev, the revision of its text. Every later verb, from a check finding to an edit, names content this way.",
+        "kapi inspect prints the blocks the reader found. Each carries a ref, the document and the block's place in it, and a rev, the revision of its text. Every later step, from a check finding to an edit, refers to content this way.",
       command: "kapi inspect docs/berths.md | head -40",
       expect: ['"doc": "docs/berths.md"', '"rev":'],
       look: { file: "docs/berths.md", view: "blocks" },
@@ -114,7 +114,7 @@ export const northseaContext: Lab = {
   title: "Context: what applies here",
   tagline: "Two questions a writer or an agent asks before touching a file.",
   summary:
-    "A project's context is what its writing keeps to: the voice, the words to use and to avoid, and the decisions behind them. This lab reads the Northsea context into the project and asks the two questions kapi answers from it: where am I and what governs here, and what do we call this.",
+    "A project's context is what its writing keeps to: the voice, the words to use and to avoid, and the decisions behind them. This lab reads the Northsea context into the project. You then ask kapi two questions: where am I and what governs here, and what do we call this.",
   sample: "northsea",
   concepts: ["context", "voice profile", "terms", "point", "occurrence graph", "kapi up"],
   docs: [DOCS.context, DOCS.growing],
@@ -124,7 +124,7 @@ export const northseaContext: Lab = {
       id: "proposal",
       title: "Context ships as files",
       narration:
-        "The project's context arrives as two files: the house voice and the vocabulary, drafted from the content and corrected by the writer who owns it. Until somebody reads them in, they are a proposal, and the gates answer from an empty store.",
+        "The project's context arrives as two files: the house voice and the vocabulary, drafted from the content and corrected by the writer who owns it. Until somebody reads them in, they are a proposal, and the gates run against an empty store.",
       command: "ls context",
       expect: ["voice.yaml", "terms.json"],
       look: { file: "context/voice.yaml", view: "raw" },
@@ -166,7 +166,7 @@ export const northseaContext: Lab = {
       id: "explain",
       title: "Another point, another register",
       narration:
-        "Three directories away, the landing page answers with another point and a warmer register. The same voice, the same terms. The explanation names how the answer was reached: the point, the profile that bound the voice, the revision that was read.",
+        "Three directories away, the landing page has another point and a warmer register. The same voice, the same terms. The explanation shows how kapi found the answer: the point, the profile that bound the voice, the revision that was read.",
       command: "kapi context landing/index.html --explain",
       expect: ["northsea/landing", "How this was answered"],
       notice: ["northsea/landing"],
@@ -175,7 +175,7 @@ export const northseaContext: Lab = {
       id: "search",
       title: "What do we call this",
       narration:
-        "The second question. Northsea renamed a place alongside from mooring to berth, and the answer carries both halves: the word to say, the retired word that only reports, and the one field on the wire that keeps the old spelling because it is part of a published contract.",
+        "The second question. Northsea renamed a place alongside from mooring to berth, and the answer carries both halves: the word to use, the retired word that only reports, and the one field on the wire that keeps the old spelling because it is part of a published contract.",
       command: "kapi context search mooring",
       expect: ["deprecated", "mooring_id"],
       notice: ["deprecated", "admitted"],
@@ -184,7 +184,7 @@ export const northseaContext: Lab = {
       id: "search-berth",
       title: "Where a word lands",
       narration:
-        "Ask for the preferred word and the graph says where it is used: a count, and every block that carries it, as of the last extraction.",
+        "Ask for the preferred word to see where it is used: a count, and every block that carries it, as of the last extraction.",
       command: "kapi context search berth | head -8",
       expect: ["used", "block(s)"],
     },
@@ -203,7 +203,7 @@ export const northseaChecks: Lab = {
   title: "Check content like tests",
   tagline: "A gate that runs offline, and a decision that changes what it finds.",
   summary:
-    "kapi check runs the project's configured checks the way a test suite runs: it exits 3 on a finding that fails and reports the rest. This lab runs the gate on Northsea, corrects the source where the wording was wrong, records one decision the graph had never been told, and watches the next run enforce it.",
+    "kapi check runs the project's configured checks the way a test suite runs: it exits 3 on a finding that fails and reports the rest. This lab runs the gate on Northsea, corrects the source where the wording was wrong, records one decision that was not in the graph, and watches the next run enforce it.",
   sample: "northsea",
   setup: ["kapi store import ./context --yes", "kapi up"],
   concepts: [
@@ -255,14 +255,15 @@ export const northseaChecks: Lab = {
     {
       id: "fix-app",
       title: "The interface strings",
-      narration: "And in the catalog, where the placeholder text of a search field said ship.",
+      narration:
+        "And in the catalog, where the placeholder text of a search field has the word ship.",
       command: "ksed -i 's/by ship name/by vessel name/' app/strings.en.json",
     },
     {
       id: "decision",
       title: "A decision rather than an edit",
       narration:
-        "The reviewer also notices a word the graph has never been told about: the testimonial says dock, and Northsea says berth. That is a decision, so it is written as one operation and applied. Forbidden rather than deprecated: dock is a word Northsea does not use, so it should stop a build.",
+        "The reviewer also notices a word that is not in the graph: the testimonial has dock, and Northsea writes berth. That is a decision, so it is written as one operation and applied. Forbidden rather than deprecated: dock is a word Northsea does not use, so it should stop a build.",
       files: [
         {
           path: "decisions.jsonl",
@@ -311,7 +312,7 @@ export const northseaChecks: Lab = {
       id: "pass",
       title: "The gate passes",
       narration:
-        "Two findings remain and report: the changelog keeps the retired name, because a past entry says what was announced in the words it was announced in. A retirement never fails a build.",
+        "Two findings remain and report: the changelog keeps the retired name, because a past entry keeps the words of the announcement. A retirement never fails a build.",
       command: "kapi check",
       exit: 0,
       expect: ["PASS", "REPORTS"],
@@ -341,7 +342,7 @@ export const northseaEdit: Lab = {
   title: "Edit through the engine",
   tagline: "Read a revision, change one block, and keep every other byte.",
   summary:
-    "kapi apply is the one write verb: a change set names a block by its ref and the revision it read, and the format's writer lands the new text with everything around it unchanged. This lab edits the landing page's heading, compares the page before and after, and sees what happens when the same change set is sent twice.",
+    "kapi apply is the one write verb: a change set contains the ref of a block and the revision it read, and the format's writer lands the new text with everything around it unchanged. This lab edits the landing page's heading, compares the page before and after, and shows what happens when the same change set is sent twice.",
   sample: "northsea",
   setup: ["kapi store import ./context --yes", "kapi up"],
   concepts: ["change contract", "revision", "if_match", "write-back fidelity", "kdiff"],
@@ -352,7 +353,7 @@ export const northseaEdit: Lab = {
       id: "read",
       title: "Read before you write",
       narration:
-        "Each block prints its ref and the rev of its text. An edit names both, so the engine can tell whether the text moved since you read it.",
+        "Each block prints its ref and the rev of its text. An edit contains both, so the engine can check whether the text changed since you read it.",
       command: "kapi inspect landing/index.html | head -42",
       expect: ['"header/h1"', '"rev": "r:148b50731fa08ef4"'],
       look: { file: "landing/index.html", view: "preview" },
@@ -383,7 +384,7 @@ export const northseaEdit: Lab = {
       id: "diff",
       title: "What changed, and what did not",
       narration:
-        "kdiff compares the text inside the format, block by block: one block changed. The markup, the whitespace and the styles around it are byte for byte what they were. Exit 1 says the two differ.",
+        "kdiff compares the text inside the format, block by block: one block changed. The markup, the whitespace and the styles around it are byte for byte what they were. Exit 1 means the two differ.",
       command: "kdiff index.before.html landing/index.html",
       exit: 1,
       expect: ["on one screen"],
@@ -392,7 +393,7 @@ export const northseaEdit: Lab = {
       id: "stale",
       title: "Sent twice",
       narration:
-        "Send the same change set again and it is refused: the heading moved since the revision it names. The refusal carries the current revision and text, so a writer, or an agent, reads again and resends rather than overwriting what it has not seen.",
+        "Send the same change set again and kapi rejects it: the heading changed since the revision in the change set. The error contains the current revision and text, so a writer, or an agent, reads again and resends rather than overwriting what it has not seen.",
       command: "kapi apply edit.jsonl",
       exit: 3,
       expect: ["stale"],
