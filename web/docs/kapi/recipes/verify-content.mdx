@@ -104,16 +104,25 @@ the check did not run.
 
 ## Check a translation {#check-a-translation}
 
-In a project, kapi checks the translations with their originals. For two files
-outside a project:
+A check of a translation looks for missing placeholders, changed code, terms,
+length and text that is not translated.
+
+In a project, `kapi check` reads the original texts. To check the translations
+with their originals, add `--ship`:
+
+```bash
+kapi check --ship                             # every language
+kapi check --ship --locale fr                 # one language
+kapi check --ship src/locales/fr/app.json     # one file
+```
+
+For two files outside a project:
 
 ```bash
 kapi check en.json --target nb.json --target-lang nb
 ```
 
-The check looks for missing placeholders, changed code, terms, length and text
-that is not translated. A file with both languages, such as XLIFF, PO or TMX,
-needs no `--target`.
+A file with both languages, such as XLIFF, PO or TMX, needs no `--target`.
 
 A translation that is the same as its original fails the check before a release,
 unless you approved it, or your terms have the same word in both languages or
