@@ -71,19 +71,18 @@ for verb and records the verbs a browser cannot run ([WASM Engine ABI](/contribu
 A contribution adds flags to a built-in verb and runs the plugin's handler
 after it. A string flag the manifest marks `optional_value` may be given
 alone. kapi forwards it as `--flag=<value>`, with the value after `=`, else
-the verb's first argument, else empty, and the handler chooses its own
-default for an empty value. `kapi init --server` is the case in point: the
+the verb's first argument, else empty, and the handler applies its own default
+for an empty value. `kapi init --server` is the case in point: the
 server plugin connects the project to the URL given, or to the server this
 machine is configured for or signed in to.
 
 ### Browser hosts {#browser-hosts}
 
 A browser host can offer a terminal or call the engine from a form. For
-example, an explorer can inspect a document and show its blocks without
-asking the reader to type a command. Both forms run the browser build.
-The host supplies the assets and chooses which optional capabilities to
-provide. A browser lab cannot assume a native executable or a desktop
-plugin is available.
+example, an explorer can inspect a document and show its blocks without a typed
+command. Both forms run the browser build. The host supplies the assets and sets
+which optional capabilities are available. A browser lab cannot assume a
+native executable or a desktop plugin is available.
 
 The browser engine advertises its interface version and available
 functions through `kapiEngineABI()`. A host can check for an entry
@@ -93,7 +92,7 @@ new version. Some calls need a service supplied by the page, such as
 PDF extraction. Support for an entry point alone does not guarantee the
 page supplies that service.
 
-The browser uses its own workspace. A host that offers persistence must
+The browser uses its own workspace. A host with persistence must
 distinguish storage in the browser from a session held in memory. A
 lesson must also provide a way to start over when previous decisions
 would change the result. See [browser labs](../../implementation/surfaces/browser-labs.md).
@@ -131,7 +130,7 @@ around it. Use the low-level verbs when you want exactly one tool's behaviour.
 ### Edits from the command line {#verbs-for-people-change-sets-for-scripts}
 
 The change service writes every edit to a file
-([the change contract](../engine/the-change-contract.md)). The command line offers
+([the change contract](../engine/the-change-contract.md)). The command line has
 two ways to send it one. People use verbs that describe what they do. `ksed`
 compiles a substitution into `replace_text` operations. Each operation is
 guarded by the revision `ksed` read, and `ksed` applies them through the
@@ -248,8 +247,8 @@ always readable, even before it has a polished text form.
 | 5 | `ExitUnreachable` | kapi could not reach the context backend that `kapi context sync` uses, or a change set's backend; nothing changed on either side |
 | 130 | `ExitSignal` | interrupted (128 + SIGINT) |
 
-A draft that scores below its threshold is different from a crash. A script
-that cannot tell them apart must either ignore real failures or treat every
+A draft that scores below its threshold is different from a crash. A script that
+cannot distinguish them must either ignore real failures or treat every
 low score as one. A check over no content is a third case. It did not pass,
 and it has no findings to fix. `host.ErrQualityGate` maps to `ExitGate`, and
 `host.ErrCheckNotRun` maps to `ExitNotRun`. When a pull or push cannot reach
@@ -260,7 +259,7 @@ message. The toolbox uses it to report "no match" as a status without an
 error line ([Toolbox utilities](toolbox.md)).
 
 Under `--json`, a failure is a structured envelope instead of a line of text.
-The code symbol matches the exit code, unless the error names a code of its own
+The code symbol matches the exit code, unless the error has a code of its own
 (`output.ErrorWithFields`):
 
 ```json
@@ -298,11 +297,11 @@ a plugin by accident.
 Application configuration is in the same directory: `~/.config/kapi` on Linux,
 `~/Library/Application Support/kapi` on macOS. You can override it with
 `KAPI_CONFIG_DIR`, and `kapi config path` prints it. When that variable is set,
-the directory it names is the whole configuration:
+the directory in it is the whole configuration:
 
 - kapi reads no settings from another place, such as `~/.config/kapi` or
   `/etc/kapi`.
-- The server sign-in lies beneath it, unless `KAPI_SERVER_CONFIG_DIR` names
+- The server sign-in lies beneath it, unless `KAPI_SERVER_CONFIG_DIR` is set to
   another place.
 - Provider keys and server tokens are stored in the keychain under a name that
   belongs to the directory, so two configurations on one machine never read,
@@ -339,8 +338,8 @@ collections from existing files and records the matches in comments in `kapi.yam
 Running initialization again keeps existing collections and reports content
 that no collection covers. It is also how an existing project is connected to
 a server, through the `--server` contribution above; the project manifest's `server:`
-block then decides where the project's context is kept, and no other `kapi.yaml`
-key does. It updates generated MCP entries to match `kapi.yaml`
+block then determines where the project's context is kept, and no other
+`kapi.yaml` key does. It updates generated MCP entries to match `kapi.yaml`
 and keeps custom entries. It identifies obsolete generated skill files by
 their content and removes them. Files a user wrote stay as they are.
 

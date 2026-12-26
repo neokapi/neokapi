@@ -253,8 +253,8 @@ toolbox results reliably.
   set is exactly the input that a re-translation pass uses.
 - The projection is defined once, so "the text" is the same for every utility
   and matches the rest of the pipeline.
-- With grep-style exit codes, scripts can tell "no match" from "error" without
-  parsing output. Agent skills depend on the same behaviour
+- With grep-style exit codes, scripts can distinguish "no match" from "error"
+  without parsing output. Agent skills depend on the same behaviour
   ([Agent surfaces: MCP and skills](agent-surfaces.md)).
 
 ## Related {#related}

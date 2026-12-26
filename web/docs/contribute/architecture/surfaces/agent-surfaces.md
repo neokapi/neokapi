@@ -14,17 +14,17 @@ import { CycleDiagram } from "@neokapi/docs-shared";
 
 An AI assistant uses kapi through two surfaces that share one implementation.
 The **Agent Skill** is one short `SKILL.md`, with its source at
-`host/skills/data/kapi/`. It tells an assistant that runs shell commands *when*
-to use kapi and *which* verb to run. `kapi help <topic>` prints the reference
-files stored beside it. The **MCP server** (`kapi mcp`) serves clients that call
-tools. It exposes a curated set of tools plus the `context://` resource space.
-On both surfaces the work is split the same way: **the assistant writes the
-content, and kapi supplies the context, applies edits through format-aware
-writers, and runs the configured checks.** On the command line, content and
-asset edits are applied through `kapi apply` as a kapi.change/v1 change set
-([the change contract](../engine/the-change-contract.md)). The change service
-applies this contract for every surface. On the MCP server, an agent reads a
-document's blocks with `read_blocks` and sends the same change set with
+`host/skills/data/kapi/`. It describes, for an assistant that runs shell
+commands, *when* to use kapi and *which* verb to run. `kapi help <topic>` prints
+the reference files stored beside it. The **MCP server** (`kapi mcp`) serves
+clients that call tools. It exposes a curated set of tools plus the `context://`
+resource space. On both surfaces the work is split the same way: **the assistant
+writes the content, and kapi supplies the context, applies edits through
+format-aware writers, and runs the configured checks.** On the command line,
+content and asset edits are applied through `kapi apply` as a kapi.change/v1
+change set ([the change contract](../engine/the-change-contract.md)). The change
+service applies this contract for every surface. On the MCP server, an agent
+reads a document's blocks with `read_blocks` and sends the same change set with
 `apply_edits`. A pre-review is a `decide` operation with outcome `prereview` in
 such a change set. Only a person can make a review decision.
 
@@ -489,7 +489,7 @@ The check returns the governance fingerprint it resolved, and the record stores
 it. For each document and language that the change set touches, the staleness
 gate recomputes a fingerprint of the governance there
 (`profile.GovernanceContext` over the voice and the term rules). A later reader
-can therefore tell whether the governance an edit was made under is still
+can therefore check whether the governance an edit was made under is still
 current. A change set under one governance stores its fingerprint. A change set
 under several stores `tool.OverlayConfigFingerprint` over their distinct
 fingerprints in sorted order. A reader can recompute it from the documents and
@@ -502,13 +502,14 @@ and choose the `report` gate to apply an edit despite its findings. An agent can
 change content and can pre-review (`decide` with `prereview`). The service
 rejects the following from an agent as `not_permitted`: `term`, `memory` and
 `recipe` operations, any other decision, a blind write (`if_match: "*"`), and
-the `report` gate. The rejection says what to do instead: record a suggestion,
-ask a person, or read the edition and send its revision. A tool in a flow can
-choose `report`, because its drafts must pass the ship gates later. Only a tool
-records how it produced an edition. A tool records a decision only with
-`prereview`, like an agent. A pull or a merge that includes a person's decision
-sends it as that person. The transport identifies the sender. The service
-rejects every operation from a sender of any other kind, or with no sender.
+the `report` gate. The error message states what to do instead: record a
+suggestion, ask a person, or read the edition and send its revision. A tool in a
+flow can choose `report`, because its drafts must pass the ship gates later.
+Only a tool records how it produced an edition. A tool records a decision only
+with `prereview`, like an agent. A pull or a merge that includes a person's
+decision sends it as that person. The transport identifies the sender. The
+service rejects every operation from a sender of any other kind, or with no
+sender.
 
 ### Declared format editability {#format-editability-is-declarative}
 
@@ -656,7 +657,7 @@ as a translation, whichever project the server started in or served last. A
 rejected change set writes nothing. A partial change set was applied in part,
 after an interrupted write or after a decision was rejected once the content was
 written. Both return an error result that contains the same structured result.
-A client that reads only `isError` therefore still learns that nothing, or not
+A client that reads only `isError` therefore still detects that nothing, or not
 everything, was applied. The results are written with HTML escaping off, so the
 placeholders in a block's text reach the agent unchanged.
 
@@ -671,7 +672,7 @@ belongs to the calling agent, identified by its `initialize` name, in the
 server's session. The context policy rejects an agent's `term`, `memory` and
 `recipe` operations, and rejects a change set that contains one as a whole. An
 agent records a term rule as a suggestion instead. When an applied edit writes
-the form that a suggestion prefers, it counts as an agent signal in favour of
+the preferred form of a suggestion, it counts as an agent signal in favour of
 that suggestion ([Context operations](../context/context-operations.md)).
 
 ### Location context as a resource {#asking-a-location-is-a-resource}
@@ -696,7 +697,7 @@ prefix is used for the by-name form, so one scheme covers both address forms.
 `?project=` sets the project that the read uses, in the same way that the tools
 take a `project` argument.
 
-The server offers both addresses as resource templates. A client does not list
+The server lists both addresses as resource templates. A client does not list
 resources from a template, so an agent that works from its tool list would never
 find one. `context_read` provides the same read as a tool. It takes `path`,
 `format` and `project` and returns exactly the text that `context://<path>`
@@ -719,8 +720,9 @@ include target content, so the suite detects tools that skip translation checks
 or return an empty result for invalid content. The suite uses the edit contract
 the same way an agent does. It calls `read_blocks`, then `apply_edits` with the
 reference and revision that `read_blocks` reported. It then sends the same
-change set again and expects a `stale` rejection with the block's current text.
-It also expects an agent's decision to be rejected as `not_permitted`.
+change set again, and checks that it is rejected as `stale` with the block's
+current text. It also checks that an agent's decision is rejected as
+`not_permitted`.
 
 The suite is in `kapi/e2e` and runs in the `Kapi CLI E2E` job on pull requests
 that change `cli/`, `host/` or `kapi/`.
