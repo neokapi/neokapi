@@ -167,12 +167,11 @@ To go back to stable:
 brew uninstall --cask neokapi/tap/kapi@beta
 brew uninstall neokapi/tap/kapi-cli-beta
 brew install --cask neokapi/tap/kapi
+kapi config set update.channel stable
 ```
 
-A beta build stores its channel in the file `update-channel`, in the folder of
-the file that `kapi config path` prints. Delete it when you go back, or kapi and
-the app keep offering beta versions. To use another channel in one shell, set
-`KAPI_UPDATE_CHANNEL` to `beta` or `stable`.
+Without the last line, kapi and the app keep offering beta versions. To use
+another channel in one shell, set `KAPI_UPDATE_CHANNEL` to `beta` or `stable`.
 
 WinGet has no beta. On Windows and Linux, the beta builds are the files of the
 **Pre-release** entries on the

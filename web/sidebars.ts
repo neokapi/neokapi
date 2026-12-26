@@ -44,12 +44,6 @@ const sidebars: SidebarsConfig = {
           label: "Kapi Desktop",
           key: "kapi-desktop-overview",
         },
-        { type: "doc", id: "kapi/desktop/tour", label: "A tour of Kapi Desktop" },
-        {
-          type: "doc",
-          id: "kapi/desktop/recipes/author-a-project-visually",
-          label: "Set up a project in Kapi Desktop",
-        },
       ],
     },
     {
