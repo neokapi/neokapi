@@ -1,4 +1,4 @@
-/* ── Hero: the headline, then the panel that opens a file ─────────────────── */
+/* ── Hero: what it is, two ways in, then the panel that opens a file ───────── */
 
 .heroBanner {
   padding: 3rem 0 3.5rem;
@@ -36,6 +36,18 @@
   line-height: 1.6;
 }
 
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.4rem;
+}
+
+.tryIt {
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+
 /* ── Sections ─────────────────────────────────────────────────────────────── */
 
 .section {
@@ -50,41 +62,54 @@
   background: var(--ifm-color-emphasis-100);
 }
 
-.cards {
+/* Two ways in, side by side: the tool you install and the framework under it. */
+.ways {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 1.75rem 2rem;
-  margin: 0 0 1.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.way {
+  padding: 1.75rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 14px;
+}
+
+.way h2 {
+  margin-bottom: 0.35rem;
+  font-size: 1.5rem;
+}
+
+.wayFor {
+  margin-bottom: 1.4rem;
+  color: var(--ifm-color-emphasis-800);
+}
+
+.wayItems,
+.gains {
+  display: grid;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+.wayItems {
+  gap: 1.15rem;
 }
 
-.cardTitle {
-  margin-bottom: 0.4rem;
-  font-size: 1.15rem;
+.gains {
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1.75rem 2rem;
 }
 
-.cardText {
-  margin-bottom: 0.75rem;
+.itemTitle {
+  margin-bottom: 0.25rem;
+  font-size: 1.1rem;
+}
+
+.itemText {
+  margin: 0;
   line-height: 1.55;
-}
-
-.cardCode {
-  max-width: 100%;
-  margin-bottom: 0.75rem;
-  padding: 0.3rem 0.6rem;
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
-}
-
-.card > a {
-  margin-top: auto;
 }
 
 .team {
@@ -98,6 +123,12 @@
 
 .after {
   margin: 1.25rem 0 0;
+}
+
+@media (max-width: 996px) {
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 575px) {
@@ -116,5 +147,9 @@
 
   .section {
     padding: 2.25rem 0;
+  }
+
+  .way {
+    padding: 1.25rem;
   }
 }
