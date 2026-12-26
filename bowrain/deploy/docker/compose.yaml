@@ -30,13 +30,14 @@ services:
       - "${STACK_HTTP_PORT:-80}:80"
     volumes:
       - ./traefik.yml:/etc/traefik/dynamic.yml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
     command:
       - "--entrypoints.web.address=:80"
-      # The addresses of your own proxy, separated by commas. Traefik passes on
-      # what that proxy says about a request (https, and who sent it). Without
-      # it, the address the server gives the identity provider starts with http.
-      - "--entrypoints.web.forwardedheaders.trustedips=${BOWRAIN_TRUSTED_PROXIES:-127.0.0.1/32}"
+      # Only if you run a proxy of your own in front, for TLS: its address, or
+      # the Docker network it comes through. Traefik then keeps the scheme and
+      # the client address that proxy sets, and the sign-in address starts with
+      # https. List nothing else, and never 0.0.0.0/0: anybody could then set
+      # them. Empty means that nobody is trusted.
+      - "--entrypoints.web.forwardedheaders.trustedips=${BOWRAIN_TRUSTED_PROXIES:-}"
       - "--providers.file.filename=/etc/traefik/dynamic.yml"
       - "--providers.file.watch=true"
     restart: unless-stopped
