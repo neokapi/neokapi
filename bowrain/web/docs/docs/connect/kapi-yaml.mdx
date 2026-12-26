@@ -1,0 +1,136 @@
+---
+title: Bowrain in kapi.yaml
+sidebar_label: Bowrain in kapi.yaml
+sidebar_position: 3
+description: The keys a connected project adds to kapi.yaml, the settings a push carries to the server, the media it sends, and the rules that run on your machine.
+keywords: [kapi.yaml, project manifest, server.url, server.stream, server.converge, assets, automations, settings, media]
+---
+
+import { KapiLink } from "@neokapi/docs-shared";
+
+# Bowrain in `kapi.yaml`
+
+A connected project has a few keys of its own in `kapi.yaml`, the project
+manifest. Collections, languages, gates and flows are kapi's keys, and the
+<KapiLink to="/reference/project-manifest">project manifest reference</KapiLink>
+describes them.
+
+```yaml title="kapi.yaml"
+requires:
+  bowrain: "*"
+server:
+  url: https://app.bowrain.cloud/fernwell/abc123
+```
+
+| Key | What it does |
+| --- | --- |
+| `requires.bowrain` | A kapi without the plugin stops with a message, instead of ignoring the connection |
+| `server.url` | The server, the workspace and the project. Change it when the [address of the workspace](/server/workspaces#workspace-settings) changes. Without it, the project is local |
+| `server.stream` | The [stream](/connect/push-and-pull#streams) to work in. By default the branch you are on, or the branch a pipeline runs for |
+| `server.converge` | When the server starts a [run](/server/staying-up-to-date): `on-push` (the default) or `manual` |
+| `assets` | [The media a push sends](#media). By default, every picture, video and sound |
+| `automations` | [Rules that run on your machine](#local-rules) before or after a push or a pull |
+
+## Settings a push carries {#settings-a-push-carries}
+
+When you change `kapi.yaml`, the next push sends these settings with your
+content. A [pull request preview](/server/pull-request-previews) sends content
+only.
+
+| | In `kapi.yaml` |
+| --- | --- |
+| Sent | The target and frozen languages, the collections with the product, channel, brand and voice of each, `term_rules` on flow steps and tools, `defaults.translate_after`, and `server.converge` |
+| Not sent, because kapi uses them where it runs | The rest of the flows, the gates, `requires`, `assets` and `automations` |
+
+They take effect when you may manage the project, as a workspace owner or admin
+can. If you may not, the server keeps them as a suggestion, and the project's
+settings stay as they are. The push prints:
+
+```text
+Sent the governance and project settings in kapi.yaml (write 0vjz6xxqzy). The server applies it for a member who may manage the project, and keeps anyone else's as a suggestion.
+```
+
+A pipeline has the permissions of [its token](/server/members-and-roles#api-tokens).
+
+The audit log records each change with the person who pushed it. A setting that
+somebody changes in Bowrain comes back with your next pull, which writes it into
+`kapi.yaml`.
+
+When a push says that `kapi.yaml` changed on the server too, or that the server
+has other settings, see
+[When a push or pull stops](/connect/troubleshooting#when-kapi-yaml-changed-on-both-sides).
+
+## Pictures, video and sound {#media}
+
+A push sends the pictures, video and sound inside your Word and PowerPoint files
+along with the text. The first push from a checkout that sends any prints a line
+with the kinds it sent.
+
+```yaml title="kapi.yaml"
+assets:
+  max_size: 20MB
+  exclude:
+    - "*.mp4"
+    - "ppt/media/screenshot*"
+    - "press/**"
+```
+
+| Key | Effect |
+| --- | --- |
+| `enabled: false` | Sends none |
+| `max_size` | Leaves out anything larger. Write a number with `kB`, `MB` or `GB`. The push lists what it left out for its size |
+| `exclude` | Leaves out what a pattern matches: the name of the picture, its place inside the file, or the path of the file that holds it. A pattern without a slash matches a name in any folder. Capital and small letters are the same |
+| `assets: false` on an entry under `content` | Sends none from those files |
+| `asset_max_size` on an entry under `content` | Sets a lower limit than the project's |
+
+- The media go along with the texts of a push. A push with no change in the
+  texts sends no media, also after you change these settings.
+- What an earlier push sent stays on the server.
+- A push stops with a message when it cannot read a size or a pattern.
+
+## Rules that run on your machine {#local-rules}
+
+An automation runs before or after a push or a pull, in your checkout or in a
+pipeline. This one runs the checks in a flow named `qa` before each push, and a
+finding that fails stops the push.
+
+```yaml title="kapi.yaml"
+automations:
+  - name: check-before-push
+    trigger: pre-push
+    actions:
+      - type: run_flow
+        config:
+          flow: qa
+          fail_on_error: true
+```
+
+| Key | Values |
+| --- | --- |
+| `name` | Required |
+| `trigger` | `pre-push`, `post-push`, `pre-pull` or `post-pull`. `kapi up` runs the `pre-push` and `post-pull` rules |
+| `actions` | A list of `run_flow`, `push` or `pull` |
+| `enabled` | `true` (the default) or `false` |
+
+A `run_flow` action takes the name of a `flow`: one from `flows:` in `kapi.yaml`,
+or a built-in one such as `qa`. It runs over every file of your collections, once
+for each language, and leaves your translated files as they are. With `--json`,
+its output goes to stderr.
+
+| What the flow reports | What the command does |
+| --- | --- |
+| A finding that fails | With `fail_on_error: true`, it stops and exits `3`. Before a push, nothing is sent. Without it, the finding is printed and the command goes on |
+| No check ran | With `fail_on_error: true`, it stops and exits `4`. Without it, the reason is printed and the command goes on |
+| The flow could not run, for example because its name is unknown | It stops |
+
+No check ran when the flow has no check step, which kapi reports as
+`content_not_checked`, or when the files had no text, reported as
+`nothing_to_check`.
+
+Rules that run on the server are under [Automation](/server/automation).
+
+## Related {#related}
+
+- [What push and pull do](/connect/push-and-pull)
+- [Commands](/connect/commands)
+- <KapiLink to="/reference/project-manifest">The project manifest reference</KapiLink>

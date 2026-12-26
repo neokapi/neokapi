@@ -1,0 +1,244 @@
+---
+title: When a push or pull stops
+sidebar_label: When a push or pull stops
+sidebar_position: 8
+description: What kapi prints when a push or pull stops or leaves something out, why, and what you do next.
+keywords: [kapi, push, pull, conflict, rejected, held back, not written, approvals not accepted, replace settings, kapi.yaml changed]
+---
+
+import { KapiLink } from "@neokapi/docs-shared";
+
+# When a push or pull stops
+
+Find the line that kapi printed. Problems with the web app, connections and
+sign-in are under [Troubleshooting](/server/troubleshooting).
+
+| kapi prints | Go to |
+| --- | --- |
+| `push … was not applied` or `The server is still applying push …` | [Is the push stored?](#when-a-push-is-finished) |
+| `kapi.yaml was changed here and on the server` or `the settings in kapi.yaml were changed on the server` | [`kapi.yaml` changed on both sides](#when-kapi-yaml-changed-on-both-sides) |
+| `The server holds other project settings than kapi.yaml` | [The server has other settings](#replace-the-servers-settings) |
+| `You and … both changed the term …` | [You and a colleague changed the same thing](#both-changed) |
+| `… changes to the project's rules wait for approval` | [Rules that wait for approval](#rules-that-wait-for-approval) |
+| `… approvals not accepted for …` | [Which decisions count](#which-decisions-count) |
+| `… translations were held back` or `… translations were not written` | [Translations that are not written](#translations-that-are-not-written) |
+| `Left out … translations in your files` | [Translations a push leaves out](#translations-a-push-leaves-out) |
+| `Retired … files whose source is gone` or `Kept … files on the server` | [Files you deleted or moved](#files-you-deleted-or-moved) |
+| `Wrote the last known translations` or `Wrote no translations` | [When the server cannot be reached](/connect/ci#when-the-server-does-not-answer) |
+
+## Is the push stored? {#when-a-push-is-finished}
+
+`kapi push` ends when the server has stored your push. When it ends before
+that, `kapi status` checks with the server and shows the push until it is stored.
+
+| What happened | `kapi push` | `kapi status` |
+| --- | --- | --- |
+| The server rejected the push | Prints the reason and exits `1`. Nothing of the push is stored | Shows the reason. Your changes still count as unsent |
+| The server is still busy after 15 minutes | Prints that and exits `0` | Shows whether the push has been stored since |
+| You stopped the command, or the connection broke | | The same. The server finishes a push it has received |
+
+## `kapi.yaml` changed on both sides {#when-kapi-yaml-changed-on-both-sides}
+
+You changed `kapi.yaml`, and somebody else's change to it reached the server
+first. The push sends nothing and prints what the server has:
+
+```text
+kapi.yaml was changed here and on the server, and your kapi.yaml does not hold the server's change yet: on the server defaults.target_languages has "fr". Run `kapi pull` for a change made in Bowrain, or edit kapi.yaml, then push again
+```
+
+1. Bring that change into your `kapi.yaml`. `kapi pull` writes a change made in
+   Bowrain into the file. For a change from another checkout, merge the commit
+   that the message shows.
+2. Push again.
+
+A list takes both changes. When you add Spanish and somebody adds French in
+Bowrain, `kapi pull` adds French to your list and keeps Spanish. The next push
+sends both. A language somebody turned off in Bowrain leaves your list too.
+
+Two checkouts that push the same `kapi.yaml` cause no conflict.
+
+## The server has other settings {#replace-the-servers-settings}
+
+The server can hold settings that your checkout never had: from a clone without
+the full history, or from a project somebody set up elsewhere. The push then
+sends your content, leaves the server's settings and prints:
+
+```text
+The server holds other project settings than kapi.yaml (write 0vjz6xxqzy). It keeps its own, and nothing in kapi.yaml was sent.
+  `kapi push --replace-settings` sends yours in their place. Add --dry-run to see what differs first.
+```
+
+Look at what differs. When your `kapi.yaml` is the right one, send it:
+
+```bash
+kapi push --replace-settings --dry-run
+kapi push --replace-settings
+```
+
+You need permission to manage the project. Without it, your settings wait as a
+suggestion.
+
+In a pipeline, the message shows a commit that the clone does not have. Check
+out the [full history](/connect/ci#changes-to-the-recipe) instead of replacing
+the settings.
+
+## You and a colleague changed the same thing {#both-changed}
+
+You edit a term or a voice profile in your checkout, and a colleague edits the
+same one in Bowrain or in another checkout.
+
+| You changed | What happens |
+| --- | --- |
+| Different parts, such as the definition and the domain | Both changes stay |
+| The same part | You choose which version stays |
+
+In the second case `kapi push` sends nothing and exits `1`. It shows both
+versions:
+
+```text
+You and Maria Schmidt both changed the term "sign in".
+  definition
+    yours   0wtqynsve9  Starting to work in your account.
+    theirs  0wtqyna7sf  Opening your account with your password.
+  Keep yours:   kapi context review --choose 0wtqynsve9
+  Keep theirs:  kapi context review --choose 0wtqyna7sf
+```
+
+Run one of the two commands, or edit the term again if neither version is right.
+Then push. Your colleague gets the version you chose and doesn't have to choose
+again.
+
+`kapi pull` shows the two versions as well, and still writes your files.
+`kapi status` lists what is open. Until you choose, your checkout works with the
+later version. An assistant can't choose for you.
+
+## Rules that wait for approval {#rules-that-wait-for-approval}
+
+An edit to a preferred or forbidden term waits until somebody approves it in
+[Review](/server/review). The push lists those terms. Your checkout keeps using
+your version until your next pull. That pull reads which edits wait, and lists
+them:
+
+| Your change | After that pull, until it is approved |
+| --- | --- |
+| You added a rule | It is a suggestion, and `kapi check` doesn't fail on it |
+| You changed a rule | The old wording applies |
+| You removed a rule | The rule applies again |
+
+After the approval, the next pull brings your version back.
+
+If you own the workspace and nobody else can approve your edit, it takes effect
+with the push, and you see the term in the output. An edit that an agent made
+still waits for you in Review.
+
+## Which decisions count {#which-decisions-count}
+
+The server applies the same rules to a decision you push as to one made in the
+browser. You need review permission for that language, and the workspace's
+[separation of duties](/server/members-and-roles#governance-controls) applies to
+you. The push reports each decision it did not accept, with the reason:
+
+```text
+2 approvals not accepted for fr-FR: no review permission
+1 approval not accepted for de-DE: separation of duties
+```
+
+| You push | The server |
+| --- | --- |
+| An approval of a translation, with permission | Records it as yours |
+| An approval without permission, or of your own work where the workspace blocks that | Leaves the translation waiting for review |
+| A rejection without permission | Stores the text, and leaves the translation waiting for review |
+| An approval of a source text, without permission for the source language | Sends it to someone who has it |
+| A decision with an API token, as a pipeline does | Leaves the translation waiting. A person decides with their own sign-in |
+| A withdrawn approval or rejection | Needs the same permission as giving it |
+| A decision on a translation that someone replaced after your last pull | Keeps the newer translation. Pull, then decide again |
+
+An approval somebody gave in Bowrain stays when you push the same text again,
+also when you moved it, gave it another style or used `--force`. When you change
+the text, its approval ends.
+
+A translation you wrote counts as yours, so the workspace may require someone
+else to approve it. A translation an agent wrote for you counts as work you
+directed.
+[What an approval leaves behind](/server/review#what-an-approval-leaves-behind)
+has the details.
+
+## Text that was corrected in Bowrain {#text-corrected-in-bowrain}
+
+Somebody may have corrected a text in Bowrain after your last push. The push
+keeps that correction:
+
+| Your file | What happens |
+| --- | --- |
+| Still has the old text | Bowrain keeps the correction. Make it in your file too |
+| Changed the same text in another way | Bowrain keeps the correction, and someone who may edit the source [chooses which text to use](/server/review#conflicts) |
+| No longer has the text | Bowrain keeps the text, and someone who may edit the source [chooses whether to remove it](/server/review#conflicts) |
+| Has the same correction | There is nothing to decide |
+
+The rest of your push is stored. `--force` sends everything again and follows
+the same rules.
+
+A translation that Bowrain already has for the corrected text stays. Any other
+translation of it in your push arrives without its approval, because it was
+approved beside the text in your file.
+
+## Files you deleted or moved {#files-you-deleted-or-moved}
+
+| Your file | What happens |
+| --- | --- |
+| Deleted | After a push to `main`, it leaves the project's lists, counts and review. The server keeps its translations. Restore the file at the same path and push, and they come back with it |
+| Moved, with the same content | It keeps its translations, decisions and history |
+| Missing, but git still tracks it, or its pattern matches nothing here, as with generated files you did not build | The server keeps it, and the push lists it |
+
+A push to any other stream deletes nothing.
+
+## Translations a push leaves out {#translations-a-push-leaves-out}
+
+A push sends the
+[translations your files already have](/connect/push-and-pull#translations-you-already-have).
+It leaves out these:
+
+| Left out | Why |
+| --- | --- |
+| A translated page with more or fewer texts than its original | kapi cannot match the texts one to one. The push lists the file |
+| A language you may not translate into in this project | The push lists the language |
+| A translation Bowrain already has | A push never replaces somebody's edit |
+| A text that reads the same in both languages | It does not count as a translation |
+
+## Translations that are not written {#translations-that-are-not-written}
+
+A pull checks each translation against your source before it writes it. None of
+these fail the pull, and the next pull tries a held or unwritten translation
+again. The output has the file, the text and the reason.
+
+| Reported as | Why | What happens |
+| --- | --- | --- |
+| Held back | It lost or added a placeholder, a tag, a link or a plural | Your file keeps the text it had. In a new file that is the source. Fix the translation in Bowrain |
+| Held back | It was made from an earlier source, or a reviewer rejected it | Your file keeps the text it had until Bowrain has a new translation |
+| Held back | Your file has a translation that somebody approved | Yours stays until somebody approves or edits the one in Bowrain, or the source changes |
+| Held back | Your file has a translation that Bowrain never had | Yours stays. Enter it in Bowrain to keep it, or remove it from the file and pull again to take Bowrain's |
+| Not written | The file has no place for it, or `kapi.yaml` keeps that text out of translation | Every other translation is written |
+| Skipped | Its source file is not in this checkout | It is left out until the file is here |
+
+The output counts the held translations, and `--all` lists them.
+
+- **Links.** A pull writes only the links your source has. A translation whose
+  link somebody changed for the language, for example to a translated page, is
+  held back.
+- **Filled in.** A pull also writes translations that your files are missing, for
+  example when git put back an older language file. A text that holds the English
+  words counts as missing. To keep the English for a language, enter it as the
+  translation in Bowrain.
+- **Another format.** A language file can have another format than its source,
+  such as `nb.yaml` for `en.json`. A pull writes such a file whole. When kapi
+  cannot read the file, or cannot match a held translation to its text, the pull
+  leaves the file as it is and lists the translations that wait for it.
+
+In a pipeline that should stop when a translation is not written, add
+[`--fail-on-unwritten`](/connect/commands#pull).
+
+## Related {#related}
+
+- [What push and pull do](/connect/push-and-pull)
+- [Troubleshooting](/server/troubleshooting): the web app, connections and sign-in
+- <KapiLink to="/reference/cli-contract">Scripting and JSON output</KapiLink>: error codes for a script

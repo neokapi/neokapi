@@ -83,3 +83,9 @@
     align-items: center;
   }
 }
+
+/* An empty span carries the id of a section that moved to another page, beside
+   the link to it. It stops below the navbar, as a heading does. */
+article span[id]:empty {
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 0.5rem);
+}
