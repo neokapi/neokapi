@@ -51,8 +51,8 @@ jobs:
         with:
           # Only main saves a cache (scripts/check-ci-caches.py).
           save-cache: ${{ github.ref == 'refs/heads/main' }}
-          version: 1.5.0-rc12
-          plugins: bowrain@1.5.0-rc12
+          version: 1.5.0
+          plugins: bowrain@1.5.0
           auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
       - uses: ./.github/actions/setup-node-ui
