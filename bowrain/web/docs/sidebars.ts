@@ -163,8 +163,9 @@ const sidebars: SidebarsConfig = {
       className: "sidebar-section-heading",
       items: [
         "server/overview",
-        "server/installation",
         "server/self-hosting",
+        "server/backup-and-update",
+        "server/your-own-github-app",
         "server/configuration",
       ],
     },
