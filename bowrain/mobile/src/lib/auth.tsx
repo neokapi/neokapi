@@ -12,7 +12,13 @@
 // Sign-out revokes the session on the server and, where the platform keeps the
 // identity provider's cookie, ends the provider's session too, so the next
 // sign-in can be another account (authSession.ts).
-import { ApiError, createBowrainClient, type BowrainClient } from "@neokapi/bowrain-client";
+import {
+  ApiError,
+  createBowrainClient,
+  type BowrainClient,
+  type User,
+} from "@neokapi/bowrain-client";
+import { onlineManager } from "@tanstack/react-query";
 import { makeRedirectUri } from "expo-auth-session";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
@@ -52,9 +58,19 @@ export type SignInResult =
   | { ok: true }
   | { ok: false; reason: "cancelled" | "failed"; message?: string };
 
+/** How the last session of this run ended: the person signed out, or the server refused it. */
+export type SessionEnd = "signed_out" | "refused";
+
 interface AuthState {
   ready: boolean;
   session: Session | null;
+  /**
+   * The number of the session in this run of the app: 0 for the one the app
+   * started with, and one more for each sign-in.
+   */
+  run: number;
+  /** Set once a session ends while the app runs, until the next one starts. */
+  ended: SessionEnd | null;
   client: BowrainClient;
   signIn: (serverUrl: string) => Promise<SignInResult>;
   signOut: () => Promise<void>;
@@ -76,9 +92,21 @@ async function saveSession(s: Session | null): Promise<void> {
   else await SecureStore.deleteItemAsync(SESSION_KEY);
 }
 
+/** How often the account of an unconfirmed session is asked for again. */
+const CONFIRM_AGAIN_MS = 30 * 1000;
+
+/** What a session keeps of the server's answer about its person. */
+const accountOf = (me: User): Pick<Session, "userId" | "email" | "name"> => ({
+  userId: me.id,
+  email: me.email,
+  name: me.shown_name || me.name,
+});
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
+  const [ended, setEnded] = useState<SessionEnd | null>(null);
+  const [run, setRun] = useState(0);
   const sessionRef = useRef<Session | null>(null);
   const refreshing = useRef<Promise<string | null> | null>(null);
   const signingOut = useRef<Promise<void> | null>(null);
@@ -89,6 +117,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(s);
     await saveSession(s);
   }, []);
+
+  const end = useCallback(
+    async (how: SessionEnd) => {
+      setEnded(how);
+      await update(null);
+    },
+    [update],
+  );
 
   useEffect(() => {
     void Promise.all([loadSession(), loadServerChoice()]).then(([s]) => {
@@ -108,8 +144,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const run = createBowrainClient({ baseUrl: current.serverUrl, getAccessToken: () => null })
         .refresh(current.refreshToken)
         .then(async (tokens) => {
+          // The session ended, or another one started, while this one was
+          // refreshed, so the new tokens are not used.
+          const now = sessionRef.current;
+          if (!now || now.refreshToken !== current.refreshToken) return null;
           await update({
-            ...current,
+            ...now,
             accessToken: tokens.access_token,
             refreshToken: tokens.refresh_token ?? current.refreshToken,
           });
@@ -120,7 +160,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // the server keep it.
           const refused = err instanceof ApiError && err.status < 500 && err.status !== 429;
           if (!refused) throw err;
-          await update(null);
+          // A session the person has signed out of has ended already, and how it
+          // ended decides what stays on the device (QueryProvider.tsx).
+          if (sessionRef.current?.refreshToken === current.refreshToken) await end("refused");
           return null;
         })
         .finally(() => {
@@ -135,7 +177,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       getAccessToken: () => sessionRef.current?.accessToken ?? null,
       onUnauthorized: refresh,
     });
-  }, [update, serverUrl]);
+  }, [update, end, serverUrl]);
+
+  // A sign-in keeps its session when the server could not be asked who the
+  // person is. The account is asked for again until it is known, because the
+  // person's decisions are kept on the device under it.
+  const unconfirmed = session !== null && !session.userId;
+  useEffect(() => {
+    if (!unconfirmed) return;
+    let live = true;
+    const ask = () =>
+      client.me().then(
+        (me) => {
+          const now = sessionRef.current;
+          if (live && now && !now.userId) void update({ ...now, ...accountOf(me) });
+        },
+        () => undefined,
+      );
+    void ask();
+    const timer = setInterval(() => void ask(), CONFIRM_AGAIN_MS);
+    const unsubscribe = onlineManager.subscribe((online) => {
+      if (online) void ask();
+    });
+    return () => {
+      live = false;
+      clearInterval(timer);
+      unsubscribe();
+    };
+  }, [unconfirmed, client, run, update]);
 
   const signIn = useCallback(
     async (serverUrl: string): Promise<SignInResult> => {
@@ -164,12 +233,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           baseUrl: base,
           getAccessToken: () => next.accessToken,
         }).me();
-        next.userId = me.id;
-        next.email = me.email;
-        next.name = me.shown_name || me.name;
+        Object.assign(next, accountOf(me));
       } catch {
-        // The name is for display; the session stands without it.
+        // The session stands without it, and the account is asked for again.
       }
+      setEnded(null);
+      setRun((n) => n + 1);
       await update(next);
       return { ok: true };
     },
@@ -187,7 +256,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch {
         // Signing out on the device does not depend on reaching the server.
       }
-      await update(null);
+      await end("signed_out");
       await endProviderSession({
         platform: Platform.OS,
         endSessionUrl,
@@ -199,11 +268,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     signingOut.current = run;
     return run;
-  }, [client, update]);
+  }, [client, end]);
 
   const value = useMemo(
-    () => ({ ready, session, client, signIn, signOut }),
-    [ready, session, client, signIn, signOut],
+    () => ({ ready, session, run, ended, client, signIn, signOut }),
+    [ready, session, run, ended, client, signIn, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

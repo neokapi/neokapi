@@ -34,6 +34,7 @@ import { PlanCard } from "../../../components/home/PlanCard";
 import { QueryState } from "../../../components/List";
 import { PartSwitch } from "../../../components/PartSwitch";
 import { ProjectChanges } from "../../../components/review/ContextChanges";
+import { UnreadableDecisions, UnsavedDecisions } from "../../../components/DecisionStorage";
 import { useAuth } from "../../../lib/auth";
 import { useReviewHome } from "../../../lib/home";
 import { usePullRefresh } from "../../../lib/pullRefresh";
@@ -221,7 +222,13 @@ export default function ReviewInbox() {
 
   // The suggestions lead; each project's plan follows them, for the steps a
   // single decision does not settle.
-  const contextHeader = <View testID="inbox-context">{switcher}</View>;
+  const contextHeader = (
+    <View testID="inbox-context">
+      <UnreadableDecisions />
+      <UnsavedDecisions />
+      {switcher}
+    </View>
+  );
   const contextFooter = (
     <View testID="inbox-plans" className="pt-2">
       {projects.map((p) => (
@@ -237,6 +244,8 @@ export default function ReviewInbox() {
   );
   const contentHeader = (
     <View testID="inbox-content">
+      <UnreadableDecisions />
+      <UnsavedDecisions />
       {switcher}
       {sources.map((s) => (
         <ContextEntryCard

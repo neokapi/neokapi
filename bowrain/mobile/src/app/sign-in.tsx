@@ -13,6 +13,7 @@ import { useCSSVariable } from "uniwind";
 
 import { SafeAreaView } from "../components/SafeArea";
 import { useAuth } from "../lib/auth";
+import { waitingForSignIn } from "../lib/decisionStore";
 import { heldLink } from "../lib/exploreLink";
 import { useServerChoice } from "../lib/serverChoice";
 
@@ -44,6 +45,10 @@ export default function SignIn() {
     "--color-muted-foreground",
     "--color-primary-foreground",
   ]);
+
+  // The server ended the last session while decisions waited: they are sent
+  // once the same person signs in.
+  const [waiting] = useState(() => waitingForSignIn(server));
 
   const start = async () => {
     setBusy(true);
@@ -94,6 +99,21 @@ export default function SignIn() {
           )}
         </View>
         <View className="gap-4 px-6 pb-6">
+          {waiting && !error ? (
+            <View testID="sign-in-waiting" className="items-center gap-1">
+              <Text className="text-foreground text-center text-base font-medium">
+                {t(
+                  "{count, plural, one {{count, number} decision waits to be sent} other {{count, number} decisions wait to be sent}}",
+                  { count: waiting.count },
+                )}
+              </Text>
+              {waiting.email ? (
+                <Text className="text-muted-foreground text-center text-sm">
+                  {t("Sign in as {email}", { email: waiting.email })}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           {error ? (
             <Text testID="sign-in-error" className="text-corrective text-center text-base">
               {error}
