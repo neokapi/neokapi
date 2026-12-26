@@ -1,331 +1,250 @@
 ---
 sidebar_position: 3
-title: Tool Authoring with Parameter Schemas
-description: "How to build a neokapi tool with a JSON Schema parameter definition so the CLI and desktop UI can auto-generate configuration forms: embedding BaseTool, setting handler functions, and registering with the tool registry."
-keywords: [tool authoring, BaseTool, parameter schema, JSON Schema, Go, neokapi, pipeline stage]
+title: Write a tool
+description: "Write a neokapi tool in Go: choose a handler, declare the settings, register the tool, test it, and run it with kapi exec and in a flow."
+keywords: [tool, tool authoring, custom check, BaseTool, Annotate, Produce, Transform, parameter schema, ToolRegistry, RegisterWithSchema, SetConfigFactory, Go, neokapi]
 ---
 
-# Creating Tools with Parameter Schemas
+# Write a tool
 
-You build a tool on `tool.BaseTool` and declare its parameters in a config struct.
-The CLI and the desktop UI generate configuration forms from that schema and
-validate user input against it.
+A tool works on each text of a document while the document passes through a flow. The
+example on this page is a check that reports a text with too many exclamation marks.
 
-## Tool basics {#tool-basics}
+You may not need Go:
 
-Every tool is built on `tool.BaseTool`. For Blocks (the unit of text) a
-tool sets exactly one capability-typed handler, and the view it receives bounds
-what it may write ([the tool system](architecture/engine/tool-system.md)): `Annotate(BlockView)` reads source and target and
-writes only overlays, annotations, and properties; `Produce(VariantView)`
-writes the target; `Transform(BlockView)` returns an edit plan that the
-framework applier uses to rewrite the source. Each view
-carries only the writes its handler may make: an annotator has no target setter
-to call, and a transformer holds no source setter. Other
-Part types (Data, Media, Layer, Group) use the untyped `Handle*Fn` fields. Parts
-you don't handle pass through unchanged; a handler returns an `error` (and may
-call `v.Drop()` to remove the block from the stream).
+| You want to | Use |
+| --- | --- |
+| Find or require a pattern in the text | The built-in [pattern check](/reference/checks/pattern-check) |
+| Change or filter texts with a few lines of code | The [script step](/contribute/script-step), in JavaScript |
+| Run a program you already have | The [`external-command`](/reference/tools/external-command) tool |
+| Add tools to kapi from a repository of your own | A [plugin](/contribute/plugins) |
+| Add a tool to neokapi, or to your own Go program | This page |
+
+## Choose a handler {#tool-basics}
+
+You build a tool on `tool.BaseTool` and set one handler for blocks. A block is one text,
+such as a paragraph or a label. The handler decides what the tool may write:
+
+| Handler | Use it to | It may write |
+| --- | --- | --- |
+| `Annotate(tool.BlockView) error` | Check or describe a text | Findings, notes and properties |
+| `Produce(tool.VariantView) error` | Write a translation | The target, and what `Annotate` may write |
+| `Transform(tool.BlockView) (tool.EditPlan, error)` | Rewrite the original | Nothing by itself. It returns an edit plan, and the framework applies it |
+
+Everything your tool does not handle passes through unchanged. To read other parts of the
+stream, such as media or the start of a group, set one of the `Handle…Fn` fields too.
+
+## The tool {#full-example-creating-a-custom-tool}
 
 ```go
-package mytool
+package calm
 
 import (
-    "strings"
+	"fmt"
+	"strings"
 
-    "github.com/neokapi/neokapi/core/model"
-    "github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/schema"
+	"github.com/neokapi/neokapi/core/tool"
 )
 
-func NewMyTool(cfg *MyToolConfig) *tool.BaseTool {
-    t := &tool.BaseTool{
-        ToolName:        "my-tool",
-        ToolDescription: "Does something useful",
-        Cfg:             cfg,
-    }
-    // A tool declares its capability by which block handler it sets: the
-    // parameter type bounds what it may write ([the tool system](architecture/engine/tool-system.md)):
-    //   Annotate(BlockView):  read-only: overlays / annotations / properties
-    //   Produce(VariantView): writes the target; source stays read-only
-    //   Transform(BlockView): edit producer: returns an EditPlan the
-    //                         framework applier applies to the source
-    // This tool writes a target, so it sets Produce.
-    t.Produce = func(v tool.VariantView) error {
-        if !v.Translatable() {
-            return nil // pass through
-        }
-        conf := t.Cfg.(*MyToolConfig)
-        text := v.SourceText()
-        if conf.Uppercase {
-            text = strings.ToUpper(text)
-        }
-        v.SetTargetText(model.LocaleID(conf.TargetLocale), text)
-        return nil
-    }
-    return t
+// Config holds the settings of the calm-check tool.
+type Config struct {
+	Max int `json:"max" schema:"title=Exclamation marks,description=How many one text may have,default=1,min=0"`
+}
+
+func (c *Config) ToolName() string { return "calm-check" }
+func (c *Config) Reset()           { c.Max = 1 }
+func (c *Config) Validate() error  { return nil }
+
+// New returns a tool that reports a text with too many exclamation marks.
+func New(cfg *Config) *tool.BaseTool {
+	t := &tool.BaseTool{
+		ToolName:        "calm-check",
+		ToolDescription: "Reports a text with too many exclamation marks",
+		Cfg:             cfg,
+	}
+	t.Annotate = func(b tool.BlockView) error {
+		limit := t.Cfg.(*Config).Max
+		n := strings.Count(b.SourceText(), "!")
+		if !b.Translatable() || n <= limit {
+			return nil
+		}
+		check.Annotate(b, "calm-check", []check.Finding{{
+			Category: "punctuation",
+			Message:  fmt.Sprintf("Exclamation marks: %d. Limit: %d.", n, limit),
+		}})
+		return nil
+	}
+	return t
 }
 ```
 
-## Declaring a parameter schema with struct tags {#declaring-a-parameter-schema-with-struct-tags}
+`Translatable()` is false for text that has to stay as it is, such as code. A finding
+reports by default. Set `Fails: true` to make it fail a check.
 
-Define a config struct with exported fields. The `schema` struct tag controls how each field appears in the generated schema:
-
-```go
-type MyToolConfig struct {
-    TargetLocale string `json:"target_locale" schema:"description=Target locale for output"`
-    Uppercase    bool   `json:"uppercase"    schema:"description=Convert text to uppercase,default=false"`
-    MaxLength    int    `json:"maxLength"    schema:"description=Maximum output length (0 = unlimited),default=0"`
-    Mode         string `json:"mode"         schema:"description=Processing mode,enum=fast|thorough|balanced,default=balanced"`
-}
-```
-
-### Supported struct tag keys {#supported-struct-tag-keys}
-
-| Key           | Example                     | Purpose                          |
-| ------------- | --------------------------- | -------------------------------- |
-| `description` | `description=Target locale` | Human-readable field description |
-| `default`     | `default=true`              | Default value                    |
-| `enum`        | `enum=fast\|thorough`       | Allowed values (pipe-separated)  |
-| `min`         | `min=0`                     | Minimum numeric value            |
-| `max`         | `max=100`                   | Maximum numeric value            |
-| `widget`      | `widget=regexBuilder`       | UI widget hint                   |
-| `placeholder` | `placeholder=en`            | Input placeholder text           |
-| `group`       | `group=validation`          | Parameter group ID               |
-
-### Go type to JSON Schema type mapping {#go-type-to-json-schema-type-mapping}
-
-| Go type                      | JSON Schema type |
-| ---------------------------- | ---------------- |
-| `bool`                       | `boolean`        |
-| `string`                     | `string`         |
-| `int`, `int64`, `uint`, etc. | `integer`        |
-| `float32`, `float64`         | `number`         |
-| `[]T`                        | `array`          |
-| `map`, `struct`              | `object`         |
-
-`schema.FromStruct()` skips interface, function and channel fields.
-
-## How schema.FromStruct() works {#how-schemafromstruct-works}
-
-The `schema.FromStruct()` function uses Go reflection to inspect a config struct and produce a `ComponentSchema`:
+## Register it {#registering-with-registerwithschema}
 
 ```go
-import "github.com/neokapi/neokapi/core/schema"
-
-s := schema.FromStruct(&MyToolConfig{}, schema.ToolMeta{
-    ID:          "my-tool",
-    Category:    "transform",
-    DisplayName: "My Tool",
-})
-```
-
-The function:
-
-1. Iterates over exported struct fields
-2. Maps Go types to JSON Schema types
-3. Parses `schema` struct tags for metadata (description, default, enum, widget, etc.)
-4. Extracts `group` tags to build `ui:groups` for the UI
-5. Uses `json` struct tags for field names, falling back to the field name in snake_case (`FillIfTargetIsEmpty` becomes `fill_if_target_is_empty`). Config keys are snake_case; a `json` tag must be too
-6. Generates a `ComponentSchema` with `toolMeta` metadata
-
-### Parameter groups {#parameter-groups}
-
-Fields with a `group` tag are organized into collapsible sections in the UI:
-
-```go
-type CheckConfig struct {
-    CheckLeadingWS  bool `schema:"description=Check leading whitespace,default=true,group=whitespace"`
-    CheckTrailingWS bool `schema:"description=Check trailing whitespace,default=true,group=whitespace"`
-    CheckEmptyTarget bool `schema:"description=Check empty translations,default=true,group=content"`
-}
-```
-
-This produces two collapsible groups ("Whitespace" and "Content") in the generated form.
-
-## Registering with RegisterWithSchema() {#registering-with-registerwithschema}
-
-Use `RegisterWithSchema()` instead of `Register()` to include the schema in the
-registry, and pair it with `SetConfigFactory()` so a YAML step's `config:` map
-is passed to the tool. The plain factory builds a tool with default config; the
-config factory receives the step's map and the run's target language, decodes
-the map into the config struct, and builds the tool from that. Without it, a
-step's `config:` is discarded, because the registry can then call only the
-plain factory. The framework's own tools are tested against this invariant:
-
-```go
-import (
-    "bytes"
-    "encoding/json"
-
-    "github.com/neokapi/neokapi/core/registry"
-    "github.com/neokapi/neokapi/core/schema"
-    "github.com/neokapi/neokapi/core/tool"
-)
-
-func RegisterAll(reg *registry.ToolRegistry) {
-    reg.RegisterWithSchema("my-tool", func() tool.Tool {
-        return NewMyTool(&MyToolConfig{})
-    }, toolSchema(&MyToolConfig{}, "my-tool", "My Tool", "transform"))
-
-    // Called for a YAML step (or `kapi exec my-tool --flag ...`): the map holds
-    // the step's config keys, targetLang the run's --target-lang.
-    reg.SetConfigFactory("my-tool", func(config map[string]any, targetLang string) (tool.Tool, error) {
-        cfg := &MyToolConfig{TargetLocale: targetLang}
-        if err := decodeConfig(config, cfg); err != nil {
-            return nil, err
-        }
-        return NewMyTool(cfg), nil
-    })
-}
-
-// decodeConfig maps config keys onto the struct by its json tags and rejects
-// keys the struct does not declare.
-func decodeConfig(config map[string]any, into any) error {
-    raw, err := json.Marshal(config)
-    if err != nil {
-        return err
-    }
-    dec := json.NewDecoder(bytes.NewReader(raw))
-    dec.DisallowUnknownFields()
-    return dec.Decode(into)
-}
-
-// Helper to reduce boilerplate
-func toolSchema(cfg any, id, displayName, category string) *schema.ComponentSchema {
-    return schema.FromStruct(cfg, schema.ToolMeta{
-        ID:          id,
-        Category:    category,
-        DisplayName: displayName,
-    })
-}
-```
-
-Once registered with a schema:
-
-- `kapi tools` shows the tool with its description and category
-- The web UI renders a dynamic configuration form (via `SchemaForm`)
-- The CLI can validate tool config before execution
-- `reg.Schema("my-tool")` returns the schema for programmatic access
-
-## Full example: creating a custom tool {#full-example-creating-a-custom-tool}
-
-This tool wraps text in a prefix and a suffix, and declares both as parameters:
-
-```go
-package wraptext
-
-import (
-    "bytes"
-    "encoding/json"
-    "fmt"
-
-    "github.com/neokapi/neokapi/core/model"
-    "github.com/neokapi/neokapi/core/registry"
-    "github.com/neokapi/neokapi/core/schema"
-    "github.com/neokapi/neokapi/core/tool"
-)
-
-// Config
-type WrapTextConfig struct {
-    Prefix       string `json:"prefix"       schema:"description=Text prepended to each block,default=["`
-    Suffix       string `json:"suffix"       schema:"description=Text appended to each block,default=]"`
-    TargetLocale string `json:"target_locale" schema:"description=Target locale,placeholder=en"`
-    SourceOnly   bool   `json:"sourceOnly"   schema:"description=Wrap source text only,default=false"`
-}
-
-func (c *WrapTextConfig) ToolName() string { return "wrap-text" }
-func (c *WrapTextConfig) Reset()           { c.Prefix = "["; c.Suffix = "]" }
-
-// Tool
-func NewWrapTextTool(cfg *WrapTextConfig) *tool.BaseTool {
-    t := &tool.BaseTool{
-        ToolName:        "wrap-text",
-        ToolDescription: "Wraps block text with prefix and suffix",
-        Cfg:             cfg,
-    }
-    // It can rewrite the source (SourceOnly), so it sets Transform. A
-    // transformer is a read-only edit producer: it returns an EditPlan and the
-    // framework applier performs the rewrite, applying the edits and rebasing
-    // surviving run-anchored overlays. The structured Edits (here two pure
-    // insertions) are what lets the applier rebase rather than drop overlays.
-    t.Transform = func(v tool.BlockView) (tool.EditPlan, error) {
-        conf := t.Cfg.(*WrapTextConfig)
-        text := v.SourceText()
-        wrapped := fmt.Sprintf("%s%s%s", conf.Prefix, text, conf.Suffix)
-        var plan tool.EditPlan
-        if conf.SourceOnly {
-            n := len([]rune(text))
-            plan.NewRuns = []model.Run{{Text: &model.TextRun{Text: wrapped}}}
-            plan.Edits = []model.RunEdit{
-                {Start: 0, End: 0, NewLen: len([]rune(conf.Prefix))}, // insert prefix
-                {Start: n, End: n, NewLen: len([]rune(conf.Suffix))}, // append suffix
-            }
-        } else {
-            plan.SetTarget(model.LocaleID(conf.TargetLocale),
-                []model.Run{{Text: &model.TextRun{Text: wrapped}}})
-        }
-        return plan, nil
-    }
-    return t
-}
-
-// Registration
+// Register adds the tool to a registry under its name.
 func Register(reg *registry.ToolRegistry) {
-    s := schema.FromStruct(&WrapTextConfig{}, schema.ToolMeta{
-        ID:          "wrap-text",
-        Category:    "transform",
-        DisplayName: "Wrap Text",
-    })
-    reg.RegisterWithSchema("wrap-text", func() tool.Tool {
-        return NewWrapTextTool(&WrapTextConfig{Prefix: "[", Suffix: "]"})
-    }, s)
-    // Without this, the `config:` block of a YAML step is never passed to the tool.
-    reg.SetConfigFactory("wrap-text", func(config map[string]any, targetLang string) (tool.Tool, error) {
-        cfg := &WrapTextConfig{TargetLocale: targetLang}
-        cfg.Reset()
-        raw, err := json.Marshal(config)
-        if err != nil {
-            return nil, err
-        }
-        dec := json.NewDecoder(bytes.NewReader(raw))
-        dec.DisallowUnknownFields()
-        if err := dec.Decode(cfg); err != nil {
-            return nil, fmt.Errorf("wrap-text: %w", err)
-        }
-        return NewWrapTextTool(cfg), nil
-    })
+	defaults := &Config{}
+	defaults.Reset()
+	reg.RegisterWithSchema("calm-check",
+		func() tool.Tool { return New(defaults) },
+		schema.FromStruct(defaults, schema.ToolMeta{
+			ID:          "calm-check",
+			DisplayName: "Calm check",
+			Category:    schema.CategoryQuality,
+			Cardinality: schema.Monolingual,
+			Produces:    []schema.IOPort{schema.Port(model.OverlayCheck, model.SideSource)},
+		}))
+
+	// The settings of a flow step and the flags of `kapi exec` arrive here.
+	reg.SetConfigFactory("calm-check", func(config map[string]any, _ string) (tool.Tool, error) {
+		cfg := &Config{}
+		cfg.Reset()
+		if err := schema.ApplyConfig(config, cfg); err != nil {
+			return nil, fmt.Errorf("calm-check: %w", err)
+		}
+		return New(cfg), nil
+	})
 }
 ```
 
-Use the tool from the CLI:
+| Part | Without it |
+| --- | --- |
+| `SetConfigFactory` | The tool always runs with its defaults, and the settings of a step are lost |
+| `Produces` with `model.OverlayCheck` | `kapi exec` prints no findings |
+| `Cardinality: schema.Monolingual` | The tool counts as one that compares two languages, and takes `--target-lang` |
 
-```bash
-kapi exec wrap-text input.json --target-lang fr --prefix ">> " --suffix " <<"
+A tool that writes or reads a translation gets the language of the run as the second
+argument of the config factory. [The tool system](/contribute/architecture/engine/tool-system#locale-cardinality)
+describes the kinds of tools and what each one declares.
+
+To build the tool into kapi, call `Register` from `RegisterAll` in
+[`core/tools/register.go`](https://github.com/neokapi/neokapi/blob/main/core/tools/register.go).
+In a Go program of your own, call it on the registry you create with
+`registry.NewToolRegistry()`.
+
+## Test it {#test-it}
+
+```go
+func TestCalmCheck(t *testing.T) {
+	reg := registry.NewToolRegistry()
+	Register(reg)
+	calm, err := reg.NewToolWithConfig("calm-check", map[string]any{"max": 0}, "")
+	require.NoError(t, err)
+
+	b := &model.Block{ID: "greeting", SourceLocale: "en", Translatable: true}
+	b.SetSourceText("Your report is ready!")
+	_, err = calm.(*tool.BaseTool).ApplyContext(t.Context(), &model.Part{Type: model.PartBlock, Resource: b})
+	require.NoError(t, err)
+
+	findings := check.Findings(tool.NewBlockView(b))
+	require.Len(t, findings, 1)
+	assert.Equal(t, "Exclamation marks: 1. Limit: 0.", findings[0].Message)
+}
 ```
 
-Or in a YAML flow:
+The test takes the tool from the registry, so it also covers the settings.
+[Testing Strategy](/contribute/testing) describes the tests of the built-in tools.
+
+## Run it {#run-it}
+
+kapi makes a flag of each setting:
+
+```text
+$ kapi exec calm-check page.md --max 1
+  outcome  rule                    location           message
+  REPORTS  calm-check.punctuation  page.md:welcome/p  Exclamation marks: 2. Limit: 1.
+
+0 failing, 1 reported · score 99/100
+```
+
+In a [flow](/contribute/flow-authoring), the settings go under `config`:
 
 ```yaml
-steps:
-  - tool: wrap-text
-    config:
-      prefix: ">> "
-      suffix: " <<"
+flows:
+  tidy:
+    steps:
+      - tool: calm-check
+        config:
+          max: 0
 ```
 
-The run's `--target-lang` is passed to the tool through the config factory's
-`targetLang` argument, so the step declares no locale of its own.
+## Settings {#declaring-a-parameter-schema-with-struct-tags}
 
-`kapi exec` offers `--target-lang` from the tool's locale contract, and
-`--source-lang` on every tool. `wrap-text` declares no `Cardinality`, so it is
-treated as bilingual and takes a target language. A tool that works on the
-source alone declares `Cardinality: schema.Monolingual`, and its command offers
-no `--target-lang`. A monolingual tool that also works on a target when the run
-has one adds `Accepts: []string{schema.AcceptsTargetLanguage}`, and one whose
-result depends on the source language adds `schema.AcceptsSourceLanguage`. See
-[locale cardinality](/contribute/architecture/engine/tool-system#locale-cardinality).
+Each exported field of the config struct is a setting, except one with `schema:"-"`. Its
+`json` tag is the name in `kapi.yaml`, in snake_case. The `schema` tag describes it for the
+command line, for the forms in the apps, and for the [Tool Reference](/tools).
+
+### Keys of the schema tag {#supported-struct-tag-keys}
+
+| Key | Example | What it sets |
+| --- | --- | --- |
+| `title` | `title=Exclamation marks` | The label in a form |
+| `description` | `description=How many one text may have` | The help text |
+| `default` | `default=1` | The value that is shown as the default |
+| `enum` | `enum=fast\|thorough` | The allowed values |
+| `min`, `max` | `min=0` | The range of a number |
+| `group` | `group=whitespace` | The section of the form it belongs to |
+| `widget` | `widget=regexBuilder` | A special form field |
+| `placeholder` | `placeholder=en` | The example text in an empty field |
+| `path` | `path=file` | The setting is a file or a `directory`, so an agent may use only the folders you allow |
+| `showIf` | `showIf=mode:fast` | The form shows the field only when another one has this value |
+| `order` | `order=2` | The place in the form |
+
+`default` is for display only. Set the same value in `Reset`.
+
+### Types {#go-type-to-json-schema-type-mapping}
+
+| Go | Schema |
+| --- | --- |
+| `bool` | `boolean` |
+| `string` | `string` |
+| `int`, `int64`, `uint` | `integer` |
+| `float32`, `float64` | `number` |
+| `[]T` | `array` |
+| `map`, `struct` | `object` |
+
+Fields with an interface, a function or a channel are left out.
+
+## When one text at a time is not enough {#overriding-process}
+
+To collect something over a whole document, or to send out more parts than come in, embed
+`tool.BaseTool` in a type of your own and write its `Process` method. Watch `ctx` on every
+receive and every send, or a cancelled run hangs:
+
+```go
+type Counter struct{ tool.BaseTool }
+
+func (c *Counter) Process(ctx context.Context, in <-chan *model.Part, out chan<- *model.Part) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case part, ok := <-in:
+			if !ok {
+				return nil // The document has ended.
+			}
+			select {
+			case out <- part:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+}
+```
+
+Leave `out` open: the executor closes it. A tool that needs the results of earlier runs in a
+project implements [`SessionTool`](/contribute/interfaces#sessiontool-random-access-to-project-block-state).
 
 ## Related {#related}
 
-- [The tool system](/contribute/architecture/engine/tool-system): the handler views, locale cardinality and side effects.
-- [YAML Flow Authoring](/contribute/flow-authoring): placing a tool in a flow.
-- [Interface Reference](/contribute/interfaces): the `Tool` and `BaseTool` definitions.
-- [Testing Strategy](/contribute/testing): how tools are tested.
+- [YAML Flow Authoring](/contribute/flow-authoring): put tools in order.
+- [Interface Reference](/contribute/interfaces): the Go interfaces behind this page.
+- [The tool system](/contribute/architecture/engine/tool-system): what each handler may do, and why.

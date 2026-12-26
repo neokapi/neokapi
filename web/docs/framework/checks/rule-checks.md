@@ -116,4 +116,4 @@ view, a CI gate) reads every kind of finding from one place.
 - [Tools](/framework/tools): how a check fits the tool model.
 - [Tool Reference](/tools): the generated list of check tools and their parameters.
 - [Terminology](/framework/terminology): terminology enforcement as its own check family.
-- [Implementing a Tool](/contribute/tools): writing a custom check.
+- [Write a tool](/contribute/tool-authoring): writing a custom check.
