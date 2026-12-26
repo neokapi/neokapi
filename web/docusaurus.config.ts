@@ -291,6 +291,10 @@ const config: Config = {
           { from: "/kapi/cli", to: "/kapi/overview" },
           { from: "/kapi/desktop/tour", to: "/kapi/desktop/overview" },
           {
+            from: "/kapi/desktop/recipes/connect-an-assistant",
+            to: "/kapi/get-started/use-with-claude",
+          },
+          {
             from: "/kapi/desktop/recipes/author-a-project-visually",
             to: "/kapi/get-started/first-project",
           },

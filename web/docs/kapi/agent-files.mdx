@@ -1,0 +1,119 @@
+---
+title: Files and hooks for agents
+slug: /kapi/agent-files
+description: "The files kapi connect writes for each agent, the setup by hand, how kapi tells an agent from a person, and what the Claude Code hooks return."
+keywords: [kapi connect, kapi init, .mcp.json, .cursor/mcp.json, .codex/config.toml, SKILL.md, agent skills, MCP, Claude Desktop, hooks, PreToolUse, PostToolUse, Stop, KAPI_ACTOR]
+---
+
+# Files and hooks for agents
+
+For the person who sets up a project for others, or who uses a client that kapi
+does not configure. To connect an agent, start with [Connect your
+agent](/kapi/get-started/use-with-claude).
+
+## The files {#files}
+
+| Agent | Its own files |
+| --- | --- |
+| Claude Code | `.mcp.json` with the `kapi` server, and the kapi skill in `.claude/skills/kapi/` |
+| Cursor | `.cursor/mcp.json` with the `kapi` server |
+| VS Code | `.vscode/mcp.json` with the `kapi` server |
+| Codex | `.codex/config.toml` with the `kapi` server, read once you trust the repository |
+| Any tool that reads `SKILL.md` | the kapi skill in `.agents/skills/kapi/` |
+| Claude Desktop, from Kapi Desktop only | a `kapi` entry in your own `claude_desktop_config.json`, after you confirm |
+
+Every agent also gets the rules:
+
+- `.kapi/rules.md` holds the rules of the project.
+- `CLAUDE.md` and `AGENTS.md` load it with the line `@.kapi/rules.md`.
+- A folder with rules of its own gets a file in `.claude/rules/`. Claude Code
+  loads it when it reads a file in that folder.
+
+`kapi connect` and `kapi init` report each file as created, updated, kept or
+deleted. Run `kapi connect` again after you add a target language, so the server
+entry gets the translation tools, and after an update of kapi.
+
+Claude Desktop has one file for all your projects:
+`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and
+`%APPDATA%\Claude\claude_desktop_config.json` on Windows. Kapi Desktop shows the
+file and asks you before it changes it. Restart Claude Desktop afterwards.
+
+What kapi leaves alone:
+
+- the text you wrote in `CLAUDE.md` and `AGENTS.md`
+- an entry called `kapi` that you wrote or changed
+- your own files in a skill folder
+- the folder of an agent that the project does not use
+
+To choose what a new project gets, use `kapi init --agents claude-code,cursor`,
+`--agents all` or `--agents none`. `--no-rules-files` leaves out the rules files.
+
+## Set it up by hand {#set-it-up-by-hand}
+
+The agent needs `kapi` on your `PATH`, and no key.
+
+**A skill**, for an agent that runs commands in a terminal:
+
+```bash
+npx skills add neokapi/agent-skills --skill kapi     # add -a <tool> for one tool
+npx skills update kapi                               # later, to update it
+```
+
+**The MCP server**, for an agent in an editor or in Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "kapi": {
+      "type": "stdio",
+      "command": "kapi",
+      "args": ["mcp", "--project", "kapi.yaml"]
+    }
+  }
+}
+```
+
+VS Code reads the same list under `servers`. Without `--project`, the server uses
+the project above the folder it was started in. For a project with target
+languages, add `"--tools", "writing,translation"` to the arguments. The
+[MCP server reference](/reference/mcp) has the file for each client and every
+tool.
+
+## Who recorded something {#who-recorded-something}
+
+What an agent records waits for a person, and what you record is your decision.
+kapi recognises Claude Code, Codex and every client of the MCP server. In another
+tool that runs `kapi` for an agent, set `KAPI_ACTOR=agent` in its environment. See
+[who recorded a note](/kapi/context-decisions#how-kapi-knows-who-recorded-a-note).
+
+## The hooks in Claude Code {#hooks}
+
+The kapi plugin for Claude Code has three hooks:
+
+| Hook | When | What it does |
+| --- | --- | --- |
+| `PreToolUse` | before an edit | Denies an edit to a translated file that kapi writes, and shows which source to change |
+| `PostToolUse` | after an edit | Runs `kapi check` on the file and returns the failing findings |
+| `Stop` | when Claude wants to finish | Runs `kapi check --ship`, and blocks the stop while a gate fails |
+
+`kapi connect` shows the hooks as pending until the settings of the project, or
+your own Claude Code settings, enable the plugin.
+
+### What a hook returns {#the-hook-decision-protocol}
+
+A hook prints JSON and always ends with exit code `0`. Claude Code takes any
+other code for a broken hook and ignores the output.
+
+| What happened | Result | Output |
+| --- | --- | --- |
+| The edited file has a failing finding | The edit stays. Claude reads each finding with its fix | `{"decision":"block","reason":"…"}` |
+| A gate fails | Claude goes on working | `{"decision":"block","reason":"…"}` |
+| The file is a translation that kapi writes | The edit is denied. Claude reads which source and language to change | `permissionDecision` is `deny`, with a `permissionDecisionReason` |
+| Nothing failed, or there is no project | Claude goes on | nothing |
+| **The hook could not run** | Claude goes on without the check | `{"systemMessage":"…"}`, and the same warning on stderr |
+
+A hook that cannot run never blocks your work, so read the warning. It happens
+when `kapi.yaml` needs a plugin that is not installed, when kapi cannot open the
+folder of the session, or when Claude Code sends something kapi cannot read. For a
+check that must hold, run `kapi check --ship` [in
+CI](/kapi/recipes/ship-gates-and-ci) as well.

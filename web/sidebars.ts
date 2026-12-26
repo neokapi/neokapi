@@ -35,11 +35,6 @@ const sidebars: SidebarsConfig = {
         { type: "doc", id: "kapi/get-started/use-with-claude", label: "Connect your agent" },
         {
           type: "doc",
-          id: "kapi/desktop/recipes/connect-an-assistant",
-          label: "Connect one in Kapi Desktop",
-        },
-        {
-          type: "doc",
           id: "kapi/desktop/overview",
           label: "Kapi Desktop",
           key: "kapi-desktop-overview",
@@ -145,6 +140,7 @@ const sidebars: SidebarsConfig = {
           id: "kapi/recipes/memory-and-terms-storage",
           label: "Where terms and translations live",
         },
+        { type: "doc", id: "kapi/agent-files", label: "Files and hooks for agents" },
         { type: "doc", id: "kapi/direct-execution-layer", label: "Tools and flows" },
         { type: "doc", id: "kapi/desktop/recipes/build-a-flow-visually", label: "Build a flow" },
         { type: "doc", id: "kapi/desktop/recipes/manage-plugins", label: "Manage plugins" },
