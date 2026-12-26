@@ -141,7 +141,7 @@ curl "$SERVER/api/v1/<workspace>/connectors/<id>/deliveries/<delivery>" \
   -H "Authorization: Bearer $KAPI_SERVER_TOKEN"
 ```
 
-| Field | What it says |
+| Field | What it shows |
 | --- | --- |
 | `state` | `running`, `done` or `failed` |
 | `written`, `files` | How many files are written, of how many |
