@@ -183,7 +183,7 @@ export function Loop() {
             n={5}
             title="The next draft starts there"
             body={t(
-              "An agent looks up what applies before it writes. If the old word slips in, the check names the sentence.",
+              "An agent looks up what applies before it writes. If the old word slips in, the check marks the sentence.",
             )}
           >
             <Frame path="docs/plans.md" meta={t("Draft by an agent")}>

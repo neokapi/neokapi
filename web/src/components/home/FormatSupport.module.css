@@ -18,8 +18,7 @@
   margin: 0;
 }
 
-.family ul,
-.legend {
+.family ul {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 1.5rem;
@@ -28,49 +27,16 @@
   list-style: none;
 }
 
-.family li,
-.legend li {
+.family li {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
   margin: 0;
 }
 
-.readOnly {
+.note {
   font-size: 0.8rem;
   color: var(--ifm-color-emphasis-700);
-}
-
-/* Four steps, filled up to the format's level. */
-.meter {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.meter > span {
-  width: 5px;
-  height: 0.8rem;
-  border: 1px solid var(--ifm-color-emphasis-600);
-  border-radius: 1px;
-}
-
-.meter > .on {
-  border-color: var(--ifm-color-primary);
-  background: var(--ifm-color-primary);
-}
-
-.legend {
-  font-size: 0.85rem;
-  color: var(--ifm-color-emphasis-800);
-}
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 @media (max-width: 700px) {
