@@ -13,7 +13,7 @@ does and what you do next.
 
 | What you see | Why, and what to do |
 | --- | --- |
-| **A correction was not saved** | Somebody changed the text after you read it. **See your correction** shows both. **Save my version** writes yours over it, and **Keep the current text** leaves it. Your wording is kept on the phone for a day. |
+| **A correction was not saved** | Somebody changed the text after you read it. **See your correction** shows both. **Save my version** writes yours over it, and **Keep the current text** leaves it. Your wording stays on the phone until you choose. |
 | **A translation has no card** | It takes more than the phone shows: it was rejected, it fails a check, it is long, or the original changed after it was approved. Open [Review](/server/review) on a computer. |
 | **You cannot approve a text you wrote** | Your workspace asks for a second person. See [Members and roles](/server/members-and-roles#governance-controls). |
 | **A change to a term is still waiting after you kept it** | A colleague's change to the same rule waits for review, so your answer is saved as a suggestion. |
