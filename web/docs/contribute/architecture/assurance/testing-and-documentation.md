@@ -287,7 +287,8 @@ a collection. A pseudo locale (`qps`) marks text so a missing string
 stands out in English. The site can also build from published translations.
 The source locale fails the build for a broken link. In a target locale
 the same problem produces a warning while the translation catches up.
-A successful source build alone says nothing about target coverage.
+A successful source build does not show how much of a target language is
+translated.
 
 Architecture decisions are grouped by concern. When a subsystem changes, its
 decision is **updated in place**; new decisions are not appended by date. Each

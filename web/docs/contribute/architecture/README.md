@@ -8,8 +8,8 @@ keywords: [architecture decisions, neokapi, framework design, content model, con
 
 # Architecture
 
-These pages describe how neokapi is built: what each part is for, what it
-promises the parts around it, and why. They cover the content engine, kapi,
+These pages describe how neokapi is built: what each part is for, what the parts
+around it can rely on, and why. They cover the content engine, kapi,
 Kapi Desktop and the plugins in this repository. All of that code is Apache-2.0.
 
 Each page describes the part as it is **now**. When a part changes, its page
@@ -37,10 +37,10 @@ How content is read, processed, written and extended.
 | [The tool system](engine/tool-system.md) | What a processing step is and what it may change |
 | [Flows and I/O binding](engine/flows-and-io-binding.md) | Where a run takes its content from and where the result goes |
 | [The plugin system](engine/plugin-system.md) | How kapi finds plugins and runs them as separate processes |
-| [Execution trust](engine/execution-trust.md) | How a person approves code that a project wants to run |
+| [Execution trust](engine/execution-trust.md) | How a person approves the code that a project runs |
 | [Model and translation providers](engine/model-providers.md) | How language models and translation services are connected |
 | [Document structure tiers](engine/document-structure-tiers.md) | How structure is recovered from a document that states little of it, such as a PDF |
-| [The change contract](engine/the-change-contract.md) | The one way to make an edit, and when an edit is refused |
+| [The change contract](engine/the-change-contract.md) | The one way to make an edit, and when an edit is rejected |
 | [Check functions](engine/check-functions.md) | Checks that run as sandboxed WebAssembly modules |
 
 ## Context {#context}
@@ -78,7 +78,7 @@ Where people and agents use the engine.
 | [The review model](surfaces/context-centric-review.md) | What a reviewer sees and how a decision is made |
 | [In-app help](surfaces/in-app-help.md) | How the desktop app shows the docs as its help |
 | [Shared project screens](surfaces/shared-project-screens.md) | How the desktop and the web show the same project |
-| [Passages: a place in its document](surfaces/passages.md) | How a place in a document is named, shown and linked to |
+| [Passages: a place in its document](surfaces/passages.md) | How a place in a document is addressed, shown and linked to |
 
 ## Multilingual {#multilingual}
 
@@ -117,8 +117,8 @@ What a server does so that kapi can work against it.
 
 ## Not built yet {#not-built-yet}
 
-These parts are known to be missing. The page that describes one says so where
-it belongs, in the same words, and the issue tracks the work.
+These parts are missing. The page about each part has a note with the same
+words, and the issue tracks the work.
 
 | What is missing | Page | Issue |
 | --- | --- | --- |
@@ -135,7 +135,7 @@ There are two kinds of page. The menu lists the first, and the second are
 beside the page they belong to:
 
 - An **architecture decision** describes the purpose of a part, its boundaries
-  and its contracts: what each side promises, the states, the invariants and
+  and its contracts: what each side guarantees, the states, the invariants and
   what happens on failure. It leaves out internals, so it stays accurate after a
   rewrite.
 - An **implementation note** describes how the code meets one of those contracts:
@@ -160,11 +160,11 @@ Reviewers compare the claims and diagrams with the implementation.
 
 To add a decision, add a file to its area's directory and link it from this page.
 `sidebar_position` sets its place in the menu. To retire one, redirect its slug
-in `web/docusaurus.config.ts`. A new note names its decision in the front matter
-(`architecture:`) and in its first line, which also places it beside that decision. The
-decision lists it in the closing **Implementation notes** section, or states
-`None.` there when it has none. Link the note from the
-[list of all notes](/contribute/implementation/index) too.
+in `web/docusaurus.config.ts`. In a new note, set its decision in the front
+matter (`architecture:`) and link it in the first line. This also places the
+note beside that decision. The decision lists it in the closing **Implementation
+notes** section, or states `None.` there when it has none. Link the note from
+the [list of all notes](/contribute/implementation/index) too.
 
 A page describes what exists. When a part of a decision is not built, say so at
 that point in a `:::note[Not built yet]` with a link to its issue, and add the

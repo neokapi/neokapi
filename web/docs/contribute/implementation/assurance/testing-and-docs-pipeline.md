@@ -52,7 +52,7 @@ same name (`make check-eval`, `make conversion-eval`, `make context-eval`,
 `make batch-eval`, `make authoring-eval`, `make skill-eval`, `make mcp-eval`),
 a `-publish` variant where a run costs calls, and a committed dataset under
 `bench/results/`. `make eval-index` rebuilds `docs/internals/eval-index.md`,
-which says what each eval covers, what it misses, its latest number and where
+which lists what each eval covers, what it misses, its latest number and where
 the dataset is. Each card reads its date from its dataset, so nobody types it
 on the card.
 

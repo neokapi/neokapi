@@ -66,7 +66,7 @@ language of each returned file.
 
 For XLIFF and PO, `-i` accepts a file, a glob or a directory and can be
 repeated. One batch can mix languages and formats. With no input, `merge`
-writes the project's stored targets to the files named by `kapi.yaml`.
+writes the project's stored targets to the target paths in `kapi.yaml`.
 
 Both verbs resolve the project like every project-aware command: an explicit
 `-p`, then `KAPI_PROJECT`, then the git-style upward walk to a `kapi.yaml` ([the project model](../context/project-model.md)). `merge` needs a project or a
@@ -150,9 +150,9 @@ governance pass about that content are stored stand-off on an anchor
 conclusion, and kapi keeps it in both directions.
 
 **Reading.** An `<mrk type="term">` becomes a term overlay span. Every other
-`<mrk>` type becomes an `xliff2:mrk` span with its declared type. A marker this
-engine does not understand still records someone's decision, so the reader
-keeps it. The reader collects `<sm>`/`<em>` pairs the same way, because XLIFF 2
+`<mrk>` type becomes an `xliff2:mrk` span with its declared type. A marker of a
+type unknown to kapi still records someone's decision, so the reader keeps it.
+The reader collects `<sm>`/`<em>` pairs the same way, because XLIFF 2
 uses them for a span that does not need to nest. An `<sm>` with no `<em>` marks
 nothing and is dropped. The same cursor walk that builds the segment spans
 moves the marker positions onto the block.

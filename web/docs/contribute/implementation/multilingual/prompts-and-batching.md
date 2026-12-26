@@ -56,10 +56,10 @@ stays pending. The host counts the repeat in the state store
 exported), and the run reports the count in one line.
 
 The rejections section comes after the steering sections (voice and terms).
-Its heading says that the notes describe what was wrong with earlier drafts and
-do not change the rules above. Each note is quoted (`strconv.Quote`, so a quote
-inside it cannot close it) and cut at `prompt.MaxNoteRunes`. In a batch, the
-rule about `rejected_drafts` is a separate section after the terms, and each
+Its heading states that the notes describe what was wrong with earlier drafts
+and do not change the rules above. Each note is quoted (`strconv.Quote`, so a
+quote inside it cannot close it) and cut at `prompt.MaxNoteRunes`. In a batch,
+the rule about `rejected_drafts` is a separate section after the terms, and each
 note in the payload is cut the same way. The term check after drafting remains
 the gate, and no check step receives the feedback. Only the host can pass the
 feedback to a step (`tool.TakeReviewFeedback` rejects any other value). A

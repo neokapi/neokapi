@@ -95,7 +95,7 @@ GOWORK=off go -C kapi list -mod=readonly -deps ./cmd/kapi
 
 The output includes `host/venue/contextbackend` and `host/venue/client`.
 [Server protocol](../../architecture/server/server-protocol.md#two-contracts)
-explains which operations run in that process.
+describes which operations run in that process.
 
 ## Locale functions {#locale-functions}
 

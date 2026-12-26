@@ -145,12 +145,13 @@ consumer that takes the blocks in order gets the words of every language from
 
 `TablesBefore` and `TablesAfter` on the same annotation hold the sizes of the
 tables without any text that stand beside the block, and the colours of their
-cells. `ColSpan` and `RowSpan` say how many columns and rows a merged cell covers.
+cells. `ColSpan` and `RowSpan` are the number of columns and rows a merged cell
+covers.
 
-A document can claim any number, so nothing reads these fields as they stand.
-`Block.TablePlace` holds a place to the largest table there is, and
-`model.CheckedBlanks` drops what is no colour. `projection.TableCells` and, in
-TypeScript, `tableGrid` turn the places into rows and columns. Both follow
+A document can contain any number here, so the code checks these fields before
+it uses them. `Block.TablePlace` holds a place to the largest table there is,
+and `model.CheckedBlanks` drops what is no colour. `projection.TableCells` and,
+in TypeScript, `tableGrid` turn the places into rows and columns. Both follow
 `core/projection/testdata/table-layout.json`. A reader fills the fields through
 `format.TableSizes`, which also limits how many coloured empty cells a table
 records: 1,000, and 20 more for each of its texts. Beyond that the colour is
@@ -170,14 +171,15 @@ nothing to a server.
 **Word.** `core/formats/openxml/wml_appearance.go` resolves the styles in the
 order Word does: document defaults, the table style with its conditional parts,
 the paragraph style, the character style, then what the run states. A chain of
-styles is followed for a limited number of links, and a style that names itself
-ends its chain. `theme.go` reads the twelve colours of the theme and works out
-tints and shades. The size is measured against the document's default paragraph
-style over the document defaults. A document that states neither has the 10 points
-of the standard. The size of a heading is measured against its own style, because
-its role already says that it is large. The part of a table style for the last row is applied only where
-the file marks the row with `w:cnfStyle`, and a document that maps the theme
-colours to other names (`w:clrSchemeMapping`) is read without that mapping.
+styles is followed for a limited number of links, and the chain ends at a style
+that is already in it. `theme.go` reads the twelve colours of the theme and
+works out tints and shades. The size is measured against the document's default
+paragraph style over the document defaults. A document that states neither has
+the 10 points of the standard. The size of a heading is measured against its own
+style, because a heading is large by its role. The part of a table style
+for the last row is applied only where the file marks the row with `w:cnfStyle`,
+and a document that maps the theme colours to other names (`w:clrSchemeMapping`)
+is read without that mapping.
 
 **PowerPoint.** `pptx_appearance.go` in the same package follows a text from its
 run to its paragraph, the list style of its shape, the placeholder of the layout,
@@ -196,22 +198,23 @@ These parts of a presentation are not read:
   without its colour.
 - A gradient, a picture and a see-through fill. The colour of a text on them is
   left out.
-- A table style that the file names and does not describe. The cells have no
+- A table style that the file refers to and does not define. The cells have no
   colour then.
 - The factor by which a shape shrinks its text to fit.
 
 **Excel.** `sml_appearance.go` in the same package takes the look of a cell from
-the entry of `cellXfs` that the cell names: its font, its fill and its alignment.
-A colour is a value, a place in the palette or a colour of the theme with a tint.
-None of them refers to another style, so nothing can go round in a circle. The
-stylesheet and the theme are read once for a file, and each entry is worked out
-once. The size is measured against the first font of the workbook, which is the
-one of its normal style. `left` and `right` become the start or the end by the
-direction of the text: the one the cell states, or the one of its first letter.
+the entry of `cellXfs` that the cell refers to: its font, its fill and its
+alignment. A colour is a value, a place in the palette or a colour of the theme
+with a tint. None of them refers to another style, so a reference cycle is not
+possible. The stylesheet and the theme are read once for a file, and each entry
+is worked out once. The size is measured against the first font of the workbook,
+which is the one of its normal style. `left` and `right` become the start or the
+end by the direction of the text: the one set on the cell, or the one of its
+first letter.
 
 A shared text looks like the cell where it stands, and so does each other cell of
 the text look like itself. A part of a text that has a font of its own is recorded
-where the text stands. In the other cells the parts are not told apart.
+where the text stands. In the other cells the parts are not marked.
 
 These parts of a workbook are not read:
 
@@ -219,16 +222,16 @@ These parts of a workbook are not read:
 - What a conditional format, the style of an Excel table or a number format
   (`[Red]`) adds to a cell.
 - A gradient. The colour of a text on it is left out.
-- The place a spreadsheet gives a number by itself. A number stands at the end of
-  its cell only where the cell says so.
+- The place a spreadsheet gives a number by itself. A number stands at the end
+  of its cell only where the cell sets that alignment.
 
 **HTML and EPUB.** `core/formats/html/appearance.go` works out the style of an
 element in the order a browser does: what HTML gives the element, its attributes
 (`align`, `bgcolor`, `<font color>`), the style sheets of the page, and its own
 `style`. A declaration with `!important` wins over the others. Both readers of
 HTML use it, and a test compares them. `core/formats/internal/css` reads the few
-properties that matter. It knows selectors made of tags, classes and ids, with
-descendants and children, and passes over every other rule. It follows neither
+properties that matter. It supports selectors made of tags, classes and ids,
+with descendants and children, and skips every other rule. It follows neither
 `@import` nor `var()`, so nothing in a style sheet can refer to itself.
 
 An EPUB gives its chapters to this reader. The chapters share the style sheets of
@@ -271,8 +274,8 @@ A conversion turns this back into a side for the text that is written
 on it, and AsciiDoc also marks the single cells that differ. HTML gets a
 `text-align` on each cell. A heading counts for a Markdown column only where no
 text stands under it, because a heading is often centred over numbers that are
-not. A worksheet is written to Markdown row by row, before its last cell is known,
-and states no side.
+not. A worksheet is written to Markdown row by row, before its last cell has
+been read, so its columns get no side.
 
 These parts are not read:
 

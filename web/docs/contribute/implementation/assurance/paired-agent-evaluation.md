@@ -211,14 +211,14 @@ make paired-eval-pilot
 
 `PAIRED_EVAL_CONCURRENCY` sets how many sessions run at once, spread evenly
 over the hosts. The default of 2 runs one session per subscription at a time,
-for the whole run. A rate limit pauses only the host it applies to. A refused
+for the whole run. A rate limit pauses only the host it applies to. A rejected
 or expired login also pauses only that host, as do two sessions in a row that
 end within a minute without completing. Running the same command again resumes
 the phase without repeating a started attempt.
 
 There are no automatic retries. `PAIRED_EVAL_RETRY=1` re-runs the attempts that
 were cut short by a rate limit, an interrupt, a failed launch or an
-infrastructure failure (a refused login, an overloaded API, a lost network). It
+infrastructure failure (a rejected login, an overloaded API, a lost network). It
 keeps the first record as superseded and counts both against the ceiling. The
 summary leaves such attempts out until they run again. A paired run has no
 overall deadline unless `-timeout` sets one in `PAIRED_EVAL_ARGS`.
@@ -338,8 +338,9 @@ studies. Repeated runs on one document do not create independent documents.
 
 Keep raw transcripts, generated artifacts and private review records in ignored
 local output. Inspect and scrub evidence before publication. The study records
-the identities of its manifest, implementation and inputs, so incompatible runs
-can be told apart. Scoring reads saved attempts without launching an agent.
+the identities of its manifest, implementation and inputs, so you can
+distinguish incompatible runs. Scoring reads saved attempts without launching an
+agent.
 
 Model-backed checking is a separate intervention. Record the checker model and
 prompt independently from the authoring agent, include its resource use, and
