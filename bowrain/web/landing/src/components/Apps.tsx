@@ -8,8 +8,6 @@ import { SamplePage } from "./SamplePage";
 const FIRST = page(DECIDED);
 const SECOND = page(RECEIPT);
 
-const RELEASES_URL = "https://github.com/neokapi/neokapi/releases";
-
 // Where a sentence can be opened: the pull request it changes in, and the apps.
 export function Apps() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_APPS);
@@ -99,15 +97,13 @@ export function Apps() {
                 {browser}
                 <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                   <a
-                    href={`${docsUrl()}installation`}
+                    href={`${docsUrl()}installation#bowrain-desktop`}
                     className="text-primary underline-offset-2 hover:underline"
                   >
                     macOS
                   </a>
                   <a
-                    href={RELEASES_URL}
-                    target="_blank"
-                    rel="noopener"
+                    href={`${docsUrl()}installation#direct-downloads`}
                     className="text-primary underline-offset-2 hover:underline"
                   >
                     Windows and Linux
