@@ -151,7 +151,7 @@ const sidebars: SidebarsConfig = {
       label: "Automation and delivery",
       collapsible: false,
       className: "sidebar-section-heading",
-      items: ["server/automation", "server/flows", "server/content-delivery"],
+      items: ["server/automation", "server/content-delivery"],
     },
   ],
 
