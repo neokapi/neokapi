@@ -232,7 +232,7 @@ Each marker then sends one query for all the units:
 
 | Kind | What the server reads |
 | --- | --- |
-| `term` | the terms store at the item's point: the spans term-check draws, and the words a rule forbids |
+| `term` | the terms store at the item's point: the spans term-check draws, and the words a rule lists as ones to avoid |
 | `finding` | the standard checks and the length limits at the item's point |
 | `voice` | the patterns of the voice bound at the point, and the latest score of each block |
 | `proposal` | the open proposals about the source of the blocks |
