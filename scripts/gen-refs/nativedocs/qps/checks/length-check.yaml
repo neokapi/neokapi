@@ -9,19 +9,19 @@ description: "Ĥöĺḋ éàćĥ ḃĺöćḱ ťö ťĥé ĥàŕḋ ĺîḿîť�
 rules:
   - id: length.max-chars-exceeded
     severity: major
-    reports: The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding names the count and the limit, and for guidance the surface and the slot kind.
+    reports: The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding gives the count and the limit, and for guidance the surface and the slot kind.
     fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
   - id: length.max-lines-exceeded
     severity: major
-    reports: The block's text takes more lines than its slot allows or its surface's guidance gives. The finding names the count and the limit.
+    reports: The block's text takes more lines than its slot allows or its surface's guidance gives. The finding gives the count and the limit.
     fix: Shorten the text or join its lines, or raise the limit when the slot has more room.
   - id: length.max-words-exceeded
     severity: major
-    reports: The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding names the limit and the count.
+    reports: The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding gives the limit and the count.
     fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
   - id: length.max-seconds-exceeded
     severity: major
-    reports: The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding names the estimate and the limit.
+    reports: The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding gives the estimate and the limit.
     fix: Shorten the text, or raise the guidance when the slot has more time.
 overview: |
   Ťĥé **Ĺéñĝťĥ Ćĥéćḱ** ĥöĺḋš éṽéŕý ťŕàñšĺàťàḃĺé ḃĺöćḱ ťö ťŵö ḱîñḋš öḟ ĺîḿîť.
@@ -37,11 +37,11 @@ overview: |
   Ŵĥéñ šéṽéŕàĺ ĥàŕḋ ĺîḿîťš àṕṕĺý, ťĥé šťŕîćťéšť ŵîñš. `--max-chars` öṽéŕŕîḋéš
   ťĥé ŕéšüĺťîñĝ ćĥàŕàćťéŕ ĺîḿîť ḟöŕ éṽéŕý ḃĺöćḱ.
 
-  **Ĝüîḋàñćé** ćöḿéš ḟŕöḿ ťĥé šüŕḟàćé ṕŕöḟîĺé ťĥé ḟîĺé'š ćĥàññéĺ ñàḿéš
+  **Ĝüîḋàñćé** ćöḿéš ḟŕöḿ ťĥé šüŕḟàćé ṕŕöḟîĺé šéť öñ ťĥé ḟîĺé'š ćĥàññéĺ
   (`surface:`), ŵĥîćĥ ťĥé ṕŕöĵéćť'š ćöñťéẋť šťöŕé ĥöĺḋš, ḟöŕ ťĥé ḃĺöćḱ'š šĺöť
   ḱîñḋ. Ťĥé ḱîñḋ îš ťĥé öñé ťĥé ćöñťéñť îťéḿ šéĺéćťš (`kind: button`),
-  éĺšé ťĥé öñé ťĥé ḟöŕḿàť ŕéćöŕḋš, éĺšé ťĥé öñé ťĥé ḃĺöćḱ'š ḱéý ñàḿéš àḿöñĝ
-  ťĥé ḱîñḋš ťĥé šüŕḟàćé ḋéćĺàŕéš. À ťéẋť öṽéŕ ťĥé ĝüîḋàñćé ŕéṕöŕťš àñḋ ḋöéš
+  éĺšé ťĥé öñé ťĥé ḟöŕḿàť ŕéćöŕḋš, éĺšé ťĥé öñé îñ ťĥé ḃĺöćḱ'š ḱéý, ŵĥéñ
+  ťĥé šüŕḟàćé ḋéćĺàŕéš îť. À ťéẋť öṽéŕ ťĥé ĝüîḋàñćé ŕéṕöŕťš àñḋ ḋöéš
   ñöť ḟàîĺ, üñĺéšš ťĥé šüŕḟàćé ḿàŕḱš ťĥàť šĺöť `fails: true` ŵîťĥöüť
   `advisory: true`.
 
