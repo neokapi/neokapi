@@ -154,10 +154,10 @@ nowhere in the text, no part of the text can be singled out, so `redact` withhol
 all of it and no request carries it. The part of a name that stands beside a
 placeholder is withheld as a name too, unless it is an ending of the name behind
 the placeholder. What counts as an ending is a matter of its form: a few small
-letters, in a script that has capitals. Its length alone says nothing.
+letters, in a script that has capitals. Its length alone is no criterion.
 
 **A text that nobody looked at is not a text without names.** A recognizer can fail,
-and a model can leave a text out of its answer. An entity step marks each text it
+and a model can leave a text out of its reply. An entity step marks each text it
 was given and did not look at, and `redact` withholds all of a marked text. In a
 flow that redacts no entities the mark has no effect. The run reports how many
 texts were not looked at in both cases.
@@ -233,11 +233,11 @@ processing:
    only under the same rules. Merge always restores the incoming source. It
    restores the target unless configured otherwise.
 2. **A server.** Everything that sends a project's content or context to a
-   server refuses while any declaration enables redaction
+   server fails while any declaration enables redaction
    (`KapiProject.RefuseRedactedPush`): a push, a dry run of one, an `up` that
-   ends in a push, and the sending half of a context sync. The refusal comes
-   before the first request. It does not depend on which files are sent,
-   because a push also carries the project's decisions and context, and it does
+   ends in a push, and the sending half of a context sync. It fails before the
+   first request. It does not depend on which files are sent, because a push
+   also carries the project's decisions and context, and it does
    not read the rules file. The reason: a pushed block carries more than its
    text (its translations, properties, notes, name and the editor's rendering),
    and the redact step rewrites the text.
@@ -291,23 +291,23 @@ can restore it. A text-only prompt shows each placeholder as its visible token.
 The prompt recorder runs inside the wrapper, so `--explain-prompts` shows the
 request as sent.
 
-An entity step looks at what a block says now. Under a policy that detects
-entities, a string beside the block is sent when it is a rule the project wrote: a
-term, the voice, an instruction in the recipe. **What somebody else wrote is left
-out**, because it can hold names nothing looked for: the block's prior version, its
-key, the wording and the note of a rejection. An instruction typed for one run is
-refused. So is a flow with a step that sends translations, because an entity step
-reads the originals only. What each request holds:
+An entity step reads the current text of a block. Under a policy that detects
+entities, a string beside the block is sent when it is a rule of the project: a
+term, the voice, an instruction in `kapi.yaml`. **What somebody else wrote is
+left out**, because it can hold names that no step searched for: the block's
+prior version, its key, the wording and the note of a rejection. An instruction
+typed for one run is rejected. So is a flow with a step that sends translations,
+because an entity step reads the originals only. What each request holds:
 [Request contents](../../implementation/context/redaction.md#what-a-request-carries).
 
 A provider can draw its prompt from the fields of a request, so the policy is
 applied once more to the finished messages. **A request that still holds a value after this is not
-sent.** The error names the text by document and position, never by the value.
-A tool that translates leaves the text out and goes on. A tool that judges stops,
-because a check that skips a text would report it as passed.
+sent.** The error message gives the document and the position of the text, and
+never the value. A tool that translates leaves the text out and goes on. A tool
+that checks stops, because a check that skips a text would report it as passed.
 
 The redact step, the egress and the search of an extracted file read a text in
-the same ways, so the redact step replaces what a search would refuse. Each reads
+the same ways, so the redact step replaces what a search would find. Each reads
 the text as it is, with JSON escapes, character references and percent signs
 decoded, without formatting, and with the marks in a key or an address as spaces.
 In each of these, a term and a withheld value are compared as a reader sees them:

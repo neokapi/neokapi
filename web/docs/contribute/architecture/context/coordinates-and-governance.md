@@ -190,8 +190,8 @@ A producer has to write one translation for a shared block. With one
 placement it uses the voice and terms of that point. With several it uses
 the file's voice, respects the strictest placement limits and keeps the
 term rules and protected spans that apply across the placements. With no
-placement it uses the file's governance. The order of the entries cannot
-choose a different voice.
+placement it uses the file's governance. The order of the entries does not
+affect the voice.
 
 A draft records its governing context. A checkout and a server with
 the same governance document and context must agree on the fingerprint
@@ -215,8 +215,8 @@ at the narrowest scope that covers it:
    format's fact.
 2. **In the file's context file**, `<file>.kapictx.yaml` beside the file
    (`en.json.kapictx.yaml`). It sets facts for the whole file, and for blocks
-   of that file under `blocks:`, each entry naming its blocks by key glob or
-   by a signal the reader records.
+   of that file under `blocks:`, where each entry selects its blocks by key glob
+   or by a signal the reader records.
 3. **In a folder's context file**, `.kapictx.yaml`. It applies to every file
    in the folder and below it.
 
@@ -239,7 +239,7 @@ blocks:
     channel: app/mobile
 ```
 
-An entry can match by signal where keys do not tell blocks apart. Android
+An entry can match by signal where keys do not distinguish blocks. Android
 gives a string's tablet variant the key of its default, and the reader
 records the variant as `androidxml.product`:
 
@@ -250,8 +250,8 @@ blocks:
     channel: app/tablet
 ```
 
-A context file may set `coordinates:` and `channel:`, which name axes and
-channels `kapi.yaml` declares, and the slot facts `kind`, `max_chars`,
+A context file may set `coordinates:` and `channel:`, with axes and channels
+that `kapi.yaml` declares, and the slot facts `kind`, `max_chars`,
 `max_lines`, `note` and `translate`. A block entry sets the same keys for
 the blocks it matches. It binds no governance: a voice or a terms store is
 bound at a point in `kapi.yaml`, and a context file places content at that
@@ -394,8 +394,8 @@ profiles. It widens every character limit for its language, both hard limits
 and guidance. `kapi.yaml` contains coordinates and no slot fact. A `kapi.yaml`
 with a `surfaces:` block, `defaults.surface`, `defaults.constraints`, a
 profile's `surface:` or `constraints:`, or a content item's `blocks:` or
-`constraints:` fails to load. The error states where the value belongs,
-and for a content item names the context file.
+`constraints:` fails to load. The error message shows where the value belongs,
+and for a content item it includes the path of the context file.
 
 The slot kind selects the guidance. kapi takes the kind from these sources,
 in order:
@@ -458,8 +458,8 @@ A path is matched against items in the order of `kapi.yaml`. The first item that
 it governs. This is the same matching that assigns a file to its collection.
 A named profile takes precedence over both location forms and has no
 fallback. If `kapi.yaml` does not declare the name, the call is an error. A
-caller that asked about one product would get the wrong result from the
-project default.
+caller that requested one product would get the wrong result from the project
+default.
 
 The result, a `ResolvedGovernance`, is ready to apply. It contains:
 

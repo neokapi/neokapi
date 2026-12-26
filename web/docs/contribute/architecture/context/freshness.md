@@ -57,8 +57,8 @@ A ref has four components: one position and three identity hashes
   response*. It never means *rewind to the beginning*.
 - **`context`** identifies the governing context: which collections the stream
   declares, the point of each, and the voice profile that governs it. A stream
-  made from another also sees the collections of that one. They are not part of
-  its own identity, so a change on main refuses no push to a branch.
+  made from another also has the collections of that one. They are not part of
+  its own identity, so a change on main never blocks a push to a branch.
 - **`terms`** identifies the governed terminology that applies.
 - **`decisions`** identifies the decisions this checkout has. These are all
   records with a review state, an established rung, a unit held for review,
@@ -77,19 +77,18 @@ one result per component:
 
 | Status | Meaning |
 | --- | --- |
-| `unknown` | one side makes no claim; no comparison is possible |
+| `unknown` | one side has no value; no comparison is possible |
 | `current` | both sides hold the same value |
 | `behind` / `ahead` | the position trails or leads |
-| `moved` | two identities differ, and that is all a hash can say |
+| `moved` | two identities differ; a hash shows no more than that |
 
 The divergence lists the governance components that changed. It never
 includes the position. The position changes in the normal course of content
 traffic, and reporting that as a governance change would bring back the
 mix-up this design prevents. The divergence is current when nothing
-diverged. It treats `unknown` as a question that neither side asked, and not
-as a difference.
+diverged. It treats `unknown` as a missing value, and not as a difference.
 
-The **zero ref makes no claim about anything**. It has position zero and three
+The **zero ref contains no information**. It has position zero and three
 empty identities. A side that has never synchronized has the zero ref. An
 empty identity compares as `unknown`, not as different. A missing ref
 therefore costs one round trip and never produces a wrong result.
@@ -115,8 +114,8 @@ error. For that reason there is only one.
 
 **Voice has no component of its own.** A voice profile is part of the
 governance at a point. It is therefore folded into the `context` identity
-together with the collections and their coordinates. When a surface needs to
-explain a changed fingerprint, it looks at what changed. A changed profile
+together with the collections and their coordinates. When a surface reports why
+a fingerprint changed, it compares the parts. A changed profile
 identity or revision means `context`. Any other change means `terms`.
 
 ### Compare-and-swap per component {#compare-and-swap-per-component}
@@ -133,13 +132,13 @@ write will not resolve it.
 
 An **empty expectation asserts nothing and always succeeds**. This keeps the
 mechanism additive. A client built before refs existed sends no assertion and
-writes as it always did. A client that sends an assertion is protected
-against writers it cannot see. The framework provides the primitive. The
-protocol that sends refs between two sides enforces the assertion.
+writes as it always did. A client that sends an assertion is protected against
+the writes of others that it has not read. The framework provides the primitive.
+The protocol that sends refs between two sides enforces the assertion.
 
 ### Storage of the observed ref {#the-observed-ref-lives-on-disk-not-on-the-wire}
 
-The checkout remembers the server URL and project it contacted. For each
+The checkout stores the server URL and project it contacted. For each
 stream it keeps three kinds of information.
 
 - The **content cursor** records how far the checkout consumed the change
@@ -148,8 +147,8 @@ stream it keeps three kinds of information.
   Only the server interprets this position. After a restore, the server can
   return a lower value.
 - The **governance identities** describe what the server published. The
-  decisions identity answers whether decisions changed. It cannot tell
-  the server which rows to send next.
+  decisions identity shows whether decisions changed. It does not show which
+  rows the server must send next.
 
 A [live pull](../server/push-and-pull.md#the-pull) saves progress after it
 writes the translations and records the decisions, or keeps the work for
@@ -184,8 +183,8 @@ intended consequences:
 - **The staleness baseline is per process, and every read updates it.** The
   first result reports nothing, because there is no earlier read to compare
   with. A change is reported once, in the first result after the change. It is
-  not repeated in every later result, because callers learn to ignore a note
-  that never goes away.
+  not repeated in every later result, because people and agents learn to ignore
+  a note that never goes away.
 
 ### Consumers {#three-consumers-one-comparison}
 

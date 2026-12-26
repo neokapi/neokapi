@@ -67,31 +67,31 @@ the target was made (the target's origin kind: `human`, `agent`, `memory`,
 both, so the memory keeps them after the block itself is deleted.
 
 An entry can hold several languages, and texts approved with the same pair share
-its entry, in several projects or in one. So an origin says what it stands for:
-the language, the project, the text and its point. Each language keeps the
+its entry, in several projects or in one. So each origin records what it belongs
+to: the language, the project, the text and its point. Each language keeps the
 governing context it was approved under when another one is approved again. Each
 text keeps its own approval when the pair is rejected on another, and the entry
-goes with the last approval. An origin that names no language, no project or no
-text counts only where one alone can have written it.
+goes with the last approval. An origin without a language, a project or a text
+counts only where one alone can have written it.
 
 An entry also has a review history: every approval and rejection of the pair,
 with who decided, when, the note and the reason codes, the block and its file.
 The history is filed under the entry id and is never removed with the entry, so a
-rejection that evicts a pair leaves the record of who rejected it. Each
-decision is bound to the content of the pair it judged, and an entry shows
+rejection that evicts a pair leaves the record of who rejected it. Each decision
+is bound to the content of the pair at that time, and an entry shows
 only the decisions about the pair it holds now. Only the server's review path
 records a decision as its own; a decision carried in by a bundle or a push is
-kept marked as imported, with the decider it claims, and one that names
-another pair than the one written is dropped. A decision delivered
+kept marked as imported, with the decider that the bundle or push gives, and one
+about another pair than the one written is dropped. A decision delivered
 twice is recorded once. The server records a verdict as its decision ledger
 holds it: the time is the one the server stamped on the verdict, and a push
 that sends again a verdict the ledger already holds changes none of the
 ledger's attribution (decider, time, note, reasons, agent host, governing
 context) and adds no history. Reading one entry, or every entry for an
 export, returns its history; a lookup does not. One
-translation is one entry. Each path that learns it adds an origin to that entry instead of a
-second entry. Locales are stored in canonical BCP-47 form, so `nb_NO` and
-`nb-NO` find the same row.
+translation is one entry. Each path that stores it again adds an origin to that
+entry instead of a second entry. Locales are stored in canonical BCP-47 form, so
+`nb_NO` and `nb-NO` find the same row.
 
 The field list, the copy semantics and the entry-id schemes are in the
 [matching note](../../implementation/context/memory-matching-algorithm.md#the-entry).
@@ -161,7 +161,7 @@ and the codes are the file's.
 
 An entry pairs each source with a translation that has the same links, except
 one a person changed for the language. A project's memory holds one entry for a
-source text at a point, with the links of one of the texts that say it. The
+source text at a point, with the links of one of the texts with those words. The
 server's memory holds one entry for each pair a person approved, and two pairs
 with the same words and other links are two entries.
 
@@ -196,12 +196,13 @@ down that ladder. An entry with no point (a seed or an import) sits at the
 project default, which is farthest from every point that includes a profile.
 A source translated the same way everywhere stays one entry with no point.
 
-The memory answers for a text wherever it occurs, so it can't tell two files of
-one collection apart. A run therefore asks it only for a text that has no
-approved translation in its own file. An approved one stays as the file holds it,
-with its codes and plural forms, as long as its approval fits the source and the
-wording there and it breaks no term rule. A text that a reviewer rejected, or that
-a person asked to have drafted again, goes to the drafter.
+The memory returns the same match for a text wherever the text occurs, so it
+can't distinguish two files of one collection. A run therefore looks up only a
+text that has no approved translation in its own file. An approved one stays as
+the file holds it, with its codes and plural forms, as long as its approval fits
+the source and the wording there and it breaks no term rule. A text that a
+reviewer rejected, or that a person asked to have drafted again, goes to the
+drafter.
 
 Two rules keep the outcome reproducible:
 
@@ -221,18 +222,18 @@ once per binding group, so a recycle lookup uses its group's point
 ### Version chains and the prior version {#version-chains-and-governed-reuse}
 
 When a block's source is rewritten, a new entry is written beside the old one,
-because the key is the text. What says that the two entries are successive
-translations of one block depends on what a block is known by:
+because the key is the text. How kapi finds that the two entries are successive
+translations of one block depends on how the block is identified:
 
 - **In a project on disk**, a block has a name in its file. Another file has a
   block of the same name, and in many formats a text takes another name when one
-  is added above it. So the project's own record says what a text said before:
-  the decision on a translation, or the write that left it. Each names the
-  document and the source the translation was made from. The memory has the words.
-  An entry counts only when it holds the source and the translation that the
-  record names. A new text has no prior version, and a text that moves keeps its
-  own. Where the record cannot say which of several texts a translation belonged
-  to, there is none.
+  is added above it. So the earlier version of a text comes from the project's
+  own record: the decision on a translation, or the write that left it. Each
+  record has the document and the source the translation was made from. The
+  memory has the words. An entry counts only when it holds the source and the
+  translation of that record. A new text has no prior version, and a text that
+  moves keeps its own. Where the record does not show which of several texts a
+  translation belonged to, there is none.
 - **On a server**, a block has a history key, which stays the same when an edit
   rewrites the source or a reorder moves it. The entry's unit holds that key.
 
@@ -243,9 +244,9 @@ projects share a memory, a chain is one project's: two projects that hold the
 same file can give its blocks the same history key, and what the one approved is
 no history of the other. A match can come from any project. An earlier version
 comes from the block's own. A text approved with a pair another text brought in
-finds that pair in its own chain, at its own point. A chain can also be asked for one language. Its
-newest version is then the newest one in that language, whatever another
-language approved after it.
+finds that pair in its own chain, at its own point. A chain can also be read for
+one language. Its newest version is then the newest one in that language,
+whatever another language approved after it.
 
 A chain is not a matcher. A lookup ranks candidates. A chain returns the
 block's earlier text and has no score.
@@ -254,10 +255,10 @@ The provider returns the last translation of a block in the target language,
 with the source it was made from. It returns it only when
 that translation's context fingerprint equals the current one. An empty
 fingerprint on either side returns nothing. The check is inside the lookup,
-because callers can forget a check that each of them must apply. That failure is silent: wording approved
-under superseded rules steers a translation that looks fresh. The source and
-target are returned as a pair, because a target without its source cannot be
-read as an edit.
+because a caller could omit a check that each of them must apply. That failure
+is silent: wording approved under superseded rules steers a translation that
+looks fresh. The source and target are returned as a pair, because a target
+without its source cannot be read as an edit.
 
 The translate tool sends the prior version under `reuse: prior`, its default.
 `reuse: none` sends nothing, which suits a run that re-translates after a
@@ -266,23 +267,23 @@ batch, never in the shared preamble. It is part of the prompt's context
 digest, so a cached translation is not served after the chain changes.
 
 The record absorber ([Block state and the decision record](block-state-and-decisions.md))
-writes the unit and the fingerprint when it learns a committed target. It
-reads the fingerprint from the target's own stamp or from the decision record.
-A server approval that promotes a translation into the memory writes the same
-two fields, and on its origin the target's origin kind and the item path. A
-pushed approval promotes only when the platform's review gate accepted it,
-and its origin names the authenticated pusher. An approval the gate refused
-moves no wording into the memory. The memory follows the decisions record as
-it stands after the write, and an approval promotes only for the source it
-was given for: one re-sent after the source changed promotes nothing. Each
-edition's approval holds its own origin on the pair, so rejecting one edition
-of a language leaves another edition's approval of the same wording in place, and
-rejecting a pair in one project leaves another project's approval of it. The
-`.kmb` bundle contains `point`, `unit`, everything each origin records, and the
-entry's review history, so a seed keeps its chain and its provenance on a round
-trip. A server approval or rejection whose
-revision matches the stored translation appends to the history. Entries approved
-before chains existed belong to no chain.
+writes the unit and the fingerprint when it adds a committed target to the
+memory. It reads the fingerprint from the target's own stamp or from the
+decision record. A server approval that promotes a translation into the memory
+writes the same two fields, and on its origin the target's origin kind and the
+item path. A pushed approval promotes only when the platform's review gate
+accepted it, and its origin records the authenticated pusher. An approval that
+the gate rejected moves no wording into the memory. The memory follows the
+decisions record as it stands after the write, and an approval promotes only for
+the source it was given for: one re-sent after the source changed promotes
+nothing. Each edition's approval holds its own origin on the pair, so rejecting
+one edition of a language leaves another edition's approval of the same wording
+in place, and rejecting a pair in one project leaves another project's approval
+of it. The `.kmb` bundle contains `point`, `unit`, everything each origin
+records, and the entry's review history, so a seed keeps its chain and its
+provenance on a round trip. A server approval or rejection whose revision
+matches the stored translation appends to the history. Entries approved before
+chains existed belong to no chain.
 
 ### One interface for producers {#one-interface-for-producers}
 
@@ -303,10 +304,11 @@ generalized and structural keys need. A segment lookup uses one segment of a
 segmentation overlay as its key
 ([Bilingual format interop](../multilingual/bilingual-interop.md)). A text
 lookup uses flattened text, for entries that a block lookup cannot reach. A
-lookup can be limited to the entries of no project and of the projects it
-names. A memory that several projects share then answers a person from the
-projects they may read. The interface is in the
-[matching note](../../implementation/context/memory-matching-algorithm.md#the-lookup-interface).
+lookup can be limited to a list of projects. It then returns the entries of
+those projects and the entries of no project. In a memory that several projects
+share, a person therefore gets matches only from the projects they may read. The
+interface is in the [matching
+note](../../implementation/context/memory-matching-algorithm.md#the-lookup-interface).
 
 ### Fuzzy search {#fuzzy-search-is-for-a-person}
 
@@ -327,11 +329,11 @@ placeholder run, or as the single whole-word occurrence of its value. The
 recycle step applies the adaptations, so the filled target contains the
 block's own values.
 
-An answer that would still name what the other text names is no answer: it
-fills no target. This holds where the stored target gives a name in an
-inflected form, gives it more than once in its text, or belongs to an entry
-that records no names. Review and the ready-made fixes are stricter. They
-offer a stored translation only when both texts name the same things.
+A match whose result would still contain a name from the other text fills no
+target. This holds where the stored target gives a name in an inflected form,
+gives it more than once in its text, or belongs to an entry that records no
+names. Review and the ready-made fixes are stricter. They offer a stored
+translation only when both texts contain the same names.
 
 ### Memory as state {#the-memory-is-state-not-source}
 
