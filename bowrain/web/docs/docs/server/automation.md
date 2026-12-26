@@ -1,300 +1,180 @@
 ---
 title: Automation
 sidebar_position: 11
-description: Bowrain's two layers of automation, server-side rules that respond to events across a workspace, and local rules declared in kapi.yaml for kapi-driven CLI and CI workflows.
+description: Make a rule that starts a flow, opens a review task or notifies people when something happens in a project, and see what each rule did.
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
 
 # Automation
 
-Automation runs flows, opens review tasks and sends notices without anyone
-starting them by hand. Bowrain has two layers:
+A rule starts work by itself when something happens in a project. It can run a flow,
+open a review task or notify people.
 
-- **Server-side rules**, set in the web app, respond to events across the
-  workspace.
-- **Local rules**, declared in `kapi.yaml`, run around kapi commands in
-  CLI and CI workflows.
-
-## Server-side automation {#server-side-automation}
-
-Server-side automations are event-driven rules of one project. You set them in the
-web app, in **Settings** under **Automations**. They respond to events on the server and
-trigger actions such as running flows or sending notifications. Because they
-react to events on the server, they apply to content from **any connector**.
-
-The Automations page has three tabs: **Runs** (run history), **Rules**
-(trigger, conditions and actions) and **Flows** (the flow canvas; see
-[Server-side flows](/server/flows)). The Flows and Rules tabs share one editor,
-so you write a `run_flow` action and the flow it runs in one place.
+<span id="catching-up-on-every-push"></span>You don't need a rule to keep languages up
+to date. Bowrain checks and drafts new content on its own, at once or
+[when you start it](/server/staying-up-to-date#draft-at-once-or-wait). Make a rule for
+what comes on top of that.
 
 <ThemedImage
-  alt="The Automations page with the Runs, Rules and Flows tabs"
+  alt="The Automations page with the tabs Runs, Rules and Flows"
   sources={{
     light: "/img/web-app/light/automations.png",
     dark: "/img/web-app/dark/automations.png",
   }}
 />
 
-### Triggers {#triggers}
+<span id="local-automation-cli"></span><span id="configuration"></span><span id="trigger-types"></span><span id="action-types"></span><span id="example-a-check-gate-before-push"></span>Rules
+that run on a developer's machine around `kapi push` and `kapi pull` are in the
+project's `kapi.yaml`. See
+[Rules that run on your machine](/connect/kapi-yaml#local-rules).
 
-A rule fires on one of these events:
+## Make a rule {#creating-rules}
 
-| Trigger | Fires when |
+<span id="server-side-automation"></span>You need the **Developer** or **Project Admin**
+role in the project, or to be an owner or an admin of the workspace.
+
+1. In **Settings**, open **Automations** for the project, and select **Rules**.
+2. Select **New Rule**, and give it a name.
+3. Under **Trigger**, choose [what starts it](#triggers).
+4. Under **Actions**, choose [what it does](#actions). You can add several.
+5. If the rule should run only in some cases, add a [condition](#conditions).
+6. Select **Create**.
+
+The switch beside a rule turns it off and on.
+
+### What can start a rule {#triggers}
+
+| Trigger | It fires |
 | --- | --- |
-| `connector.push.completed` | Content is pushed, from a checkout or a repository |
-| `project.updated` | Project settings change |
-| `quality.gate.fail` | A language stops meeting a ship gate |
-| `push.automations.completed` | Every automation for a push has completed |
+| **When content is pushed** | After a push from a repository or a computer |
+| **When all automations for a push complete** | When every rule for that push has ended |
+| **When project settings change** | When somebody changes a setting of the project |
+| **When a quality gate fails** | When a language [stops meeting a requirement](#quality-gate-events) |
 
-No trigger covers an upload or a fetch, so a rule cannot react to them. They
-[start a run](/server/staying-up-to-date#who-starts-a-run) without a rule. No
-event fires when a flow finishes, so a rule cannot chain on a flow's completion.
+An upload, a fetch from a website or a design, and the end of a flow start no rule.
 
-### Creating rules {#creating-rules}
+### What a rule can do {#actions}
 
-1. Pick the project, open **Automations** in **Settings**, and select **Rules**
-2. Click **New Rule**
-3. Select a trigger event
-4. Add optional conditions (filter by project, locale, or event data)
-5. Add one or more actions. A `run_flow` action picks a flow from the project's
-   flow registry (the built-in catalog plus any project flows authored on the
-   Flows tab); the same flow applies to content from any connector
-6. Save and enable the rule
-
-Rules and the flow definitions they reference are persisted through the
-project-scoped REST API: `/api/v1/:ws/:id/automations` for rules and
-`/api/v1/:ws/:id/flows` for flow definitions. Rules can be reordered, disabled,
-and duplicated from the editor. Bowrain checks a rule when you save it: every
-action must be one the server runs, and the flow of a `run_flow` action must be
-built in or belong to the project. A rule that saves will fire.
-
-### Actions {#actions}
-
-| Action                 | What it does                                                                 |
-| ---------------------- | ---------------------------------------------------------------------------- |
-| `run_flow`             | Runs a flow over the project's stored content and writes the results back    |
-| `auto_translate`       | Starts translation jobs for the pushed items in every target language        |
-| `create_review_tasks`  | Opens a review task for each target language in which something waits        |
-| `create_source_review` | Opens a source review task                                                    |
-| `notify`               | Notifies the project's members in the app that the rule ran                  |
-
-A `run_flow` action takes these parameters:
-
-| Parameter        | Meaning                                                                                                   |
-| ---------------- | --------------------------------------------------------------------------------------------------------- |
-| `flow`           | The flow to run: a built-in flow or one authored on the project's Flows tab. Required.                    |
-| `stream`         | The stream to read and write. Defaults to the event's stream, or `main`.                                  |
-| `items`          | Comma-separated item names. Defaults to the event's items (a push's files), or every item.                |
-| `target_locales` | Comma-separated target locales, one pass each. Defaults to the project's target languages.                |
-
-The flow runs in the background over one item at a time, and the run's step
-records what it wrote. The step is marked as failed, with the reason, when the
-flow is not in the project, when this server lacks one of its tools, or when a
-tool fails part way. You see that in the run history and in the execution history.
-
-### Run history {#run-history}
-
-The **Runs** tab of **Automations** records every server-side automation run, with
-its trigger, its steps, the outcome of each step, and per-step logs. A run in
-progress updates in place as each step starts and finishes. Check it when a rule
-did not do what you expected.
-
-## Local automation (CLI) {#local-automation-cli}
-
-Local automations run in kapi with the bowrain plugin. You declare them at the
-top level of your project's `kapi.yaml`. They run actions before or
-after a push or a pull, for developer and CI workflows.
-
-### Configuration {#configuration}
-
-Add an `automations:` section to `kapi.yaml`:
-
-```yaml
-automations:
-  - name: checks-before-push
-    trigger: pre-push
-    actions:
-      - type: run_flow
-        config:
-          flow: qa
-
-  - name: checks-after-pull
-    trigger: post-pull
-    actions:
-      - type: run_flow
-        config:
-          flow: qa
-```
-
-### Trigger types {#trigger-types}
-
-| Trigger     | Fires when                                           |
-| ----------- | ---------------------------------------------------- |
-| `pre-push`  | Before `kapi push` sends content to the server       |
-| `post-push` | After `kapi push` completes successfully             |
-| `pre-pull`  | Before `kapi pull` fetches content from the server   |
-| `post-pull` | After `kapi pull` writes files locally               |
-
-### Action types {#action-types}
-
-| Action     | Description                                                               |
-| ---------- | ------------------------------------------------------------------------- |
-| `run_flow` | Run a flow by name over the project's collections, as `kapi run <flow>` does with no `--input` |
-| `pull`     | Pull results from the server                                              |
-| `push`     | Push local content to the server                                          |
-
-`kapi up` runs the `pre-push` and `post-pull` rules. To push, wait for the
-server's run and pull the results, use [`kapi up`](/connect/commands#up): no rule
-waits for the server.
-
-A local `run_flow` action takes these parameters:
-
-| Parameter       | Meaning                                                                                              |
-| --------------- | ---------------------------------------------------------------------------------------------------- |
-| `flow`          | The flow to run: one declared under `flows:` in `kapi.yaml`, or a built-in flow such as `qa`. Required. |
-| `fail_on_error` | `true` aborts the command when the flow's check steps report findings, or when its checks did not run: the flow has no check step, or its check steps read no content. Default `false`: report and continue. |
-
-The flow runs as `kapi run <flow>` runs it inside the project:
-
-- over every file the project's collections match;
-- one pass per target language the flow applies to;
-- with the project's voice profile and terms bound;
-- with the results committed to the project store, and target files left as
-  they are.
-
-Its output, including the findings table from its check steps, prints with the
-output of the command that triggered it. Under `--json` it goes to stderr, so
-the command's JSON document stays intact. A flow that cannot run, because the
-name is unknown or a tool fails, aborts the command whatever the value of
-`fail_on_error`.
-
-### Example: a check gate before push {#example-a-check-gate-before-push}
-
-Prevent pushing content that fails the checks:
-
-```yaml
-automations:
-  - name: checks-gate
-    trigger: pre-push
-    actions:
-      - type: run_flow
-        config:
-          flow: qa
-          fail_on_error: true
-```
-
-If `qa` reports findings and `fail_on_error` is `true`, the push is aborted
-before anything is sent, with the findings summary and the exit code
-`kapi check` uses for a failed gate. Without `fail_on_error` the findings are
-reported and the push goes ahead.
-
-A flow can end without a verdict in two ways, and both count as checks that did not
-run:
-
-- A check step over no content block, for example when every matched file is
-  empty, reports the cause `nothing_to_check`.
-- A flow with no check step, such as `pseudo-translate`, reports the cause
-  `content_not_checked`. With `fail_on_error` the push is aborted with
-the cause and the exit code `kapi check` uses when a check did not run. Without
-it, the command prints the cause and the push goes ahead.
-
-### A run after every push {#catching-up-on-every-push}
-
-Bringing a project up to date after a push needs no automation rule. The project's
-`server.converge` setting controls it. With the default, `on-push`, the server
-starts a [run](/server/staying-up-to-date) after every push, and anyone can watch
-it:
-
-```yaml
-# kapi.yaml
-server:
-  url: https://bowrain.example.com/my-team/abc123
-  converge: on-push        # on-push (default) | manual
-```
-
-`kapi push` from CI only pushes, and the server then brings the project up to
-date on its own. `kapi up` pushes, *watches the run*, then pulls. See
-[How content stays up to date](/server/staying-up-to-date).
-
-The policy is sent with every push to the project's default stream. Setting
-`converge: manual` in `kapi.yaml` takes effect on the next such push by anyone
-who may push the project, a CI token included. Returning to `on-push` starts
-server runs again automatically, so it takes a push from a workspace owner or
-admin. See
-[Settings a push carries](/connect/kapi-yaml#settings-a-push-carries). You can also change
-the policy [in the web app](/server/staying-up-to-date#draft-at-once-or-wait),
-and the next `kapi pull` writes it into `kapi.yaml`.
-
-The project's **Home** shows when Bowrain drafts, and links to the page of the run.
-**Run now** there starts a run by hand, and **Stop** on its page ends it. See
-[How drafting goes](/server/runs). Translations that wait for a person are in the
-project's [review](/server/review).
-
-## Quality gate events {#quality-gate-events}
-
-Bowrain derives each target language's ship state from these gates:
-
-| Gate | What it covers |
+| Action | What it does |
 | --- | --- |
-| `translated` | Coverage |
-| `checks` | The checks |
-| `terms` | Terminology, where terms apply to the language |
-| `stale` | Decisions on source that has changed |
-| `rejected` | Wording a reviewer rejected |
+| **run flow** | Runs a [flow](#flows) over the project's content, and saves the results |
+| **auto translate** | Drafts the files of a push in every language. It needs a trigger that is a push |
+| **create review tasks** | Opens a review task for each language in which something waits |
+| **create source review** | Opens a task to review the original |
+| **notify** | Notifies the project's members in the app |
 
-When a language stops meeting a gate, Bowrain
-publishes `quality.gate.fail` for that gate and language. When it meets the gate
-again, Bowrain publishes `quality.gate.pass`. An unchanged result publishes
-nothing, and a language whose first result meets every gate publishes no pass.
-When a new version of Bowrain checks more than the one before, the app shows what
-it finds in your translations, and nothing is published until another one fails.
-When a gate is unmet because a check has no result, the fail event includes
-that reason.
+<span id="from-an-automation-rule"></span>For **run flow**, choose the flow. These
+settings are optional:
 
-Bowrain looks for changes after each push, edit and review decision, and when a
-run finishes. If many translations have to be checked again, the `checks` and
-`terms` events follow once that is done.
+| Setting | Without it |
+| --- | --- |
+| `stream`: the stream to read and write | The stream of the event, or `main` |
+| `items`: names of documents, separated by commas | The files of the push, or every document |
+| `target_locales`: languages, separated by commas | Every language of the project |
 
-The events report state and block nothing. A rule on `quality.gate.fail` can run
-a flow, and a failed gate notifies the project's members in the app and by
-email, with a link to the project's languages. Each person can
-[turn the email off](/server/workspaces#emails). To stop content that does not
-meet a bar, gate where it is produced: `kapi check --ship` exits non-zero when a
-ship gate is unmet, and a local `run_flow` action with `fail_on_error: true`
-aborts the command on the flow's findings.
+### Conditions {#conditions}
 
-## When a job fails {#when-a-job-fails}
+A condition compares a field of the event with a value: `equals`, `contains` or
+`exists`. If a rule has several, all must be true.
 
-A background job that stops for good, after any retries, sends a notice. The
-person who started the work receives it: whoever ran the push or the
-translation. Work that Bowrain started itself, such as a run after a push or an
-automation's translation jobs, sends its notice to the workspace's owners and
-admins.
-The notice appears in the app at once and links to the project's run history.
-An email follows a couple of minutes later.
+| Trigger | Fields |
+| --- | --- |
+| A push | `items`: the names of the files. `workspace_slug` |
+| A quality gate | `locale`: the language. `gate_name`: the requirement. `stream`, `actual`, `required` |
 
-Failures are grouped by cause. Jobs in one workspace that fail for the same
-reason within an hour, for example because the workspace has reached its
-monthly AI usage limit, produce one notification per person. The notification
-shows a running count ("40 translation jobs did not finish") and the shared
-reason. The email for a group is sent once and gives the count at the time it
-was written. A job that fails alone is a group of one, and its notice shows the
-file and language it was processing.
+## Flows {#flows}
 
-Each person receives at most three job-failure emails per workspace in any
-hour, whatever the causes. Failures beyond that still appear in the app. To
-keep the notifications and stop the emails, turn off **Work that stopped** in
-[your settings](/server/workspaces#emails).
+<span id="from-the-web-app"></span><span id="composing-multi-step-work"></span>A flow is
+a series of steps, such as reuse, draft and check. The **Flows** tab lists the built-in
+flows and your project's own. You add steps and connect them on a canvas, and can use
+the flow in a rule. Built-in flows can't be changed.
 
-When the workspace reaches its monthly AI usage limit or runs out of credits,
-Bowrain keeps completed translations and holds the remaining work. When the
-hold clears, Bowrain opens a run or adds the work to the active run. See
-[Why drafting waits](/server/runs#held-work) for what to do if a run you started
-yourself finishes before it picks up that work.
+- One flow can't start another. Put all steps in one flow.
+- A flow works on content from any [connector](/server/connectors).
+- A step that hides private text covers the steps after it in the same flow. It
+  doesn't cover drafts that a run makes, or that somebody asks for in the editor. See
+  [what the AI provider receives](/server/configuration#worker-environment-variables).
+- The flows in a repository's `kapi.yaml` run with `kapi run`, on the developer's
+  machine. The server uses only the flows saved here.
 
-## Loop prevention {#loop-prevention}
+## See what a rule did {#run-history}
 
-Bowrain tracks which event caused each automation. If a chain of rules goes
-more than five levels deep, Bowrain stops it and logs a warning, so circular
-rules cannot run forever.
+The **Runs** tab lists each time a rule ran, with its steps and their logs. A run in
+progress updates as you watch. Look here first when a rule didn't do what you expected.
+
+A step that failed shows the reason: the flow was deleted, this server lacks one of its
+tools, or a tool stopped part of the way.
+
+## When a language stops meeting a requirement {#quality-gate-events}
+
+The trigger **When a quality gate fails** fires once for each language and
+requirement, when it is no longer met:
+
+| Requirement | It fails when |
+| --- | --- |
+| `translated` | A text has no translation |
+| `checks` | A text fails a check, or breaks a rule about terms |
+| `terms` | The terms of a translation haven't been checked |
+| `stale` | Somebody decided on a text, and the original changed afterwards |
+| `rejected` | A reviewer rejected a translation, and there is no new one yet |
+
+Bowrain looks after each push, edit and decision, and at the end of a run. The
+project's members also get a notice in the app and an email, which each person can
+[turn off](/server/workspaces#emails).
+
+This stops nothing. To stop a release until the requirements are met, run
+`kapi check --ship` [in your build](/connect/ci).
+
+The trigger doesn't fire for a preview of a pull request, or for what a new version of
+Bowrain finds in translations that were fine before. The app shows both.
+
+## When work stops {#when-a-job-fails}
+
+Bowrain tries work in the background again when it fails. If it still fails, the person
+who started it gets a notice in the app at once, and an email a few minutes later. For
+work Bowrain started, the owners and admins get them.
+
+Failures with the same cause within an hour give one notice, with their number. Nobody
+gets more than three of these emails in an hour from one workspace. To get none, turn off
+**Work that stopped** in [your settings](/server/workspaces#emails).
+
+When the workspace has used its AI credits, nothing is lost. The work waits, and
+[starts again](/server/runs#held-work) when there are credits.
+
+## Limits {#loop-prevention}
+
+- One rule can start another. Bowrain stops after five in a row, so rules can't run in
+  circles.
+- An action stops after 10 minutes.
+
+## The API {#managing-flow-definitions}
+
+<span id="how-a-server-side-flow-runs"></span><span id="triggering-flows"></span><span id="as-part-of-a-run"></span><span id="event-flow"></span>Each
+address begins with `/api/v1/<workspace>/<project>`. The same people as above may
+change rules and flows.
+
+| Call | What it does |
+| --- | --- |
+| `GET`, `POST /automations` | Lists the rules, or adds one |
+| `PUT`, `DELETE /automations/<rule>` | Changes or deletes a rule |
+| `GET /automations/runs` | Lists what ran |
+| `GET`, `POST /flows` | Lists the flows, or adds one |
+| `GET`, `PUT`, `DELETE /flows/<flow>` | Reads, replaces or deletes a flow |
+
+A rule isn't saved if Bowrain doesn't have its action, or the project doesn't have its
+flow. A flow is saved as `nodes` and `edges`, as the canvas draws it. Get an
+existing one to see the shape.
+
+In a rule, the names are these:
+
+| | Names in the API |
+| --- | --- |
+| Triggers, in the order above | `connector.push.completed`, `push.automations.completed`, `project.updated`, `quality.gate.fail` |
+| Actions, in the order above | `run_flow`, `auto_translate`, `create_review_tasks`, `create_source_review`, `notify` |
+
+## Related {#related}
+
+- [How content stays up to date](/server/staying-up-to-date): what happens without a
+  rule
+- [How drafting goes](/server/runs): follow a run

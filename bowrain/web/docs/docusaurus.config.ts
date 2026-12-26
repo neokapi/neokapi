@@ -309,6 +309,8 @@ const config: Config = {
           // The recipe's `hooks:` block was retired in favour of
           // `automations:`, which the automation page documents.
           { from: "/cli/flows/hooks", to: "/server/automation" },
+          // Flows are a part of the automation page, with the rules that run them.
+          { from: "/server/flows", to: "/server/automation" },
           // The command line section is "Connect a repository", which covers what
           // a connected project adds. The kapi site documents kapi itself.
           { from: "/cli/overview", to: "/connect" },
@@ -325,8 +327,8 @@ const config: Config = {
           { from: "/cli/commands/config", to: "/connect/commands" },
           { from: "/cli/commands/workspace", to: "/connect/commands" },
           { from: "/cli/commands/plugins", to: "/connect/commands" },
-          { from: "/cli/flows/overview", to: "/server/flows" },
-          { from: "/cli/flows/custom-flows", to: "/server/flows" },
+          { from: "/cli/flows/overview", to: "/server/automation" },
+          { from: "/cli/flows/custom-flows", to: "/server/automation" },
           { from: "/cli/ci/overview", to: "/connect/ci" },
           { from: "/cli/ci/gitlab", to: "/connect/gitlab" },
           { from: "/cli/ci/github-app", to: "/connect/github-app" },

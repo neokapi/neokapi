@@ -120,8 +120,8 @@ A run starts in one of these ways:
   run when someone pushes to its branch, and gets the results as a pull request.
   For a website or a design file, **Fetch now** starts one.
 - **An upload.** Files added in the web app start a run.
-- **A push.** Every push starts a run. See
-  [Automation](/server/automation#catching-up-on-every-push).
+- **A push.** Every push starts a run, unless the project
+  [waits](#draft-at-once-or-wait).
 - **A person.** [**Run now**](/server/runs#run-now) on the project's **Home**
   starts one. In a repository, [`kapi up`](/connect/commands#up) pushes what changed, shows the run's
   progress in the terminal and pulls the results. `kapi up --local` does the

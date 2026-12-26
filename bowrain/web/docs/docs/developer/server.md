@@ -563,7 +563,7 @@ DELETE /api/v1/:ws/:id/flows/:flowId       # Delete a project flow
 
 Runs are started and observed through the run routes under a project;
 the Runs view and `kapi up` are their clients. See
-[Server-side flows](/server/flows) and [Automation](/server/automation).
+[Automation](/server/automation).
 
 ### Saving a record against its revision {#saving-a-record-against-its-revision}
 

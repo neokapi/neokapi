@@ -224,4 +224,4 @@ for _, change := range diff.Changes {
 Server-side flows read from and write to the content store through the flow
 service: a run loads the project's blocks
 from the store, executes the flow, and stores the produced targets back. See
-[Server-side flows](/server/flows).
+[Flows](/server/automation#flows).
