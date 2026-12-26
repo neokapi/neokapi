@@ -53,10 +53,10 @@ curl -X PUT "$SERVER/api/v1/<workspace>/<project>/delivery/opt-in" \
   -d '{"enabled": true, "reason": "Site build reads the bundle"}'
 ```
 
-`GET` on the same `delivery/opt-in` path answers whether delivery is on
+`GET` on the same `delivery/opt-in` path returns whether delivery is on
 (`enabled`), whether the project's visibility allows it (`public`), and who set
-it, when and why. Each change is kept, so the answers over time are the
-project's delivery history.
+it, when and why. Bowrain keeps each change, so the project has a history of its
+delivery settings.
 
 ## What a bundle holds {#what-a-bundle-holds}
 
@@ -77,7 +77,7 @@ translation must meet to leave Bowrain:
 
 A manager can set a stricter or looser bar for one language, for example to
 publish only approved translations of a legal page, with
-`PUT /api/v1/<workspace>/<project>/delivery/bars/<language>`. A bar can name
+`PUT /api/v1/<workspace>/<project>/delivery/bars/<language>`. A bar can set
 the origins it admits (`ai`, `memory`, `human`), the lowest review state, and
 whether a failing check holds a translation back. `GET .../delivery/bars`
 lists the bars in force.
@@ -86,8 +86,9 @@ If the voice that a project or a collection uses no longer exists, Bowrain
 can't check the translations there. It then publishes nothing new, and the last
 bundle stays in place until you choose another voice.
 
-A bundle names no person. It carries each translation's status and where it
-came from (AI, content memory or a person), never who wrote or approved it.
+A bundle has each translation's status and where it came from (AI, content
+memory or a person). It never has the name of the person who wrote or approved
+one.
 
 ## When Bowrain publishes {#when-bowrain-publishes}
 
@@ -105,8 +106,8 @@ curl -X POST "$SERVER/api/v1/<workspace>/<project>/delivery/publish" \
   -d '{"stream": "main"}'
 ```
 
-The answer is `202` when the publication is queued, and `409` when the project
-is not publishable.
+The server returns `202` when the publication is queued, and `409` when the
+project is not publishable.
 
 ## Taking a bundle down {#taking-a-bundle-down}
 
@@ -143,7 +144,7 @@ kapi pull --bundle latest --locale fr --locale de
 ```
 
 `latest` reads the newest publication of the stream (`main` unless you pass
-`--stream`). `KAPI_BUNDLE_BASE` names the project's delivery root. You can also
+`--stream`). `KAPI_BUNDLE_BASE` is the URL of the project's delivery root. You can also
 pass the root URL, or the URL or path of one published pointer or manifest,
 directly to `--bundle`.
 
@@ -154,11 +155,11 @@ The build never fails because a bundle is missing or late:
 - **Not published, taken down, or unreachable.** The pull writes the
   translations of the last bundle it read, when it has them. With none, it
   writes nothing, and every file keeps what the checkout holds. A CI runner
-  starts empty, so cache the file `--last-known` names between runs.
+  starts empty, so set a file with `--last-known` and cache it between runs.
 - **Damaged.** A bundle whose content does not match its recorded digest, or
   one published for a different project, fails the pull.
 
-`kapi pull --json` names what was written under `level`: `bundle`,
+With `kapi pull --json`, `level` shows what was written: `bundle`,
 `last-known` or `source`. Add `--fail-on-unwritten` when a build should stop
 rather than ship with no translations at all.
 
@@ -176,7 +177,7 @@ https://cdn.bowrain.cloud/content/<workspace id>/<project id>/
 The root uses ids, not names, so renaming a workspace or project keeps the
 address. The project id is the last segment of the `server.url` in the
 project's `kapi.yaml`. The workspace id is the `id` that
-`GET /api/v1/<workspace>` answers with.
+`GET /api/v1/<workspace>` returns.
 
 Only `latest.json` changes. It is cached for a minute and refreshed on every
 publication. Manifests and objects never change once written, so a build can

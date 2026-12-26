@@ -84,7 +84,7 @@ Bowrain reads from WordPress, HubSpot and Figma and writes nothing to them. A
 script of your own can take the translations from Bowrain in two ways:
 
 - **Over the API.** `GET /api/v1/{workspace}/{project}/blocks/main?item={item}`
-  answers with the texts of one post, page or design file. Each has its
+  returns the texts of one post, page or design file. Each has its
   translations under `targets`. The caller needs the **view content** permission.
 - **From a published bundle.** A public project can
   [publish its translations](/server/content-delivery). A script then reads them
@@ -94,7 +94,7 @@ script of your own can take the translations from Bowrain in two ways:
 
 Server-side connectors belong to a workspace. In the web app, pick a project and
 open **Connections** in **Settings**. There you add a connector, browse the
-content it can see and fetch it into the project. Saved credentials are
+content it can read and fetch it into the project. Saved credentials are
 write-only: Bowrain uses them for sync and never displays them again. The
 workspace connectors API offers the same operations for scripting. Both need the
 **manage connectors** permission on the project. A connector can belong to one

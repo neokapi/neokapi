@@ -37,7 +37,7 @@ reads the files it changes at the head commit and compares their blocks with
 what the project's stream holds. Nothing is drafted and no run starts, so the
 report costs no credits.
 
-The check's title states the result, such as *No content changes* or
+The check's title shows the result, such as *No content changes* or
 *12 blocks to translate*. Its summary counts the changes per collection and per
 language. A table then lists the first 20 new and changed texts, in the order of
 the pull request:
@@ -48,9 +48,9 @@ the pull request:
 | **Change** | *New* or *Changed* |
 | **File** | The file it is in. The link opens the document in the project |
 | **To translate into** | The languages in which content memory does not cover the text |
-| **Words to avoid** | The words in the text that a term rule of the project says not to use. The column appears in a private repository, when there is such a word |
+| **Words to avoid** | The words in the text that should not be used, according to a term rule of the project. The column appears in a private repository, when there is such a word |
 
-Whoever can open the project in Bowrain can open the links. What the report says
+Whoever can open the project in Bowrain can open the links. What the report shows
 beyond the repository's own texts depends on the repository and on where the pull
 request comes from:
 
@@ -61,7 +61,7 @@ request comes from:
 | In a public repository, from a fork | No | No |
 
 Each push writes the report again from the latest commit, a force push included.
-A text that is no longer in the pull request leaves the table. The report says how
+A text that is no longer in the pull request leaves the table. The report shows how
 many texts there are after the first 20.
 
 The report can also be posted as a comment. Choose when for each project in
@@ -85,9 +85,9 @@ preview push to the CI job that runs on pull requests:
 kapi push --preview
 ```
 
-Inside a GitHub Actions or GitLab CI job for a pull or merge request, kapi
-names the preview after the request, such as `pr/142`. Elsewhere, name it with
-`--pr 142` (or `--pr owner/repo#142`), or give any name with `--stream`. A
+Inside a GitHub Actions or GitLab CI job for a pull or merge request, the
+preview's name comes from the number of the request, such as `pr/142`. Elsewhere,
+name it with `--pr 142` (or `--pr owner/repo#142`), or give any name with `--stream`. A
 preview push carries the content only. Terms edits, recorded decisions and
 `kapi.yaml` settings travel with an ordinary push, never with a preview.
 
@@ -97,7 +97,7 @@ pull request's changes in place.
 
 The `Bowrain preview` check shows the preview's standing:
 
-- The title says what is left, such as *Translated from content memory, checks
+- The title shows what is left, such as *Translated from content memory, checks
   pass*, *8 blocks left for main* or *2 blocks fail a check*.
 - The summary has a row per language: blocks translated, blocks left, and
   blocks that fail a check.
@@ -127,29 +127,30 @@ Drafting spends the workspace's credits, so only a workspace member with the
   drafting on: a person decides.
 
 When anyone else adds the label, the preview stays held with drafting off.
-The check says who added the label and that only a project manager with a
-linked GitHub account turns drafting on with it. It names no manager, because
-anyone who can read the pull request reads the check. Instead, each member who
+The check shows who added the label, and a note that only a project manager
+with a linked GitHub account can turn drafting on with it. The managers' names
+are not in the check, because anyone who can read the pull request can read it.
+Instead, each member who
 manages the project gets a notification in Bowrain, under the **Project**
 category, with the pull request and who added the label. To turn drafting on,
 link your GitHub account if you have not, then remove the label and add it
 again. Each time the label is added, the managers get one notification.
 
 With drafting on, the preview drafts like main does. The workspace's credits,
-AI usage limit and rate limits apply to it, and the check names who turned
+AI usage limit and rate limits apply to it, and the check shows who turned
 drafting on: the GitHub login of a member who added the label, or "a
 workspace member" when drafting was turned on through the API.
 
-A pull request from a fork drafts only the head commit that was labelled. A
-later push to the fork suspends drafting, and the check says so. Remove the
-label and add it again to draft the new commit.
+In a pull request from a fork, only the head commit that was labelled is
+drafted. A later push to the fork suspends drafting, and you see that in the
+check. Remove the label and add it again to draft the new commit.
 
 ## When the pull request closes {#when-the-pull-request-closes}
 
 When a pull request is merged or closed, Bowrain deletes its preview stream.
 A preview that receives no push for **14 days** is also deleted. That covers
-named previews nobody closes, and pull requests whose close Bowrain never
-heard about.
+named previews nobody closes, and pull requests whose close event never reached
+Bowrain.
 
 ## Review carries onto main {#review-carries-onto-main}
 
