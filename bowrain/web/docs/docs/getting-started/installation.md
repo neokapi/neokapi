@@ -47,20 +47,21 @@ Each link points at the release named in it. The list is regenerated on every
 release from the assets attached to that release.
 
 <!-- BEGIN:downloads-bowrain-desktop -->
-Direct downloads for **Bowrain Desktop 1.4.0**:
+Direct downloads for **Bowrain Desktop 1.5.0**:
 
 **macOS** (Apple Silicon)
-- **macOS arm64 (.dmg)**: [`bowrain-1.4.0-macOS-arm64.dmg`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.4.0/bowrain-1.4.0-macOS-arm64.dmg)
+- **macOS arm64 (.dmg)**: [`bowrain-1.5.0-macOS-arm64.dmg`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-macOS-arm64.dmg)
 
-**Windows** (Authenticode-signed, portable zip)
+**Windows** (Authenticode-signed, portable zip; 1.4.0 until the 1.5.0 builds are signed)
 - **Windows amd64**: [`bowrain-1.4.0-windows-amd64.zip`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.4.0/bowrain-1.4.0-windows-amd64.zip)
 - **Windows arm64**: [`bowrain-1.4.0-windows-arm64.zip`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.4.0/bowrain-1.4.0-windows-arm64.zip)
 
 **Linux**
-- **Linux amd64 (tar.gz)**: [`bowrain-1.4.0-linux-amd64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.4.0/bowrain-1.4.0-linux-amd64.tar.gz)
-- **Linux arm64 (tar.gz)**: [`bowrain-1.4.0-linux-arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.4.0/bowrain-1.4.0-linux-arm64.tar.gz)
+- **Linux amd64 (tar.gz)**: [`bowrain-1.5.0-linux-amd64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-linux-amd64.tar.gz)
+- **Linux arm64 (tar.gz)**: [`bowrain-1.5.0-linux-arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-linux-arm64.tar.gz)
 
-Verify a download against [`checksums.txt`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.4.0/checksums.txt).
+The [release page](https://github.com/neokapi/neokapi/releases/tag/bowrain-v1.5.0) shows the SHA-256 checksum of each file.
+On Windows, you can also check the signature of the app under **Properties → Digital Signatures**.
 <!-- END:downloads-bowrain-desktop -->
 
 ## The mobile app {#the-mobile-app}
@@ -93,6 +94,15 @@ Install the `kapi` CLI, then add the bowrain plugin:
 winget install Neokapi.KapiCli
 kapi plugin install bowrain
 ```
+
+:::note WinGet gets a release later
+
+The Windows builds of kapi are signed after a release, so WinGet offers a new
+kapi a few days after its plugin is out. Install or update the plugin when
+`kapi version` prints the version of the plugin. An older kapi doesn't open a
+project that a newer plugin has opened.
+
+:::
 
 ### With kapi already installed {#with-kapi-already-installed}
 

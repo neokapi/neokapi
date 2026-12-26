@@ -24,9 +24,7 @@ The [`kapi` CLI](/kapi/cli) fills the KBF directory that neokapi-i18n extracts w
 brew install neokapi/tap/kapi-cli
 ```
 
-On Windows, take a build from the
-[direct downloads](/kapi/get-started/installation#binary-downloads). The WinGet
-package is behind the current release.
+On Windows, run `winget install Neokapi.KapiCli`.
 
 Use `@neokapi/i18n-react` 3 with kapi 1.3.0 or later. Both read and write the
 KBF schema 2 catalogs that carry each string's source and translations together.
