@@ -17,7 +17,7 @@ keywords:
 
 # Overlays
 
-"Overlay" names two different serializations in kapi. They are the same idea at
+"Overlay" is the name of two different serializations in kapi. They are the same idea at
 two granularities, both holding data *beside* content. They are distinct formats
 with different schemas, different suffixes and independent version numbers.
 Both are specified below:
@@ -57,14 +57,14 @@ Implemented in Go at
 | Field | Type | Notes |
 | --- | --- | --- |
 | `type` | string | Record discriminator. |
-| `annotationType` | string | What kind of annotation this file carries. Consumers negotiate on this. |
+| `annotationType` | string | What kind of annotation this file carries. Consumers use it to select how they read the file. |
 | `annotationVersion` | string | Version of that annotation type. |
 | `producer` | object | `{id, version}` of the tool that wrote the file. |
 | `created` | string | Timestamp. |
 | `targetArchive` | string | The archive state these annotations were produced against. |
 
 `targetArchive` is what makes staleness detectable: an overlay records what it
-was computed from, so a consumer can tell it is looking at annotations for an
+was computed from, so a consumer can detect annotations for an
 older state.
 
 ### Annotation record {#annotation-record}
@@ -75,7 +75,7 @@ older state.
 | `id` | string | Annotation identity. |
 | `block` | string | The block this annotation is about. |
 | `anchor` | object | Where inside that block it applies. See below. |
-| `data` | any | Producer-specific payload. **The framework imposes no schema here**, so consumers that understand `annotationType` interpret it. |
+| `data` | any | Producer-specific payload. **The framework imposes no schema here**, so consumers that support `annotationType` interpret it. |
 
 ### The anchoring model {#the-anchoring-model}
 

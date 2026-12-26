@@ -22,7 +22,7 @@ overview: |
   passage. Java's deprecated `choice` format is rejected with an error.
 limitations:
   - Each line is parsed as a self-contained pattern; a single pattern spanning multiple lines is not supported.
-  - A line break cannot be written into a pattern. One at an end of an edited block is left out, and one inside a block makes the writer refuse the document.
+  - A line break cannot be written into a pattern. One at an end of an edited block is left out, and one inside a block makes the writer reject the document.
   - The deprecated ICU `choice` format is not supported and is reported as an error.
   - There are no configurable parameters; upstream output options such as plural-form expansion or pretty-printing are not exposed.
 processingNotes:

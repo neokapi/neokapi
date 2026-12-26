@@ -10,18 +10,18 @@ overview: |
   block's properties, and attaches a `voice` annotation carrying both. A block
   whose source text is empty or whitespace-only is skipped.
 
-  A voice profile is the context type that says how content should read; a
+  A voice profile is the context type that describes how content should read; a
   brand's tone of voice is the common use of it. The profile reaches this tool
-  three ways: named by `profile_id` and resolved from the local store, supplied
+  three ways: selected with `profile_id` and resolved from the local store, supplied
   already-resolved by the host (the `kapi voice` command, or a project's
   `defaults.voice` binding), or resolved lazily from the organizational context
   hierarchy on first use. With no profile the prompt carries no guidelines, and
-  the model is asked to judge against nothing.
+  the model has nothing to judge against.
 
   This is the judged half of a pair. `voice-vocab-check` is the deterministic
   half, the profile's vocabulary and style patterns matched as rules, needing
   no credentials and no network. Run it first, so that the model
-  is spent on what rules cannot decide.
+  is used only for what rules cannot check.
 parameters:
   provider:
     description: The LLM provider backend to use.

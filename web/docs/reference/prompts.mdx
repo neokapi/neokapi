@@ -13,7 +13,7 @@ attributed to the thing that produced it.
 
 The reference is **generated from the code**: it is built from the same prompt
 builders the binary uses, and a CI drift gate fails the build if the two
-disagree.
+differ.
 
 Each section carries a **kind** and an **origin**. The kinds are grouped by who supplies
 them:
@@ -38,7 +38,7 @@ supply an instruction, a prior version or a profile is absent from them;
 Placeholders like `<your content>` mark where your text is substituted.
 
 The `media.refine.*` prompts also carry an **attachment** (a cropped image, a
-speech clip, a video frame). The reference names the attachment and does not
+speech clip, a video frame). The reference lists the attachment and does not
 render it, because it is your data and not prompt text.
 
 For the exact prompt of a real run, with your terms and voice guide in place,

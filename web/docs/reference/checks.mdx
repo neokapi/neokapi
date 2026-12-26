@@ -16,12 +16,12 @@ every check with the rule ids it reports; each check's page describes what each 
 reports, at which severity, and what fixes it.
 
 The rule id's first segment is the **rule family**, which differs from the name
-the code registers the check under: the `content-lint` check reports under
-`hygiene`. A finding names the family, so the family is what to look up here.
+of the check in the code: the `content-lint` check reports under
+`hygiene`. A finding shows the family, so look up the family here.
 
 The list is **generated from the code**: the checks, their families and their
 rule ids come from the check package, and a CI drift gate fails the build when
-the committed dataset and the code disagree.
+the committed dataset and the code differ.
 
 <CheckReferenceList />
 

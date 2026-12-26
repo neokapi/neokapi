@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T19:47:48Z",
+  "generatedAt": "2026-12-26T22:56:23Z",
   "kind": "format",
   "entries": [
     {
@@ -265,7 +265,7 @@
         "processingNotes": [
           "One file holds the source language and all translations, and each block has the string in every language.",
           "Each plural category (CLDR), device (iphone/ipad/mac/…) and form of a substitution is a block of its own. A language that lacks the form gets it when it is translated.",
-          "Xcode builds a string either by plural category or by device. If a language varies a string by device and the source varies it by plural category, kapi refuses that translation and names the string.",
+          "Xcode builds a string either by plural category or by device. If a language varies a string by device and the source varies it by plural category, kapi rejects that translation and reports the string.",
           "The state of each translation stays as it is. A catalog's `needs_review` or `translated` is not an approval in kapi.",
           "printf specifiers and Apple's substitution `%arg` token are extracted as inline placeholders and must not be translated.",
           "Output is byte-faithful: an unchanged catalog comes back exactly, and only the translations that changed are written.",
@@ -467,7 +467,7 @@
         }
       },
       "doc": {
-        "overview": "The **AsciiDoc** format reads `.adoc` / `.asciidoc` documents, the\nlightweight prose markup language used widely for technical documentation.\nThe reader extracts the logical, translatable content and preserves\neverything else byte-for-byte.\n\nHeadings (the document title `=` and section headings `==`…`======`),\nparagraphs, list items (ordered and unordered, with nesting), block titles\n(`.Title`), admonition text (`NOTE:`, `TIP:`, `WARNING:`, …), and table cells\neach become blocks carrying a normalized structural role (heading, paragraph,\nlist-item, caption, table-cell). Tables are reconstructed as table / table-row\ngroups so cell geometry stays intact. Inline markup is linearized into\ncanonical inline-code runs: `*bold*`, `_italic_`, `` `mono` ``, `^super^` /\n`~sub~`, URL and `link:` macros, inline `image:` macros, attribute references\n`{name}`, and cross references `\u003c\u003cid,text\u003e\u003e`. The visible text, an image's alt\ntext included, stays translatable; the markup never leaks into it. A block\nmacro such as `image::` or `include::` stays in the skeleton, and a block\nimage's alt text becomes a block of its own. An alt text an edit or a\ntranslation changed is written for the macro's attribute list: in double\nquotes when it holds a comma or an `=`, with a quote inside the quotes\nwritten `\\\"` and, in an inline `image:` macro, a `]` written `\\]`. An alt\ntext holding a line break is refused, since it would end the macro.\n\nVerbatim blocks (listing/literal/source/passthrough), comments, attribute\nentries, and the document header are non-translatable and round-trip as\nskeleton: an untouched document is reproduced byte-for-byte, and only changed\nvalues are spliced back in.\n",
+        "overview": "The **AsciiDoc** format reads `.adoc` / `.asciidoc` documents, the\nlightweight prose markup language used widely for technical documentation.\nThe reader extracts the logical, translatable content and preserves\neverything else byte-for-byte.\n\nHeadings (the document title `=` and section headings `==`…`======`),\nparagraphs, list items (ordered and unordered, with nesting), block titles\n(`.Title`), admonition text (`NOTE:`, `TIP:`, `WARNING:`, …), and table cells\neach become blocks carrying a normalized structural role (heading, paragraph,\nlist-item, caption, table-cell). Tables are reconstructed as table / table-row\ngroups so cell geometry stays intact. Inline markup is linearized into\ncanonical inline-code runs: `*bold*`, `_italic_`, `` `mono` ``, `^super^` /\n`~sub~`, URL and `link:` macros, inline `image:` macros, attribute references\n`{name}`, and cross references `\u003c\u003cid,text\u003e\u003e`. The visible text, an image's alt\ntext included, stays translatable; the markup never leaks into it. A block\nmacro such as `image::` or `include::` stays in the skeleton, and a block\nimage's alt text becomes a block of its own. An alt text an edit or a\ntranslation changed is written for the macro's attribute list: in double\nquotes when it holds a comma or an `=`, with a quote inside the quotes\nwritten `\\\"` and, in an inline `image:` macro, a `]` written `\\]`. An alt\ntext holding a line break is rejected, since it would end the macro.\n\nVerbatim blocks (listing/literal/source/passthrough), comments, attribute\nentries, and the document header are non-translatable and round-trip as\nskeleton: an untouched document is reproduced byte-for-byte, and only changed\nvalues are spliced back in.\n",
         "parameters": {
           "extract_block_titles": {
             "description": "Extract AsciiDoc block titles (`.Title`) as translatable blocks.",
@@ -1088,7 +1088,7 @@
           "One file = one locale; the message value is the block's source content.",
           "`@\u003cid\u003e` attribute objects and `@@\u003cglobal\u003e` metadata are preserved but not extracted as translatable content.",
           "ICU placeholders are protected as inline codes; plurals, selectordinals and selects are read with their branches, and an edit to one branch changes that branch alone.",
-          "`kapi extract` leaves a message holding a plural or select out of an XLIFF or PO exchange file and names it; `kapi translate` translates each of its branches.",
+          "`kapi extract` leaves a message holding a plural or select out of an XLIFF or PO exchange file and reports it; `kapi translate` translates each of its branches.",
           "ARB defines no length field. kapi reads the custom attribute `x-maxLength` in a message's `@\u003cid\u003e` object, a whole number or a string holding one, as a hard character limit on the message."
         ],
         "examples": [
@@ -1239,7 +1239,7 @@
           },
           "elements": {
             "description": "Per-element extraction rules.",
-            "help": "A map from element name to a rule. A name in single quotes is a regular\nexpression matched against the whole element name. A rule replaces the\nreader's own rule for that name, and an empty rule removes it; elements\nyou do not name keep the built-in rules. The built-in rules for the HTML\n`translate` attribute are named `'.*'` and `'.+'`, so a rule of either\nname replaces them.\n\n`rule_types` takes `INLINE` (an inline code inside the text around it),\n`TEXTUNIT` (a block of its own), `GROUP` (a container whose children\nare read), `EXCLUDE` and `INCLUDE` (leave out, or take back in, the\nelement's text and attributes), `PRESERVE_WHITESPACE`, and\n`ATTRIBUTES_ONLY`. `conditions` is an `[attribute, operator, value]`\ntest, or a list of tests that must all hold, and limits every type but\n`INLINE`. The operator is `EQUALS` or `NOT_EQUALS`, which ignore case,\nor `MATCHES`, a regular expression; the value may be a list.\n\n`id_attributes` names the attributes whose value identifies the\nelement's block. `translatable_attributes` lists the attributes whose\nvalues are extracted, or maps each to the tests under which it is;\none passing test is enough. `writable_localizable_attributes` and\n`read_only_localizable_attributes` take the same shape and record the\nvalues as properties of the element's block.\n",
+            "help": "A map from element name to a rule. A name in single quotes is a regular\nexpression matched against the whole element name. A rule replaces the\nreader's own rule for that name, and an empty rule removes it; elements\nyou do not name keep the built-in rules. The built-in rules for the HTML\n`translate` attribute are named `'.*'` and `'.+'`, so a rule of either\nname replaces them.\n\n`rule_types` takes `INLINE` (an inline code inside the text around it),\n`TEXTUNIT` (a block of its own), `GROUP` (a container whose children\nare read), `EXCLUDE` and `INCLUDE` (leave out, or take back in, the\nelement's text and attributes), `PRESERVE_WHITESPACE`, and\n`ATTRIBUTES_ONLY`. `conditions` is an `[attribute, operator, value]`\ntest, or a list of tests that must all hold, and limits every type but\n`INLINE`. The operator is `EQUALS` or `NOT_EQUALS`, which ignore case,\nor `MATCHES`, a regular expression; the value may be a list.\n\n`id_attributes` lists the attributes whose value identifies the\nelement's block. `translatable_attributes` lists the attributes whose\nvalues are extracted, or maps each to the tests under which it is;\none passing test is enough. `writable_localizable_attributes` and\n`read_only_localizable_attributes` take the same shape and record the\nvalues as properties of the element's block.\n",
             "values": "Map of element name → rule object (default: built-in rules)",
             "examples": [
               "`{ div: { rule_types: [EXCLUDE], conditions: [class, EQUALS, notranslate] } }` leaves out every `div` with that class",
@@ -1333,7 +1333,7 @@
         }
       },
       "doc": {
-        "overview": "The **i18next JSON** format reads i18next / react-i18next resource bundles,\nthe conventions of the dominant web i18n library. It is built on the JSON\nformat and selected explicitly (`-f i18next`), because i18next files use the\ngeneric `.json` extension owned by the JSON format and cannot be reliably\nauto-distinguished.\n\nBeyond plain JSON extraction, it protects `{{interpolation}}`,\n`{{var, format}}`, and `$t()` nesting as inline codes; annotates v4 CLDR\nplural sibling keys (`key_zero`/`key_one`/…/`key_other`, plus legacy\n`key_plural` and `key_0`/`key_1`) with their base key and plural category;\nannotates context keys (`key_male`/`key_female`); and names blocks by their\nfull namespace key path. Round-trip is byte-faithful.\n",
+        "overview": "The **i18next JSON** format reads i18next / react-i18next resource bundles,\nthe conventions of the dominant web i18n library. It is built on the JSON\nformat and selected explicitly (`-f i18next`), because i18next files use the\ngeneric `.json` extension owned by the JSON format and cannot be reliably\nauto-distinguished.\n\nBeyond plain JSON extraction, it protects `{{interpolation}}`,\n`{{var, format}}`, and `$t()` nesting as inline codes; annotates v4 CLDR\nplural sibling keys (`key_zero`/`key_one`/…/`key_other`, plus legacy\n`key_plural` and `key_0`/`key_1`) with their base key and plural category;\nannotates context keys (`key_male`/`key_female`); and uses the full\nnamespace key path as the name of each block. Round-trip is byte-faithful.\n",
         "parameters": {
           "subfilterHTMLValues": {
             "description": "Route values whose key ends in _html through the HTML subfilter.",
@@ -1409,7 +1409,7 @@
         "overview": "ICU MessageFormat is the pattern syntax used by ICU and many i18n\nlibraries to express messages with placeholders and grammatical\nvariation. This format treats each input line as one independent\nMessageFormat pattern.\n\nA plain-text pattern extracts as a single translatable block. A\npattern with simple placeholders (`{0}`, `{name}`, `{name, type}`,\n`{name, type, style}`) also extracts as a single block, with the\nplaceholders carried as inline runs around the literal text so they\ncannot be accidentally translated or reordered. A pattern with a\nplural, select, or selectordinal picker splits into one block per\nbranch body, so each grammatical form can be translated independently;\nthe picker scaffolding (`{count, plural, …}`, `{gender, select, …}`)\nand any text outside the picker is preserved through the skeleton\nrather than extracted. ICU quoting is decoded before extraction: `''`\nbecomes a literal apostrophe and `'{…}'` protects a literal-brace\npassage. Java's deprecated `choice` format is rejected with an error.\n",
         "limitations": [
           "Each line is parsed as a self-contained pattern; a single pattern spanning multiple lines is not supported.",
-          "A line break cannot be written into a pattern. One at an end of an edited block is left out, and one inside a block makes the writer refuse the document.",
+          "A line break cannot be written into a pattern. One at an end of an edited block is left out, and one inside a block makes the writer reject the document.",
           "The deprecated ICU `choice` format is not supported and is reported as an error.",
           "There are no configurable parameters; upstream output options such as plural-form expansion or pretty-printing are not exposed."
         ],
@@ -1684,7 +1684,7 @@
           },
           "key_condition": {
             "description": "Regex tested against property keys.",
-            "help": "A regular expression matched against entry keys. Combined with\n`extract_only_matching_key` to decide which entries are extracted. Only\nconsulted when `use_key_condition` is enabled.\n",
+            "help": "A regular expression matched against entry keys. Combined with\n`extract_only_matching_key` to select which entries are extracted. Only\nconsulted when `use_key_condition` is enabled.\n",
             "values": "Regular expression (default `.*text.*`)",
             "examples": [
               "`.*text.*` matches keys containing the substring `text`"
@@ -1718,7 +1718,7 @@
         "processingNotes": [
           "Each entry's value becomes a translatable block; keys, separators, and comments form the non-translatable skeleton.",
           "Multi-line values continued with a trailing backslash are joined per the properties format.",
-          "`\\uXXXX`, `\\n`, `\\t`, `\\r` and `\\f` are read as the characters they name, and a backslash before any other character is dropped, so `\\:` reads as `:` and `\\\\` as one backslash.",
+          "`\\uXXXX`, `\\n`, `\\t`, `\\r` and `\\f` are read as the characters they stand for, and a backslash before any other character is dropped, so `\\:` reads as `:` and `\\\\` as one backslash.",
           "The writer doubles a backslash that is part of the text, writes a line feed, tab, carriage return or form feed as its escape, and writes a backslash before a space, `:` or `=` that starts a value. It writes no other backslash."
         ],
         "examples": [
@@ -4697,7 +4697,7 @@
         }
       },
       "doc": {
-        "overview": "XLIFF 2.x is the modern OASIS XML interchange standard for bilingual\ncontent. It replaces the 1.2 element soup with an explicit\n`\u003cunit\u003e`/`\u003csegment\u003e` structure, file-scoped notes, a small set of inline tag\nelements (`ph`, `pc`, `sc`/`ec`, `mrk`), and per-segment translation states.\nThe reader accepts the 2.0, 2.1, and 2.2 namespaces as one compatible family.\n\nThe reader emits one block per translatable unit and reads its inline\nelements as inline codes. A segment nothing edited is written with its own\nbytes, so unmodified content round-trips byte-for-byte, and an edited one\nkeeps each code with the attributes the document gave it; the annotation\nmarkers (`\u003cmrk\u003e`, `\u003csm\u003e`/`\u003cem\u003e`) an edited segment held are dropped. A unit\nof several segments is written segment by segment. Content that no longer\ndivides into the segments it was read with, such as an edit that joins two\nsegments or one translation written for a unit translated segment by\nsegment, is refused and the document is left unwritten, so no words move\nfrom one segment into another. A translation written as one text for a unit\nread with no translation goes into the unit's first segment.\nThe writer can emit any 2.x version: by default it preserves the input\ndocument's version on round-trip and falls back to 2.2 for content\nextracted from a non-XLIFF source. This mirrors Okapi's XLIFF 2 filter.\n",
+        "overview": "XLIFF 2.x is the modern OASIS XML interchange standard for bilingual\ncontent. It replaces the 1.2 element soup with an explicit\n`\u003cunit\u003e`/`\u003csegment\u003e` structure, file-scoped notes, a small set of inline tag\nelements (`ph`, `pc`, `sc`/`ec`, `mrk`), and per-segment translation states.\nThe reader accepts the 2.0, 2.1, and 2.2 namespaces as one compatible family.\n\nThe reader emits one block per translatable unit and reads its inline\nelements as inline codes. A segment nothing edited is written with its own\nbytes, so unmodified content round-trips byte-for-byte, and an edited one\nkeeps each code with the attributes the document gave it; the annotation\nmarkers (`\u003cmrk\u003e`, `\u003csm\u003e`/`\u003cem\u003e`) an edited segment held are dropped. A unit\nof several segments is written segment by segment. Content that no longer\ndivides into the segments it was read with, such as an edit that joins two\nsegments or one translation written for a unit translated segment by\nsegment, is rejected and the document is left unwritten, so no words move\nfrom one segment into another. A translation written as one text for a unit\nread with no translation goes into the unit's first segment.\nThe writer can emit any 2.x version: by default it preserves the input\ndocument's version on round-trip and falls back to 2.2 for content\nextracted from a non-XLIFF source. This mirrors Okapi's XLIFF 2 filter.\n",
         "parameters": {
           "code_finder_rules": {
             "description": "Regular-expression patterns that match inline codes in content.",
@@ -4750,7 +4750,7 @@
         },
         "processingNotes": [
           "One block is emitted per translatable unit; inline elements become inline codes, and an unedited segment is written with its own bytes.",
-          "Content that no longer divides into the segments a unit was read with, or inline codes no XLIFF 2 markup can express, are refused and the document is not written.",
+          "Content that no longer divides into the segments a unit was read with, or inline codes no XLIFF 2 markup can express, are rejected and the document is not written.",
           "The 2.0, 2.1, and 2.2 namespaces are accepted as a compatible family on read.",
           "A unit's `slr:sizeRestriction` (Size and Length Restriction module) is read as a hard character limit when the general profile in force, from the nearest `\u003cslr:profiles\u003e` in the unit, its groups or its file, is `xliff:codepoints`. For `a,b` the maximum `b` applies. A limit under another profile, or with no profile declared, counts no characters and is left in the document."
         ],

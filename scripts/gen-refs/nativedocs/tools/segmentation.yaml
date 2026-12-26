@@ -13,7 +13,7 @@ overview: |
     no configuration. `rules_path` loads an SRX 2.0 rules file in their place.
   - `uax29` applies the Unicode default sentence boundaries, with no
     language-specific exceptions.
-  - `llm` asks an AI provider for meaning-based chunks rather than sentences.
+  - `llm` uses an AI provider to find meaning-based chunks rather than sentences.
 
   Plugins can register further engines, which appear as options. Bilingual
   formats write the sentence layer as segments. A block that already has a
@@ -40,7 +40,7 @@ parameters:
   segment_target:
     description: Segment the existing target.
     help: |
-      When enabled, the translation in the language `--target-lang` names is
+      When enabled, the translation in the language set with `--target-lang` is
       segmented with the same engine. SRX rules are keyed by language, so each
       side gets its own language's rules.
     values: "`true` / `false` (default `false`)"

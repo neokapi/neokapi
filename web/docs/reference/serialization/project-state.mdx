@@ -100,19 +100,19 @@ the version rides the single-document serialization of the same records.
 | `status` | string | Target ladder position: draft → translated → established (approved). |
 | `sourceStatus` | string | Source ladder position: written → established (approved). |
 | `origin` | object | Provenance of the current target (engine/tool/reference). |
-| `targetHash` | string | Content hash of the translation this state blesses. |
-| `revision` | string | Revision of the translation this state blesses, inline codes included: the token `kapi inspect` prints. Absent on a record made before revisions, and on a source approval. |
+| `targetHash` | string | Content hash of the translation this state applies to. |
+| `revision` | string | Revision of the translation this state applies to, inline codes included: the token `kapi inspect` prints. Absent on a record made before revisions, and on a source approval. |
 | `basis` | string | The decision's **basis**: the revision of the source the decision was made against. A record whose basis no longer matches the block's current source reads as *stale*. Absent on a record made before revisions. |
-| `contentHash` | string | The basis by text: the hash of the source wording the decision was made against. A record that carries no `basis` is graded by it. |
+| `contentHash` | string | The basis by text: the hash of the source wording the decision was made against. A record that carries no `basis` is compared by it. |
 | `contextHash` | string | The fingerprint of the governing context (voice, terms, point) in force when the block was produced; the staleness gate compares it against the context in force now. |
 | `decision` | object | The recorded workflow decision: `reviewState` (`approved`, `rejected`, …), `by` (empty for a person, `ai/<model>` for an autonomous AI approval, `agent/<client>` for an agent acting for a person), `at`, `note`, `parked`, `assignee`. |
-| `aiReview` | object | Last AI pre-review annotation. Optional. Its `targetHash` and `revision` name the translation it judged. |
+| `aiReview` | object | Last AI pre-review annotation. Optional. Its `targetHash` and `revision` identify the translation that was reviewed. |
 | `updated` | string | RFC 3339. |
 
 Five fields need more explanation:
 
-**`revision` and `targetHash` name the translation without holding it.** They
-identify the content the review was made against, so an edit to the
+**`revision` and `targetHash` identify the translation without its text.** They
+refer to the content the review was made against, so an edit to the
 translation makes the approval stale. The revision covers
 the inline codes as well as the words, so a changed link counts as an edit. The
 translation itself is stored in the deliverable; this record only approves it.
@@ -132,11 +132,11 @@ revisions is recorded for the same text, the older record no longer applies.
 
 **`contextHash` binds the target to the governance it was produced under.** The
 staleness gate reads it: a target written under a voice profile or a terms
-store that has since moved fails the gate, naming what moved, and `kapi up`
+store that has since moved fails the gate, which reports what moved, and `kapi up`
 reproduces it under the context now in force.
 
-**`aiReview` is advisory and never a review outcome.** It informs the review queue
-with a score and findings. Where an AI pre-review justified an automatic
+**`aiReview` is advisory and never a review outcome.** It adds a score and
+findings to the review queue. Where an AI pre-review justified an automatic
 approval, that approval is recorded separately in `decision`, with `by`
 carrying the `ai/<model>` identity, so a machine judgement and a machine
 approval remain distinguishable in the record.

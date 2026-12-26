@@ -55,7 +55,7 @@ shared golden fixtures:
   used by the React extractor and the in-browser tooling.
 
 `make kbf-smoke` runs the conformance cases against both implementations and
-fails when they disagree. It runs on every pull request that touches either one.
+fails when the results differ. It runs on every pull request that touches either one.
 
 ## Detection and determinism {#detection-and-determinism}
 
@@ -80,7 +80,7 @@ every file. Versions follow a `MAJOR.MINOR` contract:
 - **Major** means a breaking change. A consumer **must reject** a file whose
   major version it does not recognize.
 - **Minor** means a forward-compatible addition. A consumer **should accept** unknown
-  minor versions within a major it understands, ignoring fields it does not
+  minor versions within a major it supports, ignoring fields it does not
   recognize.
 
 A reader validates the envelope on load: it rejects any document whose `kind` is
@@ -101,7 +101,7 @@ editions it describes:
 
 The file then carries `schemaVersion` `2.0`, so writing it again writes the
 current schema. A block that carries both `editions` and `source` or `targets`
-is refused. A writer stamps `2.0` on any file whose version is not a minor of
+is rejected. A writer stamps `2.0` on any file whose version is not a minor of
 major 2, because the blocks it writes are in schema 2.
 
 ## File envelope {#file-envelope}
@@ -139,14 +139,14 @@ Identifies the project the file belongs to.
 | `id`           | string | yes      | Project identifier.                                  |
 | `sourceLocale` | string | yes      | BCP-47 locale of every block's source edition. |
 
-kapi keeps the project of a bundle it rewrites, so `sourceLocale` goes on
-naming the language of the source editions. A bundle kapi writes from another
-format names the source language that format was read in.
+kapi keeps the project of a bundle it rewrites, so `sourceLocale` stays
+the language of the source editions. In a bundle kapi writes from another
+format, it is the source language that format was read in.
 
 ### Vocabulary {#vocabulary}
 
-Lists the vocabulary packs whose span-type entries the file's runs expect a
-consumer to have loaded.
+Lists the vocabulary packs whose span-type entries a consumer must load
+for the file's runs.
 
 | Field     | Type     | Required | Description                                                          |
 | --------- | -------- | -------- | -------------------------------------------------------------------- |
@@ -207,8 +207,8 @@ Provenance metadata describing where the block was extracted from.
 | `jsxPath`   | string | Path to the element within the component tree.         |
 | `element`   | string | The element tag the content was extracted from.        |
 | `locNote`   | string | Translator note (ITS `locNote`). Omitted when empty.   |
-| `kind`      | string | Slot kind the element states (`data-i18n-kind`), such as `button`. kapi reads it as the block's kind. Omitted when empty. |
-| `maxChars`  | int    | Exact character limit the element states (`data-i18n-max-chars`). kapi reads it as the block's hard limit. Omitted when zero. |
+| `kind`      | string | Slot kind the element sets (`data-i18n-kind`), such as `button`. kapi reads it as the block's kind. Omitted when empty. |
+| `maxChars`  | int    | Exact character limit the element sets (`data-i18n-max-chars`). kapi reads it as the block's hard limit. Omitted when zero. |
 
 ### BlockPreviewHints {#blockpreviewhints}
 
@@ -449,7 +449,7 @@ and writes it back unchanged when it rewrites the bundle.
 
 | Field  | Type   | Required | Description                                                                                         |
 | ------ | ------ | -------- | --------------------------------------------------------------------------------------------------- |
-| `from` | string | yes      | Key of the edition this one was made from: `""` for the source, whatever its language. A key in the source language names a same-language edition beside the source. |
+| `from` | string | yes      | Key of the edition this one was made from: `""` for the source, whatever its language. A key in the source language refers to a same-language edition beside the source. |
 | `rev`  | string | yes      | That edition's revision when this one was made, `r:` and 16 hex digits of a hash of its key and runs. |
 
 Comparing `rev` with the current revision of the edition named in `from` shows
@@ -554,7 +554,7 @@ line is an annotation record (`"type": "annotation"`).
 The header carries `annotationType`, `annotationVersion`, a `producer` (`id` +
 `version`), a `created` timestamp, and `targetArchive`, the archive state the
 annotations were produced against. Each annotation record carries a `type`, an
-`id`, the `block` it is about, an `anchor` saying where inside that block, and a
+`id`, the `block` it is about, an `anchor` for the place inside that block, and a
 producer-specific `data` payload (the framework imposes no schema on `data`).
 
 An **anchor** is the same `Anchor` the engine uses everywhere else it records a
@@ -589,7 +589,7 @@ machine-readable failure reasons:
 | `path-out-of-bounds`  | A path step indexes past the end of a run sequence.                        |
 | `path-wrong-kind`     | The path lands on a run of the wrong kind for the anchor.                  |
 | `run-id-mismatch`     | The resolved run's id differs from the recorded `runId` (a likely orphan). |
-| `range-out-of-bounds` | The range addresses positions outside the run sequence it names.           |
+| `range-out-of-bounds` | The range addresses positions outside the run sequence at `path`.           |
 | `form-not-found`      | The anchored plural form or select case does not exist on the block.       |
 
 An example header and run-level annotation record:

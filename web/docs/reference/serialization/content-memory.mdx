@@ -115,8 +115,8 @@ per-file metadata captured once at import time: `fileKey`, `fileHash`,
 `originalEncoding`, `entryCount`, and a `properties` map.
 
 Splitting session metadata out of each entry keeps a large import from
-repeating the same twenty fields on every row while still letting any entry
-answer where it came from.
+repeating the same twenty fields on every row while each entry can still be
+traced to its import.
 
 ## Why JSON and not JSON Lines {#why-json-and-not-json-lines}
 
@@ -132,7 +132,7 @@ exactly the byte-stability that makes the bundle hashable as a whole.
 The shape is also more than a flat record stream. A bundle is an envelope plus
 two correlated arrays (`entries` and the `importSessions` they reference by id)
 and JSON expresses that directly. JSON Lines would mean inventing a framing
-convention to say which line is the envelope and how the two record types
+convention to mark which line is the envelope and how the two record types
 interleave.
 
 ## What the bundle leaves out {#what-the-bundle-leaves-out}

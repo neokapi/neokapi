@@ -13,8 +13,8 @@ overview: |
   `{{var, format}}`, and `$t()` nesting as inline codes; annotates v4 CLDR
   plural sibling keys (`key_zero`/`key_one`/…/`key_other`, plus legacy
   `key_plural` and `key_0`/`key_1`) with their base key and plural category;
-  annotates context keys (`key_male`/`key_female`); and names blocks by their
-  full namespace key path. Round-trip is byte-faithful.
+  annotates context keys (`key_male`/`key_female`); and uses the full
+  namespace key path as the name of each block. Round-trip is byte-faithful.
 parameters:
   subfilterHTMLValues:
     description: Route values whose key ends in _html through the HTML subfilter.

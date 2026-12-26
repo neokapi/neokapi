@@ -3,7 +3,7 @@
 description: Extract candidate terminology from source text using an LLM provider.
 overview: |
   The **Term Extract** tool sends each block's source text to a
-  configured LLM provider and asks it to return notable terms, each with a short
+  configured LLM provider and requests notable terms, each with a short
   definition and domain. The extracted entries are recorded on the block's
   properties as a terminology list. Blocks whose source is empty are skipped, and
   blocks with no terms found are left unchanged.

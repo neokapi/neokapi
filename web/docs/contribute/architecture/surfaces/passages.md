@@ -215,7 +215,7 @@ workbook's list of strings. That name stays in the address, and no surface shows
 it. A list that shows a text without its document, such as a review card, gives
 its `passage.Place`:
 
-| Field | What it says |
+| Field | What it holds |
 | --- | --- |
 | `title` | the component, the nearest heading above the text, or the sheet. A heading has none |
 | `cell` | the name of its cell in a worksheet |
@@ -230,7 +230,7 @@ A picture holds no text of its own, so no unit stands for it. It is listed on th
 unit it stands by, as `pictures`, and a response holds what a surface needs to
 leave room for it:
 
-| Field | What it says |
+| Field | What it holds |
 | --- | --- |
 | `at` | where it stands: `above` the unit, `below` it, or `in_text` at the inline code in `code` |
 | `row`, `column` | its cell in a worksheet, in the table of its unit |

@@ -41,7 +41,7 @@ parameters:
       `INLINE`. The operator is `EQUALS` or `NOT_EQUALS`, which ignore case,
       or `MATCHES`, a regular expression; the value may be a list.
 
-      `id_attributes` names the attributes whose value identifies the
+      `id_attributes` lists the attributes whose value identifies the
       element's block. `translatable_attributes` lists the attributes whose
       values are extracted, or maps each to the tests under which it is;
       one passing test is enough. `writable_localizable_attributes` and

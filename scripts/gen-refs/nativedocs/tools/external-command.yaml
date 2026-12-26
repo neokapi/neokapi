@@ -14,12 +14,12 @@ overview: |
   non-zero exit leaves the text unchanged and records the error.
 
   **This tool runs code the project chooses, so it is gated.** It is exec-class:
-  a project that names it in a flow runs commands with your privileges and your
+  a project that uses it in a flow runs commands with your privileges and your
   environment, and a project is bound by entering a directory. kapi therefore
-  asks once per project, before anything else happens with it, and remembers the
-  answer; an unattended run with nobody to ask refuses rather than assumes.
-  `KAPI_TRUST_EXEC=1` grants it where the pipeline author decides, rather than
-  the repository being processed. The same classification withholds this
+  prompts once per project, before anything else happens with it, and stores the
+  answer. An unattended run without a stored approval fails and runs nothing.
+  `KAPI_TRUST_EXEC=1` approves it from the environment, which the pipeline author
+  controls, and not from the repository being processed. The same classification withholds this
   tool from the agent surface, from the engine API, and from any project arriving
   inside a `.kpz`. See
   [Execution trust](/contribute/architecture/engine/execution-trust).
@@ -31,7 +31,7 @@ overview: |
   output. A flow that runs this tool needs a `redact` step ahead of it. An
   output that drops, alters, repeats or adds a placeholder leaves the block
   unchanged and records a failing `external-command.redaction-placeholder`
-  finding that names the block and the placeholder. `kapi exec` and `kapi up`
+  finding that shows the block and the placeholder. `kapi exec` and `kapi up`
   print the findings and exit with code 3, the code a failed check uses.
 parameters:
   command:

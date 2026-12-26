@@ -3,16 +3,16 @@
 description: Pre-fill translations from a content memory with exact matches and cosmetic edits of an approved source.
 overview: |
   The **Recycle** tool queries a content memory (Memory) for each block's
-  source text and pre-fills the target with an approved answer for the same
+  source text and pre-fills the target with an approved translation of the same
   source, or for a cosmetic edit of it: the same words, differing only in
   punctuation, case or spacing. It records the match score and type (`exact`
   or `cosmetic`) on the block. It requires a target language and a
   content-memory provider; without a content memory the tool has nothing to
   leverage.
 
-  No answer for different words is filled, however high it scores. When the
+  No translation of different words is filled, however high it scores. When the
   source has changed in substance, the translate step receives the block's
-  prior version as a reference instead. An answer whose placeholders differ
+  prior version as a reference instead. A match whose placeholders differ
   from the source's, or whose inline codes do not line up with the source's,
   is recorded and not filled. A no-query threshold lets the tool skip the
   content-memory lookup when an existing candidate already scores high

@@ -40,7 +40,7 @@ parameters:
 processingNotes:
   - One file holds the source language and all translations, and each block has the string in every language.
   - Each plural category (CLDR), device (iphone/ipad/mac/…) and form of a substitution is a block of its own. A language that lacks the form gets it when it is translated.
-  - Xcode builds a string either by plural category or by device. If a language varies a string by device and the source varies it by plural category, kapi refuses that translation and names the string.
+  - Xcode builds a string either by plural category or by device. If a language varies a string by device and the source varies it by plural category, kapi rejects that translation and reports the string.
   - The state of each translation stays as it is. A catalog's `needs_review` or `translated` is not an approval in kapi.
   - printf specifiers and Apple's substitution `%arg` token are extracted as inline placeholders and must not be translated.
   - "Output is byte-faithful: an unchanged catalog comes back exactly, and only the translations that changed are written."

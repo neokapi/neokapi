@@ -25,7 +25,7 @@ overview: |
   translation changed is written for the macro's attribute list: in double
   quotes when it holds a comma or an `=`, with a quote inside the quotes
   written `\"` and, in an inline `image:` macro, a `]` written `\]`. An alt
-  text holding a line break is refused, since it would end the macro.
+  text holding a line break is rejected, since it would end the macro.
 
   Verbatim blocks (listing/literal/source/passthrough), comments, attribute
   entries, and the document header are non-translatable and round-trip as
