@@ -36,7 +36,7 @@ native form. A reviewer sees `serverURL`, *link* or *image*, and not
 
 The design must satisfy this invariant:
 
-> **A reviewer sees at least what the model was told.**
+> **A reviewer sees at least what the model received.**
 
 The reference is the tool configuration that the translate call received for
 that block. `prompt.Context` (`core/ai/prompt/context_sections.go`) lists what
@@ -107,8 +107,8 @@ The queue is a single list of the blocks that are waiting for a person. Each row
 states its language (`language`), and a row in the project's source language
 has `is_source` set. A list of every language includes the source language's
 blocks among the translations. A language filter narrows the list. The result
-includes the pending count per language, so a surface offers the languages that
-have work instead of a lane switch.
+includes the pending count per language, so a surface can list the languages
+that have work instead of a lane switch.
 
 A row's `status` is its rung on its own ladder. It is `translated` for a queued
 translation, and the settled authoring rung for a source block. `held` marks a
@@ -145,14 +145,15 @@ review. The person who last wrote a translation by hand is its author and
 cannot approve it, unless the policy is off or set to warn. The member who
 directed an agent or a tool that wrote it is its director. With the policy
 off, or when that member is the workspace's only reviewer, the director's
-approval decides. In a team under warn or block, the director's approval is a
+approval counts. In a team under warn or block, the director's approval is a
 self-review. It records who checked which wording, moves no rung, and takes the
 translation out of that member's queue. Another member with review permission
-sees who self-reviewed it, and that member's approval decides. A self-review
+sees who self-reviewed it, and that member's approval counts. A self-review
 never counts as the peer step, as for context items under
 [system writes](../context/context-operations.md#system-writes). A translation
-whose latest write names nobody, such as one a connector fetch brought in, has
-neither author nor director, and anyone with review permission decides it.
+whose latest write has no recorded writer, such as one a connector fetch brought
+in, has neither author nor director, and anyone with review permission decides
+it.
 
 The author comes from the block history, which records every writer: a person
 through `kapi apply`, ksed, Kapi Desktop or the browser engine, an agent
@@ -178,8 +179,8 @@ another revision by anyone else ends the claim. Any other revision a push
 brings in, with no record of its writer, is the pusher's own work. A record
 made before the server kept whether its writer directed it reads as work by
 hand. A translation that a server flow produced is directed by the member who
-started the run. One that a pull, a merge or an edit outside kapi brought in
-names no writer, and anyone with review permission decides it.
+started the run. One that a pull, a merge or an edit outside kapi brought in has
+no recorded writer, and anyone with review permission decides it.
 
 A push can copy a translation's wording from one file of the project to
 another. The pusher who brings it there is its author at the new path. The
@@ -187,8 +188,8 @@ person who wrote the same wording by hand in the other file counts as its
 author too (`translation_credits`). This applies when the other file records
 the same unit, language and revision under another author, and no longer holds
 that revision once a push is stored, whether that is the push that copies the
-wording or a later one. The policy refuses each of them as the approver of
-that revision, with the reason `RefusedMovedOwnWork`: "you wrote this wording
+wording or a later one. The policy rejects an approval of that revision by any
+of them, with the reason `RefusedMovedOwnWork`: "you wrote this wording
 in another file of the project: someone else approves it here". A credit is
 only ever added, and it applies to one revision: new wording has its own
 author. Wording that reaches a file under another unit key, or that changes
@@ -271,10 +272,10 @@ both right.
 A translation is a decision about a block, and a reader never sees a block on
 its own. "Open" is a verb on a button and an adjective in a status line. A
 sentence fragment has meaning only in its paragraph. The review model's
-neighbourhood satisfies the invariant: it includes the blocks before and after,
-as the model was told. A review surface goes further. It draws the block inside
-its **container** and lets the reviewer decide the container's other blocks
-there.
+neighbourhood satisfies the invariant: it includes the blocks before and after
+that the model received. A review surface goes further. It draws the block
+inside its **container** and lets the reviewer decide the container's other
+blocks there.
 
 The container is chosen from the data the reader recorded, by the first rule
 that applies:
@@ -337,7 +338,7 @@ So one rule controls how a code is shown, in both languages
 - A paired code shows its content as marked text, with no tags.
 - A **character reference** (`&mdash;`, `&amp;`) shows the character it stands
   for, as text. A character a reader would not see is written as its code
-  (`\u202e`). A reference that no table knows is shown as written, as a browser
+  (`\u202e`). A reference that is in no table is shown as written, as a browser
   shows it. In an editor the character sits in a chip, so that a save keeps the
   reference as the file wrote it.
 - A **field** of a word processor, such as a figure number or a page number, is
@@ -396,7 +397,7 @@ configuration assembly that the flow runner uses, `App.ToolConfigForUnit` in
 translate tool (term rules, profile, memory, point, reuse, DNT, context,
 context window). An equality test checks that the review path and the flow path
 match on all eight. The AI pre-review judge scores with the same assembly. So it
-judges the block against the voice and vocabulary that apply, and not against a
+scores the block against the voice and vocabulary that apply, and not against a
 bare pair of strings.
 
 ### Source review {#source-review-is-review-in-the-source-language}
@@ -602,7 +603,7 @@ Each host keeps its own rendering. The model is in the framework
 licence line imports from below it, and `make audit-modules` checks this for Go
 and for TypeScript.
 
-A reviewer reads a translation where a reader sees it. The server chooses the
+A reviewer reads a translation where a reader sees it. The server determines the
 container from data that readers already record, so a client needs no format
 knowledge to draw it. Where a surface can reach them, the richer levels (a
 rendered document, a live component) replace it.
@@ -620,7 +621,8 @@ smallest screen has the same facts as the client with the largest.
 - [The kapi CLI](kapi-cli.md): `kapi status --review` and `kapi apply`
 - [Kapi Desktop](kapi-desktop.md): the queue, the document view and the digest
 - [Passages](passages.md): the request that returns a block in its container, with the marks on it
-- [Context operations](../context/context-operations.md): the operations the digest reads and the actions it offers
+- [Context operations](../context/context-operations.md): the operations the
+  digest reads and the actions in it
 - [Agent surfaces](agent-surfaces.md): the MCP review tools
 - [The visual editor data model](visual-editor.md): the kit the document view is built on
 

@@ -15,7 +15,7 @@ import { SwimlaneDiagram } from "@neokapi/docs-shared";
 Kapi Desktop is a Wails v3 application at `apps/kapi-desktop/` (module
 `github.com/neokapi/neokapi/kapi-desktop`). Its rail has five places:
 
-- **Home** says where things stand, and lists what was recorded.
+- **Home** shows the current state, and lists what was recorded.
 - **Review** is one list of what waits for a person: suggestions about how the
   project writes, source texts and translations.
 - **Content** holds the documents, the languages and what the checks found.
@@ -24,7 +24,7 @@ Kapi Desktop is a Wails v3 application at `apps/kapi-desktop/` (module
 - **Settings** holds `kapi.yaml`, the assistants, the flows and where the
   context is shared.
 
-A row of tabs at the top of the window says which project the places are about.
+A row of tabs at the top of the window shows which project the places are about.
 Several projects can be open at a time. The first tab, **All projects**, is
 always there. With it picked, Home covers the workspace:
 
@@ -53,7 +53,7 @@ easier ways to do it:
 
 - the whole resolved voice profile on one page, instead of a YAML file to read
 - a map of where each collection is governed, instead of a `kapi.yaml` to trace
-- a form generated from a tool's JSON Schema, instead of a flag to remember
+- a form generated from a tool's JSON Schema, instead of a flag on a command
 - a progress view, instead of a log tail
 - a place to paste an API key that is not shell history
 
@@ -166,8 +166,8 @@ again, with the editor's current content, over that text.
 
 If an applicable rule fails on the wording a person saves, the change service
 rejects the change as `gate_failed` and returns the findings. The editor shows
-them under "This wording fails a project rule" and offers "Save anyway". Save
-anyway sends the rejected change set again under `gate: report`. The edit
+them under "This wording fails a project rule", with the button "Save anyway".
+Save anyway sends the rejected change set again under `gate: report`. The edit
 lands with its findings, and its record lists them as overridden
 ([the change contract](../engine/the-change-contract.md)). If the person
 changes the wording, the prompt closes, and the next save is checked again.
@@ -180,7 +180,7 @@ language, as `kapi apply` does. A PO catalog that contains its translation is
 edited in place. The French of a catalog whose collection specifies a target
 lands in the target's file (`po/fr.po`), never in the source catalog. When a
 check's fix is sent again, it finds its words by the text the finding quotes.
-The app offers it only while those words are plain text in the current text.
+The app shows the fix only while those words are plain text in the current text.
 The Review page lists the edition's recorded changes under its provenance,
 read from the block history through `History`. The provenance shows the
 person or the agent whose recorded change produced the current text.
@@ -201,8 +201,8 @@ of rows that each lead to one place. It contains:
 The header shows the last segment of the workspace directory, with the full
 path in the tooltip.
 
-**Needs you** answers one question: where does something wait for me? The
-number of a project is the number Review shows for its suggestions. Home does
+**Needs you** shows where something waits for the person. The number of a
+project is the number Review shows for its suggestions. Home does
 not count the translations that wait, because that means reading the files of
 every project; a project's own Home counts them. A click opens the project's tab
 in Review, on the suggestions.
@@ -276,7 +276,8 @@ would delete the only record of where the checkout was. A project with no
 checkout on this machine opens as a **context-only tab**. It has no `kapi.yaml`
 and no files. Its terms and content memory are bound directly to the
 workspace's context store as borrowed handles. Its places show the pages that
-read the context alone, and Content says in words why it is empty.
+read the context alone, and Content shows a text with the reason why it is
+empty.
 
 `Workspace.Forget` deletes the project registration, the checkout records and
 the context store after confirmation. The confirmation shows the database to
@@ -309,14 +310,14 @@ rail, the tabs, the page view counts and the guided tours read that table. The
 session file records which projects were open and not which page, so no address
 is persisted.
 
-What a project has decides which tabs it shows. Without a target language,
+The tabs of a project depend on what the project has. Without a target language,
 Review lists suggestions alone, and Content memory is hidden. **Languages** then
-offers the languages section of Settings in place. A context-only tab shows the
+shows the languages section of Settings in place. A context-only tab shows the
 pages that read no checkout.
 
 Review, Content and Context are about one project. With All projects picked,
-their entries stay usable, and the page asks the person to open a project and
-lists them. When one project is open, the entry opens that project's place.
+their entries stay usable, and the page lists the projects with the request to
+open one. When one project is open, the entry opens that project's place.
 Settings holds the app's own settings while All projects is picked. The
 formats, with the presets saved for each, are a page there, because presets
 belong to the user and not to a project.
@@ -334,7 +335,7 @@ at the text they are about. The page draws the document as a
 [passage](passages.md) and lets the person fix, edit and decide a text at its
 place, each as a [change set](#every-edit-is-a-change-set).
 
-- **An address names the place and the way back.** It holds the document, the
+- **An address contains the place and the way back.** It holds the document, the
   text and its edition, and the page the way back leads to. It holds no words of
   a text.
 - **The counts of the other pages follow.** After a change the backend checks the
@@ -350,9 +351,9 @@ A finding on a comment, and a file with no text, open in the preview.
 
 A project opens on Home. A project that still needs setup, such as an empty
 folder or one that matches a preset, opens there too. Its empty files list leads
-to the setup page, which offers the setup and the preset.
+to the setup page, with the setup and the preset.
 
-Home answers what the project needs from the person and what changed in it:
+Home shows what the project needs from the person and what changed in it:
 
 - **Needs you** counts what Review lists, a row for each kind, with the
   languages of the translations. It is the `NeedsYou` block of
@@ -389,8 +390,8 @@ The page lists the findings by file and shows the selected one as a
 [passage](/contribute/architecture/surfaces/passages): the text around it in its
 document, with the marks a check records. A finding carries its address and the
 revision of the text the check read. When the text has changed since, or is gone,
-the page says so. A finding on a comment in code has no place in a document's
-text, so the page quotes the comment and names its lines.
+the page shows this. A finding on a comment in code has no place in a document's
+text, so the page quotes the comment and gives its line numbers.
 
 ### Files and the point map {#content-and-the-point-map}
 
@@ -461,8 +462,8 @@ Sharing read the same context from Review, Home and Settings.
 [The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#pages-that-read-the-context)
 describes what each shows and the bound calls that return its data.
 
-A page that does the work of a command names it at the end of the row of tabs,
-where a click copies it: `kapi rules`, `kapi context atlas`,
+A page that does the work of a command shows that command at the end of the row
+of tabs, where a click copies it: `kapi rules`, `kapi context atlas`,
 `kapi context log`, `kapi context sync` and `kapi connect`.
 
 The voice page resolves every point `kapi.yaml` declares twice: as
@@ -598,20 +599,21 @@ and keys in both.
   --review` lists the texts in the same order.
 - **A person narrows the list and is in one place.** The filters are the kind, one
   language, the translations with findings, and one collection. An address can
-  name a kind (`review:suggestions`, `review:source`, `review:translations`), and
-  a ship-gate cell or a run opens the list on its collection and language.
-- **A decision is about the words on screen.** Approve and Reject name the
+  contain a kind (`review:suggestions`, `review:source`, `review:translations`),
+  and a ship-gate cell or a run opens the list on its collection and language.
+- **A decision is about the words on screen.** Approve and Reject send the
   revision of the text as the pane shows it, and of the original beside it. When
   the files hold another of either by then, nothing is recorded. The pane shows
-  the text as it stands and asks again. When the original changed, it shows the
-  new one, and the person decides anew.
+  the text as it stands, and the person decides again. When the original
+  changed, the pane also shows the new original.
 - **After an answer the next item is open.** Later records nothing. The item
   comes back when the person opens Review again.
 - **The way back is kept.** The filters and the item stay while the app runs, so
   the [document](#the-page-of-a-document) opened from an item leads back to it.
-- **Approving many asks first.** *Approve all that pass* is there when the list
-  shows translations alone. It takes the ones without findings, names how many
-  it approves and how many stay, and checks each again as it approves it.
+- **Approving many needs a confirmation.** *Approve all that pass* is there when
+  the list shows translations alone. It takes the ones without findings, shows
+  how many it approves and how many stay, and checks each again as it approves
+  it.
 
 A text is shown in its document, as a [passage](passages.md), with what the
 checks found and what was approved before for the same words. When a server
@@ -656,7 +658,7 @@ the sentence that led to the suggestion. **Open the document** opens the
 [document](#the-page-of-a-document) at the text, and **Back to Review**
 returns to the same question. When the place of a suggestion is not known, the
 page shows the text that was quoted, the name of the file and the reason. The
-last line names who filed the suggestion.
+last line shows who filed the suggestion.
 
 **Keep** (`a`), **Not a rule** (`r`) and **Later** (`l`) answer the question.
 The option numbers select an option. `DecideRule(tabID, id, answer, form)`
@@ -731,14 +733,14 @@ no store, so the page can be read on every workspace change.
 
 An assistant is connected when that run would leave each of its files
 unchanged and the project has its rules files (`host.HasRulesFiles`). If the
-files are in place and the rules files are missing, the row reads "rules files
-missing" and offers Connect. The Claude Code row reports the plugin's check as
-on or pending. While it is pending, the row shows the two commands that
-`host.ClaudePluginCommands` returns. `ConnectAssistant` runs `ConnectHosts`
-for one assistant, as `kapi connect <assistant>` does. Before that, the
-desktop writes the `kapi.yaml` of a folder opened without one. So it writes the
-same files as the CLI: the rules files, the assistant's MCP entry and its
-skill.
+files are in place and the rules files are missing, the row reads "Not
+connected: rules files missing" and has the button Connect. The Claude Code row
+reports the plugin's check as on or pending. While it is pending, the row shows
+the two commands that `host.ClaudePluginCommands` returns. `ConnectAssistant`
+runs `ConnectHosts` for one assistant, as `kapi connect <assistant>` does.
+Before that, the desktop writes the `kapi.yaml` of a folder opened without one.
+So it writes the same files as the CLI: the rules files, the assistant's MCP
+entry and its skill.
 
 Claude Desktop reads one user-level file, `claude_desktop_config.json`, in its
 application-support directory. The host layer writes only inside a project,
@@ -790,10 +792,10 @@ a change. It returns without extracting while a run has the project, because
 `kapi up` extracts before each pass.
 
 **Languages**, under Content, holds the hero: the button that runs the project,
-named after the work, and **Plan…**. Both appear only while the saved `kapi.yaml`
-declares a target language. `declaresTargetLanguages` in
+labelled with the work, and **Plan…**. Both appear only while the saved
+`kapi.yaml` declares a target language. `declaresTargetLanguages` in
 `frontend/src/lib/languages.ts` makes this check. Review also uses it to
-decide whether it lists translations. On a project without a target
+determine whether it lists translations. On a project without a target
 language, the runner shows no view of a run to the ship gates either.
 
 The app shows the cache only through its effect. While the cache catches
@@ -902,7 +904,7 @@ lists what the seed records.
 
 A scaffolded sample records the revision it was written at in
 `.kapi/sample.json`. `sample.Revision` is the revision this build ships. For
-an older copy that still loads, the home offers the upgrade. An older copy
+an older copy that still loads, the home shows the upgrade. An older copy
 whose `kapi.yaml` this build rejects is refreshed when it is opened, from Try the
 sample or from the workspace home. The app keeps the old directory beside it
 as `<name> (backup rN)` and scaffolds the current sample in its place. For a
@@ -950,10 +952,9 @@ See
 
 The desktop also uses `@neokapi/i18n-react`
 ([the i18n runtime for React](i18n-runtime.md)) for its own interface
-languages. The desktop's UI strings go through the same extraction and
-runtime that the framework offers to any React application. The
-target-language catalogs are build artefacts. They are regenerated and never
-written by hand.
+languages. The desktop's UI strings go through the same extraction and runtime
+that any React application can use. The target-language catalogs are build
+artefacts. They are regenerated and never written by hand.
 
 ### Configuration roots {#configuration-lives-in-two-roots}
 
@@ -980,8 +981,8 @@ form is generated from its JSON Schema
 the desktop with no desktop change beyond registration. Formats, plugins,
 providers, block stores, the context graph and the executor also come from the
 framework, and the desktop uses them directly without copies. A project that
-declares a different block store opens without the desktop needing to know
-which one. Resolution goes through the `BlockStore` interface in the project
+declares a different block store opens without a change in the desktop.
+Resolution goes through the `BlockStore` interface in the project
 machinery.
 
 The differences from the CLI are in presentation only: dynamic forms, event
