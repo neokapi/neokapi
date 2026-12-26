@@ -58,8 +58,8 @@ section covers what a connected project adds. For everything else kapi does, see
    To join a project your team already has, add `--project` and its ID. Your
    existing `kapi.yaml` keeps its collections.
 
-4. **Check `kapi.yaml`.** Read which files its collections include and which
-   languages it names, before you send anything.
+4. **Check `kapi.yaml`.** Before you send anything, read which files its
+   collections include and which languages it lists.
 
 5. **Send the files, and bring the languages back.**
 
@@ -120,8 +120,8 @@ Collections, languages, gates and flows are kapi's own keys, described in
 ## Pictures, video and sound {#media}
 
 A push sends the pictures, video and sound inside your Word and PowerPoint files
-along with the text. The first push from a checkout that sends any says so, and
-names the kinds it sent.
+along with the text. The first push from a checkout that sends any prints a line
+with the kinds it sent.
 
 ```yaml title="kapi.yaml"
 assets:
@@ -173,7 +173,7 @@ default stream, which is `main` unless the project records another.
 
 Anyone who may push can make a setting stricter. Only a workspace owner or admin
 can make one looser. For anyone else the server keeps its value, and the push
-says so:
+prints a message:
 
 ```text
 Server setting translate_after stays established: kapi.yaml asks for none, which allows more than the project does. A workspace owner or admin (manage_project) applies it by pushing kapi.yaml.

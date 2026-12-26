@@ -32,7 +32,7 @@ A connected project adds these tools to the same server:
 | --- | --- |
 | `project_status` | See what waits to be pushed and pulled, and what became of the last push |
 | `project_ls` | List the project's files. `dirty: true` lists only the changed ones |
-| `project_push` | Send changes to Bowrain. `dry_run: true` shows them first. After 45 seconds it answers `queued` for a push the server is still storing |
+| `project_push` | Send changes to Bowrain. `dry_run: true` shows them first. After 45 seconds it returns `queued` if the server is still storing the push |
 | `project_pull` | Write the results into the files, for the languages it names |
 | `concept_story` | Read how a term got its status: who changed it, when, and what was said |
 | `experiment_status` | Read a set of suggested term changes and how much text each one reaches |
@@ -60,7 +60,7 @@ Bowrain at. An agent signs in with an
 
 Its tools read a project's content, terms and voice, score a text against the
 voice, suggest a rule, and score a translation before a person reviews it. Each
-tool asks for the permission the same action needs in the browser.
+tool needs the same permission as that action in the browser.
 [The MCP endpoint](/developer/server#mcp-endpoint) lists them.
 
 ## Related {#related}

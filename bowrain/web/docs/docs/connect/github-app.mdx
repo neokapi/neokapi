@@ -59,11 +59,11 @@ An installation belongs to the first workspace that connects it.
 - There is one pull request for each project. A later run updates it, so old
   ones do not pile up.
 - Nothing is delivered when nothing changed.
-- Each repository gets the translations of its own files. The pull request names
+- Each repository gets the translations of its own files. The pull request lists
   any file that was left out. See
   [What a delivery writes](/server/connectors/github#what-a-delivery-writes).
-- When some text waits for a person, the pull request says so. Your decision is
-  part of the next delivery.
+- When some text waits for a person, you see that in the pull request. Your
+  decision is part of the next delivery.
 - A correction to the original text that you approve in Bowrain is not written
   back to the repository. Make it in the file as well.
 
@@ -92,11 +92,11 @@ Bowrain Cloud has its app already. For a server you host, register one under
 | Setup URL | `$SERVER/github/setup`, with **Redirect on update** |
 | Callback URL | `$SERVER/github/setup`, and a client secret |
 | Repository permissions | Contents: read and write. Pull requests: read and write. Checks: read and write. Metadata: read |
-| Organization permissions | Members: read. Bowrain uses it to see that the person who connects an organization's installation is an owner |
+| Organization permissions | Members: read. Bowrain uses it to check that the person who connects an organization's installation is an owner |
 
 Without the checks permission, the report on a pull request appears only as a
-comment. Without the installation event, Bowrain does not notice when someone
-removes the app.
+comment. Without the installation event, Bowrain does not detect that someone
+removed the app.
 
 Then give the server the app's details:
 

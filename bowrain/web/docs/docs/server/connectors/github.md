@@ -36,7 +36,7 @@ filename stem equal to the source language becomes the target language
 suffixed to the stem.
 
 When a run leaves work waiting for review, the pull/merge request description
-states that. Approvals made in the project's [review](/server/review)
+shows that. Approvals made in the project's [review](/server/review)
 are included in a later delivery.
 
 ## What a delivery writes {#what-a-delivery-writes}
@@ -54,7 +54,7 @@ changes afterwards, the text goes back to the source language until you approve
 the translation again or there is a new one.
 
 A project can hold more than one repository. Each repository gets the
-translations of the source files on its own branch. Bowrain looks at the branch
+translations of the source files on its own branch. Bowrain reads the branch
 as it is when the delivery starts, so a source file you deleted or renamed gets
 no translation and is not put back.
 
@@ -162,7 +162,7 @@ See [The GitHub App](/connect/github-app) for the steps in the browser.
 
 ## Delivering files your CI produced {#delivering-files-your-ci-produced}
 
-When `kapi up` runs in your CI, the files it brings home are already in the
+When `kapi up` runs in your CI, the files it writes are already in the
 CI checkout. A delivery-only connector carries them to the repository as a
 pull request the App opens, so the pull request's checks start the way they
 would for a person's. Add `"delivery_only": "true"` to the app-mode config
@@ -186,10 +186,10 @@ or refreshes the one pull request from that branch, so the pull request merges
 them into the branch as it stands. `base` must be a commit of the tracked
 branch. The token's member needs to manage connectors on the project the repository belongs to.
 
-Bowrain answers `202 Accepted` with the delivery's `id` and delivers the files
+Bowrain returns `202 Accepted` with the delivery's `id` and delivers the files
 in the background, so a large delivery is not cut short by a timeout on the
-request. A delivery it can refuse from the request alone, such as a path
-outside the repository, gets `400` at once. Poll the delivery until its
+request. When the request itself is wrong, such as one with a path outside the
+repository, Bowrain returns `400` at once. Poll the delivery until its
 `state` is `done` or `failed`:
 
 ```bash
@@ -198,7 +198,7 @@ curl "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries/<id>" \
 ```
 
 While it runs, `written` counts the files written so far out of `files`. Once
-it is `done`, `outcome` says what it did: `opened` the pull request,
+it is `done`, `outcome` shows what it did: `opened` the pull request,
 `updated` the open one, or `unchanged` when the files match `base` and
 nothing was committed. `pull_request` gives its `number` and `url`. A
 `failed` delivery carries its `error`, and `refused: true` when the request
@@ -208,9 +208,9 @@ A connector runs one delivery at a time. While one runs, a new delivery gets
 `409 Conflict`, with the running delivery's id in `delivery` and in the
 `Location` header. Poll that one, and send yours again once it ends. The
 server runs a few deliveries at once, and fewer for any one workspace. Past
-either limit, the answer is `503` with `Retry-After`: send again after that
-many seconds. A request whose body does not arrive within 60 seconds is
-answered `408`.
+either limit, the server returns `503` with `Retry-After`: send again after that
+many seconds. A request whose body does not arrive within 60 seconds gets
+`408`.
 
 ## Related {#related}
 

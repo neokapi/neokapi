@@ -30,7 +30,8 @@ in. Bowrain creates a personal workspace on your first login.
 
 1. **Set up the context.** Run a [context scan](/server/context-scan) over
    content you already trust. It drafts a voice and suggests terms, and you
-   approve what is right. The workspace learns more as you work.
+   approve what is right. As you work, Bowrain suggests more rules from your
+   corrections.
 2. **Create a project** and bring content in. Upload files directly in the web
    app, or connect the systems that store your content (WordPress, HubSpot,
    Figma) to read it from there. See

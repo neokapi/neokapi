@@ -41,7 +41,7 @@ The other options set up a local project. See
 | --- | --- |
 | `kapi auth login` | Sign in through the browser. On a machine without one, kapi prints an address and a code to enter on any device |
 | `kapi auth status` | Show the server and the account you are signed in to |
-| `kapi auth logout` | Forget the sign-in |
+| `kapi auth logout` | Remove the stored sign-in |
 | `kapi auth claim [token]` | Move a project made with `--anonymous` to your personal workspace, or connect the checkout to it when it is claimed already |
 | `kapi auth token create --name <name>` | Make an API token for the project's workspace. It is shown once |
 | `kapi auth token list` | List the workspace's tokens |
@@ -66,12 +66,13 @@ provider keys for that directory. Sign in once for each directory you use.
 `kapi push [paths...]` sends your changes.
 [What a push sends](/connect/push-and-pull#what-a-push-sends) describes them.
 The command ends when the server has stored them, and exits `1` when it
-[refuses them](/connect/push-and-pull#when-a-push-is-finished).
+[rejects them](/connect/push-and-pull#when-a-push-is-finished).
 
 With `--json`, `ingest` holds what the server did: `applied`, `failed` with a
-`reason`, `queued` while it is still storing the push, or `unknown` when it
-could not be asked. `push_id` names the push. `translations` counts, for each
-language, [the translations your files already had](/connect/push-and-pull#translations-you-already-have)
+`reason`, `queued` while it is still storing the push, or `unknown` when kapi
+could not get the state from the server. `push_id` is the ID of the push.
+`translations` counts, for each language,
+[the translations your files already had](/connect/push-and-pull#translations-you-already-have)
 that it sent (`sent`) and those you may not write (`refused`).
 
 | Option | Effect |
@@ -106,7 +107,7 @@ that it sent (`sent`) and those you may not write (`refused`).
 
 `kapi diff [paths...]` lists, for each file, the text you added, changed and
 removed since the last push or pull, and how many changes wait on the server.
-`--verbose` names each one.
+`--verbose` lists each one.
 
 ## up {#up}
 
@@ -122,8 +123,8 @@ pulls. These options apply to that:
 | `--fail-on-unwritten` | Exit `1` when a translation could not be written |
 | `--redraft keep` or `redraft` | What to do with [drafts made from older instructions](/server/runs) |
 
-`kapi up` needs the plugin released with your kapi, and names the version to
-install when they do not match. The other options are in
+`kapi up` needs the plugin released with your kapi. When they do not match, the
+error message shows the version to install. The other options are in
 <KapiLink to="/reference/commands/up">`kapi up`</KapiLink>.
 
 With `--json`, the command prints one record on each line:
@@ -147,7 +148,7 @@ also shows:
 - your last push, until the server has stored it
 - a run in progress, and how far it has come
 - when the workspace's terms were last read
-- where a collection applies, if `kapi.yaml` and the workspace disagree
+- where a collection applies, if `kapi.yaml` and the workspace differ
 - whether `kapi up` works on the server or on this machine
 
 `kapi status --ship --emit ship.json` writes which languages are ready to show,
