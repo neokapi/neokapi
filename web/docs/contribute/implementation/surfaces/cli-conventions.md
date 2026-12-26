@@ -142,7 +142,7 @@ source/target pairs.
 | `run [flow]` | `-i` | yes | text·json·yaml | preferred | 1 |
 | `extract` | project content, or positional + `-o <kpz>` | yes | text·json·yaml | required, or a `.kpz` workspace | 1 |
 | `merge` | `-i` (file, glob, dir), or a `.kpz` workspace | yes | text·json·yaml | required, or a `.kpz` workspace | 1 |
-| `apply [changeset]` | positional or stdin | none | text·json·yaml (`--json`: kapi.change-result/v1; `--print-ops`: the change set) | preferred | 2 does not decode, 3 refused or partial, 5 unreachable |
+| `apply [changeset]` | positional or stdin | none | text·json·yaml (`--json`: kapi.change-result/v1; `--print-ops`: the change set) | preferred | 2 does not decode, 3 rejected or partial, 5 unreachable |
 | `pack` / `unpack` | positional archive | none | text·json·yaml | preferred / none | 1 |
 | `add` / `ls` / `rm` | positional patterns | yes | text·json·yaml | required | 1 |
 | `exec <tool> <files…>` | positional | yes | text·json·yaml | memory + terms bound from project | 1 |

@@ -29,7 +29,7 @@ porcelain is in an importable package and not in `package main`.
 `App.MCPSurface` is set from the `--tools`, `--all-tools`, `--all-flows` and
 `--all` flags and never from the environment, because the surface depends on
 how the server was started. The factories read `AllTools` and `AllFlows` to
-choose what to add. `Sets` is the tool-set selection. After every factory has
+determine what to add. `Sets` is the tool-set selection. After every factory has
 run, `ApplyMCPToolFactories` removes each tool and resource template whose set
 is not selected. The sets are one table, `mcpToolSets` in `host/mcp_sets.go`.
 A tool on no list (a widened registry tool, a flow verb, a plugin's tool) is
@@ -109,7 +109,7 @@ for analyzer scope and timing boundaries.
 
 `host/mcp_tools.go` projects registry tools into MCP tools by rendering their
 `ComponentSchema` as the input schema, plus a required `text` and an optional
-`target_lang`. By default, the server offers only the tools in
+`target_lang`. By default, the server lists only the tools in
 `agentFacingTools`.
 
 Most of the unfiltered surface was written as pipeline steps, with no assistant
@@ -120,8 +120,8 @@ names for one job, a caller often picks the wrong one. `up` already runs
 `neverAgentFacing` is stricter. `external-command` and `script` execute
 caller-supplied commands and JavaScript, so the server withholds them even under
 `--all-tools`. Showing every tool and letting a caller run arbitrary code are
-separate choices. If one flag covered both, asking for every tool would also
-allow arbitrary code without saying so. `host/mcp_tools_curation_test.go`
+separate choices. If one flag covered both, a request for every tool would also
+allow arbitrary code without a notice. `host/mcp_tools_curation_test.go`
 asserts this.
 
 ## Resources {#resources-as-well-as-tools}
@@ -133,9 +133,9 @@ depends on which template the SDK matched. Both templates match
 `context://profile/x`, so a template-based dispatch would pick one arbitrarily.
 
 A client lists no resources from a template, so an agent that works from its
-tool list never finds these addresses. `context_read` offers the same read as a
-tool. Its handler builds the `context://<path>` URI from `path`, `format` and `project`
-and returns exactly the text the resource returns.
+tool list never finds these addresses. `context_read` provides the same read as
+a tool. Its handler builds the `context://<path>` URI from `path`, `format` and
+`project` and returns exactly the text the resource returns.
 
 The handler splits the URI by hand instead of with `url.Parse`. Under
 `context://`, `url.Parse` would read the first path segment as an authority and
@@ -184,7 +184,7 @@ removes `project` and decodes the rest with `change.Decode`. A change set that
 does not decode is rejected with the contract's `invalid` code and the JSON
 pointer of the error, instead of the SDK's validation message. The actor is the
 calling agent: kind `agent`, the client's `initialize` name, and
-`MCPSessionID()`. A refused or partial change set returns an error result that
+`MCPSessionID()`. A rejected or partial change set returns an error result that
 contains the `kapi.change-result/v1` result. Some rejections have no operation
 to attach to, such as a change set that does not decode or a read the service
 rejects. These return an error result with `change.ErrorResult`: the same
