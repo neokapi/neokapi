@@ -129,7 +129,7 @@ func splitRange(spec string) (from, to string, sinceMergeBase bool, err error) {
 func commitID(ctx context.Context, root, rev string) (string, error) {
 	out, err := gitOutput(ctx, root, "rev-parse", "--verify", rev+"^{commit}")
 	if err != nil {
-		return "", fmt.Errorf("%q names no commit: %w", rev, err)
+		return "", fmt.Errorf("%q is not a commit: %w", rev, err)
 	}
 	return strings.TrimSpace(string(out)), nil
 }

@@ -309,7 +309,7 @@ func (a *App) applyTermEntryTo(ctx context.Context, w *projector.Projector, e ch
 	res := assetResult{Kind: e.Kind, Op: e.Op, Target: e.Term}
 
 	if e.Op != "" && e.Op != "upsert" {
-		return errResult(res, fmt.Sprintf("term: unsupported op %q (want \"upsert\")", e.Op))
+		return errResult(res, fmt.Sprintf("term: unsupported op %q (expected \"upsert\")", e.Op))
 	}
 	if strings.TrimSpace(e.Term) == "" {
 		return errResult(res, "term: empty term")
@@ -382,7 +382,7 @@ func (a *App) applyMemoryEntryTo(ctx context.Context, w *projector.Projector, e 
 	res := assetResult{Kind: e.Kind, Op: e.Op, Target: e.Source}
 
 	if e.Op != "" && e.Op != "add" {
-		return errResult(res, fmt.Sprintf("memory: unsupported op %q (want \"add\")", e.Op))
+		return errResult(res, fmt.Sprintf("memory: unsupported op %q (expected \"add\")", e.Op))
 	}
 	if strings.TrimSpace(e.Source) == "" || strings.TrimSpace(e.Target) == "" {
 		return errResult(res, "memory: source and target are both required")
@@ -546,7 +546,7 @@ func (a *App) applyRecipeEntry(ctx context.Context, cmd Command, e changeEntry) 
 	res := assetResult{Kind: e.Kind, Op: e.Op, Target: e.Path}
 
 	if e.Op != "" && e.Op != "set" {
-		return errResult(res, fmt.Sprintf("kapi.yaml: unsupported op %q (want \"set\")", e.Op))
+		return errResult(res, fmt.Sprintf("kapi.yaml: unsupported op %q (expected \"set\")", e.Op))
 	}
 	if e.Path == "" {
 		return errResult(res, "kapi.yaml: empty path")

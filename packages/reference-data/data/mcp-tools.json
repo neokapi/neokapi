@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-24T23:34:52Z",
+  "generatedAt": "2026-12-26T22:26:02Z",
   "tools": [
     {
       "name": "apply_edits",
-      "description": "Apply a kapi.change/v1 change set: the one write verb. Each content operation addresses one edition of one block with at, the ref read_blocks reports, and carries if_match, the rev you read. Several operations may name one block, each with the rev you read. set_content replaces the text (keep the \u003cx id=\"…\"/\u003e placeholders; with if_match \"absent\" and an edition it creates that translation, which is how a translation's file is written), replace_text changes part of it by find (placeholder text, as read_blocks shows it), by start and end, or by range, set_attribute changes an inline code's attribute such as a link's href (code, name, value), mark wraps text in a new code such as fmt:bold, and remove_edition drops a translation. A plural or select branch is the operation's path. In a JSON, YAML or ARB catalog, insert_block adds a key (doc, name, after or before, and its text per language in editions) and delete_block removes one with its translations (at, and if_match mapping the catalog's own language to the rev you read). describe_format says which operations a format supports. A refused change set writes nothing: an edition that moved since you read it is refused as stale with its current revision and text, an edit that drops, invents or unbalances an inline code or flattens a plural is refused as guard, an edit that introduces a failing term or voice finding is refused as gate_failed with the findings (rewrite the wording they name and resend; only a person can override), and every other operation reports not_applied. Each refusal carries a code and the field at fault: re-read, fix the operation and resend. Status partial means some of it landed: a write interrupted after some documents were written (docs says which), or a store operation refused after the content was written, which carries its error. Re-read the documents before you send more. mode preview computes and checks the change set and returns a diff per document without writing. A source edit lists the translations it made stale under invalidates. Every operation is recorded as yours, the calling agent's, in this server's session. Writing a term, a content-memory pair or a field of kapi.yaml and deciding a review are a person's: those operations are refused as not_permitted. Record a term rule as a suggestion with context_note, with from and to for wording you changed. Each document's findings say what the commit check found on the edit; run check_file after a native write, or for what the commit check does not run.",
+      "description": "Apply a kapi.change/v1 change set: the one write verb. Each content operation addresses one edition of one block with at, the ref read_blocks reports, and carries if_match, the rev you read. Several operations may name one block, each with the rev you read. set_content replaces the text (keep the \u003cx id=\"…\"/\u003e placeholders; with if_match \"absent\" and an edition it creates that translation, which is how a translation's file is written), replace_text changes part of it by find (placeholder text, as read_blocks shows it), by start and end, or by range, set_attribute changes an inline code's attribute such as a link's href (code, name, value), mark wraps text in a new code such as fmt:bold, and remove_edition drops a translation. A plural or select branch is the operation's path. In a JSON, YAML or ARB catalog, insert_block adds a key (doc, name, after or before, and its text per language in editions) and delete_block removes one with its translations (at, and if_match mapping the catalog's own language to the rev you read). describe_format lists the operations a format supports. A rejected change set writes nothing: an edition that moved since you read it is rejected as stale with its current revision and text, an edit that drops, invents or unbalances an inline code or flattens a plural is rejected as guard, an edit that introduces a failing term or voice finding is rejected as gate_failed with the findings (rewrite the wording in them and resend; only a person can override), and every other operation reports not_applied. Each rejection carries a code and the field at fault: re-read, fix the operation and resend. Status partial means some of it landed: a write interrupted after some documents were written (docs lists them), or a store operation rejected after the content was written, which carries its error. Re-read the documents before you send more. mode preview computes and checks the change set and returns a diff per document without writing. A source edit lists the translations it made stale under invalidates. Every operation is recorded as yours, the calling agent's, in this server's session. Writing a term, a content-memory pair or a field of kapi.yaml and deciding a review are a person's: those operations are rejected as not_permitted. Record a term rule as a suggestion with context_note, with from and to for wording you changed. Each document's findings are what the commit check found on the edit; run check_file after a native write, or for what the commit check does not run.",
       "surface": "writing",
       "params": [
         {
@@ -289,7 +289,7 @@
     },
     {
       "name": "context_explain",
-      "description": "Explain how governance resolved for a block or a project file: for each aspect (voice, terms, constraints, span rules), the layers checked, the binding that won and its validity window. Name a block as block:\u003ccontent key\u003e, or set `path`. A block resolves through its file. An aspect with status not_built names the issue that builds it.",
+      "description": "Explain how governance resolved for a block or a project file: for each aspect (voice, terms, constraints, span rules), the layers checked, the binding that won and its validity window. Give a block as block:\u003ccontent key\u003e, or set `path`. A block resolves through its file. An aspect with status not_built has the issue that builds it.",
       "surface": "explore",
       "params": [
         {
@@ -644,7 +644,7 @@
     },
     {
       "name": "context_redraft",
-      "description": "Draft one block again into one language, at a person's request: one pass of the project's own flow over the block's file, with the governance in force now, the block's prior version and any reviewer notes in the prompt. The content memory and kept drafts do not answer it, and no other block is sent to a provider. The draft waits for review; the edit is recorded with the origin flow:redraft. Name the block by `decision` (decision:\u003cdocument|unit|variant\u003e), or by `block` with `locale`. Returns the new draft.",
+      "description": "Draft one block again into one language, at a person's request: one pass of the project's own flow over the block's file, with the governance in force now, the block's prior version and any reviewer notes in the prompt. The content memory and kept drafts are not used for it, and no other block is sent to a provider. The draft waits for review; the edit is recorded with the origin flow:redraft. Give the block as `decision` (decision:\u003cdocument|unit|variant\u003e), or as `block` with `locale`. Returns the new draft.",
       "surface": "review",
       "params": [
         {
@@ -675,7 +675,7 @@
           "name": "locale",
           "type": "string",
           "required": false,
-          "description": "the language to draft the block into; a decision names its own"
+          "description": "the language to draft the block into; a decision includes its own"
         },
         {
           "name": "project",
@@ -687,7 +687,7 @@
     },
     {
       "name": "context_search",
-      "description": "Ask what this project says about one word or phrase: what it is called here, whether it is discouraged and what to say instead, and wording the project has already approved. For everything that applies to a file, call context_read instead. An empty answer means nothing is recorded about the word; if the files always write it one way, record that with context_note, and leave it alone, with no note, if they write it more than one way. `attention` says what a person must act on, such as context files nobody has imported.",
+      "description": "Look up one word or phrase in this project's context: what it is called here, whether it is discouraged and what to write instead, and wording the project has already approved. For everything that applies to a file, call context_read instead. An empty answer means nothing is recorded about the word; if the files always write it one way, record that with context_note, and leave it alone, with no note, if they write it more than one way. `attention` lists what a person must act on, such as context files nobody has imported.",
       "surface": "writing",
       "params": [
         {
@@ -730,7 +730,7 @@
     },
     {
       "name": "context_session_summary",
-      "description": "Report what this session recorded with context_note, and what the hooks' check runs found in it (the edit hook's run on each edited file, and the Stop hook's ship gates): `checked` runs, the `failing` findings the runs left, the `caught` findings and the `files` the session edited. A finding is caught when a hook run reported it and the next run on the same file no longer found it. The hook records its runs under the assistant host's session id. Without `session`, it summarizes the session with the project's latest check run, or the session that recorded last when none ran a check, and names it in `chosen`. Call it only if you recorded a note, and end your report with what it says, including the command a person reviews the session with.",
+      "description": "Report what this session recorded with context_note, and what the hooks' check runs found in it (the edit hook's run on each edited file, and the Stop hook's ship gates): `checked` runs, the `failing` findings the runs left, the `caught` findings and the `files` the session edited. A finding is caught when a hook run reported it and the next run on the same file no longer found it. The hook records its runs under the assistant host's session id. Without `session`, it summarizes the session with the project's latest check run, or the session that recorded last when none ran a check, and returns its id in `chosen`. Call it only if you recorded a note, and end your report with its summary, including the command a person reviews the session with.",
       "surface": "writing",
       "params": [
         {
@@ -829,7 +829,7 @@
     },
     {
       "name": "describe_format",
-      "description": "Say what apply_edits can do in a format: whether the format keeps a document's translations in one file or one per file, and for each content operation what it accepts (the content forms of set_content, the code types a writer can create, the attributes set_attribute can change per code type), or null where the format refuses the operation as unsupported. Name a format, or a document to describe the format kapi reads it in. apply_edits' input schema gives each operation's fields; on the command line, kapi apply --schema OP prints one operation's schema.",
+      "description": "Show what apply_edits can do in a format: whether the format keeps a document's translations in one file or one per file, and for each content operation what it accepts (the content forms of set_content, the code types a writer can create, the attributes set_attribute can change per code type), or null where the format does not support the operation. Give a format, or a document to describe the format kapi reads it in. apply_edits' input schema gives each operation's fields; on the command line, kapi apply --schema OP prints one operation's schema.",
       "surface": "writing",
       "params": [
         {
@@ -1542,14 +1542,14 @@
     },
     {
       "name": "read_blocks",
-      "description": "Read a document's blocks, a page at a time: the read leg of apply_edits. Each block carries ref (doc, block and edition) to copy into an operation's at, rev to send as its if_match, and text with inline codes as \u003cx id=\"…\"/\u003e placeholders, which an edit keeps. codes lists each code by the id its placeholder shows, with its type and attributes; structures lists each plural or select with the path that reaches a branch and the branch's text; editions lists the block's translations with their revision, text and status; ops lists the operations the block accepts. A page holds up to limit blocks: pass next back as cursor for the following page. A cursor from a document that changed since is refused as stale; read it again from the start. Reads the document as apply_edits writes it, through the format and configuration the project binds.",
+      "description": "Read a document's blocks, a page at a time: the read leg of apply_edits. Each block carries ref (doc, block and edition) to copy into an operation's at, rev to send as its if_match, and text with inline codes as \u003cx id=\"…\"/\u003e placeholders, which an edit keeps. codes lists each code by the id its placeholder shows, with its type and attributes; structures lists each plural or select with the path that reaches a branch and the branch's text; editions lists the block's translations with their revision, text and status; ops lists the operations the block accepts. A page holds up to limit blocks: pass next back as cursor for the following page. A cursor from a document that changed since is rejected as stale; read it again from the start. Reads the document as apply_edits writes it, through the format and configuration the project binds.",
       "surface": "writing",
       "params": [
         {
           "name": "doc",
           "type": "string",
           "required": true,
-          "description": "the document: a path inside the project, relative to its root or absolute, or outside a project a path under the server's working directory; container!entry names an archive member; the file of a translation reads that edition of its source"
+          "description": "the document: a path inside the project, relative to its root or absolute, or outside a project a path under the server's working directory; container!entry is an archive member; the file of a translation reads that edition of its source"
         },
         {
           "name": "blocks",
@@ -1806,7 +1806,7 @@
           "name": "at",
           "type": "object",
           "required": true,
-          "description": "the edition to review, as a review_queue row's ref names it"
+          "description": "the edition to review, as in the ref of a review_queue row"
         },
         {
           "name": "project",
@@ -2381,7 +2381,7 @@
           "name": "recycle_only",
           "type": "boolean",
           "required": false,
-          "description": "fill only the targets the content memory answers exactly, in one pass, with no provider calls; runs on this machine, so a server-connected project also needs local"
+          "description": "fill only the targets with an exact match in the content memory, in one pass, with no provider calls; runs on this machine, so a server-connected project also needs local"
         }
       ]
     },
@@ -2541,7 +2541,7 @@
     },
     {
       "name": "voice_rewrite",
-      "description": "Rewrite text to comply with a voice profile by substituting forbidden/competitor terms (deterministic, offline). A rule that names no replacement, and a match on an inflected form of a term, are left in place and listed under skipped with the term, its list, severity and reason; rewrite those by hand and verify with voice_check.",
+      "description": "Rewrite text to comply with a voice profile by substituting forbidden/competitor terms (deterministic, offline). A rule with no replacement, and a match on an inflected form of a term, are left in place and listed under skipped with the term, its list, severity and reason; rewrite those by hand and verify with voice_check.",
       "surface": "content",
       "params": [
         {
@@ -2722,14 +2722,14 @@
       "uriTemplate": "context://profile/{name}{?format,project}",
       "name": "context-for-profile",
       "title": "Context of a named profile",
-      "description": "What applies when you write at one place: the voice, the words to use and to avoid, and what has been suggested but not yet established. The rules files kapi writes, which AGENTS.md and CLAUDE.md load, state the same rules, so read it for a file no rules file covers or for the full answer. An answer with nothing recorded says so. Returns markdown; append `?format=json` for the structured answer, which also names the point, the project and the revision that answered. Names a profile instead of a file, e.g. `context://profile/marketing`.",
+      "description": "What applies when you write at one place: the voice, the words to use and to avoid, and what has been suggested but not yet established. The rules files kapi writes, which AGENTS.md and CLAUDE.md load, state the same rules, so read it for a file no rules file covers or for the full answer. When nothing is recorded, the answer states that. Returns markdown; append `?format=json` for the structured answer, which also has the point, the project and the revision it was read from. Names a profile instead of a file, e.g. `context://profile/marketing`.",
       "mimeType": "text/markdown"
     },
     {
       "uriTemplate": "context://{+path}{?format,project,comments}",
       "name": "context-at-location",
       "title": "Context at a location",
-      "description": "What applies when you write at one place: the voice, the words to use and to avoid, and what has been suggested but not yet established. The rules files kapi writes, which AGENTS.md and CLAUDE.md load, state the same rules, so read it for a file no rules file covers or for the full answer. An answer with nothing recorded says so. Returns markdown; append `?format=json` for the structured answer, which also names the point, the project and the revision that answered. The path is project-relative, e.g. `context://docs/guide.md`; `?project=\u003cpath\u003e` reads another project.",
+      "description": "What applies when you write at one place: the voice, the words to use and to avoid, and what has been suggested but not yet established. The rules files kapi writes, which AGENTS.md and CLAUDE.md load, state the same rules, so read it for a file no rules file covers or for the full answer. When nothing is recorded, the answer states that. Returns markdown; append `?format=json` for the structured answer, which also has the point, the project and the revision it was read from. The path is project-relative, e.g. `context://docs/guide.md`; `?project=\u003cpath\u003e` reads another project.",
       "mimeType": "text/markdown"
     }
   ]

@@ -416,7 +416,7 @@ func TestAbsorbCommittedRecord_ContestedSourceIsNamed(t *testing.T) {
 	}, c.Answers, "each answer, and the point that approved it")
 
 	line := formatRecordLine(res.Record)
-	assert.Contains(t, line, "1 source string(s) the record answers more than one way")
+	assert.Contains(t, line, "1 source string(s) with more than one approved translation")
 	assert.Contains(t, line, `contested: "Recycle" in nb`)
 	assert.Contains(t, line, `"Gjenbruk" approved at neokapi/cli/neokapi-cli`)
 	assert.Contains(t, line, `"Bruk om igjen" approved at neokapi/engine/neokapi-engine`)

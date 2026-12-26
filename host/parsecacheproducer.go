@@ -138,7 +138,7 @@ func (a *App) engineProducer(engines []string) (string, bool) {
 		if engine == asrPluginName && os.Getenv("KAPI_ASR_PLUGIN") != "" {
 			// A binary named outright has no version to key by: its files
 			// are parsed every time, as an unversioned plugin's are.
-			a.noteUncachedPlugin(engine, "KAPI_ASR_PLUGIN names its binary, which declares no version")
+			a.noteUncachedPlugin(engine, "its binary is set with KAPI_ASR_PLUGIN and declares no version")
 			return "", false
 		}
 		p, ok := currentMediaPlugins().plugins[engine]

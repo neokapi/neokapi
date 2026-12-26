@@ -43,7 +43,7 @@ func TestExecTrustCoversTheFlowFiles(t *testing.T) {
 	var exit *exec.ExitError
 	require.ErrorAs(t, err, &exit)
 	assert.Equal(t, 1, exit.ExitCode())
-	assert.Contains(t, out, "Added since it was answered: flows/sneaky.yaml steps[0] external-command")
+	assert.Contains(t, out, "Added since the last answer: flows/sneaky.yaml steps[0] external-command")
 	assert.Contains(t, out, "kapi trust allow -p "+recipePath)
 	assert.NoFileExists(t, filepath.Join(root, "ran.txt"), "nothing ran")
 

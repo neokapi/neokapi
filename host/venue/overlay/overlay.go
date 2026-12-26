@@ -75,7 +75,7 @@ func Resolve(ctx context.Context, dir, stream, pr string) (Target, error) {
 		}
 		t = GitHubPullRequest(repo, number)
 		if stream != "" && stream != t.Stream {
-			return Target{}, fmt.Errorf("--pr writes the pull request's overlay, %s, and --stream names %s: pass one of them", t.Stream, stream)
+			return Target{}, fmt.Errorf("--pr writes the pull request's overlay, %s, and --stream is %s: pass one of them", t.Stream, stream)
 		}
 	case stream != "":
 		t = Named(stream)

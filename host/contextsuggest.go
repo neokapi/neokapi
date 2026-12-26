@@ -1190,7 +1190,7 @@ func (f *suggestFiler) file(ctx context.Context, fd suggestFinding) (SuggestedFi
 	}
 	if prior != nil {
 		if _, err := f.s.setAside(ctx, contextop.KindWithdraw, f.actor, *prior,
-			"the files changed what it says: filed again as it now stands"); err != nil {
+			"the wording changed in the files: filed again as it now stands"); err != nil {
 			return out, err
 		}
 	}

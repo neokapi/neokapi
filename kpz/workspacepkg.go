@@ -77,7 +77,7 @@ func termStoreMember(member string, data []byte, stores map[string]string) (Term
 	}
 	store, ok := stores[member]
 	if !ok {
-		return TermStoreDoc{}, fmt.Errorf("kpz: the manifest names no terms store for %q", member)
+		return TermStoreDoc{}, fmt.Errorf("kpz: the manifest has no terms store for %q", member)
 	}
 	if store == "" || store == "." || !safeio.IsLocalPath(store) {
 		return TermStoreDoc{}, fmt.Errorf("kpz: terms store %q is not a path inside the workspace", store)
@@ -151,7 +151,7 @@ func contextMember(member string, data []byte, roots map[string]string) (Context
 	}
 	root, ok := roots[member]
 	if !ok {
-		return ContextDoc{}, fmt.Errorf("kpz: the manifest names no project for %q", member)
+		return ContextDoc{}, fmt.Errorf("kpz: the manifest has no project for %q", member)
 	}
 	return ContextDoc{Path: member, Project: root, Data: data}, nil
 }

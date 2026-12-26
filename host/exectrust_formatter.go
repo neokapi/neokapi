@@ -210,6 +210,6 @@ func printFormatterTrustPrompt(w io.Writer, key string, site project.ExecSite) {
 	fmt.Fprintln(w, "\nIt runs with your privileges and your environment, including any provider API")
 	fmt.Fprintln(w, "keys kapi can read, and it runs code the project controls: its executable and")
 	fmt.Fprintln(w, "the configuration it loads. Approve only if you trust the source of this project.")
-	fmt.Fprintf(w, "The answer is remembered in %s and is asked again if the formatter, what runs it or its configuration changes.\n", ExecTrustPath())
+	fmt.Fprintf(w, "Your answer is stored in %s. kapi prompts you again when the formatter, what runs it or its configuration changes.\n", ExecTrustPath())
 	fmt.Fprintf(w, "kapi trust list shows the recorded answers and kapi trust revoke %s withdraws this one.\n\n", termtext.ShellArg(key))
 }

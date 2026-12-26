@@ -244,6 +244,6 @@ func scopeFromString(s string) (project.Scope, error) {
 	case "item":
 		return project.ScopeItem, nil
 	default:
-		return 0, fmt.Errorf("invalid scope %q (want project|defaults|collection|item)", s)
+		return 0, fmt.Errorf("invalid scope %q (expected project|defaults|collection|item)", s)
 	}
 }

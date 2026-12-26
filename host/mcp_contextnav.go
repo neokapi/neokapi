@@ -87,8 +87,8 @@ func registerContextNavMCPTools(server *mcp.Server, a *App) {
 		Name: "context_explain",
 		Description: "Explain how governance resolved for a block or a project file: for each aspect (voice, " +
 			"terms, constraints, span rules), the layers checked, the binding that won and its validity window. " +
-			"Name a block as block:<content key>, or set `path`. A block resolves through its file. An aspect " +
-			"with status not_built names the issue that builds it.",
+			"Give a block as block:<content key>, or set `path`. A block resolves through its file. An aspect " +
+			"with status not_built has the issue that builds it.",
 	}, a.handleContextExplain)
 
 	mcp.AddTool(server, &mcp.Tool{

@@ -88,7 +88,7 @@ func ReadContextObjectFrames(r io.Reader, limit int64, fn func(name string, data
 			return nil
 		}
 		if n > maxFrameName {
-			return fmt.Errorf("context objects: a frame names %d bytes, more than any name", n)
+			return fmt.Errorf("context objects: a frame has a name of %d bytes, more than any name", n)
 		}
 		name := make([]byte, n)
 		if _, err := io.ReadFull(br, name); err != nil {

@@ -5285,7 +5285,7 @@
       "formats": {
         "available": "Available formats:",
         "explain": {
-          "candidates": "formats claiming the extension: %s",
+          "candidates": "formats with the extension: %s",
           "chosen": "%s: %s (%s)",
           "content": "content: the file's content identifies %s among the engine's formats",
           "error": "%s: %s",
@@ -5309,7 +5309,7 @@
           "write": "WRITE"
         },
         "shared": {
-          "note": "* an extension another engine also claims; kapi formats explain \u003cfile\u003e says which reads a file"
+          "note": "* an extension another engine also reads; kapi formats explain \u003cfile\u003e shows which reads a file"
         },
         "total": "Total: %d format(s)"
       },
@@ -5411,7 +5411,7 @@
       "checkForUpdates": "Check for Updates…",
       "closeWithoutSaving": "Close Without Saving",
       "file": "File",
-      "holdNoAnswer": "These projects keep the window open, and the window did not answer:",
+      "holdNoAnswer": "These projects keep the window open, and the window did not respond:",
       "holdTitle": "Projects Still Open",
       "newProject": "New Project",
       "noWorkspaceProjects": "No Projects Yet",

@@ -622,7 +622,7 @@ func upsertMCPServerEntry(w projectWrites, path, serversKey string, entry mcpSer
 		var current mcpServerEntry
 		if !decodeKapiShaped(raw, &current) || !isKapiWrittenEntry(current, entryRecipe(entry)) {
 			out.Action = AgentWiringKept
-			out.Detail = "already names a server called " + mcpServerName
+			out.Detail = "already has a server called " + mcpServerName
 			return out, nil
 		}
 		if slices.Equal(current.Args, entry.Args) && current.Type == entry.Type {
@@ -705,7 +705,7 @@ func upsertCodexMCPServerEntry(w projectWrites, path string, entry mcpServerEntr
 			switch {
 			case !isKapi || !isKapiWrittenEntry(current, entryRecipe(entry)) || !strings.Contains(string(raw), old):
 				out.Action = AgentWiringKept
-				out.Detail = "already names a server called " + mcpServerName
+				out.Detail = "already has a server called " + mcpServerName
 			case old == block:
 				out.Action = AgentWiringUnchanged
 			default:

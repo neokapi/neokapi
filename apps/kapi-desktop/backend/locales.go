@@ -16,7 +16,7 @@ import (
 // is about one language, and an empty locale there names no unit.
 func requireLocale(s string) (model.LocaleID, error) {
 	if strings.TrimSpace(s) == "" {
-		return "", errors.New("no locale: this asks about one language")
+		return "", errors.New("no locale: give one language")
 	}
 	loc, err := canonicalLocale(s)
 	if err != nil {

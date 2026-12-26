@@ -40,7 +40,7 @@ func refuseRedirectsOffFirstHost(req *http.Request, via []*http.Request) error {
 	}
 	first := via[0].URL
 	if req.URL.Scheme != first.Scheme || req.URL.Host != first.Host {
-		return fmt.Errorf("refused a redirect to %s://%s: requests go only to %s://%s", req.URL.Scheme, req.URL.Host, first.Scheme, first.Host)
+		return fmt.Errorf("stopped a redirect to %s://%s: requests go only to %s://%s", req.URL.Scheme, req.URL.Host, first.Scheme, first.Host)
 	}
 	return nil
 }

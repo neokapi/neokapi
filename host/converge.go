@@ -447,7 +447,7 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "%d block(s) still hold wording a reviewer turned down. "+
 			"They do not ship until a pass drafts something else for them: a run whose flow drafts "+
 			"(an AI or machine translation step with its provider set up) drafts them again, "+
-			"and an AI draft is told the reviewer's reasons and note.\n", rejected)
+			"and the reviewer's reasons and note go into the AI prompt.\n", rejected)
 	}
 	if o.RepeatedRejected > 0 {
 		fmt.Fprintf(w, "%d draft(s) came back in wording a reviewer had rejected, so the loop kept none of them. "+
@@ -551,7 +551,7 @@ func (o ConvergeOutput) formatProposedChangeset(w io.Writer) {
 // "nothing was reconciled".
 func (o ConvergeOutput) formatMonolingual(w io.Writer) error {
 	if o.NoTargets {
-		fmt.Fprintf(w, "Reconciled the source. No collection has a target path, so the per-language flow %q wrote no translations. Add `target:` to a collection in kapi.yaml to say where its translations go.\n\n", o.Flow)
+		fmt.Fprintf(w, "Reconciled the source. No collection has a target path, so the per-language flow %q wrote no translations. Add `target:` to a collection in kapi.yaml to set where its translations go.\n\n", o.Flow)
 	} else {
 		fmt.Fprintf(w, "Reconciled the source. No target languages are configured, so the per-language flow %q did not run.\n\n", o.Flow)
 	}
@@ -1872,7 +1872,7 @@ func convergeFlowSpec(proj *project.KapiProject, projectDir string, runConfig ma
 			return cf, err
 		}
 		if pf == nil {
-			return cf, fmt.Errorf("defaults.flow %q names no flow under `flows:` in kapi.yaml, no file in its `flows_dir:` and no built-in flow", cf.name)
+			return cf, fmt.Errorf("defaults.flow %q matches no flow under `flows:` in kapi.yaml, no file in its `flows_dir:` and no built-in flow", cf.name)
 		}
 		cf.spec, cf.notes = pf.Spec, pf.Notes
 	}

@@ -556,7 +556,7 @@ func unfixedFor(o fixOp, reason string, e *change.Error) []UnfixedFinding {
 // fixRefusalReason says in one clause why the change service refused a fix.
 func fixRefusalReason(e *change.Error) string {
 	if e == nil {
-		return "the change was refused"
+		return "the change was rejected"
 	}
 	switch {
 	case e.Subcode == change.SubcodeOverlap:

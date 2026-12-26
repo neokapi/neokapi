@@ -376,7 +376,7 @@ func connectClaudeDesktop(recipe string, tools []string) (*host.AgentWiringResul
 			current, mine := desktopWrittenEntry(held)
 			switch {
 			case !mine:
-				file.Action, file.Detail = host.AgentWiringKept, "already names a server called kapi"
+				file.Action, file.Detail = host.AgentWiringKept, "already has a server called kapi"
 				res.Files = append(res.Files, file)
 				return res, nil
 			case current.Command == entry.Command && slices.Equal(current.Args, entry.Args):

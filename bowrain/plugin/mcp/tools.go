@@ -52,7 +52,7 @@ func registerBowrainTools(server *mcp.Server, a *cli.App) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "project_push",
-		Description: "Upload local changes to the server. It answers within a minute: ingest says applied once the server stored the push, or queued with the push_id while the server is still applying it. A queued push may still fail: ask project_status, or run kapi status, for what became of it",
+		Description: "Upload local changes to the server. It returns within a minute: ingest is applied once the server stored the push, or queued with the push_id while the server is still applying it. A queued push may still fail: call project_status, or run kapi status, to see what became of it",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, input MCPPushInput) (*mcp.CallToolResult, MCPPushOutput, error) {
 		return handleProjectPush(ctx, a, input)
 	})

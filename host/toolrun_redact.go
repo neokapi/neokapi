@@ -63,7 +63,7 @@ func (a *App) toolRunPolicyFor(recipe string, proj *project.KapiProject, file, t
 		}
 	}
 	if governing.Spec != nil && !a.toolContractKnown(toolName) {
-		return toolRunPolicy{}, fmt.Errorf("kapi refused to run %s: the project declares a redaction policy at %s, and %s declares no contract, so kapi cannot tell whether it sends blocks to a provider. Declare its side effects in the toolMeta of the schema its plugin manifest names, or run it in a flow with a redact step ahead of it", toolName, governing.At, toolName)
+		return toolRunPolicy{}, fmt.Errorf("kapi did not run %s: the project declares a redaction policy at %s, and %s declares no contract, so kapi cannot check whether it sends blocks to a provider. Declare its side effects in the toolMeta of the schema in its plugin manifest, or run it in a flow with a redact step ahead of it", toolName, governing.At, toolName)
 	}
 	spec := resolved.Spec
 	if spec == nil {
@@ -231,7 +231,7 @@ func refuseTypedInstruction(flowName string, t tool.Tool, cmd ...Command) error 
 	if typed, _ := cmd[0].Flags().GetString("instruction"); strings.TrimSpace(typed) == "" {
 		return nil
 	}
-	return fmt.Errorf("flow %q withholds the names entity-extract finds in the text, and nothing looks for names in --instruction, so kapi did not send it. Leave --instruction out, or write the instruction in kapi.yaml, on the step that translates", flowName)
+	return fmt.Errorf("flow %q withholds the names entity-extract finds in the text, and no step looks for names in --instruction, so kapi did not send it. Leave --instruction out, or write the instruction in kapi.yaml, on the step that translates", flowName)
 }
 
 // refuseUnreadTranslations refuses a step that sends translations to a provider or a
@@ -255,7 +255,7 @@ func (a *App) refuseUnreadTranslations(flowName, toolName string, config map[str
 	if resolved := a.flowRedactionPolicy(); resolved.Spec != nil && hasDetector(resolved.Spec.Detectors, tools.DetectEntities) {
 		rules = fmt.Sprintf("set %s.detectors to [rules]", resolved.At)
 	}
-	return fmt.Errorf("flow %q withholds the names entity-extract finds in the original, and nothing looks for names in the translations %s reads, so kapi did not send them. To run it, %s, or %s", flowName, toolName, rules, without)
+	return fmt.Errorf("flow %q withholds the names entity-extract finds in the original, and no step looks for names in the translations %s reads, so kapi did not send them. To run it, %s, or %s", flowName, toolName, rules, without)
 }
 
 // placeholderBlocks counts the blocks a report holds a failing placeholder
@@ -407,10 +407,10 @@ func (a *App) checkChainCoverage(toolName string, config map[string]any, c toolC
 	// the project's: the error says so rather than asking for a step the
 	// person running one tool has no way to add.
 	if err := def.CheckRedactionCoverage(a.ToolReg, true); err != nil {
-		return fmt.Errorf("kapi refused to run %s: the project declares a redaction policy for the content, and %s would send source to a remote provider with no redact step ahead of it. This is a fault in kapi; report it with the command you ran", toolName, toolName)
+		return fmt.Errorf("kapi did not run %s: the project declares a redaction policy for the content, and %s would send source to a remote provider with no redact step ahead of it. This is a fault in kapi; report it with the command you ran", toolName, toolName)
 	}
 	if err := def.CheckPlacement(a.ToolReg); err != nil {
-		return fmt.Errorf("kapi refused to run %s: the redaction steps around it are out of order (%w). This is a fault in kapi; report it with the command you ran", toolName, err)
+		return fmt.Errorf("kapi did not run %s: the redaction steps around it are out of order (%w). This is a fault in kapi; report it with the command you ran", toolName, err)
 	}
 	return nil
 }

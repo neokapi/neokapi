@@ -21,9 +21,9 @@ func TestTrustOutputPrintsThePathAsText(t *testing.T) {
 		want []string
 	}{
 		{"declined", TrustShowOutput{Path: path, Status: TrustShowDeclined, Recorded: &TrustRecorded{}},
-			[]string{shown + " runs no commands", "kapi trust revoke " + quoted + " answers again"}},
+			[]string{shown + " runs no commands", "kapi trust revoke " + quoted + " withdraws it"}},
 		{"undecided", TrustShowOutput{Path: path, Status: TrustShowUndecided, Sites: []TrustSite{{}}},
-			[]string{shown + " runs commands", "kapi trust allow -p " + quoted + " approves it"}},
+			[]string{shown + " runs commands", "or approve it now with kapi trust allow -p " + quoted + "\n"}},
 		{"allowed", TrustAllowOutput{Path: path, Recorded: true},
 			[]string{"Recorded: " + shown + " may run", "kapi trust revoke " + quoted + " withdraws it."}},
 		{"not recorded", TrustAllowOutput{Path: path}, []string{"Nothing recorded for " + shown}},

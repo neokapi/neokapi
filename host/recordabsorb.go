@@ -146,20 +146,20 @@ func formatRecordLine(r RecordAbsorbResult) string {
 	if !r.Absorbed() && r.Superseded == 0 && r.Guessed == 0 {
 		return ""
 	}
-	line := fmt.Sprintf("absorbed: %d pair(s) from %d committed target document(s): %d learned, %d reconciled",
+	line := fmt.Sprintf("absorbed: %d pair(s) from %d committed target document(s): %d added, %d reconciled",
 		r.Pairs, r.Documents, r.Learned, r.Reconciled)
 	if r.Contested > 0 {
-		line += fmt.Sprintf("; %d source string(s) the record answers more than one way", r.Contested)
+		line += fmt.Sprintf("; %d source string(s) with more than one approved translation", r.Contested)
 	}
 	if r.Refused > 0 {
-		line += fmt.Sprintf("; %d pair(s) refused for dropped inline codes", r.Refused)
+		line += fmt.Sprintf("; %d pair(s) left out for dropped inline codes", r.Refused)
 	}
 	if r.Superseded > 0 {
 		line += fmt.Sprintf("; %d pair(s) whose source was rewritten since the translation was written", r.Superseded)
 	}
 	if r.Guessed > 0 {
-		line += fmt.Sprintf("; %d translation(s) not learned, because their files hold more or fewer texts than the sources "+
-			"and nothing recorded says which belong together", r.Guessed)
+		line += fmt.Sprintf("; %d translation(s) not added, because their files hold more or fewer texts than the sources "+
+			"and no record shows which belong together", r.Guessed)
 	}
 	return line + formatContestedSources(r.ContestedSources)
 }

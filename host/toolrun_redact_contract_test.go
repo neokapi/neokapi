@@ -66,7 +66,7 @@ var contractless = map[string]func(reg *registry.ToolRegistry, rt *readingTool){
 	},
 }
 
-const contractlessRefusal = "kapi refused to run contractless: the project declares a redaction policy at defaults.redaction, and contractless declares no contract, so kapi cannot tell whether it sends blocks to a provider. Declare its side effects in the toolMeta of the schema its plugin manifest names, or run it in a flow with a redact step ahead of it"
+const contractlessRefusal = "kapi did not run contractless: the project declares a redaction policy at defaults.redaction, and contractless declares no contract, so kapi cannot check whether it sends blocks to a provider. Declare its side effects in the toolMeta of the schema in its plugin manifest, or run it in a flow with a redact step ahead of it"
 
 func TestToolRun_RefusesAToolWithNoContractUnderAPolicy(t *testing.T) {
 	isolateKapiEnv(t)
@@ -105,7 +105,7 @@ func TestToolRun_RefusesAToolWithNoContractOverAPackageUnderACollectionsPolicy(t
 			run := readerRun("contractless", recipe, rt)
 			run.Files = []string{filepath.Join(root, "work.kpz")}
 			err := a.RunToolOnFiles(t.Context(), run)
-			require.ErrorContains(t, err, "kapi refused to run contractless: the project declares a redaction policy at collections[0].redaction")
+			require.ErrorContains(t, err, "kapi did not run contractless: the project declares a redaction policy at collections[0].redaction")
 
 			run.Files = []string{filepath.Join(root, "legal", "memo.json")}
 			require.ErrorContains(t, a.RunToolOnFiles(t.Context(), run), "collections[0].redaction")

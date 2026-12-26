@@ -115,7 +115,7 @@ func resolveCommentFormatter(p comment.Provider, file string, decl *manifest.Com
 				}
 				bin, skipped, found := findFormatterBinary(dir, candidate.Command[0])
 				if !found {
-					f.notRun = fmt.Sprintf("%s formats the files under %s, as %s says, and %s is not installed in node_modules/.bin there or above it, or on PATH",
+					f.notRun = fmt.Sprintf("%s formats the files under %s, as set in %s, and %s is not installed in node_modules/.bin there or above it, or on PATH",
 						candidate.Name, DisplayName(dir), marker, candidate.Command[0])
 					if len(skipped) > 0 {
 						f.notRun += ", where kapi skips the entries that are not absolute paths: " + strings.Join(skipped, ", ")
@@ -355,7 +355,7 @@ func formatterRuntimeOf(path string) (formatterRuntime, error) {
 		// whole or not at all.
 		data = data[:formatterShebangBytes]
 		if isLauncher(data) || isShellScript(data) {
-			return formatterRuntime{}, fmt.Errorf("%s is a shell script over %d bytes, more than kapi reads to tell what it runs", path, formatterShebangBytes)
+			return formatterRuntime{}, fmt.Errorf("%s is a shell script over %d bytes, more than kapi reads to find what it runs", path, formatterShebangBytes)
 		}
 	}
 	if isLauncher(data) {

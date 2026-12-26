@@ -195,7 +195,7 @@ func SanitizeRecipe(p *project.KapiProject) (*project.KapiProject, []string) {
 	}
 
 	if meta := RecipeWorkspaceMeta(&clone); meta.Out != "" && !IsLocalOutTemplate(meta.Out) {
-		note("the out layout %q (it names a destination outside the merge directory)", meta.Out)
+		note("the out layout %q (its destination is outside the merge directory)", meta.Out)
 		meta.Out = ""
 		_ = SetRecipeWorkspaceMeta(&clone, meta)
 	}

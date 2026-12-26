@@ -35,7 +35,7 @@ type ResolveOutput struct {
 func (o ResolveOutput) FormatText(w io.Writer) error {
 	switch {
 	case o.Refused != "":
-		fmt.Fprintf(w, "The rebase of %s was refused, and nothing was settled: %s\n", o.Doc, o.Refused)
+		fmt.Fprintf(w, "The rebase of %s was rejected, and nothing was settled: %s\n", o.Doc, o.Refused)
 	case o.Action == "discard":
 		fmt.Fprintf(w, "Discarded the version of %s that did not land; the document stands as it was.\n", o.Doc)
 	case len(o.Contested) == 0:
@@ -103,7 +103,7 @@ func (a *App) RunResolve(cmd Command, doc, rebase, discard string) error {
 		return err
 	}
 	if out.Refused != "" {
-		return WithExitCode(ExitGate, errors.New("the rebase was refused"))
+		return WithExitCode(ExitGate, errors.New("the rebase was rejected"))
 	}
 	return nil
 }
@@ -122,7 +122,7 @@ func resolveError(err error) error {
 func absoluteKpzRef(doc string) (string, error) {
 	i := strings.Index(strings.ToLower(doc), workspaceExt+"!")
 	if i < 0 {
-		return "", fmt.Errorf("%s names no document of a .kpz (work.kpz!guide.md)", doc)
+		return "", fmt.Errorf("%s is not a document of a .kpz (work.kpz!guide.md)", doc)
 	}
 	kpzPath := doc[:i+len(workspaceExt)]
 	if !filepath.IsAbs(kpzPath) {

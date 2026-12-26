@@ -1045,7 +1045,7 @@ func parseValidationMode(v string) (format.ValidationMode, error) {
 	case "strict":
 		return format.ValidationStrict, nil
 	default:
-		return format.ValidationOff, fmt.Errorf("invalid validate mode %q: want off, report, or strict", v)
+		return format.ValidationOff, fmt.Errorf("invalid validate mode %q: expected off, report, or strict", v)
 	}
 }
 

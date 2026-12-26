@@ -454,7 +454,7 @@ func (l *dirChangeLayout) Locate(_ context.Context, doc string) (filehome.Doc, e
 		source := d.SourceLocale
 		d.NoEditionFile = func(model.EditionKey) string {
 			return fmt.Sprintf("outside a project %s holds one edition, its own (%s); "+
-				"to write a translation of it, name the file with kapi apply --out, or work in a project whose kapi.yaml names a target for it", ref, source)
+				"to write a translation of it, give the file with kapi apply --out, or work in a project whose kapi.yaml has a target for it", ref, source)
 		}
 		if l.out != "" {
 			d.EditionFile = l.editionOut(ref)
@@ -930,7 +930,7 @@ func (l *projectChangeLayout) sourceDoc(ctx context.Context, ref string, rf proj
 	left := l.leftOutEditions(rf, targets)
 	d.NoEditionFile = func(k model.EditionKey) string {
 		if rf.Item != nil && rf.Item.Target == "" {
-			return "the collection that holds it names no target, so its translations have no file. A target for it in kapi.yaml gives them one"
+			return "its collection has no target, so its translations have no file. Add a target to the collection in kapi.yaml"
 		}
 		return left[model.NormalizeLocale(k.Locale)]
 	}
@@ -1220,7 +1220,7 @@ func (c *changeAssets) prepareDecision(actor change.Actor, op change.Op, target 
 			Message: "an agent records a pre-review (decide with prereview), never a decision; a person decides"}
 	}
 	if target == nil {
-		return &change.Error{Code: change.CodeNotFound, Message: "the decision names no edition"}
+		return &change.Error{Code: change.CodeNotFound, Message: "the decision has no edition"}
 	}
 	if target.Role != change.RoleAuthoritative && target.Rev == model.AbsentRevision {
 		return &change.Error{Code: change.CodeNotFound, Field: "at/edition",

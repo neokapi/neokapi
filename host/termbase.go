@@ -95,7 +95,7 @@ func ResolveTermsImportFormat(flag, path string) (string, error) {
 		return "tbx", nil
 	}
 	return "", fmt.Errorf(
-		"cannot identify %s: %q is not a terms extension (expected %s, .csv, .tsv, .json or .tbx); pass --format (%s) to say what it is",
+		"cannot identify %s: %q is not a terms extension (expected %s, .csv, .tsv, .json or .tbx); pass --format (%s) to set the format",
 		filepath.Base(path), format.Ext(path), ktb.Ext, strings.Join(TermsFileFormats, ", "))
 }
 

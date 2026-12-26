@@ -46,7 +46,7 @@ tickets.md
 
 4 more differences not shown. Add --all to list every one, or --json for the complete report.
 `},
-		{"no difference", func(StreamDiffOutput) StreamDiffOutput { return StreamDiffOutput{Stream: "autumn", Parent: "main"} }, "autumn says the same as main.\n"},
+		{"no difference", func(StreamDiffOutput) StreamDiffOutput { return StreamDiffOutput{Stream: "autumn", Parent: "main"} }, "autumn has the same content as main.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var b bytes.Buffer

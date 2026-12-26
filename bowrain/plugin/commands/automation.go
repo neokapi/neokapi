@@ -121,7 +121,7 @@ func executeLocalAction(cmd *cobra.Command, action project.ActionConfig, proj *p
 func runFlowAction(cmd *cobra.Command, action project.ActionConfig, proj *project.Project) error {
 	flowName := strings.TrimSpace(action.Config["flow"])
 	if flowName == "" {
-		return errors.New("run_flow action names no flow")
+		return errors.New("run_flow action has no flow")
 	}
 	failOnError := false
 	if v := strings.TrimSpace(action.Config["fail_on_error"]); v != "" {

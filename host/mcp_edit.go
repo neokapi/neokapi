@@ -40,7 +40,7 @@ const mcpProjectArg = "the project this call acts on: its kapi.yaml, its root di
 
 // readBlocksInput names the blocks a read_blocks call returns.
 type readBlocksInput struct {
-	Doc      string   `json:"doc" jsonschema:"the document: a path inside the project, relative to its root or absolute, or outside a project a path under the server's working directory; container!entry names an archive member; the file of a translation reads that edition of its source"`
+	Doc      string   `json:"doc" jsonschema:"the document: a path inside the project, relative to its root or absolute, or outside a project a path under the server's working directory; container!entry is an archive member; the file of a translation reads that edition of its source"`
 	Blocks   []string `json:"blocks,omitempty" jsonschema:"only these blocks, by the block key a read reports; empty reads every block"`
 	Editions []string `json:"editions,omitempty" jsonschema:"translations kept in files of their own to show beside each block, such as fr or de; the editions the document holds itself are always shown"`
 	Cursor   string   `json:"cursor,omitempty" jsonschema:"continue a read: the next value of the page before"`
@@ -78,7 +78,7 @@ var readBlocksOutputSchema = json.RawMessage(`{"type":"object","properties":{` +
 var describeFormatOutputSchema = json.RawMessage(`{"type":"object","properties":{` +
 	`"format":{"type":"string"},` +
 	`"editions":{"type":"string","enum":["in-file","one-per-file"],"description":"whether the format keeps a document's editions in one file"},` +
-	`"ops":{"type":"object","description":"each content operation with what the format supports of it, or null where it refuses the operation as unsupported"},` +
+	`"ops":{"type":"object","description":"each content operation with what the format supports of it, or null where the operation is unsupported"},` +
 	`"native":{"type":"array","items":{"type":"object"},"description":"the format's own operations"}}}`)
 
 // applyEditsInputSchema is the change-set schema with one more property, the
@@ -112,7 +112,7 @@ func registerEditMCPTools(server *mcp.Server, a *App) {
 			"with its type and attributes; structures lists each plural or select with the path that reaches a branch and " +
 			"the branch's text; editions lists the block's translations with their revision, text and status; ops lists the " +
 			"operations the block accepts. A page holds up to limit blocks: pass next back as cursor for the following page. " +
-			"A cursor from a document that changed since is refused as stale; read it again from the start. Reads the " +
+			"A cursor from a document that changed since is rejected as stale; read it again from the start. Reads the " +
 			"document as apply_edits writes it, through the format and configuration the project binds.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in readBlocksInput) (*mcp.CallToolResult, any, error) {
 		res, err := a.readBlocksMCP(ctx, in)
@@ -134,20 +134,20 @@ func registerEditMCPTools(server *mcp.Server, a *App) {
 			"In a JSON, YAML or ARB catalog, insert_block adds a key (doc, name, after or before, and its text per language " +
 			"in editions) and delete_block removes one with its translations (at, and if_match mapping the catalog's own " +
 			"language to the rev you read). " +
-			"describe_format says which operations a format supports. A refused change set writes nothing: an edition " +
-			"that moved since you read it is refused as stale with its current revision and text, an edit that drops, " +
-			"invents or unbalances an inline code or flattens a plural is refused as guard, an edit that introduces a " +
-			"failing term or voice finding is refused as gate_failed with the findings (rewrite the wording they name and " +
-			"resend; only a person can override), and every other operation reports not_applied. Each refusal carries a " +
+			"describe_format lists the operations a format supports. A rejected change set writes nothing: an edition " +
+			"that moved since you read it is rejected as stale with its current revision and text, an edit that drops, " +
+			"invents or unbalances an inline code or flattens a plural is rejected as guard, an edit that introduces a " +
+			"failing term or voice finding is rejected as gate_failed with the findings (rewrite the wording in them and " +
+			"resend; only a person can override), and every other operation reports not_applied. Each rejection carries a " +
 			"code and the field at fault: re-read, fix the operation and resend. Status partial means some of it landed: a " +
-			"write interrupted after some documents were written (docs says which), or a store operation refused after the " +
+			"write interrupted after some documents were written (docs lists them), or a store operation rejected after the " +
 			"content was written, which carries its error. Re-read the documents before you send more. mode preview computes " +
 			"and checks the change set and returns a diff per document without writing. " +
 			"A source edit lists the translations it made stale under invalidates. Every operation is recorded as yours, " +
 			"the calling agent's, in this server's session. Writing a term, a content-memory pair or a field of kapi.yaml and " +
-			"deciding a review are a person's: those operations are refused as not_permitted. Record a term rule as a " +
+			"deciding a review are a person's: those operations are rejected as not_permitted. Record a term rule as a " +
 			"suggestion with context_note, with from and to for wording you changed. " +
-			"Each document's findings say what the commit check found on the edit; run check_file after a native write, " +
+			"Each document's findings are what the commit check found on the edit; run check_file after a native write, " +
 			"or for what the commit check does not run.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		res, err := a.applyEditsMCP(ctx, mcpChangeActor(req), req.Params.Arguments)
@@ -169,10 +169,10 @@ func registerEditMCPTools(server *mcp.Server, a *App) {
 		Name:         "describe_format",
 		InputSchema:  describeSchema,
 		OutputSchema: describeFormatOutputSchema,
-		Description: "Say what apply_edits can do in a format: whether the format keeps a document's translations in one " +
+		Description: "Show what apply_edits can do in a format: whether the format keeps a document's translations in one " +
 			"file or one per file, and for each content operation what it accepts (the content forms of set_content, the " +
 			"code types a writer can create, the attributes set_attribute can change per code type), or null where the " +
-			"format refuses the operation as unsupported. Name a format, or a document to describe the format kapi reads " +
+			"format does not support the operation. Give a format, or a document to describe the format kapi reads " +
 			"it in. apply_edits' input schema gives each operation's fields; on the command line, kapi apply --schema OP " +
 			"prints one operation's schema.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in describeFormatInput) (*mcp.CallToolResult, any, error) {

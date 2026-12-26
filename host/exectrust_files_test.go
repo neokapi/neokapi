@@ -84,7 +84,7 @@ func TestExecTrust_AnEditedScriptFileAsksAgain(t *testing.T) {
 	require.NoError(t, os.WriteFile("tools/rewrite.js", []byte("// two\n"), 0o644))
 	err := gateWithoutTerminal(t, recipePath)
 	require.ErrorIs(t, err, ErrExecNotTrusted)
-	assert.Contains(t, err.Error(), "Changed since it was answered: tools/rewrite.js")
+	assert.Contains(t, err.Error(), "Changed since the last answer: tools/rewrite.js")
 	assert.Contains(t, err.Error(), "kapi trust allow -p "+recipePath)
 }
 
@@ -106,7 +106,7 @@ func TestExecTrust_AnInterpretersScriptArgumentIsCovered(t *testing.T) {
 	require.NoError(t, os.WriteFile("tools/x.js", []byte("console.log(2)\n"), 0o644))
 	err := gateWithoutTerminal(t, recipePath)
 	require.ErrorIs(t, err, ErrExecNotTrusted)
-	assert.Contains(t, err.Error(), "Changed since it was answered: tools/x.js")
+	assert.Contains(t, err.Error(), "Changed since the last answer: tools/x.js")
 }
 
 // Another repository at the same path, with the same command line and the
@@ -216,7 +216,7 @@ func TestExecTrust_AFlowFileAddedAfterTheAnswerAsksAgain(t *testing.T) {
 
 	err = gateWithoutTerminal(t, recipePath)
 	require.ErrorIs(t, err, ErrExecNotTrusted)
-	assert.Contains(t, err.Error(), "Added since it was answered: flows/sneaky.yaml steps[0] external-command")
+	assert.Contains(t, err.Error(), "Added since the last answer: flows/sneaky.yaml steps[0] external-command")
 	err = a.checkExecToolAllowed("external-command")
 	require.ErrorIs(t, err, ErrExecNotTrusted, "the running process refuses the new step too")
 	assert.Contains(t, err.Error(), "flows/sneaky.yaml")
@@ -233,7 +233,7 @@ func TestExecTrust_TheAnswerClaimsOnlyWhatItChecks(t *testing.T) {
 	require.NoError(t, os.WriteFile("lib/index.js", []byte("console.log(1)\n"), 0o644))
 
 	prompt := answer(t, recipePath)
-	assert.Contains(t, prompt, "Checked, by content: no file; the commands name none in the project")
+	assert.Contains(t, prompt, "Checked, by content: no file; the commands contain no file of the project")
 	assert.NotContains(t, prompt, "Checked, by content: -c")
 	assert.Contains(t, prompt, "Named and not checked (directories): lib")
 	assert.Contains(t, prompt, "Runs code given inline, so kapi cannot see which files it uses: flows.default.steps[0] external-command (sh -c)")
@@ -265,7 +265,7 @@ func TestExecTrust_AScriptChangedMidProcessIsRefused(t *testing.T) {
 	require.NoError(t, os.WriteFile("tools/run.sh", []byte("#!/bin/sh\necho changed and longer\n"), 0o755))
 	err := a.checkExecToolAllowed("external-command")
 	require.ErrorIs(t, err, ErrExecNotTrusted)
-	assert.Contains(t, err.Error(), "Changed since it was answered: tools/run.sh")
+	assert.Contains(t, err.Error(), "Changed since the last answer: tools/run.sh")
 	assert.Contains(t, err.Error(), "kapi trust allow -p "+recipePath)
 }
 
@@ -278,7 +278,7 @@ func TestExecTrust_InlineInterpreterCodeIsFlagged(t *testing.T) {
 	prompt := answer(t, recipePath)
 	t.Log(prompt)
 	assert.Contains(t, prompt, "Runs code given inline, so kapi cannot see which files it uses: flows.default.steps[0] external-command (node -e)")
-	assert.Contains(t, prompt, "Checked, by content: no file; the commands name none in the project")
+	assert.Contains(t, prompt, "Checked, by content: no file; the commands contain no file of the project")
 	assert.Contains(t, prompt, execCheckLimit)
 }
 

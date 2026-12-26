@@ -59,7 +59,7 @@ func ParseFixReason(s string) (FixReason, error) {
 	if r == "" || slices.Contains(FixReasons, r) {
 		return r, nil
 	}
-	return "", fmt.Errorf("unknown reason %q: want one of wrong_term, meaning, tone, placeholder, grammar", s)
+	return "", fmt.Errorf("unknown reason %q: expected one of wrong_term, meaning, tone, placeholder, grammar", s)
 }
 
 // describe is the reason as an instruction to a model reads it.

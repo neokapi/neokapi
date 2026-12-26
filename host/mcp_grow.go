@@ -60,9 +60,9 @@ func registerContextGrowthMCPTools(server *mcp.Server, a *App) {
 			"findings and the `files` the session edited. A finding is caught when a hook run reported it " +
 			"and the next run on the same file no longer found it. The hook records its runs under the " +
 			"assistant host's session id. Without `session`, it summarizes the session with the project's " +
-			"latest check run, or the session that recorded last when none ran a check, and names it in " +
+			"latest check run, or the session that recorded last when none ran a check, and returns its id in " +
 			"`chosen`. Call it only if you " +
-			"recorded a note, and end your report with what it says, including the command a person " +
+			"recorded a note, and end your report with its summary, including the command a person " +
 			"reviews the session with.",
 	}, a.handleContextSessionSummary)
 }
@@ -268,7 +268,7 @@ func suggestionNext(op ContextOperation) string {
 		return fmt.Sprintf("a suggestion: every check reports it and none can fail on it. "+
 			"It is established when a person keeps it in review (`kapi context review --keep %s`).", contextop.ShortID(op.ID))
 	}
-	return "a suggestion: whoever reads this project's context next sees it, and a person may keep it in review."
+	return "a suggestion: it is shown to the next reader of this project's context, and a person may keep it in review."
 }
 
 // idList renders operation ids as a person types them.
@@ -309,7 +309,7 @@ func (a *App) handleContextNote(ctx context.Context, req *mcp.CallToolRequest, i
 func (a *App) noteObservation(ctx context.Context, req *mcp.CallToolRequest, recipe string, in contextNoteInput) (contextRecordOutput, error) {
 	if strings.TrimSpace(in.Text) == "" && strings.TrimSpace(in.Term) == "" {
 		return contextRecordOutput{}, errors.New(
-			"context_note: say what you noticed in `text`, name the form the project uses in `term`, " +
+			"context_note: describe what you noticed in `text`, give the form the project uses in `term`, " +
 				"or give `from` and `to` for wording a person changed")
 	}
 	if strings.TrimSpace(in.Term) == "" && len(in.InsteadOf) > 0 {

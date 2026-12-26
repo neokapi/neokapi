@@ -51,7 +51,7 @@ func TestStatus_WarnsWhenTheStoreHoldsNonCanonicalLocales(t *testing.T) {
 	require.NoError(t, db.Close())
 
 	stderr := runStatusStderr(t, p)
-	assert.Contains(t, stderr, `block cache: 1 row(s) under "targets/nb_NO" (lookups ask for "targets/nb-NO")`)
+	assert.Contains(t, stderr, `block cache: 1 row(s) under "targets/nb_NO" (lookups use "targets/nb-NO")`)
 	assert.Contains(t, stderr, "delete "+project.LayoutAt(p.Root).StorePath()+", then run `kapi up`")
 	assert.NotContains(t, stderr, "kapi store locales",
 		"a projection row is rebuilt, and the verb that moves authored rows is not offered for it")
@@ -80,7 +80,7 @@ VALUES ('c1', 'kai', 'kai', 'NB-no', 'preferred', '', '', '', 0, NULL, NULL, '[]
 	a.Shutdown()
 
 	stderr := runStatusStderr(t, p)
-	assert.Contains(t, stderr, `terms: 1 row(s) under "NB-no" (lookups ask for "nb-NO")`)
+	assert.Contains(t, stderr, `terms: 1 row(s) under "NB-no" (lookups use "nb-NO")`)
 	assert.Contains(t, stderr, "kapi store rebuild")
 	assert.NotContains(t, stderr, "delete "+project.LayoutAt(p.Root).StorePath(),
 		"the context store is rebuilt from the log, never deleted")

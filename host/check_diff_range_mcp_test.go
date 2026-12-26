@@ -121,8 +121,8 @@ func TestDiffCheckRange(t *testing.T) {
 			"--output=x..b":   "is not a revision",
 			"a..--output=x":   "is not a revision",
 			"a..b..c":         "is not a revision",
-			"a..no-such-rev":  "names no commit",
-			"no-such-rev...b": "names no commit",
+			"a..no-such-rev":  "is not a commit",
+			"no-such-rev...b": "is not a commit",
 		} {
 			_, err := app.ComputeCheck(rangeCommand(t, spec), nil)
 			require.ErrorContains(t, err, want, spec)

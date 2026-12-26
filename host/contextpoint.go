@@ -725,13 +725,13 @@ func (a *App) adHocVoice(ctx context.Context, cmd Command, src *ContextPointSour
 		if p, lerr := lookupProfileIn(ctx, store, req.Profile); lerr == nil {
 			src.Voice = coreprofile.ResolveProfile(p, req.Locale, "", "")
 			src.VoiceSource = "store:" + req.Profile
-			return "no kapi.yaml declares this profile: answered from the local voice store, so no terms or governance window applies"
+			return "no kapi.yaml declares this profile: it was read from the local voice store, so no terms or governance window applies"
 		}
 	}
 	if p, perr := packs.Load(req.Profile); perr == nil {
 		src.Voice = coreprofile.ResolveProfile(p, req.Locale, "", "")
 		src.VoiceSource = "pack:" + req.Profile
-		return "no kapi.yaml declares this profile: answered from the built-in pack, so no terms or governance window applies"
+		return "no kapi.yaml declares this profile: it was read from the built-in pack, so no terms or governance window applies"
 	}
 	src.ProfileErr = fmt.Errorf("no profile named %q is declared by the project's kapi.yaml, held in the local voice store, or shipped as a pack", req.Profile)
 	return ""
@@ -1337,7 +1337,7 @@ func (r *ContextAnswer) FormatText(w io.Writer) error {
 // which recipe line bound the voice, what was consulted, which project answered
 // at which revision, the governance windows, and every note.
 func (r *ContextAnswer) formatExplain(w io.Writer) {
-	fmt.Fprintln(w, "\n## How this was answered")
+	fmt.Fprintln(w, "\n## How kapi reached this answer")
 	fmt.Fprintf(w, "\n%s\n", r.where())
 	if r.Voice != nil {
 		fmt.Fprintf(w, "%s\n", r.voiceLine())
@@ -1424,7 +1424,7 @@ func (r *ContextAnswer) where() string {
 		if r.Point.Path == "" {
 			return "No point resolved."
 		}
-		return "This location sits at the project's default point: no profile claims it."
+		return "This location sits at the project's default point: no profile applies to it."
 	}
 	if r.Point.Ref == "" {
 		// No recipe resolved a point, so there is no coordinate to state.

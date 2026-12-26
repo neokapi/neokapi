@@ -39,5 +39,5 @@ func TestObservedSubject_ATermWithNothingToAvoidKeepsItsTextAsANote(t *testing.T
 
 	_, err = observedSubject(ContextObserveRequest{Term: "Bestill"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "say what you saw in text")
+	assert.Contains(t, err.Error(), "describe what you saw in text")
 }

@@ -154,7 +154,7 @@ func previewProject(raw string) (server, ws, pid string, err error) {
 		return "", "", "", fmt.Errorf("%s would send the sign-in unencrypted: give server.url an https:// address", raw)
 	}
 	if info.Workspace == "" || info.ProjectID == "" {
-		return "", "", "", fmt.Errorf("%s names no project in a workspace", raw)
+		return "", "", "", fmt.Errorf("%s has no project in a workspace", raw)
 	}
 	return config.NormalizeServerURL(info.ServerURL), info.Workspace, info.ProjectID, nil
 }

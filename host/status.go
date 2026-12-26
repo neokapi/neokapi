@@ -435,8 +435,8 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 	// holds, so the grading reads the unit as settled, and what stands between
 	// it and the gate is a reviewer's refusal.
 	if rejected > 0 {
-		fmt.Fprintf(w, "\n%d block(s) were turned down in review and hold the wording that was refused. "+
-			"They do not ship. `kapi up` drafts them again and tells an AI draft the reasons and note.\n", rejected)
+		fmt.Fprintf(w, "\n%d block(s) were turned down in review and still hold the rejected wording. "+
+			"They do not ship. `kapi up` drafts them again, with the reasons and note in the AI prompt.\n", rejected)
 	}
 	if leftForPerson > 0 {
 		fmt.Fprintf(w, "\n%d block(s) had %d drafts turned down, so the loop drafts them no more. "+
@@ -533,7 +533,7 @@ func writeUnpairedFiles(w io.Writer, files []string) {
 	if len(files) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "%d translated file(s) hold more or fewer texts than their source, and nothing recorded says which text each translation belongs to. "+
+	fmt.Fprintf(w, "%d translated file(s) hold more or fewer texts than their source, and no record shows which text each translation belongs to. "+
 		"A run without a provider leaves them as they are:\n", len(files))
 	for _, f := range files {
 		fmt.Fprintf(w, "  %s\n", termtext.Path(f))
@@ -705,7 +705,7 @@ func writeOpenPushLine(w io.Writer, p *connector.OpenPush) {
 	case connector.IngestFailed:
 		fmt.Fprintf(w, "push %s was not applied: %s\n", id, termtext.Plain(p.Reason, unreachedTextLimit))
 	default:
-		fmt.Fprintf(w, "the server could not be asked whether it applied push %s, sent %s\n", id, p.SentAt)
+		fmt.Fprintf(w, "could not reach the server to check whether it applied push %s, sent %s\n", id, p.SentAt)
 	}
 }
 

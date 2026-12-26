@@ -160,7 +160,7 @@ func takeLanguages(mine []model.LocaleID, ch apiclient.PendingRecipeChange) (val
 
 // errConflict stops an edit whose change disagrees with what the recipe
 // already says, so nothing is written; the outcome names the conflict.
-var errConflict = errors.New("kapi.yaml already says something else here")
+var errConflict = errors.New("kapi.yaml already has another value here")
 
 // currentRecipeValue reads what the recipe says at a settable path today, for
 // the paths where a disagreement is possible. It answers false for a path with

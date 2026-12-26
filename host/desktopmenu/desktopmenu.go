@@ -34,7 +34,7 @@ var sources = map[string]string{
 	// answer. Each project that holds the window follows the message on a
 	// line of its own, with its reasons.
 	"holdTitle":          "Projects Still Open",
-	"holdNoAnswer":       "These projects keep the window open, and the window did not answer:",
+	"holdNoAnswer":       "These projects keep the window open, and the window did not respond:",
 	"reasonUnsaved":      "unsaved changes",
 	"reasonRunning":      "flow running",
 	"closeWithoutSaving": "Close Without Saving",

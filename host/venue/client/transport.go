@@ -130,7 +130,7 @@ func (t *Transport) RefuseRedirectsOffServer() {
 	base, err := url.Parse(t.baseURL)
 	t.httpClient.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
 		if err != nil || req.URL.Scheme != base.Scheme || req.URL.Host != base.Host {
-			return fmt.Errorf("refused a redirect to %s://%s: requests go only to %s", req.URL.Scheme, req.URL.Host, t.baseURL)
+			return fmt.Errorf("stopped a redirect to %s://%s: requests go only to %s", req.URL.Scheme, req.URL.Host, t.baseURL)
 		}
 		return nil
 	}

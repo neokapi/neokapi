@@ -455,17 +455,17 @@ func observedSubject(req ContextObserveRequest) (optypes.Subject, error) {
 	term := strings.TrimSpace(req.Term)
 	if term == "" {
 		if len(req.InsteadOf) > 0 {
-			return optypes.Subject{}, errors.New("the forms to avoid need the form the project uses: name it with the term")
+			return optypes.Subject{}, errors.New("the forms to avoid need the form the project uses: give it as the term")
 		}
 		if text == "" {
-			return optypes.Subject{}, errors.New("an observation needs something to say")
+			return optypes.Subject{}, errors.New("an observation needs a text or a term")
 		}
 		return optypes.Subject{Kind: optypes.SubjectNote, Text: text}, nil
 	}
 	for _, form := range req.InsteadOf {
 		if describesTerm(term, form) {
 			return optypes.Subject{}, fmt.Errorf("%q holds the term %q with more words: give the form writers write in its place, "+
-				"such as a split, hyphenated or differently spelled form, or say what you saw in text", form, term)
+				"such as a split, hyphenated or differently spelled form, or describe what you saw in text", form, term)
 		}
 	}
 	rule := contextop.ObservedRule(term, req.InsteadOf)
@@ -477,9 +477,9 @@ func observedSubject(req ContextObserveRequest) (optypes.Subject, error) {
 		if text != "" {
 			return optypes.Subject{Kind: optypes.SubjectNote, Text: text}, nil
 		}
-		return optypes.Subject{}, fmt.Errorf("%q is the form the project uses, and nothing names the forms to avoid: "+
+		return optypes.Subject{}, fmt.Errorf("%q is the form the project uses, and the forms to avoid are missing: "+
 			"give the spellings writers get wrong in instead_of (--instead-of), such as a split, hyphenated "+
-			"or differently cased form, or say what you saw in text, which is recorded as a note", term)
+			"or differently cased form, or describe what you saw in text, which is recorded as a note", term)
 	}
 	return optypes.Subject{Kind: optypes.SubjectTerm, Term: &rule, Text: text}, nil
 }
@@ -681,7 +681,7 @@ func (s *contextOpsSession) entriesContradict(ctx context.Context, rule profile.
 			list += fmt.Sprintf(" and %d more", len(others)-named)
 		}
 		return fmt.Errorf("%s holds %q at %s as well as at %s, so a rule against it would report %s, which the change left as it was: "+
-			"record the %s without the rule (it keeps the entry it was made at), and say in a note which entries the wording belongs to",
+			"record the %s without the rule (it keeps the entry it was made at), and write in a note which entries the wording belongs to",
 			e.Path, rule.Term, list, e.Unit, list, what)
 	}
 	return nil
@@ -920,7 +920,7 @@ func (a *App) KeepContextOperations(ctx context.Context, req ContextKeepRequest)
 		req.IDs = append([]string{req.ID}, req.IDs...)
 	}
 	if (len(req.IDs) == 0) == (req.Session == "") {
-		return ContextKeepResult{}, errors.New("keep names operations or a session, not both and not neither")
+		return ContextKeepResult{}, errors.New("keep takes operations or a session: give one of the two")
 	}
 	if req.Replacement != "" && len(req.IDs) != 1 {
 		return ContextKeepResult{}, errors.New("changing the rule as it is kept edits one rule: name one operation")

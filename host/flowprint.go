@@ -265,10 +265,10 @@ func (doc *flowDoc) appliesAsRun(ctx context.Context, path string, ops []change.
 	if err != nil {
 		return "", err
 	}
-	const writesWhole = "the run writes the file whole, and kapi apply, which edits only the blocks it names in the file as it stands,"
+	const writesWhole = "the run writes the file whole, and kapi apply, which edits only the blocks in the change set,"
 	for _, r := range res.Ops {
 		if r.Status == change.OpRefused && r.Error != nil {
-			return writesWhole + " refuses its operations (" + r.Error.Message + ")", nil
+			return writesWhole + " rejects its operations (" + r.Error.Message + ")", nil
 		}
 	}
 	got, err := filehome.Digest(copied)

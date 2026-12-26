@@ -27,7 +27,7 @@ func TestExplainRefusal(t *testing.T) {
 	}{
 		{
 			name: "no permission to write context", err: commit(http.StatusForbidden, `{"error":"insufficient project permissions","code":"context_no_write"}`), ledger: ledger,
-			contains: []string{"refused the project context in this push", "3 context operations", "content changes included", "Ask a project admin", "kapi context log", "insufficient project permissions"},
+			contains: []string{"rejected the project context in this push", "3 context operations", "content changes included", "Ask a project admin", "kapi context log", "insufficient project permissions"},
 		},
 		{
 			name: "outside the member's reach", err: commit(http.StatusForbidden, `{"error":"operation abc needs manage_terms","code":"outside_reach"}`), ledger: &workspace.StagedPush{Pushed: 1},
@@ -35,11 +35,11 @@ func TestExplainRefusal(t *testing.T) {
 		},
 		{
 			name: "another project's context", err: commit(http.StatusConflict, `{"error":"bound to another key","code":"project_key_mismatch"}`), ledger: ledger,
-			contains: []string{"refused the project context", "bound to another key"},
+			contains: []string{"rejected the project context", "bound to another key"},
 		},
 		{
 			name: "a server that names no cause", err: commit(http.StatusForbidden, `{"error":"insufficient project permissions"}`), ledger: ledger,
-			contains: []string{"may be what it refused", "3 context operations", "Ask a project admin"},
+			contains: []string{"may be the cause", "3 context operations", "Ask a project admin"},
 		},
 		{name: "no context in the push", err: commit(http.StatusForbidden, `{"error":"no","code":"context_no_write"}`), unchanged: true},
 		{name: "a content conflict", err: commit(http.StatusConflict, `{"error":"ref_moved"}`), ledger: ledger, unchanged: true},

@@ -136,7 +136,7 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 		return nil, fmt.Errorf("load project: %w", err)
 	}
 	if v, ok := serverBinding(proj); ok && !req.Local {
-		return nil, fmt.Errorf("this project converges on the server its %s: block names, so re-draft the block there, or pass --local to draft it on this machine (the draft reaches the server with the next push)", v.Key)
+		return nil, fmt.Errorf("this project converges on the server in its %s: block, so re-draft the block there, or pass --local to draft it on this machine (the draft reaches the server with the next push)", v.Key)
 	}
 	defer a.scopeSourceLang()()
 

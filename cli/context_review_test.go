@@ -272,7 +272,7 @@ func TestContextReviewChoosesASideAndChangesWhatItSays(t *testing.T) {
 	assert.Equal(t, "dropped", statusOf(t, a, recipe, rival))
 
 	_, err := runContextE(t, a, "review", "--keep", chosen, "--choose", rival, "--use", "apply", "-p", recipe)
-	require.ErrorContains(t, err, "name one --keep or one --choose")
+	require.ErrorContains(t, err, "give one --keep or one --choose")
 }
 
 // Two people change one term. The command that would share it says what both

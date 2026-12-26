@@ -116,7 +116,7 @@ func decisionStatus(decision string) (model.TargetStatus, error) {
 	case ReviewDecisionRejected:
 		return model.TargetStatusDraft, nil
 	default:
-		return "", fmt.Errorf("unknown review outcome %q: want %s or %s",
+		return "", fmt.Errorf("unknown review outcome %q: expected %s or %s",
 			decision, ReviewDecisionApproved, ReviewDecisionRejected)
 	}
 }

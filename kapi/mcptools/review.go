@@ -77,7 +77,7 @@ type ReviewQueueRow struct {
 // ReviewBlockInput names the edition to read.
 type ReviewBlockInput struct {
 	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
-	At      BlockRef `json:"at" jsonschema:"the edition to review, as a review_queue row's ref names it"`
+	At      BlockRef `json:"at" jsonschema:"the edition to review, as in the ref of a review_queue row"`
 }
 
 // BlockRef is a reference to one edition of one block, in the form

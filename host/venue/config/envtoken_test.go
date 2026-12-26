@@ -34,7 +34,7 @@ func TestTheServerACITokenSignsInTo(t *testing.T) {
 		{name: "a configured project URL is reduced to its server", configured: "https://self.example.com/acme/p1", want: "https://self.example.com"},
 		{name: "both, agreeing", env: "https://self.example.com/", configured: "https://Self.example.com", want: "https://self.example.com"},
 		{name: "both, disagreeing", env: "https://other.example.com", configured: "https://self.example.com",
-			wantErr: "KAPI_SERVER_URL names https://other.example.com but the per-machine server.url is https://self.example.com"},
+			wantErr: "KAPI_SERVER_URL is https://other.example.com but the per-machine server.url is https://self.example.com"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			configureServer(t, tc.configured)

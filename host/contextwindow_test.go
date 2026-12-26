@@ -249,7 +249,7 @@ func TestSubmittedPoint_Narrows(t *testing.T) {
 		{"a value off a closed axis", "plain/a.md", map[string]string{"audience": "children"}, `"children" is not one of its values`},
 		{"an unknown geo value", "plain/a.md", map[string]string{"market": "atlantis"}, "is not a place. A place is world"},
 		{"a structural axis", "plain/a.md", map[string]string{"channel": "docs"}, "comes from the file the evidence was seen in"},
-		{"an empty value", "plain/a.md", map[string]string{"market": ""}, "a point names an axis and a value"},
+		{"an empty value", "plain/a.md", map[string]string{"market": ""}, "a point is an axis and a value"},
 		{"an axis the recipe never names", "plain/a.md", map[string]string{"markt": "no"}, "kapi.yaml declares no axis called markt"},
 	}
 	for _, tt := range tests {

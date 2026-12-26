@@ -58,7 +58,7 @@ func TestFlowRun_AStepThatSendsTranslationsIsRefusedUnderAnEntitiesPolicy(t *tes
 				assert.NotEmpty(t, saw())
 				return
 			}
-			require.ErrorContains(t, err, "nothing looks for names in the translations")
+			require.ErrorContains(t, err, "no step looks for names in the translations")
 			require.ErrorContains(t, err, tc.refused)
 			assert.Empty(t, saw(), "the provider read nothing")
 			_, err = os.Stat(filepath.Join(filepath.Dir(recipe), "out"))

@@ -80,12 +80,12 @@ func execTrustStanding(key, kind, digest string) (status, detail string) {
 		return output.TrustStatusCurrent, coverageSummary(surface)
 	}
 	if added := addedExecSites(key, surface.Sites); len(added) > 0 {
-		return output.TrustStatusChanged, "a command was added (" + strings.Join(added, ", ") + "); the next run asks again; " + coverageSummary(surface)
+		return output.TrustStatusChanged, "a command was added (" + strings.Join(added, ", ") + "); the next run prompts you again; " + coverageSummary(surface)
 	}
 	if changed := changedExecFiles(key, surface.Files); len(changed) > 0 {
-		return output.TrustStatusChanged, "a file the commands run changed (" + strings.Join(changed, ", ") + "); the next run asks again; " + coverageSummary(surface)
+		return output.TrustStatusChanged, "a file the commands run changed (" + strings.Join(changed, ", ") + "); the next run prompts you again; " + coverageSummary(surface)
 	}
-	return output.TrustStatusChanged, "the project, its commands or a file they name changed; the next run asks again; " + coverageSummary(surface)
+	return output.TrustStatusChanged, "the project, its commands or a file in them changed; the next run prompts you again; " + coverageSummary(surface)
 }
 
 // ExecTrustShow reports what the recipe at recipePath would run and the

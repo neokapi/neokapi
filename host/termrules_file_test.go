@@ -40,7 +40,7 @@ func TestLoadTermRulesFile_ReadsTheMCPShape(t *testing.T) {
 // named, since a run over it would check against nothing.
 func TestLoadTermRulesFile_RefusesAnEmptyOrShapelessFile(t *testing.T) {
 	_, err := LoadTermRulesFile(writeTermRulesFile(t, "empty.yaml", "term_rules: []\n"))
-	require.ErrorContains(t, err, "names no rule")
+	require.ErrorContains(t, err, "has no rule")
 
 	_, err = LoadTermRulesFile(writeTermRulesFile(t, "noterm.yaml", "term_rules:\n  - replacement: x\n"))
 	require.ErrorContains(t, err, "rule 1 has no term")

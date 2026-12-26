@@ -105,7 +105,7 @@ func layouts() ([]compiledLayout, error) {
 			b.WriteString(regexp.QuoteMeta(string(text[last:])))
 			b.WriteString(`\z`)
 			if len(targets) == 0 {
-				compileLayoutsErr = fmt.Errorf("launcher template %s names no script", l.file)
+				compileLayoutsErr = fmt.Errorf("launcher template %s has no script", l.file)
 				return
 			}
 			compiledLayouts = append(compiledLayouts, compiledLayout{launcherLayout: l, re: regexp.MustCompile(b.String()), targets: targets})
@@ -136,7 +136,7 @@ func readLauncher(path string, data []byte) (formatterRuntime, error) {
 		target := string(m[l.targets[0]])
 		for _, i := range l.targets[1:] {
 			if string(m[i]) != target {
-				return formatterRuntime{}, fmt.Errorf("it matches %s but names two scripts, %s and %s", l.file, target, m[i])
+				return formatterRuntime{}, fmt.Errorf("it matches %s but has two scripts, %s and %s", l.file, target, m[i])
 			}
 		}
 		if err := checkLauncherTarget(target); err != nil {
@@ -163,7 +163,7 @@ func readLauncher(path string, data []byte) (formatterRuntime, error) {
 		}
 		return rt, nil
 	}
-	return formatterRuntime{}, errors.New("it is not the launcher of any pnpm release kapi knows, so kapi cannot tell what it runs")
+	return formatterRuntime{}, errors.New("it does not match the launcher of a pnpm release kapi supports, so kapi cannot find what it runs")
 }
 
 // checkLauncherTarget accepts a script path of one or more leading `..`

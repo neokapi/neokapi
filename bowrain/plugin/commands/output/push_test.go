@@ -364,7 +364,7 @@ func TestPushOutput_SaysWhenAPushIsNotKnownToHaveLanded(t *testing.T) {
 	for state, want := range map[string]string{
 		"applied": "",
 		"queued":  "The server is still applying push p1, and kapi has stopped waiting for it. `kapi status` shows what became of it",
-		"unknown": "The server took push p1 and could not be asked whether it has been applied. `kapi status` asks again",
+		"unknown": "The server took push p1, and kapi could not check whether it has been applied. Run `kapi status` to check again",
 	} {
 		out := PushOutput{Ingest: state, PushID: "p1", BlocksPushed: 1}
 		var b bytes.Buffer

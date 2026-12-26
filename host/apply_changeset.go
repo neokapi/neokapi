@@ -110,7 +110,7 @@ func (a *App) RunApply(cmd Command, path string, opts ApplyOptions) error {
 		return a.refuseChangeSet(cmd, opts, err)
 	}
 	if opts.Out != "" && recipe != "" {
-		return WithExitCode(ExitUsage, errors.New("--out: inside a project the target in kapi.yaml names the file of each edition; "+
+		return WithExitCode(ExitUsage, errors.New("--out: inside a project the target in kapi.yaml sets the file of each edition; "+
 			"send the edition at its document ({\"doc\": SOURCE, \"edition\": LANG}) and kapi writes it there"))
 	}
 

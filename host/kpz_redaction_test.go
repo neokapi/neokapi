@@ -143,7 +143,7 @@ func TestMergeRedactedKpzRefusesWithoutItsVault(t *testing.T) {
 		require.NoError(t, other.Flush())
 		err = a.MergeOneKpz(mergeKpzCommand(t, recipe), packages[0])
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "names vault "+pkg.Redaction.VaultID+". The vault at "+vault+" is vault 00000000000000000000000000000000. kapi merge wrote no file")
+		assert.Contains(t, err.Error(), "is redacted with vault "+pkg.Redaction.VaultID+". The vault at "+vault+" is vault 00000000000000000000000000000000. kapi merge wrote no file")
 		assertNoFrenchFile(t, dir)
 	})
 }

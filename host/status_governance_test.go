@@ -142,7 +142,7 @@ func TestStatusNamesAPushThatIsNotKnownToHaveLanded(t *testing.T) {
 	for state, want := range map[string]string{
 		connector.IngestQueued:  "the server is still applying push p1, sent 2026-12-25T04:26:12Z",
 		connector.IngestFailed:  "push p1 was not applied: another push changed kapi.yaml",
-		connector.IngestUnknown: "the server could not be asked whether it applied push p1, sent 2026-12-25T04:26:12Z",
+		connector.IngestUnknown: "could not reach the server to check whether it applied push p1, sent 2026-12-25T04:26:12Z",
 	} {
 		var buf bytes.Buffer
 		push := &connector.OpenPush{ID: "p1", State: state, SentAt: "2026-12-25T04:26:12Z"}

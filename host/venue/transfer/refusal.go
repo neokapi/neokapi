@@ -30,9 +30,9 @@ func (e *ContextRefusedError) Error() string {
 	if e.Operations == 1 {
 		ops = "1 context operation"
 	}
-	lead := fmt.Sprintf("the server refused the project context in this push: %s recorded on this machine, such as a rule, a note or a term. Nothing was stored, your content changes included.", ops)
+	lead := fmt.Sprintf("the server rejected the project context in this push: %s recorded on this machine, such as a rule, a note or a term. Nothing was stored, your content changes included.", ops)
 	if !e.Certain {
-		lead = fmt.Sprintf("the server refused this push, and nothing was stored. Beside the content, the push carried %s recorded on this machine, such as a rule, a note or a term, which may be what it refused.", ops)
+		lead = fmt.Sprintf("the server rejected this push, and nothing was stored. Beside the content, the push carried %s recorded on this machine, such as a rule, a note or a term, which may be the cause.", ops)
 	}
 	next := "`kapi context log` lists what was recorded"
 	if e.Permission {

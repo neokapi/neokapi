@@ -120,7 +120,7 @@ func (a *App) tabWorkspaceKey(tabID string) (workspace.ProjectKey, error) {
 		return "", fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.workspaceKey == "" {
-		return "", errors.New("this tab holds no project the workspace knows")
+		return "", errors.New("this tab has no project in the workspace")
 	}
 	return op.workspaceKey, nil
 }

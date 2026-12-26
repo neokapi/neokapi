@@ -45,8 +45,8 @@ func (p ChangePolicy) Permit(actor change.Actor, set *change.Set, op change.Op) 
 	default:
 		return &change.Error{
 			Code: change.CodeNotPermitted,
-			Message: fmt.Sprintf("a sender of kind %q may not send a change set: the surface that carries it "+
-				"names a person, an agent or a tool in a flow as its sender", actor.Kind),
+			Message: fmt.Sprintf("a sender of kind %q may not send a change set: the sender has to be "+
+				"a person, an agent or a tool in a flow", actor.Kind),
 		}
 	}
 	if set != nil && set.Gate == change.GateReport && actor.Kind == change.ActorAgent {
@@ -73,7 +73,7 @@ func (p ChangePolicy) Permit(actor change.Actor, set *change.Set, op change.Op) 
 	case change.KindProvenance:
 		if actor.Kind != change.ActorTool {
 			return notPermitted("op", actor, "record provenance",
-				"only a tool in a flow says how it produced an edition")
+				"only a tool in a flow records how it produced an edition")
 		}
 	}
 	return nil

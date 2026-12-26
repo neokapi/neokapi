@@ -88,7 +88,7 @@ func (c *Connector) unsentHere(itemName, locale, file string, offline bool) unse
 		}
 		never, known, err := c.client.NeverHad(ctx, locale, asked)
 		if err != nil {
-			return nil, fmt.Errorf("ask the server which translations in %s it has had: %w", file, err)
+			return nil, fmt.Errorf("read from the server which translations in %s it has had: %w", file, err)
 		}
 		if !known {
 			return nil, nil

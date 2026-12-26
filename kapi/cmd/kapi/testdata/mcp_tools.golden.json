@@ -1833,7 +1833,7 @@
           "type": "boolean"
         },
         "locale": {
-          "description": "the language to draft the block into; a decision names its own",
+          "description": "the language to draft the block into; a decision includes its own",
           "type": "string"
         },
         "project": {
@@ -1983,7 +1983,7 @@
           "type": "string"
         },
         "doc": {
-          "description": "the document: a path inside the project, relative to its root or absolute, or outside a project a path under the server's working directory; container!entry names an archive member; the file of a translation reads that edition of its source",
+          "description": "the document: a path inside the project, relative to its root or absolute, or outside a project a path under the server's working directory; container!entry is an archive member; the file of a translation reads that edition of its source",
           "type": "string"
         },
         "editions": {
@@ -2100,7 +2100,7 @@
       "properties": {
         "at": {
           "additionalProperties": false,
-          "description": "the edition to review, as a review_queue row's ref names it",
+          "description": "the edition to review, as in the ref of a review_queue row",
           "properties": {
             "block": {
               "description": "the block key, as review_queue and read_blocks report it",
@@ -2588,7 +2588,7 @@
           "type": "string"
         },
         "recycle_only": {
-          "description": "fill only the targets the content memory answers exactly, in one pass, with no provider calls; runs on this machine, so a server-connected project also needs local",
+          "description": "fill only the targets with an exact match in the content memory, in one pass, with no provider calls; runs on this machine, so a server-connected project also needs local",
           "type": "boolean"
         }
       },

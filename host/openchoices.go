@@ -203,7 +203,7 @@ func (s *contextOpsSession) chooseOpen(ctx context.Context, stated optypes.Actor
 		return nil, nil
 	}
 	if len(named) > 1 {
-		return nil, fmt.Errorf("%q names more than one entry: type more of the id", id)
+		return nil, fmt.Errorf("%q matches more than one entry: type more of the id", id)
 	}
 	actor, _, err := s.actorFor(ctx, stated, "")
 	if err != nil {
