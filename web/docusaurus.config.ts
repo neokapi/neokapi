@@ -281,6 +281,7 @@ const config: Config = {
           { from: "/reference/engine-service", to: "/reference/cli-contract" },
           { from: "/reference/project-file", to: "/reference/project-manifest" },
           { from: "/kapi/modes", to: "/kapi/projects" },
+          { from: "/contribute/tools", to: "/contribute/tool-authoring" },
           { from: "/kapi/get-started/use-with-skills", to: "/kapi/get-started/use-with-claude" },
           { from: "/kapi/get-started/use-with-mcp", to: "/kapi/get-started/use-with-claude" },
           // The overview has the choice between the app, an agent and the

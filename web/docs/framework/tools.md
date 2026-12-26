@@ -281,4 +281,4 @@ interface they satisfy.
 - [Tool Reference](/tools): the generated list of built-in tools and their parameters.
 - [Flows](/framework/flows): composing tools into a named pipeline.
 - [Pipeline](/framework/pipeline): the streaming executor that runs the chain.
-- [Implementing a Tool](/contribute/tools) and [Tool Authoring](/contribute/tool-authoring): writing your own.
+- [Write a tool](/contribute/tool-authoring): build your own.

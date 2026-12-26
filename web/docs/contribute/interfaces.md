@@ -257,4 +257,4 @@ defines processing, segmentation and comment lookup.
 - [Plugin System](/contribute/plugins): manifests, discovery and transport modes.
 - [Plugin protocol v1](/contribute/implementation/engine/plugin-protocol-v1): the full plugin contract.
 - [Implementing a Format](/contribute/formats): a reader and writer built on these interfaces.
-- [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): a tool built on `BaseTool`.
+- [Write a tool](/contribute/tool-authoring): a tool built on `BaseTool`.

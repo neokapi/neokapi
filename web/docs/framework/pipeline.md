@@ -62,7 +62,7 @@ backpressure.
 
 A tool reads its input until the channel closes and it has processed the
 remaining parts. The executor closes the output channel when the tool returns.
-If you [implement a tool](/contribute/tools), leave that channel open for
+If you [write a tool](/contribute/tool-authoring), leave that channel open for
 the executor to close.
 
 ## Error handling and cancellation {#error-handling-and-cancellation}

@@ -289,4 +289,4 @@ GitHub Actions runs the tests on every push and pull request
 - [Testing and documentation](/contribute/architecture/assurance/testing-and-documentation): the test layers and what each protects.
 - [Parity](/contribute/architecture/assurance/parity): the comparison against the Okapi Framework.
 - [Implementing a Format](/contribute/formats): extraction and roundtrip tests for a new format.
-- [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): building the tools these tests drive.
+- [Write a tool](/contribute/tool-authoring): building the tools these tests drive.
