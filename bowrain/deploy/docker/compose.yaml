@@ -131,6 +131,12 @@ services:
       BOWRAIN_EVENT_BACKEND: redis
       BOWRAIN_REDIS_URL: redis://redis:6379
       BLOB_STORAGE_LOCAL_DIR: /data/blobs
+      # The AI provider for drafts somebody asks for in the editor. The same
+      # values as on the worker, which drafts in a run.
+      BOWRAIN_PLATFORM_PROVIDER: ${BOWRAIN_PLATFORM_PROVIDER:-}
+      BOWRAIN_PLATFORM_API_KEY: ${BOWRAIN_PLATFORM_API_KEY:-}
+      BOWRAIN_PLATFORM_MODEL: ${BOWRAIN_PLATFORM_MODEL:-}
+      BOWRAIN_PLATFORM_BASE_URL: ${BOWRAIN_PLATFORM_BASE_URL:-}
     volumes:
       - blob-data:/data
     expose:
@@ -163,6 +169,7 @@ services:
       BOWRAIN_PLATFORM_PROVIDER: ${BOWRAIN_PLATFORM_PROVIDER:-}
       BOWRAIN_PLATFORM_API_KEY: ${BOWRAIN_PLATFORM_API_KEY:-}
       BOWRAIN_PLATFORM_MODEL: ${BOWRAIN_PLATFORM_MODEL:-}
+      BOWRAIN_PLATFORM_BASE_URL: ${BOWRAIN_PLATFORM_BASE_URL:-}
     volumes:
       - blob-data:/data
     depends_on:
