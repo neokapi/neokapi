@@ -1,126 +1,75 @@
 ---
 sidebar_position: 0
 title: kapi
-description: "kapi reads your project's files, stores the rules the project follows, shows a person or an agent what applies before they write, and fails kapi check on a failing finding. It works in a project with one language."
-keywords: [kapi, writing rules, terms, voice profile, kapi explain, kapi rules, kapi check, kapi fix, kapi connect, kapi context sync, agent, AGENTS.md, CLAUDE.md, Kapi Desktop, overview]
+description: "kapi stores your project's writing rules, shows a person or an agent which ones apply before they write, and checks every edit. Use it as a desktop app, through your agent or on the command line."
+keywords: [kapi, writing rules, terms, voice profile, kapi explain, kapi rules, kapi check, kapi fix, kapi connect, kapi context sync, agent, AGENTS.md, CLAUDE.md, Kapi Desktop, CLI, which to use, overview]
 ---
 
-import { CycleDiagram } from "@neokapi/docs-shared";
+import { ThemedImage } from "@neokapi/docs-shared";
 
 # Keep your writing consistent, and check every edit
 
 A help article, an API reference and a release note should use the same words,
-whoever writes them. kapi reads the files in your project and stores the rules
-the project follows: its terms, its voice, and the suggestions a person decided
-to keep. You see what applies, decide what becomes a rule, and check every edit.
-None of it needs linguistic training, and all of it works in a project with one
-language.
+whoever writes them. kapi stores the rules your project follows: its terms, its
+voice and what people decided. You see which rules apply to a file before you
+write, and you check every edit against them. It runs on your machine, and it
+works in a project with one language.
 
-[Start a project](/kapi/get-started/first-project) or
-[use kapi with your agent](/kapi/get-started/use-with-claude).
+**[Install kapi](/kapi/get-started/installation)**, then
+**[set up your first project](/kapi/get-started/first-project)**.
 
-<CycleDiagram
-  steps={[
-    { label: "see what applies", sub: "kapi explain · Home" },
-    { label: "write", sub: "you or an assistant" },
-    { label: "check every edit", sub: "kapi check · Content" },
-    { label: "decide what becomes a rule", sub: "kapi rules · Review" },
-  ]}
-  caption="The writing loop: what you decide becomes a rule that the next look, draft and check all read."
+<ThemedImage
+  alt="A document in Kapi Desktop: two words underlined with the wording to use instead and a Fix button beside each, and the rules for the file at the side"
+  sources={{
+    light: "/img/desktop/light/reader.png",
+    dark: "/img/desktop/dark/reader.png",
+  }}
 />
 
-## See what applies {#see-what-applies}
-
-Run `kapi init` in a folder, or open it in Kapi Desktop with **Choose a
-folder**. `kapi explain` prints the project at a glance: its files and blocks,
-the rules that apply, the findings and the suggestions you have not decided yet. The first
-look at a project with no rules lists patterns in the files as suggestions,
-such as one word written two ways. In Kapi Desktop, the project's **Home**
-shows how many suggestions wait for you and what the last check found.
-
-`kapi context <path>` prints the rules for one file as an assistant reads
-them. kapi also writes the rules into a section of `AGENTS.md` and `CLAUDE.md`,
-which an agent loads as it starts, and rewrites it when the rules change. See
-[Context](/kapi/context).
-
-## Decide what becomes a rule {#decide-what-becomes-a-rule}
-
-A suggestion comes from kapi's first look or from an assistant's
-`kapi context note`. Checks report a suggestion and never fail on it.
-`kapi rules` shows a question about each one, with the evidence and the blocks a rule would
-affect. In Kapi Desktop the same questions are in **Review**, answered
-with **Keep**, **Not a rule** or **Later**. A kept suggestion becomes a rule
-that fails a check; one kept with `--advisory` only reports.
-
-Word rules are stored in the **terms store**. Tone, style measures and pattern
-rules are stored in the **voice profile**, which `kapi.yaml` binds with `defaults.voice`.
-See [Growing context](/kapi/context-decisions).
-
-## Check every edit {#check-every-edit}
-
-`kapi check <file>` runs the configured checks and prints each finding with
-its rule id. It exits `3` when a finding fails, so the same command gates CI,
-and `kapi check --ship` enforces the project's release policy. `kapi fix`
-applies the replacement given in each failing word-rule finding, keeps every other
-byte of the file as it was, and lists the findings that need a rewrite. In Kapi
-Desktop a document opens with its findings in place, the rules beside it, and
-**Fix** on each finding kapi can fix.
-
-A passing check means the configured checks met their thresholds; factual
-accuracy and overall quality need their own review. See
-[Check content like tests](/kapi/recipes/verify-content) and the
-[check reference](/reference/checks).
-
-## Add languages when you need them {#add-languages-when-you-need-them}
-
-Add a target language to `kapi.yaml` when the project needs one. `kapi up` then
-translates changed content into each language, reuses earlier translations
-from the content memory, and leaves what needs a person for review. The
-language commands appear in
-`kapi --help` once `kapi.yaml` declares a target language. Until then,
-`kapi help languages` lists them. See
-[Add languages](/kapi/get-started/add-languages) and
-[the kapi loop](/kapi/convergence).
-
-## The engine underneath {#the-engine-underneath}
-
-kapi runs on the open neokapi content engine: format readers read each file
-into blocks, tools and flows process them, and format writers put the edits
-back with the file's structure kept. Formats differ in
-what they preserve; the [format evidence](/format-maturity) shows the results
-for each. `kapi help --all` lists every command, including the engine's. See
-[Framework](/framework/architecture).
+You work in a loop: see what applies, write, check, and decide what becomes a
+rule. The next draft and the next check use what you decided.
 
 ## Three ways to run it {#three-ways-to-run-it}
 
-The CLI, your agent and Kapi Desktop work on the same
-[kapi project](/reference/project-manifest), so a rule kept in one applies in all:
+| | Choose it to |
+| --- | --- |
+| **[Kapi Desktop](/kapi/desktop/overview)** | read your documents with the findings in place, decide what your assistant suggested, and review translations |
+| **[Your agent](/kapi/get-started/use-with-claude)** | let Claude Code, Cursor, VS Code or Codex read the rules before it writes and check what it changed |
+| **[Command line](/kapi/get-started/first-project?surface=cli)** | check many files at once, in a script or in CI |
 
-- **Kapi CLI**: one binary that operates on files, for scripts and CI.
-- **Your agent**: `kapi connect` writes the rules files, the kapi skill and an
-  MCP server entry, so the agent you already use reads the rules and runs the
-  checks. In Kapi Desktop,
-  **Assistants**, a tab of **Settings**, does the same. See
-  [Use with your agent](/kapi/get-started/use-with-claude).
-- **Kapi Desktop**: the same project with no YAML and no flags. `kapi open`
-  opens the folder you are in there. See the
-  [Kapi Desktop overview](/kapi/desktop/overview) and
-  [CLI or Desktop?](/kapi/get-started/cli-vs-desktop)
+All three use the same `kapi.yaml` and the same rules. A rule you keep in one
+applies in the others, so you can change at any time.
 
-`kapi init --server` connects the project to a server, and from then on
-`kapi pull`, `kapi push`, `kapi up` and `kapi context sync` share the rules
-and decisions with the people who work on the project, as the desktop's
-**Sharing** page does. See
-[Sharing context](/kapi/context-portability).
+## What do you want to do? {#what-do-you-want-to-do}
+
+| | In Kapi Desktop | On the command line |
+| --- | --- | --- |
+| [Set up a project](/kapi/get-started/first-project) | **Choose a folder** | `kapi init` |
+| [See which rules apply to a file](/kapi/context) | **Context** | `kapi context <path>` |
+| [Decide what becomes a rule](/kapi/context-decisions) | **Review** | `kapi rules` |
+| [Check your content](/kapi/recipes/verify-content) | **Content** | `kapi check` |
+| [Fix what fails](/kapi/recipes/verify-content#fix-what-kapi-can) | **Fix**, in a document | `kapi fix` |
+| [Connect an assistant](/kapi/get-started/use-with-claude) | **Settings → Assistants** | `kapi connect` |
+| [Translate your content](/kapi/get-started/add-languages) | **Content → Languages** | `kapi up` |
+| [Share the rules with your team](/kapi/context-portability) | **Settings → Sharing** | `kapi context sync` |
+
+## Good to know {#good-to-know}
+
+- **A suggestion never fails a check.** kapi and your assistant suggest rules
+  from the files. A check reports them, and fails on one only after you keep it.
+- **A passing check covers the rules you configured.** Whether the text is true
+  and reads well still needs a person.
+- **Most of it needs no AI model.** Checks, rules and fixes run on your machine.
+  Translation needs [a model](/kapi/recipes/choose-a-translation-provider).
+- **kapi keeps the rest of the file as it was.** How much of a file it can read
+  and write back differs by format. The [format results](/format-maturity) show
+  each one.
 
 ## Next {#next}
 
-- **[Your first project](/kapi/get-started/first-project)**: one project
-  from an open folder to shared rules, each step in Kapi Desktop and in the
-  CLI.
-- **[Installation](/kapi/get-started/installation)**: the CLI and Kapi
-  Desktop.
-- **[Learn kapi](/learn)**: short labs that run the real engine in your
-  browser on a sample company's files.
-- **[Try it in your browser](/kapi/get-started/quickstart)**: engine
-  demonstrations with no install.
+- [Learn kapi](/learn): short exercises that run in your browser, on a sample
+  company's files.
+- [Commands](/commands): every command and its flags. `kapi --help` adds the
+  language commands once `kapi.yaml` has a target language, and
+  `kapi help --all` lists everything.
+- [Framework](/framework/architecture): the neokapi engine that kapi runs on.

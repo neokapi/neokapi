@@ -283,6 +283,15 @@ const config: Config = {
           { from: "/kapi/modes", to: "/kapi/projects" },
           { from: "/kapi/get-started/use-with-skills", to: "/kapi/get-started/use-with-claude" },
           { from: "/kapi/get-started/use-with-mcp", to: "/kapi/get-started/use-with-claude" },
+          // The overview has the choice between the app, an agent and the
+          // command line, and the list of tasks. The key steps are part of
+          // choosing a model.
+          { from: "/kapi/get-started/cli-vs-desktop", to: "/kapi/overview" },
+          { from: "/kapi/cli", to: "/kapi/overview" },
+          {
+            from: "/kapi/desktop/recipes/store-ai-credentials",
+            to: "/kapi/recipes/choose-a-translation-provider",
+          },
           // The Models & Providers lab was removed (it demonstrated provider
           // APIs, not neokapi functionality); provider setup lives in the
           // Use-with-Claude/models docs. The labs overview that mapped the
@@ -1519,8 +1528,8 @@ const config: Config = {
               to: "/kapi/desktop/overview",
             },
             {
-              label: "Command line",
-              to: "/kapi/cli",
+              label: "Commands",
+              to: "/commands",
             },
             {
               label: "CLI tools",
