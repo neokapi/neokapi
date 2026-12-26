@@ -33,7 +33,7 @@ func (s *Server) forgeUnreachable(c *echo.Context, op string, err error) error {
 	slog.ErrorContext(c.Request().Context(), "forge call failed",
 		"op", op, "reference", requestID(c), "error", err)
 	return apiErr(c, http.StatusBadGateway,
-		"the forge did not answer; check the App installation still has access to that repository")
+		"the request to the forge failed; check that the App installation still has access to that repository")
 }
 
 // The GitHub App post-install setup surface. After someone installs the app,

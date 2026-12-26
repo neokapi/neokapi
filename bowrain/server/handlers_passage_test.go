@@ -613,7 +613,7 @@ func TestReadPassage_MarksWhatIsRecorded(t *testing.T) {
 			titles = append(titles, v.Title)
 			assert.Equal(t, french.Ref, v.Ref.Ref)
 		}
-		assert.Equal(t, []string{"The voice score is 99, and the voice asks for 100", "Prohibited pattern: Say it without Lancez"}, titles,
+		assert.Equal(t, []string{"The voice score is 99, and the voice requires 100", "Prohibited pattern: Say it without Lancez"}, titles,
 			"the score and the finding are of the present words")
 	})
 	t.Run("the decision", func(t *testing.T) {

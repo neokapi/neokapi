@@ -288,7 +288,7 @@ func (s *Server) verifyStoredBlob(c *echo.Context, key string) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, corestorage.ErrBlobNotFound):
-		_ = c.JSON(http.StatusConflict, ErrorResponse{Error: "blob_key names no stored content; upload it, then register it"})
+		_ = c.JSON(http.StatusConflict, ErrorResponse{Error: "blob_key matches no stored content; upload the content, then register it"})
 		return errAnswered
 	case errors.Is(err, blobverify.ErrContentMismatch):
 		_ = c.JSON(http.StatusConflict, ErrorResponse{Error: "the stored content does not match blob_key; upload it again"})

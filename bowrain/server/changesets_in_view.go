@@ -97,7 +97,7 @@ func (s *Server) requireOpInView(c *echo.Context, cs *knowledge.ChangeSet, op *k
 		return serverErr(c, err)
 	}
 	if !a.Includes(v.has, false) {
-		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "the change names a concept or a project that was not found"})
+		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "the change refers to a concept or a project that was not found"})
 		return errAnswered
 	}
 	return nil

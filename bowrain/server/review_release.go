@@ -107,7 +107,7 @@ func (s *Server) approveShown(c *echo.Context, src deckSource, rv deckReviewer, 
 	}
 	if shown == nil || shown.Digest == "" {
 		return &approvalRefused{http.StatusPreconditionRequired, ErrorResponse{
-			Error: "this app does not say what it showed of the change; update the app and refresh", Code: deckCodeUpdateApp,
+			Error: "this app did not send what it showed of the change; update the app and refresh", Code: deckCodeUpdateApp,
 		}}
 	}
 	if !sameSet(shown.Waiting, card.waiting) {

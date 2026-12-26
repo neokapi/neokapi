@@ -29,7 +29,7 @@ const (
 	relationChanged       = "the relation changed after this edit of it was proposed; pull it, then propose the change again"
 	relationGone          = "the relation was removed after this edit of it was proposed; pull, then propose it again"
 	deleteChanged         = "the concept changed after its deletion was proposed; review the change, then propose the deletion again"
-	deleteNamesNoRevision = "the deletion does not say which version of the concept it was proposed against; propose it again"
+	deleteNamesNoRevision = "the deletion was proposed without the version of the concept it applies to; propose it again"
 	deleteAfterEdit       = "the change-set edits the concept and then deletes it; propose the deletion on its own"
 )
 

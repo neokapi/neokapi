@@ -109,7 +109,7 @@ func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change
 	body := op.Body.(*change.Decide)
 	switch {
 	case target == nil:
-		return &change.Error{Code: change.CodeNotFound, Field: "at", Message: "the decision names no edition"}
+		return &change.Error{Code: change.CodeNotFound, Field: "at", Message: "the decision has no edition"}
 	case target.Role == change.RoleAuthoritative:
 		return d.prepareSource(ctx, body, target)
 	case target.Ref.Edition.Tone != "" || target.Ref.Edition.Channel != "":

@@ -103,7 +103,7 @@ func TestApproveAxis_DeclaredAxisRefusesACollection(t *testing.T) {
 	rec := approveAxis(t, srv, projectID,
 		`{"axis":"audience","value":"developer","collection":"docs"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "narrower claim")
+	assert.Contains(t, rec.Body.String(), "so it cannot be set on a single collection")
 	assert.Empty(t, changes.proposed, "a refused approval proposes nothing")
 }
 

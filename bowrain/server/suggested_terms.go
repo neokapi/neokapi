@@ -875,7 +875,7 @@ func (s *Server) answerSuggestedTerm(c *echo.Context, src deckSource, rv deckRev
 		return "", "", answered(c.JSON(http.StatusForbidden, ErrorResponse{Error: req.Action + " is not offered on this card", Code: code}))
 	case keeps && shown != nil && *shown == "":
 		return "", "", answered(c.JSON(http.StatusPreconditionRequired, ErrorResponse{
-			Error: "this app does not say what it showed of the terms it decided on; update the app and refresh", Code: deckCodeUpdateApp,
+			Error: "this app did not send what it showed of these terms; update the app and refresh", Code: deckCodeUpdateApp,
 		}))
 	}
 	card.Item = sg.self()

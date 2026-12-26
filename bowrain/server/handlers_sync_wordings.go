@@ -27,7 +27,7 @@ func (s *Server) HandleSyncWordings(c *echo.Context) error {
 	}
 	reader, ok := store.Capability[store.WordingReader](s.ContentStore)
 	if !ok {
-		return apiErr(c, http.StatusNotImplemented, "this server does not say which wordings it has had")
+		return apiErr(c, http.StatusNotImplemented, "this server cannot look up earlier wordings")
 	}
 	var req struct {
 		Language string               `json:"language"`
@@ -40,7 +40,7 @@ func (s *Server) HandleSyncWordings(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, "language is required")
 	}
 	if len(req.Wordings) > venue.MaxAskedWordings {
-		return apiErr(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("a request asks about at most %d wordings", venue.MaxAskedWordings))
+		return apiErr(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("a request takes at most %d wordings", venue.MaxAskedWordings))
 	}
 	for _, w := range req.Wordings {
 		if _, ok := wordingPrefix(w.Hash); !ok {

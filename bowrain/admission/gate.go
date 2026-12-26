@@ -144,7 +144,7 @@ func (l *logTx) checkAnswers(ops []workspace.Op) error {
 		}
 		if named := l.kinds[cause]; gated(named) && named != op.Kind {
 			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind,
-				Err: fmt.Errorf("it cannot keep or drop the %s operation it names", named)}
+				Err: fmt.Errorf("it cannot keep or drop the %s operation it refers to", named)}
 		}
 	}
 	return nil

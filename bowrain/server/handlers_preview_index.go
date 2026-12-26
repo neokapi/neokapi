@@ -123,7 +123,7 @@ func (s *Server) fetchPreviewIndex(c *echo.Context, indexURL string) ([]byte, st
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("host answered %d", resp.StatusCode)
+		return nil, "", fmt.Errorf("host returned status %d", resp.StatusCode)
 	}
 
 	// Bounded read: one more byte than the cap tells us it was exceeded rather

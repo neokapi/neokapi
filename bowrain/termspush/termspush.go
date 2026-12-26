@@ -68,7 +68,7 @@ func Validate(edits *apiclient.TermsEdits) error {
 	}
 	for _, u := range edits.Updates {
 		if u.ConceptID == "" {
-			return errors.New("a concept edit names no concept")
+			return errors.New("a concept edit has no concept")
 		}
 		if err := termsinput.IDs(u.ConceptID); err != nil {
 			return fmt.Errorf("a concept edit: %w", err)
@@ -79,7 +79,7 @@ func Validate(edits *apiclient.TermsEdits) error {
 			return fmt.Errorf("a relation from %s is added under a malformed id", a.SourceID)
 		}
 		if a.SourceID == "" || a.Relation.TargetID == "" {
-			return errors.New("a relation names no source or no target")
+			return errors.New("a relation has no source or no target")
 		}
 		if err := errors.Join(termsinput.IDs(a.Relation.ID, a.SourceID, a.Relation.TargetID), termsinput.Validity(a.Relation.Validity)); err != nil {
 			return fmt.Errorf("a relation: %w", err)
@@ -90,7 +90,7 @@ func Validate(edits *apiclient.TermsEdits) error {
 	}
 	for _, r := range edits.RelationRemoves {
 		if r.RelationID == "" {
-			return errors.New("a relation removal names no relation")
+			return errors.New("a relation removal has no relation")
 		}
 		if err := termsinput.IDs(r.RelationID, r.SourceID); err != nil {
 			return fmt.Errorf("a relation removal: %w", err)

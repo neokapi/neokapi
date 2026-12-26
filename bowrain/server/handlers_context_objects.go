@@ -238,7 +238,7 @@ func (s *Server) HandleContextAuthors(c *echo.Context) error {
 	}
 	if len(asked) > apiclient.ContextAuthorsMax {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error: fmt.Sprintf("a request names at most %d entries", apiclient.ContextAuthorsMax), Code: contextObjectInvalidCode,
+			Error: fmt.Sprintf("a request takes at most %d entries", apiclient.ContextAuthorsMax), Code: contextObjectInvalidCode,
 		})
 	}
 	cos, ok := s.contextObjects()
@@ -282,7 +282,7 @@ func (s *Server) HandleReadContextObjects(c *echo.Context) error {
 	}
 	if len(asked) > apiclient.ContextObjectReadMax {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error: fmt.Sprintf("a read names at most %d objects", apiclient.ContextObjectReadMax), Code: contextObjectInvalidCode,
+			Error: fmt.Sprintf("a read takes at most %d objects", apiclient.ContextObjectReadMax), Code: contextObjectInvalidCode,
 		})
 	}
 	for _, name := range asked {

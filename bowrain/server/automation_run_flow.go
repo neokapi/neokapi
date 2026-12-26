@@ -52,7 +52,7 @@ func (s *Server) flowCatalog() *service.FlowCatalog {
 func (s *Server) runFlowRequest(ctx context.Context, action event.AutomationAction, ev platev.Event, stepID string) (service.FlowRun, error) {
 	flowID := strings.TrimSpace(action.Config["flow"])
 	if flowID == "" {
-		return service.FlowRun{}, errors.New("run_flow: the action names no flow")
+		return service.FlowRun{}, errors.New("run_flow: the action has no flow")
 	}
 	if ev.ProjectID == "" {
 		return service.FlowRun{}, errors.New("run_flow: the event carries no project")

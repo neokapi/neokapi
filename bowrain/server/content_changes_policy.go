@@ -85,7 +85,7 @@ func (p *streamPolicy) Permit(actor change.Actor, set *change.Set, op change.Op)
 			"a pre-review is an agent's, and the review queue shows it as AI advice; approve or reject the translation")
 	}
 	if op.Kind == change.KindProvenance && actor.Kind != change.ActorTool {
-		return notPermittedTo("a "+string(actor.Kind), "record provenance", "only a tool says how it produced an edition")
+		return notPermittedTo("a "+string(actor.Kind), "record provenance", "only a tool records how it produced an edition")
 	}
 	if actor.Kind == change.ActorTool {
 		if decide != nil {

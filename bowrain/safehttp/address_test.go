@@ -83,7 +83,7 @@ func TestWithoutAddress_OfARedirect(t *testing.T) {
 		require.ErrorContains(t, err, "secret", location)
 		return WithoutAddress(err)
 	}
-	require.EqualError(t, get("https://user:secret@example.com:port/?token=secret"), "Get: the redirect names an invalid address")
+	require.EqualError(t, get("https://user:secret@example.com:port/?token=secret"), "Get: the redirect goes to an invalid address")
 	require.EqualError(t, get("secret:words"), `Get: unsupported protocol scheme "secret"`,
 		"a scheme is named: it is the part before an address")
 }

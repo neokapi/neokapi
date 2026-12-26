@@ -19,7 +19,7 @@ const (
 	ReasonAIError = "The AI service returned an error for this work."
 	// ReasonWorkspaceAI is told when the AI provider the workspace configured
 	// refused the work (FailureWorkspaceAI).
-	ReasonWorkspaceAI = "The AI provider configured for this workspace refused the request. Check its key, quota and model in the workspace's AI settings."
+	ReasonWorkspaceAI = "The AI provider configured for this workspace rejected the request. Check its key, quota and model in the workspace's AI settings."
 	// ReasonNeedsCredits is told when the workspace ran out of credits during
 	// the work (FailureNeedsCredits).
 	ReasonNeedsCredits = "This workspace is out of credits. What was drafted is kept, and the rest continues when credits are added."

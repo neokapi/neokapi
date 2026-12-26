@@ -448,7 +448,7 @@ func (l *logTx) recorded(ctx context.Context, op workspace.Op, a optypes.Actor) 
 			}
 		}
 		return &contextop.AdmitError{Reason: contextop.RefusedActor, Op: op.ID, Kind: op.Kind,
-			Err: errors.New("it names an account other than the one that pushed it")}
+			Err: errors.New("its actor is not the account that pushed it")}
 	}
 	return nil
 }

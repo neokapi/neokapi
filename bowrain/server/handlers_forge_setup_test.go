@@ -547,7 +547,7 @@ func TestDetectInstallationRepo_EmptyAndUnknown(t *testing.T) {
 		Error string `json:"error"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &envelope))
-	assert.Contains(t, envelope.Error, "the forge did not answer",
+	assert.Contains(t, envelope.Error, "the request to the forge failed",
 		"the wizard is told which side failed")
 	assert.NotContains(t, rec.Body.String(), "404",
 		"GitHub's own reply stays in the log, not the response")

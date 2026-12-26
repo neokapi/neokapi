@@ -76,7 +76,7 @@ func (s *Server) pinnedScopeByID(c *echo.Context, cid string) (scope *pinnedRevi
 // the caller is known to see it.
 func (s *Server) pinnedScopeIn(c *echo.Context, projectID, cid string) (scope *pinnedReviewScope, handled bool, err error) {
 	if cid == "" {
-		return nil, true, c.JSON(http.StatusBadRequest, ErrorResponse{Error: "pinned names a pinned collection by id"})
+		return nil, true, c.JSON(http.StatusBadRequest, ErrorResponse{Error: "pinned takes the id of a pinned collection"})
 	}
 	r, err := s.openPinnedOf(c, projectID)
 	if err != nil {

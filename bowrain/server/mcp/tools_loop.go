@@ -170,7 +170,7 @@ func (s *MCPServer) ruleLocale(ctx context.Context, req *mcp.CallToolRequest, lo
 		return "", fmt.Errorf("get project: %w", notFoundOr(err, "project"))
 	}
 	if p == nil || p.DefaultSourceLanguage == "" {
-		return "", refusal.Newf("project %q names no source language; pass locale", projectID)
+		return "", refusal.Newf("project %q has no source language; pass locale", projectID)
 	}
 	return p.DefaultSourceLanguage, nil
 }

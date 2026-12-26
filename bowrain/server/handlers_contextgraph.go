@@ -200,7 +200,7 @@ func (s *Server) HandleConceptProjects(c *echo.Context) error {
 	concept, _, conceptErr := s.conceptFor(ctx, c.Param("ws"), conceptID)
 	if conceptErr != nil {
 		res.Notes = append(res.Notes,
-			"the workspace vocabulary could not be read, so this answer says how the concept stands without saying what to use instead")
+			"the workspace vocabulary could not be read, so this result has the status of the concept but not what to use instead")
 	}
 
 	visible := s.viewableProjects(c)

@@ -38,7 +38,7 @@ func TestShown(t *testing.T) {
 		"a failure partway":                 {partway(broken), "the first 2 of 5 terms were added; send the rest again (reference r-1)"},
 		"a refusal partway":                 {partway(refusal.New("a term needs a language")), "the first 2 of 5 terms were added: a term needs a language"},
 		"a stream that is being written":    {fmt.Errorf("write: %w", store.ErrStreamBusy), ""},
-		"a service that does not answer":    {&resilience.UnavailableError{Dependency: "connector:figma", Kind: resilience.KindConnector, RetryAfter: 30 * time.Second}, "the figma service does not answer right now; try again in 30 seconds (reference r-1)"},
+		"a service that does not answer":    {&resilience.UnavailableError{Dependency: "connector:figma", Kind: resilience.KindConnector, RetryAfter: 30 * time.Second}, "the figma service is not available right now; try again in 30 seconds (reference r-1)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := shown(observe.WithRequestID(t.Context(), "r-1"), "term_add", tc.err)

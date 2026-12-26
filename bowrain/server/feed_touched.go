@@ -131,7 +131,7 @@ func (s *Server) HandleFeedTouched(c *echo.Context) error {
 		resp.Total, resp.Floor, resp.Items = len(items), floor, asTouched(pageOf(items, offset, limit))
 		resp.Notes = append(resp.Notes, notes...)
 	default:
-		resp.Notes = append(resp.Notes, "A "+string(entry.Kind)+" entry names no blocks, terms or collections of its own.")
+		resp.Notes = append(resp.Notes, "A "+string(entry.Kind)+" entry has no blocks, terms or collections of its own.")
 	}
 	if err := withTouchedTexts(ctx, reader, proj.ID, stream, resp.Items); err != nil {
 		return serverErr(c, err)
@@ -262,7 +262,7 @@ func (s *Server) contextTouched(c *echo.Context, change platev.ContextChange) ([
 		return items, false, notes, nil
 	default:
 		if len(change.Samples) == 0 {
-			notes = append(notes, "This context change names no term, rule or voice profile to follow.")
+			notes = append(notes, "This context change has no term, rule or voice profile to follow.")
 			return items, false, notes, nil
 		}
 	}

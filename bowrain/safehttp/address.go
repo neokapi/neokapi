@@ -9,7 +9,7 @@ import (
 
 var (
 	errInvalidAddress  = errors.New("invalid address")
-	errInvalidRedirect = errors.New("the redirect names an invalid address")
+	errInvalidRedirect = errors.New("the redirect goes to an invalid address")
 )
 
 // LogAddress is rawURL up to its path, the part of an address a log may hold.

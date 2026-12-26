@@ -1577,7 +1577,7 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 			return resp
 		}
 		slog.WarnContext(c.Request().Context(), "AI provider test: no answer", "provider", req.ProviderType, "error", err)
-		return apiErr(c, http.StatusBadGateway, "the provider did not answer the connection test; try again")
+		return apiErr(c, http.StatusBadGateway, "the provider did not respond to the connection test; try again")
 	}
 
 	return c.NoContent(http.StatusNoContent)

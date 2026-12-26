@@ -82,7 +82,7 @@ func (s *Server) HandleApproveAxis(c *echo.Context) error {
 	collection := strings.TrimSpace(req.Collection)
 	if !structural && collection != "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error: axis + " is a declared axis: it is set on the project's default point and inherited by every collection, so naming one is a narrower claim than the axis makes",
+			Error: axis + " is a declared axis: it is set on the project's default point and inherited by every collection, so it cannot be set on a single collection",
 		})
 	}
 

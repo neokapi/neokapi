@@ -54,11 +54,11 @@ func (r contextUsesRequest) wordings() ([]string, error) {
 			return nil, errors.New("a wording is text, and holds no null character")
 		}
 		if out = append(out, f); len(out) > usesMaxForms {
-			return nil, fmt.Errorf("a request names at most %d wordings", usesMaxForms)
+			return nil, fmt.Errorf("a request takes at most %d wordings", usesMaxForms)
 		}
 	}
 	if len(out) == 0 {
-		return nil, errors.New("forms names the wordings to look for")
+		return nil, errors.New("forms has no wording to look for")
 	}
 	return out, nil
 }

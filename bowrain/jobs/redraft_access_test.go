@@ -26,7 +26,7 @@ func (unreadAccess) GetBlockAccess(context.Context, string, string, string) (str
 // translation, whether the state moved before the job ran or while the model
 // was drafting, and the job says why.
 func TestWorker_ARedraftWritesOnlyAtTheAccessItWasPermittedAt(t *testing.T) {
-	const moved = "who may edit this text changed after the draft was asked for, so nothing was written; ask for it again"
+	const moved = "the access to this text changed after the draft was requested, so nothing was written; request the draft again"
 	for name, tc := range map[string]struct {
 		permitted string // the state on the job
 		at        string // the state when the job starts

@@ -29,16 +29,16 @@ func (e *signInStop) Error() string { return e.text }
 var (
 	signInCancelled = &signInStop{http.StatusBadRequest, "Sign-in cancelled",
 		"The sign-in was cancelled. Start it again when you are ready."}
-	signInRefused = &signInStop{http.StatusBadRequest, "Sign-in refused",
-		"The sign-in service refused this sign-in. Start it again."}
+	signInRefused = &signInStop{http.StatusBadRequest, "Sign-in rejected",
+		"The sign-in service rejected this sign-in. Start it again."}
 	signInIncomplete = &signInStop{http.StatusBadRequest, "Sign-in incomplete",
 		"This sign-in link is incomplete. Start the sign-in again."}
 	signInExpired = &signInStop{http.StatusBadRequest, "Sign-in expired",
 		"This sign-in has expired or was used already. Start it again."}
 	signInUnverified = &signInStop{http.StatusForbidden, "Email address not verified",
 		"Your email address is not verified. Verify it with your sign-in service, then sign in again."}
-	signInClock = &signInStop{http.StatusInternalServerError, "The clocks do not agree",
-		"The sign-in service and this server do not agree on the time. The person who runs this server has to correct its clock."}
+	signInClock = &signInStop{http.StatusInternalServerError, "The clocks differ",
+		"The sign-in service and this server have different times. The person who runs this server has to correct its clock."}
 )
 
 // The sentences of the page a device code is entered on.

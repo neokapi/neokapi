@@ -38,7 +38,7 @@ export function SaveFailedOnClose({ failure, onCloseAnyway, onStay }: SaveFailed
                   { count: failure.held },
                 )
               : failure.timedOut
-                ? t("The server did not answer in time.")
+                ? t("The server did not respond in time.")
                 : t("The server did not accept every change.")}
           </DialogDescription>
         </DialogHeader>
