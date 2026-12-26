@@ -14,7 +14,7 @@ Implements [Model and translation providers](../../architecture/engine/model-pro
 ## Catalog validation {#catalog-validation}
 
 **Catalog validation.** `make check-models` (`scripts/modelcheck`) lists the
-models each provider offers. It reports catalogued models that the provider
+models each provider serves. It reports catalogued models that the provider
 does not serve. With `-candidates`, it also reports available models that are
 missing from the catalog.
 
@@ -76,7 +76,7 @@ The resolver enforces this, and the tool's struct tags do not, because the two
 kinds of tag have different effects. `schema:"-"` keeps a field off the CLI and
 out of the generated form. `core/schema.ApplyConfig`, however, is a plain JSON
 round-trip. A step's config map sets every field that has a `json` tag,
-whatever its `schema` tag says. Hiding a field from the form only affects
+whatever its `schema` tag contains. Hiding a field from the form only affects
 presentation. Stopping a `kapi.yaml` from setting the field needs separate code.
 
 ## The app config file {#the-app-config-file}

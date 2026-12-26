@@ -50,10 +50,10 @@ stream with a `blockstore.Session`. The default executor dispatches to
 while reading and sending. Leave channel closure and session commit or
 rollback to the executor.
 
-Consider a producer that wants to reuse target runs before calling a
-provider. The helper below reads one block's overlay. It returns `false`
-on a miss, so the producer can do the work. A storage or decoding failure
-returns an error. Pass the producer configured for the requested locale.
+Consider a producer that reuses target runs before it calls a provider. The
+helper below reads one block's overlay. It returns `false` on a miss, so the
+producer can do the work. A storage or decoding failure returns an error. Pass
+the producer configured for the requested locale.
 
 ```go
 package reuse
@@ -97,9 +97,9 @@ func restore(ctx context.Context, sess blockstore.Session, b *model.Block,
 }
 ```
 
-`tool.StoredTargetReuser` puts the decision on the producer that knows
-the model, settings and context for this block. A plan can ask the same
-question without calling the provider. This example restores only runs.
+With `tool.StoredTargetReuser`, the producer determines whether to reuse,
+because it has the model, settings and context for this block. A plan can make
+the same check without calling the provider. This example restores only runs.
 A producer that owns target provenance should restore that as well.
 
 On a miss, write a successful result with `Session.PutOverlay`, using

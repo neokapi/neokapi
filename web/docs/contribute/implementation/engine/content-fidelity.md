@@ -229,21 +229,22 @@ equals the stored value.
 
 ### Texts that several cells show {#texts-that-several-cells-show}
 
-A workbook holds its texts in a table of their own (`xl/sharedStrings.xml`), and a
-cell names a text by its index. The table has no reading order. The reader reads it
-first and sends each text as one block at the first cell that shows it and is not
-hidden, in the order of the tabs (`core/formats/openxml/sml_shared.go`). A text that
-only hidden cells show is sent at the first of those. The block keeps the name of its
-entry, `xl/sharedStrings.xml/si[4]`, so its identity, its translations and its
+A workbook holds its texts in a table of their own (`xl/sharedStrings.xml`), and
+a cell refers to a text by its index. The table has no reading order. The reader
+reads it first and sends each text as one block at the first cell that shows it
+and is not hidden, in the order of the tabs
+(`core/formats/openxml/sml_shared.go`). A text that only hidden cells show is
+sent at the first of those. The block keeps the name of its entry,
+`xl/sharedStrings.xml/si[4]`, so its identity, its translations and its
 approvals do not depend on the cells. A translation is written to the entry, and the
 worksheets keep their bytes. The table is in memory until the sheets have been
 read. An entry is kept as its words, and as its source where it holds more than
 words, and its block is made when it is sent.
 
-- Each other cell with the same text is a block that nobody translates. It names
-  the text it repeats (`CellPosition.Repeats`). A hidden one can come before that
-  text, so a consumer that reads the blocks one after the other waits for the texts
-  of the cells it keeps (`model.CellTexts`).
+- Each other cell with the same text is a block that nobody translates. It
+  refers to the text it repeats (`CellPosition.Repeats`). A hidden one can come
+  before that text, so a consumer that reads the blocks one after the other
+  waits for the texts of the cells it keeps (`model.CellTexts`).
 - A cell in a hidden sheet, row or column is hidden (`VisibilityHidden`).
 - A merged range shows its first cell. A value in another cell of the range is
   hidden, and a text there is not sent for that cell.

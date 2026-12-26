@@ -34,8 +34,8 @@ second error. The stub uses the same protobuf messages and
 `protocol.Session` as the WebAssembly host.
 
 The build produces a WASI reactor. The host tests build their own
-modules in a temporary directory, exercise the reactor and verify that
-the host refuses a WASI command. They also cover concurrent invocations,
+modules in a temporary directory, exercise the reactor and verify that the host
+rejects a WASI command. They also cover concurrent invocations,
 timeouts, limits and large replies.
 
 ## Compile and invoke {#compile-and-invoke}
@@ -90,10 +90,9 @@ avoids repeating an operation that already consumed a batch.
 
 `Context.Logf` and `Context.Warnf` send one `Log` call per line. The
 runtime keeps up to `Limits.MaxLogBytes` of log. When a line does not
-fit, the session answers it with the reply error `log full`
-(`protocol.ErrLogFull`), and the SDK drops later lines without a host
-call. A guest that keeps logging therefore does not spend its host
-call budget on lines the log would drop.
+fit, the session returns the reply error `log full` (`protocol.ErrLogFull`), and
+the SDK drops later lines without a host call. A guest that keeps logging
+therefore does not spend its host call budget on lines the log would drop.
 
 ## Move binary data {#move-binary-data}
 
@@ -103,6 +102,6 @@ can create a blob, append chunks and close it. Closing commits the blob
 and switches its handle from writable to readable. `EmitBlob` associates
 a readable handle with a name in `Invocation.Session.Emitted`.
 
-A session without a store refuses blob operations. An unreadable handle
+A session without a store rejects blob operations. An unreadable handle
 produces a reply error that the guest can handle. Exceeding the blob
 budget ends the invocation.
