@@ -1,97 +1,53 @@
 ---
 title: HubSpot
 sidebar_position: 2
-description: The HubSpot connector reads CMS site pages from HubSpot and delivers their titles and meta descriptions to Bowrain.
+description: Bring the titles and meta descriptions of your HubSpot site pages into a Bowrain project. What is read, the key you need, and the limits.
 ---
 
-# HubSpot connector
+# HubSpot
 
-The HubSpot connector is a marketing connector. It reads CMS site pages from
-HubSpot over the CMS API and delivers their title and meta description to
-Bowrain. It works in one direction: Bowrain writes nothing to HubSpot.
+Bring the titles and meta descriptions of your HubSpot site pages into a project.
+Bowrain only reads: it changes nothing in HubSpot.
 
-:::note
+## What Bowrain reads {#what-it-syncs}
 
-Add this connector for a project in the web app, in **Settings** under
-**Connections**, or
-through the workspace **connectors API** described below. Saved credentials are
-write-only: Bowrain uses them for sync and never displays them again. All
-connector operations need the **manage connectors** permission. For the other
-routes into a workspace, see [Connectors](/server/connectors).
+| Read | <span id="limitations"></span>Not read |
+| --- | --- |
+| The title and the meta description of each site page | The text on the page, modules, blog posts, landing pages and emails |
+| The first list of pages that HubSpot returns | The pages after those, in an account with many |
 
-:::
+## Connect it {#setup}
 
-## What it syncs {#what-it-syncs}
+<span id="prerequisites-and-credentials"></span>You need the access token of a
+HubSpot [private app](https://developers.hubspot.com/docs/api/private-apps) that may
+read your website pages.
 
-The connector works against HubSpot CMS site pages through the
-`cms/v3/pages/site-pages` API.
+1. In **Settings**, open **Connections**, choose your project, and select
+   **Add connector**. See [who can do this](/server/connectors#managing-connectors).
+2. Choose **HubSpot**, and fill in the fields:
 
-For each site page, it reads the HTML title, and the meta description when the
-page has one. Page body content, modules, blog posts, emails, and landing pages
-are not included.
+   | Field | What to enter |
+   | --- | --- |
+   | **Display name** | A name for the list, such as "Marketing pages" |
+   | **API key** | The access token |
 
-## Prerequisites and credentials {#prerequisites-and-credentials}
+3. Select **Fetch now**.
 
-You need a HubSpot account with the CMS pages API available, and a private app
-access token that can read CMS pages.
+## After that {#how-sync-works}
 
-The connector accepts the following configuration keys:
+Bowrain checks the titles and descriptions and drafts their translations. It doesn't
+watch HubSpot, so select **Fetch now** again when there are new or changed pages.
 
-| Key | Required | Description |
-| --- | -------- | ----------- |
-| `api_key` | Yes | A HubSpot [private app](https://developers.hubspot.com/docs/api/private-apps) access token. It is sent as a bearer token in the `Authorization` header. |
-| `name` | No | A human-readable name for the connector instance. |
-| `id` | No | A stable identifier for the connector instance, which no other connector of the workspace has. When omitted, Bowrain makes one. |
+To take the translations to HubSpot, a developer needs a script. See
+[Take translations to a website or a design](/server/connectors#taking-translations-out).
 
-## Setup {#setup}
+## For a script {#for-a-script}
 
-Pick the project in the web app and add the connector in **Settings**, under
-**Connections**, or by
-posting its type and configuration to `POST /api/v1/{workspace}/connectors`.
-Connectors are scoped to the workspace they are added in.
+| | Value |
+| --- | --- |
+| `type` | `hubspot` |
+| `config` | `api_key`, `name`, `id` |
+| `<item>` of a page | `pages/<slug>` |
 
-```json
-{
-  "type": "hubspot",
-  "config": {
-    "name": "Marketing pages",
-    "api_key": "pat-xx-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-  }
-}
-```
-
-The response returns the connector's `id`, `name`, and `category`. Use that `id`
-for subsequent fetch, status, and remove calls.
-
-## How sync works {#how-sync-works}
-
-Pages are read only when you fetch, with **Fetch now** under **Connections** or
-the fetch endpoint. The connector neither polls HubSpot nor receives HubSpot
-webhooks.
-
-**Fetch** requests site pages and stores each page's title and meta description
-as blocks on the target project's main content stream. Call
-`POST /api/v1/{workspace}/connectors/{id}/fetch` with the connector and project:
-
-```json
-{ "connector_id": "{id}", "project_id": "{project}" }
-```
-
-The response reports how many items were fetched. A fetch stores source content
-and starts a [run](/server/staying-up-to-date#who-starts-a-run), which checks
-the titles and descriptions and drafts their translations.
-
-A script of your own can take the translations to HubSpot. See
-[Taking translations to a website or a design](/server/connectors#taking-translations-out).
-Bowrain stores each page as `pages/<slug>`.
-
-Call `GET /api/v1/{workspace}/connectors/{id}/status` to see the connector's
-current view of HubSpot.
-
-## Limitations {#limitations}
-
-- Only the HTML title and meta description are read. Page body content and
-  modules are out of scope.
-- Fetch reads the first page of site pages returned by the API and does not
-  paginate; accounts with more pages are not fully covered.
-- The connector reads only. It changes no page.
+Only `api_key` is required. Without an `id`, Bowrain makes one. See
+[the calls](/server/connectors#api).

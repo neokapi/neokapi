@@ -1,107 +1,56 @@
 ---
 title: WordPress
 sidebar_position: 1
-description: The WordPress connector reads posts from a WordPress site over the REST API and delivers them to Bowrain.
+description: Bring the posts of a WordPress site into a Bowrain project. What is read, the password you need, and the limits.
 ---
 
-# WordPress connector
+# WordPress
 
-The WordPress connector is a CMS connector. It reads posts from a WordPress
-site over the REST API and delivers them to Bowrain. It works in one direction:
-Bowrain writes nothing to the site.
+Bring the posts of a WordPress site into a project. Bowrain only reads: it changes
+nothing on your site.
 
-:::note
+## What Bowrain reads {#what-it-syncs}
 
-Add this connector for a project in the web app, in **Settings** under
-**Connections**, or
-through the workspace **connectors API** described below. Saved credentials are
-write-only: Bowrain uses them for sync and never displays them again. All
-connector operations need the **manage connectors** permission. For the other
-routes into a workspace, see [Connectors](/server/connectors).
+| Read | <span id="limitations"></span>Not read |
+| --- | --- |
+| The title, the text and the excerpt of each post | Pages, custom post types, media, tags and custom fields |
+| The first 100 posts of the site | Any posts after those |
 
-:::
+## Connect it {#setup}
 
-## What it syncs {#what-it-syncs}
+<span id="prerequisites-and-credentials"></span>If only people who sign in can read
+your posts, make an
+[application password](https://wordpress.org/documentation/article/application-passwords/)
+in WordPress first. Bowrain can't use the password you sign in with.
 
-The connector works against WordPress posts through the `wp/v2/posts` REST
-endpoint.
+1. In **Settings**, open **Connections**, choose your project, and select
+   **Add connector**. See [who can do this](/server/connectors#managing-connectors).
+2. Choose **WordPress**, and fill in the fields:
 
-For each post, it reads the title, the content body, and the excerpt when the
-post has one. It takes them from the REST API's rendered fields and treats them
-as HTML.
+   | Field | What to enter |
+   | --- | --- |
+   | **Display name** | A name for the list, such as "Company blog" |
+   | **Site URL** | The address of the site, with `https://` |
+   | **Username** | Your WordPress user name. Leave it empty if everybody can read the posts |
+   | **Application password** | The password you made |
 
-The connector reads posts only. Pages, custom post types, taxonomies, media,
-and custom fields are not included.
+3. Select **Fetch now**.
 
-## Prerequisites and credentials {#prerequisites-and-credentials}
+## After that {#how-sync-works}
 
-You need a WordPress site whose REST API is reachable from Bowrain Server. If
-the API requires a sign-in, you also need an account that may read the posts.
+Bowrain checks the posts and drafts their translations. It doesn't watch the site,
+so select **Fetch now** again when there are new or changed posts.
 
-The connector accepts the following configuration keys:
+To take the translations to your site, a developer needs a script. See
+[Take translations to a website or a design](/server/connectors#taking-translations-out).
 
-| Key | Required | Description |
-| --- | -------- | ----------- |
-| `url` | Yes | The site's base URL, for example `https://blog.example.com`. A trailing slash is trimmed. |
-| `username` | If the API requires a sign-in | The WordPress username used for authentication. |
-| `password` | With `username` | The credential paired with `username`. Use a WordPress [application password](https://wordpress.org/documentation/article/application-passwords/) rather than the account login password. |
-| `name` | No | A human-readable name for the connector instance. |
-| `id` | No | A stable identifier for the connector instance, which no other connector of the workspace has. When omitted, Bowrain makes one. |
+## For a script {#for-a-script}
 
-Authentication uses HTTP Basic auth. If `username` is empty, the connector makes
-unauthenticated requests, which is enough for public posts.
+| | Value |
+| --- | --- |
+| `type` | `wordpress` |
+| `config` | `url`, `username`, `password`, `name`, `id` |
+| `<item>` of a post | `posts/<slug>` |
 
-## Setup {#setup}
-
-Pick the project in the web app and add the connector in **Settings**, under
-**Connections**, or by
-posting its type and configuration to `POST /api/v1/{workspace}/connectors`.
-Connectors are scoped to the workspace they are added in.
-
-```json
-{
-  "type": "wordpress",
-  "config": {
-    "name": "Company blog",
-    "url": "https://blog.example.com",
-    "username": "editor",
-    "password": "xxxx xxxx xxxx xxxx xxxx xxxx"
-  }
-}
-```
-
-The response returns the connector's `id`, `name`, and `category`. Use that `id`
-for subsequent fetch, status, and remove calls.
-
-## How sync works {#how-sync-works}
-
-Posts are read only when you fetch, with **Fetch now** under **Connections** or
-the fetch endpoint. The connector neither polls the site nor receives WordPress
-webhooks.
-
-**Fetch** requests the first 100 posts from the site and stores their title,
-content, and excerpt as blocks on the target project's main content stream. Call
-`POST /api/v1/{workspace}/connectors/{id}/fetch` with the connector and project:
-
-```json
-{ "connector_id": "{id}", "project_id": "{project}" }
-```
-
-The response reports how many items were fetched. A fetch stores source content
-and starts a [run](/server/staying-up-to-date#who-starts-a-run), which checks
-the posts and drafts their translations.
-
-A script of your own can take the translations to the site. See
-[Taking translations to a website or a design](/server/connectors#taking-translations-out).
-Bowrain stores each post as `posts/<slug>`.
-
-Call `GET /api/v1/{workspace}/connectors/{id}/status` to see the connector's
-current view of the site.
-
-## Limitations {#limitations}
-
-- Fetch returns the first 100 posts in one request and does not paginate; sites
-  with more posts are not fully covered.
-- Only posts are supported. Pages, custom post types, media, and custom fields
-  are out of scope.
-- The connector reads only. It creates and changes no post.
+Only `url` is required. Without an `id`, Bowrain makes one. See
+[the calls](/server/connectors#api).

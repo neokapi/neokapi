@@ -1,87 +1,71 @@
 ---
-title: GitHub / GitLab
+title: GitHub and GitLab
+sidebar_label: GitHub and GitLab
 sidebar_position: 4
-description: The forge connector turns a repository into a connected project with no CI configuration. A push webhook triggers the server, and results are delivered as one open pull/merge request.
+description: Reference for the connector that follows a repository. What it reads, what a delivery writes, its settings, and how your own build delivers files through it.
 keywords: [github, gitlab, forge, connector, pull request, merge request, webhook, github app]
 ---
 
-# GitHub / GitLab connector
+# GitHub and GitLab
 
-The `forge` connector keeps a repository's content up to date without anyone
-running a command. It monitors a repository branch. When content changes, it
-catches the repository up on the server and delivers the results as **one open
-pull/merge request**, which every later delivery updates in place. The tracked
-branch changes only when you merge.
+This connector reads the content files on one branch of a repository, and keeps one
+pull request (on GitLab, a merge request) open with the translations. Your branch
+changes only when you merge.
 
-The repository needs no pipeline, nobody installs a CLI, and there is no
-scheduled job. To run the same work from a developer's machine,
-[connect the checkout with kapi](/connect). Both can run side by side against
-one project.
+On GitHub, start with [The GitHub App](/connect/github-app): you connect a repository
+in the browser, with no token. This page is the reference behind it, and shows how to
+connect GitLab, or GitHub with a token.
 
-:::note
+## What Bowrain reads {#what-it-syncs}
 
-For a static-token setup, create the connector through the workspace
-connectors API (**manage connectors** permission), because the web app's
-add-connector dialog leaves it out. With the server's GitHub App installed,
-you bind repositories to a project in **Settings**, under **Connections** (below).
+Bowrain reads the files that match `patterns` on the branch, at each push to it. It
+ignores pushes to every other branch, so its own deliveries start nothing.
 
-:::
-
-## What it syncs {#what-it-syncs}
-
-Content files matching the connector's glob `patterns` on the tracked branch.
-Target files land at the conventional per-locale path: a path segment or
-filename stem equal to the source language becomes the target language
-(`locales/en/app.json → locales/fr/app.json`); other layouts get the language
-suffixed to the stem.
-
-When a run leaves work waiting for review, the pull/merge request description
-shows that. Approvals made in the project's [review](/server/review)
-are included in a later delivery.
+The language in the path of a source file becomes the other language:
+`locales/en/app.json` gives `locales/fr/app.json`. In a path with no language, it is
+added to the name of the file.
 
 ## What a delivery writes {#what-a-delivery-writes}
 
-Each translated file is a copy of its source file on the tracked branch with the
-translations in it. Markup, comments, key order and spacing stay as they are in
-the source file. A text with no translation yet stays in the source language. So
-does a text that has changed since its translation was made, and one whose
-translation a reviewer rejected, until there is a new translation.
+Each translated file is a copy of its source file on the branch, with the
+translations in it. Markup, comments, key order and spacing stay as they are.
 
-A link or an image in a translation leads where it leads in the source file on
-the branch, even if somebody corrected it there after the translation was made.
-An address you changed for the language stays. If the link in the source file
-changes afterwards, the text goes back to the source language until you approve
-the translation again or there is a new one.
+| In the source file | In the translated file |
+| --- | --- |
+| A text with a translation | The translation |
+| A text with no translation yet, or changed since it was translated | The source text |
+| A text whose translation a reviewer rejected | The source text, until there is a new translation |
+| A link or an image | The address in the source file now. An address you changed for the language stays |
+| A link that changed after the translation was made | The source text, until somebody approves the translation again or there is a new one |
 
-A project can hold more than one repository. Each repository gets the
-translations of the source files on its own branch. Bowrain reads the branch
-as it is when the delivery starts, so a source file you deleted or renamed gets
-no translation and is not put back.
+Bowrain reads the branch when the delivery starts. A source file you deleted or
+renamed gets no translation, and isn't put back.
 
-Some teams generate the source file and commit only the translations. Bowrain
-updates such a file in place when its entries have keys, as in JSON, YAML, PO or
-Android XML. It changes an entry only when the translation belongs to the
-current source text. It leaves the other entries as they are and adds none.
+If your team generates the source file and commits only the translations, Bowrain
+updates the translated file in place. This works for files whose entries have keys, as
+in JSON, YAML, PO and Android XML. It changes an entry only when the translation
+belongs to the current source text, and adds none.
 
-A file is left out of the delivery when:
+### Files that are left out {#files-left-out}
 
-- the repository has neither the source file nor a translation Bowrain can
-  update
-- the source file can't be read, or its format can't be written back
-- the source file no longer holds any of the translated texts
+The pull request lists the files a delivery left out, and so does **Delivery** on the
+project's **Home**. A file is left out when:
+
+- the repository has neither the source file nor a translation Bowrain can update
+- the source file can't be read, or its format can't be written
+- the source file no longer has any of the translated texts
 - the source file is a PO, XLIFF or other bilingual file with translations into
   another language
 - the translated file, or a folder above it, is a symbolic link
 
-The pull/merge request lists the files that were left out. **Delivery** on the
-project's **Home** shows the last delivery to each repository, with the number of
-files left out and their names. A file that went to another repository
-of the project is not counted. A delivery that changes nothing opens
-no pull/merge request and leaves an open one as it is.
+If a project has several repositories, each gets the translations of its own files.
+When nothing changed, Bowrain opens no pull request and leaves an open one as it is.
 
-## Setup with a token {#setup-with-a-token}
+## Connect with a token {#setup-with-a-token}
 
-Create the connector, then point a webhook at the server:
+GitLab always uses a token. On GitHub you need one only on a server with no GitHub
+App. An owner or an admin of the workspace adds the connector through
+[the API](/server/connectors#api):
 
 ```bash
 curl -X POST "$SERVER/api/v1/$WORKSPACE/connectors" \
@@ -90,130 +74,89 @@ curl -X POST "$SERVER/api/v1/$WORKSPACE/connectors" \
     "type": "forge",
     "config": {
       "name": "website",
-      "repo": "https://github.com/acme/website.git",
+      "repo": "https://gitlab.com/acme/website.git",
       "branch": "main",
-      "project_id": "<project-id>",
-      "token": "<forge API token>",
-      "webhook_secret": "<random secret>",
+      "project_id": "<project>",
+      "token": "<token of the repository>",
+      "webhook_secret": "<a random secret>",
       "patterns": "src/locales/**/*.json"
     }
   }'
 ```
 
-Then add a **push webhook** in the repository settings pointing at
-`$SERVER/api/webhooks/forge/<connector-id>` with the same secret. GitHub signs
-the payload (secret field), GitLab sends it as the secret token. The token needs
-pull/merge-request write access: a GitHub fine-grained PAT with contents +
-pull-requests write, or a GitLab project access token with api scope.
+The answer has the connector's `id`. In the repository's settings, add a webhook for
+pushes to `$SERVER/api/webhooks/forge/<id>`, with the same secret.
 
-Optional config: `forge` (`github` | `gitlab`; default inferred from the repo
-host, self-managed GitLab included), `delivery_branch` (default
-`bowrain/translations`), `pr_title`, `pr_labels`.
+| | The token must allow |
+| --- | --- |
+| GitHub | A fine-grained token with write access to contents and pull requests |
+| GitLab | A project access token with the `api` scope |
 
-Credentials are encrypted at rest like every connector secret. The connector
-ignores pushes to other branches, including the delivery branch, so its own
-deliveries never start another run.
+## Settings {#settings}
 
-## GitHub App mode (no tokens, no per-repo webhooks) {#github-app-mode-no-tokens-no-per-repo-webhooks}
+| Setting | Default | What it sets |
+| --- | --- | --- |
+| `repo` | _(required)_ | The `https` address of the repository, without a user name or a password |
+| `project_id` | _(required)_ | The project it belongs to |
+| `branch` | `main` | The branch Bowrain reads, and delivers to |
+| `patterns` | All HTML, JSON, YAML, Properties, Markdown and MDX files | The files to read, separated by commas |
+| `auth` | _(empty)_ | <span id="github-app-mode-no-tokens-no-per-repo-webhooks"></span>`app` uses the [GitHub App](/connect/github-app) installed on the repository. It needs no `token` and no `webhook_secret` |
+| `token`, `webhook_secret` | _(empty)_ | The token and the webhook's secret, without `auth` |
+| `forge` | From the address | `github` or `gitlab` |
+| `delivery_branch` | `bowrain/translations` | The branch Bowrain writes to. It must be another than `branch` |
+| `pr_title` | `Update translations` | The title of the pull request |
+| `pr_labels` | _(empty)_ | Its labels, separated by commas |
+| `delivery_only` | _(empty)_ | `true` for a connector that [only delivers your build's files](#delivering-files-your-ci-produced) |
 
-On Bowrain Cloud the GitHub App is already registered, so connectors on GitHub
-need neither a token nor a webhook secret. GitHub routes every installed
-repository's pushes to the app, and the server uses short-lived tokens for the
-installation. A connector in app mode sets `auth` to `app`:
+With the GitHub App, a repository belongs to one project. To move it, remove its
+connector and connect it again.
 
-```json
-{
-  "type": "forge",
-  "config": {
-    "name": "website",
-    "repo": "https://github.com/acme/website.git",
-    "branch": "main",
-    "project_id": "<project-id>",
-    "auth": "app",
-    "patterns": "src/locales/**/*.json"
-  }
-}
-```
+## Deliver files from your own build {#delivering-files-your-ci-produced}
 
-A self-hosted server registers its own app once. The events, permissions and
-server settings it needs are listed under
-[Self-hosting: register the app](/connect/github-app#self-hosting-register-the-app).
+When `kapi up` runs in your build, the translated files are already there. This lets
+the GitHub App open the pull request with them, so that its checks start as they do
+for a person's. Bowrain then does nothing else with the repository.
 
-The only per-repository step is to install the app on the repository. GitHub
-then returns you to Bowrain's setup page. An installation joins your workspace
-when an owner of the GitHub account it sits on signs in with GitHub there. The
-page lists the installation's repositories, and one selection binds each to a
-project, with no curl and no tokens.
-
-A visitor who arrives at the setup page without a Bowrain account signs in or
-creates one, and the installation is kept through login. They get a workspace
-if they have none, and can create a project from the repository on the same
-page. **Connections**, in **Settings**, offers the same binding under "GitHub", and the
-workspace connectors API covers automation.
-
-Static tokens keep working alongside app mode. GitLab always uses a project
-access token.
-
-The App feeds one project from a repository. To move a repository to another
-project, remove its connector first. Running the setup again for the same
-project keeps the connector and imports the repository again.
-
-See [The GitHub App](/connect/github-app) for the steps in the browser.
-
-## Delivering files your CI produced {#delivering-files-your-ci-produced}
-
-When `kapi up` runs in your CI, the files it writes are already in the
-CI checkout. A delivery-only connector carries them to the repository as a
-pull request the App opens, so the pull request's checks start the way they
-would for a person's. Add `"delivery_only": "true"` to the app-mode config
-above. Bowrain then does nothing else with the repository: a push ingests
-nothing, and a run on the server delivers nothing through it.
-Creating an app-mode connector needs your workspace to own the App's
-installation on that repository.
-
-Your CI sends the changed files, against the commit it checked out:
+Set `"auth": "app"` and `"delivery_only": "true"`. The app must be installed on the
+repository, by your workspace. Your build then sends the changed files, and the commit
+it started from:
 
 ```bash
-curl -X POST "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries" \
+curl -X POST "$SERVER/api/v1/<workspace>/connectors/<id>/deliveries" \
   -H "Authorization: Bearer $KAPI_SERVER_TOKEN" -H "Content-Type: application/json" \
-  -d '{"base": "<commit sha>", "title": "Updated translations",
+  -d '{"base": "<commit>", "title": "Updated translations",
        "files": [{"path": "locales/fr/app.json", "content": "<base64>"},
                  {"path": "locales/fr/old.json", "delete": true}]}'
 ```
 
-The App commits the files on the delivery branch, on top of `base`, and opens
-or refreshes the one pull request from that branch, so the pull request merges
-them into the branch as it stands. `base` must be a commit of the tracked
-branch. The token's member needs to manage connectors on the project the repository belongs to.
+One request can be up to 50 MB.
 
-Bowrain returns `202 Accepted` with the delivery's `id` and delivers the files
-in the background, so a large delivery is not cut short by a timeout on the
-request. When the request itself is wrong, such as one with a path outside the
-repository, Bowrain returns `400` at once. Poll the delivery until its
-`state` is `done` or `failed`:
+Bowrain delivers in the background. Ask for the state until it is `done` or `failed`:
 
 ```bash
-curl "$SERVER/api/v1/<workspace>/connectors/<connector-id>/deliveries/<id>" \
+curl "$SERVER/api/v1/<workspace>/connectors/<id>/deliveries/<delivery>" \
   -H "Authorization: Bearer $KAPI_SERVER_TOKEN"
 ```
 
-While it runs, `written` counts the files written so far out of `files`. Once
-it is `done`, `outcome` shows what it did: `opened` the pull request,
-`updated` the open one, or `unchanged` when the files match `base` and
-nothing was committed. `pull_request` gives its `number` and `url`. A
-`failed` delivery carries its `error`, and `refused: true` when the request
-itself was the cause, such as a `base` the tracked branch does not hold.
+| Field | What it says |
+| --- | --- |
+| `state` | `running`, `done` or `failed` |
+| `written`, `files` | How many files are written, of how many |
+| `outcome` | `opened` a pull request, `updated` the open one, or `unchanged` because your branch already has these files |
+| `pull_request` | Its `number` and `url` |
+| `error`, `refused` | Why it failed. `refused` is `true` when your request was the cause, such as a commit that isn't on the branch |
 
-A connector runs one delivery at a time. While one runs, a new delivery gets
-`409 Conflict`, with the running delivery's id in `delivery` and in the
-`Location` header. Poll that one, and send yours again once it ends. The
-server runs a few deliveries at once, and fewer for any one workspace. Past
-either limit, the server returns `503` with `Retry-After`: send again after that
-many seconds. A request whose body does not arrive within 60 seconds gets
-`408`.
+| Answer | Why | What to do |
+| --- | --- | --- |
+| `202` | Accepted | Ask for the state, with the `id` |
+| `400` | The request is wrong, such as a path outside the repository | Correct it |
+| `408` | The files took longer than 60 seconds to arrive | Send again |
+| `409` | A delivery of this connector is running. Its id is in `delivery` | Wait until it ends, then send yours |
+| `503` | The server runs as many deliveries as it can | Send again after the seconds in `Retry-After` |
 
 ## Related {#related}
 
-- [Connectors](/server/connectors): the full connector row
-- [Connect a repository](/connect): the same repository, from a checkout or a pipeline
-- [How content stays up to date](/server/staying-up-to-date): what a delivery contains
+- [The GitHub App](/connect/github-app): connect a repository in the browser
+- [Pull request previews](/server/pull-request-previews): the report on the pull
+  requests your team opens
+- [Connect a repository](/connect): the same work with kapi
