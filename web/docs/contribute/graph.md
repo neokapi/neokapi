@@ -41,7 +41,7 @@ project they belong to (see [Project store](/kapi/project-store)); a standalone
 Two record types pass through that interface. A **node** carries an ID, a
 label, and a map of properties. An **edge** joins two nodes under a label and
 may carry a **validity** (a `ValidFrom`/`ValidTo` interval plus a set of tags),
-so a query can ask the graph a question at a point in time and within a scope. Both are defined in [Key Types](#key-types) below.
+so a query can apply to one point in time and one scope. Both are defined in [Key Types](#key-types) below.
 
 ## GraphStore Interface {#graphstore-interface}
 

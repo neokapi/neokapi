@@ -487,7 +487,7 @@ whitespace and attributes again, and can lose information doing so.
 
 ### Tables {#tables}
 
-A cell with no text has no block, so the blocks alone cannot tell where the cells
+A cell with no text has no block, so the blocks alone do not show where the cells
 with text stand or how large the table is. A reader records both. Other formats,
 the drawn document and the review surfaces then draw the empty cells from them.
 
@@ -512,7 +512,7 @@ grid.PlaceMerged(block, row, column, colspan, rowspan)
 sizes.Emit(&model.Part{Type: model.PartBlock, Resource: block})
 ```
 
-A document can claim any number for a size, a column or a span. Take every one of
+A document can contain any number for a size, a column or a span. Take every one of
 them through `model.LimitPlace`, which `Grid` does, and never loop up to a number
 from the document. A format that gives the cells of a row in order, and skips the
 ones a merged cell covers, finds the next free column with `model.MergedCells`.
@@ -521,7 +521,7 @@ A writer reads a table with `projection.AssembleTable`, which returns its rows w
 every blank filled in, and reads the place of a single block with
 `block.TablePlace()`. Add the format to `writing_test.go` and `claims_test.go` in
 `core/formats/internal/tableclaims/`. The first checks that every cell stays in its
-column, and the second reads and writes tables that claim impossible sizes.
+column, and the second reads and writes tables with impossible sizes.
 
 ---
 
@@ -540,7 +540,7 @@ The encoding is settled in this order:
    `defaults.encoding`) selects its decoder from the `core/encoding` registry.
 3. With neither, the bytes pass through as UTF-8.
 
-On return `doc.Encoding` names the encoding the document was read as, and the
+On return `doc.Encoding` is the encoding the document was read as, and the
 reader copies it onto the root `Layer`. `doc.EncodingSettled` reports whether
 a mark or a declaration settled it. A reader with a charset heuristic of its
 own, such as the XML prolog or the PO header, applies it only when the

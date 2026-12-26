@@ -14,7 +14,7 @@ internal roles, secrets) with protected placeholders before a document is
 sent for AI translation or handed to an external translator, then restores the
 originals once the translation comes back. The originals are kept in a vault on
 your machine. [What redaction doesn't cover](#what-redaction-does-not-cover)
-names the ways content is read without it.
+lists the ways content is read without it.
 
 <RedactionDiagram
   original="Email Sarah Chen the Project Halcyon launch date."
@@ -45,8 +45,8 @@ source, plural forms included, and to everything the tool sends with them (see
 [What the policy covers](#what-the-policy-covers)). A policy that detects
 entities stops the run, because no step ahead of the tool finds them. A tool
 with no declared contract does not run under the policy, because kapi cannot
-tell whether it calls a model. See
-[Understanding the CLI layers](/kapi/direct-execution-layer) for the flow and
+determine whether it calls a model. See [Understanding the CLI
+layers](/kapi/direct-execution-layer) for the flow and
 single-tool surfaces.
 
 `kapi exec redact` finds no names by itself. With `--entity-types` or
@@ -63,8 +63,8 @@ send what it reads anywhere. The program reads each withheld value as its
 placeholder, and kapi puts the original back into the program's output. This
 holds for `kapi exec external-command` and for a flow, which needs a `redact`
 step ahead of the tool. When the output drops, alters, repeats or adds a
-placeholder, the block's content is left unchanged and the run reports a failing finding
-that names the block and the placeholder, and `kapi exec` and `kapi up` exit 3.
+placeholder, the block's content is left unchanged and the run reports a failing
+finding with the block and the placeholder, and `kapi exec` and `kapi up` exit 3.
 
 ## What the policy covers {#what-the-policy-covers}
 
@@ -97,8 +97,8 @@ own, and kapi restores it when the model copies it into a translation. A tool
 that reads text alone, such as term extraction, review or voice inference,
 reads each withheld value as its visible placeholder (`[REDACTED:Person]`).
 
-Entity detection reads what the blocks say now, not the rest of a request. With
-the `entities` detector, kapi therefore leaves out what can name a person nobody
+Entity detection reads the current text of the blocks and no other part of a request.
+With the `entities` detector, kapi therefore leaves out what can name a person nobody
 looked for:
 
 - the block's previous version and its approved translation;
@@ -132,7 +132,7 @@ place, and nothing else from the project.
 
 ### How a rule finds a value {#how-a-rule-finds-a-value}
 
-A `term:` rule finds the text it names. In your content, in a request and in an
+A `term:` rule finds the text you give it. In your content, in a request and in an
 extracted file, kapi also finds that text when it is written:
 
 - over two lines, with a no-break space or with several spaces;
@@ -147,8 +147,8 @@ extracted file, kapi also finds that text when it is written:
   `project%20halcyon`. These are often in lower case, so give the rule the
   `ignorecase` flag.
 
-The placeholder replaces all of it, and restoring it gives back what the file
-said. With the `wholeword` flag, a term is found only as a word of its own. A sign
+The placeholder replaces all of it, and restoring it gives back the text of the
+file. With the `wholeword` flag, a term is found only as a word of its own. A sign
 such as ™ ends a word, and so does a character that shows nothing.
 
 When two rules find values that overlap, such as `Dr Jane` and `Jane Roe` in
@@ -157,10 +157,10 @@ starts first.
 
 Before a request or an extract leaves, kapi also looks for each name it has
 withheld inside longer words, `Halcyons` for `Halcyon`, whatever the flag. In a
-request the name gets a placeholder there. An extract leaves such a text out and
-names it.
+request the name gets a placeholder there. An extract leaves such a text out,
+and a warning lists it.
 
-A `pattern:` rule is a regular expression and means what it says: a space in it
+A `pattern:` rule is a regular expression and is matched exactly: a space in it
 matches one plain space. Write `\s+` where the value can stand over two lines, as
 in `Halcyon\s+[0-9]+`. To cover a no-break space as well, write
 `Halcyon[\s\x{a0}]+[0-9]+`. kapi reads formatting, escapes and addresses for a
@@ -179,31 +179,30 @@ note.
 
 Before a request goes to a model or a machine-translation engine, kapi searches
 the finished request again. If it still finds a value, it sends nothing for that
-text. The text gets no draft, the others go on, and the run names it by its file
-and its number there:
+text. The text gets no draft, the others go on, and the run prints its file and
+its number there:
 
 ```text
 warning: no draft for docs/launch.md, text 4: the request still holds a value a redaction rule withholds, so kapi did not send it
 ```
 
-With the `entities` detector, `entity-extract` can name a person the text doesn't
-write that way, `John Roe` for `J. Roe`. kapi can't tell then which words to
-withhold, so it withholds the whole text and names it the same way.
+With the `entities` detector, `entity-extract` can return a name the text
+doesn't write that way, `John Roe` for `J. Roe`. kapi then has no words to
+withhold, so it withholds the whole text and prints the same warning.
 
-`entity-extract` can also name a person whose name is partly withheld already,
+`entity-extract` can also return a name that is partly withheld already,
 `[REDACTED:Person] Roe`. kapi then withholds the rest too, unless it is an ending
 such as the `’s` in `[REDACTED:Person]’s`.
 
-A text that `entity-extract` didn't look at is also withheld whole, because
-nothing says whether it names anyone. This happens when the recognizer fails, or
-when the model gives no answer for the text. The run also says how many texts
-that was:
+A text that `entity-extract` didn't look at is also withheld whole, because it
+may contain a name. This happens when the recognizer fails, or when the model
+returns nothing for the text. The run also prints how many texts that was:
 
 ```text
 warning: entity-extract did not look for names in 2 texts: the model gave no answer for them
 ```
 
-A check that asks a model (`kapi voice check --ai`, a quality check, a review)
+A check that calls a model (`kapi voice check --ai`, a quality check, a review)
 stops with that message, because a check that skips a text would report it as
 fine.
 
@@ -211,8 +210,8 @@ fine.
 
 A changed policy doesn't make kapi translate finished texts again. A project that
 is up to date stays up to date. While a policy is enabled, kapi doesn't reuse a
-stored draft: a run that drafts anything also asks the model again for texts of
-the project whose translation is a draft nobody has approved.
+stored draft: a run that drafts anything also sends the model, once more, the
+texts of the project whose translation is a draft nobody has approved.
 
 ## What redaction doesn't cover {#what-redaction-does-not-cover}
 
@@ -269,7 +268,7 @@ Redaction finds sensitive spans with one or both detectors:
 
   This detector works in a flow that runs `entity-extract` before `redact`. A
   command that runs no such step stops under a policy that lists `entities`:
-  `kapi extract`, `kapi exec` with a tool that asks a provider, and the deeper
+  `kapi extract`, `kapi exec` with a tool that calls a provider, and the deeper
   look with AI.
 
 Each match is assigned a category. The recommended categories are `person`,
@@ -359,7 +358,7 @@ kapi merge -i out/app.json.en-to-fr.xliff
 
 kapi searches each text as it writes it into the file, with its notes, its
 context, and the links inside it. A text that still holds a value is left out,
-and a warning names its number in the file, also when `kapi extract` reuses an
+and a warning shows its number in the file, also when `kapi extract` reuses an
 earlier extract. `kapi extract --json` lists every such text under `left_out`. The
 merge leaves the text as it is.
 The path of the source file is written into every extract, so kapi writes no
@@ -387,8 +386,8 @@ policy can be declared in three places:
 
 Each file is redacted under the most specific declaration that covers it: its
 item's, else its collection's, else the defaults. That declaration replaces the
-others for the file. Its fields are not merged with theirs, so a collection
-that names its own `rules` file redacts with that file alone, and one that
+others for the file. Its fields are not merged with theirs, so a collection that
+sets its own `rules` file is redacted with that file alone, and one that
 needs the default rules as well lists them in its own rules file. A
 `redaction:` at any of the three places that sets `rules`, `detectors` or
 `placeholder` must set `enabled: true`, and `kapi.yaml` fails to load if it
@@ -433,9 +432,9 @@ needs it when a policy covers that file.
 
 ### Redaction and a connected project {#redaction-and-a-connected-project}
 
-A project whose `kapi.yaml` names a server and enables a redaction policy sends
+A project whose `kapi.yaml` sets a server and enables a redaction policy sends
 the server nothing. The commands that would send content or context stop before
-the first request and name the policy:
+the first request with an error that includes the policy:
 
 - `kapi push`, with `--dry-run` and `--preview` too, and for named files no
   policy covers, because a push also carries the decisions and the context of
@@ -480,7 +479,7 @@ that each withhold a different name have both names stored, and `kapi merge` giv
 file its own.
 
 A vault written by an earlier kapi records no file, and kapi rejects it. The
-message names the vault file and what to run:
+message shows the vault file and what to run:
 
 - For a batch vault under `vault/batches/` in the checkout's state directory, run `kapi extract` again. The
   new extraction writes a new vault with new files to translate, and a file
@@ -525,7 +524,7 @@ project for a project package, and beside the package for `merge work.kpz`.
 When the vault is not there, or its ID differs, the merge stops before it
 writes a file and reports the vault it looked for. Keep the placeholders intact
 during translation: a translation that still holds a placeholder after the
-restore stops the merge, which names the file and the block.
+restore stops the merge, and the error shows the file and the block.
 
 `kapi exec` runs a tool over a redacted package on the placeholders and never
 reads the vault, so the package contains placeholders until the merge. In

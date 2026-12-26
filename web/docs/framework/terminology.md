@@ -22,7 +22,8 @@ decision.
 
 A **concept** identifies one meaning. Give it a stable ID, a domain and a
 definition that helps a writer distinguish it from similar concepts.
-A **term** names that concept in one locale. Each term has its own status.
+A **term** is the name of that concept in one locale. Each term has its own
+status.
 
 <StreamDiagram
   title="Concept ui-dashboard"
@@ -37,7 +38,7 @@ A **term** names that concept in one locale. Each term has its own status.
 
 Keep the same concept ID when you add another language or change a name.
 Give the dashboard of a car a separate concept. A text match on “dashboard”
-alone cannot tell these meanings apart. Use the surrounding text to choose
+alone cannot separate these meanings. Use the surrounding text to choose
 the meaning and restrict lookups to the relevant domain.
 
 ### Term lifecycle statuses {#term-lifecycle-statuses}
@@ -70,7 +71,7 @@ The framework [classifies changes](https://github.com/neokapi/neokapi/blob/main/
 `ValidateTransition` accepts changes between known statuses.
 `IsGovernedTransition` flags changes to `preferred` or `forbidden` and
 changes away from `forbidden`. Keeping the same status requires no transition.
-The application decides who can review and apply a change. Imports and
+The application controls who can review and apply a change. Imports and
 `AddConcept` write state directly, so an application that requires review
 must arrange it before the write.
 
@@ -95,8 +96,8 @@ successor. To mark one name as preferred within a concept, set its term status.
 
 ### Relation and term validity {#relation-and-term-validity}
 
-A term or relation can apply to a time interval or a set of tags. Use a
-scope to ask which names applied to a market on a given date. An interval
+A term or relation can apply to a time interval or a set of tags. Use a scope to
+find which names applied to a market on a given date. An interval
 includes its start and excludes its end. A record without validity
 restrictions applies to every scope. A query without a scope skips this
 filter. The application defines what tags such as `market` mean.
@@ -123,8 +124,8 @@ or to record several accepted names for a concept.
 ## Terminology and content memory {#terminology-and-content-memory}
 
 [Content memory](/framework/content-memory) can suggest how someone
-translated “Open the dashboard” before. The terms store tells you what to
-call the dashboard today. Check reused translations against current terms,
+translated “Open the dashboard” before. The terms store contains the name to use
+for the dashboard today. Check reused translations against current terms,
 especially after a name changes.
 
 ## Storage backends {#storage-backends}

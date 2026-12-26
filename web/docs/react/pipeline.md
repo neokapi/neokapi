@@ -62,11 +62,11 @@ L7    <input>        [container] skipped: no translator-editable text
         ↳ placeholder [attribute] extracted  hash=i42kuGUFbb4
 ```
 
-Each line gives the element's W3C ITS classification, the rule that decided whether it extracts, and the hash it received. Use it to audit zero-config extraction. Add `--extracted` to list only the elements that reached the catalog.
+Each line gives the element's W3C ITS classification, the rule that determined whether it extracts, and the hash it received. Use it to audit zero-config extraction. Add `--extracted` to list only the elements that reached the catalog.
 
 ## Phase 1: extract {#phase-1-extract}
 
-The extractor walks every `.jsx` and `.tsx` file in your project and produces translatable blocks. It parses plain `.ts`, `.mts` and `.cts` modules as TypeScript too, and extracts their `t()` calls when the glob includes them (`--src "src/**/*.{ts,tsx,jsx}"`). A file that fails to parse produces a warning that names it.
+The extractor walks every `.jsx` and `.tsx` file in your project and produces translatable blocks. It parses plain `.ts`, `.mts` and `.cts` modules as TypeScript too, and extracts their `t()` calls when the glob includes them (`--src "src/**/*.{ts,tsx,jsx}"`). A file that fails to parse produces a warning with the file name.
 
 There are two output modes:
 
