@@ -1,0 +1,89 @@
+---
+sidebar_position: 5
+title: Changes that need a second person
+sidebar_label: Changes
+description: Some decisions about terms reach a lot of content at once. See which ones wait for a second person, how to decide on one, and who can.
+keywords: [changes, approval, second person, separation of duties, forbidden, preferred, do not translate, governance, bowrain]
+---
+
+import { PhaseFlow } from "@neokapi/docs-shared";
+
+# Changes that need a second person
+
+Forbidding a term can change hundreds of texts. Bowrain holds such an edit until somebody
+else has seen its effect and approved it. Until then, nothing changes.
+
+## Which edits wait {#tiered-governance}
+
+| These wait for a second person | These apply directly |
+| --- | --- |
+| Making a term preferred or forbidden, lifting a ban, or removing such a term | A definition or a domain |
+| Marking a term do-not-translate, also a new one, or clearing that | A new translation of a term |
+| Changing where such a term applies, for example to one brand only | Most relations |
+| Saying that one concept replaces another, or taking that back | Approving a proposed term |
+| Deleting a concept | |
+| Keeping a suggested word rule in a repository | |
+
+Answers to the questions in a project's
+[term review](/server/terminology#review-a-term) are already a review, so they apply at
+once.
+
+## Decide on a change {#changes}
+
+Open [**Review**](/server/review), then **Changes**, and select one:
+
+- **What it changes** lists each edit. While the change is a draft, you can remove one.
+- **Where it applies** shows the texts it affects, one at a time in their document, and
+  how much has to be written or reviewed again.
+
+Then approve it or reject it. It takes effect when somebody applies it.
+
+<PhaseFlow
+  nodes={[
+    { label: "Author", sub: "changes a term", role: "io" },
+    { label: "Reviewer", sub: "sees the effect and approves", edge: "send for review", role: "qa" },
+    { label: "Context", sub: "the edits are in force", edge: "apply", role: "io" },
+  ]}
+  caption="Someone other than the author reviews the change before it applies."
+/>
+
+## Where changes come from {#where-changes-come-from}
+
+| From | How |
+| --- | --- |
+| **Terms** | You make an edit that has to wait and choose **Send for review** |
+| [Review](/server/review#correct-the-context-from-the-session) | Somebody marks a word of the original as preferred or forbidden |
+| A repository | `kapi push` or `kapi context sync` sends the edit and prints a link to it |
+
+## Who can approve {#who-can-approve}
+
+Somebody who manages every term in the change, in each project the term applies in. The
+page of a change shows who that is. Everyone who added an edit counts as an author, and
+no author can approve it.
+
+| Case | What happens |
+| --- | --- |
+| You own the workspace, and nobody else can approve any of it | It applies when you send it. The activity and the [audit log](/server/security-and-privacy#the-audit-log) show that you approved it alone |
+| Somebody else can approve only some of the edits | The page lists those terms. Send them as a change of their own |
+| The reviewer can no longer approve, for example because they left | Nothing is applied. The change waits for approval again |
+
+## When a change is stuck {#when-a-change-is-stuck}
+
+- **You want to take it back.** Whoever wrote it can withdraw it until it is applied.
+  While it waits, only a reviewer or the person who sent all of it can take it out of
+  review.
+- **You want to add an edit.** A change takes no more edits once it is sent. Send another
+  one.
+- **Applying it stops.** Somebody changed the same term in the meantime. Suppose you ask
+  to remove a German term and a colleague forbids it. Find out why before you ask again.
+- **You answered Not a rule, but may not review.** Your answer is saved as a suggestion,
+  and the page shows whose change is waiting.
+- **It came from a repository.** The next push from the same project replaces it. If two
+  people changed the same concept, the second change is rejected.
+
+## Related {#related}
+
+- [Terms](/server/terminology): change a term
+- [Members and roles](/server/members-and-roles#governance-controls): separation of
+  duties
+- [Notifications](/server/notifications): who hears about a change that waits

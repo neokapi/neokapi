@@ -82,7 +82,7 @@ const sections: Section[] = [
   {
     title: translate({ id: "overview.context.title", message: "Words and voice" }),
     line: translate({ id: "overview.context.line", message: "Set what your team writes by." }),
-    pages: ["server/context", "server/context-scan", "server/terminology", "server/context-voice"],
+    pages: ["server/context", "server/context-scan", "server/context-voice", "server/terminology"],
   },
   {
     title: translate({ id: "overview.members.title", message: "Your workspace" }),
