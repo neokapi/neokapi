@@ -45,8 +45,8 @@ enough.
 | The website | The whole page, the project manifests and the reference | The system browser | The docs |
 
 The page patterns guide (`packages/ui/docs/page-patterns.md`) contains the
-rule for the first step. A page explains itself through its structure and its
-empty states. A sentence under a heading moves into the topic.
+rule for the first step. A page is clear from its structure and its empty
+states. A sentence under a heading moves into the topic.
 
 ## Topics as docs sections {#a-topic-is-a-docs-section}
 
@@ -86,8 +86,8 @@ control rather than to a subject:
   its control. It changes when the control changes.
 - **Tour steps.** A step identifies a control by its `data-slot` and describes
   what the control does in a sentence or two. A docs page has no reason to
-  refer to the element that renders the control. Each tour refers to the
-  topic that explains its subject, and the topic lists the tours for it. The
+  refer to the element that renders the control. Each tour refers to the topic
+  about its subject, and the topic lists the tours for it. The
   panel shows both together.
 
 ## Tours start on request {#pull-not-push}
@@ -95,11 +95,11 @@ control rather than to a subject:
 A tour starts only when the reader starts it. The reader can start one from
 **Start** in the Help panel, from a step of **Get started** on the home page,
 or from **Guide** in a project's first steps. No tour opens when the app
-launches, when a project opens or after an update. **Get started** is the
-only card that offers help without a request. **Hide** removes it
-permanently, and **Show it again** in App settings brings it back.
+launches, when a project opens or after an update. **Get started** is the only
+card that shows help without a request. **Hide** removes it permanently, and
+**Show it again** in App settings brings it back.
 
-A tour's note appears beside the control it explains and keeps the control
+A tour's note appears beside the control it describes and keeps the control
 visible. **Next**, **Back**, Esc and the × move through the tour or end it.
 The tour skips a step whose control is not on the page, such as a line that
 appears only for some suggestions. It does not show that step with nothing
@@ -110,8 +110,8 @@ mark a skipped one.
 
 These docs describe kapi and the framework, and nothing built on top of them.
 The repo's docs guards enforce this. The Help panel reads these docs, so it
-has no topic about a product built on kapi. Where the app offers such a
-product, as the Share page offers a managed workspace, the action opens that
+has no topic about a product built on kapi. Where the app has an action for such
+a product, as the Share page has for a managed workspace, the action opens that
 product's own docs in the browser. Each product's docs are the single source
 for that product. Also, an import from a downstream docs tree into the Apache
 app would cross the licence boundary that the module audit enforces.
