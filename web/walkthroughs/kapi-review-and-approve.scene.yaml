@@ -62,7 +62,7 @@ steps:
     # covered by scripts/verify-snippets/review-smoke.ts, which seeds a project.
     smoke: false
   - command: kapi status --review
-    narration: List translated units awaiting approval, each with the source document, block and language a decision names.
+    narration: List translated units awaiting approval, each with the source document, block and language for a decision.
     smoke: false
   - comment: Approving a unit is a decision, recorded with kapi apply. review.jsonl approves the greeting unit's fr translation.
   - command: kapi apply review.jsonl

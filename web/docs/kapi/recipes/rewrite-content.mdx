@@ -53,7 +53,7 @@ kapi inspect guide.md --jsonl        # one JSON object per line
 {"ref":{"doc":"guide.md","block":"setup/p"},"rev":"r:5e10a2b3c4d5e6f7","text":"See the <x id=\"1\"/>dashboard<x id=\"/1\"/>.","codes":{"1":{"kind":"paired","type":"link:hyperlink","attrs":{"href":"/dashboard"}}},"ops":["set_content","replace_text"]}
 ```
 
-Three fields anchor an edit. **`ref`** names the block; copy it into the edit. **`rev`** is the revision you read; send it back as `if_match` so kapi can tell the block is still what you read. **`text`** renders inline codes as `<x id="…"/>` tokens; keep every token in your edited text (a placeholder is `<x id="1/"/>`, a paired span opens with `<x id="1"/>` and closes with `<x id="/1"/>`). A character reference the source spells out, such as `&amp;` in HTML, shows as its character; keep each one where it is, and it keeps its spelling. `inspect` reads a file with the same reader `apply` writes it back through, so every `ref` and `rev` it prints is one `apply` resolves.
+Three fields anchor an edit. **`ref`** identifies the block; copy it into the edit. **`rev`** is the revision you read; send it back as `if_match` so kapi can check that the block has not changed since. **`text`** renders inline codes as `<x id="…"/>` tokens; keep every token in your edited text (a placeholder is `<x id="1/"/>`, a paired span opens with `<x id="1"/>` and closes with `<x id="/1"/>`). A character reference the source spells out, such as `&amp;` in HTML, shows as its character; keep each one where it is, and it keeps its spelling. `inspect` reads a file with the same reader `apply` writes it back through, so every `ref` and `rev` it prints is one `apply` resolves.
 
 Everything else in `text` is text, and kapi encodes it for the file's format: in HTML a `<` or `&` you type is written as a character reference. Markdown, MDX and AsciiDoc keep some of their own syntax in `text`, such as a backslash escape, an MDX `{expression}` or an AsciiDoc `+++` passthrough. Syntax the block already holds stays as you keep it, and syntax you add (a tag, a link, an expression, an `import` line, a macro) is escaped so the page shows the characters you typed.
 
@@ -103,7 +103,7 @@ Only the extracted prose changes; everything outside it (`.docx` character style
 
 ## In a project {#in-a-project}
 
-In a [kapi project](/kapi/get-started/first-project), `kapi inspect` and `kapi check` run against the content `kapi.yaml` declares, with no file argument. `inspect` names each document by its project-relative path and lists each translation among a block's `editions`, and `kapi apply` resolves those references in the same project.
+In a [kapi project](/kapi/get-started/first-project), `kapi inspect` and `kapi check` run against the content `kapi.yaml` declares, with no file argument. `inspect` prints the project-relative path of each document and lists each translation among a block's `editions`, and `kapi apply` resolves those references in the same project.
 
 ## Next {#next}
 

@@ -55,7 +55,7 @@ steps:
     narration: >-
       apply is the sibling of inspect. Each operation is one reviewed change,
       bound to the revision of the block it read; if the block changed since,
-      the change set refuses to land. --dry-run previews and writes nothing.
+      kapi rejects the change set. --dry-run previews and writes nothing.
   - comment: Apply in place once the diff looks right
   - command: kapi apply edits.jsonl
     narration: >-

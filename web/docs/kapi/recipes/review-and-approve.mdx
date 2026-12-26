@@ -45,7 +45,7 @@ The loop has a gate before the target work: `kapi up` **settles your source and 
 
 The local source-settle loop, end to end:
 
-1. **Run.** `kapi up` settles each source block (terminology, voice, source checks), stamps it *written*, and holds any block whose checks fail (or, with `translate_after: established`, any block a person has not approved). The word rules and the voice are the ones `kapi check` applies to the file, so a source text with a forbidden word never reaches the AI. An advisory or suggested rule reports and holds nothing. Ready blocks translate; held blocks do not. The run names the first held texts and what was found in them. A run that could translate nothing is reported as *held on source*.
+1. **Run.** `kapi up` settles each source block (terminology, voice, source checks), stamps it *written*, and holds any block whose checks fail (or, with `translate_after: established`, any block a person has not approved). The word rules and the voice are the ones `kapi check` applies to the file, so a source text with a forbidden word never reaches the AI. An advisory or suggested rule reports and holds nothing. Ready blocks translate; held blocks do not. The run lists the first held texts and what was found in them. A run that could translate nothing is reported as *held on source*.
 2. **See what's held.** `kapi status` shows source readiness alongside coverage; `kapi check --ship` enforces the same source bar and lists the blocks that fail it.
 3. **Settle.** Fix the flagged terms, voice findings, or source text, through the round-trip (`kapi apply`) or your editor, so the next check clears them. Approving a source block is a `decide` operation on the source, for the strict `established` level.
 4. **Re-run.** `kapi up` settles the source again and translates the newly cleared blocks, whether you corrected the text or changed the rule. Repeat until nothing is held.
@@ -86,9 +86,9 @@ Desktop, through your assistant, or on the command line.
 />
 
 2. **Inspect.** You see the translation in its document. **Both** shows it beside the original, and **Open the document** opens the whole page. Below it are the check findings, what was approved before for this block and for the same words, and how the translation was written.
-3. **Decide.** `a` approves and `r` rejects. A rejection asks what is wrong, and the block drops back to draft for the next `up` pass to redo; see [what a rejected block's next draft is told](#what-a-rejected-blocks-next-draft-is-told). `l` leaves it for later and `j`/`k` move.
+3. **Decide.** `a` approves and `r` rejects. When you reject, you answer "What is wrong?", and the block drops back to draft for the next `up` pass to redo; see [what the next draft of a rejected block receives](#what-a-rejected-blocks-next-draft-is-told). `l` leaves it for later and `j`/`k` move.
 4. **Edit first when it needs a touch-up.** `e` opens the text in an editor above the document. Links, bold and placeholders stay in place as chips you type around, and a plural shows one field per form. Save, then approve; the record binds to the edited text. When someone changed the file after you opened the block, the save or the approval stops and shows the text as it is now, and you choose whether to apply yours over it. When the original changed, nothing is approved and you see the new one: read the translation against it, then decide. The **Changes** card lists who changed the block, where and when.
-5. **Batch the clean ones.** With **Translations** picked, **Approve all that pass** approves every block in the list that has no findings, so you read only the exceptions. It first says how many it approves and how many stay. Each block is checked again as it is approved. A block whose translation or original changed since the list was read, or that has a new finding, stops the batch so you read it first.
+5. **Batch the clean ones.** With **Translations** picked, **Approve all that pass** approves every block in the list that has no findings, so you read only the exceptions. It first shows how many it approves and how many stay. Each block is checked again as it is approved. A block whose translation or original changed since the list was read, or that has a new finding, stops the batch so you read it first.
 6. **Let the AI read first.** **AI pre-review…**, in the `⋯` menu, scores the pending blocks with your model before you look; each block then shows an AI review score. **Fix with AI** drafts a correction through the same save path as a manual edit.
 
 Approvals raise approved coverage immediately, and a language leaves **languages held back** when its gate clears.
@@ -200,8 +200,8 @@ The reasons and notes come from your review decisions only. A `kapi.yaml` that s
 ## Draft one block again {#draft-one-block-again}
 
 To have one block drafted again now, without waiting for the next `kapi up`,
-run `kapi context redraft`. Name the block by a decision, which names the
-language too, or by its content key with `--locale`:
+run `kapi context redraft`. Give a decision, which includes the language, or
+give the block's content key with `--locale`:
 
 ```bash
 kapi context redraft 'decision:app/en.json|berth|nb'
@@ -217,7 +217,7 @@ is drafted too, because you asked for it.
 
 The new draft waits for review like any other, and the edit is recorded with
 the origin `flow:redraft`. The command prints the draft; `--json` returns it as
-data. A project whose `kapi.yaml` declares a server is refused unless you pass
-`--local`, which drafts on this machine; the draft reaches the server with the
+data. In a project whose `kapi.yaml` declares a server, the command fails unless you
+pass `--local`, which drafts on this machine; the draft reaches the server with the
 next push. An assistant does the same through the `context_redraft`
 MCP tool, in the `review` tool set.

@@ -15,9 +15,9 @@ dashboard,tableau de bord,ui,Page showing account activity,ui-dashboard`;
 
 # Keep terms consistent
 
-The English menu says **Dashboard**. A French customer sees **Tableau de
-bord** in the menu, but the help page tells them to open **le panneau**.
-Which page should they open?
+The English menu has **Dashboard**. A French customer sees **Tableau de bord**
+in the menu, but reads **le panneau** in the help page. Which page should they
+open?
 
 Resolve the name once, then check every message that refers to the same
 page. You can [try a check in your browser](#try-it) or follow the example
@@ -80,7 +80,7 @@ kapi check messages.json --target messages.fr.json \
 ```
 
 The first check **fails with exit code 3**. The `terms.terminology` finding
-points to `messages.json:open`. It names the source term “dashboard”, the
+points to `messages.json:open`. It shows the source term “dashboard”, the
 missing translation “tableau de bord” and the concept `ui-dashboard`.
 
 Replace the contents of `messages.fr.json` with the corrected message.

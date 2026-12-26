@@ -33,7 +33,7 @@ const config: WalkthroughEmbedConfig = {
     {
       command: "kapi status --review",
       narration:
-        "List translated units awaiting approval, each with the source document, block and language a decision names.",
+        "List translated units awaiting approval, each with the source document, block and language for a decision.",
     },
     {
       command: "kapi apply review.jsonl",

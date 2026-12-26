@@ -74,11 +74,11 @@ steps:
       forbidden, preferred and competitor names. The check returns a score and
       one located finding per off-brand term.
     offline: false
-  - comment: Read the report — each finding names the rule it violated and where
+  - comment: Read the report, with the rule and the place of each finding
   - command: kapi check product-page.md --profile-file voice.yaml --json
     narration: >-
       The same report as machine-readable JSON. The stable rule id is the key
-      an AI fix-loop tracks across iterations, and each finding says whether it
+      an AI fix-loop tracks across iterations, and each finding has a field for whether it
       fails. A failing finding makes the command exit 3.
     offline: false
   - comment: Fix the terms deterministically — no model involved
