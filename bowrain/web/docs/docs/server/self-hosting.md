@@ -72,8 +72,8 @@ BOWRAIN_PLATFORM_API_KEY=...                   # provider API key
 Once up, the web UI is served through the proxy on port 80; new users self-register
 through your OIDC provider.
 
-Bowrain sends no emails until you name a mail server. Set `BOWRAIN_SMTP_HOST` and
-`BOWRAIN_SMTP_FROM`, with a username and password if your mail server asks for
+Bowrain sends no emails until you set a mail server. Set `BOWRAIN_SMTP_HOST` and
+`BOWRAIN_SMTP_FROM`, with a username and password if your mail server requires
 them. Until then an invitation is a link you copy from **People** in
 **Settings**. See [Email](/server/configuration#email).
 
@@ -114,7 +114,7 @@ with no OIDC setup and an offline AI provider by default, see the
 | Variable                    | Description                                                                                          |
 | --------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `BOWRAIN_DATABASE_URL`      | Same PostgreSQL connection string as the server                                                      |
-| `BOWRAIN_QUEUE_BACKEND` / `SQS_ENDPOINT` | Same job-queue selection as the server (the two must agree on the broker)               |
+| `BOWRAIN_QUEUE_BACKEND` / `SQS_ENDPOINT` | Same job-queue selection as the server (both must use the same broker)                  |
 | `BOWRAIN_EVENT_BACKEND` / `BOWRAIN_REDIS_URL` | Same event-bus selection as the server                                             |
 | `LOCAL_BLOB_DIR`            | Local blob directory; must point at the same shared volume as the server's `BLOB_STORAGE_LOCAL_DIR` |
 | `BOWRAIN_PLATFORM_PROVIDER` | AI provider for platform jobs: `bedrock`, `gemini`, `openai`, `anthropic`, `ollama`, or `demo` (offline) |

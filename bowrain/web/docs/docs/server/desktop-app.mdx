@@ -49,17 +49,17 @@ terminal with kapi installed, `kapi ui` opens the app.
 The app signs in to Bowrain Cloud unless you choose another server. To choose
 one, open **Server** under **Sign in** and pick **Use Bowrain Cloud** or
 **Specify a different server**, then enter its address, for example
-`https://bowrain.example.com`. The choice applies to the next sign-in and the
-app remembers it. A session you are signed in to stays on its own server until
+`https://bowrain.example.com`. The app saves the choice and uses it at the next
+sign-in. A session you are signed in to stays on its own server until
 you sign out. Opening a Bowrain link on the sign-in screen selects the link's
-server, and its page opens once you are signed in. While you are signed in, a
-link to another server asks whether to open it in your browser.
+server, and its page opens once you are signed in. If you open a link to another
+server while you are signed in, the app offers to open it in your browser.
 
 ### Preset the server for your organisation {#preset-the-server-for-your-organisation}
 
 If your organisation runs its own server, you can preset it. The app then signs
 in there unless the person chooses another server. The app reads the preset
-from three places and uses the first one that names a server:
+from three places and uses the first one that has a server:
 
 1. **A managed preference (macOS).** Deliver the `ServerURL` key in the
    `io.github.neokapi.bowrain` preference domain with a configuration profile
@@ -76,8 +76,8 @@ from three places and uses the first one that names a server:
    ```
 
 With none of them, the app signs in to Bowrain Cloud. A Bowrain link from the
-preset server switches to it at once, as a link from Bowrain Cloud does. A link
-to any other server asks you first, and the app refuses a link to a server on
+preset server switches to it at once, as a link from Bowrain Cloud does. For a
+link to any other server, you confirm first. The app rejects a link to a server on
 plain `http`.
 
 The workspaces, projects and resources you see are the server's, the same ones
@@ -88,13 +88,13 @@ as `kapi.yaml`, use [kapi](/getting-started/kapi-vs-bowrain).
 
 ## When the server cannot be reached {#when-the-server-cannot-be-reached}
 
-If the server is unreachable when you launch the app, it shows a screen that
-says it can't reach your server. The app retries on its own and opens your
-workspace once the server answers. You can also try again yourself, or choose
+If the server is unreachable when you launch the app, a screen shows that the app
+can't reach it. The app retries on its own and opens your workspace once the
+server responds. You can also try again yourself, or choose
 **Use a different server** to sign in somewhere else.
 
 If the connection drops while you work, the connection indicator in the app
-says so and offers **Retry**. The app reconnects on its own when the server is
+shows it, with a **Retry** button. The app reconnects on its own when the server is
 back, and live updates and presence resume. Your edits save to the server, so
 wait for the indicator to clear before you continue editing.
 
@@ -102,7 +102,7 @@ wait for the indicator to clear before you continue editing.
 
 When you close the window or quit while edits are still on their way to the
 server, the app waits until they are saved before it closes. If they cannot be
-saved, it asks whether to close anyway.
+saved, you choose whether to close anyway.
 
 ## Live updates and presence {#live-updates-and-presence}
 
@@ -118,7 +118,7 @@ installed with Homebrew, `brew upgrade --cask bowrain` also updates it.
 
 ## Usage statistics {#usage-statistics}
 
-On first launch, the app tells you that it collects usage statistics. You can
+On first launch, the app shows a notice that it collects usage statistics. You can
 turn them off in **Settings**.
 
 ## Platform {#platform}

@@ -91,8 +91,8 @@ the app's own origin, see `BOWRAIN_APP_PUBLIC_URL` below.
 
 ### Origins and cookies {#origins-and-cookies}
 
-These decide which other origins may talk to the API, and whether session
-cookies are marked `Secure`.
+These set which other origins may call the API, and whether session cookies are
+marked `Secure`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ origin. In development, any `localhost` origin is accepted as well.
 
 Set `BOWRAIN_APP_PUBLIC_URL` on any deployment where a browser calls the API
 from a different origin than the one it was served from. If it is unset, no
-cross-origin caller is allowed. Same-origin requests never consult CORS.
+cross-origin caller is allowed. CORS does not apply to same-origin requests.
 
 Do not use `BOWRAIN_ALLOW_INSECURE_DEV` on anything reachable from the
 internet.
@@ -146,8 +146,8 @@ Emails need two settings: a sender, and `BOWRAIN_APP_PUBLIC_URL`, the address
 their links start with. Without that address the server sends no emails that
 need a link: no invitations, claim links or welcome emails, no requests to
 approve a change, and none about tasks, failed quality gates or work that
-stopped. Nobody can change their email address either. The log names the setting
-for each email that was not sent. An invitation still works: copy its link from
+stopped. Nobody can change their email address either. For each email that was not
+sent, the log has a line with the missing setting. An invitation still works: copy its link from
 **People** in **Settings**. A development instance with no address set uses the
 one the request came to.
 
@@ -214,14 +214,14 @@ enqueues.
 | Variable | Description |
 | --- | --- |
 | `BOWRAIN_DATABASE_URL` | Same PostgreSQL connection string as the server |
-| `BOWRAIN_QUEUE_BACKEND` / `SQS_ENDPOINT` | Same job-queue selection as the server (the two must agree on the broker) |
+| `BOWRAIN_QUEUE_BACKEND` / `SQS_ENDPOINT` | Same job-queue selection as the server (both must use the same broker) |
 | `BOWRAIN_EVENT_BACKEND` / `BOWRAIN_REDIS_URL` | Same event-bus selection as the server |
 | `LOCAL_BLOB_DIR` | Local blob directory; must point at the same shared volume as the server's `BLOB_STORAGE_LOCAL_DIR` (the `s3` variables above apply to the worker too) |
 | `BOWRAIN_PLATFORM_PROVIDER` | AI provider for platform jobs: `bedrock`, `gemini`, `openai`, `anthropic`, `ollama`, or `demo` (offline) |
 | `BOWRAIN_PLATFORM_API_KEY` | Provider API key (or a provider-specific variable such as `GEMINI_API_KEY`); Bedrock uses the AWS credential chain and `AWS_REGION` instead |
 | `BOWRAIN_PLATFORM_MODEL` | Default model for the provider |
 | `BOWRAIN_PLATFORM_BASE_URL` | Provider API base URL (for example self-hosted Ollama) |
-| `BOWRAIN_OPENAI_ENDPOINT` | Azure OpenAI endpoint (managed identity); consulted only when `BOWRAIN_PLATFORM_PROVIDER` is unset |
+| `BOWRAIN_OPENAI_ENDPOINT` | Azure OpenAI endpoint (managed identity); used only when `BOWRAIN_PLATFORM_PROVIDER` is unset |
 | `BOWRAIN_TRANSLATION_CONCURRENCY` | Drafting jobs one worker runs at once; default `16` |
 | `BOWRAIN_WORKSPACE_SHARE` | The fraction of running drafting jobs one workspace may hold while another workspace has drafting jobs waiting; default `0.5`, and `1` turns the share off |
 | `CONTENT_DELIVERY_BUCKET` | S3 bucket [content delivery](/server/content-delivery) publishes bundles to. Unset turns publishing off. Needs the event bus |

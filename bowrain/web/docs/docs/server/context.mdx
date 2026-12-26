@@ -45,13 +45,14 @@ and applies to the whole workspace.
 
 A card shows the voice profile and terms that apply there, the latest check
 results, what waits for review, and who looks after it. Open it to see the
-projects and collections it covers. A part that has not been checked says so.
+projects and collections it covers. If a part has not been checked, its card
+shows that.
 
 A check score belongs to a **voice profile**. Two parts that share a voice
-profile show the same score, and the card says that they share it.
+profile show the same score, and the card shows that they share it.
 
-Bowrain builds the cards from what your projects declare. Each collection in a
-repository says which product, channel or brand it belongs to, and
+Bowrain builds the cards from what your projects declare. In a repository, you set
+the product, channel or brand of each collection in `kapi.yaml`, and
 [a push](/connect/push-and-pull#what-a-push-sends) sends that along with the
 content.
 
@@ -75,9 +76,9 @@ Bowrain accepts content for it once the changed `kapi.yaml` has been pushed.
 
 ### One channel under two names {#channel-names}
 
-Two projects may call the same channel by different names. Bowrain points out
-likely pairs. Answer **One channel** or **Two channels**, and it does not ask
-about that pair again. The projects keep the names they have.
+Two projects may use different names for the same channel. Bowrain lists likely
+pairs. Answer **One channel** or **Two channels**, and that pair does not come up
+again. The projects keep the names they have.
 
 ## Terms {#concepts}
 
@@ -102,7 +103,7 @@ selected.
 
 ## Relations {#relations}
 
-A relation says how two concepts belong together: one is broader than another,
+A relation describes how two concepts belong together: one is broader than another,
 one replaces another, one is what to use instead, or one is a competitor's name.
 The [framework terms reference](https://neokapi.github.io/framework/terminology)
 lists every kind.
@@ -134,7 +135,7 @@ many markets you can have; see
 
 ## A concept's history {#the-concept-story}
 
-The **History** tab answers why a term is the way it is. It lists, newest first
+The **History** tab shows how a term got the way it is. It lists, newest first
 and with the person and the time:
 
 - each edit to the concept, with the status or relation it changed;
@@ -214,14 +215,14 @@ Everyone who added an edit to a change counts as an author, so none of them can
 approve it. Whoever approves or rejects a change manages every term in it, in
 each project the term applies in and in
 [their part of the content](/server/members-and-roles#project-level-members).
-The page of a change says who that is. Until the change is applied, the person
+The page of a change shows who that is. Until the change is applied, the person
 who wrote it can withdraw it.
 
 If you own the workspace and nobody else can approve any edit of a change you
-wrote, it applies when you send it. The activity and the audit log say that you
-approved it alone. Review doesn't ask you about it again, unless an agent or
+wrote, it applies when you send it. The activity and the audit log show that you
+approved it alone. It doesn't come back to your **Review**, unless an agent or
 somebody else changes it. When another member can approve some of the edits but
-not all, the page names their terms, and you send those edits as a separate
+not all, the page lists the terms of those edits, and you send them as a separate
 change.
 
 A change takes no more edits once it is sent for review. If its reviewer can no
@@ -236,8 +237,8 @@ was forbidden before you ask again.
 
 While a change waits, only a reviewer, or the person who sent all of it, can take
 it out of review. If you may edit terms but not review, your **Not a rule** on the
-same rule is saved as a suggestion, and the page names whose change is waiting.
-`kapi push` and `kapi context sync` tell you the same.
+same rule is saved as a suggestion, and the page shows whose change is waiting.
+`kapi push` and `kapi context sync` print the same.
 
 Answering a question in a project's [term review](/server/terminology#review-a-term)
 is already a review, so it needs no second step. The workspace's policy can still
@@ -266,15 +267,15 @@ choose **Context** to see only that.
   against them without a connection. [`kapi push`](/connect/push-and-pull#what-a-push-sends)
   sends edits back. An edit that needs review waits under **Changes**, and your
   next push from the same project replaces it. When two people change the same
-  concept, the second change is refused at the merge if the first one changed what
+  concept, the second change is rejected at the merge if the first one changed what
   it started from.
 - **Agent.** A [connected agent](/connect/mcp) searches the same terms and reads a
   concept's history.
 
 ## Related {#related}
 
-- [The context graph](/getting-started/the-context-graph): how rules know where
-  they apply.
+- [The context graph](/getting-started/the-context-graph): where each rule
+  applies.
 - [Voice and corrections](/server/context-voice): how a correction becomes a rule.
 - [Security and privacy](/server/security-and-privacy): separation of duties, in
   detail.

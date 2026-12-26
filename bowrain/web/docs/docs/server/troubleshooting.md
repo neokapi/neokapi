@@ -32,8 +32,8 @@ rebuilt, `kapi push --force` re-uploads every block and `kapi pull --force`
 re-downloads everything, unchanged blocks included. Use these only when you
 want to skip the content-hash comparison, because they do more work.
 
-A push that says `kapi.yaml` was changed on the server needs that change in your
-file first. See
+If a push stops because `kapi.yaml` was changed on the server, bring that change
+into your file first. See
 [When `kapi.yaml` changed on both sides](/connect/push-and-pull#when-kapi-yaml-changed-on-both-sides).
 
 See [Commands](/connect/commands) for every option.
@@ -43,10 +43,10 @@ See [Commands](/connect/commands) for every option.
 Hosted workspaces meter AI work in credits: paid plans have a monthly
 allowance, and every workspace receives a one-time grant of trial credits at
 creation. When the spendable balance is used up, only **AI operations** are
-blocked. **Home** says **AI drafting is paused**, and the remaining texts
+blocked. **Home** shows **AI drafting is paused**, and the remaining texts
 [wait](/server/runs#held-work) until credits are available.
-An AI action you start yourself, such as
-an AI quality check, returns an error that says the credits are used up.
+An AI action you start yourself, such as an AI quality check, fails with the
+message that the credits are used up.
 Everything that does not call an AI provider keeps working: browsing content,
 editing by hand, running content memory lookups, pushing, and pulling.
 
@@ -69,7 +69,7 @@ runs without the billing pipeline and imposes no credit limit). See
 
 When three drafts of a file in one language still leave texts open, the runs
 stop drafting that file in that language, and the others go on. **AI could not
-draft some documents** under **Needs you** on **Home** names it. A change to the
+draft some documents** under **Needs you** on **Home** lists it. A change to the
 file's source, or a translation a person writes, returns the file to the runs.
 
 The cause can also be on the platform's side, such as a drafting fault that a
@@ -81,8 +81,8 @@ activity feed under the member's name.
 
 With the API, send
 `POST /api/v1/<workspace>/<project>/convergence/streams/<stream>/needs-person/try-again`.
-The body may name a `locale` and `items`; an empty body covers every file and
-language. The answer lists the `reopened` and `kept` rows and the `run_id` of
+The body may have a `locale` and `items`; an empty body covers every file and
+language. The response lists the `reopened` and `kept` rows and the `run_id` of
 the run that drafts them.
 
 ## Drafts fail the checks after a fix {#recheck}
@@ -100,8 +100,8 @@ in the audit log and the activity feed under the member's name.
 
 With the API, send
 `POST /api/v1/<workspace>/<project>/convergence/streams/<stream>/recheck`.
-The body may name a `locale`; an empty body covers every target language. The
-answer carries the `run_id` of the run that rechecks the stream.
+The body may have a `locale`; an empty body covers every target language. The
+response has the `run_id` of the run that rechecks the stream.
 
 ## A connector sync failed {#a-connector-sync-failed}
 
@@ -139,7 +139,7 @@ The Bowrain desktop app works against your server and keeps no copy of the
 content, so it needs a connection to that server.
 
 - **At launch**, the app shows that it can't reach your server. It retries on
-  its own and opens your workspace once the server answers. If the server URL
+  its own and opens your workspace once the server responds. If the server URL
   is wrong or the server has moved, choose **Use a different server** and sign
   in again.
 - **While you work**, the connection indicator shows that the server is out of
