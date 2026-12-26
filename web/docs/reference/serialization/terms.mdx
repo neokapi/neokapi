@@ -98,7 +98,7 @@ for the bundle because both are JSON:
 
 - **`--format json`** writes `{name, version, concepts}` and nothing else. It
   carries **no relations at all**, and its envelope has no `kind` marker, so
-  it cannot be sniffed, and a reader cannot tell which schema it is holding. It
+  a reader cannot detect its schema from the content. It
   is a convenience export for spreadsheets and scripts.
 - **`--format tbx`** is the industry interchange format. It has no
   representation for the cross-links that make a kapi concept useful inside

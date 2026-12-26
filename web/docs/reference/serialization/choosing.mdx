@@ -77,7 +77,7 @@ cleanly between the two, but they differ in structure, segmentation and
 serialization.
 
 The comparison targets **XLIFF 2.2**, which is published in two parts: **Part 1
-(Core)**, the structural and inline model every conformant tool understands,
+(Core)**, the structural and inline model every conformant tool supports,
 and **Part 2 (Extended)**, a set of optional modules (Translation Candidates,
 Glossary, Validation, Plural/Gender/Select, and more). The table below marks
 each capability that is defined in an Extended module, because older XLIFF 2.0 / 2.1
@@ -139,10 +139,10 @@ anchored to run-index ranges
 
 **Plural and select.** ICU plural and select constructs are first-class **Core**
 runs in KBF (a `pivot` plus a map of `Run[]` per form), so markup and
-placeholders inside a clause stay first-class and any tool can reason about the
+placeholders inside a clause stay first-class and any tool can process the
 whole group. XLIFF gained an equivalent only in 2.2, as the optional **Plural,
 Gender, and Select Module** in Part 2 (Extended); XLIFF 2.0 / 2.1 had no standard
-plural representation, and Core-only or older tooling still does not understand
+plural representation, and Core-only or older tooling still does not support
 the module. Every KBF reader handles plural and select; an XLIFF tool handles
 them only if it implements the module.
 

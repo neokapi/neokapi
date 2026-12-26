@@ -19,7 +19,7 @@ overview: |
   of several segments is written segment by segment. Content that no longer
   divides into the segments it was read with, such as an edit that joins two
   segments or one translation written for a unit translated segment by
-  segment, is refused and the document is left unwritten, so no words move
+  segment, is rejected and the document is left unwritten, so no words move
   from one segment into another. A translation written as one text for a unit
   read with no translation goes into the unit's first segment.
   The writer can emit any 2.x version: by default it preserves the input
@@ -92,7 +92,7 @@ parameters:
         condition: must be enabled for the rules to take effect
 processingNotes:
   - One block is emitted per translatable unit; inline elements become inline codes, and an unedited segment is written with its own bytes.
-  - Content that no longer divides into the segments a unit was read with, or inline codes no XLIFF 2 markup can express, are refused and the document is not written.
+  - Content that no longer divides into the segments a unit was read with, or inline codes no XLIFF 2 markup can express, are rejected and the document is not written.
   - The 2.0, 2.1, and 2.2 namespaces are accepted as a compatible family on read.
   - "A unit's `slr:sizeRestriction` (Size and Length Restriction module) is read as a hard character limit when the general profile in force, from the nearest `<slr:profiles>` in the unit, its groups or its file, is `xliff:codepoints`. For `a,b` the maximum `b` applies. A limit under another profile, or with no profile declared, counts no characters and is left in the document."
 examples:

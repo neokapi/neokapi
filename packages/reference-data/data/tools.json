@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T06:44:21Z",
+  "generatedAt": "2026-12-26T22:56:23Z",
   "kind": "tool",
   "entries": [
     {
@@ -417,7 +417,7 @@
         }
       },
       "doc": {
-        "overview": "The **Term Extract** tool sends each block's source text to a\nconfigured LLM provider and asks it to return notable terms, each with a short\ndefinition and domain. The extracted entries are recorded on the block's\nproperties as a terminology list. Blocks whose source is empty are skipped, and\nblocks with no terms found are left unchanged.\n\nBecause the tool calls an external model, it requires provider credentials. An\noptional subject domain can be supplied to bias extraction toward that field\n(for example medical, legal, or technology terminology). The results are\ncandidate terms intended for review and curation into a terms store, not\nauthoritative terminology.\n",
+        "overview": "The **Term Extract** tool sends each block's source text to a\nconfigured LLM provider and requests notable terms, each with a short\ndefinition and domain. The extracted entries are recorded on the block's\nproperties as a terminology list. Blocks whose source is empty are skipped, and\nblocks with no terms found are left unchanged.\n\nBecause the tool calls an external model, it requires provider credentials. An\noptional subject domain can be supplied to bias extraction toward that field\n(for example medical, legal, or technology terminology). The results are\ncandidate terms intended for review and curation into a terms store, not\nauthoritative terminology.\n",
         "parameters": {
           "api_key": {
             "description": "API key for the AI provider.",
@@ -585,7 +585,7 @@
         }
       },
       "doc": {
-        "overview": "The **AI Voice Check** tool sends each block's source text to a configured LLM\nprovider alongside the guidelines a voice profile carries, and reads back\nstructured findings over four dimensions (tone, style, clarity and brand\ncompliance), each with a severity, a message and a suggested rewrite. It\ncomputes an overall compliance score, records the score and any findings on the\nblock's properties, and attaches a `voice` annotation carrying both. A block\nwhose source text is empty or whitespace-only is skipped.\n\nA voice profile is the context type that says how content should read; a\nbrand's tone of voice is the common use of it. The profile reaches this tool\nthree ways: named by `profile_id` and resolved from the local store, supplied\nalready-resolved by the host (the `kapi voice` command, or a project's\n`defaults.voice` binding), or resolved lazily from the organizational context\nhierarchy on first use. With no profile the prompt carries no guidelines, and\nthe model is asked to judge against nothing.\n\nThis is the judged half of a pair. `voice-vocab-check` is the deterministic\nhalf, the profile's vocabulary and style patterns matched as rules, needing\nno credentials and no network. Run it first, so that the model\nis spent on what rules cannot decide.\n",
+        "overview": "The **AI Voice Check** tool sends each block's source text to a configured LLM\nprovider alongside the guidelines a voice profile carries, and reads back\nstructured findings over four dimensions (tone, style, clarity and brand\ncompliance), each with a severity, a message and a suggested rewrite. It\ncomputes an overall compliance score, records the score and any findings on the\nblock's properties, and attaches a `voice` annotation carrying both. A block\nwhose source text is empty or whitespace-only is skipped.\n\nA voice profile is the context type that describes how content should read; a\nbrand's tone of voice is the common use of it. The profile reaches this tool\nthree ways: selected with `profile_id` and resolved from the local store, supplied\nalready-resolved by the host (the `kapi voice` command, or a project's\n`defaults.voice` binding), or resolved lazily from the organizational context\nhierarchy on first use. With no profile the prompt carries no guidelines, and\nthe model has nothing to judge against.\n\nThis is the judged half of a pair. `voice-vocab-check` is the deterministic\nhalf, the profile's vocabulary and style patterns matched as rules, needing\nno credentials and no network. Run it first, so that the model\nis used only for what rules cannot check.\n",
         "parameters": {
           "api_key": {
             "description": "API key for the AI provider.",
@@ -1389,7 +1389,7 @@
         }
       },
       "doc": {
-        "overview": "The **External Command** tool pipes each block's text through an external\ncommand-line program and captures the program's standard output as the new\ntext. It lets a pipeline reuse an existing CLI filter (a custom normalizer,\na spell-fixer, a transliterator) without writing a native tool.\n\nText can be sent to the command on standard input or substituted into the\nargument list via the `${source}` and `${target}` placeholders. A command is\nrequired, and a target locale is required when applying to the target. Each\ninvocation has a timeout; the exit code is recorded on the block, and a\nnon-zero exit leaves the text unchanged and records the error.\n\n**This tool runs code the project chooses, so it is gated.** It is exec-class:\na project that names it in a flow runs commands with your privileges and your\nenvironment, and a project is bound by entering a directory. kapi therefore\nasks once per project, before anything else happens with it, and remembers the\nanswer; an unattended run with nobody to ask refuses rather than assumes.\n`KAPI_TRUST_EXEC=1` grants it where the pipeline author decides, rather than\nthe repository being processed. The same classification withholds this\ntool from the agent surface, from the engine API, and from any project arriving\ninside a `.kpz`. See\n[Execution trust](/contribute/architecture/engine/execution-trust).\n\n**A redaction policy applies.** The program may send what it reads anywhere,\nso in a project that declares a [redaction policy](/framework/redaction) the\nprogram reads each withheld value as its placeholder, such as\n`[REDACTED:Person]`, and kapi puts the original back into the program's\noutput. A flow that runs this tool needs a `redact` step ahead of it. An\noutput that drops, alters, repeats or adds a placeholder leaves the block\nunchanged and records a failing `external-command.redaction-placeholder`\nfinding that names the block and the placeholder. `kapi exec` and `kapi up`\nprint the findings and exit with code 3, the code a failed check uses.\n",
+        "overview": "The **External Command** tool pipes each block's text through an external\ncommand-line program and captures the program's standard output as the new\ntext. It lets a pipeline reuse an existing CLI filter (a custom normalizer,\na spell-fixer, a transliterator) without writing a native tool.\n\nText can be sent to the command on standard input or substituted into the\nargument list via the `${source}` and `${target}` placeholders. A command is\nrequired, and a target locale is required when applying to the target. Each\ninvocation has a timeout; the exit code is recorded on the block, and a\nnon-zero exit leaves the text unchanged and records the error.\n\n**This tool runs code the project chooses, so it is gated.** It is exec-class:\na project that uses it in a flow runs commands with your privileges and your\nenvironment, and a project is bound by entering a directory. kapi therefore\nprompts once per project, before anything else happens with it, and stores the\nanswer. An unattended run without a stored approval fails and runs nothing.\n`KAPI_TRUST_EXEC=1` approves it from the environment, which the pipeline author\ncontrols, and not from the repository being processed. The same classification withholds this\ntool from the agent surface, from the engine API, and from any project arriving\ninside a `.kpz`. See\n[Execution trust](/contribute/architecture/engine/execution-trust).\n\n**A redaction policy applies.** The program may send what it reads anywhere,\nso in a project that declares a [redaction policy](/framework/redaction) the\nprogram reads each withheld value as its placeholder, such as\n`[REDACTED:Person]`, and kapi puts the original back into the program's\noutput. A flow that runs this tool needs a `redact` step ahead of it. An\noutput that drops, alters, repeats or adds a placeholder leaves the block\nunchanged and records a failing `external-command.redaction-placeholder`\nfinding that shows the block and the placeholder. `kapi exec` and `kapi up`\nprint the findings and exit with code 3, the code a failed check uses.\n",
         "parameters": {
           "apply_source": {
             "description": "Process source text.",
@@ -1527,7 +1527,7 @@
         }
       },
       "doc": {
-        "overview": "The **Inline Codes Remove** tool removes inline-code runs (placeholders and\npaired open/close codes) from segment content, leaving the surrounding plain\ntext. It is useful when a downstream consumer wants the textual content\nwithout markup, for example to build a plain-text reference or to feed a tool\nthat cannot handle coded text.\n\nRemoval recurses into structured plural and select constructs so inline codes\ninside them are also stripped. By default it applies to the target (a target\nlocale is required) and includes non-translatable blocks. Line-break codes\ncan optionally be replaced with a space so adjacent words do not run together.\n",
+        "overview": "The **Inline Codes Remove** tool removes inline-code runs (placeholders and\npaired open/close codes) from segment content, leaving the surrounding plain\ntext. It is useful when a downstream consumer needs the textual content\nwithout markup, for example to build a plain-text reference or to feed a tool\nthat cannot handle coded text.\n\nRemoval recurses into structured plural and select constructs so inline codes\ninside them are also stripped. By default it applies to the target (a target\nlocale is required) and includes non-translatable blocks. Line-break codes\ncan optionally be replaced with a space so adjacent words do not run together.\n",
         "parameters": {
           "apply_source": {
             "description": "Strip inline codes from source segments.",
@@ -1810,7 +1810,7 @@
         "processingNotes": [
           "Operates on translatable blocks that have a target for the configured locale; other parts pass through unchanged.",
           "Dropped placeholders fail the check, and so do extra placeholders when flag_extra is enabled.",
-          "Text kept as written that the target changed or dropped fails the check, whatever flag_extra says."
+          "Text kept as written that the target changed or dropped fails the check, whatever the value of flag_extra."
         ],
         "examples": [
           {
@@ -2490,7 +2490,7 @@
         }
       },
       "doc": {
-        "overview": "The **Quality Check** tool compares each block's source with its translation\nin the language `--target-lang` names, and reports what it finds. `--mode`\nselects how:\n\n- `rules`, the default, runs deterministic checks locally. They cover empty\n  and identical targets, whitespace, doubled words, inline codes, span\n  constraints, characters, length, and, when enabled, consistency across the\n  run.\n- `ai` sends each translated block's source and translation to the provider\n  `--provider` names, which reviews the dimensions in `--checks`. A hosted\n  provider needs a credential. `--provider` and `--model` apply only in this\n  mode.\n\nThe tool reads a file that holds both languages, such as XLIFF, or a source\nfile with its translation passed as `--target \u003cfile\u003e`. Findings print on\nstandard output as a table, or as a JSON report with `--json`. The run writes\nno file unless `-o` or `--output-dir` names one. Each finding is marked as\nfailing or reported, and the run exits 0 whatever it finds. It exits 4 when it\ncompared no translation and reported nothing.\n",
+        "overview": "The **Quality Check** tool compares each block's source with its translation\nin the language set with `--target-lang`, and reports what it finds. `--mode`\nselects how:\n\n- `rules`, the default, runs deterministic checks locally. They cover empty\n  and identical targets, whitespace, doubled words, inline codes, span\n  constraints, characters, length, and, when enabled, consistency across the\n  run.\n- `ai` sends each translated block's source and translation to the provider\n  set with `--provider`, which reviews the dimensions in `--checks`. A hosted\n  provider needs a credential. `--provider` and `--model` apply only in this\n  mode.\n\nThe tool reads a file that holds both languages, such as XLIFF, or a source\nfile with its translation passed as `--target \u003cfile\u003e`. Findings print on\nstandard output as a table, or as a JSON report with `--json`. The run writes\nno file unless `-o` or `--output-dir` is set. Each finding is marked as\nfailing or reported, and the run exits 0 whatever it finds. It exits 4 when it\ncompared no translation and reported nothing.\n",
         "parameters": {
           "absolute_max_char_length": {
             "description": "Maximum number of characters allowed in a target.",
@@ -2598,7 +2598,7 @@
           },
           "check_source_inconsistency": {
             "description": "Fail a translation shared by different sources.",
-            "help": "Fails a block whose translation occurs earlier in the run for a different\nsource, and names the other sources.\n",
+            "help": "Fails a block whose translation occurs earlier in the run for a different\nsource, and lists the other sources.\n",
             "values": "`true` / `false` (default `false`)"
           },
           "check_span_constraints": {
@@ -2608,7 +2608,7 @@
           },
           "check_target_inconsistency": {
             "description": "Fail a source translated differently across the run.",
-            "help": "Fails a block whose source occurs earlier in the run with a different\ntranslation, and names the other translations.\n",
+            "help": "Fails a block whose source occurs earlier in the run with a different\ntranslation, and lists the other translations.\n",
             "values": "`true` / `false` (default `false`)"
           },
           "check_target_same_as_source": {
@@ -2693,7 +2693,7 @@
           },
           "mode": {
             "description": "How to check the translations.",
-            "help": "`rules` runs the deterministic checks below locally and calls no model.\n`ai` asks an AI provider to review each translation, using `provider`,\n`api_key`, `model` and `checks`. The rule toggles apply only to `rules`.\n",
+            "help": "`rules` runs the deterministic checks below locally and calls no model.\n`ai` sends each translation to an AI provider for review, using `provider`,\n`api_key`, `model` and `checks`. The rule toggles apply only to `rules`.\n",
             "values": "`rules` / `ai` (default `rules`)"
           },
           "model": {
@@ -2744,7 +2744,7 @@
           "The regex pattern pairs used by `check_patterns` are supplied programmatically, not as schema parameters.",
           "Requires a target language. The tool compares translations in that one language per run.",
           "Run on a translation file alone, the `rules` mode reads each block as untranslated and reports it as an empty target. Name the source file and pass the translation with `--target`.",
-          "A run with `--target` pairs one source file with one translation and refuses `-o` and `--output-dir`."
+          "A run with `--target` pairs one source file with one translation and rejects `-o` and `--output-dir`."
         ],
         "processingNotes": [
           "Operates on translatable blocks; non-translatable structure passes through unchanged.",
@@ -2900,7 +2900,7 @@
         }
       },
       "doc": {
-        "overview": "The **Recycle** tool queries a content memory (Memory) for each block's\nsource text and pre-fills the target with an approved answer for the same\nsource, or for a cosmetic edit of it: the same words, differing only in\npunctuation, case or spacing. It records the match score and type (`exact`\nor `cosmetic`) on the block. It requires a target language and a\ncontent-memory provider; without a content memory the tool has nothing to\nleverage.\n\nNo answer for different words is filled, however high it scores. When the\nsource has changed in substance, the translate step receives the block's\nprior version as a reference instead. An answer whose placeholders differ\nfrom the source's, or whose inline codes do not line up with the source's,\nis recorded and not filled. A no-query threshold lets the tool skip the\ncontent-memory lookup when an existing candidate already scores high\nenough. Optionally, all leveraged matches can be written to a TMX file.\n",
+        "overview": "The **Recycle** tool queries a content memory (Memory) for each block's\nsource text and pre-fills the target with an approved translation of the same\nsource, or for a cosmetic edit of it: the same words, differing only in\npunctuation, case or spacing. It records the match score and type (`exact`\nor `cosmetic`) on the block. It requires a target language and a\ncontent-memory provider; without a content memory the tool has nothing to\nleverage.\n\nNo translation of different words is filled, however high it scores. When the\nsource has changed in substance, the translate step receives the block's\nprior version as a reference instead. A match whose placeholders differ\nfrom the source's, or whose inline codes do not line up with the source's,\nis recorded and not filled. A no-query threshold lets the tool skip the\ncontent-memory lookup when an existing candidate already scores high\nenough. Optionally, all leveraged matches can be written to a TMX file.\n",
         "parameters": {
           "downgrade_identical_best_matches": {
             "description": "Reduce the score when multiple identical exact matches exist.",
@@ -3343,7 +3343,7 @@
         }
       },
       "doc": {
-        "overview": "The **Review** tool asks a configured LLM provider to review each\ntranslation and return a concise assessment: a score from 1 to 10, a brief\njudgement of accuracy and fluency, and a suggested improvement where warranted.\nThe review text is recorded on the block's properties along with the provider\nname. Blocks without a translation for the target locale are skipped.\n\nBoth a target locale and provider credentials are required, since the tool makes\nan external API call per block. Unlike the AI-judged check, which returns\nstructured findings, this tool produces a free-form review intended for human\nreviewers deciding whether a translation needs revision.\n",
+        "overview": "The **Review** tool sends each translation to a configured LLM\nprovider, which returns a concise assessment: a score from 1 to 10, a brief\njudgement of accuracy and fluency, and a suggested improvement where warranted.\nThe review text is recorded on the block's properties along with the provider\nname. Blocks without a translation for the target locale are skipped.\n\nBoth a target locale and provider credentials are required, since the tool makes\nan external API call per block. Unlike the AI-judged check, which returns\nstructured findings, this tool produces a free-form review intended for human\nreviewers deciding whether a translation needs revision.\n",
         "parameters": {
           "api_key": {
             "description": "API key for the AI provider.",
@@ -3460,7 +3460,7 @@
         }
       },
       "doc": {
-        "overview": "The **Script** tool runs a user-provided ES5 JavaScript program for every\npart in the stream. The script receives the current part as a `part` object\nand can read and modify block source and target text. It is an escape hatch\nfor bespoke transformations that no built-in tool covers.\n\nInside the script, `part.type` identifies the part and `part.block` exposes\nthe block (with `id`, `translatable`, `source`, and `targets`). Helper\nfunctions are available: `emit(part)` forwards a part, `skip()` drops the\ncurrent part, and `log(msg)` writes a message to standard error. When the\nscript neither emits nor skips, the part passes through with any in-place\ntext edits applied. The script is provided inline or read from a `.js` file.\n\n**This tool runs code the project chooses, so it is gated.** It is exec-class:\nthe project supplies the script, `file` reads a path it names, and a\nproject is bound by entering a directory. kapi therefore asks once per project,\nbefore anything else happens with it, and remembers the answer; an unattended\nrun with nobody to ask refuses rather than assumes. `KAPI_TRUST_EXEC=1` grants\nit where the pipeline author decides, rather than the repository being\nprocessed. The same classification withholds this tool from the agent surface,\nfrom the engine API, and from any project arriving inside a `.kpz`. See\n[Execution trust](/contribute/architecture/engine/execution-trust).\n",
+        "overview": "The **Script** tool runs a user-provided ES5 JavaScript program for every\npart in the stream. The script receives the current part as a `part` object\nand can read and modify block source and target text. It is an escape hatch\nfor bespoke transformations that no built-in tool covers.\n\nInside the script, `part.type` identifies the part and `part.block` exposes\nthe block (with `id`, `translatable`, `source`, and `targets`). Helper\nfunctions are available: `emit(part)` forwards a part, `skip()` drops the\ncurrent part, and `log(msg)` writes a message to standard error. When the\nscript neither emits nor skips, the part passes through with any in-place\ntext edits applied. The script is provided inline or read from a `.js` file.\n\n**This tool runs code the project chooses, so it is gated.** It is exec-class:\nthe project supplies the script, `file` reads a path the project gives, and a\nproject is bound by entering a directory. kapi therefore prompts once per project,\nbefore anything else happens with it, and stores the answer. An unattended run\nwithout a stored approval fails and runs nothing. `KAPI_TRUST_EXEC=1` approves\nit from the environment, which the pipeline author controls, and not from the\nrepository being processed. The same classification withholds this tool from the agent surface,\nfrom the engine API, and from any project arriving inside a `.kpz`. See\n[Execution trust](/contribute/architecture/engine/execution-trust).\n",
         "parameters": {
           "code": {
             "description": "Inline ES5 JavaScript source.",
@@ -3890,7 +3890,7 @@
         }
       },
       "doc": {
-        "overview": "The **Segmentation** tool marks sentence or chunk boundaries within each\nblock. It records them as a stand-off overlay and leaves the block's runs\nunchanged, so dropping the overlay restores the unsegmented block. `--engine`\nselects the segmenter:\n\n- `srx`, the default, finds sentence boundaries with built-in rules and needs\n  no configuration. `rules_path` loads an SRX 2.0 rules file in their place.\n- `uax29` applies the Unicode default sentence boundaries, with no\n  language-specific exceptions.\n- `llm` asks an AI provider for meaning-based chunks rather than sentences.\n\nPlugins can register further engines, which appear as options. Bilingual\nformats write the sentence layer as segments. A block that already has a\nlayer keeps it unless `overwrite_segmentation` is set.\n",
+        "overview": "The **Segmentation** tool marks sentence or chunk boundaries within each\nblock. It records them as a stand-off overlay and leaves the block's runs\nunchanged, so dropping the overlay restores the unsegmented block. `--engine`\nselects the segmenter:\n\n- `srx`, the default, finds sentence boundaries with built-in rules and needs\n  no configuration. `rules_path` loads an SRX 2.0 rules file in their place.\n- `uax29` applies the Unicode default sentence boundaries, with no\n  language-specific exceptions.\n- `llm` uses an AI provider to find meaning-based chunks rather than sentences.\n\nPlugins can register further engines, which appear as options. Bilingual\nformats write the sentence layer as segments. A block that already has a\nlayer keeps it unless `overwrite_segmentation` is set.\n",
         "parameters": {
           "credential": {
             "description": "Saved credential name (`llm` engine).",
@@ -3949,7 +3949,7 @@
           },
           "segment_target": {
             "description": "Segment the existing target.",
-            "help": "When enabled, the translation in the language `--target-lang` names is\nsegmented with the same engine. SRX rules are keyed by language, so each\nside gets its own language's rules.\n",
+            "help": "When enabled, the translation in the language set with `--target-lang` is\nsegmented with the same engine. SRX rules are keyed by language, so each\nside gets its own language's rules.\n",
             "values": "`true` / `false` (default `false`)"
           },
           "treat_isolated_codes_as_whitespace": {
@@ -4728,7 +4728,7 @@
         }
       },
       "doc": {
-        "overview": "The **Voice Vocabulary Check** tool is the deterministic gate a voice profile\ncarries: the forbidden terms, the competitor terms and the prohibited style\npatterns, matched over each block's source text with no model and no network.\nA forbidden term and a competitor term each fail the check unless the rule is\nmarked advisory, which makes a match report only; where the rule names a\nreplacement, the finding carries it as the suggestion. Terms match whole-word\nand Unicode-aware, so `use` never fires inside `user`; style patterns match as\nthe regular expression the author wrote them as.\n\nWhen the project binds a terms store, the tool enforces that too: the\nvocabulary the project *decided*, alongside the lists the profile carries. A\ncompetitor or forbidden entry fails unless it is marked advisory, and a\nretired one only reports, the softer reading for a word that was the\nproject's own until a decision replaced it. The alternative comes from the concept: its preferred\nterm in the same language, or the replacement the term's note names. Lookup\nasks in the block's own language and, when that names a region, in the bare\nlanguage beneath it, so a project writing `en-GB` is still held to a decision\nrecorded as `en`.\n\nFindings and an overall score are attached as a `voice` annotation. The profile\nand the terms store are supplied by the host rather than by step configuration:\n`kapi.yaml` names this tool as a step (`kapi init` scaffolds exactly that) and the\nproject's `defaults.voice` binding decides what it enforces. The standalone\ncommand is `kapi check --profile`.\n\nThis is the half to run before `voice-check`, its LLM-judged sibling: what a\nrule can decide should not be spent on a model.\n",
+        "overview": "The **Voice Vocabulary Check** tool is the deterministic gate a voice profile\ncarries: the forbidden terms, the competitor terms and the prohibited style\npatterns, matched over each block's source text with no model and no network.\nA forbidden term and a competitor term each fail the check unless the rule is\nmarked advisory, which makes a match report only; where the rule has a\nreplacement, the finding carries it as the suggestion. Terms match whole-word\nand Unicode-aware, so `use` never fires inside `user`; style patterns match as\nthe regular expression the author wrote them as.\n\nWhen the project binds a terms store, the tool enforces that too: the\nvocabulary the project *decided*, alongside the lists the profile carries. A\ncompetitor or forbidden entry fails unless it is marked advisory, and a\nretired one only reports, the softer reading for a word that was the\nproject's own until a decision replaced it. The alternative comes from the concept: its preferred\nterm in the same language, or the replacement in the term's note. The\nlookup uses the block's own language and, when that has a region, also the bare\nlanguage beneath it, so a project writing `en-GB` is still held to a decision\nrecorded as `en`.\n\nFindings and an overall score are attached as a `voice` annotation. The profile\nand the terms store are supplied by the host rather than by step configuration:\n`kapi.yaml` lists this tool as a step (`kapi init` scaffolds exactly that) and the\nproject's `defaults.voice` binding sets what it enforces. The standalone\ncommand is `kapi check --profile`.\n\nThis is the half to run before `voice-check`, its LLM-judged sibling: a\nmodel call is unnecessary for what a rule can check.\n",
         "limitations": [
           "The profile and the terms store are supplied programmatically; neither is a schema parameter.",
           "Matching is lexical, whole-word and case-insensitive, with no account of inflection or morphology.",

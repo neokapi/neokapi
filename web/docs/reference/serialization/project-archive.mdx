@@ -72,7 +72,7 @@ travel small is what `zip` and `gzip` are for.
 The suffix identifies a bundle wherever it sits: a project puts one
 wherever it likes and may keep several. An import reads the bundles in the
 layout it is given ([Context files](/reference/project-manifest#context-files)),
-and an explicit `-o` path names one outright.
+and an export writes one to the path you give with `-o`.
 
 ### Where a bundle sits when nothing binds it {#where-a-bundle-sits-when-nothing-binds-it}
 
@@ -110,8 +110,8 @@ project.kpz
 ```
 
 The memory and terms members use the conventional bare names, not the compound
-suffix, so unzipping a package by hand gives you the spelling the rest of the
-tooling teaches. Member names are cosmetic: unpacking routes each member by the
+suffix, so unzipping a package by hand gives you the file names that the rest of the
+tooling uses. Member names are cosmetic: unpacking routes each member by the
 manifest's `contentType`, never by its filename.
 
 (A `.kpz` also carries the **project manifest**, as the `recipe` block of its own `manifest.json` (flows, plugins,
@@ -136,7 +136,7 @@ unpacking can seed a fresh [project store](/kapi/project-store) (content
 memory, terms and blocks alike), and the regenerable caches (parse cache, sync
 hashes) rebuild faithfully from it. The manifest's per-member SHA-256 and Merkle `rootHash` give
 the package, and each member, a stable content identity; unpacking verifies
-both before trusting the contents.
+both before it uses the contents.
 
 ### What a package leaves out {#what-a-package-leaves-out}
 

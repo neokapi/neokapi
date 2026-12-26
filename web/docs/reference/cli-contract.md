@@ -11,7 +11,7 @@ kapi's core verbs follow a documented, golden-tested machine contract, so script
 
 Compatibility: the JSON documents below are a stable contract. Fields may be added in a release; existing field names and types do not change. The shapes are locked by golden tests (`cli/contract_golden_test.go`).
 
-Three exceptions have been made. In 1.3 the content-memory counts in the `kapi merge` result became `memory_new` and `memory_updated`, and the exact-match count in the `kapi up --plan` result became `memory_exact`; earlier releases wrote `tm_new`, `tm_updated` and `tmExact`. Releases up to 1.3 also wrote the `kapi up` result, the `kapi up --plan` result and the `kapi up --json` events with camelCase field names (`shipState`, `missingTarget`, `maxPasses`, `viaTM`). They are now snake_case (`ship_state`, `missing_target`, `max_passes`, `via_memory`), and a script reading the old names needs updating. The flow trace file that `--trace` writes used camelCase too (`durationUs`, `nodeId`, `afterNode`) and is now snake_case (`duration_us`, `node_id`, `after_node`). The flow lab refuses a trace with the old names; re-record it with `kapi run --trace <file>`.
+Three exceptions have been made. In 1.3 the content-memory counts in the `kapi merge` result became `memory_new` and `memory_updated`, and the exact-match count in the `kapi up --plan` result became `memory_exact`; earlier releases wrote `tm_new`, `tm_updated` and `tmExact`. Releases up to 1.3 also wrote the `kapi up` result, the `kapi up --plan` result and the `kapi up --json` events with camelCase field names (`shipState`, `missingTarget`, `maxPasses`, `viaTM`). They are now snake_case (`ship_state`, `missing_target`, `max_passes`, `via_memory`), and a script reading the old names needs updating. The flow trace file that `--trace` writes used camelCase too (`durationUs`, `nodeId`, `afterNode`) and is now snake_case (`duration_us`, `node_id`, `after_node`). The flow lab rejects a trace with the old names; re-record it with `kapi run --trace <file>`.
 
 ## Field names {#field-names}
 
@@ -43,7 +43,7 @@ Color is off whenever stdout is not a terminal, so piping or redirecting always 
 
 kapi has one palette and no light or dark setting. Every color in it clears the WCAG contrast bar for UI text on any terminal background: white, black, Solarized, One Dark, Dracula alike.
 
-That also means kapi never queries the terminal for its background color. Terminals answer such a query on **stdin**, which kapi's own commands read (`kcat -`), and a terminal that does not answer leaves the raw escape sequence in the output, corrupting piped output, CI logs, and recorded sessions.
+That also means kapi never queries the terminal for its background color. A terminal sends its response to such a query on **stdin**, which kapi's own commands read (`kcat -`), and a terminal that sends none leaves the raw escape sequence in the output, corrupting piped output, CI logs, and recorded sessions.
 
 ## Result documents {#result-documents}
 
@@ -71,7 +71,7 @@ A single-file run reports the flow and the paths involved; a batch run reports t
 
 ### `kapi up` and `kapi status` {#kapi-up-and-kapi-status}
 
-`kapi up --json` reports the run, and `kapi status --json` the project's standing. Both include `unread_media` when a file in a media format (audio, image, video) was last read without the engine plugin its content needs. Each entry names the file, its collection and the engines it needs. Such a file gets no target; once the engine is installed, the next run reads it again. A run with any `unread_media` reports `converged: false` and exits 0, as for a file whose reader plugin is not installed: a missing engine on a build machine does not fail the build.
+`kapi up --json` reports the run, and `kapi status --json` the project's standing. Both include `unread_media` when a file in a media format (audio, image, video) was last read without the engine plugin its content needs. Each entry has the file, its collection and the engines it needs. Such a file gets no target; once the engine is installed, the next run reads it again. A run with any `unread_media` reports `converged: false` and exits 0, as for a file whose reader plugin is not installed: a missing engine on a build machine does not fail the build.
 
 ```json
 {
@@ -170,10 +170,10 @@ Under `--json` (or `--jq` / `--output-format=json`), a failing command prints a 
 | Code | Symbol | Meaning |
 | --- | --- | --- |
 | 0 | (none) | Success |
-| 1 | `error` | Operational error. `kapi up` and `kapi merge` exit 1 too when they left a translated file as it is because it is in [another language](/reference/project-manifest#the-language-of-a-target-file) than the project asks for. Every other file is written, and the result names the file in `warnings` under `target.other_language` |
+| 1 | `error` | Operational error. `kapi up` and `kapi merge` exit 1 too when they left a translated file as it is because it is in [another language](/reference/project-manifest#the-language-of-a-target-file) than the project sets for it. Every other file is written, and the result lists the file in `warnings` under `target.other_language` |
 | 2 | `usage` | Usage / invocation error (also grep-style "trouble" for the toolbox utilities) |
-| 3 | `gate` | A check failed: at least one finding fails (`kapi check`, `kapi check --ship`, `kapi voice check`), distinct from an operational error so CI can tell "the content isn't good enough" from "the tool broke". `kapi exec external-command`, and `kapi up` over a flow that runs it, exit 3 too under a redaction policy when the program's output drops, alters, repeats or adds a redaction placeholder; each such block keeps its content and the report names it under `external-command.redaction-placeholder` |
-| 4 | `did_not_run` | `kapi check` reached no verdict: it checked no content (an empty file, or one with no text kapi can read), or one of its checks reported nothing on the known-bad sample it runs beside the content. `kapi exec <check>` exits 4 too when the tool compares a source with its translation and no block it read held one; the report names `--target`. Never a pass |
+| 3 | `gate` | A check failed: at least one finding fails (`kapi check`, `kapi check --ship`, `kapi voice check`), distinct from an operational error so CI can distinguish "the content isn't good enough" from "the tool broke". `kapi exec external-command`, and `kapi up` over a flow that runs it, exit 3 too under a redaction policy when the program's output drops, alters, repeats or adds a redaction placeholder; each such block keeps its content and the report lists it under `external-command.redaction-placeholder` |
+| 4 | `did_not_run` | `kapi check` reached no verdict: it checked no content (an empty file, or one with no text kapi can read), or one of its checks reported nothing on the known-bad sample it runs beside the content. `kapi exec <check>` exits 4 too when the tool compares a source with its translation and no block it read held one; the message in the report gives the `--target` flag to pass. Never a pass |
 | 130 | `signal` | Interrupted (SIGINT/SIGTERM); no error line is printed |
 
 The toolbox utilities (`kgrep`) additionally use grep-parity semantics: exit 1 with no message when nothing matched.
@@ -182,7 +182,7 @@ The toolbox utilities (`kgrep`) additionally use grep-parity semantics: exit 1 w
 
 kapi stores each checkout's own state outside the checkout, in a directory of its own under the data root: the project store and caches under `work/`, the sync state under `sync/`, the redaction vault under `vault/` and the saved filters in `filters.local.json`. `kapi state path` prints the directory, and `kapi state path --json` also gives `parse_cache`, the directory the parse cache resolved to. kapi reads no state from inside a checkout.
 
-`KAPI_PARSE_CACHE_DIR` moves the parse cache out of the state directory, to a directory a CI cache can name. It must be an absolute path outside the checkout (outside the git work tree that holds the project, or the project when none does) and not a link, and on Linux and macOS a directory you own that no other user can reach; kapi creates it that way when it is missing, refuses a directory that breaks one of these rules with a message naming the rule and the path, and never changes the mode of a directory it did not create. On Windows only the directory and the link are checked, because access there is an access control list, which kapi does not read. Several checkouts and projects can share one directory.
+`KAPI_PARSE_CACHE_DIR` moves the parse cache out of the state directory, to a directory a CI cache can store. It must be an absolute path outside the checkout (outside the git work tree that holds the project, or the project when none does) and not a link, and on Linux and macOS a directory you own that no other user can reach; kapi creates it that way when it is missing, rejects a directory that breaks one of these rules with a message that gives the rule and the path, and never changes the mode of a directory it did not create. On Windows only the directory and the link are checked, because access there is an access control list, which kapi does not read. Several checkouts and projects can share one directory.
 
 The directory is found by the checkout's location and the identity of its folder, never by anything the checkout contains. What you see:
 
@@ -193,17 +193,17 @@ The directory is found by the checkout's location and the identity of its folder
 - **Another folder at a location where a checkout was** (one deleted and another cloned in its place): no state. When the earlier checkout had a vault, sync state or saved filters, kapi keeps them and prints that once. When that state belongs to this project, kapi prints the `kapi state relink` command for it; when it belongs to another project, kapi reports that and leaves it where it is.
 - **State an earlier kapi left in the checkout's `.kapi/`:** kapi prints once that `.kapi/work` is not used, and that the vault, sync state or filters there need `kapi state import -p <project>`.
 
-`kapi state import` and `kapi state relink` list every file with its size and the server any sync state was issued by, ask you to confirm (or take `--yes`), take exactly what they listed, and refuse a link or an irregular file. `import` leaves the copies in `.kapi/` unless you pass `--remove`. An agent cannot run either.
+`kapi state import` and `kapi state relink` list every file with its size and the server any sync state was issued by, ask you to confirm (or take `--yes`), take exactly what they listed, and reject a link or an irregular file. `import` leaves the copies in `.kapi/` unless you pass `--remove`. An agent cannot run either.
 
 `kapi state relink` takes only this project's state. kapi records the project (the `id:` in `kapi.yaml`, and its name) beside each checkout's state, and rejects state recorded for another project, printing both names, so one project's vault and server sign-in stay out of another project's checkout. When the record does not show which project the state belongs to (an earlier kapi wrote it, or a `kapi.yaml` has no `id:`), relink brings the saved filters and leaves the vault and the sync state where they are; pass `--same-project` to take those too. The sync state is bound to one server project, and relink brings it only to a `kapi.yaml` that connects to that server project; when `kapi.yaml` connects to none, only with `--same-project`. Relink removes the directory it took from only once every file is in place and read back, and prints that before you confirm. `kapi init --mint-id` gives a `kapi.yaml` an id.
 
-A claim token in the sync state is sent only to the server and project the sync state records it for. A sync state that records none sends no token, and kapi prints the reason.
+A claim token in the sync state is sent only to the server and project the sync state records it for. When the sync state records none, kapi sends no token and prints the reason.
 
 kapi does not query git about a checkout's state. A `.kapi/work/`, `.kapi/sync/`, `.kapi/vault/` or `.kapi/filters.local.json` that a repository commits is never read as kapi's state, so you can remove it from the repository at your own pace.
 
 ## Streaming progress: `--progress jsonl` {#streaming-progress---progress-jsonl}
 
-`run`, `extract`, and `merge` accept `--progress jsonl`, which streams progress events to **stderr** as NDJSON (one JSON object per line) while stdout stays reserved for the final result. The events use the flow-run event vocabulary (the same shapes the Kapi Desktop run sink receives), with `flow` naming the verb or flow:
+`run`, `extract`, and `merge` accept `--progress jsonl`, which streams progress events to **stderr** as NDJSON (one JSON object per line) while stdout stays reserved for the final result. The events use the flow-run event vocabulary (the same shapes the Kapi Desktop run sink receives), with the verb or flow in `flow`:
 
 | `type` | Meaning | Key fields |
 | --- | --- | --- |
@@ -232,8 +232,8 @@ mean opposite things:
 
 | What happened | kapi's behaviour |
 | --- | --- |
-| **You stopped reading**: `kapi up --json \| head`, a `jq` filter that exits, a watching UI that disconnects | The stream stops, quietly, and the run is not failed. Failing a run because its reader walked away would be worse than the silence. On a shell pipe the process is normally terminated by `SIGPIPE` before the write even returns, giving the conventional `141` exit; either way nothing is printed. |
-| **The write failed**: a full disk, a closed file, an unwritable destination | One message on stderr (or the JSON error envelope) naming the stream and counting what got through, and a non-zero exit. A consumer must never believe a truncated stream. |
+| **You stopped reading**: `kapi up --json \| head`, a `jq` filter that exits, a watching UI that disconnects | The stream stops, quietly, and the run is not failed. A reader that stops early is no error of the run. On a shell pipe the process is normally terminated by `SIGPIPE` before the write even returns, giving the conventional `141` exit; either way nothing is printed. |
+| **The write failed**: a full disk, a closed file, an unwritable destination | One message on stderr (or the JSON error envelope) with the stream and the number of records written and lost, and a non-zero exit. A consumer must never treat a truncated stream as complete. |
 
 ```console
 $ kapi up --json > /mnt/full/out.ndjson
@@ -245,7 +245,7 @@ $ echo $?
 The distinction is drawn structurally (`errors.Is` against `syscall.EPIPE` and
 `io.ErrClosedPipe`, plus the Windows broken-pipe errnos), never by matching the
 message text. Under `--progress jsonl` the exit code is the signal to read:
-when the failing writer *is* stderr, the message has nowhere to land.
+when the failing writer *is* stderr, the message cannot be printed.
 
 ## Streaming inspection: `kapi inspect --jsonl` {#streaming-inspection-kapi-inspect---jsonl}
 
@@ -253,15 +253,15 @@ For streaming block content, `kapi inspect --jsonl` emits one JSON object per bl
 
 ## Change sets: `kapi apply` {#change-sets-kapi-apply}
 
-`kapi apply` reads a `kapi.change/v1` change set: one JSON object with its operations under `ops`, JSONL with the envelope fields on the first line and one operation per line, or a JSON array of operations. `kapi apply --schema` prints its JSON Schema, generated from the Go types and pinned by a golden file (`core/change/testdata/schema.golden.json`). Decoding is strict: an unknown field or operation is refused with its JSON pointer. An entry of the earlier shape (`kind`, `file`, `id`, `content_hash`) is refused with a message naming the operation that takes its place. A change set with no operation (`"ops": []`) applies and changes nothing.
+`kapi apply` reads a `kapi.change/v1` change set: one JSON object with its operations under `ops`, JSONL with the envelope fields on the first line and one operation per line, or a JSON array of operations. `kapi apply --schema` prints its JSON Schema, generated from the Go types and pinned by a golden file (`core/change/testdata/schema.golden.json`). Decoding is strict: an unknown field or operation is rejected with its JSON pointer. An entry of the earlier shape (`kind`, `file`, `id`, `content_hash`) is rejected with a message that gives the operation to use instead. A change set with no operation (`"ops": []`) applies and changes nothing.
 
-Every position in a change set names the edition at the revision its operation's `if_match` names: an edit's `start` and `end`, a run `range`, and the run index of a `path`. When an earlier operation of the set changed the same edition, `kapi apply` moves each position past that change, so the fixes `kapi check --json` prints for different words of one block apply together (`kapi check --json | jq '{ops: [.findings[].fix | select(.)]}' | kapi apply -`). A position inside text an earlier operation changed is refused as `guard` with subcode `overlap`, naming both operations. A `find` matches the text as the earlier operations left it.
+Every position in a change set refers to the edition at the revision in its operation's `if_match`: an edit's `start` and `end`, a run `range`, and the run index of a `path`. When an earlier operation of the set changed the same edition, `kapi apply` moves each position past that change, so the fixes `kapi check --json` prints for different words of one block apply together (`kapi check --json | jq '{ops: [.findings[].fix | select(.)]}' | kapi apply -`). A position inside text an earlier operation changed is rejected as `guard` with subcode `overlap`, and the error gives both operations. A `find` matches the text as the earlier operations left it.
 
-`--json` prints the result as `kapi.change-result/v1`: the set's `status` (`applied`, `refused`, `previewed` or `partial`), each document's digests before and after, and one result per operation with its `status` (`applied`, `unchanged`, `refused`, `not_applied` or `previewed`), its revisions, and on a refusal an `error` whose `code` is one of a closed set. A `stale` refusal carries the edition's `current` revision and text. A change set that does not decode, or contradicts itself (code comments beside documents, a file outside the project beside one in it), is answered with the same shape, `status` `refused`, no operations, and the `error`, with its JSON `pointer` where a field is at fault, and exits `2`. `--dry-run` writes nothing and gives each document its `diff`; `--print-ops` prints the change set as decoded and applies nothing.
+`--json` prints the result as `kapi.change-result/v1`: the set's `status` (`applied`, `refused`, `previewed` or `partial`), each document's digests before and after, and one result per operation with its `status` (`applied`, `unchanged`, `refused`, `not_applied` or `previewed`), its revisions, and on a refusal an `error` whose `code` is one of a closed set. A `stale` refusal carries the edition's `current` revision and text. A change set that does not decode, or contradicts itself (code comments beside documents, a file outside the project beside one in it), returns the same shape: `status` `refused`, no operations and the `error`, with its JSON `pointer` where a field is at fault. The command then exits `2`. `--dry-run` writes nothing and gives each document its `diff`; `--print-ops` prints the change set as decoded and applies nothing.
 
-The exit status follows the result: `0` when the change set applied or previewed; `2` when it does not decode, contradicts itself, or an operation is refused `invalid`; `5` when a backend did not answer (`unreachable`); `3` for every other refusal, for a change set that landed in part, and, under the enforcing gate, for a written code comment whose check fails. A refusal writes nothing. `ksed --print-ops` prints a change set in the same contract, which `kapi apply` applies as printed, from any directory of the project.
+The exit status follows the result: `0` when the change set applied or previewed; `2` when it does not decode, contradicts itself, or an operation is refused as `invalid`; `5` when a backend did not respond (`unreachable`); `3` for every other refusal, for a change set that landed in part, and, under the enforcing gate, for a written code comment whose check fails. A refusal writes nothing. `ksed --print-ops` prints a change set in the same contract, which `kapi apply` applies as printed, from any directory of the project.
 
-The flow commands take `--print-ops` too: `kapi translate`, `kapi pseudo-translate`, `kapi run`, `kapi up` (one pass, on this machine) and `kapi exec <tool>` for a tool that writes files. The run reads and runs its tools as it would, writes no file of the project, records no change and absorbs nothing into the content memory, and prints one change set: for each document, the difference between each block as it was read and as the run would write it, each operation guarded by the revision `kapi inspect` reads, each translation's `set_content` carrying its `basis`, and each operation on a translation stating in `origin` the tool that produced it (`tool`, with the `kind` and `engine` it drew on). `kapi apply` of that change set writes the bytes the run would have written, and records the edit as the applier's: the origin is not kept, and once the change lands `kapi apply` prints a one-line `note:` on stderr naming the tools and saying so. A run that would change nothing prints a change set with no operation, which applies and writes nothing. Every file the change set leaves out is named on stderr: a target file `kapi apply` would write other bytes into than the run (the run writes it whole from its source, so an entry only the target holds, or a block the source gained that `kapi apply` cannot add to the file, or adds in another place), a file the project does not keep the edition in (an `-o` path), a conversion, an export, an archive, and the files of a locale `kapi up` would hold back at its ship gate. In a project, `kapi translate`, `kapi pseudo-translate` and `kapi run` without `-o` write no file and print an empty change set. `kapi exec` over a file of the project the command resolves names it as `kapi apply` in that project does.
+The flow commands take `--print-ops` too: `kapi translate`, `kapi pseudo-translate`, `kapi run`, `kapi up` (one pass, on this machine) and `kapi exec <tool>` for a tool that writes files. The run reads and runs its tools as it would, writes no file of the project, records no change and absorbs nothing into the content memory, and prints one change set: for each document, the difference between each block as it was read and as the run would write it, each operation guarded by the revision `kapi inspect` reads, each translation's `set_content` carrying its `basis`, and each operation on a translation with the tool that produced it in `origin` (`tool`, with the `kind` and `engine` it drew on). `kapi apply` of that change set writes the bytes the run would have written, and records the edit as the applier's: the origin is not kept, and once the change lands `kapi apply` prints a one-line `note:` about this on stderr, with the tools. A run that would change nothing prints a change set with no operation, which applies and writes nothing. Every file the change set leaves out is listed on stderr: a target file `kapi apply` would write other bytes into than the run (the run writes it whole from its source, so an entry only the target holds, or a block the source gained that `kapi apply` cannot add to the file, or adds in another place), a file the project does not keep the edition in (an `-o` path), a conversion, an export, an archive, and the files of a locale `kapi up` would hold back at its ship gate. In a project, `kapi translate`, `kapi pseudo-translate` and `kapi run` without `-o` write no file and print an empty change set. For a file of the project it resolves, `kapi exec` writes the same path in the change set as `kapi apply` in that project.
 
 Every flow command writes a file only while its content is unchanged since the run began. A file that changed meanwhile is not overwritten; inside a project the run applies its own changes to it again, and when an edition the run changed has moved too the file is left as it is and the command fails and prints its name.
 
@@ -280,7 +280,7 @@ An application reads and changes content through one of four channels. Each impl
 
 The [MCP server](/reference/mcp) (`kapi mcp`) is part of the same contract: its tool names and input schemas are a stable surface for agent integrations, locked by a snapshot test (`kapi/cmd/kapi/mcp_snapshot_test.go`). New tools and new optional fields may be added; existing tools are not renamed or removed, and existing fields do not change type, without an explicit, documented decision.
 
-The `kapi.change/v1` freeze is one such decision. `apply_edits` reads `find` as placeholder text, takes an optional `path` on a `replace_text` operation, and names a piece of evidence's block `evidence[].block`; `context_note` names it `block` too. `kapi/cmd/kapi/testdata/mcp_tools.frozen.json` holds the frozen surface: a test refuses a tool that is gone and an input schema that no longer extends its frozen one, and the golden, which the snapshot test regenerates, shows every change in review. `apply_edits` declares its result with the generated `kapi.change-result/v1` schema.
+The `kapi.change/v1` freeze is one such decision. `apply_edits` reads `find` as placeholder text, takes an optional `path` on a `replace_text` operation, and takes the block of a piece of evidence as `evidence[].block`; `context_note` takes it as `block` too. `kapi/cmd/kapi/testdata/mcp_tools.frozen.json` holds the frozen surface: a test fails when a tool is gone or an input schema no longer extends its frozen one, and the golden, which the snapshot test regenerates, shows every change in review. `apply_edits` declares its result with the generated `kapi.change-result/v1` schema.
 
 The snake_case rule for config keys is another. The input fields of a registry tool on the MCP surface are its config keys, so `translate` takes `api_key`, `batch_concurrency`, `context_window` and `skip_matched`, `redact` takes `entity_types` and `rules_path`, and `term-check` takes `case_sensitive`. The frozen file records the rename.
 
@@ -311,7 +311,7 @@ same optional `point`. `voice.selection` is `project`,
 `override` or `none`. Missing context metadata means unreported selection.
 CLI file checks, MCP file/draft checks and source-content release checks supply
 it. Explicit voice overrides retain their behavior and are identified as
-`override`; MCP field descriptions state that omitting overrides preserves
+`override`; the MCP field descriptions document that omitting overrides preserves
 file-scoped project guidance. See [Checks](/framework/checks) for interpretation.
 
 The optional `evaluation` object is additive to `kapi.check/v2` and records what
@@ -328,7 +328,7 @@ they are, and the human output carries none of it. Every producer of a
 the MCP `check_file` and `check_text` tools. `kapi check --ship` reports gates,
 not a Report, and carries the same `evaluation` object at its top level,
 assembled once for the whole run: `analyzers` covers the analyzers of every
-gate, and `plugins` names every plugin any gate reached, whether it read a
+gate, and `plugins` lists every plugin any gate reached, whether it read a
 format, located a language's comments or ran an analysis. The findings roll-up
 of `kapi exec <check>` carries none. The `ship_gates` golden under
 `host/testdata/evaluation/` pins the gate output with the record. See
@@ -346,7 +346,7 @@ for the codes.
 
 The edit tools carry the change contract
 ([the change contract](/contribute/architecture/engine/the-change-contract)). `read_blocks` reads
-a document's blocks with the `ref` and `rev` each operation names, and
+a document's blocks with the `ref` and `rev` each operation takes, and
 `review_block` reads one block's review picture with the `ref` and `rev` of the
 edition under review, and the block itself under `block`. `apply_edits` takes a `kapi.change/v1` change set: its input
 schema is the change-set schema, which the snapshot records in full, with the
@@ -366,8 +366,8 @@ seen: a file (`path`, `block`, `quote`) or a web page (`url`). A change set
 takes no actor: `apply_edits` sends every change set as the calling agent in
 the server's session, so the change policy rejects its term, content-memory
 and `kapi.yaml` operations, a `decide` other than `prereview`, an `if_match` of `*` and
-the `report` gate, and `kapi apply` records the person or agent its
-environment names. See
+the `report` gate, and `kapi apply` records the person or agent set in
+its environment. See
 [Growing context](/kapi/context-decisions).
 
 Two tools record and read a project's context history: `context_note` and
@@ -392,7 +392,7 @@ one recording tool, with the frozen surface edited by hand to match.
 
 None of them takes an actor. The kind is `agent`, the name is the client's own
 `initialize` name, and the session is minted once per server process, so an
-argument naming an actor or a session is refused by the schema. Evidence is
+argument for an actor or a session is rejected by the schema. Evidence is
 required where a rule is stated: `context_note` rejects a term rule, or a
 change from one wording to another, with no `path`. A recorded operation is a suggestion, so a check reports it with
 `"fails": false` and `"suggested": true`, and it applies only at the part of the
@@ -402,8 +402,8 @@ project its `path` belongs to until a person widens it. The record has
 The MCP tool set excludes keeping, dropping, widening, resetting and syncing.
 The context policy reserves those operations for people, who make them with
 `kapi context review`, `kapi context reset` and `kapi context sync`. A
-`withdraw` takes back only what the same session recorded. A by-location context answer and a
-`context_search` answer carry a `suggestions` array, each entry with `status`
+`withdraw` takes back only what the same session recorded. A by-location context result and a
+`context_search` result carry a `suggestions` array, each entry with `status`
 `suggested` or `contested`, `contested_by` and `suggested_by`. See
 [Growing context](/kapi/context-decisions).
 
@@ -415,8 +415,8 @@ written `kind:id` and returns one shelf per relation, each with `relation`,
 next, and `relation` with `offset` pages one shelf. `context_similar` takes a
 `block` and a `mode` (`point`, `terms` or `wording`), and marks a wording match
 `approximate`. `context_map` returns `tiles` with block counts and `health`, and
-names in `unavailable` each health measure the project cannot answer. Its
-`measures` say how a number is counted, in one sentence for each. All three
+lists in `unavailable` each health measure the project cannot provide. Its
+`measures` describe how each number is counted, in one sentence each. All three
 read and record nothing. They were added in one additive change.
 
 `context_lens`, in parity with `kapi context map --lens` and served in the
@@ -426,12 +426,12 @@ an optional `group_by` (`status` for terms, `kind` for people), and for the
 time strip `period` and `periods`. It returns `tiles`, each with a `ref` to
 open, a `size`, the `group` it falls in and a `shade` (`breaks`,
 `suggestions`, `findings`, `failing_tone`, `waiting`), and a time tile's
-`kinds`, `from` and `until`. A measure the project cannot answer is named in
-`unavailable`, and `measures` says how the others are counted. It reads and records nothing. It was added in one additive
+`kinds`, `from` and `until`. A measure the project cannot provide is listed in
+`unavailable`, and `measures` describes how the others are counted. It reads and records nothing. It was added in one additive
 change.
 
 `context_impact`, in parity with `kapi context impact` and served in the same
-`explore` set, says what a proposed governance change would do without making
+`explore` set, shows what a proposed governance change would do without making
 it. It takes a `kind` (`move` with `collection` and `to`, `voice` with
 `product` and `voice`, or `term_rule` with `term`, `replacement` and optional
 `scope` and `locale`) and returns `evaluated`, one entry in `scopes` per
@@ -441,7 +441,7 @@ collection with its `before` and `after` point and voice and, per language,
 the reason in `unsupported`. It reads and records nothing. It was added in one
 additive change.
 
-Two more tools in the `explore` set answer how governance applies, in parity
+Two more tools in the `explore` set show how governance applies, in parity
 with `kapi context explain` and `kapi context decision`. `context_explain`
 takes a `block` or a project-relative `path` and returns one entry per aspect
 in `aspects`, each with `aspect`, `status` (`resolved`, `unavailable` or
@@ -462,18 +462,18 @@ The `up` tool takes an optional `local` field, mirroring `kapi up --local`: in a
 
 `context_redraft`, in parity with `kapi context redraft` and served in the `review` set, drafts one block again into one language. It takes a `decision` written `document|unit|variant`, or a `block` with a `locale`, plus an optional `file` when two files hold the block's content key and `local` for a project whose `kapi.yaml` declares a server. It returns `document`, `unit`, `locale`, the new `target`, its `status` (`draft`), the `producer` (`ai` or `mt`) and `engine`, and `flow` (`redraft`), the origin the edit is recorded under. It was added in one additive change.
 
-## Running commands that `kapi.yaml` names {#running-commands-a-recipe-names}
+## Running commands from `kapi.yaml` {#running-commands-a-recipe-names}
 
-`external-command` and `script` run code the configuration chooses. They stay
+`external-command` and `script` run code that the configuration sets. They stay
 available on every surface where the argv is the user's own: `kapi exec
 external-command --command …` runs the command it is given, unchanged.
 
-What a **project** does with them is gated. A project whose `kapi.yaml` names either
-tool prompts once, showing the command it would run, and the answer is
-remembered under the kapi config directory against a fingerprint of what was
+What a **project** does with them is gated. For a project whose `kapi.yaml` uses either
+tool, kapi prompts once and shows the command it would run. The answer is
+stored under the kapi config directory with a fingerprint of what was
 approved, so an unrelated edit of `kapi.yaml` keeps the approval and a changed command
 prompts again. The fingerprint also covers the flow files in `flows_dir:` and
-the content of the regular files the commands name in the project, and it
+the content of the regular files in the project that the commands refer to, and it
 is checked at every run. With no terminal attached, kapi fails with exit
 code 1 (`error`) and assumes no consent;
 `KAPI_TRUST_EXEC=1` is the opt-in for automation, and the general `--yes` flag
@@ -486,10 +486,10 @@ path: `{path, format?, engine?, rule?, content?, order?[], candidates?[],
 error?}`, each candidate `{format, engine}`. `rule` is the registry's rule
 (`native first`, `engine override`, `engine preference`, `engine default`,
 `format engine`, `engine order`) or `content item format` / `format flag`
-when the format was named, not detected; a path no format reads
+when you gave the format and kapi did not detect it; a path no format reads
 carries `error` and no `format`. `kapi formats --json` entries carry `engine`
 beside `source` and `shared_extensions`, the extensions another engine also
-claims. Locked by `cli/testdata/contract/formats_explain.golden.json`.
+reads. Locked by `cli/testdata/contract/formats_explain.golden.json`.
 
 `kapi trust` reads and changes the record. `kapi trust list --json` returns
 `{record, entries[]}`, each entry `{path, kind, decision, recorded_at, digest,
@@ -509,12 +509,12 @@ Four properties of a built-in tool's registration are asserted over the populate
 
 - **A tool that declares settable schema fields registers a config factory.** Without one, `NewToolWithConfig` calls the zero-arg factory and discards the step's `config:` map without a word, and the tool's documented parameters do nothing.
 - **A bilingual tool's target locale comes from the run.** `--target-lang` outranks any locale written into a step's config, so one flow serves every locale it is run for. A factory that pins a locale leaves the tool processing content the run never asked for, and reporting success.
-- **A CLI-visible tool that rewrites content declares `writesOutput`.** `kapi exec` grows `-o` / `--output-dir` only for tools that do; without it an exec run rewrites the content in memory, exits 0, and writes nothing. A tool whose produced ports are all findings (`host.WritesFindingsOnly`) writes a file only where `-o` or `--output-dir` names one.
+- **A CLI-visible tool that rewrites content declares `writesOutput`.** `kapi exec` grows `-o` / `--output-dir` only for tools that do; without it an exec run rewrites the content in memory, exits 0, and writes nothing. A tool whose produced ports are all findings (`host.WritesFindingsOnly`) writes a file only when `-o` or `--output-dir` is set.
 - **A monolingual tool declares the target language it reads, and only that.** `kapi exec` offers `--target-lang` to a bilingual tool and to a monolingual one whose `ToolMeta` accepts or requires `target-language`. A monolingual tool whose config factory reads the run's target language without declaring it has a target scope nobody can reach from the command line; one that declares it without reading it offers a flag that does nothing.
 
-Withholding a tool from the CLI is a separate decision, declared with `internal: true` on its `ToolMeta` and never expressed by omitting a config factory, which would make a forgotten tool indistinguishable from one deliberately withheld. An internal tool is still configurable: a flow may name it as a step.
+Withholding a tool from the CLI is a separate decision, declared with `internal: true` on its `ToolMeta` and never expressed by omitting a config factory, which would make a forgotten tool indistinguishable from one deliberately withheld. An internal tool is still configurable: a flow can use it as a step.
 
-Step config keys are **snake_case** (`normalize_spaces`, `flag_extra`, `text_unit_ids`), the same as every other key in `kapi.yaml`. A key is the config field's `json` tag, or the field name in snake_case when it has none. A camelCase spelling of a key is refused when `kapi.yaml` or the flow loads, with the key to write instead:
+Step config keys are **snake_case** (`normalize_spaces`, `flag_extra`, `text_unit_ids`), the same as every other key in `kapi.yaml`. A key is the config field's `json` tag, or the field name in snake_case when it has none. A camelCase spelling of a key is rejected when `kapi.yaml` or the flow loads, with the key to write instead:
 
 ```text
 flows.translate.steps[1].config: fillIfTargetIsEmpty is now fill_if_target_is_empty

@@ -243,7 +243,7 @@ described in
 
 A project of any size has more blocks than a person can read. Review is
 ordered by the reach of each decision, widest first. For blocks that a person
-does not read, the checks decide under a policy that the person set:
+does not read, the checks determine the outcome under a policy that the person set:
 
 1. **Coordinates**: the products, channels, brand and languages, and the voice
    that each point binds. Each decision applies to every block at the point.

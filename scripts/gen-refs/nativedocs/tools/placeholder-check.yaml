@@ -35,7 +35,7 @@ limitations:
 processingNotes:
   - Operates on translatable blocks that have a target for the configured locale; other parts pass through unchanged.
   - Dropped placeholders fail the check, and so do extra placeholders when flag_extra is enabled.
-  - Text kept as written that the target changed or dropped fails the check, whatever flag_extra says.
+  - Text kept as written that the target changed or dropped fails the check, whatever the value of flag_extra.
 examples:
   - title: Only report dropped placeholders
     description: Disable extra-placeholder reporting and flag only placeholders missing from the target.

@@ -22,7 +22,7 @@ rules:
 overview: |
   The **Comment Style** check reads the comments a comment layer locates and
   holds them to the limits under `style.comments` in the voice profile at the
-  point the comments sit at. A profile without that section asks for nothing,
+  point the comments sit at. A profile without that section sets no limits,
   and the check reports its analyzers as not requested.
 
   - `comment.sentence-length`: a sentence over the minor word limit is a minor

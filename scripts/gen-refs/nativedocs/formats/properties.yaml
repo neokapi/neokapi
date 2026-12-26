@@ -37,7 +37,7 @@ parameters:
     description: Regex tested against property keys.
     help: |
       A regular expression matched against entry keys. Combined with
-      `extract_only_matching_key` to decide which entries are extracted. Only
+      `extract_only_matching_key` to select which entries are extracted. Only
       consulted when `use_key_condition` is enabled.
     values: "Regular expression (default `.*text.*`)"
     dependsOn:
@@ -98,7 +98,7 @@ limitations:
 processingNotes:
   - Each entry's value becomes a translatable block; keys, separators, and comments form the non-translatable skeleton.
   - Multi-line values continued with a trailing backslash are joined per the properties format.
-  - "`\\uXXXX`, `\\n`, `\\t`, `\\r` and `\\f` are read as the characters they name, and a backslash before any other character is dropped, so `\\:` reads as `:` and `\\\\` as one backslash."
+  - "`\\uXXXX`, `\\n`, `\\t`, `\\r` and `\\f` are read as the characters they stand for, and a backslash before any other character is dropped, so `\\:` reads as `:` and `\\\\` as one backslash."
   - The writer doubles a backslash that is part of the text, writes a line feed, tab, carriage return or form feed as its escape, and writes a backslash before a space, `:` or `=` that starts a value. It writes no other backslash.
 examples:
   - title: Translate only label keys

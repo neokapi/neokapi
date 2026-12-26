@@ -4,7 +4,7 @@ description: Strip inline-code runs (placeholders and paired codes) from segment
 overview: |
   The **Inline Codes Remove** tool removes inline-code runs (placeholders and
   paired open/close codes) from segment content, leaving the surrounding plain
-  text. It is useful when a downstream consumer wants the textual content
+  text. It is useful when a downstream consumer needs the textual content
   without markup, for example to build a plain-text reference or to feed a tool
   that cannot handle coded text.
 

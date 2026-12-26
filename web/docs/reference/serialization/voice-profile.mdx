@@ -49,8 +49,8 @@ you save, and reads it back into the store as one recorded change.
 When a command needs a profile and no `--profile`, `--profile-file`, or
 `--pack` flag is given, kapi resolves one in this order:
 
-1. **The project's binding**: `defaults.voice` in `kapi.yaml`, naming a `profile`
-   in the project's voice store or a `pack`. `kapi.yaml` never names a profile file.
+1. **The project's binding**: `defaults.voice` in `kapi.yaml`, with a `profile`
+   from the project's voice store or a `pack`. You cannot bind a profile file there.
 2. **The profile's own name**: a profile under `profiles:` that binds no
    `voice:` of its own resolves to the profile stored under its
    name, before the project default is; see
@@ -177,7 +177,7 @@ comment. The package or module doc comment, a directive and a blank line count
 as neither, so a new package's doc comment is never dense. A check over whole
 files reports density as unsupported. Each limit is a positive
 number: a profile with a zero or negative limit fails to load with an error
-naming the key, and so does a `sentence_words` written as a map.
+that contains the key, and so does a `sentence_words` written as a map.
 
 ```yaml
 style:
@@ -202,7 +202,7 @@ persona the profile governs. Each one carries an `id`, a positive `version`, a
 | --- | --- | --- |
 | `prohibited_pattern` | No text matches `regex`. | When it matches. |
 | `guidance` | A requirement rendered into the guide a writer or a model reads. | Never: no check verifies its meaning. |
-| `keep_span` | A translation keeps the words of each span `span` picks as the source writes them. | When a translation changes one. |
+| `keep_span` | A translation keeps the words of each span that `span` picks exactly as they are in the source. | When a translation changes one. |
 
 A `keep_span` constraint picks spans by the facts the format records about
 words inside a block:
@@ -213,11 +213,11 @@ words inside a block:
 - In Markdown, an inline code span is code.
 - In XLIFF 2, a marker with `xml:lang` or `its:lang` marks its words as written
   in that language.
-- In Word and PowerPoint files, a run whose language setting names a language
-  other than the document's marks its words as written in that language.
+- In Word and PowerPoint files, a run whose language setting differs
+  from the document's marks its words as written in that language.
 - In DocLang, a `<code>` block is code.
 
-`span` names exactly one of:
+`span` takes exactly one of:
 
 | Field | Notes |
 | --- | --- |
@@ -236,7 +236,7 @@ constraints:
 ```
 
 When `translate` drafts a block, it hides the words of each span a `keep_span`
-constraint picks from the model and puts them back as the source writes them.
+constraint picks from the model and puts them back as they are in the source.
 `kapi check --target` reports each span a translation changed under the
 `spans` analyzer. A `scope` narrows a constraint to a `locale`, a `channel` or
 a `persona`; for a `keep_span` constraint, `locale` is the language of the
@@ -257,13 +257,13 @@ may carry its rules beside the voice under a top-level `terms:` list, as the
 starter packs do. [`kapi store import`](/reference/commands/store-import)
 and `kapi voice import` move the list into the project's terms and report how
 many rules they moved. Where a starter pack is bound as the voice, its terms
-apply beside the project's own, and a finding they raise names the pack
+apply beside the project's own, and a finding they raise shows the pack
 (`pack technical-docs`).
 
 A file that lists its words under `vocabulary:` (`preferred_terms`,
 `forbidden_terms`, `competitor_terms`) is converted as it is read: a forbidden
 term becomes a rule, a competitor term a rule with `competitor: true`, and a
-preferred term a preferred form, or an advisory rule when it names a different
+preferred term a preferred form, or an advisory rule when it has a different
 replacement. Abbreviations are dropped.
 
 Each entry under `terms:` is a **TermRule**. The same shape is what a flow step
@@ -277,7 +277,7 @@ leaves `docs.example.com` alone and still matches "the docs page".
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `term` | string | The word or phrase to reject. A rule with a `replacement` and no `term` names a preferred form and rejects nothing. |
+| `term` | string | The word or phrase to reject. A rule with a `replacement` and no `term` sets a preferred form and rejects nothing. |
 | `replacement` | string | What to say instead. The translation tools skip a rule with no replacement unless `do_not_translate` is set, because "say this instead" needs a this; a check reads a bare term as "avoid this". |
 | `note` | string | Why, shown with the finding. Optional. |
 | `advisory` | bool | `true` makes a use of the term report without failing a check. Unset, a use fails. |
@@ -287,7 +287,7 @@ leaves `docs.example.com` alone and still matches "the docs page".
 | `forms` | string[] | The other surface shapes the term takes (inflections, declensions, conjugations), matched alongside `term`. Matching is exact, so the forms are declared rather than derived; `kapi terms expand` requests them from a model in the term's language and writes them onto the term for review. |
 | `case_sensitive` | bool | Whether the term and its forms match in their own casing. Unset, a rule whose `replacement` is capitalised matches case-sensitively, as a product name does (`term: QuickCast`, `replacement: Quickcast` flags `QuickCast` and leaves a lower-case URL slug `quickcast` alone), and so does a rule whose `term` differs from its `replacement` only in case (`term: Ripgrep`, `replacement: ripgrep`); any other rule matches regardless of case. `true` or `false` overrides the default. `term-check` compares a source term with a replacement in another language, so it matches in the term's own casing only when this is `true`. |
 | `replacement_forms` | string[] | Other forms of `replacement` in the language it is written in, such as the plural. `term-check` accepts a translation that contains any of them. |
-| `accepted` | object[] | Further wordings that satisfy the rule, each with `text` and optional `forms`: the admitted and approved terms a concept carries beside its preferred one. `replacement` stays the wording a translation is asked to use. |
+| `accepted` | object[] | Further wordings that satisfy the rule, each with `text` and optional `forms`: the admitted and approved terms a concept carries beside its preferred one. `replacement` stays the wording a translation should use. |
 | `scope` | string | The same values a pattern's `scope` takes. Empty means everywhere. |
 
 ```yaml
@@ -318,8 +318,8 @@ terms:
 ### Overrides {#overrides}
 
 `locales`, `channels`, and `personas` each hold partial overrides layered onto
-the base profile at resolution time. A profile can therefore say "this is the
-voice" once and then vary it (terser in a push notification, more formal in
+the base profile at resolution time. A profile can therefore describe the
+voice once and then vary it (terser in a push notification, more formal in
 `de-DE`, warmer for a particular persona) without duplicating the whole
 document per variant.
 

@@ -9,19 +9,19 @@ description: Hold each block to the hard limits of the slot it fills and to the 
 rules:
   - id: length.max-chars-exceeded
     severity: major
-    reports: The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding names the count and the limit, and for guidance the surface and the slot kind.
+    reports: The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding gives the count and the limit, and for guidance the surface and the slot kind.
     fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
   - id: length.max-lines-exceeded
     severity: major
-    reports: The block's text takes more lines than its slot allows or its surface's guidance gives. The finding names the count and the limit.
+    reports: The block's text takes more lines than its slot allows or its surface's guidance gives. The finding gives the count and the limit.
     fix: Shorten the text or join its lines, or raise the limit when the slot has more room.
   - id: length.max-words-exceeded
     severity: major
-    reports: The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding names the limit and the count.
+    reports: The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding gives the limit and the count.
     fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
   - id: length.max-seconds-exceeded
     severity: major
-    reports: The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding names the estimate and the limit.
+    reports: The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding gives the estimate and the limit.
     fix: Shorten the text, or raise the guidance when the slot has more time.
 overview: |
   The **Length Check** holds every translatable block to two kinds of limit.
@@ -37,11 +37,11 @@ overview: |
   When several hard limits apply, the strictest wins. `--max-chars` overrides
   the resulting character limit for every block.
 
-  **Guidance** comes from the surface profile the file's channel names
+  **Guidance** comes from the surface profile set on the file's channel
   (`surface:`), which the project's context store holds, for the block's slot
   kind. The kind is the one the content item selects (`kind: button`),
-  else the one the format records, else the one the block's key names among
-  the kinds the surface declares. A text over the guidance reports and does
+  else the one the format records, else the one in the block's key, when
+  the surface declares it. A text over the guidance reports and does
   not fail, unless the surface marks that slot `fails: true` without
   `advisory: true`.
 
