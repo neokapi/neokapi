@@ -120,7 +120,7 @@ for unchanged context.
 Checkout paths are hints. They are local to the machine and normalized through
 `host.NormalizeCheckoutPath`. So a directory reached through a symlinked
 parent and the same directory reached directly are one entry. A surface that
-lists projects offers these paths to open. A moved checkout stays in the list
+lists projects shows these paths to open. A moved checkout stays in the list
 until the project is opened at another path.
 
 The project's settings (`projectdb.DB.Setting`) are team choices that are
@@ -246,7 +246,7 @@ rows:
 | `actor`, `actor_name`, `session` | `person`, `agent`, `tool`, or `external` for a change made outside kapi that a read observed |
 | `origin` | `apply`, `ksed`, `mcp`, `browser`, `desktop`, `extract`, `context`, `flow:<name>`, `merge`, `pull` or `observed` |
 | `producer` | the producing tool's `model.Origin` as JSON, empty when the transition has none |
-| `ops` | the kinds of the operations that changed the edition, comma-separated, empty when no operation explains the change |
+| `ops` | the kinds of the operations that changed the edition, comma-separated, empty for a change without an operation, such as an edit made outside kapi |
 | `tool` | the tool in a flow that changed the edition, where the record has one |
 | `at` | the operation's instant, RFC 3339 with nanoseconds in UTC |
 
@@ -364,8 +364,8 @@ with one primary-key seek per edition.
 
 Sometimes the latest row did not produce an edition's current revision, for
 example when a branch switch restored another revision. `history.Store.Wrote`
-then finds the row that did, and prefers a recorded write over an observed
-one. Coverage, a decision, the review context and a push use it to find the
+then finds the row that did, and takes a recorded write over an observed one.
+Coverage, a decision, the review context and a push use it to find the
 write behind a translation. The staleness gate reads only the source and uses
 the latest row. A second index, `(doc, op)`, serves the reads of a whole
 document. A third index, `block_history_reached` on
@@ -627,7 +627,7 @@ file exists.
 Every delivery (`kapi merge`, or `kapi up` for a locale that passed its gate)
 writes the file from the workspace's copy, with the basis of each draft. It
 then releases what it read with a `content.edit` that removes each block. The
-release expects the head that the delivery read. So an edit that arrives in
+release requires the head that the delivery read. So an edit that arrives in
 between is delivered by reading again. A run that delivers a locale first
 replaces the drafts from an earlier run with its own.
 
@@ -663,7 +663,7 @@ withheld values, in kept drafts too.
 | --- | --- | --- |
 | No `server.url` | `local` | `default` |
 | `server.url` | `server` | `venue` |
-| A `context:` block | refused with `project.ErrContextBlock` | |
+| A `context:` block | rejected with `project.ErrContextBlock` | |
 
 Opening the server's remote also requires a project in a workspace.
 
@@ -801,8 +801,8 @@ The connection has `PRAGMA query_only=ON` for the length of the call. It
 detaches the context store at the end, so the pooled connection returns to the
 pool unchanged. A join only reads. A write across both pools is two
 transactions. For this reason, the decision ledger and the content memory are
-in the same pool: a decision and the wording that the content memory learns
-from it must be written atomically.
+in the same pool: a decision and the wording that the content memory takes from
+it must be written atomically.
 
 ## Settings for every pool {#the-three-settings-every-pool-is-opened-with}
 

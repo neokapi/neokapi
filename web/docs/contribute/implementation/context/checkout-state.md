@@ -60,7 +60,7 @@ next to the state, records the location and the identity.
 - **A checkout renamed or moved on its volume** keeps its identity. Suppose no
   state exists for the new location, and a record has the same identity and a
   location that is gone. Then kapi uses that state directory for the checkout.
-  Without a birth time, kapi cannot tell the checkout apart from a new folder
+  Without a birth time, kapi cannot distinguish the checkout from a new folder
   that reuses its inode. In that case, and on a platform with no folder
   identity, kapi does not follow the rename. The checkout gets fresh state,
   and kapi prints the relink command.
@@ -71,7 +71,7 @@ next to the state, records the location and the identity.
   something else was cloned there) gets fresh state. kapi keeps the earlier
   state under its own key. If that state holds more than `work/`, which kapi
   rebuilds, kapi reports it once. If the earlier state belongs to this
-  project, the notice prints the relink command. Otherwise the notice says
+  project, the notice prints the relink command. Otherwise the notice states
   that the state belongs to another project.
 - **A copy, a restored backup or a checkout moved to another volume** has
   a different identity and starts without state. kapi rebuilds `work/`. To
@@ -150,7 +150,7 @@ compares the recorded project with the checkout's project
 - two project manifests with no id and different names.
 
 For a different project, kapi rejects the relink and prints both projects.
-Some records lack the information to decide, because kapi wrote them before
+Some records lack the information for this check, because kapi wrote them before
 it recorded the project, or because `kapi.yaml` has no id. For such a record,
 the relink moves the saved filters. It leaves the vault and the sync state in
 the state directory, unless the person passes `--same-project`.
