@@ -52,9 +52,9 @@ Direct downloads for **Bowrain Desktop 1.5.0**:
 **macOS** (Apple Silicon)
 - **macOS arm64 (.dmg)**: [`bowrain-1.5.0-macOS-arm64.dmg`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-macOS-arm64.dmg)
 
-**Windows** (Authenticode-signed, portable zip; 1.4.0 until the 1.5.0 builds are signed)
-- **Windows amd64**: [`bowrain-1.4.0-windows-amd64.zip`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.4.0/bowrain-1.4.0-windows-amd64.zip)
-- **Windows arm64**: [`bowrain-1.4.0-windows-arm64.zip`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.4.0/bowrain-1.4.0-windows-arm64.zip)
+**Windows** (Authenticode-signed, portable zip)
+- **Windows amd64**: [`bowrain-1.5.0-windows-amd64.zip`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-windows-amd64.zip)
+- **Windows arm64**: [`bowrain-1.5.0-windows-arm64.zip`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-windows-arm64.zip)
 
 **Linux**
 - **Linux amd64 (tar.gz)**: [`bowrain-1.5.0-linux-amd64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-linux-amd64.tar.gz)
