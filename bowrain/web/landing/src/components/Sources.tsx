@@ -116,7 +116,7 @@ export function Sources() {
                 Read about the API
               </a>
               <a
-                href={`${docsUrl()}cli/mcp`}
+                href={`${docsUrl()}connect/mcp`}
                 className="text-primary underline-offset-2 hover:underline"
               >
                 Connect an AI assistant
