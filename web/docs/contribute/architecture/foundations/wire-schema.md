@@ -126,7 +126,7 @@ per populated edition and uses `protoconvert` for runs and overlays. The
 segmentation overlay therefore travels explicitly. A target's derivation
 travels alongside its segments in `SyncSegmentList.derived`. A `SyncTranslation`
 wraps one `SyncSegmentList` for a translation that a push sends without its
-block, and names the item, the block key and the language.
+block. The message also has the item name, the block key and the language.
 
 ### Compatibility policy {#compatibility-policy}
 
@@ -156,8 +156,8 @@ check what a new type represents.
 - Golden files detect changes to the JSON examples they cover. A new field
   needs its own conversion and compatibility coverage.
 - Each projection or envelope must state which fields it preserves. A passing
-  plugin test alone says nothing about whether a server stores the revision a
-  reviewer needs.
+  plugin test does not show whether a server stores the revision a reviewer
+  needs.
 
 ## See also {#see-also}
 

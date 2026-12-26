@@ -22,9 +22,10 @@ four times. The generator makes no lookup for a previous ID.
 
 `host.ResolveIdentity` in `host/identity.go` sorts paths, resolves the
 documents together, then calls `reconcile.Document.Resolve` once per document.
-`reconcile.Blocks` is the same for a caller that knows neither the place of its
-priors nor whether the format has keys of its own. `ResolveIdentity` writes
-each result's key to `Block.Key`. Keep the supplied priors in a stable order.
+`reconcile.Blocks` does the same without the place of each prior and without
+`Document.Keyed`, for a caller that has neither. `ResolveIdentity`
+writes each result's key to `Block.Key`. Keep the supplied priors in a stable
+order.
 
 ### Match documents {#match-documents}
 

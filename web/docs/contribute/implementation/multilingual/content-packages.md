@@ -89,8 +89,8 @@ incremental translation job.
   context package to a project root and each standalone terms bundle to
   its store path. `kpz/workspacepkg.go` validates those mappings.
 - **Checkpoint.** `kpz/checkpoint.go` describes `projection/<table>.jsonl`
-  and the `CheckpointMark`. The mark names the project and the last
-  included operation. Large tables can use ordered parts stored as blobs.
+  and the `CheckpointMark`. The mark contains the project and the last included
+  operation. Large tables can use ordered parts stored as blobs.
 
 ## Verify a handoff {#verify-a-handoff}
 
