@@ -71,12 +71,18 @@ const sidebars: SidebarsConfig = {
       label: "Check and edit",
       items: [
         { type: "doc", id: "kapi/recipes/verify-content", label: "Check your content" },
+        {
+          type: "doc",
+          id: "kapi/recipes/check-changes-in-git",
+          label: "Check changes in git",
+        },
+        { type: "doc", id: "kapi/recipes/check-code-comments", label: "Check code comments" },
         { type: "doc", id: "kapi/recipes/rewrite-content", label: "Edit a file" },
         { type: "doc", id: "kapi/recipes/create-content", label: "Write a new page" },
         {
           type: "doc",
           id: "kapi/recipes/bulk-rewrite-with-an-agent",
-          label: "Change many files at once",
+          label: "Change a word everywhere",
         },
         { type: "doc", id: "kapi/recipes/ingest-for-ai", label: "Feed content to your AI" },
       ],

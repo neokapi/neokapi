@@ -1,72 +1,63 @@
 ---
 id: ingest-for-ai
 title: "Feed content to your AI"
-description: "Parse any document format into anchored content blocks for RAG or an AI assistant, survey size and structure first with kapi inspect --stats, then stream records with kapi inspect --jsonl. The stable content-hash anchor on every block lets you write edits back to the same blocks later."
-hide_table_of_contents: true
+description: "Turn Word, PDF, JSON, HTML and Markdown files into a stream of plain text blocks for an index or an AI model, each with an address to write an edit back to."
+keywords: [kapi inspect, --jsonl, --stats, RAG, index, blocks, tokens, chunk, ref, rev, docx, pdf, MCP, read_blocks]
 ---
-
-import Tabs from "@theme/Tabs";
-import TabItem from "@theme/TabItem";
 
 # Feed content to your AI
 
-**Goal:** turn any document (Word, PDF, JSON, Markdown, HTML) into a stream of clean, anchored content blocks an AI assistant or RAG pipeline can read with no knowledge of the source format. No translation is involved. Every block carries a reference (`ref`: its document and its key) and the revision of its text (`rev`), so an edit produced later can be written back to the same block with the surrounding markup intact, and rejected if the block changed in between. Concepts: [Content model](/framework/content-model), [Checks](/framework/checks).
+An index or an AI model needs the text of a document without its markup. kapi reads
+[many formats](/formats) and gives you the same simple records for each of them.
 
-<Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+A connected agent needs none of this. It reads a file directly with the MCP tool
+`read_blocks`, see [Connect your agent](/kapi/get-started/use-with-claude).
 
-In Kapi Desktop you check what your AI will read before you index it:
-
-1. **See what your AI will see.** Open a file in your project: the **Blocks** view lists the blocks `kapi inspect` reads, each with its text and structural role and the surrounding markup stripped away.
-2. **Judge the parse before you index.** **Preview** (plus **Structure** and **Layout** where the format supports them) shows whether headings, tables, and reading order came through. A parse problem is cheaper to fix here than after it shows up in retrieval.
-3. **Then stream.** The feed itself is `kapi inspect --jsonl` (CLI tab), or a connected assistant reading blocks directly (Agent tab).
-
-</TabItem>
-<TabItem value="agent" label="Agent (Claude)">
-
-A [connected assistant](/kapi/get-started/use-with-claude) needs no export step: the [MCP tools](/reference/mcp) are the feed:
-
-- `read_blocks` reads the anchored blocks of any file it is pointed at, a page at a time;
-- `check_file` returns the structured `kapi.check/v2` Report, one finding per block;
-- `apply_edits` writes revisions back through the round-trip, each guarded by the revision `read_blocks` reported.
-
-You describe the outcome ("read the contract and flag every clause that mentions liability") and the assistant reads the blocks, with no markup to strip.
-
-</TabItem>
-<TabItem value="cli" label="CLI">
-
-**Survey first.** `kapi inspect --stats` sizes the job (blocks, words, characters, a breakdown by structural role) to estimate token budget and decide how to chunk:
+## Look at the size first {#survey}
 
 ```bash
 kapi inspect --stats --json report.docx docs/*.md | jq '.total.words'
 ```
 
-**Extract blocks with anchors.** `kapi inspect` emits one record per block: the block's `ref` and `rev`, the `text` with inline codes as `<x id="…"/>` placeholders, the structural `role` and the nesting `level`. A Word document, a JSON catalog and a Markdown page all yield the same record shape. `--jsonl` streams one object per line for pipelines; `-f` declares the format when detection is ambiguous:
+`--stats` counts blocks, words and characters, and groups them by role, such as
+heading, paragraph and table cell. Use it to estimate the tokens.
+
+## Stream the text {#stream}
 
 ```bash
-kapi inspect --jsonl report.docx docs/*.md | \
+kapi inspect --jsonl report.docx docs/*.md |
   jq -c '{doc: .ref.doc, block: .ref.block, role: .role, text: .text}'
+```
+
+Each line is one block:
+
+| Field | What it has |
+| --- | --- |
+| `ref` | the document and the key of the block. In a project, the key stays the same from run to run while the block is there, so you can update an index |
+| `rev` | the revision of the text. When it is the same, the text did not change |
+| `text` | the text, with `<x id="…"/>` for a link, formatting or a variable |
+| `role`, `level` | heading, paragraph, table cell and so on, and how deep it is |
+
+For input from another program, give the format:
+
+```bash
 cat page.html | kapi inspect -f html --jsonl
 ```
 
-**Write back; check any time.** `kapi apply` lands an assistant's edits on the original blocks by reference; `kapi check` returns findings a program can act on (exit `0` pass, `3` gate tripped, `--no-fail` for fix-loops):
+In a project, `kapi inspect` without a file reads every source file of the project.
 
-```bash
-kapi apply edits.json --dry-run           # review before writing
-kapi check report.docx --max-chars 300 --forbid "TODO"
-```
+## See what your AI reads {#see-what-your-ai-reads}
 
-An edit to a block that changed since you read it, or that would corrupt an inline code, is rejected; [Edit content](/kapi/recipes/rewrite-content) documents the change set's shape and the reasons for a rejection.
+In Kapi Desktop, open **Settings**, then **Files**, and click a file. **Blocks**
+lists the text as kapi reads it, and **Preview** shows the document. Look there first
+when headings or tables are missing in your index.
 
-</TabItem>
-</Tabs>
+## Write an answer back {#write-back}
 
-## In a project {#in-a-project}
+Send `ref` and `rev` back with the new text, and `kapi apply` puts it in the same
+place in the document. See [Edit a file](/kapi/recipes/rewrite-content).
 
-In a [kapi project](/kapi/get-started/first-project), `kapi inspect --stats`, `kapi inspect`, and `kapi check` with no file argument survey every source `kapi.yaml` declares. A block's reference is its project-relative path and its key, which stays the same across runs while the block is there, so an assistant indexing your project can retrieve and rewrite the same blocks over time.
+## Next {#further-reading}
 
-## Further reading {#further-reading}
-
-- [Edit content](/kapi/recipes/rewrite-content): the inspect → edit → `apply` loop and the preservation contract.
-- [MCP server](/reference/mcp): every structured tool behind the same loop.
-- [What gets translated](/kapi/recipes/prepare-content): when your goal is translation.
+- [Content model](/framework/content-model): blocks, roles and inline codes.
+- [`kapi inspect`](/reference/commands/inspect): every option.

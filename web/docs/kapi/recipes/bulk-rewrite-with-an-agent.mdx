@@ -1,64 +1,74 @@
 ---
 id: bulk-rewrite-with-an-agent
-title: "Bulk rewrite with an agent"
-description: "Sweep a rewrite across a whole content set (rename a product, retire a term, change tense) with an AI agent doing the writing and kapi guaranteeing that only the text changes."
-hide_table_of_contents: true
+title: "Change a word everywhere"
+description: "Rename a product or replace a phrase in every file of a project, also in Word documents and catalogs, and check that none is left."
+keywords: [kapi, rename, bulk, replace, kapi fix, kapi rules, ksed, agent, forbidden term, docx]
 ---
 
-import Tabs from "@theme/Tabs";
-import TabItem from "@theme/TabItem";
+# Change a word everywhere
 
-# Bulk rewrite with an agent
+You rename a product, or you no longer use a phrase. Make it a rule, and kapi
+replaces it in every file: Markdown, web pages, catalogs and Word documents.
 
-**Goal:** apply one editorial change everywhere (rename a product, retire a phrase, soften a tense) across files your editor can't even open (`.docx`, catalogs, HTML, Markdown), without risking structure. The agent writes the new text. kapi handles the rest: it keeps the inline codes, rejects a write to a block that changed since it was read, and runs the check that confirms the sweep is complete. No second model is involved in the write.
-
-<Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
-
-The sweep itself is agent- or CLI-driven; Desktop is where you verify it:
-
-1. **Before:** bind the rule that motivates the sweep (a forbidden term, a required phrasing) in the project's voice profile, so the **findings** count on the project's **Home** shows exactly which blocks are affected and how many.
-2. **After:** click **Run on everything** on **Home** to confirm the count is zero, and spot-check the edited files in the preview: structure, styles, and placeholders intact.
-
-For translated content, an edited source drops affected blocks back to *pending*; **Translate** under **Content → Languages** re-translates just those, and [Review](/kapi/recipes/review-and-approve) picks up anything that waits for review.
-
-</TabItem>
-<TabItem value="agent" label="Agent (Claude)">
-
-State the change once, over the whole set:
-
-> We renamed "Acme Sync" to "Acme Flow". Update every mention across `docs/` and `src/locales/en/` (including the `.docx` one-pagers) and keep the formatting.
-
-The assistant runs the loop at scale:
-
-1. `kapi inspect --jsonl` over the set: one record per block, with its reference (`ref`), its revision (`rev`), and the text (inline codes as `<x id="…"/>` placeholders).
-2. It rewrites only the blocks that mention the term, judgment calls included ("Acme Sync's engine" → "the Acme Flow engine"). Those calls need judgment, so an agent does them and `sed` cannot.
-3. `kapi apply` writes the change set. Each operation includes the revision it read, so if someone changed a block since the read, kapi rejects the change set and returns the block's current text. A concurrent edit cannot be overwritten.
-4. `kapi check --forbid "Acme Sync"` proves completion: exit 0 means the sweep is done.
-
-Make the retired name a permanent [term](/kapi/recipes/terminology-checks), so a later use of it fails a check. Recording a term is your decision, so the assistant suggests it and you keep it, or you add the `term` operation to the change set you apply.
-
-</TabItem>
-<TabItem value="cli" label="CLI">
-
-The same loop with you (or a script) as the writer:
+## 1. Record the rule {#record-the-rule}
 
 ```bash
-kapi inspect docs/**/*.md report.docx --jsonl > blocks.jsonl
-# write a replace_text or set_content operation per matching block to
-# edits.json, with the block's ref and rev; keep the <x id="…"/> tags
-kapi apply edits.json --dry-run          # preview the whole sweep, one diff per document
-kapi apply edits.json --in-place=.bak    # land it, keeping backups
-kapi check docs/**/*.md --forbid "Acme Sync"   # prove it's done
+kapi context note --term "Acme Flow" --instead-of "Acme Sync" --seen-in docs/guide.md
+kapi rules
 ```
 
-For a plain substitution that needs no judgment, `ksed -i 's/Acme Sync/Acme Flow/g'` or `kapi voice rewrite` does it deterministically: no agent, no model. The change set's shape and the reasons an edit is rejected are in [Edit content](/kapi/recipes/rewrite-content).
+`kapi rules` shows how many places break it. Press `k` to keep it.
 
-</TabItem>
-</Tabs>
+## 2. Replace it {#replace-it}
+
+```bash
+kapi fix --dry-run     # show each change
+kapi fix               # write them
+```
+
+```text
+3 fixed in 2 files
+  docs/faq.md    2 fixed: Acme Sync → Acme Flow, Acme Sync → Acme Flow
+  docs/guide.md  1 fixed: Acme Sync → Acme Flow
+kapi check: no failing findings
+```
+
+In Kapi Desktop, open a document with findings and click **Fix all**.
+
+## 3. Rewrite the rest {#rewrite-the-rest}
+
+Some sentences need more than another word, for example when the words have a link
+in them, or when the grammar changes. `kapi fix` lists them. Give them to your
+agent:
+
+```text
+We renamed Acme Sync to Acme Flow. Run kapi check, and rewrite each sentence that
+still fails. Keep links and formatting.
+```
+
+If somebody changes a paragraph while the agent works, kapi rejects the edit to it.
+The agent reads the paragraph again.
+
+## 4. Check {#check}
+
+`kapi check` ends with exit code `0` when no old name is left. The rule stays, so a
+later use fails too.
+
+In a project with translations, the texts you changed are waiting for a new
+translation. Run `kapi up`.
+
+## Without a project {#without-a-project}
+
+[`ksed`](/toolbox/ksed) replaces words in one file or many, with no rule and no
+project:
+
+```bash
+ksed -i 's/Acme Sync/Acme Flow/g' docs/*.md onepager.docx
+kapi check docs/*.md --forbid "Acme Sync"
+```
 
 ## Next {#next}
 
-- [Edit content](/kapi/recipes/rewrite-content): the inspect → edit → apply loop and its guards, in depth.
-- [Keep terms consistent](/kapi/recipes/terminology-checks): the terms that later checks use.
-- [Connect your agent](/kapi/get-started/use-with-claude): wiring the assistant that runs this loop.
+- [Edit a file](/kapi/recipes/rewrite-content): change text by hand or with a
+  script.
+- [Keep terms consistent](/kapi/recipes/terminology-checks).

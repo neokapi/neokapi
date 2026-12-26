@@ -1,98 +1,65 @@
 ---
 id: create-content
-title: "Create content with kapi as the checker"
-description: "Author content from scratch with kapi as the checker: parse it back as the first check, gate it on voice profile and terminology, and revise, landing the content fix and the rule behind it in one change-set."
-hide_table_of_contents: true
+title: "Write a new page"
+description: "Write a page that follows your rules from the first draft: read the rules, write, and check the result, alone or with an agent."
+keywords: [kapi, write, draft, new page, kapi context, kapi check, kapi inspect, agent, voice, terms]
 ---
 
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
-import { PendingMedia } from "@neokapi/docs-shared";
 
-# Create content with kapi as the checker
+# Write a new page
 
-**Goal:** when you are **authoring** new content (there is no frozen source to edit; you are writing the document), use kapi as the checker. You write; kapi parses what you wrote, checks it against the voice profile and terminology, and reports what to fix. No AI provider is involved. This is the **author → parse → check** loop, the create-side counterpart of [Edit content](/kapi/recipes/rewrite-content), where the source is fixed and you edit existing blocks.
-
-<PendingMedia
-  kind="video"
-  scene="web/walkthroughs/kapi-create-content.scene.yaml"
->
-  A short walkthrough drafting a Markdown page, parsing it back with kapi
-  inspect as the first check, running a voice-and-terminology gate, and landing
-  a content fix and the approved term behind it in one kapi apply.
-</PendingMedia>
+Read the rules before you write, and check the page afterwards. You or your agent
+write the text, and kapi checks it.
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="agent" label="Your agent" default>
 
-Write in your own editor; the desktop is the checker beside it.
+A [connected agent](/kapi/get-started/use-with-claude) has your rules when it
+starts, so ask for the page:
 
-1. **Track the draft.** Add the file to a project collection under **Settings → Files**; the row shows the format kapi detected for it.
-2. **Parse it as the first check.** Open it: **Preview** renders the document as the engine reads it; **Blocks** lists what you actually wrote, block by block. A missing or merged block means the source needs fixing.
-3. **Gate on voice and terminology.** **Run on everything** on the project's **Home** runs the project's bound rules, and its **findings** count opens what they found; for each finding you see the rule, the block and the suggested wording.
-4. **Revise and re-run** until no failing finding remains.
+```text
+Draft a release-notes page for the export feature in docs/releases/export.md.
+```
+
+It writes the page, checks it and corrects what fails. When it finds a word that
+should be a rule, it records a [suggestion](/kapi/context-decisions) for you.
 
 </TabItem>
-<TabItem value="agent" label="Agent (Claude)">
+<TabItem value="desktop" label="Kapi Desktop">
 
-With [kapi connected](/kapi/get-started/use-with-claude), the assistant is the author and kapi stays the checker:
+Write in your own editor, with the app beside it.
 
-> Draft a release-notes page for the export feature, on brand, using our approved terms.
-
-It writes to the voice and wording kapi states in `CLAUDE.md` and `AGENTS.md`, and looks up a term those files do not list with `kapi terms lookup`, so the first draft is already close. Then it loops `check_file` → revise until the gate is green. When a check flags a wording that should become a rule, it fixes the draft and records the rule as a suggestion for you to keep, as [closing the loop](#close-the-loop-fix-the-content-and-the-rule-together) describes.
+1. Save the file in a folder that belongs to the project. **Settings**, **Files**
+   shows which folders do.
+2. Open the file under **Content**. The rules for it are beside the text.
+3. Click **Run on everything** on **Home**, and fix the findings.
 
 </TabItem>
-<TabItem value="cli" label="CLI">
-
-Author in a **generative** format, one kapi can produce from content alone (Markdown, HTML, JSON, YAML, …):
+<TabItem value="cli" label="Command line">
 
 ```bash
-kapi formats --json | jq -r '.formats[] | select(.generative) | .name'
+kapi context docs/releases/export.md    # the rules for the new file, before you write
+kapi check docs/releases/export.md      # what breaks them
+kapi fix docs/releases/export.md        # replace the words it can
 ```
 
-Binary office formats (`.docx`, `.pptx`, `.xlsx`) are editable but not generative: start from an existing file and [edit it in place](/kapi/recipes/rewrite-content) instead. Parse the draft back as the first verification that it is well-formed and says what you intend, then gate it:
-
-```bash
-kapi inspect --stats draft.md --json                            # size and structure survey
-kapi inspect draft.md --jsonl                         # block by block, as a reader reads it
-kapi check draft.md --profile-file voice.yaml         # one-off; exit 0 pass, 3 gate failed
-kapi check --ship                                     # in a project: every bound gate
-```
-
-Load the voice and approved wording **before** writing so the first draft is already close:
-
-```bash
-kapi context docs/page.md                 # the voice and words that apply to the file
-kapi terms lookup "dashboard" -t en    # the approved term
-```
-
-Fix what the check flags (edit the source directly, or route the fix through `kapi apply` when you want the round-trip and its guards; see [Edit content](/kapi/recipes/rewrite-content)) and re-check until green.
+`kapi inspect docs/releases/export.md` prints the text as kapi reads it. Use it when
+a check does not find a paragraph that you expect.
 
 </TabItem>
 </Tabs>
 
-## Close the loop: fix the content and the rule together {#close-the-loop-fix-the-content-and-the-rule-together}
+The path of the new file matters: another folder can have [other
+rules](/kapi/parts-of-a-project).
 
-When a check flags a term, the durable fix is two changes: correct **this draft** and record the rule so **future** drafts are checked against it. Both are operations in one `kapi apply` change set (requires a [kapi project](/kapi/get-started/first-project)), with the block's `ref` and `rev` from `kapi inspect draft.md --jsonl`:
-
-```json
-{"ops": [
-  {"op": "replace_text", "at": {"doc": "draft.md", "block": "setup/p#2"}, "if_match": "r:a1b2c3d4e5f60718",
-   "edits": [{"find": "control panel", "text": "dashboard"}]},
-  {"op": "term", "action": "upsert", "term": "control panel", "locale": "en", "status": "forbidden", "replacement": "dashboard"}
-]}
-```
-
-```bash
-kapi apply change.json
-```
-
-The **content** operation rewrites the block with the file's structure preserved, and is rejected if the block changed since you read it; the **term** operation, applied after it, is written into the [project store](/kapi/project-store)'s terms tables and recorded as a decision, so `kapi context log` lists the new term and the next `kapi check` enforces it. The change set is written whole or not at all: when an operation is rejected, nothing is written, and `kapi apply` reports the rejection and exits non-zero. Resending a change set that was already written is safe, because an operation already in place reports `unchanged`. `apply` also accepts `memory` and `recipe` operations.
-
-Writing a rule directly is your decision, so kapi rejects an assistant's `term`, `memory` and `recipe` operations, and the change set that contains them, from its shell and through MCP alike. The assistant applies the content operation on its own and records the rule as a suggestion with `kapi context note --from <old> --to <new> --suggest`, which you keep with `kapi context review` ([Decide on suggestions](/kapi/context-decisions)).
+For a Word, PowerPoint or Excel file, start from a file that exists and [edit
+it](/kapi/recipes/rewrite-content). kapi writes text into such a file, and does not
+make a new one.
 
 ## Next {#next}
 
-- [Edit content](/kapi/recipes/rewrite-content): the edit-existing loop, the change set's shape, and what causes an edit to be rejected.
-- [Write a voice profile](/kapi/recipes/brand-guide-in-10-minutes) and [keep terms consistent](/kapi/recipes/terminology-checks): the rules a draft follows.
-- [Checks](/framework/checks): the `kapi.check/v2` report model and the gate exit codes.
+- [Check your content](/kapi/recipes/verify-content).
+- [Write a voice profile](/kapi/recipes/brand-guide-in-10-minutes) and [keep terms
+  consistent](/kapi/recipes/terminology-checks).
