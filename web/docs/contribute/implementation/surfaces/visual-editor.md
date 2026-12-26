@@ -53,16 +53,16 @@ new overlay type therefore renders sensibly before anyone adds it to the table.
 
 **Locating spans.** The renderer places each span by its anchor in the runs,
 with `charSpanForAnchor`, and never searches the text for the words it covered.
-A span that names an inline code is drawn around what the code draws. The
-renderer drops a span whose anchor addresses nothing. One overlay type is
-excluded: the content-memory leverage marker. It applies to the whole line, so
+A span on an inline code is drawn around what the code draws. The renderer drops
+a span whose anchor addresses nothing. One overlay type is excluded: the
+content-memory leverage marker. It applies to the whole line, so
 the renderer styles the whole line from it.
 
 **Two readings of a document.** When the engine sends the rendered form of a
 document, the preview draws that form, with its headings, tables and lists. Each
-leaf names the block it came from, so the block's marks are drawn on its words
-there too. A host that listens for selection, decorates blocks or animates the
-text gets the line-by-line reading.
+leaf refers to the block it came from, so the block's marks are drawn on its
+words there too. A host that listens for selection, decorates blocks or animates
+the text gets the line-by-line reading.
 
 **Overlapping spans.** The renderer flattens overlaps so that the innermost
 span wins. Each character position belongs to the narrowest span that covers

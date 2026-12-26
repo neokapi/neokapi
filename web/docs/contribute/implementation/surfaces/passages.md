@@ -1,7 +1,7 @@
 ---
 sidebar_position: 13
 title: "Passages: the package, the reader and the link"
-description: "How core/passage implements passages: the address, request and answer types, how a container is chosen, how a checkout is read, how marks are gathered, the generated TypeScript contract, and how a link is encoded."
+description: "How core/passage implements passages: the address, request and response types, how a container is chosen, how a checkout is read, how marks are gathered, the generated TypeScript contract, and how a link is encoded."
 architecture: ../../architecture/surfaces/passages.md
 keywords: [passage, core/passage, address, link, PASSAGE_SCHEMA_ID, contract types, implementation note]
 ---
@@ -20,7 +20,7 @@ Implements [Passages: a place in its document](../../architecture/surfaces/passa
 | `passage.go` | `Request` with its strict reading, `Passage` and the types inside it, with the closed vocabularies: extents, container kinds, roles, rungs, mark kinds and the reasons |
 | `link.go` | `Site`, `Site.Link` and `ParseLink` |
 | `source.go` | `Source` and `Marker`, what a holder of content provides |
-| `reader.go` | `Reader`, which answers a request over a source |
+| `reader.go` | `Reader`, which resolves a request over a source |
 | `container.go` | the choice of a container, and `RoleOf` |
 | `words.go` | `FindWords` and `WordsAt`: words to a run anchor, and back |
 | `only.go` | `Only`, `Standing` and `Counts`: which units a document is narrowed to, and how many stand how |
@@ -34,7 +34,7 @@ Implements [Passages: a place in its document](../../architecture/surfaces/passa
 `Address` embeds `change.Ref`. Both marshal themselves, and an address with no
 words writes the same bytes as the reference inside it.
 
-`testdata/passage.json` is a complete answer. A test decodes it strictly and
+`testdata/passage.json` is a complete response. A test decodes it strictly and
 encodes it again, so a change to the shape shows up as a change to that file.
 
 ## Containers and roles {#containers-and-roles}
@@ -61,20 +61,20 @@ state no size. A
 reader leaves out empty and covered cells, so neither can be worked out from the
 blocks afterwards.
 
-A file can claim any extent for a merged cell. `boundSpans` cuts each span at the
-size the table states, or at the last row and column a cell of the table begins
-in, among the units of the answer. A position or a size past the last row or
-column of a worksheet (1,048,576 and 16,384) is left out.
+A file can contain any extent for a merged cell. `boundSpans` cuts each span at
+the size the table states, or at the last row and column a cell of the table
+begins in, among the units of the response. A position or a size past the last
+row or column of a worksheet (1,048,576 and 16,384) is left out.
 
 A cell that repeats a text (`CellPosition.Repeats`) has no translation of its own.
 `passage.Block.Shows` holds the text, and `Reader` gives the unit the text's runs,
 revisions and languages. A checkout finds the text among the blocks it parses
-(`model.CellTexts`). Where a hidden cell of the answer comes before its text, the
-checkout reads on until it has the text. A server looks among the blocks of
-the answer first, and reads the rest by name from the same item of the same stream
-(`repeatedTexts`). It reads no more texts than the answer has units. The list of a
-document's blocks gives such a cell the words of the text in the same way.
-`RoleIn` is `RoleOf` for a format that names its blocks by a key.
+(`model.CellTexts`). Where a hidden cell of the response comes before its text,
+the checkout reads on until it has the text. A server looks among the blocks of
+the response first, and reads the rest by name from the same item of the same
+stream (`repeatedTexts`). It reads no more texts than the response has units.
+The list of a document's blocks gives such a cell the words of the text in the
+same way. `RoleIn` is `RoleOf` for a format where each block has a key.
 
 `passage.PlaceOf` gives a text its place from its properties and the heading above
 it. A server has no reading of the document when it lists review cards, so
@@ -94,7 +94,7 @@ reader recorded positions therefore has none there until the next push of its
 file, and its units have no `cell`. A surface draws those units as a plain list.
 
 A cursor is `p1b:` or `p1a:` followed by the base64url key of the block it
-continues from. It names a block and no offset, so an edit elsewhere in the
+continues from. It contains a block and no offset, so an edit elsewhere in the
 document leaves it valid.
 
 ## A checkout {#a-checkout}
@@ -102,14 +102,14 @@ document leaves it valid.
 `Documents` reads through the change service, so a unit has the revision an
 operation sends back. It parses the file once, keeps the blocks of the query,
 and stops at the last of them. An edition in a file of its own is joined in by
-the file home. When the name sent is that of an edition's own file, the first
-block says so. The key is then translated to the document's, and the document is
-read with that edition beside it.
+the file home. When the name sent is that of an edition's own file, the read
+stops at the first block and returns the edition. The key is then translated to
+the document's, and the document is read with that edition beside it.
 
 A document read from a place is also counted, so the file is read to its end
 (`Query.Count`). `Documents.Stand` completes each block with what the ledger
-holds before `Only.Keeps` decides on it. A page that continues a document stops
-at its last block.
+holds before `Only.Keeps` is applied to it. A page that continues a document
+stops at its last block.
 
 ### The marks of a checkout {#the-marks-of-a-checkout}
 
@@ -131,7 +131,7 @@ kinds `unread`. A finding on a comment in code sits on no unit, so it is no mark
 
 A `decision` is read from the project's decision ledger (`decisions`), by
 the rule the review queue grades a unit by: it holds for as long as the
-translation and its source are the ones it was made on. The same read says
+translation and its source are the ones it was made on. The same read shows
 whether the edition is approved or `rejected`. A rejected one is not `waiting`,
 because the queue does not list it until it has a new draft. The other kinds have
 no source here yet and are `unread`.
@@ -148,7 +148,7 @@ reader sends none.
 
 | Bound | Value |
 | --- | --- |
-| pictures on one unit of an answer | 100 |
+| pictures on one unit of a response | 100 |
 | a picture, unpacked (`picture.MaxBytes`) | 10 MiB |
 | its pixels (`picture.MaxPixels`) | 40,000,000 |
 | a side of a picture, as the document states it (`model.MostPicturePixels`) | 20,000 |
@@ -156,14 +156,14 @@ reader sends none.
 An `id` is the name of the entry in the package, such as
 `word/media/image1.png`. The file home opens the document again for each picture,
 through the project's root, and `format.PictureOpener` opens the entry. An id is
-only a name, so `picture.Read` decides by the first bytes whether the entry is a
+only a name, so `picture.Read` checks by the first bytes whether the entry is a
 picture at all.
 
-Kapi Desktop's `DocumentPicture` binding answers with the picture as a `data:`
+Kapi Desktop's `DocumentPicture` binding returns the picture as a `data:`
 address. `ProjectPictures` gives every document in a tab a `LoadPicture`, and
-`DocumentPicture` in `packages/ui` asks for a picture once its frame comes near the
-screen. The binding's answer is kept for a minute, and read again when a file of the
-project changes.
+`DocumentPicture` in `packages/ui` requests a picture once its frame comes near
+the screen. The result of the binding is kept for a minute, and read again when
+a file of the project changes.
 
 A name an application gave a picture or a shape, such as "Picture 1", is a text of
 the file. Its role is `caption`, because the document shows it on no page.
@@ -174,46 +174,46 @@ the file. Its role is `caption`, because the document shows it on no page.
 POST /:ws/projects/:id/streams/:stream/passages/read
 ```
 
-The body is a request and the response an answer. The caller needs permission to
-view the project's content. The document names an item by its path, or by the
+The body is a request, and the response is a passage. The caller needs
+permission to view the project's content. The document is an item's path, or the
 source file the item was made from (`platstore.ItemPropSourcePath`). The second
-lookup costs one more query, and only when no item has the path. A refusal has
+lookup costs one more query, and only when no item has the path. An error has
 the status its code maps to in the change contract, and its body has the whole
-`change.Error` under `refusal`. A body of more than 64 KiB is refused.
+`change.Error` under `refusal`. A request body of more than 64 KiB is rejected.
 
 The block key is matched against the durable key, then the store's row id, then
 the name the format gives the block. A unit's `id` is the row id, which the
 server's other routes take.
 
-An answer costs a fixed number of queries, however many units it holds. The
+A read costs a fixed number of queries, however many units it holds. The
 source reads the item, its collection, the block and the rows on either side of
-it, one row more than the answer can hold. It also reads the decisions on those
-rows, and the project's source connector for the `owner`.
+it, one row more than the response can hold. It also reads the decisions on
+those rows, and the project's source connector for the `owner`.
 
 A document that is counted or narrowed takes one more statement
 (`PostgresStore.NarrowItem`). It returns the numbers and the ids of the nearest
-rows on either side of the place, so an answer reads no more rows than one of
+rows on either side of the place, so it reads no more rows than one of
 the whole document. The statement searches the text of the runs in the database.
 
-The framework's own functions judge two kinds of row first, one row at a time.
-`passage.Says` reads a text with a plural or a select, which has several forms,
-and one with a character reference, whose characters the database does not know.
-A rejection counts only for the wording it was made on, so the revision of each
-rejected translation is worked out again. A store without `ItemNarrower` gives no
-`counts`.
+The framework's own functions evaluate two kinds of row first, one row at a
+time. `passage.Says` reads a text with a plural or a select, which has several
+forms, and one with a character reference, whose characters are not in the
+database. A rejection counts only for the wording it was made on, so the
+revision of each rejected translation is worked out again. A store without
+`ItemNarrower` gives no `counts`.
 
-A translation fails a check when a kept verdict says so and still holds: it was
-judged for the present wording, under the present checks. The server names those
-checks by a fingerprint that covers every language with a translation, so it
-first reads which languages have one (`RatedLanguages`). The list of documents
-asks the same question (`ListDocuments`), and the number that a language shows
-as failing counts the same verdicts.
+A translation fails a check when a kept verdict is negative and still holds: it
+was made for the present wording, under the present checks. The server
+identifies those checks by a fingerprint that covers every language with a
+translation, so it first reads which languages have one (`RatedLanguages`). The
+list of documents uses the same condition (`ListDocuments`), and the number that
+a language shows as failing counts the same verdicts.
 
-A write judges the translations it changes. A changed rule leaves every verdict
-out of date, so a read that finds a new fingerprint has the stream judged before
-it answers (`judgeUnderRules`). It judges at most 1,000 translations itself and
-leaves a longer list to the pass in the background, during which the number of
-failing translations grows.
+A write checks the translations it changes. A changed rule leaves every verdict
+out of date, so a read that finds a new fingerprint has the stream checked
+before it returns (`judgeUnderRules`). It checks at most 1,000 translations
+itself and leaves a longer list to the pass in the background, during which the
+number of failing translations grows.
 
 A translation is `stale` when the revision it was derived from is not the one its
 source has now. An approval of the same wording at the source's present revision
@@ -222,17 +222,17 @@ alone. In a checkout the change service reads the same from the block history an
 the decision ledger (`change.DocumentStates`).
 
 One more query reads which of the rows are restricted or published
-(`LimitedBlocks`). `accessPermits` then says for each edition whether the caller
-may change it. An edit and a re-draft are judged by the same function.
+(`LimitedBlocks`). `accessPermits` then determines for each edition whether the
+caller may change it. The same function applies to an edit and a re-draft.
 
-`sourceSyncedFrom` finds the `owner`. The policies that refuse an edit or a
-suggestion of a source ask it too.
+`sourceSyncedFrom` finds the `owner`. The policies that reject an edit or a
+suggestion of a source call it too.
 
 Each marker then sends one query for all the units:
 
 | Kind | What the server reads |
 | --- | --- |
-| `term` | the terms store at the item's point: the spans term-check draws, and the words a rule says to avoid |
+| `term` | the terms store at the item's point: the spans term-check draws, and the words a rule forbids |
 | `finding` | the standard checks and the length limits at the item's point |
 | `voice` | the patterns of the voice bound at the point, and the latest score of each block |
 | `proposal` | the open proposals about the source of the blocks |
@@ -250,7 +250,7 @@ so a request with no edition has `change` as `not_kept`.
 
 A `term`, `finding` or `voice` mark has a `fix` where `check.Fix` finds one. The
 server leaves it out of the source of an item that a connector or a push owns,
-as the changes route refuses that edit. In a translation the words are found by
+as the changes route rejects that edit. In a translation the words are found by
 their text, so words that stand there twice have no fix. A client sends the fixes
 to one of two routes, which take the same change set:
 
@@ -264,28 +264,28 @@ The second needs permission to review, and files one source proposal for each
 block. `PassageView` takes both as its `fixes`, and shows what became of each fix
 at the text.
 
-The `rendered` rung names the preview route:
+The `rendered` rung contains the preview route:
 
 ```text
 GET /:ws/:id/preview/:stream?item=…&locale=…
 ```
 
-It answers with the document as its format renders it. With `locale`, the
+It returns the document as its format renders it. With `locale`, the
 content of each marked block is that edition's
 (`editor.PreviewInEdition`), and a block with no translation keeps the
 document's own wording. A stored listing of the blocks is no rendering, so the
 rung is not reached for it. The reason is `no_copy` when the format's reader is a
 `format.PreviewBuilder`, and `no_rendering` when it is not.
 
-The Markdown renderer writes each table cell as a paragraph. When the answer
+The Markdown renderer writes each table cell as a paragraph. When the response
 holds a cell and the stored rendering does not mark it inside a table cell
 (`editor.PreviewDrawsCell`), the reason is `no_table`.
 
 ## Words {#words}
 
 `FindWords` searches each form of a plural or a select, the default form first.
-A span inside a form names it. Inline codes have no text, so words match across
-them.
+A span inside a form contains that form. Inline codes have no text, so words
+match across them.
 
 ## The text form {#the-text-form}
 
@@ -297,7 +297,7 @@ or when the text after it is no edition.
 ## The link {#the-link}
 
 The server part of a link is an origin. Each segment of the document name is
-one path segment, so a link reads like the path it names. A space is written
+one path segment, so a link reads like the path in it. A space is written
 as `%20` everywhere in a link. The fragment is encoded as a query is, so one
 parser reads both.
 
@@ -306,9 +306,9 @@ A web page or a phone writes and reads the same link with `passageLink` and
 run on the same cases, `core/passage/testdata/links.json`, so a change to the
 link in one language fails in the other.
 
-`isPassagePath` tells a client that an address is a passage link before the link
-is read. A client takes the fragment out of every such address, so the words of
-a link with a mistake in it are not reported either.
+With `isPassagePath`, a client detects that an address is a passage link before
+the link is read. A client takes the fragment out of every such address, so the
+words of a link with a mistake in it are not reported either.
 
 A web page has to do more than take the fragment out of its address bar. The
 browser keeps the address a page was opened with in the page's timing entries,
