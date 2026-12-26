@@ -78,8 +78,8 @@ reader recovers. You can also try the [Conversion lab](/framework/explorers/conv
 **Not conversion targets:**
 
 - **Bilingual interchange** (XLIFF, PO, TMX, KBF): use
-  [`kapi extract`](/kapi/cli) instead. Extract captures the source skeleton so
-  [`kapi merge`](/kapi/cli) can round-trip translations back into the original
+  [`kapi extract`](/kapi/bilingual-workflow#extract) instead. Extract captures the source skeleton so
+  [`kapi merge`](/kapi/bilingual-workflow#merge-the-return) can round-trip translations back into the original
   file; a converted interchange file has no skeleton and cannot be merged back.
 - **Packaged formats** (Word (`.docx`), ODT, InDesign, EPUB) and read-only
   formats such as PDF can be converted **from**, but not **to** (they are written

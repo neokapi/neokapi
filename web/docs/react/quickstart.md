@@ -17,7 +17,7 @@ npm install -D @neokapi/i18n-react
 
 The package ships a build plugin (Vite, Rollup, webpack, Rspack, esbuild), the `extract` / `compile` / `split` / `explain` CLI subcommands, and the runtime (~2 kB). No peer dependencies beyond React 18+.
 
-The [`kapi` CLI](/kapi/cli) fills the KBF directory that neokapi-i18n extracts with translations. This guide uses it for pseudo-translation. Install it too:
+The [`kapi` CLI](/kapi/overview) fills the KBF directory that neokapi-i18n extracts with translations. This guide uses it for pseudo-translation. Install it too:
 
 ```bash
 # macOS / Linux

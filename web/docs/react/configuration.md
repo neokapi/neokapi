@@ -571,4 +571,4 @@ compile`, or whatever script your project wires up).
 ## Related {#related}
 
 - [Content bundle](/reference/serialization/content-bundle): the schema of the `.kbf.json` files.
-- [kapi CLI overview](/kapi/cli): translation commands that consume your `.kbf.json`.
+- [Command reference](/commands): the translation commands that consume your `.kbf.json`.

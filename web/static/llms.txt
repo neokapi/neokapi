@@ -15,11 +15,11 @@ exposes its capabilities to AI assistants over MCP.
 
 ## Getting started
 
-- [Kapi overview](https://neokapi.github.io/kapi/overview): what kapi is and how it relates to the engine
-- [Quickstart](https://neokapi.github.io/kapi/get-started/quickstart): install and run the first commands
+- [Kapi overview](https://neokapi.github.io/kapi/overview): what kapi is, and which command or page does each task
 - [Installation](https://neokapi.github.io/kapi/get-started/installation): Homebrew, WinGet, binary, desktop app
 - [First project](https://neokapi.github.io/kapi/get-started/first-project): `kapi.yaml` and the project model
-- [Use with Claude](https://neokapi.github.io/kapi/get-started/use-with-claude): drive the engine from an AI assistant over MCP
+- [Connect your agent](https://neokapi.github.io/kapi/get-started/use-with-claude): give Claude Code, Cursor, VS Code or Codex the project's rules and checks
+- [Try it in your browser](https://neokapi.github.io/kapi/get-started/quickstart): run a few engine commands without an install
 
 ## Framework (Go library)
 

@@ -1,9 +1,8 @@
 ---
 id: choose-a-translation-provider
-title: "Choose a translation model"
-sidebar_label: "Choose a model"
+title: "Choose a model"
 sidebar_position: 1
-description: "Select and configure the LLM behind kapi translate (Anthropic, OpenAI, Gemini, Azure OpenAI, or on-device Ollama) with credentials, defaults, and the offline demo provider."
+description: "Connect the AI model kapi translates with: your Claude subscription, an API key from Anthropic, OpenAI, Gemini or Azure OpenAI, or a local model with Ollama. API keys stay in your system's keychain."
 keywords:
   [
     kapi,
@@ -12,9 +11,11 @@ keywords:
     model,
     Anthropic,
     OpenAI,
+    Gemini,
     Ollama,
     credentials,
     api key,
+    keychain,
   ]
 hide_table_of_contents: true
 ---
@@ -22,73 +23,93 @@ hide_table_of_contents: true
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
 
-# Choose a translation model
+# Choose a model
 
-**Goal:** point kapi at the model you want (for `kapi up`, `kapi translate`, and every AI-backed step), supply any credential safely, and make the choice a default so you stop repeating flags. **For the concept** (how translation works as a single tool) see [Translation](/framework/translation). The saved default is shared between the CLI and Kapi Desktop; in a project, set it once in `kapi.yaml` `defaults` and every flow inherits it.
+Rules, checks and fixes use no AI. You need a model when kapi itself translates,
+reviews a translation or looks for more rules in your files. When an assistant
+such as Claude does the writing and kapi checks it, you need none.
+
+| You have | Use | Key |
+| --- | --- | --- |
+| Claude Pro or Max, with Claude Code signed in | [your Claude subscription](/kapi/get-started/use-with-claude#let-kapi-run-claude) | none |
+| an account with Anthropic, OpenAI, Gemini or Azure OpenAI | that provider | an API key |
+| text that must stay on your machine, or no account | [a local model with Ollama](#ollama) | none |
+| CI, or runs that nobody watches | any provider with a key | an API key |
+
+You choose once, and Kapi Desktop and the command line share the choice.
 
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-1. **Connect your AI.** On first open, a card offers what the app detects (a Claude Code sign-in that [uses your Claude subscription](/kapi/get-started/use-with-claude#let-kapi-run-claude), or a local Ollama model) in one click, nothing stored.
-2. **Add an API key only when you need one.** **App settings → AI Models** stores the credentials: pick the provider (Anthropic, OpenAI, Gemini, …) and paste the key once; it is saved in the OS keychain, never in the committed `kapi.yaml`. See [Store AI credentials](/kapi/desktop/recipes/store-ai-credentials).
-3. **Every run resolves it.** Flows and the **Translate** button under **Content → Languages** pick up the configured provider automatically, and the same saved default backs CLI runs of the project.
+1. When no model is set up, the **Connect your AI** card shows what the app
+   found: a Claude Code sign-in or an Ollama model. Click it to use it.
+2. To use an API key, click **I have an API key** on the card, or open **App
+   settings → AI Models** later. Pick the provider and paste the key.
+
+Every flow, and the **Translate** button under **Content → Languages**, then uses
+that model.
 
 </TabItem>
 <TabItem value="agent" label="Agent (Claude)">
 
-Working **in** Claude ([skill or MCP](/kapi/get-started/use-with-claude)) needs no provider at all: Claude is the writer, kapi applies and checks, with no second model and no key. A provider only enters when kapi itself must translate (an unattended `kapi up`, a flow with a `translate` step). Then ask:
-
 > Set up kapi's AI provider on this machine.
 
-The assistant runs `kapi models setup`, which detects its own sign-in first: your Claude subscription becomes kapi's provider with one confirm, no key. Subscription auth is usage-window-limited and bound to your sign-in, so for CI it will point you to an API key instead.
+The assistant runs `kapi models setup`. If Claude Code is signed in, you confirm
+once and kapi uses your subscription.
 
 </TabItem>
 <TabItem value="cli" label="CLI">
 
-**Start with detection.** Usually you confirm once and paste no key:
-
 ```bash
-kapi models setup     # detect, pick, verify with a test call, save the default
+kapi models setup     # find what you have, choose, and save it as the default
+kapi models list      # every model kapi can use
 ```
 
-It looks for, in order: a **Claude Code sign-in** (uses your Claude subscription; [not for CI](/kapi/get-started/use-with-claude#let-kapi-run-claude)); **API keys** already in the environment (Anthropic, OpenAI, Gemini; the right choice for CI); and a running **Ollama** server (local, on-device models).
+Setup finds a Claude Code sign-in, API keys in your environment and a running
+Ollama server, then checks your choice with a small test call. To change the
+default later, run `kapi models default <model>`.
 
-**Pick explicitly.** `--provider` selects the backend, `--model` a model within it; `kapi models list` shows everything kapi can use: detected keyless providers, local Ollama models, plugin models, and cloud providers:
+</TabItem>
+</Tabs>
+
+## Where your key is stored {#where-the-key-lives}
+
+API keys are stored in your system's keychain and never in `kapi.yaml`, so that
+file stays safe to commit. The app's **AI Models** page and
+`kapi credentials` use the same keychain entries:
 
 ```bash
-kapi models list
-kapi translate input.html --target-lang fr --provider anthropic --model claude-sonnet-5
-```
-
-The default provider is `anthropic`; `openai`, `gemini`, `azureopenai`, and on-device `ollama` are built in, and the generated [tool reference](/reference/tools/translate) lists the current parameters and default model for each. The keyless `demo` provider produces deterministic, clearly-marked illustrative output for trying flows and CI smoke tests, never for real translation.
-
-**Supply a key safely.** A key is never read from `kapi.yaml`, so that file stays safe to commit. Resolution order: inline `--api-key`, then a saved `--credential`, then the provider's environment variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` then `GOOGLE_API_KEY`, `AZURE_OPENAI_API_KEY`):
-
-```bash
-kapi credentials add my-anthropic --provider anthropic --api-key …   # once, into the OS keychain
+kapi credentials add my-anthropic --provider anthropic     # prompts for the key
 kapi translate input.html --target-lang fr --credential my-anthropic
 ```
 
-**A self-hosted or private-cloud endpoint is saved with the key.** `--base-url`
-is part of the saved credential and never of `kapi.yaml`, so a committed file
-cannot change where your key is sent. That also means a custom endpoint
-takes effect only on the `--credential` route: an inline `--api-key`, or a key
-picked up from the environment, resolves before an endpoint is attached and
-calls the provider's public host. Save both together and name the credential:
+kapi uses the first key it finds, in this order:
+
+1. `--api-key`
+2. the saved credential you pass with `--credential`
+3. the provider's environment variable, the usual way in CI
+4. a saved credential for the provider; if you saved more than one, pass
+   `--credential`
+
+| Provider | Environment variable |
+| --- | --- |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| OpenAI | `OPENAI_API_KEY` |
+| Gemini | `GEMINI_API_KEY`, then `GOOGLE_API_KEY` |
+| Azure OpenAI | `AZURE_OPENAI_API_KEY` |
+
+## Use another model for one project or one run {#another-model}
+
+`--provider` and `--model` set the model for one run:
 
 ```bash
-kapi credentials add internal-mt --provider openai --api-key … --base-url https://mt.internal.example/v1
-kapi translate input.html --target-lang fr --credential internal-mt
+kapi translate input.html --target-lang fr --provider openai --model gpt-6-luna
 ```
 
-**Make it the default**, globally or per project in `kapi.yaml` (safe to commit; it contains no key). An explicit `--provider` flag, inline step config, or a default in `kapi.yaml` overrides the stored value:
+For a project, set it in `kapi.yaml`. It then applies to everyone who works on
+the project, and each person uses their own key:
 
-```bash
-kapi config set ai.provider ollama
-kapi config set ai.model llama3.2:3b
-```
-
-```yaml
+```yaml title="kapi.yaml"
 defaults:
   tools:
     translate:
@@ -96,21 +117,40 @@ defaults:
       model: llama3.2:3b
 ```
 
-**Translate on-device with Ollama**: no key, nothing sent to a server; kapi checks the runtime is up and pulls a missing model itself:
+A flag, a flow step or `kapi.yaml` overrides your saved default. The
+[translate reference](/reference/tools/translate) lists every parameter.
+
+To try a flow without a model, use `--provider demo`. Its output is marked as an
+example and is no translation.
+
+## Use a local model with Ollama {#ollama}
+
+The text stays on your machine, and you need no key.
 
 ```bash
-kapi models ollama install                # platform-specific install guidance
-kapi models ollama pull llama3.2:3b       # download a translation model
+kapi models ollama install                # how to install Ollama on your system
+kapi models ollama pull llama3.2:3b       # download a model
 kapi translate input.html --target-lang fr --provider ollama --model llama3.2:3b
 ```
 
-`llama3.2:3b` is a strong, lightweight default; `qwen3:1.7b` is faster and smaller; `gemma4:e2b` is the quality pick for tougher multilingual grammar.
+`kapi models list` shows the models that work well, with what each is good at.
 
-</TabItem>
-</Tabs>
+## Use your own server {#own-server}
+
+Save the server's address with its key. The address is never read from
+`kapi.yaml`, so a committed file cannot change where your key is sent.
+
+```bash
+kapi credentials add internal-mt --provider openai --base-url https://mt.internal.example/v1
+kapi translate input.html --target-lang fr --credential internal-mt
+```
+
+Always pass `--credential` for such a server. With `--api-key`, or with a key
+from the environment, kapi calls the provider's public address instead.
 
 ## Next {#next}
 
-- [Use with Claude](/kapi/get-started/use-with-claude): both directions; Claude drives kapi, or kapi runs Claude.
-- [Reuse what you've translated](/kapi/recipes/pre-translate-from-memory): leverage past work before any content is sent to a provider.
-- [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): gate quality once a provider is wired.
+- [Add languages](/kapi/get-started/add-languages) to a project.
+- [Translate with your AI](/kapi/recipes/translate-content).
+- [Use with Claude](/kapi/get-started/use-with-claude): the other way round, with
+  Claude running kapi.
