@@ -15,7 +15,7 @@ does and what you do next.
 | --- | --- |
 | **A correction was not saved** | Somebody changed the text after you read it. **See your correction** shows both. **Save my version** writes yours over it, and **Keep the current text** leaves it. Your wording is kept on the phone for a day. |
 | **A translation has no card** | It takes more than the phone shows: it was rejected, it fails a check, it is long, or the original changed after it was approved. Open [Review](/server/review) on a computer. |
-| **You cannot approve a text you wrote** | Your workspace asks for a second person. See [Members and roles](/server/members-and-roles#governance-controls). |
+| **You cannot approve a text you wrote** | Your workspace requires a second person. See [Members and roles](/server/members-and-roles#governance-controls). |
 | **A change to a term is still waiting after you kept it** | A colleague's change to the same rule waits for review, so your answer is saved as a suggestion. |
 | **The app is in the wrong language** | It follows the language of the phone. Change it in the phone's settings, under Bowrain. |
 
@@ -27,7 +27,7 @@ does and what you do next.
 | **Colours differ from your file** | A colour that is hard to read is shown lighter or darker. The background of a slide, the colour of empty cells, conditional formats and a web page's separate style sheet are not shown. In a translation, neither is the colour of single words. Your file keeps them all when you [download the translation](/server/documents#download-the-translation). |
 | **No Edit on the original** | The text comes from a repository or a connected tool. Correct it there, and the next push or sync brings it to Bowrain. |
 | **Nothing is checked here** | No voice is set for the document. [Set your words and voice](/quickstart#establishing-the-context). |
-| **No translation is ready yet**, in the download | The file gets approved translations. Approve them first, or let the project [ship without review](/server/review#ship-states). |
+| **No translation is ready yet**, in the download | The file gets approved translations. Approve them first, or let the project [ship without review](/server/review-rules#ship-states). |
 | **The text could not be read**, from a link | You may not see this project. Ask a project manager for [access](/server/members-and-roles#project-level-members). |
 | **billing.md is no longer in the project**, from a link | The document, or the text the link points to, was removed after the link was copied. |
 
