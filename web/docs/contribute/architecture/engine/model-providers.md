@@ -83,9 +83,8 @@ flags by hand ([the tool system](tool-system.md)).
 
 The [message contract](https://github.com/neokapi/neokapi/blob/main/providers/ai/provider.go)
 carries a role and an ordered sequence of `ContentPart` values. A message
-from a prompt builder can also include `Sections` to explain where the
-text came from. Providers send the parts. The explanation stays with the
-caller.
+from a prompt builder can also include `Sections`, which record where the text
+came from. Providers send the parts. The sections stay with the caller.
 
 A part carries text or a reference to image, audio or video content.
 A provider that needs bytes requires a readable payload. A caller with
@@ -122,8 +121,8 @@ same way the built-ins do. The transformer placement pass
 ([the tool system](tool-system.md)) can then remove the remote-egress effect for
 them.
 
-Cost is also a registration property. A provider that simulates its answers
-in process and reaches no network (`pseudo-ai`, `demo`) registers as free, and
+Cost is also a registration property. A provider that simulates its replies in
+process and reaches no network (`pseudo-ai`, `demo`) registers as free, and
 `aiprovider.IsMetered` returns false for it. A provider that can reach an
 endpoint is metered. Ollama is metered too: it takes any base URL, and the cap
 also bounds abuse of a host's workers. A host that counts AI spend against a
@@ -348,7 +347,7 @@ intended: the endpoint and the secret belong together, and only a saved
 credential stores both. Users are likely to find it surprising, though, so
 `kapi credentials add --base-url` mentions it, and
 [Choose a translation provider](/kapi/recipes/choose-a-translation-provider)
-explains it where a user chooses a provider.
+describes it where a user chooses a provider.
 
 The resolver enforces this. The tool's struct tags do not
 ([why](../../implementation/engine/model-provider-internals.md#why-the-resolver-clears-the-endpoint)).
@@ -450,7 +449,7 @@ orchestration at workspace scale. It builds on these framework primitives.
   matches again, which reduces cost.
 - Term and entity context moves through the pipeline in overlays, so
   model-backed tools produce consistent terminology from the start.
-- You tune throughput on the tool. A caller chooses a batching mode and a batch
+- You tune throughput on the tool. A caller sets a batching mode and a batch
   concurrency, with no worker pool to configure. Where correctness and batch
   savings conflict, the two automatic switches favour correctness.
 - `ChatStructured` gives tools a reliable JSON contract across providers with

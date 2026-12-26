@@ -2,7 +2,7 @@
 id: flows-and-io-binding
 sidebar_position: 4
 title: "Flows and I/O binding"
-description: "How a host chooses inputs and destinations for a flow, from a document or archive to a project store."
+description: "Where a flow reads its input and writes its result: a document, an archive or a project store."
 keywords: [neokapi, architecture decision, flow, source, sink, binding, block store, kpz, process-only, container, locator]
 ---
 
@@ -11,9 +11,9 @@ keywords: [neokapi, architecture decision, flow, source, sink, binding, block st
 ## Summary {#summary}
 
 A **tool** processes Parts. A **flow** composes tools in a named order.
-A **binding** supplies the input or delivers the result. The tool chain
-can therefore operate on a document from a file or a store without
-choosing where to read or write that document.
+A **binding** supplies the input or delivers the result. The same tool chain can
+therefore process a document from a file or from a store. The binding sets where
+that document is read and written.
 
 A process-only run stores results as overlays. Merge can write the
 translated files later. The host also supports a file sink for direct
@@ -172,9 +172,9 @@ A `store` sink commits overlays. A later merge writes translated
 documents from those results. A `file` sink delivers files during the run
 itself. A `none` sink discards the document output.
 
-A stored target can be reused only when it still answers the current
-request. Its producer checks the source as read, the settings that affected
-the answer and the governing context. The overlay key locates a candidate.
+A stored target can be reused only when it is still valid for the current
+request. Its producer checks the source as read, the settings that affected the
+result and the governing context. The overlay key locates a candidate.
 It cannot establish freshness on its own. See the
 [session example](../../implementation/engine/session-tool-authoring.md#minimal-implementation).
 
@@ -188,7 +188,7 @@ the binding level, the two uses are separate:
 - **Ingest-time settlers**: *idempotent* transforms that settle the model
   (segmentation, normalization). They are part of **bringing content into the
   store**, and are not part of each flow. They run **once at ingest** and
-  persist as overlays. Later flows see the settled model and never compute it
+  persist as overlays. Later flows read the settled model and never compute it
   again. This avoids repeated work in each run, and avoids drift from settling
   the canonical model again on every run.
 - **Run brackets**: *paired* transforms that apply a policy (redact …
@@ -210,7 +210,7 @@ definition. It preserves unrecognized prefixes as paths. Separately,
 `flow.ResolveToolConfig` resolves resources such as `memory:`, `terms:`
 and `srx:` for fields declared in a tool schema.
 
-The host chooses how to interpret the invocation before building the
+The host resolves the source and the sink of an invocation before it builds the
 tool chain. The built-in runner accepts named files and ad hoc package
 inputs. The project runner reads the project's collections or selected
 files. A project flow that requires files rejects a package as input.

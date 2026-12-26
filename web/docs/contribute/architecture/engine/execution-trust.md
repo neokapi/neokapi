@@ -114,13 +114,13 @@ trusted:
   one, kapi rejects it and does not hash it. The prompt, the rejection and
   `kapi trust list` show three groups: the files checked by content, the things
   the commands refer to that kapi does not check, and the commands that pass a
-  program code as a string, whose files kapi cannot see. kapi checks the listed
-  files. It does not check what they run or read, and it does not guess what
-  `npm run`, `make` or a `PATH` lookup will execute. The record stores each
+  program code as a string, whose files kapi cannot detect. kapi checks the
+  listed files. It does not check what they run or read, and it does not guess
+  what `npm run`, `make` or a `PATH` lookup will execute. The record stores each
   file's hash, so the next prompt shows which file changed. The id distinguishes
-  two projects at one path. It proves nothing about which project a `kapi.yaml`
-  belongs to
-  ([how the files are found and hashed](../../implementation/engine/exec-trust-record.md#the-files-a-command-names)).
+  two projects at one path. It does not prove which project a `kapi.yaml`
+  belongs to ([how the files are found and
+  hashed](../../implementation/engine/exec-trust-record.md#the-files-a-command-names)).
 - **kapi checks the decision at every build, not once per process.**
   `checkExecToolAllowed` reads the project's commands and referenced files again
   each time a flow builds an exec-class step. It rehashes a file only when the
@@ -192,9 +192,9 @@ silently gain the right to run any command in a checked-out project manifest. Au
 over untrusted checkouts is exactly the case the gate exists for. So `--yes`
 does not grant execution trust.
 
-`KAPI_TRUST_EXEC=1` is the separate opt-in, and its name says what it grants.
-It applies to one process and kapi never writes it to the record, because a
-container's config directory is a poor place to store a decision.
+`KAPI_TRUST_EXEC=1` is the separate opt-in, and its name describes what it
+grants. It applies to one process and kapi never writes it to the record,
+because a container's config directory is a poor place to store a decision.
 `KAPI_NO_PROJECT` and `KAPI_PLUGINS_DIR_ONLY` treat any non-empty value as set.
 `KAPI_TRUST_EXEC` requires an affirmative value, because reading
 `KAPI_TRUST_EXEC=0` as "yes" would be the wrong failure for this switch.
