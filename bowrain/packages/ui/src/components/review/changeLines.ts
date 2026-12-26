@@ -67,7 +67,7 @@ function relationText(r: ConceptRelation, nameOf: NameOf): string {
 /** What taking a relation out does. */
 function relationRemovedText(r: ConceptRelation, nameOf: NameOf): string {
   return r.relation_type === "REPLACED_BY"
-    ? t("Stop asking for “{use}” in place of “{avoid}”", {
+    ? t("Stop requiring “{use}” in place of “{avoid}”", {
         use: nameOf(r.target_id),
         avoid: nameOf(r.source_id),
       })

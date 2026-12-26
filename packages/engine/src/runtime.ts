@@ -236,7 +236,7 @@ export class ChangeRefused extends Error {
   readonly result: ChangeResult;
 
   constructor(result: ChangeResult) {
-    super(result.error?.message ?? "the change service refused the request");
+    super(result.error?.message ?? "the change service rejected the request");
     this.name = "ChangeRefused";
     this.result = result;
   }
@@ -647,7 +647,7 @@ function facade(engine: Engine): KapiRuntime {
     apply: async (set: ChangeSet, opts?: ApplyOptions): Promise<ChangeResult> => {
       const res = await changeCall("kapiApply", set, opts);
       if (!isChangeResult(res)) {
-        throw new Error("kapiApply answered something other than a kapi.change-result/v1 result");
+        throw new Error("kapiApply returned something other than a kapi.change-result/v1 result");
       }
       return res;
     },

@@ -66,7 +66,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("What needs you", "tour step title"),
           body: t(
-            "A project opens on **Home**. **Needs you** counts what waits for your decision, such as suggested rules and translations. Click a row to open it in Review.",
+            "A project opens on **Home**. **Needs you** shows what you have to decide, such as suggested rules and translations. Click a row to open it in **Review**.",
             "tour step",
           ),
         },
@@ -76,7 +76,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("First steps", "tour step title"),
           body: t(
-            "A new project lists the steps that set it up. Click a step to open the place that does it. A check marks each step you have done.",
+            "Follow these steps to set up a new project. Click a step to open its page. Each step you have done gets a check mark.",
             "tour step",
           ),
         },
@@ -86,7 +86,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "top",
           title: t("What changed", "tour step title"),
           body: t(
-            "**What changed** lists the newest work of your assistants and of the people on the project, with the rules it touched. Click an entry to open it.",
+            "**What changed** shows the latest work of your assistants and the people on the project. Click an entry to open it.",
             "tour step",
           ),
         },
@@ -96,7 +96,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "left",
           title: t("Files and findings", "tour step title"),
           body: t(
-            "These numbers are the project's files and what the last check found in them. Click a number to see its list.",
+            "Here you see how many files the project has and how many findings the last check reported. Click a number to see the list.",
             "tour step",
           ),
         },
@@ -105,10 +105,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           target: railItem("review"),
           placement: "right",
           title: t("Review", "tour step title"),
-          body: t(
-            "**Review** is where you answer what waits for you: the suggestions, and the translations to approve.",
-            "tour step",
-          ),
+          body: t("In **Review** you answer suggestions and approve translations.", "tour step"),
         },
         {
           id: "content",
@@ -116,7 +113,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "right",
           title: t("Content", "tour step title"),
           body: t(
-            "**Content** lists the project's documents and what the checks found in them. It also shows what is left to translate.",
+            "In **Content** you read the project's documents and see what the checks found. You also see what is left to translate.",
             "tour step",
           ),
         },
@@ -126,7 +123,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "right",
           title: t("Context", "tour step title"),
           body: t(
-            "**Context** holds the project's terms, rules, voice and content memory.",
+            "In **Context** you find the project's terms, rules, voice and content memory.",
             "tour step",
           ),
         },
@@ -136,7 +133,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "right",
           title: t("Settings", "tour step title"),
           body: t(
-            "**Settings** holds the languages, the files, the assistants, the flows and sharing. **App settings** opens the settings of Kapi itself.",
+            "In **Settings** you set up languages, files, assistants, flows and sharing. **App settings** opens the settings of Kapi itself.",
             "tour step",
           ),
         },
@@ -146,7 +143,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "right",
           title: t("Help", "tour step title"),
           body: t(
-            "Click **Help** at any time for the other tours and a short page on each part of the app.",
+            "Click **Help** at any time to start another tour or read about a part of the app.",
             "tour step",
           ),
         },
@@ -167,7 +164,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "right",
           title: t("One row per suggestion", "tour step title"),
           body: t(
-            "Each row is something an assistant suggested, such as a name spelled two ways or a word to avoid. Select a row to see its question.",
+            "Each row is a suggestion, such as a name spelled in two ways or a word to avoid. Click a row to see its question.",
             "tour step",
           ),
         },
@@ -177,7 +174,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "right",
           title: t("The question", "tour step title"),
           body: t(
-            "Each suggestion comes with one question. When it offers more than one option, pick the one the project uses.",
+            "Each suggestion has one question. If there are several options, choose the one your project uses.",
             "tour step",
           ),
         },
@@ -188,7 +185,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           waitFor: 1500,
           placement: "bottom",
           title: t("What keeping it does", "tour step title"),
-          body: t("Here you see what changes if you keep the option you picked.", "tour step"),
+          body: t("Here you see what changes if you keep the option you chose.", "tour step"),
         },
         {
           id: "evidence",
@@ -198,7 +195,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "top",
           title: t("Seen in", "tour step title"),
           body: t(
-            "Under **Seen in** is the sentence the suggestion came from, with its file and the assistant that recorded it.",
+            "**Seen in** shows the sentence the suggestion came from, its file, and who recorded it.",
             "tour step",
           ),
         },
@@ -208,7 +205,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "top",
           title: t("Keep or Not a rule", "tour step title"),
           body: t(
-            "**Keep** (`a`) makes it a rule of the project. **Not a rule** (`r`) sets it aside, and **Later** (`l`) leaves it for another time. The next question opens after you answer.",
+            "**Keep** (`a`) makes it a rule of the project. **Not a rule** (`r`) removes it. **Later** (`l`) leaves it for another time. After you answer, the next question opens.",
             "tour step",
           ),
         },
@@ -229,7 +226,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("Run on everything", "tour step title"),
           body: t(
-            "**Run on everything** checks every file against the project's rules. The numbers on this page refresh when it finishes.",
+            "**Run on everything** checks every file against the project's rules. The numbers on this page update when it is done.",
             "tour step",
           ),
         },
@@ -239,7 +236,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "left",
           title: t("Findings", "tour step title"),
           body: t(
-            "This count is what the last check found. Click it to see every finding in one list.",
+            "This is how many findings the last check reported. Click it to see them all in one list.",
             "tour step",
           ),
         },
@@ -252,7 +249,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           advanceOn: "target",
           title: t("Open a file", "tour step title"),
           body: t(
-            "**Content** lists the documents, those with the most findings first. Click one to read it. Next opens the first.",
+            "**Content** lists the documents. Those with the most findings come first. Click one to read it, or click Next to open the first one.",
             "tour step",
           ),
         },
@@ -266,7 +263,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("A finding", "tour step title"),
           body: t(
-            "This is the document, in the order it is read. A finding is underlined on its words. Click it to see what failed.",
+            "This is the document. The words of each finding are underlined. Click them to see what failed.",
             "tour step",
           ),
         },
@@ -278,7 +275,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "left",
           title: t("Fix", "tour step title"),
           body: t(
-            "**Fix** appears when the rule has a replacement. Click it to write the replacement into the file. The page then shows the text as it is now.",
+            "You see **Fix** when the rule has a replacement. Click it to write the replacement into the file. The page then shows the new text.",
             "tour step",
           ),
         },
@@ -299,7 +296,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("Translate into", "tour step title"),
           body: t(
-            "Add languages under **Translate into**. **Source language** is the language your files are written in. Click **Save Changes** at the bottom of the window to keep them.",
+            "Add languages under **Translate into**. **Source language** is the language your files are written in. Then click **Save Changes** at the bottom of the window.",
             "tour step",
           ),
         },
@@ -311,7 +308,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("What is left to translate", "tour step title"),
           body: t(
-            "**Languages** counts the blocks to translate and the translations that wait for review, across every language you added.",
+            "Here you see how many blocks are left to translate and how many translations wait for review, in all your languages.",
             "tour step",
           ),
         },
@@ -333,7 +330,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("Translate", "tour step title"),
           body: t(
-            "The button names the work, such as **Translate 12 blocks**. It reuses earlier translations, translates the rest, and holds back for **Review** what needs a person. The run opens in its own view.",
+            "The button shows how much there is to do, such as **Translate 12 blocks**. Click it to reuse earlier translations and translate the rest. Translations that need a person wait in **Review**. The run opens in its own view.",
             "tour step",
           ),
         },
@@ -357,7 +354,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("Assistants", "tour step title"),
           body: t(
-            "Each assistant kapi can connect has a row, such as Claude Code or Cursor. A connected one reads **Connected**.",
+            "These are the assistants you can connect, such as Claude Code or Cursor. A connected one is marked **Connected**.",
             "tour step",
           ),
         },
@@ -367,7 +364,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "left",
           title: t("Connect", "tour step title"),
           body: t(
-            "**Connect** writes the files that assistant reads, the same files `kapi connect` writes. The assistant then reads the project's rules each time it starts.",
+            "Click **Connect** to write the files this assistant reads. `kapi connect` writes the same files. The assistant then reads the project's rules each time it starts.",
             "tour step",
           ),
         },
@@ -377,7 +374,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("Show what it reads", "tour step title"),
           body: t(
-            "**Show what it reads** opens the rules files kapi writes, which `AGENTS.md` and `CLAUDE.md` load, and the full brief for any file you choose.",
+            "Click **Show what it reads** to see the rules files kapi writes. `AGENTS.md` and `CLAUDE.md` load them. You can also choose a file and read its full brief.",
             "tour step",
           ),
         },
@@ -387,7 +384,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "top",
           title: t("Sessions", "tour step title"),
           body: t(
-            "Each session you or an assistant worked in has a row. What an assistant suggested waits for you in **Review**.",
+            "Each row is a session you or an assistant worked in. Suggestions from an assistant wait for you in **Review**.",
             "tour step",
           ),
         },

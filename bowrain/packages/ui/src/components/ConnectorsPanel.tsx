@@ -151,7 +151,7 @@ const CONNECTOR_TYPES: ConnectorType[] = [
         key: "username",
         label: "Username",
         placeholder: "editor",
-        help: "Only for a site whose REST API asks for a sign-in.",
+        help: "Only for a site whose REST API requires a sign-in.",
       },
       {
         key: "password",

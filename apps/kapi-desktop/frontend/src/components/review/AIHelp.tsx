@@ -87,7 +87,7 @@ export function AIHelp({ tabID, item, read, unit, codes, sender, onAsking, run }
             }),
       });
     } catch (err) {
-      showError(t("The model did not answer"), err);
+      showError(t("The request to the model failed"), err);
     } finally {
       setBusy(undefined);
     }

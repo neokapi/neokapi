@@ -398,7 +398,7 @@ function stoppedSentence(reason: string, actor: Actor): ReactNode | undefined {
     case "needs_credits":
       return tx("{actor} stopped because the workspace is out of AI credits", { actor });
     case "needs_ai_key":
-      return tx("{actor} stopped because the workspace's AI provider refused the request", {
+      return tx("{actor} stopped because the workspace's AI provider rejected the request", {
         actor,
       });
     case "rate_limited":

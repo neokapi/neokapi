@@ -10,7 +10,7 @@ wire it into whichever linter you already use.
 neokapi-i18n's build-time transform catches a lot, but some authoring mistakes
 only show up _after_ extraction:
 
-- `t(variable)` — unextractable, the extractor only sees literals
+- `t(variable)` — unextractable, the extractor reads only literals
 - `<img alt={'Logo ' + brand} />` — the attribute is translatable, the concat isn't
 - `const ITEMS = [{ label: 'Light' }]` — the string never reaches the JSX walker
 

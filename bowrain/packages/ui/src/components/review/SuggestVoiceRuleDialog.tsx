@@ -129,7 +129,7 @@ export function SuggestVoiceRuleDialog({
               value={corrected}
               onChange={(e) => setCorrected(e.target.value)}
               rows={2}
-              placeholder="What it should say instead"
+              placeholder="What to write instead"
               data-testid="voice-rule-corrected"
             />
           </div>

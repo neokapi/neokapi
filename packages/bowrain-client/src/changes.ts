@@ -356,6 +356,9 @@ export function readOutcome(result: ChangeResult): ChangeOutcome {
     };
   }
   const error = result.error ??
-    refused.find((op) => op.error)?.error ?? { code: "invalid", message: "the change was refused" };
+    refused.find((op) => op.error)?.error ?? {
+      code: "invalid",
+      message: "the change was rejected",
+    };
   return { status: "refused", result, error };
 }

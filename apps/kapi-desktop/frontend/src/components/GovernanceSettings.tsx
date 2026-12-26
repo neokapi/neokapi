@@ -146,7 +146,7 @@ export function GovernanceSettings({
         <div>
           <SettingsRow
             label={t("Default flow")}
-            help={t("The flow a run uses when it names no other one.")}
+            help={t("The flow that runs when you choose no other one.")}
           >
             <Select
               value={defaults.flow || NONE}

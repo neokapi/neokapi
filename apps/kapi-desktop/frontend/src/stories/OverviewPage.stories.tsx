@@ -68,7 +68,7 @@ export const WorkStandsStill: Story = {
     given: {
       ...GIVEN,
       convergence: convergenceRead({
-        lastRunError: { kind: "failed", message: "the provider refused the request" } as never,
+        lastRunError: { kind: "failed", message: "the provider rejected the request" } as never,
         plan: { plan: { no_targets: true } } as never,
       }),
     },

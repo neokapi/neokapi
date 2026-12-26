@@ -296,7 +296,7 @@ function FormatSection({
                         title={
                           shared
                             ? t(
-                                "Another engine also reads {ext}; the project's engine order decides",
+                                "Another engine also reads {ext}. The project's engine order determines which one kapi uses.",
                                 { ext },
                               )
                             : undefined

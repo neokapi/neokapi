@@ -118,7 +118,7 @@ function TranslationGatePrompt({
         </p>
         <ul className="my-2 w-full space-y-1" data-testid="check-findings">
           {findings.length === 0 ? (
-            <li>{t("The checks did not say what they found.")}</li>
+            <li>{t("The checks gave no details.")}</li>
           ) : (
             findings.map((f, i) => (
               <li

@@ -61,9 +61,9 @@ Drafts that are done stay, and nothing is charged twice.
 | --- | --- |
 | **No AI credits left** | The owner of the workspace selects **Buy credits**. See [Billing and credits](/server/billing-and-credits). |
 | **The monthly AI limit is reached** | Wait for the first of the month, when the count starts again. The limit guards a workspace against runaway use. Whoever runs the Bowrain server can raise it. |
-| **The AI provider refuses the key** | An owner or admin corrects the workspace's own key under **AI settings**. |
+| **The AI provider rejects the key** | An owner or admin corrects the workspace's own key under **AI settings**. |
 | **The AI provider's quota is used up** | An owner or admin raises the quota at the provider of the workspace's own key. |
-| **The AI service does not answer** | Nothing. Bowrain keeps trying the service, and goes on when it responds. |
+| **The AI service is not available** | Nothing. Bowrain keeps trying the service, and goes on when it responds. |
 | **Drafting waits for the source text** | Somebody corrects or approves the source text in kapi and pushes it. **Needs you** lists the documents. See [Reviewing the source first](/server/review#source-review-the-first-worklist). |
 | **Drafting is off for this stream** | The stream belongs to a [pull request preview](/server/pull-request-previews) without drafts. Its texts wait for main, or until somebody turns drafting on. |
 

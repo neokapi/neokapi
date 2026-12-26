@@ -20,7 +20,7 @@ export const rule: Rule = {
     schema: [],
     messages: {
       concat:
-        '`t()` cannot translate concatenated strings — the extractor only sees a single literal. Use a placeholder: `t("Hello {name}")` and bind values at render.',
+        '`t()` cannot translate concatenated strings. The extractor reads only a single literal. Use a placeholder: `t("Hello {name}")` and bind values at render.',
       template:
         '`t()` cannot translate template literals with interpolations. Use a placeholder: `t("Hello {name}")` and bind values at render.',
     },

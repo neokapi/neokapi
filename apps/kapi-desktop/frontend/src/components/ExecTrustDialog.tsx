@@ -68,12 +68,12 @@ export function ExecTrustDialog({ request, onAllow, onCancel }: ExecTrustDialogP
             />
             <Group
               slot="exec-trust-added"
-              label={t("Added since it was answered")}
+              label={t("Added since the last answer")}
               items={request.added}
             />
             <Group
               slot="exec-trust-changed"
-              label={t("Changed since it was answered")}
+              label={t("Changed since the last answer")}
               items={request.changed}
             />
             <p data-slot="exec-trust-limit" className="text-muted-foreground">

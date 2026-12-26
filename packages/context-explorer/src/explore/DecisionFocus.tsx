@@ -217,7 +217,7 @@ function RedraftReceives({ ctx }: { ctx: DecisionContextAnswer }) {
         </dl>
       ) : (
         <p className="text-xs text-muted-foreground">
-          {t("This venue cannot say what governs now for this decision.")}
+          {t("The rules that apply now are not available here for this decision.")}
         </p>
       )}
     </section>
