@@ -1,7 +1,6 @@
 id: bowrain-web-collaboration
 title: En kollegas avatar vises på under ett sekund
 subtitle: "To personer i én fil, via én server, uten fletting."
-tagline: the server-side platform companion to kapi
 kind: use-case
 publishAs: bowrain-web-collaboration
 terminal: desktop

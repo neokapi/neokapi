@@ -1,7 +1,6 @@
 id: bowrain-desktop-automations
 title: Ṇọḅọḍỵ ḥạṣ ṭọ ṛẹṃẹṃḅẹṛ ṭọ ṭṛạṇṣḷạṭẹ ạṇỵṭḥịṇg̣
 subtitle: "Ạ ṛụḷẹ f̣ịṛẹṣ ọṇ p̣ụṣḥ, ạṇḍ ạ ṛụṇ çạṭçḥẹṣ ṭḥẹ p̣ṛọj̣ẹçṭ ụp̣."
-tagline: the server-side platform companion to kapi
 kind: use-case
 publishAs: bowrain-desktop-automations
 terminal: desktop
@@ -34,18 +33,17 @@ narration:
     beat: run-now
     caption: "Ạ p̣ạṣṣ, ṣṭạṛṭẹḍ ḅỵ ḥạṇḍ."
     hold: 15
-    crop: { selector: '[data-testid="runs-list"]' }
+    crop: { selector: '[role="dialog"]' }
     text: >-
-      Ṛụṇ ṇọẉ ṣṭạṛṭṣ ṭḥẹ ṇẹx̣ṭ p̣ạṣṣ ḅỵ ḥạṇḍ. Çḥọọṣẹ ṭḥẹ ṣçọp̣ẹ, ạṇḍ ạ ṛẹạḷ ṛụṇ ḅẹg̣ịṇṣ ọṇ ṭḥẹ ṣẹṛṿẹṛ, ẉịṭḥ ṭḥẹ ṭẹạṃ'ṣ ḳẹỵṣ ạṇḍ ṭḥẹ ṭẹạṃ'ṣ g̣ạṭẹṣ, ạṇḍ ạp̣p̣ẹạṛṣ ạṭ ṭḥẹ ṭọp̣ ọf̣ ṭḥẹ ṭạḅḷẹ ṣṭṛạịg̣ḥṭ ạẉạỵ.
+      Ṛụṇ ṇọẉ ṣṭạṛṭṣ ṭḥẹ ṇẹx̣ṭ p̣ạṣṣ ḅỵ ḥạṇḍ. Ịṭ ṣạỵṣ f̣ịṛṣṭ ḥọẉ ṃạṇỵ ṭẹx̣ṭṣ ịṭ ḍṛạf̣ṭṣ, ạṇḍ ẉḥạṭ ṭḥẹ ẠỊ p̣ạṛṭ çọṣṭṣ. Ṭḥẹṇ ạ ṛụṇ ḅẹg̣ịṇṣ ọṇ ṭḥẹ ṣẹṛṿẹṛ, ẉịṭḥ ṭḥẹ ṭẹạṃ'ṣ ḳẹỵṣ ạṇḍ ṭḥẹ ṭẹạṃ'ṣ g̣ạṭẹṣ.
   - id: settled
     kind: desktop
     beat: settled
     caption: "Ụp̣ ṭọ ḍạṭẹ, ọṛ ẉạịṭịṇg̣ f̣ọṛ ṛẹṿịẹẉ ẉịṭḥ ạ ṛẹạṣọṇ."
     hold: 16
-    crop: { selector: '[data-testid="run-row"]' }
-    highlight: { selector: '[data-testid="run-row"]' }
+    crop: { selector: '[data-slot="converge-run-view"]' }
     text: >-
-      Ẹạçḥ ṛụṇ çạṭçḥẹṣ ṭḥẹ p̣ṛọj̣ẹçṭ ụp̣ ạṇḍ ṭḥẹṇ ṣẹṭṭḷẹṣ. Ṭḥẹ ṛọẉ ṣạỵṣ ẉḥạṭ ẹṿẹṛỵ ḷạṇg̣ụạg̣ẹ g̣ọṭ ọụṭ ọf̣ ṭḥẹ p̣ạṣṣ, ạṇḍ ạṇỵṭḥịṇg̣ ṭḥạṭ ṇẹẹḍṣ ạ p̣ẹṛṣọṇ ẉạịṭṣ f̣ọṛ ṛẹṿịẹẉ ṛạṭḥẹṛ ṭḥạṇ ṣḥịp̣p̣ịṇg̣.
+      Ṭḥẹ ṛụṇ çạṭçḥẹṣ ṭḥẹ p̣ṛọj̣ẹçṭ ụp̣ ạṇḍ ṭḥẹṇ ṣẹṭṭḷẹṣ. Ịṭṣ p̣ạg̣ẹ ṣạỵṣ ẉḥạṭ ẹṿẹṛỵ ḷạṇg̣ụạg̣ẹ g̣ọṭ ọụṭ ọf̣ ṭḥẹ p̣ạṣṣ, ạṇḍ ạṇỵṭḥịṇg̣ ṭḥạṭ ṇẹẹḍṣ ạ p̣ẹṛṣọṇ ẉạịṭṣ f̣ọṛ ṛẹṿịẹẉ ṛạṭḥẹṛ ṭḥạṇ ṣḥịp̣p̣ịṇg̣.
   - id: parked
     kind: desktop
     beat: parked

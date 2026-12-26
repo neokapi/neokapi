@@ -1,11 +1,11 @@
 ---
 paths:
-  - "bowrain/web/docs/**"
+  - "bowrain/web/docs/docs/**"
 ---
 <!-- kapi:owned (written by kapi from this project's context; kapi replaces this file when the context changes) -->
-## Writing rules for bowrain/web/docs/
+## Writing rules for bowrain/web/docs/docs/
 
-These rules hold for the files in bowrain/web/docs/, beside the project's rules in .kapi/rules.md. Where the two differ, follow this file. kapi writes this file from the project's context and replaces it when the context changes, so change the context rather than this file.
+These rules hold for the files in bowrain/web/docs/docs/, beside the project's rules in .kapi/rules.md. Where the two differ, follow this file. kapi writes this file from the project's context and replaces it when the context changes, so change the context rather than this file.
 
 Voice: bowrain platform. Register for Bowrain's user-facing text: landing, app UI, docs, and email. Addressed to the person accountable for content across a team, not to a developer reading a reference. Explain by contrast and state the outcome. Direct, concrete, assured, neutral register, neutral tone, no humor, active voice, short sentences, second person (you), contractions where natural. Lead with what changes for the reader, then the mechanism that makes it true. Explain by contrast when a distinction carries the point, a legal notice is not a help article. Address the reader as someone answerable for content quality, who has the problem already and does not need convincing it exists. Claims stay checkable: name what the product does, never how it feels to use. Sentences carry one idea.
 
@@ -23,10 +23,10 @@ Avoid:
 - Voice is the mechanism: say voice profile. "Brand voice" belongs in prose about the common use case, never as the name of the thing
 - Credibility-by-assertion; show the mechanism instead (such as enterprise-grade, best-in-class, world-class, trusted by)
 
-(The voice continues: `kapi context bowrain/web/docs/<file>` gives it in full.)
+(The voice continues: `kapi context bowrain/web/docs/docs/<file>` gives it in full.)
 This voice takes the place of the project's voice for these files.
 
 Say this, not that:
 - Avoid "solution": Says nothing; name the thing the product actually does
 
-Before you finish, run `kapi check <file>` on each file you changed and fix what it reports. `kapi context bowrain/web/docs/<file>` gives the full answer for one file when you need more than these rules state.
+Before you finish, run `kapi check <file>` on each file you changed and fix what it reports. `kapi context bowrain/web/docs/docs/<file>` gives the full answer for one file when you need more than these rules state.

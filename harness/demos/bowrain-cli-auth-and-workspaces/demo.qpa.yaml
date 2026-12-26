@@ -1,7 +1,6 @@
 id: bowrain-cli-auth-and-workspaces
 title: Ḅṛẹạḳ ṭḥẹ ḷạỵọụṭ ḅẹf̣ọṛẹ ạ ṭṛạṇṣḷạṭọṛ ṣẹẹṣ ịṭ
 subtitle: "P̣ṣẹụḍọ-ṭṛạṇṣḷạṭẹ ḷọçạḷḷỵ, ṭḥẹṇ çḥẹçḳ ẉḥẹṛẹ ṭḥẹ çọṇṭẹṇṭ g̣ọẹṣ."
-tagline: the bowrain plugin handles the server; kapi handles the files.
 kind: use-case
 publishAs: bowrain-cli-auth-and-workspaces
 terminal: shell

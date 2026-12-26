@@ -46,7 +46,7 @@ Some folders have rules of their own, each in a file of its own. Read that file 
 - bowrain/mailer/subjects/: a voice of its own. See .claude/rules/kapi-bowrain-mailer-subjects.md.
 - bowrain/mobile/i18n/: a voice of its own. See .claude/rules/kapi-bowrain-mobile-i18n.md.
 - bowrain/packages/app/i18n/: a voice of its own. See .claude/rules/kapi-bowrain-packages-app-i18n.md.
-- bowrain/web/docs/: a voice of its own. See .claude/rules/kapi-bowrain-web-docs.md.
+- bowrain/web/docs/docs/: a voice of its own. See .claude/rules/kapi-bowrain-web-docs-docs.md.
 - bowrain/web/landing/i18n/: a voice of its own. See .claude/rules/kapi-bowrain-web-landing-i18n.md.
 
 Before you finish, run `kapi check <file>` on each file you changed and fix what it reports. `kapi context <path>` gives the full answer for one file when you need more than these rules state.
