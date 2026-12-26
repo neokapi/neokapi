@@ -1,0 +1,88 @@
+---
+sidebar_position: 2
+title: Quick start
+slug: /quickstart
+description: Sign in, upload a document, approve its translation and download the result. Then set your team's words and connect the place where your content is stored.
+keywords: [quick start, bowrain, first project, upload, review, approve, download]
+---
+
+import { ThemedImage } from "@neokapi/docs-shared";
+
+# Quick start
+
+Take one document from upload to an approved translation. You need a browser and
+a file, such as a Word document, a web page or a Markdown file.
+
+## 1. Sign in {#logging-in}
+
+Open [app.bowrain.cloud](https://app.bowrain.cloud), or the address of your team's
+own server. The first time, you pick a handle, and Bowrain creates a workspace for
+you.
+
+Did somebody invite you? Open the link in the invitation. You come to your team's
+workspace, and you can go straight to [Review](/server/review).
+
+## 2. Add a document {#creating-a-project}
+
+1. On **Home**, click **Create project**. In a workspace that has projects, the
+   button is **New project**.
+2. Give it a name, the language you write in, and the languages you want.
+3. Open the project's **Content** and drag your file onto the page.
+
+Bowrain starts to translate it at once. That uses
+[AI credits](/server/billing-and-credits#what-consumes-credits).
+
+No file at hand? Choose **Or try a sample project** on the first screen.
+
+## 3. Read and approve {#reviewing}
+
+Open **Review**. Each translation is on its page, with your original under it.
+
+<ThemedImage
+  alt="Review, with a German translation on its page and the original text under it"
+  sources={{
+    light: "/img/web-app/light/review-session.png",
+    dark: "/img/web-app/dark/review-session.png",
+  }}
+/>
+
+| Button | What happens |
+| --- | --- |
+| **Approve** | The translation is ready to use. |
+| **Edit** | You correct it first. |
+| **Reject** | You say what is wrong, and it is written again. |
+
+## 4. Get the result {#where-the-translations-go}
+
+Open the document in **Content**, pick the language, and click
+[**Download translation**](/server/documents#download-the-translation). You choose the
+original file once more, and Bowrain writes the approved translations into it.
+
+Translations from other places go back another way:
+
+| Your content is in | The translations go |
+| --- | --- |
+| A [connected repository](/server/connectors/github) | Into a pull request or merge request |
+| A [checkout you connected with kapi](/connect) | Into your files, with `kapi pull` |
+| A website or a design tool | To a script or a build of your own. See [Taking translations out](/server/connectors#taking-translations-out) |
+
+## 5. Set your words and voice {#establishing-the-context}
+
+Give Bowrain the words and the voice of your team before you add more content. From then
+on it drafts with them, and marks a text that breaks one:
+
+- **From content you trust.** A [context scan](/server/context-scan) reads your
+  pages, drafts a voice and suggests terms. You approve what is right.
+- **With your AI assistant.** The first screen of a new workspace has a prompt to copy.
+  An assistant with the kapi skill reads your website or repository, drafts the voice
+  and the terms, and sends both to your workspace. It needs
+  [kapi on your computer](/installation#kapi-for-a-repository).
+- **By hand.** Add [terms](/server/terminology) and a [voice](/server/context-voice)
+  under **Context**.
+
+## Next {#next-steps}
+
+- [Finding your way](/finding-your-way): what each place in the app is for
+- [Connect your tools](/server/connectors): bring content in from where it is stored
+- [Members and roles](/server/members-and-roles): invite your team
+- [The loop](/the-loop): how one decision reaches the next draft

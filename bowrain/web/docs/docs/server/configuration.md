@@ -281,4 +281,4 @@ bowrain-server \
 
 - [Installation](/server/installation): quick start and native binaries.
 - [Self-hosting](/server/self-hosting): production deployment, OIDC, backups.
-- [Getting Started](/server/getting-started): first login, workspaces, invitations.
+- [Quick start](/quickstart): first sign-in and first project.

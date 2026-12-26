@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 4
 title: The loop
 slug: /the-loop
 description: Follow one sentence through Bowrain. An agent writes a page, a person gets one question, decides and sees the effect, the languages follow, and the next draft starts from the decision.
@@ -10,14 +10,13 @@ import { CycleDiagram } from "@neokapi/docs-shared";
 
 # The loop
 
-Fernwell is a made-up company. An agent writes a page for its help site,
-`docs/billing.md`, and the first sentence reads:
+Fernwell is a made-up company. An agent writes a page for its help site, and the first
+sentence reads:
 
 > **Login** to see your invoices, then download them.
 
-Two other files already use "Sign in". This page follows that sentence from the
-first draft to the next one. Each step shows what happens, where you see it, and
-what you do.
+Two other files already use "Sign in". This page follows that sentence from the first
+draft to the next one.
 
 <CycleDiagram
   steps={[
@@ -32,95 +31,76 @@ what you do.
 
 ## 1. An agent writes a page {#an-agent-writes-a-page}
 
-The agent writes "Login". Then it finds "Sign in" in `help/start.md` and
-`app/en.json`. It leaves the choice to a person: it records a note with both
-words and the file it saw them in, and finishes the page.
+The agent writes "Login", then finds "Sign in" in two other files. It leaves the choice
+to a person: it records a note with both words and where it saw them, and finishes the
+page.
 
-In Bowrain the note is a **suggestion**. Checks report a suggestion, and nothing
-fails on it until a person decides.
+In Bowrain the note is a **suggestion**. Checks report it, and nothing fails on it until
+a person decides.
 
-| Where | What you see | What you do |
-| --- | --- | --- |
-| Agent | It reads the project's rules before it writes, and records the note itself. | [Connect the agent](/connect/mcp) once. The note reaches Bowrain with the next `kapi push` or `kapi up`. |
-| Pull request | On a [connected GitHub repository](/server/pull-request-previews), the **Bowrain** check lists the texts the pull request adds and changes, and the languages each one needs. | Nothing. The check never fails. |
-| Web | The project's [Home](/server/project-overview#overview) counts the note under **Needs you**, with the suggested rules and terms. | Select **Review** to open the question. |
+*Where you see it:* **Needs you** on the project's [Home](/finding-your-way#home). The
+note arrives with the next push from an [agent you connected](/connect/mcp).
 
 ## 2. Ada gets one question {#ada-gets-one-question}
 
-Ada decides about words at Fernwell. She gets one question: which form should
-the project use? It arrives with both words, the number of places that use each,
-and where the agent found them.
+Ada [may decide on terms](/server/members-and-roles#project-role-templates) at Fernwell.
+She gets one question: which form should the project use? It shows both words, how many
+places use each, and the sentence where the agent found them.
 
-| Where | What you see | What you do |
-| --- | --- | --- |
-| Web | **Review**, then **Suggestions**, shows the question, the forms with their counts, and each sentence your answer affects in its place on the page. | Use the arrows to go through the sentences. Select **Open the document** to read the page. **Assigned to** gives the question to a colleague. |
-| Phone | **Review** opens on **Suggestions**. The card shows **What changes**, **Where it applies** and **Impact**. | Tap **Session** to answer the questions one after the other. To read the whole page first, open the question on the web. |
-
-The question waits for everyone who may answer it. That takes the
-[permission to manage terms](/server/members-and-roles#project-role-templates).
+*Where you see it:* **Review**, then **Suggestions**, in the browser or
+[on your phone](/server/review-on-your-phone).
 
 ## 3. Ada decides, and sees the effect {#ada-decides}
 
-Before she answers, the question shows what keeping "Sign in" does: how many
-blocks of text then need a correction, and where the rule applies. Ada keeps it.
-It applies to the whole project: the docs, the app and the emails.
+Before she answers, the question shows what keeping "Sign in" does: how many texts then
+need a correction, and where the rule applies. Ada chooses **Keep**.
 
-The suggestion is now a **rule**. Bowrain keeps it with Ada's name, the day and
-where it applies. Three sentences at Fernwell still use "Login":
+The suggestion is now a **rule**, with her name and the day. It applies to the whole
+project: the docs, the app and the emails. Three sentences still use "Login":
 
 - `docs/billing.md`: "Login to see your invoices, then download them."
 - `docs/invites.md`: "Login with the address your invitation came to."
 - `emails/welcome.md`: "Login to finish setting up your team."
 
-| Where | What you see | What you do |
-| --- | --- | --- |
-| Web | The question shows the effect above the buttons. Once you keep the rule, **Context**, then **Rules**, lists it with your name. Open a file to see each sentence that breaks the rule marked in place. | Choose **Keep**, **Not a rule** or **Later**. |
-| Phone | **Impact** gives the number of blocks the rule reaches, and how many approvals go back for review. | In a session, swipe right to keep it, left to turn it down, or up to leave it for later. |
-| Agent | `kapi pull` brings the rule to the repository, in the rules file the agent reads. `kapi check` lists each file and sentence that breaks it. | Ask the agent to correct them. |
-| Pull request | A [pipeline that runs the check](/connect/ci#check-the-words-your-team-decided-on) fails on a page that still uses "Login". | Correct the page, then merge. |
+*Where you see it:*
 
-Correct a page where it is stored. For a page in a repository, that is the file
-itself.
+- **In a document.** The words that break the rule are underlined.
+- **In the repository.** `kapi pull` brings the rule, and `kapi check` lists each sentence
+  that breaks it. Ask the agent to correct them.
+- **In a pull request.** A [pipeline that runs the check](/connect/ci#check-the-words-your-team-decided-on)
+  fails on a page that still uses "Login".
 
 ## 4. The languages follow {#the-languages-follow}
 
 The page now reads "Sign in to see your invoices, then download them." Bowrain
-translates the changed sentences again and leaves the rest of the page as it
-was, approvals included. Each draft follows the rules for its language and is
-checked before anyone reads it.
+translates the changed sentences again and leaves the rest of the page as it was,
+approvals included. Each draft follows the rules for its language and is checked before
+anyone reads it.
 
 The Norwegian reviewer gets one sentence, on the page it belongs to:
 
 > Logg på for å se fakturaene dine, og last dem ned.
 
-| Where | What you see | What you do |
-| --- | --- | --- |
-| Web | [Review](/server/review) shows the sentence on its page, beside the source. | **Approve** it, correct it, or **Reject** it for a new draft. |
-| Phone | **Review**, then **Translations**, lists the languages you review with the sentences waiting in each. | Swipe right to approve it, or left to reject it. **In context** opens it [on its page](/server/review-on-your-phone). |
-| Pull request | For a [connected repository](/server/connectors/github), Bowrain keeps one pull request open with the translations and updates it. | Merge it when you are ready. |
-
-[How content stays up to date](/server/staying-up-to-date) describes the runs
-that do this work.
+*Where you see it:* **Review**, then **Translations**. Approve it, correct it, or reject
+it for a new draft. For a [connected repository](/server/connectors/github), Bowrain
+keeps one pull request open with the translations.
 
 ## 5. The next draft starts there {#the-next-draft-starts-there}
 
-A week later an agent writes `docs/plans.md`. The rule is in the file it reads
-before it writes, so the page starts right:
+A week later an agent writes about plans. The rule is in the file it reads before it
+writes, so the page starts right:
 
 > Sign in to change your plan or add a member.
 
-| Where | What you see | What you do |
-| --- | --- | --- |
-| Agent | The rules file has "Sign in" as the word to use and "Login" as the word to avoid. If the old word slips in, the check fails and shows the sentence. | Nothing. The agent corrects its draft before you see it. |
-| Web | **Context**, then **Rules**, still shows who decided, when and where the rule applies. | Open it when someone asks why. |
+If the old word slips in, the check fails and the agent corrects its draft before you see
+it. When someone asks why, **Context**, then **Rules**, shows who decided and when.
 
-Corrections start the loop too. When reviewers keep making the same correction,
-it becomes a suggestion, and the next question starts from there. See
-[Voice and corrections](/server/context-voice).
+Corrections start the loop too. When reviewers keep making the same one, it
+[becomes a suggestion](/server/context-voice).
 
-## What's next {#whats-next}
+## Next {#whats-next}
 
 - [Quick start](/quickstart): bring in your first content
-- [Review](/server/review): read and decide on translations
-- [Context](/server/context): the rules, terms and voice your team shares
-- [How content stays up to date](/server/staying-up-to-date): what a run does, and who starts it
+- [Review](/server/review): decide on what waits for you
+- [Context](/server/context): the rules, the terms and the voice your team shares
+- [How content stays up to date](/server/staying-up-to-date): what Bowrain drafts, and when

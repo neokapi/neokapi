@@ -408,18 +408,23 @@ interface Concept {
 
 /** Post each content-memory entry the walks read, skipping the ones already
  *  in the workspace store (matched on source text and language pair). */
-async function ensureMemoryEntries(ws: string, projectId: string, token: string): Promise<void> {
+async function ensureMemoryEntries(
+  ws: string,
+  projectId: string,
+  token: string,
+  entries: typeof MEMORY_ENTRIES = MEMORY_ENTRIES,
+): Promise<void> {
   const have = listOf<MemoryEntry>(await jget(`/${ws}/translation-memory`, token), "entries");
   const key = (e: MemoryEntry) => `${e.source_language}→${e.target_language}: ${e.source}`;
   const present = new Set(have.map(key));
   let posted = 0;
-  for (const e of MEMORY_ENTRIES) {
+  for (const e of entries) {
     if (present.has(key({ source: e.source, source_language: e.source_locale, target_language: e.target_locale })))
       continue;
     await jpostSoft(`/${ws}/translation-memory`, { ...e, project_id: projectId }, token);
     posted++;
   }
-  console.log(`  · content memory: ${posted} entries posted, ${MEMORY_ENTRIES.length - posted} already present`);
+  console.log(`  · content memory: ${posted} entries posted, ${entries.length - posted} already present`);
 }
 
 /** Create each concept the walks read, skipping the ones the workspace already
@@ -752,6 +757,63 @@ Create a project from the dashboard. You can invite teammates once it exists.
 `,
 };
 
+/** Each text of the project's files, with its French and its German. */
+const SCREENS_TRANSLATIONS: [en: string, fr: string, de: string][] = [
+  ["Your account", "Votre compte", "Ihr Konto"],
+  [
+    "To log in, open the app and enter your email address. You receive a code by email.",
+    "Pour vous connecter, ouvrez l’application et saisissez votre adresse e-mail. Vous recevez un code par e-mail.",
+    "Öffnen Sie zum Anmelden die App und geben Sie Ihre E-Mail-Adresse ein. Sie erhalten einen Code per E-Mail.",
+  ],
+  [
+    "After you log in, the dashboard shows your projects.",
+    "Une fois connecté, vous voyez vos projets dans le tableau de bord.",
+    "Nach dem Anmelden sehen Sie im Dashboard Ihre Projekte.",
+  ],
+  ["Profile", "Profil", "Profil"],
+  [
+    "Your profile shows your name and the teams you belong to.",
+    "Votre profil affiche votre nom et les équipes dont vous faites partie.",
+    "Ihr Profil zeigt Ihren Namen und die Teams, zu denen Sie gehören.",
+  ],
+  ["Billing", "Facturation", "Abrechnung"],
+  [
+    "You can change your plan at any time from the billing page.",
+    "Vous pouvez changer de forfait à tout moment depuis la page de facturation.",
+    "Sie können Ihren Tarif jederzeit auf der Abrechnungsseite ändern.",
+  ],
+  ["Invoices", "Factures", "Rechnungen"],
+  [
+    "Each invoice lists the seats on your plan. You can download it as a PDF.",
+    "Chaque facture indique les postes de votre forfait. Vous pouvez la télécharger au format PDF.",
+    "Jede Rechnung führt die Plätze Ihres Tarifs auf. Sie können sie als PDF herunterladen.",
+  ],
+  ["Payment methods", "Moyens de paiement", "Zahlungsarten"],
+  [
+    "Log in as an owner to add a card. Only owners can change payment methods.",
+    "Connectez-vous en tant que propriétaire pour ajouter une carte. Seuls les propriétaires peuvent modifier les moyens de paiement.",
+    "Melden Sie sich als Inhaber an, um eine Karte hinzuzufügen. Nur Inhaber können Zahlungsarten ändern.",
+  ],
+  ["Getting started", "Premiers pas", "Erste Schritte"],
+  [
+    "Welcome to the Acme Help Center. You can find answers to common questions here.",
+    "Bienvenue dans le centre d’aide Acme. Vous y trouverez les réponses aux questions fréquentes.",
+    "Willkommen im Acme-Hilfecenter. Hier finden Sie Antworten auf häufige Fragen.",
+  ],
+  ["Your first project", "Votre premier projet", "Ihr erstes Projekt"],
+  [
+    "Create a project from the dashboard. You can invite teammates once it exists.",
+    "Créez un projet depuis le tableau de bord. Vous pourrez ensuite inviter vos collègues.",
+    "Erstellen Sie ein Projekt im Dashboard. Danach können Sie Ihr Team einladen.",
+  ],
+];
+
+/** The content-memory pairs of those texts. */
+const SCREENS_MEMORY = SCREENS_TRANSLATIONS.flatMap(([source, fr, de]) => [
+  { source, target: fr, source_locale: "en", target_locale: "fr" },
+  { source, target: de, source_locale: "en", target_locale: "de" },
+]);
+
 /** The suggestions the queue holds: two names or words and two notes, so each theme of a take keeps one. */
 const SCREENS_SUGGESTIONS: SeedNote[] = [
   {
@@ -1008,6 +1070,10 @@ async function ensureScreensProject(
       throw new Error(`screens project: kapi init connected another place than ${ws}/${pid}:\n${recipe}`);
     }
     console.log(`  · checkout connected to ${BASE}/${ws}/${pid}`);
+    // Before the push, so the drafts the push starts are recycled from these
+    // pairs and a screen shows French and German rather than the demo
+    // provider's stand-in text.
+    await ensureMemoryEntries(ws, pid, aliceToken, SCREENS_MEMORY);
     await co.kapi(["push"]);
     console.log(`  · pushed ${Object.keys(SCREENS_FILES).length} files`);
 

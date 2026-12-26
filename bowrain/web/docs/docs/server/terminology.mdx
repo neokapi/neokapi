@@ -197,7 +197,22 @@ Most terms come from the questions in a project's review. You can also add them:
   one.
 
 To load terms from a spreadsheet or a TBX file, import them into a project with
-`kapi terms import`, then push the project.
+`kapi terms import`, then push the project. Save a spreadsheet as CSV with these
+columns:
+
+```csv
+source_term,target_term,domain,definition,status
+login,connexion,UI,Signing in to an account,approved
+dashboard,tableau de bord,UI,The overview a user lands on,preferred
+```
+
+```bash
+kapi terms import terms.csv -s en -t fr --header
+kapi push
+```
+
+A preferred term waits under **Changes** in **Review** until a second person approves
+it.
 
 ### Importing through the workspace API {#workspace-import}
 

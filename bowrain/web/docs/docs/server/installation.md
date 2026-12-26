@@ -154,5 +154,5 @@ curl http://localhost:8080/api/v1/health
 ## Next steps {#next-steps}
 
 - [Configuration](/server/configuration): the complete environment-variable and CLI-flag reference.
-- [Getting Started](/server/getting-started): first login, workspaces, invitations.
+- [Quick start](/quickstart): first sign-in and first project.
 - [Self-hosting](/server/self-hosting): production deployment with TLS and backups.
