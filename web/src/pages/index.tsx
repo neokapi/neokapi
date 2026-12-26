@@ -225,12 +225,12 @@ export default function Home(): ReactNode {
         </Section>
         <Section>
           <Heading as="h2">
-            <Translate id="home.formats.title">Formats and how well each is supported</Translate>
+            <Translate id="home.formats.title">Formats</Translate>
           </Heading>
           <FormatSupport />
           <p className={styles.after}>
             <Link to="/format-maturity">
-              <Translate id="home.formats.link">How each level is measured</Translate> &rarr;
+              <Translate id="home.formats.link">How well each format is supported</Translate> &rarr;
             </Link>
           </p>
         </Section>
