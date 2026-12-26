@@ -12,6 +12,8 @@
 package channel
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,6 +71,14 @@ func Pin(c string) error {
 		return err
 	}
 	return os.WriteFile(filePath(), []byte(c+"\n"), 0o644)
+}
+
+// Unpin removes the saved channel, so the build's own channel applies again.
+func Unpin() error {
+	if err := os.Remove(filePath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // EnsurePinned makes beta membership sticky: the first time a prerelease build

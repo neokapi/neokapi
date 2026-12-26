@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/channel"
 	"github.com/neokapi/neokapi/host/config"
 	"github.com/neokapi/neokapi/host/output"
 )
@@ -16,10 +17,9 @@ import (
 // ship their own: a plugin claims a dotted namespace in its manifest
 // (capabilities.config_namespaces) and kapi routes `kapi config set
 // bowrain.server.url …` to that plugin's own global config file, which the
-// plugin then reads exactly as it always did. Recipe fields keep the
-// positional form (`kapi config server.url …`), which edits the project's
-// kapi.yaml — a different scope, on purpose: app config is per-machine, the
-// recipe is committed.
+// plugin then reads. The fields of kapi.yaml have the positional form (`kapi
+// config server.url …`). Their scope is another one on purpose: app
+// configuration belongs to a machine, and kapi.yaml is committed.
 
 // ConfigEntry is one configuration key in a listing or a get/set/unset result.
 type ConfigEntry struct {
@@ -119,6 +119,13 @@ func (s configScope) appArgs() []string {
 	return []string{s.app}
 }
 
+// isUpdateChannel reports whether the scope is kapi's own update.channel. The
+// desktop apps read that setting from a file of its own (core/channel), so a
+// change is written there too.
+func (s configScope) isUpdateChannel() bool {
+	return s.scope == "app" && strings.EqualFold(s.storedKey, config.KeyUpdateChannel)
+}
+
 // ConfigGet reads one key from whichever store owns it.
 func (a *App) ConfigGet(key string) (ConfigResult, error) {
 	s := a.resolveConfigScope(key)
@@ -133,6 +140,9 @@ func (a *App) ConfigGet(key string) (ConfigResult, error) {
 		// overrides (KAPI_AI_PROVIDER, …) and built-in defaults are visible —
 		// `get` should answer "what will kapi use", not "what is on disk".
 		entry.Value = a.Config.GetString(s.storedKey)
+		if s.isUpdateChannel() {
+			entry.Value = a.Config.UpdateChannel()
+		}
 		return ConfigResult{Action: "get", Entry: entry}, nil
 	}
 	values, err := config.GlobalConfigValues(s.appArgs()...)
@@ -146,8 +156,16 @@ func (a *App) ConfigGet(key string) (ConfigResult, error) {
 // ConfigSet writes one key to whichever store owns it.
 func (a *App) ConfigSet(key, value string) (ConfigResult, error) {
 	s := a.resolveConfigScope(key)
+	if s.isUpdateChannel() && value != config.DefaultUpdateChannel && value != "beta" {
+		return ConfigResult{}, fmt.Errorf("set %s: %q is not a release channel; use stable or beta", key, value)
+	}
 	if err := config.SetGlobalConfig(s.storedKey, value, s.appArgs()...); err != nil {
 		return ConfigResult{}, fmt.Errorf("set %s: %w", key, err)
+	}
+	if s.isUpdateChannel() {
+		if err := channel.Pin(value); err != nil {
+			return ConfigResult{}, fmt.Errorf("set %s for the desktop apps: %w", key, err)
+		}
 	}
 	if s.scope == "app" && a.Config != nil {
 		// Mirror into the loaded config so a later step in the same process
@@ -171,6 +189,12 @@ func (a *App) ConfigUnset(key string) (ConfigResult, error) {
 	changed, err := config.UnsetGlobalConfig(s.storedKey, s.appArgs()...)
 	if err != nil {
 		return ConfigResult{}, fmt.Errorf("unset %s: %w", key, err)
+	}
+	if s.isUpdateChannel() {
+		changed = changed || channel.Persisted() != ""
+		if err := channel.Unpin(); err != nil {
+			return ConfigResult{}, fmt.Errorf("unset %s for the desktop apps: %w", key, err)
+		}
 	}
 	return ConfigResult{
 		Action:  "unset",
