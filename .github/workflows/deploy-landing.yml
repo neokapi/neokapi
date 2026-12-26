@@ -245,6 +245,21 @@ jobs:
             cp site/docs/next/qpa/index.html site/docs/next/qpa.html
           fi
 
+          # The redirect plugin writes the redirect for /docs/X to
+          # X/index.html, and the router asks for X.html. Put each redirect
+          # under the name the router asks for, unless a page has that name.
+          # A tree without redirects stops the deploy, because the sync below
+          # removes every document the tree does not hold.
+          redirects=0
+          while IFS= read -r -d '' page; do
+            target="${page%/index.html}.html"
+            [ -e "$target" ] && continue
+            cp "$page" "$target"
+            redirects=$((redirects + 1))
+          done < <(grep -rlZ --include=index.html '<meta http-equiv="refresh"' site/docs)
+          [ "$redirects" -gt 0 ] || { echo "::error::no docs redirects found in the site tree"; exit 1; }
+          echo "Placed $redirects redirects"
+
       - name: Upload site artifact
         uses: actions/upload-artifact@v7
         with:
@@ -281,7 +296,8 @@ jobs:
       # invalidation purges the edge). One bucket holds the landing at /, the
       # stable docs at /docs/ and the next docs at /docs/next/, so every sync
       # below is scoped to its own prefix: --delete then prunes that prefix alone
-      # and a channel can never remove the other's pages. Rollback = re-run this
+      # and a channel can never remove the other's pages. Both passes delete, so
+      # a page that leaves the site leaves the bucket too. Rollback = re-run this
       # workflow from an older commit.
       - name: Sync to S3 and invalidate CloudFront
         env:
@@ -292,14 +308,16 @@ jobs:
           set -euo pipefail
 
           # Two passes over one tree: fingerprinted assets immutable, then the
-          # documents re-put with no-cache. Filters passed by the caller come
-          # last, so they win over the extension filters above them.
+          # documents re-put with no-cache. Each pass deletes only the kinds of
+          # file it writes. Filters passed by the caller come last, so they win
+          # over the extension filters above them, and --delete skips what they
+          # exclude.
           sync_tree() { # <local dir> <s3 uri> [extra filters…]
             local src="$1" dst="$2"; shift 2
             aws s3 sync "$src" "$dst" --delete \
               --cache-control "public,max-age=31536000,immutable" \
               --exclude "*.html" --exclude "*.xml" --exclude "*.txt" --exclude "*.json" "$@"
-            aws s3 sync "$src" "$dst" \
+            aws s3 sync "$src" "$dst" --delete \
               --cache-control "no-cache" \
               --exclude "*" --include "*.html" --include "*.xml" --include "*.txt" --include "*.json" "$@"
           }

@@ -46,7 +46,8 @@ Two safeguards keep the channels apart:
 - **bowrain.** Each `aws s3 sync --delete` is scoped to its own prefix, so it
   prunes that prefix alone. The landing sync excludes `docs/*`, the stable docs
   sync excludes `next/*` and `next.html`, and the next docs sync targets
-  `docs/next` outright.
+  `docs/next` outright. A page or an asset that leaves a site is deleted from
+  the bucket by the next deploy of that channel.
 
 ### The two channel-root files on the apex
 
@@ -59,6 +60,11 @@ Explicit rules handle `/docs/` and `/docs/<locale>/`. The channel roots
 `deploy-landing.yml` creates these two files when assembling the site. Pages
 below the channel roots use the normal `.html` mapping. This keeps channel
 routing within the site deployment without changing the CloudFront function.
+
+The same mapping applies to redirects. The Docusaurus redirect plugin writes the
+redirect for `/docs/X` to `X/index.html`, where the router never looks, so the
+assemble step copies it to `X.html`. An address that is neither a page nor a
+redirect of the current build answers with the not-found page.
 
 ## Versions and download links
 
