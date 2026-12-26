@@ -127,8 +127,8 @@ a delete marker.
 The worker publishes only when `CONTENT_DELIVERY_BUCKET` is set and an event
 bus is configured. `CONTENT_DELIVERY_BASE_URL`,
 `CONTENT_DELIVERY_DISTRIBUTION_ID` and `CONTENT_DELIVERY_S3_ENDPOINT` are
-listed under
-[worker environment variables](/server/configuration#worker-environment-variables).
+listed under [Content delivery](/server/configuration#content-delivery) in the server
+settings.
 Credentials come from the default AWS chain.
 
 ## Reading a bundle {#reading-a-bundle}

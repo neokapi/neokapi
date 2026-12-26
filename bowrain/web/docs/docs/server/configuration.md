@@ -1,284 +1,228 @@
 ---
-sidebar_position: 3
-title: Configuration
-description: The complete reference for configuring bowrain-server and bowrain-worker, environment variables, service topology, and runtime settings.
+sidebar_position: 5
+title: Server settings
+sidebar_label: Server settings
+description: The settings of bowrain-server and bowrain-worker, with the default of each and what it does.
 ---
 
-# Server configuration
+# Server settings
 
-Every setting for **bowrain-server** and **bowrain-worker**, as environment
-variables and command-line flags. For the service topology (PostgreSQL, job
-queue, worker and blob storage) and a production walkthrough, see
-[Self-hosting](/server/self-hosting).
+Look up a setting of **bowrain-server** or **bowrain-worker** here. To set up a
+server step by step, start at
+[Set up a server for production](/server/self-hosting).
 
-## Precedence {#precedence}
+<span id="precedence"></span><span id="server-environment-variables"></span>All
+settings are environment variables. The server also takes some of them as
+[flags](#command-line-flags). When both are set, the variable applies. "Both" means
+that the server and the worker need the same value.
 
-The server reads command-line flags first, then applies environment-variable
-overrides on top, so an environment variable wins over the same value passed as
-a flag. All knobs have an environment variable; only a subset are also exposed as
-flags. The worker is configured **only** through environment variables.
+## Database, queue and events {#core}
 
-## Storage {#storage}
+<span id="storage"></span>
 
-Bowrain Server requires **PostgreSQL**. There is no SQLite or file backend. The
-connection string must use the `postgres://` or `postgresql://` scheme; the
-server fails to start otherwise. The schema is created automatically on first
-start, and migrations run on startup. The context graph runs on the same stock
-PostgreSQL (no extension required).
-
-```bash
-BOWRAIN_DATABASE_URL=postgres://bowrain:password@localhost/bowrain
-```
-
-The same `BOWRAIN_DATABASE_URL` must be given to the worker.
-
-## Server environment variables {#server-environment-variables}
-
-All Bowrain variables use the `BOWRAIN_` prefix; a few external integrations
-(AWS, Stripe, PostHog) use their vendor's conventional names.
-
-### Core {#core}
-
-| Variable | Default | Description |
+| Variable | Default | What it sets |
 | --- | --- | --- |
-| `BOWRAIN_DATABASE_URL` | _(empty)_ | PostgreSQL connection string (`postgres://…`), **required** |
-| `BOWRAIN_PORT` | `8080` | HTTP port to listen on (gRPC is multiplexed onto the same port) |
-| `BOWRAIN_HOST` | `0.0.0.0` | Address to bind to |
-| `BOWRAIN_DATA_DIR` | _(empty)_ | Directory for temporary files during processing |
-| `BOWRAIN_QUEUE_BACKEND` | _(empty)_ | `sqs` selects the SQS job-queue backend; unset uses an in-process queue (single-instance development only) |
-| `SQS_ENDPOINT` | _(empty)_ | SQS endpoint override for SQS-compatible emulators (ElasticMQ, LocalStack); empty on AWS |
-| `BOWRAIN_SQS_QUEUE_PREFIX` | _(empty)_ | Optional name prefix applied to every job queue |
-| `BOWRAIN_EVENT_BACKEND` | _(empty)_ | `redis` runs the event bus on Redis Streams (requires `BOWRAIN_REDIS_URL`); unset uses the in-memory bus |
-| `BOWRAIN_REDIS_URL` | _(empty)_ | Redis URL for caching, session state, and the Redis Streams event bus |
-| `BOWRAIN_REDIS_PASSWORD` | _(empty)_ | Redis password (overrides any password in `BOWRAIN_REDIS_URL`) |
-| `BOWRAIN_MAX_PUSH_BYTES` | `256MB` | Max total upload size per push |
-| `BOWRAIN_WEB_UI_DIR` | _(empty)_ | Path to built web UI static files (dev only; production serves the UI from a separate container) |
-| `BOWRAIN_LOG_FORMAT` | _(empty)_ | `text` or `json` |
-| `BOWRAIN_LOG_LEVEL` | _(empty)_ | `debug`, `info`, `warn`, `error` |
+| `BOWRAIN_DATABASE_URL` | _(required)_ | Both. The PostgreSQL address, which begins with `postgres://` or `postgresql://`. PostgreSQL needs no extension |
+| `BOWRAIN_QUEUE_BACKEND` | _(empty)_ | Both. `sqs` for Amazon SQS or a compatible queue. Empty keeps the queue inside one process, for development only |
+| `SQS_ENDPOINT` | _(empty)_ | Both. The address of a compatible queue such as ElasticMQ. Leave it empty on AWS |
+| `BOWRAIN_SQS_QUEUE_PREFIX` | _(empty)_ | Both. Goes before the name of every queue |
+| `BOWRAIN_EVENT_BACKEND` | _(empty)_ | Both. `redis` passes events between the server and the worker. Empty keeps them inside one process |
+| `BOWRAIN_REDIS_URL` | _(empty)_ | Both. The Redis address, for events, sessions and caches |
+| `BOWRAIN_REDIS_PASSWORD` | _(empty)_ | Both. Used in place of a password in the address |
 
-### Authentication {#authentication}
+## Server {#server}
 
-| Variable | Default | Description |
+| Variable | Default | What it sets |
 | --- | --- | --- |
-| `BOWRAIN_JWT_SECRET` | _(empty)_ | JWT signing secret. When set, auth, OIDC login, and workspace management are enabled |
-| `BOWRAIN_OIDC_ISSUER_URL` | _(empty)_ | OIDC issuer URL (internal, used for token validation) |
-| `BOWRAIN_OIDC_PUBLIC_URL` | _(empty)_ | Browser-facing URL of the identity provider, when it differs from the issuer URL (for redirects) |
-| `BOWRAIN_OIDC_CLIENT_ID` | _(empty)_ | OIDC OAuth client ID |
-| `BOWRAIN_OIDC_CLIENT_SECRET` | _(empty)_ | OIDC OAuth client secret |
+| `BOWRAIN_PORT` | `8080` | The port, for HTTP and gRPC |
+| `BOWRAIN_HOST` | `0.0.0.0` | The address to listen on |
+| `BOWRAIN_DATA_DIR` | _(empty)_ | A folder for temporary files |
+| `BOWRAIN_MAX_PUSH_BYTES` | `256MB` | The most that one push may send. Give the value in bytes |
+| `BOWRAIN_CONNECTOR_DELIVERY_MAX` | `4` | How many deliveries to repositories run at once |
+| `BOWRAIN_CONNECTOR_DELIVERY_WORKSPACE_MAX` | `2` | How many of those one workspace may run |
+| `BOWRAIN_WEB_UI_DIR` | _(empty)_ | A folder with a built web app, for development only |
+| `BOWRAIN_LOG_FORMAT` | _(empty)_ | Both. `text` or `json` |
+| `BOWRAIN_LOG_LEVEL` | _(empty)_ | Both. `debug`, `info`, `warn` or `error` |
 
-The Keycloak admin API (which writes back email changes initiated from the UI)
-and the admin control plane are optional:
+## Sign-in and secrets {#authentication}
 
-| Variable | Description |
-| --- | --- |
-| `BOWRAIN_KEYCLOAK_ADMIN_URL` | In-cluster Keycloak admin URL (enables Bowrain-managed email change) |
-| `BOWRAIN_KEYCLOAK_REALM` | Realm name (default `bowrain`) |
-| `BOWRAIN_KEYCLOAK_ADMIN_CLIENT_ID` | Service-account client with `realm-management:manage-users` |
-| `BOWRAIN_KEYCLOAK_ADMIN_CLIENT_SECRET` | Service-account client secret |
-| `BOWRAIN_ADMIN_OIDC_ISSUER_URL` | Issuer URL for the `/api/admin/*` control plane |
-| `BOWRAIN_ADMIN_OIDC_CLIENT_ID` | Admin control-plane client ID |
-| `BOWRAIN_ADMIN_OIDC_CLIENT_SECRET` | Admin control-plane client secret |
-
-:::tip OIDC public URL
-When your OIDC provider has a different internal hostname than the browser-facing
-URL (common in Docker), set `BOWRAIN_OIDC_ISSUER_URL` to the internal URL (for
-example `http://keycloak:8080/realms/bowrain`) and `BOWRAIN_OIDC_PUBLIC_URL` to
-the browser-facing URL (for example `http://localhost:8180/realms/bowrain`).
-Leave it unset when the two are the same, and the browser connects to the provider
-at the issuer URL. The variable sets the *identity provider's* address. For
-the app's own origin, see `BOWRAIN_APP_PUBLIC_URL` below.
-:::
-
-### Origins and cookies {#origins-and-cookies}
-
-These set which other origins may call the API, and whether session cookies are
-marked `Secure`.
-
-| Variable | Default | Description |
+| Variable | Default | What it sets |
 | --- | --- | --- |
-| `BOWRAIN_APP_PUBLIC_URL` | _(empty)_ | This application's browser-facing origin (for example `https://app.bowrain.cloud`). The server builds the CORS and WebSocket origin allowlists from it, and every link in its emails starts with it |
-| `BOWRAIN_PUBLIC_SITE_URL` | _(empty)_ | Marketing landing origin, allowed one credentialed cross-origin read (`GET /api/v1/auth/whoami`) so the landing can render a signed-in link |
-| `BOWRAIN_FORCE_SECURE_COOKIES` | `true`, or `false` in development | Marks session cookies `Secure` regardless of the request scheme |
-| `BOWRAIN_ALLOW_INSECURE_DEV` | `false` | Marks the process a development instance. Also relaxes startup configuration checks and enables direct device approval |
+| `BOWRAIN_JWT_SECRET` | _(required)_ | Signs the sessions |
+| `BOWRAIN_SECRETS_KEY` | _(empty)_ | Both. Encrypts connector secrets and AI keys in the database. 32 bytes in base64. [Keep a copy of it](/server/self-hosting#secrets-key) |
+| `BOWRAIN_OIDC_ISSUER_URL` | _(empty)_ | The identity provider, as the server reaches it |
+| `BOWRAIN_OIDC_PUBLIC_URL` | _(empty)_ | The identity provider, as browsers reach it, if that differs. In Docker, the server often uses an internal name, such as `keycloak:8080` |
+| `BOWRAIN_OIDC_CLIENT_ID` | _(empty)_ | The client you registered there |
+| `BOWRAIN_OIDC_CLIENT_SECRET` | _(empty)_ | Its secret |
+| `BOWRAIN_ALLOW_UNVERIFIED_EMAIL` | `false` | Accepts a sign-in with an email address the provider has not verified. Leave it off: Bowrain finds accounts by email address, so somebody could sign in to another person's account |
+| `BOWRAIN_AUTH_PROVIDER` | `keycloak` | Set it to `cognito` for Amazon Cognito. Keep the default for every other provider |
+| `BOWRAIN_PASSKEYS_ENABLED` | `false` | With Cognito, lets people manage their passkeys in Bowrain |
 
-:::warning Development mode is opted into, never inferred
-A server runs in production mode unless `BOWRAIN_ALLOW_INSECURE_DEV` (or
-`--allow-insecure-dev`) is set. In production, only
-`BOWRAIN_APP_PUBLIC_URL` and `BOWRAIN_PUBLIC_SITE_URL` may make credentialed
-cross-origin requests, and WebSockets are accepted only from the app's own
-origin. In development, any `localhost` origin is accepted as well.
+With Keycloak, these let people change their email address in Bowrain:
 
-Set `BOWRAIN_APP_PUBLIC_URL` on any deployment where a browser calls the API
-from a different origin than the one it was served from. If it is unset, no
-cross-origin caller is allowed. CORS does not apply to same-origin requests.
+| Variable | What it sets |
+| --- | --- |
+| `BOWRAIN_KEYCLOAK_ADMIN_URL` | Keycloak's admin address, best on the internal network |
+| `BOWRAIN_KEYCLOAK_REALM` | The realm. The default is `bowrain` |
+| `BOWRAIN_KEYCLOAK_ADMIN_CLIENT_ID`, `BOWRAIN_KEYCLOAK_ADMIN_CLIENT_SECRET` | A service account with `realm-management:manage-users` |
 
-Do not use `BOWRAIN_ALLOW_INSECURE_DEV` on anything reachable from the
-internet.
-:::
+The admin control plane at `/api/admin/` signs people in on its own:
 
-:::tip Secure cookies behind a proxy
-Bowrain infers the request scheme from `X-Forwarded-Proto`, so behind a
-TLS-terminating proxy the `Secure` flag would otherwise depend on that header
-arriving. Outside development, the flag is on by default for that reason.
-Development leaves it off, because browsers discard `Secure` cookies sent over
-plain HTTP.
-:::
+| Variable | What it sets |
+| --- | --- |
+| `BOWRAIN_ADMIN_OIDC_ISSUER_URL` | Its issuer. Without it, the control plane is off |
+| `BOWRAIN_ADMIN_OIDC_CLIENT_ID`, `BOWRAIN_ADMIN_OIDC_CLIENT_SECRET` | Its client |
 
-### Blob storage {#blob-storage}
+### The Keycloak image {#keycloak-image}
 
-Bowrain stores in-flight sync push payloads in a blob store, shared with the
-worker. The backend defaults to `local`; setting `S3_BLOB_BUCKET` selects `s3`.
+`ghcr.io/neokapi/bowrain-keycloak` has two realms: `bowrain` for people and
+`bowrain-admin` for the control plane. It reads these values only when it first
+creates the realms. Change them later in Keycloak's admin console.
 
-| Variable | Default | Description |
+| Variable | Default | What it sets |
 | --- | --- | --- |
-| `BLOB_STORAGE_BACKEND` | `local` | `local` or `s3` |
-| `BLOB_STORAGE_LOCAL_DIR` | `$BOWRAIN_DATA_DIR/blobs` (or a temp dir) | Local blob storage directory (server) |
-| `S3_BLOB_BUCKET` | _(empty)_ | Bucket for the `s3` backend; setting it selects `s3` |
-| `S3_BLOB_PREFIX` | _(empty)_ | Key prefix inside the bucket |
-| `AWS_REGION` | _(empty)_ | Region of the bucket (and of Bedrock, below) |
-| `S3_ENDPOINT` | _(empty)_ | Endpoint override for an S3-compatible store such as MinIO; empty on AWS |
-| `S3_PUBLIC_ENDPOINT` | _(empty)_ | Endpoint presigned upload URLs are issued against, when clients reach the store under a different name than the server does |
-| `S3_FORCE_PATH_STYLE` | _(empty)_ | `true` for path-style addressing (MinIO) |
+| `OIDC_CLIENT_SECRET` | `bowrain-secret` | The secret of the `bowrain` client. Change it, and give the server the same |
+| `BOWRAIN_SVC_CLIENT_SECRET` | random | The secret of the `bowrain-svc` account, with which the server changes email addresses |
+| `BOWRAIN_ADMIN_INITIAL_PASSWORD` | random | The password of `admin@bowrain.cloud` in the control plane |
+| `KC_SMTP_HOST`, `KC_SMTP_PORT` | `mailpit`, `1025` | The mail server for both realms |
+| `KC_SMTP_FROM` | an address at `bowrain.cloud` | The sender. Set your own |
+| `KC_SMTP_SSL`, `KC_SMTP_STARTTLS` | `false` | How it connects to the mail server |
+| `KC_SMTP_AUTH`, `KC_SMTP_USERNAME`, `KC_SMTP_PASSWORD` | `false`, empty | The account there. Set `KC_SMTP_AUTH=true` with the other two |
 
-### Email {#email}
+## Addresses and cookies {#origins-and-cookies}
 
-Emails need two settings: a sender, and `BOWRAIN_APP_PUBLIC_URL`, the address
-their links start with. Without that address the server sends no emails that
-need a link: no invitations, claim links or welcome emails, no requests to
-approve a change, and none about tasks, failed quality gates or work that
-stopped. Nobody can change their email address either. For each email that was not
-sent, the log has a line with the missing setting. An invitation still works: copy its link from
-**People** in **Settings**. A development instance with no address set uses the
-one the request came to.
-
-Set `BOWRAIN_SMTP_HOST` + `BOWRAIN_SMTP_FROM` for an unauthenticated relay
-(local dev / Mailpit), add username/password for authenticated SMTP, or set
-`BOWRAIN_RESEND_API_KEY` to send via Resend instead.
-
-| Variable | Description |
-| --- | --- |
-| `BOWRAIN_SMTP_HOST` | SMTP server in `host:port` format (empty = email disabled) |
-| `BOWRAIN_SMTP_FROM` | Sender email address |
-| `BOWRAIN_SMTP_USERNAME` | SMTP auth username (empty = no auth) |
-| `BOWRAIN_SMTP_PASSWORD` | SMTP auth password |
-| `BOWRAIN_SMTP_USE_TLS` | `true`/`1` for implicit TLS (SMTPS); otherwise STARTTLS |
-| `BOWRAIN_RESEND_API_KEY` | Resend API key (used instead of SMTP when set; reuses `BOWRAIN_SMTP_FROM`) |
-
-### Billing, analytics, audit {#billing-analytics-audit}
-
-| Variable | Description |
-| --- | --- |
-| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Stripe API + webhook secrets |
-| `STRIPE_PRO_PRICE_ID` / `STRIPE_TEAM_PRICE_ID` / `STRIPE_CREDIT_PRICE_ID` | Stripe price IDs |
-| `POSTHOG_API_KEY` / `POSTHOG_HOST` | PostHog analytics |
-| `BOWRAIN_AUDIT_RETENTION_DAYS` | Prune audit-log rows older than N days (0 = keep forever). After an upgrade to 1.5, push every project once before you set or shorten it: the first push reads the log to find corrections made on the server |
-| `BOWRAIN_AUDIT_SIEM_WEBHOOK_URL` | Forward every audit event as NDJSON to an external SIEM |
-
-### GitHub App {#github-app}
-
-| Variable | Description |
-| --- | --- |
-| `GITHUB_APP_ID` | The registered GitHub App's id |
-| `GITHUB_APP_PRIVATE_KEY_FILE` / `GITHUB_APP_PRIVATE_KEY` | The app's private key, as a file path or PEM text |
-| `GITHUB_APP_WEBHOOK_SECRET` | The app's webhook secret |
-| `GITHUB_API_URL` | Base URL of the GitHub REST API the app calls. Defaults to `https://api.github.com`; a GitHub Enterprise Server deployment sets `https://<host>/api/v3` |
-
-The worker reads the same variables for app-mode ingest. See
-[Register an app for your own server](/connect/github-app#self-hosting-register-the-app).
-
-### Rate limiting {#rate-limiting}
-
-Abuse-prone endpoints have per-IP rate limits. Each knob is an integer; when
-unset, unparsable, or non-positive, the compiled default applies. The tightest
-caps are on the unauthenticated and email-sending routes. All limits are
-requests per minute except the claim-email cap, which is per hour.
-
-| Variable | Default | Limits |
+| Variable | Default | What it sets |
 | --- | --- | --- |
-| `BOWRAIN_RL_ANON_PER_MIN` | `10` | Anonymous project creation (unauthenticated) |
-| `BOWRAIN_RL_ANON_BURST` | `5` | Burst for the anonymous limiter |
-| `BOWRAIN_RL_CLAIM_EMAIL_PER_HOUR` | `5` | Claim emails per client IP (hourly) |
-| `BOWRAIN_RL_AUTH_PER_MIN` | `30` | Pre-auth token endpoints |
-| `BOWRAIN_RL_AUTH_BURST` | `15` | Burst for the auth limiter |
-| `BOWRAIN_RL_INVITE_PER_MIN` | `20` | Invite routes (may send email) |
-| `BOWRAIN_RL_INVITE_BURST` | `10` | Burst for the invite limiter |
-| `BOWRAIN_RL_AI_PER_MIN` | `20` | AI-consuming routes (AI drafting, voice check, context scan) |
-| `BOWRAIN_RL_AI_BURST` | `10` | Burst for the AI limiter |
+| `BOWRAIN_APP_PUBLIC_URL` | _(empty)_ | The address people open. Links in emails start with it, and a page at this address may call the server from a browser |
+| `BOWRAIN_PUBLIC_SITE_URL` | _(empty)_ | A website of yours that may ask whether the visitor is signed in, and nothing more |
+| `BOWRAIN_TRUSTED_PROXIES` | _(empty)_ | Your own proxy, if its address is not a private one. The server takes the client's address and `https` from it. [Never list others](/server/self-hosting#reverse-proxy) |
+| `BOWRAIN_FORCE_SECURE_COOKIES` | `true` | Browsers send the session only over TLS |
+| `BOWRAIN_ALLOW_INSECURE_DEV` | `false` | Turns off the start-up checks and accepts pages from any `localhost` address. **Never set it on a server that others can reach** |
 
-## Worker environment variables {#worker-environment-variables}
+## File storage {#blob-storage}
 
-The worker (`bowrain-worker`) shares the database, the job queue and the blob
-store with the server, ingests pushes, and runs the drafting jobs a run
-enqueues.
+The server and the worker need the same storage. It holds each push until the
+worker has applied it, and with S3 also the pictures, video and sound of your
+files. Setting `S3_BLOB_BUCKET` selects S3.
 
-| Variable | Description |
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `BLOB_STORAGE_BACKEND` | `local` | `local` for a folder, or `s3` |
+| `BLOB_STORAGE_LOCAL_DIR` | `blobs` in `BOWRAIN_DATA_DIR`, or a temporary folder | The folder. The worker also accepts it as `LOCAL_BLOB_DIR` |
+| `S3_BLOB_BUCKET` | _(empty)_ | The bucket |
+| `S3_BLOB_PREFIX` | `blobs` | A folder inside the bucket |
+| `AWS_REGION` | _(empty)_ | The region of the bucket, and of Bedrock |
+| `S3_ENDPOINT` | _(empty)_ | The address of a store other than Amazon's |
+| `S3_PUBLIC_ENDPOINT` | _(empty)_ | The same store as kapi reaches it, if that differs. kapi uploads to it directly |
+| `S3_FORCE_PATH_STYLE` | _(empty)_ | `true` if that store needs the bucket's name in the path |
+
+The access key comes from the usual AWS variables or the role of the machine.
+
+## Email {#email}
+
+Bowrain sends no emails without a sender and `BOWRAIN_APP_PUBLIC_URL`, the address
+their links start with. Then nobody gets an invitation, a welcome, a request to
+approve a change or a notice about work that stopped, and nobody can change their
+email address. The log has a line for each email that was not sent. You can still
+invite people: copy the link from **People** in **Settings**.
+
+| Variable | What it sets |
 | --- | --- |
-| `BOWRAIN_DATABASE_URL` | Same PostgreSQL connection string as the server |
-| `BOWRAIN_QUEUE_BACKEND` / `SQS_ENDPOINT` | Same job-queue selection as the server (both must use the same broker) |
-| `BOWRAIN_EVENT_BACKEND` / `BOWRAIN_REDIS_URL` | Same event-bus selection as the server |
-| `LOCAL_BLOB_DIR` | Local blob directory; must point at the same shared volume as the server's `BLOB_STORAGE_LOCAL_DIR` (the `s3` variables above apply to the worker too) |
-| `BOWRAIN_PLATFORM_PROVIDER` | AI provider for platform jobs: `bedrock`, `gemini`, `openai`, `anthropic`, `ollama`, or `demo` (offline) |
-| `BOWRAIN_PLATFORM_API_KEY` | Provider API key (or a provider-specific variable such as `GEMINI_API_KEY`); Bedrock uses the AWS credential chain and `AWS_REGION` instead |
-| `BOWRAIN_PLATFORM_MODEL` | Default model for the provider |
-| `BOWRAIN_PLATFORM_BASE_URL` | Provider API base URL (for example self-hosted Ollama) |
-| `BOWRAIN_OPENAI_ENDPOINT` | Azure OpenAI endpoint (managed identity); used only when `BOWRAIN_PLATFORM_PROVIDER` is unset |
-| `BOWRAIN_TRANSLATION_CONCURRENCY` | Drafting jobs one worker runs at once; default `16` |
-| `BOWRAIN_WORKSPACE_SHARE` | The fraction of running drafting jobs one workspace may hold while another workspace has drafting jobs waiting; default `0.5`, and `1` turns the share off |
-| `CONTENT_DELIVERY_BUCKET` | S3 bucket [content delivery](/server/content-delivery) publishes bundles to. Unset turns publishing off. Needs the event bus |
-| `CONTENT_DELIVERY_BASE_URL` | Public base URL the bucket is served under, such as `https://cdn.example.com` |
-| `CONTENT_DELIVERY_DISTRIBUTION_ID` | CloudFront distribution in front of the bucket, invalidated when a pointer moves or a bundle is taken down; unset invalidates nothing |
-| `CONTENT_DELIVERY_S3_ENDPOINT` | An S3-compatible endpoint other than AWS, such as a local MinIO; addressing is then path-style |
+| `BOWRAIN_SMTP_HOST` | The mail server, as `host:port` |
+| `BOWRAIN_SMTP_FROM` | The sender's address |
+| `BOWRAIN_SMTP_USERNAME`, `BOWRAIN_SMTP_PASSWORD` | The account, if the mail server needs one |
+| `BOWRAIN_SMTP_USE_TLS` | `true` for TLS from the start, as on port 465. Otherwise the server uses STARTTLS if it can |
+| `BOWRAIN_RESEND_API_KEY` | Sends through Resend instead, with the same sender |
 
-The workspace share keeps one workspace's burst from delaying everyone else.
-It counts the drafting jobs running on every worker, so it holds as the number
-of workers changes. A workspace with nobody else waiting uses every worker. A
-job held back by the share stays queued and starts again a few seconds later.
-It loses no retry.
+## AI provider and worker {#worker-environment-variables}
 
-Bowrain redacts nothing itself: draft jobs and editor translations send block
-content and reviewers' notes to this provider as the platform stores them. A
-project whose `kapi.yaml` declares a
+The worker drafts in a run. The server drafts when somebody asks for it in the
+editor. Give both the same provider.
+
+| Variable | Default | What it sets |
+| --- | --- | --- |
+| `BOWRAIN_PLATFORM_PROVIDER` | _(empty)_ | Both. `openai`, `anthropic`, `gemini`, `azureopenai`, `bedrock`, `ollama`, or `demo` for a stand-in with no key |
+| `BOWRAIN_PLATFORM_API_KEY` | _(empty)_ | Both. The provider's key. A variable of the provider's own, such as `OPENAI_API_KEY`, also works. Bedrock uses your AWS account |
+| `BOWRAIN_PLATFORM_MODEL` | _(empty)_ | Both. The model |
+| `BOWRAIN_PLATFORM_BASE_URL` | _(empty)_ | Both. The provider's address, for Azure OpenAI or your own Ollama |
+| `BOWRAIN_TRANSLATION_CONCURRENCY` | `16` | Worker. How many drafting jobs it runs at once |
+| `BOWRAIN_EXTRACTION_CONCURRENCY` | `4` | Worker. How many files it reads at once |
+| `BOWRAIN_WORKSPACE_SHARE` | `0.5` | Worker. The share of the running drafting jobs that one workspace may have while another one waits. `1` turns the limit off |
+| `BOWRAIN_HEALTH_PORT` | `8081` | Worker. The port for `/healthz`, `/readyz` and `/metrics` |
+
+The share counts the jobs on all workers. A workspace uses them all when nobody
+else waits. A job over the share stays in the queue and starts a little later.
+
+Bowrain sends the provider your texts and the reviewers' notes as they are stored,
+and removes nothing from them. A project whose `kapi.yaml` has a
 [redaction policy](https://neokapi.github.io/framework/redaction#redaction-and-a-connected-project)
-can't be pushed: kapi stops before it sends anything. The policy doesn't cover
-content from other connectors, or what a reviewer types into a note.
+can't be pushed: kapi stops before it sends anything. The policy does not cover
+content from other connectors, or what a reviewer writes in a note.
 
-:::note Blob directory env var differs by service
-The server reads `BLOB_STORAGE_LOCAL_DIR`; the worker reads `LOCAL_BLOB_DIR`.
-Point both at the same shared volume.
-:::
+## Content delivery {#content-delivery}
 
-## Command-line flags {#command-line-flags}
+These are settings of the worker. They turn on
+[content delivery](/server/content-delivery), which needs `BOWRAIN_EVENT_BACKEND`.
 
-These flags are accepted by **bowrain-server**. Each maps to the corresponding
-`BOWRAIN_` environment variable, which takes precedence.
+| Variable | What it sets |
+| --- | --- |
+| `CONTENT_DELIVERY_BUCKET` | The S3 bucket for the published files. Without it, nothing is published |
+| `CONTENT_DELIVERY_BASE_URL` | The public address of the bucket, such as `https://cdn.example.com` |
+| `CONTENT_DELIVERY_DISTRIBUTION_ID` | The CloudFront distribution in front of it. Bowrain clears its cache after each change |
+| `CONTENT_DELIVERY_S3_ENDPOINT` | The address of a store other than Amazon's |
 
-```bash
-bowrain-server \
-  --port 8080 \
-  --host 0.0.0.0 \
-  --database-url postgres://bowrain:password@localhost/bowrain \
-  --data-dir /tmp/bowrain \
-  --jwt-secret your-secret \
-  --oidc-issuer-url https://keycloak.example.com/realms/bowrain \
-  --oidc-client-id bowrain \
-  --oidc-client-secret your-client-secret \
-  --web-ui-dir /path/to/web/dist
-```
+## GitHub App {#github-app}
 
-| Flag | Default | Description |
+`GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_WEBHOOK_SECRET`,
+`GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` and `GITHUB_API_URL` are
+explained in [A GitHub App of your own](/server/your-own-github-app).
+
+## Audit log and monitoring {#billing-analytics-audit}
+
+| Variable | Default | What it sets |
 | --- | --- | --- |
-| `--port` | `8080` | HTTP port to listen on |
-| `--host` | `0.0.0.0` | Address to bind to |
-| `--data-dir` | _(empty)_ | Directory for temporary files |
-| `--database-url` | _(empty)_ | PostgreSQL connection string (`postgres://…`) |
-| `--jwt-secret` | _(empty)_ | JWT signing secret |
-| `--oidc-issuer-url` | _(empty)_ | OIDC issuer URL |
-| `--oidc-client-id` | _(empty)_ | OIDC OAuth client ID |
-| `--oidc-client-secret` | _(empty)_ | OIDC OAuth client secret |
-| `--web-ui-dir` | _(empty)_ | Path to built web UI static files |
+| `BOWRAIN_AUDIT_RETENTION_DAYS` | `0`: keep everything | Deletes entries of the audit log after this many days. After an upgrade to 1.5, push every project once before you set or shorten it: the first push reads the log to find corrections made on the server |
+| `BOWRAIN_AUDIT_SIEM_WEBHOOK_URL` | _(empty)_ | Sends every audit event to this address too, as NDJSON |
+| `BOWRAIN_METRICS_TOKEN` | _(empty)_ | Both. The token a request for `/metrics` must carry. Without it, only addresses on your own network may read them |
+| `BOWRAIN_WORKER_HEALTH_URL` | _(empty)_ | The worker's address, so the control plane shows its state |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` | _(empty)_ | Both. Error reports to Sentry |
+| `POSTHOG_API_KEY`, `POSTHOG_HOST` | _(empty)_ | Both. Usage figures to PostHog |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `STRIPE_TEAM_PRICE_ID`, `STRIPE_CREDIT_PRICE_ID` | _(empty)_ | Billing with Stripe. Your own server needs none of them |
 
-## Next steps {#next-steps}
+## Rate limits {#rate-limiting}
 
-- [Installation](/server/installation): quick start and native binaries.
-- [Self-hosting](/server/self-hosting): production deployment, OIDC, backups.
-- [Quick start](/quickstart): first sign-in and first project.
+These limit the requests from one address. A value that is not a whole number above
+zero gives the default. "Burst" is how many may come at once.
+
+| Requests | Default | Variables |
+| --- | --- | --- |
+| Create a project without an account | 10 a minute, burst 5 | `BOWRAIN_RL_ANON_PER_MIN`, `BOWRAIN_RL_ANON_BURST` |
+| Send a claim email | 5 an hour | `BOWRAIN_RL_CLAIM_EMAIL_PER_HOUR` |
+| Sign in | 30 a minute, burst 15 | `BOWRAIN_RL_AUTH_PER_MIN`, `BOWRAIN_RL_AUTH_BURST` |
+| Invite people | 20 a minute, burst 10 | `BOWRAIN_RL_INVITE_PER_MIN`, `BOWRAIN_RL_INVITE_BURST` |
+| Draft, check the voice or scan with AI | 20 a minute, burst 10 | `BOWRAIN_RL_AI_PER_MIN`, `BOWRAIN_RL_AI_BURST` |
+
+## Flags {#command-line-flags}
+
+These are flags of `bowrain-server`. The worker has only `--allow-insecure-dev`.
+
+| Flag | The variable that wins over it |
+| --- | --- |
+| `--port` | `BOWRAIN_PORT` |
+| `--host` | `BOWRAIN_HOST` |
+| `--data-dir` | `BOWRAIN_DATA_DIR` |
+| `--database-url` | `BOWRAIN_DATABASE_URL` |
+| `--jwt-secret` | `BOWRAIN_JWT_SECRET` |
+| `--oidc-issuer-url` | `BOWRAIN_OIDC_ISSUER_URL` |
+| `--oidc-client-id` | `BOWRAIN_OIDC_CLIENT_ID` |
+| `--oidc-client-secret` | `BOWRAIN_OIDC_CLIENT_SECRET` |
+| `--web-ui-dir` | `BOWRAIN_WEB_UI_DIR` |
+| `--allow-insecure-dev` | `BOWRAIN_ALLOW_INSECURE_DEV` |
+| `--migrate-only` | None. It [updates the database and stops](/server/backup-and-update#running-an-older-version) |
+
+A secret given as a flag shows in the list of processes. Prefer the variable.
+
+## Related {#next-steps}
+
+- [Set up a server for production](/server/self-hosting)
+- [Back up and update](/server/backup-and-update)

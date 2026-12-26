@@ -111,6 +111,9 @@ pushes to `$SERVER/api/webhooks/forge/<id>`, with the same secret.
 With the GitHub App, a repository belongs to one project. To move it, remove its
 connector and connect it again.
 
+If you run your own server, first register
+[a GitHub App of your own](/server/your-own-github-app).
+
 ## Deliver files from your own build {#delivering-files-your-ci-produced}
 
 When `kapi up` runs in your build, the translated files are already there. This lets

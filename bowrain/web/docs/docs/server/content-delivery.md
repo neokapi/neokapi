@@ -134,7 +134,7 @@ a minute old.
 | `PUT /delivery/bars/<language>` | Changes them for one language |
 | `POST /delivery/publish` | Publishes now: `{"stream": "main"}`. Answers `202`, or `409` if the project can't be published |
 
-On [your own server](/server/configuration), the operator sets the address.
+On [your own server](/server/configuration#content-delivery), the operator sets the address.
 
 ## Related {#related}
 
