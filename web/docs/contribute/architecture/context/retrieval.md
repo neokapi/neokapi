@@ -20,9 +20,9 @@ offer them identically**:
 
 Every lookup of a context asset uses one of the two. There is no retrieval
 command per store, because the store that contains the result is an
-implementation detail that a caller never needs to know. The MCP tools and
-resources wrap the same host functions that the CLI commands call, and tests
-assert that both return the same result.
+implementation detail that no caller needs. The MCP tools and resources wrap the
+same host functions that the CLI commands call, and tests assert that both
+return the same result.
 
 Three more surfaces exist beside the primitives. The **rules files** put the
 by-location result into the `AGENTS.md` and `CLAUDE.md` that an agent loads
@@ -34,16 +34,17 @@ from one node to the nodes related to it.
 
 ## Context {#context}
 
-A caller starts with a question and does not know which store has the
-result. An assistant needs to know what applies here. A check needs to know
-whether a rule matches. The engine needs to know whether approved wording may
-be reused. All three need the same information.
+A caller starts with a question, and any of the stores can have the result. An
+assistant looks for what applies here. A check tests whether a rule matches. The
+engine checks whether approved wording may be reused. All three need the same
+information.
 
-With store-based retrieval, the caller must know where the result is stored
-before it asks. It also returns **partial results that look complete**. For
+With store-based retrieval, the caller must select the right store before it can
+look anything up. It also returns **partial results that look complete**. For
 example, a command that renders a voice profile's own word rules shows
 terminology, but it does not read the project's terms store. A caller that
-writes from that output is missing terminology without knowing it.
+writes from that output is missing terminology, and the output does not show
+this.
 
 The same problem applies across surfaces. The agent skill uses the CLI, so the
 surface that the skill teaches and the surface an agent uses over MCP must be
@@ -66,7 +67,7 @@ It resolves through `ResolveGovernanceFor`
 and a push resolve through the same function. The voice that a writer reads
 for a file is therefore the voice that a run applies to it.
 
-**By content** returns what is known about a query. It runs one query over
+**By content** returns what the project has on a query. It runs one query over
 every store in the scope: terms and concepts, content memory, and profile
 examples. Results are grouped by kind and ranked within each group, because a
 term match score and a memory match score cannot be compared. Each term
@@ -75,8 +76,8 @@ includes how often the extracted content uses it, read from the graph's
 ([the context store and graph](context-store-and-graph.md)). The count is
 labelled with the time of the last extraction.
 
-The loop recycles the content memory. By-content search never offers it as a
-search for prior translations. From the content memory, by-content returns
+The loop recycles the content memory. By-content search does not look there for
+prior translations. From the content memory, by-content returns
 **precedent**: how this project has phrased something before, for a caller
 that writes source content.
 
@@ -164,9 +165,9 @@ MCP ([Execution trust](../engine/execution-trust.md)).
 
 **The CLI keeps its per-store commands** (`kapi voice show`,
 `kapi terms lookup`, `kapi memory lookup`). They show the contents of one
-store, for a person who wants to inspect that store. The skill teaches
-`kapi context`. Management commands (import, export, audit) operate on a store
-and are not retrieval.
+store, for a person who wants to inspect that store. The skill instructs an
+agent to use `kapi context`. Management commands (import, export, audit) operate
+on a store and are not retrieval.
 
 ### Scope, coverage and provenance {#scope-coverage-and-provenance}
 
@@ -276,8 +277,9 @@ is an approximate match. A person starts it to explore, and no run makes
 decisions from it.
 
 Explain traces each aspect of the file's governance. A block key identifies
-the file. The trace stops there and says so. A check can also apply
-[block selectors](coordinates-and-governance.md#resolution-layers-down-to-the-block),
+the file. The trace stops there, and the result states this. A check can also
+apply [block
+selectors](coordinates-and-governance.md#resolution-layers-down-to-the-block),
 so a mobile tab label may have a tighter limit than the trace for its file.
 The constraints aspect lists every `kapi.yaml`
 key that sets a length or modality constraint at the point, coarsest first,
@@ -330,10 +332,10 @@ the filters when its evidence refers to one of those files. If either side canno
 compute a measure, the result lists it in `unavailable`. An example is the
 check findings of a checkout that does not store checks per file.
 
-The map and a lens also say in `measures` how a number is counted, for a
-reader that has only the field names. `notes` holds what the reader has to
-know about this one answer, such as a filter that no file matches. A page that
-draws the answer shows the notes and explains the numbers in its legend.
+In the map and in a lens, `measures` also describes how a number is counted, for
+a reader that has only the field names. `notes` holds remarks about this one
+result, such as a filter that no file matches. A page that draws the result
+shows the notes and describes the numbers in its legend.
 
 A voice's page lists the points it governs, its rules (tone and style
 measures, pattern rules and constraints), the files with findings, the
@@ -350,7 +352,7 @@ is in
 - **The skill and the MCP client use the same model**, and a test checks
   parity. The CLI command, the MCP resource body and its JSON are pinned to
   one rendering. A snapshot test locks the tool names and addresses.
-- **Callers do not need to know the stores.** The storage location of a result
+- **Callers do not depend on the stores.** The storage location of a result
   can change.
 - **A caller can see that a result it holds is stale.**
 - **Empty and partial results are marked as such**, with the scope and the

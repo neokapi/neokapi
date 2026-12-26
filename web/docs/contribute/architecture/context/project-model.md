@@ -239,8 +239,9 @@ The other `kapi.yaml` key families are described in other ADs:
   `blocks:` or `constraints:` fails to load
   ([Coordinates and governance](coordinates-and-governance.md#context-files)).
 - `context:` is not a `kapi.yaml` key. A `kapi.yaml` that holds it fails to load
-  with `project.ErrContextBlock`, whose message says to remove the block. See
-  [remote servers](#converging-somewhere-else) for where the context is kept.
+  with `project.ErrContextBlock`, and the message gives the instruction to
+  remove the block. See [remote servers](#converging-somewhere-else) for where
+  the context is kept.
 - `defaults.engine` and `defaults.formats` control format detection and
   reader configuration (see below). `defaults.annotations` selects which
   stand-off annotations a writer renders inline.
@@ -346,8 +347,8 @@ The `server:` block identifies a project on a
 
 **Where to share context.** With a `server.url`, the host keeps the
 context on the server, because reviewers and checkouts need the same project
-context. Without a connection, context stays local. No other key chooses
-it. `kapi init --server` writes the block.
+context. Without a connection, context stays local. No other key sets this.
+`kapi init --server` writes the block.
 
 **Where to run the update loop.** The framework looks up a project extension
 marked as the server binding. It reads `url:` and `converge:` from that block.

@@ -199,10 +199,10 @@ creates no operation.
 
 A server keeps its terms store as a projection of its projects' logs. A
 write is recorded as the same operation and is appended only through
-admission. The rows are the result of folding the admitted, judged
-operations. A row that no admitted operation produced is dropped and is never
-recorded on the server's account. The server records its voice profile writes
-the same way and resolves governance by folding the log
+admission. The rows are the result of folding the operations that the server
+evaluated and admitted. A row that no admitted operation produced is dropped and
+is never recorded on the server's account. The server records its voice profile
+writes the same way and resolves governance by folding the log
 ([Context operations](context-operations.md#surfaces)). Under its own writer
 name, the server writes only the closed set of system writes. No push may write
 under that name ([Context operations](context-operations.md#system-writes)).
@@ -301,10 +301,10 @@ recorded and stays with it in the log that recorded it. A segment never
 carries it, and the operation replays into the stores like any other.
 
 The authority to approve a change depends on the source of those objects.
-A governing server decides which writes it admits. When you import a
-transfer file, the receiving workspace judges the operations by their
-recorded actors under its own policy. It must replay those operations
-because installing the sender's projection would bypass that judgement.
+The policy of a governing server determines which writes it admits. When you
+import a transfer file, the receiving workspace evaluates the operations by
+their recorded actors under its own policy. It must replay those operations
+because installing the sender's projection would bypass that evaluation.
 
 The remote layout, the adapters and the sync bookkeeping are in
 [Note: Workspace storage](../../implementation/context/workspace-storage.md#sharing-through-a-remote).
@@ -438,8 +438,8 @@ order is in
 - **A cross-store query is one join. A cross-project query is one
   traversal.** Term coverage per collection, the blocks behind a point and the
   projects that use a concept need no store to reference another.
-- **One transaction covers a decision and the wording the content memory
-  learns from it**, because both are in the context pool.
+- **One transaction covers a decision and the wording the content memory stores
+  from it**, because both are in the context pool.
 - **Project manifests are portable.** You can move a checkout without rewriting a
   workspace or database path. A stable project id keeps it bound to the same
   context in that workspace.
