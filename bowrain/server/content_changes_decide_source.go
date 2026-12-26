@@ -44,7 +44,7 @@ func (d *streamDecisions) prepareSource(ctx context.Context, body *change.Decide
 	source := string(d.proj.DefaultSourceLanguage)
 	if source == "" {
 		return &change.Error{Code: change.CodeUnsupported, Capability: "decide",
-			Message: "the project names no source language to approve the source under"}
+			Message: "the project has no source language, so its source cannot be approved"}
 	}
 	row := d.rows.find(ctx, target.Doc.Doc, target.Ref.Block)
 	if row == nil {

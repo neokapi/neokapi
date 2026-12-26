@@ -767,7 +767,7 @@ func movedSinceBranch(ctx context.Context, tx *sql.Tx, st *platstore.Stream, par
 	if cursor != st.BaseCursor {
 		return true, nil
 	}
-	unknown := refusal.Newf("%q does not say which state of %q it copied, so it cannot be merged: create the stream again", st.Name, parent)
+	unknown := refusal.Newf("%q has no record of which state of %q it copied, so it cannot be merged: create the stream again", st.Name, parent)
 	cluster, err := clusterOf(ctx, tx)
 	if err != nil {
 		return false, err

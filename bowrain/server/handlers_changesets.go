@@ -698,7 +698,7 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	if verdict == knowledge.VerdictApprove && len(releases) > 0 {
 		if len(req.Shown) == 0 {
 			return c.JSON(http.StatusPreconditionRequired, ErrorResponse{
-				Error: "this app does not say what it showed of the change; update the app and refresh", Code: deckCodeUpdateApp,
+				Error: "this app did not send what it showed of the change; update the app and refresh", Code: deckCodeUpdateApp,
 			})
 		}
 		var digests []string

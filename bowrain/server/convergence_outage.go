@@ -70,7 +70,7 @@ var errStallProviderQuota = &stallError{
 // accept, a model it does not offer, a rate limit past the retries.
 var errStallNeedsAIKey = &stallError{
 	reason:  convergence.StallNeedsAIKey,
-	message: "the AI provider configured for this workspace refused the request. Check its key and model in the workspace's AI settings; the work continues when they change",
+	message: "the AI provider configured for this workspace rejected the request. Check its key and model in the workspace's AI settings; the work continues when they change",
 	hold:    true,
 }
 

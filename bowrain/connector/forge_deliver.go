@@ -197,7 +197,7 @@ func validDeliveryPath(p string) error {
 	}
 	for part := range strings.SplitSeq(p, "/") {
 		if part == ".." || part == "." || strings.EqualFold(part, ".git") {
-			return errors.New("names . or .. or .git")
+			return errors.New("contains . or .. or .git")
 		}
 	}
 	return nil

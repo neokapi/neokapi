@@ -166,7 +166,7 @@ func (h *Home) discard(w *streamWrite, cause error) error {
 // ErrAccessMoved refuses the write to a block whose access state is not the one
 // the write was permitted at (Home.Access).
 var ErrAccessMoved = &change.Error{Code: change.CodeStale,
-	Message: "who may edit this text changed after the draft was asked for, so nothing was written; ask for it again"}
+	Message: "the access to this text changed after the draft was requested, so nothing was written; request the draft again"}
 
 // accessStands compares the access state of each held row that Home.Access
 // names with the one its write was permitted at. A state that cannot be read
@@ -208,7 +208,7 @@ func (h *Home) Open(ctx context.Context, doc string) (change.Session, error) {
 			Message: fmt.Sprintf("the content store %T keeps no held writes, so the stream takes no change set", h.Store)}
 	}
 	if doc == "" {
-		return nil, &change.Error{Code: change.CodeInvalid, Field: "at/doc", Message: "the reference names no item"}
+		return nil, &change.Error{Code: change.CodeInvalid, Field: "at/doc", Message: "the reference has no item"}
 	}
 	item, err := h.Store.GetItem(ctx, h.ProjectID, h.stream(), doc)
 	switch {

@@ -119,7 +119,7 @@ describe("useFlushOnClose", () => {
     render(<Shell />);
     act(() => emit(CLOSE_REQUESTED_EVENT));
     const dialog = await screen.findByTestId("save-failed-on-close");
-    expect(dialog).toHaveTextContent("The server did not answer in time.");
+    expect(dialog).toHaveTextContent("The server did not respond in time.");
     fireEvent.click(screen.getByRole("button", { name: "Close anyway" }));
     await waitFor(() => expect(backend.ConfirmClose).toHaveBeenCalledTimes(1));
   });

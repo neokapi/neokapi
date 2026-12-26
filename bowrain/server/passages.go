@@ -838,7 +838,7 @@ func (m *voiceMarker) belowBar(ctx context.Context, q passage.MarkQuery) ([]pass
 		out = append(out, passage.Mark{
 			Kind: passage.MarkVoice, ID: "voice.score", Fails: true,
 			Ref:   passage.Address{Ref: change.Ref{Block: change.BlockKey(b.Block), Edition: q.Edition}},
-			Title: "The voice score is " + strconv.Itoa(*score) + ", and the voice asks for " + strconv.Itoa(*bar),
+			Title: "The voice score is " + strconv.Itoa(*score) + ", and the voice requires " + strconv.Itoa(*bar),
 		})
 	}
 	return out, nil

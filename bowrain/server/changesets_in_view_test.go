@@ -121,7 +121,7 @@ func TestChangeSet_TakesWhatItsAuthorMayView(t *testing.T) {
 	} {
 		code, body := add("member", op)
 		assert.Equal(t, http.StatusNotFound, code, name)
-		assert.JSONEq(t, `{"error":"the change names a concept or a project that was not found"}`, body, name)
+		assert.JSONEq(t, `{"error":"the change refers to a concept or a project that was not found"}`, body, name)
 	}
 	for _, op := range []string{term("c-open"), limit(env.pid), term("c-new")} {
 		code, body := add("member", op)

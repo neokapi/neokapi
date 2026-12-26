@@ -1312,7 +1312,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	if failed := translateTool.FailedDrafts(); len(failed) > 0 {
 		units, blocks := refusedDrafts(failed)
 		emitLog(deps, job.StepID, "warn",
-			fmt.Sprintf("%d drafts were refused because the model's reply was not a usable translation, even after one corrected request. Those units got no draft and stay owed: %s",
+			fmt.Sprintf("%d drafts were rejected because the model's reply was not a usable translation, even after one corrected request. Those units have no draft and still need one: %s",
 				len(failed), units),
 			map[string]string{"failed_drafts": strconv.Itoa(len(failed))})
 		slog.WarnContext(ctx, "translation drafts refused",

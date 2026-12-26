@@ -307,7 +307,7 @@ func (s *MCPServer) handleListStreams(ctx context.Context, req *mcp.CallToolRequ
 type diffStreamsInput struct {
 	ProjectID  string `json:"project_id" jsonschema:"the project ID"`
 	StreamName string `json:"stream_name" jsonschema:"the stream to diff against its parent"`
-	Offset     int    `json:"offset,omitempty" jsonschema:"how many changes to skip: next_offset of the answer before"`
+	Offset     int    `json:"offset,omitempty" jsonschema:"how many changes to skip: next_offset of the previous result"`
 }
 
 type diffStreamsOutput struct {
@@ -327,7 +327,7 @@ type streamChange struct {
 	Edition    string `json:"edition,omitempty" jsonschema:"the language of a translation, left out for the text itself"`
 	Source     string `json:"source"`
 	Text       string `json:"text,omitempty" jsonschema:"the translation"`
-	Was        string `json:"was,omitempty" jsonschema:"what the parent says, where the two differ"`
+	Was        string `json:"was,omitempty" jsonschema:"the parent's text, where the two differ"`
 }
 
 func (s *MCPServer) handleDiffStreams(ctx context.Context, req *mcp.CallToolRequest, input diffStreamsInput) (*mcp.CallToolResult, diffStreamsOutput, error) {

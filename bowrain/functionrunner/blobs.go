@@ -87,7 +87,7 @@ func (p URLPolicy) check(raw string) error {
 		return errors.New("URL carries user information")
 	}
 	if u.Hostname() == "" {
-		return errors.New("URL names no host")
+		return errors.New("URL has no host")
 	}
 	if len(p.Hosts) > 0 {
 		host := strings.ToLower(u.Hostname())

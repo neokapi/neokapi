@@ -78,7 +78,7 @@ func failureText(err error) string {
 	if u, ok := resilience.AsUnavailable(err); ok && u.Kind != resilience.KindAI {
 		// A dependency is named for its kind and itself, as in "connector:figma".
 		_, name, _ := strings.Cut(u.Dependency, ":")
-		return fmt.Sprintf("the %s service does not answer right now; try again in %d seconds", cmp.Or(name, u.Dependency), u.RetryAfterSeconds())
+		return fmt.Sprintf("the %s service is not available right now; try again in %d seconds", cmp.Or(name, u.Dependency), u.RetryAfterSeconds())
 	}
 	if class := resilience.ClassifyFailure(err, true); class != resilience.FailureOwn {
 		return resilience.PublicReason(class, "")

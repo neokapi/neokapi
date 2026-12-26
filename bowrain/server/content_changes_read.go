@@ -140,7 +140,7 @@ func (s *Server) HandleReadChanges(c *echo.Context) error {
 	}
 	if len(q.Blocks) > maxProtocolReadLimit {
 		return refuseRead(c, &change.Error{Code: change.CodeInvalid, Field: "blocks",
-			Message: fmt.Sprintf("a read names at most %d blocks; read the rest on another request", maxProtocolReadLimit)})
+			Message: fmt.Sprintf("a read takes at most %d blocks; read the rest with another request", maxProtocolReadLimit)})
 	}
 	q.Limit = clampReadLimit(q.Limit)
 	page, err := svc.Read(c.Request().Context(), q)

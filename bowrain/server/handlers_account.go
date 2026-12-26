@@ -208,7 +208,7 @@ func (s *Server) HandleRequestEmailChange(c *echo.Context) error {
 	confirmURL := s.mailOrigin(c).linkFor(ctx, "address confirmation email", applink.ConfirmEmail(plaintext), "user_id", userID)
 	if confirmURL == "" {
 		return apiErr(c, http.StatusServiceUnavailable,
-			"this server does not know its own address, so it cannot send the confirmation email; set BOWRAIN_APP_PUBLIC_URL")
+			"the address of this server is not set, so it cannot send the confirmation email; set BOWRAIN_APP_PUBLIC_URL")
 	}
 
 	chReq := &platauth.EmailChangeRequest{UserID: userID, NewEmail: newEmail}

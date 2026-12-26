@@ -75,7 +75,7 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 		return serverErr(c, err)
 	}
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "the block the proposal names is gone"})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "the block of this proposal no longer exists"})
 	}
 	sb.Block.SourceLocale = proj.DefaultSourceLanguage
 	// The approval blesses one revision. A block that holds another lapses
@@ -140,7 +140,7 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 // firstRefusal is the error a refused change set or operation carries.
 func firstRefusal(res *change.Result) *change.Error {
 	if res == nil {
-		return &change.Error{Code: change.CodeInvalid, Message: "the decision was refused"}
+		return &change.Error{Code: change.CodeInvalid, Message: "the decision was not applied"}
 	}
 	if res.Status != change.SetRefused {
 		for _, op := range res.Ops {
@@ -158,7 +158,7 @@ func firstRefusal(res *change.Result) *change.Error {
 			return op.Error
 		}
 	}
-	return &change.Error{Code: change.CodeInvalid, Message: "the decision was refused"}
+	return &change.Error{Code: change.CodeInvalid, Message: "the decision was not applied"}
 }
 
 // lapseSourceApproval closes a proposal whose source moved before it was

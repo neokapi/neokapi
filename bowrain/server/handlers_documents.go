@@ -120,7 +120,7 @@ func (s *Server) readDocuments(c *echo.Context, proj *store.Project, stream stri
 	case req.Standing != "" && !slices.Contains(passage.Standings(), req.Standing):
 		return nil, &change.Error{Code: change.CodeInvalid, Message: "standing is untranslated, waiting, rejected or failing"}
 	case req.Standing != "" && req.Locale == "":
-		return nil, &change.Error{Code: change.CodeInvalid, Message: "how a text stands is asked of a language; name a locale"}
+		return nil, &change.Error{Code: change.CodeInvalid, Message: "standing applies to one language; give a locale"}
 	}
 	if req.Locale != "" {
 		i := slices.IndexFunc(proj.TargetLanguages, func(l model.LocaleID) bool { return strings.EqualFold(string(l), req.Locale) })

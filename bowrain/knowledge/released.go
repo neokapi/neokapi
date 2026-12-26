@@ -21,7 +21,7 @@ import (
 
 // releasedOther is the reason of an operation that does not say what the
 // change-set's own release put in force.
-const releasedOther = "the change that was sent for review and the terms it puts in force do not say the same; its author sends it again"
+const releasedOther = "the change that was sent for review differs from the terms it puts in force; its author has to send it again"
 
 // released is what the terms held before the releases of a merge took effect,
 // for the concepts and relations its operations name.

@@ -235,7 +235,7 @@ var importScenarios = []struct {
 		assert.Zero(t, report.Imported())
 		require.Len(t, report.Conflicts, 1)
 		assert.Equal(t, 2, report.Conflicts[0].Row)
-		assert.Contains(t, report.Conflicts[0].Reason, "also names concept hm1 in the workspace")
+		assert.Contains(t, report.Conflicts[0].Reason, "is also the id of concept hm1 in the workspace")
 		assert.Equal(t, before, revisionsOf(t, st))
 	}},
 	{"the same file twice changes nothing", func(t *testing.T, st sqlterms.Store) {

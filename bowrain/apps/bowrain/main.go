@@ -79,7 +79,7 @@ func main() {
 		answer := make(chan bool, 1)
 		dialog := app.Dialog.Question().
 			SetTitle("Changes Not Yet Saved").
-			SetMessage("Some changes have not reached the server, and the window did not answer.")
+			SetMessage("Some changes have not reached the server, and the window did not respond.")
 		dialog.AddButton("Close Without Saving").OnClick(func() { answer <- true })
 		cancel := dialog.AddButton("Cancel").OnClick(func() { answer <- false })
 		dialog.SetDefaultButton(cancel)

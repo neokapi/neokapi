@@ -504,7 +504,7 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	}
 	sb, err := s.ContentStore.GetBlock(ctx, p.ProjectID, stream, p.BlockID)
 	if noSuch(err) {
-		return false, &change.Error{Code: change.CodeNotFound, Message: "the block the proposal names is gone"}
+		return false, &change.Error{Code: change.CodeNotFound, Message: "the block of this proposal no longer exists"}
 	}
 	if err != nil {
 		return false, fmt.Errorf("read the block the proposal names: %w", err)

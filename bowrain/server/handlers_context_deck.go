@@ -395,7 +395,7 @@ func (s *Server) HandleContextDeckDecide(c *echo.Context) error {
 		return err
 	}
 	if !platstore.StorableItem(req.Item) {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "the item names a NUL byte, which no item holds"})
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "the item contains a NUL byte, which is not allowed"})
 	}
 	css, sessions := s.contextSessionStore()
 	if !sessions || req.Action == deckActionLater {
@@ -495,7 +495,7 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		// to the concept as it stands now.
 		if req.BaseRevision == "" {
 			return c.JSON(http.StatusPreconditionRequired, ErrorResponse{
-				Error: "this app does not say which version of the term it decided on; update the app and refresh the deck", Code: deckCodeUpdateApp,
+				Error: "this app did not send which version of the term the decision is about; update the app and refresh the deck", Code: deckCodeUpdateApp,
 			})
 		}
 		if req.BaseRevision != card.BaseRevision {

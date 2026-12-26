@@ -1205,7 +1205,7 @@ func (s *Server) importConcepts(c *echo.Context, tb sqlterms.Store, rows []terms
 	if updateOf != "" {
 		// The record keeps who created the import; this run is its update.
 		if _, err := tb.TouchImport(ctx, updateOf, fileName, by, now); errors.Is(err, sqlterms.ErrImportNotFound) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "update_of names no import of this workspace"})
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "update_of matches no import in this workspace"})
 		} else if err != nil {
 			return serverErr(c, err)
 		}

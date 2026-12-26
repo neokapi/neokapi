@@ -195,7 +195,7 @@ func importRow(ctx context.Context, st Store, row fw.ImportRow, given, fp string
 		if _, _, held, err := st.GetConceptAt(ctx, given); err != nil {
 			return 0, "", err
 		} else if held {
-			return importRefused, fmt.Sprintf("this row's id %s also names concept %s in the workspace, which this import does not change; to change that concept, export the workspace's terms and edit the exported file, or give this row another id", given, given), nil
+			return importRefused, fmt.Sprintf("this row's id %s is also the id of concept %s in the workspace, which this import does not change; to change that concept, export the workspace's terms and edit the exported file, or give this row another id", given, given), nil
 		}
 	}
 	for range rederiveAttempts {

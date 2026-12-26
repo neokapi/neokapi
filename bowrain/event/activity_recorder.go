@@ -897,7 +897,7 @@ func convergenceRunSummary(data map[string]string) string {
 // by the run's stall reason.
 var runStoppedSummaries = map[string]string{
 	"needs_credits":     "stopped because the workspace is out of AI credits",
-	"needs_ai_key":      "stopped because the workspace's AI provider refused the request",
+	"needs_ai_key":      "stopped because the workspace's AI provider rejected the request",
 	"rate_limited":      "stopped because the AI provider is limiting requests",
 	"quota_exceeded":    "stopped because the workspace reached its monthly AI usage limit",
 	"provider_quota":    "stopped because the AI provider's quota ran out",

@@ -69,7 +69,7 @@ func (s *Server) writeSource(c *echo.Context, w sourceWrite) error {
 		refusal = res.Ops[0].Error
 	}
 	if refusal == nil {
-		return &change.Error{Code: change.CodeInvalid, Message: "the source change was refused"}
+		return &change.Error{Code: change.CodeInvalid, Message: "the source change was not applied"}
 	}
 	if refusal.Code == change.CodeStale {
 		if current, err := s.ContentStore.GetBlock(ctx, w.proj.ID, w.stream, sb.Block.ID); err == nil && current != nil {

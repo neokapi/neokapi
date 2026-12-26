@@ -485,7 +485,7 @@ func validateOverrides(in []involvementOverride, axes map[string][]string) ([]in
 			return nil, errors.New("involvement is context, interfaces or every")
 		}
 		if len(o.Coordinates) == 0 {
-			return nil, errors.New("an override names at least one axis")
+			return nil, errors.New("an override needs at least one axis")
 		}
 		coords := make(map[string]string, len(o.Coordinates))
 		for axis, v := range o.Coordinates {

@@ -20,7 +20,7 @@ const QuotaSkipPrefix = "skipped: the AI provider's quota is exhausted"
 // refusalSkipPrefix starts the error recorded on a job stopped because the
 // platform's AI service, or the workspace's own provider, refused another job
 // in its batch.
-const refusalSkipPrefix = "skipped: the AI service refused another job in this batch"
+const refusalSkipPrefix = "skipped: the AI service rejected another job in this batch"
 
 // skipPrefix starts the error of every job stopped for another job's refusal.
 const skipPrefix = "skipped:"
@@ -110,7 +110,7 @@ func stopSkippedInBatch(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		return nil
 	}
 	emitLog(deps, job.StepID, "warn",
-		"Stopped before drafting, because another file of this batch was refused: "+skip.reason,
+		"Stopped before drafting, because another file of this batch was rejected: "+skip.reason,
 		map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
 	return errSkippedInBatch
 }

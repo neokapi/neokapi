@@ -54,7 +54,7 @@ func (s *Server) validateAutomationRule(ctx context.Context, projectID string, i
 		}
 		flowID := strings.TrimSpace(a.Config["flow"])
 		if flowID == "" {
-			return fmt.Errorf("%w: action %d: run_flow names no flow", errInvalidAutomationRule, i+1)
+			return fmt.Errorf("%w: action %d: run_flow has no flow", errInvalidAutomationRule, i+1)
 		}
 		if _, err := s.flowCatalog().Get(ctx, projectID, flowID); err != nil {
 			if errors.Is(err, service.ErrFlowNotFound) {
