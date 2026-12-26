@@ -23,9 +23,9 @@ endpoint alike. A token works only in the workspace it was created in. A
 token's scopes narrow what an MCP tool may write, and a tool token's governed
 edits are kept as suggestions.
 
-A `4xx` answer is about the request, and the same request gets it again. When
-the server can't read or write something the answer is a `5xx`, and you can send
-the request again. Its body names a `reference`: quote it when you report the
+A `4xx` response is about the request, and the same request gets it again. When
+the server can't read or write something the response is a `5xx`, and you can send
+the request again. Its body has a `reference`: quote it when you report the
 problem.
 
 ### Health {#health}
@@ -53,7 +53,7 @@ POST /api/v1/:ws/projects/:id/streams/:stream/passages/read  # A block inside it
 GET  /api/v1/:ws/:id/preview/:ref                            # A document as its format renders it (?item=&locale=)
 ```
 
-`passages/read` answers with a block and what a reader sees around it: the
+`passages/read` returns a block and what a reader sees around it: the
 component it belongs to, the section it is in, or a page of the document. The
 body is a request of the
 [passage contract](https://neokapi.github.io/next/contribute/architecture/surfaces/passages):
@@ -62,18 +62,18 @@ body is a request of the
 {"ref": {"doc": "docs/guide.md", "block": "u-b2", "edition": "nb"}}
 ```
 
-Each unit in the answer has its role, its text in both languages, and the
+Each unit in the response has its role, its text in both languages, and the
 revision to send back with a change. `document.owner` is there when the original
 is edited elsewhere: its `kind` is `repository` or `connector`, and the server
-refuses an edit of the original. The marks are the terms, findings,
+rejects an edit of the original. The marks are the terms, findings,
 proposals, decisions, changes and notes recorded about those units. `link` opens
 the same place in the web app. Send `"extent": "document"` to read the whole
 document in pages: `before` and `after` are the cursors to the rest. You need
 permission to view the project's content.
 
-`preview` shows the document in its own language, or in the language `locale`
-names. A block with no translation shows the original. A language the project
-does not write answers `404`.
+`preview` returns the document in its own language, or in the language in
+`locale`. A block with no translation shows the original. For a language the
+project does not write, it returns `404`.
 
 ### What waits for a decision {#review-queue}
 
@@ -89,10 +89,10 @@ file), `source` (a proposed change to a source text, or an approval of one) and
 default stream.
 
 An entry is an address and one line. `place` is the document, the block and the
-language it is about, in the form `passages/read` takes. `line` says what waits,
-and `assignee` who it waits for. The entry has no page text, so a client reads
-the passage when it shows the entry. The place of a suggestion is where it was
-recorded, and its text can have changed since.
+language it is about, in the form `passages/read` takes. `line` describes what
+waits, and `assignee` is who it waits for. The entry has no page text, so a client
+reads the passage when it shows the entry. The place of a suggestion is where it
+was recorded, and its text can have changed since.
 
 The first page has `counts`: how many entries of each kind you may decide, and
 how many translations wait in each language. A kind you may decide nowhere is
@@ -108,10 +108,10 @@ In one project, four more parameters narrow the queue to translations:
 | --- | --- |
 | `document` | One document, by its path |
 | `collection` | One collection, by its id. Empty keeps the documents in no collection |
-| `pinned` | The blocks of a pinned collection, by its id. The answer describes it in `pinned` |
+| `pinned` | The blocks of a pinned collection, by its id. The response describes it in `pinned` |
 | `written` | `agent` keeps the translations a model or an agent wrote, and `mine` those of them you directed |
 
-A client that opens one entry reads what decides it from the route of its kind:
+A client that opens one entry reads the details from the route of its kind:
 
 ```
 GET  /api/v1/:ws/changesets/:id                  # A change
@@ -122,22 +122,22 @@ GET  /api/v1/:ws/:id/pending-review/:ref         # One translation with its evid
 POST /api/v1/:ws/:id/context/uses                # Where the project writes a wording (?stream=)
 ```
 
-A change names each concept it edits in `concept_names`, by the concept's id.
+`concept_names` in a change has the name of each concept it edits, by the concept's id.
 `affected` lists the first texts it changes a check for, each with its project,
 its stream and its place. Both leave out the projects you may not view. The
 texts are looked up when the change is submitted, so a draft lists none.
 
-`rules/:stream/decide` says how many texts each answer changes, which reads every
-source text of the stream. With `?counts=false` it answers without that, at
-once: each question has the place it was seen in, and is marked `uncounted`
-where a count is to come. Read the counts with a second request. Requests for
-the same counts at the same moment share one read, and a read ends when no
-request waits for it.
+`rules/:stream/decide` returns how many texts each answer changes. To count them,
+the server reads every source text of the stream. With `?counts=false` the response
+comes at once, without the counts: each question has the place it was seen in, and
+is marked `uncounted` where a count is to come. Read the counts with a second
+request. Requests for the same counts at the same moment share one read, and a
+read ends when no request waits for it.
 
-`context/uses` takes `{"forms": ["quick cast"]}` and answers with `blocks`, how
-many source texts write one of the wordings as whole words, and `places`, the
+`context/uses` takes `{"forms": ["quick cast"]}` and returns `blocks`, how
+many source texts have one of the wordings as whole words, and `places`, the
 first of them by document. A large project is read up to a limit. `complete` is
-then `false`, and there are at least as many as `blocks` says.
+then `false`, and the full number can be higher than `blocks`.
 
 A conflict comes with both texts in `conflict`: `server_runs` and `pushed_runs`.
 You need permission to edit that source text to see it and to answer it:
@@ -150,7 +150,7 @@ Send `{"answer": "server", "shown": "…"}` to keep the server's text. Your file
 keeps its own. The answer `pushed` takes the file's text, and `text` stores the
 one you send in `runs`. For a text that its file no longer has, `pushed` removes
 it with its translations. `shown` is the conflict's `revision`.
-If one of the texts changed after you read it, the route answers `409` with the
+If one of the texts changed after you read it, the route returns `409` with the
 conflict as it reads now. You can answer in a collection that `kapi.yaml`
 declares, where you can't otherwise edit the source text.
 
@@ -198,19 +198,19 @@ proposal for each block, which a member with `edit_source` approves or rejects.
 It needs the `review` permission and permission to view the content. Its
 operations are `replace_text` and `set_content` on the source. The response lists
 the `proposals` it filed as `{id, at}` and the `refused` blocks as `{at, error}`.
-A wording that already waits for approval is answered with the proposal it waits
-in. The source of an item that a connector or a push owns takes no proposal here.
+For a wording that already waits for approval, the response has the proposal it
+waits in. The source of an item that a connector or a push owns takes no proposal here.
 
-The read routes answer what a change set needs before it is sent, and each
+The read routes return what a change set needs before it is sent, and each
 needs permission to view the project's content. `read` takes `{doc, blocks,
-editions, cursor, limit}` and returns one page of the item `doc` names: each
+editions, cursor, limit}` and returns one page of the item in `doc`: each
 block's reference, the revision to send as `if_match`, its text and its
 translations. A page holds 100 blocks when `limit` is absent and never more
 than 1000, `next` continues the read, and a cursor from an item that has
 changed since is rejected `stale`. `describe` takes `{format}` or `{doc}`.
 `history` takes `{ref, limit}` and lists a translation's saves, most recent
 first, with who made each and the revisions around it. A rejected read returns
-`error`, `code` and the whole `refusal`, with the status the table above gives.
+`error`, `code` and the whole `refusal`, with the status in the table above.
 
 A `stale` rejection includes the edition's current revision and text, so the
 sender can decide again on the current wording. A revision covers an
@@ -258,8 +258,8 @@ The server checks each operation against what the sender may do on the project:
   separation-of-duties policy; a change set that also writes the translation
   it approves is approving the sender's own wording. An `establish` of a
   translation the sender directed (an agent's or a run's work) in a team under
-  a warn or block policy is recorded as the sender's self-review and refused
-  with `self_reviewed`; another reviewer's `establish` decides it. `reject` takes
+  a warn or block policy is recorded as the sender's self-review and rejected
+  with `self_reviewed`; another reviewer has to send the `establish`. `reject` takes
   the `review` permission too. It returns the translation to draft, and the
   translation leaves the review queue until a new draft replaces it. `reasons`
   and the change set's `note` go to that draft. `withdraw` returns it to
@@ -291,11 +291,10 @@ The server checks each operation against what the sender may do on the project:
 
 Before a change set is committed, the server checks each edition it changes
 against the checks that apply where the item sits, resolved as the editor's
-check routes and the ship gate resolve them. Terms or a voice that can't be
-read refuse the change set, since nothing can say whether it passes. A
-translation is checked against
-the rule checks, with placeholder integrity against its source, the protected
-terms and the term gate. A translation that keeps its source's text is accepted
+check routes and the ship gate resolve them. When the terms or the voice can't be
+read, the server rejects the change set, because it can't check it. A translation
+is checked against the rule checks, with placeholder integrity against its source,
+the protected terms and the term gate. A translation that keeps its source's text is accepted
 here, as local kapi accepts it, and fails the ship gate until a person approves
 the pair or a term keeps the text. The source is checked against the voice profile's
 rules and the workspace's retired, forbidden and competitor terms. A failing
@@ -364,19 +363,19 @@ POST /api/v1/:ws/:id/sync/:ref/push/commit      # Commit the manifest (202; a wo
 
 A commit that carries content needs `manage_files`. A commit that carries only
 its context ledger part and its terms part needs any permission that writes to
-the project. Each operation in those parts is then judged where it lands, and
+the project. Each operation in those parts is then checked where it lands, and
 an edit its pusher may not make is kept as a suggestion. A viewer's commit is
-refused.
+rejected.
 
 The governance in `kapi.yaml` travels in the ledger part as a `governance.write`
 operation. It holds the governance document (`kapi.yaml` minus flows, plugins,
 gates and platform keys) and the settings that `kapi.yaml` owns: `converge_policy`,
-`translate_after` and `term_rules`. Each write names the write it replaces.
-The server applies one only when it names the project's current governance
-write, and refuses a stale one with `409 governance_moved`. A pushed write that
-holds what the current one holds is never stale. A write from a
+`translate_after` and `term_rules`. Each write has the id of the write it
+replaces. The server applies one only when that is the project's current
+governance write, and rejects a stale one with `409 governance_moved`. A pushed
+write that holds what the current one holds is never stale. A write from a
 caller without `manage_project` is kept as a suggestion and changes nothing.
-The server refuses a write whose document it cannot read, or whose settings
+The server rejects a write whose document it cannot read, or whose settings
 fall outside the schema of `kapi.yaml`. When the server applies a write, it replaces
 the project's governance document and its settings in the same transaction.
 Each change is recorded as a `project.setting_changed` audit event with the
@@ -413,7 +412,7 @@ held write, which source settlement and the review recheck also use: those two
 check content without changing it. A row takes this data while its source, and
 the translation in each language the work was about, still read as the work left
 them. A change to another language of the block has no effect on it, so two jobs
-can draft two languages of a block at the same time. Work that names no language,
+can draft two languages of a block at the same time. Work that is for no one language,
 such as a verdict on the whole block, is written only when every edition still
 reads as it did. The candidates of all languages are held together, and each
 job adds and replaces only its own: a new draft replaces the candidate of the
@@ -468,7 +467,7 @@ progress, and both complete. A write-back that waited skips the blocks the push
 removed or changed.
 
 `POST /:ws/:id/source-proposals` takes the new source as text in which each
-inline code stands as its marker, `<x id="…"/>`. It answers 422 when a code of
+inline code stands as its marker, `<x id="…"/>`. It returns 422 when a code of
 the source is missing, because an approval would remove that code from the
 document. The words of the source sent without markers keep their codes. Neither
 this route nor `…/changes/propose` takes a proposal for a plural or a select.
@@ -480,48 +479,47 @@ approval whose write fails leaves the proposal open.
 A block removed in the meantime stays removed, as it does for a rollback, a
 batch revert or a flow run over the project's blocks.
 
-A write that gives a block's source exactly the wording an open proposal asks
-for, inline codes included, closes the proposal with the status `settled`. It
+A write that gives a block's source exactly the wording of an open proposal,
+inline codes included, closes the proposal with the status `settled`. It
 does not matter who writes it: a member, an assistant, or a push. `decided_by`
-names the writer, and the audit log records `source.proposal.settled`. Approving
+is the writer, and the audit log records `source.proposal.settled`. Approving
 an open proposal whose wording the source already has closes it the same way:
-the answer is status 409 with "the text already has this wording", and
-`decided_by` is `system`, because no record says who wrote it. The member
+the response is status 409 with "the text already has this wording", and
+`decided_by` is `system`, because there is no record of who wrote it. The member
 who proposed a change gets a notification when it is approved, rejected or
 settled by somebody else, as long as they may still read the content.
 
 The same routes exist under `/api/v1/projects/:id/sync/:ref/...` for a project
 that has not yet been claimed into a workspace, authenticated by its claim token.
-See [`kapi push`](/connect/push-and-pull#what-a-push-sends) for the protocol as a client sees it.
+See [`kapi push`](/connect/push-and-pull#what-a-push-sends) for what a client sends and receives.
 
 ### Event streams {#event-streams}
 
 A workspace's changes, an automation run and a server run are server-sent event
-streams, and presence is a WebSocket. The server judges the caller of a
+streams, and presence is a WebSocket. The server checks the caller of a
 connection when it opens, and again every 30 seconds: the sign-in or the token
-still stands, and the caller may still view the project or the workspace. When
-the answer is no, the connection ends:
+has to be valid, and the caller has to be allowed to view the project or the
+workspace. When a check fails, the connection ends:
 
 | Connection | How it ends | What the client does |
 | --- | --- | --- |
 | An event stream | a last frame with `event: closed` and no data | does not open it again |
 | A WebSocket | close code `4403` | does not open it again |
 
-An event of the workspace's stream names the request that caused it in
+An event of the workspace's stream has the id of the request that caused it in
 `requestId`: the `X-Request-ID` the client sent with it, or the one the server
 gave. A client that reads the result of its own change passes over the events
 with that id. The change of a run has none.
 
 A client opens every other connection it loses again, after a pause that grows
 with each attempt. After a `401` it renews its token once. Every other `4xx`
-answer to an event stream is final, except `408` and `429`.
+response to an event stream is final, except `408` and `429`.
 
-A database that doesn't answer takes nobody's access away. The connection stays
-open and ends only after four failed checks in a row, with close code `4503` on a
-WebSocket.
+When the database doesn't respond, the connection stays open. It ends only after
+four failed checks in a row, with close code `4503` on a WebSocket.
 
 The presence socket of a document, `/api/v1/:ws/:id/collab/:ref?item=…&locale=…`,
-tells the people who have the document open about each other. The server sends
+shows the people who have the document open to each other. The server sends
 each person's name and picture from their account, and the block they have
 selected. It reads the selected block from the client, and passes it on when the
 document has that block. It ignores everything else a client sends, and closes
@@ -550,7 +548,7 @@ GET    /api/v1/:ws/connectors/:id/content  # Browse available content
 POST   /api/v1/:ws/connectors/:id/fetch    # Fetch content from the external system
 ```
 
-The status of a connector to a repository has a `last_delivery` after the first delivery: `at`, `outcome` (`opened`, `updated`, `unchanged` or `failed`), the number of `files` added or changed, the number `left_out`, and the first few of those as `left_out_paths`. It names files of the project in `project_id`, and is absent once the connector is bound to another project.
+The status of a connector to a repository has a `last_delivery` after the first delivery: `at`, `outcome` (`opened`, `updated`, `unchanged` or `failed`), the number of `files` added or changed, the number `left_out`, and the first few of those as `left_out_paths`. The files are those of the project in `project_id`. `last_delivery` is absent once the connector is bound to another project.
 
 ### Flows and automation {#flows-and-automation}
 
@@ -580,7 +578,7 @@ opened the same version only the first save succeeds.
 | --- | --- |
 | `200` | Saved. The body is the record with its new `revision`. |
 | `409` | Someone saved the record after you read it. The body's `code` is `<kind>_changed` (`flow_changed`, `market_changed`, `memory_entry_changed`) and `current` is the record as it stands. Nothing was written. |
-| `428` | The update named no `base_revision`. A client built before the record had one cannot save it; update the client. |
+| `428` | The update had no `base_revision`. A client built before the record had one cannot save it; update the client. |
 | `404` | The record was deleted after you read it. An update never creates one. |
 
 A content-memory entry's revision changes only when its text does. An approval
@@ -605,9 +603,10 @@ people can edit one at the same time. The body lists the changes:
 
 - `was` is what the field held when the person opened the record, and `now` is
   what it shall hold.
-- `terms`, the patterns and the examples hold entries, and a change names one
+- `terms`, the patterns and the examples hold entries, and a change contains one
   whole entry as it was read. Without `was` it adds the entry, and without `now`
-  it removes it. `personas`, `channels` and `locales` name the entry in `key`.
+  it removes it. For `personas`, `channels` and `locales`, `key` is the name of the
+  entry.
 - `ConceptField` and `VoiceField` in `@neokapi/contract-types` list the fields.
   `conceptChanges` and `voiceChanges` in `@neokapi/ui` compute the changes
   between two versions.
@@ -616,7 +615,7 @@ people can edit one at the same time. The body lists the changes:
 | --- | --- |
 | `200` | Saved. The body is the record as it stands, with what others changed. |
 | `202` | The person may not decide it. The save waits as a suggestion. |
-| `400` | The body names no field, a field the record does not have, or a value of another kind. |
+| `400` | The body has no field, a field the record does not have, or a value of another kind. |
 | `409` | With `code: "both_changed"`: a field holds something else than `was`. `fields` lists each such change with `theirs`, what the field holds, and `current` is the record as it stands. Nothing was written. Without the code: a governed edit of a concept, which goes through a change set. |
 
 ### Review and delivery {#review-and-delivery}
@@ -636,11 +635,11 @@ GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and term
 ```
 
 `approve-passing` with `"dry_run": true` returns the same counts and approves
-nothing, so a client can say what it is about to approve.
+nothing, so a client can show what it is about to approve.
 
 A re-draft needs the translate permission for the language. `block` is the
 block's id, or its content key with `document` where two files have the same
-text. The answer is `409` where no draft would be made: on a stream whose
+text. The response is `409` where no draft would be made: on a stream whose
 drafting is off, and for a source that is not ready to be translated. A restricted
 or published block takes the same permission as an edit of it, and `503` means
 that the access state could not be read. The job records that state. If the block
@@ -659,7 +658,7 @@ the member who started the job is recorded as its director (`directed_by`).
 
 `ship_verdicts` holds one row per translation: whether it fails the rule checks
 or the terms, the term verdict, and where its voice score stands against the
-voice's bar. A row names the revisions of the source and the translation it
+voice's bar. A row records the revisions of the source and the translation it
 judged, and the gate's fingerprint. The fingerprint covers the source language,
 the terms snapshot, the term rules of `kapi.yaml` and the voice of each language. A
 collection with a voice of its own has a fingerprint of its own. The ship states
@@ -668,7 +667,7 @@ deck, the document page and `approve-passing` hold the text, so they judge it
 there with the same gate (`termGate`).
 
 A request judges up to a thousand translations itself. When more wait, it
-answers with their number (`check_pending_blocks` in the dashboard's language
+returns their number (`check_pending_blocks` in the dashboard's language
 stats) and hands the stream to the server's background pass
 (`bowrain/server/shipjudge.go`). The pass stores each page of verdicts as it
 goes and gives the next stream a turn after 30 seconds. An advisory lock keeps
@@ -677,25 +676,24 @@ starts the pass again, and it judges what is left.
 
 A row also keeps the voice score and what the findings took from each dimension,
 as numbers. `GET /:id/voice/:ref/summary` adds the present ones up by language
-and voice, and says how many translations wait. Its answer holds no text.
+and voice, and returns how many translations wait. Its response holds no text.
 `voice_days` holds the sums of each UTC day. A pass that ends replaces the day's
 rows of its stream. An edit gets a pass five minutes later, and the edits made
 meanwhile are in it. The trend, the drift check, `/voice/rollup` and the context
 profiles read `voice_days`. A trend starts with the first day recorded, and the
 drift check leaves out a day with translations waiting.
 
-Terms or a voice that can't be read answer `503` on the routes that show a
-verdict, and store none.
+When the terms or the voice can't be read, the routes that show a verdict return
+`503` and store none.
 
-`GET /projects/:id/ship.json` answers `404` for a stream the project doesn't
+`GET /projects/:id/ship.json` returns `404` for a stream the project doesn't
 have. `main` and the project's default stream always exist. While a language
 waits only for the pass, the manifest repeats its last finished entry, kept in
 `ship_feed`, for at most 24 hours from the first read that found it waiting.
 Then the language is `withheld`, and the server logs one error. A language is
 listed as `translated` when only translations that are their source's text hold it
-back (`same_text` in `ship_verdicts`). A stream with no
-finished entry at all answers `503` with `Retry-After` until its first pass
-ends.
+back (`same_text` in `ship_verdicts`). For a stream with no finished entry at
+all, the route returns `503` with `Retry-After` until its first pass ends.
 
 ### Webhooks (inbound) {#webhooks-inbound}
 
@@ -716,10 +714,10 @@ the complete environment-variable and flag reference.
 
 ## MCP endpoint {#mcp-endpoint}
 
-The server serves its MCP tools at `/mcp/`, for a caller signed in with a JWT
-or an API token. Each tool asks for the permission its REST route asks for, on
-the project or workspace it names, narrowed by the token's scopes, the
-project's grant and its language limits, as on the route:
+The MCP tools are at `/mcp/`, for a caller signed in with a JWT or an API token.
+Each tool requires the same permission as its REST route, on the project or
+workspace in the call, narrowed by the token's scopes, the project's grant and its
+language limits, as on the route:
 
 | Tool | Permission |
 | --- | --- |
@@ -728,12 +726,12 @@ project's grant and its language limits, as on the route:
 | `create_project` | `manage_files` |
 | `update_project` | `manage_project` |
 | `create_version`, `merge_stream` | `manage_streams` |
-| `apply_edits` | Each operation is judged by the stream's policy: `translate` in its language, `edit_source` for the source, `review` to approve |
-| `run_flow` | `run_flows`, and each write the flow makes is judged as `apply_edits` judges it |
+| `apply_edits` | Each operation is checked against the stream's policy: `translate` in its language, `edit_source` for the source, `review` to approve |
+| `run_flow` | `run_flows`, and each write the flow makes is checked as in `apply_edits` |
 | `connector_pull` | `manage_connectors`, on the workspace and the project |
 | `connector_status` | `view_content` |
 | `tm_import` | `manage_memory` |
-| `tm_search`, `term_search` | `view_content`. The answer leaves out the entries and concepts of projects you may not view |
+| `tm_search`, `term_search` | `view_content`. The response leaves out the entries and concepts of projects you may not view |
 | `term_add`, `promote_rule` | A workspace write; a governed change you may not make is kept as a suggestion |
 | `list_profiles`, `get_voice_guide`, `check_vocabulary`, `get_suggested_rules` | `view_content` |
 | `score_voice_compliance`, `suggest_corrections`, `rewrite_in_voice` | `view_content` on the project, whose terms the text is held to |
@@ -743,15 +741,15 @@ project's grant and its language limits, as on the route:
 A flow run writes only what you may write. The run leaves out each write you
 may not make, and reports how many in `blocks_left_out`.
 
-A member without the permission receives an error that names it. A caller
-outside the workspace receives the answer for a project or workspace that does
+A member without the permission receives an error that includes its name. A caller
+outside the workspace receives the response for a project or workspace that does
 not exist. So does a member who may not view a project, or a connector bound to
 one.
 
-An error says why the call can't be done, so the assistant can correct it. When
-the server can't read or write something, the error asks for another try and
-names a `reference` as the REST API does. An import or a flow that stops partway
-says how much of it was written.
+An error has the reason why the call can't be done, so the assistant can correct
+it. When the server can't read or write something, the error shows that the call
+can be sent again, and has a `reference` as in the REST API. When an import or a
+flow stops partway, the error shows how much of it was written.
 
 ## gRPC API {#grpc-api}
 
@@ -772,8 +770,8 @@ items it fetched. The checkout sync protocol carries block content separately.
 
 ### Permissions {#grpc-permissions}
 
-A caller signs in with a JWT in the `authorization` metadata. Each RPC asks for
-the permission its REST route asks for, narrowed by the scopes of the API token
+A caller signs in with a JWT in the `authorization` metadata. Each RPC requires
+the same permission as its REST route, narrowed by the scopes of the API token
 the JWT was exchanged for:
 
 | RPC | Permission |
@@ -784,16 +782,16 @@ the JWT was exchanged for:
 | `CreateVersion` | `manage_streams` |
 | `PullContent` | `manage_connectors`, on the workspace, the project and the project the connector is bound to |
 | `ExecuteFlow` | `run_flows` |
-| `Subscribe` | `view_content`, judged per event on the project it is about |
+| `Subscribe` | `view_content`, checked per event on the project it is about |
 
-`CreateProject` requires `workspace_id`, and answers `INVALID_ARGUMENT` without
+`CreateProject` requires `workspace_id`, and returns `INVALID_ARGUMENT` without
 it. Set a project's properties after you create it. A member without the
 permission receives `PERMISSION_DENIED`. A caller outside the workspace receives
-`NOT_FOUND`, the answer for a project that does not exist.
+`NOT_FOUND`, the response for a project that does not exist.
 
-`FAILED_PRECONDITION` says why the call can't be done as things stand.
-`INTERNAL` and `UNAVAILABLE` say that the server or a service behind it failed,
-and you can send the call again.
+The message of a `FAILED_PRECONDITION` has the reason why the call can't be done
+as things stand. `INTERNAL` and `UNAVAILABLE` mean that the server or a service
+behind it failed, and you can send the call again.
 
 ### Streaming {#streaming}
 
