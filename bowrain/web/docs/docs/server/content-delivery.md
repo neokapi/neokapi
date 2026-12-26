@@ -183,7 +183,7 @@ Only `latest.json` changes. It is cached for a minute and refreshed on every
 publication. Manifests and objects never change once written, so a build can
 cache them indefinitely. A self-hosted server publishes under the address its
 operator configures; see
-[Configuration](/server/configuration#worker-environment-variables).
+[Server settings](/server/configuration#content-delivery).
 
 ## Related {#related}
 

@@ -1,68 +1,143 @@
 ---
 sidebar_position: 1
-title: Overview
-description: Bowrain Server is where a team's content and its context live. It reads content through connectors, drafts and checks it, and gives people and agents the same voice, terms and decisions.
+title: Run your own server
+sidebar_label: Run your own server
+description: Who needs a Bowrain server of their own, what one consists of, and how to try it on one machine before you set it up for real.
 ---
 
-# Bowrain Server
+import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
-Bowrain Server stores a team's content and its context. It reads content through
-[connectors](/server/connectors), from content platforms, design tools and
-repositories. It drafts and checks each text against the voice and terms that apply
-to it, and gives people and agents the same voice, terms and decisions, with their
-history.
+# Run your own server
 
-## What the server adds {#what-the-server-adds}
+Run Bowrain on your own machines when your content has to stay on
+infrastructure you control. Otherwise use
+[Bowrain Cloud](https://bowrain.cloud), which runs the same server for you.
 
-Beyond a single source system or a single local checkout, the server adds:
+This page shows what a server consists of, and starts one on your own machine
+to try. For real use, go to
+[Set up a server for production](/server/self-hosting).
 
-- **Shared context**: one voice, one set of terms and one content memory for the
-  whole workspace, with a history of who decided what
-- **Review**: what waits for a person in each project, and what each language can
-  ship as
-- **Multi-user editing**: people work in the web or desktop editor; changes
-  are sent to every connected client
-- **Connectors**: every route in, from content platforms and design tools to
-  repositories and a developer's checkout
-- **Server-side automation**: event-driven rules run flows and send
-  notifications when new content is imported or a language's ship-gate result changes
-- **Workspace access control**: role-based membership (owner, admin, member,
-  viewer) across multiple workspaces, with access limited to a language or a part
-  of the content
+## Do you need a server? {#when-to-run-a-server}
 
-## Workspaces {#workspaces}
+| Your situation | What you need |
+| --- | --- |
+| Several people work on the same content | A server |
+| Your content sits in several systems | A server |
+| Voice, terms and content memory apply to several projects | A server |
+| One person works on files in one folder | [kapi alone](/getting-started/kapi-vs-bowrain). It keeps the same context, with no server |
 
-Each workspace is an isolated environment with its own projects, members,
-profiles, terms and content memory. One Bowrain Server can host any number of
-workspaces. For example:
+<span id="workspaces"></span>One server holds any number of
+[workspaces](/server/workspaces). Each has its own projects, members, voice,
+terms and content memory, kept apart from every other workspace.
 
-| Workspace | Projects | Members |
-| --- | --- | --- |
-| `acme` | Website, Mobile App | alice, bob, carol |
-| `contoso` | Documentation | dave, eve |
+## What a server consists of {#deployment}
 
-## When to run a server {#when-to-run-a-server}
+<span id="what-the-server-adds"></span>
 
-Deploy Bowrain Server when more than one checkout needs the same context graph:
+| Part | What it does |
+| --- | --- |
+| `bowrain-server` | Answers the apps, kapi and agents, and signs people in |
+| `bowrain-worker` | Applies each push, and drafts and checks in a run |
+| `bowrain-web` | Serves the web app |
+| PostgreSQL | Holds the content, the context and the people. No other database works |
+| A job queue | Passes work from the server to the worker: Amazon SQS, or a compatible queue such as ElasticMQ |
+| Redis | Passes events between the two, and holds sessions |
+| File storage | A folder both share, or an S3 bucket |
+| An identity provider | Signs people in through OpenID Connect, for example Keycloak |
+| A mail server | Sends invitations and notifications |
+| An AI provider | Drafts and checks, with your own key |
 
-- several people work on the same project;
-- content is spread across systems;
-- terms and memory should build up across projects.
+<SwimlaneDiagram
+  actors={[
+    { label: "You", sub: "kapi · browser · desktop", role: "io" },
+    { label: "bowrain-server", sub: "accepts the work", role: "translate" },
+    { label: "bowrain-worker", sub: "does the work", role: "qa" },
+  ]}
+  messages={[
+    { from: 0, to: 1, label: "push" },
+    { from: 1, to: 2, label: "a job", detail: "through the job queue" },
+    { from: 2, to: 2, label: "store, draft and check", detail: "PostgreSQL · file storage · AI provider" },
+    { from: 2, to: 1, label: "events", detail: "through Redis" },
+    { from: 1, to: 0, label: "progress" },
+  ]}
+  caption="The server accepts a push and passes it to the worker. The worker stores it and drafts, and you see the progress."
+/>
 
-For one person working on files in one checkout, the
-[kapi toolchain](/getting-started/kapi-vs-bowrain) stores the same graph with no
-server.
+## Try it on one machine {#one-command-local-stack}
 
-## Deployment {#deployment}
+You need Docker with Compose. The first start builds the images, which takes a
+few minutes.
 
-See [Installation](/server/installation) for Docker and native binary setup, and
-[Self-hosting](/server/self-hosting) for production configuration with TLS,
-persistent storage, and backups.
+```bash
+git clone https://github.com/neokapi/neokapi.git
+cd neokapi
+docker compose -f bowrain/compose.full.yaml --profile web up -d --build
+```
 
-## Next Steps {#next-steps}
+| Open | To |
+| --- | --- |
+| `http://localhost:8080` | Create an account and use Bowrain |
+| `http://localhost:8025` | Read the emails it sends. None leaves your machine |
+| `http://localhost:8180` | Change the sign-in, as `admin` with the password `admin` |
 
-- [Installation](/server/installation)
-- [Configuration](/server/configuration)
-- [Workspaces](/server/workspaces)
-- [Connectors](/server/connectors)
-- [Automation](/server/automation)
+Drafts come from `demo`, a stand-in that needs no key and no network. For real
+drafts, copy `bowrain/.env.example` to `bowrain/.env`, name your provider and its
+key there, and run the last command again.
+
+To remove the server and everything in it:
+
+```bash
+docker compose -f bowrain/compose.full.yaml --profile web down -v
+```
+
+:::warning
+This stack is for trying Bowrain only. Its passwords are public in the
+repository, and it has no TLS.
+:::
+
+## Without Docker {#building-the-binaries}
+
+The [releases](https://github.com/neokapi/neokapi/releases) hold kapi and the
+desktop app, and no server. Build the server and the worker with Go:
+
+```bash
+git clone https://github.com/neokapi/neokapi.git
+cd neokapi
+make -C bowrain build-server build-worker
+```
+
+You provide PostgreSQL, the job queue and Redis. Put every
+[setting](/server/configuration) in one file that both services read, such as
+`/etc/bowrain/bowrain.env`, and let only their user read it.
+
+<span id="systemd-service"></span>With systemd, this is
+`/etc/systemd/system/bowrain-server.service`. The worker needs a unit of its own
+that starts `bowrain-worker`.
+
+```ini
+[Unit]
+Description=Bowrain Server
+After=network.target
+
+[Service]
+User=bowrain
+EnvironmentFile=/etc/bowrain/bowrain.env
+ExecStart=/usr/local/bin/bowrain-server
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+```
+
+<span id="health-check"></span>The server creates its tables when it first
+starts. `curl http://localhost:8080/api/v1/health` then returns
+`"status":"ok"`.
+
+## Next {#next-steps}
+
+- <span id="self-hosting-from-published-images"></span>[Set up a server for production](/server/self-hosting):
+  secrets, <span id="oidc-provider-setup"></span>sign-in, TLS and storage
+- [Back up and update](/server/backup-and-update)
+- [Server settings](/server/configuration), with the defaults
+- [Your first document](/quickstart), once somebody can sign in

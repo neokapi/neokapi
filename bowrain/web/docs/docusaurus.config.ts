@@ -238,6 +238,7 @@ const config: Config = {
           { from: "/server/collaboration", to: "/server/documents" },
           { from: "/server/web-overview", to: "/finding-your-way" },
           { from: "/server/getting-started", to: "/quickstart" },
+          { from: "/server/installation", to: "/server/overview" },
           { from: "/server/walkthroughs", to: "/quickstart" },
           { from: "/server/publish-on-brand", to: "/quickstart" },
           { from: "/architecture-decisions/index", to: "/developer/server" },

@@ -1,339 +1,246 @@
 ---
-title: Self-hosting
-sidebar_position: 12
-description: Run your own Bowrain instance with Docker, the cooperating services a self-hosted deployment needs and how they fit together.
+title: Set up a server for production
+sidebar_label: Set up for production
+sidebar_position: 2
+description: Set up your own Bowrain server for real use with Docker, from the secrets and the sign-in to TLS and file storage.
 ---
 
-import { SwimlaneDiagram } from "@neokapi/docs-shared";
+# Set up a server for production
 
-# Self-hosting
+These steps set up one server with Docker, from the images Bowrain publishes. To
+try Bowrain first, [start it on one machine](/server/overview#one-command-local-stack).
 
-Run your own Bowrain instance with Docker, on infrastructure you control. A
-deployment is a set of cooperating services:
+You need:
 
-- **bowrain-server**: the REST + gRPC API.
-- **bowrain-worker**: the async worker; ingests pushes and runs the drafting
-  jobs a run enqueues against an upstream AI provider.
-- **PostgreSQL**: the authoritative store (projects, blocks, workspaces, users,
-  jobs). The server requires PostgreSQL; there is no SQLite or file backend.
-- A **job queue** (Amazon SQS, or an SQS-compatible broker such as ElasticMQ)
-  and a **Redis** instance for the event bus (Redis Streams), shared by the
-  server and worker. Push processing is asynchronous: the server enqueues, the
-  worker ingests and drafts.
-- **Blob storage** for in-flight push payloads: a local directory shared by
-  the server and worker, or an S3 bucket (an S3-compatible gateway for a local stack).
-- **bowrain-web**: the static web UI, served as its own container.
-- An **OIDC identity provider** (for example Keycloak) and an **SMTP** sender.
+- a machine with Docker and Compose, and a GitHub account that can read the
+  Bowrain images. Without one,
+  [build the binaries](/server/overview#building-the-binaries)
+- an address for the server, such as `bowrain.example.com`, with a TLS
+  certificate
+- an [identity provider](#oidc-provider-setup), such as Keycloak
+- a mail server, and a key for an AI provider
+- an [S3 bucket](#persistent-storage), if your files contain pictures, video or
+  sound
 
-A reverse proxy routes `/api` + gRPC to the server and everything else to the web UI.
+## Set it up {#quick-start}
 
-<SwimlaneDiagram
-  actors={[
-    { label: "Client", sub: "kapi · browser · desktop", role: "io" },
-    { label: "bowrain-server", sub: "REST + gRPC", role: "translate" },
-    { label: "bowrain-worker", sub: "async jobs", role: "qa" },
-  ]}
-  messages={[
-    { from: 0, to: 1, label: "push", detail: "through the reverse proxy" },
-    { from: 1, to: 2, label: "enqueue the job", detail: "SQS or ElasticMQ" },
-    { from: 2, to: 2, label: "ingest and draft", detail: "PostgreSQL · blob storage · AI provider" },
-    { from: 2, to: 1, label: "events", detail: "Redis Streams" },
-    { from: 1, to: 0, label: "live progress" },
-  ]}
-  caption="The server accepts a push and enqueues it; the worker ingests and drafts, and events flow back to the clients."
-/>
+1. **Get the two files** that describe the server, in a folder of their own:
 
-## Quick Start {#quick-start}
+   ```bash
+   mkdir -p /opt/bowrain && cd /opt/bowrain
+   curl -fLO https://raw.githubusercontent.com/neokapi/neokapi/main/bowrain/deploy/docker/compose.yaml
+   curl -fLO https://raw.githubusercontent.com/neokapi/neokapi/main/bowrain/deploy/docker/traefik.yml
+   ```
 
-The repository ships a complete reference stack at
-[`bowrain/deploy/docker/compose.yaml`](https://github.com/neokapi/neokapi/blob/main/bowrain/deploy/docker/compose.yaml):
-Traefik, PostgreSQL, ElasticMQ (SQS-compatible job queue), Redis, the server,
-the worker, and the web UI, all from published images. Copy it together with
-its sibling `traefik.yml`, set the required values, then start it:
+   Keep the folder's name. It is part of the names of the volumes that hold your
+   data, so in a folder with another name the server starts empty. If you already run
+   a server from another folder, keep using that one.
 
-```bash
-docker compose -f deploy/docker/compose.yaml up -d
-```
+2. **Write `.env`** beside them, with the [values below](#environment-variables).
+   Let only your own user read it.
 
-The stack requires an external OIDC provider (see
-[OIDC Provider Setup](#oidc-provider-setup)). At minimum, provide:
+3. **Register Bowrain** with your [identity provider](#oidc-provider-setup).
 
-```bash
-POSTGRES_PASSWORD=...                          # database password
-BOWRAIN_JWT_SECRET=$(openssl rand -base64 32)  # JWT signing secret
-BOWRAIN_OIDC_ISSUER_URL=...                    # your realm's issuer URL
-BOWRAIN_OIDC_CLIENT_SECRET=...                 # the bowrain client's secret
-BOWRAIN_APP_PUBLIC_URL=https://bowrain.example # the URL browsers use to reach Bowrain; links in emails start with it
-# Drafting runs in the worker; configure an upstream AI provider:
-BOWRAIN_PLATFORM_PROVIDER=gemini               # or bedrock / openai / anthropic / ollama
-BOWRAIN_PLATFORM_API_KEY=...                   # provider API key
-```
+4. **Start it:**
 
-Once up, the web UI is served through the proxy on port 80; new users self-register
-through your OIDC provider.
+   ```bash
+   docker login ghcr.io
+   docker compose up -d
+   ```
 
-Bowrain sends no emails until you set a mail server. Set `BOWRAIN_SMTP_HOST` and
-`BOWRAIN_SMTP_FROM`, with a username and password if your mail server requires
-them. Until then an invitation is a link you copy from **People** in
-**Settings**. See [Email](/server/configuration#email).
+5. **Put [TLS](#reverse-proxy) in front of it.**
 
-:::tip
-For a one-command local stack that also bundles Keycloak, an S3-compatible gateway and Mailpit,
-with no OIDC setup and an offline AI provider by default, see the
-[Installation guide](/server/installation).
-:::
+6. **Check it.** `https://bowrain.example.com/api/v1/health` returns
+   `"status":"ok"` and the version. `/api/v1/ready` lists each part and whether it
+   is up.
 
-## Environment Variables {#environment-variables}
+7. **Sign in** and [create your first project](/quickstart).
 
-### Server (`bowrain-server`) {#server-bowrain-server}
+Anybody your identity provider lets in can create a workspace. If the server is
+only for your organization, close registration there.
 
-| Variable                     | Default   | Description                                                      |
-| ---------------------------- | --------- | ---------------------------------------------------------------- |
-| `BOWRAIN_DATABASE_URL`       |           | PostgreSQL connection string (`postgres://…`), **required**      |
-| `BOWRAIN_JWT_SECRET`         |           | JWT signing secret, required for auth                            |
-| `BOWRAIN_OIDC_ISSUER_URL`    |           | OIDC issuer URL (internal, reachable from the server)            |
-| `BOWRAIN_OIDC_PUBLIC_URL`    |           | Browser-facing URL of the identity provider, if it differs from the issuer URL |
-| `BOWRAIN_APP_PUBLIC_URL`     |           | The URL browsers use to reach Bowrain; sets the CORS and WebSocket origin allowlists, and links in emails start with it. Without it, no emails that need a link are sent |
-| `BOWRAIN_FORCE_SECURE_COOKIES` | `true`  | Marks session cookies `Secure` regardless of the request scheme  |
-| `BOWRAIN_OIDC_CLIENT_ID`     | `bowrain` | OIDC client ID                                                   |
-| `BOWRAIN_OIDC_CLIENT_SECRET` |           | OIDC client secret                                               |
-| `BOWRAIN_QUEUE_BACKEND`      |           | `sqs` selects the SQS job-queue backend                          |
-| `SQS_ENDPOINT`               |           | SQS endpoint override for ElasticMQ/LocalStack; empty on AWS     |
-| `BOWRAIN_EVENT_BACKEND`      |           | `redis` runs the event bus on Redis Streams                      |
-| `BOWRAIN_REDIS_URL`          |           | Redis URL (event bus, caching, session state)                    |
-| `BLOB_STORAGE_BACKEND`       | `local`   | `local` or `s3` for in-flight push payloads                      |
-| `BLOB_STORAGE_LOCAL_DIR`     |           | Local blob directory (shared with the worker)                    |
-| `S3_BLOB_BUCKET`             |           | Bucket for the `s3` backend (setting it selects `s3`)            |
-| `BOWRAIN_SMTP_HOST`          |           | SMTP server `host:port` for transactional emails                 |
-| `BOWRAIN_SMTP_FROM`          |           | Sender email address for transactional emails                    |
-| `BOWRAIN_PORT`               | `8080`    | HTTP port to listen on                                           |
-| `BOWRAIN_HOST`               | `0.0.0.0` | Address to bind to                                              |
+### The values in .env {#environment-variables}
 
-### Worker (`bowrain-worker`) {#worker-bowrain-worker}
+Make each secret once, and paste the result into the file. Never reuse one from
+the development files in the repository.
 
-| Variable                    | Description                                                                                          |
-| --------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `BOWRAIN_DATABASE_URL`      | Same PostgreSQL connection string as the server                                                      |
-| `BOWRAIN_QUEUE_BACKEND` / `SQS_ENDPOINT` | Same job-queue selection as the server (both must use the same broker)                  |
-| `BOWRAIN_EVENT_BACKEND` / `BOWRAIN_REDIS_URL` | Same event-bus selection as the server                                             |
-| `LOCAL_BLOB_DIR`            | Local blob directory; must point at the same shared volume as the server's `BLOB_STORAGE_LOCAL_DIR` |
-| `BOWRAIN_PLATFORM_PROVIDER` | AI provider for platform jobs: `bedrock`, `gemini`, `openai`, `anthropic`, `ollama`, or `demo` (offline) |
-| `BOWRAIN_PLATFORM_API_KEY`  | Provider API key (or a provider-specific variable such as `GEMINI_API_KEY`)                          |
-| `BOWRAIN_PLATFORM_MODEL`    | Default model for the provider                                                                       |
+| Value | What to give it |
+| --- | --- |
+| `BOWRAIN_VERSION` | A release, such as `1.5.0`. See [Image versions](/server/backup-and-update#docker-image-tags) |
+| `BOWRAIN_APP_PUBLIC_URL` | The address people open, with `https://`. Links in emails start with it, and browsers may use the server from it |
+| `POSTGRES_PASSWORD` | `openssl rand -hex 24`. Set it before the first start: PostgreSQL takes it only when it creates the database |
+| <span id="jwt-secret"></span>`BOWRAIN_JWT_SECRET` | `openssl rand -base64 32`. It signs the sessions, so whoever has it can act as anybody |
+| `BOWRAIN_SECRETS_KEY` | `openssl rand -base64 32`. It [encrypts the stored keys](#secrets-key) |
+| `BOWRAIN_OIDC_ISSUER_URL` | The issuer address of your identity provider |
+| `BOWRAIN_OIDC_CLIENT_ID`, `BOWRAIN_OIDC_CLIENT_SECRET` | The client you register there |
+| `BOWRAIN_PLATFORM_PROVIDER`, `BOWRAIN_PLATFORM_API_KEY`, `BOWRAIN_PLATFORM_MODEL` | The AI provider that drafts, its key and the model. See [the providers](/server/configuration#worker-environment-variables) |
+| `BOWRAIN_SMTP_HOST`, `BOWRAIN_SMTP_FROM`, `BOWRAIN_SMTP_USERNAME`, `BOWRAIN_SMTP_PASSWORD` | Your mail server. Without it Bowrain sends [no emails](/server/configuration#email), and you pass on invitations as links |
 
-The complete reference, including the S3 endpoint variables for MinIO, is on
-the [Configuration](/server/configuration) page.
+For any other [setting](/server/configuration), write a `compose.override.yaml`
+beside `compose.yaml`. Compose reads both. The [file storage](#persistent-storage)
+below is an example.
 
-## OIDC Provider Setup {#oidc-provider-setup}
+## The key for stored secrets {#secrets-key}
 
-Any OIDC-compliant identity provider works with bowrain-server (Keycloak, Auth0,
-Okta, Google, Azure AD, Dex, and others). The server uses standard OIDC
-discovery to resolve authorization and token endpoints automatically.
+Set `BOWRAIN_SECRETS_KEY` so that connector secrets and AI keys are encrypted in
+the database. The server and the worker need the same key.
 
-### Keycloak (Recommended) {#keycloak-recommended}
+**Keep a copy of the key** away from the server. Without it, nobody can read the
+encrypted secrets.
 
-Keycloak provides self-registration, email verification, social login federation,
-and fine-grained access control out of the box.
+| Situation | What to do |
+| --- | --- |
+| The server ran without a key until now | Set one and run `docker compose up -d`. Everything keeps working. Then enter each connector secret and AI key again, in **Settings**, under **Connections**. Until you do, that one stays unencrypted |
+| The key was changed or removed, and connectors stopped working | Set the old key again and restart |
+| The key is lost | Set a new one and restart. Remove each connector and add it again, and enter each AI key again. Then restart once more |
 
-Key configuration for the Keycloak client:
+## Sign-in {#oidc-provider-setup}
 
-- **Client ID**: `bowrain`
-- **Client protocol**: `openid-connect`
-- **Access Type**: `confidential` (with client secret)
-- **Standard Flow Enabled**: `true` (authorization code flow)
-- **Valid Redirect URIs**: `https://your-domain.com/api/v1/auth/callback`
-- **Web Origins**: `https://your-domain.com`
+Any provider that supports OpenID Connect works, such as Keycloak, Auth0, Okta,
+Google, Microsoft Entra ID or Dex. <span id="other-providers"></span>Register
+Bowrain there as a confidential client:
 
-Enable self-registration in the realm settings to allow new users to create
-accounts. Configure SMTP in the realm for email verification.
+| Setting | Value |
+| --- | --- |
+| Flow | Authorization code |
+| Scopes | `openid profile email` |
+| Address after sign-out | The address of your server, and `bowrain://auth/signed-out` for the desktop and phone apps |
+| Redirect addresses | The three below |
 
-The `ghcr.io/neokapi/bowrain-keycloak` image is the official Keycloak image with
-the Bowrain login theme and two realms already set up: `bowrain` for users and
-`bowrain-admin` for the control plane. It imports both realms on first start
-and reads these settings from its environment:
+- The web app: `https://bowrain.example.com/api/v1/auth/callback`
+- The desktop and phone apps: `https://bowrain.example.com/api/v1/auth/desktop/callback`
+- kapi: `https://bowrain.example.com/api/v1/auth/device/callback`
 
-| Variable | Default | Sets |
-| --- | --- | --- |
-| `OIDC_CLIENT_SECRET` | `bowrain-secret` | Secret of the `bowrain` client; match `BOWRAIN_OIDC_CLIENT_SECRET` |
-| `BOWRAIN_SVC_CLIENT_SECRET` | random | Secret of the `bowrain-svc` service account the server uses for email changes |
-| `BOWRAIN_ADMIN_INITIAL_PASSWORD` | random | Password of the `admin@bowrain.cloud` control-plane user |
-| `KC_SMTP_HOST`, `KC_SMTP_PORT` | `mailpit`, `1025` | Mail relay for both realms |
-| `KC_SMTP_FROM` | `noreply@bowrain.cloud` | Sender address |
-| `KC_SMTP_SSL`, `KC_SMTP_STARTTLS` | `false` | Transport security |
-| `KC_SMTP_AUTH`, `KC_SMTP_USERNAME`, `KC_SMTP_PASSWORD` | `false`, empty | Relay sign-in; set `KC_SMTP_AUTH=true` with the other two |
+The provider must confirm email addresses. Bowrain finds an account by its email
+address, so nobody can sign in with an address that is not verified.
 
-Keycloak applies them only when it first imports a realm. To change one later,
-edit the realm in the Keycloak admin console.
+### Keycloak {#keycloak-recommended}
 
-### Other Providers {#other-providers}
+The `ghcr.io/neokapi/bowrain-keycloak` image is Keycloak with Bowrain's sign-in
+page and its clients. Give it
+[its own settings](/server/configuration#keycloak-image) before the first start,
+then add your redirect addresses to the `bowrain` client in its admin console. For
+its database and address, follow
+[Keycloak's own guide](https://www.keycloak.org/server/configuration-production).
 
-For other OIDC providers, create an OAuth2/OIDC application with:
+## TLS and your own proxy {#reverse-proxy}
 
-- **Redirect URI**: `https://your-domain.com/api/v1/auth/callback`
-- **Scopes**: `openid profile email`
-- **Grant type**: Authorization code flow
-
-Set `BOWRAIN_OIDC_ISSUER_URL` to the provider's issuer URL (found in the
-`.well-known/openid-configuration` endpoint).
-
-## Production Tips {#production-tips}
-
-### JWT Secret {#jwt-secret}
-
-Generate a strong random secret for `BOWRAIN_JWT_SECRET`:
+The server answers on port 80, without TLS. Put a proxy in front of it that has
+your certificate, such as Nginx or Caddy. With the proxy on the same machine, add
+two lines to `.env`:
 
 ```bash
-openssl rand -base64 32
+# Only this machine can reach the port.
+STACK_HTTP_PORT=127.0.0.1:8000
+# Docker's own networks, through which your proxy reaches Bowrain.
+BOWRAIN_TRUSTED_PROXIES=172.16.0.0/12
 ```
 
-Never use the default development secret in production.
+For requests from the addresses in `BOWRAIN_TRUSTED_PROXIES`, Bowrain takes the
+visitor's address and `https` from the headers your proxy sets. **List only your own
+proxy**, never `0.0.0.0/0`: anybody listed there can pretend to be any visitor.
 
-### Persistent Storage {#persistent-storage}
+If sign-in fails with `Invalid parameter: redirect_uri`, the value doesn't match
+your proxy. Docker can use other addresses than these.
+`docker network inspect bowrain_default` shows them.
 
-Two volumes hold durable state. Back both with named volumes or bind mounts so
-they survive container restarts:
-
-- **PostgreSQL**: the authoritative store, in `postgres-data`
-  (`/var/lib/postgresql/data`).
-- **Blob storage**: in-flight push payloads shared by the server and worker,
-  in `blob-data` (`/data`) for the `local` backend, or an S3 bucket.
-
-```yaml
-volumes:
-  - /opt/bowrain/postgres:/var/lib/postgresql/data # bind mount
-  # or
-  - postgres-data:/var/lib/postgresql/data # named volume
-```
-
-### Reverse Proxy {#reverse-proxy}
-
-For production, put the stack behind a reverse proxy (Nginx, Caddy, Traefik) to
-handle TLS termination. The reference compose uses Traefik; with another proxy,
-route `/api` and gRPC (`/neokapi.*`) to bowrain-server and everything else to
-bowrain-web. A minimal Nginx server block fronting Traefik (or the services):
+For Nginx:
 
 ```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
 server {
     listen 443 ssl;
     server_name bowrain.example.com;
 
-    ssl_certificate /etc/ssl/certs/bowrain.crt;
+    ssl_certificate     /etc/ssl/certs/bowrain.crt;
     ssl_certificate_key /etc/ssl/private/bowrain.key;
 
+    client_max_body_size 50m;
+
     location / {
-        proxy_pass http://localhost:80;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
     }
 }
 ```
 
-When using a reverse proxy, set `BOWRAIN_APP_PUBLIC_URL` and the OIDC client's
-redirect URI to the public HTTPS URL. Set `BOWRAIN_OIDC_PUBLIC_URL` too if the
-browser connects to your identity provider under a different name than the server
-does.
+The last four lines keep the live parts of the app working: who else has a
+document open, and the progress of a run.
 
-Keep `BOWRAIN_FORCE_SECURE_COOKIES` at its default, `true`. TLS terminates at
-the proxy, so without it the `Secure` flag would depend on the
-`X-Forwarded-Proto` header above arriving on every request.
+To use your proxy in place of the Traefik in `compose.yaml`, send these paths to
+the server and everything else to the web app:
 
-A server runs in production mode unless `BOWRAIN_ALLOW_INSECURE_DEV=1` is set,
-so a self-hosted deployment gets the strict origin policy by default. Set that
-flag only on a local development box, never on anything reachable from the
-internet.
+| Path | Goes to |
+| --- | --- |
+| `/api/`, `/mcp/`, `/.well-known/oauth-protected-resource`, `/neokapi.` (gRPC) | `bowrain-server:8080` |
+| Everything else | `bowrain-web:80` |
 
-## Docker Image Tags {#docker-image-tags}
+Two settings protect a server that others can reach:
 
-A deployment uses three images, `bowrain-server`, `bowrain-worker`, and
-`bowrain-web`, published under `ghcr.io/neokapi/`:
+- Leave `BOWRAIN_FORCE_SECURE_COOKIES` at `true`, so that browsers send the
+  session only over TLS.
+- Never set `BOWRAIN_ALLOW_INSECURE_DEV`. It turns off these protections for
+  local development.
 
-| Tag      | Description |
-| -------- | ----------- |
-| `latest` | The last release, rebuilt each week so its base images include their security fixes |
-| `X.Y.Z`  | A specific release (for example `1.5.0`), never changed after it ships |
-| `main`   | The latest build of the main branch, which may change several times a day |
+If the server reaches your identity provider under another name than browsers
+do, set `BOWRAIN_OIDC_PUBLIC_URL` to the name browsers use.
 
-To pull them, you need an account that can read the neokapi packages. Sign in
-with `docker login ghcr.io` first. Without such an account,
-[build from source](/server/installation#building-the-binaries).
+## Storage {#persistent-storage}
 
-`latest` moves only with a release or with the weekly rebuild of that release.
-To control when your deployment changes, pin a version instead.
+| What | Where | What it holds |
+| --- | --- | --- |
+| Database | The volume `postgres-data` | The content, the context, the people and the settings |
+| File storage | The volume `blob-data`, or an S3 bucket | The pictures, video and sound of your files, and each push until the worker has applied it |
 
-If you ran `latest` before 2026-11-24, you ran builds of the main branch, not
-a release. Your database already has the changes those builds made. 1.5.0
-includes them too, so you can move to it.
+`docker compose down` keeps both volumes. `docker compose down -v` deletes them,
+with everything in them.
 
-Pull a specific version (keep server, worker, and web on the same tag):
+**Use an S3 bucket if your files contain pictures, video or sound.** On the
+volume, a push stores the texts only. Decide before your first push, because
+Bowrain does not move files from one to the other. In `compose.override.yaml`:
 
-```bash
-docker pull ghcr.io/neokapi/bowrain-server:1.5.0
-docker pull ghcr.io/neokapi/bowrain-worker:1.5.0
-docker pull ghcr.io/neokapi/bowrain-web:1.5.0
+```yaml
+x-files: &files
+  S3_BLOB_BUCKET: acme-bowrain
+  AWS_REGION: eu-north-1
+  AWS_ACCESS_KEY_ID: "..."
+  AWS_SECRET_ACCESS_KEY: "..."
+
+services:
+  bowrain-server:
+    environment: *files
+  bowrain-worker:
+    environment: *files
 ```
 
-## Updating {#updating}
+The key needs to list, read, write and delete in the bucket. For another store
+than Amazon's, see [File storage](/server/configuration#blob-storage).
 
-1. **[Back up the database](#backup).** The new server changes the database when
-   it starts, and an [older version](#running-an-older-version) can't use it
-   afterwards.
-2. **Read what breaks** in the
-   [release notes](https://github.com/neokapi/neokapi/releases).
-3. **Change the tag of all three images** to the same version, and start the
-   stack again.
+## Next {#production-tips}
 
-## Running an older version {#running-an-older-version}
-
-The server and the worker fail to start against a database that a newer
-release migrated. The error shows the database's schema version and the
-newest version the binary supports. `bowrain-server --migrate-only` fails the
-same way, before it migrates anything.
-
-So a rollback across a schema migration does not start: the older version
-rejects the database the newer one migrated. Fix such a deploy forward, with
-a release that includes the migration, or restore the database from a backup
-taken before the upgrade. Check the tag before you pull: `latest` points to the
-last release, which can be older than a build from `main` you ran before.
-
-## Backup & Restore {#backup--restore}
-
-All authoritative data is stored in PostgreSQL; back it up with `pg_dump`. (The blob
-store contains only in-flight push payloads; committed content is in PostgreSQL, so
-the blob store does not need backing up.)
-
-### Backup {#backup}
-
-```bash
-docker compose -f deploy/docker/compose.yaml exec -T postgres \
-  pg_dump -U bowrain -Fc bowrain > bowrain-$(date +%Y%m%d).dump
-```
-
-### Restore {#restore}
-
-```bash
-docker compose -f deploy/docker/compose.yaml exec -T postgres \
-  pg_restore -U bowrain -d bowrain --clean --if-exists < bowrain-YYYYMMDD.dump
-```
-
-### Scheduled Backups {#scheduled-backups}
-
-Add a cron job for regular backups:
-
-```bash
-# Daily backup at 2 AM
-0 2 * * * docker compose -f /opt/bowrain/deploy/docker/compose.yaml exec -T postgres pg_dump -U bowrain -Fc bowrain > /opt/backups/bowrain-$(date +\%Y\%m\%d).dump
-```
-
-## CLI Connection {#cli-connection}
-
-Connect kapi to your self-hosted server:
-
-```bash
-kapi auth login --server https://bowrain.example.com
-```
-
-This starts a device authorization flow. Open the URL shown in your terminal,
-authenticate with your identity provider, and the CLI receives a token
-automatically.
+- [Back up and update](/server/backup-and-update):
+  <span id="backup--restore"></span><span id="backup"></span>back up before you have
+  real content, <span id="restore"></span>restore,
+  <span id="scheduled-backups"></span>every night,
+  <span id="docker-image-tags"></span>image versions,
+  <span id="updating"></span>update,
+  <span id="running-an-older-version"></span>and go back
+- [A GitHub App of your own](/server/your-own-github-app), if people connect
+  repositories
+- [Server settings](/server/configuration), with the defaults
+  <span id="server-bowrain-server"></span>of the server and
+  <span id="worker-bowrain-worker"></span>of the worker
+- <span id="cli-connection"></span>Connect kapi with
+  `kapi auth login --server https://bowrain.example.com`, then
+  [push your first files](/connect)
