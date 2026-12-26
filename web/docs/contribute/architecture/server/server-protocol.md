@@ -85,8 +85,8 @@ project URL identifies the server in both cases.
   It also supplies the server information shown by `status` and `ls`.
 - **Plugin features.** A request field an older plugin would ignore, and
   whose omission would change what the route writes, is sent only to a
-  plugin whose health answer names the feature. kapi refuses the command
-  otherwise, before the route runs. A preview push (`push.preview.origin`)
+  plugin whose health response lists the feature. Otherwise kapi rejects the
+  command, before the route runs. A preview push (`push.preview.origin`)
   and a pull limited to some collections (`pull.collections`) work this way.
 
 The [HTTP contract](../../implementation/server/server-wire.md) lets another
@@ -161,12 +161,12 @@ A **claim** ends in one of three ways:
 
 - The project is in the person's workspace with everything a project created
   there has, and the token is spent.
-- The claim is refused. The token was spent, has expired or was never issued,
-  the project was deleted, or somebody else has claimed it. A second attempt
-  gets the same answer.
-- The claim did not finish, and the server asks for another try. The token
-  still claims the project, and a second attempt by the same person finishes
-  what the first began.
+- The claim is rejected. The token was spent, has expired or was never issued,
+  the project was deleted, or somebody else has claimed it. A second attempt has
+  the same result.
+- The claim did not finish, and the response shows that it can be tried again.
+  The token still claims the project, and a second attempt by the same person
+  finishes what the first began.
 
 From the moment the project is in a workspace, the token opens nothing. It reads
 and pushes nothing, and a connection it holds ends. The one request that still
@@ -224,9 +224,9 @@ responses where it matters, and kapi reads each one at the call that needs it:
 - A response that can include the freshness ref indicates whether it does. An
   absent ref and an empty ref mean different things. An absent ref provides no
   information. An empty ref means the server's governance is empty.
-- The tree repeats the languages it answers for when a push asks which blocks have
-  no translation. kapi sends no translations into a language the server does
-  not name.
+- When a push requests which blocks have no translation, the tree repeats the
+  languages it covers. kapi sends no translations into a language that is not in
+  that list.
 - A route the server does not have returns **404 or 405**. kapi treats this as
   a server older than the route. It then uses an older route (one object at a
   time instead of a batch read, a scope in the query instead of the body), or
@@ -250,18 +250,18 @@ exceptions are 408 and 429, which are transient, and 401, which triggers one
 refresh. A 409 with `governance_moved` identifies the governance component that
 changed. kapi turns it into one instruction (pull, then push again)
 ([Freshness and the composite ref](../context/freshness.md#compare-and-swap-per-component)).
-A 409 with `both_changed` says that another member changed a field that the
+A 409 with `both_changed` means that another member changed a field that the
 push changes too. kapi reads the context once more and shows both versions
 ([Terms](../context/terms.md#changed-in-two-places)). A 503
 with `Retry-After` means a dependency such as the AI provider is temporarily
 unavailable. The codes kapi branches on are listed in the
 [wire note](../../implementation/server/server-wire.md#errors).
 
-A server that cannot read what a request depends on must return a 5xx. A 403,
-a 404 or a 409 would say something about the request that the server does not
-know, and kapi would stop, or treat the server as older. The cause stays in the
-server's log under the reference, and `message` holds no text of a database or
-of another service.
+A server that cannot read what a request depends on must return a 5xx. With a
+403, a 404 or a 409, the server would report something about the request that it
+has not checked, and kapi would stop, or treat the server as older. The cause
+stays in the server's log under the reference, and `message` holds no text of a
+database or of another service.
 
 ## Consequences {#consequences}
 

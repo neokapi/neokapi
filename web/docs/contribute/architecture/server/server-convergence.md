@@ -40,20 +40,21 @@ while it waits. The other is a stream state it can read at any time.
 
 ### Where `kapi up` runs {#where-kapi-up-runs}
 
-`host.App.ResolveUpVenue` decides whether `kapi up` runs locally or remotely,
-once, for every surface that offers the verb. The loop runs on the server when
+`host.App.ResolveUpVenue` determines whether `kapi up` runs locally or remotely,
+once, for every surface that has the command. The loop runs on the server when
 `kapi.yaml` binds a server, and locally when it binds none. The server half comes from an
 installed plugin that reads the project manifest's server block. When no installed plugin
-does, the run fails. The error names the plugin and the version to install. A
-local run in its place would spend the developer's provider and leave the
-server without the results. `kapi push` and `kapi pull` fail the same way, and
-`kapi status` reports the cause.
+does, the run fails. The error message includes the plugin and the version to
+install. A local run in its place would spend the developer's provider and leave
+the server without the results. `kapi push` and `kapi pull` fail the same way,
+and `kapi status` reports the cause.
 
 In a connected project, `--local` runs the loop on this machine and then
 pushes, so the server's copy is current. Without a plugin that serves the
-project, `--local` still runs the loop, and a warning says that nothing is
-pushed. `--server` fails in a project that binds no server. A plan (`--plan`) never dispatches. The local plan over the working
-tree previews the server's actions.
+project, `--local` still runs the loop, and a warning states that nothing is
+pushed. `--server` fails in a project that binds no server. A plan (`--plan`)
+never dispatches. The local plan over the working tree previews the server's
+actions.
 
 Both a server run and a `--local` one push, so `kapi up` fails before the first
 request in a connected project that enables a redaction policy
@@ -204,8 +205,8 @@ outstanding work.
 | `ai_unavailable` | the AI provider fails | the provider responds again |
 | `needs_credits` | the workspace has no credits for the shared key | its balance changes |
 | `quota_exceeded` | the workspace is over its AI limit | the limit resets or rises |
-| `provider_quota` | the workspace's own AI provider refuses because its quota is used up | the workspace changes its AI provider settings |
-| `needs_ai_key` | the workspace's own AI provider refuses its key, model or account | the workspace changes its AI provider settings |
+| `provider_quota` | the workspace's own AI provider rejects requests because its quota is used up | the workspace changes its AI provider settings |
+| `needs_ai_key` | the workspace's own AI provider rejects its key, model or account | the workspace changes its AI provider settings |
 | `drafting_off` | a preview stream's work needs a draft ([Streams and previews](streams-and-previews.md#drafting-in-a-preview-stream)) | a member turns drafting on |
 
 When the AI provider fails during a run, the server holds the run's remaining
@@ -216,12 +217,12 @@ the stream's active run. Work released after that run's final read remains
 unread. With `on-push` the server can pick it up automatically. With `manual`
 the client can request another run if the stream is behind.
 
-During the outage the client sees a parked run with stall reason
+During the outage the client receives a parked run with stall reason
 `ai_unavailable` and a stream held for the same reason.
 
 A job that fails on an account rather than on its item stops the run the same
-way. The worker records whose account refused and whether the refusal was a
-used-up quota, read from the provider's typed error and never from its text.
+way. The worker records whose account failed and whether the cause was a used-up
+quota, read from the provider's typed error and never from its text.
 The platform's own key gives `ai_unavailable`. The workspace's own provider
 gives `provider_quota` for a quota and `needs_ai_key` otherwise. The
 workspace's usage limit and credits give `quota_exceeded` and
@@ -230,12 +231,12 @@ the work is held until its release. The server returns
 503 with `Retry-After` to any request that needs the provider.
 
 Before work is held on an AI budget (`ai_unavailable`, `needs_credits`,
-`quota_exceeded` or `provider_quota`), content memory answers what it can.
-Only exact and cosmetic matches are used, as in every recycle. Recycling calls
-no provider, records no AI usage and is charged no credits. When a gate
-refuses drafting before any job is queued, the server queues recycle-only
-jobs for the refused items and waits for them. When a job is refused during
-a run, each job of the push has already recycled before its AI step. In both
+`quota_exceeded` or `provider_quota`), the server fills what it can from content
+memory. Only exact and cosmetic matches are used, as in every recycle. Recycling
+calls no provider, records no AI usage and is charged no credits. When a gate
+blocks drafting before any job is queued, the server queues recycle-only jobs
+for the blocked items and waits for them. When a job is blocked during a run,
+each job of the push has already recycled before its AI step. In both
 cases the server holds only the items content memory did not finish, so the
 held count is what still needs a draft. When content memory finishes every
 item, nothing is held and the run continues.
@@ -246,31 +247,31 @@ a pull writes the translations the server has.
 ### What governs a draft {#governing-a-draft}
 
 A draft is written under the voice, the terms and the constraints in force where
-its item sits. A job drafts one item in one language, and reads them once, before
-it asks a model, into one value. The prompt, the wording taken from content
-memory, the check of the draft and the fingerprint recorded on it all come from
-that value, so none of them names a context that another did not have. A change
-to a term or a voice while a job drafts takes effect with the next job.
+its item sits. A job drafts one item in one language, and reads them once,
+before it calls a model, into one value. The prompt, the wording taken from
+content memory, the check of the draft and the fingerprint recorded on it all
+come from that value, so none of them uses a context that another did not have.
+A change to a term or a voice while a job drafts takes effect with the next job.
 
 The value is complete, or the draft is not made:
 
 - **There is nothing to read.** A project without terms, an item in no
-  collection and a point with no voice are answers. The draft is made without
-  them.
-- **It could not be read.** The job stops before a model is asked, waits, and
-  is tried again a bounded number of times. After the last attempt it says what
+  collection and a point with no voice are valid results. The draft is made
+  without them.
+- **It could not be read.** The job stops before it calls a model, waits, and is
+  tried again a bounded number of times. After the last attempt it reports what
   could not be read, and for which project. The translations already written
   stay. A person who asks for a translation in the editor reads the same
   sentence at once.
 - **It is bound and cannot be used.** The workspace no longer holds the voice, a
   rule in it is invalid, or a point of the project manifest does not resolve.
-  Another attempt would answer the same, so the draft is made without that part.
-  The run says so once, in a log line that names the part and what puts it right,
-  however many files and languages it drafts. The checks name a voice that is
-  missing as well.
+  Another attempt would have the same result, so the draft is made without that
+  part. The run reports this once, in a log line with the part and its remedy,
+  however many files and languages it drafts. The checks also report a voice
+  that is missing.
 
-Whoever shows or judges a translation keeps the last two apart as well: a voice
-that could not be read never counts as no voice.
+Every surface that shows a translation, and every check of one, keeps the last
+two apart as well: a voice that could not be read never counts as no voice.
 
 ### Rechecks {#rechecks}
 
@@ -282,13 +283,13 @@ run checks every marked translation without AI.
 ### Redrafts of failing translations {#check-redrafts}
 
 A run checks the translations of each fully translated language at their
-point. A translation that fails and that a model wrote is drafted once more,
-and the draft is told which check failed and what it found. A translation a
-person, an agent or the content memory wrote is never drafted again: it stays
-failing until a person reviews it. A check that only binding the voice again
-can fix is no reason to draft. Neither is a translation that is its source's
-text: a model that returned the source once mostly returns it again, and a name
-or a number is its own translation.
+point. A translation that fails and that a model wrote is drafted once more, and
+the prompt of that draft contains the failed check and its finding. A
+translation a person, an agent or the content memory wrote is never drafted
+again: it stays failing until a person reviews it. A check that only binding the
+voice again can fix is no reason to draft. Neither is a translation that is its
+source's text: a model that returned the source once mostly returns it again,
+and a name or a number is its own translation.
 
 Each translation gets one redraft per revision of its source. The server
 records the redraft, by item, unit, language and source revision, before it
