@@ -137,7 +137,7 @@ export const PLUGIN_DESCRIPTORS: PluginDescriptor[] = [
     id: "av",
     label: "av",
     description: "Extract audio and text from video",
-    sizeBytes: 32_000_000,
+    sizeBytes: 35_000_000,
     browserSupported: true,
     needsEngine: false,
   },
