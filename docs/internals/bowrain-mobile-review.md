@@ -407,8 +407,8 @@ approval does not land. The app tells the reviewer and offers the new version
 as a fresh card.
 
 A correction or a note that is refused keeps its words. The notice above the
-deck and the page stays until the person has dealt with it, for a day at most,
-also when the app is closed in between. "See your correction" opens the
+deck and the page stays until the person has dealt with it, also when the app
+is closed in between. "See your correction" opens the
 original, the text that is there now and the person's version, which they can
 still edit. **Save my version** writes it over the text shown and approves it.
 **Keep the current text** drops it. The sheet reads the text again when it
@@ -419,17 +419,33 @@ notice.
 A new decision is held on the device for five seconds under a bar that names
 it and offers Undo, so a wrong swipe is taken back before anything reaches the
 server. Leaving the app sends every held decision at once. Every decision made
-on the device is kept in a log for a day with what became of it, and the
-deck's Reviewed list shows that log with an Undo on each decision that can
+on the device is kept in a log, with what became of it, until a day after the
+server has answered it, and the deck's Reviewed list shows that log with an Undo on each decision that can
 still be taken back: a held or queued one is dropped, a sent approval or
 rejection is withdrawn with a new decision. A correction that landed stays;
 changing it is a new edit.
 
-Decisions waiting to be sent are paused mutations in TanStack Query, persisted on
-the device, and sent in order when the phone reconnects or the app returns to
-the foreground. Background sync on iOS is opportunistic, so the app does not
-rely on it. Each decision is its own change set, so one stale card does not
-hold back the rest. `bulk-review` is not used for this: it decides on the
+Decisions waiting to be sent are paused mutations in TanStack Query, sent in
+order when the phone reconnects or the app returns to the foreground. The log,
+the notices and the order of the queue are on the device in a record of their
+own (`src/lib/decisionStore.ts`), apart from the cached server responses:
+
+- A waiting decision has no age limit. It stays until it is sent or taken back,
+  through restarts and updates of the app.
+- Each entry is checked on its own when it is read. One in a shape this version
+  cannot use is not sent; the person sees that a decision could not be read, and
+  it is checked again at each start, so a later update can still send it.
+- A record carries the id of its account and is read only in a session of it.
+  Each decision is bound to the session it was queued in, and is not sent in
+  another one. Until the server has confirmed whose session it is, decisions
+  are in memory only, and the person sees that they are not saved.
+- Signing out removes the record, after a question when decisions wait. A
+  session the server ended leaves it, and the decisions are sent when the same
+  person signs in again.
+
+Background sync on iOS is opportunistic, so the app does not rely on it. Each
+decision is its own change set, so one stale card does not hold back the rest.
+`bulk-review` is not used for this: it decides on the
 translation the server reads at request time, so a late sync could approve
 text the reviewer never saw.
 

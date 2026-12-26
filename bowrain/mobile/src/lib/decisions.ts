@@ -2,12 +2,11 @@
 // send them. A new decision is held in the log for a few seconds (GRACE_MS),
 // so a wrong swipe is taken back before anything reaches the server; then it
 // becomes a mutation, its own change set, sent in the order it was made.
-// Offline, it waits as a paused mutation. The log and the paused mutations
-// are persisted with the query cache, and the mutation function is
-// registered with setMutationDefaults, so a decision restored after a
-// restart still knows how to send itself.
+// Offline, it waits as a paused mutation. The log and the order of the queue
+// are kept on the device by decisionStore.ts until each decision is sent, and
+// sendWaiting puts them back in the queue after a restart.
 //
-// The log keeps every decision made on this device for a day, with what
+// The log keeps every decision for a day after it is settled, with what
 // became of it, so any of them can be undone from the Reviewed list: a held
 // or queued decision is dropped, a sent one is withdrawn with a new decision.
 import {
@@ -46,7 +45,7 @@ export const LOG_KEY = ["decision-log"] as const;
 /** How long a new decision waits on the device, undoable, before it is sent. */
 export const GRACE_MS = 5000;
 
-/** How long the log keeps a decision: as long as the persisted cache lives. */
+/** How long the log keeps a decision after it is settled. One that waits has no limit. */
 export const LOG_MAX_AGE = 24 * 60 * 60 * 1000;
 export const WITHDRAW_KEY = ["withdraw"] as const;
 
@@ -109,15 +108,41 @@ export interface DecisionNotice {
 export const NOTICES_KEY = ["decision-notices"] as const;
 
 let activeClient: BowrainClient | null = null;
+let activeOwner: string | null = null;
 
-/** The client queued decisions are sent with: the signed-in session's. */
-export function setDecisionClient(client: BowrainClient | null): void {
+/**
+ * The client queued decisions are sent with, and the session it belongs to.
+ * `owner` changes with every session, so one session's decisions are never
+ * sent as another person.
+ */
+export function setDecisionClient(client: BowrainClient | null, owner: string | null = null): void {
   activeClient = client;
+  activeOwner = owner;
 }
 
-function client(): BowrainClient {
+/** The session each queued decision and withdrawal was queued in, by its variables. */
+const queuedIn = new WeakMap<object, string | null>();
+
+/** The session a decision was queued in has ended, so nothing more is done with it. */
+class SessionEnded extends Error {}
+
+const isOurs = (v: object) => (queuedIn.get(v) ?? null) === activeOwner;
+
+/** The client to send `v` with, while the session it was queued in is the current one. */
+function clientFor(v: object): BowrainClient {
+  if (!isOurs(v)) throw new SessionEnded("the session of this decision has ended");
   if (!activeClient) throw new TypeError("not signed in");
   return activeClient;
+}
+
+/** Forget every decision in memory. What is on the device stays there. */
+export function clearDecisions(qc: QueryClient): void {
+  const mutations = qc.getMutationCache();
+  for (const key of [DECISION_KEY, WITHDRAW_KEY]) {
+    for (const m of mutations.findAll({ mutationKey: key })) mutations.remove(m);
+  }
+  qc.setQueryData<LoggedDecision[]>(LOG_KEY, []);
+  qc.setQueryData<DecisionNotice[]>(NOTICES_KEY, []);
 }
 
 /** Send one decision as its change set and read the result. */
@@ -186,6 +211,8 @@ async function confirmStanding(
     }
   }
   if (matched.length === 0) return undefined;
+  // The reads above took time, and the session may have ended meanwhile.
+  if (!isOurs(v)) throw new SessionEnded("the session of this decision has ended");
   const set = confirmSet(v.card, matched, v.reasons ?? [], v.note);
   const confirmed = readOutcome(await c.applyChanges(v.scope, set));
   switch (confirmed.status) {
@@ -315,12 +342,17 @@ export function dismissNotice(qc: QueryClient, id: string): void {
 
 /** Register how decisions and withdrawals send themselves. Call before the cache is restored. */
 export function registerDecisionDefaults(qc: QueryClient): void {
+  // The log and the notices are the person's own work: never collected.
+  qc.setQueryDefaults(LOG_KEY, { gcTime: Infinity });
+  qc.setQueryDefaults(NOTICES_KEY, { gcTime: Infinity });
   qc.setMutationDefaults(DECISION_KEY, {
-    mutationFn: (v: DecisionVars) => sendDecision(client(), v),
+    onMutate: (v: DecisionVars) => void queuedIn.set(v, activeOwner),
+    mutationFn: async (v: DecisionVars) => sendDecision(clientFor(v), v),
     // One queue: decisions go out in the order they were made.
     scope: { id: "decisions" },
     retry: shouldRetry,
     onSuccess: (res: DecisionResult, v: DecisionVars) => {
+      if (!isOurs(v)) return;
       settle(qc, v.id, res);
       if (res.outcome !== "applied") {
         addNotice(qc, {
@@ -335,6 +367,7 @@ export function registerDecisionDefaults(qc: QueryClient): void {
       void qc.invalidateQueries({ queryKey: ["review-inbox"] });
     },
     onError: (err: unknown, v: DecisionVars) => {
+      if (!isOurs(v)) return;
       settle(qc, v.id, {
         id: v.id,
         outcome: "refused",
@@ -350,10 +383,13 @@ export function registerDecisionDefaults(qc: QueryClient): void {
     },
   });
   qc.setMutationDefaults(WITHDRAW_KEY, {
+    onMutate: (v: WithdrawVars | undefined) => {
+      if (v) queuedIn.set(v, activeOwner);
+    },
     mutationFn: async (v: WithdrawVars | undefined) => {
       if (!v) throw new Error("nothing to withdraw");
       const outcome = readOutcome(
-        await client().applyChanges(v.scope, withdrawSet(v.card, v.revision, v.copyRevisions)),
+        await clientFor(v).applyChanges(v.scope, withdrawSet(v.card, v.revision, v.copyRevisions)),
       );
       if (outcome.status !== "applied") {
         throw new Error(
@@ -365,10 +401,10 @@ export function registerDecisionDefaults(qc: QueryClient): void {
     scope: { id: "decisions" },
     retry: shouldRetry,
     onSuccess: (_r: unknown, v: WithdrawVars | undefined) => {
-      if (v) setPhase(qc, v.id, "undone");
+      if (v && isOurs(v)) setPhase(qc, v.id, "undone");
     },
     onError: (err: unknown, v: WithdrawVars | undefined) => {
-      if (!v) return;
+      if (!v || !isOurs(v)) return;
       // The decision stands: show it as sent again, and say why.
       setPhase(qc, v.id, "done");
       addNotice(qc, {
@@ -379,7 +415,7 @@ export function registerDecisionDefaults(qc: QueryClient): void {
       });
     },
     onSettled: (_r: unknown, _e: unknown, v: WithdrawVars | undefined) => {
-      if (!v) return;
+      if (!v || !isOurs(v)) return;
       void qc.invalidateQueries({
         queryKey: ["feed-decisions", v.scope.workspace, v.scope.project],
       });
@@ -416,6 +452,8 @@ export interface LoggedDecision {
   vars: DecisionVars;
   phase: DecisionPhase;
   result?: DecisionResult;
+  /** When the server's answer arrived. */
+  settledAt?: number;
 }
 
 /** The decisions made on this device, oldest first. */
@@ -426,7 +464,9 @@ export function readLog(qc: QueryClient): LoggedDecision[] {
 function writeLog(qc: QueryClient, f: (log: LoggedDecision[]) => LoggedDecision[]): void {
   const cutoff = Date.now() - LOG_MAX_AGE;
   qc.setQueryData<LoggedDecision[]>(LOG_KEY, (prev = []) =>
-    f(prev).filter((e) => e.vars.madeAt >= cutoff || e.phase === "held" || e.phase === "queued"),
+    f(prev).filter(
+      (e) => (e.settledAt ?? e.vars.madeAt) >= cutoff || e.phase === "held" || e.phase === "queued",
+    ),
   );
 }
 
@@ -439,7 +479,9 @@ function setPhase(qc: QueryClient, id: string, phase: DecisionPhase): void {
 }
 
 function settle(qc: QueryClient, id: string, result: DecisionResult): void {
-  update(qc, id, (e) => (e.phase === "undone" ? e : { ...e, phase: "done", result }));
+  update(qc, id, (e) =>
+    e.phase === "undone" ? e : { ...e, phase: "done", result, settledAt: Date.now() },
+  );
 }
 
 /** Record a decision. It waits GRACE_MS on the device before it is sent. */
@@ -471,6 +513,30 @@ export function releaseDue(qc: QueryClient, now: number, all = false): number {
   );
   for (const e of due) send(qc, e.vars);
   return due.length;
+}
+
+/** One step of the queue as it is kept on the device: a logged decision by id, or a withdrawal. */
+export type QueuedStep = { send: string } | { withdraw: WithdrawVars };
+
+/**
+ * After a restart: put the waiting steps back in the queue, in the order they
+ * were in, then any decision the log handed to the queue that has no step.
+ */
+export function sendWaiting(qc: QueryClient, steps: readonly QueuedStep[]): void {
+  const queued = new Map(
+    readLog(qc).flatMap((e) => (e.phase === "queued" ? [[e.vars.id, e.vars] as const] : [])),
+  );
+  for (const step of steps) {
+    if ("withdraw" in step) {
+      void new MutationObserver<unknown, unknown, WithdrawVars>(qc, { mutationKey: WITHDRAW_KEY })
+        .mutate(step.withdraw)
+        .catch(() => undefined);
+      continue;
+    }
+    const vars = queued.get(step.send);
+    if (vars && !mutationOf(qc, vars.id)) send(qc, vars);
+  }
+  resendLost(qc);
 }
 
 /**
@@ -601,6 +667,5 @@ export function useDecisionLog(): LoggedDecision[] {
     queryFn: () => readLog(qc),
     initialData: [],
     staleTime: Infinity,
-    gcTime: LOG_MAX_AGE,
   }).data;
 }

@@ -1614,6 +1614,7 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/ContextSheet.tsx" \
 	--src "src/components/CoordinatesTreemap.tsx" \
 	--src "src/components/DecisionRow.tsx" \
+	--src "src/components/DecisionStorage.tsx" \
 	--src "src/components/FixSheet.tsx" \
 	--src "src/components/InContextView.tsx" \
 	--src "src/components/List.tsx" \

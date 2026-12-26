@@ -78,9 +78,10 @@ reads. Read that note before changing a screen.
   sheet, the run renderer and the run editor; the list rows (`List.tsx`),
   the grouped settings list (`Grouped.tsx`) and the feed cards.
 - `src/lib/`: the session (`auth.tsx`, `callback.ts`), the query client and
-  its on-device persistence, the offline decision queue (`decisions.ts`),
-  and what the device keeps for the person: appearance, the last project
-  opened, and the profile.
+  the server responses it keeps on the device (`queryClient.ts`), the decision
+  queue (`decisions.ts`) and its own record on the device
+  (`decisionStore.ts`), and what the device keeps for the person: appearance,
+  the last project opened, and the profile.
 - UI text runs through `@neokapi/i18n-react`. A screen writes its English in
   the JSX, and `t("…")` with the text itself outside it (an alert, a
   navigation title); the Metro transform (`metro.config.js`) turns both into

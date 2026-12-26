@@ -20,6 +20,7 @@ import {
   type Standing,
 } from "../lib/decisions";
 import { openText } from "../lib/documents";
+import { UnsavedDecisions } from "./DecisionStorage";
 import { KeptCorrection } from "./KeptCorrection";
 
 /** What a notice tells the reviewer about a decision that did not land as made. */
@@ -71,6 +72,7 @@ export function DecisionNotices({ scope, locale, loadStanding, onSave }: Decisio
   const open = notices.find((n) => n.id === openId && keepsWords(n));
   return (
     <View className={notices.length > 0 ? "pt-2" : undefined}>
+      <UnsavedDecisions />
       {notices.map((n) => (
         <View
           key={n.id}

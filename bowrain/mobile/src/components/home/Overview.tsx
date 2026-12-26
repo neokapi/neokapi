@@ -12,6 +12,7 @@ import { QueryState } from "../List";
 import { WorkspaceCard } from "./HomeCards";
 import { CaughtUpCard, NextUpCard } from "./NextUpCard";
 import { CountsNotice, EmptyState, SectionHeader, SkeletonCards } from "./parts";
+import { UnreadableDecisions, UnsavedDecisions } from "../DecisionStorage";
 import { useAuth } from "../../lib/auth";
 import {
   anyWaiting,
@@ -137,6 +138,8 @@ export function Overview({ header }: { header?: ReactElement }) {
         ListHeaderComponent={
           <View>
             {header}
+            <UnreadableDecisions />
+            <UnsavedDecisions />
             {settling || !layout.above ? null : hero}
             {hasWorkspaces ? <SectionHeader title="Your workspaces" /> : null}
           </View>
