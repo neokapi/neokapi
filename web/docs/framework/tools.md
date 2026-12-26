@@ -70,7 +70,7 @@ type ToolConfig interface {
 
 ## Part-type dispatch with BaseTool {#part-type-dispatch-with-basetool}
 
-Most tools only care about one or two kinds of Part, usually
+Most tools process only one or two kinds of Part, usually
 [Blocks](/framework/content-model) (content blocks). Writing the full
 channel loop for every tool would be repetitive and error-prone, so the
 framework provides `BaseTool`, an embeddable type that implements `Process` once
@@ -212,8 +212,8 @@ channels, backpressure, error propagation) are covered in
 
 ### Wrapping tools {#wrapping-tools}
 
-Because a tool is an interface, one tool can wrap another to add behavior
-without the inner tool knowing. The framework uses this for **intra-tool block
+Because a tool is an interface, one tool can wrap another to add behavior without a
+change to the inner tool. The framework uses this for **intra-tool block
 parallelism**: `ParallelBlockTool` wraps a block-handling tool and fans its
 block handler out across N goroutines while preserving Part order. This helps
 IO-bound tools such as AI or MT translation, where each block is an

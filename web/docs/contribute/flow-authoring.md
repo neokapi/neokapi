@@ -297,7 +297,7 @@ nodes, edges, err := flow.StepsToGraph(spec)
 
 ## Related {#related}
 
-- [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): building the tools a flow names.
+- [Tool Authoring with Parameter Schemas](/contribute/tool-authoring): building the tools a flow uses.
 - [JavaScript Script Step](/contribute/script-step): the JavaScript step used in the filtering example.
 - [Flows and I/O binding](/contribute/architecture/engine/flows-and-io-binding): how a run resolves a flow's source and sink.
 - [The change contract](/contribute/architecture/engine/the-change-contract): how a run commits what it writes.

@@ -167,7 +167,7 @@ setPseudoMode(null);
 
 The transform applies on top of the runtime dict. You can load a real French catalog, then turn pseudo on to see French at +30% length, with markers that show which strings were translated and which fell back to source. `{param}` / `{=m0}` tokens are preserved verbatim, so param substitution still works.
 
-Text inside a `<code>`, a `<kbd>`, a `<samp>` or a `<var>` comes through as the author wrote it, the same bytes a `kapi pseudo-translate` catalog carries. `Run <code>kapi check --ship</code> first.` reads as accented prose around a command that still runs. A `translate="yes"` on the span claims its text back for the transform. Padding skips those spans too, because a command keeps its length in a real translation.
+Text inside a `<code>`, a `<kbd>`, a `<samp>` or a `<var>` comes through as the author wrote it, the same bytes a `kapi pseudo-translate` catalog carries. `Run <code>kapi check --ship</code> first.` reads as accented prose around a command that still runs. With `translate="yes"` on the span, the transform applies to its text again. Padding skips those spans too, because a command keeps its length in a real translation.
 
 **Works without a catalog.** The source string lands in the `__t` / `__tx` call as the `fallback` argument at build time. When the dict is empty the runtime uses the fallback, and pseudo transforms it. Edit `<h1>Welcome</h1>` → save → HMR replaces the module → React re-renders → `"▒ Ŵéĺćöḿé ▒"`. You need no extract, compile or rebuild step. The only prerequisite is `neokapi({ mode: "runtime" })` in `vite.config.ts`; without runtime mode the plugin does nothing, and there is no `__t` call for pseudo to transform.
 
@@ -283,7 +283,7 @@ export default defineConfig({
 
 ### Build-time fallback chain {#build-time-fallback-chain}
 
-Inline mode has its own fallback chain, resolved at build rather than at load (the runtime-mode equivalent is [`loadTranslations` with a URL list](#fallback-chain)). When a translation is missing in the primary locale, it consults fallback locales before giving up:
+Inline mode has its own fallback chain, resolved at build rather than at load (the runtime-mode equivalent is [`loadTranslations` with a URL list](#fallback-chain)). When a translation is missing in the primary locale, the build tries the fallback locales in order:
 
 ```ts
 neokapi({

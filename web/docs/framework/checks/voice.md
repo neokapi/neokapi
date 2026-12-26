@@ -124,7 +124,7 @@ Three rule fields do most of the work beyond the example above:
 - A `terms:` entry is a **term rule**: `term`, `replacement`, `note`,
   `advisory`, `competitor` for a rival's name, and optionally `forms` (the
   inflections the exact matcher also recognises), `case_sensitive` and `scope`
-  (`prose`, `code`, `heading`). A rule with only a `replacement` names a
+  (`prose`, `code`, `heading`). A rule with only a `replacement` records a
   preferred form and rejects nothing. `kapi voice import` and
   `kapi store import` move a file's `terms:` into the project's terms store
   and report how many; a file that lists its words under `vocabulary:` is
@@ -169,8 +169,8 @@ Built-in packs provide ready-to-use starting points (`professional-b2b`,
 `friendly-dtc`, `technical-docs`, `marketing-blog`, and `customer-support`),
 each with tone settings, style rules, before/after examples to customize, and
 terms under `terms:`. Where a pack is bound as the voice, its terms apply beside
-the project's own, and a finding they raise names the pack (`pack
-technical-docs`).
+the project's own, and a finding they raise shows the pack
+(`pack technical-docs`).
 
 ## Pipeline integration {#pipeline-integration}
 

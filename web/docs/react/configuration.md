@@ -245,7 +245,7 @@ L7    <input>        [container] skipped: no translator-editable text
         ↳ placeholder [attribute] extracted  hash=i42kuGUFbb4
 ```
 
-Each line gives the W3C ITS classification, the rule that decided, and the block's hash. Run it when a string is missing from the catalog, or when one appears that you didn't expect.
+Each line gives the W3C ITS classification, the rule that applied, and the block's hash. Run it when a string is missing from the catalog, or when one appears that you didn't expect.
 
 `neokapi-i18n split` slices master dicts into per-chunk subsets for lazy loading; see [Lazy loading per route](./modes#lazy-loading-per-route-code-splitting).
 
@@ -279,7 +279,8 @@ You choose the file name. The CLI reads it through `--config`, and the plugin ta
 
 ### State a slot's kind and limit {#slot-facts}
 
-An element can say what slot its text fills and how many characters fit, beside the note for the translator:
+You can set on an element what slot its text fills and how many characters fit,
+beside the note for the translator:
 
 ```tsx
 <button data-i18n-kind="button" data-i18n-max-chars="24" data-i18n-note="Closes the dialog">
@@ -287,7 +288,7 @@ An element can say what slot its text fills and how many characters fit, beside 
 </button>
 ```
 
-- `data-i18n-kind` names the slot kind, a slug such as `button`, `label` or `notification-title`. kapi uses it to pick the surface guidance for the text.
+- `data-i18n-kind` is the slot kind, a slug such as `button`, `label` or `notification-title`. kapi uses it to pick the surface guidance for the text.
 - `data-i18n-max-chars` is an exact character limit, a positive whole number written as `"24"` or `{24}`. A text over it fails `kapi check`, and a translation may run longer by its language's allowance.
 
 `extract` records both on the element's block, and the build removes them with the other `data-i18n-*` attributes. Neither is part of the string's key, so changing a kind or a limit keeps every translation. A value `extract` cannot read is reported as a `slot-fact-invalid` warning and recorded as nothing.

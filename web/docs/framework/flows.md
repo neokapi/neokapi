@@ -80,7 +80,7 @@ steps:
     label: Quality checks
 ```
 
-Each step names a tool and optionally configures it. Steps run sequentially: each
+Each step runs one tool, with optional configuration. Steps run sequentially: each
 tool's output channel feeds the next tool's input channel. At run time the flow
 above becomes this chain, with the ends bound when you run it:
 
@@ -98,8 +98,8 @@ A flow contains only
 its steps. *Where content comes from and goes to* is a binding you choose when
 you run it (see [Source and sink](#source-and-sink-the-flows-ends)).
 
-A project declares its flows in `kapi.yaml`, inline under `flows:`, or as one
-steps file per flow in the directory `kapi.yaml` names with `flows_dir:` (see
+A project declares its flows in `kapi.yaml`, inline under `flows:`, or as one steps
+file per flow in the directory you set with `flows_dir:` in `kapi.yaml` (see
 [Flow files](/reference/project-manifest#flow-files)). `kapi flows` lists both
 kinds beside the built-in flows, and `kapi run <name>` runs either over the
 project's collections.

@@ -166,7 +166,7 @@ edited? That translation goes into the prompt as reference, so the model redraft
 from wording a person already accepted. In a project, kapi reads this from its
 record of the file.
 
-The read is gated on governance. A `VersionRequest` names the block (the block's
+The read is gated on governance. A `VersionRequest` contains the block (the block's
 identity across edits), the point the content sits at, the source and target
 locales, and `GovernedBy`, the fingerprint of the voice guidance and term rules
 about to reach the model. An answer approved under any other context is

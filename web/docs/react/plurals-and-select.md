@@ -119,7 +119,7 @@ const n = cart.items.length;
 
 ## Translator-authored plurals {#translator-authored-plurals}
 
-Not every language needs plurals for every string. Italian uses the same form for 1 vs many in some constructs, Japanese has only one form, while German might want a count form where English didn't.
+Not every language needs plurals for every string. Italian uses the same form for 1 vs many in some constructs, Japanese has only one form, while German might need a count form where English didn't.
 
 A translator can give a flat message per-form plural translations without a source change. The German target for `<p>You have {n} messages</p>` can carry one form per German plural category:
 

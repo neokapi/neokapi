@@ -370,7 +370,7 @@ export const PRESENCE_MEANING: Record<LanguagePresence, string> = {
     "what a language presence means",
   ),
   absent: t(
-    "No presence test names the language, so nothing shows the build reads it.",
+    "There is no presence test for the language, so nothing shows that the build reads it.",
     "what a language presence means",
   ),
   "did-not-run": t(

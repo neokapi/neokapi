@@ -284,8 +284,8 @@ name it `span-classify`.
 The types above classify inline codes. The alignment, the colours and the sizes of
 a document have names of their own, because they are stored beside the text and
 never in it. [The content model](/contribute/architecture/foundations/content-model#appearance)
-defines them. A reader works out what the styles and the theme of its file say,
-passes it to `Block.MarkAppearance`, and leaves out what every text of the
+defines them. A reader works out the appearance from the styles and the theme of its
+file, passes it to `Block.MarkAppearance`, and leaves out what every text of the
 document has.
 
 This table shows which kinds of file are read for which name. A format that is not
@@ -313,7 +313,7 @@ the style sheets of the book.
 
 To add a name to your reader, record it, and add a row for its construct to the
 `vocabulary.yaml` of your format with a test as evidence. Where one format covers
-several kinds of file, the `kinds` map of the row says what each of them gives.
+several kinds of file, the `kinds` map of the row lists what each of them gives.
 
 ## Testing vocabularies {#testing-vocabularies}
 

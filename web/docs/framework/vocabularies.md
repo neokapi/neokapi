@@ -43,8 +43,8 @@ The **constraints** encode what a translator may do with a code:
 
 Editors and [rule-based checks](/framework/checks/rule-checks) read these constraints to prevent
 invalid changes (blocking deletion of a required tag, flagging a duplicated
-variable, or warning about a missing code) without knowing anything about the
-source file format.
+variable, or warning about a missing code) without any code for the source file
+format.
 
 ## Layered vocabularies {#layered-vocabularies}
 

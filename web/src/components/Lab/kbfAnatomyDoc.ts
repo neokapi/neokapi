@@ -323,7 +323,7 @@ export const TERMS: AnatomyTerm[] = [
     spec: "/reference/serialization/content-bundle#edition",
     body: [
       t(
-        "Beside its runs an edition records where it stands (status), how it was produced and under what governance (origin), and, for a derived edition, the edition it was made from and that edition's revision at the time (derived). Comparing that revision with the source's current one tells whether the translation is stale.",
+        "Beside its runs an edition records where it stands (status), how it was produced and under what governance (origin), and, for a derived edition, the edition it was made from and that edition's revision at the time (derived). Compare that revision with the source's current one to see whether the translation is stale.",
         "KBF anatomy explanation",
       ),
     ],
@@ -356,7 +356,7 @@ export const TERMS: AnatomyTerm[] = [
     spec: "/reference/serialization/content-bundle#ph-a-self-closing-placeholder",
     body: [
       t(
-        "A self-closing placeholder: a variable or void element that contributes no translatable text of its own. equiv names it, disp is a display hint for editors, and data preserves the source expression for write-back. Validation rejects a target that drops a required placeholder.",
+        "A self-closing placeholder: a variable or void element that contributes no translatable text of its own. equiv is its name, disp is a display hint for editors, and data preserves the source expression for write-back. Validation rejects a target that drops a required placeholder.",
         "KBF anatomy explanation",
       ),
     ],

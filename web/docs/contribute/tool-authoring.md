@@ -319,7 +319,7 @@ The run's `--target-lang` is passed to the tool through the config factory's
 treated as bilingual and takes a target language. A tool that works on the
 source alone declares `Cardinality: schema.Monolingual`, and its command offers
 no `--target-lang`. A monolingual tool that also works on a target when the run
-names one adds `Accepts: []string{schema.AcceptsTargetLanguage}`, and one whose
+has one adds `Accepts: []string{schema.AcceptsTargetLanguage}`, and one whose
 result depends on the source language adds `schema.AcceptsSourceLanguage`. See
 [locale cardinality](/contribute/architecture/engine/tool-system#locale-cardinality).
 
