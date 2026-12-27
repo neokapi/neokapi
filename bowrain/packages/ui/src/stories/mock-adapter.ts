@@ -1890,6 +1890,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     // --- Connectors ---------------------------------------------------------
     listConnectors: async () => [],
     addConnector: async (_ws, type) => ({ id: "conn-1", name: "", category: type }),
+    updateConnector: async (_ws, id) => ({ id, name: "", category: "cms" }),
     removeConnector: async () => {},
     setPullRequestComment: async () => {},
     getConnectorStatus: async (_ws, connectorId) => ({

@@ -27,6 +27,14 @@ func (e *SecretNeededError) Error() string {
 	return "the connector goes to another address now, and a stored secret is not sent there. Fill in " + quotedFields(e.Fields) + " again"
 }
 
+// UnreadableSecretError is the answer for a connector with a stored secret that
+// does not open with the server's key. Fields are the secrets to give again.
+type UnreadableSecretError struct{ Fields []string }
+
+func (e *UnreadableSecretError) Error() string {
+	return "the server's key can't open a secret this connector has stored. Fill in " + quotedFields(e.Fields) + " again"
+}
+
 // CheckAddressLogin refuses a config whose address holds a user name or a
 // password. An address is shown to members of the workspace, so a
 // credential belongs in a field of its own, which is sealed.

@@ -741,7 +741,7 @@ func (s *Server) HandleSetPRComment(c *echo.Context) error {
 	if err := s.connectorInView(c, wsID, connectorIDParam(c), "connector not found"); err != nil {
 		return err
 	}
-	existing, err := s.ConnectorConfigStore.Get(ctx, wsID, connectorIDParam(c))
+	existing, err := s.ConnectorConfigStore.Get(ctx, wsID, connectorIDParam(c), bstore.WithRedactedSecrets())
 	if err != nil {
 		if errors.Is(err, bstore.ErrConnectorConfigNotFound) {
 			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})

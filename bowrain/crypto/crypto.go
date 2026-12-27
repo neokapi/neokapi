@@ -69,11 +69,15 @@ func (c *Cipher) Seal(plaintext string) (string, error) {
 	return sealPrefix + base64.StdEncoding.EncodeToString(blob), nil
 }
 
+// Sealed reports whether value is one Seal encrypted, as opposed to plaintext
+// from before a key was configured.
+func Sealed(value string) bool { return strings.HasPrefix(value, sealPrefix) }
+
 // Open reverses Seal. A value without the seal prefix is treated as legacy
 // plaintext and returned unchanged (lazy migration). A sealed value requires a
 // configured key; otherwise, or on any tamper/decrypt failure, Open errors.
 func (c *Cipher) Open(value string) (string, error) {
-	if !strings.HasPrefix(value, sealPrefix) {
+	if !Sealed(value) {
 		return value, nil // legacy plaintext / pass-through
 	}
 	if c == nil {

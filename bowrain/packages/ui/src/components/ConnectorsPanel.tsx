@@ -218,6 +218,13 @@ const CONNECTOR_TYPES: ConnectorType[] = [
 
 const CONNECTOR_TYPE_BY_ID = new Map(CONNECTOR_TYPES.map((t) => [t.type, t]));
 
+/** What a secret is called where the server needs it again. */
+function secretLabel(connectorType: string | undefined, key: string): string {
+  const field = CONNECTOR_TYPE_BY_ID.get(connectorType ?? "")?.fields.find((f) => f.key === key);
+  if (field) return field.label;
+  return key === "webhook_secret" ? t("Webhook secret") : t("Access token");
+}
+
 function iconForCategory(category: string): ReactNode {
   switch (category.toLowerCase()) {
     case "cms":
@@ -416,6 +423,7 @@ function ConnectorRow({
   const api = useApi();
   const queryClient = useQueryClient();
   const [browseOpen, setBrowseOpen] = useState(false);
+  const [secretsOpen, setSecretsOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -446,10 +454,11 @@ function ConnectorRow({
   });
 
   const busy = fetchMutation.isPending;
+  const needsSecrets = (connector.needs_secrets ?? []).length > 0;
 
   return (
     <Card className="p-4" data-testid={`connector-${connector.id}`}>
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
         <div className="flex min-w-0 items-start gap-3">
           <span className="text-muted-foreground bg-muted flex size-9 shrink-0 items-center justify-center rounded-md">
             {iconForCategory(connector.category)}
@@ -461,30 +470,50 @@ function ConnectorRow({
                 <Badge variant="secondary">{categoryLabel(connector.category)}</Badge>
               )}
             </div>
-            <StatusLine loading={statusLoading} error={statusError} status={status} />
+            {needsSecrets ? (
+              <p className="text-destructive mt-1 flex items-center gap-1 text-xs">
+                <AlertTriangle className="size-3.5 shrink-0" />
+                <span>Stopped. It needs its password or key again.</span>
+              </p>
+            ) : (
+              <StatusLine loading={statusLoading} error={statusError} status={status} />
+            )}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => setBrowseOpen(true)}
-            data-testid={`connector-browse-${connector.id}`}
-          >
-            <FileText className="size-4" />
-            Browse content
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => fetchMutation.mutate()}
-            data-testid={`connector-fetch-${connector.id}`}
-          >
-            {fetchMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-            Fetch now
-          </Button>
+          {needsSecrets ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSecretsOpen(true)}
+              data-testid={`connector-secrets-${connector.id}`}
+            >
+              Enter it again
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => setBrowseOpen(true)}
+                data-testid={`connector-browse-${connector.id}`}
+              >
+                <FileText className="size-4" />
+                Browse content
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => fetchMutation.mutate()}
+                data-testid={`connector-fetch-${connector.id}`}
+              >
+                {fetchMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+                Fetch now
+              </Button>
+            </>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -518,7 +547,111 @@ function ConnectorRow({
         projectId={projectId}
         connectorName={displayName}
       />
+      <SecretsDialog
+        open={secretsOpen}
+        onOpenChange={setSecretsOpen}
+        workspaceSlug={workspaceSlug}
+        connector={connector}
+        connectorName={displayName}
+      />
     </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Secrets dialog
+// ---------------------------------------------------------------------------
+
+/**
+ * Takes the secrets the server cannot open any more. The rest of the config
+ * goes back as the list shows it, so the connector keeps it.
+ */
+function SecretsDialog({
+  open,
+  onOpenChange,
+  workspaceSlug,
+  connector,
+  connectorName,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  workspaceSlug: string;
+  connector: ConnectorInfo;
+  connectorName: string;
+}) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const keys = connector.needs_secrets ?? [];
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) {
+      setValues({});
+      setError(null);
+    }
+    onOpenChange(next);
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const config = { ...connector.config };
+      for (const key of keys) config[key] = values[key]?.trim() ?? "";
+      return api.updateConnector(workspaceSlug, connector.id, config);
+    },
+    onMutate: () => setError(null),
+    onSuccess: () => {
+      handleOpenChange(false);
+      void queryClient.invalidateQueries({ queryKey: ["connectors", workspaceSlug] });
+      void queryClient.invalidateQueries({ queryKey: ["connector-status", workspaceSlug] });
+    },
+    onError: (e) => setError(errorMessage(e)),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent data-testid="connector-secrets-form">
+        <DialogHeader>
+          <DialogTitle>Connect {connectorName} again</DialogTitle>
+          <DialogDescription>
+            The server's key changed, so it can't open what it had stored. All other settings stay.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-4 py-1">
+          {keys.map((key) => (
+            <div key={key} className="flex flex-col gap-1.5">
+              <Label htmlFor={`connector-secret-${key}`}>{secretLabel(connector.type, key)}</Label>
+              <Input
+                id={`connector-secret-${key}`}
+                type="password"
+                autoComplete="new-password"
+                value={values[key] ?? ""}
+                onChange={(e) => setValues((prev) => ({ ...prev, [key]: e.target.value }))}
+                data-testid={`connector-secret-${key}`}
+              />
+            </div>
+          ))}
+          {error && (
+            <p className="text-destructive flex items-start gap-1.5 text-xs">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              <span>{error}</span>
+            </p>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => handleOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => saveMutation.mutate()}
+            disabled={keys.some((key) => !values[key]?.trim()) || saveMutation.isPending}
+          >
+            {saveMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

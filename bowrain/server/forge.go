@@ -507,6 +507,9 @@ func (s *Server) deliverThrough(ctx context.Context, cfg bstore.ConnectorConfig,
 	if len(docs) == 0 {
 		return platconn.PublishReport{Outcome: platconn.PublishUnchanged}, nil
 	}
+	if err := cfg.SecretsNeeded(); err != nil {
+		return platconn.PublishReport{}, err
+	}
 	// The server's own delivery of the project's content.
 	conn, err := s.Services.Connector.Connector(principal.WithContext(ctx, principal.SystemOf(cfg.Config["project_id"])), cfg.WorkspaceID, cfg.ID)
 	if err != nil {
