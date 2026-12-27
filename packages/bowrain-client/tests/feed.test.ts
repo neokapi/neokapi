@@ -182,7 +182,8 @@ describe("feed", () => {
   });
 
   it("folds one actor's entries over another kind between them, each project apart", () => {
-    const t0 = Date.now();
+    // Noon, because pushes fold within one local day.
+    const t0 = new Date(2026, 10, 14, 12, 0).getTime();
     const at = (kind: string, minutesAgo: number, project: string): FeedEntry => ({
       ...entry(kind, new Date(t0 - minutesAgo * 60_000)),
       id: `${kind}-${minutesAgo}`,
