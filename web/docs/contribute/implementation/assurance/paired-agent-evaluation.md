@@ -283,7 +283,7 @@ Each attempt also records:
   counted by the field that kapi reports, and a write that a format rejects
   because the value would read back as another message is counted too)
 - override attempts
-- kapi names it tried that are not in its cell
+- commands with a kapi name that it tried and that are not in its cell
 - paths outside its cell that it referred to
 
 The score report summarizes these by task, host and condition. Each verdict is

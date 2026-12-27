@@ -436,7 +436,7 @@ checkset):
   highlights come from these same rules, so a preview and a `kapi check`
   finding agree.
 - **Plain wording**: a file, a rule, a page or a program described as a person,
-  such as "the file says" (`wording.thing-as-person`). On for English content, and
+  such as `the file says` (`wording.thing-as-person`). On for English content, and
   a project changes it under
   [`defaults.wording`](/reference/project-manifest#wording). See the
   [Plain Wording reference](/reference/checks/plain-wording).

@@ -97,8 +97,8 @@ narration:
     text: >-
       A banned word on the marketing page fails the check. A retired term still
       in the documentation only reports, because the project marks it as
-      retired rather than forbidden. Every finding names the rule, the point it
-      is scoped to, and the fix.
+      retired rather than forbidden. Every finding shows the rule, where the
+      rule applies, and the fix.
 
   - id: findings
     kind: artifact

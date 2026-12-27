@@ -4,8 +4,6 @@ package source
 
 import (
 	"context"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,12 +21,8 @@ import (
 func TestPullE2E_APullWritesATargetDeletedSinceTheLastPull(t *testing.T) {
 	s := newE2ESession(t)
 	c := s.checkout(t)
-	up(t, c)
 	s.push(t, c)
-
-	resp := s.call(t, http.MethodPost, "/api/v1/"+s.ws+"/"+s.pid+"/actions/main/pseudo-translate?item="+url.QueryEscape(arbSource),
-		`{"target_locale":"fr"}`)
-	require.Equal(t, http.StatusOK, resp.code, resp.body)
+	s.draftFrench(t)
 
 	_, err := c.Pull(context.Background(), venueconn.PullOptions{})
 	require.NoError(t, err)

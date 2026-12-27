@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T22:17:17Z",
+  "generatedAt": "2026-12-27T00:13:40Z",
   "kind": "check",
   "entries": [
     {
@@ -79,7 +79,7 @@
         }
       ],
       "doc": {
-        "overview": "The **Plain Wording** check finds sentences in which a thing acts like a\nperson. AI models write such sentences often, and they hide what happens:\n\n| Reported | Plain |\n| --- | --- |\n| The file says which language it is in. | The file sets the language. |\n| Each finding names its place. | Each finding shows its place. |\n| The server refuses the request. | The server rejects the request. |\n\nThe check looks for the verbs say, tell, name, know, decide, ask, answer,\nrefuse, want, learn and remember. It reports one of them when its subject is a\nword for a part of software or a document, such as *file*, *rule*, *page* or\n*server*, or an inline code span. The same sentence about a person, a team or\nan agent is not reported.\n\nThe check runs in every project whose source language is English. Its findings\nreport and never fail a check, until you set `fails: true`. The same rule stands\nin the writing rules that kapi gives an assistant, so most sentences are right\nbefore they are checked.\n",
+        "overview": "The **Plain Wording** check finds sentences in which a thing acts like a\nperson. AI models write such sentences often, and they hide what happens:\n\n| Reported | Plain |\n| --- | --- |\n| `The file says which language it is in.` | `The file sets the language.` |\n| `Each finding names its place.` | `Each finding shows its place.` |\n| `The server refuses the request.` | `The server rejects the request.` |\n\nThe check looks for the verbs say, tell, name, know, decide, ask, answer,\nrefuse, want, learn and remember. It reports one of them when its subject is a\nword for a part of software or a document, such as *file*, *rule*, *page* or\n*server*, or an inline code span. The same sentence about a person, a team or\nan agent is not reported.\n\nThe check runs in every project whose source language is English. Its findings\nreport and never fail a check, until you set `fails: true`. The same rule stands\nin the writing rules that kapi gives an assistant, so most sentences are right\nbefore they are checked.\n",
         "parameters": {
           "defaults.wording.fails": {
             "description": "Set to `true` to make each finding fail a check."
