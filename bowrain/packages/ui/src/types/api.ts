@@ -988,8 +988,14 @@ export interface AITranslateFileRequest {
 
 /** Translation stats */
 export interface TranslationStats {
+  /** The document's translatable texts. */
   total_blocks: number;
+  /** The texts that have a translation afterwards. */
   translated_blocks: number;
+  /** The texts the action gave a translation. */
+  filled_blocks: number;
+  /** The texts the action left alone because they had a translation. */
+  kept_blocks: number;
   word_count: number;
 }
 
