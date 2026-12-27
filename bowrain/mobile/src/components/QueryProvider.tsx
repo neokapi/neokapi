@@ -14,6 +14,7 @@ import { useAuth } from "../lib/auth";
 import { isBusy } from "../lib/busy";
 import { releaseDue, resendLost } from "../lib/decisions";
 import { createDecisionStore } from "../lib/decisionStore";
+import { LoadAhead } from "../lib/loadAhead";
 import {
   CACHE_BUSTER,
   CACHE_MAX_AGE,
@@ -104,6 +105,7 @@ export function QueryProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {session ? <LoadAhead /> : null}
       {updateReady ? <UpdateBanner onRestart={() => void updates.apply()} /> : null}
     </PersistQueryClientProvider>
   );

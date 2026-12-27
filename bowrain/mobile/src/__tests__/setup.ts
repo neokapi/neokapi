@@ -32,7 +32,12 @@ jest.mock("expo-haptics", () => ({
 
 jest.mock("expo-network", () => ({
   addNetworkStateListener: () => ({ remove: () => undefined }),
-  getNetworkStateAsync: async () => ({ isConnected: true, isInternetReachable: true }),
+  getNetworkStateAsync: async () => ({
+    type: "WIFI",
+    isConnected: true,
+    isInternetReachable: true,
+  }),
+  NetworkStateType: { WIFI: "WIFI", CELLULAR: "CELLULAR" },
 }));
 
 jest.mock("expo-localization", () => ({
