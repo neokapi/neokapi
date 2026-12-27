@@ -30,6 +30,8 @@ import {
 import { ContextBody } from "../ContextCard";
 import { CARD_SHADOW } from "../ReviewCard";
 import { WordingFields } from "../WordingFields";
+import { useReadState } from "../../lib/readState";
+import { OnlineOnly } from "../OnlineOnly";
 
 function Chip({ label, accent, testID }: { label: string; accent?: boolean; testID?: string }) {
   return (
@@ -88,6 +90,7 @@ function Impact({ card, scope }: { card: ContextCard; scope: ProjectScope }) {
         locale: card.language,
       }),
   });
+  const read = useReadState(impact);
   if (card.reach) {
     return (
       <Text testID="change-impact" className="text-foreground text-sm">
@@ -104,7 +107,7 @@ function Impact({ card, scope }: { card: ContextCard; scope: ProjectScope }) {
       </Text>
     );
   }
-  if (impact.isPending) {
+  if (read === "loading") {
     return (
       <View className="flex-row items-center gap-2">
         <ActivityIndicator size="small" />
@@ -248,69 +251,73 @@ export function ContextChangeCard({
             edit={editing}
             onEdit={setEditing}
           />
-          <View className="flex-row gap-2">
-            <Pressable
-              testID="change-edit-cancel"
-              accessibilityRole="button"
-              onPress={() => setEditing(null)}
-              className="bg-muted min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
-            >
-              <Text className="text-foreground text-sm font-semibold">Cancel</Text>
-            </Pressable>
-            <Pressable
-              testID="change-edit-save"
-              accessibilityRole="button"
-              disabled={busy || editing.text.trim() === ""}
-              onPress={() => onKeep(editing)}
-              className={`bg-approve min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70 ${busy || editing.text.trim() === "" ? "opacity-50" : ""}`}
-            >
-              <Text className="text-approve-foreground text-sm font-semibold">
-                {card.suggests ? copy.keep : t("Keep your wording")}
-              </Text>
-            </Pressable>
-          </View>
+          <OnlineOnly>
+            <View className="flex-row gap-2">
+              <Pressable
+                testID="change-edit-cancel"
+                accessibilityRole="button"
+                onPress={() => setEditing(null)}
+                className="bg-muted min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
+              >
+                <Text className="text-foreground text-sm font-semibold">Cancel</Text>
+              </Pressable>
+              <Pressable
+                testID="change-edit-save"
+                accessibilityRole="button"
+                disabled={busy || editing.text.trim() === ""}
+                onPress={() => onKeep(editing)}
+                className={`bg-approve min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70 ${busy || editing.text.trim() === "" ? "opacity-50" : ""}`}
+              >
+                <Text className="text-approve-foreground text-sm font-semibold">
+                  {card.suggests ? copy.keep : t("Keep your wording")}
+                </Text>
+              </Pressable>
+            </View>
+          </OnlineOnly>
         </View>
       ) : (
-        <View className="flex-row gap-2">
-          {canDrop ? (
-            <Pressable
-              testID="change-drop"
-              accessibilityRole="button"
-              accessibilityHint={copy.retire}
-              disabled={busy}
-              onPress={onDrop}
-              className="border-reject min-h-11 flex-1 items-center justify-center rounded-xl border active:opacity-70"
-            >
-              <Text className="text-reject text-sm font-semibold">Drop</Text>
-            </Pressable>
-          ) : null}
-          {canEdit ? (
-            <Pressable
-              testID="change-edit"
-              accessibilityRole="button"
-              accessibilityHint="Change the wording before you keep it."
-              disabled={busy}
-              onPress={() => setEditing({ text: wording.proposed })}
-              className="bg-muted min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
-            >
-              <Text className="text-foreground text-sm font-semibold">Edit</Text>
-            </Pressable>
-          ) : null}
-          {canKeep ? (
-            <Pressable
-              testID="change-keep"
-              accessibilityRole="button"
-              accessibilityHint={copy.keep}
-              disabled={busy}
-              onPress={() => onKeep()}
-              className="bg-approve min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
-            >
-              <Text className="text-approve-foreground text-sm font-semibold">
-                {card.suggests ? copy.keep : t("Keep")}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <OnlineOnly>
+          <View className="flex-row gap-2">
+            {canDrop ? (
+              <Pressable
+                testID="change-drop"
+                accessibilityRole="button"
+                accessibilityHint={copy.retire}
+                disabled={busy}
+                onPress={onDrop}
+                className="border-reject min-h-11 flex-1 items-center justify-center rounded-xl border active:opacity-70"
+              >
+                <Text className="text-reject text-sm font-semibold">Drop</Text>
+              </Pressable>
+            ) : null}
+            {canEdit ? (
+              <Pressable
+                testID="change-edit"
+                accessibilityRole="button"
+                accessibilityHint="Change the wording before you keep it."
+                disabled={busy}
+                onPress={() => setEditing({ text: wording.proposed })}
+                className="bg-muted min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
+              >
+                <Text className="text-foreground text-sm font-semibold">Edit</Text>
+              </Pressable>
+            ) : null}
+            {canKeep ? (
+              <Pressable
+                testID="change-keep"
+                accessibilityRole="button"
+                accessibilityHint={copy.keep}
+                disabled={busy}
+                onPress={() => onKeep()}
+                className="bg-approve min-h-11 flex-1 items-center justify-center rounded-xl active:opacity-70"
+              >
+                <Text className="text-approve-foreground text-sm font-semibold">
+                  {card.suggests ? copy.keep : t("Keep")}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </OnlineOnly>
       )}
     </View>
   );

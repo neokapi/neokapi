@@ -17,7 +17,6 @@ import type {
 } from "@neokapi/bowrain-client";
 import type { Run } from "@neokapi/kapi-format";
 import {
-  onlineManager,
   useInfiniteQuery,
   useMutation,
   useMutationState,
@@ -28,8 +27,8 @@ import * as Crypto from "expo-crypto";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
@@ -78,6 +77,10 @@ import { cardId, deckView, mergePages } from "../../../lib/deckView";
 import { opensOnPages } from "../../../lib/pages";
 import { useReading } from "../../../lib/reading";
 import { whereParts } from "../../../lib/where";
+import { useReadState } from "../../../lib/readState";
+import { QueryState, ReadNotice } from "../../../components/List";
+import { useOfflineText } from "../../../components/OfflineLine";
+import { useOnline } from "../../../lib/online";
 
 const PAGE = 50;
 
@@ -85,13 +88,6 @@ const PAGE = 50;
 const STACK = 2;
 
 const displayFont = Platform.select({ ios: "ui-serif", default: "serif" });
-
-function useOnline(): boolean {
-  return useSyncExternalStore(
-    (cb) => onlineManager.subscribe(cb),
-    () => onlineManager.isOnline(),
-  );
-}
 
 export default function DeckScreen() {
   const params = useLocalSearchParams<{
@@ -242,6 +238,8 @@ export default function DeckScreen() {
   const [entering, setEntering] = useState<{ id: string; from: SwipeSide } | null>(null);
   const drag = useSharedValue(0);
 
+  const read = useReadState(deck);
+  const offline = useOfflineText();
   const cards = useMemo(
     () => mergePages((deck.data?.pages ?? []).map((p) => p.cards)),
     [deck.data],
@@ -306,7 +304,9 @@ export default function DeckScreen() {
       ),
     [log, locale, ws, project],
   );
-  const finished = !deck.isPending && !top;
+  // Cards that are still on the server: the deck is not finished without them.
+  const more = hasNextPage && !online;
+  const finished = read === "ready" && !top && !more;
   const refetchCollections = collections.refetch;
   useEffect(() => {
     if (finished && collection !== undefined) void refetchCollections();
@@ -440,7 +440,7 @@ export default function DeckScreen() {
       ) : null}
       <View className={mode === "pages" && pages.data ? "hidden" : "flex-1"}>
         <View className="gap-2 px-5 pt-2 pb-1">
-          <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center justify-between gap-3">
             <Text
               testID="deck-remaining"
               className="text-foreground text-sm font-semibold"
@@ -462,12 +462,13 @@ export default function DeckScreen() {
                   })
                 : ""}
             </Text>
-            <Text testID="deck-sync" className="text-muted-foreground text-sm">
+            <Text
+              testID="deck-sync"
+              numberOfLines={1}
+              className="text-muted-foreground shrink text-sm"
+            >
               {!online
-                ? t(
-                    "{count, plural, one {Offline, 1 decision queued} other {Offline, {count, number} decisions queued}}",
-                    { count: queued },
-                  )
+                ? offline
                 : queued > 0
                   ? t(
                       "{count, plural, one {Sending 1 decision} other {Sending {count, number} decisions}}",
@@ -504,17 +505,8 @@ export default function DeckScreen() {
         ) : null}
 
         <View className="flex-1 px-5 pt-3 pb-6">
-          {deck.isPending ? (
-            <ActivityIndicator className="flex-1" />
-          ) : deck.isError && cards.length === 0 ? (
-            <View className="flex-1 items-center justify-center gap-3">
-              <Text className="text-muted-foreground">
-                Could not load this. Check your connection.
-              </Text>
-              <Pressable accessibilityRole="button" onPress={() => void deck.refetch()}>
-                <Text className="text-primary">Try again</Text>
-              </Pressable>
-            </View>
+          {read !== "ready" ? (
+            <QueryState query={deck} size="screen" />
           ) : top ? (
             <View className="flex-1">
               {behind
@@ -553,6 +545,13 @@ export default function DeckScreen() {
                 />
               </SwipeCard>
             </View>
+          ) : more ? (
+            <ReadNotice
+              testID="deck-more-away"
+              state="away"
+              title={t("The next cards are not on this phone")}
+              size="screen"
+            />
           ) : (
             <EndState
               scope={scope}

@@ -91,6 +91,11 @@ type EngineDescriptor struct {
 	// their manifest.
 	Schema *schema.ComponentSchema
 
+	// SideEffects returns what the engine does outside kapi with params, such
+	// as sending the text to a model. The segmentation tool's contract holds
+	// them, so a project's redaction rules cover the engine. Nil means none.
+	SideEffects func(params map[string]any) []schema.SideEffect
+
 	// New builds the Segmenter from the shared base options and the engine's
 	// parameters. params is the subset of the unified config map relevant to this
 	// engine; built-in engines decode it into their own config, plugin engines

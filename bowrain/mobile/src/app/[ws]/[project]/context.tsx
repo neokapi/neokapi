@@ -14,12 +14,12 @@ import type {
   ContextTranslation,
   WordingEdit,
 } from "@neokapi/bowrain-client";
-import { useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Pressable, Text, View } from "react-native";
+import { Alert, AppState, Pressable, Text, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
@@ -58,6 +58,9 @@ import {
   sinceHasNews,
   widestReach,
 } from "../../../lib/contextDeck";
+import { ReadNotice } from "../../../components/List";
+import { OnlineOnly } from "../../../components/OnlineOnly";
+import { useOnline } from "../../../lib/online";
 
 const STACK = 2;
 
@@ -109,6 +112,11 @@ export default function ContextSessionScreen() {
     setDecided([]);
     setLater([]);
     setNotice(null);
+    // The server deals the cards, so a session starts online only.
+    if (!onlineManager.isOnline()) {
+      setPhase({ kind: "failed" });
+      return;
+    }
     try {
       const session = await client.startContextSession(ws, project, {
         coauthored: coauthoredRef.current,
@@ -145,6 +153,15 @@ export default function ContextSessionScreen() {
       endRef.current();
     };
   }, []);
+
+  // A session that could not start offline starts once there is a connection.
+  const online = useOnline();
+  const waitsForConnection = useRef(false);
+  useEffect(() => {
+    if (phase.kind !== "failed") waitsForConnection.current = false;
+    else if (!online) waitsForConnection.current = true;
+    else if (waitsForConnection.current) void startRef.current();
+  }, [online, phase.kind]);
 
   const session = phase.kind === "session" || phase.kind === "ending" ? phase.session : null;
   const cards = session?.cards ?? [];
@@ -343,16 +360,13 @@ export default function ContextSessionScreen() {
 
       <View className="flex-1 px-5 pt-3 pb-6">
         {phase.kind === "starting" || phase.kind === "ending" ? (
-          <ActivityIndicator className="flex-1" />
+          <ReadNotice state="loading" size="screen" />
         ) : phase.kind === "failed" ? (
-          <View className="flex-1 items-center justify-center gap-3">
-            <Text className="text-muted-foreground">
-              Could not load this. Check your connection.
-            </Text>
-            <Pressable accessibilityRole="button" onPress={() => void start()}>
-              <Text className="text-primary">Try again</Text>
-            </Pressable>
-          </View>
+          <ReadNotice
+            state={online ? "failed" : "away"}
+            onRetry={() => void start()}
+            size="screen"
+          />
         ) : phase.kind === "summary" ? (
           <Summary end={phase.end} onMore={() => void start()} onStop={() => router.back()} />
         ) : sinceCard ? (
@@ -369,10 +383,11 @@ export default function ContextSessionScreen() {
             <SwipeCard
               key={contextCardId(top)}
               ref={swipeRef}
-              canApprove={canKeep}
-              canReject={canReject}
+              canApprove={canKeep && online}
+              canReject={canReject && online}
               canFix={false}
               onApproveRefused={() => {
+                if (!online) return;
                 // The card states its own reason; repeating it in a banner
                 // shows the same sentence twice.
                 if (keepRefusedShown(top)) {
@@ -410,7 +425,7 @@ export default function ContextSessionScreen() {
         onClose={() => setOriginOf(null)}
       />
 
-      {top?.translation && canKeep && !sinceCard ? (
+      {top?.translation && canKeep && !sinceCard && online ? (
         <TranslationEdit
           translation={top.translation}
           keep={suggests ? copy.keep : t("Keep your wording")}
@@ -421,24 +436,26 @@ export default function ContextSessionScreen() {
       ) : null}
 
       {top && !sinceCard ? (
-        <ActionBar
-          canApprove={canKeep}
-          canReject={canReject}
-          showFix={false}
-          canUndo={false}
-          onUndo={() => {}}
-          labels={{
-            approve: copy.keep,
-            approveHint: copy.keepHint,
-            approveDenied: keepRefusedText(keepRefusedReason(top) ?? "own_work"),
-            reject: copy.retire,
-            rejectHint: copy.retireHint,
-          }}
-          onAction={(a) => {
-            if (swipeRef.current) swipeRef.current.swipe(a);
-            else onAction(a);
-          }}
-        />
+        <OnlineOnly className="mx-5 min-h-18">
+          <ActionBar
+            canApprove={canKeep}
+            canReject={canReject}
+            showFix={false}
+            canUndo={false}
+            onUndo={() => {}}
+            labels={{
+              approve: copy.keep,
+              approveHint: copy.keepHint,
+              approveDenied: keepRefusedText(keepRefusedReason(top) ?? "own_work"),
+              reject: copy.retire,
+              rejectHint: copy.retireHint,
+            }}
+            onAction={(a) => {
+              if (swipeRef.current) swipeRef.current.swipe(a);
+              else onAction(a);
+            }}
+          />
+        </OnlineOnly>
       ) : null}
     </SafeAreaView>
   );

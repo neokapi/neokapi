@@ -10,6 +10,7 @@ import { Cell, Section } from "../components/Grouped";
 import { QueryState } from "../components/List";
 import { EmptyState } from "../components/home/parts";
 import { useAuth } from "../lib/auth";
+import { useReadState } from "../lib/readState";
 
 export default function ReviewLanguagesPicker() {
   const { client } = useAuth();
@@ -24,11 +25,12 @@ export default function ReviewLanguagesPicker() {
     },
   });
 
+  useReadState(all);
   if (!all.data) {
     return (
       <View className="bg-background flex-1">
         <Stack.Screen options={{ title: t("Languages you review") }} />
-        <QueryState query={all} />
+        <QueryState query={all} size="screen" />
       </View>
     );
   }

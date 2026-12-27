@@ -229,6 +229,7 @@ export function Shelf({
   loadingMore = false,
   onEndReached,
   children,
+  counted = true,
   testID,
 }: {
   shelf: ShelfData;
@@ -242,6 +243,8 @@ export function Shelf({
   onEndReached?: () => void;
   /** Drawn in place of the cards: a loading or failed state, or another layout. */
   children?: ReactNode;
+  /** False until the shelf has loaded: an unknown count is not shown as zero. */
+  counted?: boolean;
   testID?: string;
 }) {
   const items = [...shelf.items, ...(more ?? [])];
@@ -252,7 +255,9 @@ export function Shelf({
         <Text accessibilityRole="header" className="text-foreground text-lg font-semibold">
           {title}
         </Text>
-        <Text className="text-muted-foreground text-base tabular-nums">{count}</Text>
+        {counted ? (
+          <Text className="text-muted-foreground text-base tabular-nums">{count}</Text>
+        ) : null}
       </View>
       {controls ? (
         <ScrollView

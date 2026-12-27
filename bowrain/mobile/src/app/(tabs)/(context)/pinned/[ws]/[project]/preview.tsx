@@ -16,6 +16,7 @@ import { useAuth } from "../../../../../../lib/auth";
 import { languageLabel } from "../../../../../../lib/feed";
 import { usePinned } from "../../../../../../lib/pinned";
 import { routeValue } from "../../../../../../lib/routeParams";
+import { OnlineOnly } from "../../../../../../components/OnlineOnly";
 
 function Fact({ value, label, tone }: { value: number; label: string; tone?: string }) {
   return (
@@ -164,18 +165,20 @@ export default function PreviewChange() {
           accessibilityLabel="Say instead"
           className="bg-card border-border text-foreground min-h-11 rounded-xl border px-3 text-base"
         />
-        <Pressable
-          testID="preview-run"
-          accessibilityRole="button"
-          disabled={!ready || impact.isPending}
-          onPress={() => impact.mutate()}
-          className={`bg-primary min-h-11 flex-row items-center justify-center gap-2 rounded-full px-5 active:opacity-80 ${
-            !ready ? "opacity-40" : ""
-          }`}
-        >
-          {impact.isPending ? <ActivityIndicator color="white" /> : null}
-          <Text className="text-primary-foreground text-base font-semibold">Preview</Text>
-        </Pressable>
+        <OnlineOnly>
+          <Pressable
+            testID="preview-run"
+            accessibilityRole="button"
+            disabled={!ready || impact.isPending}
+            onPress={() => impact.mutate()}
+            className={`bg-primary min-h-11 flex-row items-center justify-center gap-2 rounded-full px-5 active:opacity-80 ${
+              !ready ? "opacity-40" : ""
+            }`}
+          >
+            {impact.isPending ? <ActivityIndicator color="white" /> : null}
+            <Text className="text-primary-foreground text-base font-semibold">Preview</Text>
+          </Pressable>
+        </OnlineOnly>
       </View>
       {impact.data ? (
         <Answer ans={impact.data} />

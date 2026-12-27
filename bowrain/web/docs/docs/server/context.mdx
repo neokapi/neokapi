@@ -1,281 +1,98 @@
 ---
-title: Context
-sidebar_label: Context
-description: Keep a workspace's voice, terms and decisions in one place. See where each one applies, and what a change does to your content before anyone approves it.
-keywords: [context graph, voice profile, concepts, terms, relations, markets, suggestions, decisions, rules, governance, custodians, observations, bowrain]
+sidebar_position: 1
+title: Set up your context
+sidebar_label: Set up your context
+description: Give Bowrain your voice and your terms, choose where each applies and who looks after it, and see how closely your content keeps to them.
+keywords: [context, voice profile, terms, rules, setup, custodians, compliance, channels, bowrain]
 ---
 
-import { ThemedVideo } from "@neokapi/docs-shared";
-import { PhaseFlow, SwimlaneDiagram } from "@neokapi/docs-shared";
+import { ThemedImage } from "@neokapi/docs-shared";
 
-# Context
+# Set up your context
 
-**Context** holds what your team has decided about how you write: the voice, the
-terms, where each one applies, and who decided it. Before a change takes
-effect, it shows you what that change does to the content you already have.
+**Context** holds what your team has decided about how you write. Bowrain drafts with it
+and checks every text against it, so set it up before you add a lot of content.
 
-| Page | What you do there |
+## Four steps {#the-steps}
+
+1. **Get a first draft.** A [context scan](/server/context-scan) reads your site, files
+   or style guide, and drafts a voice and terms. You can also
+   [write a voice](/server/context-voice#changing-a-voice) or
+   [add terms](/server/terminology#adding-concepts) yourself.
+2. **Set the voice for each project.** Pick the project, open **General** in
+   **Settings**, and choose it under **Voice profile**. A voice that is set nowhere
+   checks nothing. In a repository, you can set it in
+   [`kapi.yaml`](/connect/kapi-yaml).
+3. **Decide on the terms.** Bowrain suggests them from your content. The
+   [review plan](/reviewing-a-large-project) shows which ones matter most.
+4. **Choose who looks after it.** Give at least one more person permission to manage
+   the voice and the terms, so that [a second person](/server/changes) can approve.
+   See [Members and roles](/server/members-and-roles#custodians-and-points).
+
+## Where to find it {#where-to-find-it}
+
+| Under **Context** | What you do there |
 | --- | --- |
-| Explore | See your content, its terms and its rules on a map, and open a text in its document |
-| [Terms](#concepts) | Read and edit the terms, in every language |
-| Rules | See the rules of one project: who kept each one, when, and where it applies |
-| Voice | Edit [the voice](/server/context-voice). See [where it applies](#profiles), and [how closely your content keeps to it](#the-dashboard-and-the-decision-inbox) |
-| [Content memory](/server/translation-memory) | Search and correct the approved wording |
+| **Explore** | See your content, terms and rules on a map, and open a text in its document |
+| **Terms** | Find, add and change [terms](/server/terminology) in every language |
+| **Rules** | See the rules of one project: who kept each one, when, and where it applies |
+| **Voice** | Change [the voice](/server/context-voice), and see [where it applies](#profiles) and [how closely your content keeps to it](#the-dashboard-and-the-decision-inbox) |
+| **Content memory** | Search and correct [approved wording](/server/translation-memory) |
 
-What waits for a decision is in [Review](/server/review). A [change](#changes) that
-needs a second person is there too.
+Questions that wait for an answer are in [Review](/server/review).
 
-To get a first draft from content you already have, run a
-[context scan](/server/context-scan).
+## See where a voice applies {#profiles}
 
-<ThemedVideo
-  sources={{
-    light: "/video/bowrain-web/bowrain-web-governance-light.webm",
-    dark: "/video/bowrain-web/bowrain-web-governance-dark.webm",
-  }}
-  outdated="wording"
-/>
+Open **Voice**, then **Where it applies**. There is one card for each part of your
+content that is written its own way, such as a brand, a product or a channel. The card
+**Brand** is for everything that belongs to no such part.
 
-## Where it applies {#profiles}
+A card shows the voice, the terms, the latest check, what waits for review, and who
+looks after that part. Two parts with the same voice show the same score.
 
-Open **Voice**, then select **Where it applies**. The page has one card for each
-part of your content that is written its own way: a brand, a product, a channel, a
-market. The card for content that belongs to none of these is labelled **Brand**,
-and applies to the whole workspace.
-
-A card shows the voice profile and terms that apply there, the latest check
-results, what waits for review, and who looks after it. Open it to see the
-projects and collections it covers. If a part has not been checked, its card
-shows that.
-
-A check score belongs to a **voice profile**. Two parts that share a voice
-profile show the same score, and the card shows that they share it.
-
-Bowrain builds the cards from what your projects declare. In a repository, you set
-the product, channel or brand of each collection in `kapi.yaml`, and
-[a push](/connect/push-and-pull#what-a-push-sends) sends that along with the
-content.
+The parts come from your projects. In a repository, you set the product, channel or
+brand of each collection in `kapi.yaml`, and
+[a push](/connect/push-and-pull#what-a-push-sends) sends it. See
+[The context graph](/getting-started/the-context-graph) for how to divide your content.
 
 ### Who looks after each part {#who-holds-a-point}
 
-A **custodian** is a member who may change the voice or the terms there, through
-the `manage_voice` or `manage_terms` permission. The card lists them. A part with
-no custodian is marked, and its content is still processed as usual. Custodians
-count towards your seats. See
-[Members and roles](/server/members-and-roles#custodians-and-points).
+A **custodian** is a member who may change the voice or the terms of a part. A part
+without one is marked. Its content still ships, and approvals go to the workspace owner.
+Custodians [count towards your seats](/server/billing-and-credits#custodians).
 
-### Adding a new kind of difference {#axes}
+### Add a new part {#axes}
 
-Your content may differ in a way the project does not declare yet, such as by
-market or by audience. A [context scan](/server/context-scan) can suggest it.
-When you approve it, the next `kapi pull` writes it to `kapi.yaml`, under
-`defaults.coordinates`, for you to review and commit. A new product or channel
-is written to the collection you approved it for.
-
-Bowrain accepts content for it once the changed `kapi.yaml` has been pushed.
+A [context scan](/server/context-scan#what-a-scan-proposes) can suggest one, such as an audience you
+write for differently. After you approve it, the next `kapi pull` writes it to
+`kapi.yaml`. It works once that file is committed and pushed.
 
 ### One channel under two names {#channel-names}
 
-Two projects may use different names for the same channel. Bowrain lists likely
-pairs. Answer **One channel** or **Two channels**, and that pair does not come up
-again. The projects keep the names they have.
+When two projects seem to use different names for one channel, Bowrain asks. Answer **One
+channel** or **Two channels**. The projects keep the names they have.
 
-## Terms {#concepts}
+## See how closely your content keeps to it {#the-dashboard-and-the-decision-inbox}
 
-A **concept** is one meaning. It groups the words for that meaning in every
-language, with a definition, and each word has its own status. You can forbid an
-old name and keep the new one on the same concept. See
-[Review a term in each language](/server/terminology#review-a-term).
+Open **Voice**, then **Compliance**. Each project has its voice, its average score, the
+trend and the date. A score below the bar you set in the voice has a colour of its own.
 
-**Terms** is a list of concepts beside a detail pane. Search it, or narrow it by term
-status or market. Select a concept to see:
+**Score** shows one project by day. The trend starts on the first day every translation
+has a score, and leaves out the days when some were still waiting.
 
-- its **terms** in each language with their status, and what to write instead of
-  a deprecated or forbidden one;
-- **where it came from**: its domain and voice profile, where it applies, and who
-  added it and changed it last;
-- its **relations** to other concepts;
-- its **history**, the **discussion** about it and the **evidence** for it, one
-  tab each.
+To see who changed the context, open **What changed** on **Home**, then **Filter**, and
+choose **Context**.
 
-A link to a concept from anywhere in Bowrain opens the list with that concept
-selected.
+## Use it outside Bowrain {#the-hub-in-the-desktop-app-ci-and-assistants}
 
-## Relations {#relations}
-
-A relation describes how two concepts belong together: one is broader than another,
-one replaces another, one is what to use instead, or one is a competitor's name.
-The [framework terms reference](https://neokapi.github.io/framework/terminology)
-lists every kind.
-
-<PhaseFlow
-  nodes={[
-    { label: "e-shop", sub: "forbidden term" },
-    { label: "Store", sub: "preferred term", edge: "replaced_by" },
-    { label: "Commerce", sub: "broader concept", edge: "broader" },
-  ]}
-  caption="A retired term is replaced by the preferred one, which belongs to a broader concept."
-/>
-
-The detail pane lists a concept's relations, one line each. Select the other
-concept to open it. **Relate** adds a relation, and the cross on a line removes
-one. A replacement relation [needs review](#changes) before it applies. The
-others apply directly.
-
-A relation can apply in one market only, or only between two dates.
-
-## Markets {#markets}
-
-A **market** is a name for a group of languages, such as `dach` for `de-DE`,
-`de-AT` and `de-CH`. A term's status can differ per market: forbidden in Germany
-and permitted elsewhere, for example. The detail pane shows which markets cover
-each language, and the list can be narrowed to one market. Your plan sets how
-many markets you can have; see
-[Billing and credits](/server/billing-and-credits#markets-and-brands).
-
-## A concept's history {#the-concept-story}
-
-The **History** tab shows how a term got the way it is. It lists, newest first
-and with the person and the time:
-
-- each edit to the concept, with the status or relation it changed;
-- the evidence and comments people added;
-- the changes that touched it, and who approved them.
-
-### Evidence: what others say {#observations-what-others-say}
-
-You can attach outside evidence to a concept: what customers write in support
-tickets, a competitor's phrasing, a style guide, a legal requirement. Each piece
-has a quote and a source, and can name a language and a market. Evidence helps
-people decide. No check enforces it.
-
-### Comments {#comments}
-
-Comment on a concept, or on a change that waits for review. Resolved threads
-stay in the history.
-
-## Voice and corrections {#voice-and-corrections}
-
-**Voice** lists your voice profiles and the corrections people made. When the same
-correction comes back, it becomes a suggestion, and a reviewer decides whether
-it becomes a rule. See [Voice and corrections](/server/context-voice).
-
-## Changes {#changes}
-
-Some decisions reach a lot of content at once, such as forbidding a term. Bowrain
-holds these for a second person. In [**Review**](/server/review), **Changes** lists
-them, and nothing takes effect until the change is applied.
-
-| It comes from | How |
-| --- | --- |
-| **Terms** | You make an edit that needs review and choose **Send for review** |
-| [Review](/server/review#correct-the-context-from-the-session) | Someone marks a word in the source as preferred or forbidden |
-| A repository | `kapi push` or `kapi context sync` sends the edit and prints a link to it |
-
-Open a change to decide on it:
-
-- **What it changes** lists each edit. While the change is a draft, you can remove
-  one.
-- **Where it applies** shows the text it affects, one place at a time in its
-  document, and how much must be written or reviewed again.
-- Below that is what reviewers said. Depending on your permissions you can send it
-  for review, approve it, reject it, apply it, or discard it.
-
-## Which edits need review {#tiered-governance}
-
-Most edits apply directly: a definition, a domain, a new translation, most relations,
-and approving a proposed term. These need a second person:
-
-- making a term preferred or forbidden, lifting a ban, or removing a preferred or
-  forbidden term;
-- marking a term do-not-translate, or clearing that;
-- changing where a preferred, forbidden or do-not-translate term applies, such as
-  limiting it to one brand, or lifting that limit;
-- keeping a suggested word rule in a repository;
-- saying that one concept replaces another, or taking that back;
-- deleting a concept.
-
-<SwimlaneDiagram
-  actors={[
-    { label: "Author", sub: "manage_terms", role: "io" },
-    { label: "Reviewer", sub: "manage_voice", role: "qa" },
-    { label: "Context", sub: "the workspace" },
-  ]}
-  messages={[
-    { from: 0, to: 0, label: "make the edit" },
-    { from: 0, to: 1, label: "send for review" },
-    { from: 1, to: 1, label: "read the effect", detail: "nothing changes yet" },
-    { from: 1, to: 1, label: "approve", detail: "reviewer ≠ author" },
-    { from: 1, to: 2, label: "apply", detail: "the edits are in force" },
-  ]}
-  caption="Someone other than the author reviews the change before it applies."
-/>
-
-Everyone who added an edit to a change counts as an author, so none of them can
-approve it. Whoever approves or rejects a change manages every term in it, in
-each project the term applies in and in
-[their part of the content](/server/members-and-roles#project-level-members).
-The page of a change shows who that is. Until the change is applied, the person
-who wrote it can withdraw it.
-
-If you own the workspace and nobody else can approve any edit of a change you
-wrote, it applies when you send it. The activity and the audit log show that you
-approved it alone. It doesn't come back to your **Review**, unless an agent or
-somebody else changes it. When another member can approve some of the edits but
-not all, the page lists the terms of those edits, and you send them as a separate
-change.
-
-A change takes no more edits once it is sent for review. If its reviewer can no
-longer approve it when it is applied, for example because they left the workspace
-or a term moved to another brand, nothing is applied and the change waits for
-approval again.
-
-Bowrain checks each edit again when the change is applied. Suppose you ask to
-remove a German term, and a colleague forbids that term in the meantime. Applying
-stops, because the term is no longer what you decided about. Find out why it
-was forbidden before you ask again.
-
-While a change waits, only a reviewer, or the person who sent all of it, can take
-it out of review. If you may edit terms but not review, your **Not a rule** on the
-same rule is saved as a suggestion, and the page shows whose change is waiting.
-`kapi push` and `kapi context sync` print the same.
-
-Answering a question in a project's [term review](/server/terminology#review-a-term)
-is already a review, so it needs no second step. The workspace's policy can still
-prevent you from approving wording you wrote yourself.
-
-## How closely your content keeps to its voice {#the-dashboard-and-the-decision-inbox}
-
-Open **Voice**, then select **Compliance**. Each project has a row: its voice
-profile, the average score of its translations, the trend, and when that was
-recorded. A score below the bar you set in the profile has a colour of its own.
-
-**Score** shows one project: the average, each dimension, and the trend by day.
-Every translation counts with the words it has now. The trend starts on the first
-day the project has a score for every translation, and a day on which some still
-waited is left out.
-
-**What changed** on **Home** has what people did to the context. Open **Filter** and
-choose **Context** to see only that.
-
-## In the desktop app, a repository and an agent {#the-hub-in-the-desktop-app-ci-and-assistants}
-
-- **Desktop.** The desktop app shows the same screens and needs a connection.
-- **Repository.** [`kapi pull`](/connect/push-and-pull#what-a-pull-writes) brings the
-  terms and rules to the checkout, and
-  [`kapi check --ship`](/connect/ci#check-the-words-your-team-decided-on) then checks
-  against them without a connection. [`kapi push`](/connect/push-and-pull#what-a-push-sends)
-  sends edits back. An edit that needs review waits under **Changes**, and your
-  next push from the same project replaces it. When two people change the same
-  concept, the second change is rejected at the merge if the first one changed what
-  it started from.
-- **Agent.** A [connected agent](/connect/mcp) searches the same terms and reads a
-  concept's history.
+- **In a repository**, [`kapi pull`](/connect/push-and-pull#what-a-pull-writes) brings
+  the voice and terms to your files, and
+  [`kapi check --ship`](/connect/ci#check-the-words-your-team-decided-on) checks against
+  them without a connection.
+- **In an AI assistant**, a [connected agent](/connect/mcp) looks up the same terms.
 
 ## Related {#related}
 
-- [The context graph](/getting-started/the-context-graph): where each rule
-  applies.
-- [Voice and corrections](/server/context-voice): how a correction becomes a rule.
-- [Security and privacy](/server/security-and-privacy): separation of duties, in
-  detail.
+- [Changes that need a second person](/server/changes)
+- [The context graph](/getting-started/the-context-graph): why a rule has a place
+- [Review a large project](/reviewing-a-large-project)

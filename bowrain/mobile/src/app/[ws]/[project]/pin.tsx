@@ -5,13 +5,17 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { parseRef, refString } from "../../../lib/explore";
 import { usePinned, usePinnedChanges } from "../../../lib/pinned";
 import { routeValue } from "../../../lib/routeParams";
+import { QueryState } from "../../../components/List";
+import { OnlineOnly } from "../../../components/OnlineOnly";
+import { useOnline } from "../../../lib/online";
+import { useReadState } from "../../../lib/readState";
 
 export default function PinSheet() {
   const [muted, primary] = useCSSVariable(["--color-muted-foreground", "--color-primary"]).map(
@@ -31,6 +35,8 @@ export default function PinSheet() {
   const subject = parsed ? { ...parsed, label: routeValue(params.label) } : undefined;
   const pinned = usePinned(scope);
   const changes = usePinnedChanges(scope);
+  const read = useReadState(pinned);
+  const online = useOnline();
   const [name, setName] = useState("");
   const busy = changes.pin.isPending || changes.unpin.isPending || changes.create.isPending;
   const failed = changes.pin.isError || changes.unpin.isError || changes.create.isError;
@@ -59,9 +65,9 @@ export default function PinSheet() {
           </Text>
         ) : null}
       </View>
-      {pinned.isPending ? (
-        <View className="h-16 justify-center">
-          <ActivityIndicator />
+      {read !== "ready" ? (
+        <View className="px-6">
+          <QueryState query={pinned} size="inline" />
         </View>
       ) : (pinned.data ?? []).length > 0 ? (
         <View className="bg-card mx-4 overflow-hidden rounded-2xl">
@@ -72,8 +78,8 @@ export default function PinSheet() {
                 key={c.id}
                 testID={`pin-collection-${c.id}`}
                 accessibilityRole="switch"
-                accessibilityState={{ checked: on, disabled: busy }}
-                disabled={busy || !subject}
+                accessibilityState={{ checked: on, disabled: busy || !online }}
+                disabled={busy || !online || !subject}
                 onPress={() =>
                   subject && (on ? changes.unpin : changes.pin).mutate({ id: c.id, ref: subject })
                 }
@@ -103,30 +109,32 @@ export default function PinSheet() {
       ) : null}
       <View className="gap-2 px-4">
         <Text className="text-muted-foreground px-2 text-sm uppercase">New collection</Text>
-        <View className="flex-row items-center gap-2">
-          <TextInput
-            testID="pin-new-name"
-            value={name}
-            onChangeText={setName}
-            placeholder="Collection name"
-            placeholderTextColor={muted}
-            accessibilityLabel="New collection"
-            returnKeyType="done"
-            onSubmitEditing={create}
-            className="bg-card border-border text-foreground min-h-11 flex-1 rounded-xl border px-3 text-base"
-          />
-          <Pressable
-            testID="pin-new-create"
-            accessibilityRole="button"
-            disabled={!name.trim() || busy}
-            onPress={create}
-            className={`bg-primary min-h-11 justify-center rounded-full px-4 active:opacity-80 ${
-              !name.trim() || busy ? "opacity-40" : ""
-            }`}
-          >
-            <Text className="text-primary-foreground text-base font-semibold">Create</Text>
-          </Pressable>
-        </View>
+        <OnlineOnly>
+          <View className="flex-row items-center gap-2">
+            <TextInput
+              testID="pin-new-name"
+              value={name}
+              onChangeText={setName}
+              placeholder="Collection name"
+              placeholderTextColor={muted}
+              accessibilityLabel="New collection"
+              returnKeyType="done"
+              onSubmitEditing={create}
+              className="bg-card border-border text-foreground min-h-11 flex-1 rounded-xl border px-3 text-base"
+            />
+            <Pressable
+              testID="pin-new-create"
+              accessibilityRole="button"
+              disabled={!name.trim() || busy}
+              onPress={create}
+              className={`bg-primary min-h-11 justify-center rounded-full px-4 active:opacity-80 ${
+                !name.trim() || busy ? "opacity-40" : ""
+              }`}
+            >
+              <Text className="text-primary-foreground text-base font-semibold">Create</Text>
+            </Pressable>
+          </View>
+        </OnlineOnly>
         {failed ? (
           <Text className="text-reject px-2 text-sm">That did not go through. Try again.</Text>
         ) : (

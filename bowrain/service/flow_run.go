@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -236,8 +237,27 @@ func (s *FlowService) storeFlowToolNodes(def *flow.FlowDefinition) ([]flow.FlowN
 		if !s.toolReg.Has(registry.ToolID(n.Name)) {
 			return nil, refusal.Newf("flow %q: unknown tool %q", def.ID, n.Name)
 		}
+		if err := s.checkWithholds(def, n); err != nil {
+			return nil, err
+		}
 	}
 	return nodes, nil
+}
+
+// checkWithholds refuses a flow whose redact step has neither rules nor kinds
+// of names to withhold. The steps after it would read every value. The server
+// has no rules of its own to give the step: a project's rules file stays on the
+// machine the project is on, so a built-in flow with a redact step has none
+// here.
+func (s *FlowService) checkWithholds(def *flow.FlowDefinition, n flow.FlowNode) error {
+	info := s.toolReg.ResolveToolInfo(registry.ToolID(n.Name), n.Config)
+	if info == nil || !info.WithholdsNothing {
+		return nil
+	}
+	if def.Source == registry.SourceBuiltIn {
+		return refusal.Newf("%s has no redaction rules on the server, so it would withhold nothing, and it did not run. Run it with kapi, in a project whose kapi.yaml sets the rules", def.Name)
+	}
+	return refusal.Newf("the redact step of %s has no rules, so it would withhold nothing, and the flow did not run. Choose the kinds of names to withhold in the step's settings, and put a step that finds them ahead of it", cmp.Or(def.Name, def.ID))
 }
 
 // runItemPasses streams one item's blocks through the flow once per locale

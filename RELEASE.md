@@ -247,6 +247,27 @@ GitHub Actions repo secrets used by `release.yml`:
   Certum code-signing root isn't in the Mac's TLS bundle. Windows trusts it
   (Certum is in the Microsoft Trusted Root Program). For the real check, run
   `signtool verify /pa kapi.exe` on Windows.
+- **The assets of either track:**
+  ```bash
+  gh release view bowrain-v2.1.0 --json assets -q '.assets[].name'
+  ```
+- **Bowrain from Homebrew:** `brew install --cask neokapi/tap/bowrain` installs the
+  released version. `kapi plugin list` shows the version of the plugin.
+- **Download links:** `release-docs.yml` writes the links of the new assets into the
+  installation page and opens a pull request. The Windows links follow once
+  `make release-windows` or `make release-bowrain-windows` has uploaded the signed
+  files. Review and merge it.
+
+## Removing a failed release
+
+Only an administrator can delete a release tag (see [Release tags](#release-tags)).
+For a kapi release the tag is `v1.3.4`.
+
+```bash
+gh release delete bowrain-v2.1.0 --yes
+git push origin :refs/tags/bowrain-v2.1.0
+git tag -d bowrain-v2.1.0
+```
 
 ## Troubleshooting
 

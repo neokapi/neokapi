@@ -1,110 +1,19 @@
 ---
-sidebar_position: 5
+sidebar_position: 3
 title: Terms
-description: Decide what a term means, review its wording in each language and see which projects use it.
+description: Decide which word to use for a meaning in every language, add and change terms, and choose which projects follow them.
+keywords: [terms, concept, preferred, forbidden, do not translate, markets, relations, import, csv, tbx, bowrain]
 ---
 
-import { PhaseFlow, ThemedImage, ThemedVideo } from "@neokapi/docs-shared";
+import { ThemedImage } from "@neokapi/docs-shared";
 
 # Terms
 
-A **concept** is one meaning. A **term** is a word or phrase for that
-meaning in one language. In “Open the dashboard”, *dashboard* means the
-screen that summarizes activity. A vehicle dashboard needs a separate
-concept, even if the English word is identical.
+A **term** is a word your team has decided on. The words for one meaning, in all your
+languages, belong together in one **concept**. The *dashboard* on a screen and the
+*dashboard* in a car are two concepts.
 
-## Review a term in each language {#review-a-term}
-
-Start in the project's [review plan](/reviewing-a-large-project). Under
-**Context**, it lists the terms to decide on and the languages that still miss a
-word. An article can pass its checks and still use a term nobody has decided on.
-
-<PhaseFlow
-  nodes={[
-    { label: "Help articles", sub: "this project", role: "io" },
-    { label: "Activity summary screen", sub: "dashboard · English", edge: "keep the source term", role: "annotate" },
-    { label: "tableau de bord", sub: "French", edge: "review the translation", role: "translate" },
-    { label: "Ouvrez le tableau de bord.", sub: "one use in an article", edge: "check the article", role: "qa" },
-  ]}
-  caption="Keeping the French term gives the checks a wording to look for wherever the English term applies."
-/>
-
-1. **Read the example.** Open [**Review**](/server/review), then
-   **Suggestions**. A suggested term shows its definition, who proposed it and
-   where the project writes it. Choose **Keep** if the meaning fits this project,
-   or **Not a term** to leave it out of later scans. A term you keep applies
-   to this project until someone [applies it everywhere](#where-a-concept-applies).
-2. **Decide the translation.** The suggested word in each language you review
-   has a row of its own. **Keep** makes it preferred. To use *tableau de bord* in
-   place of the suggestion, write it in the field first. **Add form** adds
-   another form of the word, such as the plural. **Reject** turns that wording
-   down for this concept and language, and the source term stays in place. If the
-   concept also applies in projects whose terms you do not manage, the button is
-   **Suggest**. Somebody who manages the terms in all of them sees your word and
-   decides.
-3. **Check a use.** In the [editor](/server/translation-editor), open the
-   French article and inspect the term beside the sentence. If *tableau de
-   bord* is the only accepted wording, “Ouvrez le panneau” misses the term.
-   Correct the sentence and check again. Approving one sentence and choosing
-   the term for future articles are separate decisions.
-
-On your phone, each suggestion is a card. Swipe right to keep it and left to
-turn it down. To use your own word, choose **Edit**, then **Keep your wording**.
-
-If a name must stay unchanged in every language, request a reviewed
-**do-not-translate** change for the concept. Once it takes effect, checks
-look for the original name, and no language needs a word of its own.
-
-### When a language still needs a term {#when-a-language-still-needs-a-term}
-
-A missing word counts from the moment you keep the term, before Bowrain has a
-suggestion ready. The plan shows
-[what the suggestions wait for](/reviewing-a-large-project#2-context). A colleague
-may have to decide, because they review that language or because you made the
-suggestion yourself.
-
-**Review context** in the plan opens the project's suggestions in
-[**Review**](/server/review). To change the terms you already have, open
-**Context**, then **Terms**. To bring in words your team decided on elsewhere,
-[import them](#adding-concepts).
-
-<ThemedVideo
-  sources={{
-    light: "/video/bowrain-web/bowrain-web-governance-light.webm",
-    dark: "/video/bowrain-web/bowrain-web-governance-dark.webm",
-  }}
-  outdated="interface"
-  outdatedNote="Terms and Content memory show a list beside a detail pane."
-/>
-
-### Who can keep a term {#who-can-keep-a-term}
-
-Someone other than its author keeps a term. The card shows who wrote it: the
-person or the tool that last changed its wording. A note or a relation that
-someone adds later does not change that, and neither does approving the term.
-
-| Who wrote it | Who can keep it |
-| --- | --- |
-| A member, in Bowrain or with their own API token | Another member |
-| A member, in a repository | Another member than the one who pushed it |
-| A member, in a [change](/server/context#changes) | Another member, such as the one who applied the change |
-| A tool, with its own token | The member who issued the token, or another member. Where the workspace [warns or blocks](/server/members-and-roles#governance-controls), the issuer reviews it first and another member decides |
-
-You need permission to manage terms. When you are the workspace's only member,
-you keep your own.
-
-## Opening the terms {#opening-the-concepts-page}
-
-Open **Context**, then **Terms**. The page is the same whichever project you have
-picked, because the projects of a workspace share one terms store. A link to one
-concept, from Activity or a review, opens the list with that concept selected.
-
-## The list {#the-list}
-
-The page is a list of concepts beside a detail pane. Each row shows the term the
-concept is headed by, that term's status, and how many languages the concept has
-terms in. A concept is headed by its term in the language most of your projects
-are written in.
+Open **Context**, then **Terms**. All projects of a workspace share one list.
 
 <ThemedImage
   alt="The list of terms beside a concept's detail pane"
@@ -114,91 +23,59 @@ are written in.
   }}
 />
 
-- **Search**, at the top of the list, matches term text as you type.
-- **Status** narrows the list to concepts with a term in that status.
-- **Market** narrows it to one market. It appears once the workspace defines
-  markets.
-- **Show more**, at the foot of the list, reads the next page.
+## What the status does {#term-lifecycle-statuses}
 
-The server returns one page of results at a time. While the list has focus, the
-arrow keys, `j` and `k` move the selection.
+| Status | What it means for a text |
+| --- | --- |
+| **Preferred** | Use this one |
+| **Approved** | You can use it |
+| **Admitted** | You can use it, but another one is preferred |
+| **Deprecated** | Retired. Use the word under **Write instead** |
+| **Forbidden** | Must not be used |
+| **Proposed** | Nobody has approved it yet |
 
-A change that waits for review sits above the list, with **Review** to open it.
-New concepts in it join the list once the change is approved.
+A name that stays the same everywhere is marked **Do not translate**, and needs no word
+in any language.
 
-## Term lifecycle statuses {#term-lifecycle-statuses}
+## Decide on a suggested term {#review-a-term}
 
-Each term has a status:
+Bowrain suggests terms from your content. They are in [**Review**](/server/review) under
+**Suggestions**, and the [review plan](/reviewing-a-large-project) shows which languages
+still miss a word.
 
-| Status         | Meaning                                            |
-| -------------- | -------------------------------------------------- |
-| **Preferred**  | The recommended term; use this one                 |
-| **Approved**   | Accepted for use                                   |
-| **Admitted**   | Acceptable but not preferred                       |
-| **Deprecated** | Retired; replace it with the term to write instead |
-| **Proposed**   | Under review, not yet approved                     |
-| **Forbidden**  | Must not be used                                   |
+1. **The meaning.** Read the definition and the sentence it is used in. Choose **Keep**,
+   or **Not a term** to leave it out of later scans.
+2. **The word in each language.** Each language you review has a row. **Keep** makes the
+   word preferred. To use another, write it in the field first. **Add form** adds a
+   plural or another form, and **Reject** turns down that word only.
+3. **The texts.** The checks now look for that word wherever the term is used. Correct
+   the texts that have another one.
 
-## The detail pane {#the-detail-pane}
+If the button is **Suggest**, the term also applies in projects whose terms you do not
+manage. Somebody who does decides.
 
-Select a concept to see it beside the list:
+### Who can keep a term {#who-can-keep-a-term}
 
-- its definition;
-- **Write instead**: the deprecated and forbidden forms, each with the term to use
-  in its place;
-- **By language**: its terms in each language, the source language first, each
-  with its status and its other forms, and the markets that cover the language;
-- **Where it came from**: its domain and voice profile, where it applies, and who
-  added it and changed it last;
-- **Relations** to other concepts; select one to open it;
-- **History**, **Discussion** and **Evidence**: the concept's
-  [story](/server/context#the-concept-story), the comments on it, and the
-  observations recorded for it.
+You need permission to manage terms, and the term has to be somebody else's. The card
+shows who wrote it. If you are alone in the workspace, you keep your own.
 
-## Editing concepts {#editing-concepts}
+| Who wrote it | Who can keep it |
+| --- | --- |
+| A member, in Bowrain or with their own API token | Another member |
+| A member, in a repository | Another member than the one who pushed it |
+| A member, in a [change](/server/changes) | Another member, such as the one who applied the change |
+| A tool, with its own token | The member who issued the token, or another member. Where the workspace [warns or blocks](/server/members-and-roles#governance-controls), the issuer reviews it first and another member decides |
 
-The actions for the selected concept are in the pane's toolbar:
+## Add terms {#adding-concepts}
 
-- **Approve** approves the proposed term at the top of the pane. Every
-  translation keeps its own status.
-- **Edit** changes the definition, the domain and the status of each term. You also
-  set there whether the concept is translated.
-- **Relate** adds a [relation](/server/context#relations) to another concept. The
-  cross on a relation removes it.
+| From | How |
+| --- | --- |
+| A text | Select words of the original in a document or in **Review**, and choose **Add a term**. It applies to that project. If the term exists without a word in your language, it gets yours |
+| Your site or style guide | Run a [context scan](/server/context-scan). The terms you select are **Proposed** |
+| A repository | `kapi push` sends its terms |
+| A spreadsheet or a TBX file | Import it with kapi, as below |
 
-Most edits apply directly. An edit that can change a lot of content, such as making
-a term preferred or forbidden, needs a second person. The page then offers **Send
-for review**, and the edit waits under [Changes](/server/context#changes) with its
-effect on your content. [Which edits need review](/server/context#tiered-governance)
-lists them.
-
-A new concept marked do-not-translate needs review too, wherever it comes from: the
-editor, a context scan or an agent. It appears in the list once the change is merged.
-
-### When two people edit the same concept {#when-two-people-edit}
-
-Saving writes only what you changed, so a colleague's definition and your new domain
-are both kept. If a colleague changed the same thing after you opened it, nothing of
-yours is saved. The page shows what changed, and your text stays until you close the
-form. Open it again to see their version, then decide which one to keep.
-
-## Adding concepts {#adding-concepts}
-
-Most terms come from the questions in a project's review. You can also add them:
-
-- In a document or in **Review**, select words of the original and choose **Add a
-  term**. Give the translation, or choose **Do not translate** for a name. A
-  term you add applies to that project. If the words are a term with no word in
-  your language yet, the term takes your translation.
-- `kapi push` sends a repository's terms to the workspace. The ones that
-  [need review](/server/context#tiered-governance) wait for it.
-- A [context scan](/server/context-scan) adds the terms you select as
-  **Proposed**. Check the definition and status in **Terms** before you rely on
-  one.
-
-To load terms from a spreadsheet or a TBX file, import them into a project with
-`kapi terms import`, then push the project. Save a spreadsheet as CSV with these
-columns:
+Save the spreadsheet as CSV with these columns, then import it and push the project:
 
 ```csv
 source_term,target_term,domain,definition,status
@@ -211,76 +88,88 @@ kapi terms import terms.csv -s en -t fr --header
 kapi push
 ```
 
-A preferred term waits under **Changes** in **Review** until a second person approves
-it.
+A preferred term waits for [a second person](/server/changes) before it applies.
 
-### Importing through the workspace API {#workspace-import}
+## Change a term {#editing-concepts}
 
-A direct import into the workspace identifies each concept by its source term. An id
-in the file, such as a `concept_id` column or a TBX entry id, identifies a
-concept within that file only, so two files that both use `c1` for different
-terms produce two concepts.
+Select it in the list. You see its definition, the words in each language, where it came
+from, and its history.
 
-Each import is recorded with the file name, who ran it and when. A new import
-changes no concept an earlier import wrote, even when the file has the same
-name. To change those concepts, import the new file as an update of the
-earlier import: pass that import's id as `update_of`. The workspace's
-`concepts/imports` route lists earlier imports with their ids. Importing the
-same content again changes nothing.
+- **Edit** changes the definition, the domain, the status of each word, and **Do not
+  translate**.
+- **Approve** approves the proposed term at the top. The words in other languages keep
+  their own status.
+- **Relate** connects it to [another concept](#relations).
+
+Most edits apply directly. An edit that reaches a lot of content, such as forbidding a
+word or deleting a concept, shows **Send for review** and
+[waits for a second person](/server/changes#tiered-governance).
+
+If a colleague changed the same thing while you were editing, nothing of yours is saved
+and the page shows what changed. Your text stays until you close the form.
+
+## Choose where a term applies {#where-a-concept-applies}
+
+A term you keep while you review a project applies to that project alone. The others
+ignore it.
+
+To use it everywhere, select it and choose **Apply in every project** under **Where it
+came from**. You need permission to manage terms. The approved translations of the other
+projects are then checked against it.
+
+### Markets {#markets}
+
+A **market** is a group of languages, such as `dach` for the German of Germany, Austria
+and Switzerland. A word can have another status in each market, such as forbidden in one
+and allowed elsewhere. [Your plan](/server/billing-and-credits#markets-and-brands) sets
+how many markets you can have.
+
+## Connect terms to each other {#relations}
+
+A relation shows that one concept is broader than another, replaces it, is what to use
+instead, or is a competitor's name. It can apply in one market only, or between two
+dates. A replacement waits for a second person.
+
+## See why a term is the way it is {#the-concept-story}
+
+| Tab | What it holds |
+| --- | --- |
+| **History** | Each edit and approval, with the person and the time |
+| **Discussion** | Comments from your team |
+| **Evidence** | What others write: a support ticket, a competitor's phrase, a legal requirement, with its source. No check uses it |
+
+## Import with the API {#workspace-import}
+
+For developers who import straight into the workspace.
+
+<details>
+<summary>How an import finds existing concepts</summary>
+
+An import identifies each concept by its source term. An id in the file, such as a
+`concept_id` column or a TBX entry id, counts within that file only.
+
+Each import is recorded with the file name, who ran it and when. A new import changes no
+concept an earlier import wrote, even when the file has the same name. To change those,
+pass the earlier import's id as `update_of`. The route `concepts/imports` of the
+workspace lists the ids. Importing the same content again changes nothing.
 
 The import leaves a concept alone, and lists the row with the reason, when:
 
 - the concept belongs to another import, or nobody imported it;
 - the row's id also identifies a concept in the workspace;
-- the row's term already belongs to a different concept, which is a homonym;
+- the row's term already belongs to a different concept;
 - a person edited the concept after it was last imported;
 - the same term appears in two rows of the file.
 
-To change a concept the workspace already stores, export the workspace's terms
-as JSON, edit the file, and import it back. The export records the workspace
-and each concept's version, so the import updates those concepts. A concept
-someone changed after the export is listed, and keeps the change.
+To change concepts that are already in the workspace, export the terms as JSON, edit the
+file and import it back. A concept someone changed after the export is listed and keeps
+the change.
 
-## Where a concept applies {#where-a-concept-applies}
+</details>
 
-A concept applies in every project of the workspace, or only in some of them. A term
-you keep while you review a project applies to that project alone, because nobody has
-looked at what it does to the others. Their checks and translations ignore it, and
-`kapi pull` does not bring it to them.
+## Related {#related}
 
-To use it everywhere, open it and select **Apply in every project** under **Where it
-came from**. You need permission to manage terms. The other projects follow it from
-then on, and their approved translations are checked against it again. In the review
-of those projects, the term counts as yours, because you brought it there.
-
-## Deleting concepts {#deleting-concepts}
-
-Deleting a concept [needs review](/server/context#changes). The concept is removed
-when someone else approves the change and it is merged.
-
-## Terms in the editor {#terms-in-the-editor}
-
-Terms are also used within the editor:
-
-- **Context panel**: shows the terms in the selected text, with their status and the word to use in the target language
-- **Term checks**: show where a translation misses a term that applies to it
-
-The panel shows matches from the content memory beside them. See
-[The editor](/server/translation-editor).
-
-## Concept model {#concept-model}
-
-The terms system is concept-oriented, in the manner of the TBX standard
-(ISO 30042):
-
-- A **concept** represents a single meaning or notion
-- Each concept has **terms** in one or more languages
-- Terms have a status and optional notes. The concept holds the domain
-- Concepts live in the workspace and apply in every project, unless they are
-  limited to some of them
-
-This concept and term model is part of the framework; for its architecture, see the
-[framework terms reference](https://neokapi.github.io/framework/terminology).
-
-In Bowrain, a concept also has relations to other concepts, evidence, comments and a
-history. See [Context](/server/context).
+- [Set up your context](/server/context): what to do first
+- [Changes that need a second person](/server/changes)
+- [How terms work in the engine](https://neokapi.github.io/framework/terminology), on
+  the kapi site

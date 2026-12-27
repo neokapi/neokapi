@@ -1,91 +1,58 @@
 ---
 title: FAQ
 sidebar_position: 22
-description: Answers about choosing Bowrain, self-hosting, credits, AI provider keys, data export, supported formats and review statuses.
+description: Short answers about kapi and Bowrain, hosting it yourself, AI keys, your data, formats and approvals.
+keywords: [faq, questions, self-hosting, credits, formats, machine translation, bowrain]
 ---
 
 # Frequently asked questions
 
-## When do I need Bowrain, and when is kapi enough? {#when-do-i-need-bowrain-and-when-is-kapi-enough}
+## Do I need Bowrain, or is kapi enough? {#when-do-i-need-bowrain-and-when-is-kapi-enough}
 
-kapi stores the context graph for one project: it reads and writes many
-content formats, runs checks and uses local content memory, all from local
-files, with no server or account. Bowrain is the platform that stores voice
-profiles, terms and content memory once for every project, surface and
-teammate, and adds real-time collaboration, connectors, automation, versioned
-history, and corrections that become enforced checks.
+kapi is enough when one person works in one repository or folder. Use Bowrain when several
+people work on the same content, when several projects share words and a voice, or when the
+content is in a website or a design tool. See
+[kapi and Bowrain](/getting-started/kapi-vs-bowrain).
 
-kapi on its own is enough when one person works from one checkout. Use Bowrain
-when:
+## Can I run Bowrain myself? {#can-i-self-host-bowrain}
 
-- content is stored in systems outside that checkout;
-- several projects or surfaces should share one memory;
-- several people work on the same content;
-- you need shared review decisions.
-
-The full comparison is in
-[How Bowrain and kapi fit together](/getting-started/kapi-vs-bowrain).
-
-## Can I self-host Bowrain? {#can-i-self-host-bowrain}
-
-Yes. Bowrain is available under the AGPL-3.0 license, or under a commercial
-license, and runs as a set of Docker services (server, worker, PostgreSQL, a job
-queue, and the web UI) behind your own OIDC provider. A self-hosted deployment
-runs without the billing pipeline: no credit limits, no plan gates. See
+Yes, under the AGPL-3.0 license or a commercial one. It runs as Docker services with your
+own sign-in provider, and has no credit limits and no plans. See
 [Self-hosting](/server/self-hosting).
 
-## Do bring-your-own-key runs consume credits? {#do-bring-your-own-key-runs-consume-credits}
+## Does my own AI key use credits? {#do-bring-your-own-key-runs-consume-credits}
 
-No. When a workspace configures its own AI provider key, drafting and check
-operations run against that provider account, and those runs are not metered
-against Bowrain credits. (Usage is still counted internally, for abuse
-protection.) Credits are only spent when an operation uses the shared platform
-provider. See [Security and privacy](/server/security-and-privacy#bring-your-own-ai-keys).
+Drafting and checks with your own key use none. A
+[context scan](/server/context-scan#credits-and-quota) does, because it runs on Bowrain's
+AI.
 
-## What happens to my data if I leave? {#what-happens-to-my-data-if-i-leave}
+## Can I use my own machine translation provider? {#can-i-use-my-own-machine-translation-provider}
 
-Bowrain stores the text of your files, and the files stay with you. In a
-[connected folder](/connect), `kapi pull` writes the translations beside the
-originals, in the same format. The kapi CLI also exports the shared stores in open interchange
-formats: `kapi memory export` writes TMX, and `kapi terms export` writes TBX, CSV or
-JSON. A self-hosted deployment additionally stores everything in a PostgreSQL
-database you can back up directly.
-
-## Which formats are supported? {#which-formats-are-supported}
-
-Bowrain reads and writes the same formats the neokapi engine supports: document
-formats, data formats, subtitle formats, office formats, and bilingual
-interchange formats. The generated
-[format reference](https://neokapi.github.io/formats) lists the current set.
+Bowrain drafts with AI language models. You can use your own key for any provider that the
+[translate tool](https://neokapi.github.io/reference/tools/translate) supports, including a
+model you host. Machine translation engines are not supported.
 
 ## Does Bowrain train models on my content? {#does-bowrain-train-models-on-my-content}
 
-No. Bowrain has no model-training pipeline. Your content is sent to an AI provider
-only to carry out an operation you initiated, a draft or a quality check,
-and, with a bring-your-own key, that request goes to your own provider account.
-The platform's analytics measure product usage, not content (see
-[Security and privacy](/server/security-and-privacy#analytics)).
+No. Your content is sent to an AI provider only for an operation that uses AI. See
+[Security and privacy](/server/security-and-privacy).
 
-## How do review statuses work? {#how-do-review-statuses-work}
+## What happens to my data if I leave? {#what-happens-to-my-data-if-i-leave}
 
-Each language of a text has a status of its own, so approving the French changes
-nothing in the German. A translation waits for approval until a person approves it,
-or until the checks do under your
-[review plan](/reviewing-a-large-project#5-settled-by-the-checks). A translation you
-reject gets a new draft, which waits for approval again.
+Your files stay with you, and translations are written beside them. Terms and approved
+wording [export to open formats](/server/security-and-privacy#your-content-ownership-and-export).
 
-In a [document](/server/documents#document), **Not translated**, **Waiting for
-approval** and **Rejected** show only the translations with that status. See
+## Which file formats work? {#which-formats-are-supported}
+
+Documents, data files, subtitles, office files and exchange formats for translation. The
+[format reference](https://neokapi.github.io/formats) lists them all.
+
+## If I approve the French, is the German approved too? {#how-do-review-statuses-work}
+
+No. Each language is approved on its own, by a person or by the checks under your
+[review plan](/reviewing-a-large-project#5-settled-by-the-checks). See
 [Review](/server/review).
 
-## Can I use my own machine-translation provider? {#can-i-use-my-own-machine-translation-provider}
+## My question is not here {#i-have-a-question-that-is-not-here}
 
-Bowrain drafts with AI (large language model) providers, not dedicated
-machine-translation engines. You can bring your own key for any provider the
-engine's [translate tool](https://neokapi.github.io/reference/tools/translate)
-supports, including a locally hosted model, and drafting runs against it.
-Dedicated MT providers are not part of the product.
-
-## I have a question that is not here {#i-have-a-question-that-is-not-here}
-
-Contact **hello@bowrain.cloud**.
+Look in [Troubleshooting](/server/troubleshooting), or write to **hello@bowrain.cloud**.

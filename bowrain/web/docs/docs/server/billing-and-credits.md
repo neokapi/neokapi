@@ -54,7 +54,7 @@ Three things are never metered, on any plan:
 ### Markets and brands {#markets-and-brands}
 
 A **market** is a name for a group of languages (see
-[Context](/server/context#markets)). A **brand** has products, and a product has
+[Context](/server/terminology#markets)). A **brand** has products, and a product has
 channels. Markets are the limit workspaces raise most often.
 
 ### Custodians {#custodians}

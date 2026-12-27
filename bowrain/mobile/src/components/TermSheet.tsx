@@ -7,11 +7,12 @@
 // decides nothing itself.
 import type { Concept, ConceptTerm, UnitTerm } from "@neokapi/bowrain-client";
 import { useQuery } from "@tanstack/react-query";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 
 import { entryOf } from "../lib/labels";
 import { SafeAreaView } from "./SafeArea";
+import { QueryState } from "./List";
 
 /** A term in the container, in the unit it was met in. */
 export interface TermStop {
@@ -232,12 +233,7 @@ function TermBody({
             <Text className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
               Every language
             </Text>
-            {concept.isPending ? <ActivityIndicator /> : null}
-            {concept.isError ? (
-              <Text className="text-muted-foreground text-sm">
-                Could not load this. Check your connection.
-              </Text>
-            ) : null}
+            <QueryState query={concept} size="inline" />
             {[...languages.entries()].map(([lang, list]) => (
               <View key={lang} testID={`term-lang-${lang}`} className="gap-1">
                 <Text className="text-muted-foreground text-xs font-semibold">{lang}</Text>

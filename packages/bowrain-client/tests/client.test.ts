@@ -406,10 +406,14 @@ describe("client", () => {
     expect(await client.deckCollections(scope, "nb")).toEqual(collections);
     await client.deck(scope, "nb", { limit: 50, collection: "c1" });
     await client.deck(scope, "nb", { collection: "" });
+    // A first page's cursor, read back from JSON.
+    const [cursor] = JSON.parse(JSON.stringify([undefined])) as [undefined];
+    await client.deck(scope, "nb", { cursor });
     expect(urls).toEqual([
       "http://server/api/v1/ws/p/review-deck/main/collections?locale=nb",
       "http://server/api/v1/ws/p/review-deck/main?locale=nb&limit=50&collection=c1",
       "http://server/api/v1/ws/p/review-deck/main?locale=nb&collection=",
+      "http://server/api/v1/ws/p/review-deck/main?locale=nb",
     ]);
   });
 

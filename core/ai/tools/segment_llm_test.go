@@ -6,7 +6,10 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/schema"
 	"github.com/neokapi/neokapi/core/segment"
+	coretools "github.com/neokapi/neokapi/core/tools"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -196,4 +199,29 @@ func TestLLMSegment_FactoryRequiresProvider(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, seg)
 	assert.Equal(t, segment.LayerLLMChunk, seg.Layer())
+}
+
+// The segmentation tool's contract holds what its engine sends out.
+func TestSegmentationContract_CountsTheModelOfTheEngine(t *testing.T) {
+	reg := registry.NewToolRegistry()
+	coretools.RegisterSegmentation(reg)
+	remote := []schema.SideEffect{schema.SideEffectAPICall, schema.SideEffectRemoteSourceEgress}
+	for name, tc := range map[string]struct {
+		config map[string]any
+		want   []schema.SideEffect
+	}{
+		"no config":              {nil, nil},
+		"rules engine":           {map[string]any{"engine": "srx"}, nil},
+		"default model":          {map[string]any{"engine": "llm"}, remote},
+		"cloud model":            {map[string]any{"engine": "llm", "provider": "openai"}, remote},
+		"model on the machine":   {map[string]any{"engine": "llm", "provider": "ollama"}, remote[:1]},
+		"inline rules win":       {map[string]any{"engine": "llm", "rules": []any{map[string]any{"BeforeBreak": "x"}}}, nil},
+		"an engine nobody links": {map[string]any{"engine": "none"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			info := reg.ResolveToolInfo("segmentation", tc.config)
+			require.NotNil(t, info)
+			assert.ElementsMatch(t, tc.want, info.SideEffects)
+		})
+	}
 }

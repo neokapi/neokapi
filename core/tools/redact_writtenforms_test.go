@@ -219,8 +219,8 @@ func TestRedact_DetectsEntitiesAsItsConfigSays(t *testing.T) {
 		config map[string]any
 		want   bool
 	}{
-		{map[string]any{}, false},
-		{map[string]any{"detectors": []string{"rules"}}, false},
+		{map[string]any{"rules": beanRules()}, false},
+		{map[string]any{"detectors": []string{"rules"}, "rules": beanRules()}, false},
 		{map[string]any{"detectors": []string{"rules", "entities"}}, true},
 		{map[string]any{"entity_types": []string{"person"}}, true},
 		{map[string]any{"detectors": []string{"rules"}, "entity_types": []string{"person"}}, true},

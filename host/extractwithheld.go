@@ -17,7 +17,6 @@ import (
 	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/termtext"
-	"github.com/neokapi/neokapi/core/tools"
 )
 
 // An extracted file goes to somebody outside the project. Under a redaction
@@ -46,7 +45,7 @@ func reusedHolds(ctx context.Context, layout project.Layout, pctx *project.Proje
 	if err != nil {
 		return false, err
 	}
-	rt, err := tools.NewRedactTool(redactToolConfig(spec, layout.Root, "", pctx.SourceLocale))
+	rt, err := newPolicyRedactTool(redactToolConfig(spec, layout.Root, "", pctx.SourceLocale))
 	if err != nil {
 		return false, fmt.Errorf("redaction: %w", err)
 	}

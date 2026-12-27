@@ -1613,12 +1613,17 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/ContextSession.tsx" \
 	--src "src/components/ContextSheet.tsx" \
 	--src "src/components/CoordinatesTreemap.tsx" \
+	--src "src/components/DecisionNotices.tsx" \
 	--src "src/components/DecisionRow.tsx" \
 	--src "src/components/DecisionStorage.tsx" \
 	--src "src/components/FixSheet.tsx" \
+	--src "src/components/Grouped.tsx" \
 	--src "src/components/InContextView.tsx" \
+	--src "src/components/KeptCorrection.tsx" \
 	--src "src/components/List.tsx" \
 	--src "src/components/LivePreview.tsx" \
+	--src "src/components/OfflineLine.tsx" \
+	--src "src/components/OnlineOnly.tsx" \
 	--src "src/components/OriginSheet.tsx" \
 	--src "src/components/PagesList.tsx" \
 	--src "src/components/ProjectPicker.tsx" \
@@ -1673,6 +1678,7 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/lib/labels.ts" \
 	--src "src/lib/languages.ts" \
 	--src "src/lib/passageWords.ts" \
+	--src "src/lib/signOut.ts" \
 	--src "src/lib/where.ts"
 
 # A surface whose own wrapper components render translatable text carries a

@@ -1,24 +1,45 @@
 ---
+sidebar_position: 4
 title: Voice and corrections
 sidebar_label: Voice and corrections
-description: When people keep making the same correction, Bowrain suggests a rule. See the corrections behind it and what it would change, then decide.
-keywords: [voice profile, corrections, suggestions, rules, governance, drift, bowrain]
+description: Describe how your content should read, set where that voice applies, and turn a correction your team keeps making into a rule.
+keywords: [voice profile, corrections, suggestions, rules, tone, style, bowrain]
 ---
 
-import { ThemedVideo } from "@neokapi/docs-shared";
-import { PhaseFlow } from "@neokapi/docs-shared";
+import { ThemedImage, ThemedVideo } from "@neokapi/docs-shared";
 
 # Voice and corrections
 
-When your team makes the same correction again and again, something is missing
-from the rules. Bowrain then suggests the rule. You see the corrections
-behind it and what it would change, and you decide.
+A **voice profile** describes how your content should read: its tone, its style and
+examples. Bowrain drafts with it and scores each translation against it. Most workspaces
+have one. A workspace that writes for several audiences has one for each.
 
-A **voice profile** describes how your content should read: its tone, its style,
-and examples. Together with your [terms](/server/terminology), it is what your
-content is [checked](https://neokapi.github.io/framework/checks) against. Most
-workspaces call their first profile *brand*. A workspace that writes for several
-audiences has one for each.
+<ThemedImage
+  alt="A voice profile open for editing, with a preview of a text in that voice"
+  sources={{
+    light: "/img/web-app/light/voice-profile.png",
+    dark: "/img/web-app/dark/voice-profile.png",
+  }}
+/>
+
+## Write or change a voice {#changing-a-voice}
+
+1. Open **Context**, then **Voice**. Select a profile, or choose **New profile**. A
+   [context scan](/server/context-scan) can draft one from what you have written.
+2. Go through its parts: name, tone, style, examples and personas. The preview shows a
+   text in that voice.
+3. Set the **On-brand bar**, the lowest score a text may have. A translation below it is
+   never approved by the checks. Without a number, the bar is 80.
+4. [Set the voice for your projects](/server/context#the-steps). Until then it checks
+   nothing.
+
+If a colleague changed the same part while you were editing, nothing of yours is saved,
+and the page shows which part. Open the profile again to see their version.
+
+## Turn corrections into rules {#from-a-correction-to-a-rule}
+
+When your team makes the same correction again and again, a rule is missing. Bowrain
+then suggests one.
 
 <ThemedVideo
   sources={{
@@ -27,87 +48,41 @@ audiences has one for each.
   }}
 />
 
-## From a correction to a rule {#from-a-correction-to-a-rule}
+### Decide on a suggestion {#where-it-shows-up}
 
-<PhaseFlow
-  nodes={[
-    { label: "Correction", sub: "a person or an agent", role: "io" },
-    { label: "Suggestion", sub: "with the corrections behind it", edge: "it comes back", role: "annotate" },
-    { label: "Effect", sub: "what it would change", edge: "preview", role: "qa" },
-    { label: "Rule", sub: "checked from now on", edge: "a reviewer decides", role: "io" },
-  ]}
-  caption="A correction that comes back becomes a suggestion. A reviewer sees its effect and decides."
-/>
-
-1. **Someone corrects a text**, in [review](/server/review), in the editor or
-   through [a connected agent](/connect/mcp). Bowrain keeps the original, the
-   correction, where it was made and who made it.
-2. **The same correction comes back**, and Bowrain suggests a rule.
-3. **You look at the effect.** Bowrain searches a project's source text for the
-   word and shows each place in its document.
-4. **You decide.** The rule joins the workspace's terms, with your name and the
-   date. Every later draft is checked against it, in each language it covers. It
-   belongs to a [concept](/server/context#concepts), whose
-   [history](/server/context#the-concept-story) shows it.
-
-Bowrain keeps measuring how well your content follows the voice, and warns you when
-that gets worse.
-
-## Deciding on suggestions {#where-it-shows-up}
-
-In [**Review**](/server/review), **Suggestions** lists what your corrections
-suggest, beside the other suggestions that wait. Select one to see how often it was
-corrected, and what to write instead. With a project picked, you also see where the
-project writes the word, one sentence at a time in its document.
+Open [**Review**](/server/review), then **Suggestions**. You see how often the text was
+corrected and what to write instead. Pick a project to see each place where it writes
+the word.
 
 | Button | Key | What it does |
 | --- | --- | --- |
-| **Keep** | `a` | Makes it a rule, in the wording in the field **Write instead** |
-| **Not a rule** | `r` | Turns it down. It is not suggested again |
-| **Later** | `l` | Leaves it in the list |
+| **Keep** | <kbd>A</kbd> | Makes it a rule, with the word under **Write instead** |
+| **Not a rule** | <kbd>R</kbd> | Turns it down. It is not suggested again |
+| **Later** | <kbd>L</kbd> | Leaves it in the list |
 
-Deciding needs the permission to manage the voice.
+You need permission to manage the voice. The rule becomes a [term](/server/terminology)
+with your name and the date, and every later draft is checked against it.
 
-An agent can read the suggestions that came from its own corrections, preview the
-effect and accept one. In a repository, the rule reaches
-[`kapi check`](/connect/ci#check-the-words-your-team-decided-on) with the next pull.
+To change several rules together, edit them under **Terms** and send them as one
+[change](/server/changes).
 
-To change several rules together, make the edits under **Terms** and send them
-as one [change](/server/context#changes). Its effect is measured before anyone
-approves it.
+### Get the question sooner {#progressive-autonomy}
 
-## Changing a voice {#changing-a-voice}
-
-Open **Context**, then **Voice**, and select a profile to change its name, tone,
-style, examples or personas. The preview beside the form shows a text in that voice.
-
-Saving writes only what you changed, so two people can work on one profile. If a
-colleague changed the same part after you opened it, nothing of yours is saved, and
-the page shows which part that is. Open the profile again to see their version.
-
-## Getting the question sooner {#progressive-autonomy}
-
-By default, a suggestion waits under **Suggestions** until you look. You can set
-a number of corrections on the profile. When a phrase reaches it, the question
-appears in the [review](/reviewing-a-large-project#2-context) of the project where
-the correction was made.
-
-A person still decides, and no check fails until then. If you turn it down, it is
-not suggested again. When your workspace requires a second reviewer, the people
-whose corrections led to the rule cannot be the ones who keep it.
+Set a number of corrections on the profile. When a phrase reaches it, the question also
+appears in the [review plan](/reviewing-a-large-project#2-context) of the project. A
+person still decides. If your workspace requires a second reviewer, the people who made
+the corrections cannot keep the rule.
 
 ## Where a rule applies, and for how long {#rules-inherit-and-expire}
 
-A rule applies to the part of your content it was made for, such as a brand or a
-product, and to everything in it. A more specific rule replaces it. When you decide
-on a rule, you see where it applies: the whole project, some of its collections, or
-single files, such as "error-messages.properties in Online Store".
+A rule applies to one part of your content, such as a brand or a product, and to
+everything in it. A more specific rule replaces it. When you decide, you see where it
+applies: the whole project, some collections, or single files.
 
-A rule can start and stop on a date. Use that for the words of a campaign, or for
-the months when an old name is still accepted.
+A rule can start and stop on a date, for example for the words of a campaign.
 
 ## Related {#related}
 
 - [The loop](/the-loop): one sentence, from the question to the next draft
-- [Terms](/server/terminology): the words themselves, in every language
-- [Context](/server/context): what each part of your content follows
+- [How closely your content keeps to the voice](/server/context#the-dashboard-and-the-decision-inbox)
+- [How the checks work](https://neokapi.github.io/framework/checks), on the kapi site

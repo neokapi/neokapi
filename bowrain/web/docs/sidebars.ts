@@ -73,8 +73,9 @@ const sidebars: SidebarsConfig = {
       items: [
         "server/context",
         "server/context-scan",
-        "server/terminology",
         "server/context-voice",
+        "server/terminology",
+        "server/changes",
         "server/translation-memory",
         "getting-started/the-context-graph",
       ],
@@ -98,6 +99,7 @@ const sidebars: SidebarsConfig = {
       items: [
         "server/workspaces",
         "server/members-and-roles",
+        "server/permissions",
         "server/billing-and-credits",
         "server/security-and-privacy",
       ],
@@ -178,26 +180,24 @@ const sidebars: SidebarsConfig = {
 
   forDevelopersSidebar: [
     "developer/index",
+    "developer/server",
     {
       type: "category",
       label: "Working on Bowrain",
       collapsible: false,
       className: "sidebar-section-heading",
-      items: [
-        "developer/local-development",
-        "developer/release",
-      ],
+      items: ["developer/local-development"],
     },
   ],
 
   // What each part of Bowrain is for and what it promises. The page on how the
   // code does it stands beside it.
   architectureSidebar: [
-    part("System architecture", "developer/architecture/system", ["developer/server"]),
+    part("System architecture", "developer/architecture/system", []),
     part("Workspace access and usage", "developer/architecture/workspace-access", ["developer/workspace-access"]),
     part("Shared context and review", "developer/architecture/context-and-review", ["developer/context-storage", "developer/review"]),
     part("Background execution", "developer/architecture/execution", ["developer/execution"]),
-    part("Content and streams", "developer/architecture/content-and-streams", ["developer/content-store"]),
+    part("Content and streams", "developer/architecture/content-and-streams", ["developer/content-store", "developer/changes"]),
     part("Server runs", "developer/architecture/convergence", ["developer/convergence"]),
     part("Events and automation", "developer/architecture/events", ["developer/events"]),
     part("Connectors", "developer/architecture/connectors", ["developer/connectors"]),

@@ -6,7 +6,7 @@ import type { FeedDecision } from "@neokapi/bowrain-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
@@ -20,6 +20,8 @@ import {
 import { openText } from "../../lib/documents";
 import { ageLabel } from "../../lib/feed";
 import { DecisionRow, type DecisionRowKind } from "../DecisionRow";
+import { useReadState } from "../../lib/readState";
+import { QueryState } from "../List";
 
 const KINDS: Record<string, DecisionRowKind> = {
   approved: "approve",
@@ -45,6 +47,7 @@ export function ReviewDecisions({
   const withdraw = useMutation<unknown, unknown, WithdrawVars>({ mutationKey: WITHDRAW_KEY });
   const [undoing, setUndoing] = useState<string[]>([]);
 
+  const read = useReadState(decisions);
   const undo = (d: FeedDecision) => {
     // The same decision in this device's log, when it was made here, so the
     // Reviewed list shows it taken back too.
@@ -69,12 +72,11 @@ export function ReviewDecisions({
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
-  if (decisions.isPending) return <ActivityIndicator className="py-6" />;
-  if (decisions.isError) {
+  if (read !== "ready" || !decisions.data) {
     return (
-      <Text className="text-muted-foreground px-4 py-4 text-sm">
-        Could not load this. Check your connection.
-      </Text>
+      <View className="px-4 py-2">
+        <QueryState query={decisions} size="inline" />
+      </View>
     );
   }
   const { decisions: list, bulkApproved } = decisions.data;

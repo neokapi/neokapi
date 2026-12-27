@@ -63,7 +63,7 @@ func registerUpMCPTools(server *mcp.Server, a *App) {
 		if in.RecycleOnly {
 			untilGate, maxPasses = false, 1
 		}
-		out, err := a.RunUpDispatch(ctx, path, a.mcpCallSourceLocale(path), UpOptions{
+		out, err := a.callApp(path).RunUpDispatch(ctx, path, a.mcpCallSourceLocale(path), UpOptions{
 			UntilGate:   untilGate,
 			MaxPasses:   maxPasses,
 			RecycleOnly: in.RecycleOnly,
@@ -94,17 +94,20 @@ func registerUpMCPTools(server *mcp.Server, a *App) {
 		if err != nil {
 			return nil, nil, err
 		}
-		a.InitRegistries()
-		// One MCP server serves many projects over its lifetime, so this
-		// project's language is bounded to this call (host/sourcelang.go).
-		defer a.scopeSourceLang()()
-		a.SourceLang = a.mcpCallSourceLocale(path)
-		plan, err := a.computeProjectPlan(ctx, proj, path, planRun{noChecks: in.NoChecks})
+		plan, err := a.callApp(path).computeProjectPlan(ctx, proj, path, planRun{noChecks: in.NoChecks})
 		if err != nil {
 			return nil, nil, err
 		}
 		return nil, &plan, nil
 	})
+}
+
+// callApp is the App that one call runs the loop of the project at path on. A
+// run puts its project, bindings and languages on the App, and a server answers
+// several calls at once, each for a project of its own.
+func (a *App) callApp(path string) *App {
+	a.InitRegistries()
+	return a.passApp(nil, nil, a.mcpCallSourceLocale(path), a.TargetLang)
 }
 
 // mcpProjectPath resolves the project the loop verbs run over. Both need one,

@@ -78,7 +78,10 @@ An engine registers an `EngineDescriptor` under a short name. The descriptor
 describes the engine completely. It contains an identity and an ordering for the
 engine selector, the engine's own parameter schema (or nil when it takes no
 parameters), and a builder. The builder receives the shared `BaseConfig` and
-the part of the config map that belongs to that engine.
+the part of the config map that belongs to that engine. An engine that sends
+text to a model also returns that side effect for its settings. The tool's
+contract then includes it, so a project's redaction rules apply to the engine
+([Redaction](../context/redaction.md)).
 
 This split keeps engine-specific code out of the umbrella `segmentation` tool.
 Shared settings live in `BaseConfig`: how inline codes are masked before

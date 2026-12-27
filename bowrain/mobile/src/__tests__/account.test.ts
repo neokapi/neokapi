@@ -15,6 +15,7 @@ describe("profileOf", () => {
       name: "Ada Lindqvist",
       ownName: "Ada Lindqvist",
       email: "ada@example.com",
+      loaded: true,
     });
   });
 
@@ -23,6 +24,7 @@ describe("profileOf", () => {
       key: "u1",
       name: "ada",
       email: "ada@example.com",
+      loaded: true,
     });
   });
 
@@ -31,9 +33,15 @@ describe("profileOf", () => {
       key: "u2",
       name: "bo",
       email: "bo@example.com",
+      loaded: false,
     });
     expect(profileOf(undefined, { email: "cy@example.com" }).key).toBe("cy@example.com");
-    expect(profileOf(undefined, null)).toEqual({ key: "", name: "", email: undefined });
+    expect(profileOf(undefined, null)).toEqual({
+      key: "",
+      name: "",
+      email: undefined,
+      loaded: false,
+    });
   });
 });
 

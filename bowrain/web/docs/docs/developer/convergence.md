@@ -1,6 +1,6 @@
 ---
 title: The run reconciler
-description: The needs-work set, the reconciler's pacing and leases, hold releases, the AI outage monitor's timings, needs-person rows and preview drafting, with the files and routes that implement them.
+description: The needs-work set, the reconciler's pacing and leases, hold releases, the AI outage monitor's timings, needs-person rows, kept verdicts and preview drafting, with the files and routes that implement them.
 ---
 
 # The run reconciler
@@ -171,6 +171,44 @@ rows in the request and starts a run. Rows a person translated since are reporte
 kept. `POST .../recheck` (`convergence_recheck.go`) marks every translation of
 the stream for a check with no AI; a failing model-written translation becomes
 a draft mark.
+
+## Kept verdicts {#ship-verdicts}
+
+`ship_verdicts` holds one row per translation: whether it fails the rule checks or
+the terms, the term verdict, and how its voice score compares with the voice's bar.
+
+- **A row counts while it is up to date.** It records the revisions of the source and
+  the translation it judged, and the fingerprint of the rules: the source language,
+  the terms, the term rules of `kapi.yaml` and the voice of each language. A
+  collection with a voice of its own has a fingerprint of its own. The ship states and
+  the compliance rate count the rows where both match.
+- **A page that holds the text doesn't need a row.** The review queue, the deck, the
+  document page and `approve-passing` judge the text with the same gate (`termGate`).
+- **When the terms or the voice can't be read**, the routes that show a verdict return
+  `503` and store none.
+
+**The background pass.** A request judges up to a thousand translations itself. When
+more wait, it returns their number (`check_pending_blocks` in the dashboard's language
+stats) and hands the stream to the pass in `bowrain/server/shipjudge.go`. The pass
+stores each page of verdicts as it goes, and gives the next stream a turn after 30
+seconds. An advisory lock keeps one server on a stream at a time. When that server
+stops, the next read or push starts the pass again, and it judges what is left.
+
+**The numbers of the voice.** A row keeps the voice score, and what the findings took
+from each dimension. `GET /:id/voice/:ref/summary` adds them up by language and voice,
+without any text, and returns how many translations wait. `voice_days` holds the sums of
+each UTC day: a pass that ends replaces the day's rows of its stream, and an edit gets a
+pass five minutes later. The trend, the drift check, `/voice/rollup` and the context
+profiles read `voice_days`. A trend starts with the first day recorded, and the drift
+check leaves out a day with translations waiting.
+
+**The public list.** While a language waits only for the pass,
+[`ship.json`](/developer/server#ship-verdicts) repeats its last finished entry from
+`ship_feed`, for at most 24 hours from the first read that found it waiting. Then the
+language is `withheld`, and the server logs one error. A language is `translated` when
+only translations that are their source's text hold it back (`same_text` in
+`ship_verdicts`). `main` and the project's default stream always exist, and any other
+stream the project doesn't have returns `404`.
 
 ## Overlays {#overlays}
 

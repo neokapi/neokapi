@@ -24,19 +24,14 @@ import {
 } from "../../../../../components/home/parts";
 import { useAuth } from "../../../../../lib/auth";
 import { entriesOf, languageLabel, useFeed } from "../../../../../lib/feed";
-import {
-  countsNotice,
-  inboxCounts,
-  inboxFailed,
-  projectKey,
-  summarize,
-  useReviewHome,
-} from "../../../../../lib/home";
+import { projectKey, summarize, useInboxCounts, useReviewHome } from "../../../../../lib/home";
+import { useOnline } from "../../../../../lib/online";
 import { openLanguages } from "../../../../../lib/parts";
-import { setRecentProject } from "../../../../../lib/recentProject";
+import { setRecentProject, useRecentProject } from "../../../../../lib/recentProject";
 import { useLargeText } from "../../../../../lib/textScale";
 import { reviewPlanKey } from "../../../../../lib/plan";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
+import { useReadState } from "../../../../../lib/readState";
 import { routeValue } from "../../../../../lib/routeParams";
 
 /** The title of each plan level, for the project's plan card. */
@@ -138,12 +133,14 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
   const info = projects.data?.find((p) => p.id === project);
   // Activity, Content and Context show the project the person last opened.
   const projectName = info?.name;
+  const recent = useRecentProject();
+  const keptName = recent?.ws === ws && recent.project === project ? recent.name : undefined;
   useEffect(() => setRecentProject({ ws, project, name: projectName }), [ws, project, projectName]);
 
   // What waits, from the inbox the Review tab reads.
   const inbox = useReviewHome();
   const waiting = summarize(inbox.data).byProject.get(projectKey(ws, project));
-  const counts = inboxCounts(inbox);
+  const { counts, settled, notice } = useInboxCounts(inbox);
   const contextWaiting = waiting?.contextEntry?.waiting ?? 0;
   const byKind = waiting?.contextEntry?.by_kind ?? {};
   const contextDetail = t("{voice} voice · {terms} terms · {rules} rules · {notes} notes", {
@@ -176,17 +173,24 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
   // it loads: the context and the languages are one line each, with the count
   // in a pill. The activity strip shows only when there is activity, so it
   // comes last, once everything above it has its final size.
-  const extrasReady = !projects.isPending && !inbox.isPending && !feed.isPending;
+  const online = useOnline();
+  const planRead = useReadState(plan);
+  const projectsRead = useReadState(projects);
+  const feedRead = useReadState(feed);
+  const extrasReady = projectsRead !== "loading" && settled && feedRead !== "loading";
+  const missing = online ? t("Not loaded") : t("Not on this phone");
   const planText =
     planDetail ??
-    (plan.isError && !plan.isFetching
-      ? t("Could not load this. Check your connection.")
-      : t("Loading"));
+    (planRead === "away"
+      ? missing
+      : planRead === "failed" && !plan.isFetching
+        ? t("Could not load this. Check your connection.")
+        : t("Loading"));
   const contextText =
     counts === "loading"
       ? t("Loading")
       : counts === "unknown"
-        ? t("Not loaded")
+        ? missing
         : contextWaiting > 0
           ? contextDetail
           : t("Nothing waiting for you");
@@ -194,7 +198,7 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
     counts === "loading"
       ? t("Loading")
       : counts === "unknown"
-        ? t("Not loaded")
+        ? missing
         : waiting?.translations
           ? languagesWaiting(waiting)
           : t("Nothing waiting for you");
@@ -206,22 +210,29 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
     ) : (
       <CountPill count={count} />
     );
-  const notice = countsNotice(counts, inboxFailed(inbox));
 
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen options={{ title: info?.name ?? t("Project"), headerLargeTitle: true }} />
+      <Stack.Screen
+        options={{ title: info?.name ?? keptName ?? t("Project"), headerLargeTitle: true }}
+      />
       <ScrollView
         testID="project-page"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="pb-8"
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
-        {info ? <ProjectHeader project={info} /> : <ProjectHeaderPlaceholder />}
+        {info ? (
+          <ProjectHeader project={info} />
+        ) : projectsRead === "loading" ? (
+          <ProjectHeaderPlaceholder />
+        ) : (
+          <View className="h-3" />
+        )}
         <Pressable
           testID="project-plan"
           accessibilityRole="button"
-          accessibilityState={{ busy: plan.isPending }}
+          accessibilityState={{ busy: planRead === "loading" }}
           onPress={() => router.push({ pathname: "/[ws]/[project]/plan", params: { ws, project } })}
           className="border-primary/40 bg-primary/10 mx-4 mb-3 rounded-3xl border p-4 active:opacity-80"
         >
@@ -231,7 +242,7 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
             <Text className="text-muted-foreground flex-1 text-sm" numberOfLines={1}>
               {planText}
             </Text>
-            {plan.isError && !plan.isFetching ? (
+            {planRead === "failed" && !plan.isFetching ? (
               <RetryButton testID="plan-retry" onPress={() => void plan.refetch()} />
             ) : null}
           </View>

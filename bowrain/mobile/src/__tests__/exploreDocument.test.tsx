@@ -422,9 +422,9 @@ describe("a document", () => {
   it("offers to try again when the document could not be read", async () => {
     mockPassage.mockRejectedValue(new ApiError(503, "busy", {}));
     await render(withTestProviders(<DocumentView scope={scope} item="a.md" locales={[]} />));
-    await screen.findByTestId("explore-document-failed");
+    const again = await screen.findByText("Try again");
     mockPassage.mockImplementation(answers(passageOf([unitOf("a", "Save")])));
-    await fireEvent.press(screen.getByText("Try again"));
+    await fireEvent.press(again);
     expect(await screen.findByText("Save")).toBeTruthy();
   });
 

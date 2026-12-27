@@ -132,7 +132,8 @@ uses them. There are two backends:
   upstream `entity-extract` step added to the block, and redacts the
   configured categories. A local model keeps everything on the machine. A
   cloud model gives better coverage, but sends the source during detection.
-  Listing a category in `redact`'s entity-type list enables entity
+  When a policy has rules, a redact step applies them before that model reads
+  the source. Listing a category in `redact`'s entity-type list enables entity
   detection. Dates, times, currencies and measurements are not in the
   defaults, because they usually need locale formatting and do not need to be
   hidden.
@@ -241,19 +242,39 @@ processing:
    not read the rules file. The reason: a pushed block carries more than its
    text (its translations, properties, notes, name and the editor's rendering),
    and the redact step rewrites the text.
-3. **The flow placement gate.** In a project that declares redaction, the
-   gate rejects two kinds of flow: a flow that sends source to a remote
-   destination without a `redact` step before it, and a flow that sends
-   source out after `unredact` without redacting again. The gate rejects the
-   flow and does not insert a step, because a silent rewrite would change
-   the meaning of the user's flow. A `redact` step with no rules of its own
-   redacts each file under that file's policy.
+3. **Flows.** Every `redact` step applies the policy of the file it reads,
+   whichever surface started the flow (the CLI, an MCP call or Kapi Desktop) and
+   whether the flow is built in or the project's own. Rules on the step, and the
+   kinds of names it lists, apply together with the policy's and never replace
+   them. A package holds
+   files of several collections in one chain, so a flow over it applies every
+   policy of the project to all of it.
+
+   In a project that declares redaction, a gate rejects three kinds of flow
+   before anything is sent: a flow that sends source to a remote destination
+   without a `redact` step before it; a flow that sends source out after
+   `unredact` without redacting again; and a flow whose entity step sends source
+   to a remote model before a `redact` step has applied the policy's rules. A
+   model on the machine is not a remote destination.
+
+   The gate does not insert a step into a flow somebody wrote, because a silent
+   rewrite would change the meaning of that flow. A built-in flow is kapi's own.
+   When its entity step comes first, as in `redact-pii`, kapi adds a step ahead
+   of it that applies the policy's rules.
+
+   **A `redact` step that would withhold nothing is an error.** A step with
+   neither rules nor entity detection stops the flow, in a project, outside one
+   and on a server, and so does a rules file without rules. One case is
+   exempt: a flow that also reads files under no policy, in a project that has
+   a policy for others. The step passes those files on.
 4. **Single-tool runs.** `kapi exec <tool>` and the MCP tools that run one
    registry tool do not use a user flow. The run therefore places `redact`
    before any tool whose contract includes an API call or a process
    execution (`external-command`), and `unredact` after it. Under a policy,
    kapi rejects a tool with no declared contract. `external-command` fails a
-   block whose program changed a placeholder token.
+   block whose program changed a placeholder token. A run of `redact` itself
+   applies the policy together with the rules of the call, and stops when there
+   are neither.
 5. **The deeper look.** Each chunk sent to a model contains blocks under one
    policy, and is redacted under that policy first.
 6. **The operation log.** The record of an applied edit is sent to every

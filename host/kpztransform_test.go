@@ -48,6 +48,9 @@ func kpzRecordedTargets(t *testing.T, a *App, work string) []string {
 	return recipeTargetLangs(c.meta.Recipe)
 }
 
+// redactGreeting is a redact config with a rule for the workspace's one text.
+var redactGreeting = map[string]any{"rules": []any{map[string]any{"term": "someone@example.com", "category": "address"}}}
+
 // A monolingual tool runs on a workspace that records no target language, over
 // the source alone, as it does on a plain file. `kapi exec redact` offers no
 // --target-lang, so a transform that insisted on one could never run.
@@ -56,7 +59,7 @@ func TestKpzTransformRunsAMonolingualToolWithNoTarget(t *testing.T) {
 		tool   string
 		config map[string]any
 	}{
-		{"redact", nil},
+		{"redact", redactGreeting},
 		{"encoding-detect", nil},
 		// case-transform takes a target when a run names one and works on the
 		// source otherwise.
@@ -83,7 +86,7 @@ func TestKpzTransformRequiresATargetForABilingualTool(t *testing.T) {
 // target, and adds no locale of its own.
 func TestKpzTransformMonolingualToolKeepsTheRecordedTargets(t *testing.T) {
 	a, work := kpzWorkspace(t, "fr")
-	require.NoError(t, runToolOnKpz(a, work, "redact", nil))
+	require.NoError(t, runToolOnKpz(a, work, "redact", redactGreeting))
 	assert.Equal(t, []string{"fr"}, kpzRecordedTargets(t, a, work))
 	assert.Equal(t, "fr", a.TargetLang)
 }

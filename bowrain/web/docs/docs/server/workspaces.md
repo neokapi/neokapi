@@ -1,87 +1,39 @@
 ---
 title: Workspaces
 sidebar_position: 9
-description: A workspace is the top-level unit in Bowrain. It groups projects, members, terms, and content memory, much like a GitHub organization or a Slack workspace.
+description: A workspace holds your projects, your people and what they share. Create one, find its settings, change its address, and archive a project.
+keywords: [workspace, settings, handle, archive, switch workspace, bowrain]
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
 
 # Workspaces
 
-A workspace is the top-level organizational unit in Bowrain. It groups projects, members, terms, and content memory together, similar to a GitHub organization or Slack workspace. Every project belongs to exactly one workspace.
+A workspace holds your projects and the people who work on them. Its projects share one
+set of terms, voices and approved wording, and one plan.
 
-## Concepts {#concepts}
+**One workspace or two?** Use one for everything that should sound the same. Create
+another one when the wording of a project must stay with its own members, because
+[approved wording is shared](/server/translation-memory#one-memory) inside a workspace
+and never between two.
 
-### Workspace contents {#workspace-contents}
+## Create a workspace, or switch {#creating-a-workspace}
 
-A workspace contains:
+Open the menu at the top left. It lists your workspaces, and **Create workspace** adds
+one. Then [invite people](/server/members-and-roles#inviting-members).
 
-- **Projects**: projects with content, content memory, and terms
-- **Members**: users with role-based access
-- **Connectors**: configured content sources shared across projects
-- **Settings**: workspace-level configuration
+## Find a setting {#workspace-settings}
 
-### Roles {#roles}
-
-Each workspace member has a role that determines their permissions:
-
-| Role       | Description             | Permissions                                    |
-| ---------- | ----------------------- | ---------------------------------------------- |
-| **Owner**  | Workspace creator       | Full control, delete workspace, manage billing |
-| **Admin**  | Workspace administrator | Manage members, settings, all projects         |
-| **Member** | Regular team member     | Create and edit projects, push and pull content |
-| **Viewer** | Read-only access        | View projects and their content                |
-
-### Before you connect {#before-you-connect}
-
-Until the desktop app is connected to a Bowrain server, its workspace menu shows
-a single placeholder "Personal" workspace. To work on local-file projects, use
-[kapi](/getting-started/kapi-vs-bowrain). Once you connect, the workspaces you
-have been invited to appear in the menu, and the desktop app opens their
-server-hosted projects.
-
-## Managing workspaces {#managing-workspaces}
-
-### Switching workspaces {#switching-workspaces}
-
-The workspace menu at the top left shows all workspaces you belong to. Choose a workspace to switch to it.
-
-### Creating a workspace {#creating-a-workspace}
-
-Open the workspace menu and choose **Create workspace**.
-
-### Inviting members {#inviting-members}
-
-Open **People** in **Settings** and click **Invite**. Enter the email address and choose a role. Bowrain emails the invitation. On a server that sends no emails, copy the link from the list and send it yourself. The recipient creates an account if they do not already have one.
-
-### Choosing which emails you get {#emails}
-
-Each workspace has its own switches. See [Notifications](/server/notifications#emails).
-
-### Workspace settings {#workspace-settings}
-
-**Settings** has five tabs. With **All projects** picked they hold the settings of the workspace. With a project picked they hold the settings of that project, and its name is in the heading. **Workspace settings** takes you back.
+**Settings** shows the workspace while **All projects** is picked, and one project when you
+pick it. **Workspace settings** takes you back.
 
 | Tab | For the workspace | For a project |
 | --- | --- | --- |
 | **General** | Name and description, languages, archived projects, versions | Name and languages, archive, voice profile, what runs |
 | **People** | Members, invitations, roles, governance and the audit log | Who works on the project, and with which role |
 | **Connections** | AI and translation providers, API tokens, coding assistants | The project's connectors |
-| **Automations** | You choose a project first | Runs, rules and flows |
+| **Automations** | Pick a project first | Runs, rules and flows |
 | **Billing** | The plan and its credits | The same page |
-
-**General** shows the workspace's name, slug and description, and your role. An owner or admin can change the name and the description.
-
-Your personal workspace has your handle as its slug. To change it, open your user settings and click **Change handle**. The workspace keeps everything it has, and links to the old address stop working. The old handle stays reserved for you for 30 days.
-
-A repository connected with kapi has the address of the workspace in its `kapi.yaml`. Change it there after you change the handle:
-
-```yaml title="kapi.yaml"
-server:
-  url: https://app.bowrain.cloud/new-handle/abc123
-```
-
-Until then `kapi push` and `kapi pull` stop, in a pipeline too. For 30 days the message holds the new address to put there. Connections to GitHub, GitLab and websites, and API tokens, go on as they are.
 
 <ThemedImage
   alt="Workspace settings with name, slug, description and your role"
@@ -91,12 +43,36 @@ Until then `kapi push` and `kapi pull` stop, in a pipeline too. For 30 days the 
   }}
 />
 
-### Archiving a project {#archiving-a-project}
+An owner or admin can change the name and the description. Your own emails are under
+[Notifications](/server/notifications#emails).
 
-Pick the project, open **General** in **Settings** and select **Archive project**. The workspace's own **General** tab lists the archived projects, and you can restore one there at any time.
+## Archive a project {#archiving-a-project}
 
-## Next Steps {#next-steps}
+Pick the project, open **General** in **Settings** and select **Archive project**. To
+restore it, open **General** for the workspace, which lists the archived projects.
 
-- [Run your own server](/server/overview)
-- [Connectors](/server/connectors)
-- [Automation](/server/automation)
+## Change the address of your personal workspace {#change-handle}
+
+Its address contains your handle. To change it, open your user settings and click **Change
+handle**.
+
+:::warning[Links and repositories use the old address]
+Links to the old address stop working. `kapi push` and `kapi pull` stop too, also in a
+pipeline, until you change the address in `kapi.yaml`:
+
+```yaml title="kapi.yaml"
+server:
+  url: https://app.bowrain.cloud/new-handle/abc123
+```
+
+:::
+
+For 30 days, the old handle stays reserved for you and the error message of kapi shows the
+new address. Connections to GitHub, GitLab and websites go on as they are, and so do API
+tokens. The workspace keeps everything it has.
+
+## Related {#related}
+
+- [Members and roles](/server/members-and-roles)
+- [Billing and credits](/server/billing-and-credits)
+- [Set up your context](/server/context): what the projects share

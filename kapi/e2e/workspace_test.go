@@ -191,10 +191,15 @@ func TestKpzSourceOnlyToolNeedsNoTarget(t *testing.T) {
 	work := filepath.Join(dir, "work.kpz")
 	kapi(t, "extract", src, "-o", work)
 
-	out := kapi(t, "exec", "redact", work)
+	out, err := kapiAllowFail(t, "exec", "redact", work)
+	require.Error(t, err, "a run without rules would withhold nothing")
+	assert.Contains(t, out, "Give it a rules file with --rules-path")
+
+	rules := writeWS(t, dir, "redaction.yaml", "version: v1\nrules:\n  - term: someone@example.com\n    category: address\n")
+	out = kapi(t, "exec", "redact", work, "--rules-path", rules)
 	assert.Contains(t, out, "no target locales")
 
-	out, err := kapiAllowFail(t, "exec", "qa", work)
+	out, err = kapiAllowFail(t, "exec", "qa", work)
 	require.Error(t, err, "a bilingual tool still needs a target language")
 	assert.Contains(t, out, "--target-lang is required")
 }

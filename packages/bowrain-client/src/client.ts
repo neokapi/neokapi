@@ -621,9 +621,14 @@ function stream(s: ProjectScope): string {
   return enc(s.stream || DEFAULT_STREAM);
 }
 
-function query(params: Record<string, string | number | undefined>): string {
+/**
+ * A query string of the parameters that have a value. A caller that keeps its
+ * parameters as JSON reads an undefined one in a list back as null, such as the
+ * cursor of a first page, so null counts as no value here too.
+ */
+function query(params: Record<string, string | number | null | undefined>): string {
   const q = Object.entries(params)
-    .filter(([, v]) => v !== undefined && v !== "")
+    .filter(([, v]) => v !== undefined && v !== null && v !== "")
     .map(([k, v]) => `${enc(k)}=${enc(String(v))}`)
     .join("&");
   return q ? `?${q}` : "";

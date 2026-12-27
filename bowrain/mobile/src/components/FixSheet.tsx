@@ -36,6 +36,8 @@ import { RunText } from "./RunText";
 import { Section } from "./Section";
 import { fixKindLabel, reasonLabel } from "../lib/labels";
 import { MAX_DECISION_NOTE } from "@neokapi/contract-types";
+import { useOnline } from "../lib/online";
+import { useReadState } from "../lib/readState";
 
 /**
  * Whether ready-made fixes failed because they took too long: the client's
@@ -105,6 +107,8 @@ export function FixSheetBody({
     retry: false,
   });
 
+  const online = useOnline();
+  const read = useReadState(fixes);
   const edited = segments ? fromSegments(segments) : null;
 
   return (
@@ -159,10 +163,17 @@ export function FixSheetBody({
 
         {rejecting ? null : (
           <Section title="Ready-made fixes">
-            {fixes.isPending || (fixes.isError && fixes.isFetching) ? <ActivityIndicator /> : null}
+            {read === "loading" || (read === "failed" && fixes.isFetching) ? (
+              <ActivityIndicator />
+            ) : null}
+            {read === "away" ? (
+              <Text testID="fix-away" className="text-muted-foreground">
+                Fixes need a connection. You can still edit or reject.
+              </Text>
+            ) : null}
             {/* A failed or slow load offers Try again, hidden while it asks; the
                 query never retries by itself (retry: false). */}
-            {fixes.isError && !fixes.isFetching ? (
+            {read === "failed" && !fixes.isFetching ? (
               <View className="items-start gap-2">
                 <Text className="text-muted-foreground">
                   {tookTooLong(fixes.error)
@@ -191,7 +202,7 @@ export function FixSheetBody({
                 {n}
               </Text>
             ))}
-            {fixes.data && !ai ? (
+            {fixes.data && !ai && online ? (
               <Pressable
                 testID="fix-ask-ai"
                 accessibilityRole="button"

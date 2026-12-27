@@ -22,7 +22,7 @@ import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from "rea
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { involvementLabel } from "../../../lib/labels";
 
-import { Cell, Section } from "../../../components/Grouped";
+import { Cell, Section, useRowsOff } from "../../../components/Grouped";
 import { QueryState } from "../../../components/List";
 import { useAuth } from "../../../lib/auth";
 import { languageLabel } from "../../../lib/feed";
@@ -30,6 +30,9 @@ import { inboxKey } from "../../../lib/home";
 import { reviewLanguagesKey } from "../../../lib/languages";
 import { reviewPlanKey } from "../../../lib/plan";
 import { planStepRoute } from "../../../lib/reviewNav";
+import { OnlineOnly } from "../../../components/OnlineOnly";
+import { useOnline } from "../../../lib/online";
+import { useReadState } from "../../../lib/readState";
 
 const INVOLVEMENTS: readonly ReviewInvolvement[] = ["context", "interfaces", "every"];
 
@@ -47,13 +50,20 @@ function ToggleRow({
   detail?: string;
   onChange: (on: boolean) => void;
 }) {
+  const off = useRowsOff();
   return (
     <View className="min-h-[48px] flex-row items-center gap-3 px-4 py-2.5">
       <View className="flex-1">
         <Text className="text-foreground text-base">{title}</Text>
         {detail ? <Text className="text-muted-foreground text-xs">{detail}</Text> : null}
       </View>
-      <Switch testID={testID} accessibilityLabel={title} value={value} onValueChange={onChange} />
+      <Switch
+        testID={testID}
+        accessibilityLabel={title}
+        value={value}
+        disabled={off}
+        onValueChange={onChange}
+      />
     </View>
   );
 }
@@ -75,6 +85,8 @@ export default function ReviewLanguagesScreen() {
     queryKey: reviewLanguagesKey(ws, project),
     queryFn: ({ signal }) => client.with({ signal }).reviewLanguages(ws, project),
   });
+  const online = useOnline();
+  useReadState(languages);
   const canManage = languages.data?.canManage ?? false;
   const plan = useQuery({
     queryKey: reviewPlanKey(ws, project),
@@ -164,7 +176,7 @@ export default function ReviewLanguagesScreen() {
     return (
       <View className="bg-background flex-1">
         <Stack.Screen options={{ title }} />
-        <QueryState query={languages} />
+        <QueryState query={languages} size="screen" />
       </View>
     );
   }
@@ -245,6 +257,7 @@ export default function ReviewLanguagesScreen() {
 
         {canManage ? (
           <Section
+            needsConnection
             header={t("Project languages")}
             footer={t(
               "A change goes to the project settings on the next sync and shows in the feed.",
@@ -274,11 +287,12 @@ export default function ReviewLanguagesScreen() {
                 onChangeText={setAdding}
                 autoCapitalize="none"
                 autoCorrect={false}
+                editable={online}
               />
               <Pressable
                 testID="follow-project-add"
                 accessibilityRole="button"
-                disabled={adding.trim() === ""}
+                disabled={!online || adding.trim() === ""}
                 onPress={() => confirmProject(adding.trim(), true)}
                 className="bg-chip rounded-full px-3 py-1.5 disabled:opacity-40"
               >
@@ -289,7 +303,7 @@ export default function ReviewLanguagesScreen() {
         ) : null}
 
         {canManage && plan.data ? (
-          <Section header={t("Involvement")}>
+          <Section needsConnection header={t("Involvement")}>
             {INVOLVEMENTS.map((v) => (
               <Cell
                 key={v}
@@ -304,6 +318,7 @@ export default function ReviewLanguagesScreen() {
 
         {canManage && plan.data ? (
           <Section
+            needsConnection
             header={t("Involvement by product or channel")}
             footer={t(
               "A setting here replaces the project's involvement for that content. Where two settings apply, the one that is more specific wins.",
@@ -398,15 +413,17 @@ export default function ReviewLanguagesScreen() {
         </Section>
 
         <View className="px-4">
-          <Pressable
-            testID="follow-save"
-            accessibilityRole="button"
-            disabled={save.isPending}
-            onPress={() => save.mutate()}
-            className="bg-primary items-center rounded-2xl py-4 active:opacity-80 disabled:opacity-50"
-          >
-            <Text className="text-primary-foreground text-base font-semibold">Save</Text>
-          </Pressable>
+          <OnlineOnly className="min-h-14">
+            <Pressable
+              testID="follow-save"
+              accessibilityRole="button"
+              disabled={save.isPending}
+              onPress={() => save.mutate()}
+              className="bg-primary items-center rounded-2xl py-4 active:opacity-80 disabled:opacity-50"
+            >
+              <Text className="text-primary-foreground text-base font-semibold">Save</Text>
+            </Pressable>
+          </OnlineOnly>
         </View>
       </ScrollView>
     </View>

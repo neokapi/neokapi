@@ -28,7 +28,6 @@ import (
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/schema"
-	"github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/host/credentials"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
@@ -470,7 +469,7 @@ func bindDeeperLookPolicies(chunks []*model.Block, policies []*project.Redaction
 			continue
 		}
 		cfg := redactToolConfig(policies[i], root, "", locale)
-		rt, err := tools.NewRedactTool(cfg)
+		rt, err := newPolicyRedactTool(cfg)
 		if err != nil {
 			return fmt.Errorf("redaction: %w", err)
 		}

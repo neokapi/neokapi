@@ -48,7 +48,7 @@ func TestToolRun_RedactByEntitiesNeedsMarks(t *testing.T) {
 		})
 	}
 	out := filepath.Join(dir, "rules.txt")
-	require.NoError(t, redact(page, out, map[string]any{"detectors": []string{"rules"}}))
+	require.NoError(t, redact(page, out, map[string]any{"detectors": []string{"rules"}, "rules": []any{map[string]any{"term": "Ada Lovelace", "category": "person"}}}))
 	assert.FileExists(t, out)
 
 }

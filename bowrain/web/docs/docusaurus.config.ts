@@ -241,13 +241,14 @@ const config: Config = {
           { from: "/server/installation", to: "/server/overview" },
           { from: "/server/walkthroughs", to: "/quickstart" },
           { from: "/server/publish-on-brand", to: "/quickstart" },
+          { from: "/developer/release", to: "/developer/local-development" },
           { from: "/architecture-decisions/index", to: "/developer/server" },
           { from: "/architecture-decisions/001-vision-and-modules", to: "/developer/server" },
           {
             from: "/architecture-decisions/002-authentication-and-workspaces",
             to: "/server/workspaces",
           },
-          { from: "/architecture-decisions/003-permissions", to: "/server/members-and-roles" },
+          { from: "/architecture-decisions/003-permissions", to: "/server/permissions" },
           { from: "/architecture-decisions/004-content-store", to: "/developer/content-store" },
           { from: "/architecture-decisions/005-streams", to: "/developer/content-store" },
           {

@@ -13,8 +13,9 @@ A legal notice, a help article and a release note can describe the same product 
 different words. Which words are right depends on who reads them, where, and when.
 
 The **context graph** keeps each rule together with where it applies, how long it
-applies, and who decided it. A person, a check or an agent that looks up one page
-gets the rules for that page.
+applies, and who decided it. When you, a check or an agent look up one page, you get the
+rules for that page. Read this before you divide a workspace into brands, products or
+audiences.
 
 ## One decision, five rules {#one-decision-five-rules}
 
@@ -49,11 +50,10 @@ your content, on the page [Where it applies](/server/context#profiles).
 
 A rule with none of these applies everywhere in its project or workspace.
 
-## Say where your content belongs {#where-to-declare-coordinates}
+## Set where your content belongs {#where-to-declare-coordinates}
 
-You say it once, as broadly as it is true. A project takes over what you set for
-the workspace, and a collection takes over what you set for its project. Each can
-replace part of it.
+Set it once, as broadly as it is true. A project takes over what you set for the
+workspace, and a collection takes over what you set for its project.
 
 <AxisLadderDiagram
   rungs={[
@@ -61,7 +61,7 @@ replace part of it.
     { grade: "PR", name: "project", gloss: "one product, for example" },
     { grade: "CO", name: "collection", gloss: "this folder is the help centre" },
   ]}
-  caption="Say it at the broadest level where it is true. Each level can replace what it takes over."
+  caption="Set it at the broadest level where it is true. Each level can replace what it takes over."
 />
 
 The help centre and the API reference can share a brand and be written for
@@ -84,25 +84,10 @@ A more specific rule replaces a general one. A rule can also start and stop on a
 date. If support may accept the old name for a year, give that rule an end date, and
 nobody has to remember to remove it.
 
-## Start from what you already have {#build-a-first-context-from-existing-content}
+## Next {#build-a-first-context-from-existing-content}
 
-You do not have to write any of this first. A [context scan](/server/context-scan)
-reads your site, your repository or your style guide, and suggests a voice, terms
-and the ways your content differs. You correct the draft and keep what is right.
-
-After that, the rules grow from [the loop](/the-loop): a question, a decision, and
-its effect. [Voice and corrections](/server/context-voice) describes how a
-correction becomes a rule.
-
-## Decisions that reach a lot of content {#approving-governed-changes}
-
-Some decisions change a lot of text at once, such as forbidding a term. Bowrain shows
-the effect on your content first, and a second person has to approve. A smaller
-edit, such as a better definition, applies directly.
-[Context](/server/context#tiered-governance) lists which is which.
-
-## On your machine, and for the team {#one-graph-two-scopes}
-
-kapi reads the rules for a project on your machine. Bowrain shares them across the
-workspace, with review, permissions and a view of every project. Both use the same
-engine. See [kapi and Bowrain](/getting-started/kapi-vs-bowrain).
+- [Set up your context](/server/context): the steps, in order
+- [Context scan](/server/context-scan): get a first draft from what you have written
+- [Changes that need a second person](/server/changes): when a decision reaches a lot of
+  content
+- [The loop](/the-loop): how rules grow from questions and corrections

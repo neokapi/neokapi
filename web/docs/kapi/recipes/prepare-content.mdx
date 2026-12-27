@@ -38,7 +38,7 @@ The assistant runs the same pass through kapi: the `secure-translate` flow for p
 </TabItem>
 <TabItem value="cli" label="CLI">
 
-**Protect sensitive content**: redact, translate against placeholders, restore locally:
+**Protect sensitive content**: redact, translate against placeholders, restore locally. The values to withhold come from the [redaction rules in your `kapi.yaml`](/framework/redaction#recipe-configuration), and without rules the flow stops:
 
 ```bash
 kapi run secure-translate -i src/locales/en.json --target-lang fr

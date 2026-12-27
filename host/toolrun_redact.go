@@ -42,6 +42,9 @@ type toolRedaction struct {
 type toolRunPolicy struct {
 	redaction *toolRedaction
 	declared  bool
+	// own are the policies a run of the redact tool itself applies, beside the
+	// rules it is given (redactStepConfig). Empty for every other tool.
+	own flowPolicies
 }
 
 // toolRunPolicyFor reads the policy the project at recipe declares for a run
@@ -64,6 +67,10 @@ func (a *App) toolRunPolicyFor(recipe string, proj *project.KapiProject, file, t
 	}
 	if governing.Spec != nil && !a.toolContractKnown(toolName) {
 		return toolRunPolicy{}, fmt.Errorf("kapi did not run %s: the project declares a redaction policy at %s, and %s declares no contract, so kapi cannot check whether it sends blocks to a provider. Declare its side effects in the toolMeta of the schema in its plugin manifest, or run it in a flow with a redact step ahead of it", toolName, governing.At, toolName)
+	}
+	if toolName == redactTool {
+		own := policiesOver(proj, filepath.Dir(recipe), file)
+		return toolRunPolicy{declared: len(own.list) > 0, own: own}, nil
 	}
 	spec := resolved.Spec
 	if spec == nil {
@@ -200,11 +207,11 @@ func (a *App) specChecksRedactionTokens(spec *flow.StepsSpec) bool {
 // would withhold nothing it detects by entity, and a provider later in the
 // flow would read the values. The wording follows the refusal a run of one
 // tool gives (toolRunPolicyFor).
-func (a *App) checkRedactEntities(flowName string, t tool.Tool, entitiesProduced bool) error {
+func checkRedactEntities(flowName string, policies flowPolicies, t tool.Tool, entitiesProduced bool) error {
 	if entitiesProduced || !redactsEntities(t) {
 		return nil
 	}
-	if resolved := a.flowRedactionPolicy(); resolved.Spec != nil && hasDetector(resolved.Spec.Detectors, tools.DetectEntities) {
+	if resolved, ok := policies.detecting(tools.DetectEntities); ok {
 		return fmt.Errorf("the project's redaction policy (%s) detects entities, which needs an entity-extract step that flow %q does not have ahead of its redact step, so the flow would send the values the policy withholds. Add entity-extract ahead of redact, or set %s.detectors to [rules]", resolved.At, flowName, resolved.At)
 	}
 	return fmt.Errorf("the redact step of flow %q detects entities, which needs an entity-extract step that the flow does not have ahead of it, so the flow would let through the values the step is meant to withhold. Add entity-extract ahead of redact, or let the step detect by rules alone (detectors: [rules], and no entity_types)", flowName)
@@ -213,7 +220,7 @@ func (a *App) checkRedactEntities(flowName string, t tool.Tool, entitiesProduced
 // redactsEntities reports whether t is a redact step that detects entities, as its
 // own settings and the policy together have it (applyFlowRedaction).
 func redactsEntities(t tool.Tool) bool {
-	if t == nil || t.Name() != "redact" {
+	if t == nil || t.Name() != redactTool {
 		return false
 	}
 	cfg, ok := t.Config().(*tools.RedactConfig)
@@ -238,7 +245,7 @@ func refuseTypedInstruction(flowName string, t tool.Tool, cmd ...Command) error 
 // program, in a flow whose redact step detects entities. An extractor reads the
 // original only, so a name that stands only in a translation would go with it.
 // config is the step's, with the project's presets.
-func (a *App) refuseUnreadTranslations(flowName, toolName string, config map[string]any, t tool.Tool) error {
+func (a *App) refuseUnreadTranslations(flowName string, policies flowPolicies, toolName string, config map[string]any, t tool.Tool) error {
 	if !a.toolSendsBlocksOut(toolName, config) {
 		return nil
 	}
@@ -252,7 +259,7 @@ func (a *App) refuseUnreadTranslations(flowName, toolName string, config map[str
 		return nil
 	}
 	rules := "let the redact step detect by rules alone (detectors: [rules], and no entity_types)"
-	if resolved := a.flowRedactionPolicy(); resolved.Spec != nil && hasDetector(resolved.Spec.Detectors, tools.DetectEntities) {
+	if resolved, ok := policies.detecting(tools.DetectEntities); ok {
 		rules = fmt.Sprintf("set %s.detectors to [rules]", resolved.At)
 	}
 	return fmt.Errorf("flow %q withholds the names entity-extract finds in the original, and no step looks for names in the translations %s reads, so kapi did not send them. To run it, %s, or %s", flowName, toolName, rules, without)
@@ -314,7 +321,7 @@ func (a *App) chainFor(pol toolRunPolicy, toolName string, config map[string]any
 		// marked not translatable, and every translation beside the source.
 		rcfg := redactToolConfig(r.spec, r.root, "", r.locale)
 		rcfg.WholeBlock = true
-		rt, err := tools.NewRedactTool(rcfg)
+		rt, err := newPolicyRedactTool(rcfg)
 		if err != nil {
 			return toolChain{}, fmt.Errorf("redaction: %w", err)
 		}
@@ -397,6 +404,9 @@ func (a *App) checkChainCoverage(toolName string, config map[string]any, c toolC
 		n := flow.FlowNode{ID: strconv.Itoa(i), Type: flow.NodeTool, Name: t.Name()}
 		if i == len(c.before) {
 			n.Name, n.Config = toolName, config
+		} else if cfg, ok := t.Config().(*tools.RedactConfig); ok {
+			// The coverage check reads the rules the step was built with.
+			n.Config = map[string]any{"detectors": cfg.Detectors, "rules_path": cfg.RulesPath, "rules": cfg.Rules}
 		}
 		def.Nodes = append(def.Nodes, n)
 		if i > 0 {

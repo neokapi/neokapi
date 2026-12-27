@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
 import { useProfile, useSetName } from "../../../lib/profile";
+import { useOnline } from "../../../lib/online";
+import { OnlineOnly } from "../../../components/OnlineOnly";
 
 /** The longest name the server takes, in characters. */
 const MAX_NAME = 80;
@@ -12,9 +14,11 @@ const MAX_NAME = 80;
 export default function Name() {
   const profile = useProfile();
   const setName = useSetName();
+  const online = useOnline();
   const [value, setValue] = useState(profile.ownName ?? "");
 
   const save = () => {
+    if (!online) return;
     setName.mutate(value.trim(), { onSuccess: () => router.back() });
   };
 
@@ -43,15 +47,17 @@ export default function Name() {
           The name could not be saved. Try again.
         </Text>
       ) : null}
-      <Pressable
-        testID="account-name-save"
-        accessibilityRole="button"
-        disabled={setName.isPending}
-        onPress={save}
-        className="bg-primary items-center rounded-2xl py-4 active:opacity-80 disabled:opacity-50"
-      >
-        <Text className="text-primary-foreground text-base font-semibold">Save</Text>
-      </Pressable>
+      <OnlineOnly className="min-h-14 rounded-2xl">
+        <Pressable
+          testID="account-name-save"
+          accessibilityRole="button"
+          disabled={setName.isPending}
+          onPress={save}
+          className="bg-primary items-center rounded-2xl py-4 active:opacity-80 disabled:opacity-50"
+        >
+          <Text className="text-primary-foreground text-base font-semibold">Save</Text>
+        </Pressable>
+      </OnlineOnly>
     </View>
   );
 }

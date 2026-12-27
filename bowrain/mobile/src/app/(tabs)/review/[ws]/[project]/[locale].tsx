@@ -24,6 +24,7 @@ import {
   startCollection,
 } from "../../../../../lib/deckCollections";
 import { languageLabel } from "../../../../../lib/feed";
+import { useReadState } from "../../../../../lib/readState";
 
 const CollectionRow = memo(function CollectionRow({
   item,
@@ -119,6 +120,7 @@ export default function LanguageCollections() {
     queryFn: ({ signal }) =>
       client.with({ signal }).deckCollections({ workspace: ws, project }, locale),
   });
+  const read = useReadState(list);
   const { refetch } = list;
   const pull = usePullRefresh(refetch);
 
@@ -143,10 +145,10 @@ export default function LanguageCollections() {
 
   // A server without the route has no split to offer: the whole deck opens.
   useEffect(() => {
-    if (list.isSuccess && list.data === null) {
+    if (list.data === null) {
       router.replace({ pathname: "/[ws]/[project]/[locale]", params: { ws, project, locale } });
     }
-  }, [list.isSuccess, list.data, ws, project, locale]);
+  }, [list.data, ws, project, locale]);
 
   const nameOf = useCallback(
     (c: DeckCollection) => (c.collection_id === "" ? t("Not in a collection") : c.name),
@@ -194,7 +196,9 @@ export default function LanguageCollections() {
           <QueryState
             query={list}
             empty={
-              list.isSuccess && data ? t("Nothing in this language is waiting for review.") : false
+              read === "ready" && data
+                ? t("Nothing in this language is waiting for review.")
+                : false
             }
           />
         }

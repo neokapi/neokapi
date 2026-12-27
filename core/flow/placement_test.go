@@ -210,6 +210,7 @@ func TestValidatePlacement_LatePlacementWarns(t *testing.T) {
 func TestCheckRedactionCoverage(t *testing.T) {
 	t.Parallel()
 	reg := placementReg(t)
+	rules := map[string]any{"rules_path": "redaction.yaml"}
 
 	// translate egresses source; with a policy and no redact step, that leaks.
 	remoteNoRedact := chain(toolNode("t", "translate", nil))
@@ -221,11 +222,33 @@ func TestCheckRedactionCoverage(t *testing.T) {
 	// A redact step ahead of the egress satisfies the policy; ordering is
 	// ValidatePlacement's job and passes here too.
 	redactThenTranslate := chain(
-		toolNode("r", "redact", nil),
+		toolNode("r", "redact", rules),
 		toolNode("t", "translate", nil),
 	)
 	require.NoError(t, redactThenTranslate.CheckRedactionCoverage(reg, true))
 	require.NoError(t, redactThenTranslate.CheckPlacement(reg))
+
+	// A redact step without rules and without entity detection withholds
+	// nothing, so it does not satisfy the policy.
+	for _, config := range []map[string]any{
+		nil,
+		{"detectors": []string{"rules"}},
+		{"rules": []any{}},
+		{"detectors": []string{}, "rules_path": ""},
+	} {
+		noRules := chain(toolNode("r", "redact", config), toolNode("t", "translate", nil))
+		err := noRules.CheckRedactionCoverage(reg, true)
+		var coverage *flow.RedactionCoverageError
+		require.ErrorAs(t, err, &coverage, "%v", config)
+		assert.Equal(t, flow.RedactionCoverageError{Flow: noRules.Name, Tool: "translate", NoRules: true}, *coverage)
+		assert.Contains(t, err.Error(), "the flow's redact step has no rules")
+		require.NoError(t, noRules.CheckRedactionCoverage(reg, false), "no policy declared, nothing to enforce")
+	}
+	inline := chain(
+		toolNode("r", "redact", map[string]any{"rules": []any{map[string]any{"term": "Halcyon", "category": "product"}}}),
+		toolNode("t", "translate", nil),
+	)
+	require.NoError(t, inline.CheckRedactionCoverage(reg, true), "inline rules count")
 
 	// Nothing egresses source remotely → a policy needs no redact step.
 	localOnly := chain(toolNode("c", "case-transform", nil))
@@ -258,7 +281,7 @@ func TestRedactionCoversExternalCommand(t *testing.T) {
 	require.NoError(t, alone.CheckRedactionCoverage(reg, false), "no policy declared, nothing to enforce")
 
 	redactFirst := chain(
-		toolNode("r", "redact", nil),
+		toolNode("r", "redact", map[string]any{"rules_path": "redaction.yaml"}),
 		toolNode("x", "external-command", cmd),
 		toolNode("u", "unredact", nil),
 	)
