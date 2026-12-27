@@ -134,13 +134,57 @@ func TestWhoamiEnrichesFromUserRecord(t *testing.T) {
 
 // --- CORS: credentialed, tightly-scoped landing origin ---
 
-// corsEcho mounts the server's real CORS config in front of the whoami route.
+// corsEcho mounts the server's real CORS policy in front of the whoami route and
+// a route that returns a person's workspaces.
 func corsEcho(cfg Config) *echo.Echo {
 	s := &Server{Config: cfg}
 	e := echo.New()
-	e.Use(corsMiddleware(s.corsConfig()))
-	e.GET("/api/v1/auth/whoami", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
+	e.Use(s.cors())
+	ok := func(c *echo.Context) error { return c.NoContent(http.StatusOK) }
+	e.GET("/api/v1/auth/whoami", ok)
+	e.GET("/api/v1/workspaces", ok)
 	return e
+}
+
+// The landing origin reads whoami and no other route, in production and in
+// development, with and without the app's own origin configured.
+func TestCORSLandingOriginReadsOnlyWhoami(t *testing.T) {
+	const landing = "https://bowrain.cloud"
+	for name, cfg := range map[string]Config{
+		"production":                    {AppPublicURL: "https://app.bowrain.cloud", PublicSiteURL: landing},
+		"production without app origin": {PublicSiteURL: landing},
+		"development":                   {DevMode: true, PublicSiteURL: landing},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := corsEcho(cfg)
+			send := func(method, path, origin, asked string) http.Header {
+				req := httptest.NewRequest(method, path, nil)
+				req.Header.Set(echo.HeaderOrigin, origin)
+				if asked != "" {
+					req.Header.Set(echo.HeaderAccessControlRequestMethod, asked)
+				}
+				rec := httptest.NewRecorder()
+				e.ServeHTTP(rec, req)
+				return rec.Header()
+			}
+
+			h := send(http.MethodGet, "/api/v1/auth/whoami", landing, "")
+			assert.Equal(t, landing, h.Get(echo.HeaderAccessControlAllowOrigin))
+			assert.Equal(t, "true", h.Get(echo.HeaderAccessControlAllowCredentials))
+
+			h = send(http.MethodOptions, "/api/v1/auth/whoami", landing, http.MethodGet)
+			assert.Equal(t, landing, h.Get(echo.HeaderAccessControlAllowOrigin))
+			assert.NotContains(t, h.Get(echo.HeaderAccessControlAllowMethods), http.MethodPost)
+
+			for _, path := range []string{"/api/v1/workspaces", "/api/v1/auth/whoami/", "/api/v1/auth"} {
+				assert.Empty(t, send(http.MethodGet, path, landing, "").Get(echo.HeaderAccessControlAllowOrigin), path)
+				assert.Empty(t, send(http.MethodOptions, path, landing, http.MethodGet).Get(echo.HeaderAccessControlAllowOrigin), path)
+			}
+
+			assert.Empty(t, send(http.MethodGet, "/api/v1/auth/whoami", "https://evil.example.com", "").Get(echo.HeaderAccessControlAllowOrigin))
+			assert.Empty(t, send(http.MethodGet, "/api/v1/workspaces", "https://evil.example.com", "").Get(echo.HeaderAccessControlAllowOrigin))
+		})
+	}
 }
 
 func TestCORSAllowsLandingOriginWithCredentials(t *testing.T) {

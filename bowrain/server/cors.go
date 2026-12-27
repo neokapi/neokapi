@@ -7,6 +7,42 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 )
 
+// whoamiPath is the one route that the origin of PublicSiteURL may read.
+const whoamiPath = "/api/v1/auth/whoami"
+
+// cors is the server's CORS policy. A request for whoamiPath from the origin of
+// PublicSiteURL is checked against siteCORSConfig, and every other request
+// against corsConfig, which does not contain that origin.
+func (s *Server) cors() echo.MiddlewareFunc {
+	app := corsMiddleware(s.corsConfig())
+	site := originOf(s.Config.PublicSiteURL)
+	if site == "" || site == originOf(s.Config.AppPublicURL) {
+		return app
+	}
+	whoami := corsMiddleware(siteCORSConfig(site))
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		forApp, forSite := app(next), whoami(next)
+		return func(c *echo.Context) error {
+			req := c.Request()
+			if req.URL.Path == whoamiPath && req.Header.Get(echo.HeaderOrigin) == site {
+				return forSite(c)
+			}
+			return forApp(c)
+		}
+	}
+}
+
+// siteCORSConfig allows origin to read whoamiPath with the session cookie. The
+// response contains display fields only.
+func siteCORSConfig(origin string) middleware.CORSConfig {
+	return middleware.CORSConfig{
+		AllowOrigins:     []string{origin},
+		AllowMethods:     []string{http.MethodGet, http.MethodHead},
+		AllowHeaders:     []string{echo.HeaderAccept},
+		AllowCredentials: true,
+	}
+}
+
 // corsMiddleware is Echo's CORS middleware for cfg, answering two cases the
 // way the server's clients have always seen them:
 //
