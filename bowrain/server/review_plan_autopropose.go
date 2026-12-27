@@ -6,13 +6,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/labstack/echo/v5"
+
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
 // The review plan's context step proposes target terms on its own. When a
@@ -27,7 +32,8 @@ import (
 // instead, and the next trigger decides again.
 //
 // The job is the platform's, on behalf of the project: it records no person,
-// and the cards of its proposals name termcandidate.ProposerIdentity.
+// and the cards of its proposals name termcandidate.ProposerIdentity. It runs
+// on the AI provider the workspace saved for its own key, when it has one.
 
 // termProposalsGroup is the durable consumer group that proposes a project's
 // target terms. Stable by design (see convergeOnPushGroup): the group's cursor
@@ -149,11 +155,15 @@ func (s *Server) lastTermProposals(ctx context.Context, proj *platstore.Project,
 	if err != nil || job == nil || job.WorkspaceID != wsID {
 		return nil
 	}
-	return &planScanDTO{
+	out := &planScanDTO{
 		ID: job.ID, Status: string(job.Status), Progress: job.Progress,
 		CreatedAt: job.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt: job.UpdatedAt.UTC().Format(time.RFC3339),
 	}
+	if job.Status == jobs.ContextScanStatusFailed && job.ErrorClass != "" {
+		out.Error = resilience.PublicReason(resilience.FailureClass(job.ErrorClass), job.Error)
+	}
+	return out
 }
 
 // maybeProposeTerms starts the project's proposal job when a pair waits that
@@ -193,7 +203,7 @@ func (s *Server) maybeProposeTerms(ctx context.Context, projectID, wsSlug string
 		return ""
 	}
 	wsSlug = s.workspaceSlug(ctx, wsSlug, proj.WorkspaceID)
-	if reason, _ := s.termScanBlocked(ctx, proj.WorkspaceID, wsSlug); reason != "" {
+	if reason, _ := s.termProposalsBlocked(ctx, proj.WorkspaceID, wsSlug); reason != "" {
 		slog.InfoContext(ctx, "term proposals: due but waiting", "project", proj.ID, "pairs", unasked, "reason", reason)
 		return ""
 	}
@@ -209,15 +219,60 @@ func (s *Server) maybeProposeTerms(ctx context.Context, projectID, wsSlug string
 	return jobID
 }
 
+// termProposalsBlocked returns what keeps a job that proposes terms from
+// running now, as termScanBlocked does for a scan. The job runs on the provider
+// the workspace saved for its own key when it has one. It then needs neither
+// the platform's provider nor credits, and the AI limit counts only for a
+// provider that costs something.
+func (s *Server) termProposalsBlocked(ctx context.Context, wsID, wsSlug string) (string, time.Time) {
+	cfg, own := s.workspaceProviderConfig(ctx, wsID)
+	switch {
+	case !own:
+		return s.termScanBlocked(ctx, wsID, wsSlug)
+	case aiprovider.IsMetered(aiprovider.ProviderID(cfg.Type)) && s.aiLimitSpent(ctx, wsID):
+		return scanWaitingQuota, jobs.QuotaResetsAt(time.Now())
+	}
+	return "", time.Time{}
+}
+
+// termProposalsNeedCredits reports whether a job that proposes terms would run
+// on the platform's provider in a workspace with no credits left.
+func (s *Server) termProposalsNeedCredits(ctx context.Context, wsID string) bool {
+	if _, own := s.workspaceProviderConfig(ctx, wsID); own {
+		return false
+	}
+	return s.insufficientPlatformCredits(ctx, wsID, "platform")
+}
+
+// guardTermProposalCredits is billing.QuotaGuard for the route that starts
+// such a job. A workspace with its own key passes.
+func (s *Server) guardTermProposalCredits() echo.MiddlewareFunc {
+	guard := billing.QuotaGuard(s.BillingStore)
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		guarded := guard(next)
+		return func(c *echo.Context) error {
+			wsID, _ := c.Get("workspace_id").(string)
+			if _, own := s.workspaceProviderConfig(c.Request().Context(), wsID); own {
+				return next(c)
+			}
+			return guarded(c)
+		}
+	}
+}
+
 // planProposals sets the context's proposal job and, while pairs wait for a
 // proposed term and no job runs, why none starts: waiting_quota (with
-// quota_resets_at), waiting_credits or no_ai.
+// quota_resets_at), waiting_credits or no_ai. The error of a job that failed
+// on the workspace's own provider stays only while pairs wait.
 func (s *Server) planProposals(ctx context.Context, wsID, wsSlug string, proj *platstore.Project, k *planContextDTO) {
 	k.Proposals = s.lastTermProposals(ctx, proj, wsID)
+	if k.Proposals != nil && k.Proposable == 0 {
+		k.Proposals.Error = ""
+	}
 	if k.Proposable == 0 || (k.Proposals != nil && scanRunning(k.Proposals.Status)) {
 		return
 	}
-	reason, resets := s.termScanBlocked(ctx, wsID, wsSlug)
+	reason, resets := s.termProposalsBlocked(ctx, wsID, wsSlug)
 	if reason == "" {
 		return
 	}

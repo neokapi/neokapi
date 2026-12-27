@@ -35,11 +35,15 @@ type ContextScanJob struct {
 	Request       json.RawMessage      `json:"request,omitempty"`
 	Result        json.RawMessage      `json:"result,omitempty"`
 	Error         string               `json:"error,omitempty"`
-	Attempts      int                  `json:"attempts"`
-	ClaimEpoch    int64                `json:"claim_epoch"`
-	TokensUsed    int                  `json:"tokens_used"`
-	CreatedAt     time.Time            `json:"created_at"`
-	UpdatedAt     time.Time            `json:"updated_at"`
+	// ErrorClass is the resilience.FailureClass of a failure of the
+	// workspace's own AI provider. Empty for every other failure, whose class
+	// is read from Error (resilience.PublicReason).
+	ErrorClass string    `json:"error_class,omitempty"`
+	Attempts   int       `json:"attempts"`
+	ClaimEpoch int64     `json:"claim_epoch"`
+	TokensUsed int       `json:"tokens_used"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // MaxContextScanURLs caps the number of user-supplied URLs per scan request.

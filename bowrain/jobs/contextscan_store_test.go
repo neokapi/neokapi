@@ -34,6 +34,35 @@ func seedContextScanJob(t *testing.T, store ContextScanJobStore, slug string) *C
 	return job
 }
 
+// A job stored before the error class column existed reads as a job with no
+// class, and the column takes one from then on.
+func TestContextScanStore_ReadsAJobFromBeforeTheErrorClass(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	ctx := t.Context()
+	store, err := NewContextScanJobStore(db)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `ALTER TABLE context_scan_jobs DROP COLUMN error_class`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `DELETE FROM context_scan_schema_migrations WHERE version >= 5`)
+	require.NoError(t, err)
+	job := &ContextScanJob{ID: "scan-old", WorkspaceID: "ws-1", WorkspaceSlug: "acme", Status: ContextScanStatusQueued}
+	require.NoError(t, store.CreateContextScanJob(ctx, job))
+
+	store, err = NewContextScanJobStore(db)
+	require.NoError(t, err)
+	old, err := store.GetContextScanJob(ctx, "scan-old")
+	require.NoError(t, err)
+	assert.Empty(t, old.ErrorClass)
+	claimed, epoch, err := store.ClaimContextScanJob(ctx, "scan-old")
+	require.NoError(t, err)
+	require.True(t, claimed)
+	require.NoError(t, store.SetContextScanErrorClass(ctx, "scan-old", epoch, "workspace_ai"))
+	require.NoError(t, store.SetContextScanErrorClass(ctx, "scan-old", epoch-1, "ai_error"), "an earlier claim writes nothing")
+	marked, err := store.GetContextScanJob(ctx, "scan-old")
+	require.NoError(t, err)
+	assert.Equal(t, "workspace_ai", marked.ErrorClass)
+}
+
 // TestContextScanStore_MigrationIdempotent: constructing the store twice on the
 // same database (server + worker both run the namespaced migrations) is safe.
 func TestContextScanStore_MigrationIdempotent(t *testing.T) {

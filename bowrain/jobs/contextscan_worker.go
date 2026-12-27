@@ -47,7 +47,16 @@ type ContextScanWorkerDeps struct {
 	// Platform is the env-configured platform AI provider. Brand scans run
 	// exclusively on the platform key (they are part of onboarding, before any
 	// BYO key exists), so a nil Platform fails every scan with a clear error.
+	// A term-proposal job runs on it when the workspace has no provider of its
+	// own (ProviderStore).
 	Platform *PlatformProviderConfig
+	// ProviderStore finds the AI provider a workspace saved for its own key. A
+	// term-proposal job runs on it and uses no credits; a scan never does.
+	// Optional; nil runs every job on the platform.
+	ProviderStore WorkspaceProviderStore
+	// PseudoAI lists the workspaces allowed a provider config of type
+	// pseudo-ai ($BOWRAIN_PSEUDO_AI_WORKSPACES).
+	PseudoAI PseudoAIAccess
 	// PlatformResolver, when set, is consulted at job time for the current
 	// platform provider config (overrides Platform when non-nil), so a runtime
 	// change in ctrl takes effect without restarting the worker.
@@ -217,8 +226,9 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 	// cap (see jobs.QuotaStore), a hard ceiling to bound runaway usage, not
 	// the user-facing credit ledger; the route-level QuotaGuard checks only
 	// credits, so without this pre-check a scan would bypass the abuse cap
-	// entirely. Mirrors the translation worker's pre-check.
-	if deps.QuotaStore != nil {
+	// entirely. Mirrors the translation worker's pre-check, which leaves out
+	// work that costs nothing.
+	if deps.QuotaStore != nil && contextScanCounted(ctx, deps, job) {
 		remaining, qerr := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceID)
 		if qerr != nil {
 			slog.WarnContext(ctx, "brand-scan quota check failed", "workspace", job.WorkspaceSlug, "error", qerr)
@@ -236,6 +246,12 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 			slog.InfoContext(ctx, "brand-scan lease lost mid-run; abandoning to fresh owner",
 				"job_id", jobID)
 			return nil
+		}
+		// Whose the failure is, written before a write below can end the job.
+		if class, own := ownProviderClass(err); own {
+			if cerr := deps.Store.SetContextScanErrorClass(ctx, jobID, epoch, string(class)); cerr != nil {
+				slog.WarnContext(ctx, "recording the failure's class failed", "job_id", jobID, "error", cerr)
+			}
 		}
 		if isTransientError(err) {
 			retry, rerr := deps.Store.RetryOrFail(ctx, jobID, epoch, deps.maxJobAttempts(), err.Error())
@@ -263,6 +279,22 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 		return err
 	}
 	return nil
+}
+
+// contextScanCounted reports whether the job runs on a provider whose calls
+// count against the workspace's AI limit. A term-proposal job on a provider of
+// the workspace's own that costs nothing (aiprovider.IsMetered) does not.
+// Whatever cannot be read is counted.
+func contextScanCounted(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob) bool {
+	var req ContextScanRequest
+	if err := json.Unmarshal(job.Request, &req); err != nil || req.TermProposals == nil {
+		return true
+	}
+	if deps.ProviderStore == nil || job.WorkspaceID == "" {
+		return true
+	}
+	cfg, err := deps.ProviderStore.Latest(ctx, job.WorkspaceID)
+	return err != nil || aiprovider.IsMetered(aiprovider.ProviderID(cfg.Type))
 }
 
 // executeContextScan runs the scan pipeline: gather sources → assemble corpus →

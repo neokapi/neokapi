@@ -45,6 +45,11 @@
       "description": "list a workspace's scans by its id",
       "identity": "f393484bb4cc8f5f045b68caf73e6a85",
       "names": ["list a workspace's scans by its id"]
+    },
+    "5": {
+      "description": "the class of a scan job's failure",
+      "identity": "47314a0127e238d85ededdf9962e0869",
+      "names": ["the class of a scan job's failure"]
     }
   },
   "extraction_schema_migrations": {
