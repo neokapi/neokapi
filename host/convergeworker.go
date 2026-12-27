@@ -210,6 +210,7 @@ var convergeWorkerFields = map[string]workerFieldPolicy{
 	// parent's plugin subprocesses out from under the agent it is serving.
 	"mcpPluginMu":       fieldOwned,
 	"mcpPluginSessions": fieldOwned,
+	"mcpCalls":          fieldOwned, // no assistant calls a tool of a worker
 	// A review round holds the rules files' refresh on the App it runs on; a
 	// converge worker records no decision and holds nothing.
 	"rulesHold":    fieldOwned,

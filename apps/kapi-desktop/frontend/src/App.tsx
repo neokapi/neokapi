@@ -23,8 +23,8 @@ import { UnsavedDialog } from "./components/UnsavedDialog";
 import { WindowCloseDialog } from "./components/WindowCloseDialog";
 import { useWindowCloseGuard } from "./hooks/useWindowCloseGuard";
 import { RunningFlowDialog } from "./components/RunningFlowDialog";
-import { TelemetryNoticeDialog } from "./components/TelemetryNoticeDialog";
-import { initAnalytics, capturePageview } from "./analytics";
+import { TelemetryDialog } from "./components/TelemetryDialog";
+import { startUsageData, capturePageview } from "./analytics";
 import { ViewSwitch } from "./components/ViewSwitch";
 import { NewProjectDialog } from "./components/NewProjectDialog";
 import { OpenScreen, firstScreen } from "./components/OpenScreen";
@@ -108,12 +108,13 @@ function AppInner() {
     refreshWorkspace();
   }, [refreshWorkspace, tm.tabs.length]);
 
-  // Opt-out desktop analytics (D1): keyless builds and DNT stay silent; the
-  // persisted app setting gates capture. The one-time first-run notice shows
-  // only in keyed builds.
-  const [showTelemetryNotice, setShowTelemetryNotice] = useState(false);
+  // The question whether kapi may send usage data comes at the first start. The
+  // backend sends nothing before a yes. A build that cannot send has no question.
+  const [askTelemetry, setAskTelemetry] = useState(false);
   useEffect(() => {
-    void initAnalytics().then(({ showNotice }) => setShowTelemetryNotice(showNotice));
+    void startUsageData().then((ask) => {
+      if (ask) setAskTelemetry(true);
+    });
   }, []);
 
   // In a browser, warn before a reload or a closed tab drops unsaved changes,
@@ -283,9 +284,7 @@ function AppInner() {
         />
       )}
       {checkoutState.dialog}
-      {showTelemetryNotice && (
-        <TelemetryNoticeDialog onClose={() => setShowTelemetryNotice(false)} />
-      )}
+      {askTelemetry && <TelemetryDialog onClose={() => setAskTelemetry(false)} />}
       {closeGuard.open && (
         <WindowCloseDialog
           rows={closeGuard.rows}

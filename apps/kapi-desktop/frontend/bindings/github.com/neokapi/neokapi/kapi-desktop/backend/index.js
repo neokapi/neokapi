@@ -155,6 +155,7 @@ export {
     ShareView,
     StoreSyncResult,
     TabInfo,
+    TelemetryState,
     TermDTO,
     TermSearchResult,
     TermsStats,

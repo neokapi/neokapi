@@ -9,11 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/neokapi/neokapi/host/config"
 )
 
 func TestResolveLattice(t *testing.T) {
@@ -21,42 +18,53 @@ func TestResolveLattice(t *testing.T) {
 		name        string
 		key         string
 		env         map[string]string
-		configOff   bool
+		consent     Consent
 		wantEnabled bool
 		wantReason  string
 	}{
 		{
-			name:        "enabled when key present and no switch fires",
+			name:        "a yes and a key, and no switch",
 			key:         "phc_test",
+			consent:     Yes,
 			wantEnabled: true,
 			wantReason:  ReasonEnabled,
 		},
 		{
-			name:       "no baked-in key disables (dev build)",
+			name:       "no answer yet",
+			key:        "phc_test",
+			consent:    NotAsked,
+			wantReason: ReasonNotAsked,
+		},
+		{
+			name:       "a build without a key",
 			key:        "",
+			consent:    Yes,
 			wantReason: ReasonNoKey,
 		},
 		{
-			name:       "persisted config off wins",
+			name:       "a no",
 			key:        "phc_test",
-			configOff:  true,
+			consent:    No,
 			wantReason: ReasonConfigOff,
 		},
 		{
 			name:       "KAPI_TELEMETRY=0 disables",
 			key:        "phc_test",
+			consent:    Yes,
 			env:        map[string]string{EnvOptOut: "0"},
 			wantReason: ReasonEnvOptOut,
 		},
 		{
 			name:       "KAPI_TELEMETRY=false disables",
 			key:        "phc_test",
+			consent:    Yes,
 			env:        map[string]string{EnvOptOut: "false"},
 			wantReason: ReasonEnvOptOut,
 		},
 		{
 			name:        "KAPI_TELEMETRY=1 does not disable",
 			key:         "phc_test",
+			consent:     Yes,
 			env:         map[string]string{EnvOptOut: "1"},
 			wantEnabled: true,
 			wantReason:  ReasonEnabled,
@@ -64,18 +72,21 @@ func TestResolveLattice(t *testing.T) {
 		{
 			name:       "DO_NOT_TRACK=1 disables",
 			key:        "phc_test",
+			consent:    Yes,
 			env:        map[string]string{EnvDoNotTrack: "1"},
 			wantReason: ReasonDoNotTrack,
 		},
 		{
 			name:       "DO_NOT_TRACK any non-zero value disables",
 			key:        "phc_test",
+			consent:    Yes,
 			env:        map[string]string{EnvDoNotTrack: "yes"},
 			wantReason: ReasonDoNotTrack,
 		},
 		{
 			name:        "DO_NOT_TRACK=0 does not disable",
 			key:         "phc_test",
+			consent:     Yes,
 			env:         map[string]string{EnvDoNotTrack: "0"},
 			wantEnabled: true,
 			wantReason:  ReasonEnabled,
@@ -83,12 +94,14 @@ func TestResolveLattice(t *testing.T) {
 		{
 			name:       "CI=true disables",
 			key:        "phc_test",
+			consent:    Yes,
 			env:        map[string]string{EnvCI: "true"},
 			wantReason: ReasonCI,
 		},
 		{
 			name:        "CI=false does not disable",
 			key:         "phc_test",
+			consent:     Yes,
 			env:         map[string]string{EnvCI: "false"},
 			wantEnabled: true,
 			wantReason:  ReasonEnabled,
@@ -101,51 +114,14 @@ func TestResolveLattice(t *testing.T) {
 			for k, v := range tt.env {
 				t.Setenv(k, v)
 			}
-			if tt.configOff {
-				cfg.Set(KeyEnabled, "false")
+			if tt.consent != NotAsked {
+				require.NoError(t, SetConsent(cfg, tt.consent == Yes))
 			}
 			st := Resolve(cfg)
 			assert.Equal(t, tt.wantEnabled, st.Enabled)
 			assert.Equal(t, tt.wantReason, st.Reason)
 		})
 	}
-}
-
-func TestConfigOffValues(t *testing.T) {
-	tests := []struct {
-		value string
-		off   bool
-	}{
-		{"", false},
-		{"true", false},
-		{"on", false},
-		{"false", true},
-		{"False", true},
-		{"0", true},
-		{"off", true},
-		{"no", true},
-	}
-	for _, tt := range tests {
-		t.Run("value="+tt.value, func(t *testing.T) {
-			assert.Equal(t, tt.off, configOff(tt.value))
-		})
-	}
-}
-
-func TestMachineIDGeneratedOnceAndPersisted(t *testing.T) {
-	cfg := clearLatticeEnv(t)
-
-	id := MachineID(cfg)
-	_, err := uuid.Parse(id)
-	require.NoError(t, err, "machine id must be a random UUID")
-
-	// Stable within the same config instance.
-	assert.Equal(t, id, MachineID(cfg))
-
-	// Stable across a fresh config load (persisted to the config store).
-	fresh := config.NewAppConfig()
-	require.NoError(t, fresh.Load())
-	assert.Equal(t, id, MachineID(fresh))
 }
 
 func TestDurationBucket(t *testing.T) {

@@ -6,7 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -56,21 +58,44 @@ func UndeclaredMCPPathArgs(ctx context.Context, cs *mcp.ClientSession) ([]string
 // UndeclaredMCPPathArgs for it. Each package that registers tools has a test
 // that calls it.
 func AuditMCPPathArgs(ctx context.Context, a *App) ([]string, error) {
+	var out []string
+	err := withFullMCPSurface(ctx, a, func(cs *mcp.ClientSession) (err error) {
+		out, err = UndeclaredMCPPathArgs(ctx, cs)
+		return err
+	})
+	return out, err
+}
+
+// MCPToolNames lists every tool that a kapi mcp server of this binary can
+// serve, on the widest surface and without plugins.
+func MCPToolNames(ctx context.Context, a *App) ([]string, error) {
+	var out []string
+	err := withFullMCPSurface(ctx, a, func(cs *mcp.ClientSession) error {
+		tools, err := listSessionTools(ctx, cs)
+		out = slices.Sorted(maps.Keys(tools))
+		return err
+	})
+	return out, err
+}
+
+// withFullMCPSurface serves every MCP tool factory registered in this binary,
+// on the widest surface, and calls fn with an in-process client of the server.
+func withFullMCPSurface(ctx context.Context, a *App, fn func(*mcp.ClientSession) error) error {
 	a.MCPSurface = MCPSurface{AllTools: true, AllFlows: true}
 	server := mcp.NewServer(&mcp.Implementation{Name: "kapi", Version: "audit"}, nil)
 	ApplyMCPToolFactories(server, a)
 	st, ct := mcp.NewInMemoryTransports()
 	ss, err := server.Connect(ctx, st, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer ss.Close()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "audit", Version: "audit"}, nil).Connect(ctx, ct, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer cs.Close()
-	return UndeclaredMCPPathArgs(ctx, cs)
+	return fn(cs)
 }
 
 // locationArgs returns the string arguments among props whose name or

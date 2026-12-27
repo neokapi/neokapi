@@ -162,7 +162,7 @@ func (a *App) setAside(unread *UnreadSet, root string, rf project.ResolvedFile) 
 	if err != nil {
 		return false
 	}
-	reader, err := a.FormatReg.NewReader(registry.FormatID(name))
+	reader, err := a.FormatReg.InspectReader(registry.FormatID(name))
 	if err == nil {
 		_ = reader.Close()
 		return false

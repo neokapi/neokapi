@@ -47,9 +47,10 @@ func TestABuildWithNoKeyKeepsStoredEvents(t *testing.T) {
 // command, whichever build runs it.
 func TestAPersonsChoiceDeletesStoredEventsInEveryBuild(t *testing.T) {
 	choices := map[string]func(t *testing.T, cfg *config.AppConfig){
-		"kapi telemetry off": func(_ *testing.T, cfg *config.AppConfig) { cfg.Set(KeyEnabled, "false") },
-		"KAPI_TELEMETRY=0":   func(t *testing.T, _ *config.AppConfig) { t.Setenv(EnvOptOut, "0") },
-		"DO_NOT_TRACK=1":     func(t *testing.T, _ *config.AppConfig) { t.Setenv(EnvDoNotTrack, "1") },
+		"a no":                      func(_ *testing.T, cfg *config.AppConfig) { cfg.Set(KeyConsent, "no") },
+		"an off from an older kapi": func(_ *testing.T, cfg *config.AppConfig) { cfg.Set(keyEnabled, "false") },
+		"KAPI_TELEMETRY=0":          func(t *testing.T, _ *config.AppConfig) { t.Setenv(EnvOptOut, "0") },
+		"DO_NOT_TRACK=1":            func(t *testing.T, _ *config.AppConfig) { t.Setenv(EnvDoNotTrack, "1") },
 	}
 	for name, choose := range choices {
 		for build, key := range map[string]string{"with a key": "phc_test", "without a key": ""} {
@@ -66,11 +67,15 @@ func TestAPersonsChoiceDeletesStoredEventsInEveryBuild(t *testing.T) {
 	}
 }
 
-// `kapi telemetry off` and the switch in Kapi Desktop call DiscardSpool, which
-// deletes the events at once.
-func TestDiscardSpoolDeletesStoredEventsInEveryBuild(t *testing.T) {
-	clearLatticeEnv(t)
-	stored := storedEvent(t)
-	DiscardSpool()
-	assert.NoDirExists(t, filepath.Dir(stored))
+// Every answer deletes the stored events at once, in every build. A no stops
+// what was agreed to before, and a yes covers nothing from before it.
+func TestAnAnswerDeletesStoredEventsInEveryBuild(t *testing.T) {
+	for name, yes := range map[string]bool{"no": false, "a first yes": true} {
+		t.Run(name, func(t *testing.T) {
+			cfg := clearLatticeEnv(t)
+			stored := storedEvent(t)
+			require.NoError(t, SetConsent(cfg, yes))
+			assert.NoDirExists(t, filepath.Dir(stored))
+		})
+	}
 }

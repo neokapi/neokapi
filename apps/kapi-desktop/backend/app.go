@@ -56,6 +56,7 @@ type App struct {
 
 	app       *application.App
 	formatReg *registry.FormatRegistry
+	usage     usageData
 	toolReg   *registry.ToolRegistry
 	schemaReg *fmtschema.SchemaRegistry
 	pluginDir string
@@ -223,6 +224,7 @@ func NewApp() *App {
 	// for recording at construction time, so one built earlier would never
 	// report. Nothing in this constructor builds one.
 	app.aiActivityStop = aiprovider.AddRecorder(app.aiActivity.add)
+	formatReg.SetOnUse(app.formatUsed)
 
 	// Wire AI defaulting + credential resolution, exactly like the CLI: first
 	// fill the default provider/model (ai.provider/ai.model) for AI tools that

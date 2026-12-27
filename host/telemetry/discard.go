@@ -46,8 +46,8 @@ func DiscardSpool() {
 
 // discardsStored reports whether a command that runs with telemetry disabled
 // deletes the stored events. It does when a person turned telemetry off, and
-// when a build that can send events runs in a CI environment. A build that
-// cannot send events leaves them for the build that stored them.
+// when a build that can send events runs in a CI environment or without a yes.
+// A build that cannot send events leaves them for the build that stored them.
 func discardsStored(cfg *config.AppConfig) bool {
-	return turnedOff(cfg) != "" || (!compiledOut && apiKey != "")
+	return turnedOff(cfg) || (!compiledOut && apiKey != "")
 }

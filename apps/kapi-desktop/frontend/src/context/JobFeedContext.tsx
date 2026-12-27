@@ -182,7 +182,7 @@ export function JobFeedProvider({ children }: { children: React.ReactNode }) {
     async (details: JobDetails, launch: () => Promise<unknown>) => {
       const job = newJob(details);
       add(job);
-      captureEvent("flow_run_started", { flow: job.flowName, file_count: job.fileCount });
+      captureEvent("flow_run_started", { flow: job.flowName });
       try {
         await launch();
         if (active.current?.id === job.id) setConfirmed(job);

@@ -1012,34 +1012,6 @@ export class AppSettings {
              */
             this["active_project"] = undefined;
         }
-        if (/** @type {any} */(false)) {
-            /**
-             * TelemetryDisabled, TelemetryNoticeShown and MachineID are NOT persisted
-             * in settings.json. They are a read-only projection of the shared kapi
-             * telemetry state that `kapi telemetry on|off` also drives. GetSettings
-             * fills them from the kapi config store (via telemetry.Resolve), so
-             * DO_NOT_TRACK, CI and the CLI toggle all apply, and the machine reports a
-             * single identity. Writes go through SetTelemetryEnabled /
-             * MarkTelemetryNoticeShown, not SaveSettings.
-             * @member
-             * @type {boolean | undefined}
-             */
-            this["telemetry_disabled"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {boolean | undefined}
-             */
-            this["telemetry_notice_shown"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["machine_id"] = undefined;
-        }
 
         Object.assign(this, $$source);
     }
@@ -10687,6 +10659,48 @@ export class TabInfo {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new TabInfo(/** @type {Partial<TabInfo>} */($$parsedSource));
+    }
+}
+
+/**
+ * TelemetryState is what the app settings show about usage data.
+ */
+export class TelemetryState {
+    /**
+     * Creates a new TelemetryState instance.
+     * @param {Partial<TelemetryState>} [$$source = {}] - The source object to create the TelemetryState.
+     */
+    constructor($$source = {}) {
+        if (!("available" in $$source)) {
+            /**
+             * Available is false when a yes would send nothing: this build has no
+             * telemetry key, or the environment turns telemetry off. The settings then
+             * have no switch for it.
+             * @member
+             * @type {boolean}
+             */
+            this["available"] = false;
+        }
+        if (!("on" in $$source)) {
+            /**
+             * On is true after a yes.
+             * @member
+             * @type {boolean}
+             */
+            this["on"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TelemetryState instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {TelemetryState}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new TelemetryState(/** @type {Partial<TelemetryState>} */($$parsedSource));
     }
 }
 

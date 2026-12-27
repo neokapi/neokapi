@@ -1,0 +1,221 @@
+//go:build !notelemetry
+
+package telemetry
+
+import (
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// secret is a value that a person wrote: a path, a project's flow, a word.
+const secret = "customer-acme/pricing.docx"
+
+// recorded captures one event and returns the properties in the stored file,
+// or nil when nothing was stored, with the text of the whole folder.
+func recorded(t *testing.T, surface, name string, props map[string]any) (map[string]any, string) {
+	t.Helper()
+	cfg := answeredYes(t)
+	setBuildInfo(t, "phc_test", "")
+	New(cfg, Options{Surface: surface, Version: "1.0.0"}).Capture(name, props)
+
+	var all strings.Builder
+	var got map[string]any
+	for _, file := range spooledIn(t, SpoolDir()) {
+		data, err := os.ReadFile(filepath.Join(SpoolDir(), file))
+		require.NoError(t, err)
+		all.Write(data)
+		var ev spooledEvent
+		require.NoError(t, json.Unmarshal(data, &ev))
+		got = ev.Properties
+	}
+	return got, all.String()
+}
+
+// One case for each field: a value from outside its list is never stored, and
+// so never sent. A new field needs a case.
+func TestAValueOutsideTheListIsNeverSent(t *testing.T) {
+	tests := []struct {
+		event, field string
+		value, want  any
+	}{
+		{EventCommandRun, "command", secret, "other"},
+		{EventCommandRun, "options", []string{"json", secret}, []any{"json", "other"}},
+		{EventCommandRun, "formats_read", []string{"openxml", secret}, []any{"openxml", "plugin"}},
+		{EventCommandRun, "formats_written", []string{secret, secret}, []any{"plugin"}},
+		{EventCommandRun, "duration_bucket", secret, nil},
+		{EventCommandRun, "exit_class", secret, nil},
+		{EventMCPToolUsed, "tool", secret, "other"},
+		{EventMCPToolUsed, "calls", secret, nil},
+		{EventPageview, "route", "projects/" + secret, "other"},
+		{EventFlowStarted, "flow", secret, "own"},
+		{EventFlowCompleted, "flow", secret, "own"},
+		{EventFlowCompleted, "outcome", secret, nil},
+		{EventFlowCompleted, "duration_bucket", secret, nil},
+		{EventFormatsUsed, "formats_read", []string{secret}, []any{"plugin"}},
+		{EventFormatsUsed, "formats_written", []string{secret}, []any{"plugin"}},
+	}
+	tested := map[string]bool{}
+	for _, tt := range tests {
+		tested[tt.event+"."+tt.field] = true
+		t.Run(tt.event+"."+tt.field, func(t *testing.T) {
+			got, stored := recorded(t, surfaceOf(t, tt.event), tt.event, map[string]any{tt.field: tt.value})
+			require.NotNil(t, got)
+			assert.Equal(t, tt.want, got[tt.field])
+			assert.NotContains(t, stored, "acme")
+		})
+	}
+	for _, e := range Events {
+		for _, f := range e.Fields {
+			assert.True(t, tested[e.Name+"."+f.Name], "%s.%s has no case", e.Name, f.Name)
+		}
+	}
+}
+
+func surfaceOf(t *testing.T, event string) string {
+	t.Helper()
+	i := slices.IndexFunc(Events, func(e Event) bool { return e.Name == event })
+	require.GreaterOrEqual(t, i, 0)
+	return Events[i].Surface
+}
+
+// A value from the list is sent as it is.
+func TestAListedValueIsSent(t *testing.T) {
+	got, _ := recorded(t, SurfaceCLI, EventCommandRun, map[string]any{
+		"command": "bowrain.push", "options": []string{"json"},
+		"formats_read": []string{"html"}, "duration_bucket": "<1s", "exit_class": "ok",
+	})
+	assert.Equal(t, "bowrain.push", got["command"])
+	assert.Equal(t, []any{"json"}, got["options"])
+	assert.Equal(t, []any{"html"}, got["formats_read"])
+	assert.NotContains(t, got, "formats_written", "an empty list is left out")
+
+	got, _ = recorded(t, SurfaceCLI, EventMCPToolUsed, map[string]any{"tool": "check_file", "calls": 3})
+	assert.Equal(t, "check_file", got["tool"])
+	assert.InDelta(t, 3, got["calls"], 0)
+
+	for _, flow := range []string{"up", "translate"} {
+		got, _ = recorded(t, SurfaceDesktop, EventFlowStarted, map[string]any{"flow": flow})
+		assert.Equal(t, flow, got["flow"])
+	}
+}
+
+// An event or a field that the list does not have is dropped, and so is an
+// event of the other program.
+func TestAnUnlistedEventOrFieldIsDropped(t *testing.T) {
+	got, _ := recorded(t, SurfaceCLI, "project_opened", map[string]any{"command": "check"})
+	assert.Nil(t, got)
+	got, _ = recorded(t, SurfaceCLI, EventPageview, map[string]any{"route": "home"})
+	assert.Nil(t, got)
+
+	got, stored := recorded(t, SurfaceCLI, EventCommandRun, map[string]any{"command": "check", "path": secret, "surface": secret})
+	assert.NotContains(t, stored, "acme")
+	assert.ElementsMatch(t,
+		append([]string{"command"}, CommonFields...), slices.Collect(maps.Keys(got)))
+}
+
+func TestPluginNames(t *testing.T) {
+	assert.Equal(t, "bowrain.push", PluginCommand("bowrain", "push"))
+	assert.Equal(t, "bowrain.auth.token.create", PluginCommand("bowrain", "auth.token.create"))
+	assert.Equal(t, "plugin", PluginCommand("bowrain", secret))
+	assert.Equal(t, "plugin", PluginCommand("acme", "push"))
+	assert.Equal(t, "bowrain.project_push", PluginMCPTool("bowrain", "project_push"))
+	assert.Equal(t, "plugin", PluginMCPTool("acme", "project_push"))
+}
+
+func TestFormatUseCollectsEachFormatOnce(t *testing.T) {
+	var u FormatUse
+	u.Used("html", false)
+	u.Used("html@1.2", false)
+	u.Used("json", true)
+	read, written := u.Take()
+	assert.Equal(t, []string{"html"}, read)
+	assert.Equal(t, []string{"json"}, written)
+	read, written = u.Take()
+	assert.Empty(t, read)
+	assert.Empty(t, written)
+}
+
+// docsPage tells people what kapi sends, so its tables list the events and
+// fields of Events, no more and no fewer.
+const docsPage = "../../web/docs/reference/telemetry.md"
+
+func TestTheDocsPageListsEveryEventAndField(t *testing.T) {
+	data, err := os.ReadFile(docsPage)
+	require.NoError(t, err)
+	page := string(data)
+
+	want := map[string][]string{}
+	for _, e := range Events {
+		fields := []string{}
+		for _, f := range e.Fields {
+			fields = append(fields, f.Name)
+		}
+		want[e.Name] = fields
+	}
+	code := regexp.MustCompile("`([^`]+)`")
+	got := map[string][]string{}
+	for line := range strings.SplitSeq(section(t, page, "events"), "\n") {
+		cells := strings.Split(line, "|")
+		if len(cells) != 5 || !strings.HasPrefix(strings.TrimSpace(cells[1]), "`") {
+			continue
+		}
+		name := code.FindStringSubmatch(cells[1])[1]
+		require.NotContains(t, got, name, "listed twice")
+		got[name] = []string{}
+		for _, m := range code.FindAllStringSubmatch(cells[3], -1) {
+			got[name] = append(got[name], m[1])
+		}
+	}
+	assert.Equal(t, want, got)
+
+	// The table below lists each property with its values, the common ones
+	// included.
+	properties := map[string]bool{}
+	for _, name := range CommonFields {
+		properties[name] = true
+	}
+	for _, e := range Events {
+		for _, f := range e.Fields {
+			properties[f.Name] = true
+		}
+	}
+	var described []string
+	for line := range strings.SplitSeq(section(t, page, "properties"), "\n") {
+		if cells := strings.Split(line, "|"); len(cells) == 5 && strings.HasPrefix(strings.TrimSpace(cells[1]), "`") {
+			for _, m := range code.FindAllStringSubmatch(cells[1], -1) {
+				described = append(described, m[1])
+			}
+		}
+	}
+	assert.ElementsMatch(t, slices.Collect(maps.Keys(properties)), described)
+}
+
+// section returns the part of page below the heading with the id.
+func section(t *testing.T, page, id string) string {
+	t.Helper()
+	_, rest, ok := strings.Cut(page, "{#"+id+"}")
+	require.True(t, ok, "%s has no section %s", docsPage, id)
+	body, _, _ := strings.Cut(rest, "\n## ")
+	body, _, _ = strings.Cut(body, "\n### ")
+	return body
+}
+
+func TestTheEmbeddedListsAreFilled(t *testing.T) {
+	n := ShippedNames()
+	for name, list := range map[string][]string{
+		"commands": n.Commands, "options": n.Options, "formats": n.Formats,
+		"flows": n.Flows, "mcp_tools": n.MCPTools, "routes": Routes(),
+	} {
+		assert.NotEmpty(t, list, name)
+		assert.True(t, slices.IsSorted(list), name)
+	}
+}

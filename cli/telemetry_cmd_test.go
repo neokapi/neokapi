@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -16,15 +15,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/host/config"
 	"github.com/neokapi/neokapi/host/telemetry"
 )
 
-// telemetryTestTree builds a miniature kapi command tree: two built-in verbs
-// (stats, memory>import), a plugin-attached verb (push), the excluded built-ins
-// (help, completion, telemetry), and returns the tree plus the built-in verb
-// set as kapi/cmd/kapi would snapshot it before plugin attach.
-func telemetryTestTree() (root *cobra.Command, lookup map[string]*cobra.Command, builtins map[string]bool) {
+// telemetryTestTree builds a miniature kapi command tree: two built-in commands
+// (stats, memory>import), commands of two plugins, and the commands that are
+// not reported (help, completion, telemetry).
+func telemetryTestTree() (root *cobra.Command, lookup map[string]*cobra.Command) {
 	root = &cobra.Command{Use: "kapi"}
 	stats := &cobra.Command{Use: "stats"}
 	mem := &cobra.Command{Use: "memory"}
@@ -35,33 +32,37 @@ func telemetryTestTree() (root *cobra.Command, lookup map[string]*cobra.Command,
 	telemetryCmd := &cobra.Command{Use: "telemetry"}
 	telemetryOff := &cobra.Command{Use: "off"}
 	telemetryCmd.AddCommand(telemetryOff)
-	root.AddCommand(stats, mem, help, completion, telemetryCmd)
 
-	builtins = make(map[string]bool)
-	for _, c := range root.Commands() {
-		builtins[c.Name()] = true
+	// cli/pluginattach attaches a plugin's commands at the top and in a group.
+	ours := map[string]string{"plugin": "bowrain"}
+	push := &cobra.Command{Use: "push", Annotations: ours}
+	group := &cobra.Command{Use: "bowrain", Annotations: ours}
+	groupPush := &cobra.Command{Use: "push", Annotations: ours}
+	auth := &cobra.Command{Use: "auth", Annotations: ours}
+	login := &cobra.Command{Use: "login", Annotations: ours}
+	auth.AddCommand(login)
+	group.AddCommand(groupPush, auth)
+	other := &cobra.Command{Use: "acme-sync", Annotations: map[string]string{"plugin": "acme"}}
+	otherSub := &cobra.Command{Use: "remote"}
+	other.AddCommand(otherSub)
+	root.AddCommand(stats, mem, help, completion, telemetryCmd, push, group, other)
+
+	return root, map[string]*cobra.Command{
+		"stats":              stats,
+		"memory.import":      memoryImport,
+		"push":               push,
+		"bowrain.push":       groupPush,
+		"bowrain.auth.login": login,
+		"bowrain":            group,
+		"acme-sync.remote":   otherSub,
+		"help":               help,
+		"completion":         completion,
+		"telemetry.off":      telemetryOff,
 	}
-
-	// Plugin command attaches after the built-in snapshot.
-	push := &cobra.Command{Use: "push"}
-	pushRemote := &cobra.Command{Use: "remote"}
-	push.AddCommand(pushRemote)
-	root.AddCommand(push)
-
-	lookup = map[string]*cobra.Command{
-		"stats":         stats,
-		"memory.import": memoryImport,
-		"push":          push,
-		"push.remote":   pushRemote,
-		"help":          help,
-		"completion":    completion,
-		"telemetry.off": telemetryOff,
-	}
-	return root, lookup, builtins
 }
 
 func TestTelemetryCommandLabel(t *testing.T) {
-	root, lookup, builtins := telemetryTestTree()
+	root, lookup := telemetryTestTree()
 
 	tests := []struct {
 		name     string
@@ -69,18 +70,21 @@ func TestTelemetryCommandLabel(t *testing.T) {
 		err      error
 		want     string
 	}{
-		{name: "built-in top-level verb", executed: "stats", want: "stats"},
-		{name: "built-in nested verb reports dotted path", executed: "memory.import", want: "memory.import"},
-		{name: "plugin verb reports as plugin", executed: "push", want: "plugin"},
-		{name: "plugin subcommand reports as plugin", executed: "push.remote", want: "plugin"},
-		{name: "help is excluded", executed: "help", want: ""},
-		{name: "completion is excluded", executed: "completion", want: ""},
-		{name: "telemetry group is excluded", executed: "telemetry.off", want: ""},
-		{name: "bare root", executed: "", want: "root"},
-		{name: "unknown verb reports as other", executed: "",
+		{name: "built-in command", executed: "stats", want: "stats"},
+		{name: "built-in subcommand has a dotted path", executed: "memory.import", want: "memory.import"},
+		{name: "command of our plugin", executed: "push", want: "bowrain.push"},
+		{name: "the same command in the plugin's group", executed: "bowrain.push", want: "bowrain.push"},
+		{name: "subcommand of our plugin", executed: "bowrain.auth.login", want: "bowrain.auth.login"},
+		{name: "the plugin's group itself", executed: "bowrain", want: "plugin"},
+		{name: "command of another plugin", executed: "acme-sync.remote", want: "plugin"},
+		{name: "help is not reported", executed: "help", want: ""},
+		{name: "completion is not reported", executed: "completion", want: ""},
+		{name: "the telemetry group is not reported", executed: "telemetry.off", want: ""},
+		{name: "kapi alone", executed: "", want: "root"},
+		{name: "a command that kapi does not have", executed: "",
 			err:  errors.New(`unknown command "frobnicate" for "kapi"`),
 			want: "other"},
-		{name: "root error that is not unknown-command stays root", executed: "",
+		{name: "another error of kapi alone", executed: "",
 			err:  errors.New("boom"),
 			want: "root"},
 	}
@@ -91,34 +95,21 @@ func TestTelemetryCommandLabel(t *testing.T) {
 				executed = lookup[tt.executed]
 				require.NotNil(t, executed)
 			}
-			assert.Equal(t, tt.want, telemetryCommandLabel(root, executed, tt.err, builtins))
+			assert.Equal(t, tt.want, telemetryCommandLabel(root, executed, tt.err))
 		})
 	}
+	kcat := &cobra.Command{Use: "kcat"}
+	assert.Equal(t, "kcat", telemetryCommandLabel(kcat, kcat, nil))
+	assert.Empty(t, telemetryCommandLabel(nil, nil, nil))
 }
 
 func TestTelemetryCommandLabelHelpFlag(t *testing.T) {
-	root, lookup, builtins := telemetryTestTree()
+	root, lookup := telemetryTestTree()
 	for _, c := range []*cobra.Command{root, lookup["stats"]} {
 		c.InitDefaultHelpFlag()
 		require.NoError(t, c.Flags().Set("help", "true"))
+		assert.Empty(t, telemetryCommandLabel(root, c, nil), "%s --help", c.Name())
 	}
-	assert.Empty(t, telemetryCommandLabel(root, root, nil, builtins),
-		"kapi --help must not report")
-	assert.Empty(t, telemetryCommandLabel(root, lookup["stats"], nil, builtins),
-		"kapi stats --help must not report")
-}
-
-func TestTelemetryCommandLabelBusyboxRoot(t *testing.T) {
-	_, _, builtins := telemetryTestTree()
-	builtins["kcat"] = true
-
-	kcat := &cobra.Command{Use: "kcat"}
-	assert.Equal(t, "kcat", telemetryCommandLabel(kcat, kcat, nil, builtins))
-
-	stranger := &cobra.Command{Use: "not-ours"}
-	assert.Equal(t, "other", telemetryCommandLabel(stranger, stranger, nil, builtins))
-
-	assert.Empty(t, telemetryCommandLabel(nil, nil, nil, builtins))
 }
 
 func TestTelemetryExitClass(t *testing.T) {
@@ -137,215 +128,168 @@ func TestTelemetryExitClass(t *testing.T) {
 	}
 }
 
-func TestMaybeShowTelemetryNoticeShownExactlyOnce(t *testing.T) {
-	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	cfg := config.NewAppConfig()
-	require.NoError(t, cfg.Load())
-
-	var buf bytes.Buffer
-	require.True(t, MaybeShowTelemetryNotice(cfg, &buf), "first call must show the notice")
-	out := buf.String()
-	assert.Contains(t, out, "anonymous usage telemetry")
-	assert.Contains(t, out, "kapi telemetry off")
-	assert.Contains(t, out, "KAPI_TELEMETRY=0")
-	assert.Contains(t, out, "DO_NOT_TRACK")
-	assert.Contains(t, out, telemetryDocsURL)
-	assert.Contains(t, out, "Never:")
-
-	buf.Reset()
-	assert.False(t, MaybeShowTelemetryNotice(cfg, &buf), "second call must not show the notice")
-	assert.Empty(t, buf.String())
-
-	// The marker persists: a fresh config load still suppresses it.
-	fresh := config.NewAppConfig()
-	require.NoError(t, fresh.Load())
-	buf.Reset()
-	assert.False(t, MaybeShowTelemetryNotice(fresh, &buf))
-	assert.Empty(t, buf.String())
+// usageEvent is one event as the endpoint gets it.
+type usageEvent struct {
+	Event      string         `json:"event"`
+	Properties map[string]any `json:"properties"`
 }
 
-// telemetryTestServer records every batch body it receives.
-func telemetryTestServer(t *testing.T) (*httptest.Server, func() [][]byte) {
+// telemetryTestServer records the events it receives, and the raw text.
+func telemetryTestServer(t *testing.T) (*httptest.Server, func() ([]usageEvent, string)) {
 	t.Helper()
 	var mu sync.Mutex
-	var bodies [][]byte
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var events []usageEvent
+	var raw bytes.Buffer
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		mu.Lock()
-		bodies = append(bodies, body)
-		mu.Unlock()
-	}))
-	t.Cleanup(srv.Close)
-	return srv, func() [][]byte {
+		var payload struct {
+			Batch []usageEvent `json:"batch"`
+		}
+		_ = json.Unmarshal(body, &payload)
 		mu.Lock()
 		defer mu.Unlock()
-		return append([][]byte(nil), bodies...)
+		events = append(events, payload.Batch...)
+		raw.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() ([]usageEvent, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]usageEvent(nil), events...), raw.String()
 	}
 }
 
-// setupReporterEnv isolates config and neutralizes the env lattice so the
-// reporter resolves as enabled (or as directed by the individual test).
+// setupReporterEnv isolates the configuration and clears the environment, for
+// a build with a key and a person who has not answered.
 func setupReporterEnv(t *testing.T, endpoint string) {
 	t.Helper()
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv(telemetry.EnvOptOut, "")
-	t.Setenv(telemetry.EnvDoNotTrack, "")
-	t.Setenv(telemetry.EnvCI, "")
-	t.Setenv("KAPI_TELEMETRY_ENABLED", "")
+	for _, name := range []string{telemetry.EnvOptOut, telemetry.EnvDoNotTrack, telemetry.EnvCI, "KAPI_TELEMETRY_ENABLED", "KAPI_TELEMETRY_CONSENT"} {
+		t.Setenv(name, "")
+	}
 	telemetry.Configure("phc_test", endpoint)
 	t.Cleanup(func() { telemetry.Configure("", "") })
 }
 
-func TestTelemetryReporterOptedOutAttemptsNoHTTP(t *testing.T) {
-	srv, bodies := telemetryTestServer(t)
-	setupReporterEnv(t, srv.URL)
-	t.Setenv(telemetry.EnvOptOut, "0")
-
-	root, lookup, builtins := telemetryTestTree()
-	report := CommandReport{
-		Root:     root,
-		Executed: lookup["stats"],
-		ExitCode: ExitOK,
-		Duration: 5 * time.Millisecond,
-	}
-	NewTelemetryReporter(&App{}, builtins)(report)
-	StartTelemetryFlush(&App{}, lookup["stats"])
-
-	time.Sleep(50 * time.Millisecond)
-	assert.Empty(t, bodies(), "KAPI_TELEMETRY=0 must suppress every HTTP call")
-	_, err := os.Stat(telemetry.SpoolDir())
-	assert.True(t, os.IsNotExist(err), "KAPI_TELEMETRY=0 must record nothing")
-
-	// And the notice must not have been marked as shown.
-	cfg := config.NewAppConfig()
-	require.NoError(t, cfg.Load())
-	assert.False(t, cfg.GetBool(telemetry.KeyNoticeShown))
+func answerYes(t *testing.T) {
+	t.Helper()
+	require.NoError(t, telemetry.SetConsent(nil, true))
 }
 
-func TestTelemetryReporterEmitsFirstRunThenCommandRun(t *testing.T) {
-	srv, bodies := telemetryTestServer(t)
+func TestTelemetryReporterWritesNothingWithoutAYes(t *testing.T) {
+	for name, set := range map[string]func(t *testing.T){
+		"not asked": func(*testing.T) {},
+		"a no":      func(t *testing.T) { require.NoError(t, telemetry.SetConsent(nil, false)) },
+		"a yes with KAPI_TELEMETRY=0": func(t *testing.T) {
+			answerYes(t)
+			t.Setenv(telemetry.EnvOptOut, "0")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, received := telemetryTestServer(t)
+			setupReporterEnv(t, srv.URL)
+			set(t)
+			root, lookup := telemetryTestTree()
+			NewTelemetryReporter(&App{})(CommandReport{Root: root, Executed: lookup["stats"], ExitCode: ExitOK})
+			assert.NoDirExists(t, telemetry.SpoolDir())
+			<-StartTelemetryFlush(&App{}, lookup["stats"])
+			events, _ := received()
+			assert.Empty(t, events)
+			assert.Empty(t, telemetryConfig(nil).GetString(telemetry.KeyMachineID))
+		})
+	}
+}
+
+// After a yes, an event has names from our lists. Whatever a person typed stays
+// on the machine: the flow of their project, a path, an option's value, and the
+// name of a format that is not ours.
+func TestTelemetryReporterSendsOnlyOurNames(t *testing.T) {
+	srv, received := telemetryTestServer(t)
 	setupReporterEnv(t, srv.URL)
+	answerYes(t)
 
-	root, lookup, builtins := telemetryTestTree()
-	reporter := NewTelemetryReporter(&App{}, builtins)
+	app := newAppForTest(t)
+	reporter := NewTelemetryReporter(app)
+	root := &cobra.Command{Use: "kapi"}
+	AddPersistentFlags(app, root)
+	root.AddCommand(KapiCommandSet(app)...)
+	run, args, err := root.Find([]string{"run", "acme-merger-pass", "acme/contract.docx", "--target-lang", "nb-x-acme", "--quiet"})
+	require.NoError(t, err)
+	require.NoError(t, run.ParseFlags(args))
+	_, err = app.FormatReg.NewReader("openxml")
+	require.NoError(t, err)
+	w, err := app.FormatReg.NewWriter("html")
+	require.NoError(t, err)
+	require.NoError(t, w.SetOutputWriter(io.Discard))
 
-	// First eligible run: cli_first_run + cli_command_run, recorded at exit
-	// and sent by the next command.
-	reporter(CommandReport{Root: root, Executed: lookup["memory.import"], ExitCode: ExitOK, Duration: 2 * time.Second})
-	assert.Empty(t, bodies(), "the exit path sends nothing")
-	<-telemetry.StartFlush(telemetryConfig(&App{}))
+	reporter(CommandReport{Root: root, Executed: run, ExitCode: ExitError, Err: errors.New("acme"), Duration: 2 * time.Second})
+	events, _ := received()
+	assert.Empty(t, events, "the end of a command sends nothing")
+	<-telemetry.StartFlush(telemetryConfig(app))
 
-	events := func() []string {
-		var names []string
-		for _, body := range bodies() {
-			var payload struct {
-				Batch []struct {
-					Event      string         `json:"event"`
-					Properties map[string]any `json:"properties"`
-				} `json:"batch"`
-			}
-			require.NoError(t, json.Unmarshal(body, &payload))
-			for _, ev := range payload.Batch {
-				names = append(names, ev.Event)
-				// Privacy invariants on every event.
-				for _, banned := range []string{"args", "flags", "path", "project"} {
-					assert.NotContains(t, ev.Properties, banned)
-				}
-			}
-		}
-		return names
+	events, raw := received()
+	require.Len(t, events, 1)
+	assert.NotContains(t, raw, "acme")
+	assert.Equal(t, "cli_command_run", events[0].Event)
+	got := events[0].Properties
+	assert.Equal(t, "run", got["command"])
+	assert.ElementsMatch(t, []any{"quiet", "target-lang"}, got["options"])
+	assert.Equal(t, []any{"openxml"}, got["formats_read"])
+	assert.Equal(t, []any{"html"}, got["formats_written"])
+	assert.Equal(t, "<10s", got["duration_bucket"])
+	assert.Equal(t, "error", got["exit_class"])
+	assert.Equal(t, "cli", got["surface"])
+}
+
+// A plugin reads its own options, and one of ours may have the name of
+// something else there, so kapi reports no option of a plugin's command.
+func TestTelemetryOptionsAreOfBuiltInCommands(t *testing.T) {
+	_, lookup := telemetryTestTree()
+	for _, name := range []string{"stats", "push"} {
+		lookup[name].Flags().Bool("json", false, "")
+		require.NoError(t, lookup[name].Flags().Set("json", "true"))
 	}
-
-	require.Eventually(t, func() bool { return len(events()) == 2 }, 2*time.Second, 10*time.Millisecond)
-	assert.ElementsMatch(t, []string{"cli_first_run", "cli_command_run"}, events())
-
-	// Check the command_run payload.
-	var payload struct {
-		Batch []struct {
-			Event      string         `json:"event"`
-			Properties map[string]any `json:"properties"`
-		} `json:"batch"`
-	}
-	all := bodies()
-	require.NoError(t, json.Unmarshal(all[len(all)-1], &payload))
-	for _, ev := range payload.Batch {
-		if ev.Event != "cli_command_run" {
-			continue
-		}
-		assert.Equal(t, "memory.import", ev.Properties["command"])
-		assert.Equal(t, "<10s", ev.Properties["duration_bucket"])
-		assert.Equal(t, "ok", ev.Properties["exit_class"])
-		assert.Equal(t, "cli", ev.Properties["surface"])
-	}
-
-	// Second run: only cli_command_run — the notice (and cli_first_run) never repeat.
-	reporter(CommandReport{Root: root, Executed: lookup["stats"], ExitCode: ExitError, Duration: time.Millisecond})
-	<-telemetry.StartFlush(telemetryConfig(&App{}))
-	require.Eventually(t, func() bool { return len(events()) == 3 }, 2*time.Second, 10*time.Millisecond)
-	assert.Equal(t, 1, countString(events(), "cli_first_run"))
-	assert.Equal(t, 2, countString(events(), "cli_command_run"))
+	assert.Equal(t, []string{"json"}, telemetryOptions(lookup["stats"]))
+	assert.Empty(t, telemetryOptions(lookup["push"]))
+	assert.Empty(t, telemetryOptions(nil))
 }
 
 // `kapi telemetry off` deletes the events that wait in the folder, so it does
 // not send them on its way in. Any other command does.
 func TestTurningTelemetryOffSendsNothing(t *testing.T) {
-	srv, bodies := telemetryTestServer(t)
+	srv, received := telemetryTestServer(t)
 	setupReporterEnv(t, srv.URL)
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	root, lookup, builtins := telemetryTestTree()
-	NewTelemetryReporter(&App{}, builtins)(CommandReport{Root: root, Executed: lookup["stats"], ExitCode: ExitOK})
+	answerYes(t)
+	root, lookup := telemetryTestTree()
+	NewTelemetryReporter(&App{})(CommandReport{Root: root, Executed: lookup["stats"], ExitCode: ExitOK})
 	require.DirExists(t, telemetry.SpoolDir())
 
 	telemetryCmd := NewTelemetryCmd(&App{})
 	off, _, err := telemetryCmd.Find([]string{"off"})
 	require.NoError(t, err)
 	<-StartTelemetryFlush(&App{}, off)
-	assert.Empty(t, bodies(), "turning telemetry off sent the waiting events")
+	events, _ := received()
+	assert.Empty(t, events, "turning telemetry off sent the waiting events")
 
 	<-StartTelemetryFlush(&App{}, lookup["stats"])
-	assert.NotEmpty(t, bodies())
+	events, _ = received()
+	assert.Len(t, events, 1)
 }
 
 func TestTelemetryReporterSkipsExcludedCommands(t *testing.T) {
-	srv, bodies := telemetryTestServer(t)
-	setupReporterEnv(t, srv.URL)
-
-	root, lookup, builtins := telemetryTestTree()
-	reporter := NewTelemetryReporter(&App{}, builtins)
+	setupReporterEnv(t, "http://127.0.0.1:1")
+	answerYes(t)
+	root, lookup := telemetryTestTree()
+	reporter := NewTelemetryReporter(&App{})
 	for _, name := range []string{"help", "completion", "telemetry.off"} {
 		reporter(CommandReport{Root: root, Executed: lookup[name], ExitCode: ExitOK})
 	}
-	<-telemetry.StartFlush(telemetryConfig(&App{}))
-
-	time.Sleep(50 * time.Millisecond)
-	assert.Empty(t, bodies(), "help/completion/telemetry must emit nothing")
-
-	cfg := config.NewAppConfig()
-	require.NoError(t, cfg.Load())
-	assert.False(t, cfg.GetBool(telemetry.KeyNoticeShown),
-		"excluded commands must not consume the first-run notice")
-}
-
-func countString(list []string, want string) int {
-	n := 0
-	for _, s := range list {
-		if s == want {
-			n++
-		}
-	}
-	return n
+	assert.NoDirExists(t, telemetry.SpoolDir())
 }
 
 func TestTelemetryOnOffStatusCommands(t *testing.T) {
-	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	t.Setenv(telemetry.EnvOptOut, "")
-	t.Setenv(telemetry.EnvDoNotTrack, "")
-	t.Setenv(telemetry.EnvCI, "")
-	t.Setenv("KAPI_TELEMETRY_ENABLED", "")
-	telemetry.Configure("phc_test", "")
-	t.Cleanup(func() { telemetry.Configure("", "") })
-
+	setupReporterEnv(t, "")
 	run := func(args ...string) string {
 		var out bytes.Buffer
 		cmd := NewTelemetryCmd(&App{})
@@ -355,15 +299,24 @@ func TestTelemetryOnOffStatusCommands(t *testing.T) {
 		require.NoError(t, cmd.Execute())
 		return out.String()
 	}
+	consent := func() telemetry.Consent { return telemetry.ConsentOf(telemetryConfig(nil)) }
 
-	assert.Contains(t, run("status"), "Telemetry: enabled")
-
-	assert.Contains(t, run("off"), "disabled")
-	assert.Contains(t, run("status"), telemetry.ReasonConfigOff)
-
-	assert.Contains(t, run("on"), "enabled")
 	status := run("status")
-	assert.Contains(t, status, "Telemetry: enabled")
-	assert.Contains(t, status, "cli_command_run")
-	assert.Contains(t, status, "Never sent")
+	assert.Contains(t, status, "Telemetry: off ("+telemetry.ReasonNotAsked+")\n")
+	assert.Contains(t, status, "Your answer: not asked\n")
+	assert.Equal(t, telemetry.NotAsked, consent(), "status asks nothing and stores nothing")
+
+	assert.Contains(t, run("off"), "Telemetry: off ("+telemetry.ReasonConfigOff+")\n")
+	assert.Equal(t, telemetry.No, consent())
+	assert.Contains(t, run("status"), "Your answer: no\n")
+
+	assert.Contains(t, run("on"), "Telemetry: on ("+telemetry.ReasonEnabled+")\n")
+	assert.Equal(t, telemetry.Yes, consent())
+	status = run("status")
+	for _, e := range telemetry.Events {
+		assert.Contains(t, status, e.Name)
+	}
+
+	t.Setenv(telemetry.EnvDoNotTrack, "1")
+	assert.Contains(t, run("status"), "Telemetry: off ("+telemetry.ReasonDoNotTrack+")\nYour answer: yes\n")
 }

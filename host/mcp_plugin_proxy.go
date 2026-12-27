@@ -101,6 +101,7 @@ func registerPluginMCPTools(server *mcp.Server, a *App) {
 				Description: desc,
 				InputSchema: pluginInputSchema(tool),
 			}, pluginMCPHandler(session, decl.Name))
+			a.mcpCalls.fromPlugin(decl.Name, p.Name())
 			taken[decl.Name] = true
 			added++
 		}

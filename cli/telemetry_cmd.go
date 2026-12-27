@@ -2,43 +2,48 @@ package cli
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
+	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/version"
 	"github.com/neokapi/neokapi/host/config"
 	"github.com/neokapi/neokapi/host/telemetry"
 )
 
-// telemetryDocsURL is the transparency page listing every event, the privacy
-// invariants, and all opt-out mechanisms.
+// telemetryDocsURL is the page that lists every event and property, what is
+// never sent, and how to say yes or no.
 const telemetryDocsURL = "https://neokapi.github.io/reference/telemetry"
 
-// NewTelemetryCmd builds the `kapi telemetry` command group: status shows the
-// resolved state (and why), on/off persist the choice in the global config
-// file. The events themselves are documented at telemetryDocsURL.
+// NewTelemetryCmd builds the `kapi telemetry` command group: status shows
+// whether usage data is sent, and why; on and off store the answer in the
+// global configuration file. telemetryDocsURL documents the events.
 func NewTelemetryCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "telemetry",
-		Short:   "Show or change anonymous usage telemetry (status, on, off)",
+		Short:   "Show or change whether kapi sends usage data (status, on, off)",
 		GroupID: "advanced",
-		Long: `The released kapi has no telemetry key and sends nothing. The same is true of a
-kapi that you compile yourself, unless you build it with a key.
+		Long: `kapi sends usage data only after you say yes. You get the question in a terminal
+or in Kapi Desktop, and one answer counts for both. 'kapi telemetry on' and
+'kapi telemetry off' change it at any time.
 
-A build with a key collects anonymous usage telemetry to guide development: the
-name of the built-in command that ran, a coarse duration bucket, the exit class,
-the kapi version, and the operating system and architecture, keyed by a random
-anonymous ID. It never collects arguments, flag values, file paths, file
-contents, or project names.
+After a yes, kapi sends the name of the built-in command that ran and the names
+of the options you set, the built-in formats it read and wrote, the tools that
+an assistant called in 'kapi mcp', a coarse duration, the exit class, the kapi
+version, the operating system and the architecture, with a random identifier.
+Kapi Desktop sends the pages you open and the built-in flows you run as well.
+Neither sends arguments, option values, file paths, file contents, or the names
+of your projects or of your own flows, formats and checks.
 
-Telemetry is disabled by any of: 'kapi telemetry off', KAPI_TELEMETRY=0,
-DO_NOT_TRACK=1, a CI environment, a build made with -tags notelemetry, or a
-build without a telemetry key.
+Nothing is sent with KAPI_TELEMETRY=0 or DO_NOT_TRACK=1, in a CI environment,
+from a build made with -tags notelemetry, or from a build without a telemetry
+key, such as one that you compile yourself.
 
-See ` + telemetryDocsURL + ` for the full event list.`,
+See ` + telemetryDocsURL + ` for every event and property.`,
 		Example: "  kapi telemetry status\n  kapi telemetry off",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
@@ -51,49 +56,71 @@ See ` + telemetryDocsURL + ` for the full event list.`,
 func newTelemetryStatusCmd(a *App) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
-		Short: "Show whether telemetry is enabled, why, and the exact payload shape",
+		Short: "Show whether kapi sends usage data, why, and what an event contains",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := telemetryConfig(a)
-			st := telemetry.Resolve(cfg)
 			out := cmd.OutOrStdout()
-			if st.Enabled {
-				fmt.Fprintln(out, "Telemetry: enabled")
-			} else {
-				fmt.Fprintf(out, "Telemetry: disabled, %s\n", st.Reason)
-			}
+			fmt.Fprintf(out, "Telemetry: %s\n", telemetryState(cfg))
+			fmt.Fprintf(out, "Your answer: %s\n", telemetryAnswer(cfg))
 			id := cfg.GetString(telemetry.KeyMachineID)
 			if id == "" {
-				id = "(generated on first eligible command)"
+				id = "none"
 			}
-			fmt.Fprintf(out, "Anonymous ID: %s\n", id)
-			fmt.Fprint(out, `Events: cli_first_run (once), cli_command_run
-Payload shape (cli_command_run):
-  {
-    "command":         "<built-in verb, or plugin/other>",
-    "duration_bucket": "<100ms | <1s | <10s | <60s | >=60s",
-    "exit_class":      "ok | error | usage",
-    "app_version":     "<kapi version>",
-    "os":              "<GOOS>", "arch": "<GOARCH>", "surface": "cli"
-  }
-Never sent: arguments, flag values, file paths, file contents, project names.
-Opt out: kapi telemetry off, KAPI_TELEMETRY=0, DO_NOT_TRACK=1, CI, or a
-notelemetry build. Details: `+telemetryDocsURL+"\n")
+			fmt.Fprintf(out, "Random identifier: %s\n\nEvents:\n", id)
+			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+			for _, e := range telemetry.Events {
+				fields := make([]string, 0, len(e.Fields))
+				for _, f := range e.Fields {
+					fields = append(fields, f.Name)
+				}
+				fmt.Fprintf(tw, "  %s\t%s\t%s\n", e.Name, e.When, strings.Join(fields, ", "))
+			}
+			if err := tw.Flush(); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "Every event also has: %s, the time and the random identifier.\n", strings.Join(telemetry.CommonFields, ", "))
+			fmt.Fprint(out, `
+Never sent: arguments, option values, file paths, file contents, and the names
+of your projects and of your own flows, formats and checks.
+Change your answer: kapi telemetry on, kapi telemetry off
+Details: `+telemetryDocsURL+"\n")
 			return nil
 		},
+	}
+}
+
+// telemetryState is "on" or "off" with the reason, in one line.
+func telemetryState(cfg *config.AppConfig) string {
+	st := telemetry.Resolve(cfg)
+	if st.Enabled {
+		return "on (" + st.Reason + ")"
+	}
+	return "off (" + st.Reason + ")"
+}
+
+func telemetryAnswer(cfg *config.AppConfig) string {
+	switch telemetry.ConsentOf(cfg) {
+	case telemetry.Yes:
+		return "yes"
+	case telemetry.No:
+		return "no"
+	default:
+		return "not asked"
 	}
 }
 
 func newTelemetryOnCmd(a *App) *cobra.Command {
 	return &cobra.Command{
 		Use:   "on",
-		Short: "Enable anonymous usage telemetry (persists to the global config file)",
+		Short: "Let kapi and Kapi Desktop send usage data",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := config.SetGlobalConfig(telemetry.KeyEnabled, "true"); err != nil {
-				return fmt.Errorf("enable telemetry: %w", err)
+			cfg := telemetryConfig(a)
+			if err := telemetry.SetConsent(cfg, true); err != nil {
+				return fmt.Errorf("turn telemetry on: %w", err)
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), "Telemetry enabled. Environment switches (KAPI_TELEMETRY=0, DO_NOT_TRACK, CI) still take precedence.")
+			fmt.Fprintf(cmd.OutOrStdout(), "Your answer is stored: yes.\nTelemetry: %s\n", telemetryState(cfg))
 			return nil
 		},
 	}
@@ -102,15 +129,14 @@ func newTelemetryOnCmd(a *App) *cobra.Command {
 func newTelemetryOffCmd(a *App) *cobra.Command {
 	return &cobra.Command{
 		Use:   "off",
-		Short: "Disable anonymous usage telemetry (persists to the global config file)",
+		Short: "Stop kapi and Kapi Desktop from sending usage data, and delete what is not sent yet",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := config.SetGlobalConfig(telemetry.KeyEnabled, "false"); err != nil {
-				return fmt.Errorf("disable telemetry: %w", err)
+			cfg := telemetryConfig(a)
+			if err := telemetry.SetConsent(cfg, false); err != nil {
+				return fmt.Errorf("turn telemetry off: %w", err)
 			}
-			// What was recorded before the opt-out and not yet sent goes too.
-			telemetry.DiscardSpool()
-			fmt.Fprintln(cmd.OutOrStdout(), "Telemetry disabled.")
+			fmt.Fprintf(cmd.OutOrStdout(), "Your answer is stored: no. The random identifier and the events that were not sent are deleted.\nTelemetry: %s\n", telemetryState(cfg))
 			return nil
 		},
 	}
@@ -152,35 +178,74 @@ func telemetryConfig(a *App) *config.AppConfig {
 }
 
 // NewTelemetryReporter returns the CommandReporter that kapi/cmd/kapi wires
-// into Run: after each top-level command completes it shows the one-time
-// first-run notice (when eligible) and records cli_command_run in the spool,
-// which a later command sends (StartTelemetryFlush). builtins is the set of top-level
-// verbs registered by KapiCommandSet, captured BEFORE plugin commands attach.
-// Anything outside it reports as "plugin"/"other", never by name.
-func NewTelemetryReporter(a *App, builtins map[string]bool) func(CommandReport) {
+// into Run. After each command it records cli_command_run, and mcp_tool_used
+// for the tools of a kapi mcp session, in the folder that a later command sends
+// (StartTelemetryFlush). Without an answer yet, it shows the question to a person at
+// a terminal instead (askTelemetry).
+//
+// It collects the formats that the command reads and writes from the app's registry, so
+// it must be made after InitRegistries.
+func NewTelemetryReporter(a *App) func(CommandReport) {
+	var formats telemetry.FormatUse
+	if a != nil && a.FormatReg != nil {
+		a.FormatReg.SetOnUse(func(id registry.FormatID, write bool) { formats.Used(string(id), write) })
+	}
 	return func(r CommandReport) {
-		label := telemetryCommandLabel(r.Root, r.Executed, r.Err, builtins)
+		label := telemetryCommandLabel(r.Root, r.Executed, r.Err)
 		if label == "" {
 			return // help, completion, or the telemetry group itself
 		}
 		cfg := telemetryConfig(a)
 		client := telemetry.New(cfg, telemetry.Options{
-			Surface: "cli",
+			Surface: telemetry.SurfaceCLI,
 			Version: version.Version,
 		})
 		if client == nil {
-			return // disabled by the opt-out lattice: no notice, no events
+			if mayAskTelemetry(a, r, terminalIsFree(), os.Getenv) && telemetry.ShouldAsk(cfg) {
+				askTelemetry(cfg, os.Stdin, os.Stderr, telemetryAnswerWait)
+			}
+			return
 		}
-		if MaybeShowTelemetryNotice(cfg, os.Stderr) {
-			client.Capture("cli_first_run", nil)
-		}
-		client.Capture("cli_command_run", map[string]any{
+		defer client.Close()
+		read, written := formats.Take()
+		client.Capture(telemetry.EventCommandRun, map[string]any{
 			"command":         label,
+			"options":         telemetryOptions(r.Executed),
+			"formats_read":    read,
+			"formats_written": written,
 			"duration_bucket": telemetry.DurationBucket(r.Duration),
 			"exit_class":      telemetryExitClass(r.ExitCode),
 		})
-		client.Close()
+		for _, call := range a.MCPToolCalls() {
+			tool := call.Tool
+			if call.Plugin != "" {
+				tool = telemetry.PluginMCPTool(call.Plugin, call.Tool)
+			}
+			client.Capture(telemetry.EventMCPToolUsed, map[string]any{"tool": tool, "calls": call.Calls})
+		}
 	}
+}
+
+// telemetryOptions lists the names of the options that were set for a built-in
+// command. A plugin reads its own options, and kapi reports none of them.
+func telemetryOptions(executed *cobra.Command) []string {
+	if executed == nil || commandPlugin(executed) != "" {
+		return nil
+	}
+	var names []string
+	executed.Flags().Visit(func(f *pflag.Flag) { names = append(names, f.Name) })
+	return names
+}
+
+// commandPlugin returns the plugin that adds cmd, or "" for a built-in command
+// (cli/pluginattach marks each command it attaches).
+func commandPlugin(cmd *cobra.Command) string {
+	for c := cmd; c != nil; c = c.Parent() {
+		if name := c.Annotations["plugin"]; name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 // telemetryExitClass buckets a process exit code into ok/usage/error. Gate
@@ -197,18 +262,23 @@ func telemetryExitClass(code int) string {
 	}
 }
 
-// telemetryCommandLabel sanitizes what cli_command_run reports as "command".
-// Only built-in verbs are ever named: the dotted command path (e.g.
-// "memory.import") for a command whose top-level verb is in builtins, "plugin"
-// for plugin-attached verbs, "other" for unknown verbs, "root" for a bare
-// invocation. An empty return means "emit nothing" (help, shell completion,
-// and the telemetry group itself).
-func telemetryCommandLabel(root, executed *cobra.Command, err error, builtins map[string]bool) string {
+// telemetryCommandLabel returns what cli_command_run reports as "command": the
+// dotted path of a built-in command ("memory.import"), the name of a command of
+// our own plugins ("bowrain.push"), "plugin" for any other plugin's command,
+// "other" for a command that kapi does not have, and "root" for kapi without a
+// command. It is empty for a run that is not reported: help, shell completion
+// and the telemetry group itself.
+//
+// The path comes from the command tree, so a renamed command starts a new
+// series. The `memory.*` and `terms.*` series start where the retired `tm.*`
+// and `termbase.*` labels end. A dashboard that spans the rename unions both
+// spellings.
+func telemetryCommandLabel(root, executed *cobra.Command, err error) string {
 	if root == nil {
 		return ""
 	}
-	// A --help/-h invocation of any command renders help and exits: not an
-	// eligible run: no notice, no event (cobra marks the flag Changed).
+	// A --help/-h run of any command prints help and exits (cobra marks the
+	// flag Changed).
 	if executed != nil {
 		if f := executed.Flags().Lookup("help"); f != nil && f.Changed {
 			return ""
@@ -220,68 +290,28 @@ func telemetryCommandLabel(root, executed *cobra.Command, err error, builtins ma
 		if err != nil && strings.HasPrefix(err.Error(), "unknown command") {
 			return "other"
 		}
-		if root.Name() != "kapi" {
-			// Multi-call (busybox) roots: kcat/kgrep/… are built-in toolbox
-			// verbs; anything else is not ours to name.
-			if builtins[root.Name()] {
-				return root.Name()
-			}
-			return "other"
+		if root.Name() == "kapi" || root.Name() == FilesAliasName {
+			return "root"
 		}
-		return "root"
+		// Multi-call (busybox) roots: kcat, kgrep and the others are built-in
+		// commands under their own name.
+		return root.Name()
 	}
 
-	// Find the top-level verb under root.
-	top := executed
-	for top.Parent() != nil && top.Parent() != root {
-		top = top.Parent()
-	}
-	switch top.Name() {
+	// The path without the root's own name.
+	path := strings.Fields(executed.CommandPath())[1:]
+	switch path[0] {
 	case "help", "completion", "telemetry",
 		cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
 		return ""
 	}
-	if !builtins[top.Name()] {
-		return "plugin"
+	if plugin := commandPlugin(executed); plugin != "" {
+		// `kapi push` and `kapi bowrain push` are one command.
+		name := telemetry.PluginCommand(plugin, strings.Join(path, "."))
+		if name == telemetry.OtherPlugin {
+			name = telemetry.PluginCommand(plugin, strings.Join(path[1:], "."))
+		}
+		return name
 	}
-	// CommandPath is space-joined and starts with the root name; report the
-	// dotted path without it ("kapi memory import" → "memory.import").
-	//
-	// The label is derived from the live command path, so renaming a command
-	// renames its telemetry series. The `memory.*` and `terms.*` series start
-	// where the retired `tm.*` and `termbase.*` labels end. A dashboard that
-	// spans the rename unions both spellings.
-	parts := strings.Fields(executed.CommandPath())
-	if len(parts) < 2 {
-		return "root"
-	}
-	return strings.Join(parts[1:], ".")
-}
-
-// MaybeShowTelemetryNotice prints the one-time first-run notice to w and
-// persists the shown marker. Returns true when the notice was printed this
-// call. Callers must only invoke it when telemetry is enabled: a disabled
-// lattice means no notice and no events.
-func MaybeShowTelemetryNotice(cfg *config.AppConfig, w io.Writer) bool {
-	if cfg.GetBool(telemetry.KeyNoticeShown) {
-		return false
-	}
-	// Persist first: if the write fails we still show the notice, and a
-	// failure to persist must not re-notify forever without also failing
-	// everything else about the config store.
-	if err := config.SetGlobalConfig(telemetry.KeyNoticeShown, "true"); err == nil {
-		cfg.Set(telemetry.KeyNoticeShown, true)
-	}
-	fmt.Fprintf(w, `
-kapi collects anonymous usage telemetry to guide development.
-  Collected:  built-in command name, duration bucket, exit class, kapi
-              version, OS and architecture, keyed by a random anonymous ID.
-  Never:      arguments, flag values, file paths, file contents, project
-              names, or any personal information.
-  Opt out:    kapi telemetry off   (or KAPI_TELEMETRY=0 / DO_NOT_TRACK=1)
-  Details:    %s
-This notice is shown once.
-
-`, telemetryDocsURL)
-	return true
+	return strings.Join(path, ".")
 }
