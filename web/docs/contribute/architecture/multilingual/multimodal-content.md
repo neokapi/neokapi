@@ -239,7 +239,7 @@ It rewrites source, so it runs in a flow's leading source-transform stage. This
 is the same position redaction uses ([Redaction and clearance](../context/redaction.md)).
 The source is therefore final before annotation and translation. The tool must
 reach the source raster or track while it still exists. It therefore runs
-inside the extraction boundary, with the slicer holding the source reference.
+inside the extraction boundary, where the slicer has the source reference.
 It cannot run as an arbitrary downstream tool.
 
 ### Guards {#guards}

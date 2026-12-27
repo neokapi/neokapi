@@ -450,7 +450,7 @@ write-side regex.
 
 The SkeletonStore (`core/format/skeleton.go`) enables a byte-exact roundtrip of
 documents. The reader writes skeleton entries as it parses. The writer reads
-them to reconstruct the output. Tools in between see only blocks and never
+them to reconstruct the output. Tools in between receive only blocks and never
 access the skeleton.
 
 See [Skeleton Store](/contribute/implementation/engine/skeleton-store) for binary format and API
@@ -511,8 +511,8 @@ The rows for non-translatable contextual values and for comments follow the
 by default, and each format can turn it off with
 `extractNonTranslatableContent`. Contextual non-translatable content is
 exposed for LLM and RAG ingestion, and is not hidden in the skeleton. The body
-still sits behind a skeleton **Ref**, so the round-trip stays byte-exact and
-the writer emits it again from the non-translatable block. MT skips it because
+is still behind a skeleton **Ref**, so the round-trip stays byte-exact and the
+writer emits it again from the non-translatable block. MT skips it because
 `Translatable` is false. With the flag off, these rows become plain skeleton
 `Text`, and the configuration parity tests pin that behaviour
 ([Parity with the Okapi Framework](/contribute/architecture/assurance/parity)).

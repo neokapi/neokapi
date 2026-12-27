@@ -75,8 +75,8 @@ project.
 
 ### What somebody without access can see {#who-can-read}
 
-- Lists that cover the workspace hold only projects whose content you may view. A change
-  to the terms is listed for those who may view every project it concerns.
+- Lists that cover the workspace include only projects whose content you may view. A
+  change to the terms is listed for those who may view every project it concerns.
 - An open page follows a change to your access within 30 seconds, and ends within 30
   seconds of a sign-out.
 - **One exception.** The [content memory](/server/translation-memory#one-memory) belongs
@@ -136,8 +136,8 @@ Under **Edit governance**, for a workspace that needs it:
 ### Deny rules {#deny-rules}
 
 - A rule applies to the people it lists and nobody else. An admin who may not translate in
-  one project can still invite somebody who may. If the rule holds in the whole workspace,
-  that admin gives no role that may translate.
+  one project can still invite somebody who may. If the rule applies to the whole
+  workspace, that admin gives no role that may translate.
 - To stop an admin from adding people, take **Manage members** from them in the whole
   workspace.
 - A deny rule on **View content** hides the project's text, translations, notes, history

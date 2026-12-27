@@ -23,8 +23,8 @@ markup exactly.
 
 Interpretations *of* that content (sentence segmentation, terms, entities,
 findings, alignment) are **stand-off overlays**. An overlay is a typed set of
-spans anchored to runs. It sits on top of the runs and never rewrites them. There
-is no `Segment` type. A segment is a span in a segmentation overlay.
+spans anchored to runs. It is stored apart from the runs and never rewrites
+them. There is no `Segment` type. A segment is a span in a segmentation overlay.
 
 How a Block is **anchored** in its source depends on the medium: a run range in
 text, a box on a rendered page, a time span in timed media. Content that was
@@ -152,7 +152,7 @@ Resource types:
   A `Media` can also mark **the place of a picture** in a document
   (`model.NewPictureMedia`). It then has no bytes and no address of any of the
   three kinds, so nothing loads it by accident. It records which part of the
-  file holds the picture, where the picture stands, its size and its words, and
+  file contains the picture, where the picture is, its size and its words, and
   `Media.Picture` reads that back. It is not content that a flow changes or a
   push sends.
 
@@ -188,7 +188,7 @@ content, not segmented. There is no `Segment` container. Most blocks *are* a
 single string and its translations, and the model stores exactly that. A
 workflow may need sentence boundaries, for example a review surface, exact-match
 memory keys, or XLIFF or TMX export. In that case a tool computes them and adds a
-segmentation overlay. The overlay sits on top of the runs. The runs are never
+segmentation overlay. The overlay is stored apart from the runs. The runs are never
 split, so segmentation can always be undone.
 
 `Translatable` is a classification made at parse time. It is not a policy. A
@@ -303,7 +303,7 @@ findings) are overlays or annotations, and never properties. The tool IO
 contract ([the tool system](../engine/tool-system.md)) declares which ones a tool
 reads and writes.
 
-A property holds one value. Where a person can see a block's text in the
+A property has one value. Where a person can see a block's text in the
 product (a story, a snapshot, the screens a run of the product showed it
 on) is recorded with the block's preview hints. It is review context, and no
 governance depends on it.
@@ -401,7 +401,7 @@ span records the source range it came from. A span that the translation reworded
 outside any code is not copied
 ([how a span is placed](../../implementation/foundations/content-model-in-go.md#carrying-span-facts-into-a-translation)).
 
-A span fact is never a coordinate. A block sits at a point in the context space
+A span fact is never a coordinate. A block is at a point in the context space
 ([Coordinates and governance](../context/coordinates-and-governance.md#three-levels-point-span-facts-governance)).
 The governance bound at that point is resolved once for the whole block. Its rules
 can target span kinds: keep a foreign-language quotation as written, keep a legal
@@ -481,7 +481,7 @@ it needs. A Block with no media facet is plain text anchored by runs.
 
 **The place of a cell and the size of its table are in the `structure`
 annotation too.** Cells that are empty or covered by a merged one reach only the
-reader. The reader therefore records which table, row and column a text stands
+reader. The reader therefore records which table, row and column a text is
 in, and counts those cells too. **An empty cell has no block.** The texts around
 it record how large the table is, and one layout fills in the empty cells, for
 the writers and for every surface. The [implementation
@@ -503,13 +503,13 @@ a model, produced the text. The `Origin` records that engine (`ocr`, `asr`, or
 `llm-refined` for a recognition that a multimodal model re-read) and a
 **confidence** in `[0,1]`. A block read losslessly from a text format has no
 source `Origin`. A block produced by recognition has one. A confidence-gated
-refinement step reads it to choose what to re-examine
+refinement step reads it to select what to re-examine
 ([Multimodal content](../multilingual/multimodal-content.md)). Every edition has
 the same `Origin` record. The source's is stored in the block's source-origin
 annotation (`SourceOrigin`), which every wire and store includes.
 
 A target's `Origin.Kind` is read through `Block.TargetOriginKind`, which is
-empty when the locale holds no target or the target has no origin. Content
+empty when the locale has no target or the target has no origin. Content
 memory copies that kind onto the entry when an approval promotes the pair, so
 how the approved translation was made stays recorded after the block is gone
 ([Content memory](../context/content-memory.md)).
@@ -545,18 +545,18 @@ set of names, whatever the file format:
 
 | Name | Values | What it records |
 | --- | --- | --- |
-| `align` | `center`, `end`, `justify` | Where the text stands. `end` is the side a line ends at, in the direction of the writing. The start side is `start`, which is the default. |
+| `align` | `center`, `end`, `justify` | Where the text is placed on the line. `end` is the side a line ends at, in the direction of the writing. The start side is `start`, which is the default. |
 | `color` | a colour | The colour of the text |
 | `background` | a colour | The colour behind the text: a highlight or a shaded paragraph |
 | `size` | `x-small`, `small`, `large`, `x-large`, `xx-large` | The size of the text against the body text of the document |
-| `cellBackground` | a colour | The colour of the table cell the text stands in |
+| `cellBackground` | a colour | The colour of the table cell the text is in |
 
 What covers the whole text is the `appearance` annotation of the block. What
 covers a part of it is a span of the `appearance` overlay, on the edition the
-document was read in. The colours of empty table cells stand with the size of
+document was read in. The colours of empty table cells are stored with the size of
 their table. The contract has seven parts:
 
-- **It stands beside the text.** No run, inline code or property holds it. The
+- **It is stored beside the text.** No run, inline code or property contains it. The
   hashes of the block, its key, its memory match and the prompt for a
   translation are the same with or without it. It counts for the
   [record hash](identity.md#the-record-hash-what-a-transfer-compares), so a new
@@ -576,11 +576,11 @@ their table. The contract has seven parts:
   file reaches a page.
 - **A surface keeps the text readable.** It draws the colours for a light and a
   dark theme, and moves the colour of a text until its contrast with the
-  background it stands on is enough. Findings, terms and the selection are drawn
+  background behind it is enough. Findings, terms and the selection are drawn
   over the document's colours.
 - **A conversion keeps only the side of a table column.** A format keeps the
   colours of its own file as it keeps the rest of the file. A conversion to
-  another format carries the side that a table column stands on, where that
+  another format includes the side that a table column is aligned to, where that
   format has a way to write it, and leaves out the rest.
 
 A size never changes a role: large text is no heading. Hidden text and tracked
@@ -666,7 +666,7 @@ type RunPos struct{ Run, Offset int }
 Two properties make it robust.
 
 - Positions are **run-relative**. A boundary stays where it was placed when a
-  neighbouring run is rewritten. It can also sit on either side of a
+  neighbouring run is rewritten. It can also be on either side of a
   placeholder. A flat character offset can do neither.
 - Positions have a **path**. A block's content is a tree, so `Path` walks to the
   sequence being addressed. A term inside the `other` form of a plural can be
@@ -689,7 +689,7 @@ four properties:
   them has to detect boundaries again at render time.
 - **Several layers can exist together.** A primary sentence segmentation
   (`LayerPrimary`, the zero value, the one bilingual formats project to and from)
-  can sit beside a token-budgeted chunking layer. Each is its own overlay, and
+  can exist beside a token-budgeted chunking layer. Each is its own overlay, and
   `Layer` distinguishes them.
 
 A span with `ignorable` in its `Props` is non-content structural material: an
@@ -798,7 +798,7 @@ RunsStructuralText(): Click {1}here{/1} for info
 RenderRunsWithData(): Click <b class='x'>here</b> for info
 ```
 
-A text projection holds one form of a plural or select run: the `other` form,
+A text projection contains one form of a plural or select run: the `other` form,
 or, when there is none, the first form in sorted key order. Every projection
 makes the same choice, on every call, so two projections of one block agree on
 the text they show.

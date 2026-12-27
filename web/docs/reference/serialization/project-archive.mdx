@@ -65,16 +65,16 @@ JSON export that does not preserve concept identity. Reach for `bundle` when
 you want the lossless form.
 
 A bundle diffs line by line in git, which is what makes a reviewed content memory
-or terms store reviewable at all. There is no separate compressed spelling: a
-whole project that needs to travel is a `.kpz`, and a single bundle that needs to
-travel small is what `zip` and `gzip` are for.
+or terms store reviewable at all. There is no separate compressed spelling: to
+send a whole project, pack it as a `.kpz`, and to make a single bundle smaller,
+use `zip` or `gzip`.
 
-The suffix identifies a bundle wherever it sits: a project puts one
+The suffix identifies a bundle wherever it is: a project puts one
 wherever it likes and may keep several. An import reads the bundles in the
 layout it is given ([Context files](/reference/project-manifest#context-files)),
 and an export writes one to the path you give with `-o`.
 
-### Where a bundle sits when nothing binds it {#where-a-bundle-sits-when-nothing-binds-it}
+### Where a bundle is when nothing binds it {#where-a-bundle-sits-when-nothing-binds-it}
 
 [`kapi store import`](/reference/commands/store-import) reads
 **`.kapi/terms.json`** by default. A snapshot writes `terms.json` under the
@@ -114,7 +114,7 @@ suffix, so unzipping a package by hand gives you the file names that the rest of
 tooling uses. Member names are cosmetic: unpacking routes each member by the
 manifest's `contentType`, never by its filename.
 
-(A `.kpz` also carries the **project manifest**, as the `recipe` block of its own `manifest.json` (flows, plugins,
+(A `.kpz` also contains the **project manifest**, as the `recipe` block of its own `manifest.json` (flows, plugins,
 defaults, content), kept out of the `rootHash`, so the package is a *runnable
 project in a file*. The parts with side effects (the server block, `automations:`) are included but inert.)
 
@@ -146,7 +146,7 @@ and it excludes secrets (the sync claim token). A part with nothing in it is
 absent. The package is therefore the at-rest twin of the sync wire format: packing is the sync converters
 writing files instead of protobuf, and unpacking is the inverse.
 
-Raw source bytes are also excluded by default: a `.kpz` carries each source's
+Raw source bytes are also excluded by default: a `.kpz` contains each source's
 **identity (path, format, content hash) + round-trip skeleton** (enough to merge)
 but not the originals, so it doesn't duplicate git-tracked source. Pass
 `--with-source` to `kapi extract` / `kapi pack` to embed the raw bytes too (needed
@@ -156,7 +156,7 @@ empty bundle; share `kapi.yaml` via git instead.
 
 ### Redacted packages {#redacted-packages}
 
-A package written under a [redaction policy](/framework/redaction) holds a
+A package written under a [redaction policy](/framework/redaction) contains a
 visible placeholder wherever the policy withholds a value, in every member. Its
 manifest records that, and the ID of the vault that restores it:
 
@@ -174,7 +174,7 @@ has none.
 
 ## Working state: hand-off and resume {#working-state-hand-off-and-resume}
 
-A `.kpz` is an at-rest snapshot of finished content, and it can also carry
+A `.kpz` is an at-rest snapshot of finished content, and it can also contain
 **in-progress working state**, so work can stop, move between machines, and resume
 where it left off. There are two routes, and neither needs per-step CLI verbs:
 
@@ -214,7 +214,7 @@ The working-state members are `source/<name>` (the ingested documents) and
 `annotations/<name>`, segmentation, … keyed by `(kind, blockHash)`). Overlays in a
 multi-document package are scoped per source, since block ids are only unique
 within one document. The `recipe` block in the package's manifest (not a content member, so
-out of the `rootHash`) carries the workspace's target locales and output layout.
+out of the `rootHash`) contains the workspace's target locales and output layout.
 
 ### Progress is derived from content {#progress-is-derived-from-content}
 

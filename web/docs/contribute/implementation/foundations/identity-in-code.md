@@ -94,6 +94,6 @@ project-relative spelling and rejects paths outside the project. A run writing
 a file directly may instead use `SourceNamespace`, which falls back to an
 absolute path when possible. Merge only looks up project-relative paths.
 
-`WithSourceRel` carries the namespace on the context. `OverlayKey` calls
+`WithSourceRel` puts the namespace on the context. `OverlayKey` calls
 `StoreKey` when the namespace is present. Without one it returns the raw
 block ID, so callers sharing a store across files need to set the namespace.

@@ -102,7 +102,7 @@ and judges it. To judge with a different provider, define the flow in your
 kapi run translate-qa -i app.xliff --target-lang fr
 ```
 
-## Findings travel with the block {#findings-travel-with-the-block}
+## Findings are recorded on the block {#findings-travel-with-the-block}
 
 Both kinds of check emit the same `core/check.Finding`, recorded as a stand-off
 overlay anchored to the offending runs, as described under

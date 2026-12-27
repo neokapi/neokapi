@@ -70,7 +70,7 @@ Wraps the git connector for GitHub/GitLab repositories and adds branch-and-pull-
 
 1. The delivery branch is recreated from the tracked branch.
 2. The file connector reads each `Source` again with a skeleton (`format.NewWiredSkeleton`). `core/reconcile` matches the texts it reads to the durable keys, content hashes and context hashes in the request, so two equal texts keep their own translations. The format's writer puts the rest of the file back byte for byte.
-3. Where the branch holds `Path` and not `Source`, and `NamesBlocksByKey` is true for the format, the entries of `Path` are updated by name with the translations marked `Current`.
+3. Where the branch has `Path` and not `Source`, and `NamesBlocksByKey` is true for the format, the entries of `Path` are updated by name with the translations marked `Current`.
 4. Every other translation goes to `LeftOut` with a reason.
 5. Changed files are committed and pushed, and the pull request is opened or updated. Without a change, nothing is pushed.
 
@@ -122,7 +122,7 @@ Which types a registry offers is a security boundary, not a capability list, so 
 | `RegisterLocal`    | file, git, forge, wordpress, figma, hubspot   | single-tenant hosts          |
 | `RegisterRemote`   | wordpress, figma, hubspot                     | remote subset shared by the server and local registries |
 
-A connector is built from a config map, and on a multi-tenant server that map is sent over the workspace connectors API by anyone holding `PermManageConnectors`. The `file` and `git` connectors take a filesystem path from that config, so `RegisterServer` omits them: a tenant must not be able to set a path on the host the server runs on. Server-side work that genuinely needs a local checkout (the context scan's repository harvest, for example) constructs its connector directly in Go with a path the server chose.
+A connector is built from a config map, and on a multi-tenant server that map is sent over the workspace connectors API by anyone holding `PermManageConnectors`. The `file` and `git` connectors take a filesystem path from that config, so `RegisterServer` omits them: a tenant must not be able to set a path on the host the server runs on. Server-side work that genuinely needs a local checkout (the context scan's repository harvest, for example) constructs its connector directly in Go with a path the server sets.
 
 ```go
 reg := connector.NewRegistry()
@@ -135,7 +135,7 @@ c, err := reg.NewConnector("wordpress", config)
 types := reg.List()
 ```
 
-Every remote connector's HTTP client is built from a `bowrain/safehttp` policy, because a base URL in a connector config is tenant input aimed at the network the server sits on. The policy resolves and re-checks the host at connect time, disables environment proxies, re-applies itself to every redirect hop, and rejects loopback, private, link-local, CGNAT, multicast, and unspecified addresses. A new connector that dials a configured host must use it; `core/httputil` is about TLS and retries, and is not a substitute.
+Every remote connector's HTTP client is built from a `bowrain/safehttp` policy, because a base URL in a connector config is tenant input aimed at the network the server is on. The policy resolves and re-checks the host at connect time, disables environment proxies, re-applies itself to every redirect hop, and rejects loopback, private, link-local, CGNAT, multicast, and unspecified addresses. A new connector that dials a configured host must use it; `core/httputil` is about TLS and retries, and is not a substitute.
 
 At the API level, connector instances are workspace-scoped: they are created with `POST /api/v1/{workspace}/connectors` and addressed under that workspace. See [Connectors](/server/connectors) for the setup guides.
 

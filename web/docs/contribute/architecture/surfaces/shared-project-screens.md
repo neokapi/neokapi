@@ -50,20 +50,20 @@ document still needs its [content model](../foundations/content-model.md)
 and format writer.
 
 Review shows one list for every kind of decision, and beside it the entry that
-is open. An entry refers to its item and holds no copy of it, so the host reads
+is open. An entry refers to its item and contains no copy of it, so the host reads
 the item when it opens and draws the pane where a person decides it. The
 question of Decide is one of those panes. The screen shares the filters, the
 order of the buttons and the keys, so each kind is decided in the same place.
 
-The result of an answer on Decide counts what it recorded. On a host that
-holds changes for review, it also lists the members whose change to the rule
+The result of an answer on Decide counts what it recorded. On a host where
+changes wait for review, it also lists the members whose change to the rule
 still waits. The answer is then a suggestion, and the screen keeps the question
 open and shows this.
 
 ### Separate rendering from access {#access}
 
 A host that loads its own data passes it to a view together with the
-actions it can carry out. For example, the desktop passes the files of a
+actions it can perform. For example, the desktop passes the files of a
 project and a callback that opens one of them.
 
 Home counts the entries that Review lists, from the same response, so its
@@ -88,7 +88,7 @@ preview by supplying only reads.
 
 Every host opens a document in the same view. The view draws the document as a
 passage, with each fix at the text it changes, where the host has fixes. The
-data from the read of its findings and rules stands beside it: the findings of
+data from the read of its findings and rules is beside it: the findings of
 the whole document, and the rules at its place for text in the language on the
 page.
 
@@ -108,8 +108,8 @@ person is reading stays where it is. A question can be answered without its
 count, with one exception: the count is what selects a side of a disagreement,
 so until it is there the person picks one.
 
-A question stands for every time its author suggested the same thing, and shows
-how often and when last. A question about a voice carries every field the change
+A question covers every time its author suggested the same thing, and shows
+how often and when last. A question about a voice contains every field the change
 would alter, before and after, the `revision` an answer that accepts it states,
 and why the change cannot be accepted when that is so. [What a person is asked](../context/context-operations.md#what-a-person-is-asked)
 lists which suggestions become questions.

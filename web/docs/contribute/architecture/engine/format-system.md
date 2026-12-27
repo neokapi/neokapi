@@ -201,7 +201,7 @@ from `--engine`), the detection's preference (`DetectOptions.Engine`, from
 `formats.engine`), the built-in formats, the ranked plugins
 (`DetectOptions.EngineOrder`, from `plugins.<name>.format_priority`), then
 every other source in name order. The first engine with a matching format wins.
-A priority never moves a format to a different engine. Within the chosen engine,
+A priority never moves a format to a different engine. Within the selected engine,
 when several of its formats match the extension, the file head selects the
 format (`.xliff` can be XLIFF 1.x or 2.x, and several formats match `.xml`).
 Otherwise the formats' priorities select it. `DetectOptions` also has
@@ -367,12 +367,12 @@ from `SkeletonStoreConsumer`, because nearly every writer consumes a skeleton if
 it gets one, so that bit does not identify a target. Neither is probed by trial.
 
 A third declared capability describes where translations go. In a
-**multilingual** format, one file holds each text in every language. TMX and an
+**multilingual** format, one file contains each text in every language. TMX and an
 Xcode string catalog are multilingual. The writer declares it through
 `MultilingualWriter.IsMultilingual()`, or a plugin in its manifest, and the
 registry records it on `FormatInfo.Multilingual`. It is separate from
 `interchange`: TMX has both, and a string catalog is a source file of an app, so
-it has only this one. Three rules hold for every surface that writes a
+it has only this one. Three rules apply to every surface that writes a
 translation to the file set in the project, whether that file is the document
 itself or a file of its own:
 
@@ -383,7 +383,7 @@ itself or a file of its own:
 - Writing the same translations again gives the same bytes.
 
 `FormatInfo.HoldsTranslations()` is true for a format that is `interchange` or
-`multilingual`: its file holds translations beside the text.
+`multilingual`: its file contains translations beside the text.
 
 There are also two derived flags. `FormatInfo.RoundTrip` is probed from
 `SkeletonStoreConsumer`. It means the writer rebuilds from a skeleton, so an edit
@@ -677,7 +677,7 @@ how to add surfacing to a format.
 Surfacing adds to the existing guarantees and keeps all of them.
 
 - **Byte-exact round-trip.** The verbatim source bytes always stay in the
-  skeleton. A surfaced renderable block stands in for the rendered body through a
+  skeleton. A surfaced renderable block takes the place of the rendered body through a
   skeleton ref, or through a **sub-skeleton**: verbatim segments interleaved with
   refs to translatable spans inside an otherwise opaque payload. A surfaced
   comment's bytes are copied verbatim. An untranslated round-trip is
@@ -736,21 +736,21 @@ that translation's key, and marks it with `Block.MarkNative`. `NativeEditions()`
 then lists the editions stored in the file, with the document's own edition
 first.
 
-A file in XLIFF, PO or Qt TS holds translations into one language and has a code
+A file in XLIFF, PO or Qt TS contains translations into one language and has a code
 for it. The languages of a project have codes too, and the two can spell one
 language differently, such as `de` and `de-DE`. A reader that receives the
 project's language uses that spelling for the translations, and the file keeps
 its own. Two codes are one language when they imply the same script and region.
 A file in another language than the requested one is never overwritten: the
 write is rejected, and the message includes both languages. A file whose
-language can't be read, such as one over the size limit of a read, can hold any
+language can't be read, such as one over the size limit of a read, can contain any
 language, so the write is rejected too.
 
 A file can also have the code of its source language there, as a copied template
 does when nobody corrected the code. A reader stores its translations under the
 requested language (`format.TranslationLocale`), with two exceptions. A target
 that repeats its source is no translation yet. A source document whose
-translations have a file of their own holds none
+translations have a file of their own contains none
 (`RawDocument.TargetElsewhere`): the text beside each source is in the source
 language.
 
@@ -836,7 +836,7 @@ for the store's details.
 
 - [The content model](../foundations/content-model.md): the Parts readers produce and writers consume; the Run model that drives write-back fidelity; the `SemanticRole` taxonomy
 - [The processing engine](processing-engine.md): how readers and writers plug into the pipeline
-- [The tool system](tool-system.md): the tools that sit between reader and writer
+- [The tool system](tool-system.md): the tools between reader and writer
 - [Flows and I/O binding](flows-and-io-binding.md): readers and writers as the `file` binding; other bindings feed the same stream
 - [The plugin system](plugin-system.md): how plugin and bridge formats register
 - [Math and equations](../multilingual/math-and-equations.md): the sub-skeleton inside an opaque payload

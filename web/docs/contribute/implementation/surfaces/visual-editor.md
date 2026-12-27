@@ -43,7 +43,7 @@ truth.
 
 **Accent key.** The resolver picks an accent from the effective category of a
 span. A voice-vocabulary violation uses the generic `qa` overlay type. An accent
-chosen by type alone would paint it as an ordinary finding. The resolver
+selected by type alone would paint it as an ordinary finding. The resolver
 therefore reads the span's own category. A `qa` span with the voice vocabulary
 category gets the voice accent. Every other span gets the accent for its type. The style table gives
 terminology a violet "Vocabulary" accent, voice a pink "Voice", other findings an

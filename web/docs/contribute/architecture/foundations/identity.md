@@ -89,7 +89,7 @@ A third value is derived and not stored beside the pair.
 source (`model.RunsRevision`, which covers the inline codes with their data and
 attributes). For a block that is not translatable it folds one more part; a
 translatable block folds none, so its record hash is the same with or without
-the flag. For a block that stands in a table, has a look of its own or is not
+the flag. For a block that is in a table, has a look of its own or is not
 shown on a page, it folds a short hash of these facts (`model.ComputeLayoutHash`).
 The rest of the blocks fold none.
 It controls **transfer**: it shows whether the other side already
@@ -124,7 +124,8 @@ What the revision covers is chosen for its uses:
 - **Inline codes count.** A changed link target or a removed link changes the
   revision. The content hash, which covers trimmed plain text, stays the same.
 - **Status and origin are excluded.** A review decision changes them and changes
-  no words. So the decision binds to the revision it saw and does not change it.
+  no words. So the decision binds to the revision it was made on and does not
+  change it.
 - **Other editions are excluded.** A derived edition stores the revision of its
   source edition separately, as its derivation (`Edition.Derived`). So a fix to
   the source wording does not block a concurrent save of a translation. When the
@@ -171,7 +172,7 @@ that starts to record something new needs no coordination.
 **Structure is versioned, and a downgrade is rejected.** Segmentation, the run
 model, overlays and block naming cannot be merged in part. So the framework
 defines a **content-model epoch**. The stream records the highest epoch of the
-content it holds, whether a push brought it or the server read the file itself.
+content it contains, whether a push brought it or the server read the file itself.
 A push from a lower epoch is rejected at init, before it uploads anything.
 `kapi push --force` overrides the check, because a deliberate downgrade is
 legitimate and an accidental one is not. The epoch changes only when
@@ -391,7 +392,7 @@ by the SHA-256 of their bytes.
 ## See also {#see-also}
 
 - [The framework and its modules](framework-and-modules.md)
-- [The content model](content-model.md): where `BlockIdentity` sits on a Block
+- [The content model](content-model.md): where `BlockIdentity` is stored on a Block
 - [The format system](../engine/format-system.md): where reader-assigned IDs come from
 - [The project model](../context/project-model.md): the store the keys address
 - [The context store and graph](../context/context-store-and-graph.md): the durable content key in the graph

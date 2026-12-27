@@ -26,7 +26,7 @@ whether that work still needs to run.
     { from: 2, to: 2, label: "claim job", detail: "save progress" },
     { from: 2, to: 1, label: "acknowledge" },
   ]}
-  caption="The database holds job progress. Queue delivery can repeat. Other processes receive changes through the event bus."
+  caption="The database stores job progress. Queue delivery can repeat. Other processes receive changes through the event bus."
 />
 
 A worker can receive a job twice or stop while a job is in progress.

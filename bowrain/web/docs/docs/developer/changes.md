@@ -14,7 +14,7 @@ its locks and its streams are in [Content Store](/developer/content-store).
 ## A change set {#change-sets}
 
 `bowrain/server/content_changes*.go` supplies the policy: who may do what, and
-which checks apply. `bowrain/changes/home.go` holds the rows and writes them.
+which checks apply. `bowrain/changes/home.go` locks the rows and writes them.
 
 1. The server resolves what the sender may do in the project. An agent on the MCP
    endpoint goes through the same resolver, for the user it acts for. When the
@@ -27,7 +27,7 @@ which checks apply. `bowrain/changes/home.go` holds the rows and writes them.
    | A translation | The rule checks, with its placeholders against the source, the protected terms and the term gate |
    | The source | The voice profile's rules, and the workspace's retired, forbidden and competitor terms |
 
-3. In one transaction it holds the blocks' rows, compares the revision in each
+3. In one transaction it locks the blocks' rows, compares the revision in each
    operation, and writes the texts, the block history and the change log. Nothing
    can be committed between the comparison and the write.
 4. Each history entry records the sender and the change set's correlation id, which
@@ -36,9 +36,10 @@ which checks apply. `bowrain/changes/home.go` holds the rows and writes them.
 **A decision** is also written to the decision ledger and to the workspace's
 content memory, as `approve-passing` writes it. The write checks again whether a
 `withdraw` would take back an approval or a rejection, so a decision that arrives in
-between stands. A `prereview` is filed under `agent/<client>` against the revision in
-`if_match`. The pending-review queue has it as `pre_review`, and the review context as
-`ai_score`, `ai_model` and `ai_findings`, while the translation is at that revision.
+between still applies. A `prereview` is filed under `agent/<client>` against the
+revision in `if_match`. The pending-review queue has it as `pre_review`, and the
+review context as `ai_score`, `ai_model` and `ai_findings`, while the translation is
+at that revision.
 
 **A note** gets its author and time from the server. **A change of access** is
 recorded as `content.access_changed`.
@@ -142,9 +143,9 @@ lock on its stream. Removing a file in the editor takes the same lock. The serve
 other writes share it with one another, so they wait for a push and a push waits for
 them. A write that waited leaves out the blocks the push removed or changed.
 
-Three writers change what a row holds beside its text without a change set: the status
-of a decision while it is applied, the term candidate of an entity somebody promotes,
-and a push, which applies the state of its files.
+Three writers change what a row contains beside its text without a change set: the
+status of a decision while it is applied, the term candidate of an entity somebody
+promotes, and a push, which applies the state of its files.
 
 ### Settings from kapi.yaml {#governance}
 
@@ -161,8 +162,8 @@ A push has the project's governance as a `governance.write` operation in its led
 | `frozen_languages` | The languages that are published and not drafted |
 
 - Each write has the id of the write it replaces. The server applies it only when that is
-  the project's current one, and otherwise returns `409 governance_moved`. A write that
-  holds what the current one holds is never stale.
+  the project's current one, and otherwise returns `409 governance_moved`. A write with
+  the same content as the current one is never stale.
 - Without `manage_project` the write is kept as a suggestion and changes nothing.
 - A document the server can't read, or a setting outside the schema of `kapi.yaml`, is
   rejected.
@@ -177,8 +178,8 @@ term.
 ### Decisions in a push {#decisions}
 
 A push compares the ref it last read only for the governance it writes. When its
-records have a decision (a review state, an approval, a translation held for review, an
-assignee or a note), the decisions are compared too, and the server returns
+records have a decision (a review state, an approval, a translation that waits for
+review, an assignee or a note), the decisions are compared too, and the server returns
 `409 governance_moved` when another one was committed since. Records of what was made for
 a block compare nothing and merge by time. Only decisions count, so the records a
 run writes while it drafts don't make a push stale. The worker compares once more in

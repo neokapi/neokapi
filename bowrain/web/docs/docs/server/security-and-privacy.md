@@ -119,7 +119,7 @@ formats:
 
 ## Certifications and questions {#compliance-and-questions}
 
-Bowrain does not currently hold third-party certifications such as SOC 2 or ISO 27001. For
+Bowrain does not currently have third-party certifications such as SOC 2 or ISO 27001. For
 questions about security, compliance or data processing, including the current controls of
 Bowrain Cloud, write to **hello@bowrain.cloud**.
 

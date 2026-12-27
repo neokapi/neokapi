@@ -79,14 +79,14 @@ two lifetimes independent storage and independent write locks.
     { from: "block", to: "term", label: "uses" },
     { from: "block", to: "collection", label: "in" },
     { from: "block", to: "point", label: "placed at", dashed: true },
-    { from: "collection", to: "point", label: "sits at" },
+    { from: "collection", to: "point", label: "is at" },
     { from: "binding", to: "point", label: "binds at", dashed: true },
   ]}
   legend={{ accent: "a node in the graph copy", dashed: "a relation that is not in the graph copy" }}
   caption="The context graph. Each thing is stored in a typed store. The generic graph copy contains the accented nodes and the solid relations."
 />
 
-| Thing | Held in | Owning AD | In the graph copy as |
+| Thing | Stored in | Owning AD | In the graph copy as |
 | --- | --- | --- | --- |
 | block | block cache (projection) | [The content model](../foundations/content-model.md), [Identity](../foundations/identity.md) | `block` node, keyed by content key |
 | collection | project manifest | [The project model](project-model.md) | `collection` node |
@@ -109,7 +109,7 @@ match indexes, the terms store's concept model, and the ledger's
 content-addressed entries. Together, those stores implement the graph model.
 Every surface that returns information about context
 ([Context retrieval](retrieval.md)) expresses its result in the graph's terms:
-things, relations, and the points where they sit.
+things, relations, and the points where they are.
 
 Span facts (a quotation's language, a legal passage, a product name) are
 overlays on a block's runs ([the content model](../foundations/content-model.md)).
@@ -298,7 +298,7 @@ A push leaves out a **received** operation (`workspace.Op.Received`): one that
 records what the project's server sent, such as a decision read from its
 ledger or a translation a pull wrote. The flag is set when the operation is
 recorded and stays with it in the log that recorded it. A segment never
-carries it, and the operation replays into the stores like any other.
+contains it, and the operation replays into the stores like any other.
 
 The authority to approve a change depends on the source of those objects.
 The policy of a governing server determines which writes it admits. When you
@@ -386,7 +386,7 @@ The labels, the id scheme, the term-occurrence index and the queries are in
 Every process (the CLI, an agent's MCP server, the desktop) opens the
 databases directly. No background process is required. Each pool uses an
 immediate transaction, an in-process FIFO permit and a cross-process advisory
-lock, per file. An extraction that holds the projection therefore leaves the
+lock, per file. An extraction that has locked the projection therefore leaves the
 context store free for decisions. Reads use neither lock, because under WAL a
 reader never blocks a writer or waits for one.
 
@@ -405,7 +405,7 @@ The settings, the measurements and the browser driver are in
 ### Deleting derived data {#kapiwork-is-free-to-delete}
 
 The parse cache, the extraction batches, the overlays and `store.db` are
-rebuilt from the content files. A held-back locale's drafts are stored in the
+rebuilt from the content files. A withheld locale's drafts are stored in the
 workspace home, so deleting the checkout's `work/` loses none of them. Data
 that no source can reproduce is stored beside `work/`: the redaction vault and
 a server's sync state.

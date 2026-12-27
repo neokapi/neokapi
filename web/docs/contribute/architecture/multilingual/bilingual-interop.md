@@ -21,8 +21,8 @@ that loop. It pre-fills targets on extract and stores accepted targets on
 merge. A later pass can reuse those translations.
 
 Interchange has two tiers. The choice depends on who receives the file. The
-**bilingual `.kpz`** is the native format. It carries task revisions and target overlays
-for a neokapi tool at the receiving end
+**bilingual `.kpz`** is the native format. It contains task revisions and target
+overlays for a neokapi tool at the receiving end
 ([Content packages](content-packages.md)). **XLIFF 2.x and PO** are the tier for
 interoperability with other tools. Use them when the recipient works in a
 third-party translation tool.
@@ -115,7 +115,7 @@ span mapping would be lost.
 ## Carriers {#carriers}
 
 **Native bilingual package.** Each task identifies one source file and
-one target language. It carries unit revisions, a source identity, a
+one target language. It contains unit revisions, a source identity, a
 skeleton when available and any target overlays. It can include content
 memory matches and term concepts. Both ends read the
 [package profile](content-packages.md). Merge checks the task revisions

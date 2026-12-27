@@ -24,7 +24,7 @@ translation that would break its file.
 Every step is idempotent. A push retried after any failure sends nothing the
 server already has. A pull retried from the same cursor writes the same files.
 
-For each block, the server records the source text that the file held in the
+For each block, the server records the source text that the file contained in the
 last push: its **base**. A block that only the checkout changed lands. When both
 sides changed the source text of a block, the server keeps its own text and
 opens a conflict, which waits in the review queue. The rest of the push lands.
@@ -107,7 +107,7 @@ has no cache, and a push from another machine makes the cache wrong.
     { from: 0, to: 1, label: "init", detail: "hashes · epoch · source language" },
     { from: 1, to: 0, label: "upload id · parts · transport · ref" },
     { from: 0, to: 1, label: "upload grant (chunk hashes)" },
-    { from: 0, to: 2, label: "PUT chunk", detail: "skipped when held" },
+    { from: 0, to: 2, label: "PUT chunk", detail: "skipped when stored" },
     { from: 0, to: 1, label: "commit manifest" },
     { from: 1, to: 0, label: "202 · push id" },
     { from: 0, to: 1, label: "status (push id)" },
@@ -152,10 +152,10 @@ push's **status** until the push has been applied or has failed:
   applying the push at the end of it, and a shorter one for a server that cannot
   be reached. The command succeeds and reports that the push is not confirmed.
 
-A checkout keeps the push it sent on record until it has seen it applied, with
-the content it carried. An interrupted command leaves that record too.
-`kapi status` requests its state from the server: a push that landed since
-counts its content as sent, and any other is listed with its state and its
+A checkout keeps a record of the push it sent, with its content, until the
+server has confirmed that it was applied. An interrupted command leaves that
+record too. `kapi status` requests its state from the server: a push that landed
+since counts its content as sent, and any other is listed with its state and its
 reason.
 
 ### Push contents {#what-a-push-carries}
@@ -165,21 +165,21 @@ reason.
 | Content | The changed blocks, with runs, overlays and skeleton | This AD, [Concurrent edits](#concurrent-edits) |
 | Scope and tree | The paths the push covers, and every item read within them with its block keys | [The scope](#the-scope) |
 | Block property keys | The property keys this checkout's readers emit | [The scope](#the-scope) |
-| Translations | What the project's translated files hold, for blocks the server has no translation of | [Translations in files of their own](#translations-in-files) |
+| Translations | What the project's translated files contain, for blocks the server has no translation of | [Translations in files of their own](#translations-in-files) |
 | Declared context | The project manifest's collections, their coordinates and resolved governance, when the context hash differs | [Coordinates and governance](../context/coordinates-and-governance.md) |
 | Decisions | The project's decision record | [Verdicts](#verdicts), [Block state and the decision record](../context/block-state-and-decisions.md) |
 | Edition writes | The origin of each translation: its source basis and its writer | [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them) |
 | Terms | Ordinary concept edits, applied directly, and governed ones as one proposal for review | [Terms](../context/terms.md) |
-| Context operations | The log segments the server lacks, including any governance write, which carries the project settings of `kapi.yaml` (converge policy, `translate_after`, target and frozen languages, term rules) and the commit `kapi.yaml` was read from | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
+| Context operations | The log segments the server lacks, including any governance write, which contains the project settings of `kapi.yaml` (converge policy, `translate_after`, target and frozen languages, term rules) and the commit `kapi.yaml` was read from | [Context operations](../context/context-operations.md#governance-writes), [the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance) |
 | Expected ref | The governance components the checkout last observed | [Guards](#guards) |
 
 The server applies all parts in the push's transaction, or none of them. A
 push that contains decisions, writes, terms or context operations commits even
 when no block changed.
 
-A push can carry a new concept twice: as a concept edit, and as the log
+A push can contain a new concept twice: as a concept edit, and as the log
 operation that recorded it. Both refer to the concept by the id the checkout
-gave it, so the server stores one concept. The same holds for a relation.
+gave it, so the server stores one concept. The same applies to a relation.
 
 - The id comes from a client. The server accepts a well-formed one and looks it
   up only among the terms of the project's own workspace.
@@ -188,17 +188,17 @@ gave it, so the server stores one concept. The same holds for a relation.
   contains it. So is one with a date outside the years 1 to 9998 in UTC.
 - A log operation may build on an earlier one of the same push, as a relation
   between two new concepts does. It needs the rights both operations need, so it
-  stands as a suggestion when the earlier one does. A relation to a concept that
-  neither the workspace nor the push holds is rejected, and so is the removal of
+  is recorded as a suggestion when the earlier one is. A relation to a concept that
+  neither the workspace nor the push contains is rejected, and so is the removal of
   one.
-- A create under an id the workspace holds changes nothing when the two are
+- A create under an id the workspace has changes nothing when the two are
   equal. Otherwise it is an edit of that concept, under the rules of an edit: a
-  governed change is rejected as an edit and travels in the proposal.
+  governed change is rejected as an edit and is sent in the proposal.
 - A create without an id takes the id of the concept in the same push's log
   operations that equals it in every field the create has. Concepts that share
   a spelling and differ in their definition stay separate.
 
-The server reports that it kept the ids, and lists the edits that stand as
+The server reports that it kept the ids, and lists the edits it recorded as
 suggestions. The checkout then counts the confirmed edits as sent. It sends a
 proposed or suggested edit again until a pull brings the result, except a
 proposed edit whose change-set was abandoned or rejected, which it
@@ -210,7 +210,7 @@ log](../context/terms.md#governed-writes-in-a-shared-log)).
 
 Most formats keep each language in a file of its own: `nb/app.json` beside
 `en/app.json`. A push reads the originals, and it also sends the translations
-such files hold.
+in such files.
 
 - **Only what the server lacks.** The checkout sends a translation of a block
   that the tree lists as untranslated. The server stores it only where it still
@@ -233,13 +233,13 @@ such files hold.
   original as `kapi status` does. It leaves out a file whose blocks can be
   paired only by a guess, such as a page with a paragraph more than its original,
   and reports the file. It also leaves out a translation equal to its original,
-  because a catalog often holds the original as a placeholder.
+  because a catalog often contains the original as a placeholder.
 
 The push reports the number of translations for each language, and
-`kapi push --dry-run` reports what it would send. Reports, logs and events hold
+`kapi push --dry-run` reports what it would send. Reports, logs and events contain
 counts and file names, never the words.
 
-A format that holds both languages in one file, such as PO or XLIFF, sends its
+A format that stores both languages in one file, such as PO or XLIFF, sends its
 translations with the blocks. A preview sends no translations, because it shows
 the stream's own.
 
@@ -263,7 +263,7 @@ exists. A push of the whole project manifest also reports how many items no patt
 A pattern in the scope counts only when the push read at least one file under
 it. A pattern with no files can mean that the files were deleted, or that this
 checkout never generated them, so the server removes nothing the pattern
-covers. This holds even when another pattern also covers the item. As a result,
+covers. This applies even when another pattern also covers the item. As a result,
 deleting the last file under a pattern leaves its item on the server, where a
 person can delete it.
 
@@ -277,7 +277,7 @@ nothing.
 ### Notes and marks on a sentence {#recorded-marks}
 
 People leave notes on a sentence and mark names and terms in it, and the server
-marks names and terms of its own. A checkout's files hold none of these, so a
+marks names and terms of its own. A checkout's files contain none of these, so a
 push that lacks them deletes nothing. A push, and a connector that reads its
 pages again, writes the new text and keeps:
 
@@ -289,7 +289,7 @@ pages again, writes the new text and keeps:
   server reads a changed text again.
 
 A note or a mark is deleted only where it was made. The server's own record is
-the only source of what a person wrote or marked. A push that carries a note, or
+the only source of what a person wrote or marked. A push that contains a note, or
 a mark with a person as its author, has that part dropped, because the server
 can verify who sent the push and not who wrote the note.
 
@@ -306,7 +306,7 @@ decisions.
 - **A returning path restores the item.** The push that declares the path again
   brings the item back with its translations and approvals, under the block keys
   the file arrives with. A paragraph whose words changed keeps its earlier
-  translation, marked stale. A translation the push itself carries takes
+  translation, marked stale. A translation in the push itself takes
   precedence over the retired one, and so does one the item already has on main.
 - **Review permission covers retired approvals.** A push that would lower or
   withdraw an approval needs review permission, whether the translation is on
@@ -316,7 +316,7 @@ decisions.
   spelling, so `FR` and `fr` are one edition, and fails a push with a decision
   that has no edition. A decision without a revision is evaluated, and recorded,
   for the translation the push lands, a unit's first translation included. A
-  decision the server holds already, sent again without a revision, keeps the
+  decision the server has already, sent again without a revision, keeps the
   translation it was recorded for, or none where the server has none. It does
   not apply to a newer one.
 - **Retiring and restoring are part of the push's transaction.** If any part of
@@ -335,7 +335,7 @@ not emit.
 ### Guards {#guards}
 
 The push is rejected in the following cases. Where possible, the rejection
-happens before any upload. A rejection at init carries a stable code in its
+happens before any upload. A rejection at init has a stable code in its
 `code` field, beside the sentence in `error`. The codes are declared in
 `host/venue/client` (`Push*Code`), and a client branches on the code rather
 than on the sentence.
@@ -360,11 +360,11 @@ than on the sentence.
 
 ### Other writes during a push {#writes-during-a-push}
 
-A push holds its stream from its first write until it ends. A review decision,
+A push locks its stream from its first write until it ends. A review decision,
 a saved translation or an upload made in that time waits for it. A request
 waits a few seconds and is then rejected with `503`, a `Retry-After` header and
 the code `busy` or `push_in_progress`. The rejected operation stores nothing,
-and the same request can be sent again. A waiting request holds no database
+and the same request can be sent again. A waiting request uses no database
 connection, so the server still responds to requests that write nothing to the
 stream. The server's own jobs wait until the push ends, because nobody is there
 to send their work again.
@@ -375,15 +375,15 @@ together or not at all.
 ### Concurrent edits {#concurrent-edits}
 
 The source text of a block can change in two places between two syncs. A
-reviewer corrects it on the server, and meanwhile the file still holds the old
+reviewer corrects it on the server, and meanwhile the file still contains the old
 text, or somebody edited it there too. A push must neither replace the
 server's change nor drop the file's.
 
 **The base.** For each block of a stream, the server records the version its
-file held in the last push that read the file. That version is the base. Two
+file contained in the last push that read the file. That version is the base. Two
 rules follow from it:
 
-- A base is the version the *file* holds, never the version the server holds. A
+- A base is the version in the *file*, never the version on the server. A
   pull that does not write the server's text into the file leaves the base where
   it was. Otherwise a file that is only behind would read as a file somebody
   edited, and the next push would undo the correction.
@@ -394,18 +394,18 @@ rules follow from it:
 
 **What the server does.** Inside the push's transaction, under the stream's
 lock, the server compares three versions of the source text with its inline
-codes: the one the file holds now, the one it stores, and the base.
+codes: the one in the file now, the one it stores, and the base.
 
-| The file holds | The server stores | Outcome |
+| The file contains | The server stores | Outcome |
 | --- | --- | --- |
 | the stored text | any text | Nothing changes. The two sides agree, and the text becomes the base. |
 | any text | the base | Only the file changed, or nobody did. The file's text lands and becomes the base. |
 | the base | another text | Only the server changed. The stored text stays, and the push reports the block as kept. |
-| another text | another text | Both changed. The stored text stays, and the server opens a **conflict** that holds the file's text. |
+| another text | another text | Both changed. The stored text stays, and the server opens a **conflict** that contains the file's text. |
 | no such block | the base | The block is removed. |
 | no such block | another text | The block stays, and the server opens a conflict: a person decides whether to remove it. |
 
-The rest of the push lands in every case: a conflict holds back one text and
+The rest of the push lands in every case: a conflict keeps one text from landing and
 does not fail the push. The block's name, type, declared properties and place
 follow the file. The [verdict rules](#verdicts) apply to the block's
 translations.
@@ -416,7 +416,7 @@ translations.
 were made and approved beside the file's text. None of them counts as made or
 approved for the stored one:
 
-- A translation the server holds stays, with its approval, if it was made or
+- A translation on the server stays, with its approval, if it was made or
   approved for the stored text.
 - Any other pushed translation lands as made for the file's text, unapproved.
 - A decision without a source text is recorded for the file's text. It
@@ -424,7 +424,7 @@ approved for the stored one:
 
 **A block without a base.** A block stored before the server kept bases has
 none. The server then reads the block's history. If the last change of its
-source was an edit on the server, the stored text stays, and a file that holds
+source was an edit on the server, the stored text stays, and a file that contains
 another text opens a conflict, because the server has no record of whether the
 file changed too. If the last change was a push, the stored text counts as the
 base. The history of edits must therefore outlive the first push after that.
@@ -433,10 +433,10 @@ base. The history of edits must therefore outlive the first push after that.
 texts, who pushed the file's, and when. A person who may edit the source text
 answers it by keeping the server's text, taking the file's, or writing a third.
 For a block the file no longer has, the answer keeps the block or removes it,
-and its translations go with it. An answer moves the base to the text the file
-holds, so a push that repeats that text opens no new conflict.
+and its translations go with it. An answer moves the base to the text in the
+file, so a push that repeats that text opens no new conflict.
 
-Every answer is held to the rules of an edit of that block's source, the one
+Every answer is subject to the rules of an edit of that block's source, the one
 that keeps the server's text too, because it discards the text of the file. A
 restricted or published block keeps its own rules. A member sees the conflicts
 they can answer, and no others. An answer that changes the block is an edit with
@@ -445,25 +445,25 @@ its author. Two rules differ, because an answer settles what a push brought:
 - It is taken in a collection whose source is edited in the repository, where
   the server rejects any other edit of it.
 - The file's text lands with its findings, as the push would have landed it. A
-  text the person writes is held to the checks.
+  text the person writes is subject to the checks.
 
-The edit and the answer are one transaction. An answer holds for the two texts
+The edit and the answer are one transaction. An answer applies to the two texts
 the person read: if either changed, it is rejected and nothing is written. The
 server's text reaches the file with a pull, and the file keeps its own until
 then.
 
 An open conflict changes without an answer in two ways:
 
-- A later push that carries another text updates it.
-- A push whose file holds the server's text, or the base again, ends it.
+- A later push that contains another text updates it.
+- A push whose file contains the server's text, or the base again, ends it.
 
 Conflicts wait in the project's review queue
 ([the review model](../surfaces/context-centric-review.md)).
 
 **Bringing the correction to the file.** A pull compares the file with the base.
-If the file still holds the base, nobody edited it, and the pull may write the
+If the file still contains the base, nobody edited it, and the pull may write the
 server's text into it through
-[the change contract](../engine/the-change-contract.md). If it holds another
+[the change contract](../engine/the-change-contract.md). If it contains another
 text, the file has an edit of its own. The pull leaves the file alone, and the
 next push opens the conflict.
 
@@ -501,19 +501,19 @@ still stores the content, at translated.
 A new rejection takes the review permission too, because it ends the wait for a
 reviewer. Without it, the push is accepted, the text is stored at draft, and the
 translation waits for a reviewer. The server reports the rejection with
-`RefusedRejection`, or with `RefusedTokenApproval` when a token carried it.
+`RefusedRejection`, or with `RefusedTokenApproval` when it was pushed with a token.
 Taking back a rejection takes the same permission: without it, the server keeps
 its rejection of the wording and sends it back (`RefusedRejectionWithdrawal`).
 
-Parking a unit and assigning it are a reviewer's to change. Every record a
-push carries keeps the parking and the assignee the server holds for its unit,
-or none where it holds no record, unless the pusher may review the record's
-language. This holds for a basis, a rejection and a verdict alike, and for every
+Parking a unit and assigning it are a reviewer's to change. Every record in a
+push keeps the parking and the assignee the server has for its unit,
+or none where it has no record, unless the pusher may review the record's
+language. This applies to a basis, a rejection and a verdict alike, and to every
 record a token pushes.
 
-The server evaluates a push inside its transaction, while it holds the stream.
+The server evaluates a push inside its transaction, while the stream is locked.
 It first moves the files the push renames and restores the retired content the
-push brings back. It then reads what it holds under the paths and keys in the
+push brings back. It then reads what it has under the paths and keys in the
 push, and evaluates every block and decision against that. A decision record for
 a path that a moved file left, and that the push no longer declares, is filed
 under the file's new path. A moved file is evaluated with the approvals it moved
@@ -521,12 +521,12 @@ with, a returning paragraph with the approval it returned with, and a decision
 on a removed paragraph or file with the decision the server still has on record.
 Review permissions and the workspace policy are looked up before the
 transaction, for every language in the push. A language that was not looked up
-is rejected. If the server cannot read what it holds, the push fails.
+is rejected. If the server cannot read what it has, the push fails.
 
 A verdict on an edition of a block that neither the server nor the push has,
-as content or as a recorded write, and that the decision record holds nothing
+as content or as a recorded write, and that the decision record contains nothing
 for, is rejected with `RefusedUnheldEdition` and not recorded, or with
-`RefusedTokenApproval` when a token carried it. A record with no review state
+`RefusedTokenApproval` when it was pushed with a token. A record with no review state
 and no rung above translated asserts nothing and is stored as sent. A checkout
 keeps its own record of a verdict rejected this way and sends it again with the
 translation.
@@ -537,9 +537,9 @@ returns. A pushed record contains the verdict time the checkout last read. The
 server accepts a changed verdict only while that time is still the record's.
 Otherwise it keeps its own verdict, rejects the pushed one with
 `RefusedNewerVerdict`, and returns its own record with that response. A record
-without a time is rejected only where it takes a rejection the server holds off
+without a time is rejected only where it removes a rejection the server has from
 the same wording. A block that states a rung without a record is rejected only
-where it approves the wording the server holds a rejection of.
+where it approves the wording the server has a rejection of.
 
 A decision is made once. A checkout that has no record of the document a
 decision was made in, such as a fresh clone, can file it under another text with
@@ -547,23 +547,23 @@ the same words and translation, where equal texts were added or removed. The
 server finds the units that have the decision by the time it was made. It takes
 an approval on no more texts than had it, and no such copy in place of another
 verdict. It rejects the rest with `RefusedRepeatedVerdict` and lists each unit,
-with the verdict it holds there. The text itself lands. The checkout then leaves
+with the verdict it has there. The text itself lands. The checkout then leaves
 its copy out or takes the server's verdict. A rejection that arrives on one more
-text without a verdict is taken, because it only holds that text back. A pull
+text without a verdict is taken, because it only withholds that text. A pull
 settles a copy in the same way: a decision that the server has on another text
 of the document, or on one that is gone, is left out of the checkout. Neither
 revokes the decision for a checkout that has it on its own text.
 
-Where two records of one unit meet, on a carry onto main or where a moved file lands on a
-path that kept decisions, the later verdict stands; of two given at the same
-time, the one that does not approve.
+Where two records of one unit meet, when decisions are copied onto main or where
+a moved file lands on a path that kept decisions, the later verdict applies; of
+two given at the same time, the one that does not approve.
 
 The push response includes:
 
 - rejections counted by language, kind and reason;
 - the rejected units, up to a limit, with a flag when the list is truncated;
 - approvals the server recorded as proposals for a reviewer;
-- rejections that also hold back another text with the same words, counted by
+- rejections that also withhold another text with the same words, counted by
   document and variant;
 - the verdict time the server gave each record it wrote, up to a limit, with a
   flag when the list is truncated.
@@ -577,9 +577,9 @@ The checkout keeps the verdict time of each record by the server's own item and
 unit keys. A pull replaces it, and so do the times a push response lists and the
 record returned with a rejected verdict. When the server did not confirm a push,
 or truncated its list of times, the checkout drops the time of every record that
-push carried until the next pull, so its next change falls under the no-time
+push contained until the next pull, so its next change falls under the no-time
 rule and is not rejected as stale. A push sends one record per unit
-and language: when the project holds a pulled record and a local one for the
+and language: when the project has a pulled record and a local one for the
 same unit, it sends the one with the later record time.
 
 The full rules are in
@@ -591,7 +591,7 @@ A live pull follows two positions. A reviewer can approve a translation
 without changing its text. The checkout must therefore ask for new
 decisions even when no block has changed.
 
-- The **content cursor** pages through changed blocks. A page carries their
+- The **content cursor** pages through changed blocks. A page contains their
   current translations as full runs for the requested languages: those set for
   the pull, or else the project manifest's target and frozen languages. If an
   item no longer exists in the checkout, the pull skips that translation
@@ -616,7 +616,7 @@ Every live page includes the available collections and their owners.
 A collection declared in `kapi.yaml` belongs to that file. The pull
 reports a difference in governance and leaves the project manifest's choice intact
 ([the project model](../context/project-model.md)). The last live page
-also carries the stream's ref when available. The ref identifies the
+also contains the stream's ref when available. The ref identifies the
 governance the server published, independently of how much the checkout
 consumed. See [the wire format](../../implementation/server/server-wire.md#pull).
 
@@ -655,8 +655,8 @@ this checkout reads:
 | `source` | the server's source is not the checkout's source |
 | `stale` | the server has the checkout's source, and its record shows that the translation was made from an earlier one |
 | `rejected` | the latest decision on this wording is a rejection, or a rejection without the wording it was made on |
-| `approved` | the file holds another wording, approved for the source as it is now, and a machine made the server's |
-| `unsent` | the file holds another wording that the server never had |
+| `approved` | the file contains another wording, approved for the source as it is now, and a machine made the server's |
+| `unsent` | the file contains another wording that the server never had |
 | `codes` | it drops or changes an inline code, or the plural or select used by its source |
 | `placeholders` | it drops an interpolation placeholder |
 | `markup` | its text adds or drops a tag, link or template action that is not in the source |
@@ -684,7 +684,7 @@ writes the new one when the server has it.
 
 The `approved` rule reads the checkout's record, after the server's decisions
 are merged into it. A push sends the approved wording only to a server that has
-no translation of the text, so the server may hold a draft of its own beside the
+no translation of the text, so the server may have a draft of its own beside the
 approval. The latest decision counts: when somebody approves the draft later, the pull writes it. An
 approval for an earlier source ends the rule. What a person wrote on the server,
 or an agent working for one, is newer work on the text, and the pull writes it.
@@ -722,7 +722,7 @@ each file with the translations that earlier pulls recorded in the
 how many it filled in, and its JSON output lists each one with its file and
 language.
 
-A file lacks a translation when it has no text there or holds the source's
+A file lacks a translation when it has no text there or contains the source's
 words, unless the translation has the same words. Any other wording in the file
 stays. The recorded translation is written only where its source is the
 checkout's source, and through the pull gate. The current state of the server
@@ -743,14 +743,14 @@ written whole by its writer, while the server sends only what changed. The pull
 takes every other translation from the [last known](#pull-levels) file, through
 the same gate. Without that file, it reads the stream from the start.
 
-A text the pull has no translation to write for keeps what the target holds. The
+A text the pull has no translation to write for keeps what the target contains. The
 pull finds it by its name, in a format that keeps the names of the source. A
 format that cannot be read back, such as a compiled catalog, is written from the
 last known translations alone.
 
 The pull leaves a target as it is in two cases: the target does not read in its
 format, or its texts cannot be read back and the pull skips one of them, so the
-target may hold that text's earlier translation. It reports the translations
+target may contain that text's earlier translation. It reports the translations
 that wait for the target and tries them again on the next pull.
 
 A pull of a release tag or a bundle writes the target from the release alone.
@@ -765,7 +765,7 @@ Every pull reports the level of the translations it wrote:
 | `pinned` | a release tag's translations |
 | `bundle` | a published bundle's translations ([Content delivery](content-delivery.md)) |
 | `last-known` | the server could not be reached; the translations of the last pull that reached it |
-| `source` | nothing could be reached and nothing was recorded; every file keeps what it held |
+| `source` | nothing could be reached and nothing was recorded; every file stays as it was |
 
 Each pull that reaches the server records the translations it received in a
 **last known** file. Each such file belongs to one server, project, stream and
@@ -813,7 +813,7 @@ The contracts are:
 - **A failed read never fails a pull.** The pull reports why under `not_read`
   and continues with the context this machine read last.
 - **A push sends nothing when it could not read.** The terms it sends are the
-  difference between the local terms and what the server holds. Without the
+  difference between the local terms and what the server has. Without the
   read, a change another member made would be sent as this member's edit.
 - **A term another member changed is never sent back.** The comparison treats
   operations read from the server as part of the server's state
@@ -823,8 +823,8 @@ The contracts are:
   and the command that keeps each. A pull reports the same under `conflicts` and
   succeeds ([Terms](../context/terms.md#changed-in-two-places)).
 - **A term edit lists its changes.** The server makes those changes in the
-  concept as it stands. It rejects an edit without them if the edit differs from
-  the concept, because nobody can tell what its author changed.
+  concept as it is at that time. It rejects an edit without them if the edit
+  differs from the concept, because nobody can tell what its author changed.
 - **The closing send of `kapi up` does not change its exit code.** A failure
   is reported as `send_error`, apart from `sent`, because zero sent also means
   that there was nothing to send. The operations stay in the local log, and
@@ -841,8 +841,8 @@ The contracts are:
   change as a suggestion when it [reaches a point the pusher does not
   manage](../context/context-operations.md#effect-reach). The report lists the
   terms at those points under `outside_region`, only from what the push sent, so
-  the person can send the others in a change of their own. An edit that stands
-  as a suggestion is never counted as applied.
+  the person can send the others in a change of their own. An edit that
+  became a suggestion is never counted as applied.
 - **A pull reports what waits for approval.** A rule applies in the checkout
   that wrote it until a pull reads that the server keeps it for approval. From
   then on a new rule is a suggestion there, a changed rule applies as it was
@@ -874,7 +874,7 @@ surface. A plugin that exchanges context declares the manifest feature
   fails when the server rejects its push, and not at a later run.
 - During a server outage, a build uses the last known translations and does
   not fail.
-- An edit made on the server and one made in a checkout both stand, unless both
+- An edit made on the server and one made in a checkout are both kept, unless both
   change the source text of the same block. A person decides only the texts that
   the two sides changed differently.
 - A server must hash, scope and grade exactly as `core/venue` does, and must

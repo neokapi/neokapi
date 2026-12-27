@@ -16,7 +16,7 @@ what vocabularies are and why they exist, see
 ## Vocabulary file format {#vocabulary-file-format}
 
 Each vocabulary is a JSON file. Types are keyed by a `category:name` identifier
-and carry rendering, display, color, and constraint metadata:
+and have rendering, display, color, and constraint metadata:
 
 ```json
 {

@@ -157,7 +157,7 @@ prompt is fixed.
 | You want                              | You set                                                |
 | ------------------------------------- | ------------------------------------------------------ |
 | A one-off directive for this run      | `--instruction "informal register"`                    |
-| A standing directive for the project  | `defaults.tools.translate.instruction` in `kapi.yaml`   |
+| A directive for each run in a project | `defaults.tools.translate.instruction` in `kapi.yaml`   |
 | Consistent tone and phrasing          | A [voice profile](/framework/checks/voice) |
 | Specific terms translated a fixed way | A [terms store](/framework/terminology)                |
 | A term kept exactly as written        | A concept marked do-not-translate, or `--dnt`          |
@@ -207,11 +207,11 @@ in the form its API requires.
     { from: 2, to: 1, label: "completion" },
     { from: 1, to: 0, label: "text or structured JSON" },
   ]}
-  caption="One prompt, carried by each provider's transport."
+  caption="One prompt, sent through each provider's transport."
 />
 
 Providers differ in **capability**: how structured output is requested,
-whether images are accepted, how a system instruction is carried, and a
+whether images are accepted, how a system instruction is sent, and a
 workable batch size. The provider interface hides that variance.
 Switching `--provider anthropic` to
 `--provider ollama` changes the transport and the model, and leaves the
@@ -327,7 +327,7 @@ An injected instruction can still corrupt _the text of a translation_.
 
 ## The prompts kapi ships {#the-prompts-kapi-ships}
 
-Every LLM call kapi makes carries a prompt id, so it can be named in
+Every LLM call kapi makes has a prompt id, so it can be named in
 `--explain-prompts` and cited in a bug report:
 
 | Prompt               | Sent by                                            |
@@ -368,7 +368,7 @@ and no network.
 
 Start bare and you get the framework's two sections plus your content. Add
 `--instruction` and a steering section appears, attributed to the flag. Translate
-a block that carries inline markup and the tag-fidelity constraint appears,
+a block that contains inline markup and the tag-fidelity constraint appears,
 which never appears for a plain string.
 
 ## Related {#related}

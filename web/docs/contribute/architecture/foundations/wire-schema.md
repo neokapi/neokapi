@@ -22,16 +22,16 @@ smaller view can define a labeled **projection** for its purpose.
 A translator changes “Save” to “Lagre”. A plugin needs the runs and inline
 codes. A reviewer also needs the source revision on which the translation
 was based. Reusing the same run messages keeps those words and codes portable.
-The review workflow needs a way to carry its additional state.
+The review workflow needs a way to transfer its additional state.
 
 ## Decision {#decision}
 
 ### The canonical schema {#the-canonical-schema}
 
 `core/proto/content/v1/content.proto` owns the common shapes. A `PartMessage`
-can carry a `BlockMessage`. Its segments contain `RunMessage` values with a
+can contain a `BlockMessage`. Its segments contain `RunMessage` values with a
 choice of text, placeholder, paired code, subflow, plural or select.
-`OverlayMessage` carries annotations anchored to the content. The package also
+`OverlayMessage` contains annotations anchored to the content. The package also
 defines the document structure, skeletons and display hints.
 
 The bridge service (`core/plugin/proto/v2/neokapi_bridge.proto`) imports these
@@ -40,11 +40,11 @@ package exposes aliases for the shared types. `core/plugin/protoconvert`
 converts the plugin payloads between protobuf and `core/model`.
 
 **A plugin block and a sync block have different contracts.** A plugin
-`BlockMessage` carries the reader ID, name, source and target content. It
+`BlockMessage` contains the reader ID, name, source and target content. It
 omits the durable `Key` ([Identity](identity.md)), `SourceLocale`, the
 connector reference and target status, origin, score and derivation. A
 standalone conversion through this message cannot recover them. A host that
-needs these values must retain them or choose an envelope that carries them.
+needs these values must retain them or use an envelope that includes them.
 Server sync adds these fields. The list of editions native to a file
 (`Block.Native`) comes from the reader. See the
 [comparison by field](../../implementation/foundations/content-parity.md#the-invariant).
@@ -123,8 +123,8 @@ The sync envelope in `core/proto/sync/v1/sync.proto` adds item scoping,
 hashes, the durable `unit` key and metadata. Its `SyncBlock` and
 `SyncSegmentList` wrap canonical segments. `core/venue` builds one segment
 per populated edition and uses `protoconvert` for runs and overlays. The
-segmentation overlay therefore travels explicitly. A target's derivation
-travels alongside its segments in `SyncSegmentList.derived`. A `SyncTranslation`
+segmentation overlay is therefore sent explicitly. A target's derivation
+is sent alongside its segments in `SyncSegmentList.derived`. A `SyncTranslation`
 wraps one `SyncSegmentList` for a translation that a push sends without its
 block. The message also has the item name, the block key and the language.
 

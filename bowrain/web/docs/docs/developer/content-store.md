@@ -17,7 +17,7 @@ It implements the storage side of the server protocol:
 
 ## Architecture {#architecture}
 
-The store sits between connectors, which fetch external content and deliver files to repositories, and the processing pipeline: flows, tools, content memory and terms. Versions record named snapshots of the store.
+The store is between connectors, which fetch external content and deliver files to repositories, and the processing pipeline: flows, tools, content memory and terms. Versions record named snapshots of the store.
 
 <PipelineDiagram
   channelLabel=""
@@ -53,15 +53,15 @@ interfaces.
 - **Push.** `bowrain/jobs/worker.go` defines the transaction boundary for
   a push. `PushApplyStore` exposes the narrower `PushApplier` during
   application and `PushApplied` to look up a committed job by ID.
-- **Edit.** `bowrain/changes/home.go` holds the rows of a stream item while
-  checking the operation's precondition. Block history and the change log
+- **Edit.** `bowrain/changes/home.go` locks the rows of a stream item while
+  it checks the operation's precondition. Block history and the change log
   commit with the rows. The service in `bowrain/server` supplies policy.
 - **Read.** `bowrain/sync/ref.go` builds the stream's freshness reference.
   `bowrain/server/handlers_sync.go` handles content paging and separately
   reads decisions. A client can send `decisions_since`. A store implementing
   `DecisionChangesReader` can return the changes and the next position.
   The fallback reads the full ledger. If the ledger read fails, the page
-  can still carry content. An empty decision list alone cannot prove that
+  can still include content. An empty decision list alone cannot prove that
   the checkout is current.
 
 ## Backends {#backends}
@@ -88,7 +88,7 @@ defer store.Close()
 Both backends share one logical schema: projects, streams, collections,
 items, blocks, versions, the change log, and assets.
 
-## Held block writes {#held-block-writes}
+## Locked block writes {#held-block-writes}
 
 The server's change service reads and writes a stream's blocks through
 `BlockWriteStore`, which the PostgreSQL backend implements and the
@@ -110,15 +110,14 @@ Rollback() error
 `keys` identifies blocks by their durable key, their name or their row id. A
 `BlockWrite` is one transaction under the stream's shared write lock. `Hold`
 reads an item's blocks and locks their rows until the write ends. `BlockAccess`
-reads the access state of a held block, so a write can keep to the state it was
-permitted at. `Store`
-writes the changed blocks back to those rows with their history and change-log
-entries, and deletes the row of each translation the change removed, recording
-the removal as `target_removed`. The change service holds every item a change
-set references on one `BlockWrite` and compares the revision each operation
-specifies against the held rows, so no other write is committed between that
-comparison and the commit, and the whole change set is committed on one
-connection.
+reads the access state of a locked block, so a write can keep to the state it
+was permitted at. `Store` writes the changed blocks back to those rows with
+their history and change-log entries, and deletes the row of each translation
+the change removed, recording the removal as `target_removed`. The change
+service locks every item a change set references on one `BlockWrite` and
+compares the revision each operation specifies against the locked rows, so no
+other write is committed between that comparison and the commit, and the whole
+change set is committed on one connection.
 
 Revert, restore-to-point and rollback read a translation's history by the rows
 that record its content (`target_added`, `target_modified`, `target_removed`).
@@ -143,33 +142,33 @@ A stream is stored in one of two forms:
 
 - **Branch stream** (empty `kind`). Creation copies the parent's content into
   the stream in one transaction, and the reconciler drafts it like main.
-  `MergeStream` copies it back while it holds the write lock of both streams.
+  `MergeStream` copies it back under the write lock of both streams.
   It fails when anything it would replace on the parent was written or
   removed after the copy: a text, its access, a note or a decision. For that
-  comparison, the stream's `branched_at` property holds the database cluster and
+  comparison, the stream's `branched_at` property contains the database cluster and
   snapshot the copy read, and the number of rows in each table. It replaces only the
   rows it copies back (`branchStreamCopies`). The parent's edit history, source
   proposals and conflicts stay, and the branch's are added to them. A conflict
   on a text where the parent has an open one stays on the branch, because
-  `block_conflicts` holds one open row for each text.
+  `block_conflicts` has one open row for each text.
 - **Overlay** (`kind = "overlay"`, `bowrain/core/store/overlay.go`). The stream
-  starts empty and holds only the items that differ from its parent. Before an
-  item is first written, `CopyItemsFromParent` copies the parent's version of
-  it, so the blocks the change leaves alone keep the parent's translations.
+  starts empty and contains only the items that differ from its parent. Before
+  an item is first written, `CopyItemsFromParent` copies the parent's version
+  of it, so the blocks the change leaves alone keep the parent's translations.
   Items the overlay removes are listed in its `overlay_removed` property. A
   read of an overlay is the parent's current content with the overlay's items
   over it. A preview push creates it, AI drafting stays off unless the stream
   opts in, and it is deleted when its origin closes or after 14 days with no
   preview. `MergeStream` rejects it.
 
-`project_governance` holds a document for main, and `GetProjectGovernance`
-returns it on every stream. A collection has a `stream` column. A stream can use
-its own collections and those of the streams it was made from, and the nearest of
-two with one name (`bowrain/store/stream_collections.go`). The other one is hidden
-from that stream. A file is always in a collection its stream can use. When a
-stream gets a collection of its own, a preview copies a file, a merge replaces
-files or a stream is deleted, the files in a hidden collection move to the nearest
-one with the same name.
+`project_governance` has a document for main, and `GetProjectGovernance` returns
+it on every stream. A collection has a `stream` column. A stream can use its own
+collections and those of the streams it was made from, and the nearest of two with
+one name (`bowrain/store/stream_collections.go`). The other one is hidden from
+that stream. A file is always in a collection its stream can use. When a stream
+gets a collection of its own, a preview copies a file, a merge replaces files or a
+stream is deleted, the files in a hidden collection move to the nearest one with
+the same name.
 
 `DeleteStream` removes the rows of the stream from the tables in
 `storeutil.StreamScopedTables` and `erasedWithAStream`, and `CreateStream` does

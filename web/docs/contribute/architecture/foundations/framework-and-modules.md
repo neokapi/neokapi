@@ -149,8 +149,8 @@ Layered application configuration is in `host/config`, built on
    top-level block, and does not apply per leaf.
 5. **Code defaults**: zero-config behavior.
 
-A `kapi.yaml` is **not** an application-config layer. `kapi.yaml` in a working
-directory is a `kapi.yaml` that describes what to keep up to date. kapi finds it by walking
+The project manifest is **not** an application-config layer. The `kapi.yaml` in a
+working directory describes what to keep up to date. kapi finds it by walking
 up from the current directory. It is not on the config search path. `kapi.yaml`
 and the config file share a filename and nothing else. See
 [the project model](../context/project-model.md).

@@ -2,7 +2,7 @@
 sidebar_position: 2
 id: content-model-in-go
 title: "The content model in core/model"
-description: The edition accessors and how a derivation's basis is matched, the block copy functions, which readers record span facts and how a translation carries them, how a preview draws them, why structure and geometry sit outside the annotation map, and the run projection functions.
+description: The edition accessors and how a derivation's basis is matched, the block copy functions, which readers record span facts, how they are copied to a translation and how a preview draws them, why structure and geometry are outside the annotation map, and the run projection functions.
 keywords: [core/model, editions, accessors, derivation, span facts, CarrySpanFacts, run projections, implementation note]
 architecture: ../../architecture/foundations/content-model.md
 ---
@@ -92,18 +92,18 @@ reads them back.
 - DocLang: a `<code>` block gives a `code` role span over all of its text.
   DocLang has no inline language or code markup.
 
-## Carrying span facts into a translation {#carrying-span-facts-into-a-translation}
+## Copying span facts into a translation {#carrying-span-facts-into-a-translation}
 
 A translation also has span facts, on the translation's edition. The translate
 tool records each source span fact that it can place in the new translation
 (`model.Block.CarrySpanFacts`). A span that covers the whole inside of a paired
 code is placed inside the translation's code with the same id, wherever the
 translation moved that code. Any other span is placed where its words appear
-exactly once as whole words. Each carried span records the source range it came
+exactly once as whole words. Each copied span records the source range it came
 from. A span whose words the translation reworded outside any code is not
-carried. The markers of an XLIFF 2 target record their languages the same way
-as the source's markers. A check of a `keep_span` rule reads the carried
-position. The words inside the matching code are the words the translation
+copied. The markers of an XLIFF 2 target record their languages the same way as
+the source's markers. A check of a `keep_span` rule reads the position of the
+copied span. The words inside the matching code are the words the translation
 kept.
 
 ## Span facts in a preview {#span-facts-in-a-preview}
@@ -129,7 +129,7 @@ justify moving it out of the map, so the map stores all the others.
 
 A text of a table has its place in `StructureAnnotation.Cell`, a `CellPosition`:
 
-| Field | What it holds |
+| Field | What it contains |
 | --- | --- |
 | `Table` | The name of the table's first block, the same for each of its cells |
 | `Row`, `Column` | The place from the start of the table, counted from one with empty and covered cells |
@@ -143,13 +143,13 @@ A cell with `Repeats` is not translatable, and its own runs are the source text.
 consumer that takes the blocks in order gets the words of every language from
 `model.CellTexts` and `Block.Showing`.
 
-`TablesBefore` and `TablesAfter` on the same annotation hold the sizes of the
-tables without any text that stand beside the block, and the colours of their
+`TablesBefore` and `TablesAfter` on the same annotation contain the sizes of
+the tables without any text that are beside the block, and the colours of their
 cells. `ColSpan` and `RowSpan` are the number of columns and rows a merged cell
 covers.
 
 A document can contain any number here, so the code checks these fields before
-it uses them. `Block.TablePlace` holds a place to the largest table there is,
+it uses them. `Block.TablePlace` limits a place to the largest table there is,
 and `model.CheckedBlanks` drops what is no colour. `projection.TableCells` and,
 in TypeScript, `tableGrid` turn the places into rows and columns. Both follow
 `core/projection/testdata/table-layout.json`. A reader fills the fields through
@@ -159,8 +159,9 @@ dropped, and the empty cell stays.
 
 ## Appearance {#appearance}
 
-`core/model/appearance.go` holds the names ([the decision](../../architecture/foundations/content-model.md#appearance)).
-A reader collects a `model.Look` for each stretch of text and calls
+`core/model/appearance.go` defines the names ([the
+decision](../../architecture/foundations/content-model.md#appearance)). A reader
+collects a `model.Look` for each stretch of text and calls
 `Block.MarkAppearance` once with the stretches and what covers the block.
 `MarkAppearance` joins neighbours that look the same, moves what all of them
 share onto the block, and writes nothing where nothing is left. A block drawn on
@@ -212,9 +213,9 @@ which is the one of its normal style. `left` and `right` become the start or the
 end by the direction of the text: the one set on the cell, or the one of its
 first letter.
 
-A shared text looks like the cell where it stands, and so does each other cell of
-the text look like itself. A part of a text that has a font of its own is recorded
-where the text stands. In the other cells the parts are not marked.
+A shared text looks like the cell where it is, and each other cell of the text has
+its own look. A part of a text that has a font of its own is recorded where the
+text is. In the other cells the parts are not marked.
 
 These parts of a workbook are not read:
 
@@ -222,8 +223,8 @@ These parts of a workbook are not read:
 - What a conditional format, the style of an Excel table or a number format
   (`[Red]`) adds to a cell.
 - A gradient. The colour of a text on it is left out.
-- The place a spreadsheet gives a number by itself. A number stands at the end
-  of its cell only where the cell sets that alignment.
+- The place a spreadsheet gives a number by itself. A number is recorded at the
+  end of its cell only where the cell sets that alignment.
 
 **HTML and EPUB.** `core/formats/html/appearance.go` works out the style of an
 element in the order a browser does: what HTML gives the element, its attributes
@@ -263,19 +264,20 @@ These parts of a page are not read:
 - A colour or a size that is calculated, such as `var()` and `calc()`.
 - The HTML part of a message in an `.eml` file. That format reads the plain text.
 
-**Markdown and AsciiDoc.** Both say for a table which side its columns stand on:
-the delimiter row of Markdown, and `cols` with the specifiers before a cell in
-AsciiDoc (`core/formats/asciidoc/tablespec.go`). They name the left and the right.
-`model.AlignAt` turns a side into the start or the end by the direction of the
-first letter of the cell, and records nothing for the side the text starts at.
+**Markdown and AsciiDoc.** Both set the side that the columns of a table are
+aligned to: the delimiter row of Markdown, and `cols` with the specifiers before a
+cell in AsciiDoc (`core/formats/asciidoc/tablespec.go`). They name the left and
+the right. `model.AlignAt` turns a side into the start or the end by the direction
+of the first letter of the cell, and records nothing for the side the text starts
+at.
 
 A conversion turns this back into a side for the text that is written
-(`core/projection/side.go`). A Markdown column gets a side when all its texts stand
+(`core/projection/side.go`). A Markdown column gets a side when all its texts are
 on it, and AsciiDoc also marks the single cells that differ. HTML gets a
 `text-align` on each cell. A heading counts for a Markdown column only where no
-text stands under it, because a heading is often centred over numbers that are
-not. A worksheet is written to Markdown row by row, before its last cell has
-been read, so its columns get no side.
+text is under it, because a heading is often centred over numbers that are not. A
+worksheet is written to Markdown row by row, before its last cell has been read,
+so its columns get no side.
 
 These parts are not read:
 

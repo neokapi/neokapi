@@ -59,7 +59,7 @@ Two checkouts that push the same `kapi.yaml` cause no conflict.
 
 ## The server has other settings {#replace-the-servers-settings}
 
-The server can hold settings that your checkout never had: from a clone without
+The server can have settings that your checkout never had: from a clone without
 the full history, or from a project somebody set up elsewhere. The push then
 sends your content, leaves the server's settings and prints:
 
@@ -208,8 +208,8 @@ It leaves out these:
 ## Translations that are not written {#translations-that-are-not-written}
 
 A pull checks each translation against your source before it writes it. None of
-these fail the pull, and the next pull tries a held or unwritten translation
-again. The output has the file, the text and the reason.
+these fail the pull, and the next pull tries each of these translations again.
+The output has the file, the text and the reason.
 
 | Reported as | Why | What happens |
 | --- | --- | --- |
@@ -220,19 +220,19 @@ again. The output has the file, the text and the reason.
 | Not written | The file has no place for it, or `kapi.yaml` keeps that text out of translation | Every other translation is written |
 | Skipped | Its source file is not in this checkout | It is left out until the file is here |
 
-The output counts the held translations, and `--all` lists them.
+The output counts these translations, and `--all` lists them.
 
-- **Links.** A pull writes only the links your source has. A translation whose
-  link somebody changed for the language, for example to a translated page, is
-  held back.
+- **Links.** A pull writes only the links your source has. It leaves out a
+  translation whose link somebody changed for the language, for example to a
+  translated page.
 - **Filled in.** A pull also writes translations that your files are missing, for
-  example when git put back an older language file. A text that holds the English
+  example when git put back an older language file. A text that has the English
   words counts as missing. To keep the English for a language, enter it as the
   translation in Bowrain.
 - **Another format.** A language file can have another format than its source,
   such as `nb.yaml` for `en.json`. A pull writes such a file whole. When kapi
-  cannot read the file, or cannot match a held translation to its text, the pull
-  leaves the file as it is and lists the translations that wait for it.
+  cannot read the file, or cannot match one of these translations to its text,
+  the pull leaves the file as it is and lists the translations that wait for it.
 
 In a pipeline that should stop when a translation is not written, add
 [`--fail-on-unwritten`](/connect/commands#pull).

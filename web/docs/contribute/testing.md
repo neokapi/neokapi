@@ -271,7 +271,7 @@ expectations, and run `make gate-conformance`. A failing expectation prints the
 full `kapi check --json` report, or the fix output and both versions of the
 file. Find the block ids and quoted words there.
 
-An expectation the current code does not meet carries `xfail: <reason>`. It is
+An expectation the current code does not meet has `xfail: <reason>`. It is
 listed as `expected-fail` with that reason and does not fail the run. When the
 behaviour lands, the expectation passes, the run fails and prints the `xfail` to
 remove. Never mark an expectation as skipped instead.

@@ -8,7 +8,7 @@ keywords: [format implementation, DataFormatReader, DataFormatWriter, neokapi, G
 # Implementing a New Format
 
 A format is a reader that turns a file into Blocks and a writer that writes
-them back. You implement both, carry inline markup as runs, and prove the
+them back. You implement both, store inline markup as runs, and prove the
 roundtrip with tests before you register the format.
 
 ## Structure {#structure}
@@ -170,7 +170,7 @@ translation, checks, reconstruction) without corruption.
 neokapi solves this with the **Run** model: a block's content is a flat
 `[]model.Run` sequence. Text is stored as `TextRun`s; inline markup becomes
 inline-code runs (`PcOpen`/`PcClose` for paired tags, `Ph` for self-closing
-tokens) that carry the original markup in a `Data` field. This lets tools,
+tokens) that contain the original markup in a `Data` field. This lets tools,
 translation engines, and content-memory matching project the runs to plain text, and the
 writer reconstructs the original markup by re-emitting each run's `Data`.
 
@@ -365,7 +365,7 @@ Replaying `Data` keeps inline markup faithful: an
 attributes and all, without the writer understanding it.
 
 A `TextRun` written by a translation, a pseudo-translation, or an edit made
-through `kapi apply`, `ksed` or MCP `apply_edits` holds text: inline codes
+through `kapi apply`, `ksed` or MCP `apply_edits` contains text: inline codes
 are stored as their own runs, so a `<` or `&` in one is a character. A writer for a
 format with markup or escapes encodes those runs. A block records whether an edit
 rewrote it: tools replace a source through `model.Block.EditSourceRuns`, and
@@ -382,10 +382,10 @@ expressions, the AsciiDoc reader keeps passthroughs and macros. Such a run is
 the document's own markup until an edit rewrites it, and then the writer cannot
 distinguish markup from wording by the characters alone. `format.RenderEditedRuns`
 compares the edited runs with the runs as read: markup an `AddedSyntax` finds
-that the block already held, spelled the same, stays, and markup the edit adds
+that the block already contained, spelled the same, stays, and markup the edit adds
 is escaped.
 
-Three sweeps in `core/formats/escape_symmetry_test.go` hold the formats to
+Three sweeps in `core/formats/escape_symmetry_test.go` test the formats against
 this. `TestEscapeSymmetryOnModify` writes a corpus of characters into a
 translated value, `TestEscapeSymmetryOnSourceEdit` writes it into an edited
 source, and `TestEditedWordingReadsBackAsText` edits each markup format with
@@ -421,7 +421,7 @@ func (w *Writer) SynthesizeCode(site format.CodeSite) (open, close model.Run, er
 ```
 
 The change applier calls these when it applies the operation, so the block
-already holds the bytes the writer writes. Reject what the format cannot write
+already contains the bytes the writer writes. Reject what the format cannot write
 with a reason a caller can act on: the Markdown writer rejects a reference
 link's destination because the definition elsewhere may serve other links.
 Each declaration needs a cell in the operations matrix
@@ -431,7 +431,7 @@ lists what each format declares.
 
 ### Choosing Target vs Source Content {#choosing-target-vs-source-content}
 
-When writing output, the writer must choose the right content. Use the target
+When writing output, the writer must use the right content. Use the target
 runs if a translation exists for the configured locale, otherwise fall back to
 the source runs:
 
@@ -488,7 +488,7 @@ whitespace and attributes again, and can lose information doing so.
 ### Tables {#tables}
 
 A cell with no text has no block, so the blocks alone do not show where the cells
-with text stand or how large the table is. A reader records both. Other formats,
+with text are or how large the table is. A reader records both. Other formats,
 the drawn document and the review surfaces then draw the empty cells from them.
 
 - Emit a `table` group with a `table-row` group for every row, the empty rows too.
@@ -554,7 +554,7 @@ encoder for the run's charset, so a writer serialises UTF-8 and the base
 encodes the whole output stream. The rule by writer family:
 
 - A skeleton-based writer and a generative writer both emit text, so the base
-  re-encodes everything they write. A skeleton holds the source's decoded
+  re-encodes everything they write. A skeleton contains the source's decoded
   text, so an untouched document is written back byte for byte, prolog
   included.
 - A byte-faithful writer (a ZIP container, an image, a compiled catalog, or a
@@ -562,7 +562,7 @@ encodes the whole output stream. The rule by writer family:
   `BaseFormatWriter`; its reader declares `Binary: true` on the
   `FormatSignature`. The seam hands such a reader the bytes as they are, and
   the base applies no charset and no output option to such a writer.
-- A byte-order mark the charset cannot carry keeps the output UTF-8, mark
+- A byte-order mark the charset cannot represent keeps the output UTF-8, mark
   included: the mark is what the next read settles the encoding by.
 - `output.encoding` in a format's config wins over the run's encoding.
 
@@ -575,8 +575,8 @@ it back unchanged. A new format joins the sweep through `bomSweepFormats`.
 
 ## Run Metadata Fields {#run-metadata-fields}
 
-An inline-code run holds the raw markup and several fields beside it. Tools, editors
-and checks use these fields to handle inline codes:
+An inline-code run contains the raw markup and several fields beside it. Tools,
+editors and checks use these fields to handle inline codes:
 
 | Field         | Purpose                                          | Example                                  |
 | ------------- | ------------------------------------------------ | ---------------------------------------- |
@@ -603,7 +603,7 @@ config values from a map and rejects unknown keys and type mismatches. The
 struct configs via JSON marshal/unmarshal with `DisallowUnknownFields`, while
 configs with complex parsing can hand-write a switch-based `ApplyMap` (see
 `core/formats/json/config.go`). The helper requires the struct's fields to
-carry matching `yaml`/`json` tags for the incoming keys.
+have matching `yaml`/`json` tags for the incoming keys.
 
 ```go
 type Config struct {

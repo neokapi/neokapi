@@ -72,7 +72,7 @@ avoids repeating an operation that already consumed a batch.
 1. `GetInput` returns the request with the first batch. The SDK checks
    the ABI version and dispatches the request to the handler.
 2. `CheckRequest.Blocks` yields the blocks. It sends `NextBatch` when
-   the batch has `more` set. A block larger than `BatchBytes` travels
+   the batch has `more` set. A block larger than `BatchBytes` is sent
    alone. The session retains delivered block IDs to validate findings.
 3. The example uses `sdk.SourceRuns` or `sdk.TargetRuns`. It skips
    absent targets. `sdk.TextRuns` visits text inside plural and select
@@ -82,7 +82,7 @@ avoids repeating an operation that already consumed a batch.
    `EmitFindings`. The session checks the IDs, locales and cumulative
    count and byte limits. `Module.Check` calls `OnFinding` for each
    accepted finding or collects the results when the callback is nil.
-5. `SetOutput` carries the final response. A response with an error
+5. `SetOutput` sends the final response. A response with an error
    yields `function.ErrFunction`. Returning from the export without
    a response yields `function.ErrNoResponse`. Check the returned error
    before using the results. When an `Invocation` is available, inspect

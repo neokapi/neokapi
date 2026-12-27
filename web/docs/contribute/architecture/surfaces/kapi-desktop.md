@@ -18,10 +18,10 @@ Kapi Desktop is a Wails v3 application at `apps/kapi-desktop/` (module
 - **Home** shows the current state, and lists what was recorded.
 - **Review** is one list of what waits for a person: suggestions about how the
   project writes, source texts and translations.
-- **Content** holds the documents, the languages and what the checks found.
-- **Context** holds what governs the writing: the graph explorer, the terms,
+- **Content** contains the documents, the languages and what the checks found.
+- **Context** contains what governs the writing: the graph explorer, the terms,
   the rules, the voice profile and the content memory.
-- **Settings** holds `kapi.yaml`, the assistants, the flows and where the
+- **Settings** contains `kapi.yaml`, the assistants, the flows and where the
   context is shared.
 
 A row of tabs at the top of the window shows which project the places are about.
@@ -146,7 +146,7 @@ then sends what the person does, with the revision it read:
   the path the read lists. Accepting an AI proposal sends the same
   `set_content`.
 - Approve and Reject send `decide` with the outcome `establish` or `reject`.
-  Reject includes the reviewer's note on the change set. A held-back draft,
+  Reject includes the reviewer's note on the change set. A withheld draft,
   which reads as `absent`, is decided as `absent`. To approve the clean blocks
   of a view, the app reads each block as it approves it and runs its checks
   again. If a block's text differs from what its row lists, or a check fails
@@ -267,14 +267,14 @@ look at it should not create the checkout's `work/store.db` inside somebody's
 checkout.
 
 A folder with no `kapi.yaml` opens too, and the app writes nothing into it. The
-backend holds a proposed `kapi.yaml` in memory (`host.BindDraftProject`), and
+backend stores a proposed `kapi.yaml` in memory (`host.BindDraftProject`), and
 every read answers from it as it does for a project. The app writes the file
 when a person first keeps a rule, connects an assistant or changes a setting,
 and the project registers then. What the workspace recorded for the folder
 before stays with the project.
 
 A registration contains the project's identity, its display name, the
-checkout paths where it has been seen on this machine, and its last-active
+checkout paths where it was found on this machine, and its last-active
 time. Checkouts are a list and not a single field. So two worktrees or two
 clones of one repository appear as one row with two places to open it from.
 A checkout whose `kapi.yaml` is gone is marked missing and kept. A folder that
@@ -325,7 +325,7 @@ pages that read no checkout.
 Review, Content and Context are about one project. With All projects picked,
 their entries stay usable, and the page lists the projects with the request to
 open one. When one project is open, the entry opens that project's place.
-Settings holds the app's own settings while All projects is picked. The
+Settings contains the app's own settings while All projects is picked. The
 formats, with the presets saved for each, are a page there, because presets
 belong to the user and not to a project.
 
@@ -342,8 +342,8 @@ at the text they are about. The page draws the document as a
 [passage](passages.md) and lets the person fix, edit and decide a text at its
 place, each as a [change set](#every-edit-is-a-change-set).
 
-- **An address contains the place and the way back.** It holds the document, the
-  text and its edition, and the page the way back leads to. It holds no words of
+- **An address contains the place and the way back.** It contains the document, the
+  text and its edition, and the page the way back leads to. It contains no words of
   a text.
 - **The counts of the other pages follow.** After a change the backend checks the
   file again and puts what it finds in the project's last run, which Home and
@@ -366,16 +366,16 @@ Home shows what the project needs from the person and what changed in it:
   languages of the translations. It is the `NeedsYou` block of
   `@neokapi/project-screens`, which the web client of a server draws too. The
   numbers come from the same reads as Review's list and under the same filter,
-  so the two always agree. Work that stands still until a person acts, such as a
+  so the two always agree. Work that is stopped until a person acts, such as a
   failed run or a missing target folder, has a row without a number.
 - **What changed** lists the project's newest sessions, each opening in
   [Activity](#the-feed-of-recorded-context-operations).
 - At the side are the languages with how far each is translated and approved,
   the number of files, and the findings of the last check. Each leads to the
-  page that holds it. A project with no target language has no languages block.
+  page that shows it. A project with no target language has no languages block.
 
 The first steps of a new project, the plugin and sample notices and the conflicts
-a person decides ([below](#conflicts)) stand above these.
+a person decides ([below](#conflicts)) are above these.
 
 Opening a project runs the pass over its files that the first `kapi explain` runs
 (`host.App.FirstLook`), unless it ran before. It uses no AI model and writes its
@@ -413,7 +413,7 @@ page match until a run under a filter that leaves out files or languages.
 
 The page lists the findings by file and shows the selected one as a
 [passage](/contribute/architecture/surfaces/passages): the text around it in its
-document, with the marks a check records. A finding carries its address and the
+document, with the marks a check records. A finding has its address and the
 revision of the text the check read. When the text has changed since, or is gone,
 the page shows this. A finding on a comment in code has no place in a document's
 text, so the page quotes the comment and gives its line numbers.
@@ -616,7 +616,7 @@ and keys in both.
 | Kind | Waits when | Answers |
 | --- | --- | --- |
 | Suggestion | an assistant or a teammate recorded it and nobody has decided | Keep, Not a rule, Later |
-| Source text | the project's `translate_after` holds its translations back | Approve, Edit, Later |
+| Source text | the project's `translate_after` blocks its translations | Approve, Edit, Later |
 | Translation | nobody has approved the current text | Approve, Reject, Edit, Later |
 
 - **One order.** The suggestions come first, then the source texts, then the
@@ -628,8 +628,8 @@ and keys in both.
   and a ship-gate cell or a run opens the list on its collection and language.
 - **A decision is about the words on screen.** Approve and Reject send the
   revision of the text as the pane shows it, and of the original beside it. When
-  the files hold another of either by then, nothing is recorded. The pane shows
-  the text as it stands, and the person decides again. When the original
+  the files contain another of either by then, nothing is recorded. The pane shows
+  the text as it is now, and the person decides again. When the original
   changed, the pane also shows the new original.
 - **After an answer the next item is open.** Later records nothing. The item
   comes back when the person opens Review again.
@@ -642,7 +642,7 @@ and keys in both.
 
 A text is shown in its document, as a [passage](passages.md), with what the
 checks found and what was approved before for the same words. When a server
-holds the project's decisions, Review links to the project's Review there and
+stores the project's decisions, Review links to the project's Review there and
 shows no count of what waits on it.
 
 A tab with no checkout on this machine has no source in which to count uses and
@@ -656,8 +656,9 @@ already established are dropped and widened from Activity.
 A suggestion about how the project writes is one question. Another page can open
 Review at one of them (`conflict:<id>` or `suggested:<id>`, matched against a
 question's own id or the id of one of its sides). Deciding there is for
-discovery and never blocks work. Agents and checks see a suggestion from the moment it is
-recorded, and checks keep reporting a suggestion that nobody answers.
+discovery and never blocks work. Agents and checks receive a suggestion from the
+moment it is recorded, and checks keep reporting a suggestion that nobody
+answers.
 
 `RulesDecideView` returns the questions that `kapi rules` prints
 (`host.App.DecideRules`). The terminal and the desktop therefore show the same
@@ -721,7 +722,7 @@ rows on the home show the same value as one word.
 
 The backend comes from `host.ResolveContextBackend`. It returns the kind
 (`local`, or `server` when `kapi.yaml` has a `server:` block), where it keeps
-the context, and whether the server binding chose it. The page marks the
+the context, and whether the server binding determined it. The page marks the
 second rung when the kind is `server`, and the first otherwise.
 `ContextSyncStatus` returns how far apart this machine and the server were at
 the last sync, without contacting the server. A tab with no readable checkout
@@ -816,7 +817,7 @@ calls it when a project tab becomes active and after the file watcher reports
 a change. It returns without extracting while a run has the project, because
 `kapi up` extracts before each pass.
 
-**Languages**, under Content, holds the hero: the button that runs the project,
+**Languages**, under Content, contains the hero: the button that runs the project,
 labelled with the work, and **Plan…**. Both appear only while the saved
 `kapi.yaml` declares a target language. `declaresTargetLanguages` in
 `frontend/src/lib/languages.ts` makes this check. Review also uses it to
@@ -830,7 +831,7 @@ work from a person's work:
 
 - blocks to translate
 - translations waiting for review, which open Review
-- collection languages held back, each listed with the reason
+- withheld collection languages, each listed with the reason
   (`convergence.LocaleCoverage`: a ship-gate shortfall, stale or rejected
   wording, a failing check, an unchecked term)
 
@@ -1037,7 +1038,7 @@ package manager.
 - The desktop writes the agent wiring and the rules files through the same
   host calls as the CLI. A project shared or
   connected from the desktop is therefore the same project that
-  `kapi context sync` and `kapi init` see.
+  `kapi context sync` and `kapi init` read.
 - Tabs support several open projects. Each project-scoped method requires a
   `tabID` to route operations to the correct project.
 - `kapi.yaml` project manifests stay shareable workflow documents: open, edit, save,

@@ -181,12 +181,12 @@ CLI. A comment at the call site documents this.
 
 A reader gives a table as a group with a group for each row and a block for each
 text in its cells. An empty cell has no block, because there is no text to
-translate or to check. The size of the table and the place of each cell stand on
-the blocks around it, in their `structure` annotation, so a consumer that keeps
+translate or to check. The size of the table and the place of each cell are stored
+on the blocks around it, in their `structure` annotation, so a consumer that keeps
 only blocks can still draw the whole table
 ([the content model](../foundations/content-model.md#anchoring-and-provenance)).
 
-A workbook holds a text once, however many cells show it. The text is one block, at
+A workbook contains a text once, however many cells show it. The text is one block, at
 the first of these cells that is not hidden, in the order of the sheets, and its
 position includes the number of other cells that show it. Each of the other
 cells is a block that is not translated and that refers to the text it repeats
@@ -245,7 +245,7 @@ plugin reaches each install path as follows:
   model. Geometry is stored on the stand-off `GeometryAnnotation`. It is off
   by default, so batch text work has no extra cost.
 - Tagged documents get the author's own structure at no extra cost. Untagged
-  documents get a best-effort geometric reconstruction. The ML tier sits above
+  documents get a best-effort geometric reconstruction. The ML tier is above
   both without changes to either backend, and falls back to tier 2 when its
   plugin is absent.
 - Tier 2 and tier 3 use geometry and rasters, not PDF. So any format that can

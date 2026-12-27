@@ -170,7 +170,7 @@ translations:
   `BOWRAIN_PSEUDO_AI_WORKSPACES`.
 
 The default delivery bar of a pseudo locale accepts every review state, so a
-`qpa` bundle publishes drafts a real language would hold back.
+`qpa` bundle publishes drafts that are left out for a real language.
 
 To see the apps in one of them:
 

@@ -15,7 +15,7 @@ and are not repeated here. Streams and overlays in the store are under
 ## The needs-work set {#the-needs-work-set}
 
 Runs are driven by marks. The needs-work set
-(`bowrain/store/convergence_work.go`) holds one row per stream, item and
+(`bowrain/store/convergence_work.go`) has one row per stream, item and
 language that needs machine work:
 
 - A change marks rows (`MarkWork`). A push marks each item it changed in every
@@ -23,25 +23,25 @@ language that needs machine work:
   (`contentArrived`, on what `ReplaceItem` reports); an added language marks
   every item of every stream in it; a terms, voice or decision change marks the
   items it reaches.
-- A terms change reaches the items that hold a text using a changed term. The
-  context graph lists those texts by content key, one key for every copy of a
-  text (`graph.ConceptUses`), and the store returns the items that hold them
-  (`ItemsWithTexts`). A server waits until the terms have not changed for five
-  seconds, a minute at most, rebuilds the graph and then marks the items
-  (`contextgraph_terms.go`).
+- A terms change reaches the items that contain a text using a changed term.
+  The context graph lists those texts by content key, one key for every copy
+  of a text (`graph.ConceptUses`), and the store returns the items that
+  contain them (`ItemsWithTexts`). A server waits until the terms have not
+  changed for five seconds, a minute at most, rebuilds the graph and then
+  marks the items (`contextgraph_terms.go`).
 - A mark for a changed source starts an item's draft attempts again and frees it
   when it waits for a person. An item that arrives unchanged is therefore never
   marked.
 - A mark made by a decision about the terms or the voice has its id
-  (`decisions`). `decision_checks` holds one row per stream to check for such a
+  (`decisions`). `decision_checks` has one row per stream to check for such a
   decision, with the terms it changed. The view that reads the marks counts for
   the decision over the derives it makes anyway (`convergence_decisions.go`), and
   closes the row with how many translations it checked and the first thousand of
-  them. `decision_texts` holds the translations that failed for a decision, one
-  row each, and the worker sets `drafted` on the ones it drafts again.
+  them. `decision_texts` contains the translations that failed for a decision,
+  one row each, and the worker sets `drafted` on the ones it drafts again.
 - The decision is a change set, or else one act of a person: the terms kept from
-  one scan, or the terms part of one push. The events of such an act carry one
-  `decision_id`, and one of them carries what all of them changed, so the feed
+  one scan, or the terms part of one push. The events of such an act have one
+  `decision_id`, and one of them includes everything they changed, so the feed
   has one entry for the act. A view counts for the latest 20 decisions in its
   marks (`maxDecisions`). The others are checked with them, and their rows are
   marked `uncounted`.
@@ -75,21 +75,23 @@ behind, up to date.
 
 ## Holds and releases {#holds-and-releases}
 
-When a gate blocks a draft, the run holds the rows it would have
-drafted with a `hold_reason` and parks (`convergence_holds.go`). A held row
-starts no run. A job that fails on an account during the run holds the run's
-work the same way (`aiOutageStop`): its class and quota flag pick the reason,
-and the push's queued jobs stop before their AI step.
+When a gate blocks a draft, the run sets the rows it would have drafted to
+`held` with a `hold_reason`, and parks (`convergence_holds.go`). A held row
+starts no run. When a job fails on an account during the run, the run's rows
+are set to `held` the same way (`aiOutageStop`): the job's class and quota
+flag determine the reason, and the push's queued jobs stop before their AI
+step.
 
 For the budget reasons (`ai_unavailable`, `needs_credits`, `quota_exceeded`,
 `provider_quota`), content memory is used first. A gate that blocks drafts queues
 recycle-only jobs (`translation_jobs.recycle_only`,
 `convergence_recycle_hold.go`), which recycle exact and cosmetic matches,
-call no provider and count no draft attempt. The run holds only the items
-those jobs, or the run's own jobs, did not finish (`stillOwing`). A job read
-as finished either completed with nothing left, or has `via_memory` equal to
-the `total_blocks` it owed. The worker checks the monthly usage limit after
-recycling, so a job over the limit still delivers what content memory holds.
+call no provider and count no draft attempt. The run sets only those items to
+`held` that these jobs, or the run's own jobs, did not finish (`stillOwing`). A
+job read as finished either completed with nothing left, or has `via_memory`
+equal to the `total_blocks` it owed. The worker checks the monthly usage limit
+after recycling, so a job over the limit still delivers what content memory
+has.
 
 | Hold reason | Gate | Released by |
 | --- | --- | --- |
@@ -138,10 +140,10 @@ each summary of a stream's activity.
 
 ## The AI outage monitor {#the-ai-outage-monitor}
 
-A translation job that fails because the provider rejects the platform's AI key
-at account level (`resilience.FailurePlatformAI`) holds its run's work instead of
-failing it: the rows are held with `ai_unavailable`, the run parks, and the worker
-records a suspected outage (`convergence_outage.go`). The run's queued jobs
+When a translation job fails because the provider rejects the platform's AI key at
+account level (`resilience.FailurePlatformAI`), its run is paused instead of
+failed: the rows are set to `held` with `ai_unavailable`, the run parks, and the
+worker records a suspected outage (`convergence_outage.go`). The run's queued jobs
 still run their content-memory step. Each one then stops before its AI step,
 because the provider rejected another job of its batch (`jobs.refusedInBatch`),
 and ends failed with that job's class. A job that a later run joins takes that
@@ -174,7 +176,7 @@ a draft mark.
 
 ## Kept verdicts {#ship-verdicts}
 
-`ship_verdicts` holds one row per translation: whether it fails the rule checks or
+`ship_verdicts` has one row per translation: whether it fails the rule checks or
 the terms, the term verdict, and how its voice score compares with the voice's bar.
 
 - **A row counts while it is up to date.** It records the revisions of the source and
@@ -182,7 +184,7 @@ the terms, the term verdict, and how its voice score compares with the voice's b
   the terms, the term rules of `kapi.yaml` and the voice of each language. A
   collection with a voice of its own has a fingerprint of its own. The ship states and
   the compliance rate count the rows where both match.
-- **A page that holds the text doesn't need a row.** The review queue, the deck, the
+- **A page that has the text doesn't need a row.** The review queue, the deck, the
   document page and `approve-passing` judge the text with the same gate (`termGate`).
 - **When the terms or the voice can't be read**, the routes that show a verdict return
   `503` and store none.
@@ -196,29 +198,29 @@ stops, the next read or push starts the pass again, and it continues with what i
 
 **The numbers of the voice.** A row keeps the voice score, and what the findings took
 from each dimension. `GET /:id/voice/:ref/summary` adds them up by language and voice,
-without any text, and returns how many translations wait. `voice_days` holds the sums of
-each UTC day: a pass that ends replaces the day's rows of its stream, and an edit gets a
-pass five minutes later. The trend, the drift check, `/voice/rollup` and the context
-profiles read `voice_days`. A trend starts with the first day recorded, and the drift
-check leaves out a day with translations waiting.
+without any text, and returns how many translations wait. `voice_days` contains the sums
+of each UTC day: a pass that ends replaces the day's rows of its stream, and an edit
+gets a pass five minutes later. The trend, the drift check, `/voice/rollup` and the
+context profiles read `voice_days`. A trend starts with the first day recorded, and the
+drift check leaves out a day with translations waiting.
 
 **The public list.** While a language waits only for the pass,
 [`ship.json`](/developer/server#ship-verdicts) repeats its last finished entry from
 `ship_feed`, for at most 24 hours from the first read that found it waiting. Then the
 language is `withheld`, and the server logs one error. A language is `translated` when
-only translations that are their source's text hold it back (`same_text` in
-`ship_verdicts`). `main` and the project's default stream always exist, and any other
-stream the project doesn't have returns `404`.
+the only reason to withhold it is translations that are their source's text
+(`same_text` in `ship_verdicts`). `main` and the project's default stream always
+exist, and any other stream the project doesn't have returns `404`.
 
 ## Overlays {#overlays}
 
 An overlay drafts only while drafting is on (`convergence_overlay.go`,
 `overlay_drafting.go`). With it off, the run recycles from content memory and
-holds the rest with `drafting_off`, which costs no draft attempt and never
-becomes `needs_person`. Turning drafting on, by `PUT
-/:ws/:id/streams/:stream/drafting` or the `bowrain:draft` label, records who
-turned it on and the head it approves, releases the held rows and starts the
-run. A fork's overlay drafts only while it holds the approved head.
+sets the rest to `held` with `drafting_off`, which costs no draft attempt and
+never becomes `needs_person`. Turning drafting on, by
+`PUT /:ws/:id/streams/:stream/drafting` or the `bowrain:draft` label, records
+who turned it on and the head it approves, releases the held rows and starts
+the run. A fork's overlay drafts only while its head is the approved one.
 
 An overlay's state is reported to its origin after each derive
 (`overlay_report.go`): a GitHub pull request gets the `Bowrain preview` check
@@ -227,4 +229,5 @@ start-up and hourly, and deletes overlays whose last preview push is older
 than 14 days. Closing a pull request deletes its overlay; a merge into the
 tracked branch through the workspace's own installation first promotes
 eligible review decisions onto main (`overlay_promote.go`). Decisions that can't
-be placed or checked on main yet are held as pending carries for up to 14 days.
+be placed or checked on main yet are stored as `PendingCarry` records for up to
+14 days.

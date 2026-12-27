@@ -23,7 +23,7 @@ It appears when a pull request into the tracked branch opens, and is written aga
 push. It costs no credits. The title gives the result, such as *12 blocks to translate*, and
 a table lists the first 20 texts, with the number of the others:
 
-| Column | What it holds |
+| Column | What it shows |
 | --- | --- |
 | **Text** | The text in the pull request. For a changed text, the link opens what the project has now |
 | **Change** | *New* or *Changed* |
@@ -65,14 +65,14 @@ Add this to the CI job that runs on pull requests:
 kapi push --preview
 ```
 
-Bowrain then fills in what content memory holds, checks it against your terms and voice,
-and shows what is left. **Open the preview** in the check opens it in the project. Your main
+Bowrain then fills in what content memory has, checks it against your terms and voice, and
+shows what is left. **Open the preview** in the check opens it in the project. Your main
 content is not touched: the preview shows it as it is now, with the change in place.
 
 - In GitHub Actions and GitLab CI, the preview gets its name from the pull request, such as
   `pr/142`. Elsewhere, use `--pr 142`, `--pr owner/repo#142`, or `--stream` with a name.
 - A preview with a name and no pull request is shown only in the project.
-- It carries content only. Terms, decisions and settings in `kapi.yaml` need an ordinary
+- It sends content only. Terms, decisions and settings in `kapi.yaml` need an ordinary
   push.
 
 ### Draft it with AI {#drafting}

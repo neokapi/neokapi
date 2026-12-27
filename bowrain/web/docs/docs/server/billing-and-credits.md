@@ -104,7 +104,7 @@ Editing, reviewing, checks, and reading content memory or terms use no credits.
 
 | Order | Credits | When they end |
 | --- | --- | --- |
-| 1 | The monthly allowance of a paid plan | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits do not carry over |
+| 1 | The monthly allowance of a paid plan | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits expire |
 | 2 | The 200K trial credits each new workspace gets once | They do not end, and they do not renew |
 | 3 | Credit packs: 200K credits for $5, a one-time purchase | They do not end |
 

@@ -68,7 +68,7 @@ provider keys for that directory. Sign in once for each directory you use.
 The command ends when the server has stored them, and exits `1` when it
 [rejects them](/connect/troubleshooting#when-a-push-is-finished).
 
-With `--json`, `ingest` holds what the server did: `applied`, `failed` with a
+With `--json`, `ingest` shows what the server did: `applied`, `failed` with a
 `reason`, `queued` while it is still storing the push, or `unknown` when kapi
 could not get the state from the server. `push_id` is the ID of the push.
 `translations` counts, for each language,
@@ -95,7 +95,7 @@ that it sent (`sent`) and those you may not write (`refused`).
 | `--collection <name>` | Only the files of this collection. Repeat for more |
 | `--concepts` | Only the workspace's terms |
 | `--dry-run` | Show what would change |
-| `--all` | List each translation that was [held back or filled in](/connect/troubleshooting#translations-that-are-not-written), instead of counting them |
+| `--all` | List each translation that was [left out or filled in](/connect/troubleshooting#translations-that-are-not-written), instead of counting them |
 | `--force` | Read everything again |
 | `--stream <name>` | Read from this stream |
 | `--at <tag>` | The translations of a [release](/connect/ci#the-translations-of-a-release) |
@@ -129,7 +129,7 @@ error message shows the version to install. The other options are in
 
 With `--json`, the command prints one record on each line:
 
-| `type` | Holds |
+| `type` | Contains |
 | --- | --- |
 | `run_started` | The run's `id`. `kapi status` finds the run by it if the connection ends |
 | `push` | The `push_id`, and `ingest`: what the [server did with it](#push) |

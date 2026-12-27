@@ -62,9 +62,9 @@ systems and architectures. The registry lists the available downloads.
 
 Each plugin is released on its own tag, `<plugin>-vX.Y.Z`, through its own
 workflow (`.github/workflows/release-<plugin>.yml`). The release builds one
-tarball per platform. The plugin directory sits at the top level of the
+tarball per platform. The plugin directory is at the top level of the
 tarball: `manifest.json`, the binary, and any schemas and bundled libraries.
-The plugin's `LICENSE` text sits beside them, so each tarball includes the
+The plugin's `LICENSE` text is beside them, so each tarball includes the
 terms of the work inside it. A plugin that bundles a third-party runtime also
 ships that runtime's licence text.
 

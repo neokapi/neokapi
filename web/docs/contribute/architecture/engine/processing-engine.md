@@ -75,7 +75,7 @@ shared context and returns the first error.
   from a format reader.
 - `Execute` limits the number of items in progress with `MaxConcurrency`.
   It uses factories to create fresh tools per item when the flow supplies
-  them. Otherwise it reuses the given instances. Tools that hold per-item
+  them. Otherwise it reuses the given instances. Tools that have per-item
   state need a factory for parallel runs.
 
 See [the executor entry points](../../implementation/engine/executor.md#entry-points)
@@ -120,7 +120,7 @@ runs through its own `Process`. A wrapped `SessionTool` keeps its
 
 The wrapper accepts at most N blocks whose results have not yet reached the
 output. It emits Parts in input order, whichever worker finishes first. A slow
-block therefore holds back further input and the output keeps its order
+block therefore delays further input and the output keeps its order
 ([the dispatcher and its windows](../../implementation/engine/executor.md#parallel-block-tool)).
 
 The inner tool can set a handler for a non-Block Part (Data, Media, Layer,
@@ -200,7 +200,7 @@ format, the writer never receives the Part.
 The runner never puts back a text that a later `redact` step has yet to read, or
 one with withheld values that a later `unredact` step has yet to restore. The
 run fails with an error that lists the texts by number, and writes no file. The
-same holds for each text left out inside a pipeline that `LayerProcessor` runs
+same applies to each text left out inside a pipeline that `LayerProcessor` runs
 over an embedded layer, or by a step before such a pipeline. The steps in it have
 no position in the run, so the runner treats it as one that can redact.
 
@@ -407,7 +407,7 @@ If you know the Okapi Framework, this table maps its concepts to the engine:
 - Collectors aggregate across documents and keep the streaming model intact.
 - Tool authors do not manage goroutines. The executor handles the lifecycle,
   and `ParallelBlockTool` adds parallelism inside a tool without any
-  concurrency code in the tool. A slow block holds back at most N accepted
+  concurrency code in the tool. A slow block delays at most N accepted
   blocks and 4N other Parts. A parallel stage therefore stays bounded when its
   workers finish out of order.
 - `StreamingCollector` observes pipeline output in real time. It does not

@@ -229,16 +229,15 @@ equals the stored value.
 
 ### Texts that several cells show {#texts-that-several-cells-show}
 
-A workbook holds its texts in a table of their own (`xl/sharedStrings.xml`), and
-a cell refers to a text by its index. The table has no reading order. The reader
-reads it first and sends each text as one block at the first cell that shows it
-and is not hidden, in the order of the tabs
-(`core/formats/openxml/sml_shared.go`). A text that only hidden cells show is
-sent at the first of those. The block keeps the name of its entry,
-`xl/sharedStrings.xml/si[4]`, so its identity, its translations and its
+A workbook stores its texts in a table of their own (`xl/sharedStrings.xml`), and a
+cell refers to a text by its index. The table has no reading order. The reader reads
+it first and sends each text as one block at the first cell that shows it and is not
+hidden, in the order of the tabs (`core/formats/openxml/sml_shared.go`). A text that
+only hidden cells show is sent at the first of those. The block keeps the name of
+its entry, `xl/sharedStrings.xml/si[4]`, so its identity, its translations and its
 approvals do not depend on the cells. A translation is written to the entry, and the
 worksheets keep their bytes. The table is in memory until the sheets have been
-read. An entry is kept as its words, and as its source where it holds more than
+read. An entry is kept as its words, and as its source where it contains more than
 words, and its block is made when it is sent.
 
 - Each other cell with the same text is a block that nobody translates. It
@@ -260,8 +259,8 @@ ranges and never the cells under them (`sml_merged.go`), up to a limit for the w
 workbook (`maxMerged`). The cells of a range past the limit are read as cells that
 are not merged.
 
-A cell that holds its text itself (`t="inlineStr"`) is a text of its own, at its own
-address.
+A cell that contains its text itself (`t="inlineStr"`) is a text of its own, at
+its own address.
 
 ## Channel 2: comments and metadata as Data or a note {#channel-2-comments-and-metadata-as-data-or-a-note}
 
@@ -269,7 +268,7 @@ Some context is *about* the content and is not rendered with it: authoring
 comments, reviewer notes and developer metadata. It goes through the second
 channel and never becomes translatable:
 
-- **`model.Data` (`PartData`)** for free-standing informational context whose
+- **`model.Data` (`PartData`)** for standalone informational context whose
   source part is already stored verbatim in the skeleton. The Data part only
   adds information and cannot affect the round-trip. OpenXML uses this for PPTX
   comment bodies (`<p:text>`) through `emitPPTXCommentData` in
@@ -293,7 +292,7 @@ type NoteAnnotation struct {
 func (b *Block) AddNote(n *NoteAnnotation)
 ```
 
-Choose Data for document-level or free-standing context, and a `NoteAnnotation`
+Choose Data for document-level or standalone context, and a `NoteAnnotation`
 when the context belongs to one block.
 
 ## Composed formats: inner reader surfacing {#composing-formats-opt-the-inner-reader-out}

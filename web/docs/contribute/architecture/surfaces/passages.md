@@ -17,19 +17,19 @@ or a change shows it inside its passage. The contract has three parts:
 - An **address** identifies the place: a document, a block, an edition, and
   optionally the exact words.
 - A **request** gets the place in its container, or in the whole document a page
-  at a time. The response holds the units in reading order, how they can
+  at a time. The response contains the units in reading order, how they can
   be drawn, and the marks on them.
 - A **link** opens the same place on the web, on a phone and on a desktop.
 
 The contract is the Go package `core/passage`. A checkout and a server return
-the same shape, so a surface draws one response wherever the content is held.
+the same shape, so a surface draws one response wherever the content is stored.
 
 ## Context {#context}
 
 A block means little on its own. "Open" is a verb on a button and an adjective
 in a status line. [The review model](context-centric-review.md#a-block-is-reviewed-inside-its-container)
 states the rule for reviewers: content is decided inside its container. The
-same rule holds for everybody else. An author reading a finding, a manager
+same rule applies to everybody else. An author reading a finding, a manager
 reading a list of changes and an agent reading a suggestion each need the
 sentence, the text around it, and what is already known about both.
 
@@ -70,7 +70,7 @@ surface can copy it into an operation.
   strict: a new part of a reference is a new version of that contract.
 - **The text form is `doc#block@edition`.** Commands print it and accept it.
   The signs `%`, `#` and `@` are percent-encoded inside a document name or a
-  block key. The words travel in the JSON form and in the link.
+  block key. The words are in the JSON form and in the link.
 
 ### The request {#the-request}
 
@@ -78,7 +78,7 @@ A request (`passage.Request`) has an address and an **extent**:
 
 - `container`, the default, is the component, the section or the stretch of
   the document a reader meets the block in. It needs a block. A section that
-  holds nothing but the block comes with the block after it, or with the one
+  contains nothing but the block comes with the block after it, or with the one
   before it at the end of the document.
 - `document` is the whole document, a page at a time. With a block, the first
   page is the one around it. Without a block, it is the start of the document.
@@ -101,13 +101,13 @@ container is always read whole:
 The block in the address stays in the response, so a reader who approves a text
 keeps it on the page. The cursors go from one unit that was kept to the next.
 
-The address and `only` can hold words from the content. Over HTTP, a request
-therefore travels in the body and never in the URL, which servers and proxies
+The address and `only` can contain words from the content. Over HTTP, a request
+is therefore sent in the body and never in the URL, which servers and proxies
 log. An error message never quotes them.
 
 ### The response {#the-answer}
 
-A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
+A passage (`passage.Passage`, schema `kapi.passage/v1`) contains:
 
 - **The canonical address.** The holder of the content may use another key for
   the block than the one sent. The response contains the key that every later
@@ -130,21 +130,21 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   whole document is never returned as part of one.
 - **The units**, one per block, in reading order. A unit has its address, its
   role and heading level, the document's own edition, and the requested edition.
-  Each edition holds its runs, the revision an operation sends back, and
+  Each edition contains its runs, the revision an operation sends back, and
   its status. A translation is `waiting` until a reviewer decides it, and `stale`
   once the text it was made from has changed. An approval means that the
-  translation holds for the text as it is now, so it ends both. A rejection ends
+  translation is valid for the text as it is now, so it ends both. A rejection ends
   the wait, and the translation is `rejected` until a new draft or an edit
   replaces its wording. It is `rejected` and `waiting` when the new draft has
   the same wording again, because a person has to decide then. An edition that
-  not everybody who may write its language may change carries its `access`: the
+  not everybody who may write its language may change has its `access`: the
   state, `restricted` or `published`, and `yours` when this reader may change it
   all the same. On a surface, you can then write a new wording or request a
   draft only where it is `yours`. Deciding changes no wording, so `access` does
   not limit it. An edition without `access` is open. Text that stays the same in
   every language, such as a code sample, is a unit too, because a reader sees
   it.
-- **The position in a table**, on a unit that sits in one: the table, the row,
+- **The position in a table**, on a unit that is in one: the table, the row,
   the column, and how many rows and columns a merged cell covers. Rows and
   columns are counted from the start of the table, so a passage that begins in
   the middle of one gives the same numbers. An empty cell is no unit, and it
@@ -155,17 +155,17 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   the format records the position, and a unit whose reader records none has
   none. A cell of a worksheet also has the `name` it has in its sheet, such as
   `B4`.
-- **The size of a table**, because no unit stands for what is empty. Each unit
+- **The size of a table**, because no unit represents what is empty. Each unit
   of a table contains its number of columns. The first unit is marked, so the
   rows above it are empty ones, and the last contains the number of rows when
-  empty ones follow it. A table with no text at all stands with its size on the
+  empty ones follow it. A table with no text at all is recorded with its size on the
   unit before it, or after it at the start of a document. A worksheet and a
   delimited file state no size, and end at their last text. **A surface draws an
   empty cell as a cell**, with its border and no text, no count and no mark. The
   size comes from the document and can be wrong, so a surface draws no more
-  empty cells than the units account for, and joins those that stand beside one
+  empty cells than the units account for, and joins those that are next to one
   another beyond that.
-- **A text that stands in several cells.** A workbook holds such a text once,
+- **A text that is in several cells.** A workbook stores such a text once,
   however many cells show it, and so does the project. The text is the unit of the
   first cell that is not hidden, in the order of the sheets, and of the first of all
   where each is hidden. `others` on its position counts the other cells. Each of
@@ -186,19 +186,19 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
 - **What the document looks like**, on a unit and on parts of its own edition:
   alignment, colours and relative size, by the names of the
   [content model](../foundations/content-model.md#appearance). The colour of a
-  table cell stands with its position, and the colours of empty cells with the
-  position of the text they stand beside. A part of a text has a look only in the
-  edition the document was read in. A translation shows what holds for its whole
+  table cell is recorded with its position, and the colours of empty cells with the
+  position of the text they are next to. A part of a text has a look only in the
+  edition the document was read in. A translation shows what applies to its whole
   text and its cell. A surface keeps every text readable on the background it
   draws, and draws the marks over the document's colours.
-- **The pictures of the document**, on the unit each one stands by, described
+- **The pictures of the document**, on the unit each one is beside, described
   below.
 - **The ladder**, described below.
 - **The marks**, described below.
 - **The link**, when the project is connected to a server.
 
-The content travels as runs, and a surface draws them through a declared run
-projection. No field holds a flattened copy of a unit's text.
+The content is sent as runs, and a surface draws them through a declared run
+projection. No field contains a flattened copy of a unit's text.
 
 **A surface draws each unit by its `role`.** The holder of the content reads the
 role from what the format recorded. A surface never works one out from a unit's
@@ -215,7 +215,7 @@ workbook's list of strings. That name stays in the address, and no surface shows
 it. A list that shows a text without its document, such as a review card, gives
 its `passage.Place`:
 
-| Field | What it holds |
+| Field | What it contains |
 | --- | --- |
 | `title` | the component, the nearest heading above the text, or the sheet. A heading has none |
 | `cell` | the name of its cell in a worksheet |
@@ -226,23 +226,23 @@ surface shows the name of its document alone.
 
 #### Pictures {#pictures}
 
-A picture holds no text of its own, so no unit stands for it. It is listed on the
-unit it stands by, as `pictures`, and a response holds what a surface needs to
+A picture has no text of its own, so no unit represents it. It is listed on the
+unit it is beside, as `pictures`, and a response contains what a surface needs to
 leave room for it:
 
-| Field | What it holds |
+| Field | What it contains |
 | --- | --- |
-| `at` | where it stands: `above` the unit, `below` it, or `in_text` at the inline code in `code` |
+| `at` | where it is: `above` the unit, `below` it, or `in_text` at the inline code in `code` |
 | `row`, `column` | its cell in a worksheet, in the table of its unit |
 | `slide` | the number of its slide, when that slide has no text at all |
 | `text` | what it shows, in words, in the language of the document |
-| `captioned` | the same words also stand in the document as a unit of their own |
+| `captioned` | the same words are also in the document as a unit of their own |
 | `width`, `height` | the size the document gives it, in CSS pixels |
 | `crop` | the parts of each side that the document leaves out |
 | `id` | the name to request the picture by |
 | `linked` | the picture is at an address and not in the document |
 
-- **A response holds no picture and no address of one.** A surface requests a
+- **A response contains no picture and no address of one.** A surface requests a
   picture from the holder of the content by the document and the `id`, when a
   reader comes near it. The same permissions apply to that request as to one for
   the text beside the picture.
@@ -289,7 +289,7 @@ A mark is one thing recorded about a unit. Every mark has a kind, an address, an
 `id` that opens the rest, and a title of one line. A mark about some words gives
 them in its address and gives their run anchor.
 
-| Kind | What it records | How it stands | What the `id` opens |
+| Kind | What it records | Its state | What the `id` opens |
 | --- | --- | --- | --- |
 | `term` | a term the wording uses, misses or should avoid | `state`, `fails`, `suggested` | the concept, or the rule |
 | `finding` | what a check found | `fails`, `suggested` | the rule |
@@ -304,7 +304,7 @@ The state of a term is one of four:
 | State | The wording |
 | --- | --- |
 | `used` | renders the term as its rule requires |
-| `missed` | does not render a term the document's own edition uses. The mark sits on the words that require it |
+| `missed` | does not render a term the document's own edition uses. The mark is on the words that require it |
 | `wanted` | does not exist yet, and the document's own edition uses the term |
 | `avoid` | uses a word that its rule lists as one to avoid |
 
@@ -326,9 +326,9 @@ It never searches the text for the words again
 
 ### Bounds {#bounds}
 
-A passage never reads a whole project, and a response never holds a whole
+A passage never reads a whole project, and a response never contains a whole
 document to show a part of one. A store reads only the blocks a response can
-hold, and counts without reading them. A file can only be parsed from its start,
+contain, and counts without reading them. A file can only be parsed from its start,
 so a checkout parses the one document.
 
 - A container has a fixed reach on either side of the block. When the container
@@ -354,7 +354,7 @@ grants nothing: whoever opens it sees what they may see on that server. A
 project that is not connected to a server has no link, and its surfaces print
 the text form.
 
-**The words are content, so they stay out of every log.** They travel in the
+**The words are content, so they stay out of every log.** They are in the
 fragment, the part after `#`, which a browser sends to no server and leaves out
 of the referrer. A script on the page can still read the fragment, and
 analytics and error reporting often send the whole address. So a client that
@@ -363,7 +363,7 @@ opens a link has three duties:
 - It reads the words, and takes them out of the address, before it reports an
   address to anyone.
 - It keeps them on the device across sign-in, and never in a cookie or a URL.
-- It has a test that no analytics event and no error report holds them.
+- It has a test that no analytics event and no error report contains them.
 
 The document, the block key and the edition stay in the address. A block key
 from a catalog is the name its author gave the string, so it can be read there,
@@ -406,7 +406,7 @@ caller's reach is reported as one that does not exist.
   email refer to the same place in the same way, and each can open the other's.
 - A finding is put right at the text it is about, on every surface that draws a
   passage, by the operation `kapi fix` applies.
-- The containers are chosen in one package, for a checkout and for a server.
+- The containers are selected in one package, for a checkout and for a server.
   A section therefore ends at the same block on both.
 - A surface needs no knowledge of formats. It draws roles and runs, or shows a
   rendering it is given.

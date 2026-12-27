@@ -34,13 +34,13 @@ backend behind the same interface.
 />
 
 Inside a kapi project the `graph_nodes` / `graph_edges` tables are in the
-workspace database beside the project registry, and their node ids carry the
+workspace database beside the project registry, and their node ids include the
 project they belong to (see [Project store](/kapi/project-store)); a standalone
 `graph.db` is the library example on this page.
 
-Two record types pass through that interface. A **node** carries an ID, a
+Two record types pass through that interface. A **node** has an ID, a
 label, and a map of properties. An **edge** joins two nodes under a label and
-may carry a **validity** (a `ValidFrom`/`ValidTo` interval plus a set of tags),
+may have a **validity** (a `ValidFrom`/`ValidTo` interval plus a set of tags),
 so a query can apply to one point in time and one scope. Both are defined in [Key Types](#key-types) below.
 
 ## GraphStore Interface {#graphstore-interface}
@@ -134,7 +134,7 @@ type Path struct {
 
 ## Temporal Validity {#temporal-validity}
 
-Edges can carry temporal bounds and tag-based scoping:
+Edges can have temporal bounds and tag-based scoping:
 
 ```go
 type Validity struct {
@@ -288,5 +288,5 @@ Use `FindNodes`, `Neighbors`, and `ShortestPath` for portable queries that work 
 ## Related {#related}
 
 - [The context store and graph](/contribute/architecture/context/context-store-and-graph): how the context graph uses this store.
-- [Project store](/kapi/project-store): where the graph tables sit in a kapi project.
+- [Project store](/kapi/project-store): where the graph tables are in a kapi project.
 - [Interface Reference](/contribute/interfaces): the framework's other Go contracts.

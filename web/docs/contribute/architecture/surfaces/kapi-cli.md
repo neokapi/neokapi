@@ -93,7 +93,7 @@ PDF extraction. Support for an entry point alone does not guarantee the
 page supplies that service.
 
 The browser uses its own workspace. A host with persistence must
-distinguish storage in the browser from a session held in memory. A
+distinguish storage in the browser from a session in memory. A
 lesson must also provide a way to start over when previous decisions
 would change the result. See [browser labs](../../implementation/surfaces/browser-labs.md).
 
@@ -307,7 +307,7 @@ the directory in it is the whole configuration:
   belongs to the directory, so two configurations on one machine never read,
   replace or delete each other's secrets.
 
-The directory holds:
+The directory contains:
 
 ```
 kapi.yaml                # global settings
@@ -317,8 +317,8 @@ plugins/                 # installed plugins
 
 `kapi.yaml` here contains global defaults: output format, log level, plugin
 directory, UI language, update channel, telemetry opt-in, default provider.
-This is the *global* config file. It is separate from `kapi.yaml`,
-which is a `kapi.yaml` at a project root ([the project model](../context/project-model.md)). CLI
+This is the *global* config file. It is separate from the project manifest, the
+`kapi.yaml` at a project root ([the project model](../context/project-model.md)). CLI
 flags override configuration values. `KAPI_`-prefixed environment variables
 override the file. `KAPI_PLUGINS_DIR` sets an alternative plugin root.
 

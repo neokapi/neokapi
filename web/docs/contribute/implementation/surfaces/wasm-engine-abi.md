@@ -275,11 +275,11 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   natively: inside a project, to the project's stores, and outside one, to the
   standalone store that a flag or the working directory points to.
 - **The pictures of a document.** `labInspectAnnotated` with `pictures: true`
-  adds `pictures`: the pictures by the id of the block each stands at, as JSON, in
-  the form of [a passage](passages.md#the-pictures-of-a-checkout). The ones before
-  the first block are under an empty id. The page tree leaves out some blocks, such
-  as the alternative text of a picture on a slide. A picture at one of those is
-  given at the block before it. `labPicture(path, id)` returns a Promise of
+  adds `pictures`: the pictures by the id of the block each is at, as JSON, in the
+  form of [a passage](passages.md#the-pictures-of-a-checkout). The ones before the
+  first block are under an empty id. The page tree leaves out some blocks, such as
+  the alternative text of a picture on a slide. A picture at one of those is given
+  at the block before it. `labPicture(path, id)` returns a Promise of
   `{ok, type, data}` with the picture as a `Uint8Array`, or of
   `{ok: false, error, code}` with the change contract's code. It goes through the
   change service, so it reads documents below the working directory, and it applies

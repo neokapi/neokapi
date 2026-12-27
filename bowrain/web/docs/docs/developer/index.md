@@ -39,7 +39,7 @@ work on Bowrain itself. To use Bowrain, start at [Introduction](/introduction).
 - **An architecture page** describes what a part of Bowrain is for, its boundaries
   and its contracts with the other parts.
 - **An implementation page** has the tables, queues, routes and limits of the code
-  that does it. It stands beside the text of its architecture page.
+  that does it. You find it beside the text of its architecture page.
 - **What any server must do** for kapi to work with it is in the
   [server protocol](https://neokapi.github.io/next/contribute/architecture/server/server-protocol)
   in the kapi docs. These pages link to it and don't repeat it.

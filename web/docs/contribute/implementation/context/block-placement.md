@@ -61,7 +61,7 @@ already has a placement gets no further placements.
 returns the governing context and a key for grouping blocks. With several
 placements it retains the file's voice and point. It combines the strictest
 placement limits with the term rules of the file and every matched placement.
-It also carries the profiles whose protected spans must survive translation.
+It also returns the profiles whose protected spans must survive translation.
 The [check](https://github.com/neokapi/neokapi/blob/main/host/check_points.go)
 evaluates each placement and reports conflicting voices as
 `voice.points-conflict`.

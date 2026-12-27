@@ -43,7 +43,7 @@ delimit structural groups within a layer.
 ### Block (a unit of text) {#block-a-unit-of-text}
 
 A format reader extracts [blocks](https://github.com/neokapi/neokapi/blob/main/core/model/block.go).
-Each block holds [editions](https://github.com/neokapi/neokapi/blob/main/core/model/edition.go).
+Each block contains [editions](https://github.com/neokapi/neokapi/blob/main/core/model/edition.go).
 At a format boundary, use `b.Edition(model.EditionKey{})` for the original
 and `b.Edition(model.Variant("nb"))` for a Norwegian Bokmål variant. A
 variant can have the same locale as the original. A tool can read through
@@ -69,7 +69,7 @@ within a block. See the [content model](/framework/content-model).
 ### Data, Media, RawDocument {#data-media-rawdocument}
 
 [`Data`](https://github.com/neokapi/neokapi/blob/main/core/model/data.go)
-holds document structure outside editable blocks.
+contains document structure outside editable blocks.
 [`RawDocument`](https://github.com/neokapi/neokapi/blob/main/core/model/rawdocument.go)
 provides the reader's input. `RandomAccess()` reports whether the input
 also supplies an `io.ReaderAt` and size.
@@ -82,9 +82,9 @@ resource can refer to bytes in that input. Close the reader returned by
 ### Skeleton {#skeleton}
 
 A [`model.Skeleton`](https://github.com/neokapi/neokapi/blob/main/core/model/skeleton.go)
-can hold literal text and references for one resource.
+can contain literal text and references for one resource.
 [`format.SkeletonStore`](https://github.com/neokapi/neokapi/blob/main/core/format/skeleton.go)
-holds reconstruction data for a document. Check the format's reader and
+stores reconstruction data for a document. Check the format's reader and
 writer together before changing how they preserve the original layout.
 
 ## Data format interfaces {#data-format-interfaces}

@@ -7,8 +7,8 @@ keywords: [Bowrain API, REST, MCP, gRPC, API token, change set, webhook, server-
 
 # Server API
 
-Your own code can read what a Bowrain server holds and change it. This page
-lists the calls, what each one needs and what it returns.
+Your own code can read and change what a Bowrain server stores. This page lists
+the calls, what each one needs and what it returns.
 
 | You want to | Use |
 | --- | --- |
@@ -335,7 +335,7 @@ changed since the last one.
 | Route, after `…/:id/sync/:ref` | What it does |
 | --- | --- |
 | `GET /ref` | Read the stream's current ref |
-| `GET` or `POST /tree` | Read which files and blocks the server holds |
+| `GET` or `POST /tree` | Read which files and blocks the server has |
 | `GET /pull` | Read the changes since a cursor |
 | `GET /blocks` | Read the blocks of an item |
 | `POST /wordings` | Ask which wordings of a file the server never had |
@@ -470,8 +470,8 @@ Several people can edit a concept (`PATCH …/concepts/:cid`) or a voice profile
 }
 ```
 
-- `was` is what the field held when you opened the record, and `now` is what it is
-  to hold.
+- `was` is the value of the field when you opened the record, and `now` is the new
+  value.
 - `terms`, the patterns and the examples are lists. A change has one whole entry as
   you read it. Without `was` it adds the entry, and without `now` it removes it. For
   `personas`, `channels` and `locales`, `key` is the name of the entry.
@@ -484,7 +484,7 @@ Several people can edit a concept (`PATCH …/concepts/:cid`) or a voice profile
 | `200` | Saved. The body is the record, with what others changed |
 | `202` | You may not decide it. The change waits as a suggestion |
 | `400` | The body has no field, a field the record does not have, or a value of another kind |
-| `409` with `code: "both_changed"` | A field holds something else than `was`. Nothing was written. `fields` lists each such change with `theirs`, and `current` is the record as it is now |
+| `409` with `code: "both_changed"` | A field has another value than `was`. Nothing was written. `fields` lists each such change with `theirs`, and `current` is the record as it is now |
 | `409` without the code | An edit of a concept that has to go through a change to the shared context |
 
 ### Review and drafting {#review-and-delivery}
@@ -533,9 +533,9 @@ GET /api/v1/projects/:id/ship.json
 
 A language whose translations wait only to be checked again keeps its last entry
 for up to 24 hours. Then it is `withheld`. A language with a known failure is
-withheld at once. A translation that has the same text as its source doesn't
-hold a language back. [How the server applies the checks](/developer/convergence#ship-verdicts)
-has the details.
+withheld at once. A translation that has the same text as its source is no
+reason to withhold a language. [How the server applies the
+checks](/developer/convergence#ship-verdicts) has the details.
 
 ### Webhooks {#webhooks-inbound}
 

@@ -1,7 +1,7 @@
 ---
 title: Workspaces
 sidebar_position: 9
-description: A workspace holds your projects, your people and what they share. Create one, find its settings, change its address, and archive a project.
+description: A workspace contains your projects, your people and what they share. Create one, find its settings, change its address, and archive a project.
 keywords: [workspace, settings, handle, archive, switch workspace, bowrain]
 ---
 
@@ -9,8 +9,9 @@ import { ThemedImage } from "@neokapi/docs-shared";
 
 # Workspaces
 
-A workspace holds your projects and the people who work on them. Its projects share one
-set of terms, voices and approved wording, and one plan.
+A workspace contains your projects and the people who work
+on them. Its projects share one set of terms, voices and
+approved wording, and one plan.
 
 **One workspace or two?** Use one for everything that should sound the same. Create
 another one when the wording of a project must stay with its own members, because

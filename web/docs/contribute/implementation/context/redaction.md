@@ -72,7 +72,7 @@ block in every language, with its earlier translations and its notes
 (`blockTexts`), also without their formatting and codes. Extract rejects the file
 when any of these finds a value. A value can remain in the markup, in a
 translation beside its text, or in a field the reader does not extract. The path
-of the file is read too, because the package and its name carry it.
+of the file is read too, because the package and its name contain it.
 
 Extract runs no `entity-extract` step, so `resolveRedaction` rejects a policy that
 detects entities before anything is read, whatever the format.
@@ -123,21 +123,21 @@ checks every level against one shape. A declaration that sets `rules`,
 The `--redact` and `--redact-rules` flags add to each source's policy.
 Redaction runs before memory pre-fill, so the content memory is queried with
 redacted text. The step is configured for the whole block (`WholeBlock`), so the
-translations a source file holds are redacted under tokens of their own. One
-visible token stands for one value in every edition of a block
+translations in a source file are redacted under tokens of their own. One
+visible token represents one value in every edition of a block
 (`RedactOptions.Known`), because a PO entry shows the visible token alone.
 
 `host/extractwithheld.go` then renders the file through the writer of the extract
 and reads the result back: every text, attribute and note of an XLIFF file, every
 string and comment of a PO file. Each goes through `redaction.Egress.Holds` under
-the policy and the values the batch vault holds for the document. The path of the
+the policy and the values the batch vault has for the document. The path of the
 source and every name are read whole. The one exception is an id a reader or a
 writer of kapi counts up to, such as `tu12` (`madeID`), when the source file does
-not hold it. On a hit, each unit is rendered and searched alone. A
-unit that holds a value first loses its content-memory translation, then is left
-out. The file without any unit is searched too, because it carries the path of
-the source: a hit there stops the extract of that file. The numbers of the texts
-left out are kept in the batch manifest (`ExtractionFile.LeftOut`), so a reused
+not contain it. On a hit, each unit is rendered and searched alone. A unit that
+contains a value first loses its content-memory translation, then is left out.
+The file without any unit is searched too, because it contains the path of the
+source: a hit there stops the extract of that file. The numbers of the texts left
+out are kept in the batch manifest (`ExtractionFile.LeftOut`), so a reused
 extract reports them again. An extract is reused only under the policy and the
 rules it was written under ([Incremental
 extraction](../multilingual/bilingual-interop.md#incremental-extraction)).
@@ -323,7 +323,7 @@ blocks, so the last column shows what happens under a policy that includes it.
 | The domain | a tool preset | term-extract, voice-infer | A rule of the project, sent |
 | The known terms | the terms store | entity-extract | A rule of the project, sent |
 
-No prompt holds the path or the title of the document.
+No prompt contains the path or the title of the document.
 
 A Markdown block's name is made of the headings above it, in their own words and
 in lower case. Under a policy the block's structural address
@@ -362,10 +362,10 @@ wording shown.
 
 ### How a value is found {#how-a-value-is-found}
 
-`core/redaction/readings.go` holds the ways a text can write a value. The Egress
-uses them for each string of a request, and `redaction.DetectRuns` for the runs
-of a block. A reading maps each stretch of its text back to the stretch it was
-made from.
+`core/redaction/readings.go` defines the ways a text can write a value. The
+Egress uses them for each string of a request, and `redaction.DetectRuns` for
+the runs of a block. A reading maps each stretch of its text back to the stretch
+it was made from.
 
 `readingsOf` makes the readings of a text:
 
@@ -388,14 +388,13 @@ space for each run of white space. A run takes in the `>` that begins the next
 line of a block quote, and the backslash or plus sign of a line break in Markdown
 or AsciiDoc. A term and a withheld value are folded the same way (`wordingOf`) and
 found by a string search, with letter case folded for `ignorecase`. A pattern is
-matched against the text as it stands, and against `forPatterns` where that
-differs.
+matched against the text as it is, and against `forPatterns` where that differs.
 
 A match maps back to the span of the string it was read from, and a span in a
 JSON string gets an escaped token. The vault entry keeps the value as the string
-writes it, and in `Whole` as it stands in the rule. `NormalizeMatches` joins
-matches that overlap into one over both, with the category of the first. The tag
-of a token is no formatting: the text on its two sides belongs to no one value.
+writes it, and in `Whole` as the rule has it. `NormalizeMatches` joins matches
+that overlap into one over both, with the category of the first. The tag of a
+token is no formatting: the text on its two sides belongs to no one value.
 
 `wholeword`, and a short value an entity step found, need a word end on each side
 (`folded.standsApart`). In a script without capitals two letters can be a whole name
@@ -416,7 +415,7 @@ name in the whole block (`RedactTool.lookFor`), and once more with a space at
 each inline code (`ValuesAt`), since an extractor reads the text without its
 codes. A name in no reading sets `SecretAnnotation.Hold`. The redact step then
 withholds all of the block's text, and `Egress` returns a `HeldError` for each
-request that carries it.
+request that contains it.
 
 `entity-extract` reads `redaction.VisibleForms`, which adds the plural forms and
 select cases the visible text does not show. It pairs the model's answers with
@@ -439,7 +438,7 @@ prompt through, `StandardTranslate` and `StructuredTranslate`, apply it to the
 drawn messages before the provider's client receives them. A machine-translation
 tool calls `Egress.Check` for the text it is about to hand to an engine.
 
-`HeldError` holds places (`redaction.Place`: a document and the number of the
+`HeldError` contains places (`redaction.Place`: a document and the number of the
 text in it), which the redact step records on each block. The translate tools
 collect the errors (`LeftOut`). A batch is split until the text is alone in its
 request, so the others of the batch are translated. `host/leftouttexts.go` prints

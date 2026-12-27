@@ -41,7 +41,7 @@ The exact space, where one exists, belongs to the slot itself. The format
 records it where it can, and a context file beside the content otherwise.
 
 <TypeDiagram
-  caption="A channel refers to a surface. The context store holds the surface profile, with guidance for each slot kind, and the allowance. The block's kind selects the guidance. Hard limits come from the slot."
+  caption="A channel refers to a surface. The context store contains the surface profile, with guidance for each slot kind, and the allowance. The block's kind selects the guidance. Hard limits come from the slot."
   boxes={[
     {
       name: "Channel (project manifest)",

@@ -87,7 +87,7 @@ deployment simple.
 />
 
 **Unit tests** use `github.com/stretchr/testify` (`assert` and `require`).
-Table-driven tests are the standard pattern. Test files sit next to the
+Table-driven tests are the standard pattern. Test files are next to the
 implementation as `*_test.go`. Each test starts from fresh state, with no shared
 mutable fixtures. [The testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#table-driven-pattern)
 shows the pattern.
@@ -129,8 +129,8 @@ checks what happens when a pipeline is cancelled.
 An eval measures something a unit test cannot assert. Examples: how well a model
 translates with kapi's context, whether an agent uses kapi at all, and whether a
 converter keeps the text. What its numbers mean depends on what it tests. So the
-evals are split into three bands by subject. Within each band, an eval sits next
-to the AD series that describes what it measures.
+evals are split into three bands by subject. Within each band, an eval is
+grouped with the AD series that describes what it measures.
 
 | Band | Subject | What the numbers can do |
 | --- | --- | --- |
@@ -283,12 +283,12 @@ no separate plugin instances. User-facing docs are under `kapi/`, `framework/`,
 `contribute/architecture/` and `contribute/implementation/`.
 
 The site is itself a kapi project. `kapi.yaml` includes `web/docs/` as
-a collection. A pseudo locale (`qps`) marks text so a missing string
-stands out in English. The site can also build from published translations.
-The source locale fails the build for a broken link. In a target locale
-the same problem produces a warning while the translation catches up.
-A successful source build does not show how much of a target language is
-translated.
+a collection. A pseudo locale (`qps`) marks translated text, so a missing
+string is easy to find: it is still in plain English. The site can also build
+from published translations. The source locale fails the build for a broken
+link. In a target locale the same problem produces a warning while the
+translation catches up. A successful source build does not show how much of a
+target language is translated.
 
 Architecture decisions are grouped by concern. When a subsystem changes, its
 decision is **updated in place**; new decisions are not appended by date. Each

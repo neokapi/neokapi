@@ -137,7 +137,7 @@ through it:
 | --- | --- | --- |
 | `category` (default) | any slug; `values:` closes the axis | equality |
 | `ordered` | the declared `values:`, in order | equality |
-| `geo` | place ids from the project's gazetteer ([Places](places.md)) | the inner place sits within the outer one |
+| `geo` | place ids from the project's gazetteer ([Places](places.md)) | the inner place is within the outer one |
 | `range` | an interval: `13-17`, `65-`, or one number | interval inclusion |
 
 A rule's scope is matched against a point by containment, from the scope to
@@ -197,7 +197,7 @@ A draft records its governing context. A checkout and a server with
 the same governance document and context must agree on the fingerprint
 for a block in a given language. Review and the staleness check resolve
 the block again, so a mobile rule can affect a shared button without
-changing a desktop-only item beside it. A span inside a block carries facts
+changing a desktop-only item beside it. A span inside a block records facts
 about the words. Text that ships independently needs its own block.
 
 ### Context files {#context-files}
@@ -267,8 +267,8 @@ limit a wider one sets.
 A context file is source, committed with the content it describes, and
 changed by the people who own that content. Its facts are part of the block's
 governing context, so a change to one marks the drafts it affects as stale.
-The context files travel with `kapi.yaml` in the governance document a push
-carries, so a server resolves the facts a checkout resolves. A
+A push sends the context files with `kapi.yaml` in its governance
+document, so a server resolves the facts a checkout resolves. A
 file is never named `kapi.yaml`, because project discovery stops at the first
 `kapi.yaml` it finds. `kapi check` reports a context file whose folder
 contains no content of any collection, and a block entry whose glob matches

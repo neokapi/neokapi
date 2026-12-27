@@ -164,13 +164,13 @@ writes such a folder under `defaults.exclude`. Each collection has a comment tha
 project already has a `kapi.yaml`, `kapi init` does not change the collections. It
 reports the content that no collection reads.
 
-A program can hold the `kapi.yaml` of a folder in memory before it writes the file
+A program can store the `kapi.yaml` of a folder in memory before it writes the file
 (`project.HoldDraft`). While no file is at the path, every read of the project by
-that path returns the held one, and a file written there takes its place. Kapi
+that path returns the one in memory, and a file written there takes its place. Kapi
 Desktop opens a folder this way
-([Kapi Desktop](../surfaces/kapi-desktop.md#the-rail-and-the-overview)). A held
-`kapi.yaml` is never found by walking up from a folder, and the workspace does not
-register its project.
+([Kapi Desktop](../surfaces/kapi-desktop.md#the-rail-and-the-overview)). A
+`kapi.yaml` in memory is never found by walking up from a folder, and the
+workspace does not register its project.
 
 ### `kapi.yaml` {#the-recipe}
 
@@ -243,7 +243,7 @@ The other `kapi.yaml` key families are described in other ADs:
   gate keys (`ship_gate`, `ship_gates`, `established_gate`, `gates`) control
   the update loop ([The kapi loop](/kapi/convergence),
   [The context store and graph](context-store-and-graph.md#the-workspace-home)).
-- `defaults.wording` holds the settings of the built-in wording check, which
+- `defaults.wording` contains the settings of the built-in wording check, which
   reports things described as people in English content. The check is on
   without the key, and its findings only report unless the key sets
   `fails: true` ([Plain Wording](/reference/checks/plain-wording)).
@@ -253,7 +253,7 @@ The other `kapi.yaml` key families are described in other ADs:
   `<file>.kapictx.yaml` for a file), and a `kapi.yaml` with a content item's
   `blocks:` or `constraints:` fails to load
   ([Coordinates and governance](coordinates-and-governance.md#context-files)).
-- `context:` is not a `kapi.yaml` key. A `kapi.yaml` that holds it fails to load
+- `context:` is not a `kapi.yaml` key. A `kapi.yaml` that contains it fails to load
   with `project.ErrContextBlock`, and the message gives the instruction to
   remove the block. See [remote servers](#converging-somewhere-else) for where
   the context is kept.
@@ -280,7 +280,7 @@ Discovery walks up from the current directory to the first file named exactly
 Every write to `kapi.yaml` goes through one save function. It takes the
 file's lock. It writes only if the file still has the content it was read
 from. Otherwise it reports that the project manifest changed and writes nothing. A full
-edit reads, edits, checks and writes while holding that lock. A single-field
+edit reads, edits, checks and writes under that lock. A single-field
 setter edits the YAML in place and keeps comments, blank lines and key order.
 A `recipe` operation in a `kapi apply` change set uses the same setter. A
 person, an agent and the desktop app therefore edit `kapi.yaml` under the same

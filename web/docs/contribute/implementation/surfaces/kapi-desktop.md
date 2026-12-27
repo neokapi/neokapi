@@ -34,7 +34,7 @@ The numbers come from the log, so they are there for a project whose stores do
 not open. `projector.CheckContextStores` finds the reason. It compares the
 migration ledger of each store in the project's context database (`terms`,
 `memory`, `voice`, `history`, `workhome`) with the migrations in this build, and
-writes nothing. A project the workspace holds no context for is not opened.
+writes nothing. A project the workspace has no context for is not opened.
 
 **What changed** reads `ContextFeed` with an empty project key, which is every
 project's log. `changesOf` in `frontend/src/components/WhatChanged.tsx` reduces a
@@ -55,7 +55,7 @@ database and WAL files.
 
 ## Page addresses {#page-addresses}
 
-`frontend/src/lib/places.ts` holds the places, the pages of each and the
+`frontend/src/lib/places.ts` defines the places, the pages of each and the
 address of a page: `<place>:<page>`, or `<place>:<page>:<detail>` for a page
 that opens on one thing. `content:document:<path>:<block>:<edition>:<back>` is a
 [document](#document-page) at one text, with each part URI-encoded and the empty
@@ -81,7 +81,7 @@ that takes the place of two, gets a name of its own.
 | Header | the project's name; when the store sync last found the block cache current with the files on disk ("Last read 2 minutes ago"), and the number of files in the cache, shown only when it differs from the files count; **Run on everything** | `OverviewSummary` |
 | Notices | plugins the project requires and does not have, a sample from an earlier kapi, and the conflicts `kapi status` lists | `GetKeptConflicts` for the conflicts |
 | First steps | the steps of a new project, with what each has left | `OverviewSummary`, which reads what was done before from the context log and the stamps of the checkout (`host.App.ProjectStepsTaken`) |
-| **Needs you** | a row for each kind that waits in Review, and what stops the translations | `RulesDecideView` for the questions, `ReviewCounts` for the texts, the status report and the run plan for what stands still |
+| **Needs you** | a row for each kind that waits in Review, and what stops the translations | `RulesDecideView` for the questions, `ReviewCounts` for the texts, the status report and the run plan for what is stopped |
 | **What changed** | the newest sessions of the project | `ContextFeed` with the project's key |
 | Languages, with a target language | how much of each is translated and approved, over all of its collections | the status report |
 | Files and findings | the project manifest's resolved content files, and the last checks run over every file. Findings has the warning ink only when it is above zero | the block cache, the tab's last whole-project `RunChecks` |
@@ -90,11 +90,10 @@ that takes the place of two, gets a name of its own.
 store sync has not read.
 
 `backend/firstlook.go` runs the pass over the files of a project that opens, on an
-engine of its own. `OverviewSummary` and `RulesDecideView` carry `looking` while
-it runs, and the pages read again on `workspace:changed` when it
-ends.
-`RunChecks` and `RunFirstChecks` over the whole project wait for it, because the
-findings of a suggested rule exist only after it.
+engine of its own. `OverviewSummary` and `RulesDecideView` have `looking` while it
+runs, and the pages read again on `workspace:changed` when it ends. `RunChecks`
+and `RunFirstChecks` over the whole project wait for it, because the findings of a
+suggested rule exist only after it.
 
 `ReviewQueue` checks the texts of each row to mark the ones with findings, which
 takes seconds on a large project. `ReviewCounts` walks the same rows without
@@ -114,8 +113,8 @@ A project with no file yet shows that list on its Home as well.
 `RunChecks` gives each finding a `place`, a passage address as JSON, and a `rev`,
 the revision of the text there (`findingPlace`). The frontend sends `place` to the
 `Passage` binding as it is. The binding returns `passage` or `error`, the change
-service's error, and opens an engine of its own for each read, because a
-check holds the App it runs on.
+service's error, and opens an engine of its own for each read, because the App a
+check runs on is busy until the check ends.
 
 A checkout finds its marks by checking the file, which takes several times as long
 as reading it. So `PassageAt` with `textFirst` sends two requests: for the text
@@ -165,7 +164,7 @@ itself. The port it gives `DocumentChecks` stays the same from one read to the n
 since that panel starts anew with another port and would lose what became of a
 fix.
 
-`TypedTextProvider` holds the tab whose page has words that are not saved. The tab
+`TypedTextProvider` records the tab whose page has words that are not saved. The tab
 manager and the close of a tab ask through its `leave`, and the window's close dialog
 lists the tab. `ViewSwitch` keys the page by the document alone, so a step from one
 text to another keeps the page. Review keeps its filters and its place in the list
@@ -179,7 +178,7 @@ per tab while the app runs (`lastPosition`), for the way back.
 | **Explore** (`context:explore`) | the project's files on a map and the context graph by file and by word, through `@neokapi/context-explorer`; the governs pane renders the same guide the retrieval surface serves ([Context retrieval](../../architecture/context/retrieval.md)) | `ContextAt`, `ContextGoverns`, `ContextLives`, `ContextRelates`, `ContextSearch` |
 | The atlas (`context:atlas`), opened from Explore | the project's context on its axes and over time, through `@neokapi/context-atlas` ([Kapi Desktop](../../architecture/surfaces/kapi-desktop.md#exploring-the-context)) | `ProjectContextAtlas`, over `host.App.ContextAtlas` |
 | **Terms** (`context:terms`) | the terms store: search, facets, provenance, concept relations | `SearchTerms` |
-| **Rules** (`context:rules`) | the rules in force that have a keeper in the operation log, newest first, with the way to Terms and Voice, which hold the others | `KeptRules`, over `host.App.ListRules` |
+| **Rules** (`context:rules`) | the rules in force that have a keeper in the operation log, newest first, with the way to Terms and Voice, which list the others | `KeptRules`, over `host.App.ListRules` |
 | **Voice** (`context:voice`) | the whole resolved profile per point: tone, style patterns with severities and rates, term rules, examples, and the locale, channel and persona overrides as authored ([Voice profiles](../../architecture/context/voice-profiles.md)); the profile is edited here | `ProjectVoice`, `SaveVoiceProfile` |
 | **Content memory** (`context:memory`) | the content memory: search, facets, activity, provenance; hidden without a target language | `SearchMemoryEntries` |
 | **Activity** (`home:activity`) | the project's feed ([Kapi Desktop](../../architecture/surfaces/kapi-desktop.md#the-feed-of-recorded-context-operations)), with a reset to before each session; `all:home:activity` is the feed of every project | `ContextFeed`, with the project key or without one, `ContextResetScope`, `ResetContext` |

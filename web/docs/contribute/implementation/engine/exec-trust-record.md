@@ -35,7 +35,7 @@ groups:
 - the files kapi checks by content;
 - the things the commands refer to that kapi does not check, such as a
   directory in `node lib`;
-- the commands that pass code to a program as a string. kapi cannot see the
+- the commands that pass code to a program as a string. kapi cannot find the
   files behind these.
 
 `ExecSite.InlineCode` detects the third group from the shape of the

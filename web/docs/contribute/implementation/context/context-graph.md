@@ -188,7 +188,7 @@ over a `contextnav.Sources`, which each side (a checkout or a server) assembles 
 | resolution trace | `kapi.yaml` (`project.KapiProject.TraceGovernance`) | the governance document of the newest accepted governance write |
 | limits at a block's place | `kapi.yaml` with the context store's surface profiles and allowance attached (`contextnav.RecipeConstraints`) | the governance document with the surface profiles and allowance built from the operation log (`projector.SurfacesAsOf`, `platstore.ProjectContextAssets`) |
 | blocks over a limit per file | the check cache's `over_limit` column, from the latest project check of each file (`host.checkOverLimits`) | the project-wide check's tallies (`item_check_tallies.over_limit`) |
-| context history | the workspace log, replayed up to an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | the server's project log when it also holds a governance document (`ProjectContext.History`). `kapi.yaml` reflects the last push, even when the query is about an earlier decision. |
+| context history | the workspace log, replayed up to an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | the server's project log when it also has a governance document (`ProjectContext.History`). `kapi.yaml` reflects the last push, even when the query is about an earlier decision. |
 
 What each question reads:
 

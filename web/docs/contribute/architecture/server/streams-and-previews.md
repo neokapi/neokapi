@@ -17,7 +17,7 @@ a team's finished work. Every other stream has a **parent** and a **branch
 point** on that parent. A checkout selects its stream from a flag, the
 environment, `kapi.yaml` or its git branch.
 
-A **preview push** writes a **preview stream**. A preview stream sits on top of
+A **preview push** writes a **preview stream**. A preview stream is a layer on top of
 main and stores only the items a proposed change alters. A read of a preview
 stream returns its own items on top of main's, minus the items the change
 removes. In a preview stream, the server recycles from content memory and runs
@@ -65,7 +65,7 @@ server keeps both for as long as the stream exists.
 
 A stream created with `kapi stream create` starts as a copy of its parent's
 content, translations and approvals. It can be compared with its parent,
-merged into it and archived. A comparison reads what the two hold now: each text
+merged into it and archived. A comparison reads what the two contain now: each text
 and each translation that differs, or that only one of them has, with its place in
 the document. An archived stream keeps its history. The stream
 also takes its parent's [content-model epoch](../foundations/identity.md#two-producers-two-vintages), and a
@@ -83,11 +83,11 @@ approve a source text lapses if the merge replaced that text. A text has one
 open conflict at a time: where the parent has one, it stays, and the next push
 of the other wording to the parent opens a conflict again.
 
-The limits and the rules by place in `kapi.yaml` come from main and hold on
+The limits and the rules by place in `kapi.yaml` come from main and apply to
 every stream, preview streams included. A stream has the collections that main
 declares. If a push to a stream declares a collection differently, the change
-holds on that stream only. A merge brings the collections that the parent does
-not have. The others stay as main declares them until a push to main carries the
+applies to that stream only. A merge brings the collections that the parent does
+not have. The others stay as main declares them until a push to main sends the
 new `kapi.yaml`.
 
 A deleted stream leaves nothing for a later stream of the same name.
@@ -127,7 +127,7 @@ In a CI job for a pull request or a merge request, kapi reads the origin and
 the head from the job's environment. The server records the origin when it
 creates the preview stream and never changes it.
 
-The server rejects the following before any upload. Each rejection carries a
+The server rejects the following before any upload. Each rejection has a
 stable code in its `code` field, beside the sentence in `error`:
 
 - a preview push to main, or to a stream that is not a preview stream
@@ -152,10 +152,10 @@ on top of main's current items, minus the removal list.
 
 The server processes a preview stream like any other stream, except that it
 drafts nothing with AI by default. Content memory recycles matching
-translations, and the checks run. Work that needs a draft is held with the
+translations, and the checks run. Work that needs a draft is put on hold with the
 reason `drafting_off`
-([The update loop on the server](server-convergence.md#stream-state)). This held
-work uses no attempts and never becomes work for a person.
+([The update loop on the server](server-convergence.md#stream-state)). Work
+on hold for this reason uses no attempts and never becomes work for a person.
 
 A member with permission to manage the project's streams can turn drafting on
 for a preview stream. The server then starts a run. A tool token cannot turn
@@ -166,7 +166,7 @@ drafting.
 ### End of a preview stream {#when-a-preview-stream-ends}
 
 The server never merges a preview stream, and it rejects a request to do so. The
-stream holds only the items its change alters. When its pull request merges, the
+stream contains only the items its change alters. When its pull request merges, the
 push of the merged source to main marks the work on main. The server copies the
 decisions reviewers made in the preview stream to main. When the pull request
 closes, merged or not, the server removes the preview stream. The server also

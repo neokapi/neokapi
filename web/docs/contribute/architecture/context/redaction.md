@@ -110,7 +110,7 @@ terms concepts that contain a withheld value are left out of the package.
 Extract scans the redacted bytes and the texts of every language again with the
 same detector. It rejects a file in which a value remains: in markup, in a
 translation beside its text, or in a field the reader does not extract. It also
-rejects a file whose path holds a value.
+rejects a file whose path contains a value.
 
 The manifest records the vault's ID. The vault is kept outside the package:
 with the project's batch vaults, or beside the package for an extract from
@@ -149,10 +149,10 @@ unredacted
 at all, such as an extract, rejects a policy that detects entities.
 
 An entity annotation has a name and a place, and a model often gets the place
-wrong. `redact` therefore withholds the name wherever it stands in the text, in
+wrong. `redact` therefore withholds the name wherever it occurs in the text, in
 every form a rule finds a term in. **An entity is never skipped.** When the name is
 nowhere in the text, no part of the text can be singled out, so `redact` withholds
-all of it and no request carries it. The part of a name that stands beside a
+all of it and no request contains it. The part of a name that is next to a
 placeholder is withheld as a name too, unless it is an ending of the name behind
 the placeholder. What counts as an ending is a matter of its form: a few small
 letters, in a script that has capitals. Its length alone is no criterion.
@@ -228,8 +228,8 @@ reads the policy. Each reader applies the policy of the file it is
 processing:
 
 1. **Extract.** `kapi extract` redacts each source before memory pre-fill, with
-   the translations the source holds, and writes the batch sidecar. It then
-   searches each unit as the writer renders it. A unit that still holds a value
+   the translations in the source, and writes the batch sidecar. It then
+   searches each unit as the writer renders it. A unit that still contains a value
    is left out and reported by file and position. An earlier extract is reused
    only under the same rules. Merge always restores the incoming source. It
    restores the target unless configured otherwise.
@@ -238,15 +238,15 @@ processing:
    (`KapiProject.RefuseRedactedPush`): a push, a dry run of one, an `up` that
    ends in a push, and the sending half of a context sync. It fails before the
    first request. It does not depend on which files are sent, because a push
-   also carries the project's decisions and context, and it does
-   not read the rules file. The reason: a pushed block carries more than its
+   also sends the project's decisions and context, and it does
+   not read the rules file. The reason: a pushed block includes more than its
    text (its translations, properties, notes, name and the editor's rendering),
    and the redact step rewrites the text.
 3. **Flows.** Every `redact` step applies the policy of the file it reads,
    whichever surface started the flow (the CLI, an MCP call or Kapi Desktop) and
    whether the flow is built in or the project's own. Rules on the step, and the
    kinds of names it lists, apply together with the policy's and never replace
-   them. A package holds
+   them. A package contains
    files of several collections in one chain, so a flow over it applies every
    policy of the project to all of it.
 
@@ -315,17 +315,18 @@ request as sent.
 An entity step reads the current text of a block. Under a policy that detects
 entities, a string beside the block is sent when it is a rule of the project: a
 term, the voice, an instruction in `kapi.yaml`. **What somebody else wrote is
-left out**, because it can hold names that no step searched for: the block's
+left out**, because it can contain names that no step searched for: the block's
 prior version, its key, the wording and the note of a rejection. An instruction
 typed for one run is rejected. So is a flow with a step that sends translations,
-because an entity step reads the originals only. What each request holds:
+because an entity step reads the originals only. What each request contains:
 [Request contents](../../implementation/context/redaction.md#what-a-request-carries).
 
 A provider can draw its prompt from the fields of a request, so the policy is
-applied once more to the finished messages. **A request that still holds a value after this is not
-sent.** The error message gives the document and the position of the text, and
-never the value. A tool that translates leaves the text out and goes on. A tool
-that checks stops, because a check that skips a text would report it as passed.
+applied once more to the finished messages. **A request that still contains a
+value after this is not sent.** The error message gives the document and the
+position of the text, and never the value. A tool that translates leaves the
+text out and goes on. A tool that checks stops, because a check that skips a
+text would report it as passed.
 
 The redact step, the egress and the search of an extracted file read a text in
 the same ways, so the redact step replaces what a search would find. Each reads

@@ -13,14 +13,14 @@ The bundle format itself
 [delivery bundle note](https://neokapi.github.io/next/contribute/implementation/server/delivery-bundle)
 and is not repeated here.
 
-The code sits in three places:
+The code is in three places:
 
 - `bowrain/delivery`: the publisher, the revocation and the S3 sink, run by
   the worker.
 - `bowrain/server/delivery.go`: the API routes for the opt-in, the delivery
   bars and a publication on request.
 - `host/venue/bundle`: the bundle format, the delivery bar and the reader
-  `kapi pull --bundle` uses. It sits below the license line, so the
+  `kapi pull --bundle` uses. It is below the license line, so the
   Apache-licensed kapi reads bundles with no Bowrain code.
 
 ## Events {#events}
@@ -48,8 +48,8 @@ bundle alone. A branch needs an explicit publication request.
 
 The quiet rule comes from the activity summary of the stream's runs: no view has ended
 for 30 seconds, and no view, lease or unread mark is open. A stream that never
-goes quiet is summarized at a one-hour cap, but that summary carries no
-`deliver`, so a bundle is never cut from a stream in the middle of a run.
+goes quiet is summarized at a one-hour cap, but that summary has no `deliver`,
+so a bundle is never cut from a stream in the middle of a run.
 
 ## Publishability {#publishability}
 
@@ -70,7 +70,7 @@ force.
 
 ## Building a publication {#building-a-publication}
 
-`Publisher.Publish` holds a per-project lock (`ProjectLocks`, name
+`Publisher.Publish` takes a per-project lock (`ProjectLocks`, name
 `content-delivery`) for the whole publication, so a publication in flight
 cannot finish after a revocation. It then:
 
@@ -81,29 +81,29 @@ cannot finish after a revocation. It then:
    `jobs.StreamChecks` runs the checks on each translation that meets the rest
    of the bar: the standard checks and the length limits at the block's place,
    and the terms and the voice in force there. It reads the terms once for a
-   publication, and what holds at a place once for each collection and
+   publication, and what applies at a place once for each collection and
    language. A finding about the source text does not count against its
    translation. The record lists the rules that fail, never a term.
    The default bar accepts `translated` and above with no failing check; a
-   pseudo-locale's accepts every review state. Held records are counted by
-   reason.
+   pseudo-locale's accepts every review state. Records that are left out are
+   counted by reason.
 3. Groups records into record sets of up to 2,000, gzips each as JSON lines,
-   and writes the sets the bucket does not already hold, keyed by digest.
+   and writes the sets that are not in the bucket yet, keyed by digest.
 4. Writes the manifest, then moves the stream's pointer to it and invalidates
    the pointer on the CDN. When the manifest is identical to the current one,
    nothing is written and nothing is invalidated.
 
-A record carries the source, the translation, the review state, the check
+A record contains the source, the translation, the review state, the check
 outcome and an origin kind, engine and tool. It never has the name of a person.
 
-When a bound voice cannot be read because the workspace does not hold it, the
+When a bound voice cannot be read because the workspace does not have it, the
 publication stops with `jobs.ErrVoiceUnresolved` and the pointer stays at
 the last manifest. The consumer logs it as a warning and does not retry. Any
 other failed read is an error, which the group retries.
 
 ## Bucket keys and caching {#bucket-keys-and-caching}
 
-Every key sits under `content/<workspace id>/<project id>/`
+Every key is under `content/<workspace id>/<project id>/`
 (`bundle.ProjectPrefix`). The sink sets these headers:
 
 | Key | Cache-Control |

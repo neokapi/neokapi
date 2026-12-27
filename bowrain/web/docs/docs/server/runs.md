@@ -97,10 +97,11 @@ stream main held (needs_credits) · 120 held · 2 need a person · 14 owed
 
 *Held* texts wait for the reason to end. *Owed* texts have not been drafted yet.
 
-For older prompts, `kapi up --redraft=redraft` and `kapi up --redraft=keep` choose before
-the run starts and print how many translations that covers. In the API the setting is the
-project property `redraft_on_contract_change`, with `ask` (the default), `always` or
-`never`: send `{"properties": {"redraft_on_contract_change": "always"}}` to
+For older prompts, use `kapi up --redraft=redraft` or `kapi up --redraft=keep`. The
+command records the choice before the run starts and prints how many translations it
+covers. In the API the setting is the project property `redraft_on_contract_change`, with
+`ask` (the default), `always` or `never`: send
+`{"properties": {"redraft_on_contract_change": "always"}}` to
 `PATCH /api/v1/<workspace>/<project>`.
 
 </details>

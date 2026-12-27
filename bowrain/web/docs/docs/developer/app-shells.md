@@ -44,8 +44,8 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
 ## What the desktop shell adds {#what-the-desktop-shell-adds}
 
 The desktop shell is `bowrain/apps/bowrain`. A Wails app hosts the same route
-tree in a webview over hash history, with a Go backend that holds the server
-connection. The backend keeps no local store: every request goes to the chosen
+tree in a webview over hash history, with a Go backend that manages the server
+connection. The backend has no local store: every request goes to the chosen
 server through the same REST API the web app uses, by way of a proxy that adds
 the Bearer token from the OS keychain. Uploads behave as in the browser.
 
@@ -80,12 +80,12 @@ documents what the desktop shell adds, as additions to the same application.
 The phone app has its own review screens and reads the same server
 decisions. It is the client that keeps a context card approving a change
 that waits for review: it shows the card's difference and sends back the
-approval the card carries (`ContextCard.approval` in
-`@neokapi/bowrain-client`). When the server records an approval as a
-self-review, it returns the op code `self_reviewed`, and the app files the card
-as decided while it waits for another member. A reject returns `waiting` when
-the member may not withdraw a teammate's change to the rule. The reject is
-then a suggestion, and the app shows whose change a reviewer still decides
+approval from the card (`ContextCard.approval` in `@neokapi/bowrain-client`).
+When the server records an approval as a self-review, it returns the op code
+`self_reviewed`, and the app files the card as decided while it waits for
+another member. A reject returns `waiting` when the member may not withdraw a
+teammate's change to the rule. The reject is then a suggestion, and the app
+shows whose change a reviewer still decides
 (`ContextDecisionResult.proposed_by`). A checkout sends content and
 retrieves results through the kapi plugin. The public activity dashboard and operator console have
 separate API clients. None of these clients mounts the shared browser
@@ -99,7 +99,7 @@ It reads a document as
 [passages](https://neokapi.github.io/next/contribute/architecture/surfaces/passages),
 from the route the web application reads. The two draw a document with components of
 their own, and share the modules that determine where each text, mark and table cell
-stands. A review card shows where its text stands, from the `place` the server sends.
+is. A review card shows where its text is, from the `place` the server sends.
 
 ## Implementation pages {#implementation-pages}
 

@@ -82,11 +82,11 @@ flags by hand ([the tool system](tool-system.md)).
 #### Multimodal content {#multimodal-content}
 
 The [message contract](https://github.com/neokapi/neokapi/blob/main/providers/ai/provider.go)
-carries a role and an ordered sequence of `ContentPart` values. A message
+contains a role and an ordered sequence of `ContentPart` values. A message
 from a prompt builder can also include `Sections`, which record where the text
 came from. Providers send the parts. The sections stay with the caller.
 
-A part carries text or a reference to image, audio or video content.
+A part contains text or a reference to image, audio or video content.
 A provider that needs bytes requires a readable payload. A caller with
 only a blob key must materialize the slice before the call. See
 [media resolution](../../implementation/engine/model-provider-internals.md#media-resolution).

@@ -16,30 +16,30 @@ show the result to reviewers.
 
 ## A project records, a workspace shares {#scope}
 
-The project log carries the operation, its attribution and a judgement of
-whether it takes effect. A suggestion can travel with the project
-without becoming a rule. When the server accepts a governed write it
-records the judgement in the same transaction. Rebuilding a view reads
-that record and never checks the member's current role.
+The project log contains the operation, its attribution and a judgement of
+whether it takes effect. A suggestion can be copied with the project without
+becoming a rule. When the server accepts a governed write it records the
+judgement in the same transaction. Rebuilding a view reads that record and
+never checks the member's current role.
 
 Each workspace writes a project's log under a writer id of its own, minted
 for that project and server at its first push there. The first
-account to push under a writer id holds it, and the server records the holder
-in the transaction that stores the push. The server rejects a push under a writer
-id that another account holds. A writer id that a claim token held passes to the
+account to push under a writer id owns it, and the server records the owner in
+the transaction that stores the push. The server rejects a push under a writer id
+that another account owns. A writer id that a claim token owned passes to the
 member who redeemed the claim.
 
-A push lands whole or not at all. Of a push that fails, no reader of the log
-sees an operation. When the checkout sends it again, with what was recorded
-since, the log holds the operations as that push brought them.
+A push lands whole or not at all. If a push fails, none of its operations can
+be read from the log. When the checkout sends it again, with what was
+recorded since, the log contains the operations as that push brought them.
 
 A workspace combines the terms from its bound projects. A term kept for
 one project has that scope until someone widens it. An edit that a push
 sends applies in the project it was pushed from, so a term removed there stays
-in the other projects that hold it. Voice profiles have
-workspace scope. Project governance stays with its project. This distinction
-allows one workspace to set a common voice while two products give the
-same word different meanings.
+in the other projects that have it. Voice profiles have workspace scope.
+Project governance stays with its project. This distinction allows one
+workspace to set a common voice while two products give the same word
+different meanings.
 
 ## Decisions and their reach {#reach}
 
@@ -70,7 +70,7 @@ leaves the proposal unapplied.
 A governed write in a pushed log waits for review when its author may make
 it, and the push proposes its release in the author's change set. A
 reviewer approves it on the deck, where the client shows what it changes
-and echoes that back, or by merging the change set. Either holds only while
+and echoes that back, or by merging the change set. Either is valid only while
 the change is what the reviewer saw. A merge applies the release and the
 change set's own edits together or not at all, and a change set that is not
 approved releases nothing. Whoever may approve it may reject or abandon it, and
@@ -87,10 +87,10 @@ the member who proposed it. See <KapiLink to="/next/contribute/architecture/cont
 An answer about a term rule also writes the term, so the rule governs the
 server's checks and drafts at once, and every checkout after its next pull. See
 <KapiLink to="/next/contribute/architecture/context/context-operations#an-answer-takes-effect-where-it-is-given">answers given on a server</KapiLink>.
-A card carries `lapsed` when an earlier answer to its rule no longer counts,
-with the member who gave it and the reason.
+A card has `lapsed` when an earlier answer to its rule no longer counts, with
+the member who gave it and the reason.
 
-A deck card carries `self_review` when the member who directed its current
+A deck card has `self_review` when the member who directed its current
 wording recorded a self-review of it. The card still waits for another
 member's approval, and `own_work` is set only for wording the caller wrote by
 hand.
@@ -106,11 +106,11 @@ A workspace has one review queue. A proposed change to the context, a
 suggested rule or term, a proposal about a source text and a waiting
 translation are kinds of entry in it. Each entry is an address in the form of
 the <KapiLink to="/next/contribute/architecture/surfaces/passages">passage contract</KapiLink>
-with one line about what waits. The queue holds no copy of a decision: an
+with one line about what waits. The queue contains no copy of a decision: an
 entry comes from the store that owns it, and is decided through the route of its
 kind.
 
-A suggestion for a term of the whole workspace stands in the log of every
+A suggestion for a term of the whole workspace is in the log of every
 project. It is one entry, under the first project the queue covers, and one
 answer settles it in each log. An answer that a push brings to one log leaves
 the suggestion open in the others.

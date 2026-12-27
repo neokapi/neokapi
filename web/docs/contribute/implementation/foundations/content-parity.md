@@ -2,7 +2,7 @@
 sidebar_position: 1
 id: content-parity
 title: "Content-Model Parity Across Wire Projections"
-description: "What a plugin block and a sync block carry, how to check target derivations and overlays, and which tests to extend when a field changes."
+description: "What a plugin block and a sync block contain, how to check target derivations and overlays, and which tests to extend when a field changes."
 keywords: [content parity, wire schema, projection, round-trip, overlays, protoconvert, kitchen sink, conformance test, drift guard, neokapi]
 architecture:
   - ../../architecture/foundations/wire-schema.md
@@ -15,10 +15,10 @@ Implements [the content-model wire schema](../../architecture/foundations/wire-s
 
 ## The invariant {#the-invariant}
 
-A converter must preserve the meaning of each field it carries. When a
+A converter must preserve the meaning of each field it converts. When a
 translation returns without its source revision, first identify the message
-that carried it. Saving the words alone cannot establish whether a translation
-is current.
+that contained it. Saving the words alone cannot establish whether a
+translation is current.
 
 | Model data | Plugin `BlockMessage` | Sync protobuf and JSON converters |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ is current.
 | `SourceLocale` and connector `ContentRef` | Omitted | Included |
 | Target status, origin and score | Omitted | Segment properties |
 | Target `Derived` | Omitted | Protobuf derivation or JSON segment properties |
-| `Identity` and `Native` | Omitted | No full fields, content hash travels separately |
+| `Identity` and `Native` | Omitted | No full fields, content hash is sent separately |
 
 This compares in-memory converters. A database must separately preserve the
 fields a later pull needs. The standalone protobuf `ContentRef` in
@@ -79,8 +79,8 @@ the following fields. Other projections need fixtures for their own contracts.
   prompt contract). The French translation also records its derivation
   (`Edition.Derived`): the edition it was made from and that edition's
   revision. After a pull, its staleness is graded against that basis.
-  Tone/channel travel in the text form of the target map key. Status, origin
-  and score travel in the wire segment's properties. The derivation travels in
+  Tone and channel are in the text form of the target map key. Status, origin
+  and score are in the wire segment's properties. The derivation is in
   `SyncSegmentList.derived` on the protobuf push, in the `__derived_from` and
   `__derived_rev` segment properties on the JSON pull, and in
   `target_json.derived` in the platform store.
@@ -150,10 +150,10 @@ Those tables are maintained by hand. A new constant alone cannot update them.
   basis. `__derived_from` can be empty when it refers to the edition the
   block was read in. An older payload without the revision property yields
   no basis. A valid recorded basis lets the client check for stale text.
-- **Storage has a narrower contract.** A converter can carry a skeleton or
-  source locale even when a store read returns neither. The database test
-  above uses the item-less store path and compares the source under the
-  zero key. Check item-scoped paths separately.
+- **Storage has a narrower contract.** A converter can include a skeleton
+  or source locale even when a store read returns neither. The database
+  test above uses the item-less store path and compares the source under
+  the zero key. Check item-scoped paths separately.
 - **File structure depends on the source.** Delivery can recover comments,
   attribute order and other structure by rereading the original file and
   applying reviewed editions. See `materializeEdition` in

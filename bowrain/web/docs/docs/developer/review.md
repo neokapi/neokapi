@@ -30,14 +30,15 @@ basis: a digest of the document's texts, and a digest of the terms, the voice
 and the limits that apply to it. The next job checks the documents whose basis
 is another one.
 
-A source text is held to the terms and to the voice (`jobs.SourceFindings`). The
-terms hold in a project without a voice, as they do in `kapi check`. When a
-voice is bound and can't be used, that is a finding beside them.
+A source text is checked against the terms and the voice
+(`jobs.SourceFindings`). The terms apply in a project without a voice, as they
+do in `kapi check`. When a voice is bound and can't be used, that is a finding
+beside them.
 
 A run applies the same rules when it settles the source (`StreamChecks.SettleSource`),
-and a finding that fails holds the text. The status it leaves is good for the
-wording it was given at (`store.SourceReady`). The translation worker and a new
-draft requested in Review check a text themselves when its status is for another
+and a finding that fails keeps the text from being translated. The status it leaves is
+good for the wording it was given at (`store.SourceReady`). The translation worker and
+a new draft requested in Review check a text themselves when its status is for another
 wording, and leave it out when its rules can't be read. A finding on the source is
 no finding on its translations.
 
@@ -55,7 +56,7 @@ changed text does, or a person who asks for one. A stream has one check at a
 time, and a change during a check is checked before the job ends. After a check
 that failed, the server waits an hour before it starts the next one.
 
-While a check is queued or runs, the plan carries `checking: true`.
+While a check is queued or runs, the plan has `checking: true`.
 `POST /map/:ref/check` starts a check of every document, on any stream. When a
 change to the checks makes them find something else in the same text, raise
 `sourceCheckRevision`, and every document is checked again.
@@ -77,8 +78,8 @@ there, and reads the sections in order until the page is full.
   `server/handlers_conflicts.go` lists and settles them.
 - Changes, questions about the context log, terms and the rules that
   corrections suggest are read whole, filtered, and then paged in memory.
-- A term comes from two places. The terms store holds the ones a scan proposed.
-  One that a member without `manage_terms` or a tool wrote stands in the
+- A term comes from two places. The terms store contains the ones a scan
+  proposed. One that a member without `manage_terms` or a tool wrote is in the
   project's log and in no row of the store
   (`server/suggested_terms.go`).
 
@@ -92,7 +93,7 @@ workspace are read once for a request (`admission.ReadWorkspace`).
 
 The entry has an address and one line. The page reads the rest when it opens the
 entry. For a proposed term, `server/handlers_context_uses.go` finds where the project
-writes it: the database selects the blocks that hold the letters, and
+writes it: the database selects the blocks that contain the letters, and
 `rulesview.FormMatcher` keeps the ones that write the word. The walk keeps
 addresses and no text, and stops at a number of blocks or at a time limit.
 
@@ -108,7 +109,7 @@ Follow them in `server/handlers_context_deck.go`.
 1. `termcandidate` draws candidates from a sample, counts their reach over
    the project and records proposed source terms. Keeping a candidate makes
    its source term preferred. Rejecting a candidate records the exclusion.
-2. The `termproposal` package holds the translations the server proposes, one
+2. The `termproposal` package stores the translations the server proposes, one
    per concept and language, in a table beside the list of terms. A proposal
    is a term with its other forms. The list of terms changes when a reviewer
    keeps it. Rejecting it records the term, so it is not proposed again.
@@ -125,7 +126,7 @@ Follow them in `server/handlers_context_deck.go`.
    records that wording as rejected for this language.
 5. The card of a term that somebody suggested refers to the operation in the log
    (`kind=op`). The server works out what a keep would change by folding the
-   workspace's logs with the keep accepted last in every log that holds the
+   workspace's logs with the keep accepted last in every log that contains the
    suggestion (`admission.EffectOf`). The card lists each concept the operation
    writes beside the concept as it is now (`writes`), the concepts it removes
    (`removed`) and how many links it changes (`links`). `applies` shows where
@@ -144,16 +145,17 @@ Follow them in `server/handlers_context_deck.go`.
    something changed in the meantime it returns 409 `stale` with the card as it
    reads now. A keep records the same change under the member who keeps it. A
    reject needs the operation alone, and records that it is dropped. Both are
-   recorded in every log that holds the suggestion
+   recorded in every log that contains the suggestion
    (`admission.Reading.Copies`), so an answer requires the right to manage terms
    in each of those projects.
    A keep of a rule writes the rule's term in the same transaction
    (`admission/carryout.go`), so the server's checks and the next draft follow
    it, and a checkout receives it with a pull. A rule with dates that the terms
-   cannot hold offers no keep, with `keep_refused` set to `dates`. A rule that
-   was kept before and waits again has `lapsed` on its card: `by` is the name of
-   the member who kept it, and `why` is `rights`, `token`, `terms` or `dates`.
-7. A card for a pushed change that waits for review carries `approval`: who
+   cannot represent offers no keep, with `keep_refused` set to `dates`. A rule
+   that was kept before and waits again has `lapsed` on its card: `by` is the
+   name of the member who kept it, and `why` is `rights`, `token`, `terms` or
+   `dates`.
+7. A card for a pushed change that waits for review has `approval`: who
    proposed it (`proposed_by`, by name), the waiting operations, each
    governed rule they change and a digest of those changes.
    `GET /terms/suggestions` lists the same object for a waiting suggestion,
@@ -166,7 +168,7 @@ Follow them in `server/handlers_context_deck.go`.
    reviewer. Follow it in `server/review_release.go`.
 8. A keep or drop of the rule itself settles what waited on it. The waiting
    operations are withdrawn, and the open change-set is closed, or replaced
-   by one that holds what still waits (`server/changeset_waiting.go`). A
+   by one that contains what still waits (`server/changeset_waiting.go`). A
    member may withdraw the operations that they may approve and the ones that
    they sent (`admission/withdraw.go`). Anybody else's answer is
    recorded as a suggestion, and the change stays with its reviewer. The
@@ -190,5 +192,5 @@ earlier wording and checks. Missing material can appear as a note.
 applicable policy, `server/review_plan_autosettle.go` can run the same pass
 after drafting. It checks the authority of the person who set involvement
 or, as a fallback, confirmed where context applies. If nobody qualifies, the
-plan shows the reason for the hold. `server/review_loop.go` connects completion to
-the next checks and the next [run](/developer/architecture/convergence).
+plan shows the reason. `server/review_loop.go` connects completion to the next
+checks and the next [run](/developer/architecture/convergence).

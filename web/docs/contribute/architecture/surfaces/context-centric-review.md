@@ -10,7 +10,7 @@ keywords: [neokapi, architecture decision, review, context, coordinates, voice p
 
 ## Summary {#summary}
 
-A reviewer makes each decision **at a point**. The block under review sits in a
+A reviewer makes each decision **at a point**. The block under review is in a
 document, at a coordinate, governed by a voice profile and a vocabulary. It
 has blocks before and after it, and a version that was approved before it.
 
@@ -112,8 +112,8 @@ that have work instead of a lane switch.
 
 A row's `status` is its rung on its own ladder. It is `translated` for a queued
 translation, and the settled authoring rung for a source block. `held` marks a
-source block on which the project's `translate_after` level is holding the
-fan-out.
+source block whose fan-out the project's `translate_after` level is
+blocking.
 
 `host.App.ReviewQueue` derives the queue. It merges the target derivation and
 the source derivation over one project read. The list is unified, but storage
@@ -186,7 +186,7 @@ A push can copy a translation's wording from one file of the project to
 another. The pusher who brings it there is its author at the new path. The
 person who wrote the same wording by hand in the other file counts as its
 author too (`translation_credits`). This applies when the other file records
-the same unit, language and revision under another author, and no longer holds
+the same unit, language and revision under another author, and no longer contains
 that revision once a push is stored, whether that is the push that copies the
 wording or a later one. The policy rejects an approval of that revision by any
 of them, with the reason `RefusedMovedOwnWork`: "you wrote this wording
@@ -228,7 +228,7 @@ ignores it. The clients are:
 | Kapi Desktop ([Kapi Desktop](kapi-desktop.md)) | the queue's detail pane: the five shared cards over the model, and the document view opening at the block with review state drawn as marks |
 | `kapi status --review` ([the kapi CLI](kapi-cli.md)) | the queue as a table, `--lang` narrowing it to one or more languages, and as JSON with `--json` |
 | MCP `review_block` ([Agent surfaces: MCP and skills](agent-surfaces.md)) | the whole model, with the reference and revision of the edition under review, as the read step before a pre-review sent through `apply_edits`; `review_queue` lists the queue with its per-language counts and each row's reference |
-| A review surface over the REST editor | the queue as a list with the focused block beside it, drawn in its document with the findings anchored on the target and the verdicts above it, then the cards whose layers hold something; a card deck opens a block's container (`GET …/blocks/:ref/:bid/container`) laid out by role, where the reviewer decides its waiting units in place |
+| A review surface over the REST editor | the queue as a list with the focused block beside it, drawn in its document with the findings anchored on the target and the verdicts above it, then the cards whose layers have content; a card deck opens a block's container (`GET …/blocks/:ref/:bid/container`) laid out by role, where the reviewer decides its waiting units in place |
 
 Any host that records a review decision with an identity is a client of this
 model by its shape. The layers are the contract, whatever renders them.
@@ -277,7 +277,7 @@ that the model received. A review surface goes further. It draws the block
 inside its **container** and lets the reviewer decide the container's other
 blocks there.
 
-The container is chosen from the data the reader recorded, by the first rule
+The container is selected from the data the reader recorded, by the first rule
 that applies:
 
 | Container | When | What it contains |
@@ -336,14 +336,14 @@ So one rule controls how a code is shown, in both languages
 - A code without a human name shows the word for its **kind**, such as link,
   bold, image, value, footnote, equation or styled text.
 - A paired code shows its content as marked text, with no tags.
-- A **character reference** (`&mdash;`, `&amp;`) shows the character it stands
-  for, as text. A character a reader would not see is written as its code
+- A **character reference** (`&mdash;`, `&amp;`) shows the character it
+  represents, as text. A character a reader would not see is written as its code
   (`\u202e`). A reference that is in no table is shown as written, as a browser
-  shows it. In an editor the character sits in a chip, so that a save keeps the
+  shows it. In an editor the character is in a chip, so that a save keeps the
   reference as the file wrote it.
 - A **field** of a word processor, such as a figure number or a page number, is
   several codes in the file. A reading surface shows the result that the file
-  holds, once and as text, and nothing for the codes around it. A field with no
+  contains, once and as text, and nothing for the codes around it. A field with no
   result yet shows the word *field*.
 - A **bookmark** and the two ends of a commented range show nothing on a reading
   surface, because they are on no page. A line break ends the line, and one that
@@ -519,7 +519,7 @@ sending them again.
 A rejection that fails the gate leaves the text at draft, where the push put it.
 The translation then waits for a reviewer, because nobody who may review it has
 rejected it. If the server has a decision on that translation, the decision
-stands and is sent back for the project to take.
+stays in force and is sent back for the project to take.
 
 Before the gate runs, a rejection is checked against the translation it refers
 to. If the server has replaced that translation since, the rejection is dropped:

@@ -25,7 +25,7 @@ backend, and the framework core has no PDFium dependency:
   "install the plugin" error.
 
 The native plugin is its own Go module,
-`github.com/neokapi/neokapi/plugins/pdfium`. It sits outside the workspace, so
+`github.com/neokapi/neokapi/plugins/pdfium`. It is outside the workspace, so
 its cgo and PDFium dependencies never enter another module's build graph:
 
 ```

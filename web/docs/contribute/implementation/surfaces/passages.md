@@ -1,7 +1,7 @@
 ---
 sidebar_position: 13
 title: "Passages: the package, the reader and the link"
-description: "How core/passage implements passages: the address, request and response types, how a container is chosen, how a checkout is read, how marks are gathered, the generated TypeScript contract, and how a link is encoded."
+description: "How core/passage implements passages: the address, request and response types, how a container is selected, how a checkout is read, how marks are gathered, the generated TypeScript contract, and how a link is encoded."
 architecture: ../../architecture/surfaces/passages.md
 keywords: [passage, core/passage, address, link, PASSAGE_SCHEMA_ID, contract types, implementation note]
 ---
@@ -12,7 +12,7 @@ Implements [Passages: a place in its document](../../architecture/surfaces/passa
 
 ## The package {#the-package}
 
-`core/passage` holds the contract:
+`core/passage` contains the contract:
 
 | File | Contents |
 | --- | --- |
@@ -23,7 +23,7 @@ Implements [Passages: a place in its document](../../architecture/surfaces/passa
 | `reader.go` | `Reader`, which resolves a request over a source |
 | `container.go` | the choice of a container, and `RoleOf` |
 | `words.go` | `FindWords` and `WordsAt`: words to a run anchor, and back |
-| `only.go` | `Only`, `Standing` and `Counts`: which units a document is narrowed to, and how many stand how |
+| `only.go` | `Only`, `Standing` and `Counts`: which units a document is narrowed to, and how many units are in each state |
 | `markup.go` | `MarkupOf`, the markup a unit's text is written in |
 | `local.go` | `Documents`, the source of a checkout |
 | `marks.go` | `TermMarks`, from the overlays term-check draws |
@@ -39,7 +39,7 @@ encodes it again, so a change to the shape shows up as a change to that file.
 
 ## Containers and roles {#containers-and-roles}
 
-A block with a `component` property is read with the neighbours that carry the
+A block with a `component` property is read with the neighbours that have the
 same one. Otherwise the reader looks back for a heading, and the section runs to
 the next heading of the same or a higher level. A block with neither is read
 with the blocks around it.
@@ -67,11 +67,11 @@ begins in, among the units of the response. A position or a size past the last
 row or column of a worksheet (1,048,576 and 16,384) is left out.
 
 A cell that repeats a text (`CellPosition.Repeats`) has no translation of its own.
-`passage.Block.Shows` holds the text, and `Reader` gives the unit the text's runs,
-revisions and languages. A checkout finds the text among the blocks it parses
-(`model.CellTexts`). Where a hidden cell of the response comes before its text,
-the checkout reads on until it has the text. A server looks among the blocks of
-the response first, and reads the rest by name from the same item of the same
+`passage.Block.Shows` contains the text, and `Reader` gives the unit the text's
+runs, revisions and languages. A checkout finds the text among the blocks it
+parses (`model.CellTexts`). Where a hidden cell of the response comes before its
+text, the checkout reads on until it has the text. A server looks among the blocks
+of the response first, and reads the rest by name from the same item of the same
 stream (`repeatedTexts`). It reads no more texts than the response has units.
 The list of a document's blocks gives such a cell the words of the text in the
 same way. `RoleIn` is `RoleOf` for a format where each block has a key.
@@ -107,9 +107,9 @@ stops at the first block and returns the edition. The key is then translated to
 the document's, and the document is read with that edition beside it.
 
 A document read from a place is also counted, so the file is read to its end
-(`Query.Count`). `Documents.Stand` completes each block with what the ledger
-holds before `Only.Keeps` is applied to it. A page that continues a document
-stops at its last block.
+(`Query.Count`). `Documents.Stand` completes each block with its entries in
+the ledger before `Only.Keeps` is applied to it. A page that continues a
+document stops at its last block.
 
 ### The marks of a checkout {#the-marks-of-a-checkout}
 
@@ -127,10 +127,11 @@ on a translation. `check.TranslationMarks` therefore puts a finding with an anch
 on the words of the original, and one with none on the whole translation.
 
 A file the project does not check, or a check that did not run, leaves the three
-kinds `unread`. A finding on a comment in code sits on no unit, so it is no mark.
+kinds `unread`. A finding on a comment in code belongs to no unit, so it is no
+mark.
 
 A `decision` is read from the project's decision ledger (`decisions`), by
-the rule the review queue grades a unit by: it holds for as long as the
+the rule the review queue grades a unit by: it applies for as long as the
 translation and its source are the ones it was made on. The same read shows
 whether the edition is approved or `rejected`. A rejected one is not `waiting`,
 because the queue does not list it until it has a new draft. The other kinds have
@@ -139,12 +140,12 @@ no source here yet and are `unread`.
 ### The pictures of a checkout {#the-pictures-of-a-checkout}
 
 The Office reader (`core/formats/openxml/pictures.go`) sends each picture as a
-`Media` of its own, right after the block it stands at. It scans the drawing
-markup of a paragraph, a slide or a sheet's drawing part, and looks up the
+`Media` of its own, right after the block it is at. It scans the drawing markup
+of a paragraph, a slide or a sheet's drawing part, and looks up the
 relationship. A picture in the hidden half of an alternative, and one marked
 hidden, is left out. A slide's pictures wait for its first text, so none of them
-stands with the slide before. With `extract_non_translatable_content` off, the
-reader sends none.
+is placed with the slide before. With `extract_non_translatable_content` off,
+the reader sends none.
 
 | Bound | Value |
 | --- | --- |
@@ -185,9 +186,9 @@ The block key is matched against the durable key, then the store's row id, then
 the name the format gives the block. A unit's `id` is the row id, which the
 server's other routes take.
 
-A read costs a fixed number of queries, however many units it holds. The
+A read costs a fixed number of queries, however many units it contains. The
 source reads the item, its collection, the block and the rows on either side of
-it, one row more than the response can hold. It also reads the decisions on
+it, one row more than the response can contain. It also reads the decisions on
 those rows, and the project's source connector for the `owner`.
 
 A document that is counted or narrowed takes one more statement
@@ -202,8 +203,8 @@ database. A rejection counts only for the wording it was made on, so the
 revision of each rejected translation is worked out again. A store without
 `ItemNarrower` gives no `counts`.
 
-A translation fails a check when a kept verdict is negative and still holds: it
-was made for the present wording, under the present checks. The server
+A translation fails a check when a kept verdict is negative and still applies:
+it was made for the present wording, under the present checks. The server
 identifies those checks by a fingerprint that covers every language with a
 translation, so it first reads which languages have one (`RatedLanguages`). The
 list of documents uses the same condition (`ListDocuments`), and the number that
@@ -244,14 +245,14 @@ The terms, the voice patterns and the checks run on the wording as it is read.
 The terms are matched in memory. The server keeps a copy of them for each
 project and reads them again when their revision has changed.
 A voice score is recorded. When a finding of the score quotes words that the
-translation no longer holds, it is left out. When the voice bound at the point
-cannot be found, `voice` is `unread`. A stream records no changes of the source,
-so a request with no edition has `change` as `not_kept`.
+translation no longer contains, it is left out. When the voice bound at the
+point cannot be found, `voice` is `unread`. A stream records no changes of the
+source, so a request with no edition has `change` as `not_kept`.
 
 A `term`, `finding` or `voice` mark has a `fix` where `check.Fix` finds one. The
 server leaves it out of the source of an item that a connector or a push owns,
 as the changes route rejects that edit. In a translation the words are found by
-their text, so words that stand there twice have no fix. A client sends the fixes
+their text, so words that occur there twice have no fix. A client sends the fixes
 to one of two routes, which take the same change set:
 
 ```text
@@ -278,7 +279,7 @@ rung is not reached for it. The reason is `no_copy` when the format's reader is 
 `format.PreviewBuilder`, and `no_rendering` when it is not.
 
 The Markdown renderer writes each table cell as a paragraph. When the response
-holds a cell and the stored rendering does not mark it inside a table cell
+contains a cell and the stored rendering does not mark it inside a table cell
 (`editor.PreviewDrawsCell`), the reason is `no_table`.
 
 ## Words {#words}
@@ -318,7 +319,7 @@ the address without them, before it starts either library. The words then live
 in the state of the history entry, which survives a reload.
 
 Inside the web app a place is opened with `passagePage`. It gives the router the
-words as history state, so no address the app goes to holds them.
+words as history state, so no address the app goes to contains them.
 
 A link pasted over the address of an open page loads nothing. The page then
 calls the browser's own `replaceState` first. A reporting library wraps the
@@ -333,7 +334,7 @@ out by the modules the web uses, which import neither React nor the browser:
 | Module of `packages/ui/src/components` | What the phone takes from it |
 | --- | --- |
 | `passage/place.ts` | the marks and looks in their place, and the units as lines by role |
-| `passage/marks.ts` | how a mark stands, and what was not checked |
+| `passage/marks.ts` | the state of a mark, and what was not checked |
 | `passage/grow.ts`, `passage/tables.ts` | the pages of a document as one passage, and the headings of a table that begins further up |
 | `preview/tableGrid.ts` | the rows and columns of a table |
 

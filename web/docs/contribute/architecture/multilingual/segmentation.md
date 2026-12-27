@@ -158,7 +158,7 @@ downloads nothing.
 
 `llm` calls a configured model to chunk text semantically. It writes the
 `llm-chunk` layer instead of the sentence layer. This coarser layer for
-long-form prose sits beside the sentence segmentation and leaves it in place.
+long-form prose is stored beside the sentence segmentation and leaves it in place.
 
 ## Selecting an engine {#selecting-an-engine}
 

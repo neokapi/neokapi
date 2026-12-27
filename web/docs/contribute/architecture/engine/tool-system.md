@@ -76,13 +76,13 @@ the capability-typed handler that is set, and other Part types to their
 `Handle*Fn`. It passes unhandled Part types through unchanged. Concrete tools
 embed `BaseTool` and set only the handlers they need. A tool that needs the full
 stream (batching, 1→N fan-out, cross-block state) overrides `Process` directly.
-It writes a held block through `tool.WriteAs`. `tool.WriteAs` passes a view of
+It writes a buffered block through `tool.WriteAs`. `tool.WriteAs` passes a view of
 the block to a typed handler and returns any write the view could not apply.
 
 A block handler that calls `Drop()` on its view, or a `Handle*Fn` that returns
 nil, removes that Part from the stream, and nothing is emitted in its place. A
 tool that overrides `Process` reports such a Part through `tool.LeftParts`. What
-the output file holds for it is a matter of
+the output file contains for it is a matter of
 [the write stage](processing-engine.md#the-write-stage).
 
 `tool.RetryTool` retries a `BaseTool`'s capability-typed block handler, with

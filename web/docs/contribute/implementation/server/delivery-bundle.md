@@ -89,7 +89,7 @@ position at the time of publication. `run_id`, `server_version` and
 }
 ```
 
-A language `kapi.yaml` freezes (`defaults.frozen_languages`) carries
+A language `kapi.yaml` freezes (`defaults.frozen_languages`) has
 `"frozen": true` in its summary. The field is left out for a target language.
 
 Maps are written in key order and the manifest contains no timestamp, so the same
@@ -126,7 +126,7 @@ same bytes. A reader accepts lines up to 16 MiB.
 `source` and `target` are segments of sync runs, in the same shape a pull uses
 (`client.SyncSegment`). A reader matches a record to a local block by `name`,
 or by `source_text` when the block has no name. The pull gate compares `source`
-with the local source and holds the record back when they differ.
+with the local source and leaves the record out when they differ.
 
 `provenance.origin` is `ai`, `memory`, `human` or `unknown`. `review` is the
 target status: empty (read as `new`), `draft`, `translated` or `established`.
@@ -138,8 +138,8 @@ from the current source. `checks.rules` lists the failing rules, if any.
 A bar has the fields `origins`, `min_review`, `no_failing_checks` and `default`.
 An empty `origins` allows every origin, and an empty `min_review` allows every
 state. `Bar.Admits` checks the fields in that order and returns the first that
-fails: `origin`, `review` or `checks`. The manifest counts held translations
-under those names in `held_by`.
+fails: `origin`, `review` or `checks`. The manifest counts the translations that
+are left out under those names in `held_by`.
 
 ## Reader rules {#reader}
 

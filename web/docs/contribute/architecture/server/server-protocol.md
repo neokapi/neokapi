@@ -103,7 +103,7 @@ unchanged.
 | Reads and writes the project's files; the writer is responsible for format fidelity | Stores each stream's blocks, translations and assets |
 | `kapi.yaml` is authoritative for structure and governance | Stores the governance a push contains and resolves it the same way a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
 | Scans files and declares the items it read | Assigns each item its identity and keeps it across renames |
-| Sends the translations its files hold ([Push, pull and the sync tree](push-and-pull.md#translations-in-files)) | Names the blocks it has no translation of, and takes translations for those only |
+| Sends the translations in its files ([Push, pull and the sync tree](push-and-pull.md#translations-in-files)) | Names the blocks it has no translation of, and takes translations for those only |
 | Gates every translation it writes ([Push, pull and the sync tree](push-and-pull.md#the-pull-gate)) | Drafts, recycles and checks on its own keys ([The update loop on the server](server-convergence.md)) |
 | Records decisions in the workspace log | Is authoritative for the verdicts it accepts ([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)) |
 | Falls back to the last known translations, then to source | Publishes delivery bundles ([Content delivery](content-delivery.md)) |
@@ -129,7 +129,7 @@ server binding has two fields.
 - `converge:` `on-push` (the default) or `manual`. With `on-push`, the server
   starts a run when a push stores content. With `manual`, a push transfers
   content without starting a run. In either mode a client can request a run
-  and the server can [resume held work](server-convergence.md#a-run).
+  and the server can [resume work on hold](server-convergence.md#a-run).
 
 The extension also has a `stream:` field, the stream a checkout syncs with
 ([Streams and previews](streams-and-previews.md#choosing-a-stream)). A `kapi.yaml`
@@ -169,7 +169,7 @@ A **claim** ends in one of three ways:
   finishes what the first began.
 
 From the moment the project is in a workspace, the token opens nothing. It reads
-and pushes nothing, and a connection it holds ends. The one request that still
+and pushes nothing, and an open connection with it ends. The one request that still
 takes it is the claim of the person whose workspace the project is in. A client
 keeps its claim token until the server has confirmed the claim.
 
@@ -260,7 +260,7 @@ unavailable. The codes kapi branches on are listed in the
 A server that cannot read what a request depends on must return a 5xx. With a
 403, a 404 or a 409, the server would report something about the request that it
 has not checked, and kapi would stop, or treat the server as older. The cause
-stays in the server's log under the reference, and `message` holds no text of a
+stays in the server's log under the reference, and `message` contains no text of a
 database or of another service.
 
 ## Consequences {#consequences}

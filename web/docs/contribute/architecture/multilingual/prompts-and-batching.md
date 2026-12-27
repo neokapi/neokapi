@@ -17,7 +17,7 @@ design questions. If each place in the code handles them separately, the same
 defect appears in three places:
 
 1. **What is in a prompt, and who owns each part of it?** If a prompt is written
-   inline where it is called, the user, the docs and the tests cannot see it.
+   inline where it is called, the user, the docs and the tests have no access to it.
 2. **How much content goes into one call?** With a form field for the batch
    size, the user must enter a number that nobody has the information to choose.
 3. **What happens when the content is hostile, or only looks hostile?** If kapi
@@ -240,8 +240,8 @@ providers keep the free-text reply, for the reason given under batch size.
 
 ## Draft validation {#a-draft-is-validated-before-it-is-kept}
 
-A schema fixes where the translation goes, but the model still chooses what
-goes in the field. Before kapi writes any reply, batched or single, it runs the
+A schema fixes where the translation goes, but what goes in the field still
+comes from the model. Before kapi writes any reply, batched or single, it runs the
 checks that a stored translation would fail anyway: placeholders and inline
 codes present exactly once, no added line breaks, a limited length, and no
 trace of the model reasoning aloud. The exact checks and their limits are in

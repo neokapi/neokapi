@@ -197,7 +197,7 @@ keeps no state between calls.
 
 A command that fails prints the reason on stderr and exits with a code above
 zero. kapi passes the code through and prints nothing more, so with `--json`
-stderr holds the plugin's one object. A plugin that a signal ends prints no
+stderr contains the plugin's one object. A plugin that a signal ends prints no
 reason, so kapi reports that failure itself.
 
 #### Extending an existing command {#command-contributions}
@@ -327,13 +327,13 @@ requests that run inside the CLI and those that go through the plugin.
 
 A manifest that declares a top-level key `kapi.yaml` no longer has, as a plugin
 released before the key was renamed does, has that extension skipped. kapi
-warns on each run with the plugin's update command, since project manifests now carry
+warns on each run with the plugin's update command, since project manifests now use
 the replacing key and no plugin would read it.
 
 The plugin's per-machine settings (`config_namespaces`) live in the config file
 of the namespace's `app`, under the user config directory. `<APP>_CONFIG_DIR`
 moves it, and without that variable `KAPI_CONFIG_DIR` does. The server plugin's
-app is `kapi-server`, which also holds the sign-in metadata (`auth.json`), so
+app is `kapi-server`, which also contains the sign-in metadata (`auth.json`), so
 either variable moves both.
 
 ### Missing-plugin verbs {#missing-plugin-verbs}

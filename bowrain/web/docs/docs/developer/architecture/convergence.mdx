@@ -1,6 +1,6 @@
 ---
 title: Server runs
-description: How Bowrain keeps every stream up to date. Work is marked when something changes, one server works a stream at a time, and gates hold work instead of failing it.
+description: How Bowrain keeps every stream up to date. Work is marked when something changes, one server works a stream at a time, and gates pause work instead of failing it.
 ---
 
 import { KapiLink } from "@neokapi/docs-shared";
@@ -31,16 +31,16 @@ the latest decision it failed for, and for no other.
 ## One server per stream {#one-server-per-stream}
 
 Every server runs a **reconciler**. It looks for streams with marks, main
-first, and works each under a **lease** held in PostgreSQL. A lease gives one
-server a stream at a time, and any number of servers share the load. A server
-that stops gives up its leases and leaves its runs open for another to adopt.
-A server that crashes loses its leases when they expire.
+first, and works each under a **lease** stored in PostgreSQL. A lease gives
+one server a stream at a time, and any number of servers share the load. A
+server that stops gives up its leases and leaves its runs open for another to
+adopt. A server that crashes loses its leases when they expire.
 
 The reconciler does not draft. It enqueues drafting jobs, which the worker
 runs against the AI provider, and it reads their results back to determine the
 next pass.
 
-## Gates hold, they don't fail {#gates-hold}
+## Gates pause work {#gates-hold}
 
 Before a job is queued, gates check that it can succeed: the workspace has
 credits and is under its AI limit, the AI service is up, the source is
@@ -73,7 +73,7 @@ person's translation returns it; a manager can also send it back.
 
 A language's ship state, its on-brand rate, the review pages and bulk approval
 apply the same test to each translation: does it pass the checks, the terms and
-the voice in force where its item sits? A page that holds the text runs the test
+the voice in force where its item is? A page that has the text runs the test
 there. A page that counts a whole project reads kept verdicts. A kept verdict
 records which words it covers and a fingerprint of the rules it was made with.
 It counts only while both are the present ones. When the words, a term
@@ -93,12 +93,12 @@ again.
   be read, Bowrain stores no verdict and shows the state as unavailable. When
   the voice bound to a place is gone or can't be used, its translations have no
   result, and the language doesn't ship until a usable voice is bound.
-- **A rejected wording holds its language back.** The state counts the
+- **A rejected wording stops its language from shipping.** The state counts the
   translations that still have the wording rejected in their latest decision. A
   delivery leaves out the same translations by the same rule. An approval or
   another wording ends it. A text that runs no longer draft, because its drafts
-  were rejected too often, still holds the language back.
-- **An average counts the translations the project holds now.** A verdict keeps
+  were rejected too often, still stops the language from shipping.
+- **An average counts the translations the project has now.** A verdict keeps
   the voice score of the words it judged, and the voice averages add those
   scores up. The state each day ends with is kept, one per day. A day that ended
   with translations still waiting is not compared with the others.
@@ -109,7 +109,7 @@ again.
 - **A translation that is its source's text withholds nothing from a site.** It
   fails the checks and waits for a person. A site shows the same words with the
   language as without it, so the public manifest goes on offering the language
-  when nothing else holds it back.
+  when there is no other reason to withhold it.
 - **A change of the checks announces nothing.** When Bowrain itself starts to
   check something new, the failures it finds are shown and not announced. The
   first translation that fails after that is.

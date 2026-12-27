@@ -1,6 +1,6 @@
 ---
 title: Connectors
-description: How Bowrain exchanges content with the systems that hold it, from a content platform it reaches into to a developer's checkout that pushes to it.
+description: How Bowrain exchanges content with the systems that store it, from a content platform it reaches into to a developer's checkout that pushes to it.
 ---
 
 import { KapiLink } from "@neokapi/docs-shared";
@@ -35,17 +35,17 @@ that contract, and a delivery to a connector that lacks it fails.
 
 A delivery hands over translations, each with the identity of the text it was
 made for and without that text. The connector finds the document in the
-repository, reads it as it stands and writes the translations into it. The
-contract carries nothing a file could be built from, so a repository gets no
+repository, reads its current text and writes the translations into it. The
+contract contains nothing a file could be built from, so a repository gets no
 file its own branch gives no document for. Where only the translation is on the
 branch, the connector updates its entries by key, with the translations recorded
 as made or approved for the present text. A file the repository keeps as a link
 is not written: the write would change the file the link leads to.
 
-A file of a bilingual format holds translations into one language, and has the
-code of that language in it. A delivery keeps the spelling of the code in the
-file. A file in another language, or one whose language can't be read, stays as
-it is.
+A file of a bilingual format contains translations into one language, and has
+the code of that language in it. A delivery keeps the spelling of the code in
+the file. A file in another language, or one whose language can't be read,
+stays as it is.
 
 A delivery leaves out a translation recorded as made for other words, and one in
 the wording a reviewer rejected. The project keeps such a one until a new draft
@@ -53,12 +53,12 @@ or a person replaces it. A translation with no words in it, and one of a text th
 isn't for translation, stay behind as well.
 
 A link, an image or another inline code belongs to the document and not to the
-words, so a delivered translation holds those of the document on the branch. The
-contract carries the codes a translation was made with, without the words of the
-text. Where the document has the same ones, the translation is written as it is,
-with what a person changed in them for the language. Where its codes no longer
-pair up with those of the translation, the text stays in the language of the
-document.
+words, so a delivered translation has those of the document on the branch. The
+contract includes the codes a translation was made with, without the words of
+the text. Where the document has the same ones, the translation is written as it
+is, with what a person changed in them for the language. Where its codes no
+longer pair up with those of the translation, the text stays in the language of
+the document.
 
 The connector reports what it left out and why, in the pull request and to the
 server. The server keeps the outcome of the last delivery on the connector, in
@@ -87,12 +87,12 @@ next one finds them unchanged.
 
 Translations in fetched content follow the review rules of a push. A status
 in the content is never a verdict, so a translation marked as reviewed is
-stored as translated. Wording the project already holds keeps its status.
-A fetch has no author and never replaces an approved translation: the
-project keeps the approved wording, and the fetch result lists the
-upstream wording as not taken. A file uploaded in the editor follows the
-same rules, except that an uploader who reviews the language replaces an
-approved translation, and the new wording waits for review.
+stored as translated. Wording the project already has keeps its status. A
+fetch has no author and never replaces an approved translation: the project
+keeps the approved wording, and the fetch result lists the upstream wording as
+not taken. A file uploaded in the editor follows the same rules, except that
+an uploader who reviews the language replaces an approved translation, and the
+new wording waits for review.
 
 The forge connector is the repository case. A webhook, or the Bowrain GitHub
 App, notifies the server of pushes and pull requests. The server delivers

@@ -117,7 +117,7 @@ consumes and drops the element.
 
 ## The operator dictionary and m:nor distinction {#the-operator-dictionary-and-mnor-distinction}
 
-`opdict.go` holds both the run-text tokenizer and the glyph→LaTeX maps.
+`opdict.go` contains both the run-text tokenizer and the glyph→LaTeX maps.
 
 ### Math typography vs. normal-text prose {#math-typography-vs-normal-text-prose}
 
@@ -168,7 +168,7 @@ untouched. `nor.go` implements this as a byte-offset splice.
 
 `scanNorTexts` streams the namespace-wrapped fragment with a second, independent
 `xml.Decoder` and tracks three booleans: `inRun` (inside `<m:r>`), `isNor`
-(an `<m:nor/>` seen inside the current run), and `inMT` (inside `<m:t>`). When
+(an `<m:nor/>` found inside the current run), and `inMT` (inside `<m:t>`). When
 character data is read inside a nor-flagged `<m:t>`, it records the span. The
 byte range is taken from `xml.Decoder.InputOffset()`:
 
@@ -292,7 +292,7 @@ unaffected.
 | 6 | `box` / `borderBox` / `phant` | Reduced to their inner `<m:e>`; border-box rendering and phantom (invisible-spacing) semantics are dropped. | `omml.go` `node` (`box`/`borderBox`/`phant` → `arg`) |
 | 7 | Run-text tokenization | Whitespace inside a math `<m:t>` is dropped; a maximal letter run becomes a single `Ident`, so a typed multi-letter token (e.g. `sin` not wrapped in `<m:func>`) renders as one identifier rather than a recognized function. | `opdict.go` `classifyRunText` |
 | 8 | Unknown accent glyph | An accent glyph absent from `accentLaTeX` falls back to `\hat` in LaTeX (lossy default). | `latex.go` `Accent`; `opdict.go` `accentLaTeX` |
-| 9 | `GroupChr` in LaTeX | The actual group character (`Chr`) is ignored in LaTeX; output is always `\overbrace`/`\underbrace` chosen by `Pos`. (MathML preserves the glyph.) | `latex.go` `GroupChr` vs. `mathml.go` `GroupChr` |
+| 9 | `GroupChr` in LaTeX | The actual group character (`Chr`) is ignored in LaTeX; output is always `\overbrace`/`\underbrace` selected by `Pos`. (MathML preserves the glyph.) | `latex.go` `GroupChr` vs. `mathml.go` `GroupChr` |
 
 ## Related {#related}
 
