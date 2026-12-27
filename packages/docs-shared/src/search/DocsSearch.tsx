@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import { usePluginData } from "@docusaurus/useGlobalData";
-import { hasWord, searchWords } from "./searchWords";
+import { hasWord, searchWords, titleFirst } from "./searchWords";
 import "./DocsSearch.css";
 
 /** The texts of the search. Each site passes its own, so that its build translates them. */
@@ -75,6 +75,10 @@ export default function DocsSearch({ labels }: { labels: DocsSearchLabels }) {
   const [results, setResults] = useState<Result[] | null>(null);
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState(false);
+  /** The words the results on view belong to. */
+  const answered = useRef("");
+  /** Enter was pressed before the results of the words as typed were there. */
+  const goToFirst = useRef(false);
 
   const load = useCallback(() => {
     pagefind.current ??= loadPagefind(`${baseUrl}${directory}/pagefind.js`, baseUrl);
@@ -116,6 +120,7 @@ export default function DocsSearch({ labels }: { labels: DocsSearchLabels }) {
   }, [open]);
 
   useEffect(() => {
+    goToFirst.current = false;
     const query = searchWords(words);
     if (!query) {
       setResults(null);
@@ -130,9 +135,12 @@ export default function DocsSearch({ labels }: { labels: DocsSearchLabels }) {
         const pages = await Promise.all(found.results.slice(0, READ).map((r) => r.data()));
         if (!current) return;
         const matching = pages.filter((page) => hasWord(page.excerpt, query));
-        setResults(inOrder(matching.map(toResult)).slice(0, SHOWN));
+        const ordered = inOrder(matching.map(toResult), query).slice(0, SHOWN);
+        answered.current = words;
+        setResults(ordered);
         setActive(0);
         setFailed(false);
+        if (goToFirst.current && ordered.length > 0) window.location.assign(ordered[0].href);
       } catch {
         if (current) setFailed(true);
       }
@@ -143,6 +151,11 @@ export default function DocsSearch({ labels }: { labels: DocsSearchLabels }) {
   }, [words, load]);
 
   const onInputKey = (event: React.KeyboardEvent) => {
+    if (event.key === "Enter" && answered.current !== words) {
+      event.preventDefault();
+      goToFirst.current = true;
+      return;
+    }
     if (!results?.length) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -258,9 +271,18 @@ async function loadPagefind(src: string, baseUrl: string): Promise<Pagefind> {
   return module;
 }
 
-/** The results as Pagefind ranks them, with the pages about the internals last. */
-function inOrder(results: Result[]): Result[] {
-  return [...results.filter((r) => !r.internal), ...results.filter((r) => r.internal)];
+/** The results by title and then as Pagefind ranks them, with the pages about the internals last. */
+function inOrder(results: Result[], query: string): Result[] {
+  return [
+    ...titleFirst(
+      results.filter((r) => !r.internal),
+      query,
+    ),
+    ...titleFirst(
+      results.filter((r) => r.internal),
+      query,
+    ),
+  ];
 }
 
 function toResult(page: PageData): Result {
