@@ -564,6 +564,8 @@ func jobKindProse(kind string) string {
 	switch kind {
 	case "sync":
 		return "push"
+	case "extraction":
+		return "term extraction"
 	case "model-sweep":
 		return "model evaluation"
 	case "":
@@ -617,8 +619,9 @@ func failureReason(ev platev.Event) string {
 
 // eventFailureClass is the class of a failed job's failure: the one the worker
 // recorded, when the event carries the field (the translation worker always
-// sends it, empty for the work's own failure), or, for a queue whose rows
-// carry none (extraction, context scans), the one its text reads as.
+// sends it, empty for the work's own failure; the extraction worker sends it
+// for a failure of the workspace's own AI provider), or, for an event without
+// one, the class its text reads as.
 func eventFailureClass(ev platev.Event) resilience.FailureClass {
 	if c, recorded := ev.Data["error_class"]; recorded {
 		return resilience.FailureClass(c)

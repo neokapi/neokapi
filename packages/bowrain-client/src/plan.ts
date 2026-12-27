@@ -177,6 +177,11 @@ export interface PlanScan {
   progress: number;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Why a job proposing target terms failed, when the cause is the AI provider
+   * the workspace configured.
+   */
+  error?: string;
 }
 
 /**
@@ -420,6 +425,7 @@ interface ServerPlanScan {
   progress: number;
   created_at: string;
   updated_at: string;
+  error?: string;
 }
 
 interface ServerPlanRule {
@@ -546,6 +552,7 @@ export function planScanFromServer(s: ServerPlanScan): PlanScan {
     progress: s.progress,
     createdAt: s.created_at,
     updatedAt: s.updated_at,
+    ...(s.error ? { error: s.error } : {}),
   };
 }
 

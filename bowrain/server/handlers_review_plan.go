@@ -244,6 +244,9 @@ type planScanDTO struct {
 	Progress  int    `json:"progress"`
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
+	// Error is why a job that proposes terms failed, for a failure of the
+	// workspace's own AI provider, which somebody in the workspace can repair.
+	Error string `json:"error,omitempty"`
 }
 
 type planExceptionsDTO struct {

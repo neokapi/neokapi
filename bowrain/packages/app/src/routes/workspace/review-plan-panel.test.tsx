@@ -155,6 +155,45 @@ describe("the review plan", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("shows why term proposals stopped on the workspace's own AI provider", async () => {
+    const job = {
+      id: "job-1",
+      status: "failed",
+      progress: 0,
+      created_at: "2026-11-20T00:00:00Z",
+      updated_at: "2026-11-20T00:01:00Z",
+    };
+    const reason = "The AI provider configured for this workspace rejected the request.";
+    const served = counting(2);
+    setup(["view_content"], "main", {
+      ...served,
+      context: { ...served.context, proposals: { ...job, error: reason } },
+    });
+    const shown = await screen.findByTestId("plan-proposals-error");
+    expect(shown).toHaveTextContent("Term proposals stopped.");
+    expect(shown).toHaveTextContent(reason);
+    expect(shown).toHaveTextContent("Term proposals start again with the next push.");
+  });
+
+  it("shows no reason for any other failed proposal job", async () => {
+    const served = counting(2);
+    setup(["view_content"], "main", {
+      ...served,
+      context: {
+        ...served.context,
+        proposals: {
+          id: "job-1",
+          status: "failed",
+          progress: 0,
+          created_at: "2026-11-20T00:00:00Z",
+          updated_at: "2026-11-20T00:01:00Z",
+        },
+      },
+    });
+    expect(await screen.findByTestId("review-plan")).toBeVisible();
+    expect(screen.queryByTestId("plan-proposals-error")).toBeNull();
+  });
+
   it("writes one of a thing in the singular, and names each language", async () => {
     setup(["view_content"], "main", counting(1));
     const panel = await screen.findByTestId("review-plan");

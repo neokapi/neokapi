@@ -59,6 +59,12 @@ var (
 
 // use makes ai the platform AI of the fixture.
 func (ai *termsAI) use(f *contextScanFixture) {
+	f.deps.Platform = &PlatformProviderConfig{Provider: string(termsAIProvider), Model: ai.register()}
+}
+
+// register makes ai answer for a model of termsAIProvider, and returns the
+// model's name.
+func (ai *termsAI) register() string {
 	registerTermsAI.Do(func() {
 		aiprovider.RegisterProvider(aiprovider.ProviderInfo{Name: termsAIProvider, Label: "Terms test", Local: true},
 			func(cfg aiprovider.Config) aiprovider.LLMProvider {
@@ -70,7 +76,7 @@ func (ai *termsAI) use(f *contextScanFixture) {
 	})
 	name := id.New()
 	termsAIs.Store(name, ai)
-	f.deps.Platform = &PlatformProviderConfig{Provider: string(termsAIProvider), Model: name}
+	return name
 }
 
 func (ai *termsAI) answer(_ context.Context, messages []aiprovider.Message, schema aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {

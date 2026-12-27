@@ -103,7 +103,11 @@ func publishJobFailed(bus platev.EventBus, job *TranslationJob, cause string) {
 //
 // The extraction row carries the workspace slug and no workspace id, so the
 // event carries the slug alone and the summons resolves the id from it.
-func publishExtractionJobFailed(bus platev.EventBus, job *ExtractionJob, cause string) {
+//
+// For a failure of the workspace's own AI provider the event contains its class,
+// as it does for a draft (publishJobFailed). The text alone reads as a failure
+// of the platform's provider, which nobody in the workspace is told of.
+func publishExtractionJobFailed(bus platev.EventBus, job *ExtractionJob, cause error) {
 	if bus == nil || job == nil {
 		return
 	}
@@ -111,7 +115,11 @@ func publishExtractionJobFailed(bus platev.EventBus, job *ExtractionJob, cause s
 		"workspace_slug": job.WorkspaceSlug,
 		"job_id":         job.ID,
 		"job_kind":       "extraction",
-		"error":          failureSummary(cause),
+		"error":          failureSummary(cause.Error()),
+	}
+	if class, own := ownProviderClass(cause); own {
+		data["error_class"] = string(class)
+		data["error_quota"] = strconv.FormatBool(resilience.IsProviderQuota(cause))
 	}
 	putIfSet(data, "item", job.ItemName)
 	putIfSet(data, "target_locale", job.Locale)

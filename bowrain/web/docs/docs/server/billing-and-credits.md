@@ -104,7 +104,7 @@ count.
 | --- | --- |
 | Drafting translations in a run | By itself after a push, an uploaded file or new content from a connected site, unless the project [waits](/server/staying-up-to-date#draft-at-once-or-wait). Also when somebody starts a run |
 | Reading new content for terms, and proposing them in your languages | By itself, after a push or when a language is added. Also when somebody starts it |
-| A [context scan](/server/context-scan#credits-and-quota) | When somebody starts one |
+| A [context scan](/server/context-scan#credits-and-quota) | When somebody starts one. A scan for terms also starts by itself after a push, for a new project or when its content has grown |
 | **Suggest a rewrite** in the [phone app](/server/review-on-your-phone#fix-a-translation) | When somebody taps it |
 | An AI step in a flow that an [automation](/server/automation) runs | With the automation |
 
@@ -126,10 +126,21 @@ To buy a pack, the owner selects **Buy credits**. Bowrain never buys one by itse
 
 On any plan, you can add the key of your own AI provider in **Settings**, under
 **Connections**. Work that runs on your own key uses no Bowrain credits, and you pay the
-provider directly.
+provider directly. If you saved several providers, Bowrain uses the one you added or changed
+last.
 
-Context scans and the reading of new content for terms always run on Bowrain's AI, so they
-use credits also when you have a key.
+| Work | With your own key |
+| --- | --- |
+| Drafting | Runs on your key and uses no credits |
+| Reading new content for terms, and proposing them in your languages | Runs on your key and uses no credits. It also runs when the workspace has no credits left |
+| Context scans, and **Suggest a rewrite** in the phone app | Run on Bowrain's AI and use credits |
+| An AI step in a flow that an automation runs | Runs on Bowrain's AI and uses credits, unless the step sets a provider of its own |
+
+If your provider rejects the key, or its quota is used up, the work stops. It never
+continues on Bowrain's AI. An owner or admin corrects the key under **Connections**.
+
+Term work also needs a model that returns structured answers (JSON). When the proposing of
+terms stops, **Review plan** shows the reason. It starts again with the next push.
 
 ### When credits run out {#when-credits-run-out}
 

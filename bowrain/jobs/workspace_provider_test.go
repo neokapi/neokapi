@@ -83,11 +83,10 @@ func TestResolveExtractionProviderPrefersTheWorkspaceKey(t *testing.T) {
 			wantName:   aiprovider.Demo,
 		},
 		{
-			name:       "a failed lookup falls back to the platform",
-			store:      fakeWorkspaceProviders{saved: saved, latestErr: assert.AnError},
-			workspace:  "ws-byo",
-			wantSource: ProviderSourcePlatform,
-			wantName:   aiprovider.Demo,
+			name:      "a failed lookup is an error, not a reason to use the platform",
+			store:     fakeWorkspaceProviders{saved: saved, latestErr: assert.AnError},
+			workspace: "ws-byo",
+			wantErr:   true,
 		},
 		{
 			name:      "a found config that cannot be resolved is an error",

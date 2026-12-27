@@ -465,7 +465,7 @@ func (m *Mailer) renderReviewRequest(locale string, data ReviewRequestData) (str
 type JobFailedData struct {
 	// WorkspaceName is the human-readable workspace name.
 	WorkspaceName string
-	// JobKind names the work in prose: "translation", "push", "extraction".
+	// JobKind names the work in prose: "translation", "push", "term extraction".
 	JobKind string
 	// Subject is what the job was working on: an item and locale, or a project.
 	Subject string
@@ -518,7 +518,7 @@ func (m *Mailer) renderJobFailed(locale string, data JobFailedData) (string, err
 type JobFailuresData struct {
 	// WorkspaceName is the human-readable workspace name.
 	WorkspaceName string
-	// JobKind names the work in prose: "translation", "push", "extraction".
+	// JobKind names the work in prose: "translation", "push", "term extraction".
 	JobKind string
 	// Count is how many jobs had failed for this reason when the mail was
 	// written, as a decimal string.

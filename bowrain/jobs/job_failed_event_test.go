@@ -177,7 +177,7 @@ func TestPublishExtractionJobFailed(t *testing.T) {
 		ProjectID:     "proj-1",
 		ItemName:      "en.json",
 		Locale:        "en",
-	}, "extract terms: model refused")
+	}, errors.New("extract terms: model refused"))
 
 	ev := bus.published()[0]
 	assert.Equal(t, platev.EventFlowFailed, ev.Type)
@@ -185,6 +185,7 @@ func TestPublishExtractionJobFailed(t *testing.T) {
 	assert.Equal(t, "extraction", ev.Data["job_kind"])
 	assert.Equal(t, "acme", ev.Data["workspace_slug"])
 	assert.Equal(t, "ext-1", ev.Data["job_id"])
+	assert.NotContains(t, ev.Data, "error_class", "the class of any other failure is read from its text")
 }
 
 func boolToInt(b bool) int {

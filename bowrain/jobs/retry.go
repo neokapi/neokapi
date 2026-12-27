@@ -162,10 +162,14 @@ func (e *deferredError) Unwrap() error { return e.err }
 //
 // Work that panicked is tried again too, within the same attempt limit: a
 // panic can depend on what else was running. So is a translation whose
-// governing context could not be read (ContextUnreadError). A part that can
+// governing context could not be read (ContextUnreadError), and work whose
+// workspace's own AI provider could not be read (ProviderUnreadError). A part that can
 // never be read, such as a stored voice profile that does not decode, ends with
 // the last attempt.
 func isTransientError(err error) bool {
+	if _, ok := errors.AsType[*ProviderUnreadError](err); ok {
+		return true
+	}
 	return panicked(err) || ContextUnread(err) != nil || resilience.IsUpstreamFailure(err)
 }
 
