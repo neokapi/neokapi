@@ -43,3 +43,31 @@ func TestContextChange_RoundTrip(t *testing.T) {
 
 	assert.Empty(t, ParseContextChange(map[string]string{"counts": "not json"}).Counts)
 }
+
+// The signed-in member's name goes on a person's change. An agent or a tool
+// keeps its own, and one without a name has an empty actor_name in the data, so
+// a publisher does not fill in the member's.
+func TestContextChange_BySignedIn(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change ContextChange
+		want   string
+		held   bool
+	}{
+		{"a person", ContextChange{ActorKind: ContextActorPerson}, "Ada", true},
+		{"no kind", ContextChange{}, "Ada", true},
+		{"a person who is named", ContextChange{ActorKind: ContextActorPerson, ActorName: "Bo"}, "Bo", true},
+		{"an agent", ContextChange{ActorKind: ContextActorAgent, ActorName: "claude-code"}, "claude-code", true},
+		{"an agent without a name", ContextChange{ActorKind: ContextActorAgent}, "", true},
+		{"a tool without a name", ContextChange{ActorKind: ContextActorTool}, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.change.BySignedIn("Ada")
+			name, held := tc.change.Data()["actor_name"]
+			assert.Equal(t, tc.want, name)
+			assert.Equal(t, tc.held, held)
+		})
+	}
+	_, held := ContextChange{ActorKind: ContextActorPerson}.Data()["actor_name"]
+	assert.False(t, held, "a person without a name leaves it to the publisher")
+}
