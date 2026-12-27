@@ -15,7 +15,11 @@ forbids it. The server checks the requested effect where it will land.
 A sign-in establishes identity. A workspace membership provides a role.
 A project membership can narrow or change the effective role. Language
 and coordinate restrictions limit the part of a project a grant covers.
-An empty restriction covers the whole project. When the server can't read
+An empty restriction covers the whole project. A person whose grant includes
+the permission to change the voice or the terms is an editor, with a
+restriction or without one. No separate record marks somebody as an editor.
+A built-in role that is added later reaches the workspaces that exist, and
+the roles they have stay as they are. When the server can't read
 a stored restriction, it rejects the request.
 A tool acts under its own restrictions, including the scope of its token.
 A token scope bound to a project grants on that project only. The token has no

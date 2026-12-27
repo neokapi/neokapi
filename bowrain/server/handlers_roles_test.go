@@ -51,7 +51,7 @@ func TestListRoleTemplates(t *testing.T) {
 
 	var roles []json.RawMessage
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &roles))
-	assert.Len(t, roles, 5, "should return 5 default role templates")
+	assert.Len(t, roles, len(platauth.DefaultRoleTemplates), "every built-in role is listed")
 }
 
 func TestCreateRoleTemplate(t *testing.T) {
@@ -83,7 +83,7 @@ func TestCreateRoleTemplate(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	var roles []json.RawMessage
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &roles))
-	assert.Len(t, roles, 6)
+	assert.Len(t, roles, len(platauth.DefaultRoleTemplates)+1)
 }
 
 func TestUpdateRoleTemplate(t *testing.T) {
@@ -144,7 +144,7 @@ func TestDeleteRoleTemplate(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusNoContent, rec.Code)
 
-	// Verify it's gone (back to 5 defaults).
+	// Verify it's gone (back to the built-in roles).
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/"+wsSlug+"/roles", nil)
 	req.Header.Set("Authorization", "Bearer "+jwt)
 	rec = httptest.NewRecorder()
@@ -153,7 +153,7 @@ func TestDeleteRoleTemplate(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	var roles []json.RawMessage
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &roles))
-	assert.Len(t, roles, 5)
+	assert.Len(t, roles, len(platauth.DefaultRoleTemplates))
 }
 
 func TestDeleteBuiltinRoleTemplate(t *testing.T) {

@@ -550,7 +550,7 @@ func (d *desktop) keep(t *testing.T, id string) string {
 	return r.ID
 }
 
-// A custodian whose grants name brand=acme pushes the decisions at acme and
+// An editor of brand=acme pushes the decisions at acme and
 // the suggestions anywhere, and a decision at another brand stands as a
 // suggestion. The same holds for a keep recorded through the server, and a
 // keep by a member without the permission to govern is a suggestion too.
@@ -564,7 +564,7 @@ func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 	e := echo.New()
 	srv.registerContextObjectRoutes(e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			c.Set("user_id", "custodian")
+			c.Set("user_id", "editor")
 			setCallerPermissions(c, platauth.PermViewContent|contextObjectWritePermission)
 			setCallerReach(c, acme)
 			return next(c)
@@ -578,7 +578,7 @@ func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 	keptAtAcme := d.keep(t, atAcme.ID)
 	atOther := d.observeAt(t, "sign in", "login", map[string]string{"brand": "other"})
 	require.NoError(t, r.Put(ctx, d.push(t)...), "a decision at acme and a suggestion at other")
-	// The keep at acme is in the custodian's reach, and changes a governed
+	// The keep at acme is in the editor's reach, and changes a governed
 	// term rule, so it waits until another member approves it.
 	approveWaiting(t, srv, pid)
 
@@ -587,16 +587,16 @@ func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	suggested := suggestedOps(t, cs, pid)
 	assert.True(t, suggested[keptAtOther], "a decision at another brand stands as a suggestion")
-	assert.False(t, suggested[keptAtAcme], "a decision at acme is the custodian's")
+	assert.False(t, suggested[keptAtAcme], "a decision at acme is the editor's")
 
-	ledger, err := srv.ContextLedger(ctx, pid, LedgerMember{UserID: "custodian", Permissions: platauth.PermManageTerms | reviewPermission, Reach: acme})
+	ledger, err := srv.ContextLedger(ctx, pid, LedgerMember{UserID: "editor", Permissions: platauth.PermManageTerms | reviewPermission, Reach: acme})
 	require.NoError(t, err)
 	kept, err := ledger.Append(ctx, contextop.Record{Kind: contextop.KindKeep, Target: atOther.ID})
 	require.NoError(t, err)
 	assert.True(t, suggestedOps(t, cs, pid)[kept.ID], "a keep at another brand through the server is a suggestion")
 	dropped, err := ledger.Append(ctx, contextop.Record{Kind: contextop.KindDrop, Target: atAcme.ID})
 	require.NoError(t, err)
-	assert.False(t, suggestedOps(t, cs, pid)[dropped.ID], "a decision at acme is the custodian's")
+	assert.False(t, suggestedOps(t, cs, pid)[dropped.ID], "a decision at acme is the editor's")
 
 	reviewer, err := srv.ContextLedger(ctx, pid, LedgerMember{UserID: "reviewer", Permissions: platauth.PermReview})
 	require.NoError(t, err)
@@ -605,7 +605,7 @@ func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 	assert.True(t, suggestedOps(t, cs, pid)[kept.ID], "a member who may not govern terms suggests")
 }
 
-// reachSQLiteServer serves the context object routes as a custodian holding
+// reachSQLiteServer serves the context object routes as an editor with
 // PermManageTerms over the reach given.
 func reachSQLiteServer(t *testing.T, reach platauth.CoordinateReach) (*echo.Echo, *sqlitestore.SQLiteStore) {
 	t.Helper()
@@ -616,7 +616,7 @@ func reachSQLiteServer(t *testing.T, reach platauth.CoordinateReach) (*echo.Echo
 	e := echo.New()
 	srv.registerContextObjectRoutes(e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			c.Set("user_id", "custodian")
+			c.Set("user_id", "editor")
 			setCallerPermissions(c, platauth.PermViewContent|contextObjectWritePermission)
 			setCallerReach(c, reach)
 			return next(c)
@@ -625,7 +625,7 @@ func reachSQLiteServer(t *testing.T, reach platauth.CoordinateReach) (*echo.Echo
 	return e, cs
 }
 
-// A custodian bounded to one brand who pushes a decision about a rule that
+// An editor of one brand who pushes a decision about a rule that
 // holds across the whole project records a suggestion.
 func TestContextLedger_ProjectWideDecisionNeedsAnUnboundedReach_SQLite(t *testing.T) {
 	ctx := t.Context()
@@ -639,7 +639,7 @@ func TestContextLedger_ProjectWideDecisionNeedsAnUnboundedReach_SQLite(t *testin
 	rec := r.do(ctx, http.MethodPost, r.base, pushBody(t, d.push(t)))
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	assert.True(t, loggedOps(t, cs, pid)[everywhere.ID], "the observation is held")
-	assert.True(t, suggestedOps(t, cs, pid)[kept], "a project-wide decision outside the custodian's reach is a suggestion")
+	assert.True(t, suggestedOps(t, cs, pid)[kept], "a project-wide decision outside the editor's reach is a suggestion")
 }
 
 // A decision about an operation the project's context does not hold is
@@ -723,7 +723,7 @@ func segmentOf(t *testing.T, writer string, ops ...workspace.Op) workspace.Objec
 	return workspace.Object{Name: workspace.SegmentName(writer, ops[0].ID), Data: data}
 }
 
-// A bounded custodian cannot move a held suggestion into their reach by
+// An editor of a part cannot move a held suggestion into their reach by
 // pushing a copy of it under its id with other coordinates, and a keep riding
 // on the copy is refused with it.
 func TestContextLedger_ForgedCopyOfAHeldOperationIsRefused_SQLite(t *testing.T) {
@@ -739,7 +739,7 @@ func TestContextLedger_ForgedCopyOfAHeldOperationIsRefused_SQLite(t *testing.T) 
 	at := time.Now().UTC()
 	keep := workspace.Op{
 		ID: workspace.NewOpID(at, atOther.ID), Project: "site", Kind: contextop.OpKindPrefix + string(contextop.KindKeep),
-		Payload: []byte(`{"actor":{"kind":"person","name":"custodian"},"target":"` + atOther.ID + `"}`), At: at,
+		Payload: []byte(`{"actor":{"kind":"person","name":"editor"},"target":"` + atOther.ID + `"}`), At: at,
 	}
 	rec := r.do(ctx, http.MethodPost, r.base, pushBody(t, []workspace.Object{segmentOf(t, "forger", forged, keep)}))
 	require.Equal(t, http.StatusConflict, rec.Code)
@@ -834,8 +834,8 @@ func TestContextLedger_SettlingFollowsFromTheLog_SQLite(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 }
 
-// reachServerLedger opens the server ledger of a project for an unbounded
-// custodian.
+// reachServerLedger opens the server ledger of a project for an editor of
+// everything.
 func reachServerLedger(t *testing.T, cs *sqlitestore.SQLiteStore, pid string) (*contextop.Ledger, error) {
 	t.Helper()
 	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores()}
@@ -898,8 +898,8 @@ func TestContextLedger_RecordStampsTheMember_SQLite(t *testing.T) {
 	assert.Positive(t, bySettler, "the settler records under the settling tool")
 }
 
-// An establishment that settling would not record is refused for a bounded
-// custodian, whatever address it claims: the address is the one its evidence
+// An establishment that settling would not record is refused for an editor
+// of a part, whatever address it claims: the address is the one its evidence
 // derives, but it names a scope settling does not give it.
 func TestContextLedger_ForgedEstablishIsRefused_SQLite(t *testing.T) {
 	ctx := t.Context()
@@ -977,7 +977,7 @@ func TestContextLedger_KeepIsGovernedByItsTarget_SQLite(t *testing.T) {
 
 // The permission a decision needs follows what it decides about: keeping a
 // note is voice guidance and needs the voice permission, whatever other
-// permission the member holds, so a terms custodian's keep of a note is a
+// permission the member holds, so a terms editor's keep of a note is a
 // suggestion. A keep naming its target's kind is checked as one that names
 // none.
 func TestContextLedger_DecisionNeedsThePermissionOfItsSubject_SQLite(t *testing.T) {
@@ -1010,7 +1010,7 @@ func TestContextLedger_DecisionNeedsThePermissionOfItsSubject_SQLite(t *testing.
 }
 
 // A settling followed by a later signal on the same suggestion, pushed in one
-// batch by a bounded custodian, is accepted: the later signal was not the
+// batch by an editor of a part, is accepted: the later signal was not the
 // settling's evidence.
 func TestContextLedger_SignalAfterSettlingIsNotItsEvidence_SQLite(t *testing.T) {
 	ctx := t.Context()
@@ -1049,7 +1049,7 @@ func TestContextLedger_SignalAfterSettlingIsNotItsEvidence_SQLite(t *testing.T) 
 // a keep of a note with effect. A keep of a term rule stands as a
 // suggestion, and a blob, which needs the terms permission and governs
 // nothing, is refused.
-func TestContextLedger_VoiceCustodianPushesVoiceDecisionsAlone_SQLite(t *testing.T) {
+func TestContextLedger_VoiceEditorPushesVoiceDecisionsAlone_SQLite(t *testing.T) {
 	ctx := t.Context()
 	_, owner, cs := ledgerSQLiteServer(t)
 	pid := seedContextObjectProject(t, cs)
@@ -1098,7 +1098,7 @@ func TestContextLedger_VoiceCustodianPushesVoiceDecisionsAlone_SQLite(t *testing
 	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	noteKeepOps, err := workspace.DecodeSegment(noteKeep.Data, "site")
 	require.NoError(t, err)
-	assert.False(t, suggestedOps(t, cs, pid)[noteKeepOps[0].ID], "a keep of a note is the voice custodian's")
+	assert.False(t, suggestedOps(t, cs, pid)[noteKeepOps[0].ID], "a keep of a note is the voice editor's")
 
 	blob := []byte("payload")
 	rec = voice.do(ctx, http.MethodPost, base, pushBody(t, []workspace.Object{{Name: workspace.BlobObjectName(workspace.BlobAddress(blob)), Data: blob}}))

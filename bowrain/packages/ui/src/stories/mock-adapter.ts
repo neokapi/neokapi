@@ -1047,13 +1047,13 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       {
         source: "Welcome to Neokapi",
         target: "Bienvenue sur Neokapi",
-        score: 100,
+        score: 1,
         match_type: "exact",
       },
       {
         source: "Welcome to the app",
         target: "Bienvenue dans l'application",
-        score: 85,
+        score: 0.85,
         match_type: "fuzzy",
       },
     ],

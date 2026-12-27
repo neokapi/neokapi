@@ -669,8 +669,8 @@ func (e *projectLimitError) Error() string {
 //
 // A project is a container, not value: customers split and merge them for
 // tooling reasons, so metering one only made them contort their structure to
-// fit the bill. What a plan bounds is the scope of custody (markets and
-// brands) and how many custodians hold it.
+// fit the bill. What a plan bounds is the scope of the context (markets and
+// brands) and how many editors change it.
 //
 // What survives is an abuse guard on Free, which is a different argument: a
 // workspace with no payment instrument can be created by script, and each one

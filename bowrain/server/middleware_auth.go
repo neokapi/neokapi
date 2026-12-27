@@ -917,8 +917,8 @@ func allowsLanguage(c *echo.Context, perm platauth.Permission, locale string) bo
 	return p.ReachesLanguage(locale)
 }
 
-// callerReach is the caller's custody on this request, for the surfaces that
-// report custody rather than enforce it.
+// callerReach is the part of the content the caller's grants reach on this
+// request, for the surfaces that report it and enforce nothing.
 func callerReach(c *echo.Context) platauth.CoordinateReach {
 	p, _ := principalOf(c)
 	return p.Coordinates

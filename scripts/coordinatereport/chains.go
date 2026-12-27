@@ -28,7 +28,7 @@ var chainCases = []struct {
 	priorTarget            string
 	currentSource          string
 	// atAnotherPoint approves the prior answer somewhere else, so the report can
-	// show custody refusing as well as governance refusing.
+	// show an answer left out for its point as well as one left out for its rules.
 	atAnotherPoint bool
 }{
 	{

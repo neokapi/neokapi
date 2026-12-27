@@ -24,7 +24,7 @@ type CoordinateFilter map[string]string
 // A point that omits an axis the filter names does not match. A filter for
 // brand=acme is a claim about acme content, and content that has not said which
 // brand it belongs to sits at the default point, which is a real place with
-// its own custodian rather than a wildcard.
+// editors of its own rather than a wildcard.
 func (f CoordinateFilter) Matches(point map[string]string) bool {
 	for axis, want := range f {
 		if point[axis] != want {

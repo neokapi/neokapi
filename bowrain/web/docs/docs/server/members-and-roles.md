@@ -55,6 +55,7 @@ A role in a project is more exact than the one in the workspace. Pick the projec
 | **Observer** | Read |
 | **Translator** | Write translations |
 | **Reviewer** | Write translations, and approve or reject them |
+| **Editor** | What a reviewer can, and change the terms and the voice |
 | **Developer** | Write translations, edit the original, and manage files, runs, connectors and automation |
 | **Project Admin** | Everything in the project. Takes an [editor seat](/server/billing-and-credits#editors) |
 
@@ -68,20 +69,31 @@ Then limit it, if you want:
   person then reviews, or changes terms, only there. Outside that part, their change is a
   suggestion that somebody else decides.
 
+A workspace that already had a role of its own with the name `editor` keeps that role in
+place of the built-in one.
+
 To change what a role gives, or to make your own, select **Edit roles** under **People**.
 [Permissions](/server/permissions) lists what each one covers.
 
-## Choose who changes the voice and the terms {#editors}
+## Choose who looks after the voice and the terms {#editors}
 
-An **editor** may change the voice or the terms. The owner, workspace admins and project
-admins are editors for all of the content they reach. To make somebody an editor for one
-part of it, such as a brand, give them a role in the project that has **Manage voice** or
-**Manage terminology**, and limit it to that part.
+<a id="custodians-and-points"></a>
 
+An **editor** may change the voice or the terms. The owner, the admins of the workspace and
+the admins of a project are editors. To make somebody else one, give them the role
+**Editor** in the project. To let them look after one part of the content, such as a brand,
+limit the role to it.
+
+- An editor of a part changes the terms there. For the rest of the content they suggest a
+  change, and somebody else decides.
+- An editor also reviews, and gets a [review task](/server/automation#actions) of a push
+  when no other member can do it.
+- A voice profile belongs to the whole workspace, so [changing one](/server/permissions#voice-permission)
+  takes an editor without a limit in every project.
 - Each editor takes [a seat](/server/billing-and-credits#editors), also when they look after
   several parts. On Free, the owner is the only editor.
-- The owner can always change the voice and the terms. A part that nobody else looks after
-  is left to the owner.
+- For a part without an editor of its own, an editor of all the content decides, such as the
+  owner.
 
 Choose at least two people, counting yourself, so that
 [changes that need a second person](/server/changes) do not wait.

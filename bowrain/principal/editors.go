@@ -71,19 +71,19 @@ func editorOf(ctx context.Context, resolver *Resolver, access *platauth.Workspac
 	if Unresolved(err) {
 		return nil, err
 	}
-	if p.Workspace.EditsRules() {
+	if platauth.IsEditor(p.Workspace) {
 		return &Editor{UserID: userID, Role: role}, nil
 	}
 	e := &Editor{UserID: userID}
 	for _, g := range access.GrantsOf(userID) {
-		if !slices.Contains(projects, g.ProjectID) || !access.PermissionsOf(g.RoleID).EditsRules() {
+		if !slices.Contains(projects, g.ProjectID) || !platauth.IsEditor(access.PermissionsOf(g.RoleID)) {
 			continue
 		}
 		p, err := at(g.ProjectID)
 		if Unresolved(err) {
 			return nil, err
 		}
-		if p.Project.EditsRules() {
+		if platauth.IsEditor(p.Project) {
 			e.Projects = append(e.Projects, EditorRole{
 				ProjectID: g.ProjectID, Role: access.Roles[g.RoleID].DisplayName, Team: access.Teams[g.TeamID],
 			})
@@ -115,7 +115,7 @@ func EditorRoles(ctx context.Context, access *platauth.WorkspaceAccess) ([]plata
 		if Unresolved(err) {
 			return nil, err
 		}
-		if p.Workspace.EditsRules() {
+		if platauth.IsEditor(p.Workspace) {
 			roles = append(roles, role)
 		}
 	}

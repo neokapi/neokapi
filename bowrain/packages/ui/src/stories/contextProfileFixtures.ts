@@ -87,9 +87,9 @@ export const populatedProfiles: ContextProfilesResponse = {
         findings: 23,
         last_checked_at: "2026-06-13T09:12:00Z",
       },
-      custody: {
+      editors: {
         covered: true,
-        custodians: [
+        own: [
           {
             user_id: "u-mira",
             name: "Mira Halvorsen",
@@ -97,7 +97,7 @@ export const populatedProfiles: ContextProfilesResponse = {
             project_id: "p-docs",
           },
         ],
-        fallback: [{ user_id: "u-owner", name: "Workspace owner", project_id: "p-docs" }],
+        everywhere: [{ user_id: "u-owner", name: "Workspace owner", project_id: "p-docs" }],
       },
     },
     {
@@ -119,11 +119,11 @@ export const populatedProfiles: ContextProfilesResponse = {
           owner: "recipe",
         },
       ],
-      // A point nobody holds: reported, never blocked.
-      custody: {
+      // A point without an editor of its own: reported, never blocked.
+      editors: {
         covered: false,
-        custodians: [],
-        fallback: [{ user_id: "u-owner", name: "Workspace owner", project_id: "p-app" }],
+        own: [],
+        everywhere: [{ user_id: "u-owner", name: "Workspace owner", project_id: "p-app" }],
       },
     },
     {

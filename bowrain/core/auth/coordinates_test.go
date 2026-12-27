@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -51,7 +52,7 @@ func TestCoordinateFilterMatches(t *testing.T) {
 			want:  false,
 		},
 		{
-			// The default point is a real place with its own custodian, not a
+			// The default point is a real place with editors of its own, not a
 			// wildcard: content that has not said which brand it belongs to is
 			// not acme content.
 			name:  "point missing a named axis does not match",
@@ -278,44 +279,58 @@ func TestParseStoredCoordinates_EmptyEntryStaysNarrow(t *testing.T) {
 	}
 }
 
-func TestIsCustodian(t *testing.T) {
-	region := CoordinateReach{CoordinateFilter{"brand": "acme"}}
+// Whoever may change the voice or the terms is an editor. The reach only
+// decides whether they are an editor of a part or of everything.
+func TestIsEditor(t *testing.T) {
+	acme := CoordinateReach{CoordinateFilter{"brand": "acme"}}
 
 	tests := []struct {
-		name  string
-		perms Permission
-		reach CoordinateReach
-		want  bool
+		name    string
+		perms   Permission
+		reach   CoordinateReach
+		editor  bool
+		limited bool
 	}{
+		{name: "voice in one brand", perms: PermManageVoice, reach: acme, editor: true, limited: true},
+		{name: "terms in one brand", perms: PermManageTerms, reach: acme, editor: true, limited: true},
+		{name: "terms everywhere", perms: PermManageTerms, editor: true},
+		{name: "the workspace owner", perms: DefaultPermissionsForRole(RoleOwner).Permissions, editor: true},
+		{name: "a workspace admin", perms: DefaultPermissionsForRole(RoleAdmin).Permissions, editor: true},
+		{name: "a workspace member", perms: DefaultPermissionsForRole(RoleMember).Permissions},
+		{name: "a workspace viewer", perms: DefaultPermissionsForRole(RoleViewer).Permissions},
 		{
-			// Reviewing is volume work; authoring a rule is not. A reviewer
-			// bounded to one brand is a contributor with a narrow beat.
-			name:  "review over a region is not custody",
-			perms: PermViewContent | PermReview,
-			reach: region,
-			want:  false,
+			// A reviewer works by the rules and does not change them.
+			name: "a reviewer of one brand", perms: PermViewContent | PermTranslate | PermReview, reach: acme,
 		},
-		{name: "voice over a region is custody", perms: PermManageVoice, reach: region, want: true},
-		{name: "terms over a region is custody", perms: PermManageTerms, reach: region, want: true},
-		{
-			// Blanket authority is not custody of a region — the workspace owner
-			// is not billed as a custodian of everywhere.
-			name:  "coordinate-scoped power over the whole space is not custody",
-			perms: PermAll,
-			reach: nil,
-			want:  false,
-		},
-		{
-			name:  "non-custodial powers over a region are not custody",
-			perms: PermViewContent | PermTranslate | PermManageFiles,
-			reach: region,
-			want:  false,
-		},
-		{name: "nothing at all", perms: 0, reach: region, want: false},
+		{name: "files in one brand", perms: PermViewContent | PermManageFiles, reach: acme},
+		{name: "no permission", reach: acme},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, IsCustodian(tt.perms, tt.reach))
+			assert.Equal(t, tt.editor, IsEditor(tt.perms), "editor")
+			assert.Equal(t, tt.limited, IsLimitedEditor(tt.perms, tt.reach), "limited editor")
 		})
 	}
+}
+
+// Of the built-in roles, Project Admin and Editor make somebody an editor.
+func TestDefaultRoleTemplates(t *testing.T) {
+	editors := map[string]bool{}
+	names := map[string]bool{}
+	for _, rt := range DefaultRoleTemplates {
+		assert.True(t, rt.IsBuiltin, rt.Name)
+		assert.False(t, names[rt.Name], "two roles have the name %s", rt.Name)
+		names[rt.Name] = true
+		if IsEditor(rt.Permissions) {
+			editors[rt.Name] = true
+		}
+	}
+	assert.Equal(t, map[string]bool{"project-admin": true, "editor": true}, editors)
+
+	at := slices.IndexFunc(DefaultRoleTemplates, func(rt RoleTemplate) bool { return rt.Name == "editor" })
+	require.NotEqual(t, -1, at)
+	editor := DefaultRoleTemplates[at]
+	assert.Equal(t, "Editor", editor.DisplayName)
+	assert.Equal(t, PermViewContent|PermTranslate|PermReview|PermManageTerms|PermManageVoice, editor.Permissions)
+
 }

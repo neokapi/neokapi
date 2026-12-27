@@ -208,7 +208,7 @@ func (s *Server) inTrial(ctx context.Context, wsID string) (bool, error) {
 // this instance and in the others, and returns the unlock.
 func (s *Server) lockSeats(ctx context.Context, wsID string) (unlock func(), err error) {
 	return s.seatLocks.Lock(ctx, s.advisoryDB(), wsID, storage.KeyLockOptions{
-		Prefix: "bowrain_custody:",
+		Prefix: "bowrain_editors:",
 		Conns:  seatLockConns,
 		Wait:   seatLockBudget,
 	})

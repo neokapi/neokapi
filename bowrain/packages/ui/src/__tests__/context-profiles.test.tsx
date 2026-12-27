@@ -82,22 +82,22 @@ describe("ProfilesView", () => {
     expect(screen.getAllByText("Support voice")).toHaveLength(2);
   });
 
-  it("names who holds a point, and says plainly when nobody does", async () => {
+  it("names the editors of a point, and shows when it has none of its own", async () => {
     renderWithProviders(<ProfilesView onOpenProfile={vi.fn()} />, adapterFor(populatedProfiles));
 
     await waitFor(() => expect(screen.getByText("Mira Halvorsen")).toBeInTheDocument());
-    expect(screen.getByText(/Nobody holds this point/)).toBeInTheDocument();
-    // Reported, never blocked: the uncovered point still says where approvals go.
-    expect(screen.getByText(/falls back to the workspace owner/)).toBeInTheDocument();
+    expect(screen.getByText(/No editor of its own/)).toBeInTheDocument();
+    // Reported, never blocked: the uncovered point still shows who decides.
+    expect(screen.getByText(/· an editor of all the content decides/)).toBeInTheDocument();
   });
 
   it("counts the uncovered points without gating anything", async () => {
     renderWithProviders(<ProfilesView onOpenProfile={vi.fn()} />, adapterFor(populatedProfiles));
 
     await waitFor(() =>
-      expect(screen.getByText(/point has nobody holding it/)).toBeInTheDocument(),
+      expect(screen.getByText(/part has no editor of its own/)).toBeInTheDocument(),
     );
-    expect(screen.getByText(/Content there still ships/)).toBeInTheDocument();
+    expect(screen.getByText(/Content there is still published/)).toBeInTheDocument();
   });
 
   it("carries each point's check standing, and says so when a point has none", async () => {

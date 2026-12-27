@@ -229,7 +229,7 @@ func (s *Server) refuseGrant(c *echo.Context, err error) error {
 			sentence += ": choose from " + named
 		}
 	case platauth.GrantRegion:
-		reason, sentence = "grant_outside_custody", "cannot grant custody outside your own"
+		reason, sentence = "grant_beyond_region", "cannot grant access to a part of the content outside your own"
 		if named := namedRegions(beyond.region); named != "" {
 			sentence += ": name a part of " + named
 		}

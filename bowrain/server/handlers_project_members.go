@@ -115,14 +115,14 @@ type ProjectMemberRequest struct {
 	Languages []string `json:"languages,omitempty"` // empty = all languages
 	// Coordinates binds the member to a region of the project's context space —
 	// a partial point, empty meaning the whole space. Combined with a
-	// coordinate-scoped role it is what makes this member a custodian of that
+	// coordinate-scoped role it is what makes this member an editor of that
 	// region: `{"brand": "acme", "channel": "support"}`.
 	Coordinates map[string]string `json:"coordinates,omitempty"`
 }
 
 // coordinatesFrom validates a request's region and returns it as a filter. Axis
 // names and values are required to be non-empty: a half-written axis would
-// silently widen custody, since an axis a filter does not name is an axis it
+// silently widen the grant, since an axis a filter does not name is an axis it
 // does not constrain.
 func coordinatesFrom(raw map[string]string) (platauth.CoordinateFilter, error) {
 	if len(raw) == 0 {

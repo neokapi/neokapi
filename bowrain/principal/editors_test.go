@@ -76,7 +76,7 @@ func (w *workspaceOfEditors) editors(t *testing.T) map[string]principal.Editor {
 		for _, project := range append([]string{""}, openProjects...) {
 			p, err := w.r.Resolve(t.Context(), principal.Request{UserID: id, WorkspaceID: w.ws, ProjectID: project, Plan: "team"})
 			require.False(t, principal.Unresolved(err))
-			edits = edits || p.Project.EditsRules() || p.Workspace.EditsRules()
+			edits = edits || platauth.IsEditor(p.Project) || platauth.IsEditor(p.Workspace)
 		}
 		assert.Equal(t, edits, byName[name].UserID != "", "%s: a seat is for exactly the people who can edit", name)
 	}
@@ -201,7 +201,7 @@ func TestResolve_OnFreeOnlyTheOwnerEdits(t *testing.T) {
 	}
 	for _, who := range []struct{ name, project string }{{"admin", "p-b"}, {"pm", "p-a"}} {
 		free := at(who.name, who.project, "free")
-		assert.False(t, free.Project.EditsRules(), who.name)
+		assert.False(t, platauth.IsEditor(free.Project), who.name)
 		assert.Equal(t, edits, free.Suspended, who.name)
 		team := at(who.name, who.project, "team")
 		assert.True(t, team.Project.Has(edits), who.name)

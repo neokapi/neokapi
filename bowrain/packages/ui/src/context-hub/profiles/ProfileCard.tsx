@@ -1,20 +1,20 @@
 import { Badge, Card, cn } from "@neokapi/ui-primitives";
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
-import type { ContextProfile, ContextProfileCustodian } from "../../types/context-profiles";
+import type { ContextProfile, ContextProfileEditor } from "../../types/context-profiles";
 import { CoordinateReadout } from "./Coordinates";
 import { BookOpen, Folder, Palette, ShieldCheck, Users } from "../../components/icons";
 
 /** How many collections a card names before it counts the rest. */
 const NAMED_COLLECTIONS = 3;
 
-/** How many custodians a card names before it counts the rest. */
-const NAMED_CUSTODIANS = 2;
+/** How many editors a card lists before it counts the rest. */
+const NAMED_EDITORS = 2;
 
-/** Names the first few custodians, falling back to the id when we hold no name. */
-function custodianNames(custodians: ContextProfileCustodian[]): string {
-  return custodians
-    .slice(0, NAMED_CUSTODIANS)
-    .map((c) => c.name || c.email || c.user_id)
+/** The names of the first few editors, or the id of one without a name. */
+function editorNames(editors: ContextProfileEditor[]): string {
+  return editors
+    .slice(0, NAMED_EDITORS)
+    .map((e) => e.name || e.email || e.user_id)
     .join(", ");
 }
 
@@ -133,28 +133,28 @@ export function ProfileCard({ profile, conceptCount, onSelect, className }: Prof
           )}
         </div>
 
-        {profile.custody && (
+        {profile.editors && (
           <div className="flex items-center gap-2">
             <Users className="size-3.5 shrink-0 text-muted-foreground" />
-            {profile.custody.covered ? (
+            {profile.editors.covered ? (
               <span className="truncate text-muted-foreground">
                 <span className="font-medium text-foreground">
-                  {custodianNames(profile.custody.custodians)}
+                  {editorNames(profile.editors.own)}
                 </span>
-                {profile.custody.custodians.length > NAMED_CUSTODIANS && (
+                {profile.editors.own.length > NAMED_EDITORS && (
                   <span className="opacity-60">
-                    {` +${profile.custody.custodians.length - NAMED_CUSTODIANS}`}
+                    {` +${profile.editors.own.length - NAMED_EDITORS}`}
                   </span>
                 )}
               </span>
             ) : (
-              // Reported, never blocked: an ungoverned point is an org-chart gap
-              // rather than a content defect, so this reads as a fact about the
-              // workspace and not as a failure.
+              // Reported, never blocked: a part without an editor is a gap in
+              // who does what, so this reads as a fact about the workspace and
+              // never as a failure.
               <span className="truncate text-muted-foreground">
-                Nobody holds this point
-                {(profile.custody.fallback?.length ?? 0) > 0 && (
-                  <span className="opacity-60"> · falls back to the workspace owner</span>
+                No editor of its own
+                {(profile.editors.everywhere?.length ?? 0) > 0 && (
+                  <span className="opacity-60"> · an editor of all the content decides</span>
                 )}
               </span>
             )}

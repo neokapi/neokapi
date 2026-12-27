@@ -52,6 +52,8 @@ has products, and a product has channels.
 
 ### Editors {#editors}
 
+<a id="custodians"></a>
+
 An **editor** is a person who may change the voice or the terms, for all of your content or
 for a part of it. The permissions are `manage_voice` and `manage_terms`, and one of them is
 enough.
@@ -60,7 +62,7 @@ enough.
 | --- | --- |
 | The owner | Viewers and members of the workspace |
 | Workspace admins | Observers, translators, reviewers and developers in a project |
-| Project admins | |
+| Project admins, and people with the role **Editor** in a project | |
 | Everybody with a [role of your own](/server/permissions) that has one of the permissions | |
 
 An editor takes one seat, also with roles in several projects. **Billing** lists the

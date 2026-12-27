@@ -652,7 +652,7 @@ func (u *unreadableBilling) GetSubscription(context.Context, string) (*billing.S
 	return nil, u.err
 }
 
-func TestGrantCannotExceedTheGrantorsCustody(t *testing.T) {
+func TestGrantCannotExceedTheGrantorsReach(t *testing.T) {
 	t.Parallel()
 
 	// Delegation cannot exceed the grantor. Reaches() gives exactly subset
@@ -670,7 +670,7 @@ func TestGrantCannotExceedTheGrantorsCustody(t *testing.T) {
 		assert.False(t, acme.Reaches(platauth.CoordinateFilter{"brand": "other"}))
 	})
 	t.Run("a broader grant is refused", func(t *testing.T) {
-		// Granting channel=support with no brand would let acme's custodian
+		// Granting channel=support with no brand would let an editor of acme
 		// hand out support content across every brand.
 		assert.False(t, acme.Reaches(platauth.CoordinateFilter{"channel": "support"}))
 	})

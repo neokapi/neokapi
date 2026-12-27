@@ -18,10 +18,10 @@ Reference for people who administer a workspace. To invite somebody and pick a r
 | --- | --- | --- |
 | View content | Reading the project | All |
 | Edit source | Editing the original | Developer |
-| Translate | Writing a translation, and asking for a new draft | Translator, Reviewer, Developer |
-| Review | Approving and rejecting | Reviewer |
-| Manage terminology | Terms. The person takes an [editor seat](/server/billing-and-credits#editors) | |
-| Manage voice | Voice profiles and rules. The same applies | |
+| Translate | Writing a translation, and asking for a new draft | Translator, Reviewer, Editor, Developer |
+| Review | Approving and rejecting | Reviewer, Editor |
+| Manage terminology | Terms. Somebody with it is an [editor](/server/members-and-roles#editors) and takes a [seat](/server/billing-and-credits#editors) | Editor |
+| Manage voice | Voice profiles and rules. The same applies | Editor |
 | Manage content memory | Approved wording | |
 | Run flows | Starting runs and flows | Developer |
 | Manage files | Adding and removing files | Developer |
@@ -152,7 +152,7 @@ Only an owner changes the owner's role, and it always keeps **Manage members**. 
 can always see and remove deny rules and change role overrides, also when a rule binds
 them. That takes their own sign-in, or a token with full access.
 
-### Editors on Free {#editors-on-free}
+### Suspended editors {#suspended-editors}
 
 On Free, only the owner can change the voice and the terms. Other people keep a role that has
 these permissions, and Bowrain rejects their changes until the workspace is on Team again. Each

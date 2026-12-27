@@ -4,9 +4,9 @@
 //
 // A Principal's permissions are the effective ones: the member's role where
 // the effect lands (a project membership, or the workspace role with the
-// workspace's override), minus the deny rules, minus the editing of the voice and
-// the terms that the plan suspends, intersected with an API token's scopes,
-// without review for a tool. An unreadable scope resolves to an error, never to the role's full
+// workspace's override), minus the deny rules, minus an editor's permissions that
+// the plan suspends, intersected with an API token's scopes, without review for a
+// tool. An unreadable scope resolves to an error, never to the role's full
 // permissions.
 //
 // The kinds of operation, their effects and contextop.PersonDecides stay in
@@ -635,7 +635,7 @@ func Suspends(plan string, role platauth.Role) platauth.Permission {
 	if role == platauth.RoleOwner || !billing.OnlyOwnerEdits(billing.Plan(plan)) {
 		return 0
 	}
-	return platauth.CustodialPermissions
+	return platauth.EditorPermissions
 }
 
 // scopes reads the request's token scopes as stored, empty for no token or a

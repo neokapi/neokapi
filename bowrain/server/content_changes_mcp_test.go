@@ -24,8 +24,8 @@ import (
 
 // The server MCP holds an agent to what the project access middleware resolves
 // for the user it acts for, on the project's workspace: project membership and
-// its language scope, the workspace role, deny rules, and the custody a plan
-// with no editor seats suspends.
+// its language scope, the workspace role, deny rules, and the permissions that
+// the plan suspends.
 func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 	srv, jwt, wsSlug, wsID, pid := newProjectMembersTestServer(t)
 	ctx := t.Context()
@@ -60,7 +60,7 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		DeniedPerms: platauth.PermTranslate, Reason: "on leave",
 	}, nil))
 	editor := member("editor@example.com", platauth.RoleMember)
-	grant(editor, roleIDNamed(t, srv, wsID, "project-admin"), map[string]any{"coordinates": map[string]string{"brand": "acme"}})
+	grant(editor, roleIDNamed(t, srv, wsID, "editor"), map[string]any{"coordinates": map[string]string{"brand": "acme"}})
 	// The trial ends: on Free only the owner is an editor.
 	setPlan(t, srv, wsID, billing.PlanFree)
 
