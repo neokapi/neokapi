@@ -112,3 +112,23 @@ func TestResolveRunOutputPath_NoTargetLanguageRewritesTheInput(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(tmp, "locales", "fr", "app.json"), got)
 }
+
+// TestResolveRunOutputPath_BundleDocumentInPlace: a run over a folder or a mix
+// of files decides the output of each file on its own. A bundle document holds
+// every language, so it is written in place; the file beside it follows the
+// locale layout.
+func TestResolveRunOutputPath_BundleDocumentInPlace(t *testing.T) {
+	a := &App{}
+	tmp := t.TempDir()
+	cfg := ToolRunConfig{DefaultLayout: true, TargetLang: "fr"}
+
+	bundle := filepath.Join(tmp, "src", "App.kbf.json")
+	got, produces, err := a.resolveRunOutputPath(cfg, bundle, tmp)
+	require.NoError(t, err)
+	assert.True(t, produces)
+	assert.Equal(t, bundle, got)
+
+	got, _, err = a.resolveRunOutputPath(cfg, filepath.Join(tmp, "src", "messages.json"), tmp)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(tmp, "src", "fr", "messages.json"), got)
+}

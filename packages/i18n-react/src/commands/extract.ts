@@ -10,7 +10,9 @@
  *      them. Human-readable, git-diffable, self-contained per source.
  *      The tree stays a mirror: a catalog this run would have written
  *      for the document it records, and did not, is removed (see
- *      pruneStaleCatalogs).
+ *      pruneStaleCatalogs). A catalog also holds the translations of its
+ *      blocks, and a run keeps them for every text that has not changed
+ *      (see heldTranslations).
  *   2. --stream: NDJSON block records on stdout, one per block,
  *      for piping into any kapi-aware consumer (e.g. kapi's exec
  *      format reader). No file output.
@@ -32,8 +34,17 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { glob } from "node:fs/promises";
 
-import type { Document, File } from "@neokapi/kapi-format";
-import { Ext, Kind, SchemaVersion, isKbfPath, marshalFile, trimKbfExt } from "@neokapi/kapi-format";
+import type { Block, Document, Edition, File } from "@neokapi/kapi-format";
+import {
+  Ext,
+  Kind,
+  SchemaVersion,
+  SourceEdition,
+  isKbfPath,
+  marshalFile,
+  parseFile,
+  trimKbfExt,
+} from "@neokapi/kapi-format";
 
 import { createWarningCollector, extractDocument, formatWarning } from "../extract/index.ts";
 import type { Warning } from "../extract/index.ts";
@@ -123,8 +134,11 @@ export async function runExtract(args: string[], io: RunExtractIO = {}): Promise
   // human-readable, git-diffable on-disk shape. Kapi reads these
   // directly for translation / compile / check flows.
   const written = new Set<string>();
+  const catalogs = new Set(documents.map((doc) => resolve(opts.outDir, kbfFilename(doc))));
+  const held = heldTranslations(opts.outDir, catalogs);
   if (documents.length > 0) mkdirSync(opts.outDir, { recursive: true });
   for (const doc of documents) {
+    keepTranslations(doc, held);
     const kbf = buildKBF(doc, opts);
     const path = join(opts.outDir, kbfFilename(doc));
     mkdirSync(dirname(path), { recursive: true });
@@ -153,6 +167,76 @@ export async function runExtract(args: string[], io: RunExtractIO = {}): Promise
     );
     for (const path of stale) console.log(`  ${path}`);
   }
+}
+
+/** The editions of one block other than its source, by edition key. */
+type Translations = Record<string, Edition>;
+
+/** The translations of a tree: by block hash, then by the document that holds them. */
+type HeldTranslations = Map<string, Map<string, Translations>>;
+
+/**
+ * The translations the extractor's own catalogs under `outDir` hold.
+ *
+ * kapi and the browser review write a translation into the catalog of the text
+ * it translates, so a run that wrote the catalog without them would remove work
+ * a person or a model has done. Only the extractor's own catalogs are read
+ * (isOwnCatalog): the targets kapi writes to `i18n/{lang}/` for a project keep a
+ * file of their own, and the source tree beside them stays source only.
+ *
+ * A catalog this run is about to write (`catalogs`) and cannot read, such as one
+ * with a merge conflict in it, stops the run before anything is written.
+ */
+function heldTranslations(outDir: string, catalogs: Set<string>): HeldTranslations {
+  const held: HeldTranslations = new Map();
+  if (!existsSync(outDir)) return held;
+  const paths = readdirSync(outDir, { recursive: true, encoding: "utf-8" })
+    .map((entry) => join(outDir, entry))
+    .filter(
+      (path) => isKbfPath(path) && (catalogs.has(resolve(path)) || isOwnCatalog(outDir, path)),
+    )
+    .sort();
+  for (const path of paths) {
+    for (const doc of readCatalog(path).documents) {
+      for (const block of doc.blocks) {
+        const { [SourceEdition]: _source, ...translations } = block.editions;
+        if (!block.hash || Object.keys(translations).length === 0) continue;
+        const byDocument = held.get(block.hash) ?? new Map<string, Translations>();
+        byDocument.set(doc.path, translations);
+        held.set(block.hash, byDocument);
+      }
+    }
+  }
+  return held;
+}
+
+function readCatalog(path: string): File {
+  try {
+    return parseFile(readFileSync(path, "utf-8"));
+  } catch (cause) {
+    throw new Error(
+      `cannot read ${path}, and writing it again would lose its translations. Repair the file, or delete it if it has none, and run extract again.`,
+      { cause },
+    );
+  }
+}
+
+/**
+ * Gives each block of `doc` the translations the tree holds for its hash, which
+ * is the hash of its text and element. The document's own catalog comes first.
+ * A text it does not translate takes the translation of another document, so a
+ * component that moves to another file keeps its translations.
+ */
+function keepTranslations(doc: Document, held: HeldTranslations): void {
+  doc.blocks = doc.blocks.map((block): Block => {
+    const byDocument = held.get(block.hash);
+    if (!byDocument) return block;
+    const elsewhere = Object.assign({}, ...[...byDocument.values()].reverse()) as Translations;
+    return {
+      ...block,
+      editions: { ...block.editions, ...elsewhere, ...byDocument.get(doc.path) },
+    };
+  });
 }
 
 /**
@@ -581,8 +665,10 @@ Options:
   --out <dir>             Output directory for .kbf.json files (default: "i18n").
                           The tree mirrors the files scanned: a catalog left
                           there for a source this run no longer scans is
-                          removed. Per-locale targets kapi writes under a
-                          subdirectory of it are left alone.
+                          removed. The translations in a catalog are kept
+                          for every text that has not changed. Per-locale
+                          targets kapi writes under a subdirectory of it are
+                          left alone.
   --source-root <dir>     Directory every recorded source path is relative to
                           (default: the working directory). Declare it wherever
                           --src reaches outside the working directory, so a

@@ -57,7 +57,7 @@ running app; add them as config and don't block translation on them.
    ```json
    { "scripts": {
        "extract": "neokapi-i18n extract",
-       "compile": "neokapi-i18n compile out/ --out public/translations"
+       "compile": "neokapi-i18n compile i18n/ --out public/translations"
    } }
    ```
 4. **Run the linter to find the strings the extractor can't see.**
@@ -79,11 +79,12 @@ running app; add them as config and don't block translation on them.
    ```bash
    npm run extract                                   # JSX + t() calls → source KBF in i18n/
    kapi pseudo-translate i18n/ --target-lang qps     # readiness check first
-   kapi translate i18n/ --target-lang fr             # translated KBF → out/ (brand-aware if a profile is bound)
-   npm run compile                                   # compile out/ → public/translations
+   kapi translate i18n/ --target-lang fr             # adds French to each file (voice-aware if a profile is bound)
+   npm run compile                                   # compile i18n/ → public/translations
    ```
-   `kapi translate <dir>` writes translated `.kbf.json` to `out/`, so `compile`
-   reads `out/`, not the source `i18n/`.
+   Without `-o`, `kapi translate <dir>` adds each language to the `.kbf.json`
+   files in `i18n/`, so `compile` reads `i18n/`. A later `extract` keeps the
+   translations of every text that has not changed.
 6. Load at runtime: in Vite,
    `await loadTranslations("fr", "/translations/fr.json")` in `main.tsx`
    before render. Next.js App Router: see below.

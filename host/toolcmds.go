@@ -10,26 +10,16 @@ import (
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
-// AllKBF returns true when every positional input path carries the
-// `.kbf.json` extension. Used to decide whether a tool run defaults to
-// in-place output (the KBF writer is locale-additive — accumulates
-// target translations on each block) or the sibling `./out/...`
-// template (every other format).
+// writesInPlace reports whether a run that names no output writes its result
+// into the input file: a bundle document (`.kbf.json`) holds every language of a
+// block, so each run adds or updates one language and keeps the others. A file
+// of its own for each language would be read as one more source by the next run
+// over the same folder.
 //
 // The test must go through [format.HasExt]: `.kbf.json` is a compound suffix,
-// and path/filepath.Ext reports only ".json" for one, so comparing its result
-// to ".kbf.json" never matches and every KBF run silently loses its in-place
-// default.
-func AllKBF(paths []string) bool {
-	if len(paths) == 0 {
-		return false
-	}
-	for _, p := range paths {
-		if !format.HasExt(p, format.KBFExt) {
-			return false
-		}
-	}
-	return true
+// and path/filepath.Ext reports only ".json" for one.
+func writesInPlace(path string) bool {
+	return format.HasExt(path, format.KBFExt)
 }
 
 // HasTag reports whether a tool's freeform Tags include want (e.g.

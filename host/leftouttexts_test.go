@@ -16,7 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/tools"
 )
 
-// kapi exec writes the result over the input when no output is given. A text
+// kapi exec can write the result over the input. A text
 // that the script leaves out stays in the file, and the run reports it.
 func TestExecScript_ATextLeftOutStaysInTheFile(t *testing.T) {
 	for name, content := range map[string]string{
@@ -35,7 +35,7 @@ func TestExecScript_ATextLeftOutStaysInTheFile(t *testing.T) {
 
 			stderr, err := captureStderr(t, func() error {
 				return a.RunToolOnFiles(t.Context(), ToolRunConfig{
-					ToolName: "script", Files: []string{path}, InPlace: true, FailOnUnknown: true,
+					ToolName: "script", Files: []string{path}, OutputTemplate: path, FailOnUnknown: true,
 					NewTool: func() (tool.Tool, error) {
 						return tools.NewScriptTool(&tools.ScriptConfig{
 							Code: `if (part.type === "block" && part.block.source[0].content.text === "Drop this") skip();`,

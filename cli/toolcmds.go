@@ -150,7 +150,6 @@ func newToolCommand(a *App, entry registry.CLIToolEntry) *cobra.Command {
 			}
 
 			var outputTmpl string
-			var inPlace bool
 			var defaultLayout bool
 			if info.WritesOutput {
 				outputTmpl, _ = cmd.Flags().GetString("output")
@@ -168,13 +167,9 @@ func newToolCommand(a *App, entry registry.CLIToolEntry) *cobra.Command {
 					// Root outputs under DIR using a locale-dir layout
 					// (DIR/{lang}/<file>), mirroring tsc/babel --out-dir.
 					outputTmpl = filepath.Join(outputDir, "{lang}") + string(filepath.Separator)
-				case AllKBF(args):
-					// KBF writers are locale-additive: reading and writing
-					// back to the same file accumulates translations, so the
-					// natural default is in-place.
-					inPlace = true
 				default:
-					// Locale-aware default, resolved per file in the runner:
+					// Locale-aware default, resolved per file in the runner: a
+					// bundle document is written in place; for any other file,
 					// swap the source locale in the input path if present
 					// (locales/en/app.json → locales/fr/app.json), else place
 					// the file under a {lang}/ directory beside the input
@@ -321,7 +316,6 @@ func newToolCommand(a *App, entry registry.CLIToolEntry) *cobra.Command {
 				NoWarn:         noWarn,
 				Progress:       progress,
 				OutputTemplate: outputTmpl,
-				InPlace:        inPlace,
 				DefaultLayout:  defaultLayout,
 				TargetLang:     effectiveLang,
 				TracePath:      tracePath,
