@@ -1399,7 +1399,7 @@ importers:
   packages/engine:
     dependencies:
       '@neokapi/contract-types':
-        specifier: ^0.1.0
+        specifier: ^0.2.0
         version: link:../contract-types
       '@sqlite.org/sqlite-wasm':
         specifier: 'catalog:'
@@ -1476,7 +1476,7 @@ importers:
   packages/i18n-react:
     dependencies:
       '@neokapi/kapi-format':
-        specifier: ^3.0.0
+        specifier: ^3.1.0
         version: link:../kapi-format
       '@swc/core':
         specifier: ^1.16.32
