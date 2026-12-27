@@ -338,9 +338,7 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	// the platform default model (no per-workspace model scope).
 	platform := activePlatform(ctx, "", deps.Platform, deps.PlatformResolver)
 	if platform == nil {
-		return errors.New("platform provider not configured " +
-			"(set BOWRAIN_PLATFORM_PROVIDER + key for self-hosted/local, " +
-			"or BOWRAIN_OPENAI_ENDPOINT for Azure OpenAI)")
+		return errNoPlatformProvider
 	}
 	prov, provKind, err := platform.Build("")
 	if err != nil {

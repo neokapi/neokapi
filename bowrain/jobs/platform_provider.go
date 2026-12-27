@@ -30,6 +30,13 @@ type PlatformProviderConfig struct {
 	ModelPinned bool
 }
 
+// errNoPlatformProvider ends a job that needs the platform's AI provider on a
+// server that has none. It lists the variables an operator sets
+// (PlatformAPIKey, and the worker's start-up).
+var errNoPlatformProvider = errors.New("platform provider not configured " +
+	"(set BOWRAIN_PLATFORM_PROVIDER and BOWRAIN_PLATFORM_API_KEY; " +
+	"Azure OpenAI also needs its endpoint in BOWRAIN_PLATFORM_BASE_URL)")
+
 // PlatformResolver returns the current platform provider configuration for a
 // given workspace. When a worker deps carries one, it is consulted at job time
 // (rather than reading a value fixed at startup), so a runtime config change

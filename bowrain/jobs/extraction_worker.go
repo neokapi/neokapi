@@ -647,8 +647,7 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 		// extraction cost), so it resolves with no workspace scope.
 		platform := activePlatform(ctx, "", deps.Platform, deps.PlatformResolver)
 		if platform == nil {
-			return ResolvedProvider{}, errors.New("platform provider not configured " +
-				"(set BOWRAIN_PLATFORM_PROVIDER + key, or BOWRAIN_OPENAI_ENDPOINT)")
+			return ResolvedProvider{}, errNoPlatformProvider
 		}
 		// Build resolves the generic (e.g. bedrock) or Azure path from the same
 		// config; the operator-configured Model wins over the Azure-centric

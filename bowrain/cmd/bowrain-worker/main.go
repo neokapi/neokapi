@@ -483,13 +483,11 @@ func runWorker(dbURL string) error {
 	// Configure the platform translation provider, used by jobs that carry no
 	// per-workspace credential (the built-in auto-translate-on-push automation).
 	//
-	//   - BOWRAIN_PLATFORM_PROVIDER (e.g. "gemini", "openai", "anthropic",
-	//     "ollama", "demo") selects a generic upstream for self-hosted / local
-	//     dev with a plain API key. The key comes from the provider's own env var
-	//     (e.g. OPENAI_API_KEY), then BOWRAIN_PLATFORM_API_KEY; see
-	//     jobs.PlatformAPIKey. This takes precedence over the Azure path.
-	//   - BOWRAIN_OPENAI_ENDPOINT selects Azure OpenAI via managed identity
-	//     (the hosted Bowrain cloud).
+	// BOWRAIN_PLATFORM_PROVIDER selects it ("gemini", "openai", "anthropic",
+	// "azureopenai", "bedrock", "ollama", "demo"). The key comes from the
+	// provider's own env var (e.g. OPENAI_API_KEY), then BOWRAIN_PLATFORM_API_KEY;
+	// see jobs.PlatformAPIKey. Azure OpenAI also needs its endpoint in
+	// BOWRAIN_PLATFORM_BASE_URL.
 	switch {
 	case platformProvider != "":
 		translationDeps.Platform = &jobs.PlatformProviderConfig{
