@@ -1,7 +1,8 @@
 ---
+sidebar_position: 2
 title: Context scan
 sidebar_label: Context scan
-description: Give Bowrain what your team has already written. It drafts a voice, suggests terms, and points out how your content differs. You correct the draft, and nothing applies until you approve it.
+description: Give Bowrain what your team has already written. It drafts a voice and suggests terms. You correct the draft, and nothing applies until you approve it.
 keywords: [context scan, onboarding, voice profile, terms, suggestions, bowrain]
 ---
 
@@ -9,10 +10,9 @@ import { PhaseFlow } from "@neokapi/docs-shared";
 
 # Context scan
 
-Your team has already decided how it writes. The decisions are in your site, your
-docs and your style guide. A **context scan** reads them and drafts what you would
-otherwise write from nothing: a voice, terms, and the ways your content differs. You
-correct the draft, and nothing applies until you approve it.
+Your team has already decided how it writes. A **context scan** reads your site, your
+docs or your style guide and drafts a voice and terms from them. Nothing applies until
+you approve it.
 
 <PhaseFlow
   nodes={[
@@ -24,63 +24,49 @@ correct the draft, and nothing applies until you approve it.
   caption="A scan reads what you have and drafts the context. It applies when you approve it."
 />
 
-The scan runs on the server, so you can leave the page. When it is done, the page shows
-the draft. If a scan fails, the page shows the reason, and you can start it again.
+## 1. Give it something to read {#sources}
 
-## What a scan reads {#sources}
+Open **Context**, then **Voice**, then **Where it applies**, and choose **Scan your
+brand**. You can combine sources:
 
 | Source | What to give it |
 | --- | --- |
 | Paste | Text or a style guide |
-| URL | Public web pages, over `https`. Bowrain rejects addresses inside your network |
+| URL | Public web pages, over `https` |
 | Upload | Documents. You see at once if Bowrain cannot read one |
 | Git repository | A public repository, over `https`. The scan reads its Markdown files |
 
-You can combine them. There is a limit on the total size. The page lists which sources
-the scan read and which it left out. Bowrain keeps uploaded files for a while, so that
-you can run the scan again on them.
+There is a limit on the total size. You can leave the page while the scan runs. The
+result lists which sources it read and which it left out. Bowrain keeps uploaded files
+for a while, so that you can run the scan again.
 
-## What it drafts {#what-a-scan-proposes}
+## 2. Correct the draft {#what-a-scan-proposes}
 
-### A voice {#voice-profile}
+| Part | What to look at |
+| --- | --- |
+| **A voice** | The tone, the style and examples. Each part shows how confident the scan is, and which text supports it |
+| **Terms** | The words you use for your own things. Select the ones to keep |
+| **Where this content varies** | Differences such as two brands, or tutorials beside reference pages. Approve one when rules should [apply to one side only](/getting-started/the-context-graph#profiles-and-coordinates) |
 
-The tone, the style and a few examples, as a [voice profile](/server/context-voice).
-Each part shows a level of confidence and what in your text supports it. That note
-stays with the draft and does not become part of the profile.
-
-### Terms {#term-candidates}
-
-The words your content uses for its own things, each with a definition when the text
-gives one. The ones you select join your [terms](/server/terminology) as **Proposed**. A
-name marked do-not-translate [needs review](/server/context#tiered-governance). A term
-you already have keeps its concept.
-
-### Where your content differs {#axes}
-
-**Where this content varies** lists differences the scan found, such as two brands, or
-tutorials beside reference pages. Approve one when rules should be able to
-[apply to one side only](/getting-started/the-context-graph#profiles-and-coordinates).
-
-You approve each for a project. A product or a channel also needs a collection, because
-the scan does not determine which one it belongs to. In a connected repository, the next
-[`kapi pull`](/connect/push-and-pull#what-a-pull-writes) writes it to `kapi.yaml`, for
-you to review in git. It applies once that change is committed and pushed.
-
-## Correct it, then approve it {#review-then-approve}
-
-Change anything in the draft. To see what the voice does before you use it, paste a
-text into the tester. It scores the text against the draft, your changes included. The
+Paste a text into the tester to see its score against the draft, with your changes. The
 test uses no AI and costs nothing.
 
-Then choose **Approve and create profile**. That creates the voice profile and the terms
-you selected. In a workspace without a project, it also creates the first one.
+A difference is approved for one project, and a product or channel also needs a
+collection. In a connected repository, the next
+[`kapi pull`](/connect/push-and-pull#what-a-pull-writes) writes it to `kapi.yaml`. It
+applies once that change is committed and pushed.
 
-If you may only suggest a voice or terms, the button reads **Suggest the profile**, and
-a member who manages them in the whole workspace decides.
+## 3. Approve it {#review-then-approve}
 
-The draft does not have to be perfect. [Corrections](/server/context-voice) improve it
-as you work, and a project's [review](/reviewing-a-large-project#2-context) suggests
-more terms when content arrives.
+Choose **Approve and create profile**. That creates the voice and adds the terms you
+selected as **Proposed**. A term you already have stays as it is. A name marked
+do-not-translate waits for [a second person](/server/changes#tiered-governance).
+
+If the button is **Suggest the profile**, a member who manages the voice and terms of
+the whole workspace decides.
+
+Then [set the voice for your projects](/server/context#the-steps). The draft does not
+have to be perfect: [corrections](/server/context-voice) improve it as you work.
 
 ## What it costs {#credits-and-quota}
 
@@ -90,6 +76,6 @@ left. A server you host with billing turned off counts no credits. Approving is 
 
 ## Related {#related}
 
-- [Context](/server/context): where the result goes
-- [Voice and corrections](/server/context-voice): how the voice improves
-- [Billing and credits](/server/billing-and-credits)
+- [Set up your context](/server/context): the steps after the scan
+- [Voice and corrections](/server/context-voice)
+- [Terms](/server/terminology)

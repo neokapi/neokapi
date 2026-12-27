@@ -73,8 +73,9 @@ const sidebars: SidebarsConfig = {
       items: [
         "server/context",
         "server/context-scan",
-        "server/terminology",
         "server/context-voice",
+        "server/terminology",
+        "server/changes",
         "server/translation-memory",
         "getting-started/the-context-graph",
       ],

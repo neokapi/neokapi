@@ -1,47 +1,17 @@
 ---
-sidebar_position: 4
+sidebar_position: 6
 title: Content memory
-description: Store approved source and target wording with its approval context for reuse across workspace projects.
+description: Find, correct and delete the approved wording that Bowrain recycles, and see which projects share it.
+keywords: [content memory, recycle, approved wording, matches, workspace, bowrain]
 ---
 
-import { ThemedImage, ThemedVideo } from "@neokapi/docs-shared";
+import { ThemedImage } from "@neokapi/docs-shared";
 
 # Content memory
 
-Content memory stores approved wording for reuse across workspace projects.
-Each entry pairs source and target text with the context in which it was approved.
-A run can reuse eligible entries before drafting new text.
-
-<ThemedVideo
-  sources={{
-    light: "/video/bowrain-web/bowrain-web-governance-light.webm",
-    dark: "/video/bowrain-web/bowrain-web-governance-dark.webm",
-  }}
-  outdated="interface"
-  outdatedNote="Terms and Content memory show a list beside a detail pane."
-/>
-
-## Opening the content memory {#opening-the-content-memory}
-
-Open **Context**, then **Content memory**. The page is the same whichever project
-you have picked, because every project draws on the workspace's memory.
-
-## One memory for the workspace {#one-memory}
-
-A workspace has one content memory, and all its projects use it. A run in one
-project can reuse a translation that was approved in another, also when some members
-of the first project can't open the other one. They then read that translation in
-their own project. The list on this page, and the matches beside a text, hold only
-entries from projects you may view.
-
-To keep the wording of a project to itself, give the project a
-[workspace of its own](/server/workspaces#creating-a-workspace). A workspace shares no
-content memory, terms or voice profiles with another.
-
-## The list {#the-list}
-
-The page is a list of pairs beside a detail pane. Each row shows an entry's source
-on one line, with the language of its target at the right.
+When somebody approves a translation, Bowrain keeps it. The next time the same text
+appears, in any project of the workspace, the approved wording is recycled, before any
+AI [credits](/server/billing-and-credits) are spent.
 
 <ThemedImage
   alt="The content memory list beside an entry's detail pane"
@@ -51,89 +21,45 @@ on one line, with the language of its target at the right.
   }}
 />
 
-The server reads the memory into one target language at a time. When your
-projects translate into more than one, pick the language under the search. The
-picker starts on the one most of your projects translate into.
+## Find and correct an entry {#opening-the-content-memory}
 
-- **Search** matches the wording as you type.
-- **Show more entries**, at the foot of the list, reads the next page.
+Open **Context**, then **Content memory**. Pick the language and search for the wording.
 
-The server returns each search a page at a time, so a memory of thousands of
-entries searches as quickly as a short one. While the list has focus, the arrow
-keys, `j` and `k` move the selection.
+| To | Do this |
+| --- | --- |
+| See where an entry comes from | Select it. You see the project, the stream and the date |
+| Correct it | Choose **Edit**, then **Save** |
+| Add one | Choose **Add entry** at the top, and enter the original and the translation |
+| Delete one | Choose **Delete**, then **Confirm** |
+| Delete several | Mark them with the box in front, or choose **Mark all shown**, then **Delete** |
 
-## The detail pane {#the-detail-pane}
+## What gets recycled {#content-memory-in-editing-and-review}
 
-Select a pair to see its source and its target in full, and where it came from:
-the project it is held for, or the whole workspace; its stream, when it is not the
-main line; and when it last changed.
+- **In a run**, a text with the same words as an approved one gets its translation.
+  Differences in punctuation, case or spacing do not matter. Links and images stay those
+  of the new text.
+- **In the [editor](/server/translation-editor)**, you also see entries that are only
+  similar. Each has a score, and 100% is an exact match. Choose **Apply** if one fits.
+- **When an original changes**, the AI gets the earlier
+  translation as a reference, if it was approved under the voice and terms that apply
+  now.
 
-## Adding entries {#adding-entries}
+## Who can read it {#one-memory}
 
-Click **Add entry** in the page header. Choose the source and target languages
-from the workspace's languages, enter the source and the approved wording, and
-click **Add entry**.
+:::note[A translation can appear in another project]
+A workspace has one content memory. A run in one project can recycle a translation from
+another, also when the members of the first project cannot open the other one. They then
+read that translation in their own project.
+:::
 
-## Editing entries {#editing-entries}
+The list and the matches in the editor show only entries from projects you may view.
 
-Click **Edit** in the detail pane's toolbar. The source and the target open for
-editing. **Save** stores both; **Cancel** or Escape leaves them as they were.
+To keep the wording of a project to itself, give the project
+[a workspace of its own](/server/workspaces#creating-a-workspace). Workspaces share no
+content memory, terms or voice.
 
-## Deleting entries {#deleting-entries}
+## Related {#related}
 
-Click **Delete** in the detail pane's toolbar, then **Confirm**.
-
-To delete several entries at once, mark them: the box at the start of a row marks
-its entry, `x` marks the selected row's, and **Mark all shown** marks every entry
-in view. While any entry is marked, the detail pane shows **Delete** for all of
-them, and **Clear** to unmark them. When some of a batch cannot be deleted, the
-pane shows how many, and why.
-
-## Content memory in editing and review {#content-memory-in-editing-and-review}
-
-The content memory is also used in the editor and in every run:
-
-- **Context panel**: the [editor](/server/translation-editor) shows per-block
-  matches with scores and match types, with one-click apply.
-- **Bulk recycle**: the editor's
-  [file-wide operations](/server/translation-editor#file-wide-operations)
-  pre-fill targets from the content memory across the whole file. A text with
-  the same words as an approved one, apart from punctuation, case or spacing, gets
-  its translation as a draft for review.
-- **In a run**: every [run](/server/staying-up-to-date) recycles from memory before it drafts,
-  so approved wording is reused before any credit is spent.
-
-A reused translation keeps the links and images of the text it is used for. The
-address in the approved text is never copied to a text that links elsewhere.
-
-## Match scores {#match-scores}
-
-Each match receives a score from 0 to 100% representing how closely the source text matches the stored entry. Matches are colour-coded:
-
-- **Green** (100%): exact match
-- **Yellow** (70–99%): fuzzy match
-- Lower scores appear with reduced emphasis
-
-Bowrain's matching accounts for inline formatting differences, so a source
-segment and a stored entry can match even if their tag structure differs
-slightly.
-
-## Earlier versions of a text {#governed-version-reuse}
-
-Successive translations of one block are linked as a version chain. Each has a
-fingerprint of the context it was approved under: where it belongs, and the voice
-profile and terms that applied.
-
-When a block's source changes:
-
-- the model gets the prior translation as a reference only, and only under the
-  fingerprint it was approved under;
-- reuse depends on how much the words changed (none, cosmetic or substantive),
-  beside the similarity score;
-- you can choose whether a new translation reuses the prior version or starts clean.
-
-The chain and the fingerprint are stored with the entry, so a memory exported from
-one workspace keeps its provenance in the next.
-
-For how the underlying engine matches across projects, see the framework's
-[content memory](https://neokapi.github.io/framework/content-memory) reference.
+- [How content stays up to date](/server/staying-up-to-date): when a run recycles
+- [How matching works](https://neokapi.github.io/framework/content-memory), on the kapi
+  site

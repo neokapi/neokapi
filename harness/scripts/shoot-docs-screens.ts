@@ -451,6 +451,15 @@ const WEB_SHOTS: WebShot[] = [
     },
   },
   {
+    name: "voice-profile",
+    open: async (c) => {
+      await go(c, "/context/voice", 'text="Acme Voice"');
+      await c.page.getByText("Acme Voice", { exact: true }).first().click();
+      await c.page.getByRole("button", { name: /Tone$/ }).click();
+      await c.page.getByText("Voice Preview").waitFor({ timeout: 20_000 });
+    },
+  },
+  {
     name: "content-memory",
     open: async (c) => {
       await go(c, "/context/memory", '[data-slot="memory-pair"]');
