@@ -17,6 +17,7 @@ import { languageLabel } from "../../../../../../lib/feed";
 import { usePinned } from "../../../../../../lib/pinned";
 import { routeValue } from "../../../../../../lib/routeParams";
 import { OnlineOnly } from "../../../../../../components/OnlineOnly";
+import { readable } from "../../../../../../lib/wide";
 
 function Fact({ value, label, tone }: { value: number; label: string; tone?: string }) {
   return (
@@ -129,7 +130,7 @@ export default function PreviewChange() {
       className="bg-background flex-1"
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
-      contentContainerClassName="gap-4 pt-2 pb-10"
+      contentContainerClassName={`gap-4 pt-2 pb-10 ${readable}`}
     >
       <Text className="text-muted-foreground px-5 text-sm uppercase">Term</Text>
       <ScrollView

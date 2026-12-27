@@ -26,6 +26,7 @@ import {
   SOURCE_LOCALE,
   useChosenLanguage,
 } from "../../../lib/translations";
+import { readable } from "../../../lib/wide";
 
 const APPEARANCE_ICONS = { system: "contrast", light: "sunny", dark: "moon" } as const;
 
@@ -140,7 +141,7 @@ export default function Settings() {
       testID="account-screen"
       className="bg-background flex-1"
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerClassName="gap-7 pt-2 pb-12"
+      contentContainerClassName={`gap-7 pt-2 pb-12 ${readable}`}
     >
       <ProfileHeader />
 

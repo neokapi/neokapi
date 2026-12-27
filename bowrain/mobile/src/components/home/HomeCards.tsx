@@ -15,8 +15,10 @@ import { Monogram } from "./Monogram";
 import { CountPill, FixedLinesText, LocaleBadge, UnknownPill } from "./parts";
 import { ReviewMix } from "./ReviewMix";
 
-const CARD =
-  "bg-card border-border mx-4 mb-3 flex-row items-center gap-3 rounded-3xl border p-4 active:opacity-80";
+const CARD_SHAPE = "mx-4 mb-3 flex-row items-center gap-3 rounded-3xl border p-4 active:opacity-80";
+const CARD = `bg-card border-border ${CARD_SHAPE}`;
+/** The card whose detail is open beside the list. */
+const OPEN_CARD = `bg-primary/10 border-primary ${CARD_SHAPE}`;
 
 /** The suggestions waiting: "3 suggestions". */
 function suggestions(count: number): string {
@@ -70,12 +72,15 @@ export const WorkspaceCard = memo(function WorkspaceCard({
   workspace,
   waiting,
   unknown = false,
+  open = false,
   onPress,
 }: {
   workspace: Workspace;
   waiting?: Waiting;
   /** What waits could not be loaded: the card says so rather than showing none. */
   unknown?: boolean;
+  /** Its projects are open beside the list. */
+  open?: boolean;
   onPress: (w: Workspace) => void;
 }) {
   const summary = waitingSummary(waiting, unknown);
@@ -85,8 +90,9 @@ export const WorkspaceCard = memo(function WorkspaceCard({
       testID={`workspace-${workspace.slug}`}
       accessibilityRole="button"
       accessibilityLabel={`${workspace.name}, ${summary}`}
+      accessibilityState={{ selected: open }}
       onPress={() => onPress(workspace)}
-      className={CARD}
+      className={open ? OPEN_CARD : CARD}
     >
       <Monogram name={workspace.name} seed={workspace.id} size={48} />
       <View className="flex-1 gap-0.5">

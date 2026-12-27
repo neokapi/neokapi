@@ -44,6 +44,7 @@ import { usePart } from "../../../lib/parts";
 import { setRecentProject } from "../../../lib/recentProject";
 import { openSetup, openStep, sourceApprovalsUrl } from "../../../lib/reviewNav";
 import { useReadState } from "../../../lib/readState";
+import { readable } from "../../../lib/wide";
 
 const PARTS = ["suggestions", "translations"] as const;
 type ReviewPart = (typeof PARTS)[number];
@@ -288,7 +289,7 @@ export default function ReviewInbox() {
           contentInsetAdjustmentBehavior="automatic"
           data={context}
           keyExtractor={(c) => `${c.workspace}/${c.project}`}
-          contentContainerClassName="pt-2 pb-8"
+          contentContainerClassName={`pt-2 pb-8 ${readable}`}
           renderItem={renderChanges}
           ListHeaderComponent={contextHeader}
           ListFooterComponent={contextFooter}
@@ -303,7 +304,7 @@ export default function ReviewInbox() {
           contentInsetAdjustmentBehavior="automatic"
           data={languages}
           keyExtractor={(l) => `${l.workspace}/${l.project}/${l.locale}`}
-          contentContainerClassName="pt-2 pb-8"
+          contentContainerClassName={`pt-2 pb-8 ${readable}`}
           renderItem={renderLanguage}
           ListHeaderComponent={contentHeader}
           refreshing={pull.refreshing}

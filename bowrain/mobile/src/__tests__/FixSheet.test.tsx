@@ -9,7 +9,7 @@ import type { Run } from "@neokapi/kapi-format";
 import { withTestProviders } from "./testProviders";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 
-import { FixSheetBody } from "../components/FixSheet";
+import { FixSheet } from "../components/FixSheet";
 
 const name: Run = { ph: { id: "1", type: "x-var", data: "{{name}}", equiv: "{{name}}" } };
 
@@ -71,7 +71,7 @@ describe("FixSheet", () => {
     ["the connection failed", new NetworkError("Network request failed"), /need a connection/],
   ])("says why the ready-made fixes did not load when %s", async (_why, err, text) => {
     const h = { ...setup(), loadFixes: jest.fn(async () => Promise.reject(err)) };
-    await render(withTestProviders(<FixSheetBody card={card} onClose={() => {}} {...h} />));
+    await render(withTestProviders(<FixSheet card={card} onClose={() => {}} {...h} />));
     expect(await screen.findByText(text)).toBeTruthy();
     expect(screen.getByTestId("fix-retry")).toBeTruthy();
   });
@@ -84,7 +84,7 @@ describe("FixSheet", () => {
         Promise.reject(new RequestTimeoutError("/fix-candidates", 65_000)),
       )
       .mockImplementationOnce(() => pending.promise);
-    await render(withTestProviders(<FixSheetBody card={card} onClose={() => {}} {...h} />));
+    await render(withTestProviders(<FixSheet card={card} onClose={() => {}} {...h} />));
     expect(await screen.findByText(/took too long/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("fix-retry"));
     // While it asks again, the control is gone and the sheet waits.
@@ -100,7 +100,7 @@ describe("FixSheet", () => {
     h.loadFixes.mockImplementation(async () =>
       Promise.reject(new ApiError(504, "gateway timeout", undefined)),
     );
-    await render(withTestProviders(<FixSheetBody card={card} onClose={() => {}} {...h} />));
+    await render(withTestProviders(<FixSheet card={card} onClose={() => {}} {...h} />));
     expect(await screen.findByText(/took too long/)).toBeTruthy();
     expect(h.loadFixes).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByTestId("fix-retry"));
@@ -113,7 +113,7 @@ describe("FixSheet", () => {
 
   it("applies a ready-made fix with the chosen reason", async () => {
     const h = setup();
-    await render(withTestProviders(<FixSheetBody card={card} onClose={() => {}} {...h} />));
+    await render(withTestProviders(<FixSheet card={card} onClose={() => {}} {...h} />));
     await fireEvent.press(screen.getByTestId("reason-wrong_term"));
     await fireEvent.press(await screen.findByTestId("use-term-0"));
     expect(h.onFix).toHaveBeenCalledWith(card, fixes.candidates[0].runs, ["wrong_term"]);
@@ -146,7 +146,7 @@ describe("FixSheet", () => {
       ],
     };
     h.loadFixes.mockResolvedValue(earlier);
-    await render(withTestProviders(<FixSheetBody card={card} onClose={() => {}} {...h} />));
+    await render(withTestProviders(<FixSheet card={card} onClose={() => {}} {...h} />));
     const [same, before] = await screen.findAllByTestId("candidate-memory");
     expect(within(same).getByText("Approved before for the same words")).toBeTruthy();
     expect(within(same).queryByText(/The source was/)).toBeNull();
@@ -157,7 +157,7 @@ describe("FixSheet", () => {
   it("offers a rewrite, an edit and a rejection when there is no ready-made fix", async () => {
     const h = setup();
     h.loadFixes.mockResolvedValue({ ...fixes, candidates: [] });
-    await render(withTestProviders(<FixSheetBody card={card} onClose={() => {}} {...h} />));
+    await render(withTestProviders(<FixSheet card={card} onClose={() => {}} {...h} />));
     expect(await screen.findByText("No ready-made fix for this text.")).toBeTruthy();
     expect(screen.queryByText("Use this fix")).toBeNull();
     expect(screen.getByTestId("fix-start-edit")).toBeTruthy();
@@ -170,7 +170,7 @@ describe("FixSheet", () => {
 
   it("edits the text with the placeholder locked and keeps it in the correction", async () => {
     const h = setup();
-    await render(withTestProviders(<FixSheetBody card={card} onClose={() => {}} {...h} />));
+    await render(withTestProviders(<FixSheet card={card} onClose={() => {}} {...h} />));
     await fireEvent.press(screen.getByTestId("fix-start-edit"));
     expect(screen.getAllByTestId("editor-chip")).toHaveLength(1);
     await fireEvent.changeText(screen.getByTestId("editor-field-0"), "Lagre arbeidsområdet for ");
@@ -180,7 +180,7 @@ describe("FixSheet", () => {
 
   it("rejects only with a reason, and carries the note", async () => {
     const h = setup();
-    await render(withTestProviders(<FixSheetBody card={card} onClose={() => {}} {...h} />));
+    await render(withTestProviders(<FixSheet card={card} onClose={() => {}} {...h} />));
     await fireEvent.press(screen.getByTestId("fix-reject"));
     expect(h.onReject).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("reason-meaning"));
@@ -192,7 +192,7 @@ describe("FixSheet", () => {
   it("opens on the rejection from a left swipe, with the fixes one tap away", async () => {
     const h = setup();
     await render(
-      withTestProviders(<FixSheetBody card={card} mode="reject" onClose={() => {}} {...h} />),
+      withTestProviders(<FixSheet card={card} mode="reject" onClose={() => {}} {...h} />),
     );
     expect(screen.queryByTestId("fix-start-edit")).toBeNull();
     expect(h.loadFixes).not.toHaveBeenCalled();

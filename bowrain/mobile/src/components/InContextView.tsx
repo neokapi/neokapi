@@ -30,6 +30,7 @@ import { TermSheet, type TermStop } from "./TermSheet";
 import { reviewContainerKey } from "../lib/deckRead";
 import { useReadState } from "../lib/readState";
 import { QueryState } from "./List";
+import { readable } from "../lib/wide";
 
 export type LoadContainer = (card: DeckCard, signal?: AbortSignal) => Promise<ReviewContainer>;
 
@@ -44,6 +45,8 @@ export interface InContextViewProps {
   onApprove: (card: DeckCard) => void;
   /** Fix or reject a unit: the deck opens its fix sheet for it. */
   onFix: (card: DeckCard) => void;
+  /** A correction is open beside the document, which only reads until it is closed. */
+  fixing?: boolean;
   /** Blocks decided in this session, so they read as decided. */
   decided?: ReadonlySet<string>;
   /** Drawn below the units: where a page review goes next. */
@@ -63,6 +66,7 @@ export function InContextView({
   load,
   onApprove,
   onFix,
+  fixing = false,
   decided,
   footer,
   loadIndex,
@@ -199,6 +203,7 @@ export function InContextView({
           visible={live}
           animationType="slide"
           presentationStyle="fullScreen"
+          supportedOrientations={["portrait", "portrait-upside-down", "landscape"]}
           onRequestClose={() => setLive(false)}
         >
           <LiveView
@@ -207,6 +212,7 @@ export function InContextView({
             loadIndex={loadIndex}
             start={selected}
             isDone={isDone}
+            fixing={fixing}
             onApprove={approve}
             onFix={(u) => {
               setLive(false);
@@ -217,7 +223,7 @@ export function InContextView({
         </Modal>
       ) : null}
 
-      <ScrollView ref={scroll} contentContainerClassName="pb-24">
+      <ScrollView ref={scroll} contentContainerClassName={`pb-24 ${readable}`}>
         {large ? header : null}
         <View
           className="gap-3 px-4 pt-4"
@@ -245,6 +251,7 @@ export function InContextView({
                 selected={u.blockId === selected}
                 done={isDone(u)}
                 onSelect={() => setSelected(u.blockId)}
+                fixing={fixing}
                 onApprove={() => approve(u)}
                 onFix={() => onFix(cardOfUnit(u, card.locale, card.collectionId))}
               />
@@ -255,8 +262,9 @@ export function InContextView({
             <Pressable
               testID="context-approve-all"
               accessibilityRole="button"
+              disabled={fixing}
               onPress={() => waiting.forEach(approve)}
-              className="bg-approve/15 mt-2 items-center rounded-xl py-3"
+              className={`bg-approve/15 mt-2 items-center rounded-xl py-3 ${fixing ? "opacity-40" : ""}`}
             >
               <Text className="text-foreground text-base font-semibold">
                 {t(
@@ -294,6 +302,7 @@ function Unit({
   focus,
   selected,
   done,
+  fixing,
   onSelect,
   onApprove,
   onFix,
@@ -304,6 +313,7 @@ function Unit({
   focus: boolean;
   selected: boolean;
   done: boolean;
+  fixing: boolean;
   onSelect: () => void;
   onApprove: () => void;
   onFix: () => void;
@@ -365,10 +375,11 @@ function Unit({
         </View>
       </View>
       {selected && waiting ? (
-        <View className="flex-row gap-2 pl-4">
+        <View className={`flex-row gap-2 pl-4 ${fixing ? "opacity-40" : ""}`}>
           <Pressable
             testID="context-approve"
             accessibilityRole="button"
+            disabled={fixing}
             onPress={onApprove}
             className="bg-approve/15 rounded-lg px-4 py-2"
           >
@@ -377,6 +388,7 @@ function Unit({
           <Pressable
             testID="context-fix"
             accessibilityRole="button"
+            disabled={fixing}
             onPress={onFix}
             className="bg-muted rounded-lg px-4 py-2"
           >

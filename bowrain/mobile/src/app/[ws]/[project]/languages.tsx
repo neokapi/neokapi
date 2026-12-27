@@ -33,6 +33,7 @@ import { planStepRoute } from "../../../lib/reviewNav";
 import { OnlineOnly } from "../../../components/OnlineOnly";
 import { useOnline } from "../../../lib/online";
 import { useReadState } from "../../../lib/readState";
+import { readable } from "../../../lib/wide";
 
 const INVOLVEMENTS: readonly ReviewInvolvement[] = ["context", "interfaces", "every"];
 
@@ -227,7 +228,7 @@ export default function ReviewLanguagesScreen() {
       <ScrollView
         testID="follow-screen"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="gap-7 pt-4 pb-12"
+        contentContainerClassName={`gap-7 pt-4 pb-12 ${readable}`}
         keyboardShouldPersistTaps="handled"
       >
         {canManage ? (

@@ -33,6 +33,7 @@ import { reviewPlanKey } from "../../../../../lib/plan";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { useReadState } from "../../../../../lib/readState";
 import { routeValue } from "../../../../../lib/routeParams";
+import { readable } from "../../../../../lib/wide";
 
 /** The title of each plan level, for the project's plan card. */
 const planStepTitle = {
@@ -219,7 +220,7 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
       <ScrollView
         testID="project-page"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="pb-8"
+        contentContainerClassName={`pb-8 ${readable}`}
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         {info ? (

@@ -38,6 +38,7 @@ import { routeValue } from "../../../../../../lib/routeParams";
 import { useOnline } from "../../../../../../lib/online";
 import { OnlineOnly } from "../../../../../../components/OnlineOnly";
 import { useNoteShown } from "../../../../../../lib/shownData";
+import { readable } from "../../../../../../lib/wide";
 
 /** What each item is called: the node's own answer, read once per item. */
 function useItemTitles(scope: ProjectScope, items: PinnedItem[]) {
@@ -153,7 +154,7 @@ export default function PinnedCollectionScreen() {
         testID="pinned-collection"
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-4 pt-2 pb-10"
+        contentContainerClassName={`gap-4 pt-2 pb-10 ${readable}`}
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         {!col ? (

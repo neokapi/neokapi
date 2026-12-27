@@ -1,7 +1,7 @@
 // Moving between the tabs, over the app's own routes: each tab opens on its
 // first screen, a link lands in the tab that holds what it names, and a
 // workspace may carry the name of a tab.
-import { fireEvent } from "@testing-library/react-native";
+import { fireEvent, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import {
   act,
@@ -28,6 +28,7 @@ import { badgeOf } from "../lib/home";
 import { appPathForLink } from "../lib/exploreLink";
 import { setRecentProject } from "../lib/recentProject";
 import { withTestProviders } from "./testProviders";
+import { IPAD, IPAD_HALF, IPAD_TURNED, PHONE, resizeTo } from "./window";
 
 /** Every call to a client method, and the answers the test gives. */
 const mockCalls: string[] = [];
@@ -223,6 +224,108 @@ describe("the parts of a tab", () => {
     await fireEvent.press(screen.getByTestId("home-part-overview"));
     expect(here()).toEqual({ path: "/workspaces", part: "overview" });
     expect(await screen.findByTestId("workspace-content")).toBeTruthy();
+  });
+});
+
+describe("a tab in a wide window", () => {
+  const list = (tab: string) => within(screen.getByTestId(`list-${tab}`));
+  beforeEach(() => resizeTo(IPAD));
+  afterEach(() => resizeTo(PHONE));
+
+  it("has the workspaces beside what is opened from them, and Back in the detail", async () => {
+    mockAnswers.workspaces = [
+      { id: "w1", name: "Content team", slug: "content" },
+      { id: "w2", name: "Shop team", slug: "shop" },
+    ];
+    await start("/workspaces");
+    await fireEvent.press(await list("home").findByTestId("workspace-content"));
+    expect(here().path).toBe("/content");
+    expect(await screen.findByTestId("project-p1")).toBeTruthy();
+    // A second one takes the place of the first, so Back leaves the detail empty.
+    await fireEvent.press(list("home").getByTestId("workspace-shop"));
+    expect(here().path).toBe("/shop");
+    await fireEvent.press(screen.getByTestId("detail-back"));
+    expect(here().path).toBe("/workspaces");
+    expect(screen.queryByTestId("detail-back")).toBeNull();
+  });
+
+  it("marks the row that is open beside the list", async () => {
+    mockAnswers.workspaces = [
+      { id: "w1", name: "Content team", slug: "content" },
+      { id: "w2", name: "Shop team", slug: "shop" },
+    ];
+    mockAnswers.documents = {
+      documents: ["docs/a.md", "docs/b & c.md"].map((item) => ({
+        id: item,
+        item,
+        path: item,
+        locales: ["nb"],
+      })),
+      base: "docs/",
+      total: 2,
+      collections: [],
+    };
+    mockAnswers.pinnedCollections = [
+      { id: "c1", name: "Launch", items: [] },
+      { id: "c2", name: "Legal", items: [] },
+    ];
+    setRecentProject({ ws: "content", project: "p1", name: "Website" });
+    const marked = (tab: string, ids: string[]) =>
+      ids.filter((id) => list(tab).getByTestId(id).props.accessibilityState?.selected);
+
+    const workspaces = ["workspace-content", "workspace-shop"];
+    await start("/workspaces");
+    await list("home").findByTestId("workspace-shop");
+    expect(marked("home", workspaces)).toEqual([]);
+    for (const id of workspaces) {
+      await fireEvent.press(list("home").getByTestId(id));
+      expect(marked("home", workspaces)).toEqual([id]);
+    }
+    // Deeper in the workspace its row is still the open one.
+    await fireEvent.press(await screen.findByTestId("project-p1"));
+    expect(marked("home", workspaces)).toEqual(["workspace-shop"]);
+
+    const documents = ["document-docs/a.md", "document-docs/b & c.md"];
+    await go(() => router.navigate("/content?part=documents"));
+    await list("content").findByTestId(documents[1]);
+    await fireEvent.press(list("content").getByTestId(documents[1]));
+    expect(marked("content", documents)).toEqual([documents[1]]);
+    await fireEvent.press(screen.getByTestId("detail-back"));
+    expect(marked("content", documents)).toEqual([]);
+
+    const collections = ["pinned-collection-c1", "pinned-collection-c2"];
+    await go(() => router.navigate("/context?part=pinned"));
+    await list("context").findByTestId(collections[0]);
+    await fireEvent.press(list("context").getByTestId(collections[0]));
+    expect(marked("context", collections)).toEqual([collections[0]]);
+  });
+
+  it("keeps what is open when the window gets narrow, and when it is wide again", async () => {
+    await start("/workspaces");
+    await fireEvent.press(await list("home").findByTestId("workspace-content"));
+    await fireEvent.press(await screen.findByTestId("project-p1"));
+    expect(here().path).toBe("/content/p1");
+    await resizeTo(IPAD_HALF);
+    expect(here().path).toBe("/content/p1");
+    expect(screen.queryByTestId("list-home")).toBeNull();
+    expect(screen.queryByTestId("detail-back")).toBeNull();
+    await resizeTo(IPAD_TURNED);
+    expect(here().path).toBe("/content/p1");
+    expect(list("home").getByTestId("workspace-content")).toBeTruthy();
+  });
+
+  it("shows the part a link opens in the list, and keeps the one chosen there", async () => {
+    setRecentProject({ ws: "content", project: "p1", name: "Website" });
+    await start("/content/p1");
+    await fireEvent.press(await screen.findByTestId("project-languages"));
+    expect(here()).toEqual({ path: "/content", part: "languages" });
+    expect(await list("content").findByTestId("language-nb")).toBeTruthy();
+    await fireEvent.press(list("content").getByTestId("content-part-documents"));
+    expect(await list("content").findByTestId("document-list")).toBeTruthy();
+    expect(screen.getByText("Choose a document to read it here")).toBeTruthy();
+    await resizeTo(PHONE);
+    expect(here()).toEqual({ path: "/content", part: "documents" });
+    expect(await screen.findByTestId("document-list")).toBeTruthy();
   });
 });
 

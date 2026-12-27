@@ -3,7 +3,8 @@
 // rejection with the reason when no fix fits. A fix approves the corrected
 // translation in one change set; a rejection asks for another draft. Opened
 // for a rejection (the left swipe), the sheet shows the reasons and the note
-// first, with the fixes one tap away.
+// first, with the fixes one tap away. It opens as a sheet over the screen, or
+// over the card's column beside a document that stays readable.
 import {
   ApiError,
   FIX_REASONS,
@@ -14,10 +15,11 @@ import {
   type FixReason,
 } from "@neokapi/bowrain-client";
 import type { Run } from "@neokapi/kapi-format";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { skipToken, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   Modal,
   Pressable,
   ScrollView,
@@ -62,57 +64,128 @@ export interface FixSheetProps {
   onClose: () => void;
   /** Open on the rejection rather than the fixes. */
   mode?: "fix" | "reject";
+  /** Open over the column the sheet is drawn in, not over the screen. */
+  column?: boolean;
 }
 
-export function FixSheet(props: FixSheetProps) {
-  // An open sheet holds a reason, a note or an edit: no update reloads under it.
-  const open = props.card !== null;
-  useEffect(() => {
-    markBusy("fix-sheet", open);
-    return () => markBusy("fix-sheet", false);
-  }, [open]);
-  return (
-    <Modal
-      visible={props.card !== null}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={props.onClose}
-    >
-      {props.card ? <FixSheetBody {...props} card={props.card} key={props.card.key} /> : null}
-    </Modal>
-  );
+/** What a person has chosen and written in the sheet. */
+interface Draft {
+  mode: "fix" | "reject";
+  reason?: FixReason;
+  /** Whether an AI suggestion was asked for. */
+  ai: boolean;
+  segments: Segment[] | null;
+  note: string;
 }
 
-export function FixSheetBody({
+const draftFor = (mode: Draft["mode"]): Draft => ({ mode, ai: false, segments: null, note: "" });
+
+export function FixSheet({
   card,
   loadFixes,
   onFix,
   onReject,
   onClose,
-  mode: initialMode = "fix",
-}: FixSheetProps & { card: DeckCard }) {
-  const [mode, setMode] = useState(initialMode);
-  const rejecting = mode === "reject";
-  const [reason, setReason] = useState<FixReason | undefined>(undefined);
-  const [ai, setAi] = useState(false);
-  const [segments, setSegments] = useState<Segment[] | null>(null);
-  const [note, setNote] = useState("");
-  const reasons = reason ? [reason] : [];
-
+  mode = "fix",
+  column = false,
+}: FixSheetProps) {
+  const open = card !== null;
+  // The draft and the fixes are held above the sheet and the column, so both
+  // stay when the window is resized and one takes the place of the other.
+  const key = card?.key ?? null;
+  const [draft, setDraft] = useState(() => draftFor(mode));
+  const [draftOf, setDraftOf] = useState(key);
+  if (draftOf !== key) {
+    setDraftOf(key);
+    setDraft(draftFor(mode));
+  }
+  const { reason, ai } = draft;
   const fixes = useQuery({
-    queryKey: ["fixes", card.key, card.targetRevision, reason ?? "", ai],
-    queryFn: ({ signal }) => loadFixes(card, reason, ai, signal),
-    enabled: !rejecting,
+    queryKey: ["fixes", key, card?.targetRevision, reason ?? "", ai],
+    queryFn: card ? ({ signal }) => loadFixes(card, reason, ai, signal) : skipToken,
+    enabled: draft.mode === "fix",
     // An offline reviewer still edits and rejects; fixes need the server.
     retry: false,
   });
+
+  // An open sheet holds a reason, a note or an edit: no update reloads under it.
+  useEffect(() => {
+    markBusy("fix-sheet", open);
+    return () => markBusy("fix-sheet", false);
+  }, [open]);
+
+  const body = card ? (
+    <FixSheetBody
+      key={key}
+      card={card}
+      draft={draft}
+      onDraft={(next) => setDraft((d) => ({ ...d, ...next }))}
+      fixes={fixes}
+      onFix={onFix}
+      onReject={onReject}
+      onClose={onClose}
+    />
+  ) : null;
+  return (
+    <>
+      {column && body ? <ColumnSheet onClose={onClose}>{body}</ColumnSheet> : null}
+      <Modal
+        visible={open && !column}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={onClose}
+      >
+        {column ? null : (
+          <SafeAreaView className="bg-background flex-1" edges={["bottom", "left", "right"]}>
+            {body}
+          </SafeAreaView>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+/** The sheet over the column it is drawn in. VoiceOver passes over what it covers. */
+function ColumnSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  // Android's Back closes it, as it closes the sheet over the screen.
+  useEffect(() => {
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => back.remove();
+  }, [onClose]);
+  return (
+    <View testID="fix-column" accessibilityViewIsModal className="bg-background absolute inset-0">
+      {children}
+    </View>
+  );
+}
+
+function FixSheetBody({
+  card,
+  draft,
+  onDraft,
+  fixes,
+  onFix,
+  onReject,
+  onClose,
+}: Pick<FixSheetProps, "onFix" | "onReject" | "onClose"> & {
+  card: DeckCard;
+  draft: Draft;
+  onDraft: (next: Partial<Draft>) => void;
+  fixes: UseQueryResult<FixCandidates | null>;
+}) {
+  const { mode, reason, ai, segments, note } = draft;
+  const rejecting = mode === "reject";
+  const reasons = reason ? [reason] : [];
 
   const online = useOnline();
   const read = useReadState(fixes);
   const edited = segments ? fromSegments(segments) : null;
 
   return (
-    <SafeAreaView className="bg-background flex-1" edges={["bottom", "left", "right"]}>
+    <>
       <View className="border-border flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
         <Text className="text-foreground shrink text-lg font-semibold">
           {rejecting ? t("Reject the translation") : t("Fix the translation")}
@@ -149,7 +222,7 @@ export function FixSheetBody({
                   testID={`reason-${r}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
-                  onPress={() => setReason(on ? undefined : r)}
+                  onPress={() => onDraft({ reason: on ? undefined : r })}
                   className={`rounded-full border px-4 py-2 ${on ? "bg-corrective border-corrective" : "border-border bg-card"}`}
                 >
                   <Text className={on ? "text-corrective-foreground" : "text-foreground"}>
@@ -207,7 +280,7 @@ export function FixSheetBody({
                 testID="fix-ask-ai"
                 accessibilityRole="button"
                 accessibilityHint="Uses AI credits."
-                onPress={() => setAi(true)}
+                onPress={() => onDraft({ ai: true })}
                 className="gap-0.5"
               >
                 <Text className="text-primary text-base">Suggest a rewrite</Text>
@@ -227,14 +300,14 @@ export function FixSheetBody({
               <Pressable
                 testID="fix-start-edit"
                 accessibilityRole="button"
-                onPress={() => setSegments(toSegments(card.target))}
+                onPress={() => onDraft({ segments: toSegments(card.target) })}
                 className="border-border bg-card items-center rounded-xl border py-3"
               >
                 <Text className="text-foreground text-base">Edit the translation</Text>
               </Pressable>
             ) : (
               <View className="gap-3">
-                <RunEditor segments={segments} onChange={setSegments} />
+                <RunEditor segments={segments} onChange={(next) => onDraft({ segments: next })} />
                 {edited ? (
                   <RunDiff before={card.target} after={edited} testID="fix-edit-diff" />
                 ) : null}
@@ -260,7 +333,7 @@ export function FixSheetBody({
             className="bg-card border-border text-foreground rounded-xl border p-3 text-base"
             placeholder="Note for the next draft (optional)"
             value={note}
-            onChangeText={setNote}
+            onChangeText={(next) => onDraft({ note: next })}
             maxLength={MAX_DECISION_NOTE}
             multiline
           />
@@ -287,7 +360,7 @@ export function FixSheetBody({
           <Pressable
             testID="fix-instead"
             accessibilityRole="button"
-            onPress={() => setMode("fix")}
+            onPress={() => onDraft({ mode: "fix" })}
             className="border-border bg-card items-center rounded-2xl border py-4 active:opacity-80"
           >
             <Text className="text-foreground text-base font-semibold">Fix it instead</Text>
@@ -297,7 +370,7 @@ export function FixSheetBody({
           </Pressable>
         ) : null}
       </ScrollView>
-    </SafeAreaView>
+    </>
   );
 }
 

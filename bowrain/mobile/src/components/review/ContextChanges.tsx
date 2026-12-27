@@ -20,7 +20,6 @@ import {
   FlatList,
   Pressable,
   Text,
-  useWindowDimensions,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -41,6 +40,7 @@ import { openContext } from "../../lib/reviewNav";
 import { ContextChangeCard } from "./ContextChangeCard";
 import { useReadState } from "../../lib/readState";
 import { QueryState } from "../List";
+import { useColumnWidth } from "../Pane";
 
 /** How many cards a project's pager loads; the session works through the rest. */
 export const PAGER_LIMIT = 20;
@@ -67,7 +67,7 @@ export const ProjectChanges = memo(function ProjectChanges({
 }) {
   const { client } = useAuth();
   const qc = useQueryClient();
-  const { width: screen } = useWindowDimensions();
+  const column = useColumnWidth();
   const muted = useCSSVariable("--color-muted-foreground");
   const scope: ProjectScope = useMemo(
     () => ({ workspace: entry.workspace, project: entry.project }),
@@ -88,7 +88,7 @@ export const ProjectChanges = memo(function ProjectChanges({
     () => (deck.data?.cards ?? []).filter((c) => !decided.has(contextCardId(c))),
     [deck.data, decided],
   );
-  const cardWidth = screen - GUTTER * 2;
+  const cardWidth = column - GUTTER * 2;
 
   const decide = useCallback(
     async (card: ContextCard, action: "keep" | "reject", edit?: WordingEdit) => {
