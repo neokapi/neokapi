@@ -69,7 +69,17 @@ concurrency:
   # false so an in-flight publish always finishes. Cross-source production
   # deploys may run concurrently and race on the shared branch — the push step
   # rebase-retries. PR previews write disjoint S3 prefixes and never race.
-  group: pages-deploy-${{ github.event.workflow_run.name || github.event_name }}-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  #
+  # The stable kapi site has one group of its own, whichever way its build was
+  # started. A build of docs/stable started from main has `main` as its branch;
+  # by branch alone it would wait in the group of the next channel, where a
+  # newer deployment of that channel replaces it and the stable site stays old.
+  # The title of the run has the channel (docs-kapi.yml, run-name).
+  group: >-
+    ${{ github.event.workflow_run.event != 'pull_request'
+    && (github.event.workflow_run.head_branch == 'docs/stable' || github.event.workflow_run.display_title == 'Docs — kapi (stable)')
+    && 'pages-deploy-kapi-stable'
+    || format('pages-deploy-{0}-{1}', github.event.workflow.name || github.event_name, github.event.workflow_run.head_branch || github.ref_name) }}
   cancel-in-progress: false
 
 jobs:

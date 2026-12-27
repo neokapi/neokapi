@@ -28,7 +28,9 @@ author must show a local run, and you check that the run covers the change.
   service, but a suite that starts another container (the event bus, object
   storage) is skipped until the change reaches main.
 - **The integration lane** (`//go:build integration`) and the Docker E2E
-  stack. Both run nightly.
+  stack. Both run nightly. The Docker E2E stack also runs on a pull request that
+  changes its containers or the sign-in setup: the `stack` filter in
+  `.github/workflows/e2e.yml` lists the paths.
 - **The race detector**, unless the pull request carries the `race` label. Ask
   for it when the diff adds a goroutine, a lock, a shared map or a channel.
 - **Release workflows.** A change to a `release-*.yml` file, a package script
