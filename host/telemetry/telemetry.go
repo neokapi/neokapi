@@ -29,9 +29,9 @@ import (
 	"github.com/neokapi/neokapi/host/config"
 )
 
-// apiKey and endpoint are baked into release binaries via -ldflags
-// (see the root Makefile: KAPI_POSTHOG_KEY / KAPI_POSTHOG_ENDPOINT).
-// Both default to empty so development builds are silent: with no key,
+// apiKey and endpoint are set with -ldflags in a build made with
+// KAPI_POSTHOG_KEY and KAPI_POSTHOG_ENDPOINT (see the root Makefile). The
+// release workflow sets neither, so a released kapi has no key. With no key,
 // Resolve reports telemetry as disabled and New returns nil.
 var (
 	apiKey   string
@@ -72,7 +72,7 @@ const (
 	ReasonEnvOptOut  = "KAPI_TELEMETRY is set to 0/false"
 	ReasonDoNotTrack = "DO_NOT_TRACK is set"
 	ReasonCI         = "CI environment detected"
-	ReasonNoKey      = "no telemetry key baked into this build (development build)"
+	ReasonNoKey      = "this build has no telemetry key and sends nothing"
 )
 
 // Status is the resolved telemetry state plus the first opt-out switch that

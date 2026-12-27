@@ -1,26 +1,30 @@
 ---
 sidebar_position: 8
 title: Telemetry
-description: The anonymous usage telemetry the kapi CLI collects, the exact event list and payload shape, the privacy invariants, and every way to turn it off.
+description: What the kapi command line and Kapi Desktop send about their use, the exact event list and payload shape, the privacy invariants, and every way to turn it off.
 keywords: [telemetry, privacy, analytics, opt out, DO_NOT_TRACK, KAPI_TELEMETRY, anonymous usage data]
 ---
 
 # Telemetry
 
-Release builds of the kapi CLI collect a small amount of anonymous usage
-telemetry (which built-in commands are run, how long they take, in coarse
-buckets, and whether they succeed) to guide development priorities. The
-sections below list every event, every property, the privacy invariants and
-every way to turn it off.
+The released kapi command line sends no usage data. It has no reporting key,
+and without a key kapi records nothing and sends nothing. The same is true of
+a kapi that you compile yourself, unless you build it with a key.
 
-Telemetry is **opt-out**: it is enabled by default in official release
-binaries, disclosed by a one-time notice on first use, and disabled by any
-of the switches below. Builds you compile yourself have no reporting key
-and send nothing.
+Kapi Desktop is a separate program. See [Kapi Desktop](#kapi-desktop) for what
+it sends and when.
+
+All other sections describe a build of the command line that has a reporting
+key. Such a build collects a small amount of anonymous usage telemetry (which
+built-in commands are run, how long they take, in coarse buckets, and whether
+they succeed) to guide development priorities. In a build with a key, telemetry
+is **opt-out**: it is on by default, a notice on first use describes it, and
+any of the switches below turns it off. `kapi telemetry status` prints whether
+your build sends anything.
 
 ## What is collected {#what-is-collected}
 
-Two events exist. There are no others.
+The command line has two events. There are no others.
 
 | Event | When | Properties |
 | --- | --- | --- |
@@ -80,7 +84,7 @@ enough:
 | `DO_NOT_TRACK=1` (any non-empty value other than `0`) | The cross-tool console convention |
 | `CI` set in the environment | Automatic; CI runs never report |
 | Built with `-tags notelemetry` | Compile-time: the entire client is excluded from the binary |
-| No reporting key in the build | Automatic; source builds and development builds send nothing |
+| No reporting key in the build | Automatic; this includes the released kapi and any kapi you compile yourself without a key |
 
 When telemetry is disabled, no events are sent, no first-run notice is shown,
 and no identifier is generated.
@@ -108,8 +112,8 @@ folder when `CI` is set.
 
 A build that cannot send events, because it has no reporting key or was built
 with `-tags notelemetry`, leaves the folder as it is unless you turned
-telemetry off. A kapi that you compile yourself therefore does not delete the
-events of the kapi you installed.
+telemetry off. It therefore does not delete events that another build on your
+machine stored.
 
 ## The first-run notice {#the-first-run-notice}
 
@@ -119,3 +123,49 @@ opt-out switches, and a link to this page. It is printed exactly once and
 recorded in the configuration file (`telemetry.notice_shown`). Ineligible
 runs (help, completion, or any run with telemetry disabled) neither show
 the notice nor consume it.
+
+## Kapi Desktop {#kapi-desktop}
+
+Kapi Desktop can send usage statistics to a European Union PostHog ingestion
+endpoint. In the released app they are off when the app starts. The app sends
+events only after you turn on **Usage statistics** in **App settings**, and
+stops when you turn the switch off or quit the app. At the next start they are
+off again. An app that you compile yourself has no reporting key, shows no
+switch and sends nothing.
+
+The app can send these events:
+
+| Event | When | Properties |
+| --- | --- | --- |
+| `app_opened` | When the app starts with usage statistics on, which does not happen in the released app | common properties only |
+| `$pageview` | When you open another page of the app | `route` |
+| `flow_run_started` | When you start a flow or an update | `flow`, `file_count` |
+| `flow_run_completed` | When a run ends | `flow`, `outcome`, `duration_bucket` |
+
+- **`route`**: a fixed name for the page, such as `home` or
+  `projects/review-queue`. It never contains a project name or a file path.
+- **`flow`**: the name of the flow as your project defines it, or `up` when you
+  bring a project up to date from its overview. If you name a flow after a
+  customer or a product, the event contains that name.
+- **`file_count`**: the number of files you selected for the run, when you
+  selected files.
+- **`outcome`**: `completed`, `failed`, or `canceled`.
+- **`duration_bucket`**: one of `<1s`, `<10s`, `<60s`, `>=60s`, or `unknown`.
+
+Every event also has `surface` (`kapi-desktop`), the random identifier from
+`telemetry.machine_id`, and the properties that the PostHog library adds, such
+as the browser engine and operating system with their versions, your language
+and time zone, the size of the screen and the window, and random identifiers
+for the session. The app removes the page title and every address from an
+event. It records no clicks, no screen contents and no errors. The identifier
+is created when the app first starts, also when usage statistics are off.
+
+The first time the released app starts, it shows this notice, with the buttons
+**Disable** and **OK**:
+
+> Kapi collects anonymous usage statistics: screen views and feature usage,
+> never your content, project names, or file paths. This helps prioritize
+> improvements. You can turn it off now, or at any time in App settings.
+
+Neither button starts sending: usage statistics stay off until you turn on the
+switch in **App settings**.

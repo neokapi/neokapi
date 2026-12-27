@@ -25,15 +25,18 @@ func NewTelemetryCmd(a *App) *cobra.Command {
 		Use:     "telemetry",
 		Short:   "Show or change anonymous usage telemetry (status, on, off)",
 		GroupID: "advanced",
-		Long: `kapi collects anonymous usage telemetry to guide development: the name of the
-built-in command that ran, a coarse duration bucket, the exit class, the kapi
-version, and the operating system and architecture, keyed by a random
+		Long: `The released kapi has no telemetry key and sends nothing. The same is true of a
+kapi that you compile yourself, unless you build it with a key.
+
+A build with a key collects anonymous usage telemetry to guide development: the
+name of the built-in command that ran, a coarse duration bucket, the exit class,
+the kapi version, and the operating system and architecture, keyed by a random
 anonymous ID. It never collects arguments, flag values, file paths, file
 contents, or project names.
 
 Telemetry is disabled by any of: 'kapi telemetry off', KAPI_TELEMETRY=0,
 DO_NOT_TRACK=1, a CI environment, a build made with -tags notelemetry, or a
-build without a telemetry key (any build you compile yourself).
+build without a telemetry key.
 
 See ` + telemetryDocsURL + ` for the full event list.`,
 		Example: "  kapi telemetry status\n  kapi telemetry off",

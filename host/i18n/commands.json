@@ -4396,7 +4396,7 @@
         },
         "telemetry": {
           "example": "  kapi telemetry status\n  kapi telemetry off",
-          "long": "kapi collects anonymous usage telemetry to guide development: the name of the\nbuilt-in command that ran, a coarse duration bucket, the exit class, the kapi\nversion, and the operating system and architecture, keyed by a random\nanonymous ID. It never collects arguments, flag values, file paths, file\ncontents, or project names.\n\nTelemetry is disabled by any of: 'kapi telemetry off', KAPI_TELEMETRY=0,\nDO_NOT_TRACK=1, a CI environment, a build made with -tags notelemetry, or a\nbuild without a telemetry key (any build you compile yourself).\n\nSee https://neokapi.github.io/reference/telemetry for the full event list.",
+          "long": "The released kapi has no telemetry key and sends nothing. The same is true of a\nkapi that you compile yourself, unless you build it with a key.\n\nA build with a key collects anonymous usage telemetry to guide development: the\nname of the built-in command that ran, a coarse duration bucket, the exit class,\nthe kapi version, and the operating system and architecture, keyed by a random\nanonymous ID. It never collects arguments, flag values, file paths, file\ncontents, or project names.\n\nTelemetry is disabled by any of: 'kapi telemetry off', KAPI_TELEMETRY=0,\nDO_NOT_TRACK=1, a CI environment, a build made with -tags notelemetry, or a\nbuild without a telemetry key.\n\nSee https://neokapi.github.io/reference/telemetry for the full event list.",
           "off": {
             "short": "Disable anonymous usage telemetry (persists to the global config file)"
           },
