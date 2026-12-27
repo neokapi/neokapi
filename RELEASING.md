@@ -51,13 +51,13 @@ the floor — it must not `npm install -g npm@latest`, which breaks the bundled
    git push origin contract-types-v0.2.0
    ```
 
-`publish-npm.yml` then builds all four packages in dependency order and
-publishes any whose current version isn't yet on npm. The version guard makes
-re-runs idempotent: versions already published are skipped, including when
-re-running a tag or using `workflow_dispatch`.
+`publish-npm.yml` then builds the packages in dependency order and publishes the
+package of the tag, and no other. A version already on npm is skipped, so you can
+run a tag again. When a package needs a new version of another one, push the tag
+of that one first.
 
-You can also trigger the workflow manually (`workflow_dispatch`) as a fallback;
-it publishes whatever versions in `package.json` aren't yet on npm.
+A manual run (`workflow_dispatch`) publishes every package whose version in
+`package.json` is not on npm yet. Check the versions before you start one.
 
 ### First publish of a brand-new package — one-time bootstrap
 
