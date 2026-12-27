@@ -56,6 +56,9 @@ const (
 	prImpactMaxFiles = 1000
 	// prImpactMaxReads bounds the files a report reads through the App.
 	prImpactMaxReads = 200
+	// prImpactMaxFolders bounds the folders of the base branch a report lists to
+	// check the rules of removed files.
+	prImpactMaxFolders = 100
 )
 
 // prImpactRunner debounces reports per pull request in this process. A push
@@ -494,7 +497,7 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 		return n
 	}
 
-	redaction := s.newPRRedaction(ev, files)
+	redaction := s.newPRRedaction(ev, files, truncated)
 	rows := map[string]*primpact.CollectionImpact{}
 	slug := s.workspaceSlugOf(ctx, proj.WorkspaceID)
 	open := func(at passage.Address) string {
@@ -557,15 +560,33 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 		}
 		var head []*model.Block
 		if f.Status != "removed" {
+			if f.Status == "added" {
+				why, err := redaction.checkRemoved(ctx)
+				if err != nil {
+					return rep, err
+				}
+				if why != "" {
+					rep.NotRead = append(rep.NotRead, primpact.NotRead{Path: p, Reason: why})
+					continue
+				}
+			}
 			if reads >= prImpactMaxReads {
 				rep.Truncated = true
 				continue
 			}
 			reads++
-			if err := redaction.check(ctx, p); err != nil {
+			at, err := redaction.head.Find(ctx, p)
+			if errors.Is(err, forge.ErrLink) || err == nil && at.Path != p {
+				rep.NotRead = append(rep.NotRead, primpact.NotRead{Path: p, Reason: "it is a link"})
+				continue
+			}
+			if err != nil {
 				return rep, err
 			}
-			raw, err := s.GitHubApp.FileAt(ctx, ev.InstallationID, ev.RepoPath, p, ev.HeadSHA)
+			if err := redaction.check(ctx, f); err != nil {
+				return rep, err
+			}
+			raw, err := redaction.head.Read(ctx, at)
 			if err != nil {
 				rep.NotRead = append(rep.NotRead, primpact.NotRead{Path: p, Reason: "the GitHub App could not read it"})
 				continue
@@ -640,40 +661,106 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 	return rep, nil
 }
 
-// prRedaction checks the redaction rules of the files a report reads.
+// prRedaction checks the redaction rules of the files a report reads. The rules
+// of the base branch apply until the merge, and those of the head apply after it.
 type prRedaction struct {
-	app     *forge.GitHubApp
-	ev      forge.PullRequestEvent
-	changed map[string]bool // the paths the pull request changes
-	checked map[string]bool // the manifests looked at
+	head, base *forge.RepoFiles
+	files      []forge.PullRequestFile // the changed files, not all of them when cut is set
+	cut        bool
+	checked    map[prManifest]bool // the manifests looked at
+	removedOK  bool                // the removed files are checked
 }
 
-func (s *Server) newPRRedaction(ev forge.PullRequestEvent, files []forge.PullRequestFile) *prRedaction {
-	r := &prRedaction{app: s.GitHubApp, ev: ev, changed: map[string]bool{}, checked: map[string]bool{}}
-	for _, f := range files {
-		r.changed[f.Filename] = true
-		r.changed[f.PreviousFilename] = true
+type prManifest struct {
+	in *forge.RepoFiles
+	at string
+}
+
+func (s *Server) newPRRedaction(ev forge.PullRequestEvent, files []forge.PullRequestFile, cut bool) *prRedaction {
+	return &prRedaction{
+		files:   files,
+		cut:     cut,
+		head:    s.GitHubApp.Files(ev.InstallationID, ev.RepoPath, ev.HeadSHA),
+		base:    s.GitHubApp.Files(ev.InstallationID, ev.RepoPath, ev.BaseRef),
+		checked: map[prManifest]bool{},
 	}
-	return r
 }
 
 // check returns a *connector.RedactedSourceError when a kapi.yaml that applies
-// to the file at p has redaction rules. A kapi.yaml the pull request changes is
-// checked on the base branch too: rules it removes apply until the merge.
-func (r *prRedaction) check(ctx context.Context, p string) error {
-	for _, manifest := range connector.ManifestsOf([]string{p}) {
-		if r.checked[manifest] {
+// to a changed file has redaction rules: at the head for the path of the file,
+// and on the base branch for that path and the one the file had there.
+func (r *prRedaction) check(ctx context.Context, f forge.PullRequestFile) error {
+	if err := r.checkAbove(ctx, r.head, f.Filename); err != nil {
+		return err
+	}
+	return r.checkAbove(ctx, r.base, f.Filename, f.PreviousFilename)
+}
+
+// checkRemoved checks the rules of the base branch for every file the pull
+// request removes, and runs before an added file is read. GitHub lists a file
+// that moved as removed and added, with nothing that connects the two, when its
+// text changed a lot. It returns the reason not to read an added file when the
+// removed files cannot all be checked.
+func (r *prRedaction) checkRemoved(ctx context.Context) (notRead string, err error) {
+	if r.removedOK {
+		return "", nil
+	}
+	if r.cut {
+		return fmt.Sprintf("the pull request changes more than %d files, so no added file is read", prImpactMaxFiles), nil
+	}
+	var removed []string
+	folders := map[string]bool{}
+	for _, f := range r.files {
+		if f.Status != "removed" {
 			continue
 		}
-		refs := []string{r.ev.HeadSHA}
-		if r.changed[manifest] {
-			refs = append(refs, r.ev.BaseRef)
+		removed = append(removed, f.Filename)
+		for dir := path.Dir(f.Filename); dir != "." && !folders[dir]; dir = path.Dir(dir) {
+			folders[dir] = true
 		}
-		for _, ref := range refs {
-			content, err := r.app.FileAt(ctx, r.ev.InstallationID, r.ev.RepoPath, manifest, ref)
-			if forge.IsNotFound(err) {
-				continue
-			}
+	}
+	if len(folders) > prImpactMaxFolders {
+		return fmt.Sprintf("the pull request removes files from more than %d folders, so no added file is read", prImpactMaxFolders), nil
+	}
+	if err := r.checkAbove(ctx, r.base, removed...); err != nil {
+		return "", err
+	}
+	r.removedOK = true
+	return "", nil
+}
+
+// checkAbove checks each kapi.yaml above the paths, and above the places their
+// links lead to, as a sync of the repository does. It does not use the list of
+// changed files, which is not complete for a large pull request.
+func (r *prRedaction) checkAbove(ctx context.Context, in *forge.RepoFiles, paths ...string) error {
+	var places []string
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		places = append(places, p)
+		at, err := in.Find(ctx, p)
+		if err != nil && !errors.Is(err, forge.ErrLink) {
+			return err
+		}
+		if err == nil {
+			places = append(places, at.Path)
+		}
+	}
+	for _, manifest := range connector.ManifestsOf(places) {
+		key := prManifest{in: in, at: manifest}
+		if r.checked[key] {
+			continue
+		}
+		at, err := in.Find(ctx, manifest)
+		if errors.Is(err, forge.ErrLink) {
+			return &connector.RedactedSourceError{Manifest: manifest, Unread: err}
+		}
+		if err != nil {
+			return err
+		}
+		if at.Exists() {
+			content, err := in.Read(ctx, at)
 			if err != nil {
 				return fmt.Errorf("read %s: %w", manifest, err)
 			}
@@ -681,7 +768,7 @@ func (r *prRedaction) check(ctx context.Context, p string) error {
 				return err
 			}
 		}
-		r.checked[manifest] = true
+		r.checked[key] = true
 	}
 	return nil
 }
