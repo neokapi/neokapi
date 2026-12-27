@@ -9,7 +9,7 @@ import { PluralSelectExplorer } from "@site/src/components/react/PluralSelectExp
 
 # Plurals and select
 
-“1 message” and “2 messages” are two forms of one text. `<Plural>` holds both, and shows the one that
+“1 message” and “2 messages” are two forms of one text. `<Plural>` contains both, and shows the one that
 fits the number.
 
 ## A text with a number {#plurals-the-authoring-form}

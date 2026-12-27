@@ -2,7 +2,7 @@
 id: content-packages
 sidebar_position: 6
 title: "Content packages"
-description: "Which project data a .kpz archive carries, how a recipient checks it, and when to transfer a translation task, a snapshot or shared context."
+description: "Which project data a .kpz archive contains, how a recipient checks it, and when to transfer a translation task, a snapshot or shared context."
 keywords: [neokapi, architecture decision, kpz, package, content bundle, memory bundle, terms bundle, pack, unpack, interchange, workspace, determinism]
 ---
 
@@ -28,10 +28,10 @@ A source sentence and its translation alone cannot represent the inline
 codes, overlays and revisions that a subsequent edit depends on. Native
 bundles preserve the records a receiving neokapi implementation needs.
 A package groups related bundles and their supporting files so that they
-can travel together.
+can be sent together.
 
 The project tree and its shared context have different lifetimes. Source
-files can travel through version control. A context transfer must preserve
+files can be transferred through version control. A context transfer must preserve
 the decisions and the operations that led to them, even if the recipient
 already has the source files.
 
@@ -40,10 +40,10 @@ already has the source files.
 The same bundle format serves as an individual exchange file and as a
 member of a package. The producer of a package sets which records it includes.
 
-- The content bundle carries [blocks and editions](../foundations/content-model.md).
-- The memory bundle carries [content memory](../context/content-memory.md)
+- The content bundle contains [blocks and editions](../foundations/content-model.md).
+- The memory bundle contains [content memory](../context/content-memory.md)
   entries and their variants.
-- The [terms bundle](/reference/serialization/terms) can carry concepts and
+- The [terms bundle](/reference/serialization/terms) can contain concepts and
   their relations. A project snapshot includes the concepts. To transfer
   the graph as well, export a terms bundle with relations or transfer the
   shared context.
@@ -55,9 +55,9 @@ the receiving checkout's state.
 ## The container {#the-container}
 
 The manifest identifies each member by a path, a content type and a
-SHA-256 digest. A reader uses the type to choose a decoder. It uses the
+SHA-256 digest. A reader uses the type to select a decoder. It uses the
 path to find the member and resolve its links to other records. The
-container can hold multiple members of one type.
+container can contain multiple members of one type.
 
 The content root depends on the paths, types and digests of the content
 members. `kapi.yaml` and other manifest metadata lie outside that root.
@@ -148,7 +148,7 @@ Use `kapi pack --dry-run` and `kapi unpack --list` to compare the project
 and archive inventories.
 
 The source inventory comes from extraction manifests. When an extraction
-has recorded a skeleton, the snapshot can carry that template to another
+has recorded a skeleton, the snapshot can transfer that template to another
 checkout. A subsequent pack can find the restored template even if the
 recipient has no source file. Some formats emit no skeleton. To include
 available raw source files as well, select `--with-source`.
@@ -181,7 +181,7 @@ and [execution trust](../engine/execution-trust.md).
   a live database. The recipient reconstructs local state and checks the
   applicable revision and authority constraints.
 - Choosing the wrong profile loses information the receiver may need.
-  A task sent for translation cannot stand in for a project backup.
+  A task sent for translation cannot replace a project backup.
 
 ## Related {#related}
 

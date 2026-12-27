@@ -18,7 +18,7 @@ kcat [flags] [FILE...]
 
 With no file, or when the file is `-`, standard input is read.
 
-A character reference prints as the character it stands for: `caf&eacute;` in
+A character reference prints as the character it represents: `caf&eacute;` in
 HTML, Markdown or WebVTT prints as `café`. `kgrep` searches the same text.
 
 ## Examples {#examples}

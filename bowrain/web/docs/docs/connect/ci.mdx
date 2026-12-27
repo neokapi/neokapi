@@ -68,7 +68,7 @@ A page that still uses "Login" after your team kept "Sign in" fails the check.
 A rule marked as advisory is reported and does not fail it. To check one
 language, add `--locale fr`.
 
-Because the job pulls first, it always uses the rules as they stand now.
+Because the job pulls first, it always uses the current rules.
 
 ## Exit codes {#exit-codes}
 
@@ -76,7 +76,7 @@ Because the job pulls first, it always uses the rules as they stand now.
 | --- | --- | --- |
 | `kapi up` | The run finished, or left text waiting for a person, or is still going on the server | `1`: the push, the run or the pull failed |
 | `kapi check --ship` | The content meets the bar | `3`: it does not. `4`: a check could not run. `1`: an error, such as a project that was not found |
-| `kapi pull` | The files are written. It may list translations it held back | `1`: an error |
+| `kapi pull` | The files are written. The output may list translations that were left out | `1`: an error |
 | `kapi status` | Always, when the project was found | `1`: an error |
 
 Two options make `kapi up` stricter:

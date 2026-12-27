@@ -24,7 +24,7 @@ What neokapi is made of, and how content is represented and recognized.
 | [The framework and its modules](foundations/framework-and-modules.md) | Which parts exist, and which may depend on which |
 | [The content model](foundations/content-model.md) | How a document becomes blocks of text with inline markup |
 | [Identity](foundations/identity.md) | How a block is recognized after it moves or changes |
-| [The content-model wire schema](foundations/wire-schema.md) | The shared messages that carry content to plugins and servers |
+| [The content-model wire schema](foundations/wire-schema.md) | The shared messages for content sent to plugins and servers |
 
 ## Engine {#engine}
 
@@ -91,7 +91,7 @@ What content in more than one language needs.
 | [Multimodal content](multilingual/multimodal-content.md) | How images, audio and video are adapted |
 | [Math and equations](multilingual/math-and-equations.md) | How equations stay intact while the words in them are translated |
 | [Prompts and batching](multilingual/prompts-and-batching.md) | How the prompts for a model are built and batched |
-| [Content packages](multilingual/content-packages.md) | What a `.kpz` file carries and how it is checked |
+| [Content packages](multilingual/content-packages.md) | What a `.kpz` file contains and how it is checked |
 | [Metadata in other languages](multilingual/metadata-i18n.md) | How the names and descriptions of formats and tools are translated |
 
 ## Assurance {#assurance}
@@ -112,7 +112,7 @@ What a server does so that kapi can work against it.
 | [Server protocol](server/server-protocol.md) | How kapi signs in to a server and talks to it |
 | [Push, pull and the sync tree](server/push-and-pull.md) | How a checkout and a server exchange content and decisions |
 | [Streams and previews](server/streams-and-previews.md) | How branches and previews are kept apart on a server |
-| [The update loop on the server](server/server-convergence.md) | How `kapi up` runs on a server, and what holds work back |
+| [The update loop on the server](server/server-convergence.md) | How `kapi up` runs on a server, and what puts work on hold |
 | [Content delivery](server/content-delivery.md) | How translations are published for a build to read |
 
 ## Not built yet {#not-built-yet}

@@ -76,7 +76,7 @@ give someone a part of the content.
 
 The Team plan is priced per seat per month. The seat is the custodian seat
 described above: the subscription quantity is the number of custodians the
-workspace may hold, up to the plan's allowance of five. Members who are not
+workspace may have, up to the plan's allowance of five. Members who are not
 custodians are free. The whole workspace shares the monthly credits.
 
 At checkout the quantity defaults to the number of custodians the workspace
@@ -106,7 +106,7 @@ Editing, reviewing, checks, and reading content memory or terms use no credits.
 
 | Order | Credits | When they end |
 | --- | --- | --- |
-| 1 | The monthly allowance of a paid plan | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits do not carry over |
+| 1 | The monthly allowance of a paid plan | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits expire |
 | 2 | The 200K trial credits each new workspace gets once | They do not end, and they do not renew |
 | 3 | Credit packs: 200K credits for $5, a one-time purchase | They do not end |
 

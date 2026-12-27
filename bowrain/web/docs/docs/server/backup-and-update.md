@@ -16,7 +16,7 @@ folder that has your `compose.yaml`.
 | What | Without it |
 | --- | --- |
 | The database, in the volume `postgres-data` | You lose everything: the content, the context, the people and their decisions |
-| The file storage, in the volume `blob-data` or your S3 bucket | The pictures, video and sound of your files are gone. The database holds only their names |
+| The file storage, in the volume `blob-data` or your S3 bucket | The pictures, video and sound of your files are gone. The database has only their names |
 | `.env` and `compose.override.yaml` | You lose the secrets key, and nobody can read the [stored connector secrets and AI keys](/server/self-hosting#secrets-key) |
 
 Keep the copy of `.env` apart from the backups, because its key opens the secrets

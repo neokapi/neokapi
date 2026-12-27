@@ -130,7 +130,7 @@ back. It runs in `make lint` and in CI.
 So the kit's render line includes a block's inline codes beside its text. A
 placeholder is drawn as the same chip wherever it appears. A plural block shows
 its `other` branch behind a chip that marks it as a plural, instead of an empty
-line. The chip shows the variable that a placeholder stands for, because the
+line. The chip shows the variable that a placeholder represents, because the
 default registry loads the JSX vocabulary.
 
 ### Run styling through the vocabulary {#run-vocabulary-rendering}
@@ -200,12 +200,12 @@ flattening, and the vocabulary registry.
 A preview requests nothing from an address in a document. The author of a
 document sets the addresses in it, and loading one from the web shows the author
 that somebody opened it. The kit draws a picture, and plays a media node, only
-from an address that holds its own bytes (`data:` or `blob:`). Any other picture
+from an address that contains its own bytes (`data:` or `blob:`). Any other picture
 shows its text. A host that has checked that an address is safe gives the kit a
 function that resolves it.
 
-The tree of a document contains no picture that an Office file holds. A host
-that has the file provides where each one stands (`pictures`), in the form
+The tree of a document contains no picture from an Office file. A host
+that has the file provides where each one is (`pictures`), in the form
 [a passage](passages.md#pictures) gives them, and hands over the bytes of one when
 a reader comes near it (`LoadPictureContext`). The kit draws the picture in its
 text, in its table cell, or above or below its block. Without that information,
@@ -288,13 +288,13 @@ Within the content model and its interchange family
 - **Annotations** are the typed, block-scoped container. The block file
   contains blocks, their editions and properties. The JSON-Lines sidecar
   contains annotation overlays with their anchor kinds.
-- **Display hints** hold what a format states about how a text is shown, such as
+- **Display hints** contain what a format states about how a text is shown, such as
   its longest permitted length. A reader sets them only where the format states
   something.
 - **The skeleton** is the binary skeleton store ([the format system](../engine/format-system.md)).
 
 **Overlays** anchor to ranges of a block's runs. A server stores them beside the
-runs, and a push and a pull carry them. A checkout does not store them: the
+runs, and a push and a pull include them. A checkout does not store them: the
 tools that produce them attach them again on each run. When an edition is
 rewritten, each of its spans moves with the text it covers and keeps its id. A
 span is dropped when its text is gone, and a finding as soon as its text

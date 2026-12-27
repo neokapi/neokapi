@@ -54,7 +54,7 @@ connectors (the Mode-C transport, below).
 A `formats` entry describes the format (`name`, `display_name`, `extensions`,
 `mime_types`, `family`) and lists its `capabilities` (`read`, `write`,
 `generative`, `interchange`, `multilingual`). Declare `multilingual` when one file
-of the format holds each text in every language and the writer adds a language
+of the format contains each text in every language and the writer adds a language
 beside the others. A writer that can write a changed attribute of an
 inline code declares `writable_attrs`, a code type (`link:hyperlink`, or `*`)
 mapped to the attributes it writes; one that can write a new paired code declares
@@ -220,7 +220,7 @@ without `--unsafe`.
   binary into `share/kapi/plugins/<plugin>/`.
 - **okapi-bridge**: a JVM-backed Mode-C daemon exposing the Okapi Framework's
   Java filter library to neokapi, developed in its own repository,
-  [neokapi/okapi-bridge](https://github.com/neokapi/okapi-bridge). It sits outside
+  [neokapi/okapi-bridge](https://github.com/neokapi/okapi-bridge). It is outside
   the product surface as the reference implementation of a third-party kapi
   plugin in a non-Go language, and its CI runs the
   [conformance suite](/contribute/implementation/engine/plugin-protocol-v1#conformance-suite)
@@ -247,13 +247,13 @@ covers Mode A + B with no third-party dependencies.
 ## Retiring a plugin {#retiring-a-plugin}
 
 kapi marks a superseded plugin **retired**. `kapi-llm` is one: the built-in
-Ollama provider does its work. An installed binary can still sit on disk, and
+Ollama provider does its work. An installed binary can still be on disk, and
 the registry may be offline or pinned, so retirement is signalled in two places:
 
 - **A compiled-in tombstone** (`host/pluginhost/tombstones.go`) is the
   offline-authoritative source. It records the plugin name, the kapi version that
   retired it, the reason, and the replacement. Its mere presence in a build is the
-  version gate: an older kapi has no entry. Retirement therefore holds
+  version gate: an older kapi has no entry. Retirement therefore applies
   with no network and with the binary still installed.
 - **A registry `deprecated` field** on the plugin entry is the faster,
   reversible, network-side signal. It blocks new installs and takes the plugin

@@ -15,15 +15,15 @@ the operations through the framework's `contextop.Admit`. A write, a
 verdict keeping it as a suggestion and a judgement admitting a governed
 write are distinct records. The store commits the applicable records
 together. For a governed operation to take effect a judgement must refer
-to it and no verdict may hold it back.
+to it and no verdict may keep it as a suggestion.
 
 A checkout exchanges log objects through the [server API](/developer/server).
-A push can carry operations with the content. Reading those operations
+A push can include operations with the content. Reading those operations
 through the same admission policy keeps a checkout from granting itself
 review authority.
 
 When two people remove the same concept or relation, both checkouts
-can still push later edits. If no project holds the item, `logTx.landing`
+can still push later edits. If no project has the item, `logTx.landing`
 in `admission/admit.go` checks a pushed removal against the receiving
 project's log before the push. Only a member who can read that log can
 use it as evidence. In `admission/touched.go`, `priorTerms` folds the

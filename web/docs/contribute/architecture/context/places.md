@@ -17,7 +17,7 @@ contains **place ids** from the project's **gazetteer**. The gazetteer is the
 built-in places, which are the world, the UN M49 regions, every ISO 3166-1
 country and every ISO 3166-2 subdivision, plus the places `kapi.yaml` declares
 under `places:`: a city, a neighbourhood, a metropolitan area, a sales
-territory. Each place **sits within** one or more places or **is made of**
+territory. Each place **is within** one or more places or **is made of**
 places. Containment is computed from these two declarations only. A rule
 scoped to Norway applies to content at Oslo because `kapi.yaml` declares Oslo
 within the county `no-03`, and the built-in data puts `no-03` within Norway.
@@ -71,13 +71,13 @@ reviewer sees it beside the content it affects.
     { id: "nordics", name: "Nordics", type: "territory", of: ["no", "se", "dk", "fi", "is"], declared: true },
     { id: "greater-oslo", name: "Greater Oslo", type: "metro", of: ["no-03", "no-32"], declared: true },
   ]}
-  caption="The places of the KapiMart sample. Built-in places form a tree under the world; a declared place sits within places or is made of them."
+  caption="The places of the KapiMart sample. Built-in places form a tree under the world; a declared place is within places or is made of them."
 />
 
 ### A place {#a-place}
 
 A place has a slug id, a display name (names per locale for a declared place), a
-type, and exactly one of `within:` (the places it sits inside) and `of:` (the
+type, and exactly one of `within:` (the places it is inside) and `of:` (the
 places it is made of). It may also have ids in other gazetteers, a centroid and,
 for a declared place, a GeoJSON shape. The type is a named kind (`world`,
 `region`, `country`, `subdivision`, `territory`, `metro`, `locality`,
@@ -138,20 +138,20 @@ the gazetteer](../../implementation/context/places-gazetteer.md).
 
 - every non-empty id contains itself, known or not;
 - the world contains every known place;
-- a place made of places sits within `outer` when every one of its members
+- a place made of places is within `outer` when every one of its members
   does;
 - a place made of places contains `inner` when one of its members contains it,
   or when `inner` is declared within it;
-- otherwise `inner` sits within `outer` when one of the places it sits within
-  does.
+- otherwise `inner` is within `outer` when one of the places it is within
+  is.
 
-An id that is not in the gazetteer contains only itself and sits within only
+An id that is not in the gazetteer contains only itself and is within only
 itself. A rule recorded at a place that another checkout declares therefore
 still applies to content at that same id, and to no other place.
 
 `Gazetteer.Overlaps(a, b)` is true when one place contains the other, when a
 member of a place made of places overlaps the other place, or when a declared
-place sits within both. The built-in places form a tree, so two built-in
+place is within both. The built-in places form a tree, so two built-in
 places overlap only when one contains the other. Only a declared place with
 several `within:` parents connects two branches. Suggestions at `greater-oslo`
 and at `oslo` overlap, and so do suggestions at `nordics` and at `no-03`.
@@ -195,7 +195,7 @@ needs ([Context atlas](../../implementation/context/context-atlas.md#places)).
 Built-in places are drawn from Natural Earth outlines at a pinned release. A
 declared place is drawn from its `shape:` file. Without one, it is drawn as a circle at its centroid.
 Without a centroid, it is listed beside the map. The map flags a declared place whose centroid falls
-outside the place it sits within, which usually means its `within:` is wrong.
+outside the place it is within, which usually means its `within:` is wrong.
 Drawing has no effect on containment. The outline pipeline is in [Places and
 the gazetteer](../../implementation/context/places-gazetteer.md#outlines).
 
@@ -218,7 +218,7 @@ the gazetteer](../../implementation/context/places-gazetteer.md#outlines).
 ## See also {#see-also}
 
 - [Coordinates and governance](coordinates-and-governance.md): the
-  typed axes, of which geo is one, and the point a file sits at.
+  typed axes, of which geo is one, and the point a file is at.
 - [Context operations](context-operations.md): how a rule's scope
   covers a point, and how a note narrows to a place.
 - [Project manifest reference](/reference/project-manifest#places): every key of

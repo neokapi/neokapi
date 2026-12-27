@@ -160,11 +160,11 @@ apply at overlapping points.
 | Its author withdraws it | `withdraw` | Against |
 | The content moves to a rejected form after it was recorded | `signal`, source `usage` | Against |
 
-The group shares one standing. Each member settles on the person signals seen
-within its own scope. A correction counts for a member whose scope covers the
-correction's point (`seenWithin`). A merge signal refers to the member whose
-scope contains the changed files. A suggestion's source correction does not
-count as evidence for that suggestion alone.
+The group shares one standing. Each member settles on the person signals
+recorded within its own scope. A correction counts for a member whose scope
+covers the correction's point (`seenWithin`). A merge signal refers to the
+member whose scope contains the changed files. A suggestion's source
+correction does not count as evidence for that suggestion alone.
 
 `Ledger.Settle` records an `establish` for each suggestion that the log
 supports and that no `establish` targets yet. The record has the actor
@@ -238,8 +238,8 @@ was made, so the rule syncs with that project.
 
 ### Concept scope for a rule {#a-rules-concept-at-its-point}
 
-Suppose a rule's evidence was seen where a profile applies. When a person keeps
-the rule, or the rule settles, kapi writes the concept with
+Suppose a rule's evidence was found where a profile applies. When a person
+keeps the rule, or the rule settles, kapi writes the concept with
 `terms.PropProfile` and `terms.PropCoordinates`
 (`channel=app,product=quickcast`). `projectConcepts` keeps the concepts that
 apply at a point (`terms.AtPointIn`, through `StoreSelection.Holding`). A
@@ -361,17 +361,18 @@ most ten minutes after the server's clock. Admission rejects a later id with
 `governanceNotTaken` (`host/governancechange.go`) compares three governance
 documents: the one the checkout last agreed with, the head and the one in
 `kapi.yaml`. It descends into objects, and into a list whose entries each have
-a name of their own. A field the head changed and `kapi.yaml` holds otherwise
-is a conflict. The project settings beside the document are compared the same
-way, under the `kapi.yaml` field each comes from. A checkout whose log lacks
-the write it last agreed with cannot compare, and keeps the conflict.
+a name of their own. A field that the head changed and that has another value
+in `kapi.yaml` is a conflict. The project settings beside the document are
+compared the same way, under the `kapi.yaml` field each comes from. A checkout
+whose log lacks the write it last agreed with cannot compare, and keeps the
+conflict.
 
 A list is compared by what the head did to it (`project.ListChange`): an entry
 the head added must be in `kapi.yaml`, and one it removed must not. When the
 head only changed the order, `kapi.yaml` must have that order. An entry only
-`kapi.yaml` has is no conflict. This holds for a list of plain values, such as
-the target languages, and for the names of a list with named entries, such as
-the collections. A list that repeats an entry, or whose entries are objects
+`kapi.yaml` has is no conflict. This applies to a list of plain values, such
+as the target languages, and to the names of a list with named entries, such
+as the collections. A list that repeats an entry, or whose entries are objects
 without names, is compared as a whole.
 
 A pull writes a change of the target languages by the same rule
@@ -393,7 +394,7 @@ concept. The checkout calls them from `contextOpsSession.landAt`, and the server
 from the carrier in `admission/carryout.go`.
 
 On the server, `AdmitAnswer` and the release of an approved push read which rules
-stand before and after the operations. The carrier adds a `terms.write` for each
+apply before and after the operations. The carrier adds a `terms.write` for each
 difference that the terms do not show yet, or a `rules.write` for a rule of the
 whole workspace. For a release it compares after all released operations, so a
 write that the push brought counts, even if it comes after the keep.
@@ -425,7 +426,7 @@ entered as `approved` does not become `preferred`. Everything else is written as
 in the rule, and the difference shows it.
 
 What waits is decided on the governed rules (`admission.InForce`). What a reviewer
-is shown (`admission.Changes`) holds each term with its whole standing instead
+is shown (`admission.Changes`) contains each term with its whole standing instead
 (`InForce.withStandings`): its status, forms, note, period, kind of text and point.
 `markStated` sets `Difference.Stated` on a term that a ledger rule of the same
 change states. It renders the terms that `projector.WithRule` writes for the rule
@@ -545,8 +546,8 @@ evidence of a change set follows the same rule when an operation records it
 Both also find the block of each
 quote (`withBlocks`) and set `Evidence.Unit` to its key. `kapi context suggest`
 sets it from the block it counted in. An operation recorded without a block is
-read by its quote: `rulesview` looks for the one block of the file that holds it.
-The block recorded comes first while it still holds the quote.
+read by its quote: `rulesview` looks for the one block of the file that contains
+it. The block recorded comes first while it still contains the quote.
 
 The MCP server sets the actor: kind `agent`, the name from the client's
 `initialize`, and one session per server process. It rejects an actor

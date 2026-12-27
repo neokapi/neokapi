@@ -99,7 +99,7 @@ describes which operations run in that process.
 
 ## Locale functions {#locale-functions}
 
-`model.LocaleID` is a Go string type holding BCP-47 tags in canonical form
+`model.LocaleID` is a Go string type for BCP-47 tags in canonical form
 (`en`, `fr`, `pt-BR`). `core/locale` provides validation, normalization, and
 display-name resolution:
 

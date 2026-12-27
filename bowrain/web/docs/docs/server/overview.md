@@ -22,11 +22,12 @@ to try. For real use, go to
 | Your situation | What you need |
 | --- | --- |
 | Several people work on the same content | A server |
-| Your content sits in several systems | A server |
+| Your content is in several systems | A server |
 | Voice, terms and content memory apply to several projects | A server |
 | One person works on files in one folder | [kapi alone](/getting-started/kapi-vs-bowrain). It keeps the same context, with no server |
 
-<span id="workspaces"></span>One server holds any number of
+<span id="workspaces"></span>One server can
+have any number of
 [workspaces](/server/workspaces). Each has its own projects, members, voice,
 terms and content memory, kept apart from every other workspace.
 
@@ -39,9 +40,9 @@ terms and content memory, kept apart from every other workspace.
 | `bowrain-server` | Answers the apps, kapi and agents, and signs people in |
 | `bowrain-worker` | Applies each push, and drafts and checks in a run |
 | `bowrain-web` | Serves the web app |
-| PostgreSQL | Holds the content, the context and the people. No other database works |
+| PostgreSQL | Stores the content, the context and the people. No other database works |
 | A job queue | Passes work from the server to the worker: Amazon SQS, or a compatible queue such as ElasticMQ |
-| Redis | Passes events between the two, and holds sessions |
+| Redis | Passes events between the two, and stores sessions |
 | File storage | A folder both share, or an S3 bucket |
 | An identity provider | Signs people in through OpenID Connect, for example Keycloak |
 | A mail server | Sends invitations and notifications |
@@ -80,9 +81,10 @@ docker compose -f bowrain/compose.full.yaml --profile web up -d --build
 | `http://localhost:8025` | Read the emails it sends. None leaves your machine |
 | `http://localhost:8180` | Change the sign-in, as `admin` with the password `admin` |
 
-Drafts come from `demo`, a stand-in that needs no key and no network. For real
-drafts, copy `bowrain/.env.example` to `bowrain/.env`, name your provider and its
-key there, and run the last command again.
+Drafts come from `demo`, a built-in provider that needs no key
+and no network. For real drafts, copy `bowrain/.env.example` to
+`bowrain/.env`, name your provider and its key there, and run
+the last command again.
 
 To remove the server and everything in it:
 
@@ -97,8 +99,9 @@ repository, and it has no TLS.
 
 ## Without Docker {#building-the-binaries}
 
-The [releases](https://github.com/neokapi/neokapi/releases) hold kapi and the
-desktop app, and no server. Build the server and the worker with Go:
+The [releases](https://github.com/neokapi/neokapi/releases)
+contain kapi and the desktop app, and no server. Build the
+server and the worker with Go:
 
 ```bash
 git clone https://github.com/neokapi/neokapi.git

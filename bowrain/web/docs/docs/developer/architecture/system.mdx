@@ -26,8 +26,8 @@ and the pages after it. This section describes how Bowrain meets those contracts
 | `bowrain-worker` | Ingests pushes, runs drafting and extraction jobs, publishes delivery bundles |
 | `function-runner` | Optional WebAssembly invocation service. The server and worker probe its readiness |
 | PostgreSQL | The one authoritative store: content, streams, context, workspaces, jobs, the needs-work set |
-| Job queue | SQS, or a compatible broker; carries work from the server to the worker |
-| Event bus | Redis Streams; carries events between the server and the worker, in both directions |
+| Job queue | SQS, or a compatible broker; passes work from the server to the worker |
+| Event bus | Redis Streams; passes events between the server and the worker, in both directions |
 | Blob storage | A shared directory or an S3 bucket for push payloads in flight |
 | Delivery bucket | An S3 bucket behind a CDN for published translation bundles; only the worker writes it |
 | Identity provider | Any OIDC provider; Keycloak in development, Cognito on Bowrain Cloud |
@@ -69,7 +69,7 @@ console (`ctrl`) is a separate web app over the same API.
 
 - **License.** `bowrain/` is AGPL-3.0, except `bowrain/plugin/`, the
   `kapi-bowrain` binary, which is Apache-2.0 and links nothing else under
-  `bowrain/`. Types both sides need, such as the bundle format, sit in the
+  `bowrain/`. Types both sides need, such as the bundle format, are in the
   Apache framework (`core/venue`, `host/venue`).
 - **Writes to the public.** Only the worker writes the delivery bucket, and
   only through the publisher, which checks the project may publish before it

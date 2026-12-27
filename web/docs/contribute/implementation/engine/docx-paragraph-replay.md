@@ -52,10 +52,10 @@ fields whose result runs the writer reconstructs, `<w:lastRenderedPageBreak>`,
 `<w:t>` splits that the run merger cannot express, and a `<w:sdtEndPr>` dropped
 from a structured document tag.
 
-A fixture comes back whole only when two conditions hold. The first concerns
-the writer's skippable-element strip. When it ran over whole parts after
-assembly, `word/styles.xml` included, 179 fixtures lost bytes in a part the
-reader never touched. The strip applies only to rendered content
+A fixture comes back whole only when two conditions are met. The first
+concerns the writer's skippable-element strip. When it ran over whole parts
+after assembly, `word/styles.xml` included, 179 fixtures lost bytes in a part
+the reader never touched. The strip applies only to rendered content
 (`renderBlock`). A separate pass, `stripWMLRevisionElements`, removes revision
 markup from whole parts, because accepting revisions is a decision about the
 document. With the strip confined this way, replay is the second condition,
@@ -101,7 +101,7 @@ tag, `wmlParagraphOpenTag` drops the slash, because the writer closes the
 element itself. `w:rsidR`, `w14:paraId` and `w14:textId` therefore survive a
 translation too.
 
-### Choosing at render time {#the-writer-decides-on-the-render}
+### Comparing at render time {#the-writer-decides-on-the-render}
 
 The writer uses the same method as `smlSourceContent` for a shared string: it
 tests the content about to be emitted. `wmlReplayState` marks the part buffer at
@@ -127,7 +127,7 @@ reader therefore stamps every block it emits with a digest of the source runs
 writer replays nothing over a block whose runs differ from the digest. The
 docx region writes the edit into the paragraph's bytes
 ([below](#an-edited-paragraph)), and the SpreadsheetML and DrawingML source
-forms are held back. A block that reaches the writer without the stamp is
+forms are not replayed. A block that reaches the writer without the stamp is
 treated as edited. A path that drops annotations therefore loses replay and
 never loses an edit.
 
@@ -153,22 +153,23 @@ The rule for run properties:
   run, for example behind a bold word that ends the paragraph. The run takes the
   properties of the nearest text with the same codes around it. When there is no
   such text, it takes those of the nearest text without the properties that the
-  other codes stand for.
+  other codes represent.
 - An icon, which is a `<w:sym>` or a private-use character in a symbol font,
   keeps its run, and new text never goes into that run.
 
 `matchEdit` (`wml_edit.go`) pairs the edited text with the text as read by
 position: the codes first, then the words between them, and then the characters
-at both ends of each stretch that differs. `Block.SourceAsRead` holds the text as read. For a
-block that lost it on the way, the writer reads the original package again.
+at both ends of each stretch that differs. `Block.SourceAsRead` contains the
+text as read. For a block that lost it on the way, the writer reads the
+original package again.
 
 `patchRegion` (`wml_edit_patch.go`) finds each block's paragraph in the bytes of
 the region, and replaces the content of the `<w:t>` elements that changed. A run
 that the edit leaves without content goes, and so does a link whose text the edit
-removed. A link that holds something else, such as a bookmark, the end of a
+removed. A link that contains something else, such as a bookmark, the end of a
 comment's range or hidden words, loses only the text. `newRuns`
 (`wml_edit_insert.go`) writes the runs that an insertion needs. The copy of a text
-box in `<mc:Fallback>` takes the same edit. When the copy holds other text, it
+box in `<mc:Fallback>` takes the same edit. When the copy contains other text, it
 goes, because it would show the text from before the edit.
 
 The writer rejects the edit of a block in four cases, and the document keeps its
@@ -194,12 +195,12 @@ in its place. Otherwise every text run takes those that all runs share, and a
 color, a highlight or a size of single words is lost.
 
 An icon keeps its run in both cases. `translatedIcons` (`wml_icons.go`) cuts the
-translation at each private-use character the source holds, and gives that piece
-the run of the character in the source. A piece of other text takes the
-properties of the source run in the place of its own run when there are as many
-runs. Otherwise it takes those of the source's piece in its place, when there are
-as many pieces, and the shared ones when there are not. A source run that holds
-nothing but icons never gives its font to text.
+translation at each private-use character in the source, and gives that piece the
+run of the character in the source. A piece of other text takes the properties of
+the source run in the place of its own run when there are as many runs. Otherwise
+it takes those of the source's piece in its place, when there are as many pieces,
+and the shared ones when there are not. A source run that contains nothing but
+icons never gives its font to text.
 
 ### Unchanged children of a changed paragraph {#a-changed-paragraph-keeps-what-did-not-change}
 
@@ -256,10 +257,10 @@ host paragraph to render.
 
 **Paragraph content.** `paragraphContent` reads the content of a `<w:p>` for the body
 and for a text box. Runs, links, content controls, insertions, moved text and smart tags
-hold words to translate, and each can stand inside another. A simple field and a formula
+contain words to translate, and each can be inside another. A simple field and a formula
 go into the block as one code. A deletion is left out, and so is a bookmark or a comment
 range inside a control, an insertion or a smart tag. In a text box, the paragraphs can
-also stand in a table, a content control, a custom XML element or a smart tag
+also be in a table, a content control, a custom XML element or a smart tag
 (`holdsTxbxBlocks`).
 
 **Core properties.** `docProps/core.xml` keeps its byte order mark. Go's

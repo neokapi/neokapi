@@ -57,7 +57,7 @@ stored.
 
 ### Translations you already have {#translations-you-already-have}
 
-Your repository can hold translations before you connect it, and a colleague can
+Your repository can have translations before you connect it, and a colleague can
 add some by hand later. A push sends each one Bowrain has no translation for:
 
 ```text
@@ -87,8 +87,8 @@ someone approved in Bowrain has to be made in the file as well.
 
 A pull checks each translation against your source before it writes it, because
 nobody reads what a build pulls. One that would break the page is
-[held back](/connect/troubleshooting#translations-that-are-not-written), and your
-file keeps the text it had. This does not fail the pull.
+[left out](/connect/troubleshooting#translations-that-are-not-written), and
+your file keeps the text it had. This does not fail the pull.
 
 `kapi pull --locale fr` pulls one language, and `--collection docs` writes one
 collection's files. When `kapi.yaml` and the server differ on where a collection

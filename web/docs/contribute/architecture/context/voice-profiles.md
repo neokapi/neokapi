@@ -251,13 +251,13 @@ The tiers rank the same way for both.
 The locale, channel and persona overrides are applied once, at the end of the
 chain. A `--channel` flag overrides the project manifest's channel for one call.
 
-The most specific tier that binds an id is used. When the store holds no
+The most specific tier that binds an id is used. When the store has no
 profile under that id, resolution stops with an `UnresolvedBindingError` that
 contains the tier and the id. It never falls through to a broader tier, because
 that tier's profile is not the one bound at the point. Each caller reports the
 error where the voice is used. A check reports it as a failing finding with the
 point and the id. The output of a draft written without the voice states this.
-When a server holds a collection binding that no longer resolves, the
+When a server has a collection binding that no longer resolves, the
 next push sends the collection's context again, so the binding is restored.
 
 A store that could not be read is a different case, and the error shows which of
@@ -288,7 +288,7 @@ unchanged.
 
 Inside a project the voice store is a table of the project's store
 ([the context store and graph](context-store-and-graph.md)). Outside a
-project it is a standalone `voice.db`. It holds profiles, corrections and rule
+project it is a standalone `voice.db`. It contains profiles, corrections and rule
 decisions, and no scores: a score is worked out from the present words, and a
 server that shows an average keeps its own. Starter packs are embedded profile
 YAML. They load through the same path as any other profile and are a way to

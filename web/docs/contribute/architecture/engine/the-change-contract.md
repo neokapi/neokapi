@@ -25,7 +25,7 @@ moved since the home read it, the home applies the change again. A flow
 commits each document it writes through the same home and records it as the
 flow's edit.
 
-The service sits below every surface. It imports `core/model`, `core/format`
+The service is below every surface. It imports `core/model`, `core/format`
 and `core/safeio`, and nothing from the host, the CLI or a surface. So the
 CLI, the agent tools, Kapi Desktop and an application that embeds the engine
 all build the same service. They differ only in the home and the hooks they
@@ -65,7 +65,7 @@ A change set has an envelope and operations.
 | `mode` | `apply` (the default) or `preview`. A preview computes and checks everything, writes nothing, and returns a diff per document |
 | `gate` | `enforce` (the default) or `report`. Sets what happens when the change introduces a failing governance finding |
 | `require_basis` | reject a write to a derived edition, or a decision, when its authoritative edition moved since the sender read it |
-| `note`, `evidence` | the text a person reads in history, and where the wording behind the change was seen: a file's `path`, the `block` key a read reports, a `quote` or a `url` |
+| `note`, `evidence` | the text a person reads in history, and where the wording behind the change was found: a file's `path`, the `block` key a read reports, a `quote` or a `url` |
 | `ops` | the operations, applied in order. A change set with no operations changes nothing |
 
 The content operations are `set_content`, `replace_text`, `set_attribute`,
@@ -168,7 +168,7 @@ A `decide` can also give a `basis`: the revision of the authoritative edition
 its sender read beside the edition being decided. Under `require_basis`, the
 service rejects a decision as `stale` on `basis` when the authoritative
 edition has moved from that basis. The result then includes that edition as
-it now stands. An app sends the basis and `require_basis` with every decision
+it is now. An app sends the basis and `require_basis` with every decision
 made beside an original, so a person's decision covers only what the app showed
 them. A screen that shows no original sends no basis. Readers use different keys
 for a document's own edition, and the service accepts the revision of the same
@@ -196,8 +196,8 @@ without changes. An inline code has zero width unless a `<x id="…"/>` token
 refers to it, and a token matches only the code it refers to. An edit of text
 alone changes only the words in which the two texts differ. The words that both
 start or end with stay as they are, and so do the codes beside them. The new
-text stands where the first replaced character stood, and a code among the
-replaced words that is kept stands behind it. Words that the edit only adds go
+text is placed where the first replaced character was, and a code among the
+replaced words that is kept is placed after it. Words that the edit only adds go
 into a code or a mark when the whole range of the edit lies in it, and beside it
 otherwise. A `replace_text` takes a `path` to the plural form or select case
 that contains its edits. The `path` can be on the operation, for every edit, or
@@ -269,7 +269,7 @@ them. The applier note describes each rule.
   - Otherwise the service takes the commit locks and settles each document.
     If a home applied a document a second time, the service checks that
     document again, because the second pass is the one that lands. It then
-    commits each document. With the locks still held, it applies the
+    commits each document. While the documents are still locked, it applies the
     decisions and asset operations, which bind to the content that landed,
     and records the change.
 - **`Describe`** reports what a format supports. `DescribeFormat` gives
@@ -369,7 +369,7 @@ type Home interface {
 `stream:<id>`. A session reads the document at its head. It stages a change
 by running the service's editor over the blocks, and returns a staged change.
 The staged change lists the commit locks it needs. It can settle (confirm
-that the change still applies with those locks held), commit and release. A
+that the change still applies under those locks), commit and release. A
 home that reads a document whole streams every block through the editor. A
 home that stores rows looks up only the blocks the change addresses.
 
@@ -455,7 +455,7 @@ locates a document, stages and commits it, writes editions in files of their
 own and in bilingual files, and adds and removes blocks.
 
 **The workspace home** (`core/workhome`) keeps the editions that have no file
-yet: a held-back locale's drafts and the edits made to them
+yet: a withheld locale's drafts and the edits made to them
 ([the context store and graph](../context/context-store-and-graph.md#the-workspace-home)).
 Such an edition belongs to a document whose own edition is a file, so the
 file home handles it. The layout specifies the file the edition will be
@@ -479,7 +479,7 @@ home for that edition (`StagedFile.Home`). The service's recorder records
 nothing more for it (`StagedFile.Recorded`).
 
 The conformance suite runs on the workspace home, with the edition files of a
-held-back locale as its documents. It removes the French that the home keeps
+withheld locale as its documents. It removes the French that the home keeps
 of a PO catalog and of a JSON file. A removal drops the kept block, for the
 formats whose description lists `remove_edition`, in the same way it would
 leave the file the translation will be delivered to.
@@ -494,7 +494,7 @@ from the vault
 
 **A stream home** keeps the documents of one stream of a server's project as
 rows. There is one row per block, and each row contains every edition of its
-block. Its commit lock is the set of rows a stage read, held on one database
+block. Its commit lock is the set of rows a stage read, locked in one database
 transaction for every document of the change set. A settle applies the
 operations again to rows that moved. The commit stores the rows with their
 history and commits the transaction, so the change set lands whole or not at
@@ -582,7 +582,7 @@ over MCP, a pull's target files, and the delivery of a `kapi up` pass's
 drafts. The host's flow home takes its locks in the same place as the
 project's change service. So a flow and a change set on one file take turns.
 
-A gated run that holds a locale back writes that locale's drafts into the
+A gated run that withholds a locale writes that locale's drafts into the
 workspace home instead (`workhome.Home.Produce`). It makes one write per
 document. Each draft is guarded by the revision the run first read of it, and
 includes its basis and the stamp by which its producer serves it again. If
@@ -681,7 +681,7 @@ operation, which applies and writes nothing.
 A printing `kapi up` runs one pass. A gated pass drafts into its private tree
 as any pass does (`Options.WriteUnder` lets the printing home write there).
 The gate evaluates the drafts, and delivery prints what it would commit for
-each locale that passes its gate. For a held-back locale, it prints the
+each locale that passes its gate. For a withheld locale, it prints the
 locale's name and no operations. A printing run records no change, adds
 nothing to the content memory and stamps nothing. Like any pass, it extracts
 the source into the derived store and caches under the checkout's `work/`. It
@@ -706,7 +706,7 @@ The service rejects a change only for a failing finding that the change
 introduces (`change.Introduced`). Under `report`, the change lands with its
 findings, and a person's overridden findings go to the record.
 
-A standing finding (`CheckOutcome.Standing`) is about where an edition sits
+A standing finding (`CheckOutcome.Standing`) is about where an edition is
 rather than about its text. An example is a voice binding to a profile that is
 not in the store. No edit changes it, so the service never rejects a
 change for it. The document lists each standing finding once.
@@ -762,7 +762,7 @@ source catalog then contains no edition, on every surface.
 Decisions and asset operations land through the host's review-queue and
 asset functions. A decision binds to the wording that the change set wrote,
 not to a later read of the file. For an edition with no content in its home,
-such as a held-back locale's draft, the decision binds to the draft in the
+such as a withheld locale's draft, the decision binds to the draft in the
 project store. Such a decision gives the edition it read as `absent`. Once the
 home contains the edition, the service rejects that decision as stale.
 
@@ -924,7 +924,7 @@ once to an exit code and an HTTP status (`Code.ExitCode`, `Code.HTTPStatus`):
 | `not_permitted` | the policy does not permit the operation for its sender | 3 | 403 |
 | `budget_exceeded` | a resource bound was reached | 3 | 413 |
 | `unreachable` | a backend did not respond | 5 | 503 |
-| `busy` | another write holds the content for longer than the change waits; sending it again can succeed | 3 | 503 |
+| `busy` | another write locks the content for longer than the change waits; sending it again can succeed | 3 | 503 |
 | `self_reviewed` | the approval was recorded as the sender's self-review of work they directed, and another person decides | 3 | 403 |
 
 A rejected operation reports no revision or position, because nothing was
@@ -968,9 +968,9 @@ the same result.
   rename, the result is a conflict that the next read detects.
 - An operation reported as `applied` was written to the file. The service
   rejects an operation for which the format has no place in that file. For a
-  file that holds translations beside their source, the home checks each
+  file that contains translations beside their source, the home checks each
   translation: it reads the staged file back and rejects the change of every
-  translation the file does not hold.
+  translation the file does not contain.
 - An edit of such a file keeps the translations it does not refer to, also when
   the file and the project spell the language differently.
 - Some bytes in a file in another encoding cannot be read as UTF-8. A read

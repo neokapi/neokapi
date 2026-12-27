@@ -63,10 +63,10 @@ was approved for). Each origin stores a context fingerprint: the governing
 context in force when the translation was produced
 ([Freshness and the composite ref](freshness.md)). An origin also stores how
 the target was made (the target's origin kind: `human`, `agent`, `memory`,
-`mt` or `ai`) and the path of the file the block sat in. An approval records
+`mt` or `ai`) and the path of the file the block was in. An approval records
 both, so the memory keeps them after the block itself is deleted.
 
-An entry can hold several languages, and texts approved with the same pair share
+An entry can contain several languages, and texts approved with the same pair share
 its entry, in several projects or in one. So each origin records what it belongs
 to: the language, the project, the text and its point. Each language keeps the
 governing context it was approved under when another one is approved again. Each
@@ -79,13 +79,13 @@ with who decided, when, the note and the reason codes, the block and its file.
 The history is filed under the entry id and is never removed with the entry, so a
 rejection that evicts a pair leaves the record of who rejected it. Each decision
 is bound to the content of the pair at that time, and an entry shows
-only the decisions about the pair it holds now. Only the server's review path
-records a decision as its own; a decision carried in by a bundle or a push is
+only the decisions about the pair it contains now. Only the server's review path
+records a decision as its own; a decision that comes in with a bundle or a push is
 kept marked as imported, with the decider that the bundle or push gives, and one
 about another pair than the one written is dropped. A decision delivered
-twice is recorded once. The server records a verdict as its decision ledger
-holds it: the time is the one the server stamped on the verdict, and a push
-that sends again a verdict the ledger already holds changes none of the
+twice is recorded once. The server records a verdict as it is stored in its decision
+ledger: the time is the one the server stamped on the verdict, and a push
+that sends again a verdict the ledger already contains changes none of the
 ledger's attribution (decider, time, note, reasons, agent host, governing
 context) and adds no history. Reading one entry, or every entry for an
 export, returns its history; a lookup does not. One
@@ -146,10 +146,10 @@ predicts it. For each pending block, it uses the first of these that applies:
 
 A fill takes the words of the approved translation, and every inline code (a
 link, an image, a reference) from the text it is written into. One thing is kept
-from the translation: where the text holds the same codes as the source the
+from the translation: where the text contains the same codes as the source the
 approval was for, an address or a description the translation changed on purpose
-stays as approved. An address is carried over only when every format can write it
-as it is. When a code holds something else than at the approval, the
+stays as approved. An address is copied over only when every format can write it
+as it is. When a code contains something else than at the approval, the
 fill is a changed text, and the approval does not count for it. A sentence
 repeated with other links is reviewed once for each of them.
 
@@ -160,9 +160,9 @@ saved again with other numbers for its links. The words are the translation's
 and the codes are the file's.
 
 An entry pairs each source with a translation that has the same links, except
-one a person changed for the language. A project's memory holds one entry for a
+one a person changed for the language. A project's memory has one entry for a
 source text at a point, with the links of one of the texts with those words. The
-server's memory holds one entry for each pair a person approved, and two pairs
+server's memory has one entry for each pair a person approved, and two pairs
 with the same words and other links are two entries.
 
 Three guards apply to every fill. A target whose inline codes do not balance
@@ -192,14 +192,14 @@ translation was approved. This is the coordinate that
 as a containment ladder of three rungs: the product profile, the channel and
 the collection. When several entries match in full but have different targets,
 the entry nearest the caller's point wins. Nearness is a prefix comparison
-down that ladder. An entry with no point (a seed or an import) sits at the
+down that ladder. An entry with no point (a seed or an import) is at the
 project default, which is farthest from every point that includes a profile.
 A source translated the same way everywhere stays one entry with no point.
 
 The memory returns the same match for a text wherever the text occurs, so it
 can't distinguish two files of one collection. A run therefore looks up only a
 text that has no approved translation in its own file. An approved one stays as
-the file holds it, with its codes and plural forms, as long as its approval fits
+it is in the file, with its codes and plural forms, as long as its approval fits
 the source and the wording there and it breaks no term rule. A text that a
 reviewer rejected, or that a person asked to have drafted again, goes to the
 drafter.
@@ -230,17 +230,17 @@ translations of one block depends on how the block is identified:
   is added above it. So the earlier version of a text comes from the project's
   own record: the decision on a translation, or the write that left it. Each
   record has the document and the source the translation was made from. The
-  memory has the words. An entry counts only when it holds the source and the
+  memory has the words. An entry counts only when it contains the source and the
   translation of that record. A new text has no prior version, and a text that
   moves keeps its own. Where the record does not show which of several texts a
   translation belonged to, there is none.
 - **On a server**, a block has a history key, which stays the same when an edit
-  rewrites the source or a reorder moves it. The entry's unit holds that key.
+  rewrites the source or a reorder moves it. That key is stored in the entry's unit.
 
 By the history key, a version chain is a query over the store, with no separate
 storage. It returns a block's prior translations, newest first, at
 one point or across every point where the block has been. Where several
-projects share a memory, a chain is one project's: two projects that hold the
+projects share a memory, a chain is one project's: two projects that contain the
 same file can give its blocks the same history key, and what the one approved is
 no history of the other. A match can come from any project. An earlier version
 comes from the block's own. A text approved with a pair another text brought in
@@ -274,9 +274,9 @@ writes the same two fields, and on its origin the target's origin kind and the
 item path. A pushed approval promotes only when the platform's review gate
 accepted it, and its origin records the authenticated pusher. An approval that
 the gate rejected moves no wording into the memory. The memory follows the
-decisions record as it stands after the write, and an approval promotes only for
+decisions record as it is after the write, and an approval promotes only for
 the source it was given for: one re-sent after the source changed promotes
-nothing. Each edition's approval holds its own origin on the pair, so rejecting
+nothing. Each edition's approval has its own origin on the pair, so rejecting
 one edition of a language leaves another edition's approval of the same wording
 in place, and rejecting a pair in one project leaves another project's approval
 of it. The `.kmb` bundle contains `point`, `unit`, everything each origin
@@ -330,7 +330,7 @@ recycle step applies the adaptations, so the filled target contains the
 block's own values.
 
 A match whose result would still contain a name from the other text fills no
-target. This holds where the stored target gives a name in an inflected form,
+target. This applies where the stored target gives a name in an inflected form,
 gives it more than once in its text, or belongs to an entry that records no
 names. Review and the ready-made fixes are stricter. They offer a stored
 translation only when both texts contain the same names.

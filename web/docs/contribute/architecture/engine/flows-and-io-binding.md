@@ -33,7 +33,7 @@ persist to the store. *Paired brackets* (redact … unredact) are part of a
 
 A binding identifies how the host reads input or delivers a result.
 A tool resource identifies a store or rules file the tool needs during that
-work. `kapi run --explain` shows the source and sink chosen for an invocation.
+work. `kapi run --explain` shows the source and sink selected for an invocation.
 
 ## Context {#context}
 
@@ -58,7 +58,7 @@ edges and settles two questions:
 
 ### Tool, flow and binding {#three-nouns-tool-flow-binding}
 
-I/O sits outside the flow. That leaves three concepts, each with one job:
+I/O is outside the flow. That leaves three concepts, each with one job:
 
 - **Tool**: the unit of work. A single capability-typed transformation over the
   Part stream: `Annotate`, `Produce`, or `Transform`
@@ -217,7 +217,7 @@ files. A project flow that requires files rejects a package as input.
 
 The sink comes from `-o`, then from the `sink:` of the flow. With neither, a
 run in a project uses `store`, and a run outside one uses `file`. A `sink:`
-holds a kind and no path, so a project cannot choose where a run writes
+contains a kind and no path, so a project cannot set where a run writes
 outside it. The run and `--explain` use the same answer. A sink that the run
 cannot use, such as `store` outside a project or a format without a writer,
 stops both before a file is read.
@@ -374,7 +374,7 @@ and a remote provider uses its own API write-back in its place.
   ([the content model](../foundations/content-model.md)) do not depend on
   bindings.
 - The executor binds nothing. It runs tools over a session, and the bindings
-  sit outside it.
+  are outside it.
 - An archive is a fan-out over the `file` binding, and is not a format.
   Per-entry detection, config and skeleton round-trip come at no extra cost, so
   a packaged format *inside* an archive round-trips faithfully. A barrier sink

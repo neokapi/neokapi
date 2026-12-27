@@ -49,15 +49,15 @@ file.
 
 A document opens in the sheet as `DocumentView` with `DocumentChecks` in its
 panel. It has no `fixes` and no `renderPlace`, so nothing on it writes. An error
-with an `action` takes the place of the document. The view reports any other
-failed read where it stands, with a control to try again.
+with an `action` takes the place of the document. The view shows any other
+failed read in place, with a control to try again.
 
 ### Show the queue of decisions {#queue}
 
 `ReviewView` draws the list, the filters and the keys of
 [Review](../../architecture/surfaces/shared-project-screens.md#answers). It reads
 nothing: the host passes the entries and the counts, and draws the open entry in
-`detail`. `queue.ts` holds the shapes, the key of an entry and the order of the
+`detail`. `queue.ts` defines the shapes, the key of an entry and the order of the
 kinds. `DecisionBar` lays out the buttons of a pane, and `QuestionScreen` sends
 the answer to one question through the port. The web application's route is
 `routes/workspace/review.tsx`, and `review-address.ts` beside it writes and reads
@@ -122,7 +122,7 @@ The words of an address are content. The web application sends them in the body
 of a request and never in an address, because servers, analytics and error reports
 record addresses. `data-sensitive` on the view marks the text that a session
 recording masks. The shared dialog, sheet, popover, tooltip, menu and select
-carry the mark themselves, because the browser draws them outside the view.
+have the mark themselves, because the browser draws them outside the view.
 
 ## Change a response {#change-an-answer}
 

@@ -98,16 +98,16 @@ kapi terms lookup "dashboard" -s en -t fr
 kapi terms export -o acme.terms.json                 # with the relations
 ```
 
-A CSV file holds pairs. When its first row has the column names `source` and `target`,
+A CSV file contains pairs. When its first row has the column names `source` and `target`,
 the columns can be in any order. A [terms bundle](/reference/serialization/terms) (`.terms.json`)
-also holds the definitions and the relations. The
+also contains the definitions and the relations. The
 [import reference](/reference/commands/terms-import) lists every format and every
 column name.
 
 ## Terms or content memory {#terminology-and-content-memory}
 
 The [content memory](/framework/content-memory) shows how somebody translated “Open the
-dashboard” before. The terms store holds the word to use today. If they differ, the term
+dashboard” before. The terms store contains the word to use today. If they differ, the term
 is right, and kapi does not reuse the old translation.
 
 ## Related {#related}

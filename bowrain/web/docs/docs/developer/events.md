@@ -41,7 +41,7 @@ A consumer group (`SubscribeGroup`) whose handler returns an error has the
 event delivered again: four retries over about twenty seconds, beside the
 subscriber's channel so later events keep flowing. An event that still fails is
 a dead letter. It is logged at error level, reported to Sentry with the event
-id, and counted in `bowrain_events_dead_lettered_total`. The retries are held
+id, and counted in `bowrain_events_dead_lettered_total`. The retries are only
 in memory, so a restart loses them; the Redis bus keeps them across restarts.
 
 The event types are declared in `bowrain/core/event` (imported as `platev`
@@ -94,10 +94,10 @@ webhook delivery live in `bowrain/event`.
 | `source.proposal.settled`    | A write gives a text the wording that an open proposal asked for. The proposal is closed, and the actor is who wrote it, or `system` when the text already had the wording as somebody approved the proposal. The data is that of `source.approval.lapsed` |
 | `content.changed`            | A change set is committed to a stream: who sent it, from which surface, and the correlation id of its history rows |
 | `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that controls who may edit it |
-| `context.recorded`           | A push, an answer or a voice edit changes a project's context: one event per write. `counts` holds the number of items by kind and operation, where `propose` is an operation that waits for a decision. An approval lists the user ids of the members who proposed the change in `proposed_by` |
+| `context.recorded`           | A push, an answer or a voice edit changes a project's context: one event per write. `counts` has the number of items by kind and operation, where `propose` is an operation that waits for a decision. An approval lists the user ids of the members who proposed the change in `proposed_by` |
 | `voice.check.started` / `voice.check.completed` | A voice check runs            |
 | `voice.drift` / `voice.corrected` / `voice.profile.updated` | A voice profile drifts, is corrected or is updated |
-| `forge.draft_label.refused` | Someone who may not turn drafting on adds the `bowrain:draft` label to a pull request. Data carries `repo`, `pr`, `pr_url`, `sender` (the GitHub login), `stream` and `workspace_slug`. The project's managers are notified |
+| `forge.draft_label.refused` | Someone who may not turn drafting on adds the `bowrain:draft` label to a pull request. The data has `repo`, `pr`, `pr_url`, `sender` (the GitHub login), `stream` and `workspace_slug`. The project's managers are notified |
 | `stream.created` / `stream.merged` / `stream.deleted` / `stream.locked` / `stream.unlocked` / `stream.tagged` | A stream changes |
 | `member.*`, `role.template.*`, `invite.*`, `token.*`, `auth.*`, `authz.denied` | Membership and access |
 | `rollback.performed`, `platform_config.changed` | Administration               |
@@ -106,23 +106,23 @@ The canonical list is the `EventType` constants in
 `bowrain/core/event/event.go`. The automation editor offers only the types an
 execution path emits.
 
-An overlay stream holds a proposed change over main: a GitHub pull request
+An overlay stream contains a proposed change over main: a GitHub pull request
 (named `pr/<n>`), a GitLab merge request (`mr/<iid>`), or a preview a person
-named. An event about an overlay carries `stream_kind: overlay` in its data,
-and `source.preview.pushed` also carries the overlay's origin as
+named. An event about an overlay has `stream_kind: overlay` in its data, and
+`source.preview.pushed` also has the overlay's origin as
 `overlay_origin_kind` and `overlay_origin_ref`, such as
 `github_pull_request` and `owner/repo#142`. An event about an overlay files
 no activity-feed entry and notifies no one, because an overlay is shown where
 it came from. No `quality.gate.*` event is published for an overlay.
-`forge.draft_label.refused` has the overlay in `stream` but carries no
-`stream_kind`: it notifies the members who manage the project, and only them,
-because the check on the pull request lists none of them.
+`forge.draft_label.refused` has the overlay in `stream` but no `stream_kind`:
+it notifies the members who manage the project, and only them, because the
+check on the pull request lists none of them.
 
 When a pull request merges into the tracked branch, a reviewer's decisions on
 recycled translations in its overlay become decisions on main, attributed to
-the reviewer. A decision on content main does not hold yet, such as a string
-in a file the pull request added, waits until main's next push brings the
-content and content memory recycles the same translation there. Main then
+the reviewer. A decision on content that main does not have yet, such as a
+string in a file the pull request added, waits until main's next push brings
+the content and content memory recycles the same translation there. Main then
 takes it through the same checks as a decision made on main. A decision main
 has not taken after 14 days is dropped.
 
@@ -211,7 +211,7 @@ Every notification stores the address of the page it is about in `link_url`: a
 path of the web app, or the full address of another site such as a pull
 request. The web app opens the path, and an email puts `BOWRAIN_APP_PUBLIC_URL`
 in front of it. A server without that setting emails no notifications, because
-every one of those emails holds the link to the settings that turn it off.
+every one of those emails contains the link to the settings that turn it off.
 `bowrain/applink` builds the paths, one function for each page, and its test
 compares them with the web app's routes.
 

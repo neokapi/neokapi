@@ -69,17 +69,17 @@ next to the state, records the location and the identity.
   record whose location resolves to the same folder.
 - **Another folder at a recorded location** (a checkout was deleted and
   something else was cloned there) gets fresh state. kapi keeps the earlier
-  state under its own key. If that state holds more than `work/`, which kapi
-  rebuilds, kapi reports it once. If the earlier state belongs to this
+  state under its own key. If that state contains more than `work/`, which
+  kapi rebuilds, kapi reports it once. If the earlier state belongs to this
   project, the notice prints the relink command. Otherwise the notice states
   that the state belongs to another project.
 - **A copy, a restored backup or a checkout moved to another volume** has
   a different identity and starts without state. kapi rebuilds `work/`. To
   bring the rest across, run `kapi state relink --from <old location>`.
 - **A volume mounted again with new device numbers** gives the checkout fresh
-  state. kapi reports the earlier state at the location once, if it holds more
-  than `work/`. The vault and the sync state stay where they are until you run
-  `kapi state relink`.
+  state. kapi reports the earlier state at the location once, if it contains
+  more than `work/`. The vault and the sync state stay where they are until
+  you run `kapi state relink`.
 - **A state directory with no record** (for example, one that a CI cache
   restored into the directory printed by `kapi state path`) belongs to the
   checkout through its key alone. kapi writes the record on first use.
@@ -191,7 +191,7 @@ of the project, must not be a link and, on Unix, must be private to the user
 kapi files an entry under three values: the source's path relative to the
 project root, the content hash, and a key over the parse configuration,
 `kapi.yaml` and the build. A clone in another folder finds the entry, and a file
-from another project does not. The size and modification time stand for the
+from another project does not. The size and modification time identify the
 content only in the checkout that recorded them. kapi discards an entry when
 its recorded files fail to match their digests, and parses the file again.
 

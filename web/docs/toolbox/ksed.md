@@ -35,7 +35,7 @@ the terminal anyway. Redirected and piped output is never inspected, so `ksed �
 out.docx` and `ksed … | kcat -` write the document as usual. `gzip` and `xz`
 follow the same convention for the same reason.
 
-ksed does not edit a Word file that holds tracked changes, because writing the
+ksed does not edit a Word file that contains tracked changes, because writing the
 file would accept every one of them. Accept or reject them in Word first.
 
 ## Examples {#examples}
@@ -100,14 +100,14 @@ the code is *deletable*, the same vocabulary constraint the checks use (see
 [Inline Formatting](/framework/inline-formatting#editing-text-that-carries-inline-codes)).
 A deletable formatting span (bold, italic, a link) that is emptied collapses, so
 ksed leaves no empty `<b></b>` behind. A non-deletable code (a line break, a
-variable, a placeholder, a subblock reference) is always kept. When it stands
+variable, a placeholder, a subblock reference) is always kept. When it is
 among the words that change, it follows the new text.
 
 ## Character references {#character-references}
 
 HTML, Markdown and WebVTT can spell a character as a reference, such as
 `&eacute;` for *é* or `&amp;` for *&*. The pattern matches the character a
-reference stands for, so `s/café/coffee/` matches `caf&eacute;`, and
+reference represents, so `s/café/coffee/` matches `caf&eacute;`, and
 `s/caf ouvre/X/` does not match `caf&eacute; ouvre`.
 
 A reference inside a match is part of the matched text:

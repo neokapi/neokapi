@@ -45,8 +45,8 @@ What keeps a language at **Pending**:
 | **not checked yet**, after a term or the voice changed | Wait. Bowrain checks the translations again |
 | The voice of the text was deleted, or can't be used | Set another voice |
 
-A low voice score never holds a language back. It only keeps the text out of **Approve
-all that pass**.
+A low voice score never stops a language from shipping. It only keeps the text out of
+**Approve all that pass**.
 
 ### In your site or pipeline {#ship-json}
 
@@ -90,7 +90,7 @@ workspace that blocks self-approval, the texts you wrote yourself are left out.
 ## Check the original first {#source-review-the-first-worklist}
 
 An unclear original makes unclear translations, and you pay for each one. A project can
-hold its translations until the original is ready. Set `defaults.translate_after` in
+delay its translations until the original is ready. Set `defaults.translate_after` in
 `kapi.yaml`; [the next push sends it](/connect/kapi-yaml#settings-a-push-carries).
 
 | `translate_after` | A text is translated when |
@@ -109,7 +109,7 @@ next run starts by itself.
 
 ## What an approval records {#what-an-approval-leaves-behind}
 
-| Record | What it holds |
+| Record | What it contains |
 | --- | --- |
 | A decision | Who, when, the exact translation, and the original it was approved for. The wording goes into the [content memory](/server/translation-memory), and `kapi pull` brings the decision to every checkout |
 | An entry in the [audit log](/server/security-and-privacy#the-audit-log) | Each approval, rejection and withdrawn approval. **Approve all that pass** gets one entry, with the number for each language |

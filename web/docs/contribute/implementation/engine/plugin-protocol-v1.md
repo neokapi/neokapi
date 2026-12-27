@@ -241,7 +241,7 @@ plugin may declare any subset.
   `kapi plugin conform` in the same way as under kapi. The list is defined in
   one place, `core/credentials/providerenv`.
 - The **exit code is passed on** to kapi's caller.
-- The process exits after each command. No state carries over.
+- The process exits after each command. No state is kept between commands.
 - A command name that the manifest does not declare must exit non-zero.
 
 #### Command contributions {#command-contributions}

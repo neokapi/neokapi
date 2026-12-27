@@ -42,7 +42,7 @@ The `kapi-bowrain` plugin adds a connection step to the framework's
 `server` as the flag that activates it. `commands/init_connect.go` connects
 `kapi.yaml`. `host/venue/source` implements the checkout side of
 [content exchange](/developer/connectors#connector-interfaces).
-A checkout can hold local files, working state and a copy of project
+A checkout can contain local files, working state and a copy of project
 context. Sharing a server URL does not give the web app access to those
 files.
 

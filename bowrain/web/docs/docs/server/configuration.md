@@ -101,9 +101,9 @@ creates the realms. Change them later in Keycloak's admin console.
 
 ## File storage {#blob-storage}
 
-The server and the worker need the same storage. It holds each push until the
-worker has applied it, and with S3 also the pictures, video and sound of your
-files. Setting `S3_BLOB_BUCKET` selects S3.
+The server and the worker need the same storage. It contains each push until
+the worker has applied it, and with S3 also the pictures, video and sound of
+your files. Setting `S3_BLOB_BUCKET` selects S3.
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
@@ -141,7 +141,7 @@ editor. Give both the same provider.
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
-| `BOWRAIN_PLATFORM_PROVIDER` | _(empty)_ | Both. `openai`, `anthropic`, `gemini`, `azureopenai`, `bedrock`, `ollama`, or `demo` for a stand-in with no key |
+| `BOWRAIN_PLATFORM_PROVIDER` | _(empty)_ | Both. `openai`, `anthropic`, `gemini`, `azureopenai`, `bedrock`, `ollama`, or `demo` for sample output without a key |
 | `BOWRAIN_PLATFORM_API_KEY` | _(empty)_ | Both. The provider's key. A variable of the provider's own, such as `OPENAI_API_KEY`, also works. Bedrock uses your AWS account |
 | `BOWRAIN_PLATFORM_MODEL` | _(empty)_ | Both. The model |
 | `BOWRAIN_PLATFORM_BASE_URL` | _(empty)_ | Both. The provider's address, for Azure OpenAI or your own Ollama |
@@ -183,7 +183,7 @@ explained in [A GitHub App of your own](/server/your-own-github-app).
 | --- | --- | --- |
 | `BOWRAIN_AUDIT_RETENTION_DAYS` | `0`: keep everything | Deletes entries of the audit log after this many days. After an upgrade to 1.5, push every project once before you set or shorten it: the first push reads the log to find corrections made on the server |
 | `BOWRAIN_AUDIT_SIEM_WEBHOOK_URL` | _(empty)_ | Sends every audit event to this address too, as NDJSON |
-| `BOWRAIN_METRICS_TOKEN` | _(empty)_ | Both. The token a request for `/metrics` must carry. Without it, only addresses on your own network may read them |
+| `BOWRAIN_METRICS_TOKEN` | _(empty)_ | Both. The token a request for `/metrics` must have. Without it, only addresses on your own network may read them |
 | `BOWRAIN_WORKER_HEALTH_URL` | _(empty)_ | The worker's address, so the control plane shows its state |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` | _(empty)_ | Both. Error reports to Sentry |
 | `POSTHOG_API_KEY`, `POSTHOG_HOST` | _(empty)_ | Both. Usage figures to PostHog |

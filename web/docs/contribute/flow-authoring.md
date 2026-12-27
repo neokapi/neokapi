@@ -140,7 +140,7 @@ positions beside data-flow validation at every flow build and load:
   input the transformer's config-resolved contract requires (a cloud NER step feeding
   entity-driven redaction is the documented detection trade-off,
   [Redaction and clearance](/contribute/architecture/context/redaction)). AI tools configured with
-  a local provider (ollama, demo) carry no egress effect.
+  a local provider (ollama, demo) have no egress effect.
 - **Warning**: a transformer placed later than its earliest valid slot, since
   every overlay present at apply time must be rebased.
 
@@ -156,7 +156,7 @@ The `StepsToGraph()` function transforms a `StepsSpec` into `FlowNode` and `Flow
 1. Each sequential step becomes a **tool** node, chained by edges
 2. A `parallel:` block creates multiple tool nodes, all connected from the previous node, and the step after it connects from every branch; this shape exists in the definition only and cannot run
 
-The graph holds tool nodes only. The run supplies the flow's source and sink as
+The graph contains tool nodes only. The run supplies the flow's source and sink as
 bindings ([Flows and I/O binding](architecture/engine/flows-and-io-binding)).
 
 The host builds the ordered tool chain from the steps, and the `Executor` runs it: each tool becomes a goroutine connected to the next by a buffered channel.
@@ -256,8 +256,8 @@ kapi apply -p kapi.yaml change.json
 
 A run that writes a file commits each document through the file home a
 change set commits through: the destination is staged beside the file and
-renamed onto it under the file's lock, only while the file still holds what it
-held when the run began. A file a person saved while the run was in progress keeps
+renamed onto it under the file's lock, only while the file still has the content
+it had when the run began. A file a person saved while the run was in progress keeps
 the person's bytes. In a project each document the run wrote is recorded as the flow's
 edit, with the source each translation was made from. `--print-ops` writes no
 file and prints the operations the run would apply, addressed to the document

@@ -69,7 +69,7 @@ if (part.type === "block" && part.block.source[0].content.text === "") {
 }
 ```
 
-What the output file holds for a text that you skip depends on its format:
+What the output file contains for a text that you skip depends on its format:
 
 - **The format of the input.** The file keeps the text as the script received
   it. kapi prints a warning with the number of each such text in the document.

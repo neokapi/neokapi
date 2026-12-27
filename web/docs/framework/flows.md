@@ -99,7 +99,7 @@ which step to move.
 | `kapi run <flow> -i a.json --target-lang fr` outside a project | A file beside it, `a_fr.json` |
 | The same with `-o out.json` | `out.json` |
 | The same with `-o 'out/{name}_{lang}.{ext}'`, for several files | One file each, such as `out/a_fr.json` |
-| `kapi run <flow> -i work.kpz --target-lang fr --pack` | The [package](/reference/serialization/project-archive), which holds documents and their translations |
+| `kapi run <flow> -i work.kpz --target-lang fr --pack` | The [package](/reference/serialization/project-archive), which contains documents and their translations |
 
 ## Related {#related-reading}
 

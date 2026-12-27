@@ -59,11 +59,11 @@ compare a translated target against its source) are an opt-in: pass
 A completed `kapi check` run produces a `core/check.Report` (versioned
 `kapi.check/v2`): a `summary` (`findings`, `failing`, `reporting` and
 `score`) and a list of **diagnostics**, failing ones first and then by rule.
-Each diagnostic carries a stable `rule` id, `fails` (true or false), a human
+Each diagnostic has a stable `rule` id, `fails` (true or false), a human
 `message`, an optional `suggestion`, a `location` (the block, plus a run-range
 when the checker pinpointed one), and `suggested: true` when a rule nobody has
 confirmed raised it. A finding whose rule has a replacement, such as a term
-rule's `replacement`, carries a `fix`: the `replace_text` operation of a
+rule's `replacement`, also has a `fix`: the `replace_text` operation of a
 `kapi.change/v1` change set that puts the replacement in place of the flagged
 words. The operation is addressed to the block and contains the revision the
 check read. Each fix gives the place of its words in the text the check read, so
@@ -84,11 +84,11 @@ such as a term and a longer term that contains it, make one operation with
 overlapping edits, which kapi rejects as a whole; apply one of them and check
 again.
 
-Some findings carry no fix. A replacement is plain text, so a finding whose
+Some findings have no fix. A replacement is plain text, so a finding whose
 words have an inline code among them (a link, a bold span, a placeholder) has
 none: replacing the words would delete the code with them. A finding on the
-file of a translation has none, since the check held that file's words to the
-source language's rules, and nor has a finding on a code comment or on a draft
+file of a translation has none, since the check applied the source language's
+rules to that file's words, and nor has a finding on a code comment or on a draft
 sent to `check_text`. Edit these by hand.
 
 The human table's first column is the outcome, `FAILS` or
@@ -131,7 +131,7 @@ voice profile that contains comment limits and no term or pattern gives
 `voice.rules` no rule for a file's comments, and the comment analyzers check
 them against those limits. `voice.rules` then has status `not_applicable`, with
 the reason, and never counts as a pass, so the verdict depends on the comment
-analyzers. The same profile over content holding no comment did not run. A run
+analyzers. The same profile over content with no comment did not run. A run
 that checked no content did not run. The top-level `did_not_run`
 field lists the reasons. `kapi check` exits `4` for this verdict, and
 `--no-fail` leaves that unchanged.
@@ -164,7 +164,7 @@ checked. The text output lists the same files, each on a line that starts with
 whose files all lack content makes the whole run exit `4`, also when the other
 gates pass.
 
-Every `did_not_run` verdict carries a `did_not_run_cause`, and the causes share
+Every `did_not_run` verdict has a `did_not_run_cause`, and the causes share
 exit code `4`, so read the cause before acting on it:
 
 - `checker_invalid`: an analyzer reported nothing on its canary. A checker is
@@ -187,11 +187,11 @@ not imply that a term matched or produced a finding. Project terminology checks
 also run when no voice profile is bound. An omitted `contexts`
 field means the producer did not report context selection.
 
-When a project resolved the guidance, each entry carries the `point` it was
-resolved at: the `profile` and `channel`, and `comments` for the point a file's
-comments sit at. A file whose comments sit apart from its other content has one
-entry for each point. Each finding carries the `point` its block was checked at,
-and an analyzer that ran once for each point carries its point too.
+When a project resolved the guidance, each entry has the `point` it was
+resolved at: the `profile` and `channel`, and `comments` for the point of a
+file's comments. A file whose comments are at a different point from its other
+content has one entry for each point. Each finding has the `point` its block was
+checked at, and an analyzer that ran once for each point has its point too.
 
 The optional `warnings` array lists problems in the configuration a check ran
 under, apart from the findings about content. Each entry has a stable `code`, a
@@ -220,14 +220,14 @@ profile applies to:
   language of the file. The ship gate fails for it, and `kapi check --ship` then
   reports a finding in place of the warning. See
   [The language of a target file](/reference/project-manifest#the-language-of-a-target-file).
-- `target.no_language`: a PO, XLIFF or Qt Linguist file that holds translations
-  and doesn't name their language, where `kapi.yaml` doesn't either. `source` is
+- `target.no_language`: a PO, XLIFF or Qt Linguist file that contains translations
+  without their language, which `kapi.yaml` does not give either. `source` is
   the file, and the message shows what to write in it. The check reads the
   source texts alone. `kapi check --ship` reports a finding that fails in place
   of the warning.
 
 Warnings never change the summary, the score, the verdict or the exit code. Fix the configuration they name. `kapi check` prints them after the
-verdict, `kapi check --ship` carries the same array, and the MCP check tools
+verdict, `kapi check --ship` includes the same array, and the MCP check tools
 return it in their report.
 
 ### What the run was evaluated against {#what-the-run-was-evaluated-against}
@@ -241,16 +241,16 @@ results can be interpreted later from logs and reports:
 - `context`: the project the run read its governance from. `project` is the
   project's stable identity, `name` the label a person recognises, and
   `revision` the position the workspace's operation log had reached. Two results
-  carrying one revision were checked against one state of the context. `stale`
+  with the same revision were checked against the same state of the context. `stale`
   and `stale_reason` report that the blocks kapi stores were read from files that
-  have since changed. A check of files outside any project carries no `context`
+  have since changed. A check of files outside any project has no `context`
   at all, and neither does a `check_text` draft with no `context_path`, which no
   project governed.
 - `tool`: the `name`, `version` and `commit` of the build that ran the check.
 - `plugins`: each plugin that served the run, with the `version` its manifest
   declares and a sorted `serves` list of what it did, such as `format:pdf`,
-  `comments:python` or `analyzer:voice.similarity`. A run every part of which
-  kapi handled itself carries no `plugins`.
+  `comments:python` or `analyzer:voice.similarity`. A run that no
+  plugin served has no `plugins`.
 - `analyzers`: coverage, one entry per analyzer, sorted by `id`. `ran` counts
   the inputs the analyzer evaluated, and `not_run` groups the rest by the
   `status` and `reason` already recorded in `execution.analyzers`, with `inputs`
@@ -258,8 +258,8 @@ results can be interpreted later from logs and reports:
   status `invalid`, because what it reported cannot be read as a result.
 
 Evaluation metadata does not affect scores, verdicts or gates, and is omitted
-from human-readable output. Every producer of a `kapi.check/v2` Report carries the
-record. `kapi check --ship` reports gates rather than a Report and carries the
+from human-readable output. Every producer of a `kapi.check/v2` Report includes the
+record. `kapi check --ship` reports gates rather than a Report and includes the
 same record once, at the top level of its output, for the whole run: `analyzers`
 covers what every gate recorded, and `plugins` lists every plugin any gate
 reached. The ship gate is the form of the check that runs in CI, where a verdict
@@ -319,8 +319,8 @@ A diff lists lines, and kapi widens each changed line to the content block it
 belongs to: a one-line edit inside a seven-line paragraph checks the whole
 paragraph. A finding's `location.lines` gives the lines of its block, and a
 finding on a comment also gives `location.comment_sha256`, the SHA-256 of the
-comment's bytes, which a comment edit carries back to `kapi apply`. Rules that
-hold over a whole document, such as a voice profile's required patterns, read
+comment's bytes, which you include in a comment edit for `kapi apply`. Rules that
+apply to a whole document, such as a voice profile's required patterns, read
 the whole changed file.
 
 In a source file read for its comments, such as a Go file, or a TypeScript,
@@ -331,14 +331,14 @@ formatter, it compares only the comments the change touched, and it catches its
 canary as it does when kapi checks the whole file.
 When a `kapi.yaml` declares the comments of a file a reader parses, such as a YAML,
 Markdown or PO file with `comments: true`, each comment is a block beside the
-reader's blocks, and a changed line takes whichever block it sits in.
+reader's blocks, and a changed line takes whichever block it is in.
 
 Removed lines leave nothing to point at, so a deletion first takes the blocks on
 both sides of where the lines were. A block that lost its first or last lines is
 then in scope, and so is one the deletion merged with its neighbour. For a
 block the deletion only borders, kapi rebuilds the file as it was before the
 change from the diff, and drops the block from the scope when the earlier file
-holds the same block on the same lines: removing one key of a JSON catalog
+has the same block on the same lines: removing one key of a JSON catalog
 checks neither the key before it nor the key after it.
 
 The report's `scope` lists every file in the diff with a status:
@@ -351,10 +351,10 @@ The report's `scope` lists every file in the diff with a status:
 - `out_of_scope`, for a file a project's `kapi.yaml` does not declare as content, or
   one outside the files named;
 - `did_not_run`, with the reason, for a changed file whose touched content
-  cannot be located: a format that keeps no record of where its content sits, a
+  cannot be located: a format that does not record where its content is, a
   binary change, or a change on lines where the file's structure leaves a
   block's position ambiguous. The reason includes that block and the lines it
-  could sit on. A change elsewhere in the same file is checked as usual, and the
+  could be on. A change elsewhere in the same file is checked as usual, and the
   touched blocks kapi can place are checked and listed either way.
 
 A `did_not_run` file leaves the whole check `did_not_run`, and so does a diff
@@ -386,7 +386,7 @@ A finding's `fails` field is determined by the rule and its status:
   rate ceiling. A pattern marked `fails: true` fails, unless it is also marked
   `advisory: true`.
 - A suggested rule, one recorded by `kapi context note` and not yet kept,
-  reports and never fails. Its finding carries `suggested: true`
+  reports and never fails. Its finding has `suggested: true`
   and reads `Suggested rule about "X", not yet established`.
 - Style measures report: the voice-similarity check (`--voice`), an AI voice
   judge, and comment limits, unless the profile sets
@@ -429,7 +429,7 @@ checkset):
   (` {price} each`) still reports.
 
   An inline code is likewise a real **boundary** for the adjacency rules: it
-  separates what sits either side of it, so `the {name} the cat` holds no doubled
+  separates the text on either side of it, so `the {name} the cat` has no doubled
   word. It is a token of its own, so it cannot hide a doubled word either:
   `{name}the the cat` reports. Nothing separates two *adjacent text runs*, so a
   defect spanning their join (`the ` + `the cat`) reports. The editor's
@@ -490,8 +490,8 @@ against its source):
   one page that was used again on another page with the same words can still lead
   to the first page. That is a `links.wrong-address` finding, which includes the
   right address and the file that contains the other text. It reports and never
-  fails. The other texts are those in the files of the run and those the
-  [project store](/kapi/project-store) holds, so a check of one file reads no
+  fails. The other texts are those in the files of the run and those in the
+  [project store](/kapi/project-store), so a check of one file reads no
   other file. An address that no text with the same words has, such as a page in
   the translation's language, is not reported.
 
@@ -519,7 +519,7 @@ consistency, optional LLM review) is documented under
 Checks are tools, so they compose in a [flow](/framework/flows) like
 translation or transform stages, usually as the last stage after translation.
 In CI, gate on the exit code. In an editor or assistant, surface the findings
-and apply the fixes they carry as change sets, as `kapi apply` does. A check
+and apply their fixes as change sets, as `kapi apply` does. A check
 changes no content itself.
 
 In a project, `kapi check --ship` (and each pass of `kapi up`) runs the bound
@@ -537,7 +537,7 @@ gates over what was produced. The project-gate response groups findings by gate:
 Source-only collections receive authored-content checks, including in a project
 that also has translated targets. Naming a source-only file checks that content
 directly; translation checks apply to target content with its source. Each gate
-carries the same three verdicts as a report: a gate with no content in scope,
+has the same three verdicts as a report: a gate with no content in scope,
 or whose checks did not catch their canaries, did not run, and the command
 exits `4`. See
 [the agent surface design](/contribute/architecture/surfaces/agent-surfaces)

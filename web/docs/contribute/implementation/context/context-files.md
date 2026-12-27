@@ -1,7 +1,7 @@
 ---
 sidebar_position: 14
 title: "Context files"
-description: How kapi reads .kapictx.yaml files, layers their slot facts and placements onto a governance point, and carries them to a server in the governance document.
+description: How kapi reads .kapictx.yaml files, layers their slot facts and placements onto a governance point, and sends them to a server in the governance document.
 architecture: ../../architecture/context/coordinates-and-governance.md
 keywords: [context file, kapictx, slot facts, precedence, governance document, implementation note, neokapi]
 ---
@@ -40,8 +40,8 @@ Decoding rejects an unknown key. A `kapi.yaml` key that binds governance
 (`voice`, `termstore`, `profiles`, `surface`, `allowance`, `redaction`) gets an
 error with the instruction to bind it at a point in `kapi.yaml`. `channels:` and
 `constraints:` get errors that show the context file's own form. A folder's file
-(`.kapictx.yaml`) holding `blocks:` fails, because a key glob matches blocks of
-one file.
+(`.kapictx.yaml`) with `blocks:` fails, because a key glob matches blocks of one
+file.
 
 `validateContextFiles` then checks each file against `kapi.yaml`: a
 `channel:` must resolve to a declared `profile/channel`, a coordinate axis
@@ -49,10 +49,10 @@ must be one `kapi.yaml` declares (`DeclaredAxisNames`) other than `product`
 and `channel`, the slot facts must validate (`Slot.Validate`), and a block
 entry needs keys or signals and at least one fact or placement.
 
-The parsed files are held on the project as `KapiProject.ContextFiles`,
-keyed by project-relative path. The field carries `yaml:"-"`, so a `kapi.yaml`
+The parsed files are stored on the project as `KapiProject.ContextFiles`,
+keyed by project-relative path. The field has `yaml:"-"`, so a `kapi.yaml`
 cannot set it, and `json:"context_files"`, so the governance document
-carries it.
+includes it.
 
 ## Discovery {#discovery}
 
@@ -64,13 +64,13 @@ project directory. For each content item it reads:
   `src/.kapictx.yaml`, `src/locales/.kapictx.yaml` and
   `src/locales/en/.kapictx.yaml`);
 - for a literal path, the file's own `<file>.kapictx.yaml`;
-- for a glob, every context file in the folders a matching file can sit in.
+- for a glob, every context file in the folders a matching file can be in.
 
 `contentDirs` expands a pattern's braces (`ExpandBraces`, which stops at
 `maxBraceExpansions` and leaves such a pattern to a walk from its fixed
-prefix) and gives each alternative its fixed folder and a depth: the
-number of folders below it a match can sit, or any number when the folders
-hold a `**` (`*/*.yaml` walks the root and one level, `*.md` the root alone).
+prefix) and gives each alternative its fixed folder and a depth: how many
+folders below it a match can be, or any number when the folders contain a
+`**` (`*/*.yaml` walks the root and one level, `*.md` the root alone).
 `contextWalks` drops a walk inside a deeper one. The walk skips hidden
 folders, `node_modules`, folders the ignore rules match
 (`ignore.ForProjectDir`) and folders an `exclude:` entry ending in `/**`
@@ -82,12 +82,13 @@ cache keyed by the project directory and folder and checked against the
 folder's modification time, so a later load lists only the folders that
 changed. A folder a walk lists needs no separate read of its folder file
 (`walkedBy`). `HoldContextDiscovery` goes further for one command: while a
-hold is out, a load reuses the walks the first one made and reads only the
-files. `RunCheck` and `RunStatus` hold it for their run, and a load after the
-last release walks again. Loads that need only the project manifest's own declarations
-(`recipeAxes`, the source language) pass `LoadOptions.SkipContextFiles`. The
-terms-store lookup loads them, because a `.kapictx.yaml` with `channel:` can
-place a file under a profile that binds a store of its own.
+hold is active, a load reuses the walks the first one made and reads only the
+files. `RunCheck` and `RunStatus` take a hold for their run, and a load after
+the last release walks again. Loads that need only the project manifest's own
+declarations (`recipeAxes`, the source language) pass
+`LoadOptions.SkipContextFiles`. The terms-store lookup loads them, because a
+`.kapictx.yaml` with `channel:` can place a file under a profile that binds a
+store of its own.
 
 On this repository's own project manifest a cold discovery takes about 80 ms, once per
 process. `kapi check` of three files takes about 0.1 s more than a build
@@ -151,8 +152,8 @@ The translate tools skip a block whose limit is `Untranslated`, and pass
 ## Where a server gets the facts {#server}
 
 `EncodeGovernance` serializes `KapiProject.GovernancePart()`, which keeps
-`ContextFiles`. A push carries that document, and the server stores it per
-stream. When the server decodes it (`DecodeGovernance`) the project holds the
+`ContextFiles`. A push sends that document, and the server stores it per
+stream. When the server decodes it (`DecodeGovernance`) the project has the
 same `.kapictx.yaml` files the checkout loaded, so `ResolveGovernanceFor`,
 `BlockPlacements` and `constraint.Resolve` give the server the same limits,
 kinds, notes and placements. No server route or table changes for context
@@ -160,9 +161,8 @@ files.
 
 `host.GovernanceAt` computes the document at a commit, with the commit's
 `.kapictx.yaml` files. `recipeAgreesAt` uses it to check whether the governance
-a push carries is the governance recorded at a commit, so a context file
-edited but not committed makes the two disagree, as an uncommitted project manifest
-edit does.
+a push sends is the governance recorded at a commit, so a context file edited but
+not committed makes the two disagree, as an uncommitted project manifest edit does.
 
 ## Checks {#checks}
 
@@ -195,10 +195,10 @@ skips a non-translatable block skips it too:
   context file over its folders.
 - The flow runner calls the `FileRunnerConfig.SeedBlockState` hook for each
   block as it leaves the reader, the cached-parse path included
-  (`seededFeed`), and `host` sets the hook to `keepAsWrittenHook`. In a run that
-  holds texts back, `App.sourceHoldHook` follows it: it leaves what the word
-  rules and the voice find in the block for the `translate-after` step, which
-  rejects a block nobody judged.
+  (`seededFeed`), and `host` sets the hook to `keepAsWrittenHook`. In a run with
+  a `translate-after` step, `App.sourceHoldHook` follows it: it leaves what the
+  word rules and the voice find in the block for that step, which rejects a
+  block nobody judged.
 - `App.readBlocksAs`, the read behind status, coverage, checks and
   `kapi up`, applies it after the read.
 - A target file is resolved to its source (`keptProject.sourceRel`, from the
@@ -207,8 +207,8 @@ skips a non-translatable block skips it too:
 - The edit recorder counts no translation for a kept block, so a run's
   produced count matches its units.
 - `KeepAsWritten` also sets the advisory property `@kept_as_written`
-  (`model.PropKeptAsWritten`). The redact tool redacts a block that carries
-  it, as it does a translatable one, so a later step that reads the block
+  (`model.PropKeptAsWritten`). The redact tool redacts a block that has it,
+  as it does a translatable one, so a later step that reads the block
   (`entity-extract`, `voice-check`) sends the model redacted text. Being
   advisory, the property stays out of the block's context hash.
 
@@ -223,4 +223,4 @@ file's own context file: what it matches, the slot facts and placement it
 states, and the entry it came from (`ui/en.json.kapictx.yaml: blocks[3]`). A
 comments point lists none. The text answer prints each value from a context
 file through `termtext.Plain`, so a control character or a line break in it
-prints as a space; the JSON answer carries the value as written.
+prints as a space; the JSON answer contains the value as written.

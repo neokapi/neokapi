@@ -60,7 +60,7 @@ defaults:
   target_languages: [fr, de]
 ```
 
-**2. Set where the translated files go.** `{lang}` stands for the language:
+**2. Set where the translated files go.** kapi replaces `{lang}` with the language:
 
 ```bash
 kapi add "src/locales/en/*.json" --target "src/locales/{lang}"

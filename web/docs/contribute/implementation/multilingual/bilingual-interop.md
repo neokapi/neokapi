@@ -46,8 +46,8 @@ ID too. A later batch that reuses the output records the same one.
 bytes of its rules file, `--redact` and `--redact-rules` included. It is absent
 when no policy did.
 
-`leftOut` on a file lists the numbers of the texts the output does not hold
-because each still held a withheld value
+`leftOut` on a file lists the numbers of the texts that are not in
+the output because each still contained a withheld value
 ([Redaction](../context/redaction.md#extract-and-merge)). A reused file keeps
 the list, so the next extract lists the same texts.
 
@@ -74,8 +74,9 @@ and extraction writes the output again. If copying the prior result fails,
 extraction processes the source again.
 
 Under a policy a reused output is searched as a new one is
-(`reusedHolds`). When it holds a withheld value, which somebody put there after
-kapi wrote it, the pair fails and the file stays as it is.
+(`reusedHolds`). When it contains a withheld value, which somebody
+put there after kapi wrote it, the pair fails and the file stays as
+it is.
 
 ## Native packages {#native-packages}
 

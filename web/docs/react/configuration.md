@@ -56,7 +56,7 @@ neokapi({
 
 ### `translationsDir` (inline mode only) {#translationsdir-inline-mode-only}
 
-Directory holding `<locale>.json` files. Default: `./translations`.
+Directory with the `<locale>.json` files. Default: `./translations`.
 
 ### `componentMap` {#componentmap}
 
@@ -297,7 +297,7 @@ Most elements need neither attribute. For a kind or a limit that covers a whole 
 
 ### Record where strings render {#render-locations}
 
-A reviewer reads a string better when they can see where it appears. `extract` can record the screens each string was seen on, and kapi shows them beside the string in review. The screens come from a run of your end-to-end tests against a build with [`review`](#review--reviewkbfdir) on. Each string the tests show is recorded with the route and the nearest landmark around it, as `$workspaceSlug/settings/dialog:Invite member`.
+A reviewer reads a string better when they can see where it appears. `extract` can record the screens each string was shown on, and kapi shows them beside the string in review. The screens come from a run of your end-to-end tests against a build with [`review`](#review--reviewkbfdir) on. Each string the tests show is recorded with the route and the nearest landmark around it, as `$workspaceSlug/settings/dialog:Invite member`.
 
 Name the map in the shared config:
 
@@ -346,9 +346,9 @@ import { reportRenderLocations, RENDER_LOCATIONS_PATH } from "@neokapi/i18n-reac
 reportRenderLocations({ endpoint: metroOrigin + RENDER_LOCATIONS_PATH, route: () => currentRoutePattern });
 ```
 
-Run your Maestro or Detox flows against that Metro server, and the map holds what they showed. Strings from `t()` are reported too.
+Run your Maestro or Detox flows against that Metro server, and the map contains what they showed. Strings from `t()` are reported too.
 
-The route is the URL path, or the route pattern when the app sets it on the page as `<html data-kapi-route="/$workspaceSlug/settings">`. A pattern keeps the map the same whatever data the tests create. Strings the tests never show, and strings rendered through `t()` rather than JSX, carry no location.
+The route is the URL path, or the route pattern when the app sets it on the page as `<html data-kapi-route="/$workspaceSlug/settings">`. A pattern keeps the map the same whatever data the tests create. Strings the tests never show, and strings rendered through `t()` rather than JSX, have no location.
 
 `extract` writes each string's screens into its block's preview hints (`preview.screens` in the [content bundle](/reference/serialization/content-bundle)). They are review context only: no limit, kind or point depends on them, so an out-of-date map changes what a reviewer sees and nothing else.
 
@@ -405,7 +405,7 @@ A globe icon appears in the Storybook toolbar, and switching locale re-renders e
 
 ### Showing a host's translations in a story {#showing-a-hosts-translations-in-a-story}
 
-A review tool can frame a story and show it with translations the published catalog does not hold yet. Set `hostTranslations: true` in the options, and the story accepts a dictionary posted into its frame:
+A review tool can frame a story and show it with translations the published catalog does not contain yet. Set `hostTranslations: true` in the options, and the story accepts a dictionary posted into its frame:
 
 ```ts
 frame.contentWindow.postMessage(
@@ -430,7 +430,7 @@ With `markKeys: true`, the runtime brackets every message it renders with invisi
 </html>
 ```
 
-The runtime sets `dir="rtl"` for the common RTL primary subtags (`ar`, `dv`, `fa`, `he`, `ku`, `ps`, `sd`, `ur`, `yi`, and a few more), and `dir="ltr"` for everything else. Browsers use these attributes for hyphenation, spell checking and font fallback, and a screen reader uses `lang` to choose the language it reads in.
+The runtime sets `dir="rtl"` for the common RTL primary subtags (`ar`, `dv`, `fa`, `he`, `ku`, `ps`, `sd`, `ur`, `yi`, and a few more), and `dir="ltr"` for everything else. Browsers use these attributes for hyphenation, spell checking and font fallback, and a screen reader uses `lang` to select the language it reads in.
 
 ### Initial page load {#initial-page-load}
 
@@ -501,7 +501,7 @@ Use the CLI `--src` flag to scope extraction. The plugin still runs for the Vite
 
 ### "I changed a string but translations still load the old text" {#i-changed-a-string-but-translations-still-load-the-old-text}
 
-Changing the text changed the hash. Run `neokapi-i18n extract` and update the translation dict; a stale `.kbf.json` holds the old hashes.
+Changing the text changed the hash. Run `neokapi-i18n extract` and update the translation dict; a stale `.kbf.json` contains the old hashes.
 
 ### "My custom component's text isn't getting translated" {#my-custom-components-text-isnt-getting-translated}
 
@@ -526,7 +526,7 @@ Check these causes in order:
 1. **A stale build.** The plugin re-reads a translation file whenever
    its mtime changes, so re-running `neokapi-i18n compile` while the
    dev server is up is enough. If a *code* change seems missing, Vite's
-   dep cache holds the old module: stop the dev server and
+   dep cache contains the old module: stop the dev server and
    `rm -rf node_modules/.vite`.
 2. **Linked workspace package**: your app's extract only walks
    its own `src/**` by default. A JSX string in a linked workspace

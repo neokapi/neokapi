@@ -94,16 +94,16 @@ reasons. A build can read from the manifest exactly which standard a
 publication met.
 
 The server checks each translation when it publishes, at the place where the
-text stands, with the terms, the voice and the limits in force at that time. A
-stored result would show only what held when somebody last checked the text. If
+text is, with the terms, the voice and the limits in force at that time. A
+stored result would show only what applied when somebody last checked the text. If
 the server cannot establish which voice applies, it publishes nothing, and the
 last publication stays.
 
-A bundle holds the project's target languages and its frozen languages
+A bundle contains the project's target languages and its frozen languages
 (`defaults.frozen_languages`). A frozen language is never drafted. Its
-records are the translations the server holds, admitted by the same bar, and
+records are the translations stored on the server, admitted by the same bar, and
 the manifest marks the language `frozen`. A record whose source has changed
-since is held back by the reader's source-hash rule, so a frozen language
+since is left out by the reader's source-hash rule, so a frozen language
 covers less of the source as the source moves.
 
 ### Publishing and revocation {#when-a-server-publishes}

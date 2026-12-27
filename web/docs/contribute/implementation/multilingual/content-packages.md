@@ -21,7 +21,7 @@ feeds the following bytes into the root SHA-256 computation in order.
 2. The member path and a zero byte.
 3. The lowercase hexadecimal member digest and a newline.
 
-`Package.RootHash` uses the same calculation. `manifest.json` holds the
+`Package.RootHash` uses the same calculation. `manifest.json` contains the
 root, the member list and profile-specific fields. A `kapi.yaml` is a YAML
 document encoded as a JSON string in the manifest. The writer sorts all
 ZIP entries, including the manifest, by path and uses stored entries

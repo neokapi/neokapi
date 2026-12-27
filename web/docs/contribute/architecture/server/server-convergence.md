@@ -2,7 +2,7 @@
 id: server-convergence
 sidebar_position: 4
 title: "The update loop on the server"
-description: "Architecture decision: how kapi observes the update loop a server runs. kapi up dispatches to the server. The server starts or reuses one run per stream. A run emits one event protocol and ends up to date, parked, failed or canceled. The server reports each stream's outstanding work and the reasons work is held, including AI gates that pause and release work automatically."
+description: "Architecture decision: how kapi observes the update loop a server runs. kapi up dispatches to the server. The server starts or reuses one run per stream. A run emits one event protocol and ends up to date, parked, failed or canceled. The server reports each stream's outstanding work and the reasons work is on hold, including AI gates that pause and release work automatically."
 keywords: [update loop, kapi up, server run, run events, SSE, stall reason, needs work, held, needs person, ai_unavailable, needs_credits, quota_exceeded, provider_quota, needs_ai_key, drafting_off, recheck, prompt contract, redraft, remote server, architecture decision, neokapi]
 ---
 
@@ -19,8 +19,8 @@ kapi pushes, requests a run from the server, follows the run's events, and
 pulls the result. The events use the same protocol a local run prints.
 
 Between runs, the server keeps a **needs-work set** for each stream and reports
-a **stream state**: working, held, needs a person, behind, or up to date. Each
-held row records its reason. The server holds work during an AI outage, when
+a **stream state**: working, on hold, needs a person, behind, or up to date. Each
+row on hold records its reason. The server puts work on hold during an AI outage, when
 the budget is exhausted, when the source is not settled, and in a preview
 stream with drafting off. It releases the work automatically when the cause
 clears.
@@ -31,7 +31,7 @@ A local `kapi up` uses the developer's keys and runs only while the command
 runs. A team needs the loop to run on shared keys and shared content memory,
 after every push, even when nobody is waiting. A build also needs to report a
 stream's status without running anything. The status covers outstanding work,
-work waiting for a person, and held work with its reasons.
+work waiting for a person, and work on hold with its reasons.
 
 kapi therefore needs two views of the server's loop. One is a run it can follow
 while it waits. The other is a stream state it can read at any time.
@@ -81,7 +81,7 @@ derives the recorded items rather than the whole stream. The policy applies the
 same way to content that reaches the server without a push, as an uploaded file
 or a connector's fetch. Only an item whose texts changed is recorded, so content
 that arrives again unchanged starts nothing. Both policies allow the server to
-resume held work.
+resume work on hold.
 
 ### Server loop {#the-loop}
 
@@ -94,7 +94,7 @@ resume held work.
     { kind: "gate", label: "ship gate", sub: "bars per language", hold: "needs a person" },
     { kind: "done", label: "up to date" },
   ]}
-  caption="Work stopped at a gate is held with a reason or left to a person. The server releases held work when its cause clears."
+  caption="Work stopped at a gate is put on hold with a reason or left to a person. The server releases work on hold when its cause clears."
 />
 
 A server runs the same loop as a local `kapi up`. It uses its own stores and
@@ -111,11 +111,11 @@ from kapi), optional languages, and a **scope**. The scope is `all`,
 recheck, or for work it released.
 
 Before a run, a client can request an **estimate**. An estimate starts nothing
-and calls no AI provider. It splits the source into ready and held content as
-the run will: text that no run has read yet is checked for the estimate as the
-run checks it. For each language, it lists the work content memory would recycle
-and the work AI would draft, with a token and cost estimate and the workspace's
-balance.
+and calls no AI provider. It splits the source into content that is ready and
+content on hold, as the run will: text that no run has read yet is checked for
+the estimate as the run checks it. For each language, it lists the work content
+memory would recycle and the work AI would draft, with a token and cost estimate
+and the workspace's balance.
 
 A run reports its state, its completed passes, a status for each language, and
 its current loop phase. It ends in one of four states:
@@ -178,7 +178,7 @@ states:
   a person must decide.
 
 A new mark on the item, such as a source change or a check request, moves a
-held row or a needs-a-person row back to needs work. Rows that no pass has read
+row on hold or a needs-a-person row back to needs work. Rows that no pass has read
 yet are counted as unread.
 
 The server derives the stream's state from the rows. It reports the first
@@ -187,7 +187,7 @@ state in this table that applies:
 | State | Meaning |
 | --- | --- |
 | `working` | a run is working the stream |
-| `held` | work is outstanding and held; `hold_reason` gives the reason that holds work longest |
+| `held` | work is outstanding and on hold; `hold_reason` gives the reason that has kept work on hold the longest |
 | `needs_person` | the remaining work needs a person |
 | `behind` | activity on the stream stopped while languages still have outstanding work |
 | `converged` | no work is outstanding |
@@ -199,7 +199,7 @@ outstanding work.
 
 ### Hold reasons {#gates-that-hold-work}
 
-| Hold reason | Holds work when | Released when |
+| Hold reason | Work is put on hold when | Released when |
 | --- | --- | --- |
 | `source_not_ready` | the source is below the project's `translate_after` level | the source settles, a word rule or the voice changes, or the level is lowered |
 | `ai_unavailable` | the AI provider fails | the provider responds again |
@@ -209,16 +209,16 @@ outstanding work.
 | `needs_ai_key` | the workspace's own AI provider rejects its key, model or account | the workspace changes its AI provider settings |
 | `drafting_off` | a preview stream's work needs a draft ([Streams and previews](streams-and-previews.md#drafting-in-a-preview-stream)) | a member turns drafting on |
 
-When the AI provider fails during a run, the server holds the run's remaining
-work with `ai_unavailable`. It cancels the jobs that had not started and parks
+When the AI provider fails during a run, the server puts the run's remaining
+work on hold with `ai_unavailable`. It cancels the jobs that had not started and parks
 the run. It then probes the provider. Once the provider responds, the server
-releases held work one stream at a time. Each release opens a run or joins
+releases the work on hold one stream at a time. Each release opens a run or joins
 the stream's active run. Work released after that run's final read remains
 unread. With `on-push` the server can pick it up automatically. With `manual`
 the client can request another run if the stream is behind.
 
 During the outage the client receives a parked run with stall reason
-`ai_unavailable` and a stream held for the same reason.
+`ai_unavailable` and a stream on hold for the same reason.
 
 A job that fails on an account rather than on its item stops the run the same
 way. The worker records whose account failed and whether the cause was a used-up
@@ -227,27 +227,27 @@ The platform's own key gives `ai_unavailable`. The workspace's own provider
 gives `provider_quota` for a quota and `needs_ai_key` otherwise. The
 workspace's usage limit and credits give `quota_exceeded` and
 `needs_credits`. The other jobs of the push stop before their AI step, and
-the work is held until its release. The server returns
+the work stays on hold until its release. The server returns
 503 with `Retry-After` to any request that needs the provider.
 
-Before work is held on an AI budget (`ai_unavailable`, `needs_credits`,
+Before work is put on hold for an AI budget (`ai_unavailable`, `needs_credits`,
 `quota_exceeded` or `provider_quota`), the server fills what it can from content
 memory. Only exact and cosmetic matches are used, as in every recycle. Recycling
 calls no provider, records no AI usage and is charged no credits. When a gate
 blocks drafting before any job is queued, the server queues recycle-only jobs
 for the blocked items and waits for them. When a job is blocked during a run,
 each job of the push has already recycled before its AI step. In both
-cases the server holds only the items content memory did not finish, so the
-held count is what still needs a draft. When content memory finishes every
-item, nothing is held and the run continues.
+cases the server puts only the items content memory did not finish on hold, so the
+count on hold is what still needs a draft. When content memory finishes every
+item, nothing is put on hold and the run continues.
 
-A held stream never fails a build. Its languages with outstanding work lag, and
+A stream on hold never fails a build. Its languages with outstanding work lag, and
 a pull writes the translations the server has.
 
 ### What governs a draft {#governing-a-draft}
 
 A draft is written under the voice, the terms and the constraints in force where
-its item sits. A job drafts one item in one language, and reads them once,
+its item is. A job drafts one item in one language, and reads them once,
 before it calls a model, into one value. The prompt, the wording taken from
 content memory, the check of the draft and the fingerprint recorded on it all
 come from that value, so none of them uses a context that another did not have.
@@ -263,7 +263,7 @@ The value is complete, or the draft is not made:
   could not be read, and for which project. The translations already written
   stay. A person who asks for a translation in the editor reads the same
   sentence at once.
-- **It is bound and cannot be used.** The workspace no longer holds the voice, a
+- **It is bound and cannot be used.** The workspace no longer has the voice, a
   rule in it is invalid, or a point of the project manifest does not resolve.
   Another attempt would have the same result, so the draft is made without that
   part. The run reports this once, in a log line with the part and its remedy,
@@ -318,7 +318,7 @@ A connected `kapi up` reads the same property for its local runs.
 
 - The terminal, `--json`, the desktop app and a server all use one event
   protocol, so a run looks the same wherever it executes.
-- After an outage or an empty budget, held work resumes automatically. Nobody
+- After an outage or an empty budget, work on hold resumes automatically. Nobody
   needs to restart a failed run.
 - A build can report a stream's outstanding work, and the reasons, without
   starting a run.

@@ -2,7 +2,7 @@
 sidebar_position: 7
 title: How Bowrain and kapi fit together
 sidebar_label: Bowrain and kapi
-description: kapi works on the files on your computer. Bowrain is where a team decides and shares. See which one you need, and how a decision travels between them.
+description: kapi works on the files on your computer. Bowrain is where a team decides and shares. See which one you need, and how a decision gets from one to the other.
 keywords: [neokapi, kapi, bowrain, context, connectors, review, open source]
 ---
 
@@ -36,7 +36,7 @@ together. Use either one alone, or connect them.
 Both read files and check them with the same engine,
 [neokapi](https://neokapi.github.io/).
 
-## How a decision travels {#from-one-machine-to-a-workspace}
+## How a decision reaches the team {#from-one-machine-to-a-workspace}
 
 A writer's article says "Open the dashboard." The reviewer needs to know which screen
 that is before choosing the French word.

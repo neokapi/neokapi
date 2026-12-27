@@ -333,7 +333,7 @@ compute a measure, the result lists it in `unavailable`. An example is the
 check findings of a checkout that does not store checks per file.
 
 In the map and in a lens, `measures` also describes how a number is counted, for
-a reader that has only the field names. `notes` holds remarks about this one
+a reader that has only the field names. `notes` contains remarks about this one
 result, such as a filter that no file matches. A page that draws the result
 shows the notes and describes the numbers in its legend.
 
@@ -354,7 +354,7 @@ is in
   one rendering. A snapshot test locks the tool names and addresses.
 - **Callers do not depend on the stores.** The storage location of a result
   can change.
-- **A caller can see that a result it holds is stale.**
+- **A caller can detect that a result it has is stale.**
 - **Empty and partial results are marked as such**, with the scope and the
   sources that could not be reached.
 - **Agents that never call a tool still receive the rules.** In a comparison,

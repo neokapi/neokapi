@@ -126,7 +126,7 @@ The translator must keep the placeholders. The originals never leave your machin
 run `kapi merge` on the machine that made the extract. To add rules for one extract,
 use `--redact-rules <file>`.
 
-If a text still holds a value after redaction, kapi leaves it out of the file and
+If a text still contains a value after redaction, kapi leaves it out of the file and
 prints a warning with its number.
 
 ## Let a model find the names {#detection}
@@ -173,7 +173,7 @@ collections:
 
 ## Redaction in a project with a server {#redaction-and-a-connected-project}
 
-A push carries more than the text of a file, and kapi cannot redact all of it. While
+A push sends more than the text of a file, and kapi cannot redact all of it. While
 any `redaction:` in `kapi.yaml` is on, these commands therefore stop before the first
 request:
 
@@ -181,10 +181,10 @@ request:
 - `kapi up`, also with `--local`, because it pushes at the end;
 - `kapi context sync`. With `--no-push` it reads what others shared, and works.
 
-The same holds in Kapi Desktop, for the MCP tools and for an automation. `kapi pull`,
+The same applies in Kapi Desktop, for the MCP tools and for an automation. `kapi pull`,
 `kapi up --plan`, `kapi exec` and `kapi extract` work.
 
-If the server may hold the values, set `enabled: false`. If it may not, remove the
+If the server may store the values, set `enabled: false`. If it may not, remove the
 `server:` block and work on your machine.
 
 ## Look up {#look-up}

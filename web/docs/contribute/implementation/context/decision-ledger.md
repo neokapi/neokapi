@@ -49,7 +49,7 @@ any of these:
 - a review state: an approval or a rejection, of a translation or of source
   wording;
 - a rung above translated;
-- a block held for review;
+- a block that is marked as waiting for review;
 - an assignee;
 - a note;
 - an agent's pre-review, which is a `decide prereview`
@@ -75,9 +75,10 @@ Each writer follows from these rules:
   one under that key only when its `Updated` is later, compared as instants, or
   when it is the same decision and has the translation that the record in the
   checkout lacks. Each pull first moves records an earlier pull filed under a
-  path to the key (`WorkStore.RekeyAddresses`). The later one of the two stands,
-  and so does a withdrawal that is later than the record under the path. At the
-  same time, a rejection stands over a withdrawal.
+  path to the key (`WorkStore.RekeyAddresses`). The later one of the two
+  applies, and so does a withdrawal that is later than the record under the
+  path. When the times are equal, a rejection takes precedence over a
+  withdrawal.
 - A decision that can't be read is an error (`state.UnreadableError`,
   `WorkStore.Held`) and never counts as no decision. The pull stops before it
   writes a file, reports the document, and leaves the records as they are.
@@ -139,9 +140,9 @@ and the decisions filed under each key stay with it.
 `WorkStore.Lookup` returns the decision for the source and the translation in
 a checkout (`state.Reading`). It matches an entry recorded with revisions when
 the revisions equal the content's revisions. It matches an entry recorded
-before revisions when the hashes equal the content's hashes. This holds until
-an entry with revisions is recorded for the same hashes. From then on, the
-later entry applies to that text, whether or not its revisions still equal
+before revisions when the hashes equal the content's hashes. This applies
+until an entry with revisions is recorded for the same hashes. From then on,
+the later entry applies to that text, whether or not its revisions still equal
 the content's. Among the matching entries, the latest applies. So an older
 entry for the same text never undoes a later withdrawal, even after an inline
 code changes in the text. Different translations of a block have separate
@@ -166,7 +167,7 @@ extraction reads a document, the checkout's view records the document's
 content and its location (`project.DocumentAdopter`, implemented by the
 project pool). `WorkStore.AdoptDocuments` matches each read against the
 project's known documents. It moves the decisions filed under an address to
-the identity. Where the identity already holds a record for a unit, the record
+the identity. Where the identity already has a record for a unit, the record
 with the later `Updated` stays. At an equal or unknown time, the identity's
 record stays ([document keys are recorded in the log](/contribute/architecture/context/block-state-and-decisions#document-keys-are-recorded-in-the-log)).
 A run resolves the scope of every decision it records or reads through one
@@ -210,10 +211,10 @@ So kapi matches the source half under every key that a reader of the document
 gives it (`model.Block.SourceRevisions`). Every project read that files a
 block under the project's language also keeps, on the block, the language that
 its reader declared (`model.PropReadSourceLocale`). This includes the
-workspace home's reading of a held-back locale's drafts. The content is the
-same under every key, so the match finds exactly the current source. A
-derivation's standing (`model.Block.BasisStanding`) and the record absorber's
-recovery of the source at a basis match the same keys.
+workspace home's reading of the drafts of a locale that is not delivered yet.
+The content is the same under every key, so the match finds exactly the
+current source. A derivation's standing (`model.Block.BasisStanding`) and the
+record absorber's recovery of the source at a basis match the same keys.
 
 ## Following a text {#following-a-text}
 
@@ -224,13 +225,13 @@ its pair under its own key and no [equal texts](#equal-texts) have different
 verdicts. Otherwise `reconcile.Follow` matches the whole document, strongest
 signal first:
 
-1. A pair that one record has and one block holds. These are the anchors.
+1. A pair that one record and one block have. These are the anchors.
 2. Equal pairs between the same two anchors, in document order. Records and
    blocks of one series go together first, because a reader counts paragraphs
    and pictures separately. The series of a key is the key without the numbers
    that count: `p#2`, `para7`, `sheet1.xml/B12` and `steps[3].title` belong to
    `p`, `para`, `sheet1.xml/B` and `steps[].title`.
-3. A pair held elsewhere in the document, for a text that moved.
+3. A pair found elsewhere in the document, for a text that moved.
 4. One half of the pair, the record's own block first. The record is stale
    there.
 5. The record's own key, when the records around it kept theirs. A record that
@@ -274,10 +275,11 @@ A decision contains the translation it is about. The text can have another one
 since, for example after a rejection. `Follow` therefore looks for the text of a
 record by the translation in the note. The recorder of edits renews the note
 when kapi writes the translation of an equal text
-(`editRecorder.noteEqualTexts`). Before that, it files the records by what each
-text held before the write. Another text can still have the translation in the
-decision, and can take the key when the document changes. The noted texts
-with that pair therefore stand beside the records as well.
+(`editRecorder.noteEqualTexts`). Before that, it files the records by the
+translation each text had before the write. Another text can still have the
+translation in the decision, and can take the key when the document changes.
+`Follow` therefore puts the noted texts with that pair beside the records as
+well.
 
 A record is spare too when its text was written anew and another text has the
 words and the translation in the record. Once the note no longer has the old
@@ -335,7 +337,7 @@ another branch, or had it before. There are two cases:
   block, the verdict, the person and the time.
 
 Every read of a view row uses its pin first (`wording.applies`,
-`resolveView`, `GoverningTallies`). A pin holds until a later entry ends it:
+`resolveView`, `GoverningTallies`). A pin applies until a later entry ends it:
 
 - Where its own entry is filed, an entry with another verdict ends it, and so does
   every withdrawal. A withdrawal ends all earlier decisions in its place, so an older
@@ -344,8 +346,8 @@ Every read of a view row uses its pin first (`wording.applies`,
   withdrawal of the same decision. The withdrawal of another decision does not
   apply to this text.
 
-The row then holds no decision, because the ledger doesn't show which of the
-equal texts the later entry is about. It holds none either when the ledger
+The row then has no decision, because the ledger doesn't show which of the
+equal texts the later entry is about. It has none either when the ledger
 doesn't have the pinned entry. `WorkStore.DropLost` takes such rows out of the
 view, and `host.RefileDecisions` reports each.
 
@@ -353,18 +355,18 @@ view, and `host.RefileDecisions` reports each.
 
 A key and a pair don't show which of two equal texts an entry is about, and the
 same key can be the first text's in one checkout and the second's in another.
-Entries about different texts can therefore stand beside each other under one
-key. The column `unit_decision.beside` (store migration 11) is empty for the
-entries that apply under the key. For the others it has the id of the first
-entry of their text. Within one such place, the latest entry applies. A row
-reads an entry that stands beside the others only through a pin.
+Entries about different texts can therefore be beside each other under one key.
+The column `unit_decision.beside` (store migration 11) is empty for the entries
+that apply under the key. For the others it has the id of the first entry of
+their text. Within one such place, the latest entry applies. A row reads an
+entry that is beside the others only through a pin.
 
 `wordings.placeOf` (`core/state/filing.go`) determines the place of a decision
 or a withdrawal:
 
 | State of the checkout | Where the decision goes |
 | --- | --- |
-| Its row has a pin that holds | Where the pinned entry is. |
+| Its row has a pin that still applies | Where the pinned entry is. |
 | The entry under the key is on another of its texts | Beside that entry. |
 | No checkout has or notes equal texts with this pair | Under the key. |
 | Otherwise, it is not recorded which text the entry is about | See below. |
@@ -394,7 +396,7 @@ checkouts, and the other lines:
   decision, the row takes the same pin. The text then loses its decision when
   either of the two ends.
 - Another checkout has a pin under the line's key for the line's decision, and it
-  holds beside what was decided there later. The row takes the same pin.
+  still applies beside what was decided there later. The row takes the same pin.
 - The line's decision is in force in another place. The import pins the row to it, so
   a checkout that changes to another branch and back has the same decisions as before.
   A place beside the entry under the line's key comes first. A later rejection
@@ -412,14 +414,14 @@ checkouts, and the other lines:
   about, and the row is pinned to the line's own entry in the same way.
 - The ledger doesn't have the decision. It is recorded beside an entry that is on an
   equal text. Where that is not recorded, the rules of a decision made in a
-  checkout hold. An approval that is older than a rejection under its key counts
-  as lost.
-- A decision that was withdrawn under the line's key stays withdrawn, also where it stood
-  beside another one there.
+  checkout apply. An approval that is older than a rejection under its key counts as
+  lost.
+- A decision that was withdrawn under the line's key stays withdrawn, also where it
+  was beside another one there.
 
 An import of the checkout's own record keeps the rows that the checkout hasn't written
 out yet (`unit_view.exported`), and `kapi store import` keeps all of them. Where a line
-has another decision on the text of a row that stays, the later of the two stands. The
+has another decision on the text of a row that stays, the later of the two applies. The
 line is then filed like a decision made in this checkout.
 
 A rejection that comes in with a snapshot is also recorded under the other keys of
@@ -429,13 +431,13 @@ those keys can be that text's.
 
 ### Entries under several keys {#entries-under-several-keys}
 
-A key can hold entries about several texts, one after the other or beside each other.
-`state.TextHistory` reads the ledger by text: it leaves out an entry that
-applies to a text whose record has another key now.
+A key can have entries about several texts, one after the other or beside each
+other. `state.TextHistory` reads the ledger by text: it leaves out an entry
+that applies to a text whose record has another key now.
 
 A decision, a rejection or a withdrawal replaces the entry under its key. It
-is also recorded under every other key that holds the same entry: the same
-pair, decided in the same way by the same person at the same time
+is also recorded under every other key that has the same entry: the same pair,
+decided in the same way by the same person at the same time
 (`wordings.underEveryName`). Two equal texts approved together look the same,
 so four limits apply. A key that this checkout's view or the same batch uses for
 another text is left alone. So is a key that any checkout has beside the replaced
@@ -451,7 +453,7 @@ for `host.OverlayRecordedTargets`. The three cases are:
 - **The format has a key for each text**
   (`registry.FormatRegistry.NamesBlocksByKey`, from the family the format
   declares). Blocks with the same key belong together. A key that is left over
-  holds the translation of a text that was renamed, and the records show which
+  has the translation of a text that was renamed, and the records show which
   one. The items of a list, as in `steps[3].title`, are counted, so they pair as
   in the next case.
 - **The format counts its texts.** For each block, the block history and the
@@ -475,9 +477,9 @@ the latest ones do not settle the pairs. A text whose name changed is recorded
 under its old name, and the next write there is about another text.
 
 A fresh clone, such as a CI job's, may have recorded nothing. A pull therefore adds
-the translations the server holds (`ChangeServiceOptions.Made`, `serverMade`): the
+the translations the server has (`ChangeServiceOptions.Made`, `serverMade`): the
 ones it was sent, and the ones earlier pulls of the checkout brought. A block with
-one of those translations belongs to the text the server holds it for
+one of those translations belongs to the text that has it on the server
 (`state.MadeHere`). So does a block that repeats an original of the document, which
 a text has in the file until it is translated. A wording the server does not
 have now shows nothing about its text, and stays a guess where one is possible.
@@ -487,11 +489,10 @@ Coverage, `kapi check`, a run and the change service share this one pairing
 `kapi status` counts ([the file home](../engine/file-home.md#editions-in-files-of-their-own)).
 
 A run hands every block to the writer in one place (`flowDoc.Leave`), and two
-rules hold there for every pass:
+rules apply there for every pass:
 
-- A block the run made no translation of gets the one its file holds
-  (`keepHeld`). The run records nothing about it, so it stays out of date or
-  rejected.
+- A block the run made no translation of gets the one in its file (`keepHeld`).
+  The run records nothing about it, so it stays out of date or rejected.
 - If that pair is a guess, the document is not written (`leaveAlone`). Coverage
   lists the file (`unpaired_files`), and `kapi status` and the run print the
   same sentence. The files count as neither stale nor withheld.
@@ -665,16 +666,16 @@ count differently:
 
 - An **approval** approves nothing (`state.UnitState.ApprovesUnknown`), and the
   text waits for review.
-- A **rejection** holds back the translation that is there until somebody writes
+- A **rejection** applies to the translation that is there until somebody writes
   another one or decides again.
 
 The write that ends such a rejection also gives it its name. On the server, a
 write that replaces the translation stores the revision of the replaced one on
 the ledger row, in the same transaction (`markWritten`). The rejected wording is
 then rejected again if it comes back, and a pass does not keep a draft that
-repeats it. Where the rejection held nothing back, because the text had no
-translation or was written since, the row gets the revision of an absent
-translation. The ship state, a delivery and the document page all call
+repeats it. Where the rejection applied to no translation, because the text had
+none or was written since, the row gets the revision of an absent translation.
+The ship state, a delivery and the document page all call
 `platstore.RejectsTranslation`. It also reads the draft mark of the row, for a
 translation written before the server gave the name.
 
@@ -769,15 +770,16 @@ applicable governing context (`blockstore.TargetOverlay.ReusableFor`). The plan
 runs the same check with a producer built in the same way as a pass builds one
 (`tool.StoredTargetReuser`). So both use one function for it. The
 plan counts such a block as a **stored draft**, at zero tokens. On the run
-after the drafting run, a held-back locale's whole draft set counts this way.
+after the drafting run, the whole draft set of a locale that is not delivered
+yet counts this way.
 
-The block store is a cache. The workspace home keeps each held-back draft with
-the stamp that its producer uses to return it: the overlay's key, the
-configuration fingerprint and the source stamp. Before its first pass, a run
-writes back any missing overlays. So a checkout whose `work/` was deleted
-returns its held-back drafts without a provider call. If a person or an agent
-edited a draft after it was made, kapi restores it from the latest producer
-draft, which the log keeps.
+The block store is a cache. The workspace home keeps each draft that is not
+delivered yet with the stamp that its producer uses to return it: the
+overlay's key, the configuration fingerprint and the source stamp. Before its
+first pass, a run writes back any missing overlays. So a checkout whose
+`work/` was deleted returns these drafts without a provider call. If a person
+or an agent edited a draft after it was made, kapi restores it from the latest
+producer draft, which the log keeps.
 
 A run reads the committed translations into the content memory before its first
 pass. The plan takes the same reading, from the same function
@@ -817,8 +819,8 @@ it (`edit.Classify`). If kapi cannot recover that wording, it does not write
 the pair. So the corpus never stores a translation of a sentence that the
 project has removed. Once the target has also changed, the record describes
 neither half of the content on disk. The absorber then absorbs the pair as it
-stands. So a person who rewrites a sentence and its translation together keeps
-the pairing they wrote.
+is. So a person who rewrites a sentence and its translation together keeps the
+pairing they wrote.
 
 **An identical translation counts only with an approval.** The absorber drops
 a target equal to its source when it has no approval. Such a pair is far more
@@ -858,13 +860,13 @@ Two writers set the governing context:
   producer's stamp. The run that wrote the target is the run that records it.
 
 A translation that a person or an agent writes through kapi records the context
-its commit check held it to (`CheckOutcome.Governing`), in the block history
+that its commit check used (`CheckOutcome.Governing`), in the block history
 only. The next draft of the block then gets that wording as its earlier version.
-The staleness gate does not hold such a translation to a changed context, and a
-push does not send the value. A translation typed into the file outside kapi
-records no context, because nothing checked it. The server ledger has the same
-column for a decision, so a push and a pull agree on it. An undecided
-translation stores the stamp on its edition's origin.
+The staleness gate does not count such a translation as stale when the context
+changes, and a push does not send the value. A translation typed into the file
+outside kapi records no context, because nothing checked it. The server ledger
+has the same column for a decision, so a push and a pull agree on it. An
+undecided translation stores the stamp on its edition's origin.
 
 The fingerprint is independent of the record's identity signals. Neither can
 be derived from the other. `contextHash` identifies *which block* this is
@@ -956,9 +958,9 @@ What happens to a copy depends on the record that the ledger has for its unit:
   (`RefusedRepeatedVerdict`).
 
 A stored record without a revision counts as one on the same wording, and so
-does a rejection without a basis. The places for an approval are the units on
-which the decision stood before the push, less those on which it still stands
-after it. When it stood on none, the places are the units of its records that
+does a rejection without a basis. The places for an approval are the units to
+which the decision applied before the push, less those to which it still applies
+after it. When it applied to none, the places are the units of its records that
 are no longer in the document. They go to the copies in document order. There is
 no place when the document lost several texts of the same source and translation
 and they did not all have the same verdict.
@@ -979,22 +981,22 @@ A server also orders verdicts by when it recorded them. The hosted server
 stores the time of each verdict in `unit_decisions.verdict_at`, which a write
 moves only when the record's status, review state, revision or basis changes;
 a note, an assignee or a draft mark leaves it. Rows written before the column
-existed hold NULL. A pull returns the time as `verdict_at` on each record. A
-pushed record with a `verdict_at` other than the stored one, or with one where
+existed have NULL there. A pull returns the time as `verdict_at` on each record.
+A pushed record with a `verdict_at` other than the stored one, or with one where
 the stored time is NULL, is not accepted (`RefusedNewerVerdict`), and the report
 sends the stored record back. For a record without one, this applies only where
 it states anything but a rejection for the revision and basis of a stored
-rejection; for a block approved without a record, only where it approves them. A
-carry onto main compares `verdict_at`; where main's time is NULL, a rejection
-replaces an approval of the same wording and nothing else does, and otherwise
-the review replaces a record last written no later than the review. A fold of a
-moved file compares `verdict_at`; where either time is NULL, only a rejection
-replaces an approval of the same wording.
+rejection; for a block approved without a record, only where it approves them.
+When a preview's review is copied onto main, the server compares `verdict_at`;
+where main's time is NULL, a rejection replaces an approval of the same wording
+and nothing else does, and otherwise the review replaces a record last written
+no later than the review. A fold of a moved file compares `verdict_at`; where
+either time is NULL, only a rejection replaces an approval of the same wording.
 
 The push report lists the `verdict_at` of each row the push wrote
 (`PushGovernance.Verdicts`), up to `venue.VerdictTimeLimit` with
 `verdicts_truncated` past it. A report in which every record was accepted still
-carries the list. A checkout keeps the times in its own state, in the table
+includes the list. A checkout keeps the times in its own state, in the table
 `venue_verdict_time` (venue, item, unit, variant), where the venue column
 contains the server URL, project and stream. The item and unit are the server's
 keys, so a time survives a rename of the checkout's own key. A pull writes the
@@ -1013,10 +1015,10 @@ account for a file that it does not have.
 
 ## Shards {#the-shards}
 
-A checkout can carry a [snapshot](/reference/serialization/project-state)
-in `project.ExportLayout.UnitStateDir`. Each document has its own file.
-A change to one block affects one line. The ledger can hold decisions for
-several source and translation pairs for that block.
+A checkout can contain a [snapshot](/reference/serialization/project-state) in
+`project.ExportLayout.UnitStateDir`. Each document has its own file. A change
+to one block affects one line. The ledger can contain decisions for several
+source and translation pairs for that block.
 
 **Opening a checkout.** `checkoutID` uses the absolute path of the snapshot
 directory, even when that directory does not exist. `WorkStore.start`
@@ -1061,16 +1063,16 @@ record into a format that a third party can read. Moving the files does not.
 - `Decision`: the review state, the decider (where a hosted surface has
   it), the time, a note, the reason codes selected with a rejection or a
   correction (`wrong_term`, `meaning`, `tone`, `placeholder`, `grammar`),
-  whether the block is held for review, the assignee, and the agent host that
-  a person declared. The next draft of a rejected block receives the reasons
-  and the note.
+  whether the block is marked as waiting for review, the assignee, and the
+  agent host that a person declared. The next draft of a rejected block
+  receives the reasons and the note.
 - `Key`, `Pairing`, `Reading`, `Entry`, `Adoption`.
 - `WorkStore`, the ledger and this checkout's view of it: `Lookup`, `Get`,
   `Put`, `RecordEntry`, `Delete`, `All`, `Priors`, `Entries` and
   `EntriesInScope`; `Ledger` for the whole of it and `OpenLedger` to open it
   without a checkout; `Commit`, `RecordDiff` and `Staged` for writing the
   shards; `Import` and `CommittedDigest` for reading them; `ClearView` for
-  emptying this checkout's view while every entry stands; `Documents`,
+  emptying this checkout's view while every entry stays; `Documents`,
   `AdoptDocuments`, `AdoptedDocuments`, `DocumentKey` and `DocumentPaths` for
   document identity; `Refile` for filing the records of a document under the
   keys its texts have now; `RepeatedDrafts` and `NoteRepeatedDraft`, which count the

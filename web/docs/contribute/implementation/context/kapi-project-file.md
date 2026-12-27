@@ -451,8 +451,8 @@ settings shown above:
 - `materialize` (`manual` | `on-converge`): whether the update loop
   delivers the target-language files. `manual`, the default, leaves delivery
   to `kapi merge` or `kapi up --materialize`. `on-converge` writes a locale's
-  files only when all its gated scopes are shippable. It keeps a held-back
-  locale's drafts in the workspace home (`core/workhome`) until a delivery
+  files only when all its gated scopes are shippable. It keeps the drafts of
+  the other locales in the workspace home (`core/workhome`) until a delivery
   writes them.
 - `jobs` (int): how many target languages one `kapi up` pass brings up to date
   concurrently; `up --jobs` overrides per run.
@@ -480,9 +480,9 @@ settings shown above:
 - `redaction` (`*RedactionSpec`): replace sensitive content with protected
   placeholders before processing and restore it afterwards. Overridable per
   `ContentItem.Redaction`.
-- `voice` (`*VoiceBinding`): bind a voice profile as standing project context.
-  `profile` selects a profile in the project's voice store, and `pack` selects
-  a built-in starter pack. A scalar that is not a path is the short form of
+- `voice` (`*VoiceBinding`): bind a voice profile to the project. `profile`
+  selects a profile in the project's voice store, and `pack` selects a
+  built-in starter pack. A scalar that is not a path is the short form of
   `profile`. kapi rejects a binding to a file (`profile_file:`, or a scalar
   path) at load, and the error gives the import command that reads the file.
 - `wording` (`WordingDefaults`): the settings of the built-in check for things

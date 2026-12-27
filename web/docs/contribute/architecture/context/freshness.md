@@ -61,7 +61,7 @@ A ref has four components: one position and three identity hashes
   its own identity, so a change on main never blocks a push to a branch.
 - **`terms`** identifies the governed terminology that applies.
 - **`decisions`** identifies the decisions this checkout has. These are all
-  records with a review state, an established rung, a unit held for review,
+  records with a review state, an established rung, a review hold,
   an assignee or a note. The source is the checkout's own view of the ledger.
   A decision recorded in another checkout of the project and one recorded
   here therefore both count
@@ -78,7 +78,7 @@ one result per component:
 | Status | Meaning |
 | --- | --- |
 | `unknown` | one side has no value; no comparison is possible |
-| `current` | both sides hold the same value |
+| `current` | both sides have the same value |
 | `behind` / `ahead` | the position trails or leads |
 | `moved` | two identities differ; a hash shows no more than that |
 
@@ -155,13 +155,13 @@ writes the translations and records the decisions, or keeps the work for
 the next pull. Restarting from the beginning of the content feed also
 requests the whole ledger. If a page supplies no ledger position, the next
 pull reads the whole ledger again. Repeated delivery leaves a decision the
-checkout already holds in place.
+checkout already has in place.
 
 The [cache](../../implementation/context/checkout-state.md#resuming-a-live-pull)
 is disposable. A different destination invalidates all its observations.
 Replacing the checkout's project store invalidates the two consumed
 positions for every stream. A new store could otherwise skip decisions
-that only the previous store had seen. Governance identities survive a
+that only the previous store had received. Governance identities survive a
 store replacement because they describe the same destination. A forced
 pull resets the two positions for the selected stream alone.
 
@@ -251,9 +251,9 @@ many current approvals would become stale under the new rule. A rule can
 apply to one profile or target language.
 
 A checkout evaluates all three changes against its `kapi.yaml`. A hosted
-project can do the same when it holds a governance document and an
+project can do the same when it has a governance document and an
 operation log. Without those inputs, the server can still evaluate a term
-rule against the stores it holds. A move or a voice change then returns
+rule against the stores it has. A move or a voice change then returns
 a reason why it cannot be evaluated.
 
 Current constraints contribute to a point's governing fingerprint.

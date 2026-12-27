@@ -411,14 +411,14 @@ A pass that writes many rows, such as an import or a run's
 absorbed record, collects them into one batch. The batch is recorded as one
 operation per store.
 
-A step of a `terms.write` or a `voice.write` holds each record it puts whole, and
-beside it the changes that led there: `concept_changes` and `voice_changes` hold,
+A step of a `terms.write` or a `voice.write` contains each record it puts whole, and
+beside it the changes that led there: `concept_changes` and `voice_changes` contain,
 by record id, `{new, fields: [{field, key, was, now}]}`. Applying the step makes the
 changes in the record the store has. A record that is missing from the store
 is created. An existing one is updated when its content differs, and the
 replaced version of a voice profile is archived. A writer that records into the
-project's log without its own checkout, such as a shared server, reads what the
-log holds and builds the operation with `projector.TermsChange.Over` or
+project's log without its own checkout, such as a shared server, reads the content of
+the log and builds the operation with `projector.TermsChange.Over` or
 `projector.VoiceWriteOver`. Both leave out what changes nothing. Removing a
 profile that the checkout does not have is not an error. The profile's id is its name
 as spelled by `profile.Slug`. The writer records the operation next to the
@@ -555,7 +555,7 @@ counts as explained, so a checkout of another branch records nothing. The read
 checks the history again at the end (`history.Store.Reached`). So if a writer
 in another process recorded its own change during the read, that change counts
 as the explanation. A translation that moved with its text is explained too: the
-document held it under another name, or the block no longer shows one that was
+document had it under another name, or the block no longer shows one that was
 made from another text (`history.Store.Made`). An edition with no history is left alone. A flow's read of
 a document that it has just committed is not observed (`change.Unobserved`).
 The same applies to every read of a run that prints its change set instead of
@@ -567,8 +567,8 @@ sends the originals to the project vault. It leaves the change set out. A
 policy that detects entities needs a read's entity annotations, and a record's
 runs do not include them. So under such a policy, a record keeps only
 revisions and hashes, and the workspace home stores no edition. kapi rejects a
-change to a translation with no file, and a gated run leaves its held-back
-drafts in the producer's cache.
+change to a translation with no file, and a gated run leaves the drafts it
+does not deliver in the producer's cache.
 
 When two logs that recorded one edit under different ids merge, the log keeps
 the older id. Its rows replace the rows that the newer id projected
@@ -714,11 +714,11 @@ nothing. A second create with other bytes returns `ErrObjectExists`.
 
 `workspace.Sync` moves one project's operations.
 
-- A **pull** lists `log/` and reads the segments that this workspace has not
-  seen. It merges their operations into the log by id (`workspace.Merge`) and
-  passes them to the projector. If every merged operation sorts after the
-  applied ones, the projector catches up. If one sorts before, it rebuilds in
-  id order.
+- A **pull** lists `log/` and reads the segments that are new to this
+  workspace. It merges their operations into the log by id
+  (`workspace.Merge`) and passes them to the projector. If every merged
+  operation sorts after the applied ones, the projector catches up. If one
+  sorts before, it rebuilds in id order.
 - A remote that implements `workspace.RemoteChanges` lists only the names
   created since the last pull. `workspace.Sync` keeps the position for `log/`
   and for `judged/` in `workspace_sync_meta`, once it has recorded every name
@@ -733,8 +733,8 @@ nothing. A second create with other bytes returns `ErrObjectExists`.
 An operation lists its blobs in its payload's top-level `blob` field and
 `blobs` list (`workspace.BlobRefs`). The
 [projector's sync adapter](https://github.com/neokapi/neokapi/blob/main/core/projector/sync.go)
-runs `RebaseWorkspace` after catching up or rebuilding. This carries forward
-divergent edits in the workspace home.
+runs `RebaseWorkspace` after catching up or rebuilding. This applies
+divergent edits in the workspace home onto the head.
 
 On the [first pull](https://github.com/neokapi/neokapi/blob/main/core/workspace/sync.go)
 into an empty project log, a governing remote can supply a checkpoint.
@@ -763,11 +763,12 @@ came from a server (`state.OriginVenue`), or any write whose origin is `pull`
 (`projector.OriginPull`): a translation a pull wrote to its file, or terms it
 copied from the server. The flag stays with the row in this log and is not
 written into a segment. The operation replays like any other. The migration
-that adds the column marks the operations a log already holds from the origin
-in each payload. An edit stored in a blob keeps its origin in the blob and is
-not marked.
+that adds the column marks the operations already in a log from the origin in
+each payload. An edit stored in a blob keeps its origin in the blob and is not
+marked.
 
-A rule widened to the whole workspace still [travels with the project](https://github.com/neokapi/neokapi/blob/main/core/projector/sync_rules_test.go)
+A rule widened to the whole workspace is still [sent with the
+project](https://github.com/neokapi/neokapi/blob/main/core/projector/sync_rules_test.go)
 where its `rules.write` was recorded. A checkpoint includes those rules too.
 
 The workspace stores its records about a remote in `workspace.db`, keyed by
@@ -836,8 +837,8 @@ store.
 Two consequences at the call site:
 
 - A block-store session from `Blocks()` is one transaction over a whole
-  purge-and-refill. So it holds the projection's permit from `Begin` to
-  `Commit`. A write to the same pool from the goroutine that holds the permit
+  purge-and-refill. So it keeps the projection's permit from `Begin` to
+  `Commit`. A write to the same pool from the goroutine with the permit
   would deadlock. kapi returns `storage.ErrWriteGateReentrant` instead of
   hanging.
 - A second kapi process on the same project waits on the cross-process lock,
@@ -854,8 +855,8 @@ creates:
   small transactions into one shared context store;
 - one reader process that acts like the desktop app polls the store for
   changes;
-- one process that acts like the CLI holds a purge-and-refill transaction over
-  its own projection.
+- one process that acts like the CLI keeps a purge-and-refill transaction open
+  over its own projection.
 
 The harness uses eighteen operating-system processes, because an in-process
 permit can only order writers that share a handle.

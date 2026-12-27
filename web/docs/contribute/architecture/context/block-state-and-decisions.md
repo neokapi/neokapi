@@ -24,7 +24,7 @@ project's **work**, which has two parts:
   can derive this, so kapi stores it.
 
 The framework stores authored block state in a **decision ledger**. The ledger
-is append-only and content-addressed. It sits in the project's context store
+is append-only and content-addressed. It is in the project's context store
 ([the context store and graph](context-store-and-graph.md)) and is a
 projection of the workspace's operation log. A decision is bound to the
 **pairing** it was made about: the translation and the source it renders. A
@@ -53,7 +53,8 @@ The lower rungs follow from content. An absent target is below the ladder, and
 so is the original text that a written file contains where a run had no
 translation. The original text counts as a translation when a decision or a
 tool's stamp is recorded for it, when a term keeps it, when the target is a
-variety of the source language, or when one file holds every language. Any other present target is at least
+variety of the source language, or when one file contains every language. Any
+other present target is at least
 *translated*. Present source is *written*. A person
 reviewing *this exact translation* and accepting it is an action, and kapi has
 to store it. One rung records this. Its stored value is `established`. User
@@ -62,12 +63,12 @@ a kept rule ([Context operations](context-operations.md)).
 
 The source ladder gates the loop in the same way that the target ladder gates
 shipping. Source below `defaults.translate_after` (*written* by default) is
-held and not translated
+blocked and not translated
 ([The kapi loop, source first](/kapi/convergence#source-first)). A source with a
-finding that fails is held at every level but `none`: the source checks, and the
+finding that fails is blocked at every level but `none`: the source checks, and the
 word rules and the voice at the block's place, on a checkout as on the server. A
 finding on the source counts on the source alone and not on its translations. A
-source whose rules cannot be read is held until they can.
+source whose rules cannot be read is blocked until they can.
 
 The content memory ([Content memory](content-memory.md)) is keyed by content.
 It records whether a string has been translated before. Block state records
@@ -83,10 +84,10 @@ approved pair may also be added to the content memory for reuse.
 | --- | --- | --- | --- |
 | Derived | parsed blocks, coverage, rungs content determines, a producer's overlays | the checkout's `work/` | no: rebuilt |
 | Authored block state | approvals, rejections, review holds, assignees, notes | the decision ledger in the context store | yes |
-| A held-back locale's drafts | translations whose files a gate withholds | the workspace home in the context store ([the context store and graph](context-store-and-graph.md#the-workspace-home)) | yes, until a delivery writes the files |
+| A withheld locale's drafts | translations whose files a gate withholds | the workspace home in the context store ([the context store and graph](context-store-and-graph.md#the-workspace-home)) | yes, until a delivery writes the files |
 
 A decision is durable in the ledger as soon as it is recorded. Every checkout
-of the project reads it from there. A decision on a held-back draft is bound
+of the project reads it from there. A decision on a withheld draft is bound
 to the revision stored in the workspace home. A decision on a delivered
 translation is bound to the revision stored in its file.
 
@@ -121,11 +122,11 @@ ledger is read from that checkout's files and stays out of the log.
 
 A decision that a pull reads from a server's ledger (origin `venue`) is also a
 `decision.record` operation, so a rebuild replays it. The operation is
-recorded as received, and no push sends it. The same holds for the other
+recorded as received, and no push sends it. The same applies to the other
 writes a pull makes from what the server sent: the translations it writes to
-files and the terms it copies. The server already holds them, and a push sends
+files and the terms it copies. The server already has them, and a push sends
 only what was decided and written in the checkout. A pusher who may not decide
-can push content after a pull of a project whose ledger holds decisions.
+can push content after a pull of a project whose ledger contains decisions.
 
 ### Document keys in the log {#document-keys-are-recorded-in-the-log}
 
@@ -178,7 +179,7 @@ A record with no basis has no information about its source. It is therefore
 **unknown** and not stale. It keeps its rung, and `kapi status` counts it.
 
 A record can also have no translation, neither its revision nor its hash. An
-approval of this kind approves nothing. A rejection of this kind holds back the
+approval of this kind approves nothing. A rejection of this kind withholds the
 translation that is there until somebody writes another one or decides again.
 
 The grading rules, the source revisions accepted under each reader's key and the
@@ -232,10 +233,10 @@ below it. A decision stays with the text it was made about:
   checkout. The text waits for a reviewer there, and the next run reports the
   decision it lost. An approval never takes the place of a rejection in this
   way.
-- All of this holds for the checkouts of one workspace. Two machines can decide on equal
-  texts with the same translation before either has the other's context. When the logs
-  come together, a decision applies to the text that has its key, which can be
-  the other equal text, and the later decision wins.
+- All of this applies to the checkouts of one workspace. Two machines can decide
+  on equal texts with the same translation before either has the other's
+  context. When the logs come together, a decision applies to the text that has
+  its key, which can be the other equal text, and the later decision wins.
 - A text also loses its decision when the workspace doesn't have it any more.
   The next run reports it.
 - A translation that kapi writes leaves the verdicts of equal texts on their texts.
@@ -244,7 +245,7 @@ below it. A decision stays with the text it was made about:
   none applies, and kapi reports them.
 - A later rejection or withdrawal also reaches the names a decision had
   before, so it also applies in a checkout that still uses an old name. The same
-  holds for a rejection that comes in with a snapshot under a name that has the
+  applies to a rejection that comes in with a snapshot under a name that has the
   decision.
 
 A translated file has the shape its source had when kapi wrote it. Coverage,
@@ -291,7 +292,7 @@ source change, and the run brings the project up to date.
 translation of the current source changes neither half of the pairing. kapi
 therefore reads the verdict beside the basis: a rejected block needs one draft
 after the rejection. Until then it is work for the run and not for a reviewer. If
-a pass reproduces the rejected wording, the block stays held and is not
+a pass reproduces the rejected wording, the block is still not
 delivered, and it waits for a reviewer again.
 
 **Only an approval updates the basis.** An approval records the source the

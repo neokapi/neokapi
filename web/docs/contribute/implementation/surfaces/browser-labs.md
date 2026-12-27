@@ -50,8 +50,8 @@ copy and reads the copy back (`web/src/components/open-file/fixes.ts`). It
 leaves out one that reads back as anything other than what the engine reported.
 
 The pictures of an Office file are on the page too. `inspectAnnotated` with
-`pictures: true` returns where each one stands, and `picture` reads one out of
-the file when a visitor comes near it
+`pictures: true` returns where each one is, and `picture` reads one out of the
+file when a visitor comes near it
 (`web/src/components/open-file/pictures.ts`). Pictures requested together are
 read with the file handed to the engine once. The page shows each through a
 `blob:` address of its own, keeps it until the file is closed, and requests
@@ -67,7 +67,7 @@ for the Worker, bridge calls and browser command gaps.
 The site supplies a workspace key derived from its base URL. The stable
 site, the next release and pull request previews can share an origin
 without opening each other's workspace. Check `runtime.storage` before
-assuming data will survive a reload. For example, when another tab holds
+assuming data will survive a reload. For example, when another tab has
 the workspace the default behavior is to run in memory.
 
 ## Run an explorer {#explorer}
@@ -95,7 +95,7 @@ lesson. The transcript and file pane reflect one session.
    state. If reset fails the player logs a warning and continues, so
    earlier decisions can still affect the result.
 2. The player writes the seed files into the lab directory and changes
-   the working directory. `samples.gen.ts` carries the generated project
+   the working directory. `samples.gen.ts` contains the generated project
    samples. File comparisons start from the seeded content.
 3. Chapter commands and typed commands go through `runLine`,
    exported by `src/shell/index.ts`. Moving back shows an earlier

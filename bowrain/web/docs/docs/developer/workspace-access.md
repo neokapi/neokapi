@@ -12,11 +12,11 @@ Architecture: [Workspace access and usage](/developer/architecture/workspace-acc
 Paths on this page start in `bowrain/`.
 
 1. `core/auth` defines roles, permission bits, scopes and coordinate
-   filters. `auth` holds the membership store and identity provider
+   filters. `auth` contains the membership store and identity provider
    adapters. A coordinate filter can constrain only part of a point.
 2. `principal/principal.go` combines membership, applicable denials,
    plan restrictions and token scopes. An unreadable scope produces an
-   error. `server/principal.go` carries this result on the request.
+   error. `server/principal.go` attaches this result to the request.
 3. `auth/review_authority.go` resolves authority for a worker receiving
    a pushed approval outside a request. Check the project and language
    of the change along with the membership. The block's editing access
@@ -30,7 +30,7 @@ Paths on this page start in `bowrain/`.
 An audited writer using `auditoutbox` stages an event with an ID and
 timestamp. The store inserts the intent into `audit_outbox` on the
 transaction that commits the write. A rollback drops both. After commit
-the [event bus](/developer/events) carries the event. The consumer appends
+the [event bus](/developer/events) delivers the event. The consumer appends
 the audit entry and clears the intent. `event.AuditOutboxRelay` picks up
 intents still present after a grace period. Both paths use the same
 chained insert keyed by event ID.
@@ -47,9 +47,9 @@ chained insert keyed by event ID.
 
 A reservation failure and an exhausted allowance have different outcomes.
 If the reservation store returns an error, the chunk may proceed. Capacity
-held by another running job can cause a wait. Insufficient remaining quota
-can stop the chunk. See [Background execution](/developer/architecture/execution)
-for the job lifecycle.
+reserved by another running job can cause a wait. Insufficient remaining
+quota can stop the chunk. See [Background
+execution](/developer/architecture/execution) for the job lifecycle.
 
 ## Follow a change of address {#address}
 
@@ -60,12 +60,12 @@ that arrives at the same moment gets `409`.
 
 No row moves. Some tables identify a workspace by a key, which is the first slug
 it had: the terms and memory tables, `ai_quotas`, `ai_usage`, the email
-choices, the digest and older activities. `workspaces.store_key` holds that key
-from the first change on. `storekey.Of` turns a workspace ID into its
+choices, the digest and older activities. `workspaces.store_key` contains that
+key from the first change on. `storekey.Of` turns a workspace ID into its
 `storekey.Key`. The terms and memory stores open with nothing else, so a slug
 cannot be passed by mistake. The other stores take the workspace ID and look the
 key up themselves. The key stays on the server: responses, links and logs for
-customers carry the slug and the ID.
+customers contain the slug and the ID.
 
 A request at the former slug gets `404`. While the slug is reserved, a member of
 the workspace and a token of it get the code `workspace_moved` with the present

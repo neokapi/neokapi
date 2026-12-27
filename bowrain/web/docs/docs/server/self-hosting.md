@@ -33,9 +33,10 @@ You need:
    curl -fLO https://raw.githubusercontent.com/neokapi/neokapi/main/bowrain/deploy/docker/traefik.yml
    ```
 
-   Keep the folder's name. It is part of the names of the volumes that hold your
-   data, so in a folder with another name the server starts empty. If you already run
-   a server from another folder, keep using that one.
+   Keep the folder's name. It is part of the names of the volumes
+   that contain your data, so in a folder with another name the
+   server starts empty. If you already run a server from another
+   folder, keep using that one.
 
 2. **Write `.env`** beside them, with the [values below](#environment-variables).
    Let only your own user read it.
@@ -227,7 +228,7 @@ do, set `BOWRAIN_OIDC_PUBLIC_URL` to the name browsers use.
 
 ## Storage {#persistent-storage}
 
-| What | Where | What it holds |
+| What | Where | What it contains |
 | --- | --- | --- |
 | Database | The volume `postgres-data` | The content, the context, the people and the settings |
 | File storage | The volume `blob-data`, or an S3 bucket | The pictures, video and sound of your files, and each push until the worker has applied it |

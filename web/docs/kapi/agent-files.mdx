@@ -138,6 +138,6 @@ other code for a broken hook and ignores the output.
 
 A hook that cannot run never blocks your work, so read the warning. It happens
 when `kapi.yaml` needs a plugin that is not installed, when kapi cannot open the
-folder of the session, or when Claude Code sends something kapi cannot read. For a
-check that must hold, run `kapi check --ship` [in
+folder of the session, or when Claude Code sends something kapi cannot read. If a
+check must always run, use `kapi check --ship` [in
 CI](/kapi/recipes/ship-gates-and-ci) as well.

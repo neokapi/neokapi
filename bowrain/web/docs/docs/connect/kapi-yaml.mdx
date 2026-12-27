@@ -2,7 +2,7 @@
 title: Bowrain in kapi.yaml
 sidebar_label: Bowrain in kapi.yaml
 sidebar_position: 3
-description: The keys a connected project adds to kapi.yaml, the settings a push carries to the server, the media it sends, and the rules that run on your machine.
+description: The keys a connected project adds to kapi.yaml, the settings and the media a push sends to the server, and the rules that run on your machine.
 keywords: [kapi.yaml, project manifest, server.url, server.stream, server.converge, assets, automations, settings, media]
 ---
 
@@ -31,7 +31,7 @@ server:
 | `assets` | [The media a push sends](#media). By default, every picture, video and sound |
 | `automations` | [Rules that run on your machine](#local-rules) before or after a push or a pull |
 
-## Settings a push carries {#settings-a-push-carries}
+## Settings a push sends {#settings-a-push-carries}
 
 When you change `kapi.yaml`, the next push sends these settings with your
 content. A [pull request preview](/server/pull-request-previews) sends content
@@ -79,7 +79,7 @@ assets:
 | --- | --- |
 | `enabled: false` | Sends none |
 | `max_size` | Leaves out anything larger. Write a number with `kB`, `MB` or `GB`. The push lists what it left out for its size |
-| `exclude` | Leaves out what a pattern matches: the name of the picture, its place inside the file, or the path of the file that holds it. A pattern without a slash matches a name in any folder. Capital and small letters are the same |
+| `exclude` | Leaves out what a pattern matches: the name of the picture, its place inside the file, or the path of the file that contains it. A pattern without a slash matches a name in any folder. Capital and small letters are the same |
 | `assets: false` on an entry under `content` | Sends none from those files |
 | `asset_max_size` on an entry under `content` | Sets a lower limit than the project's |
 

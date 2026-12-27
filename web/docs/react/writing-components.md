@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 title: What gets translated
-description: "Which JSX neokapi-i18n translates as it stands, which it skips, and the few patterns you change in your components."
+description: "Which JSX neokapi-i18n translates as you write it, which it skips, and the few patterns you change in your components."
 keywords: [React components, JSX, translatable, t(), componentMap, translate no, neokapi-i18n]
 ---
 
@@ -79,7 +79,7 @@ Text inside your own component is translated, with a warning:
   Add a componentMap entry to stabilise hashes: { TabsTrigger: '<underlying-html-tag>' }.
 ```
 
-In the entry, put the HTML element that the component stands for. You can then replace
+In the entry, put the HTML element that the component renders. You can then replace
 `TabsTrigger` with a component of another name later, and keep the translations. Put the entry in
 a file that both the build and `extract` read:
 

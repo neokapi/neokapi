@@ -244,7 +244,7 @@ writing set serves, and that it stays within a word budget.
 The server also writes one row into the workspace to show that an agent is at
 work. The row contains the session id it records operations under, the project,
 the client's own name from `initialize`, when the session opened, and when it
-was last seen. A middleware updates the row on every request. A session that is
+last sent a request. A middleware updates the row on every request. A session that is
 only reading therefore still shows as active, and the desktop can show it
 ([Kapi Desktop](kapi-desktop.md)). Nothing needs cleanup when a process exits.
 A row that stops updating expires on the next write.
@@ -458,7 +458,7 @@ not depend on projects. kapi's host implements them as `App.CommitCheck` and
 
 The commit check applies the same rules to each changed edition as `kapi check`
 does, resolved in the same way. It uses the voice and the terms at the point
-where the document sits
+where the document is
 ([Coordinates and governance](../context/coordinates-and-governance.md)). For a
 translation it also uses the term rules that `gateTermRules` returns for its
 language ([Terms](../context/terms.md#the-terms-gate)). The authoritative edition,

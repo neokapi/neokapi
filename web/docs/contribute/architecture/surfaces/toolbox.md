@@ -114,8 +114,8 @@ code, such as `&eacute;`, reads as its character.
 substitution into `replace_text` operations. The regex runs over each edition's
 text with its inline codes left out. It runs over each branch of a plural or
 select separately. The codes around a change therefore stay, and a match never
-spans a whole plural. A character reference reads as the character it stands
-for, as in the read path. When a match contains a reference, `ksed` describes the
+spans a whole plural. A character reference reads as the character it represents,
+as in the read path. When a match contains a reference, `ksed` describes the
 matched text with a find whose tokens identify the references. The service then
 replaces each reference with the text, or keeps it where the replacement still
 contains its character. Each operation includes, as `if_match`, the revision
@@ -151,7 +151,7 @@ rejects the request before it reads any input.
 **Compare path** (`kdiff`). Both inputs are projected to block text, and kdiff
 **aligns blocks** instead of lines. Structural noise, such as a re-zipped
 document, a reflowed container, or a reordered catalog, therefore never shows up
-as a diff. Alignment is chosen per pair. **Keyed** sides have blocks with stable
+as a diff. Alignment is selected per pair. **Keyed** sides have blocks with stable
 semantic keys, such as a JSON key path or an XLIFF unit id. These align by key,
 so added, removed, changed, and reordered keys are found directly. A reorder is
 reported as *moved*, through a longest-common-subsequence (LCS) pass over the
@@ -226,7 +226,7 @@ error. `kgrep` exits `0` when any block matched, `1` when none matched, and `2`
 on an operational problem. A no-match returns the `ErrSilentExit` sentinel, so
 the exit status is non-zero and no error line is printed. The CLI runner maps
 the sentinel to a non-zero exit and suppresses the message, because the command
-has already written its own output, or chose not to write any.
+has already written its own output, or deliberately wrote none.
 
 `kdiff` uses the same mechanism for the classic `diff` convention. It exits `0`
 when the inputs are equivalent, `1` when they differ (or, in coverage mode, when
@@ -240,7 +240,7 @@ toolbox results reliably.
 
 ## Consequences {#consequences}
 
-- Engineers can grep and sed the *content* of formats that classic tools see only
+- Engineers can grep and sed the *content* of formats that classic tools read only
   as bytes. They need no new binary.
 - The utilities reuse the readers, writers, and skeleton store. A faithful format
   therefore round-trips its structure on edit and only the prose changes.

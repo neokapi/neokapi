@@ -83,7 +83,7 @@ This setup does not provide process-level confinement.
 
 The eleven conventions are established as rules with `KAPI_ACTOR=person`
 before the session. Preparation reads back the context log and rejects a cell
-in which any rule is not in the held status.
+if one of the rules does not have the status `established`.
 
 While the session runs, the harness polls the working tree and keeps the first
 saved version of every file the agent changed. Afterwards it runs `kapi check
@@ -156,11 +156,11 @@ YAML file, and the next report records the answers.
 ## Where the product's vocabulary is defined {#where-the-products-vocabulary-lives}
 
 The evaluation measures kapi as it is at the time of the run. `eval_product.go`
-defines how a person establishes a rule, the name of a held rule's status, and
-which severities fail. How each MCP tool counts (asking, recording, checking or
-writing) is one table in `eval_transcript.go`. Preparation reports a server tool
-that is missing from that table. A renamed tool therefore shows up before a
-run, and never as a silent zero in a report.
+defines how a person establishes a rule, the name of an established rule's
+status, and which severities fail. How each MCP tool counts (asking, recording,
+checking or writing) is one table in `eval_transcript.go`. Preparation reports a
+server tool that is missing from that table. A renamed tool therefore shows up
+before a run, and never as a silent zero in a report.
 
 ## Evidence handling {#evidence-handling}
 

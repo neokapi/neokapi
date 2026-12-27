@@ -9,7 +9,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 # Ship-aware language picker
 
 A ship-aware language picker offers your users only the locales that are ready,
-and marks the ones that are AI translation. kapi writes each locale's standing
+and marks the ones that are AI translation. kapi writes each locale's ship state
 to a `ship.json` manifest, and `@neokapi/i18n-react/ship` turns that manifest
 into a picker model.
 
@@ -84,7 +84,7 @@ locale whether or not a gate matches it.
 
 ## Emitting the manifest {#emitting-the-manifest}
 
-`kapi status --ship` writes each locale's standing as a small manifest that a
+`kapi status --ship` writes each locale's ship state as a small manifest that a
 language picker reads. Write it into your app's static assets as part of the
 build:
 
@@ -98,7 +98,7 @@ Without `--emit`, the manifest goes to stdout, so a build step can redirect it:
 kapi status --ship > public/ship.json
 ```
 
-The file is keyed by locale, each entry carrying whether the locale ships and
+The file is keyed by locale, and each entry gives whether the locale ships and
 its ship state:
 
 ```json
@@ -121,7 +121,7 @@ gate and is offered as not gated, and Japanese is withheld.
 | --- | --- | --- |
 | `established` | An approval gate matches the locale and the locale clears it: a person approved the content. | `true` |
 | `translated` | A ship gate matches the locale and the locale clears it, and no approval gate is met: the locale ships as AI translation. | `true` |
-| `withheld` | The locale does not ship: it is short of its gate, or stale, rejected or failing content, or unchecked terms, hold it back. | `false` |
+| `withheld` | The locale does not ship: it is short of its gate, or stale, rejected or failing content, or unchecked terms, block it. | `false` |
 | `not_gated` | No gate matches the locale, and nothing withholds it. | `true` |
 
 A locale spread over several collections takes the weakest state among them, in
@@ -129,13 +129,13 @@ the order withheld, not_gated, translated, established. `shippable` is `true`
 for every state but `withheld`, so a picker that reads only `shippable` offers a
 not-gated locale. `state` distinguishes a cleared gate from no gate.
 
-An entry carries `not_governed` when a dimension has no rules for that
+An entry has `not_governed` when a dimension has no rules for that
 language. `terms` means that none of the terms bound where the language's
-content sits, under the project defaults or on a profile, has a term for it. The
+content is, under the project defaults or on a profile, has a term for it. The
 picker ignores the field; it shows a build step or a person that no terms
 apply to the language.
 
-For dashboards, the `kapi status --json` report carries `shippable` and the
+For dashboards, the `kapi status --json` report includes `shippable` and the
 state, as `ship_state`, per collection and locale, with the full coverage
 percentages.
 
@@ -144,7 +144,7 @@ percentages.
 The loader takes a URL, so it can read the manifest from a **hosted feed** as
 well as from a built file. A hosted feed is a server that serves the per-locale
 manifest live at a public URL. You drop the build step, and the picker reads
-the current standing on each load.
+the current state on each load.
 
 The feed returns the file's shape: an object keyed by locale, each value
 `{ shippable, state }`, with `not_governed` where it applies. A hosted feed is
@@ -207,7 +207,7 @@ throws.
 
 `languagePickerModel` returns the locales whose entry is shippable, which
 includes a not-gated locale. Pass `includeNotGated: false` to offer only the
-locales that clear a gate. Each entry carries the manifest's `state` and a
+locales that clear a gate. Each entry has the manifest's `state` and a
 `badge`: `'ai'` when the locale ships but is not `established`, and `null` when
 it is. **`'ai'` is the only badge this layer emits; an approved locale has
 no badge.** A React binding wraps the same two functions and takes the same options
@@ -244,7 +244,7 @@ The approval gate is additive. A `kapi.yaml` that declares none has every
 shipping locale read `translated`. The picker helper degrades safely when
 `ship.json` is absent, and reads an entry with no `state` by its `shippable`
 flag alone, so a project can adopt the manifest and the picker independently.
-A `kapi.yaml` that still carries `verified_gate` fails to load, and the error
+A `kapi.yaml` that still contains `verified_gate` fails to load, and the error
 gives the new name, `established_gate`.
 
 ## Related {#related}
