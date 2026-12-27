@@ -17,7 +17,7 @@ import type {
 } from "@neokapi/bowrain-client";
 import { shelfOf } from "@neokapi/context-explorer/explore/model.ts";
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useSimilar } from "../../lib/explore";
@@ -26,6 +26,7 @@ import { RunText } from "../RunText";
 import { languageLabel } from "../../lib/feed";
 import { PagedShelf } from "./NodeShelves";
 import { Chip, Shelf } from "./parts";
+import { QueryState } from "../List";
 
 const MODES: SimilarMode[] = ["point", "wording", "terms"];
 
@@ -59,6 +60,7 @@ export function MoreLikeThis({
     <Shelf
       testID="explore-shelf-similar"
       shelf={shelf}
+      counted={similar.data !== undefined}
       title="More like this"
       onOpen={onOpen}
       empty={t("No block is like this one")}
@@ -72,15 +74,11 @@ export function MoreLikeThis({
         />
       ))}
     >
-      {similar.isPending ? (
-        <View className="h-24 justify-center">
-          <ActivityIndicator />
+      {similar.data ? undefined : (
+        <View className="px-5">
+          <QueryState query={similar} size="inline" />
         </View>
-      ) : similar.isError ? (
-        <Text className="text-muted-foreground px-5 text-base">
-          Could not load this. Check your connection.
-        </Text>
-      ) : undefined}
+      )}
     </Shelf>
   );
 }

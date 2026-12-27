@@ -26,6 +26,9 @@ import { MarkSheet } from "../passage/MarkSheet";
 import { TablePiece, useTableFrames } from "../passage/TablePiece";
 import { DocumentText, type OpenMarks } from "../passage/UnitText";
 import { Chip } from "./parts";
+import { useOnline } from "../../lib/online";
+import { MoreRows, QueryState } from "../List";
+import { useNoteShown } from "../../lib/shownData";
 
 /** A row counts as on screen when all of it is. */
 const VIEWABLE = { itemVisiblePercentThreshold: 100 };
@@ -65,6 +68,8 @@ function Reading({
   const asked = locale || undefined;
   const read = useDocument(scope, { doc: item, block: unit, edition: asked });
   const { passage, starts } = read;
+  const online = useOnline();
+  useNoteShown(read.pages.dataUpdatedAt);
   const rows = useMemo(() => (passage ? documentRows(passage, starts) : []), [passage, starts]);
   const framesOf = useTableFrames(asked !== undefined);
   const frames = framesOf(rows.filter((r) => r.kind === "table"));
@@ -146,10 +151,8 @@ function Reading({
           <Text testID="explore-document-absent" className="text-foreground px-5 text-base">
             {t("This document is not in the project.")}
           </Text>
-        ) : read.failed ? (
-          <NotLoaded onRetry={read.retry} />
         ) : (
-          <ActivityIndicator className="mt-6" />
+          <QueryState query={read.pages} />
         )}
       </ScrollView>
     );
@@ -167,7 +170,9 @@ function Reading({
         keyExtractor={(r) => r.id}
         renderItem={({ item: row }) =>
           row.kind === "before" ? (
-            read.failedBefore && !read.readingBefore ? (
+            !online ? (
+              <MoreRows query={read.pages} />
+            ) : read.failedBefore && !read.readingBefore ? (
               <NotLoaded onRetry={read.readBefore} />
             ) : (
               <Before reading={read.readingBefore} onPress={read.readBefore} />
@@ -196,6 +201,8 @@ function Reading({
         ListFooterComponent={
           read.readingAfter ? (
             <ActivityIndicator className="my-4" />
+          ) : read.readAfter && !online ? (
+            <MoreRows query={read.pages} />
           ) : read.failedAfter ? (
             <NotLoaded onRetry={read.readAfter} />
           ) : undefined

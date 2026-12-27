@@ -40,8 +40,15 @@ export async function loadRecentProject(): Promise<void> {
   emit();
 }
 
-/** Remember a project, or forget it with null. */
-export function setRecentProject(next: RecentProject | null): void {
+/**
+ * Remember a project, or forget it with null. A screen that has not loaded the
+ * project's name yet leaves the name kept here.
+ */
+export function setRecentProject(project: RecentProject | null): void {
+  let next = project;
+  if (next && !next.name && next.ws === current?.ws && next.project === current.project) {
+    next = current;
+  }
   if (
     next?.ws === current?.ws &&
     next?.project === current?.project &&

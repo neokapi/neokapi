@@ -39,6 +39,27 @@ jest.mock("expo-localization", () => ({
   getLocales: () => [{ languageCode: "en", languageTag: "en-US" }],
 }));
 
+// Animations run on the native side. In a test a view is drawn at its end
+// state, and a value that is animated holds its last value.
+jest.mock("react-native-reanimated", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  const drawn = ({ entering: _entering, exiting: _exiting, ...props }: Record<string, unknown>) =>
+    React.createElement(View, props);
+  const entry: Record<string, () => unknown> = { delay: () => entry, duration: () => entry };
+  return {
+    __esModule: true,
+    default: { View: drawn },
+    FadeIn: entry,
+    FadeInDown: entry,
+    FadeOut: entry,
+    useSharedValue: (value: unknown) => React.useRef({ value }).current,
+    useAnimatedStyle: (style: () => object) => style(),
+    withTiming: (value: unknown) => value,
+    Easing: { linear: undefined },
+  };
+});
+
 // The WebView is a native view; tests read the props it was given.
 jest.mock("react-native-webview", () => {
   const React = require("react");

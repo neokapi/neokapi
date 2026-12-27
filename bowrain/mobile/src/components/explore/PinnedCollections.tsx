@@ -15,6 +15,8 @@ import { pinnedKey, usePinned, usePinnedChanges } from "../../lib/pinned";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import type { RecentProject } from "../../lib/recentProject";
 import { useQueryClient } from "@tanstack/react-query";
+import { OnlineOnly } from "../OnlineOnly";
+import { useNoteShown } from "../../lib/shownData";
 
 /** A collection's items counted by kind, most first. */
 function kindsOf(c: PinnedCollection): { kind: ShelfKind; count: number }[] {
@@ -117,6 +119,7 @@ export function PinnedCollections({
   const qc = useQueryClient();
   const scope = { workspace: recent.ws, project: recent.project };
   const pinned = usePinned(scope);
+  useNoteShown(pinned.dataUpdatedAt);
   const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: pinnedKey(scope) }));
   const list = [...(pinned.data ?? [])].sort((a, b) =>
     (b.updated_at ?? "").localeCompare(a.updated_at ?? ""),
@@ -145,7 +148,9 @@ export function PinnedCollections({
         <QueryState query={pinned} />
       )}
       <Text className="text-muted-foreground px-6 pt-2 text-sm uppercase">New collection</Text>
-      <NewCollection recent={recent} />
+      <OnlineOnly className="mx-4">
+        <NewCollection recent={recent} />
+      </OnlineOnly>
     </ScrollView>
   );
 }

@@ -22,15 +22,18 @@ export function startAt(next: Params = {}, onView = true): void {
   emit();
 }
 
+const router = {
+  push: jest.fn(),
+  replace: jest.fn(),
+  back: jest.fn(),
+  navigate: jest.fn(),
+  dismissTo: jest.fn(),
+  setParams: jest.fn((next: Params) => startAt({ ...params, ...next }, focused)),
+};
+
 export const expoRouter = {
-  router: {
-    push: jest.fn(),
-    replace: jest.fn(),
-    back: jest.fn(),
-    navigate: jest.fn(),
-    dismissTo: jest.fn(),
-    setParams: jest.fn((next: Params) => startAt({ ...params, ...next }, focused)),
-  },
+  router,
+  useRouter: () => router,
   Stack: { Screen: () => null },
   Redirect: () => null,
   useLocalSearchParams: () => useSyncExternalStore(subscribe, () => params),

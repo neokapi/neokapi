@@ -5,11 +5,11 @@
 // so Undo, offline sending and Reviewed treat them alike.
 import type { DeckCard, FixReason, ProjectScope, ReviewContainer } from "@neokapi/bowrain-client";
 import type { Run } from "@neokapi/kapi-format";
-import { onlineManager, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { DecisionNotices } from "../../../components/DecisionNotices";
@@ -31,6 +31,7 @@ import {
   type WithdrawVars,
 } from "../../../lib/decisions";
 import { pageCard } from "../../../lib/pages";
+import { useOnline } from "../../../lib/online";
 
 export default function PageScreen() {
   const { ws, project, locale, block, kind, title, collection } = useLocalSearchParams<{
@@ -44,10 +45,7 @@ export default function PageScreen() {
   }>();
   const { client } = useAuth();
   const qc = useQueryClient();
-  const online = useSyncExternalStore(
-    (cb) => onlineManager.subscribe(cb),
-    () => onlineManager.isOnline(),
-  );
+  const online = useOnline();
   const scope: ProjectScope = useMemo(() => ({ workspace: ws, project }), [ws, project]);
   const [current, setCurrent] = useState(block);
   const card = useMemo(

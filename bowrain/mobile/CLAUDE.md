@@ -29,6 +29,13 @@ reads. Read that note before changing a screen.
   decision does: the server computes all of it, so Bowrain web and the app
   answer the same way. The app shows what the server says and sends change
   sets. A rule the server does not have yet is added on the server first.
+- **One set of states for what a screen reads.** A screen that draws a query
+  uses `useReadState` with `QueryState` (`lib/readState.ts`,
+  `components/List.tsx`), never `isPending` or `isError` by itself: a query
+  without a connection is paused and stays pending, so a spinner bound to it
+  never ends. Wrap a control that saves to the server in `OnlineOnly`. The
+  stacks draw the offline line. See "Screens without a connection" in the
+  design note.
 - **Styling is Uniwind (Tailwind v4).** `className` works on React Native's
   own components; a third-party component takes it only through
   `withUniwind` (see `src/components/SafeArea.tsx`). Without the wrapper the
@@ -75,8 +82,9 @@ reads. Read that note before changing a screen.
   avatar in the Home header. The pin sheet and the "Why this?" sheet
   (`[ws]/[project]/pin`, `[ws]/[project]/why`) open over any tab.
 - `src/components/`: the card, the swipe gesture, the action bar, the fix
-  sheet, the run renderer and the run editor; the list rows (`List.tsx`),
-  the grouped settings list (`Grouped.tsx`) and the feed cards.
+  sheet, the run renderer and the run editor; the list rows and the
+  states of a query (`List.tsx`), the grouped settings list
+  (`Grouped.tsx`), the offline line and the feed cards.
 - `src/lib/`: the session (`auth.tsx`, `callback.ts`), the query client and
   the server responses it keeps on the device (`queryClient.ts`), the decision
   queue (`decisions.ts`) and its own record on the device

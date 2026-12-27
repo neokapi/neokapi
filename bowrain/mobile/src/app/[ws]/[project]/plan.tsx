@@ -28,6 +28,7 @@ import { usePullRefresh } from "../../../lib/pullRefresh";
 import { reviewPlanKey } from "../../../lib/plan";
 import { ageLabel, languageLabel } from "../../../lib/feed";
 import { contextPlacesAction, planStepLabel } from "../../../lib/labels";
+import { useReadState } from "../../../lib/readState";
 
 /**
  * The plan's step for a level. A server that sends no steps reads as the plan
@@ -205,11 +206,12 @@ export default function ReviewPlanScreen() {
   });
   const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: reviewPlanKey(ws, project) }));
 
+  useReadState(plan);
   if (!plan.data) {
     return (
       <View className="bg-background flex-1">
         <Stack.Screen options={{ title: t("Review plan") }} />
-        <QueryState query={plan} />
+        <QueryState query={plan} size="screen" />
       </View>
     );
   }

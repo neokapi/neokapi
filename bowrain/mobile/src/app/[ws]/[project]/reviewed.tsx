@@ -3,10 +3,9 @@
 // back. Opened from the deck, it lists that language. A held or queued
 // decision is dropped, a sent one is withdrawn with a new decision, and an
 // undone decision leaves the list.
-import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams } from "expo-router";
-import { useSyncExternalStore } from "react";
 import { FlatList, Text } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
@@ -22,6 +21,7 @@ import {
 } from "../../../lib/decisions";
 import { openText } from "../../../lib/documents";
 import { ageLabel, languageLabel } from "../../../lib/feed";
+import { useOnline } from "../../../lib/online";
 
 /** Where a decision is, in the reader's words. */
 export function statusText(e: LoggedDecision, online: boolean): string {
@@ -50,13 +50,6 @@ export function statusText(e: LoggedDecision, online: boolean): string {
           return e.vars.kind === "fix" ? t("Sent. Edit the text again to change it") : t("Sent");
       }
   }
-}
-
-function useOnline(): boolean {
-  return useSyncExternalStore(
-    (cb) => onlineManager.subscribe(cb),
-    () => onlineManager.isOnline(),
-  );
 }
 
 export default function ReviewedScreen() {

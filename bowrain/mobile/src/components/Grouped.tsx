@@ -2,39 +2,74 @@
 // on the page background, each row with an icon tile, a title, a value and a
 // chevron, and a hairline between rows that starts after the icon.
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Children, Fragment, isValidElement, type ComponentProps, type ReactNode } from "react";
+import {
+  Children,
+  createContext,
+  Fragment,
+  isValidElement,
+  useContext,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { Pressable, Text, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { useOnline } from "../lib/online";
+
 type IconName = ComponentProps<typeof Ionicons>["name"];
+
+/** Whether the rows of the section around them are off, for want of a connection. */
+const RowsOff = createContext(false);
+
+/** For a row of its own kind in a section that needs a connection. */
+export function useRowsOff(): boolean {
+  return useContext(RowsOff);
+}
 
 /** A section: an optional header above it and footer below it. */
 export function Section({
   header,
   footer,
+  needsConnection = false,
   children,
 }: {
   header?: string;
   footer?: string;
+  /** Its rows change something on the server. Offline they are off, and the header gives the reason. */
+  needsConnection?: boolean;
   children: ReactNode;
 }) {
+  const online = useOnline();
+  const off = needsConnection && !online;
   const rows = Children.toArray(children).filter(isValidElement<{ icon?: IconName }>);
   return (
     <View className="gap-1.5 px-4">
       {header ? (
-        <Text accessibilityRole="header" className="text-muted-foreground px-4 text-sm uppercase">
-          {header}
-        </Text>
+        <View className="flex-row items-baseline justify-between gap-3 px-4">
+          <Text
+            accessibilityRole="header"
+            className="text-muted-foreground shrink text-sm uppercase"
+          >
+            {header}
+          </Text>
+          {off ? (
+            <Text testID="section-needs-connection" className="text-muted-foreground text-sm">
+              Needs a connection
+            </Text>
+          ) : null}
+        </View>
       ) : null}
-      <View className="bg-card overflow-hidden rounded-xl">
-        {rows.map((row, i) => (
-          <Fragment key={row.key ?? i}>
-            {i > 0 ? (
-              <View className={`bg-border h-px ${row.props.icon ? "ml-14" : "ml-4"}`} />
-            ) : null}
-            {row}
-          </Fragment>
-        ))}
+      <View className={`bg-card overflow-hidden rounded-xl ${off ? "opacity-50" : ""}`}>
+        <RowsOff value={off}>
+          {rows.map((row, i) => (
+            <Fragment key={row.key ?? i}>
+              {i > 0 ? (
+                <View className={`bg-border h-px ${row.props.icon ? "ml-14" : "ml-4"}`} />
+              ) : null}
+              {row}
+            </Fragment>
+          ))}
+        </RowsOff>
       </View>
       {footer ? <Text className="text-muted-foreground px-4 text-sm">{footer}</Text> : null}
     </View>
@@ -87,6 +122,7 @@ export function Cell({
 }) {
   const [muted, primary] = useCSSVariable(["--color-muted-foreground", "--color-primary"]);
   const choice = selected !== undefined;
+  const off = useRowsOff();
   const content = (
     <>
       {icon ? (
@@ -136,7 +172,8 @@ export function Cell({
     <Pressable
       testID={testID}
       accessibilityRole={choice ? "radio" : external ? "link" : "button"}
-      accessibilityState={choice ? { selected } : undefined}
+      accessibilityState={choice || off ? { selected, disabled: off } : undefined}
+      disabled={off}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       onPress={onPress}

@@ -36,6 +36,8 @@ import { usePullRefresh } from "../../../lib/pullRefresh";
 import { languageLabel } from "../../../lib/feed";
 import { reviewCoordinatesKey, reviewPlanKey } from "../../../lib/plan";
 import { useLargeText } from "../../../lib/textScale";
+import { OnlineOnly } from "../../../components/OnlineOnly";
+import { useReadState } from "../../../lib/readState";
 
 /** A point's place as a person reads it: product / channel. */
 function placeOf(coords: Record<string, string> | undefined): string {
@@ -161,11 +163,12 @@ export default function CoordinatesScreen() {
     onError: (e: Error) => Alert.alert(t("That didn't go through"), e.message),
   });
 
+  useReadState(map);
   if (!map.data) {
     return (
       <View className="bg-background flex-1">
         <Stack.Screen options={{ title: t("Your content in context") }} />
-        <QueryState query={map} />
+        <QueryState query={map} size="screen" />
       </View>
     );
   }
@@ -277,28 +280,32 @@ export default function CoordinatesScreen() {
         ) : null}
 
         {open && mayManage ? (
-          <Pressable
-            testID="coordinates-confirm"
-            accessibilityRole="button"
-            disabled={confirm.isPending}
-            onPress={() =>
-              Alert.alert(
-                t("Confirm"),
-                t(
-                  "This confirms it as it stands now, for the whole team. You see later changes here.",
-                ),
-                [
-                  { text: t("Cancel"), style: "cancel" },
-                  { text: t("Confirm"), onPress: () => confirm.mutate() },
-                ],
-              )
-            }
-            className={`bg-primary mx-4 mt-5 items-center px-4 py-3 ${large ? "rounded-3xl" : "rounded-full"}`}
-          >
-            <Text className="text-primary-foreground text-center text-base font-semibold">
-              Confirm
-            </Text>
-          </Pressable>
+          <View className="mx-4 mt-5">
+            <OnlineOnly className="min-h-12">
+              <Pressable
+                testID="coordinates-confirm"
+                accessibilityRole="button"
+                disabled={confirm.isPending}
+                onPress={() =>
+                  Alert.alert(
+                    t("Confirm"),
+                    t(
+                      "This confirms it as it stands now, for the whole team. You see later changes here.",
+                    ),
+                    [
+                      { text: t("Cancel"), style: "cancel" },
+                      { text: t("Confirm"), onPress: () => confirm.mutate() },
+                    ],
+                  )
+                }
+                className={`bg-primary items-center px-4 py-3 ${large ? "rounded-3xl" : "rounded-full"}`}
+              >
+                <Text className="text-primary-foreground text-center text-base font-semibold">
+                  Confirm
+                </Text>
+              </Pressable>
+            </OnlineOnly>
+          </View>
         ) : null}
       </ScrollView>
       <CoordinateCellSheet

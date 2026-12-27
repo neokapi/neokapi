@@ -5,10 +5,10 @@
 // to is listed, under a header per workspace.
 import type { Project, Workspace } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { router } from "expo-router";
 import type { ReactElement } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
@@ -16,6 +16,7 @@ import { Cell, Section } from "./Grouped";
 import { QueryState } from "./List";
 import { useAuth } from "../lib/auth";
 import { setRecentProject, useRecentProject, type RecentProject } from "../lib/recentProject";
+import { useReadState } from "../lib/readState";
 
 /** The button that names the project on view and opens the sheet that picks another. */
 export function ProjectButton({ recent }: { recent: RecentProject }) {
@@ -43,23 +44,25 @@ export function ProjectButton({ recent }: { recent: RecentProject }) {
 
 function WorkspaceProjects({
   workspace,
-  projects,
-  pending,
+  query,
   onPicked,
 }: {
   workspace: Workspace;
-  projects: Project[] | undefined;
-  pending: boolean;
+  query: UseQueryResult<Project[]>;
   onPicked?: () => void;
 }) {
   const recent = useRecentProject();
-  if (pending) {
+  const read = useReadState(query);
+  if (read !== "ready") {
     return (
-      <View className="items-center p-4">
-        <ActivityIndicator />
-      </View>
+      <Section header={workspace.name}>
+        <View className="px-4 py-1">
+          <QueryState query={query} size="inline" />
+        </View>
+      </Section>
     );
   }
+  const projects = query.data;
   if (!projects?.length) return null;
   return (
     <Section header={workspace.name}>
@@ -93,15 +96,12 @@ function Projects({ onPicked }: { onPicked?: () => void }) {
     })),
   });
   if (!workspaces.data) return <QueryState query={workspaces} />;
-  return workspaces.data.map((w, i) => (
-    <WorkspaceProjects
-      key={w.id}
-      workspace={w}
-      projects={projects[i]?.data}
-      pending={projects[i]?.isPending ?? true}
-      onPicked={onPicked}
-    />
-  ));
+  return workspaces.data.map((w, i) => {
+    const query = projects[i];
+    return query ? (
+      <WorkspaceProjects key={w.id} workspace={w} query={query} onPicked={onPicked} />
+    ) : null;
+  });
 }
 
 /** The sheet that picks the project on view. */

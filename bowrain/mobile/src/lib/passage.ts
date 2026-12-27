@@ -9,10 +9,17 @@ import {
   addTableHeads,
   tablesWithoutHeads,
 } from "@neokapi/ui-primitives/components/passage/tables.ts";
-import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type UseInfiniteQueryResult,
+} from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 
 import { useAuth } from "./auth";
+import type { ReadQuery } from "./readState";
 
 /** How many texts to ask for to find the headings of a table. */
 const HEAD_ROWS = 40;
@@ -58,9 +65,8 @@ export interface DocumentRead {
   gone: boolean;
   /** The project has no such document, or the reader may not open it. */
   absent: boolean;
-  /** The document could not be read this time. */
-  failed: boolean;
-  retry: () => void;
+  /** Where the reading stands, for what is drawn while there is no passage. */
+  pages: ReadQuery & Pick<UseInfiniteQueryResult, "refetch" | "hasNextPage" | "isFetchingNextPage">;
   /** Reads the texts before the first one, where there are any. */
   readBefore?: () => void;
   readAfter?: () => void;
@@ -162,8 +168,7 @@ export function useDocument(scope: ProjectScope, at: PassageAddress): DocumentRe
     starts,
     gone,
     absent,
-    failed: pages.isError && !passage && !absent,
-    retry: () => void pages.refetch(),
+    pages,
     ...(pages.hasPreviousPage && { readBefore: () => void pages.fetchPreviousPage() }),
     ...(pages.hasNextPage && { readAfter: () => void pages.fetchNextPage() }),
     readingBefore: pages.isFetchingPreviousPage,

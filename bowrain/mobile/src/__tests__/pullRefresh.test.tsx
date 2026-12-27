@@ -1,4 +1,4 @@
-import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -119,6 +119,23 @@ describe("usePullRefresh", () => {
     expect(hook.result.current.refreshing).toBe(true);
     await act(async () => second.resolve());
     expect(hook.result.current.refreshing).toBe(false);
+  });
+
+  it("ends at once without a connection, and when the connection is lost", async () => {
+    // A query waits for the connection, so its promise stays open.
+    const refresh = jest.fn(() => new Promise<void>(() => undefined));
+    const hook = await renderHook(() => usePullRefresh(refresh));
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => hook.result.current.onRefresh());
+    expect(hook.result.current.refreshing).toBe(false);
+    expect(refresh).not.toHaveBeenCalled();
+
+    await act(async () => onlineManager.setOnline(true));
+    await act(async () => hook.result.current.onRefresh());
+    expect(hook.result.current.refreshing).toBe(true);
+    await act(async () => onlineManager.setOnline(false));
+    expect(hook.result.current.refreshing).toBe(false);
+    onlineManager.setOnline(true);
   });
 });
 

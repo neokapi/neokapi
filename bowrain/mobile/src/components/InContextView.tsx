@@ -17,15 +17,7 @@ import {
 } from "@neokapi/bowrain-client";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 
 import { useReading, type Reading } from "../lib/reading";
@@ -35,6 +27,8 @@ import { LiveView, useLiveStories } from "./LivePreview";
 import { ReadingToggle } from "./ReadingToggle";
 import { RunText, type RunMark } from "./RunText";
 import { TermSheet, type TermStop } from "./TermSheet";
+import { useReadState } from "../lib/readState";
+import { QueryState } from "./List";
 
 /** The query key of one block's container in one language. */
 export function reviewContainerKey(scope: ProjectScope, blockId: string, locale: string) {
@@ -110,25 +104,10 @@ export function InContextView({
   // "See it running" is offered only when the component has a story to run.
   const { stories } = useLiveStories(ctx.data, scope, loadIndex);
   const canRun = stories.length > 0;
+  const read = useReadState(ctx);
 
-  if (ctx.isPending) {
-    return (
-      <View className="flex-1 items-center justify-center">
-        <ActivityIndicator />
-      </View>
-    );
-  }
-  if (ctx.isError || !ctx.data) {
-    return (
-      <View className="items-start gap-2 p-4">
-        <Text className="text-muted-foreground text-sm">
-          Could not load this. Check your connection.
-        </Text>
-        <Pressable accessibilityRole="button" onPress={() => void ctx.refetch()}>
-          <Text className="text-primary text-sm">Try again</Text>
-        </Pressable>
-      </View>
-    );
+  if (read !== "ready" || !ctx.data) {
+    return <QueryState query={ctx} size="screen" />;
   }
 
   const c = ctx.data;

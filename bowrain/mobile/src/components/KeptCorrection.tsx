@@ -16,6 +16,7 @@ import { editable, fromSegments, RunEditor, toSegments } from "./RunEditor";
 import { RunText } from "./RunText";
 import { SafeAreaView } from "./SafeArea";
 import { Section } from "./Section";
+import { useReadState } from "../lib/readState";
 
 export interface KeptCorrectionProps {
   /** The refused correction, or null while no sheet is open. */
@@ -86,6 +87,7 @@ export function KeptCorrectionBody({
     gcTime: 0,
     retry: false,
   });
+  const read = useReadState(standing);
   const now = standing.data;
   const gone = standing.error instanceof ApiError && standing.error.status === 404;
 
@@ -118,8 +120,8 @@ export function KeptCorrectionBody({
           <Text className="text-foreground text-base">{reasonText(now)}</Text>
         ) : null}
 
-        {standing.isFetching ? <ActivityIndicator /> : null}
-        {standing.isError && !standing.isFetching ? (
+        {standing.fetchStatus === "fetching" ? <ActivityIndicator /> : null}
+        {read === "away" || (read === "failed" && !standing.isFetching) ? (
           gone ? (
             <Text testID="kept-gone" className="text-muted-foreground">
               This text is no longer in the project.
@@ -129,11 +131,13 @@ export function KeptCorrectionBody({
               <Text className="text-muted-foreground">
                 The current text needs a connection. Your words stay on this device.
               </Text>
-              <RetryButton
-                testID="kept-retry"
-                size="base"
-                onPress={() => void standing.refetch()}
-              />
+              {read === "failed" ? (
+                <RetryButton
+                  testID="kept-retry"
+                  size="base"
+                  onPress={() => void standing.refetch()}
+                />
+              ) : null}
             </View>
           )
         ) : null}

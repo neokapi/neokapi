@@ -5,7 +5,7 @@
 import type { DocumentCollection, ProjectDocument } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { memo, useCallback, useMemo, useState, type ReactElement } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
@@ -15,7 +15,8 @@ import { usePullRefresh } from "../../lib/pullRefresh";
 import type { RecentProject } from "../../lib/recentProject";
 import { Chip } from "../explore/parts";
 import { EmptyState } from "../home/parts";
-import { QueryState } from "../List";
+import { MoreRows, QueryState } from "../List";
+import { useReadState } from "../../lib/readState";
 
 const DocumentRow = memo(function DocumentRow({
   doc,
@@ -102,6 +103,7 @@ export function DocumentList({
   // until the person comes here.
   const opened = useOpened();
   const files = useDocuments({ workspace: ws, project }, collection, opened);
+  const read = useReadState(files);
   const { refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = files;
   const pull = usePullRefresh(refetch);
   const pages = files.data?.pages;
@@ -156,13 +158,13 @@ export function DocumentList({
         </>
       }
       ListEmptyComponent={
-        files.isSuccess ? (
+        read === "ready" ? (
           <EmptyState icon="document-text-outline" title={t("No documents yet")} />
         ) : (
           <QueryState query={files} />
         )
       }
-      ListFooterComponent={isFetchingNextPage ? <ActivityIndicator className="my-4" /> : undefined}
+      ListFooterComponent={<MoreRows query={files} />}
     />
   );
 }

@@ -150,7 +150,7 @@ export default function Settings() {
           icon="create"
           tile="green"
           title="Name"
-          value={profile.ownName ?? t("Not set")}
+          value={profile.loaded ? (profile.ownName ?? t("Not set")) : undefined}
           chevron
           onPress={() => router.push("/settings/name")}
         />

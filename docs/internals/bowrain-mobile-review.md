@@ -449,6 +449,34 @@ decision is its own change set, so one stale card does not hold back the rest.
 translation the server reads at request time, so a late sync could approve
 text the reviewer never saw.
 
+## Screens without a connection
+
+Every screen takes what it shows from `useReadState`
+(`src/lib/readState.ts`), so all of them follow the same order:
+
+1. **Data on the phone** is shown, also while a refresh runs, after a refresh
+   failed, and offline. The one exception is a refusal: when the server
+   answers 403, 404 or 410, the kept data is no longer shown.
+2. **Loading**: a spinner, only while a request can run.
+3. **Not on this phone**: the phone is offline and the data was never loaded
+   or is no longer kept. The screen has no retry button, because it loads by
+   itself once there is a connection.
+4. **Failed**: the reason, with a retry.
+
+The offline line (`src/components/OfflineLine.tsx`) is the same on every
+screen: "Offline · updated 14:05 · 2 to send". The time is that of the oldest
+data the screen shows. The line lies over the bottom of the screen, so nothing
+moves when it comes or goes, and it is not there online. In the review deck
+the same text takes the place of the sync count above the card.
+
+An action that needs the server is off while the phone is offline, with "Needs
+a connection" in its place at the same height (`src/components/OnlineOnly.tsx`)
+or beside the header of its settings section. That covers decisions on
+suggestions, project settings, pinned collections, the person's name and a new
+draft from a decision's page. Decisions on translations go through the queue
+above and work offline. A suggestions session is dealt by the server, so it
+starts once there is a connection.
+
 ## Notifications
 
 - A digest per reviewer and language: "42 nb blocks are waiting", at most

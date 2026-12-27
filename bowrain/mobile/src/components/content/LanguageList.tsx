@@ -11,19 +11,13 @@ import { FlatList } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
-import {
-  countsNotice,
-  inboxCounts,
-  inboxFailed,
-  projectKey,
-  summarize,
-  useReviewHome,
-} from "../../lib/home";
+import { projectKey, summarize, useInboxCounts, useReviewHome } from "../../lib/home";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import type { RecentProject } from "../../lib/recentProject";
 import { LanguageCard } from "../home/HomeCards";
 import { CountsNotice, EmptyState, SkeletonCards } from "../home/parts";
 import { QueryState } from "../List";
+import { combineReads, useReadState } from "../../lib/readState";
 
 export function LanguageList({
   recent,
@@ -54,8 +48,7 @@ export function LanguageList({
 
   const inbox = useReviewHome();
   const waiting = summarize(inbox.data).byProject.get(projectKey(ws, project));
-  const counts = inboxCounts(inbox);
-  const notice = countsNotice(counts, inboxFailed(inbox));
+  const { counts, notice } = useInboxCounts(inbox);
 
   const open = useCallback(
     (locale: string) =>
@@ -81,7 +74,12 @@ export function LanguageList({
   // The permissions decide which languages are listed, so the rows wait for
   // them and never vanish under a finger once shown; their counts then fill in
   // place.
-  const settled = !perms.isPending && (info !== undefined || !projects.isPending);
+  const permsRead = useReadState(perms);
+  const projectsRead = useReadState(projects);
+  const settled = permsRead !== "loading" && (info !== undefined || projectsRead !== "loading");
+  // A project missing from the list of projects on the phone has no languages
+  // to show either.
+  const read = info ? permsRead : combineReads(permsRead, projectsRead);
   const listed = settled ? languages : [];
   return (
     <FlatList
@@ -97,7 +95,7 @@ export function LanguageList({
       ListEmptyComponent={
         !settled ? (
           <SkeletonCards testID="languages-loading" />
-        ) : perms.isSuccess ? (
+        ) : read === "ready" ? (
           <EmptyState
             icon={mayReview ? "language-outline" : "lock-closed-outline"}
             title={
@@ -107,7 +105,7 @@ export function LanguageList({
             }
           />
         ) : (
-          <QueryState query={perms} />
+          <QueryState query={permsRead === "ready" ? projects : perms} />
         )
       }
       ListFooterComponent={

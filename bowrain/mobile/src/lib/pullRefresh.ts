@@ -4,7 +4,22 @@
 // leaves `refreshing` false, so the native control never shows for it. On iOS
 // the control pushes the content down by its height while it shows, so a
 // spinner bound to background refetching would move the whole screen.
+//
+// Without a connection a refetch waits until there is one, so a pull ends at
+// once, and one in flight ends when the connection is lost.
+import { onlineManager } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+
+/** Settles with `pending`, or when the connection is lost. */
+function whileOnline(pending: Promise<unknown>): Promise<unknown> {
+  let stop = () => {};
+  const lost = new Promise<void>((resolve) => {
+    stop = onlineManager.subscribe((online) => {
+      if (!online) resolve();
+    });
+  });
+  return Promise.race([pending, lost]).finally(() => stop());
+}
 
 export interface PullRefresh {
   /** True from a pull until the refresh it started settles. */
@@ -37,6 +52,7 @@ export function usePullRefresh(refresh: () => Promise<unknown>): PullRefresh {
   }, []);
 
   const onRefresh = useCallback(() => {
+    if (!onlineManager.isOnline()) return;
     inFlight.current += 1;
     setRefreshing(true);
     const settle = () => {
@@ -50,7 +66,7 @@ export function usePullRefresh(refresh: () => Promise<unknown>): PullRefresh {
       pending = Promise.reject(err);
     }
     // The screen shows a failed load in its own state; the spinner only ends.
-    pending.then(settle, settle);
+    whileOnline(pending).then(settle, settle);
   }, []);
 
   return { refreshing, onRefresh };

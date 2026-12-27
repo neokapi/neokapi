@@ -43,6 +43,7 @@ import { followedChipLabel } from "../../../lib/languages";
 import { usePart } from "../../../lib/parts";
 import { setRecentProject } from "../../../lib/recentProject";
 import { openSetup, openStep, sourceApprovalsUrl } from "../../../lib/reviewNav";
+import { useReadState } from "../../../lib/readState";
 
 const PARTS = ["suggestions", "translations"] as const;
 type ReviewPart = (typeof PARTS)[number];
@@ -159,10 +160,11 @@ export default function ReviewInbox() {
     [showWorkspace, onDecided],
   );
 
+  const read = useReadState(inbox);
   let empty = null;
-  if (inbox.isPending) {
+  if (read === "loading") {
     empty = <SkeletonCards />;
-  } else if (inbox.isSuccess && inbox.data === null) {
+  } else if (read === "ready" && inbox.data === null) {
     empty = (
       <EmptyState
         icon="server"
@@ -170,7 +172,7 @@ export default function ReviewInbox() {
         body={t("Open a project from Home to see its languages.")}
       />
     );
-  } else if (inbox.isSuccess && part === "suggestions" && context.length === 0) {
+  } else if (read === "ready" && part === "suggestions" && context.length === 0) {
     empty = (
       <EmptyState
         icon="checkmark-done"
@@ -180,7 +182,7 @@ export default function ReviewInbox() {
         )}
       />
     );
-  } else if (inbox.isSuccess && part === "translations" && sources.length === 0) {
+  } else if (read === "ready" && part === "translations" && sources.length === 0) {
     empty = (
       <EmptyState
         icon="checkmark-done"

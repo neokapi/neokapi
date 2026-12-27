@@ -33,6 +33,9 @@ import { t } from "@neokapi/i18n-react/runtime";
 
 import { RunText } from "./RunText";
 import { SafeAreaView } from "./SafeArea";
+import { useOnline } from "../lib/online";
+import { useReadState } from "../lib/readState";
+import { ReadNotice } from "./List";
 
 /** The message a story posts with the strings it shows. */
 export const PREVIEW_FOUND_MESSAGE = "neokapi-preview-found";
@@ -250,6 +253,8 @@ export function LiveView({
   const preview = container.preview;
   const units = container.units;
   const { stories, index } = useLiveStories(container, scope, loadIndex);
+  const online = useOnline();
+  const read = useReadState(index);
 
   const [source, setSource] = useState(false);
   const [at, setAt] = useState(() =>
@@ -307,19 +312,22 @@ export function LiveView({
   };
 
   let body;
-  if (index.isPending) {
+  if (!online) {
+    // The page comes from the Storybook's own server, so it is never kept here.
+    body = <ReadNotice state="away" size="screen" />;
+  } else if (read === "loading") {
     body = (
       <View testID="live-loading" className="flex-1 items-center justify-center">
         <ActivityIndicator />
       </View>
     );
-  } else if (index.isError || !story || !preview) {
+  } else if (read === "failed" || !story || !preview) {
     body = (
       <Text
-        testID={index.isError ? "live-unreadable" : "live-no-story"}
+        testID={read === "failed" ? "live-unreadable" : "live-no-story"}
         className="text-muted-foreground p-4 text-sm"
       >
-        {index.isError
+        {read === "failed"
           ? t(
               "This collection's Storybook could not be read, so the component is shown from its strings.",
             )
