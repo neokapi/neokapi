@@ -1,127 +1,75 @@
 ---
+sidebar_position: 8
 title: The desktop app
 sidebar_label: The desktop app
-description: Bowrain Desktop runs the Bowrain web app in its own window, signed in to the server you choose, with native menus, a keychain sign-in and updates of its own.
-keywords: [desktop, native app, sign-in, server, bowrain]
+description: Bowrain Desktop opens your workspace in a window of its own. Install it, sign in, choose a server, and set the server for a whole organisation.
+keywords: [desktop, native app, sign-in, server, managed preference, bowrain]
 ---
 
 # The desktop app
 
-Bowrain Desktop opens your workspace in a window of its own. Inside the window
-is the same application you open in the browser, connected to the same server.
-Every page works the same way in both, and every change goes to the server
-through the same API. Uploads behave as they do in the browser.
-**Download translation** opens the document in your browser, which saves the file.
+Bowrain Desktop opens your workspace in a window of its own on macOS, Windows and Linux.
+Inside is the same app as in the browser, with the same pages and the same content.
 
-The pages on workspaces, the hub, review, the editor, memory, terms and
-connectors apply to both. This page covers what the window around the app
-adds: installation, sign-in, the connection to the server, and updates.
+| It adds | |
+| --- | --- |
+| One sign-in | The app keeps the session in your computer's keychain |
+| Links that open in the app | A page in the browser offers **Open in Bowrain Desktop** |
+| Updates | The app finds and installs them itself |
 
-## What the desktop app adds {#what-the-desktop-app-adds}
+It needs a connection and keeps no copy of your content.
 
-- A native window and menus.
-- Sign-in through your browser, once. The app keeps the session in the
-  operating system's keychain.
-- A choice of server: Bowrain Cloud, or a server your organisation runs. The
-  app signs in to the server you last chose.
-- `bowrain:` links, which open the same page in the desktop app. The **Open in
-  Bowrain Desktop** banner on a project or a document in the web app is one.
-- Updates that install from inside the app.
+## Install and sign in {#first-sign-in}
 
-The desktop app needs a connection to the server. It keeps no copy of your
-content, content memory or terms. The server holds all of it, the same as for
-the browser.
+1. [Install Bowrain Desktop](/installation#bowrain-desktop) and open it.
+2. Click **Sign in**. Your browser opens; sign in there.
+3. Pick a workspace.
 
-## Installation {#installation}
+**Your team has a server of its own?** Open **Server** under **Sign in**, choose
+**Specify a different server** and enter its address. The app uses it at the next sign-in
+too. To change server later, sign out first.
 
-Install with Homebrew (`brew install --cask neokapi/tap/bowrain`) or download a
-build for your platform. The [installation page](/installation#bowrain-desktop)
-lists the direct, version-pinned links for the current release. From a
-terminal with kapi installed, `kapi ui` opens the app.
+## Without a connection {#when-the-server-cannot-be-reached}
 
-## First sign-in {#first-sign-in}
+The app shows that it cannot reach the server and tries again on its own. Wait until the
+message is gone before you go on editing, because your changes are saved on the server.
+If the server has moved, choose **Use a different server**.
 
-1. Launch Bowrain.
-2. Click **Sign in**. Your browser opens the server's sign-in page. After you
-   sign in, the app shows your workspaces.
-3. Pick a workspace, then open a project from its project list.
+If you close the window while a change is being saved, the app waits for it. When it
+cannot be saved, you choose whether to close anyway.
 
-The app signs in to Bowrain Cloud unless you choose another server. To choose
-one, open **Server** under **Sign in** and pick **Use Bowrain Cloud** or
-**Specify a different server**, then enter its address, for example
-`https://bowrain.example.com`. The app saves the choice and uses it at the next
-sign-in. A session you are signed in to stays on its own server until
-you sign out. Opening a Bowrain link on the sign-in screen selects the link's
-server, and its page opens once you are signed in. If you open a link to another
-server while you are signed in, the app offers to open it in your browser.
+## What works another way {#what-the-desktop-app-adds}
 
-### Preset the server for your organisation {#preset-the-server-for-your-organisation}
+- **Download translation** opens the document in your browser, which saves the file.
+- A link to another server opens in your browser, if you agree.
+- To work on files on your computer, use [kapi](/getting-started/kapi-vs-bowrain).
+- The app collects usage statistics, and shows that at the first start. Turn it off in
+  **Settings**.
 
-If your organisation runs its own server, you can preset it. The app then signs
-in there unless the person chooses another server. The app reads the preset
-from three places and uses the first one that has a server:
+## Set the server for an organisation {#preset-the-server-for-your-organisation}
 
-1. **A managed preference (macOS).** Deliver the `ServerURL` key in the
-   `io.github.neokapi.bowrain` preference domain with a configuration profile
-   from your device management service. The app reads the value only when the
-   profile enforces it, so a person cannot override it with `defaults write`.
-2. **The `KAPI_SERVER_URL` environment variable.**
-3. **The app's config file.** Put the server in `config.json` in the app's
-   configuration directory: `~/Library/Application Support/bowrain-desktop/`
-   on macOS, `%AppData%\bowrain-desktop\` on Windows, and
-   `~/.config/bowrain-desktop/` on Linux.
+For administrators. The app signs in to the server you set, unless the person chooses
+another. It reads three places and uses the first one that has a server:
+
+1. **A managed preference on macOS.** Deliver `ServerURL` in the preference domain
+   `io.github.neokapi.bowrain` with a configuration profile. The app reads it only when
+   the profile enforces it, so nobody can replace it with `defaults write`.
+2. **The environment variable** `KAPI_SERVER_URL`.
+3. **The app's `config.json`**, in its configuration folder:
 
    ```json
    { "server_url": "https://bowrain.example.com" }
    ```
 
-With none of them, the app signs in to Bowrain Cloud. A Bowrain link from the
-preset server switches to it at once, as a link from Bowrain Cloud does. For a
-link to any other server, you confirm first. The app rejects a link to a server on
-plain `http`.
+   - macOS: `~/Library/Application Support/bowrain-desktop/`
+   - Windows: `%AppData%\bowrain-desktop\`
+   - Linux: `~/.config/bowrain-desktop/`
 
-The workspaces, projects and resources you see are the server's, the same ones
-your team works on in the browser. See [Workspaces & members](/server/workspaces)
-for roles and permissions, and [The editor](/server/translation-editor) for
-the editing surfaces. To work on local files and project configuration, such
-as `kapi.yaml`, use [kapi](/getting-started/kapi-vs-bowrain).
+A link from that server switches the app to it at once. For any other server, the person
+confirms first. The app rejects a link to a server on plain `http`.
 
-## When the server cannot be reached {#when-the-server-cannot-be-reached}
+## Related {#related}
 
-If the server is unreachable when you launch the app, a screen shows that the app
-can't reach it. The app retries on its own and opens your workspace once the
-server responds. You can also try again yourself, or choose
-**Use a different server** to sign in somewhere else.
-
-If the connection drops while you work, the connection indicator in the app
-shows it, with a **Retry** button. The app reconnects on its own when the server is
-back, and live updates and presence resume. Your edits save to the server, so
-wait for the indicator to clear before you continue editing.
-
-## Closing with unsaved changes {#closing-with-unsaved-changes}
-
-When you close the window or quit while edits are still on their way to the
-server, the app waits until they are saved before it closes. If they cannot be
-saved, you choose whether to close anyway.
-
-## Live updates and presence {#live-updates-and-presence}
-
-The desktop app shows the same presence and live updates as the browser. A
-reviewer in the browser and a contributor in the desktop app see each other in a
-document, and a change one of them saves appears in the other's view without
-a refresh. See [Work with documents](/server/documents#live-updates).
-
-## Updates {#updates}
-
-The app checks for new releases and installs them from inside the app. If you
-installed with Homebrew, `brew upgrade --cask bowrain` also updates it.
-
-## Usage statistics {#usage-statistics}
-
-On first launch, the app shows a notice that it collects usage statistics. You can
-turn them off in **Settings**.
-
-## Platform {#platform}
-
-Bowrain Desktop runs as a native application on macOS, Windows and Linux. It
-needs no additional runtimes or dependencies.
+- [Install the apps](/installation): downloads, and the beta
+- [Finding your way](/finding-your-way): what each place in the app is for
+- [Troubleshooting](/server/troubleshooting#the-desktop-app-cannot-reach-the-server)

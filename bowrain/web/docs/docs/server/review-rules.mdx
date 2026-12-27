@@ -1,0 +1,153 @@
+---
+sidebar_position: 2
+title: Review rules
+description: For people who set up a project. Who may approve what, what a language needs before it ships, how to check the original first, and what Bowrain records.
+keywords: [review rules, separation of duties, ship state, approved, translated, pending, source first, translate_after, ship_gate, audit, bowrain]
+---
+
+import { PhaseFlow } from "@neokapi/docs-shared";
+
+# Review rules
+
+These are the choices behind [Review](/server/review): who may approve, and what a
+language needs before it ships.
+
+| To set | Where |
+| --- | --- |
+| How much people read, and what the checks approve | [Involvement](/reviewing-a-large-project#choosing-your-involvement), in the review plan |
+| Who may review which language or part | [Members and roles](/server/members-and-roles#project-level-members) |
+| Whether people may approve their own work | [Separation of duties](/server/members-and-roles#governance-controls) |
+| Whether translation waits for the original | `translate_after` in `kapi.yaml` ([below](#source-review-the-first-worklist)) |
+| What a language needs before it ships | `ship_gate` in `kapi.yaml` ([below](#ship-states)) |
+
+## What a language can ship as {#ship-states}
+
+Each language has one state. You see it on the project's **Home**.
+
+| In the app | In `kapi.yaml` | It means |
+| --- | --- | --- |
+| **Approved** | `established` | Everything is translated, no check fails, and a person approved every translation |
+| **Translated** | `translated` | Everything is translated and no check fails. Some translations wait for a person |
+| **Pending** | `pending` | Something is missing, fails a check, was rejected, or was decided for an original that has changed |
+
+Choose the bar for each kind of content with
+[`ship_gate`](https://neokapi.github.io/reference/project-manifest#ship-gates). A legal
+notice needs a person, so set `established`. A help article may ship when its checks
+pass, so set `translated`.
+
+What keeps a language at **Pending**:
+
+| Cause | What to do |
+| --- | --- |
+| A forbidden word, or a required one that is missing | Correct the translation, or mark the rule as advice |
+| The translation is the same as the original | Approve it if it is a name, or keep the word as a term that stays the same. Numbers, addresses, variables and code pass |
+| A rejected translation | Write another one, or approve it. Bowrain stops drafting a text whose drafts you keep rejecting |
+| **not checked yet**, after a term or the voice changed | Wait. Bowrain checks the translations again |
+| The voice of the text was deleted, or can't be used | Set another voice |
+
+A low voice score never holds a language back. It only keeps the text out of **Approve
+all that pass**.
+
+### In your site or pipeline {#ship-json}
+
+The same states are in `kapi check --ship` and in a manifest that your site can read to
+hide a language that is not ready:
+
+- from the server: `GET /api/v1/projects/:id/ship.json`
+- from a build: `kapi status --ship --emit ship.json`
+
+While Bowrain checks translations again, the server's manifest keeps the last finished
+result for up to a day. A language with a failing check is taken out at once, except
+when the only failing texts are the same as their original: visitors read the same words
+either way. `"not_governed": ["terms"]` marks a language without terms.
+
+## Approving your own work {#machine-authorship}
+
+With [separation of duties](/server/members-and-roles#governance-controls) on, nobody
+approves a translation they wrote by hand, or one that their push brought in for the
+first time.
+
+A draft from a run belongs to the person who started the run. When that person approves
+it:
+
+| Your workspace | What happens |
+| --- | --- |
+| Separation of duties is off, or nobody else can review | The approval counts |
+| It warns or blocks | The approval is recorded as their own review. Another reviewer sees **Self-reviewed** with the name, and decides |
+
+The rule is the same for one approval, for **Approve all that pass** and for an approval
+that `kapi push` brings in. A translation without a known author, such as one a connector
+brought in, can be approved by anyone who may review it.
+[Which decisions count](/connect/troubleshooting#which-decisions-count) covers decisions
+made in a repository.
+
+## Approve all that pass {#approve-all-that-pass}
+
+It approves a translation when no check fails and its voice score meets the bar you set.
+The score is for the words as they are now, against the voice that applies there. In a
+workspace that blocks self-approval, the texts you wrote yourself are left out.
+
+## Check the original first {#source-review-the-first-worklist}
+
+An unclear original makes unclear translations, and you pay for each one. A project can
+hold its translations until the original is ready. Set `defaults.translate_after` in
+`kapi.yaml`; [the next push sends it](/connect/kapi-yaml#settings-a-push-carries).
+
+| `translate_after` | A text is translated when |
+| --- | --- |
+| `written` (the default) | It is written, and breaks no rule |
+| `established` | A person has approved it |
+| `none` | It arrives |
+
+With `written` and `established`, a text with a forbidden word, or one that fails a rule
+of the voice, waits too and is never sent to the AI. Its earlier translations stay.
+
+When texts wait, **Drafting waits for the source text** is under **Needs you** on
+**Home**, and the people who may edit the original get one notice. Correct or approve the
+text in Bowrain, or push it again. In a project that drafts new content at once, the
+next run starts by itself.
+
+## What an approval records {#what-an-approval-leaves-behind}
+
+| Record | What it holds |
+| --- | --- |
+| A decision | Who, when, the exact translation, and the original it was approved for. The wording goes into the [content memory](/server/translation-memory), and `kapi pull` brings the decision to every checkout |
+| An entry in the [audit log](/server/security-and-privacy#the-audit-log) | Each approval, rejection and withdrawn approval. **Approve all that pass** gets one entry, with the number for each language |
+
+If the translation or the original changes later, even by one link, the approval stops
+applying until somebody decides again.
+
+## After the last approval {#after-the-last-approval}
+
+<PhaseFlow
+  nodes={[
+    { label: "A run", sub: "drafts and checks", role: "translate" },
+    { label: "Review", sub: "a person decides", role: "qa", edge: "what needs a person" },
+    { label: "Delivery", sub: "the approved content", role: "io", edge: "the last approval" },
+  ]}
+  caption="When nothing waits any more, a run starts by itself and delivers the approved content."
+/>
+
+## Show strings on their own screen {#review-in-place}
+
+A short string is easier to judge on its screen than in a list. Set where a
+collection's strings can be seen, and reviewers get the running page with their
+translation in it:
+
+```yaml title="kapi.yaml"
+collections:
+  - name: web-ui
+    channel: app
+    preview:
+      kind: storybook
+      url: https://storybook.example.com
+    content:
+      - path: "i18n/en/*.json"
+        format: json
+```
+
+## Related {#related}
+
+- [Members and roles](/server/members-and-roles): who may do what
+- [How content stays up to date](/server/staying-up-to-date): when Bowrain drafts
+- [Check in a pipeline](/connect/ci): the same bar before a release

@@ -76,7 +76,10 @@ from one.
 ## Where connectors run {#where-connectors-run}
 
 A connector is configured per workspace and bound to a project. Its
-credentials are encrypted at rest. The content a connector brings in is
+credentials are encrypted at rest. When the server's key no longer opens one,
+that connector stops until the credential is entered again, and the others go on.
+
+The content a connector brings in is
 stored like a push, and the same runs bring it up to date. Storing an item
 returns whether one of its texts changed, and a fetch marks work for those items
 alone. A fetch that fails partway still reports the items it changed, because the

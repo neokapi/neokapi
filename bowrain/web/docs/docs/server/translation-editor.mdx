@@ -1,196 +1,90 @@
 ---
-sidebar_position: 3
+sidebar_position: 4
 title: The editor
-description: The editor is the per-file editing surface in Bowrain, where the source, its targets, the checks, the terms that apply and the content memory sit side by side, with file-wide operations one switch away.
+description: Edit a file block by block or as a table, handle formatting and variables, and fill a whole file from content memory.
+keywords: [editor, table, tags, placeholders, notes, pre-process, pseudo-translate, bowrain]
 ---
 
-import { ThemedImage, ThemedVideo } from "@neokapi/docs-shared";
+import { ThemedImage } from "@neokapi/docs-shared";
 
 # The editor
 
-You edit one file at a time in the editor, in its source and in each target
-locale. Beside every block are the checks, the memory matches and the terms that
-apply at the block's point.
+For most texts, [the document](/server/documents) is the quickest place to correct a
+translation. The editor adds a table of the whole file, tools for formatting and
+variables, and work on the whole file at once.
 
-A switcher in the header moves between the editor, the
-[file-wide operations](#file-wide-operations) and the project's
-[review](/server/review) for the file. The web app and the desktop app
-have the same switcher.
-
-<ThemedVideo
-  sources={{
-    light: "/video/bowrain-web/bowrain-web-editor-light.webm",
-    dark: "/video/bowrain-web/bowrain-web-editor-dark.webm",
-  }}
-  outdated="wording"
-/>
-
-## Real-time collaboration {#real-time-collaboration}
-
-When teammates open the same project, you see their names and avatars on the
-blocks they are editing. Their edits and reviews appear in your editor without
-a refresh, and the progress bar moves as the team works. The server stores the
-saved content.
-
-- **One block at a time.** Editing is per block, with no character-level
-  co-editing. Every save records the version of the translation you opened.
-- **Conflicting saves.** If a teammate saved a different translation of the
-  block in the meantime, your save is paused. The editor shows their translation
-  beside yours and offers to save yours over it or keep theirs. Approving
-  and rejecting work the same way, so a decision always applies to the wording
-  you read.
-- **Checks on save.** The project's checks run on every save. When they find a
-  problem your wording introduces, such as a missing variable or a word the
-  terms rule out, the editor lists the findings and offers to change the
-  wording or save it anyway. A translation saved anyway is recorded with those
-  findings.
-
-See [Work with documents](/server/documents#live-updates).
-
-## Two views {#two-views}
-
-The editor has two views, toggled from the header:
-
-### Visual {#visual}
-
-The default view places an inline editing card over a formatted document
-preview, so you edit each block in the context it appears in. The card shows the
-source with its natural formatting (bold is bold, links are underlined,
-placeholders render as chips), the target editor, optional reference locales,
-and per-block context: content memory matches and terms. Navigate block to
-block with the card's arrows or `j`/`k`; the preview scrolls to keep the active
-block in view. The preview can render source, target, or pseudo content.
-
-Use the Visual view for careful, in-context editing, especially of blocks with
-inline tags, where the surrounding layout matters.
-
-### Table {#table}
-
-The Table view lists every block in a two-column grid (source and target) with a
-status accent on the left edge. Click or double-click a target cell to edit it
-inline with the same editor the Visual view uses; press **Enter** to save and
-advance, **Escape** to cancel. A search box filters blocks by source or target
-text.
-
-Use the Table view to scan a file and edit many blocks quickly.
-
-Both views share the same data, inline editor and chip rendering. Switching
-views changes only how the file is laid out.
-
-## Notes {#notes}
-
-A note on a block is a message to the people who work on it. In the Visual view,
-the **Enrich** tab of the editing card lists a block's notes and takes new ones.
-To tell someone about a note, write `@` in front of the email address of their
-account, such as `@ada@example.com`. A person who may see the project gets a
-notification that opens the block.
-
-## Inline tags {#inline-tags}
-
-Many document formats contain inline markup (bold, links, placeholders, and so
-on) that the editor handles for you. In the default **formatted view**, text
-appears with its natural formatting applied. You can switch to the **code
-view** (click the `</>` button on the source) to see abstract tag chips.
-
-When editing a target with inline tags:
-
-- **Flexible tags** (bold, italic, links) can be freely removed, duplicated, or
-  rearranged.
-- **Required tags** (variables, placeholders, line breaks) must be kept in the
-  target. The editor prevents accidental deletion and shows them with dashed
-  borders.
-- The **tag palette** above the editor shows source tags as clickable buttons.
-- The **validation bar** warns in real time about missing required tags or
-  duplicated non-cloneable tags.
-- Use **Ctrl+1** through **Ctrl+9** to insert tags from the palette.
-- Click the **tag summary badge** in the card header to expand the inline code
-  legend, which lists every tag type with its constraints.
-
-Tags look and behave the same in every file format. See
-[Inline formatting](https://neokapi.github.io/framework/inline-formatting)
-for more details.
-
-## Per-block context {#per-block-context}
-
-The Visual card shows the context for the selected block:
-
-### Checks {#checks}
-
-The findings the last run produced for the block, each with a severity, a
-type and a message, and the voice findings from the profile that applies at the
-block's point.
-
-### Memory matches {#memory-matches}
-
-Content memory matches for the block, each with a score (green for a 100%
-exact match, yellow for fuzzy), the match type, the stored source and target,
-and an **Apply** button that copies the match into the target, with the tags
-and variables the match contains.
-
-### Terms {#terms}
-
-Terms found in the block appear in the term sidebar with their source term,
-suggested target term(s), lifecycle status (preferred, approved, admitted,
-deprecated), and domain. Clicking a target term inserts it into the active
-target. With no target open for editing, the term is added at the end of the
-saved translation and its tags stay where they are.
+To open it, go to **Content**, open the menu <kbd>⋯</kbd> of a file, and choose
+**Preview**, then **Open in Translate**.
 
 <ThemedImage
-  alt="The editor with a block selected and the term sidebar beside it"
+  alt="A file in the table view of the editor, with the original and the French translation in two columns"
   sources={{
     light: "/img/web-app/light/editor.png",
     dark: "/img/web-app/dark/editor.png",
   }}
 />
 
-## Entities {#entities}
+## Two views {#two-views}
 
-Select text in the source and press **⌘E** (Cmd+E / Ctrl+E) to mark it as an
-entity, for example a product name to leave untranslated. Marked entities are
-highlighted in the source and listed in the block context.
+| View | Use it to |
+| --- | --- |
+| **Visual** | Edit one block at a time on the page. Its card shows the original, the checks, matches from content memory and the terms |
+| **Table** | Go through a file quickly, with the original and the translation in two columns. The search box filters both |
 
-## Progress tracking {#progress-tracking}
+| Key | What it does |
+| --- | --- |
+| <kbd>J</kbd> <kbd>K</kbd> or the arrows | Next, previous block |
+| <kbd>N</kbd> | Next block without a translation, in the Visual view |
+| <kbd>Enter</kbd> | Starts editing. In the Table view it also saves and opens the next block |
+| <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> | Saves and opens the next block, in the Visual view |
+| <kbd>Esc</kbd> | Cancels |
+| <kbd>Ctrl</kbd> with <kbd>1</kbd> to <kbd>9</kbd> | Inserts a tag |
+| <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>E</kbd> | Marks the selected words of the original as a name, such as a product that is not translated |
 
-The progress bar shows progress with colour-coded segments: gray (not
-started), yellow (draft), blue (translated), green (reviewed), plus a
-percentage, an `X/Y translated` counter, and a per-status breakdown. It updates
-in real time as you work.
+## Use what is already approved {#per-block-context}
 
-## Status bar {#status-bar}
+- **A match from content memory** has a score. **Apply** copies it into the translation,
+  with its formatting and variables.
+- **A term** shows the word to use. Click it to insert it.
 
-The bottom of the editor shows the current block position (Block N of M), source
-word and character counts, and target word counts.
+## Formatting and variables {#inline-tags}
 
-## Keyboard shortcuts {#keyboard-shortcuts}
+A text can contain links, bold words and variables. The editor shows them as they look
+on the page, or as tags with the `</>` button.
 
-| Key                           | Action                            |
-| ----------------------------- | --------------------------------- |
-| **Enter**                     | Start editing / save and advance  |
-| **Escape**                    | Cancel editing                    |
-| **Arrow Up/Down** or **j/k**  | Navigate between blocks           |
-| **⌘E**                        | Mark selected source text as an entity |
-| **Ctrl+1** through **Ctrl+9** | Insert tag from the palette       |
+- You can move, remove or repeat formatting such as bold, italic and links.
+- Variables, placeholders and line breaks have a dashed border and have to stay. A line
+  under the text shows what is missing.
 
-## File-wide operations {#file-wide-operations}
+[Inline formatting](https://neokapi.github.io/framework/inline-formatting) has the
+details for each file format.
 
-The header switcher's **Pre-process** view runs operations over the whole
-file, before or instead of per-block editing.
+## Leave a note {#notes}
 
-- **Pseudo-translate.** Generate accented, length-expanded placeholder targets
-  for the whole file. Pseudo-translation shows truncation, layout and encoding
-  problems before any real translation is done.
-- **Recycle from memory.** Pre-fill targets from the
-  [content memory](/server/translation-memory) across the whole file. The
-  translation of a text with the same words is saved as a draft you can then
-  check in the [review](/server/review).
-- **AI draft.** Draft every untranslated block with the workspace's provider
-  or your own key, steered by the voice profile and the terms that apply at each
-  block's point. Start it from the editor's AI actions.
+In the Visual view, open the **Enrich** tab. Write `@` before a colleague's email address,
+such as `@ada@example.com`, and they get a notice that opens the block. They need access
+to the project.
 
-Each operation reports how many blocks it filled.
+## Fill a whole file {#file-wide-operations}
 
-## Getting the translated file {#file-export}
+Choose **Pre-process** in the header.
 
-Bowrain keeps the text of a file, not the file itself, so the translated file is
-written where the original is. In a [connected folder](/connect) that holds the
-original, run [`kapi pull`](/connect/push-and-pull#what-a-pull-writes).
+| Operation | What it does |
+| --- | --- |
+| **Bulk recycle** | Fills in every text whose words are in the [content memory](/server/translation-memory), as a draft to review |
+| **Pseudo-translate** | Fills the file with accented, longer stand-in text, which shows where a layout breaks before you translate |
+
+To draft with AI, use [**Run now**](/server/runs#run-now) on the project's **Home**.
+
+## When you save {#real-time-collaboration}
+
+- **A check finds a problem**, such as a missing variable. You change the wording, or save
+  it anyway, and the finding is recorded with it.
+- **A colleague changed the same translation.** You see both, and save yours over it or
+  keep theirs.
+
+## Related {#related}
+
+- [Work with documents](/server/documents): read, correct, approve and download
+- [Review](/server/review): what waits for a decision
+- [Content memory](/server/translation-memory): where matches come from

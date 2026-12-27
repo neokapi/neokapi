@@ -554,6 +554,15 @@ export interface ApiAdapter {
     type: string,
     config: Record<string, string>,
   ): Promise<ConnectorInfo>;
+  /**
+   * Replaces a connector's config. A secret left blank keeps the stored one, and
+   * an address sent back as the list shows it stays as it is.
+   */
+  updateConnector(
+    workspaceSlug: string,
+    connectorId: string,
+    config: Record<string, string>,
+  ): Promise<ConnectorInfo>;
   removeConnector(workspaceSlug: string, connectorId: string): Promise<void>;
   /** Sets when a repository connection's pull request report comments. */
   setPullRequestComment(

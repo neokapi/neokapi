@@ -412,10 +412,17 @@ set one up.
 | `GET …/connectors/:id/content` | List what it can read |
 | `POST …/connectors/:id/fetch` | Read the content into Bowrain |
 
+A connector in the list has `needs_secrets` when the server's key can't open a stored
+secret, with the names of those fields. The connector doesn't run until an update has a
+value for each of them. A fetch, a listing of its content or a delivery then returns
+`409`. In an update, a secret left blank keeps the stored one, and returns `400` if the
+server can't open it.
+
 After its first delivery, a connector to a repository has `last_delivery` in its
 status: `at`, `outcome` (`opened`, `updated`, `unchanged` or `failed`), the number of
 `files` added or changed, the number `left_out`, and the first few of those as
-`left_out_paths`. It is absent once the connector is bound to another project.
+`left_out_paths`. The files are those of the project in `project_id`. `last_delivery`
+is absent once the connector is bound to another project.
 [GitHub and GitLab](/server/connectors/github) has the delivery routes.
 
 ### Flows and automation {#flows-and-automation}

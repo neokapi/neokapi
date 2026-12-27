@@ -212,7 +212,7 @@ func (s *Server) HandleDeliverFiles(c *echo.Context) error {
 		return refused
 	}
 	if errors.Is(err, service.ErrConnectorNotFound) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
+		return s.connectorNotLive(c, wsID, connectorIDParam(c))
 	}
 	if err != nil {
 		return serverErr(c, err)

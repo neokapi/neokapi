@@ -31,3 +31,22 @@ type Story = StoryObj<typeof ConnectorsPanel>;
 
 /** A repository connection carries the pull request comment setting. */
 export const WithRepositoryConnection: Story = {};
+
+/** The server can't open the stored password, so the connector needs it again. */
+export const NeedsItsPasswordAgain: Story = {
+  decorators: [
+    createProvidersDecorator(undefined, {
+      listConnectors: async () => [
+        {
+          id: "wp-blog",
+          name: "Blog",
+          category: "cms",
+          type: "wordpress",
+          config: { url: "https://blog.example.com", username: "ada", password: "" },
+          needs_secrets: ["password"],
+        },
+        { id: "figma", name: "Product design", category: "design", type: "figma" },
+      ],
+    }),
+  ],
+};

@@ -158,11 +158,15 @@ func (s *Server) requirePlaceFree(c *echo.Context, existing []bstore.ConnectorCo
 	return nil
 }
 
-// connectorConfigErr answers a config the store did not take: a 400 that names
+// connectorConfigErr answers a config the store did not take: a 400 that lists
 // the secrets to give again, or a server error.
 func connectorConfigErr(c *echo.Context, err error) error {
 	if needed, ok := errors.AsType[*bstore.SecretNeededError](err); ok {
 		_ = apiErr(c, http.StatusBadRequest, needed.Error())
+		return errAccessDenied
+	}
+	if unreadable, ok := errors.AsType[*bstore.UnreadableSecretError](err); ok {
+		_ = apiErr(c, http.StatusBadRequest, unreadable.Error())
 		return errAccessDenied
 	}
 	return serverErr(c, err)
