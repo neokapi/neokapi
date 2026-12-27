@@ -13,6 +13,7 @@ import type {
   LogReleasePayload,
   RelationAddPayload,
   RelationRemovePayload,
+  Term,
   TermAddPayload,
   TermRemovePayload,
   TermStatus,
@@ -32,8 +33,14 @@ export interface ChangeLine {
 /** Names a concept by one of its terms. */
 type NameOf = (conceptId: string) => string;
 
+/** An operation as a line reads it. */
+type Op = Pick<ChangeSetOp, "op" | "payload">;
+
 /** The names of a change's concepts, and of the ones it makes. */
-export function changeNames(change: Pick<ChangeSetDetail, "ops" | "concept_names">): NameOf {
+export function changeNames(change: {
+  ops: Op[];
+  concept_names?: ChangeSetDetail["concept_names"];
+}): NameOf {
   const made = new Map<string, string>();
   for (const op of change.ops) {
     if (op.op !== "concept.create") continue;
@@ -118,7 +125,7 @@ function statusText(term: string, to: TermStatus, from?: string): string {
 }
 
 /** What one operation does, in one line, or several for a push that waits. */
-export function changeLines(op: ChangeSetOp, nameOf: NameOf): ChangeLine[] {
+export function changeLines(op: Op, nameOf: NameOf): ChangeLine[] {
   switch (op.op) {
     case "concept.create": {
       const { concept } = op.payload as ConceptCreatePayload;
@@ -233,6 +240,114 @@ export function changeLines(op: ChangeSetOp, nameOf: NameOf): ChangeLine[] {
     default:
       return [{ text: t("An edit this page can’t name. Reload it to read the edit.") }];
   }
+}
+
+/**
+ * What one operation did once it took effect, in one line, or several. The
+ * language of a term is in the text of its line.
+ */
+export function doneLines(
+  op: Op,
+  nameOf: NameOf,
+  languageOf: (locale: string) => string,
+): ChangeLine[] {
+  switch (op.op) {
+    case "concept.create": {
+      const { concept } = op.payload as ConceptCreatePayload;
+      const terms = concept.terms ?? [];
+      if (terms.length === 0) return [{ text: t("Added a term"), detail: concept.definition }];
+      return terms.map((term, i) => ({
+        text: addedText(term, languageOf),
+        detail: i === 0 ? concept.definition : undefined,
+      }));
+    }
+    case "concept.update": {
+      const p = op.payload as ConceptUpdatePayload;
+      const term = nameOf(p.concept_id);
+      const lines: ChangeLine[] = [];
+      if (p.do_not_translate != null) {
+        lines.push({
+          text: p.do_not_translate
+            ? t("Left “{term}” untranslated in every language", { term })
+            : t("Allowed a translation of “{term}”", { term }),
+        });
+      }
+      if (p.definition != null) {
+        lines.push({
+          text: t("Changed the definition of “{term}”", { term }),
+          detail: p.definition,
+        });
+      }
+      if (p.domain != null) {
+        lines.push({ text: t("Changed the subject of “{term}”", { term }), detail: p.domain });
+      }
+      return lines.length > 0 ? lines : [{ text: t("Edited “{term}”", { term }) }];
+    }
+    case "concept.delete": {
+      const p = op.payload as ConceptDeletePayload;
+      return [{ text: t("Removed “{term}”", { term: nameOf(p.concept_id) }) }];
+    }
+    case "term.add":
+      return [{ text: addedText((op.payload as TermAddPayload).term, languageOf) }];
+    case "term.update": {
+      const { text: before, locale, term } = op.payload as TermUpdatePayload;
+      const language = languageOf(locale);
+      const text =
+        term.text !== before
+          ? t("Changed “{before}” ({language}) to “{after}”", {
+              before,
+              language,
+              after: term.text,
+            })
+          : term.status === "forbidden"
+            ? givenStatus(before, language, term.status)
+            : t("Edited “{term}” ({language})", { term: before, language });
+      return [{ text, detail: t("Other forms: {forms}", { forms: listed(term.forms) }) }];
+    }
+    case "term.remove": {
+      const { text: term, locale } = op.payload as TermRemovePayload;
+      const language = languageOf(locale);
+      return [{ text: t("Removed “{term}” ({language})", { term, language }) }];
+    }
+    case "term.status": {
+      const { text: term, locale, to } = op.payload as TermStatusPayload;
+      return [{ text: givenStatus(term, languageOf(locale), to) }];
+    }
+    case "relation.add": {
+      const { relation, replaces } = op.payload as RelationAddPayload;
+      const link = relationText(relation, nameOf);
+      if (!replaces) return [{ text: t("Added: {link}", { link }), detail: relation.note }];
+      const before = relationText(replaces, nameOf);
+      return [
+        { text: t("Changed {before} to {after}", { before, after: link }), detail: relation.note },
+      ];
+    }
+    case "relation.remove": {
+      const { relation } = op.payload as RelationRemovePayload;
+      if (!relation) return [{ text: t("Removed a link between two terms") }];
+      const link = relationText(relation, nameOf);
+      return [{ text: t("Removed: {link}", { link }), detail: relation.note }];
+    }
+    default:
+      return changeLines(op, nameOf);
+  }
+}
+
+/** The words for a term that got a status. */
+function givenStatus(term: string, language: string, to: TermStatus): string {
+  return t("Changed “{term}” ({language}) to {status}", {
+    term,
+    language,
+    status: termStatusLabel(to),
+  });
+}
+
+/** The words for a term that was added, with its status. */
+function addedText({ text, locale, status }: Term, languageOf: (locale: string) => string): string {
+  const said = { term: text, language: languageOf(locale) };
+  return status
+    ? t("Added “{term}” ({language}) as {status}", { ...said, status: termStatusLabel(status) })
+    : t("Added “{term}” ({language})", said);
 }
 
 type ReleasedChange = LogReleasePayload["changes"][number];

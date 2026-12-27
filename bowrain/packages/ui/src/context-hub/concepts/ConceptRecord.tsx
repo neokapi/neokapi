@@ -21,11 +21,22 @@ import {
   cn,
 } from "@neokapi/ui-primitives";
 import { Check, GitPullRequest, MessageSquare, Pencil, Quote, type LucideIcon } from "lucide-react";
+import { shown } from "@neokapi/project-screens";
+import {
+  changeLines,
+  changeNames,
+  doneLines,
+  type ChangeLine,
+} from "../../components/review/changeLines";
 import { ErrorNotice } from "../../errors";
 import { useConceptComments, useConceptStory, useObservations } from "../../hooks/useConceptsApi";
+import { useLocales } from "../../hooks/useLocales";
 import { useUserDisplayNames, type NameResolver } from "../../hooks/useMembersApi";
+import { changeSetStatusLabel } from "../shell/atoms";
 import type {
+  ChangeSet,
   Comment,
+  ConceptRevision,
   ConceptStoryEntry,
   ConceptStoryKind,
   Observation,
@@ -102,10 +113,19 @@ function storyKindLabel(kind: ConceptStoryKind): string {
 
 function HistoryTab({ conceptId, nameOf }: { conceptId: string; nameOf: NameResolver }) {
   const story = useConceptStory(conceptId);
+  const { getDisplayName } = useLocales();
   // Newest first, the way the rest of the platform reads a record.
   const entries = useMemo(
-    () => [...(story.data?.entries ?? [])].sort((a, b) => b.at.localeCompare(a.at)),
+    () => onceEach(story.data?.entries ?? []).sort((a, b) => b.at.localeCompare(a.at)),
     [story.data],
+  );
+  const conceptName = useMemo(
+    () =>
+      changeNames({
+        ops: entries.flatMap((e) => e.ops ?? []),
+        concept_names: story.data?.concept_names,
+      }),
+    [entries, story.data],
   );
   if (story.error) {
     return (
@@ -127,14 +147,64 @@ function HistoryTab({ conceptId, nameOf }: { conceptId: string; nameOf: NameReso
   return (
     <ul data-slot="concept-history" className="space-y-1.5">
       {entries.map((entry, i) => (
-        <HistoryLine key={`${entry.kind}:${entry.at}:${i}`} entry={entry} nameOf={nameOf} />
+        <HistoryLine
+          key={`${entry.kind}:${entry.at}:${i}`}
+          entry={entry}
+          lines={linesOf(entry, conceptName, getDisplayName)}
+          languageOf={getDisplayName}
+          nameOf={nameOf}
+        />
       ))}
     </ul>
   );
 }
 
-function HistoryLine({ entry, nameOf }: { entry: ConceptStoryEntry; nameOf: NameResolver }) {
+/**
+ * The entries with each change once. A change-set that took effect also has a
+ * revision, which is the one that stays. Where somebody else applied it, both
+ * stay, as the change-set holds who suggested the change.
+ */
+function onceEach(entries: ConceptStoryEntry[]): ConceptStoryEntry[] {
+  const applied = new Map<string, string | undefined>();
+  for (const entry of entries) {
+    if (entry.kind !== "revision") continue;
+    const id = (entry.data as ConceptRevision | undefined)?.changeset_id;
+    if (id) applied.set(id, entry.actor);
+  }
+  return entries.filter(
+    ({ kind, ref = "", actor }) =>
+      kind !== "changeset" || !applied.has(ref) || applied.get(ref) !== actor,
+  );
+}
+
+/** The text of an entry: what a change did, or what it would do while it is not in effect. */
+function linesOf(
+  { kind, ops, summary }: ConceptStoryEntry,
+  conceptName: (conceptId: string) => string,
+  languageOf: (locale: string) => string,
+): ChangeLine[] {
+  const lines = (ops ?? []).flatMap((op) =>
+    kind === "revision" ? doneLines(op, conceptName, languageOf) : changeLines(op, conceptName),
+  );
+  if (lines.length > 0) return lines;
+  if (summary) return [{ text: summary }];
+  return [{ text: kind === "revision" ? t("Changed the term") : storyKindLabel(kind) }];
+}
+
+function HistoryLine({
+  entry,
+  lines,
+  languageOf,
+  nameOf,
+}: {
+  entry: ConceptStoryEntry;
+  lines: ChangeLine[];
+  languageOf: (locale: string) => string;
+  nameOf: NameResolver;
+}) {
   const Icon = STORY_ICONS[entry.kind] ?? Pencil;
+  const status =
+    entry.kind === "changeset" ? (entry.data as ChangeSet | undefined)?.status : undefined;
   const who = entry.actor ? nameOf(entry.actor) : "";
   return (
     <li
@@ -152,9 +222,28 @@ function HistoryLine({ entry, nameOf }: { entry: ConceptStoryEntry; nameOf: Name
         </span>
       </SimpleTooltip>
       <div className="min-w-0 flex-1">
-        <p className="min-w-0 break-words" translate="no">
-          {entry.summary || storyKindLabel(entry.kind)}
-        </p>
+        {lines.map((line, i) => (
+          <div
+            key={i}
+            className="min-w-0 break-words"
+            // Without operations the text is what a person wrote.
+            translate={entry.ops?.length ? undefined : "no"}
+          >
+            <p>
+              {shown(line.text)}
+              {line.locale && (
+                <span className="ml-1.5 text-xs text-muted-foreground">
+                  {languageOf(line.locale)}
+                </span>
+              )}
+            </p>
+            {line.detail && (
+              <p className="text-xs text-muted-foreground" translate="no">
+                {shown(line.detail)}
+              </p>
+            )}
+          </div>
+        ))}
         <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
           {who && (
             <>
@@ -164,6 +253,12 @@ function HistoryLine({ entry, nameOf }: { entry: ConceptStoryEntry; nameOf: Name
             </>
           )}
           <When iso={entry.at} relative />
+          {status && (
+            <>
+              <span aria-hidden>·</span>
+              <span>{changeSetStatusLabel(status)}</span>
+            </>
+          )}
         </p>
       </div>
     </li>
