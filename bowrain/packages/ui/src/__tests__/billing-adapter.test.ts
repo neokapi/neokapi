@@ -52,6 +52,7 @@ describe("billingGetOverview", () => {
         status: "active",
         seat_count: 3,
         stripe_customer_id: "cus_123",
+        stripe_subscription_id: "sub_123",
         trial_ends_at: "2026-07-25T00:00:00Z",
       },
     });
@@ -67,8 +68,9 @@ describe("billingGetOverview", () => {
     expect(overview.credits.resetsAt).toBe("2026-08-01T00:00:00Z");
     // The full multi-bucket balance (plan + trial grant + purchased packs).
     expect(overview.spendableCredits).toBe(2_077_000);
-    // The Manage Subscription button renders only when this is defined.
     expect(overview.stripeCustomerId).toBe("cus_123");
+    // The Manage Subscription button renders only when this is defined.
+    expect(overview.stripeSubscriptionId).toBe("sub_123");
   });
 
   it("falls back to the top-level plan when a workspace has no subscription row", async () => {
@@ -91,6 +93,7 @@ describe("billingGetOverview", () => {
     expect(overview.subscription.seatCount).toBe(1);
     expect(overview.spendableCredits).toBe(200_000);
     expect(overview.stripeCustomerId).toBeUndefined();
+    expect(overview.stripeSubscriptionId).toBeUndefined();
   });
 });
 

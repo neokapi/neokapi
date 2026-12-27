@@ -2,11 +2,11 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -345,38 +345,24 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		}
 	}
 
-	// Look up existing Stripe customer for this workspace.
-	sub, _ := s.BillingStore.GetSubscription(ctx, wsID)
-	var customerID string
-	if sub != nil && sub.StripeCustomerID != "" {
-		customerID = sub.StripeCustomerID
-	}
-
-	// Create a Stripe customer if one doesn't exist yet.
-	if customerID == "" {
-		email, _ := c.Get("email").(string)
-		wsSlug := c.Param("ws")
-		var err error
-		customerID, err = s.StripeClient.CreateCustomer(ctx, wsID, email, wsSlug)
-		if err != nil {
-			return serverErr(c, fmt.Errorf("failed to create stripe customer: %w", err))
-		}
-	}
-
-	// plan and seats ride along on the session (and, via SubscriptionData, on the
-	// subscription) so the checkout.session.completed webhook can apply the right
-	// plan immediately instead of defaulting to Pro and waiting for a subscription
-	// event that may never come.
-	url, err := s.StripeClient.CreateCheckoutSessionWithOptions(customerID, priceID, req.SuccessURL, req.CancelURL, billing.CheckoutOptions{
-		Quantity: int64(seats),
-		Metadata: map[string]string{
-			"workspace_id": wsID,
-			"plan":         string(plan),
-			"seats":        strconv.Itoa(seats),
-		},
-	})
+	// Two requests at the same time could each find no subscription and open a
+	// page for a new one, so they run one after the other.
+	unlock, err := s.BillingStore.LockBilling(ctx, wsID)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	defer unlock()
+
+	page, err := s.openPlanPage(c, billing.PlanRequest{
+		WorkspaceID: wsID,
+		Plan:        plan,
+		PriceID:     priceID,
+		Seats:       seats,
+		SuccessURL:  req.SuccessURL,
+		CancelURL:   req.CancelURL,
+	})
+	if err != nil {
+		return refusedOr(c, http.StatusConflict, err)
 	}
 
 	// Track checkout started event.
@@ -386,12 +372,56 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 			"workspace_id": wsID,
 			"plan":         string(plan),
 			"seats":        seats,
+			"page":         string(page.Kind),
 		})
 	}
 
+	// The apps open checkout_url for every kind of page.
 	return c.JSON(http.StatusOK, map[string]string{
-		"checkout_url": url,
+		"checkout_url": page.URL,
+		"kind":         string(page.Kind),
 	})
+}
+
+// openPlanPage opens the page for a plan request of the workspace's customer in
+// Stripe. The caller has the billing lock of the workspace.
+func (s *Server) openPlanPage(c *echo.Context, req billing.PlanRequest) (billing.PlanPage, error) {
+	ctx := c.Request().Context()
+	sub, err := s.BillingStore.GetSubscription(ctx, req.WorkspaceID)
+	if err != nil && !noSuch(err) {
+		return billing.PlanPage{}, err
+	}
+	if sub != nil {
+		req.CustomerID, req.CurrentSubscriptionID = sub.StripeCustomerID, sub.StripeSubscriptionID
+	}
+	return withStripeCustomer(s, c, req.WorkspaceID, req.CustomerID, func(customerID string) (billing.PlanPage, error) {
+		req.CustomerID = customerID
+		return s.StripeClient.OpenPlanPage(ctx, req)
+	})
+}
+
+// withStripeCustomer runs do for the workspace's customer in Stripe. It creates
+// the customer when the workspace has none, or when Stripe does not have the
+// stored one, and stores it before do runs. So a later request finds what the
+// customer already bought. The caller has the billing lock of the workspace.
+func withStripeCustomer[T any](s *Server, c *echo.Context, wsID, customerID string, do func(customerID string) (T, error)) (T, error) {
+	var none T
+	if customerID != "" {
+		got, err := do(customerID)
+		if !errors.Is(err, billing.ErrNoStripeCustomer) {
+			return got, err
+		}
+	}
+	ctx := c.Request().Context()
+	email, _ := c.Get("email").(string)
+	customerID, err := s.StripeClient.CreateCustomer(ctx, wsID, email, c.Param("ws"))
+	if err != nil {
+		return none, fmt.Errorf("failed to create stripe customer: %w", err)
+	}
+	if err := s.BillingStore.SetStripeCustomer(ctx, wsID, customerID); err != nil {
+		return none, err
+	}
+	return do(customerID)
 }
 
 // checkoutSeats returns the number of seats to bill for a per-seat plan. A seat
@@ -448,6 +478,9 @@ func (s *Server) HandleCreatePortal(c *echo.Context) error {
 	}
 
 	url, err := s.StripeClient.CreatePortalSession(ctx, sub.StripeCustomerID, req.ReturnURL)
+	if errors.Is(err, billing.ErrNoStripeCustomer) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "no active subscription"})
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -514,25 +547,24 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "success_url is required"})
 	}
 
-	// Get or create Stripe customer.
-	sub, _ := s.BillingStore.GetSubscription(ctx, wsID)
+	unlock, err := s.BillingStore.LockBilling(ctx, wsID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	defer unlock()
+	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
+	if err != nil && !noSuch(err) {
+		return serverErr(c, err)
+	}
 	var customerID string
-	if sub != nil && sub.StripeCustomerID != "" {
+	if sub != nil {
 		customerID = sub.StripeCustomerID
 	}
-	if customerID == "" {
-		email, _ := c.Get("email").(string)
-		wsSlug := c.Param("ws")
-		var err error
-		customerID, err = s.StripeClient.CreateCustomer(ctx, wsID, email, wsSlug)
-		if err != nil {
-			return serverErr(c, fmt.Errorf("failed to create stripe customer: %w", err))
-		}
-	}
-
-	url, err := s.StripeClient.CreatePaymentCheckout(ctx, customerID, s.Config.StripeCreditPriceID, req.SuccessURL, req.CancelURL, map[string]string{
-		"workspace_id": wsID,
-		"type":         "credit_pack",
+	url, err := withStripeCustomer(s, c, wsID, customerID, func(customerID string) (string, error) {
+		return s.StripeClient.CreatePaymentCheckout(ctx, customerID, s.Config.StripeCreditPriceID, req.SuccessURL, req.CancelURL, map[string]string{
+			"workspace_id": wsID,
+			"type":         "credit_pack",
+		})
 	})
 	if err != nil {
 		return serverErr(c, err)

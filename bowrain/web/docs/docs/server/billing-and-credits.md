@@ -87,11 +87,13 @@ plan.
 To add a custodian later, first add a seat:
 
 1. Open the workspace settings and choose **Billing**. You need to be the owner.
-2. Choose **Manage Subscription** and raise the quantity of your subscription.
+2. Choose **Manage Subscription** and raise the quantity of your subscription, up to
+   five. You pay the difference for the rest of the month at once.
 3. Give the person the role for their part of the content.
 
-When you reduce the seats, the custodians you have keep their permissions. Bowrain
-rejects the next new one until the seats cover all of them.
+When you reduce the seats, the lower price starts at the end of the period you paid
+for. The custodians you have keep their permissions. Bowrain rejects the next new one
+until the seats cover all of them.
 
 ## AI credits {#ai-credits}
 
@@ -161,11 +163,16 @@ Only the owner can do this. The payment pages are Stripe's.
 | To | Under **Billing** | It takes effect |
 | --- | --- | --- |
 | Subscribe | Select the plan, and pay | When the payment is complete |
-| Move to a higher plan | **Manage Subscription** | At once |
-| Move to a lower plan | **Manage Subscription** | At the end of the period you paid for |
-| Change the card, or cancel | **Manage Subscription** | |
+| Change the plan, for a higher price | Select the plan, and confirm | At once. You pay the difference for the rest of the month |
+| Change the plan, for a lower price | Select the plan, and confirm | At the end of the period you paid for |
+| Change the card | **Manage Subscription** | At once |
+| Cancel | **Manage Subscription** | At the end of the period you paid for |
 
-Your invoices are under **Billing** and in **Manage Subscription**.
+A workspace has one subscription, and each change applies to it. To change it while a
+payment is open, or while a cancellation or an earlier change waits for its date, first
+complete or undo that in **Manage Subscription**.
+
+Your invoices are in **Manage Subscription**.
 
 ### If a payment fails {#if-a-payment-fails}
 

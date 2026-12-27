@@ -40,6 +40,7 @@ chained insert keyed by event ID.
 | Question | Implementation |
 | --- | --- |
 | Is the feature enabled? | `billing/middleware.go` reads the workspace plan and feature overrides. `billing/webhooks.go` handles subscription events and can refresh the cached workspace plan. |
+| Which subscription is the current one? | The `subscriptions` row has its Stripe id. `billing/purchase.go` opens Stripe's page for a purchase or a change, and `billing/webhooks.go` reads the subscription of an event from Stripe before it writes the row. Both run under `BillingStore.LockBilling`, one at a time for a workspace. |
 | Which key is used? | `jobs/resolved_provider.go` separates the provider from its source. The workspace resolver takes the durable workspace ID and saved configuration ID. |
 | Does the call count? | `ResolvedProvider.Metered` delegates to the provider classification. Metered jobs use `jobs/quota.go`. `jobs/quota_reserve.go` can reserve capacity per translation chunk. |
 | Which balance changes? | Platform-key calls use `billing.UsageHooks` for credits. A metered workspace-key call still counts toward the usage limit. `billing/hooks.go` derives the external meter event's idempotency key from a reference for the work. |

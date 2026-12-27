@@ -4,17 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"strconv"
 
 	"github.com/neokapi/neokapi/core/partjoin"
-	"github.com/stripe/stripe-go/v82"
-	"github.com/stripe/stripe-go/v82/billingportal/session"
-	checkoutsession "github.com/stripe/stripe-go/v82/checkout/session"
-	"github.com/stripe/stripe-go/v82/customer"
-	"github.com/stripe/stripe-go/v82/invoice"
+	"github.com/stripe/stripe-go/v87"
 )
 
 // StripeClient wraps the Stripe SDK for billing operations.
@@ -22,23 +19,44 @@ type StripeClient struct {
 	sc *stripe.Client
 }
 
+// StripeOption configures a StripeClient.
+type StripeOption func(*stripeOptions)
+
+type stripeOptions struct {
+	apiURL string
+}
+
+// WithStripeAPI sends the requests to the server at url instead of Stripe. The
+// tests point it at a server of their own.
+func WithStripeAPI(url string) StripeOption {
+	return func(o *stripeOptions) { o.apiURL = url }
+}
+
 // NewStripeClient creates a StripeClient with the given secret key.
-func NewStripeClient(secretKey string) *StripeClient {
-	stripe.Key = secretKey
-	return &StripeClient{
-		sc: stripe.NewClient(secretKey),
+func NewStripeClient(secretKey string, opts ...StripeOption) *StripeClient {
+	var o stripeOptions
+	for _, opt := range opts {
+		opt(&o)
 	}
+	var clientOpts []stripe.ClientOption
+	if o.apiURL != "" {
+		clientOpts = append(clientOpts, stripe.WithBackends(stripe.NewBackendsWithConfig(&stripe.BackendConfig{
+			URL:               stripe.String(o.apiURL),
+			MaxNetworkRetries: stripe.Int64(0),
+		})))
+	}
+	return &StripeClient{sc: stripe.NewClient(secretKey, clientOpts...)}
 }
 
 // CreateCustomer creates a Stripe customer for a workspace.
-func (c *StripeClient) CreateCustomer(_ context.Context, workspaceID, email, name string) (string, error) {
-	params := &stripe.CustomerParams{
+func (c *StripeClient) CreateCustomer(ctx context.Context, workspaceID, email, name string) (string, error) {
+	params := &stripe.CustomerCreateParams{
 		Email: stripe.String(email),
 		Name:  stripe.String(name),
 	}
 	params.AddMetadata("workspace_id", workspaceID)
 
-	cust, err := customer.New(params)
+	cust, err := c.sc.V1Customers.Create(ctx, params)
 	if err != nil {
 		return "", fmt.Errorf("create stripe customer: %w", err)
 	}
@@ -57,62 +75,89 @@ type CheckoutOptions struct {
 	TrialDays int64
 }
 
-// CreateCheckoutSession creates a Stripe Checkout session for subscribing to a plan.
-// metadata is attached to the session (e.g. workspace_id for webhook routing).
-func (c *StripeClient) CreateCheckoutSession(_ context.Context, customerID, priceID, successURL, cancelURL string, metadata ...map[string]string) (string, error) {
-	opts := CheckoutOptions{}
-	if len(metadata) > 0 {
-		opts.Metadata = metadata[0]
-	}
-	return c.CreateCheckoutSessionWithOptions(customerID, priceID, successURL, cancelURL, opts)
-}
-
-// CreateCheckoutSessionWithOptions creates a Stripe Checkout session with full options.
-func (c *StripeClient) CreateCheckoutSessionWithOptions(customerID, priceID, successURL, cancelURL string, opts CheckoutOptions) (string, error) {
-	quantity := max(opts.Quantity, 1)
-	params := &stripe.CheckoutSessionParams{
-		Customer: stripe.String(customerID),
-		Mode:     stripe.String(string(stripe.CheckoutSessionModeSubscription)),
-		LineItems: []*stripe.CheckoutSessionLineItemParams{
-			{
-				Price:    stripe.String(priceID),
-				Quantity: &quantity,
-			},
-		},
-		SuccessURL: stripe.String(successURL),
-		CancelURL:  stripe.String(cancelURL),
-	}
-	for k, v := range opts.Metadata {
-		params.AddMetadata(k, v)
-	}
-	// Also attach metadata to the subscription so webhooks can route events.
-	params.SubscriptionData = &stripe.CheckoutSessionSubscriptionDataParams{}
-	for k, v := range opts.Metadata {
-		params.SubscriptionData.AddMetadata(k, v)
+// CreateCheckoutSessionWithOptions creates a Stripe Checkout session for a
+// subscription and returns the address of its page.
+func (c *StripeClient) CreateCheckoutSessionWithOptions(ctx context.Context, customerID, priceID, successURL, cancelURL string, opts CheckoutOptions) (string, error) {
+	params := &stripe.CheckoutSessionCreateParams{
+		Mode: stripe.String(string(stripe.CheckoutSessionModeSubscription)),
+		// The metadata is on the subscription too, so that webhooks can route its
+		// events.
+		SubscriptionData: &stripe.CheckoutSessionCreateSubscriptionDataParams{Metadata: opts.Metadata},
 	}
 	if opts.TrialDays > 0 {
 		params.SubscriptionData.TrialPeriodDays = new(opts.TrialDays)
 	}
+	return c.createHostedSession(ctx, params, customerID, priceID, max(opts.Quantity, 1), successURL, cancelURL, opts.Metadata)
+}
 
-	sess, err := checkoutsession.New(params)
+// CreatePaymentCheckout creates a one-time payment checkout session (e.g. credit packs).
+func (c *StripeClient) CreatePaymentCheckout(ctx context.Context, customerID, priceID, successURL, cancelURL string, metadata map[string]string) (string, error) {
+	params := &stripe.CheckoutSessionCreateParams{
+		Mode: stripe.String(string(stripe.CheckoutSessionModePayment)),
+	}
+	return c.createHostedSession(ctx, params, customerID, priceID, 1, successURL, cancelURL, metadata)
+}
+
+// createHostedSession creates every Checkout session that has a page at Stripe.
+func (c *StripeClient) createHostedSession(ctx context.Context, params *stripe.CheckoutSessionCreateParams, customerID, priceID string, quantity int64, successURL, cancelURL string, metadata map[string]string) (string, error) {
+	params.Customer = stripe.String(customerID)
+	params.LineItems = []*stripe.CheckoutSessionCreateLineItemParams{{
+		Price:    stripe.String(priceID),
+		Quantity: &quantity,
+	}}
+	params.SuccessURL = stripe.String(successURL)
+	if cancelURL != "" {
+		params.CancelURL = stripe.String(cancelURL)
+	}
+	params.Metadata = metadata
+
+	sess, err := c.sc.V1CheckoutSessions.Create(ctx, params)
+	if noCustomerInStripe(err) {
+		return "", ErrNoStripeCustomer
+	}
 	if err != nil {
-		return "", fmt.Errorf("create checkout session: %w", err)
+		return "", fmt.Errorf("create %s checkout session: %w", stripe.StringValue(params.Mode), err)
 	}
 	return sess.URL, nil
 }
 
 // CreatePortalSession creates a Stripe Customer Portal session for managing subscriptions.
-func (c *StripeClient) CreatePortalSession(_ context.Context, customerID, returnURL string) (string, error) {
-	params := &stripe.BillingPortalSessionParams{
-		Customer:  stripe.String(customerID),
-		ReturnURL: stripe.String(returnURL),
-	}
+func (c *StripeClient) CreatePortalSession(ctx context.Context, customerID, returnURL string) (string, error) {
+	return c.createPortalSession(ctx, customerID, returnURL, nil)
+}
 
-	sess, err := session.New(params)
+// createPortalSession creates a session of the customer portal. Without a flow
+// it opens the portal's first page.
+func (c *StripeClient) createPortalSession(ctx context.Context, customerID, returnURL string, flow *stripe.BillingPortalSessionCreateFlowDataParams) (string, error) {
+	params := &stripe.BillingPortalSessionCreateParams{
+		Customer: stripe.String(customerID),
+		FlowData: flow,
+	}
+	if returnURL != "" {
+		params.ReturnURL = stripe.String(returnURL)
+	}
+	sess, err := c.sc.V1BillingPortalSessions.Create(ctx, params)
+	if noCustomerInStripe(err) {
+		return "", ErrNoStripeCustomer
+	}
 	if err != nil {
 		return "", fmt.Errorf("create portal session: %w", err)
 	}
 	return sess.URL, nil
+}
+
+// missingInStripe reports whether err is Stripe's answer for an object that it
+// does not have.
+func missingInStripe(err error) bool {
+	var serr *stripe.Error
+	return errors.As(err, &serr) && serr.Code == stripe.ErrorCodeResourceMissing
+}
+
+// noCustomerInStripe reports whether Stripe rejected a request because it does
+// not have the customer in it.
+func noCustomerInStripe(err error) bool {
+	serr, ok := errors.AsType[*stripe.Error](err)
+	return ok && serr.Code == stripe.ErrorCodeResourceMissing && serr.Param == "customer"
 }
 
 // ReportMeterEvent sends a meter event to Stripe for usage-based billing.
@@ -159,31 +204,6 @@ func meterEventIdentifier(workspaceID, eventName, op, refID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// CreatePaymentCheckout creates a one-time payment checkout session (e.g. credit packs).
-func (c *StripeClient) CreatePaymentCheckout(_ context.Context, customerID, priceID, successURL, cancelURL string, metadata map[string]string) (string, error) {
-	params := &stripe.CheckoutSessionParams{
-		Customer: stripe.String(customerID),
-		Mode:     stripe.String(string(stripe.CheckoutSessionModePayment)),
-		LineItems: []*stripe.CheckoutSessionLineItemParams{
-			{
-				Price:    stripe.String(priceID),
-				Quantity: stripe.Int64(1),
-			},
-		},
-		SuccessURL: stripe.String(successURL),
-		CancelURL:  stripe.String(cancelURL),
-	}
-	for k, v := range metadata {
-		params.AddMetadata(k, v)
-	}
-
-	sess, err := checkoutsession.New(params)
-	if err != nil {
-		return "", fmt.Errorf("create payment checkout: %w", err)
-	}
-	return sess.URL, nil
-}
-
 // StripeInvoice represents a simplified invoice for API responses.
 type StripeInvoice struct {
 	ID         string `json:"id"`
@@ -197,18 +217,18 @@ type StripeInvoice struct {
 	HostedURL  string `json:"hosted_url"`
 }
 
-// GetInvoices returns recent invoices for a customer.
-func (c *StripeClient) GetInvoices(_ context.Context, customerID string, limit int) ([]StripeInvoice, error) {
-	params := &stripe.InvoiceListParams{
-		Customer: stripe.String(customerID),
-	}
-	params.Filters.AddFilter("limit", "", strconv.Itoa(limit))
+// GetInvoices returns the newest invoices of a customer, at most limit.
+func (c *StripeClient) GetInvoices(ctx context.Context, customerID string, limit int) ([]StripeInvoice, error) {
+	params := &stripe.InvoiceListParams{Customer: stripe.String(customerID)}
+	params.Limit = new(int64(limit))
+	params.Single = true
 
-	iter := invoice.List(params)
-	var invoices []StripeInvoice
-	for iter.Next() {
-		inv := iter.Invoice()
-		si := StripeInvoice{
+	invoices := []StripeInvoice{}
+	for inv, err := range c.sc.V1Invoices.List(ctx, params).All(ctx) {
+		if err != nil {
+			return nil, fmt.Errorf("list invoices: %w", err)
+		}
+		invoices = append(invoices, StripeInvoice{
 			ID:         inv.ID,
 			Number:     inv.Number,
 			Status:     string(inv.Status),
@@ -218,11 +238,7 @@ func (c *StripeClient) GetInvoices(_ context.Context, customerID string, limit i
 			Created:    inv.Created,
 			InvoicePDF: inv.InvoicePDF,
 			HostedURL:  inv.HostedInvoiceURL,
-		}
-		invoices = append(invoices, si)
-	}
-	if err := iter.Err(); err != nil {
-		return nil, fmt.Errorf("list invoices: %w", err)
+		})
 	}
 	return invoices, nil
 }

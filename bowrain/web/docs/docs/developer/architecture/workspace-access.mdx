@@ -74,6 +74,13 @@ its own key can consume part of the usage limit without spending platform
 credits. The engine can run independently of the platform's plans and
 payment provider.
 
+A workspace has at most one current subscription at the payment provider. A
+purchase changes the current one, and starts another only after it has ended.
+The provider sends events late, twice and in any order. So an event only
+starts a read, and the plan follows the state that the provider returns for
+the current subscription. An event for another subscription changes nothing.
+When the current one has ended, a subscription that has started takes its place.
+
 ## Implementation pages {#implementation-pages}
 
 - [Request authority, audit and accounting](/developer/workspace-access)

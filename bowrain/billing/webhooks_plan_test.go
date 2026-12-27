@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/stripe/stripe-go/v82"
+	"github.com/stripe/stripe-go/v87"
 )
 
 // Verify that checkout.session.completed applies the purchased Team plan
@@ -89,7 +89,7 @@ func TestCheckoutCompleted_NilCustomerAndSubscription_NoPanic(t *testing.T) {
 
 	require.Len(t, store.upsertedSubs, 1)
 	assert.Equal(t, PlanPro, store.upsertedSubs[0].Plan)
-	assert.Empty(t, store.upsertedSubs[0].StripeCustomerID)
+	assert.Equal(t, "cus_test", store.upsertedSubs[0].StripeCustomerID, "the customer the workspace has stays")
 	assert.Empty(t, store.upsertedSubs[0].StripeSubscriptionID)
 }
 

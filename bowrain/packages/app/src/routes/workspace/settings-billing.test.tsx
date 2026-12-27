@@ -28,7 +28,8 @@ function open(plan: "pro" | "team", seats: number, bought: boolean) {
     billingGetOverview: {
       subscription: { plan, status: "active", seatCount: seats },
       spendableCredits: 0,
-      stripeCustomerId: bought ? "cus_1" : undefined,
+      stripeCustomerId: "cus_1",
+      stripeSubscriptionId: bought ? "sub_1" : undefined,
     },
     billingGetPlans: {
       plans: ["pro", "team"].map((id) => ({
@@ -79,5 +80,15 @@ describe("the seats on the billing page", () => {
     open(plan, 1, bought);
     await screen.findByText("Your current plan and subscription status");
     expect(screen.queryByText(/custodian seat/)).toBeNull();
+  });
+
+  // A payment that was started and left stores the customer in Stripe.
+  it.each([
+    ["with a subscription", true],
+    ["with a customer only", false],
+  ])("shows Manage Subscription %s: %s", async (_, bought) => {
+    open("pro", 1, bought);
+    await screen.findByText("Your current plan and subscription status");
+    expect(screen.queryByRole("button", { name: "Manage Subscription" }) !== null).toBe(bought);
   });
 });

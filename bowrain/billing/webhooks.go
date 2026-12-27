@@ -2,14 +2,14 @@ package billing
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
-	"time"
 
-	"github.com/stripe/stripe-go/v82"
-	"github.com/stripe/stripe-go/v82/webhook"
+	"github.com/stripe/stripe-go/v87"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
@@ -26,9 +26,30 @@ type EventTracker interface {
 	CaptureEvent(distinctID, event string, properties map[string]any)
 }
 
+// SubscriptionReader reads subscriptions from Stripe. StripeClient implements it.
+type SubscriptionReader interface {
+	// Subscription returns the subscription as Stripe has it now, or
+	// ErrNoStripeSubscription.
+	Subscription(ctx context.Context, id string) (StripeSubscription, error)
+	// UnfinishedSubscriptions returns the customer's subscriptions that have not
+	// ended, the newest first, or ErrNoStripeCustomer.
+	UnfinishedSubscriptions(ctx context.Context, customerID string) ([]StripeSubscription, error)
+}
+
 // WebhookHandler processes Stripe webhook events.
+//
+// A workspace has one current subscription, whose id is in its billing record.
+// Only an event for that subscription changes the workspace. An event for another
+// one changes nothing, with one exception: a subscription that has started
+// becomes the current one when the workspace has none or when the current one has
+// ended.
+//
+// Stripe delivers events late, twice and in any order. So with a
+// SubscriptionReader an event only gives the id of the subscription to look at,
+// and the state comes from Stripe.
 type WebhookHandler struct {
 	store         BillingStore
+	subs          SubscriptionReader
 	planSyncer    WorkspacePlanSyncer
 	notifier      *BillingNotifier
 	tracker       EventTracker
@@ -42,6 +63,12 @@ func NewWebhookHandler(store BillingStore, webhookSecret string) *WebhookHandler
 		store:         store,
 		webhookSecret: webhookSecret,
 	}
+}
+
+// SetSubscriptionReader configures where the state of a subscription is read.
+// Without one, the state is what the event contains.
+func (h *WebhookHandler) SetSubscriptionReader(subs SubscriptionReader) {
+	h.subs = subs
 }
 
 // SetPlanSyncer configures the workspace plan syncer. When set, webhook
@@ -100,16 +127,14 @@ func (h *WebhookHandler) syncPlan(ctx context.Context, workspaceID string, plan 
 // return a non-nil error only for genuine processing failures that should be
 // retried.
 func (h *WebhookHandler) HandleWebhook(payload []byte, signature string) error {
-	// Tolerate Stripe API-version skew. The strict ConstructEvent rejects any
-	// event whose api_version differs from the pinned stripe-go version — so if
-	// the account's (or endpoint's) default drifts from what stripe-go expects,
-	// EVERY live webhook 400s and no plan/credit change ever applies (a silent
-	// billing outage). We read only stable fields (customer/subscription ids and
-	// metadata), so ignoring the mismatch is safe. Belt-and-suspenders: also pin
-	// the webhook endpoint's API version at registration (see the billing
-	// go-live runbook).
-	event, err := webhook.ConstructEventWithOptions(payload, signature, h.webhookSecret,
-		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true})
+	// Accept an event of another API version. By default ConstructEvent rejects
+	// one whose api_version differs from the version of stripe-go, so an endpoint
+	// with another version would get a 400 for every event, and no change of a
+	// plan or of credits would apply. An event's ids and metadata are the same in
+	// each version, and the state of a subscription is read from the API in the
+	// version of stripe-go. The billing go-live runbook also sets the version of
+	// the endpoint when it is registered.
+	event, err := stripe.ConstructEvent(payload, signature, h.webhookSecret, stripe.WithIgnoreAPIVersionMismatch())
 	if err != nil {
 		return fmt.Errorf("verify webhook signature: %w: %w", refusal.New("the webhook's signature does not verify"), err)
 	}
@@ -146,14 +171,13 @@ func (h *WebhookHandler) HandleWebhook(payload []byte, signature string) error {
 // for unhandled types yields HTTP 200 so Stripe does not retry them forever.
 func (h *WebhookHandler) dispatch(ctx context.Context, event stripe.Event) error {
 	switch event.Type {
-	case "checkout.session.completed":
+	case "checkout.session.completed", "checkout.session.async_payment_succeeded":
+		// The second arrives for a payment method that takes time, such as a bank
+		// debit: the session completes first, and the money comes later.
 		return h.handleCheckoutCompleted(ctx, event)
 	case "customer.subscription.created", "customer.subscription.updated":
-		// Stripe emits `created` for a new subscription and only emits `updated`
-		// when something subsequently changes — so a fresh Team purchase can be
-		// followed by no `updated` at all. Both carry the same payload shape, and
-		// the subscription's price metadata is the authoritative plan signal
-		// (planFromSubscription), so both route to the same handler.
+		// Stripe sends `updated` only when something changes after `created`, so a
+		// new subscription can have no `updated` at all. Both have the same shape.
 		return h.handleSubscriptionUpdated(ctx, event)
 	case "customer.subscription.deleted":
 		return h.handleSubscriptionDeleted(ctx, event)
@@ -189,6 +213,11 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 	// naive grant would double-credit a $5 pack on retry. A duplicate delivery
 	// returns granted=false and is a no-op success.
 	if sess.Metadata["type"] == "credit_pack" {
+		if sess.PaymentStatus == stripe.CheckoutSessionPaymentStatusUnpaid {
+			// The money comes later, and checkout.session.async_payment_succeeded
+			// with it.
+			return nil
+		}
 		if _, err := h.store.GrantPurchasedCredits(ctx, workspaceID, CreditPackCredits, sess.ID); err != nil {
 			return fmt.Errorf("grant credits: %w", err)
 		}
@@ -202,67 +231,225 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 		return nil
 	}
 
-	// The plan and seat count come from the session metadata the checkout handler
-	// stamped, because the checkout handler is the only place that chose the
-	// price. Reading them here is what makes a Team purchase land on Team without
-	// waiting for a subsequent subscription event; when that event does arrive it
-	// re-derives the same plan from the price's `bowrain_plan` metadata.
-	plan := planFromMetadata(sess.Metadata)
-
-	// A checkout that lands while the workspace is on the local card-free
-	// trial is a trial conversion (epic 007/018 funnel join).
-	wasTrialing := false
-	if existing, err := h.store.GetSubscription(ctx, workspaceID); err == nil &&
-		existing != nil && existing.Status == "trialing" {
-		wasTrialing = true
+	if event.Type == "checkout.session.async_payment_succeeded" {
+		// The customer.subscription.updated event has the new state.
+		return nil
 	}
 
-	// Stripe can deliver a checkout.session.completed whose customer / subscription
-	// objects are absent (a minimal event, or a non-subscription session that
-	// isn't a credit pack) — dereferencing them directly panics the handler. Nil-
-	// guard both; the subsequent customer.subscription.* events reconcile the ids.
-	var custID, subID string
+	// Stripe can send a session without its customer or subscription object. The
+	// customer.subscription.* events that follow have both ids.
+	state := StripeSubscription{
+		WorkspaceID: workspaceID,
+		Status:      stripe.SubscriptionStatusActive,
+		// The checkout handler stamped the plan and the seats it asked Stripe for.
+		// They apply when the subscription itself cannot be read.
+		Plan:  planFromMetadata(sess.Metadata),
+		Seats: seatsFromMetadata(sess.Metadata),
+	}
 	if sess.Customer != nil {
-		custID = sess.Customer.ID
+		state.CustomerID = sess.Customer.ID
 	}
 	if sess.Subscription != nil {
-		subID = sess.Subscription.ID
+		state.ID = sess.Subscription.ID
+	}
+	if h.subs != nil && state.ID == "" {
+		slog.WarnContext(ctx, "checkout.session.completed without a subscription", "workspace", workspaceID, "session", sess.ID)
+		return nil
 	}
 
-	sub := &Subscription{
-		WorkspaceID:          workspaceID,
-		StripeCustomerID:     custID,
-		StripeSubscriptionID: subID,
-		Plan:                 plan,
-		Status:               "active",
-		SeatCount:            seatsFromMetadata(sess.Metadata),
+	_, after, err := h.applySubscription(ctx, workspaceID, state, fromCheckout)
+	if err != nil || after == nil {
+		return err
 	}
 
-	if err := h.store.UpsertSubscription(ctx, sub); err != nil {
-		return fmt.Errorf("upsert subscription: %w", err)
-	}
-
-	h.syncPlan(ctx, workspaceID, sub.Plan, custID)
-
-	// Track checkout completed conversion (and trial conversion when the
-	// workspace was on the local card-free trial).
 	h.track(workspaceID, analytics.EventCheckoutCompleted, map[string]any{
 		"workspace_id": workspaceID,
-		"customer_id":  custID,
-		"plan":         string(sub.Plan),
-		"seats":        sub.SeatCount,
+		"customer_id":  after.StripeCustomerID,
+		"plan":         string(after.Plan),
+		"seats":        after.SeatCount,
 	})
-	if wasTrialing {
-		h.track(workspaceID, analytics.EventTrialConverted, map[string]any{
-			"workspace_id": workspaceID,
-			"plan":         string(sub.Plan),
-		})
-	}
-
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
 		WorkspaceID: workspaceID,
 		EventType:   "subscription_created",
-		Detail:      fmt.Sprintf("Checkout completed, plan=%s, seats=%d, customer=%s", sub.Plan, sub.SeatCount, custID),
+		Detail:      fmt.Sprintf("Checkout completed, plan=%s, seats=%d, customer=%s", after.Plan, after.SeatCount, after.StripeCustomerID),
+	})
+}
+
+// eventSource is what an event tells about a subscription when its state cannot
+// be read from Stripe.
+type eventSource int
+
+const (
+	fromCheckout eventSource = iota
+	fromUpdate
+	fromDelete
+	fromPaymentFailure
+)
+
+// applySubscription applies the state of a subscription to its workspace and
+// returns the billing record before and after. After is nil when the event
+// changes nothing. See WebhookHandler for the rule.
+func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID string, state StripeSubscription, source eventSource) (before, after *Subscription, err error) {
+	unlock, err := h.store.LockBilling(ctx, workspaceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unlock()
+
+	before, err = h.store.GetSubscription(ctx, workspaceID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, fmt.Errorf("read the workspace's subscription: %w", err)
+	}
+	stored := Subscription{WorkspaceID: workspaceID, Plan: PlanFree, Status: "active"}
+	if err == nil && before != nil {
+		stored = *before
+	}
+
+	var next StripeSubscription
+	var applies bool
+	if h.subs == nil {
+		next, applies = state, appliesFromEvent(stored, state, source)
+	} else if next, applies, err = h.currentInStripe(ctx, stored, state); err != nil {
+		return nil, nil, err
+	}
+	if !applies {
+		return before, nil, h.noteOtherSubscription(ctx, stored, next)
+	}
+
+	after = recordOf(workspaceID, next)
+	if after.StripeCustomerID == "" {
+		after.StripeCustomerID = stored.StripeCustomerID
+	}
+	if err := h.store.UpsertSubscription(ctx, after); err != nil {
+		return nil, nil, fmt.Errorf("upsert subscription: %w", err)
+	}
+	h.syncPlan(ctx, workspaceID, after.Plan, after.StripeCustomerID)
+	// A purchase during the local trial, which needs no card, converts the trial
+	// (epic 007/018 funnel join). The first event about it ends the trial.
+	if stored.Status == "trialing" && stored.StripeSubscriptionID == "" && after.Plan != PlanFree {
+		h.track(workspaceID, analytics.EventTrialConverted, map[string]any{
+			"workspace_id": workspaceID,
+			"plan":         string(after.Plan),
+		})
+	}
+	return before, after, nil
+}
+
+// currentInStripe reads the subscription of an event from Stripe and returns the
+// state that applies to the workspace, and whether it does.
+func (h *WebhookHandler) currentInStripe(ctx context.Context, stored Subscription, event StripeSubscription) (StripeSubscription, bool, error) {
+	state, err := h.readSubscription(ctx, event)
+	if err != nil {
+		return StripeSubscription{}, false, err
+	}
+	if stored.StripeSubscriptionID != "" && stored.StripeSubscriptionID != state.ID {
+		current, err := h.readSubscription(ctx, StripeSubscription{ID: stored.StripeSubscriptionID})
+		if err != nil {
+			return StripeSubscription{}, false, err
+		}
+		return state, current.Finished() && state.Open(), nil
+	}
+	if state.Open() {
+		return state, true, nil
+	}
+	if stored.StripeSubscriptionID == "" || state.Pending() {
+		return state, false, nil
+	}
+	// The current subscription has ended. Another one that has started takes its
+	// place, since the workspace pays for it.
+	customerID := state.CustomerID
+	if customerID == "" {
+		customerID = stored.StripeCustomerID
+	}
+	if customerID == "" {
+		return state, true, nil
+	}
+	rest, err := h.subs.UnfinishedSubscriptions(ctx, customerID)
+	if err != nil && !errors.Is(err, ErrNoStripeCustomer) {
+		return StripeSubscription{}, false, err
+	}
+	for _, s := range rest {
+		if s.Open() && s.WorkspaceID == stored.WorkspaceID {
+			return s, true, nil
+		}
+	}
+	return state, true, nil
+}
+
+// readSubscription reads a subscription from Stripe. One that Stripe does not
+// have has ended.
+func (h *WebhookHandler) readSubscription(ctx context.Context, known StripeSubscription) (StripeSubscription, error) {
+	state, err := h.subs.Subscription(ctx, known.ID)
+	if errors.Is(err, ErrNoStripeSubscription) {
+		known.Status = stripe.SubscriptionStatusCanceled
+		return known, nil
+	}
+	if err != nil {
+		return StripeSubscription{}, err
+	}
+	return state, nil
+}
+
+// appliesFromEvent reports whether an event applies to the workspace when only
+// the event is known.
+func appliesFromEvent(stored Subscription, event StripeSubscription, source eventSource) bool {
+	if stored.StripeSubscriptionID != "" && event.ID != "" && stored.StripeSubscriptionID != event.ID {
+		return false
+	}
+	switch source {
+	case fromUpdate:
+		// After the end of a subscription the record has no id. A late event for
+		// the ended subscription looks like one for a new subscription, and only
+		// the checkout tells them apart.
+		return !event.Pending() && (stored.Status != "canceled" || stored.StripeSubscriptionID != "")
+	default:
+		return true
+	}
+}
+
+// recordOf returns the billing record of a workspace whose current subscription
+// has this state. The record of an ended subscription has no subscription id.
+func recordOf(workspaceID string, s StripeSubscription) *Subscription {
+	if s.Finished() {
+		return &Subscription{
+			WorkspaceID:      workspaceID,
+			StripeCustomerID: s.CustomerID,
+			Plan:             PlanFree,
+			Status:           "canceled",
+			SeatCount:        1,
+		}
+	}
+	plan := PlanFree
+	if s.GivesPlan() {
+		plan = s.Plan
+	}
+	return &Subscription{
+		WorkspaceID:          workspaceID,
+		StripeCustomerID:     s.CustomerID,
+		StripeSubscriptionID: s.ID,
+		Plan:                 plan,
+		Status:               string(s.Status),
+		SeatCount:            max(s.Seats, 1),
+		CurrentPeriodStart:   s.PeriodStart,
+		CurrentPeriodEnd:     s.PeriodEnd,
+		CancelAt:             s.CancelAt,
+	}
+}
+
+// noteOtherSubscription records an open subscription beside the current one, for
+// which the customer pays a second time. An administrator refunds and cancels it.
+func (h *WebhookHandler) noteOtherSubscription(ctx context.Context, stored Subscription, other StripeSubscription) error {
+	slog.InfoContext(ctx, "the event is not for the workspace's current subscription",
+		"workspace", stored.WorkspaceID, "subscription", other.ID, "status", other.Status, "current", stored.StripeSubscriptionID)
+	if !other.Open() || stored.StripeSubscriptionID == "" {
+		return nil
+	}
+	slog.ErrorContext(ctx, "the workspace has two open subscriptions in Stripe",
+		"workspace", stored.WorkspaceID, "current", stored.StripeSubscriptionID, "other", other.ID)
+	return h.store.RecordBillingEvent(ctx, &BillingEvent{
+		WorkspaceID: stored.WorkspaceID,
+		EventType:   "second_subscription",
+		Detail:      fmt.Sprintf("Subscription %s (%s) is open beside the current one %s", other.ID, other.Status, stored.StripeSubscriptionID),
 	})
 }
 
@@ -290,120 +477,75 @@ func seatsFromMetadata(md map[string]string) int {
 }
 
 func (h *WebhookHandler) handleSubscriptionUpdated(ctx context.Context, event stripe.Event) error {
-	var stripeSub stripe.Subscription
-	if err := json.Unmarshal(event.Data.Raw, &stripeSub); err != nil {
-		return fmt.Errorf("unmarshal subscription: %w", err)
+	state, err := subscriptionOf(event)
+	if err != nil {
+		return err
 	}
-
-	// Look up existing subscription by stripe customer ID.
-	workspaceID := stripeSub.Metadata["workspace_id"]
-	if workspaceID == "" {
-		slog.Info("subscription.updated: no workspace_id in metadata for sub", "value", stripeSub.ID)
+	if state.WorkspaceID == "" {
+		slog.InfoContext(ctx, "a subscription event without workspace_id in the metadata", "type", event.Type, "subscription", state.ID)
 		return nil
 	}
-
-	// A canceled subscription is terminal. Stripe does not guarantee event
-	// ordering, so a `subscription.updated` (status active) can be delivered
-	// AFTER the `subscription.deleted` that canceled it — and a blind upsert would
-	// resurrect the workspace to its paid plan with no live Stripe subscription
-	// behind it (Team service for free). Reactivation always arrives as a fresh
-	// checkout with a NEW subscription id, never as a stale update to the
-	// canceled one, so ignoring updates for a locally-terminal subscription is
-	// safe. `deleted` clears stripe_subscription_id, so that empty id is the
-	// tombstone we key on.
-	if existing, err := h.store.GetSubscription(ctx, workspaceID); err == nil &&
-		existing != nil && existing.Status == "canceled" && existing.StripeSubscriptionID == "" {
-		slog.Info("ignoring subscription.updated for a canceled subscription",
-			"workspace", workspaceID, "event_sub", stripeSub.ID)
-		return nil
+	before, after, err := h.applySubscription(ctx, state.WorkspaceID, state, fromUpdate)
+	if err != nil || after == nil {
+		return err
 	}
-
-	// Determine plan from price metadata or price ID.
-	plan := planFromSubscription(&stripeSub)
-	seatCount := 1
-	if len(stripeSub.Items.Data) > 0 {
-		seatCount = max(int(stripeSub.Items.Data[0].Quantity), 1)
+	if after.Status == "canceled" {
+		return h.recordEnd(ctx, before, after)
 	}
-
-	sub := &Subscription{
-		WorkspaceID:          workspaceID,
-		StripeCustomerID:     stripeSub.Customer.ID,
-		StripeSubscriptionID: stripeSub.ID,
-		Plan:                 plan,
-		Status:               string(stripeSub.Status),
-		SeatCount:            seatCount,
-	}
-
-	// Extract period from the first subscription item.
-	if len(stripeSub.Items.Data) > 0 {
-		item := stripeSub.Items.Data[0]
-		if item.CurrentPeriodEnd > 0 {
-			sub.CurrentPeriodEnd = time.Unix(item.CurrentPeriodEnd, 0)
-		}
-		if item.CurrentPeriodStart > 0 {
-			sub.CurrentPeriodStart = time.Unix(item.CurrentPeriodStart, 0)
-		}
-	}
-
-	if stripeSub.CancelAt > 0 {
-		t := time.Unix(stripeSub.CancelAt, 0)
-		sub.CancelAt = &t
-	}
-
-	if err := h.store.UpsertSubscription(ctx, sub); err != nil {
-		return fmt.Errorf("upsert subscription: %w", err)
-	}
-
-	h.syncPlan(ctx, workspaceID, plan, stripeSub.Customer.ID)
-
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
-		WorkspaceID: workspaceID,
+		WorkspaceID: after.WorkspaceID,
 		EventType:   "subscription_updated",
-		Detail:      fmt.Sprintf("Plan=%s, status=%s, seats=%d", plan, stripeSub.Status, seatCount),
+		Detail:      fmt.Sprintf("Plan=%s, status=%s, seats=%d", after.Plan, after.Status, after.SeatCount),
 	})
 }
 
 func (h *WebhookHandler) handleSubscriptionDeleted(ctx context.Context, event stripe.Event) error {
-	var stripeSub stripe.Subscription
-	if err := json.Unmarshal(event.Data.Raw, &stripeSub); err != nil {
-		return fmt.Errorf("unmarshal subscription: %w", err)
+	state, err := subscriptionOf(event)
+	if err != nil {
+		return err
 	}
-
-	workspaceID := stripeSub.Metadata["workspace_id"]
-	if workspaceID == "" {
-		slog.Info("subscription.deleted: no workspace_id in metadata for sub", "value", stripeSub.ID)
+	if state.WorkspaceID == "" {
+		slog.InfoContext(ctx, "a subscription event without workspace_id in the metadata", "type", event.Type, "subscription", state.ID)
 		return nil
 	}
-
-	// Downgrade to Free.
-	sub := &Subscription{
-		WorkspaceID:          workspaceID,
-		StripeCustomerID:     stripeSub.Customer.ID,
-		StripeSubscriptionID: "",
-		Plan:                 PlanFree,
-		Status:               "canceled",
-		SeatCount:            1,
+	state.Status = stripe.SubscriptionStatusCanceled
+	before, after, err := h.applySubscription(ctx, state.WorkspaceID, state, fromDelete)
+	if err != nil || after == nil {
+		return err
 	}
-
-	if err := h.store.UpsertSubscription(ctx, sub); err != nil {
-		return fmt.Errorf("upsert subscription: %w", err)
+	if after.Status != "canceled" {
+		return h.store.RecordBillingEvent(ctx, &BillingEvent{
+			WorkspaceID: after.WorkspaceID,
+			EventType:   "subscription_updated",
+			Detail: fmt.Sprintf("Subscription %s ended, and %s takes its place. Plan=%s, status=%s, seats=%d",
+				state.ID, after.StripeSubscriptionID, after.Plan, after.Status, after.SeatCount),
+		})
 	}
+	return h.recordEnd(ctx, before, after)
+}
 
-	h.syncPlan(ctx, workspaceID, PlanFree, stripeSub.Customer.ID)
-
-	// The plan being cancelled: deleted-subscription payloads may omit items,
-	// so guard before deriving from price metadata.
-	cancelledPlan := PlanFree
-	if stripeSub.Items != nil {
-		cancelledPlan = planFromSubscription(&stripeSub)
+// subscriptionOf reads the subscription in an event.
+func subscriptionOf(event stripe.Event) (StripeSubscription, error) {
+	var sub stripe.Subscription
+	if err := json.Unmarshal(event.Data.Raw, &sub); err != nil {
+		return StripeSubscription{}, fmt.Errorf("unmarshal subscription: %w", err)
 	}
-	h.track(workspaceID, analytics.EventSubscriptionCancelled, map[string]any{
-		"workspace_id": workspaceID,
-		"plan":         string(cancelledPlan),
+	return stripeSubscription(&sub), nil
+}
+
+// recordEnd records that the workspace's subscription ended and the workspace is
+// on Free.
+func (h *WebhookHandler) recordEnd(ctx context.Context, before, after *Subscription) error {
+	ended := PlanFree
+	if before != nil {
+		ended = before.Plan
+	}
+	h.track(after.WorkspaceID, analytics.EventSubscriptionCancelled, map[string]any{
+		"workspace_id": after.WorkspaceID,
+		"plan":         string(ended),
 	})
-
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
-		WorkspaceID: workspaceID,
+		WorkspaceID: after.WorkspaceID,
 		EventType:   "subscription_deleted",
 		Detail:      "Subscription canceled, downgraded to free",
 	})
@@ -446,25 +588,29 @@ func (h *WebhookHandler) handlePaymentFailed(ctx context.Context, event stripe.E
 	}
 
 	workspaceID := inv.Metadata["workspace_id"]
-	if workspaceID == "" && inv.Parent != nil && inv.Parent.SubscriptionDetails != nil {
-		workspaceID = inv.Parent.SubscriptionDetails.Metadata["workspace_id"]
+	var state StripeSubscription
+	if inv.Parent != nil && inv.Parent.SubscriptionDetails != nil {
+		if workspaceID == "" {
+			workspaceID = inv.Parent.SubscriptionDetails.Metadata["workspace_id"]
+		}
+		if inv.Parent.SubscriptionDetails.Subscription != nil {
+			state.ID = inv.Parent.SubscriptionDetails.Subscription.ID
+		}
 	}
 	if workspaceID == "" {
 		slog.Info("invoice.payment_failed: no workspace_id for invoice", "value", inv.ID)
 		return nil
 	}
 
-	// Update subscription status to past_due.
-	existing, err := h.store.GetSubscription(ctx, workspaceID)
-	if err == nil && existing != nil {
-		existing.Status = "past_due"
-		if err := h.store.UpsertSubscription(ctx, existing); err != nil {
-			slog.Info("failed to set past_due for workspace", "id", workspaceID, "error", err)
-		}
+	pastDue, err := h.applyPaymentFailure(ctx, workspaceID, state)
+	if err != nil {
+		return err
 	}
 
-	// Send payment failed email notification.
-	if h.notifier != nil && inv.CustomerEmail != "" {
+	// The email tells the owner to change the card before the plan ends. It is
+	// for a payment of the current subscription only: a declined first payment, or
+	// a declined change of the plan, was on the owner's own screen.
+	if pastDue && h.notifier != nil && inv.CustomerEmail != "" {
 		h.notifier.NotifyPaymentFailed(ctx, inv.CustomerEmail, workspaceID)
 	}
 
@@ -479,9 +625,45 @@ func (h *WebhookHandler) handlePaymentFailed(ctx context.Context, event stripe.E
 	})
 }
 
+// applyPaymentFailure applies a failed payment to the workspace's current
+// subscription and reports whether that subscription is now past due.
+func (h *WebhookHandler) applyPaymentFailure(ctx context.Context, workspaceID string, state StripeSubscription) (pastDue bool, err error) {
+	if h.subs != nil {
+		if state.ID == "" {
+			return false, nil
+		}
+		_, after, err := h.applySubscription(ctx, workspaceID, state, fromPaymentFailure)
+		if err != nil || after == nil {
+			return false, err
+		}
+		return after.Status == string(stripe.SubscriptionStatusPastDue) || after.Status == string(stripe.SubscriptionStatusUnpaid), nil
+	}
+
+	unlock, err := h.store.LockBilling(ctx, workspaceID)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	existing, err := h.store.GetSubscription(ctx, workspaceID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && existing == nil) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the workspace's subscription: %w", err)
+	}
+	if existing.Status == "trialing" || !appliesFromEvent(*existing, state, fromPaymentFailure) {
+		return false, nil
+	}
+	existing.Status = string(stripe.SubscriptionStatusPastDue)
+	if err := h.store.UpsertSubscription(ctx, existing); err != nil {
+		return false, fmt.Errorf("upsert subscription: %w", err)
+	}
+	return true, nil
+}
+
 // planFromSubscription determines the Plan from a Stripe subscription's price metadata.
 func planFromSubscription(sub *stripe.Subscription) Plan {
-	if len(sub.Items.Data) == 0 {
+	if sub.Items == nil || len(sub.Items.Data) == 0 {
 		return PlanFree
 	}
 

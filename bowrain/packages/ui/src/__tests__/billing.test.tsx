@@ -62,6 +62,8 @@ describe("SubscriptionBadge", () => {
   it.each<[BillingStatus, string]>([
     ["active", "Active"],
     ["trialing", "Trial"],
+    ["unpaid", "Unpaid"],
+    ["paused", "Paused"],
     ["past_due", "Past Due"],
     ["canceled", "Canceled"],
   ])("renders status label '%s' when provided", (status, label) => {
