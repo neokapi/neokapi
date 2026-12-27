@@ -96,16 +96,14 @@ export function PreProcessSurface({
   const resultLine = (stats?: TranslationStats) =>
     stats ? (
       <span className="text-xs text-success" data-testid="preprocess-result">
-        <Plural count={stats.filled_blocks}>
-          <One>Filled {stats.filled_blocks} text.</One>
-          <Other>Filled {stats.filled_blocks} texts.</Other>
-        </Plural>{" "}
-        {stats.kept_blocks > 0 && (
-          <Plural count={stats.kept_blocks}>
-            <One>{stats.kept_blocks} already had a translation.</One>
-            <Other>{stats.kept_blocks} already had a translation.</Other>
-          </Plural>
-        )}
+        {t("{count, plural, one {Filled # text.} other {Filled # texts.}}", {
+          count: stats.filled_blocks,
+        })}{" "}
+        {stats.kept_blocks > 0 &&
+          t(
+            "{count, plural, one {# already had a translation.} other {# already had a translation.}}",
+            { count: stats.kept_blocks },
+          )}
       </span>
     ) : null;
 
