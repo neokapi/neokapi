@@ -194,14 +194,11 @@ const config: Config = {
   clientModules: ["./src/clientModules/analytics.ts"],
 
   markdown: {
-    mermaid: true,
     hooks: {
       onBrokenMarkdownLinks: "warn",
       onBrokenMarkdownImages: "warn",
     },
   },
-
-  themes: ["@docusaurus/theme-mermaid"],
 
   presets: [
     [
@@ -546,9 +543,6 @@ const config: Config = {
       theme: prismThemes.github,
       darkTheme: prismThemes.dracula,
       additionalLanguages: ["go", "protobuf", "yaml", "bash", "json"],
-    },
-    mermaid: {
-      theme: { light: "neutral", dark: "dark" },
     },
   } satisfies Preset.ThemeConfig,
 };

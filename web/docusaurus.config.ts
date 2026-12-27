@@ -254,14 +254,11 @@ const config: Config = {
   clientModules: ["./src/clientModules/analytics.ts"],
 
   markdown: {
-    mermaid: true,
     hooks: {
       onBrokenMarkdownLinks: linkIntegrity,
       onBrokenMarkdownImages: linkIntegrity,
     },
   },
-
-  themes: ["@docusaurus/theme-mermaid"],
 
   plugins: [
     // The index of the search in the menu (src/theme/SearchBar.tsx).
@@ -1619,9 +1616,6 @@ const config: Config = {
       theme: prismThemes.github,
       darkTheme: prismThemes.dracula,
       additionalLanguages: ["go", "protobuf", "yaml", "bash", "json"],
-    },
-    mermaid: {
-      theme: { light: "neutral", dark: "dark" },
     },
   } satisfies Preset.ThemeConfig,
 };
