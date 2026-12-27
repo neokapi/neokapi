@@ -41,8 +41,14 @@ ls -ld ~/Library/Developer/CoreSimulator/Devices/*/data/Containers/Bundle/Applic
 
 ```bash
 SIM=<udid from the list>; xcrun simctl boot "$SIM"
-vpr ios --no-bundler --device "iPhone 17 Pro"   # prebuild into ios/ and pod install: 2 min
+rm -rf ios      # an ios/ that is there already keeps the domain it was made with
+BOWRAIN_LINK_DOMAIN=localhost vpr ios --no-bundler --device "iPhone 17 Pro"   # prebuild and pod install: 2 min
 ```
+
+Maestro opens a page on the app's link domain (`/__maestro_swc_refresh`), and
+iOS fetches the association file of that domain. `BOWRAIN_LINK_DOMAIN` sets
+the domain for this build, so neither request goes to `app.bowrain.cloud`.
+Never set it for `eas build` or `eas update`: it changes the runtime version.
 
 With Xcode 27.2 this ends with `CommandError: No code signing certificates are
 available to use`, with `--device` and without it. Xcode 27's `xcrun devicectl
