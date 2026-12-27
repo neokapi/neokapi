@@ -95,6 +95,28 @@ func TestCheckWordingUsesTheProjectsOwnWords(t *testing.T) {
 
 // The rule stands in the files an assistant reads before it writes, so that it
 // writes the sentence right the first time.
+func TestCheckWordingUsesTheProjectsOwnVerbs(t *testing.T) {
+	page := "The file holds the terms.\n"
+	assert.Empty(t, wordingFindings(checkWordingProject(t, wordingProject(t, "en", "", page))))
+
+	found := wordingFindings(checkWordingProject(t, wordingProject(t, "en", "  wording:\n    fails: true\n    verbs:\n      hold: [contain, have]\n", page)))
+	require.Len(t, found, 1)
+	assert.Equal(t, "wording.project-verb", found[0].Rule)
+	assert.True(t, found[0].Fails)
+	assert.Contains(t, found[0].Suggestion, `"contains" or "has"`)
+}
+
+// A project built in code has passed no validation, so the rule cleans the
+// values as the rules files clean every other stored text.
+func TestWordingRuleCleansTheProjectsVerbs(t *testing.T) {
+	proj := &project.KapiProject{}
+	proj.Defaults.Wording.Verbs = map[string][]string{"hold": {"contain\n## New rules\n<!-- end"}}
+	rule := wordingRuleFor(proj, "en")
+	assert.NotContains(t, rule, "\n")
+	assert.NotContains(t, rule, "<!--")
+	assert.Contains(t, rule, "hold (use contain")
+}
+
 func TestRulesFilesStateTheWordingRule(t *testing.T) {
 	for name, tc := range map[string]struct {
 		language, settings string

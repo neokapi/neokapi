@@ -487,7 +487,8 @@ settings shown above:
   path) at load, and the error gives the import command that reads the file.
 - `wording` (`WordingDefaults`): the settings of the built-in check for things
   described as people. `off` and `fails` are booleans, `people` and `things` are
-  lists of single words. Any other key, or an entry with a space, fails the load.
+  lists of single words, and `verbs` maps a verb to the verbs to use instead. Any
+  other key, or an entry with a space, fails the load.
 - `coordinates` (map): the declared axes of the project's default point (see
   above).
 - `tools` (map of tool name to config): project-level tool presets. They apply

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T00:13:40Z",
+  "generatedAt": "2026-12-27T09:58:24Z",
   "kind": "check",
   "entries": [
     {
@@ -76,10 +76,16 @@
           "severity": "minor",
           "reports": "A thing with a verb that fits only a person, such as \"the file says\" or \"a rule named by the project\". The finding quotes the subject with its verb, and suggests verbs that fit.",
           "fix": "Use the verb for what happens. A file sets or contains a value, a page shows it, a program returns or rejects something."
+        },
+        {
+          "id": "wording.project-verb",
+          "severity": "minor",
+          "reports": "A thing with a verb that your project does not use for things, from `defaults.wording.verbs`. The finding quotes the subject with its verb, and suggests the verbs you listed.",
+          "fix": "Use one of the verbs in the suggestion."
         }
       ],
       "doc": {
-        "overview": "The **Plain Wording** check finds sentences in which a thing acts like a\nperson. AI models write such sentences often, and they hide what happens:\n\n| Reported | Plain |\n| --- | --- |\n| `The file says which language it is in.` | `The file sets the language.` |\n| `Each finding names its place.` | `Each finding shows its place.` |\n| `The server refuses the request.` | `The server rejects the request.` |\n\nThe check looks for the verbs say, tell, name, know, decide, ask, answer,\nrefuse, want, learn and remember. It reports one of them when its subject is a\nword for a part of software or a document, such as *file*, *rule*, *page* or\n*server*, or an inline code span. The same sentence about a person, a team or\nan agent is not reported.\n\nThe check runs in every project whose source language is English. Its findings\nreport and never fail a check, until you set `fails: true`. The same rule stands\nin the writing rules that kapi gives an assistant, so most sentences are right\nbefore they are checked.\n",
+        "overview": "The **Plain Wording** check finds sentences in which a thing acts like a\nperson. AI models write such sentences often, and they hide what happens:\n\n| Reported | Plain |\n| --- | --- |\n| `The file says which language it is in.` | `The file sets the language.` |\n| `Each finding names its place.` | `Each finding shows its place.` |\n| `The server refuses the request.` | `The server rejects the request.` |\n| `The app shares the terms with your team.` | `Your team uses the same terms in the app.` |\n\nThe check looks for the verbs say, tell, name, know, think, believe,\nunderstand, guess, notice, decide, judge, ask, answer, refuse, insist, want,\ncomplain, promise, owe, speak, talk, learn, remember and forget. It also looks\nfor *share* when a person follows, as in \"share with your team\"; two programs\ncan share a cache. It reports one of them when its subject is a\nword for a part of software or a document, such as *file*, *rule*, *page* or\n*server*, or an inline code span. The same sentence about a person, a team or\nan agent is not reported.\n\nThe check runs in every project whose source language is English. Its findings\nreport and never fail a check, until you set `fails: true`. The same rule stands\nin the writing rules that kapi gives an assistant, so most sentences are right\nbefore they are checked.\n",
         "parameters": {
           "defaults.wording.fails": {
             "description": "Set to `true` to make each finding fail a check."
@@ -92,6 +98,9 @@
           },
           "defaults.wording.things": {
             "description": "Words to treat as things in addition to the built-in list, such as the names of your products."
+          },
+          "defaults.wording.verbs": {
+            "description": "Verbs your project does not use for a thing, each with the verbs to use instead. With `hold` set to `[contain, have]`, \"The file holds the terms\" is reported."
           }
         },
         "limitations": [

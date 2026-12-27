@@ -30,33 +30,42 @@ func flagged(t *testing.T, o WordingOptions, text string) []string {
 func TestPlainWordingFindsThingsDescribedAsPeople(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
-		"Each finding names its place.":                                 "names",
-		"The file says which language it is in.":                        "says",
-		"The rule decides whether the check fails.":                     "decides",
-		"The server refuses the change.":                                "refuses",
-		"The command asks for a language.":                              "asks",
-		"The app knows the project's languages.":                        "knows",
-		"The app also knows the project's languages.":                   "knows",
-		"The error message names the file.":                             "names",
-		"`kapi check` tells you what to fix.":                           "tells",
-		"The two rules say different things.":                           "say",
-		"Files name their language.":                                    "name",
-		"The file must name the language.":                              "name",
-		"The page does not say when the check ran.":                     "say",
-		"The page doesn’t say when the check ran.":                      "say",
-		"It names the file.":                                            "names",
-		"You open the file. It names the language.":                     "names",
-		"If you open a file, the page says when it changed.":            "says",
-		"Choose a rule that decides whether the check fails.":           "decides",
-		"The manifest, which names the languages, is in the root.":      "names",
-		"The rule for a file decides the outcome.":                      "decides",
-		"For each block the tool decides whether to translate it.":      "decides",
-		"The folder is the one named by the setting.":                   "named",
-		"A person reads the page, and the page tells them what to do.":  "tells",
-		"Otherwise the file says nothing.":                              "says",
-		"All the files say which language they are in.":                 "say",
-		"What the file says is what the reader gets.":                   "says",
-		"The person who owns the file reads what the error says there.": "says",
+		"Each finding names its place.":                                             "names",
+		"The file says which language it is in.":                                    "says",
+		"The rule decides whether the check fails.":                                 "decides",
+		"The server refuses the change.":                                            "refuses",
+		"The command asks for a language.":                                          "asks",
+		"The app knows the project's languages.":                                    "knows",
+		"The app also knows the project's languages.":                               "knows",
+		"The error message names the file.":                                         "names",
+		"`kapi check` tells you what to fix.":                                       "tells",
+		"The two rules say different things.":                                       "say",
+		"Files name their language.":                                                "name",
+		"The file must name the language.":                                          "name",
+		"The page does not say when the check ran.":                                 "say",
+		"The page doesn’t say when the check ran.":                                  "say",
+		"It names the file.":                                                        "names",
+		"You open the file. It names the language.":                                 "names",
+		"If you open a file, the page says when it changed.":                        "says",
+		"Choose a rule that decides whether the check fails.":                       "decides",
+		"The manifest, which names the languages, is in the root.":                  "names",
+		"The rule for a file decides the outcome.":                                  "decides",
+		"For each block the tool decides whether to translate it.":                  "decides",
+		"The folder is the one named by the setting.":                               "named",
+		"A person reads the page, and the page tells them what to do.":              "tells",
+		"Otherwise the file says nothing.":                                          "says",
+		"All the files say which language they are in.":                             "say",
+		"What the file says is what the reader gets.":                               "says",
+		"The person who owns the file reads what the error says there.":             "says",
+		"The server shares your terms with the whole team.":                         "shares",
+		"The app shares your drafts, notes and files with colleagues.":              "shares",
+		"The server, built for teams, shares the terms with a team and its agents.": "shares",
+		"The page, however, does not say when the check ran.":                       "say",
+		"The app thinks that you are offline.":                                      "thinks",
+		"The parser understands both spellings.":                                    "understands",
+		"The compiler complains about the type.":                                    "complains",
+		"The app talks to the server.":                                              "talks",
+		"The tool guesses the language of the file.":                                "guesses",
 	} {
 		t.Run(text, func(t *testing.T) {
 			t.Parallel()
@@ -90,6 +99,20 @@ func TestPlainWordingLeavesOtherTextAlone(t *testing.T) {
 		"The file is known to be large.",
 		"A guide to learn the framework.",
 		"Three rules to know the basics.",
+		"The function returns a promise.",
+		"The notice on the page is short.",
+		// Two things can share something, and people share with each other.
+		"The two programs share a cache.",
+		"The module shares its cache with the server.",
+		"The cache is shared by the server.",
+		"The function returns the cells that share an edge with cell i.",
+		"The projects share the terms, and you work with a colleague.",
+		"The team shares its terms with the agents.",
+		"You share the file with your team.",
+		// The verb after an insertion belongs to a person or to the reader.
+		"The owner of the file, for example, decides.",
+		"The reviewer opens the file, reads the page, asks for help.",
+		"In the files, for example, name the language.",
 		// The subject cannot be read.
 		"{name} says hello.",
 		// The verb fits a thing.
@@ -149,6 +172,42 @@ func TestPlainWordingSettings(t *testing.T) {
 	assert.True(t, failing[0].Fails)
 }
 
+func TestPlainWordingUsesTheProjectsOwnVerbs(t *testing.T) {
+	t.Parallel()
+	own := WordingOptions{Verbs: map[string][]string{"hold": {"contain", "have"}, "carry": {"include"}, "sit": {"be"}, "travel": nil}}
+
+	for text, want := range map[string][2]string{
+		"The file holds the terms.":          {`"The file holds": this project does not use "hold" for a thing`, `Use "contains" or "has"`},
+		"The files hold the terms.":          {`"The files hold": this project does not use "hold" for a thing`, `Use "contain" or "have"`},
+		"The terms are held by the server.":  {`"held by the server": this project does not use "hold" for a thing`, `Use "contained" or "had"`},
+		"Each block carries an id.":          {`"Each block carries": this project does not use "carry" for a thing`, `Use "includes"`},
+		"The page sits in the root.":         {`"The page sits": this project does not use "sit" for a thing`, `Use "is"`},
+		"The rule travels with the project.": {`"The rule travels": this project does not use "travel" for a thing`, "Use the verb for what happens"},
+	} {
+		got := wordingFindings(t, own, CanaryBlock(text))
+		require.Len(t, got, 1, text)
+		assert.Equal(t, CategoryProjectVerb, got[0].Category, text)
+		assert.Equal(t, want, [2]string{got[0].Message, got[0].Suggestion}, text)
+		assert.Empty(t, wordingFindings(t, WordingOptions{}, CanaryBlock(text)), "only the project avoids the verb: %s", text)
+	}
+	for _, text := range []string{
+		"The reviewer holds the lock.",
+		"You carry the change over by hand.",
+		"The hold on the page is released.",
+		"The file contains the terms.",
+	} {
+		assert.Empty(t, wordingFindings(t, own, CanaryBlock(text)), text)
+	}
+	assert.Equal(t, []string{"says"}, flagged(t, own, "The file says so."), "the built-in verbs still apply")
+}
+
+func TestWordingRuleWithTheProjectsVerbs(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, WordingRule, WordingRuleWith(nil))
+	assert.Equal(t, WordingRule+" In this project, do not use these verbs for a thing either: hold (use contain or have), travel.",
+		WordingRuleWith(map[string][]string{"travel": nil, "hold": {"contain", "have"}}))
+}
+
 func TestPlainWordingSuggestsFittingVerbs(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
@@ -159,6 +218,8 @@ func TestPlainWordingSuggestsFittingVerbs(t *testing.T) {
 		"The command asks for a language.":        `Use the verb for what happens, such as "requires", "prompts for" or "requests"`,
 		"The server refuses the change.":          `Use the verb for what happens, such as "rejects" or "blocks"`,
 		"The app can remember the last language.": `Use the verb for what happens, such as "store" or "keep"`,
+		"The setting is forgotten by the app.":    `Use the verb for what happens, such as "deleted" or "dropped"`,
+		"The app thinks that you are offline.":    `Use the verb for what happens, such as "treats it as" or "expects"`,
 	} {
 		got := wordingFindings(t, WordingOptions{}, CanaryBlock(text))
 		require.Len(t, got, 1, text)

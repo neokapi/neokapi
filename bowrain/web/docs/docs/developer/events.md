@@ -78,7 +78,7 @@ webhook delivery live in `bowrain/event`.
 | `work.tried_again`           | A person sent work that needed a person back to drafting |
 | `work.rechecked`             | A person asked for a stream's translations to be checked again |
 | `item.converged`             | Items were found current                       |
-| `language.passed_check` / `language.fell_behind` | A language owes no work on a quiet stream, or owes work again |
+| `language.passed_check` / `language.fell_behind` | A language has no work left on a quiet stream, or has work again |
 | `flow.started`               | A flow begins execution                        |
 | `flow.failed`                | A background job fails for good, after any retries; it drives the [job-failure notice](/server/automation#when-a-job-fails) |
 | `flow.completed`             | Declared; no execution path emits it, so no automation trigger fires on a flow finishing |

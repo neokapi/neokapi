@@ -116,7 +116,7 @@ func SourceChecks() []SourceCheck {
 			CategoryEmpty, CategoryLeadingWhitespace, CategoryTrailingWhitespace,
 			CategoryDoubleSpaces, CategoryDoubledWord, CategoryControlChar,
 		}},
-		{ID: PlainWordingID, Family: FamilyWording, Categories: []string{CategoryThingAsPerson}},
+		{ID: PlainWordingID, Family: FamilyWording, Categories: []string{CategoryThingAsPerson, CategoryProjectVerb}},
 		{ID: SourceLengthID, Family: FamilyLength, Categories: []string{CategoryMaxChars, CategoryMaxLines, CategoryMaxWords, CategoryMaxSeconds}},
 		{ID: SourcePatternID, Family: FamilyPattern, Categories: []string{CategoryForbiddenPattern, CategoryPatternMissing}},
 		{ID: CommentStyleID, Family: FamilyComment, Categories: []string{CategorySentenceLength, CategoryCommentLength, CategoryCommentDensity}},

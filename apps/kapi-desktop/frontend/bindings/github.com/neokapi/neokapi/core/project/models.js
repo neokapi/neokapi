@@ -2350,6 +2350,16 @@ export class WordingDefaults {
              */
             this["things"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Verbs are verbs this project does not use for a thing, in addition to
+             * the built-in ones. The key is the verb as in "to hold", and the value
+             * lists the verbs to use instead.
+             * @member
+             * @type {{ [_ in string]?: string[] } | undefined}
+             */
+            this["verbs"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -2362,12 +2372,16 @@ export class WordingDefaults {
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType0;
         const $$createField3_0 = $$createType0;
+        const $$createField4_0 = $$createType56;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("people" in $$parsedSource) {
             $$parsedSource["people"] = $$createField2_0($$parsedSource["people"]);
         }
         if ("things" in $$parsedSource) {
             $$parsedSource["things"] = $$createField3_0($$parsedSource["things"]);
+        }
+        if ("verbs" in $$parsedSource) {
+            $$parsedSource["verbs"] = $$createField4_0($$parsedSource["verbs"]);
         }
         return new WordingDefaults(/** @type {Partial<WordingDefaults>} */($$parsedSource));
     }
@@ -2440,3 +2454,4 @@ const $$createType52 = $Create.Array($$createType51);
 const $$createType53 = gate$0.Selector.createFrom;
 const $$createType54 = $Create.Nullable($$createType53);
 const $$createType55 = GateRef.createFrom;
+const $$createType56 = $Create.Map($Create.Any, $$createType0);

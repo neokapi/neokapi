@@ -26,7 +26,7 @@ with these values:
 | Organization permissions | Members: read. Bowrain uses it to check that the person who connects an organization's installation is an owner |
 
 Without the checks permission, the report on a pull request appears only as a
-comment. Without the installation event, Bowrain does not notice when somebody
+comment. Without the installation event, Bowrain gets no message when somebody
 removes the app.
 
 ## Give it to your server {#settings}

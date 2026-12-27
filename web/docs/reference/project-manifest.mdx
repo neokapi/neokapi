@@ -914,16 +914,21 @@ language is English, and the findings never fail a check. Change it here:
 | `fails`  | bool     | Makes each finding fail a check |
 | `people` | string[] | Words that mean a person in your content, although the check lists them as things, such as `server` for a restaurant |
 | `things` | string[] | Words to treat as things in addition to the built-in list, such as the names of your products |
+| `verbs`  | map      | Verbs your project does not use for a thing, each with the verbs to use instead |
 
 ```yaml
 defaults:
   wording:
     fails: true
     things: [Fernwell]
+    verbs:
+      hold: [contain, have]
 ```
 
-Each entry is one word. The [Plain Wording reference](/reference/checks/plain-wording)
-lists the verbs the check looks for.
+With this setting, `The file holds the terms` is reported, and the suggestion is
+"contains" or "has". A verb is one word in lowercase letters, in its base form, and a
+suggestion has up to three words. For the built-in verbs, see the
+[Plain Wording reference](/reference/checks/plain-wording).
 
 #### Context files {#context-files}
 

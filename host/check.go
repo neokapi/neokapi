@@ -1229,7 +1229,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 	default:
 		start = time.Now()
 		before := len(diags)
-		wording := check.NewPlainWordingTool(check.WordingOptions{Fails: opts.wording.Fails, People: opts.wording.People, Things: opts.wording.Things})
+		wording := check.NewPlainWordingTool(check.WordingOptions{Fails: opts.wording.Fails, People: opts.wording.People, Things: opts.wording.Things, Verbs: opts.wording.Verbs})
 		if err := a.runFamily(ctx, blocks, wording); err != nil {
 			return nil, fmt.Errorf("wording check %s: %w", DisplayName(file), err)
 		}
@@ -1497,7 +1497,14 @@ func wordingRuleFor(proj *project.KapiProject, sourceLanguage model.LocaleID) st
 	if proj != nil && proj.Defaults.Wording.Off || !writtenInEnglish(ResolveSourceLocale("", sourceLanguage)) {
 		return ""
 	}
-	return check.WordingRule
+	if proj == nil {
+		return check.WordingRule
+	}
+	verbs := make(map[string][]string, len(proj.Defaults.Wording.Verbs))
+	for verb, instead := range proj.Defaults.Wording.Verbs {
+		verbs[neutraliseLine(verb)] = neutraliseAll(instead)
+	}
+	return check.WordingRuleWith(verbs)
 }
 
 // documentText joins a file's translatable blocks into the one text a

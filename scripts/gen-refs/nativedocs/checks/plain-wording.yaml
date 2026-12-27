@@ -10,6 +10,10 @@ rules:
     severity: minor
     reports: A thing with a verb that fits only a person, such as "the file says" or "a rule named by the project". The finding quotes the subject with its verb, and suggests verbs that fit.
     fix: Use the verb for what happens. A file sets or contains a value, a page shows it, a program returns or rejects something.
+  - id: wording.project-verb
+    severity: minor
+    reports: A thing with a verb that your project does not use for things, from `defaults.wording.verbs`. The finding quotes the subject with its verb, and suggests the verbs you listed.
+    fix: Use one of the verbs in the suggestion.
 overview: |
   The **Plain Wording** check finds sentences in which a thing acts like a
   person. AI models write such sentences often, and they hide what happens:
@@ -19,9 +23,13 @@ overview: |
   | `The file says which language it is in.` | `The file sets the language.` |
   | `Each finding names its place.` | `Each finding shows its place.` |
   | `The server refuses the request.` | `The server rejects the request.` |
+  | `The app shares the terms with your team.` | `Your team uses the same terms in the app.` |
 
-  The check looks for the verbs say, tell, name, know, decide, ask, answer,
-  refuse, want, learn and remember. It reports one of them when its subject is a
+  The check looks for the verbs say, tell, name, know, think, believe,
+  understand, guess, notice, decide, judge, ask, answer, refuse, insist, want,
+  complain, promise, owe, speak, talk, learn, remember and forget. It also looks
+  for *share* when a person follows, as in "share with your team"; two programs
+  can share a cache. It reports one of them when its subject is a
   word for a part of software or a document, such as *file*, *rule*, *page* or
   *server*, or an inline code span. The same sentence about a person, a team or
   an agent is not reported.
@@ -39,6 +47,8 @@ parameters:
     description: Words that mean a person in your content, although the check lists them as things. A restaurant adds `server`.
   defaults.wording.things:
     description: Words to treat as things in addition to the built-in list, such as the names of your products.
+  defaults.wording.verbs:
+    description: Verbs your project does not use for a thing, each with the verbs to use instead. With `hold` set to `[contain, have]`, "The file holds the terms" is reported.
 limitations:
   - Reads English only. In a project with another source language the check is skipped, and the report gives the reason.
   - Reads word lists rather than grammar. It misses a sentence whose subject it does not have on its list, and it leaves a sentence alone when a person stands in the same clause.
