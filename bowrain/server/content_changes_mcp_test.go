@@ -24,8 +24,8 @@ import (
 
 // The server MCP holds an agent to what the project access middleware resolves
 // for the user it acts for, on the project's workspace: project membership and
-// its language scope, the workspace role, deny rules, and the custody a plan
-// with no custodian seats suspends.
+// its language scope, the workspace role, deny rules, and the editor a plan
+// without seats suspends.
 func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 	srv, jwt, wsSlug, wsID, pid := newProjectMembersTestServer(t)
 	ctx := t.Context()
@@ -59,9 +59,9 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		WorkspaceID: wsID, SubjectType: platauth.DenySubjectUser, SubjectID: denied,
 		DeniedPerms: platauth.PermTranslate, Reason: "on leave",
 	}, nil))
-	custodian := member("custodian@example.com", platauth.RoleMember)
-	grant(custodian, roleIDNamed(t, srv, wsID, "project-admin"), map[string]any{"coordinates": map[string]string{"brand": "acme"}})
-	// The trial lapses: the custodian's bounded custody stops resolving.
+	editor := member("editor@example.com", platauth.RoleMember)
+	grant(editor, roleIDNamed(t, srv, wsID, "editor"), map[string]any{"coordinates": map[string]string{"brand": "acme"}})
+	// The trial lapses: an editor of a part can no longer change the terms.
 	setPlan(t, srv, wsID, billing.PlanFree)
 
 	w, err := srv.AuthStore.GetWorkspace(ctx, wsID)
@@ -100,7 +100,7 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		{"a viewer", viewer},
 		{"a translator scoped to one language", translator},
 		{"a member a deny rule withholds translate from", denied},
-		{"a custodian whose plan lapsed", custodian},
+		{"an editor whose plan lapsed", editor},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			perms, langs := resolved(tc.user)
@@ -121,19 +121,19 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		assert.False(t, vp.Has(platauth.PermTranslate), "a viewer translates nothing")
 		dp, _ := resolved(denied)
 		assert.False(t, dp.Has(platauth.PermTranslate), "the deny rule holds")
-		cp, _ := resolved(custodian)
-		assert.False(t, cp.Has(platauth.PermManageTerms), "the lapsed plan suspends the custody")
+		cp, _ := resolved(editor)
+		assert.False(t, cp.Has(platauth.PermManageTerms), "the lapsed plan suspends the editor")
 		sender, err := srv.userSender(ctx, translator, "", proj)
 		require.NoError(t, err)
 		assert.True(t, sender.allows(platauth.PermTranslate, "de"))
 		assert.False(t, sender.allows(platauth.PermTranslate, "fr"))
 	})
 
-	// A custody the plan suspends is filed as the audit line the middleware
+	// An editor the plan suspends is filed as the audit line the middleware
 	// files for a request, naming the MCP route, with the actor's name and
 	// the request's id, address and user agent the authentication middleware
 	// put on the request context.
-	t.Run("a lapsed custody is audited", func(t *testing.T) {
+	t.Run("a suspended editor is audited", func(t *testing.T) {
 		snapshot, stop := collectEvents(t, srv)
 		defer stop()
 		lapse := func(userID string) (platev.Event, bool) {
@@ -150,23 +150,23 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		}
 		_, err := srv.userSender(request(translator, "translator@example.com"), translator, "", proj)
 		require.NoError(t, err)
-		_, err = srv.userSender(request(custodian, "custodian@example.com"), custodian, "", proj)
+		_, err = srv.userSender(request(editor, "editor@example.com"), editor, "", proj)
 		require.NoError(t, err)
-		require.Eventually(t, func() bool { _, ok := lapse(custodian); return ok }, 2*time.Second, 10*time.Millisecond)
-		ev, _ := lapse(custodian)
+		require.Eventually(t, func() bool { _, ok := lapse(editor); return ok }, 2*time.Second, 10*time.Millisecond)
+		ev, _ := lapse(editor)
 		assert.Equal(t, "suspend", ev.Effect)
 		assert.Equal(t, wsID, ev.WorkspaceID)
 		assert.Equal(t, "custodian_seats_unavailable", ev.Data["reason"])
 		assert.Contains(t, ev.Data["coordinates"], "acme")
-		assert.Equal(t, "custodian@example.com", ev.Data["actor_name"])
-		assert.Equal(t, "req-mcp-custodian@example.com", ev.RequestID)
+		assert.Equal(t, "editor@example.com", ev.Data["actor_name"])
+		assert.Equal(t, "req-mcp-editor@example.com", ev.RequestID)
 		assert.Equal(t, "203.0.113.7", ev.IP)
 		assert.Equal(t, "agent/1.0", ev.UserAgent)
 		assert.Never(t, func() bool { _, ok := lapse(translator); return ok }, 200*time.Millisecond, 10*time.Millisecond,
-			"a user whose custody stands files nothing")
+			"an editor with a seat files nothing")
 	})
 
-	// The plan decides whether the custodian's authority stands, so a
+	// The plan decides whether the editor may change the terms, so a
 	// workspace that cannot be read leaves the agent nothing, as the
 	// middleware answers such a request with 503.
 	t.Run("a workspace that cannot be read", func(t *testing.T) {
@@ -174,9 +174,9 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		srv.AuthStore = unreadableWorkspace{AuthStore: real}
 		t.Cleanup(func() { srv.AuthStore = real })
 
-		_, err := srv.userSender(ctx, custodian, "", proj)
+		_, err := srv.userSender(ctx, editor, "", proj)
 		require.ErrorIs(t, err, errWorkspaceUnreadable)
-		svc, landed, err := srv.mcpChangeService(ctx, custodian, "", pid, "main")
+		svc, landed, err := srv.mcpChangeService(ctx, editor, "", pid, "main")
 		require.ErrorIs(t, err, errWorkspaceUnreadable)
 		assert.Nil(t, svc)
 		assert.Nil(t, landed)

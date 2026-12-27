@@ -1039,11 +1039,11 @@ func (s *Server) fallbackReviewAssignees(ctx context.Context, proj *store.Projec
 //
 //   - A member bounded to a region only receives work for a push that touched
 //     that region. An unbounded member receives everything, as before.
-//   - A custodian is never the first choice for volume work. The seat is priced
-//     against the review function it replaces, so a custodian sitting on a queue
-//     that grows with content pushed is the failure that would invalidate the
-//     price. A reviewer bounded to one brand is not a custodian: see
-//     auth.CustodialPermissions.
+//   - An editor of a part is never the first choice for volume work. The seat is
+//     priced against the review function it replaces, so such an editor on a
+//     queue that grows with content pushed is the failure that would invalidate
+//     the price. A reviewer of one brand is no editor: see
+//     auth.EditorPermissions.
 //
 // Neither rule can starve the queue: when nothing survives them the caller falls
 // back to the workspace owners, which is what keeps governed review visible.
@@ -1083,7 +1083,7 @@ func (s *Server) findMembersForLocale(ctx context.Context, members []*platauth.P
 		if !reachesAnyPoint(reach, points) {
 			continue
 		}
-		if taskType.IsVolume() && platauth.IsCustodian(rt.Permissions, reach) {
+		if taskType.IsVolume() && platauth.IsLimitedEditor(rt.Permissions, reach) {
 			continue
 		}
 
@@ -1092,7 +1092,7 @@ func (s *Server) findMembersForLocale(ctx context.Context, members []*platauth.P
 	return result
 }
 
-// reachesAnyPoint reports whether a member's custody covers at least one of the
+// reachesAnyPoint reports whether a member's reach covers at least one of the
 // points a push touched. No points means the push told us nothing about where
 // its content sits, which routes to everyone as it did before regions existed.
 // Silence about the region must widen the audience, never narrow it, or a push
@@ -1151,7 +1151,7 @@ func (s *Server) pushPoints(ctx context.Context, projectID, items string) []map[
 		}
 		// The default point (a collection that declared no coordinates) is a
 		// real place content sits, so it is carried as an empty point rather
-		// than skipped. Only a bounded custodian of some other region misses it.
+		// than skipped. Only a member limited to some other region misses it.
 		key := platauth.CoordinateFilter(col.Context).String()
 		if seen[key] {
 			continue

@@ -32,9 +32,9 @@ const (
 // The distinction decides who may hold the task. Volume work is a contributor's
 // — free, uncapped, assigned by language. Everything else is an escalation: what
 // a check flagged and no rule resolves, or a proposal to change what governs
-// content. A custodian seat is priced against the review function it replaces,
-// so a custodian sitting on a volume queue is the failure that would invalidate
-// the price — see TaskClass and routeTaskClass.
+// content. The seat of an editor of a part is priced against the review function
+// it replaces, so such an editor on a volume queue is the failure that would
+// invalidate the price — see TaskClass and routeTaskClass.
 func (t TaskType) IsVolume() bool {
 	switch t {
 	case TaskTranslate, TaskReview, TaskSourceReview:
@@ -46,7 +46,7 @@ func (t TaskType) IsVolume() bool {
 
 // TaskClass names which of the two queues a task belongs to. It is written onto
 // every task Data map under TaskDataClass so the ratio between them is
-// queryable: the standing invariant is that tasks per custodian tracks anomaly
+// queryable: the standing invariant is that tasks per editor tracks anomaly
 // count, not content pushed, and an invariant nobody can measure is a wish.
 type TaskClass string
 
@@ -54,7 +54,7 @@ const (
 	// TaskClassVolume grows with content. Contributors hold it.
 	TaskClassVolume TaskClass = "volume"
 	// TaskClassEscalation grows with anomalies and governance proposals.
-	// Custodians hold it.
+	// Editors get it.
 	TaskClassEscalation TaskClass = "escalation"
 )
 

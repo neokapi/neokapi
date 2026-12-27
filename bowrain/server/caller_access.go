@@ -51,12 +51,12 @@ func callerOf(c *echo.Context) caller {
 // authenticated the request.
 const claimTokenKey = "claim_token"
 
-// callerPrincipal is resolveCaller, recording custody the workspace's plan
+// callerPrincipal is resolveCaller, recording an editor the workspace's plan
 // suspends as the middleware records it.
 func (s *Server) callerPrincipal(ctx context.Context, who caller, workspaceID, projectID string) (principal.Principal, error) {
 	p, err := s.resolveCaller(ctx, who, workspaceID, projectID)
-	if err == nil && p.CustodyLapsed {
-		s.recordCallerCustodyLapse(ctx, who, workspaceID, p.Coordinates)
+	if err == nil && p.EditorLapsed {
+		s.recordCallerEditorLapse(ctx, who, workspaceID, p.Coordinates)
 	}
 	return p, err
 }
@@ -92,8 +92,8 @@ func (s *Server) callerRequest(ctx context.Context, who caller, workspaceID stri
 	case err != nil:
 		return principal.Request{}, fmt.Errorf("the workspace membership could not be read; try again: %w", err)
 	}
-	// The plan decides whether a custodian's authority stands, so resolving
-	// without it would keep authority a lapsed plan suspends.
+	// The plan can suspend an editor of a part, so resolving without it would
+	// keep permissions a lapsed plan suspends.
 	w, err := s.AuthStore.GetWorkspace(ctx, workspaceID)
 	if err != nil {
 		return principal.Request{}, fmt.Errorf("the project's workspace could not be read; try again: %w", err)
@@ -165,9 +165,9 @@ func (s *Server) recordCallerDenied(ctx context.Context, who caller, workspaceID
 	})
 }
 
-// recordCallerCustodyLapse files the audit line recordCustodyLapse files, for
+// recordCallerEditorLapse files the audit line recordCustodyLapse files, for
 // a caller off the REST routes.
-func (s *Server) recordCallerCustodyLapse(ctx context.Context, who caller, workspaceID string, reach platauth.CoordinateReach) {
+func (s *Server) recordCallerEditorLapse(ctx context.Context, who caller, workspaceID string, reach platauth.CoordinateReach) {
 	s.publishCallerAudit(ctx, who, platev.Event{
 		WorkspaceID: workspaceID,
 		Effect:      "suspend",

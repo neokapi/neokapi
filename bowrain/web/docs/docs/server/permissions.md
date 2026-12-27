@@ -2,7 +2,7 @@
 title: Permissions
 description: Reference for workspace admins. Every permission and which role has it, API tokens, teams, deny rules, and the limits on what one member can give another.
 sidebar_position: 11
-keywords: [permissions, role templates, api token, deny rules, teams, role overrides, custodian, scope, bowrain]
+keywords: [permissions, role templates, api token, deny rules, teams, role overrides, editor, scope, bowrain]
 ---
 
 # Permissions
@@ -18,10 +18,10 @@ Reference for people who administer a workspace. To invite somebody and pick a r
 | --- | --- | --- |
 | View content | Reading the project | All |
 | Edit source | Editing the original | Developer |
-| Translate | Writing a translation, and asking for a new draft | Translator, Reviewer, Developer |
-| Review | Approving and rejecting | Reviewer |
-| Manage terminology | Terms. Limited to a part of the content, it makes the person a [custodian](/server/members-and-roles#custodians-and-points) | |
-| Manage voice | Voice profiles and rules. The same applies | |
+| Translate | Writing a translation, and asking for a new draft | Translator, Reviewer, Editor, Developer |
+| Review | Approving and rejecting | Reviewer, Editor |
+| Manage terminology | Terms. Somebody with it is an [editor](/server/members-and-roles#editors) | Editor |
+| Manage voice | Voice profiles and rules. The same applies | Editor |
 | Manage content memory | Approved wording | |
 | Run flows | Starting runs and flows | Developer |
 | Manage files | Adding and removing files | Developer |
@@ -152,10 +152,11 @@ Only an owner changes the owner's role, and it always keeps **Manage members**. 
 can always see and remove deny rules and change role overrides, also when a rule binds
 them. That takes their own sign-in, or a token with full access.
 
-### Suspended custodians {#suspended-custodians}
+### Suspended editors {#suspended-editors}
 
-When a plan has no custodian seats, as after a trial, each request that would have used the
-permission adds an `authz.denied` entry with the effect `suspend` to the audit log.
+When a plan has no seats for editors, as after a trial, an editor of a part cannot change
+the terms or the voice. Each request that would have used the permission adds an
+`authz.denied` entry with the effect `suspend` to the audit log.
 
 ## What you can give others {#what-you-can-give}
 

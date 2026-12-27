@@ -468,14 +468,15 @@ func TestFindMembersForLocaleNarrowsByRegion(t *testing.T) {
 
 	t.Run("the default point is a real place", func(t *testing.T) {
 		// Content that declared no coordinates sits at the project's default
-		// point. A custodian of acme does not hold it; an unbounded member does.
+		// point, outside the reach of an editor of acme and inside the reach of
+		// a member without a limit.
 		points := []map[string]string{{}}
 		userIDs := extractUserIDs(srv.findMembersForLocale(ctx, members, "fr-FR", "review", points))
 		assert.Equal(t, []string{everywhere}, userIDs)
 	})
 }
 
-func TestFindMembersForLocaleKeepsCustodiansOffTheVolumeQueue(t *testing.T) {
+func TestFindMembersForLocaleKeepsLimitedEditorsOffTheVolumeQueue(t *testing.T) {
 	srv, _, wsID := newWorkflowTestServer(t)
 	ctx := t.Context()
 
@@ -483,9 +484,7 @@ func TestFindMembersForLocaleKeepsCustodiansOffTheVolumeQueue(t *testing.T) {
 		"workflow_enabled": "true",
 	})
 
-	// project-admin carries manage_voice and manage_terms, so bounding it to a
-	// region makes this member a custodian of that region.
-	custodian := addProjectMemberAt(t, srv, wsID, projID, "project-admin", []string{"fr-FR"},
+	editor := addProjectMemberAt(t, srv, wsID, projID, "editor", []string{"fr-FR"},
 		platauth.CoordinateFilter{"brand": "acme"})
 	// A reviewer bounded to the same region is a contributor with a narrow beat,
 	// and must keep receiving the work they are there to do.
@@ -498,8 +497,8 @@ func TestFindMembersForLocaleKeepsCustodiansOffTheVolumeQueue(t *testing.T) {
 	points := []map[string]string{{"brand": "acme"}}
 	userIDs := extractUserIDs(srv.findMembersForLocale(ctx, members, "fr-FR", "review", points))
 	assert.Contains(t, userIDs, reviewer)
-	assert.NotContains(t, userIDs, custodian,
-		"a custodian seat must never sit on a queue that grows with content pushed")
+	assert.NotContains(t, userIDs, editor,
+		"an editor of a part gets no work from a queue that grows with content pushed")
 }
 
 func filterTasksByLocale(tasks []bstore.Task, locale string) []bstore.Task {

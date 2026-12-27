@@ -79,9 +79,9 @@ func TestScopeUnreadable_RefusedWithItsOwnAnswer(t *testing.T) {
 	assert.Contains(t, answer.Message, "workspace admin must repair")
 }
 
-// A custodial grant is refused when the custodian seats cannot be counted,
-// here because another member's stored grant does not parse.
-func TestCustodianSeatGuard_RefusesWhenMembersCannotBeListed(t *testing.T) {
+// A grant that makes somebody an editor of a part is refused when the seats
+// cannot be counted, here because another member's stored grant does not parse.
+func TestEditorSeatGuard_RefusesWhenMembersCannotBeListed(t *testing.T) {
 	srv, owner, wsSlug, wsID, pid := newProjectMembersTestServer(t)
 	ctx := t.Context()
 	setPlan(t, srv, wsID, billing.PlanPro)

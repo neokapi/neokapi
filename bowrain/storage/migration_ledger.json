@@ -26,6 +26,11 @@
       "description": "the key of a workspace's rows",
       "identity": "5f843e1627b5ffd30e7c18ce13dd69e5",
       "names": ["the key of a workspace's rows"]
+    },
+    "15": {
+      "description": "the role Editor in the workspaces that exist",
+      "identity": "7fd6c8a57d5942bb9c701af312ed77db",
+      "names": ["the role Editor in the workspaces that exist"]
     }
   },
   "billing_schema_migrations": {

@@ -4,7 +4,7 @@
 //
 // A Principal's permissions are the effective ones: the member's role where
 // the effect lands (a project membership, or the workspace role with the
-// workspace's override), minus the deny rules, minus custodial authority the
+// workspace's override), minus the deny rules, minus an editor's permissions the
 // plan suspends, intersected with an API token's scopes, without review for a
 // tool. An unreadable scope resolves to an error, never to the role's full
 // permissions.
@@ -78,9 +78,10 @@ type Principal struct {
 	// grants reach (empty: everywhere).
 	Languages   []string                 `json:"languages,omitempty"`
 	Coordinates platauth.CoordinateReach `json:"coordinates,omitempty"`
-	// CustodyLapsed reports that the workspace's plan suspended the
-	// principal's custodial authority, which the permissions then leave out.
-	CustodyLapsed bool `json:"custody_lapsed,omitempty"`
+	// EditorLapsed reports that the workspace's plan suspended what the
+	// principal may do as an editor of a part of the content, which the
+	// permissions then leave out.
+	EditorLapsed bool `json:"editor_lapsed,omitempty"`
 }
 
 // Standing is what a principal holds on one project: what it may do, and the
@@ -450,7 +451,7 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 	}
 	plan := req.Plan
 	if plan == "" && p.WorkspaceID != "" {
-		// The plan may suspend custody, so a failed read is not "no plan".
+		// The plan may suspend an editor, so a failed read is not "no plan".
 		ws, err := r.Store.GetWorkspace(ctx, p.WorkspaceID)
 		if failedRead(err) {
 			return p, fmt.Errorf("read the workspace's plan: %w", err)
@@ -490,7 +491,7 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 			return p, err
 		}
 	}
-	p.Workspace, p.Project, p.CustodyLapsed = wsPerms, perms, lapsed
+	p.Workspace, p.Project, p.EditorLapsed = wsPerms, perms, lapsed
 	p.Languages, p.Coordinates = grant.Languages, grant.Coordinates
 
 	if scopes != "" {
@@ -604,7 +605,8 @@ func (r *Resolver) RoleGrant(ctx context.Context, workspaceID string, role plata
 	return *platauth.DefaultPermissionsForRole(role), nil
 }
 
-// effective subtracts the deny rules and suspended custody from a grant.
+// effective subtracts from a grant the deny rules and, for an editor of a part,
+// the permissions the plan suspends.
 // Deny rules that cannot be read are an error.
 func (r *Resolver) effective(ctx context.Context, workspaceID, projectID, userID string, role platauth.Role, plan string, grant platauth.ResolvedPermission) (platauth.Permission, bool, error) {
 	perms := grant.Permissions
@@ -615,8 +617,8 @@ func (r *Resolver) effective(ctx context.Context, workspaceID, projectID, userID
 		}
 		perms &^= denied
 	}
-	if CustodySuspended(plan) && platauth.IsCustodian(perms, grant.Coordinates) {
-		return perms &^ platauth.CustodialPermissions, true, nil
+	if EditorsSuspended(plan) && platauth.IsLimitedEditor(perms, grant.Coordinates) {
+		return perms &^ platauth.EditorPermissions, true, nil
 	}
 	return perms, false, nil
 }
@@ -758,10 +760,10 @@ func (r *Resolver) WorkspacePermissions(workspaceID string) func(ctx context.Con
 	}
 }
 
-// CustodySuspended reports whether a plan carries no custodian seats, the
-// state a lapsed trial leaves behind. Only bounded custody lapses; blanket
-// authority, the workspace owner's, stays.
-func CustodySuspended(plan string) bool {
+// EditorsSuspended reports whether a plan has no seats for editors, the state a
+// lapsed trial leaves behind. It suspends the editors of a part of the content.
+// An editor of everything, such as the workspace owner, keeps every permission.
+func EditorsSuspended(plan string) bool {
 	if plan == "" {
 		return false
 	}

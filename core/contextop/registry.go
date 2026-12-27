@@ -44,11 +44,11 @@ const (
 	NeedRefused Need = ""
 	// NeedNothing is what any writer allowed to write to the log may record.
 	NeedNothing Need = "nothing"
-	// NeedTerms is the terms custodian's permission.
+	// NeedTerms is the permission to manage the terms.
 	NeedTerms Need = "terms"
-	// NeedVoice is the voice custodian's permission.
+	// NeedVoice is the permission to manage the voice.
 	NeedVoice Need = "voice"
-	// NeedMemory is the content-memory custodian's permission.
+	// NeedMemory is the permission to manage the content memory.
 	NeedMemory Need = "memory"
 	// NeedProject is the permission to manage the project.
 	NeedProject Need = "project"
@@ -126,8 +126,8 @@ const opAttest = OpKindPrefix + string(KindAttest)
 
 // registry holds every kind. A store write that governs nothing and is not a
 // governed store (content memory, decisions, edits, checkpoints) is carried
-// only in a terms custodian's push, since a blob or a checkpoint can hold
-// terms as well as anything else.
+// only in the push of somebody who may manage the terms, since a blob or a
+// checkpoint can hold terms as well as anything else.
 var registry = func() map[string]KindRule {
 	rules := []KindRule{
 		{Kind: OpKindPrefix + string(KindObserve), Effect: EffectSuggestion, Need: NeedNothing, Reach: ReachProject},

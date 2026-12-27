@@ -57,7 +57,7 @@ function renderManager(members: ProjectMembership[]) {
   return api;
 }
 
-describe("ProjectMemberManager: the region a member governs", () => {
+describe("ProjectMemberManager: the part of the content a member works on", () => {
   it("opens the member's region as axis rows and saves the edited map", async () => {
     const api = renderManager([member({ coordinates: { brand: "acme" } })]);
     await userEvent.click(await screen.findByTestId("project-member-edit-btn"));
@@ -93,12 +93,12 @@ describe("ProjectMemberManager: the region a member governs", () => {
     expect(api.updateProjectMember).not.toHaveBeenCalled();
   });
 
-  it("saves the whole space when the last axis is removed", async () => {
+  it("saves all of the content when the last axis is removed", async () => {
     const api = renderManager([member({ coordinates: { brand: "acme" } })]);
     await userEvent.click(await screen.findByTestId("project-member-edit-btn"));
     const editor = screen.getByTestId("project-member-coordinates");
     await userEvent.click(within(editor).getByRole("button", { name: "Remove brand" }));
-    expect(within(editor).getByText("The whole space.")).toBeInTheDocument();
+    expect(within(editor).getByText("All of the content.")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("project-member-save-btn"));
     await waitFor(() =>
       expect(api.updateProjectMember).toHaveBeenCalledWith(

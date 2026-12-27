@@ -44,10 +44,10 @@ export function ProfilesView({ onOpenProfile, onScanVoice, serverUrl }: Profiles
   const points = profiles.filter((p) => p.declared || p.is_default);
   const unbound = profiles.filter((p) => !p.declared && !p.is_default);
   const declaredPoints = points.filter((p) => !p.is_default);
-  // Coverage is the same list read a third way: the grid shows who holds each
-  // point, and this counts the ones nobody does. It is a fact about the
-  // workspace, never a gate — the points still ship.
-  const uncovered = points.filter((p) => p.custody && !p.custody.covered).length;
+  // Coverage is the same list read a third way: the grid shows the editors of
+  // each point, and this counts the points without one of their own. It is a
+  // fact about the workspace, never a gate — the points still ship.
+  const uncovered = points.filter((p) => p.editors && !p.editors.covered).length;
   // Nothing has been pushed and nothing governs anything: the front door of the
   // hub is this workspace's first screen, so it offers the ways in rather than
   // the next refinement.
@@ -70,10 +70,11 @@ export function ProfilesView({ onOpenProfile, onScanVoice, serverUrl }: Profiles
         {uncovered > 0 && (
           <p className="text-sm text-muted-foreground">
             <Plural count={uncovered}>
-              <One>{uncovered} point has nobody holding it.</One>
-              <Other>{uncovered} points have nobody holding them.</Other>
+              <One>{uncovered} part has no editor of its own.</One>
+              <Other>{uncovered} parts have no editor of their own.</Other>
             </Plural>{" "}
-            Content there still ships; approvals fall back to the workspace owner.
+            Content there is still published, and an editor of all the content decides about
+            changes.
           </p>
         )}
 

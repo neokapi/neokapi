@@ -2,7 +2,7 @@
  * Plan passthrough from the landing page. A visitor who clicks "Start free
  * trial" on a paid tier arrives at the app root with `?plan=<id>`, and the app
  * pre-selects that plan on the billing page after signup. There is no seat count
- * in it: the server bills the custodians the workspace has.
+ * in it: the server counts the editors the workspace has.
  *
  * The plan must survive the OIDC round-trip: a brand-new visitor hits the app
  * unauthenticated, bounces to the identity provider, and returns to `/` with the
