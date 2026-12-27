@@ -223,7 +223,7 @@ func (s *FlowService) trackFlowRun(flowName string, parts int, d time.Duration, 
 		return
 	}
 	props := analytics.Props("", "")
-	props["flow"] = flowName
+	props["flow"] = flowInAnalytics(flowName)
 	props["duration_bucket"] = analytics.DurationBucket(d)
 	props["outcome"] = outcome
 	props["part_count"] = parts

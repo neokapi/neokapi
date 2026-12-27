@@ -30,7 +30,7 @@ const WEB_APP_INIT = {
   // No event holds the part of an address after `#` (passageLinkPrivacy.test.ts).
   disable_capture_url_hashes: true,
   // Session replay, privacy-first (all inputs masked).
-  disable_session_recording: false,
+  disable_session_recording: true,
   session_recording: {
     maskAllInputs: true,
     maskTextSelector: "[data-sensitive]",
@@ -112,7 +112,7 @@ describe("posthog integration", () => {
     vi.stubEnv("VITE_POSTHOG_KEY", "phc_test_key");
     const posthog = (await import("posthog-js")).default;
     const { identifyUser } = await import("../posthog");
-    identifyUser("user-1", { email: "test@example.com" });
+    identifyUser("user-1");
     expect(vi.mocked(posthog.init)).toHaveBeenCalledWith("phc_test_key", WEB_APP_INIT);
   });
 
@@ -141,7 +141,7 @@ describe("posthog integration", () => {
   it("identifyUser is a no-op without key", async () => {
     const posthog = (await import("posthog-js")).default;
     const { identifyUser } = await import("../posthog");
-    identifyUser("user-1", { email: "test@example.com" });
+    identifyUser("user-1");
     expect(vi.mocked(posthog.init)).not.toHaveBeenCalled();
     expect(vi.mocked(posthog.identify)).not.toHaveBeenCalled();
   });
@@ -150,10 +150,8 @@ describe("posthog integration", () => {
     vi.stubEnv("VITE_POSTHOG_KEY", "phc_test_key");
     const posthog = (await import("posthog-js")).default;
     const { identifyUser } = await import("../posthog");
-    identifyUser("user-1", { email: "test@example.com" });
-    expect(vi.mocked(posthog.identify)).toHaveBeenCalledWith("user-1", {
-      email: "test@example.com",
-    });
+    identifyUser("user-1");
+    expect(vi.mocked(posthog.identify)).toHaveBeenCalledWith("user-1");
   });
 
   // Route loads re-run, and both the index and the workspace entry announce the
@@ -213,7 +211,7 @@ describe("posthog integration", () => {
     const { identifyUser, groupIdentify } = await import("../posthog");
     identifyUser("user-1");
     groupIdentify("workspace", "ws-1");
-    expect(vi.mocked(posthog.group)).toHaveBeenCalledWith("workspace", "ws-1", undefined);
+    expect(vi.mocked(posthog.group)).toHaveBeenCalledWith("workspace", "ws-1");
   });
 
   it("resetPostHog is a no-op without key", async () => {

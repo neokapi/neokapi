@@ -493,6 +493,15 @@ func storedBlocksWeight(blocks []*venue.StoredBlock) int64 {
 	return total
 }
 
+// flowInAnalytics is the flow an event reports: the id of a built-in flow, or
+// "custom". Whoever makes a flow of a project chooses the words of its id.
+func flowInAnalytics(id string) string {
+	if IsBuiltInFlow(id) {
+		return id
+	}
+	return "custom"
+}
+
 // trackDefinitionRun captures flow_run_completed for a store-backed run
 // (fire-and-forget, nil-safe; never carries content). The actor is the
 // distinct id when one is known, otherwise the project as for every other
@@ -502,7 +511,7 @@ func (s *FlowService) trackDefinitionRun(run FlowRun, blocks int, d time.Duratio
 		return
 	}
 	props := analytics.Props("", run.ProjectID)
-	props["flow"] = run.Definition.ID
+	props["flow"] = flowInAnalytics(run.Definition.ID)
 	props["duration_bucket"] = analytics.DurationBucket(d)
 	props["outcome"] = outcome
 	props["part_count"] = blocks

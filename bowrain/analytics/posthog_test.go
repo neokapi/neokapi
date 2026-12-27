@@ -19,7 +19,6 @@ func TestPostHogClient_NoOpWhenNilClient(t *testing.T) {
 
 	// These should not panic.
 	client.CaptureEvent("user-1", "test_event", map[string]any{"key": "value"})
-	client.Identify("user-1", map[string]any{"email": "test@example.com"})
 
 	err := client.Close()
 	assert.NoError(t, err)
@@ -78,17 +77,4 @@ func TestIsProjectAPIKey(t *testing.T) {
 			assert.Equal(t, tt.want, IsProjectAPIKey(tt.key))
 		})
 	}
-}
-
-func TestPostHogClient_IdentifyWithProperties(t *testing.T) {
-	client, err := NewPostHogClient("phc_test_key", "")
-	require.NoError(t, err)
-	defer func() { _ = client.Close() }()
-
-	// Should not panic.
-	client.Identify("user-1", map[string]any{
-		"email":        "test@bowrain.cloud",
-		"workspace_id": "ws-1",
-		"plan":         "pro",
-	})
 }

@@ -801,9 +801,6 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		props := analytics.Props("", projectID)
 		props["item_count"] = len(allItemNames)
 		props["block_count_bucket"] = analytics.CountBucket(totalStored)
-		if manifest.WorkspaceSlug != "" {
-			props["workspace_slug"] = manifest.WorkspaceSlug
-		}
 		deps.Tracker.CaptureEvent(actor, analytics.EventContentPushed, props)
 	}
 

@@ -42,7 +42,7 @@ interface Bootstrap {
   mode?: "server" | "standalone";
   user: User | null;
   captured?: CapturedEvent[];
-  identified?: { id: string; email?: string; name?: string }[];
+  identified?: unknown[];
   /**
    * "never" reproduces `fetchJSON`'s unrecoverable-401 branch, which calls
    * `onSessionExpired` and then returns a promise that blocks forever while the
@@ -73,8 +73,7 @@ function indexBeforeLoad(b: Bootstrap) {
             props?: Record<string, unknown>,
             options?: { transport?: "beacon" },
           ) => b.captured?.push({ event, props, options }),
-          identify: (user: { id: string; email?: string; name?: string }) =>
-            b.identified?.push(user),
+          identify: (user: unknown) => b.identified?.push(user),
         } as unknown as PlatformAdapter["analytics"])
       : undefined;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -199,7 +198,7 @@ describe("index route: the intended plan survives the identity-provider hop", ()
   // cookieless — for a visitor who has not signed in.
   it("announces nothing on the way to the identity provider", async () => {
     const captured: CapturedEvent[] = [];
-    const identified: { id: string }[] = [];
+    const identified: unknown[] = [];
     const run = indexBeforeLoad({ user: null, workspaces: "never", captured, identified });
     void run({ plan: "pro" }).catch(() => {});
 
@@ -212,7 +211,7 @@ describe("index route: the intended plan survives the identity-provider hop", ()
 
   it("announces nothing for an anonymous visitor who chose no plan either", async () => {
     const captured: CapturedEvent[] = [];
-    const identified: { id: string }[] = [];
+    const identified: unknown[] = [];
     const run = indexBeforeLoad({ user: null, workspaces: "never", captured, identified });
     void run({}).catch(() => {});
 
@@ -227,11 +226,11 @@ describe("index route: the intended plan survives the identity-provider hop", ()
   // session's first $pageview is captured rather than spent starting up.
   it("announces the signed-in user before the route resolves", async () => {
     const captured: CapturedEvent[] = [];
-    const identified: { id: string; email?: string; name?: string }[] = [];
+    const identified: unknown[] = [];
     const run = indexBeforeLoad({ user: ONBOARDED, captured, identified });
     await thrownBy(run({}));
 
-    expect(identified).toEqual([{ id: "u-1", email: "buyer@example.com", name: "Buyer" }]);
+    expect(identified, "the id, and no name or email address").toEqual([{ id: "u-1" }]);
     expect(captured, "no event of its own — the router fires the pageview").toEqual([]);
   });
 

@@ -102,9 +102,10 @@ The web app and the server can send usage events to PostHog, at its EU address b
 
 | Sent | Never sent |
 | --- | --- |
-| Which pages are opened and what kind of button is clicked | Your content |
-| Events such as a new project, a run, a review decision, a change of plan | File names and paths |
-| Identifiers, outcomes and rounded counts | What you search for, or the text of what you click |
+| Which kind of page is opened and what kind of button is clicked | Your name and your email address |
+| Events such as a new project, a run, a review decision, a change of plan | The name and the address of a workspace or a project |
+| An id of your account, of the workspace and of the project | Your content, and file names and paths |
+| Languages, outcomes and counts | What you search for, or the text of what you click |
 
 A server without an analytics key sends nothing. The documentation and the landing page use
 no cookies and respect the browser's Do Not Track setting.

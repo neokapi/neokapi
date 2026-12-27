@@ -38,7 +38,7 @@ func TestTrackUserLogin_Signup(t *testing.T) {
 
 	s := &Server{PostHogClient: client}
 	// CreatedAt just now → treated as signup.
-	s.trackUserLogin(acquisitionContext(""), "user-1", "new@example.com", time.Now())
+	s.trackUserLogin(acquisitionContext(""), "user-1", time.Now())
 	// No assertions on external state — just verifying no panics.
 }
 
@@ -49,14 +49,14 @@ func TestTrackUserLogin_ExistingUser(t *testing.T) {
 
 	s := &Server{PostHogClient: client}
 	// CreatedAt in the past → treated as login.
-	s.trackUserLogin(acquisitionContext(""), "user-1", "existing@example.com", time.Now().Add(-24*time.Hour))
+	s.trackUserLogin(acquisitionContext(""), "user-1", time.Now().Add(-24*time.Hour))
 }
 
 func TestTrackUserLogin_NilClient(t *testing.T) {
 	s := &Server{}
 	// Should not panic with nil client, nor with no request context at all —
 	// the device-code flow reaches this without a browser behind it.
-	s.trackUserLogin(nil, "user-1", "test@example.com", time.Now())
+	s.trackUserLogin(nil, "user-1", time.Now())
 }
 
 // acquisitionContext builds a request context carrying the acquisition cookie,

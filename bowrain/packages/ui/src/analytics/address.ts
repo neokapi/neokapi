@@ -30,6 +30,25 @@ export function pagesOnly(text: string): string {
   return pathsOnly(text).replace(FILE_IN_PATH, "$1*");
 }
 
+/** An address in a text: where it comes from, and its path. */
+const ADDRESS = /(https?:\/\/[^\s/"'<>]+)(\/[^\s"'<>]*)?/g;
+
+/**
+ * The text with the page in place of each address. `pagePattern` returns the
+ * pattern of a page for its path. An address outside `origin` is cut to where it
+ * comes from, because its path can hold the name of a person or of a project.
+ */
+export function pagePatterns(
+  text: string,
+  origin: string,
+  pagePattern: (path: string) => string,
+): string {
+  if (text.startsWith("/")) return pagePattern(text);
+  return text.replace(ADDRESS, (_, from: string, path = "") =>
+    from === origin && path ? from + pagePattern(path) : from,
+  );
+}
+
 /**
  * A copy of a report with `change` made to every text in it, wherever the
  * library that made the report put the text. `change` gets the name of the
