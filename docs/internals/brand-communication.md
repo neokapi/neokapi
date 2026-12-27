@@ -309,8 +309,8 @@ same for the package and installer descriptions and the product lines; both run 
 command help and the sites' own pages for plain wording, in the `l10n.yml`
 workflow after the extract.
 
-The plain-wording check finds the verbs on its list. `make verb-sweep` reads the
-same texts with a sentence parser before a release and lists each verb that has a
-thing as its subject and that `scripts/verb-sweep/verbs.yaml` does not hold.
+The plain-wording check has a fixed list of verbs. Run `make verb-sweep` before a
+release to find new ones: it uses a sentence parser, and prints each verb that has
+a thing as its subject and is not yet in `scripts/verb-sweep/verbs.yaml`.
 `scripts/check-vocabulary.sh` sweeps the retired vocabulary in `make lint`,
 `make pre-push` and the *Repo guards* CI job.

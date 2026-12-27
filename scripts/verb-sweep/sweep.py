@@ -9,17 +9,16 @@
 # ///
 """List the verbs that have a thing as their subject and that nobody has judged.
 
-kapi's plain-wording check (core/check/wording.go) finds the verbs on its list:
-"the file says". It cannot find a verb that nobody thought of. This sweep reads
-the English texts of the repository with a sentence parser, takes the subject of
-each verb, and prints every verb with a thing as its subject that verbs.yaml
-does not hold, with examples.
+kapi's plain-wording check (core/check/wording.go) has a fixed list of verbs, so a
+verb that nobody thought of passes. This script runs a sentence parser over the
+English texts of the repository. It prints each verb that has a thing as its
+subject and is not in verbs.yaml, with examples.
 
 Judge each one and add it to verbs.yaml: under `things` when it fits a file or a
 program, or under `people` when it fits only a person. A verb under `people`
-also goes into core/check/wording.go. The sweep reports and decides nothing: a
-parser misreads some sentences, and whether "two programs share a cache" is fine
-is a question of style.
+also goes into core/check/wording.go. The output needs a person: the parser gets
+some sentences wrong, and whether "two programs share a cache" is fine is a
+question of style.
 
 It runs before a release (RELEASE.md), on a developer's machine and not in CI.
 The parser and its model are downloaded by uv on the first run (about 200 MB)

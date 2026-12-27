@@ -1886,6 +1886,14 @@ l10n-extract-warnings-check: ## Fail on an extractor warning beyond scripts/extr
 l10n-extract-warnings-baseline: l10n-extract ## Rewrite the extractor warning baseline from a fresh extraction
 	@node scripts/check-extract-warnings.mjs --dir $(L10N_WARNINGS_DIR) --update
 
+# check-docs-prose reads the documentation with the project's voice. This reads
+# the texts no documentation file holds, for plain wording alone: it runs where
+# the catalogs are on disk, in a job that has no sign-in to pull the voice with.
+check-app-wording: bin/kapi ## Gate: app texts, command help and the sites' own pages pass the plain-wording check (after l10n-extract)
+	@$(KAPI_BUILD_ISO_ENV) node scripts/check-app-wording.mjs --kapi $(BIN_DIR)/kapi --dir $(KAPI_ISO_DIR)/app-wording \
+		--surface $(KAPI_DESKTOP_FRONTEND) --surface $(BOWRAIN_APP_DIR) --surface bowrain/apps/ctrl \
+		--surface $(EMAILS_DIR) --surface $(LANDING_DIR) --surface bowrain/mobile
+
 # Not a gate: the sweep reports verbs that nobody has judged yet, for a person to
 # judge before a release (RELEASE.md). It needs uv, which downloads the parser.
 verb-sweep: ## List verbs with a thing as their subject that scripts/verb-sweep/verbs.yaml does not hold (after l10n-extract; ARGS="--show VERB")
@@ -3542,7 +3550,7 @@ help: ## Show this help
         kapi-i18n-generate kapi-cli-i18n-generate i18n-react-build i18n-catalogs \
         l10n l10n-build l10n-extract l10n-converge l10n-pseudo l10n-compile \
         l10n-verify l10n-derived-paths l10n-loop-owned-paths l10n-owned-paths l10n-loop-locale-paths \
-        l10n-extract-globs verb-sweep l10n-extract-warnings-check l10n-extract-warnings-baseline l10n-review-export \
+        l10n-extract-globs check-app-wording verb-sweep l10n-extract-warnings-check l10n-extract-warnings-baseline l10n-review-export \
         l10n-context-import \
         l10n-collapse-check l10n-report l10n-content-pairs l10n-content-check \
         l10n-orphans l10n-orphans-report l10n-stale-report \
