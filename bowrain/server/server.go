@@ -1293,7 +1293,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 	e.Use(observe.TracingMiddleware())
 	e.Use(recoverPanics())
 	e.Use(middleware.BodyLimit(requestBodyLimit))
-	e.Use(corsMiddleware(s.corsConfig()))
+	e.Use(s.cors())
 	// Baseline response headers (nosniff, frame policy, referrer policy, HSTS
 	// over TLS, and a content policy for this server's own responses). Runs
 	// after CORS so a preflight carries them too, and before every handler, so a
@@ -1405,6 +1405,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		// ({authenticated:false} when there is none). The same-site marketing
 		// landing reads it cross-origin (credentialed CORS) to render the
 		// signed-in CTA. It returns only display fields, never a token.
+		// siteCORSConfig opens this route, and no other, to that origin.
 		authGroup.GET("/whoami", s.HandleAuthWhoami)
 
 		// Email-change confirmation, token-authenticated, intentionally
@@ -2521,13 +2522,12 @@ func requestBaseURL(c *echo.Context) string {
 	return fmt.Sprintf("%s://%s", c.Scheme(), host)
 }
 
-// corsConfig allows AppPublicURL and PublicSiteURL in production. Config.DevMode
-// additionally allows localhost origins for development.
+// corsConfig allows AppPublicURL in production. Config.DevMode additionally
+// allows localhost origins for development. PublicSiteURL is not part of it: that
+// origin reads one route, see siteCORSConfig.
 //
-// Credentialed CORS lets the same-site landing page read display-only identity
-// information from GET /api/v1/auth/whoami. Origins must be explicit because
-// credentialed requests cannot use a wildcard. State-changing cookie requests
-// remain subject to AuthMiddleware's CSRF check.
+// Origins must be explicit because credentialed requests cannot use a wildcard.
+// State-changing cookie requests remain subject to AuthMiddleware's CSRF check.
 func (s *Server) corsConfig() middleware.CORSConfig {
 	cfg := middleware.CORSConfig{
 		AllowMethods: []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPatch, http.MethodPost, http.MethodDelete, http.MethodOptions},
@@ -2535,46 +2535,42 @@ func (s *Server) corsConfig() middleware.CORSConfig {
 		// Expose the correlation ID so cross-origin clients (desktop app, CLI)
 		// can read it off any response and attach it as the error "reference".
 		ExposeHeaders: []string{observe.RequestIDHeader},
-		// Allow the same-site landing to send the session cookie on its whoami
-		// fetch. Never combined with a "*" origin (see origin allowlist below).
+		// Never combined with a "*" origin (see origin allowlist below).
 		AllowCredentials: true,
 	}
 
 	landingOrigin := originOf(s.Config.PublicSiteURL)
 
 	if !s.Config.DevMode {
-		// Production: a fixed allowlist of this app's own origin plus the
-		// landing. Whether it ends up empty is not a reason to widen it, an
-		// unset or unparsable AppPublicURL means no cross-origin caller is
-		// credentialed, which breaks the landing's signed-in CTA and nothing
-		// else. Same-origin requests never consult CORS.
-		var origins []string
+		// Production: this app's own origin alone. An unset or unparsable
+		// AppPublicURL is not a reason to widen the list. Same-origin requests
+		// never consult CORS.
 		if o := originOf(s.Config.AppPublicURL); o != "" {
-			origins = append(origins, o)
+			cfg.AllowOrigins = []string{o}
+			return cfg
 		}
 		if landingOrigin != "" {
-			origins = append(origins, landingOrigin)
+			// corsMiddleware answers "*" when a config has no origin at all. A
+			// server with a site configured allows no other origin instead.
+			cfg.UnsafeAllowOriginFunc = func(*echo.Context, string) (string, bool, error) {
+				return "", false, nil
+			}
+			return cfg
 		}
-		if len(origins) == 0 {
-			slog.Warn("CORS: no cross-origin caller is allowed; set BOWRAIN_APP_PUBLIC_URL " +
-				"(and BOWRAIN_PUBLIC_SITE_URL) if a different origin must reach this API")
-		}
-		cfg.AllowOrigins = origins
+		slog.Warn("CORS: no cross-origin caller is allowed; set BOWRAIN_APP_PUBLIC_URL " +
+			"(and BOWRAIN_PUBLIC_SITE_URL) if a different origin must reach this API")
 		return cfg
 	}
 
-	// Development: allow localhost origins and the configured landing origin.
-	// Echo reflects only the matching origin, never "*", so this stays
-	// credential-safe. Reached only when DevMode was set deliberately.
+	// Development: allow localhost origins. Echo reflects only the matching
+	// origin, never "*", so this stays credential-safe. Reached only when
+	// DevMode was set deliberately.
 	cfg.UnsafeAllowOriginFunc = func(_ *echo.Context, origin string) (string, bool, error) {
 		u, err := url.Parse(origin)
 		if err != nil {
 			return "", false, nil
 		}
 		if u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" {
-			return origin, true, nil
-		}
-		if landingOrigin != "" && origin == landingOrigin {
 			return origin, true, nil
 		}
 		return "", false, nil
@@ -2601,9 +2597,8 @@ func originOf(rawURL string) string {
 //
 // An upgrade is a GET, and SameSite=Lax still sends the session cookie from a
 // sibling host under the same domain, so this origin check is what keeps the
-// socket same-origin. It is narrower than corsConfig: the landing origin may
-// read whoami, but nothing off-origin needs the notification stream or a
-// collaboration room.
+// socket same-origin. The landing origin may read whoami, but nothing off-origin
+// needs the notification stream or a collaboration room.
 //
 // Allowed: the public host from X-Forwarded-Host (a browser cannot set it on a
 // handshake), the app's own public host (AppPublicURL), and any localhost
