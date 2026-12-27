@@ -17,8 +17,9 @@ import (
 )
 
 // emitContextChange publishes a context change made through the request,
-// attributed to the signed-in member and recorded by the audit logger and the
-// activity recorder. A change that counts no item is not published.
+// attributed to the signed-in member, with the agent or the tool that made it
+// for them under its own name. The audit logger and the activity recorder
+// record it. A change that counts no item is not published.
 func (s *Server) emitContextChange(c *echo.Context, evType platev.EventType, projectID, resourceID string, change platev.ContextChange) {
 	if s.EventBus == nil || change.Counts.Total() == 0 {
 		return
@@ -26,9 +27,8 @@ func (s *Server) emitContextChange(c *echo.Context, evType platev.EventType, pro
 	if change.WorkspaceSlug == "" {
 		change.WorkspaceSlug = c.Param("ws")
 	}
-	if change.ActorName == "" {
-		change.ActorName, _ = c.Get("name").(string)
-	}
+	member, _ := c.Get("name").(string)
+	change.BySignedIn(member)
 	if resourceID == "" {
 		resourceID = projectID
 	}

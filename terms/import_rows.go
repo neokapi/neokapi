@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -59,10 +60,17 @@ func ImportID(text string, locale model.LocaleID) string {
 }
 
 // ParseCSV reads a CSV file of terms into concepts, without writing any.
-// The layout is ImportCSV's. With a header, a column named concept_id (the
-// one ExportCSV writes) gives each concept its id.
+// The layout is ImportCSV's: by column name when the first row holds the names
+// (csvHeader), by position otherwise. With a header, a column named concept_id
+// (the one ExportCSV writes) gives each concept its id in both.
 func ParseCSV(reader io.Reader, opts CSVImportOptions) ([]ImportRow, error) {
-	csvReader := csv.NewReader(reader)
+	// A spreadsheet can start its file with a byte-order mark, which would
+	// otherwise be part of the first column's name.
+	_, body, err := format.SplitBOMReader(reader)
+	if err != nil {
+		return nil, fmt.Errorf("read CSV: %w", err)
+	}
+	csvReader := csv.NewReader(body)
 	if opts.Delimiter != 0 {
 		csvReader.Comma = opts.Delimiter
 	}
@@ -79,7 +87,8 @@ func ParseCSV(reader io.Reader, opts CSVImportOptions) ([]ImportRow, error) {
 
 	startIdx := 0
 	idColumn := -1
-	if opts.HasHeader {
+	columns, named := csvHeader(records[0], opts)
+	if opts.HasHeader || named {
 		startIdx = 1
 		for i, name := range records[0] {
 			if strings.EqualFold(strings.TrimSpace(name), "concept_id") {
@@ -91,14 +100,17 @@ func ParseCSV(reader io.Reader, opts CSVImportOptions) ([]ImportRow, error) {
 	var rows []ImportRow
 	for i := startIdx; i < len(records); i++ {
 		row := records[i]
-		source := ""
-		if len(row) > 0 {
-			source = strings.TrimSpace(row[0])
-		}
 		id, given := "", false
 		if idColumn >= 0 && idColumn < len(row) {
 			id = strings.TrimSpace(row[idColumn])
 			given = id != ""
+		}
+		if named {
+			row = inLayout(row, columns)
+		}
+		source := ""
+		if len(row) > 0 {
+			source = strings.TrimSpace(row[0])
 		}
 		if !given {
 			id = ImportID(source, opts.SourceLocale)
@@ -126,6 +138,70 @@ func ParseCSV(reader io.Reader, opts CSVImportOptions) ([]ImportRow, error) {
 		})
 	}
 	return rows, nil
+}
+
+// The columns of a CSV terms file, in the order a file without column names has
+// them. Each column lists the names it is known by, the one ExportCSV writes
+// first.
+var (
+	bilingualColumns = [][]string{
+		{"source", "source_term"}, {"target", "target_term"}, {"domain"}, {"definition"},
+		{"status"}, {"term_source"}, {"competitor_term", "competitor"}, {"advisory"},
+	}
+	monolingualColumns = [][]string{
+		{"term", "source", "source_term"}, {"definition"}, {"domain"},
+		{"status"}, {"term_source"}, {"competitor_term", "competitor"}, {"advisory"},
+	}
+)
+
+// csvHeader finds the columns of the layout by their names in the first row of
+// a CSV file: for each column of the layout its position in the file, or -1.
+// ok is false when the row does not have the names of all term columns, so the
+// file is read by position. Without HasHeader a row with one known name could be
+// a row of terms, so it takes two.
+func csvHeader(first []string, opts CSVImportOptions) (columns []int, ok bool) {
+	layout, termColumns := bilingualColumns, 2
+	if opts.Monolingual {
+		layout, termColumns = monolingualColumns, 1
+	}
+	at := make(map[string]int, len(first))
+	for i, cell := range first {
+		name := strings.NewReplacer(" ", "_", "-", "_").Replace(strings.ToLower(strings.TrimSpace(cell)))
+		if _, repeated := at[name]; !repeated {
+			at[name] = i
+		}
+	}
+	columns = make([]int, len(layout))
+	known := 0
+	for i, names := range layout {
+		columns[i] = -1
+		for _, name := range names {
+			if position, found := at[name]; found {
+				columns[i] = position
+				known++
+				break
+			}
+		}
+		if i < termColumns && columns[i] < 0 {
+			return nil, false
+		}
+	}
+	if !opts.HasHeader && known < 2 {
+		return nil, false
+	}
+	return columns, true
+}
+
+// inLayout returns a row's cells in the order of the layout, with an empty cell
+// for a column the file does not have.
+func inLayout(row []string, columns []int) []string {
+	out := make([]string, len(columns))
+	for i, position := range columns {
+		if position >= 0 && position < len(row) {
+			out[i] = row[position]
+		}
+	}
+	return out
 }
 
 // givesStatus reports whether a CSV row has a status in a column.

@@ -1,6 +1,8 @@
 package project
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/gate"
@@ -269,4 +271,106 @@ established_gates:
 	g, ok := rs.Resolve("docs", "ja")
 	require.True(t, ok)
 	assert.Equal(t, gate.Gate{"established": {Pct: 100}}, g)
+}
+
+// loadManifest loads a kapi.yaml whose gates are the ones given.
+func loadManifest(t *testing.T, gates string) (string, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "kapi.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("version: v1\nname: app\n"+gates), 0o600))
+	_, err := Load(path)
+	return path, err
+}
+
+// A gate rule with a key it does not have fails the load, with the file, the
+// line, the key and the keys there are. A selector with a key kapi ignores
+// matches every language.
+func TestGateRules_UnknownKeyFailsTheLoad(t *testing.T) {
+	const gate = "\n    gate: {translated: 100}\n"
+	tests := map[string]struct{ gates, want string }{
+		"ship_gates selector": {
+			"ship_gates:\n  - when: {locale: [de]}" + gate,
+			`line 4: when: unknown key "locale" (expected locales, collections)`,
+		},
+		"established_gates selector": {
+			"established_gates:\n  - when: {locales: [de], collection: [docs]}\n    gate: {established: 100}\n",
+			`line 4: when: unknown key "collection" (expected locales, collections)`,
+		},
+		"a rule": {
+			"ship_gates:\n  - whne: {locales: [de]}" + gate,
+			`line 4: gate rule: unknown key "whne" (expected when, gate)`,
+		},
+		"a selector given by an alias": {
+			"x-de: &de {locale: [de]}\nship_gates:\n  - when: *de" + gate,
+			`line 3: when: unknown key "locale" (expected locales, collections)`,
+		},
+		"a selector with a merge key": {
+			"x-de: &de {locale: [de]}\nship_gates:\n  - when: {<<: *de}" + gate,
+			`line 3: when: unknown key "locale" (expected locales, collections)`,
+		},
+		"a selector with a list of merges": {
+			"x-de: &de {locale: [de]}\nship_gates:\n  - when: {<<: [*de]}" + gate,
+			`line 3: when: unknown key "locale" (expected locales, collections)`,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			path, err := loadManifest(t, tt.gates)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.want)
+			assert.Contains(t, err.Error(), path)
+		})
+	}
+}
+
+// Every form of a rule the manifest takes still loads.
+func TestGateRules_KnownKeysLoad(t *testing.T) {
+	for name, gates := range map[string]string{
+		"no selector":    "ship_gates:\n  - gate: {translated: 100}\n",
+		"empty selector": "ship_gates:\n  - when:\n    gate: {translated: 100}\n",
+		"both axes":      "ship_gates:\n  - when: {locales: [de], collections: [docs]}\n    gate: {translated: 100}\n",
+		"aliases":        "x-de: &de {locales: [de]}\nx-gate: &g {translated: 100}\nship_gates:\n  - {when: *de, gate: *g}\n  - {when: {<<: *de, collections: [docs]}, gate: *g}\n",
+		"a merged rule":  "x-rule: &r {when: {locales: [de]}, gate: {translated: 100}}\nship_gates:\n  - {<<: *r}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := loadManifest(t, gates)
+			require.NoError(t, err)
+		})
+	}
+	path, err := loadManifest(t, "x-de: &de {locales: [de]}\nship_gates:\n  - when: {<<: *de}\n    gate: {translated: 100}\n")
+	require.NoError(t, err)
+	p, err := Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"de"}, p.ShipGates[0].When.Locales, "a merge key brings its languages in")
+}
+
+// An anchor that holds itself is an error of the file, and not a loop.
+func TestGateRules_SelfReferenceIsAnError(t *testing.T) {
+	_, err := loadManifest(t, "ship_gates:\n  - when: &a {<<: *a}\n    gate: {translated: 100}\n")
+	require.Error(t, err)
+}
+
+// A gate key at the level it does not belong to is preserved as an unknown
+// extension and gates nothing, so it fails the load.
+func TestGateKeys_AtTheWrongLevelFailTheLoad(t *testing.T) {
+	path, err := loadManifest(t, "translate_after: established\n")
+	require.ErrorContains(t, err, "translate_after: is a key of defaults: in kapi.yaml. Use defaults.translate_after")
+	require.ErrorContains(t, err, path)
+	for _, key := range projectGateKeys {
+		t.Run(key, func(t *testing.T) {
+			_, err := loadManifest(t, "defaults:\n  "+key+": {translated: 100}\n")
+			require.ErrorContains(t, err, "defaults."+key+": is a key of the top level of kapi.yaml. Move "+key+" out of defaults")
+		})
+	}
+}
+
+// The governance document a venue stores is JSON, and an older kapi may have
+// written one with a key this build does not have. It still decodes.
+func TestDecodeGovernance_KeepsReadingUnknownGateKeys(t *testing.T) {
+	doc := `{"version":1,"recipe":{"version":"v1","name":"app","translate_after":"established",` +
+		`"defaults":{"source_language":"en","ship_gates":[]},` +
+		`"ship_gates":[{"when":{"locale":["de"]},"whne":{},"gate":{"translated":100}}]}}`
+	p, err := DecodeGovernance([]byte(doc))
+	require.NoError(t, err)
+	assert.Equal(t, "app", p.Name)
 }

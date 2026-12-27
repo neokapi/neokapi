@@ -185,6 +185,54 @@ func TestWorker_AnEditedSourceIsDraftedWithItsApprovedPair(t *testing.T) {
 	assert.Contains(t, sent, priorOldSource, "with the source it was approved for")
 }
 
+// An edit can put another code under the id the old translation has a code
+// for, such as an anchor where a link was. The new translation takes the code
+// of the edited source.
+func TestWorker_AnEditedSourceIsDraftedWhenItsCodesChanged(t *testing.T) {
+	f := newPriorFixture(t)
+	ctx := t.Context()
+	fr := model.EditionKey{Locale: "fr"}
+
+	oldSource := []model.Run{
+		model.PcOpenR(model.PcOpenRun{ID: "1", Type: "link:hyperlink", Data: "["}),
+		model.TextR("Set up"),
+		model.PcCloseR(model.PcCloseRun{ID: "1", Type: "link:hyperlink", Data: "](/setup)"}),
+		model.TextR(" the shop."),
+	}
+	anchor := model.PcOpenR(model.PcOpenRun{ID: "1", Type: "fmt:html", Data: `<span id="setup" />`})
+	anchorEnd := model.PcCloseR(model.PcCloseRun{ID: "1", Type: "fmt:html"})
+	before := model.NewRunsBlock(priorUnit, oldSource)
+	b := model.NewRunsBlock(priorUnit, []model.Run{anchor, anchorEnd, model.TextR("Set up the shop.")})
+	b.SourceLocale = "en"
+	b.SetTargetEdition(fr, model.Edition{
+		Runs: []model.Run{
+			oldSource[0],
+			model.TextR("Configurer"),
+			oldSource[2],
+			model.TextR(" la boutique."),
+		},
+		Status:  model.Status(model.TargetStatusTranslated),
+		Derived: &model.Derivation{Rev: venue.SourceRevision(before, "en")},
+	})
+	require.NoError(t, f.cs.StoreBlocksForItem(ctx, f.projectID, "main", priorItem, []*model.Block{b}))
+
+	done := f.translate(t, "job-codes")
+	require.Equal(t, 1, done.TotalBlocks, "the edited block is owed a translation")
+
+	stored, err := f.cs.GetBlocks(ctx, store.BlockQuery{ProjectID: f.projectID, Stream: "main", ItemName: priorItem})
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	runs := stored[0].Block.TargetRuns("fr")
+	var codes []model.Run
+	for _, r := range runs {
+		if r.Text == nil {
+			codes = append(codes, r)
+		}
+	}
+	assert.Equal(t, []model.Run{anchor, anchorEnd}, codes)
+	assert.NotContains(t, model.RunsText(runs), "Configurer", "the draft replaced the old translation")
+}
+
 // A prior approved under a governing context that has since moved is never
 // offered: it would pull the model toward wording the rules in force reject.
 func TestWorker_APriorFromAnotherContextIsNotOffered(t *testing.T) {

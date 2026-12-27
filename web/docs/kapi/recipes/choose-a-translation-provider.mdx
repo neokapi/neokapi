@@ -39,7 +39,7 @@ such as Claude does the writing and kapi checks it, you need none.
 You choose once, and Kapi Desktop and the command line share the choice.
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
 1. When no model is set up, the **Connect your AI** card shows what the app
    found: a Claude Code sign-in or an Ollama model. Click it to use it.
@@ -50,7 +50,7 @@ Every flow, and the **Translate** button under **Content → Languages**, then u
 that model.
 
 </TabItem>
-<TabItem value="agent" label="Agent (Claude)">
+<TabItem value="agent" label="Your agent">
 
 > Set up kapi's AI provider on this machine.
 
@@ -58,7 +58,7 @@ The assistant runs `kapi models setup`. If Claude Code is signed in, you confirm
 once and kapi uses your subscription.
 
 </TabItem>
-<TabItem value="cli" label="CLI">
+<TabItem value="cli" label="Command line">
 
 ```bash
 kapi models setup     # find what you have, choose, and save it as the default
@@ -152,5 +152,5 @@ from the environment, kapi calls the provider's public address instead.
 
 - [Add languages](/kapi/get-started/add-languages) to a project.
 - [Translate with your AI](/kapi/recipes/translate-content).
-- [Use with Claude](/kapi/get-started/use-with-claude): the other way round, with
+- [Connect your agent](/kapi/get-started/use-with-claude): the other way round, with
   Claude running kapi.

@@ -58,3 +58,22 @@ func TestProposeCollections_FillsAnEmptyRecipe(t *testing.T) {
 	assert.Empty(t, again)
 	assert.Len(t, recipe.Collections, 2)
 }
+
+// A folder of translations beside the documents goes under the recipe's
+// exclude list, next to what the list already has.
+func TestProposeCollections_LeavesTranslationsOut(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "help", "fr"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "help", "guide"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "help", "guide", "sync.md"), []byte("# Sync\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "help", "start.md"), []byte("# Start\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "help", "fr", "start.md"), []byte("# Début\n"), 0o644))
+
+	recipe := &project.Recipe{}
+	recipe.Defaults.Exclude = []string{"drafts/**"}
+	proposed, err := proposeCollections(dir, recipe)
+	require.NoError(t, err)
+	require.Len(t, proposed, 1)
+	assert.Equal(t, []string{"help/guide/sync.md", "help/start.md"}, proposed[0].Files)
+	assert.Equal(t, []string{"drafts/**", "help/fr/**"}, recipe.Defaults.Exclude)
+}

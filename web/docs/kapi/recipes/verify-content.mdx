@@ -1,26 +1,28 @@
 ---
 id: verify-content
-title: "Check content like tests"
-description: "Run kapi check over content the way you run tests over code: structured findings, a pass/fail gate, an exit code for CI, and check --ship as the project's pre-release bar."
-hide_table_of_contents: true
+title: "Check your content"
+description: "Find the text that breaks your rules, fix it, and let the exit code stop a build: kapi check, kapi fix and the same checks in Kapi Desktop and in your agent."
+keywords: [kapi check, kapi fix, findings, exit code, fails, reports, --json, --forbid, --max-chars, bilingual, source_only, ship gate]
 ---
 
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
-import { PendingMedia, ThemedImage } from "@neokapi/docs-shared";
+import { ThemedImage } from "@neokapi/docs-shared";
 
-# Check content like tests
+# Check your content
 
-**Goal:** verify content before it ships (over-long strings, forbidden phrases, voice drift, structural faults) with a repeatable gate: structured findings, a pass/fail, and an exit code. `kapi check` reads content and changes nothing; [`kapi fix`](#fix-what-kapi-can) applies the fixes it computed, and [`kapi apply`](/kapi/recipes/rewrite-content) lands the other edits. For the Report model and every check family, see [Checks](/framework/checks).
+A check compares your text with the [rules of the
+project](/kapi/context): words, tone and length, and in a translation also
+placeholders and missing text. Each place that breaks a rule is a **finding**. A
+check changes nothing.
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-Open your project. It opens on its **Home**, whose **findings** count reports what the checks found.
-
-1. **Run the checkset.** **Run on everything** runs the project's bound rules (hygiene, length, patterns, the word rules held as terms, and the voice's patterns when a profile is bound) over the tracked content.
-2. **Read the findings.** Click the **findings** count. Each finding shows its rule, its block, and whether it fails or only reports; click through to see the flagged text in context.
-3. **Fix and re-run.** Click **Open the document** and edit the text there, or edit the file in your own editor and re-run; the fixed findings clear. The panel shows the same gate result as the CLI.
+1. On **Home**, click **Run on everything**, then the number of **findings**.
+2. Open a document. Each finding is underlined, with the wording to use.
+3. Click **Fix**, or **Fix all** at the side. When there is no **Fix**, click the
+   text, then **Edit**.
 
 <ThemedImage
   alt="A document with a finding marked on its words, the rule's wording under the text and Fix beside it"
@@ -30,671 +32,153 @@ Open your project. It opens on its **Home**, whose **findings** count reports wh
   }}
 />
 
-<PendingMedia kind="screenshot">
-  The findings the count opens: a list grouped by file, failing findings first,
-  with a block-level detail pane and the pass/fail summary.
-</PendingMedia>
+</TabItem>
+<TabItem value="agent" label="Your agent">
+
+```text
+Check every page in docs/ and fix what fails.
+```
+
+The agent runs the check, writes the fixes and checks again until nothing fails.
+With the [Claude Code plugin](/kapi/get-started/use-with-claude#check-every-edit),
+this happens after each edit.
 
 </TabItem>
-<TabItem value="agent" label="Agent (Claude)">
-
-With [kapi connected](/kapi/get-started/use-with-claude), ask for the outcome:
-
-> Go through `docs/` and fix anything that fails our content rules.
-
-The assistant runs the loop itself: `check_file` returns the Report (stable rule ids, block locations), it rewrites the flagged blocks, lands them with `apply_edits` (guarded by the revision it read, structure preserved), and re-checks until the gate is green. Because rule ids are stable across runs, it can tell a fixed finding from a new one, and stops when the Report is clean.
-
-</TabItem>
-<TabItem value="cli" label="CLI">
-
-Point `kapi check` at files; add constraints inline or from a profile:
+<TabItem value="cli" label="Command line">
 
 ```bash
-kapi check src/locales/en.json                        # default checkset
-kapi check release-notes.md --max-chars 280 --forbid "click here"
-kapi check content/*.md --pack marketing-blog          # built-in starter pack
-kapi check blog-post.md --profile-file brand/voice.yaml
+kapi check                       # the whole project
+kapi check docs/guide.md         # one file, or a pattern
+kapi fix --dry-run               # show the automatic fixes
+kapi fix                         # write them
 ```
 
-A short report prints every finding. A report longer than 50 lines prints as a
-summary for a person to read. It opens with the verdict and the counts, then
-counts the findings by rule and lists the files with the most failing findings.
-The first 50 findings follow in full, failing ones first. A warning repeated
-for many files, such as a missing reader for a source language, takes one line
-with the number of files and the plugin to install. The last line shows how many
-findings were left out. `kapi check --all` prints every finding and warning.
+You can check a file outside a project too, with rules on the command line:
 
-`--json` emits the structured `kapi.check/v2` Report: pass, a 0–100 score, one finding per stable rule id, each anchored to a block and marked as failing or reporting, and the state the run was evaluated against:
-
-```json
-{
-  "schema": "kapi.check/v2",
-  "pass": false,
-  "verdict": "failed",
-  "summary": { "findings": 5, "failing": 2, "reporting": 3, "score": 47 },
-  "findings": [
-    {
-      "rule": "length.max-chars-exceeded",
-      "fails": true,
-      "message": "Block exceeds the 120-character limit (148 chars).",
-      "location": { "file": "src/locales/en.json", "block": "onboarding.welcome" }
-    }
-  ],
-  "evaluation": {
-    "at": "2026-03-17T09:45:00Z",
-    "context": { "project": "prj_aaaabbbbccccddddeeee", "name": "Acme Documentation", "revision": 412, "stale": false },
-    "tool": { "name": "kapi", "version": "1.3.0", "commit": "b1a3033dc" },
-    "analyzers": [{ "id": "hygiene", "ran": 2 }]
-  }
-}
+```bash
+kapi check notes.md --forbid "click here" --max-chars 280
+kapi check blog-post.md --pack marketing-blog
+kapi check blog-post.md --profile-file voice.yaml
 ```
 
-**Evaluation metadata** identifies the context revision, checker and plugin
-versions, and analyzer coverage. `evaluation.context.stale` indicates that the
-stored content differs from the files on disk. The metadata is for information
-only: scores, verdicts and exit codes ignore it. Checks outside
-a project omit `evaluation.context`. `kapi check --ship --json` includes the same
-object at the top level of its gate output, once for every gate it ran.
-
-Field-by-field, the Report is documented in [Checks](/framework/checks); the flags in the [`check` reference](/reference/commands/check).
-
-**Exit codes are the gate:** `0` pass, `3` at least one finding fails, `4` did not run, `1` operational error, so `kapi check` works as a CI step as it is. A check did not run when it examined no content, or when one of its checks reported nothing on the known-bad sample it is given beside your content. It never exits `0`. Whether a finding fails is set by the rule that raised it: an established term fails unless it is marked `advisory: true`, a voice pattern or a style measure fails only when it is marked `fails: true`, and a suggested rule reports (see [What fails](/framework/checks#what-fails)). The score is reported and never affects the exit code. `--no-fail` exits `0` when a finding fails, for report-only sweeps, and never turns a check that did not run into a pass.
-
-**Check only what changed:** `kapi check --diff-against HEAD` checks the content blocks your edits touched, each block whole, `--staged` checks what the next commit records, `--diff-range` checks the change between two commits, and `--diff-file` takes a diff you already have. See [Check changes in git](#check-changes-in-git). `--validate report|strict` folds reader structure/encoding findings into the same Report.
-
-**Bilingual checks** (placeholder integrity, code spans kept as written, terminology, length limits, untranslated units) check a translation against its source. A file that holds both languages, such as XLIFF, a PO catalog or TMX, is checked in its source and in each translation it holds; a unit with no translation yet reports nothing. For a translation kept in a file of its own, add `--target <file> --target-lang <lang>`, which also takes `--dnt`.
+A long report is shortened to a summary with the first 50 findings. `--all` prints
+everything. `--json` gives a program [the full report](/framework/checks#the-report).
 
 </TabItem>
 </Tabs>
 
+## What fails, and what only reports {#what-fails}
+
+| Finding | Result |
+| --- | --- |
+| a word that a rule of yours replaces or forbids | **fails**, unless the rule is advisory |
+| tone or style | **reports**, until the rule has `fails: true` |
+| a [suggestion](/kapi/context-decisions) that nobody decided about | **reports** |
+| a lost placeholder, a text that is too long | **fails** |
+
+The score is there for information. It does not change the result.
+
+## The exit code {#exit-codes}
+
+| Code | Meaning |
+| --- | --- |
+| `0` | nothing fails |
+| `3` | at least one finding fails |
+| `4` | the check did not run, for example because there was no text to check |
+| `1` | an error |
+
+`--no-fail` gives `0` when a finding fails. It never turns a check that did not run
+into a pass.
+
 ## Fix what kapi can {#fix-what-kapi-can}
 
-A finding of a word rule that has a replacement includes its fix: the
-`replace_text` operation that puts the replacement in place of the words. `kapi
-fix` runs the same check and applies those fixes, one change set per file,
-the way `kapi apply` writes a change set, so each file keeps its formatting.
+`kapi fix` replaces words that fail and have a replacement. The rest of the file
+stays as it was. It leaves these for you, and lists them:
 
-```bash
-kapi fix                       # the project's declared content
-kapi fix docs/guide.md         # one file
-kapi fix 'docs/**/*.md' --dry-run
-```
+- a finding about tone or style, or a rule without a replacement
+- words with a link, formatting or a placeholder in them, and words in code
+- a finding that only reports
 
-```text
-4 fixed in 2 files
-  docs/guide.md    3 fixed: utilize → use, utilize → use, e-mail → email
-  strings/en.json  1 fixed: utilize → use
-1 finding needs a rewrite, with no automatic fix (voice.style). Edit by hand.
-1 finding not fixed. Edit by hand:
-  docs/guide.md guide/p#2 "mail address": another fix changes the same words
-kapi check: 1 failing finding remains (voice)
-```
-
-`kapi fix` changes failing findings with a replacement and nothing else. A
-finding about tone or style, a rule with no replacement, words inside a code
-span, and words that contain a link, a formatting span or a placeholder have no
-automatic fix, and kapi lists them for you to edit. A finding that only reports
-stays as it is. A fix that kapi rejects is listed with the reason, and
-the file's other fixes are applied. After writing, `kapi fix` checks the files it
-wrote again and prints how many failing findings remain.
-
-`kapi fix` previews each file's change set before it writes. When the preview
-shows a change outside the replaced words, such as an escape the format's
-writer spells another way, kapi leaves the file as it is and lists its fixes as
-not fixed.
-
-`--dry-run` prints the diff each file would get and writes nothing. `--json`
-prints the `kapi.fix-result/v1` result, with each file's change set result. The
-exit code is `0` when every fix landed, `1` when a fix did not, and `4` when
+The exit code is `0` when every fix is written, `1` when one is not, and `4` when
 the check did not run.
 
-## Check changes in git {#check-changes-in-git}
+## Check a translation {#check-a-translation}
 
-`kapi check` can take a change from git and check only the content blocks the
-change touched, each block whole. See
-[Checking a change](/framework/checks#checking-a-change) for how a changed
-line becomes a block and what the report's `scope` lists.
+A check of a translation looks for missing placeholders, changed code, terms,
+length and text that is not translated.
 
-| Flag | What kapi checks |
-| --- | --- |
-| `--diff-against <rev>` | The working tree against a revision, with untracked files as new |
-| `--staged` | What the next commit records, each file read from the index |
-| `--diff-range A..B` | The change between two commits, each file read from B |
-| `--diff-range A...B` | The change B made since it left A |
-
-The exit code reports the outcome: `0` the check passed, `3` a finding failed,
-`4` the check did not run, and `1` kapi could not run it. A check that did not
-run is never a pass. The recipes below map each code to what the surrounding tool
-requires.
-
-### Before each commit {#before-each-commit}
-
-A pre-commit hook checks what the commit records:
-
-```sh title=".git/hooks/pre-commit"
-#!/bin/sh
-# Stops a commit whose staged content fails the check. A commit that touches
-# no content kapi reads goes through.
-cause=$(kapi check --staged --jq '.did_not_run_cause' 2> /dev/null)
-status=$?
-if [ "$status" -eq 0 ] || { [ "$status" -eq 4 ] && [ "$cause" = '"nothing_to_check"' ]; }; then
-	exit 0
-fi
-kapi check --staged
-exit "$status"
-```
-
-Make it executable with `chmod +x .git/hooks/pre-commit`. Inside a project, the
-hook applies the rules `kapi.yaml` binds. An unstaged edit and an untracked file
-leave the result unchanged. A commit that touches only files kapi does not
-check, such as a binary or content `kapi.yaml` does not declare, exits `4` with
-`nothing_to_check`, and the hook lets that commit through. Any other outcome
-stops the commit and prints the findings. A finding that only reports lets the
-commit through.
-
-### On every pull request {#on-every-pull-request}
-
-In GitHub Actions, check the change a pull request makes with
-[kapi-action](https://github.com/neokapi/kapi-action):
-
-```yaml title=".github/workflows/content-checks.yml"
-name: Content checks
-on: pull_request
-
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: neokapi/setup-kapi@v1
-        with:
-          version: "1.5.0"
-          plugins: ""
-      - uses: neokapi/kapi-action@v1
-        with:
-          command: check
-          args: --diff-range origin/${{ github.base_ref }}...HEAD
-```
-
-`fetch-depth: 0` fetches the base branch and the history kapi needs to find the
-merge base. With `A...B`, the job checks only what the pull request changed,
-however far the base branch has moved since. A failing finding exits `3`, which the
-action reports as an unmet gate. A check that did not run fails the job too.
-
-### Which commits added findings {#which-commits-added-findings}
-
-A range check reads each file from the commits in the range, so it can walk history
-without checking anything out. This script lists the commits since a base whose
-change adds a finding in the Go files it touches:
-
-```bash title="kapi-sweep.sh"
-#!/bin/bash
-# kapi-sweep.sh <base> <voice-profile>
-# Lists the commits since base whose change adds a finding in the Go files it
-# touches, held to the rules in the voice profile. Run it from the top of the
-# repository. A commit that kapi could not check is named on standard error.
-set -u
-base="$1"
-profile="$2"
-for commit in $(git rev-list --reverse "$base..HEAD"); do
-	files=()
-	while IFS= read -r -d '' f; do files+=("$f"); done < <(git diff -z --name-only "$commit^" "$commit" -- '*.go')
-	[ ${#files[@]} -eq 0 ] && continue
-	count=$(KAPI_NO_PROJECT=1 kapi check --diff-range "$commit^..$commit" --profile-file "$profile" \
-		--jq '.summary.findings' "${files[@]}" 2> /dev/null)
-	case $? in
-	0 | 3) [ "${count:-0}" -gt 0 ] && git log -1 --format='%h %s' "$commit" ;;
-	4) echo "$(git log -1 --format=%h "$commit"): not checked" >&2 ;;
-	*) echo "$(git log -1 --format=%h "$commit"): kapi check failed" >&2 ;;
-	esac
-done
-```
+In a project, `kapi check` reads the original texts. To check the translations
+with their originals, add `--ship`:
 
 ```bash
-./kapi-sweep.sh origin/main comments.yaml
+kapi check --ship                             # every language
+kapi check --ship --locale fr                 # one language
+kapi check --ship src/locales/fr/app.json     # one file
 ```
 
-`KAPI_NO_PROJECT=1` and `--profile-file` hold every commit to the rules in the
-profile you name, whatever the project's `kapi.yaml` contained when the commit was made.
-`.summary.findings` counts every finding, failing or reported. The script passes
-only the changed Go files to `kapi check`, so a commit that changes only other files
-is left out, and a change to Markdown with no comment to check cannot stop the check
-from running.
-
-### When a file started breaking a rule {#when-a-file-started-breaking-a-rule}
-
-`git bisect run` finds the first commit where a file breaks one rule. It
-checks out each commit it tests, so keep kapi and the profile outside the
-repository:
-
-```bash title="kapi-bisect.sh"
-#!/bin/bash
-# kapi-bisect.sh <file> <rule>, for git bisect run.
-# Exits 1 when the commit checked out breaks rule in file, 0 when it does not,
-# and 125, which skips the commit, when kapi could not check it. KAPI names a
-# copy of kapi and PROFILE the voice profile, both kept outside the repository
-# so that every commit is checked by the same binary against today's rules.
-set -u
-file="$1"
-rule="$2"
-[ -e "$file" ] || exit 0
-count=$(KAPI_NO_PROJECT=1 "$KAPI" check --profile-file "$PROFILE" "$file" \
-	--jq "[.findings[] | select(.rule == \"$rule\")] | length" 2> /dev/null)
-case $? in
-0 | 3) ;;
-*) exit 125 ;;
-esac
-case "$count" in
-0) exit 0 ;;
-'' | *[!0-9]*) exit 125 ;;
-*) exit 1 ;;
-esac
-```
+For two files outside a project:
 
 ```bash
-cp "$(command -v kapi)" /tmp/kapi
-cp comments.yaml /tmp/comments.yaml
-git bisect start HEAD v1.0
-KAPI=/tmp/kapi PROFILE=/tmp/comments.yaml git bisect run ./kapi-bisect.sh internal/parse/parse.go comment.length
-git bisect reset
+kapi check en.json --target nb.json --target-lang nb
 ```
 
-Exit `0` and `3` both mean the check ran, so the wrapper reads the findings: a
-finding for the rule marks the commit bad, and none marks it good. A check that
-did not run, exit `4`, and a kapi error, exit `1`, skip the commit with `125`,
-because that commit gives no result for the rule. A commit where the file
-does not exist yet counts as good.
+A file with both languages, such as XLIFF, PO or TMX, needs no `--target`.
 
-## In a project: the ship gate {#in-a-project-the-ship-gate}
+A translation that is the same as its original fails the check before a release,
+unless you approved it, or your terms have the same word in both languages or
+mark it as not to translate. Numbers, addresses, placeholders and code are always
+allowed.
 
-Inside a [kapi project](/kapi/get-started/first-project), `kapi check` with no file arguments checks the project's declared content with the rules `kapi.yaml` binds. **`kapi check --ship`** is the project gate mode: it runs the bound quality gates (voice, terminology, rule-based checks, staleness) plus the ship/source coverage gates over the project's content, and exits non-zero when any gate is unmet. Run it before a release. Ordinary builds never fail on target drift; `--ship` is where you opt in to enforcement. See [Ship gates & CI](/kapi/recipes/ship-gates-and-ci).
+## Check only what changed {#check-changes-in-git}
 
-A target identical to its source fails the gate unless the project records that
-the unchanged wording is intentional. This evidence can be an approval bound to
-that exact source–target pair, a term marked do-not-translate, or a terms entry
-with identical source and target text. `kapi check --ship`, `kapi up` and Review
-apply the same rule. Other checks still apply; an approved block with a missing placeholder fails.
-A text with nothing to translate needs no evidence: a number, a web or e-mail
-address, a placeholder, or code such as `server.url` in a table cell. As soon as a
-word stands beside it, the rule applies.
+```bash
+kapi check --diff-against HEAD    # what you changed since the last commit
+kapi check --staged               # what the next commit has
+```
 
-The **staleness** gate reads provenance: the record of the context each target was written under. Every producer stamps the governing context it was given onto what it writes, so kapi can compare a target with the context that applies at its file's point. Change the voice profile or the terminology, and the targets written under the old one fail the gate, with a report of what changed; `kapi up` reproduces them under the current context. Content that has no stamp, such as a target written by hand, is reported and never failed.
+See [Check changes in git](/kapi/recipes/check-changes-in-git) for a commit hook, a
+check on every pull request, and more.
 
-The two are different bars: a bare `kapi check <files>` gates the *files you name* (a checkset over content: the test runner), while `--ship` gates the *project* against its [`ship_gates:`](/reference/project-manifest#ship-gates) coverage thresholds across every target language (the release bar).
+## Check before a release {#in-a-project-the-ship-gate}
 
-## Check-only content in other assets {#check-only-content-in-other-assets}
+`kapi check --ship` checks the whole project against the bar you set for a
+release: the findings, the share of each language that is translated and
+approved, and translations made before a rule changed. See [Ship
+gates](/kapi/recipes/ship-gates-and-ci).
 
-Product copy is not confined to the documentation. A package manager prints a
-description before anything installs. Windows shows a summary in file
-properties. Homebrew prints cask notes after an install finishes. Readers often
-meet these lines before they open the docs.
+## Text in other files {#check-only-content-in-other-assets}
 
-kapi can read this copy and check it. It cannot write these files back, because
-the formats that parse them supply a reader and no writer.
-
-Declare such a collection with `source_only: true`:
+Customers also read the description of a package or the notes that an installer
+prints. kapi can check text in such files, although it cannot write to them. Declare
+the files with `source_only: true`, and list where the sentences are:
 
 ```yaml title="kapi.yaml"
 collections:
   - name: desktop-cask
-    channel: acme/desktop
     base: deploy/homebrew
-    source_only: true
+    source_only: true          # checked, never translated
     content:
       - path: "*.rb"
         format:
           name: sourcecode
           config:
             language: ruby
-            # The calls whose arguments hold sentences. Everything else in a
-            # cask is a path, a version or an identifier.
             node_path_patterns: [desc, caveats]
 ```
 
-`source_only: true` marks a collection with no target language. `kapi up` leaves
-it alone, and the [ship gates](/kapi/recipes/ship-gates-and-ci) that measure
-target coverage exclude it. The rules that only read still apply: the voice
-profile bound to this point, the project's terms, and the hygiene rules.
+The rules of the project apply as in any other file. A collection with
+`source_only: true` cannot have a `target:`.
 
-Check it the way you check anything else:
+### Comments in source code {#comments-in-source-code}
 
-```bash
-kapi check 'deploy/homebrew/*.rb'
-```
-
-kapi rejects a `kapi.yaml` that sets `source_only: true` on a collection that also
-has a target. Without that check, a deliberate omission and a forgotten
-target look the same in the file.
-
-## Comments in source code {#comments-in-source-code}
-
-The comments in a source file are prose, and an assistant that writes code
-writes them too. kapi checks the comments in Go source files with the same rules
-as any other content.
-
-Name a Go file and kapi checks its comments:
-
-```bash
-kapi check internal/parse/parse.go
-```
-
-Each comment is one block, named for what it documents, such as `func/Parse` or
-`type/Block/ID`. Directives such as `//go:embed` and `//nolint`, the comments in
-generated files, and the code blocks and references inside a doc comment stay
-out of the prose, so a rule reads sentences and nothing else.
-
-kapi also compares each comment with what gofmt writes. A comment gofmt would
-rewrite is a `formatter.gofmt` finding, and it fails, so a formatting problem
-surfaces before the commit.
-
-Beside your file, each run gives the comment reader and gofmt a small Go file
-with a known fault. If either reports nothing on it, the check did not run and
-exits `4`, whatever it found in your file. A check over a Go file that contains no
-comment prose did not run either.
-
-To check the comments as project content, declare the files with
-`comments: true` in a source-only collection:
-
-```yaml title="kapi.yaml"
-collections:
-  - name: engine-comments
-    channel: acme/engineering
-    source_only: true
-    content:
-      - path: "internal/**/*.go"
-        comments: true
-```
-
-A bare `kapi check` and `kapi check --ship` then check those comments under the
-voice profile and terms bound to `acme/engineering`. `kapi up`, flow runs and
-source coverage leave the files alone.
-
-Some comment lines are written for your own tools, such as the marker a test
-audit collects. Declare those markers as directives and kapi sets their lines
-aside, so a rule reads them as neither prose nor content:
-
-```yaml title="kapi.yaml"
-defaults:
-  comments:
-    directives: ["okapi-skip:", "okapi-unmapped:"]
-collections:
-  - name: engine-comments
-    channel: acme/engineering
-    source_only: true
-    content:
-      - path: "internal/**/*.go"
-        comments:
-          directives: ["audit-note:"]
-```
-
-A comment line is set aside when its text, after the comment marker and any
-leading spaces, starts with a declared marker. The match is exact and
-case-sensitive, so a sentence that mentions `okapi-skip:` later in the line
-stays prose. A marker in the middle of a comment splits it into two comments,
-each checked on its own. The markers under `defaults.comments` apply wherever
-kapi reads comments in the project, and an item's own `directives` add to them
-for its files. A marker that is empty, starts with whitespace, or is declared
-twice makes `kapi.yaml` fail to load, with an error that includes the key.
-
-Comments can also sit at a governance point of their own, so a style written
-for code comments applies to the comments in a file and the values a YAML
-reader extracts keep the voice they ship under:
-
-```yaml title="kapi.yaml"
-defaults:
-  comments:
-    channel: acme/comments
-collections:
-  - name: deploy-config
-    channel: acme/engineering
-    content:
-      - path: "deploy/*.yaml"
-        comments: true
-```
-
-Each comment is then checked under the voice profile and terms bound to
-`acme/comments`, and each value under those bound to `acme/engineering`. An
-item's own `comments: {channel: ...}` places its comments at another point. A
-bare `kapi check`, a check of named files, `kapi check --ship`, a check scoped
-to a diff and the MCP `check_file` tool all hold each block to its point, and
-each finding reports the `point` it was checked at.
-
-The values in some files belong to another tool, such as the steps of a CI
-workflow or the settings of a build. Declare such files for their comments
-alone:
-
-```yaml title="kapi.yaml"
-collections:
-  - name: workflow-comments
-    channel: acme/engineering
-    source_only: true
-    content:
-      - path: ".github/workflows/*.yaml"
-        comments:
-          only: true
-```
-
-kapi then checks each comment in those files under the voice and terms of its
-point, as it checks Go comments, and a check of the project reads none of the
-values. The item applies only to the comments. When another item also matches
-those files, that item owns their values wherever either item is listed, so
-`kapi up` brings the values up to date and the comments stay at the comments-only
-item's point. A check of a single file, such as
-`kapi check .github/workflows/release.yaml`, checks its values too, at the next
-item that matches the file or at the project's default point, and
-`kapi context <file>` reports the same item. `kapi up`,
-`kapi merge`, `kapi extract`, flow runs, `kapi inspect --stats`, `kapi status` coverage
-and the `--ship` gates leave the values alone. `only` works for every format
-that supplies comments: YAML, the XML-based formats, HTML, Markdown, MDX, PO and
-properties. An item declared this way has no values to deliver or shape, so a
-`target`, `target_languages`, `redaction`, `format.config` or `format.preset`
-beside it makes `kapi.yaml` fail to load, with an error that shows the item. A
-`format:` that sets only the format stays allowed, and selects which format's
-comments the files contain.
-
-The voice profile at the comments' point can hold them to word limits of their
-own under `style.comments`:
-
-```yaml title="the acme profile"
-name: Acme comments
-style:
-  sentence_length: short
-  comments:
-    sentence_words: 50
-    comment_words: 100
-    doc_words: 150
-    package_doc_words: 300
-    density: { ratio: 1, min_comment_lines: 8 }
-```
-
-A sentence over 50 words is then a `comment.sentence-length` finding, and a
-comment over the limit for what it documents is a `comment.length` finding. A change that adds 8 or more comment lines to a file
-and more comment lines than code lines is a `comment.density` finding. These
-limits are style measures, so their findings report. Add `fails: true` under
-`style.comments` to make a sentence over the limit, a comment over its
-length limit and a too-dense change fail. The package doc comment does not count toward it, and only a check
-scoped to a diff measures it. `comments: {}` applies these numbers, which
-are the defaults. A profile that contains only these limits can be used on its
-own, as in `kapi check --profile-file comments.yaml parse.go`, and the comment
-checks then determine the verdict. In a check scoped to a diff, the limits apply to the comments
-the change touched. See [Comment limits](/reference/serialization/voice-profile#comment-limits)
-for how sentences and words are counted.
-
-Prohibited patterns in the same profile hold comments to a writing style. These
-report phrasings that read as machine-written or that narrate a change instead
-of describing the code:
-
-```yaml title="the acme profile"
-style:
-  prohibited_patterns:
-    - regex: "\u2014"
-      description: An em dash; use a comma, a full stop or two sentences.
-      scope: prose
-    - regex: '(?i)\bused to\b'
-      not_after: '(?i)(?:(?:\b(?:is|are|was|were|be|been|being|get|gets|got|isn''t|aren''t|wasn''t|weren''t)|[''’]s)\s+(?:\w+\s+)?|[^\w\s)\]"''\x60’”]\s*|(?:^|\s)["“‘''\x60]|^\s*)$'
-      description: The past-habitual "used to"; describe what the code does.
-      scope: prose
-    - regex: "(?i)\\b(?:crucially|importantly|load[- ]bearing|worth noting)\\b"
-      description: A significance label; state the claim.
-      scope: prose
-```
-
-Each pattern reports where it matches. Add `fails: true` to a pattern to make a
-match fail the check.
-
-`not_after` keeps "is used to" and "an id, used to flag" out of the rule, which
-a regular expression alone cannot do.
-
-`kapi context <file> --comments` prints the voice and the limits that apply to
-the comments of a file, such as a Go file, so an assistant about to write a
-comment there reads them first. Without `--comments`, the answer is for the
-file's own content.
-
-### Repair a comment finding {#repair-a-comment-finding}
-
-A comment finding shows the file, the comment's id and its lines, and the JSON
-report gives it a `location.comment_sha256`: the SHA-256 of the comment's bytes.
-Rewrite the comment with `kapi apply` instead of editing the file around it, so
-every other byte of the file stays as it is.
-
-Check the change first:
-
-```bash
-kapi check --diff-against HEAD
-```
-
-```text
-  outcome  rule         location                                 message
-  FAILS    voice.style  internal/parse/parse.go:func/Parse L5-7  Prohibited pattern: Say use rather than utilize.
-```
-
-A comment is a block of its source file. `kapi inspect` lists each comment of
-the file with its prose and the revision an edit sends as `if_match`, which is
-`r:` and the first sixteen hex digits of the finding's `comment_sha256`:
-
-```bash
-kapi inspect internal/parse/parse.go --jsonl
-```
-
-```json
-{"ref":{"doc":"internal/parse/parse.go","block":"func/Parse"},"rev":"r:8d65ce744d4fe688","text":"Parse reads the input from an [io.Reader] and helps callers utilize the result.\n\nIt stops at the end.","ops":["set_content"],"role":"comment"}
-```
-
-Write the new prose as a `set_content` operation on that block:
-
-```json title="edits.json"
-{"ops": [{"op": "set_content", "at": {"doc": "internal/parse/parse.go", "block": "func/Parse"}, "if_match": "r:8d65ce744d4fe688",
-          "text": "Parse reads the input from an [io.Reader] and helps callers use the result.\n\nIt stops at the end."}]}
-```
-
-```bash
-kapi apply edits.json
-```
-
-`text` is the comment's prose without the `//` markers. Keep the comment's code
-blocks, references such as `[io.Reader]` and list items, and keep a
-`Deprecated:` paragraph if the comment has one. kapi writes the comment at its
-own indentation, wraps a paragraph that is too wide, and writes a doc comment
-as gofmt does.
-
-kapi writes the edit only when the file still parses and gofmt leaves it unchanged.
-It rejects the edit with a reason when the comment's revision differs from the
-one you read, because someone changed it since, when the text drops or
-adds a code block, reference or list item, or when the id points to a directive, a
-generated file's comment or a `/* */` comment. A rejected edit leaves the file
-untouched, and `kapi apply` exits `3`. A comment that only moved, because code
-above it changed, keeps its revision, and kapi writes the edit at its new
-lines. A change set edits code comments or documents, never both.
-
-After writing, `kapi apply` checks what changed and reports the check's
-findings beside the edit, in its JSON result under the document:
-
-```text
-wrote internal/parse/parse.go
-change set applied: 1 applied
-```
-
-A finding in that check is a problem the new prose still has. Send another edit for
-it, then run `kapi check --diff-against HEAD` again before you finish.
-
-The same key checks the comments in YAML files, in XML-based files, such as
-[Android string resources](/reference/formats/androidxml),
-[.NET RESX](/reference/formats/resx) and [XLIFF](/reference/formats/xliff),
-and in [HTML](/reference/formats/html), [Markdown](/reference/formats/markdown),
-[MDX](/reference/formats/mdx), [PO](/reference/formats/po) and
-[Java properties](/reference/formats/properties) files, beside the values their
-readers extract:
-
-```yaml title="kapi.yaml"
-collections:
-  - name: deploy-config
-    channel: acme/engineering
-    content:
-      - path: "deploy/*.yaml"
-        comments: true
-```
-
-A bare `kapi check`, `kapi check --ship` and a check scoped to a diff read those
-comments as well. If the item also has a `target:`, `kapi up` updates the
-YAML file as it would without the key, each comment stays where it is in every
-file it writes, and the ship gate checks the comments once, in the source
-language. Set on a format whose comments kapi cannot read, the key makes the
-check report that it did not run.
-
-In an XML-based or HTML file each `<!-- -->` comment is one block, named for the
-element it sits on, such as `comment/resources/string[greeting]`. A
-commented-out element and a tool's suppression, such as
-`<!--suppress UnusedResources -->`, stay out of the prose. In HTML, so do
-conditional comments, server-side includes and the markers a framework such as
-React writes for its own use. In Markdown, a comment is an HTML comment outside
-code, named for the section it sits in, such as
-`comment/install/from-homebrew`, and the `<!-- truncate -->` marker a blog uses
-stays out of the prose. In MDX, a comment is a `{/* */}` expression on lines of
-its own, named the same way, and the comments of a page marked `DO NOT EDIT` stay
-out of the prose. In a PO file, translator comments are checked, and the lines
-gettext writes and reads, such as `#:` references and `#.` extracted comments,
-stay out of the prose. In a properties file, a `#` or `!` line is a comment
-unless it continues a value. When kapi cannot place a file's comments exactly,
-as in an XML file with `--` inside a comment, which XML does not allow, the check
-reports that it did not run. kapi has no comment formatter for any of these
-formats, so a report lists the formatter check for those files as unsupported.
-
-The key also checks the comments in TypeScript, TSX, JavaScript, Python, Bash,
-CSS, Rust, Java, C#, C, C++ and Ruby files. The sourcecode plugin reads them, so install it first:
-
-```bash
-kapi plugins install sourcecode
-```
-
-```yaml title="kapi.yaml"
-collections:
-  - name: app-comments
-    channel: acme/engineering
-    source_only: true
-    content:
-      - path: "src/**/*.ts"
-        comments: true
-      - path: "src/**/*.tsx"
-        comments: true
-      - path: "scripts/**/*.py"
-        comments: true
-```
-
-Each comment is one block named for what it documents, such as `func/parse`,
-`interface/Options/keep` or `rule/.header`. Directives a tool reads, such as
-`eslint-disable-next-line`, `@ts-expect-error`, `# noqa`, `# shellcheck`,
-`stylelint-disable` and an SPDX licence tag, the shebang, the comments in generated files, and the tags,
-links and code spans inside a TypeScript, JavaScript or Java `/** */` doc comment,
-and the XML tags of a C# `///` comment, stay out of the prose. These languages have no formatter comparison. A file whose
-comments kapi cannot place exactly is reported as not checked, never read in part. Without the
-plugin, a bare `kapi check` and `kapi check --ship` warn that no reader for those
-comments is installed, name the plugin, and report the files as not checked.
+kapi can check the comments in your code as text. See [Check code
+comments](/kapi/recipes/check-code-comments).
 
 ## Next {#next}
 
-- [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): `kapi check --ship` on every PR.
-- [Edit content](/kapi/recipes/rewrite-content): the inspect → edit → `apply` loop that fixes what a check flags.
-- [Content governance for AI](/kapi/recipes/content-governance-for-ai): the rules that make agent output pass.
-- [Checks](/framework/checks): the Report schema and every check family.
+- [Edit a file](/kapi/recipes/rewrite-content) without changing its structure.
+- [Write a voice profile](/kapi/recipes/brand-guide-in-10-minutes): the rules for
+  tone and style.
+- [How checks work](/framework/checks): every kind of check and the report.
+- [`kapi check`](/reference/commands/check) and [`kapi
+  fix`](/reference/commands/fix): every option.

@@ -32,6 +32,8 @@ on:
       - "bowrain/apps/ctrl/src/**"
       - "bowrain/emails/src/**"
       - "bowrain/web/landing/src/**"
+      - "bowrain/web/docs/src/**"
+      - "web/src/**"
       - "bowrain/mobile/src/**"
       - "bowrain/mailer/subjects/en.json"
       # Go sources behind the two generated inventories (tool/format metadata
@@ -58,6 +60,7 @@ on:
       - "scripts/check-extract-warnings.mjs"
       - "scripts/extract-warnings-baseline.json"
       - "scripts/check-em-dashes.sh"
+      - "scripts/check-app-wording.mjs"
       - "scripts/emdashcheck/**"
       - ".github/workflows/l10n.yml"
   pull_request:
@@ -81,6 +84,8 @@ on:
       - "bowrain/apps/ctrl/src/**"
       - "bowrain/emails/src/**"
       - "bowrain/web/landing/src/**"
+      - "bowrain/web/docs/src/**"
+      - "web/src/**"
       - "bowrain/mobile/src/**"
       - "bowrain/mailer/subjects/en.json"
       # Go sources behind the two generated inventories (tool/format metadata
@@ -107,6 +112,7 @@ on:
       - "scripts/check-extract-warnings.mjs"
       - "scripts/extract-warnings-baseline.json"
       - "scripts/check-em-dashes.sh"
+      - "scripts/check-app-wording.mjs"
       - "scripts/emdashcheck/**"
       - ".github/workflows/l10n.yml"
 
@@ -184,6 +190,12 @@ jobs:
       # workflow (and no fresh clone) has them on disk.
       - name: "Guard: no em dash in the English source of any catalog"
         run: ./scripts/check-em-dashes.sh --part catalogs --require-extracted
+
+      # Also after the extract, for the same reason. It reads the command help
+      # and the pages of the two documentation sites too, which no other job
+      # checks for wording.
+      - name: "Guard: no text describes a file or a program as a person"
+        run: make check-app-wording
 
       # Standing, never gating. Coverage and placeholder parity over the tier
       # the loop owns; low numbers are pending work by design, so this step

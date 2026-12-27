@@ -1,89 +1,131 @@
 ---
 id: brand-guide-in-10-minutes
-title: "Set up your brand guide in 10 minutes"
-description: "From nothing to a bound, enforced voice profile: start from a starter pack, fill in your tone and terms, bind it in the project, and run the first check."
-hide_table_of_contents: true
+title: "Write a voice profile"
+description: "Set the tone and style of your texts: start from a starter pack, change it to your own voice, use it in the project, and check a text against it."
+keywords: [kapi, voice profile, brand voice, tone, style, starter pack, kapi voice new, kapi voice import, kapi voice edit, defaults.voice, prohibited patterns]
 ---
 
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
+import { ThemedImage } from "@neokapi/docs-shared";
 
-# Set up your brand guide in 10 minutes
+# Write a voice profile
 
-**Goal:** a working voice profile (tone, style, do/don't patterns) and the words it uses and avoids, held by your project and enforced by every check, starting from a template rather than a blank page. You author it as YAML and kapi keeps it in the project's voice store; the [profile format](/framework/checks/voice) documents every field. Start with the rules you can define precisely and refine the profile as you review findings.
+A **voice profile** holds the tone and style of your texts: how formal they are,
+how long the sentences are, whether you say *you*, and phrases you never write.
+Your agent reads it before it writes, `kapi check` uses it, and a translation
+follows it too.
 
-Choose a built-in starter pack and adapt it to your requirements: `professional-b2b`, `friendly-dtc`, `technical-docs`, `marketing-blog`, `customer-support`.
+## Start from a pack {#start-from-a-pack}
+
+kapi has starter packs for technical documentation, business software, a
+friendly shop, a marketing blog and customer support. Use one as it is, or make
+your own from it.
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-1. **Start from your assistant or the CLI** to produce `brand/voice.yaml` (the tabs to the right); the profile is authored as a file either way.
-2. **Bind it** in **Settings → General**, so the project enforces it.
-3. **See it work.** The **findings** count on the project's **Home** includes voice findings over everything the project tracks. In a project that translates, the voice gate is part of each language's [ship gate](/kapi/recipes/ship-gates-and-ci).
+**To use a pack**, open **Settings**, then **General**, and choose it under
+**Voice profile**. A pack is read-only.
 
-</TabItem>
-<TabItem value="agent" label="Agent (Claude)">
+**To write your own**, open **Context**, then **Voice**, and click **Create a
+voice**. Fill in what you know and click **Save**. You need only the fields that
+matter to you, and you can add more later.
 
-The assistant drafts the profile from copy you already have:
-
-```text
-Draft a voice profile for us. Base the tone on our README and landing page, forbid the usual filler ("leverage", "seamless", "cutting-edge"), and use "sign in" not "log in". Bind it in kapi.yaml.
-```
-
-The assistant scaffolds from `kapi voice new`, fills tone and terms from your existing copy, writes `brand/voice.yaml`, binds it under `defaults.voice`, and runs `kapi context sync --files-only` so `AGENTS.md` and `CLAUDE.md` state the voice for the next session. You review the YAML (it's short) and correct the judgment calls. Then ask for the proof:
-
-```text
-Now check the README against it.
-```
+<ThemedImage
+  alt="The Voice page of a project: phrases it never writes, its tone, and its style"
+  sources={{
+    light: "/img/desktop/light/voice.png",
+    dark: "/img/desktop/dark/voice.png",
+  }}
+/>
 
 </TabItem>
-<TabItem value="cli" label="CLI">
+<TabItem value="agent" label="Your agent">
 
-Create, validate and import the profile, then run a check:
+Let the agent draft the profile from texts you like:
+
+```text
+Draft a voice profile for us in voice.yaml. Take the tone from our README and
+our landing page. Then check the README against it and show me the result.
+```
+
+Read the file and correct it. The import is your decision, so kapi does not
+accept it from an agent. Run it yourself, as on the **Command line** tab.
+
+</TabItem>
+<TabItem value="cli" label="Command line">
 
 ```bash
-kapi voice new --pack technical-docs -o brand/voice.yaml   # 1. scaffold from a pack
-$EDITOR brand/voice.yaml                                   # 2. your terms, your tone
-kapi voice validate brand/voice.yaml                       # 3. structure, enums, regex
-kapi voice import brand/voice.yaml                         # 4. voice into the store, terms: into the project's terms
-kapi check README.md                                       # 5. first enforced check
+kapi voice profiles                                 # the packs, and your own
+kapi voice new --pack technical-docs -o voice.yaml  # a file to change
+kapi voice validate voice.yaml                      # find mistakes
+kapi check README.md --profile-file voice.yaml      # try it on a text
+kapi voice import voice.yaml                        # put it in the project
 ```
 
-The import prints the id it filed the profile under. Name that id in `kapi.yaml` and every surface picks the profile up without flags:
+The import prints the id of the profile. Write it into `kapi.yaml`:
 
 ```yaml title="kapi.yaml"
 defaults:
   voice:
-    profile: acme-docs
+    profile: acme-docs            # or, for a pack: `pack: technical-docs`
 ```
 
-From then on `kapi voice edit` is how you change it: the profile opens in `$VISUAL` or `$EDITOR` as the same YAML, what you save is validated the way `kapi voice validate` validates a file, and the result goes into the store as one recorded change that `kapi context log` shows. After importing, you can delete the temporary file under `brand/`.
-
-`kapi context sync --files-only` writes the voice and the rules into the project's `AGENTS.md` and `CLAUDE.md`, which an assistant in the tree loads before it writes, so drafts start on-voice. `kapi context <path>` prints the full answer for one file as a short markdown guide.
+You can delete `voice.yaml` now. To change the profile later, run
+`kapi voice edit`.
 
 </TabItem>
 </Tabs>
 
-## Growing it {#growing-it}
+## What to write in it {#what-to-write-in-it}
 
-Treat the profile like a test suite: every real off-voice finding that comes up in review becomes a rule. The [keep-source-on-brand loop](/kapi/recipes/keep-source-on-brand) shows the change-set shape that fixes a draft and adds the rule in one apply; [Content governance for AI](/kapi/recipes/content-governance-for-ai) is the standing model the profile slots into.
+Start with what you correct most often:
 
-Two additions help once you have real rules:
+```yaml title="voice.yaml"
+name: Acme docs
+tone:
+  personality: [precise, friendly]
+  formality: neutral
+  guidelines: Say what the reader can do, then how.
+style:
+  sentence_length: short
+  person_pov: second        # you
+  prohibited_patterns:
+    - regex: \b(simply|just|easily)\b
+      description: Words that make a task sound easier than it is
+      fails: true
+examples:
+  - before: You can simply click the button to configure your settings.
+    after: Click Settings.
+```
 
-- **Forms.** The check matches a term exactly, so a rule about `utilize` misses
-  `utilizes` until the term lists the other shapes the word takes.
-  `kapi terms expand --locale nb` sends one request to a model for the inflections in that
-  language and writes them onto each term as forms, for you to review;
-  `--dry-run` shows the additions first, and terms that already have forms are
-  left alone unless you pass `--overwrite`.
-- **Rates and scopes.** A prohibited pattern under `style.prohibited_patterns`
-  can have a `rate` (`max` matches per `per_words`, default 1,000) so a house
-  rule such as "one em dash per thousand words" is a ceiling rather than a ban,
-  and a `scope` (`prose`, `code`, `heading`) so a ban on implementation words
-  stays out of the code samples that need them. The fields are in the
-  [voice profile reference](/reference/serialization/voice-profile#patterns).
+- An **example** shows an agent the voice better than a description does.
+- A pattern can allow a few uses. `rate` sets how many for each 1,000 words, and
+  `scope` limits it to `prose`, `code` or `heading`.
+- One profile can have [other settings for a channel or a
+  language](/kapi/parts-of-a-project).
+
+Words such as "write *sign in*, not *log in*" are [terms](/kapi/recipes/terminology-checks). A
+voice file can bring some along under `terms:`, and the import moves them to the
+terms of the project.
+
+The [voice profile reference](/reference/serialization/voice-profile) has every
+field.
+
+## What a check does with it {#growing-it}
+
+A finding about tone or style only **reports**, until you set `fails: true` on
+the rule. A finding about a word **fails**, unless it is marked `advisory: true`.
+
+A check covers what a rule can describe: patterns, sentence length and words. It
+cannot tell whether a sentence is true or fits the reader. A person still reads for that.
+
+When you correct the same thing twice in review, add a rule for it.
 
 ## Next {#next}
 
-- [Keep your source content on brand](/kapi/recipes/keep-source-on-brand): the day-to-day enforcement loop.
-- [Voice profile](/framework/checks/voice): profile format, scoring, packs.
+- [Check your content](/kapi/recipes/verify-content).
+- [Keep terms consistent](/kapi/recipes/terminology-checks).
+- [How voice checks work](/framework/checks/voice): the score, and the check with
+  an AI model.

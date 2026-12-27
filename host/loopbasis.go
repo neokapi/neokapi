@@ -314,6 +314,14 @@ func loopWrite(r history.Row) bool {
 	return r.Actor == string(change.ActorTool) && madeFromSource(r)
 }
 
+// unmadeByFlow reports whether a flow wrote the text of a row and none of its
+// steps left a stamp there. A step that makes or recycles a translation leaves
+// one, so a text without it is what the written file held for the block: the
+// original, where the run had no translation.
+func unmadeByFlow(r history.Row) bool {
+	return flowWrote(r.Origin) && r.Producer == (model.Origin{})
+}
+
 // latestLocked is last, with w.mu held.
 func (w *loopWrites) latestLocked(doc, block, edition string) (history.Row, bool) {
 	r, ok := w.rowsLocked(doc)[[2]string{block, edition}]

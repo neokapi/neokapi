@@ -2,6 +2,7 @@ package contextchange
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -237,4 +238,37 @@ func TestPushed_SamplesATermRuleWhole(t *testing.T) {
 		said = append(said, string(s.Kind)+": "+s.Replacement+"|"+s.Term+"|"+s.Text)
 	}
 	assert.Equal(t, []string{"term_rule: sign in||", "term_rule: |widgetron|", "note: ||In nb, accept logg på."}, said)
+}
+
+// A push has the name of the agent or the tool whose operations it carries, when
+// they all record the same one. A person's name is left to the publisher, who
+// knows the member.
+func TestPushed_NamesTheAgent(t *testing.T) {
+	agent := func(name string) optypes.Actor { return optypes.Actor{Kind: optypes.ActorAgent, Name: name} }
+	person := optypes.Actor{Kind: optypes.ActorPerson, Name: "Ada"}
+	for _, tc := range []struct {
+		name   string
+		actors []optypes.Actor
+		kind   platev.ContextActorKind
+		want   string
+	}{
+		{"one agent", []optypes.Actor{agent("claude-code"), agent("claude-code")}, platev.ContextActorAgent, "claude-code"},
+		{"an agent without a name", []optypes.Actor{agent("")}, platev.ContextActorAgent, ""},
+		{"two agents", []optypes.Actor{agent("claude-code"), agent("codex")}, platev.ContextActorAgent, ""},
+		{"one of them without a name", []optypes.Actor{agent("claude-code"), agent("")}, platev.ContextActorAgent, ""},
+		{"an agent beside a person", []optypes.Actor{person, agent("claude-code"), person}, platev.ContextActorAgent, "claude-code"},
+		{"a tool", []optypes.Actor{{Kind: optypes.ActorTool, Name: "scan"}}, platev.ContextActorTool, "scan"},
+		{"a person", []optypes.Actor{person}, platev.ContextActorPerson, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ops []workspace.Op
+			for i, a := range tc.actors {
+				ops = append(ops, ledgerOp(t, fmt.Sprintf("o%d", i), contextop.KindObserve, by(rule("cart", "basket"), a)))
+			}
+			change := Pushed(as(contextop.Suggested, ops...), ops, SubjectsIn(ops), false)
+			assert.Equal(t, tc.kind, change.ActorKind)
+			assert.Equal(t, tc.want, change.ActorName)
+			assert.Empty(t, Approved(ops, SubjectsIn(ops)).ActorName, "an approval is the person's who gave it")
+		})
+	}
 }

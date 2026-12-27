@@ -478,6 +478,14 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 				Recorder:        recorder,
 				Home:            home,
 				Documents:       docs,
+				LeftOut: func(path string, left []flow.LeftOutTexts) {
+					for _, line := range keptTextLines(left) {
+						emit(FlowRunEvent{
+							Type: FlowEventProgress, Locale: lang, FilePath: path, Message: line,
+							FileIndex: int(filesDone.Load()), FileCount: totalFiles,
+						})
+					}
+				},
 			})
 			if err := runner.RunFile(ctx, opts.FlowName, fileTools, inputPath, outputPath, lang); err != nil {
 				// Final metrics snapshot so a UI preserves counts at failure.

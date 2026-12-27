@@ -129,6 +129,23 @@ func excludedUnits(t *testing.T, root string) int {
 	return excl.totalFailing()
 }
 
+// translatedUnits is how many units of the fixture coverage counts as
+// translated, of the three it has.
+func translatedUnits(t *testing.T, root string) int {
+	t.Helper()
+	a := identicalApp()
+	defer a.Shutdown()
+	proj, err := project.LoadWithOptions(filepath.Join(root, "kapi.yaml"), project.LoadOptions{SkipRequiresCheck: true})
+	require.NoError(t, err)
+	units, err := a.UnitsFromProject(proj, root, "")
+	require.NoError(t, err)
+	cov, err := a.ComputeShipCoverage(t.Context(), proj, root, units, nil)
+	require.NoError(t, err)
+	require.Len(t, cov, 1)
+	require.Equal(t, 3, cov[0].Total)
+	return cov[0].AtLeast["translated"]
+}
+
 // reviewFindings returns what a review surface shows for one unit of the
 // fixture's translation, whether or not the unit still waits for review.
 func reviewFindings(t *testing.T, root, key string) (msgs []string) {
@@ -252,6 +269,12 @@ func TestIdenticalTarget_EverySurfaceReadsTheSameRule(t *testing.T) {
 
 			assert.Equal(t, tc.excluded, excludedUnits(t, root),
 				"the loop's exclusions must reach the same verdict as the gate")
+
+			translated := 3
+			if tc.identicalReported {
+				translated = 2
+			}
+			assert.Equal(t, translated, translatedUnits(t, root), "a text reported as untranslated is not counted as translated")
 		})
 	}
 }
@@ -279,4 +302,22 @@ func TestIdenticalTarget_ApprovalDoesNotSurviveAnEdit(t *testing.T) {
 		"the decision judged another pairing; it settles nothing about this one")
 	assert.Equal(t, []string{"Target is identical to source"}, reviewFindings(t, root, "brand"))
 	assert.Equal(t, 2, excludedUnits(t, root))
+}
+
+// A variety of the source language keeps most of its texts, so the original
+// text counts as its translation. Two languages with one script do not.
+func TestSameBaseLanguage(t *testing.T) {
+	for _, tc := range []struct {
+		a, b model.LocaleID
+		want bool
+	}{
+		{"en", "en-GB", true},
+		{"en-US", "en", true},
+		{"en", "fr", false},
+		{"nb", "nn", false},
+		{"en", "qps", false},
+		{"", "en", false},
+	} {
+		assert.Equal(t, tc.want, sameBaseLanguage(tc.a, tc.b), "%s and %s", tc.a, tc.b)
+	}
 }

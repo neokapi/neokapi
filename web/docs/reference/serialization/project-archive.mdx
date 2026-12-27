@@ -232,6 +232,26 @@ subordinate to content: excluded from the package `rootHash`, never read to
 decide anything, and safe to delete with no loss of work. A default `pack` (no
 `--log`) is byte-deterministic.
 
+### Edit an original in the archive {#edit-an-original}
+
+Give the original as `work.kpz!<name>` to `kapi inspect` and `kapi apply`, or to the
+MCP tools `read_blocks` and `apply_edits`:
+
+```bash
+kapi inspect work.kpz!messages.json --jsonl
+kapi apply edits.json                        # `doc` is work.kpz!messages.json
+```
+
+- The next translation, `merge` and `pack` read the edited text. A packed archive
+  then has the text of that original in it.
+- An original that is stored as a skeleton alone has no text to edit. Extract it
+  again with `--with-source`.
+- If somebody replaces the archive file while you have edits that are not packed,
+  kapi keeps yours. An original that differs in the new file is a conflict:
+  `kapi status` lists it with the command that settles it, and Kapi Desktop shows it
+  on **Home**. `kapi resolve 'work.kpz!<name>' --rebase <write>` puts the changes of
+  the new file onto your edits. `--discard <write>` keeps your edits as they are.
+
 ## When to use it {#when-to-use-it}
 
 Use a `.kpz` to move a whole project losslessly: backup and archival, seeding a

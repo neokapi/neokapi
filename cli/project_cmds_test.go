@@ -99,6 +99,45 @@ func TestInitCmd_rerunPrintsUncoveredContent(t *testing.T) {
 	assert.NotContains(t, out.String(), "kapi add 'README.md'", "a covered file is not proposed again")
 }
 
+// A folder of translations is named as left out: in the new kapi.yaml on the
+// first run, and as lines to paste on a project that has one.
+func TestInitCmd_namesTheTranslationsItLeavesOut(t *testing.T) {
+	run := func(t *testing.T, own string) (output, recipe string) {
+		t.Helper()
+		app := newAppForTest(t)
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "help", "fr"), 0o755))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "help", "guide"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "help", "guide", "sync.md"), []byte("# Sync\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "help", "start.md"), []byte("# Start\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "help", "fr", "start.md"), []byte("# Début\n"), 0o644))
+		path := filepath.Join(dir, project.RecipeFileName)
+		if own != "" {
+			require.NoError(t, os.WriteFile(path, []byte(own), 0o644))
+		}
+		cmd := NewInitCmd(app)
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs([]string{"--dir", dir, "--agents", "none"})
+		require.NoError(t, cmd.Execute())
+		body, err := os.ReadFile(path)
+		require.NoError(t, err)
+		return out.String(), string(body)
+	}
+	const lines = "  exclude:\n    - \"help/fr/**\"\n"
+
+	out, recipe := run(t, "")
+	assert.Contains(t, recipe, lines)
+	assert.Contains(t, out, "help/**/*.md  markdown, 2 files\n  left out, as translations of these files:\n    help/fr/**\n")
+
+	const own = "version: v1\nname: mine\ncollections: []\n"
+	out, recipe = run(t, own)
+	assert.Equal(t, own, recipe)
+	assert.Contains(t, out, "add these lines under defaults: in kapi.yaml:\n")
+	assert.Contains(t, out, lines)
+}
+
 func TestInitCmd_translationScaffold(t *testing.T) {
 	app := newAppForTest(t)
 	dir := t.TempDir()

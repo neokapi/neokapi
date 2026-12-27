@@ -67,6 +67,11 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
+/** The project last opened, outside a component. */
+export function getRecentProject(): RecentProject | null {
+  return current;
+}
+
 export function useRecentProject(): RecentProject | null {
   return useSyncExternalStore(subscribe, () => current);
 }

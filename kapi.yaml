@@ -114,6 +114,11 @@ defaults:
   # governs every collection.
   voice:
     profile: neokapi-documentation
+  # Only people and agents say, know, decide or ask. A sentence in which a file,
+  # a command or a product does fails the check here.
+  wording:
+    fails: true
+    things: [kapi, neokapi, Bowrain]
   # YAML surface = the harness demo scripts (the only yaml content items).
   # Only the spoken/displayed keys are translatable — never ids, beats,
   # commands, paths, or timings. Declared here (not per-item) because the

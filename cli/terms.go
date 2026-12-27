@@ -79,7 +79,29 @@ An import adds to the terms store and removes nothing. A CSV row adds its
 translation to the concept with the same source term, so a list for each
 language can be imported in turn. A term the store has already is changed where
 the file has something else about it. A term you take out of a file stays in the
-store: give it another status there to retire it.`,
+store: give it another status there to retire it.
+
+The first row of a CSV file can hold the names of its columns. The columns can
+then be in any order, and kapi ignores a column with another name:
+
+  source           the source term
+  target           its translation
+  term             the term, in a list with --monolingual
+  domain, definition
+  status           proposed, approved, preferred, admitted, deprecated or
+                   forbidden (default: approved)
+  term_source      terminology (default) or brand_vocabulary
+  competitor_term  true for the name of a competitor
+  advisory         true to report a use without failing a check
+  concept_id       the id of the concept
+
+A file needs both source and target, or term with --monolingual. Without these
+names, kapi reads the columns in this order: source, target, domain, definition,
+status, term_source, competitor_term, advisory. With --monolingual the order is
+term, definition, domain, status, term_source, competitor_term, advisory.
+
+Pass --header when the first row holds other names, or term alone. Without it,
+kapi imports that row as a term.`,
 		Example: "  kapi terms import terms.csv -s en -t fr --header\n  kapi terms import vocab.csv -s en --monolingual --header\n  kapi terms import terms.tbx --format tbx\n  kapi terms import house-style.csv -s en --monolingual --advisory\n  kapi terms import seeds/terms.json",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -172,9 +194,9 @@ store: give it another status there to retire it.`,
 	cmd.Flags().StringP("source-locale", "s", "", "source locale of a CSV import (default: the project's source_language in the project's own store, else en); a TBX import keeps every concept in every language")
 	cmd.Flags().StringP("target-locale", "t", "", "target locale for CSV import")
 	cmd.Flags().String("domain", "", "domain to assign to imported concepts")
-	cmd.Flags().Bool("header", false, "CSV has header row")
+	cmd.Flags().Bool("header", false, "the first row of the CSV holds column names")
 	cmd.Flags().String("delimiter", "", "CSV field delimiter (default: comma)")
-	cmd.Flags().Bool("monolingual", false, "import a single-locale concept list (term[, definition]) with no translation pair")
+	cmd.Flags().Bool("monolingual", false, "import a single-locale concept list (term[, definition]) without translations")
 	cmd.Flags().Bool("advisory", false, "mark every imported concept advisory: a use of its forbidden terms reports without failing a check")
 
 	return cmd

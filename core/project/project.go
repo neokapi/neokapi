@@ -524,6 +524,11 @@ var renamedDefaultsKeys = map[string]string{
 	"source_gate": "translate_after",
 }
 
+// projectGateKeys are the gate keys of the top level of kapi.yaml. Under
+// `defaults:` such a key would be captured as an unknown extension, and the
+// project would have no gate.
+var projectGateKeys = []string{"ship_gate", "ship_gates", "gates", "established_gate", "established_gates"}
+
 // retiredDefaultsKeys are `defaults:` keys that named a context file. Each is
 // rejected with the fix rather than captured as an unknown extension, where it
 // would load and carry nothing.
@@ -1659,7 +1664,15 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 	if err := refuseRetiredKeys(p.Extras); err != nil {
 		return err
 	}
+	// At the top level the key would be captured as an unknown extension, and
+	// the project would translate at the default level.
+	if _, misplaced := p.Extras["translate_after"]; misplaced {
+		return errors.New("translate_after: is a key of defaults: in kapi.yaml. Use defaults.translate_after")
+	}
 	for _, key := range sortedKeys(p.Defaults.Extras) {
+		if slices.Contains(projectGateKeys, key) {
+			return fmt.Errorf("defaults.%s: is a key of the top level of kapi.yaml. Move %s out of defaults", key, key)
+		}
 		if replacement, renamed := renamedDefaultsKeys[key]; renamed {
 			return fmt.Errorf("defaults.%s: is no longer a key of kapi.yaml. Use defaults.%s", key, replacement)
 		}

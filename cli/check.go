@@ -42,8 +42,8 @@ score is reported beside the findings and does not affect the verdict.
 
 The default checkset is source-side and needs no translation: text hygiene
 (empty, doubled spaces/words, stray whitespace), plain wording in English
-content (a file or a program described as a person, such as "the file says",
-which reports; see defaults.wording in kapi.yaml), length limits (the hard
+content (a file or a program with a verb that fits only a person, such as say or
+know, which reports; see defaults.wording in kapi.yaml), length limits (the hard
 limits a content item or a format sets, which fail, the guidance of the surface
 bound at each file's point, which reports, or --max-chars/--max-words),
 forbidden/required patterns (--forbid/--require), and brand terms and voice

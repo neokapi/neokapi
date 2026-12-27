@@ -264,6 +264,11 @@ const config: Config = {
   themes: ["@docusaurus/theme-mermaid"],
 
   plugins: [
+    // The index of the search in the menu (src/theme/SearchBar.tsx).
+    [
+      "@neokapi/docs-shared/search/plugin.mjs",
+      { internals: { paths: ["contribute"], label: "Contributors" } },
+    ],
     // Redirects for pages merged or moved by the desktop-first docs revamp:
     // the Projects concept page absorbs "Projects vs ad-hoc" + "Modes &
     // bindings", and "Use with Claude" absorbs the skills + MCP pages.
@@ -274,7 +279,30 @@ const config: Config = {
           { from: "/kapi/get-started/project-vs-adhoc", to: "/kapi/projects" },
           {
             from: "/kapi/desktop/recipes/review-what-your-assistant-noticed",
-            to: "/kapi/desktop/recipes/review-your-assistants-suggestions",
+            to: "/kapi/context-decisions",
+          },
+          {
+            from: "/kapi/desktop/recipes/review-your-assistants-suggestions",
+            to: "/kapi/context-decisions",
+          },
+          { from: "/kapi/recipes/estimate-cost", to: "/kapi/recipes/translate-content" },
+          { from: "/kapi/recipes/prepare-content", to: "/kapi/recipes/translate-content" },
+          { from: "/kapi/recipes/resumable-workspace", to: "/kapi/bilingual-workflow" },
+          {
+            from: "/kapi/desktop/recipes/share-context-with-your-team",
+            to: "/kapi/context-portability",
+          },
+          {
+            from: "/kapi/recipes/machine-ship-strategy",
+            to: "/kapi/recipes/ship-gates-and-ci",
+          },
+          {
+            from: "/kapi/recipes/keep-source-on-brand",
+            to: "/kapi/recipes/brand-guide-in-10-minutes",
+          },
+          {
+            from: "/kapi/recipes/content-governance-for-ai",
+            to: "/kapi/recipes/brand-guide-in-10-minutes",
           },
           // The engine service is retired; the channels an application drives
           // kapi through are listed on the scripting contract.
@@ -282,6 +310,7 @@ const config: Config = {
           { from: "/reference/project-file", to: "/reference/project-manifest" },
           { from: "/kapi/modes", to: "/kapi/projects" },
           { from: "/contribute/tools", to: "/contribute/tool-authoring" },
+          { from: "/framework/content-preparation", to: "/framework/flows" },
           { from: "/kapi/get-started/use-with-skills", to: "/kapi/get-started/use-with-claude" },
           { from: "/kapi/get-started/use-with-mcp", to: "/kapi/get-started/use-with-claude" },
           // The overview has the choice between the app, an agent and the
@@ -290,6 +319,10 @@ const config: Config = {
           { from: "/kapi/get-started/cli-vs-desktop", to: "/kapi/overview" },
           { from: "/kapi/cli", to: "/kapi/overview" },
           { from: "/kapi/desktop/tour", to: "/kapi/desktop/overview" },
+          {
+            from: "/kapi/desktop/recipes/connect-an-assistant",
+            to: "/kapi/get-started/use-with-claude",
+          },
           {
             from: "/kapi/desktop/recipes/author-a-project-visually",
             to: "/kapi/get-started/first-project",
@@ -380,9 +413,11 @@ const config: Config = {
             "server",
           ].map((area) => ({
             from: [`/contribute/architecture/${area}`, `/contribute/implementation/${area}`],
-            to: "/contribute/architecture/index",
+            to: "/contribute/architecture",
           })),
-          { from: "/contribute/implementation/repo", to: "/contribute/implementation/index" },
+          { from: "/contribute/implementation/repo", to: "/contribute/implementation" },
+          { from: "/contribute/architecture/index", to: "/contribute/architecture" },
+          { from: "/contribute/implementation/index", to: "/contribute/implementation" },
           {
             from: "/contribute/architecture/025-klf-package",
             to: "/contribute/architecture/multilingual/content-packages",
@@ -410,7 +445,12 @@ const config: Config = {
           { from: "/framework/glossary", to: "/framework/concepts" },
           {
             from: "/kapi/recipes/tm-termbase-storage",
-            to: "/kapi/recipes/memory-and-terms-storage",
+            to: "/kapi/project-store",
+          },
+          { from: "/kapi/recipes/memory-and-terms-storage", to: "/kapi/project-store" },
+          {
+            from: "/kapi/desktop/recipes/build-a-flow-visually",
+            to: "/kapi/direct-execution-layer",
           },
           {
             from: "/kapi/recipes/pre-translate-with-tm",
@@ -971,7 +1011,7 @@ const config: Config = {
           // web/docs/contribute/implementation/ one-for-one, and the four whose
           // note has since left this site are grouped separately further down.
           // The bare /contribute/notes-internal covers the directory-index form.
-          { from: "/contribute/notes-internal", to: "/contribute/implementation/index" },
+          { from: "/contribute/notes-internal", to: "/contribute/implementation" },
           {
             from: "/contribute/notes-internal/cdn-assets",
             to: "/contribute/implementation/repo/cdn-assets",
@@ -996,7 +1036,7 @@ const config: Config = {
             from: "/contribute/notes-internal/implementing-formats",
             to: "/contribute/implementation/engine/implementing-formats",
           },
-          { from: "/contribute/notes-internal/index", to: "/contribute/implementation/index" },
+          { from: "/contribute/notes-internal/index", to: "/contribute/implementation" },
           {
             from: "/contribute/notes-internal/kapi-project-file",
             to: "/contribute/implementation/context/kapi-project-file",
@@ -1063,35 +1103,35 @@ const config: Config = {
           // rather than 404ing.
           {
             from: "/contribute/implementation/analytics-events",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/implementation/dogfood-sync",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/implementation/loop-docs-review",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/implementation/positioning",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/notes-internal/analytics-events",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/notes-internal/dogfood-sync",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/notes-internal/loop-docs-review",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/notes-internal/positioning",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           // Workspace paths was contributor machine setup (NEOKAPI_* variables
           // and the absolute-path guard), not product documentation, so it was

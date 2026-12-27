@@ -7,6 +7,7 @@
 package contextchange
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -166,7 +167,8 @@ func Approved(ops []workspace.Op, subjects Subjects) event.ContextChange {
 
 // byPerson attributes change to the person who decided it.
 func byPerson(change event.ContextChange) event.ContextChange {
-	change.ActorKind, change.Session, change.Source = event.ContextActorPerson, "", SourceDecide
+	change.ActorKind, change.ActorName, change.Session = event.ContextActorPerson, "", ""
+	change.Source = SourceDecide
 	return change
 }
 
@@ -266,7 +268,7 @@ func build(entries []entry, subjects Subjects) event.ContextChange {
 			}
 		}
 	}
-	change.ActorKind, change.Session = attributed(actors)
+	change.ActorKind, change.ActorName, change.Session = attributed(actors)
 	return change
 }
 
@@ -308,27 +310,35 @@ func sampleOf(subject optypes.Subject, verb event.ContextOperation) event.Contex
 	return event.ContextSample{}
 }
 
-// attributed is the actor kind and session a set of operations is attributed
-// to. Operations that share one kind name it; a set of mixed kinds that holds
-// an agent's operations is an agent's, so a reviewer sees an agent touched it.
-// The session is named when exactly one is present.
-func attributed(actors []optypes.Actor) (event.ContextActorKind, string) {
+// attributed is the actor a set of operations is attributed to: a kind, a name
+// and a session. Operations that share one kind have it; a set of mixed kinds
+// that holds an agent's operations is an agent's, so a reviewer sees an agent
+// touched it. The name is the one all operations of that kind record, for an
+// agent or a tool. A person gets no name here: the member who made the change
+// is shown under the name of their account. The session is the one present,
+// when there is exactly one.
+func attributed(actors []optypes.Actor) (event.ContextActorKind, string, string) {
 	kind := event.ContextActorPerson
+	names := map[event.ContextActorKind][]string{}
 	var sessions []string
 	for i, a := range actors {
-		k := event.ContextActorKind(a.Kind)
-		if k == "" {
-			k = event.ContextActorPerson
-		}
+		k := cmp.Or(event.ContextActorKind(a.Kind), event.ContextActorPerson)
 		if i == 0 || k == event.ContextActorAgent {
 			kind = k
+		}
+		if !slices.Contains(names[k], a.Name) {
+			names[k] = append(names[k], a.Name)
 		}
 		if a.Session != "" && !slices.Contains(sessions, a.Session) {
 			sessions = append(sessions, a.Session)
 		}
 	}
-	if len(sessions) == 1 {
-		return kind, sessions[0]
+	name, session := "", ""
+	if kind != event.ContextActorPerson && len(names[kind]) == 1 {
+		name = names[kind][0]
 	}
-	return kind, ""
+	if len(sessions) == 1 {
+		session = sessions[0]
+	}
+	return kind, name, session
 }

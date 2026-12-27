@@ -37,10 +37,15 @@ verb for what happens, or make the reader the subject.
 | The memory answers a block. | The memory returns a match for the block. |
 | The command asks for a language. | The command prompts for a language. |
 | The app knows the project's languages. | The app reads the languages from `kapi.yaml`. |
+| Bowrain shares the terms with the team. | The team uses the same terms in Bowrain. |
 
 Verbs that fit a program: *read, write, return, accept, reject, require, check,
 send, store, start, stop*. Verbs that fit data and documents: *have, contain,
 list, show, set, identify, describe, apply to, refer to*.
+
+The list of verbs is not complete. The same applies to other verbs for what people
+do with each other, such as *share with*, *promise* and *trust*. Two programs can
+still share a cache.
 
 Pick the verb for what happens in the code. Replacing *names* with *identifies*
 throughout gives the same text with a different tic; often the sentence is
@@ -300,5 +305,12 @@ project's context on the Bowrain project and bound project-wide by
 `defaults.voice` in the root `kapi.yaml`; keep the two in step. `make check-docs-prose` runs `kapi check` over both documentation sites,
 and the READMEs under that profile, and `make check-governed-prose` does the
 same for the package and installer descriptions and the product lines; both run in the `reference-data-drift.yml` workflow.
+`make check-app-wording` checks the texts of the apps, the landing page, the
+command help and the sites' own pages for plain wording, in the `l10n.yml`
+workflow after the extract.
+
+The plain-wording check has a fixed list of verbs. Run `make verb-sweep` before a
+release to find new ones: it uses a sentence parser, and prints each verb that has
+a thing as its subject and is not yet in `scripts/verb-sweep/verbs.yaml`.
 `scripts/check-vocabulary.sh` sweeps the retired vocabulary in `make lint`,
 `make pre-push` and the *Repo guards* CI job.

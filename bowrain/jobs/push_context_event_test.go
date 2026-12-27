@@ -80,7 +80,6 @@ func TestPushParts_TheFeedIsToldWhatAdmissionDecided(t *testing.T) {
 				assert.Equal(t, "user-1", ev.Actor)
 				assert.Equal(t, partsWorkspace, ev.WorkspaceID)
 				assert.Equal(t, partsSlug, ev.Data["workspace_slug"])
-				assert.Equal(t, "Bo", ev.Data["actor_name"])
 				assert.Equal(t, "push", ev.Data["source"])
 			}
 			assert.Equal(t, platev.ContextCounts{
@@ -88,6 +87,7 @@ func TestPushParts_TheFeedIsToldWhatAdmissionDecided(t *testing.T) {
 				platev.ContextItemBinding:  {platev.ContextOpAdd: 1},
 			}, platev.ParseContextChange(events[0].Data).Counts)
 			assert.Equal(t, "agent", events[0].Data["actor_kind"])
+			assert.Equal(t, "claude", events[0].Data["actor_name"], "the agent has its own name")
 
 			kept := platev.ParseContextChange(events[1].Data)
 			assert.Equal(t, platev.ContextCounts{
@@ -98,6 +98,7 @@ func TestPushParts_TheFeedIsToldWhatAdmissionDecided(t *testing.T) {
 				Kind: platev.ContextItemTermRule, Operation: platev.ContextOpPropose, Term: "cart", Replacement: "basket",
 			}}, kept.Samples)
 			assert.Equal(t, "person", events[1].Data["actor_kind"])
+			assert.Equal(t, "Bo", events[1].Data["actor_name"], "a person has the name of the member who pushed")
 		})
 	}
 }
@@ -124,7 +125,7 @@ func TestPushParts_ARedeliveredJobTellsTheFeedTheSame(t *testing.T) {
 		platev.ContextItemTermRule: {platev.ContextOpAdd: 1, platev.ContextOpPropose: 1},
 		platev.ContextItemBinding:  {platev.ContextOpAdd: 1},
 	}, platev.ParseContextChange(events[0].Data).Counts)
-	assert.Equal(t, "Bo", events[0].Data["actor_name"])
+	assert.Equal(t, "claude", events[0].Data["actor_name"], "an agent's operation beside a person's makes the push the agent's")
 }
 
 // A manifest an older server queued carries the change that server counted

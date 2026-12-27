@@ -91,7 +91,8 @@ func NewCaseTransformTool(cfg *CaseTransformConfig) *tool.BaseTool {
 // characters the conversion changes, ending where an inline code sits so the
 // code stays between the same two characters. unicode.ToUpper, ToLower and
 // ToTitle map one code point to one, so the edits change no position and every
-// overlay span keeps the characters it covered.
+// overlay span keeps the characters it covered. What a program reads keeps its
+// case (textSeq.keptRunes): {name} filled at run time is not {NAME}.
 func caseEdits(mode CaseMode) textPass {
 	var convert func(rune) rune
 	switch mode {
@@ -116,6 +117,7 @@ func caseEdits(mode CaseMode) textPass {
 				edits: []model.TextEdit{{Start: start, End: end, Replacement: string(changed)}}})
 			start, changed = -1, changed[:0]
 		}
+		kept := ts.keptRunes()
 		ci := 0
 		for i, r := range ts.text {
 			for ; ci < len(ts.codes) && ts.codes[ci].at <= i; ci++ {
@@ -124,7 +126,7 @@ func caseEdits(mode CaseMode) textPass {
 				}
 			}
 			c := convert(r)
-			if c == r {
+			if c == r || (kept != nil && kept[i]) {
 				flush(i)
 				continue
 			}

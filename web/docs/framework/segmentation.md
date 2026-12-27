@@ -195,6 +195,6 @@ project's content memory.
 
 ## Related {#related}
 
-- [Content preparation](/framework/content-preparation): segmentation beside terminology in one authoring pass.
+- [Flows](/framework/flows#transformers): where segmentation goes among the other steps.
 - [Content memory](/framework/content-memory): sentence-by-sentence reuse.
 - [SaT Segmenter Plugin](/contribute/architecture/multilingual/segmentation): the ML engine's design.

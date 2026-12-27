@@ -27,13 +27,9 @@ import { LiveView, useLiveStories } from "./LivePreview";
 import { ReadingToggle } from "./ReadingToggle";
 import { RunText, type RunMark } from "./RunText";
 import { TermSheet, type TermStop } from "./TermSheet";
+import { reviewContainerKey } from "../lib/deckRead";
 import { useReadState } from "../lib/readState";
 import { QueryState } from "./List";
-
-/** The query key of one block's container in one language. */
-export function reviewContainerKey(scope: ProjectScope, blockId: string, locale: string) {
-  return ["review-container", scope.workspace, scope.project, blockId, locale] as const;
-}
 
 export type LoadContainer = (card: DeckCard, signal?: AbortSignal) => Promise<ReviewContainer>;
 

@@ -145,6 +145,21 @@ func (s e2eSession) checkout(t *testing.T) *Connector {
 	}, coreproj.Collection{Name: "app", Path: arbSource, Target: "l10n/app_{lang}.arb"})
 }
 
+// draftFrench has the server draft the French catalog. The action fills only a
+// text that has no French, so the checkout pushes the catalog before it has
+// translated it, and the response must count both texts as filled.
+func (s e2eSession) draftFrench(t *testing.T) {
+	t.Helper()
+	resp := s.call(t, http.MethodPost, "/api/v1/"+s.ws+"/"+s.pid+"/actions/main/pseudo-translate",
+		fmt.Sprintf(`{"item":%q,"target_locale":"fr"}`, arbSource))
+	require.Equal(t, http.StatusOK, resp.code, resp.body)
+	var stats struct {
+		FilledBlocks int `json:"filled_blocks"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resp.body), &stats))
+	require.Equal(t, 2, stats.FilledBlocks, resp.body)
+}
+
 // settle waits until the worker has applied the push pushID.
 func (s e2eSession) settle(t *testing.T, c *Connector, pushID string) {
 	t.Helper()
@@ -244,8 +259,7 @@ func (s e2eSession) grade(t *testing.T, c *Connector, key string) platformUnit {
 // translation through the change service. Both took the source under en, the
 // language the file declares. The push sends the approval with its basis as
 // the server's revision of that source, so the server grades it current: the
-// review context does not flag it and the dashboard counts nothing stale. The
-// translation itself stays in the checkout's file, which a push does not send.
+// review context does not flag it and the dashboard counts nothing stale.
 func TestRevisionE2E_ACheckoutApprovalOfADeclaredLanguageFileIsCurrentOnTheServer(t *testing.T) {
 	s := newE2ESession(t)
 	c := s.checkout(t)
@@ -272,12 +286,8 @@ func TestRevisionE2E_ACheckoutApprovalOfADeclaredLanguageFileIsCurrentOnTheServe
 func TestRevisionE2E_AServerDraftApprovedOnACheckoutIsCurrentOnTheServer(t *testing.T) {
 	s := newE2ESession(t)
 	c := s.checkout(t)
-	up(t, c)
 	s.push(t, c)
-
-	resp := s.call(t, http.MethodPost, "/api/v1/"+s.ws+"/"+s.pid+"/actions/main/pseudo-translate?item="+url.QueryEscape(arbSource),
-		`{"target_locale":"fr"}`)
-	require.Equal(t, http.StatusOK, resp.code, resp.body)
+	s.draftFrench(t)
 	drafted := s.grade(t, c, "greeting")
 	require.Equal(t, model.TargetStatusDraft, drafted.rung, "the server holds its draft")
 

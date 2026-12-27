@@ -312,6 +312,7 @@ func ScaffoldRecipe(name, id, sourceLocale string, targetLocales []string, colle
 			b.WriteByte('\n')
 		}
 	}
+	b.WriteString(RenderExcludes(collections))
 
 	b.WriteString("\n# Collections are the files kapi reads as content.")
 	if len(collections) == 0 {
@@ -331,6 +332,31 @@ collections:
 `)
 	b.WriteString(RenderCollections(collections))
 	return []byte(b.String())
+}
+
+// RenderExcludes renders the folders of translations that proposals leave out as
+// the `exclude:` list of a recipe's `defaults:`, and "" when there is none.
+func RenderExcludes(collections []ProposedCollection) string {
+	globs := ProposedExcludes(collections)
+	if len(globs) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("  # Folders of translations. kapi does not read these files as originals.\n  exclude:\n")
+	for _, g := range globs {
+		fmt.Fprintf(&b, "    - %s\n", yamlScalar(g))
+	}
+	return b.String()
+}
+
+// ProposedExcludes are the globs proposals leave out, each once, sorted.
+func ProposedExcludes(collections []ProposedCollection) []string {
+	var globs []string
+	for _, c := range collections {
+		globs = append(globs, c.Exclude...)
+	}
+	slices.Sort(globs)
+	return slices.Compact(globs)
 }
 
 // RenderCollections renders proposals as entries of a recipe's `collections:`

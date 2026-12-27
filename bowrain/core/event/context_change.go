@@ -19,6 +19,12 @@ const (
 	ContextActorTool   ContextActorKind = "tool"
 )
 
+// worksForAMember reports whether an actor of this kind acts under the login of
+// a member, who is then the event's Actor.
+func (k ContextActorKind) worksForAMember() bool {
+	return k == ContextActorAgent || k == ContextActorTool
+}
+
 // ContextItemKind names what a context change is about.
 type ContextItemKind string
 
@@ -149,7 +155,9 @@ type ContextChange struct {
 	WorkspaceSlug string
 	// ActorKind is person, agent or tool.
 	ActorKind ContextActorKind
-	// ActorName is the name the actor is shown by.
+	// ActorName is the name the actor is shown by: an agent's or a tool's own
+	// name, empty when it has none, and a person's name (BySignedIn). The
+	// member an agent or a tool worked for is the event's Actor.
 	ActorName string
 	// Session is the agent session behind the change, when there is one.
 	Session string
@@ -197,7 +205,17 @@ func (c *ContextChange) Merge(o ContextChange) {
 	}
 }
 
-// Data renders the change as an event's Data map.
+// BySignedIn gives the change of a person the name of the signed-in member. The
+// change of an agent or a tool keeps the name it has, also an empty one.
+func (c *ContextChange) BySignedIn(member string) {
+	if c.ActorName == "" && !c.ActorKind.worksForAMember() {
+		c.ActorName = member
+	}
+}
+
+// Data renders the change as an event's Data map. The map of an agent's or a
+// tool's change always has an actor_name, so that a publisher that fills in a
+// missing one leaves the member's name out.
 func (c ContextChange) Data() map[string]string {
 	data := map[string]string{}
 	maps.Copy(data, c.Extra)
@@ -213,6 +231,9 @@ func (c ContextChange) Data() map[string]string {
 	put("workspace_slug", c.WorkspaceSlug)
 	put("actor_kind", string(c.ActorKind))
 	put("actor_name", c.ActorName)
+	if c.ActorKind.worksForAMember() {
+		data["actor_name"] = c.ActorName
+	}
 	put("session", c.Session)
 	put("source", c.Source)
 	put("item_kind", string(kind))

@@ -167,17 +167,20 @@ func (b *BaseTool) ValidateHandlers() error {
 	return nil
 }
 
-// Process dispatches each Part to the appropriate handler.
+// Process dispatches each Part to the appropriate handler. A Part that its
+// handler drops leaves the run (LeftParts).
 func (b *BaseTool) Process(ctx context.Context, in <-chan *model.Part, out chan<- *model.Part) error {
 	if err := b.ValidateHandlers(); err != nil {
 		return err
 	}
+	left := LeavingOut(ctx, b.Name())
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case part, ok := <-in:
 			if !ok {
+				left.Before(nil)
 				return nil
 			}
 			result, err := b.dispatch(ctx, part)
@@ -185,8 +188,10 @@ func (b *BaseTool) Process(ctx context.Context, in <-chan *model.Part, out chan<
 				return err
 			}
 			if result == nil {
+				left.Add(part)
 				continue
 			}
+			left.Before(result)
 			select {
 			case out <- result:
 			case <-ctx.Done():

@@ -1,98 +1,123 @@
 ---
 sidebar_position: 12
-title: neokapi-i18n vs. Alternatives
-description: "A comparison of neokapi-i18n with react-i18next, FormatJS (react-intl), LinguiJS, fbtee, and Paraglide, covering source identifiers, JSX wrapping, extraction, format, and runtime tradeoffs."
+title: Alternatives
+description: "How neokapi-i18n compares with react-i18next, FormatJS (react-intl), Lingui, fbtee and Paraglide: keys, wrappers, extraction, file format and what the browser loads."
 keywords: [react-i18next, FormatJS, react-intl, LinguiJS, fbtee, Paraglide, alternatives, i18n comparison, neokapi-i18n]
 ---
 
 # Alternatives
 
-If you use or are evaluating another React i18n library, these tables show where neokapi-i18n differs: how a string is identified, how much you wrap, and what ships at runtime. Each section describes the other library from its own documentation as of December 2026.
+These tables compare neokapi-i18n with five other React libraries: how a text gets its key, what you
+write in JSX, and what the browser loads. The facts about each library are from its own
+documentation, as of December 2026.
 
 ## react-i18next {#react-i18next}
 
-react-i18next uses keys you choose and a `t(key)` / `<Trans>` runtime.
+You choose a key for each text. `t("key")` or `<Trans>` looks the text up when the page is shown.
 
 |                   | react-i18next                         | neokapi-i18n                                                  |
 | ----------------- | ------------------------------------- | ----------------------------------------------------------- |
 | Source identifier | A key you choose (source-text keys with `keySeparator: false`) | Source text + own element tag                               |
 | JSX wrapping      | `t("key")` or `<Trans i18nKey="...">` | Plain JSX                                                   |
-| Extraction        | `i18next-cli`, or by hand | Plugin during normal build                            |
+| Extraction        | `i18next-cli`, or by hand | `neokapi-i18n extract` |
 | Format            | JSON (nested or flat); plural forms as `_one` / `_other` key suffixes | KBF with structural context, placeholders, plural forms |
-| Runtime cost      | Ships the i18next runtime (interpolation, plural resolution, resource store); dict loaded at runtime | Inline mode: zero runtime (~2 kB if you use ICU/plurals); runtime mode: one dict lookup |
+| Runtime cost      | Ships the i18next runtime (interpolation, plural resolution, resource store); dict loaded at runtime | Inline mode: nothing, or about 5 kB (gzip) with plurals or a value in `t()`. Runtime mode: about 5 kB and one dict lookup |
 
-Migrating from react-i18next typically means dropping the `t()` / `<Trans>` wrappers and re-running the extract against the bare JSX. Existing translations can be loaded as-is if you key them by the same source text; otherwise it's a one-time re-translation pass through your content memory.
+To move an app, write each text in the JSX in place of its key. You can keep your translations:
+export them as a TMX file, and import the file into the kapi project of the app. `kapi up` then uses
+each translation whose English text is the same, and translates the rest.
+
+```bash
+kapi memory import translations.tmx -s en -t fr
+kapi up
+```
 
 ## FormatJS (react-intl) {#formatjs-react-intl}
 
-FormatJS uses message descriptors you write, with ICU message strings.
+You write each text as a message descriptor, in ICU syntax.
 
 |                   | FormatJS                                               | neokapi-i18n                                   |
 | ----------------- | ------------------------------------------------------ | -------------------------------------------- |
 | Source identifier | An id you choose (or a hash of the descriptor) | Source text + own element tag                |
 | JSX wrapping      | `<FormattedMessage>` or `useIntl().formatMessage()`    | Plain JSX                                    |
 | Plurals / select  | Raw ICU message strings                                | `<Plural>` / `<Select>` authoring components |
-| Extraction        | `@formatjs/cli`                                        | Plugin during normal build                   |
-| Runtime cost      | Ships `intl-messageformat`; precompiling to AST skips parsing at runtime, and aliasing the parser to its no-parser build removes it from the bundle | Inline mode: zero runtime (~2 kB if you use ICU/plurals); runtime mode: one dict lookup |
+| Extraction        | `@formatjs/cli`                                        | `neokapi-i18n extract` |
+| Runtime cost      | Ships `intl-messageformat`; precompiling to AST skips parsing at runtime, and aliasing the parser to its no-parser build removes it from the bundle | Inline mode: nothing, or about 5 kB (gzip) with plurals or a value in `t()`. Runtime mode: about 5 kB and one dict lookup |
 
-With FormatJS, developers and translators both work in ICU message strings. neokapi-i18n keeps the source in React components and gives translators' CAT tools the ICU template.
+With FormatJS, developers and translators both work with ICU messages. With neokapi-i18n, a developer
+writes [React elements](./plurals-and-select), and a translator sees the ICU message.
 
 ## Lingui {#lingui}
 
-Lingui also starts from source text. Its macros (`<Trans>`, `t` tagged templates) rewrite the text into lookups by a generated id at build time.
+You write the text in a macro, such as `<Trans>` or `` t`...` ``. The build makes an id from the text.
 
 |                   | Lingui                                   | neokapi-i18n                                                  |
 | ----------------- | ---------------------------------------- | ----------------------------------------------------------- |
-| Source identifier | An id generated from the source text, unless you give one (Babel macro, or an experimental SWC plugin) | Source text + own element tag (via SWC plugin)              |
-| JSX wrapping      | `<Trans>Hello</Trans>`, `t\`...\`` macro | Plain JSX                                                   |
-| Extraction        | `lingui extract`                         | Plugin during normal build                                  |
+| Source identifier | An id generated from the source text, unless you give one (Babel macro, or an experimental SWC plugin) | Source text + own element tag              |
+| JSX wrapping      | `<Trans>Hello</Trans>`, `` t`...` `` macro | Plain JSX                                                   |
+| Extraction        | `lingui extract`                         | `neokapi-i18n extract` |
 | Format            | PO (default), PO with gettext plurals, JSON, CSV | KBF with structural context, placeholders, plural forms |
-| Runtime cost      | `@lingui/core` and catalogs compiled with `lingui compile`; dict lookup | Inline mode: zero runtime (~2 kB if you use ICU/plurals); runtime mode: one dict lookup |
+| Runtime cost      | `@lingui/core` and catalogs compiled with `lingui compile`; dict lookup | Inline mode: nothing, or about 5 kB (gzip) with plurals or a value in `t()`. Runtime mode: about 5 kB and one dict lookup |
 
-Lingui and neokapi-i18n both derive the key from the source text. They differ on opt-in. With Lingui you put every string into a macro (`<Trans>`, `` t`...` ``). neokapi-i18n extracts JSX text by default and keeps `t()` for strings outside JSX.
+Both make the key from the text. With Lingui, you choose the texts to translate by putting each one in
+a macro. neokapi-i18n takes all the text in the JSX, and you use `t()` for text outside it.
 
 ## fbtee {#fbtee}
 
-fbtee describes itself as a continuation of Meta's `fbt`, rebuilt for TypeScript, ESM, React 19, Vite, Next.js and Oxc. It keeps fbt's authoring model: each translatable string is wrapped in an explicit `<fbt>` marker, and the source text is the key.
+fbtee continues Meta's `fbt`, for TypeScript, ESM, React 19, Vite, Next.js and Oxc. You put each text
+in an `<fbt>` element with a description, and the two together are the key.
 
 |                   | fbtee                                                  | neokapi-i18n                                               |
 | ----------------- | ------------------------------------------------------ | -------------------------------------------------------- |
 | Source identifier | Source text + `desc` (none for `<fbt common>`)         | Source text + own element tag                           |
 | JSX wrapping      | `<fbt desc="...">`, `fbt()` / `fbs()`                  | Plain JSX                                                |
 | Plurals / gender  | `<fbt:plural>`, `<fbt:pronoun>`, `<fbt:enum>`          | `<Plural>` / `<Select>` authoring components             |
-| Extraction        | `fbtee collect` → `prepare-translations` → `translate` | Plugin during normal build                               |
+| Extraction        | `fbtee collect` → `prepare-translations` → `translate` | `neokapi-i18n extract` |
 | Format            | JSON (`source_strings.json` and a file per locale)     | KBF with structural context, placeholders, plural forms |
-| Runtime cost      | Ships the fbt runtime to resolve params/plural/pronoun at render; translations loaded | Inline mode: zero runtime (~2 kB if you use ICU/plurals); runtime mode: one dict lookup |
+| Runtime cost      | Ships the fbt runtime to resolve params/plural/pronoun at render; translations loaded | Inline mode: nothing, or about 5 kB (gzip) with plurals or a value in `t()`. Runtime mode: about 5 kB and one dict lookup |
 
-fbtee also uses the source text as the key, and wraps each translatable string in an `<fbt>` marker with a `desc`. The marker lets the compiler and the ESLint plugin (`@nkzw/eslint-plugin-fbtee`) check and extract each string statically, with plural and gender forms declared inline. neokapi-i18n extracts plain JSX with no wrapper.
+With fbtee, the compiler and an ESLint plugin (`@nkzw/eslint-plugin-fbtee`) check each `<fbt>` element,
+and plural and gender forms are written inside it. With neokapi-i18n, you write plain JSX, and a
+description only where a translator needs one.
 
 ## Paraglide (Inlang) {#paraglide-inlang}
 
-Paraglide generates a typed function for each message at build time. A message `welcome` becomes `m.welcome()`.
+You choose an id for each message, and the build makes a typed function from it. The message `welcome`
+becomes `m.welcome()`.
 
 |                   | Paraglide                                            | neokapi-i18n                       |
 | ----------------- | ---------------------------------------------------- | -------------------------------- |
 | Source identifier | A message id you choose                              | Source text + own element tag |
 | JSX wrapping      | Generated function call (`m.welcome()`)              | Plain JSX                        |
-| Tree-shakeability | Every message is a function; bundlers drop unused ones | Dict lookup; the dict is one object |
-| Runtime cost      | Per-message functions; unused messages are removed by the bundler | Inline mode: zero runtime (~2 kB if you use ICU/plurals); runtime mode: one dict lookup |
+| Tree-shakeability | Every message is a function; bundlers drop unused ones | The app loads the dict of a language, or of one page with `neokapi-i18n split` |
+| Runtime cost      | Per-message functions; unused messages are removed by the bundler | Inline mode: nothing, or about 5 kB (gzip) with plurals or a value in `t()`. Runtime mode: about 5 kB and one dict lookup |
 
-Paraglide's messages are typed functions named by message id. neokapi-i18n keys by source text. The two can coexist in one codebase, though most projects pick one.
+With Paraglide, TypeScript reports an id that does not exist. With neokapi-i18n, you write no id: the
+text itself is in the JSX.
 
-## Two properties the tables leave out {#two-properties-the-tables-leave-out}
+## Two more differences {#two-properties-the-tables-leave-out}
 
-- **Keys survive refactoring.** The key comes from the source text *and the element's own tag*, and never from its ancestors. You can wrap a section in a new `<div>`, move a paragraph into a `<Card>` or restructure the page around it, and every key and translation stays. The element still keeps a button's "Open" apart from a menu item's. Where it doesn't, you add a note to tell them apart.
-- **[Review happens on the running app](./in-context-review).** ALT+click a string to see its source and edit its target. Terminology and check findings appear on the live text, and the edit is written back to the `.kbf.json` as a git diff. Review needs no account and no network, because the strings are files in your repository. Anyone with a checkout can review.
+- **A translation stays when you move the text.** The key is made from the text and its own element,
+  such as `<h1>` or `<button>`. You can put a section in a new `<div>` or move a paragraph to another
+  component, and nothing has to be translated again. “Open” on a button and “Open” in a menu item
+  are two texts.
+- **[You can review on the page of your app](./in-context-review).** Click a text with ALT held down to see
+  the English and edit the translation. The edit is saved in a file of your repository, so you see
+  it in a git diff. You need no account.
 
 ## Which to pick {#which-to-pick}
 
-- **You want zero-wrapper ergonomics and your strings mostly live in JSX** → neokapi-i18n.
-- **You want typed message functions that tree-shake to the messages you use** → Paraglide.
-- **You write messages as ICU strings in the source** → FormatJS.
-- **You want explicit, compile-time-checked inline markers with declarative plural/gender** → fbtee.
-- **You have a large existing react-i18next codebase** → stay with react-i18next unless you're doing a rewrite anyway.
+| What you want | Library |
+| --- | --- |
+| Plain JSX, with most of your text in it | neokapi-i18n |
+| A typed function for each message, and only the messages you use in the bundle | Paraglide |
+| ICU messages in the source | FormatJS |
+| A description on each text, with plural and gender forms written inline | fbtee |
+| A macro around each text, and PO files | Lingui |
+| To keep a large app that uses react-i18next | react-i18next |
 
 ## Related {#related}
 
-- [When neokapi-i18n isn't the right fit](./introduction#when-neokapi-i18n-isnt-the-right-fit): the cases where another approach serves you better.
-- [Quick start](./quickstart): try neokapi-i18n in a Vite + React project.
+- [When another tool fits better](./introduction#when-neokapi-i18n-isnt-the-right-fit): apps that
+  neokapi-i18n is not made for.
+- [Quick start](./quickstart): see your app in a second language.

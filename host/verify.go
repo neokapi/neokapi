@@ -1809,10 +1809,21 @@ type unitTermRules struct {
 	cache map[[2]string][]coreprofile.TermRule
 	// declared is the recipe's own term rules, read once per resolver.
 	declared *coreprofile.RecipeTermRules
+	// held says that proj is the project to read, rather than the one cmd names.
+	held bool
 }
 
 func (a *App) newUnitTermRules(cmd Command, proj *project.KapiProject, root string) *unitTermRules {
 	return &unitTermRules{app: a, cmd: cmd, proj: proj, root: root, cache: map[[2]string][]coreprofile.TermRule{}}
+}
+
+// newUnitTermRulesIn is newUnitTermRules for a caller that has the project and
+// no command: the rules come from proj, with no --termstore to replace them,
+// and a project without a store is left without one.
+func (a *App) newUnitTermRulesIn(ctx context.Context, proj *project.KapiProject, root string) *unitTermRules {
+	r := a.newUnitTermRules(NewEnvCommand(withExistingStoresOnly(ctx), "coverage"), proj, root)
+	r.held = true
+	return r
 }
 
 // forUnit returns the rules governing u, empty when neither the terms bound at
@@ -1837,7 +1848,14 @@ func (r *unitTermRules) forUnit(u VerifyUnit) ([]coreprofile.TermRule, error) {
 		}
 		r.declared = &declared
 	}
-	rules, err := r.app.gateTermRules(r.cmd, *r.declared, r.app.SourceLocale(), u.Locale, point)
+	var rules []coreprofile.TermRule
+	var err error
+	if r.held {
+		rules, err = r.app.resolveTermRulesIn(r.cmd, r.proj, r.root, r.app.SourceLocale(), u.Locale, point)
+		rules = coreprofile.WithDeclaredTermRules(rules, r.declared.For(u.Locale))
+	} else {
+		rules, err = r.app.gateTermRules(r.cmd, *r.declared, r.app.SourceLocale(), u.Locale, point)
+	}
 	if err != nil {
 		return nil, err
 	}

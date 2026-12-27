@@ -1,20 +1,18 @@
 ---
 id: pseudo-translate
-title: "Preview before you ship"
-sidebar_position: 3
+title: "Test the layout with longer text"
 description: "Use a test catalog to find clipped labels and missing messages in your interface. Check placeholders in the output and render the result in your app."
-hide_table_of_contents: true
 ---
 
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
 import { PseudoTranslateWidget } from "@site/src/components/Lab";
 
-# Preview before you ship
+# Test the layout with longer text
 
 A checkout button fits the English label. Will it still fit when the label
-gets longer? Generate a test catalog and load it into your app. You can
-review the layout before you have translations.
+gets longer? Make a test copy with longer text and accents, and load it into your
+app. You need no translations and no AI model.
 
 ## Check a sample {#check-a-sample}
 
@@ -35,7 +33,7 @@ Use the `qps` pseudo-locale to keep test data separate from real translations.
 For a layout test, you can add padding to simulate longer messages.
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
 1. Add `qps` as a target language in your test project.
 2. In **Settings**, open **Flows**. Choose or create a flow with
@@ -45,19 +43,21 @@ For a layout test, you can add padding to simulate longer messages.
 4. Run the flow for `qps` and open the generated catalog.
 
 </TabItem>
-<TabItem value="agent" label="Agent">
+<TabItem value="agent" label="Your agent">
 
 Ask your agent to write a separate preview and flag labels for inspection.
 
-> Make a test copy of messages.json with 30 percent expansion in the qps
-> pseudo-locale. Keep the source unchanged. List the keys of messages longer
-> than 40 characters in the copy.
+```text
+Make a test copy of messages.json with 30 percent expansion in the qps
+pseudo-locale. Keep the source unchanged. List the keys of messages longer
+than 40 characters in the copy.
+```
 
 A character limit helps you select labels to inspect. Render the result to
 check the width in the actual font.
 
 </TabItem>
-<TabItem value="cli" label="CLI">
+<TabItem value="cli" label="Command line">
 
 This command adds padding to the test text and writes a separate file.
 
@@ -89,5 +89,5 @@ different points.
 
 ## Next {#next}
 
-- [Reuse approved translations](/kapi/recipes/pre-translate-from-memory) and mark gaps for inspection.
+- [Translate](/kapi/recipes/translate-content) when the layout works.
 - [Rule-based checks](/framework/checks/rule-checks) can detect missing placeholders.

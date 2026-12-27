@@ -211,6 +211,14 @@ GitHub Actions repo secrets used by `release.yml`:
 1. **Pre-flight.** Make sure `main` is green in CI and you are on an up-to-date
    `main` with a clean working tree. (`release.yml` also gates on the parity
    workflow having passed for the tagged commit.)
+
+   Then look for new wording that describes a program as a person:
+   ```bash
+   make l10n-extract verb-sweep
+   ```
+   It lists the verbs nobody has judged yet, with examples. Rewrite the sentence
+   or add the verb to `scripts/verb-sweep/verbs.yaml`. This step needs
+   [uv](https://docs.astral.sh/uv/) and never stops a release.
 2. **Tag + push:**
    ```bash
    make release v=1.3.4

@@ -1,0 +1,149 @@
+---
+id: check-changes-in-git
+title: "Check changes in git"
+description: "Check only the text that a change touches: before a commit, on a pull request, or for each commit in the history."
+keywords: [kapi check, --staged, --diff-against, --diff-range, --diff-file, pre-commit, pull request, GitHub Actions, git bisect, exit code]
+---
+
+# Check changes in git
+
+A long document can have old findings that you do not want to fix today. Check
+only the text that a change touches:
+
+| You want to check | Option |
+| --- | --- |
+| what you changed since a commit, with new files | `--diff-against HEAD` |
+| what the next commit has | `--staged` |
+| what a branch changed since it left `main` | `--diff-range origin/main...HEAD` |
+| the change between two commits | `--diff-range A..B` |
+| a diff that you have already | `--diff-file changes.diff` |
+
+kapi checks each paragraph that has a changed line as a whole. It always uses the
+rules you have now, also for an old commit.
+
+[Exit code](/kapi/recipes/verify-content#exit-codes) `4` means that the check did
+not run. This is also the result when a change has no text to check.
+
+## Before each commit {#before-each-commit}
+
+```sh title=".git/hooks/pre-commit"
+#!/bin/sh
+# Stops a commit whose staged content fails the check. A commit that touches
+# no content kapi reads goes through.
+cause=$(kapi check --staged --jq '.did_not_run_cause' 2> /dev/null)
+status=$?
+if [ "$status" -eq 0 ] || { [ "$status" -eq 4 ] && [ "$cause" = '"nothing_to_check"' ]; }; then
+	exit 0
+fi
+kapi check --staged
+exit "$status"
+```
+
+Make it executable with `chmod +x .git/hooks/pre-commit`. The commit stops when a
+finding fails. It goes through when the change has no text for kapi, or when
+findings only report. Edits that you did not stage are left out.
+
+## On every pull request {#on-every-pull-request}
+
+With [kapi-action](https://github.com/neokapi/kapi-action) in GitHub Actions:
+
+```yaml title=".github/workflows/content-checks.yml"
+name: Content checks
+on: pull_request
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: neokapi/setup-kapi@v1
+        with:
+          version: "1.5.0"
+          plugins: ""
+      - uses: neokapi/kapi-action@v1
+        with:
+          command: check
+          args: --diff-range origin/${{ github.base_ref }}...HEAD
+```
+
+`fetch-depth: 0` gets the history that kapi needs to see where the branch started.
+The job checks only what the pull request changed. It fails when a finding fails, and
+when the check did not run.
+
+## Find the commits that added findings {#which-commits-added-findings}
+
+This script lists the commits since a base that add a finding in the Go files they
+change. Run it as `./kapi-sweep.sh origin/main comments.yaml`:
+
+```bash title="kapi-sweep.sh"
+#!/bin/bash
+# kapi-sweep.sh <base> <voice-profile>
+# Lists the commits since base whose change adds a finding in the Go files it
+# touches, held to the rules in the voice profile. Run it from the top of the
+# repository. A commit that kapi could not check is named on standard error.
+set -u
+base="$1"
+profile="$2"
+for commit in $(git rev-list --reverse "$base..HEAD"); do
+	files=()
+	while IFS= read -r -d '' f; do files+=("$f"); done < <(git diff -z --name-only "$commit^" "$commit" -- '*.go')
+	[ ${#files[@]} -eq 0 ] && continue
+	count=$(KAPI_NO_PROJECT=1 kapi check --diff-range "$commit^..$commit" --profile-file "$profile" \
+		--jq '.summary.findings' "${files[@]}" 2> /dev/null)
+	case $? in
+	0 | 3) [ "${count:-0}" -gt 0 ] && git log -1 --format='%h %s' "$commit" ;;
+	4) echo "$(git log -1 --format=%h "$commit"): not checked" >&2 ;;
+	*) echo "$(git log -1 --format=%h "$commit"): kapi check failed" >&2 ;;
+	esac
+done
+```
+
+`KAPI_NO_PROJECT=1` and `--profile-file` make sure that every commit is checked
+against the same rules.
+
+## Find when a file broke a rule {#when-a-file-started-breaking-a-rule}
+
+`git bisect run` finds the first commit where a file breaks a rule. It checks out
+old commits, so keep kapi and the voice profile outside the repository:
+
+```bash title="kapi-bisect.sh"
+#!/bin/bash
+# kapi-bisect.sh <file> <rule>, for git bisect run.
+# Exits 1 when the commit checked out breaks rule in file, 0 when it does not,
+# and 125, which skips the commit, when kapi could not check it. KAPI names a
+# copy of kapi and PROFILE the voice profile, both kept outside the repository
+# so that every commit is checked by the same binary against today's rules.
+set -u
+file="$1"
+rule="$2"
+[ -e "$file" ] || exit 0
+count=$(KAPI_NO_PROJECT=1 "$KAPI" check --profile-file "$PROFILE" "$file" \
+	--jq "[.findings[] | select(.rule == \"$rule\")] | length" 2> /dev/null)
+case $? in
+0 | 3) ;;
+*) exit 125 ;;
+esac
+case "$count" in
+0) exit 0 ;;
+'' | *[!0-9]*) exit 125 ;;
+*) exit 1 ;;
+esac
+```
+
+```bash
+cp "$(command -v kapi)" /tmp/kapi
+cp comments.yaml /tmp/comments.yaml
+git bisect start HEAD v1.0
+KAPI=/tmp/kapi PROFILE=/tmp/comments.yaml git bisect run ./kapi-bisect.sh internal/parse/parse.go comment.length
+git bisect reset
+```
+
+A commit that kapi cannot check is skipped.
+
+## Next {#next}
+
+- [kapi in CI](/kapi/convergence-in-ci): also translate and commit the result.
+- [How kapi finds the changed text](/framework/checks#checking-a-change): deleted
+  lines, moved files, and what the report lists for each file.

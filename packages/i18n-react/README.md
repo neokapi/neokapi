@@ -327,7 +327,7 @@ Ideal for SSR/SSG (Next.js, Remix, Astro) where the locale is known at build or 
 
 ### Runtime/OTA mode (dynamic loading)
 
-Set `mode: 'runtime'` for apps that switch languages without rebuilding. The plugin emits lightweight `__t()` and `__tx()` lookups (~2KB runtime).
+Set `mode: 'runtime'` for apps that switch languages without rebuilding. The plugin emits lightweight `__t()` and `__tx()` lookups (about 5 kB gzipped).
 
 ```ts
 neokapi({ mode: "runtime" });
@@ -687,7 +687,7 @@ In inline mode, ICU-bearing blocks keep a tiny runtime call with the
 **translated template baked in**. The plural pivot is a runtime value,
 so the form choice can't happen at build time, but no dictionary is
 fetched and everything else on the page stays pure JSX. Without plurals
-or ICU formats, inline mode ships nothing; with one, it ships the ~2 kB
+or ICU formats, inline mode ships nothing; with one, it ships the 5 kB
 resolver.
 
 ## Number, Date, and Time Formatting
@@ -1214,7 +1214,7 @@ compares them in more detail, with FormatJS and Paraglide.
 | Marking a string   | Plain JSX; `t()` outside JSX                                 | `t("key")` or `<Trans>`                             | `<Trans>` or `` t`…` `` macro                                   | `<fbt desc="…">`, `fbt()`                     |
 | Message identifier | Source text and the element's own tag                        | A key you choose (source text with `keySeparator: false`) | Generated from the source text, unless you give an `id` | Source text and its description               |
 | Build step         | unplugin with an SWC transform                               | None                                                | Babel macro, or an experimental SWC plugin; `lingui compile`    | Oxc-based compiler with Vite and Next.js plugins |
-| Runtime            | None in inline mode (about 2 KB with ICU); one lookup in runtime mode | The i18next runtime                          | `@lingui/core` with compiled catalogs                           | The fbtee runtime                             |
+| Runtime            | None in inline mode (about 5 kB gzipped with ICU); one lookup in runtime mode | The i18next runtime                          | `@lingui/core` with compiled catalogs                           | The fbtee runtime                             |
 | Plurals and select | `<Plural>` / `<Select>` in JSX; translators edit ICU forms   | Plural suffixes on keys                             | ICU MessageFormat                                               | `<fbt:plural>`, `<fbt:pronoun>`, `<fbt:enum>` |
 | React version      | 18 or 19                                                     | 18 or later                                         | 16.14 or later                                                  | 19                                            |
 

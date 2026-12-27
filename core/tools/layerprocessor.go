@@ -56,6 +56,9 @@ type LayerProcessor struct {
 
 // Process overrides BaseTool.Process to handle child layers specially.
 func (lp *LayerProcessor) Process(ctx context.Context, in <-chan *model.Part, out chan<- *model.Part) error {
+	if len(lp.cfg.Pipelines) > 0 {
+		tool.Withholds(ctx) // a pipeline can hold a redact step
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -116,7 +119,7 @@ collected:
 	}
 
 	// Run through the tool chain
-	processed, err := lp.runPipeline(ctx, pipeline, childParts)
+	processed, err := lp.runPipeline(tool.Nested(ctx, endPart), pipeline, childParts)
 	if err != nil {
 		return fmt.Errorf("layer-processor: processing layer %s (format %s): %w", layer.ID, layer.Format, err)
 	}
