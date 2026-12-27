@@ -93,6 +93,10 @@ COPY bowrain/docker/bowrain-web/nginx.conf /etc/nginx/conf.d/default.conf
 # conf.d on purpose: these are bare add_header directives, not a server block.
 COPY bowrain/docker/nginx/security-headers.conf /etc/nginx/security-headers.conf
 COPY bowrain/docker/bowrain-web/csp.conf /etc/nginx/csp.conf
+# The hosts of Stripe's payment form, which the policy has only when the container
+# starts with a STRIPE_PUBLISHABLE_KEY.
+COPY bowrain/docker/bowrain-web/stripe.conf /etc/nginx/conf.d/stripe.conf
+COPY --chmod=755 bowrain/docker/bowrain-web/40-stripe-form.sh /docker-entrypoint.d/40-stripe-form.sh
 COPY --from=web-builder /src/bowrain/apps/web/dist /usr/share/nginx/html
 
 # Inject build info as a static JSON file served alongside the SPA.
