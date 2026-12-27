@@ -191,6 +191,7 @@ func nativeOnlyEnv() []string {
 		"KAPI_PLUGINS_DIR=" + scratch,
 		"KAPI_CONFIG_DIR=" + filepath.Join(scratch, "config"),
 		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(scratch, "config", "kapi-server"),
+		"KAPI_DATA_DIR=" + filepath.Join(scratch, "kapi"),
 		"XDG_DATA_HOME=" + scratch,
 		"XDG_CACHE_HOME=" + filepath.Join(scratch, "cache"),
 		"HOME=" + scratch,
@@ -413,9 +414,11 @@ func sumDirSize(dir string) int64 {
 	return total
 }
 
-// runCommand runs a command and returns stdout as a string.
+// runCommand runs a kapi or bridge binary without the developer's plugins and
+// configuration (nativeOnlyEnv) and returns stdout as a string.
 func runCommand(name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(context.Background(), name, args...)
+	cmd.Env = append(os.Environ(), nativeOnlyEnv()...)
 	out, err := cmd.Output()
 	return string(out), err
 }

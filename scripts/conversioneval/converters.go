@@ -54,7 +54,7 @@ func available(ctx context.Context, kapiBin string) []Converter {
 			Command: "kapi kcat <file>",
 			Exts:    []string{".docx", ".pptx", ".xlsx"},
 			Note:    "prints the content kapi read into its model; the read half of a round trip",
-			Version: firstLine(output(ctx, kapiBin, "version")),
+			Version: kapiVersion(ctx, kapiBin),
 			run: func(ctx context.Context, file, _ string) (string, error) {
 				return capture(ctx, kapiBin, []string{"kcat", file}, kapiIsolation())
 			},
@@ -191,6 +191,18 @@ func capture(ctx context.Context, bin string, args, env []string) (string, error
 	return stdout.String(), nil
 }
 
+// kapiVersion returns the first line `kapi version` prints, or "" when it
+// fails. The call is isolated like every other one: each kapi command, this
+// one included, reads the installed plugins and stores the list in the cache
+// directory.
+func kapiVersion(ctx context.Context, bin string) string {
+	s, err := capture(ctx, bin, []string{"version"}, kapiIsolation())
+	if err != nil {
+		return ""
+	}
+	return firstLine(s)
+}
+
 // kapiIsolation keeps an in-repo kapi off the dogfood project and off the
 // developer's config, per the contract in CLAUDE.md.
 func kapiIsolation() []string {
@@ -200,6 +212,9 @@ func kapiIsolation() []string {
 		"KAPI_HOME=" + filepath.Join(dir, "home"),
 		"KAPI_CONFIG_DIR=" + filepath.Join(dir, "config"),
 		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(dir, "config", "kapi-server"),
+		"KAPI_SERVER_TOKEN=",
+		"KAPI_SERVER_URL=",
+		"KAPI_DATA_DIR=" + filepath.Join(dir, "data", "kapi"),
 		"XDG_DATA_HOME=" + filepath.Join(dir, "data"),
 		"XDG_CACHE_HOME=" + filepath.Join(dir, "cache"),
 		"KAPI_PLUGINS_DIR_ONLY=1",

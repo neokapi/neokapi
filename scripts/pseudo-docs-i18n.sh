@@ -61,7 +61,6 @@ fi
   echo "::error::no kapi binary — build one with 'make build' or install one with setup-kapi"
   exit 1
 }
-echo "==> generating with $("$kapi" version 2>/dev/null | head -1) at $kapi"
 
 export KAPI_NO_PROJECT=1 KAPI_TELEMETRY=0
 
@@ -78,6 +77,10 @@ if [ -z "${KAPI_DATA_DIR:-}" ]; then
     XDG_DATA_HOME="$kapi_scratch/xdg-data" XDG_CACHE_HOME="$kapi_scratch/cache" \
     KAPI_PLUGINS_DIR_ONLY=1 KAPI_PLUGINS_DIR="" KAPI_PARSE_CACHE_DIR=
 fi
+
+# After the isolation: `kapi version`, like every kapi command, stores the list
+# of installed plugins in the cache directory.
+echo "==> generating with $("$kapi" version 2>/dev/null | head -1) at $kapi"
 
 # ── content ─────────────────────────────────────────────────────────────────
 out="i18n/qps/docusaurus-plugin-content-docs/current"
