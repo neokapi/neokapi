@@ -49,7 +49,7 @@ in env.
 | kapi walkthrough scenes (`web/walkthroughs/<id>.scene.yaml`) | `web/docs/walkthroughs/<id>.mdx` | `scripts/walkthrough-gen/gen.ts` emits the VHS tape and the playground embed from the scene spec; `vhs` records the tape in `web/scenes/<id>/` | `web/static/video/kapi/` |
 | kapi shell recordings (`kapi-checks-guardrail`, `toolbox-explainer`) | checks / toolbox pages | harness demos `05`,`09` (scripted shell) | `web/static/video/kapi/` |
 | kapi checks over prose (`monolingual-governance`) | no page | harness demo `s0-northsea-checks` (scripted shell, seeded from `samples/northsea`) | `web/static/video/kapi/` |
-| Kapi Desktop clips (`kapi-desktop-*`) | `kapi/get-started/first-project.mdx`, `kapi/desktop/recipes/build-a-flow-visually.mdx` | harness desktop demos `kapi-desktop-{context,projects,flows,config,review}` | `web/static/video/kapi/` |
+| Kapi Desktop clips (`kapi-desktop-*`) | no page | harness desktop demos `kapi-desktop-{context,projects,flows,config,review}` | `web/static/video/kapi/` |
 | bowrain CLI videos (`/video/bowrain-cli/bowrain-cli-*`) | `connect/index.mdx` | harness demos `bowrain-cli-getting-started`, `bowrain-cli-auth-and-workspaces` (need a server) | `bowrain/web/docs/static/video/bowrain-cli/` |
 | bowrain web framed videos (`/video/bowrain-web/bowrain-web-*`) | `server/context-voice.mdx` | harness demos `bowrain-web-{editor,governance,review,correction-loop,collaboration}` (need a server) | `bowrain/web/docs/static/video/bowrain-web/` |
 | bowrain desktop framed videos (`/video/bowrain-desktop/bowrain-desktop-*`) | no page | harness demos `bowrain-desktop-{dashboard,automations}` | `bowrain/web/docs/static/video/bowrain-desktop/` |
