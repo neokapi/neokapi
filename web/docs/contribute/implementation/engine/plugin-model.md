@@ -141,7 +141,7 @@ A missing `flags` key and `"flags": []` mean different things:
 
 A plugin keeps the list equal to the flags that its server run reads. A test (`TestManifestDeclaresTheServerRunFlags`) checks that the two are equal.
 
-kapi links no plugin code here either. The proxy talks MCP to a subprocess over stdio, so a plugin's dependencies and its licence stay inside its own binary.
+kapi links no plugin code here either. The proxy exchanges MCP messages with a subprocess over stdio, so a plugin's dependencies and its licence stay inside its own binary.
 
 ## Writing a new plugin: a worked example {#writing-a-new-plugin-a-worked-example}
 

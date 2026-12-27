@@ -180,16 +180,16 @@ a draft mark.
 the terms, the term verdict, and how its voice score compares with the voice's bar.
 
 - **A row counts while it is up to date.** It records the revisions of the source and
-  the translation it judged, and the fingerprint of the rules: the source language,
-  the terms, the term rules of `kapi.yaml` and the voice of each language. A
+  the translation that were checked, and the fingerprint of the rules: the source
+  language, the terms, the term rules of `kapi.yaml` and the voice of each language. A
   collection with a voice of its own has a fingerprint of its own. The ship states and
   the compliance rate count the rows where both match.
 - **A page that has the text doesn't need a row.** The review queue, the deck, the
-  document page and `approve-passing` judge the text with the same gate (`termGate`).
+  document page and `approve-passing` check the text with the same gate (`termGate`).
 - **When the terms or the voice can't be read**, the routes that show a verdict return
   `503` and store none.
 
-**The background pass.** A request judges up to a thousand translations itself. When
+**The background pass.** A request checks up to a thousand translations itself. When
 more wait, it returns their number (`check_pending_blocks` in the dashboard's language
 stats) and hands the stream to the pass in `bowrain/server/shipjudge.go`. The pass
 stores each page of verdicts as it goes, and gives the next stream a turn after 30

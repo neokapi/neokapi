@@ -504,7 +504,7 @@ rejects the following from an agent as `not_permitted`: `term`, `memory` and
 `recipe` operations, any other decision, a blind write (`if_match: "*"`), and
 the `report` gate. The error message states what to do instead: record a
 suggestion, ask a person, or read the edition and send its revision. A tool in a
-flow can choose `report`, because its drafts must pass the ship gates later.
+flow can use `report`, because its drafts must pass the ship gates later.
 Only a tool records how it produced an edition. A tool records a decision only
 with `prereview`, like an agent. A pull or a merge that includes a person's
 decision sends it as that person. The transport identifies the sender. The

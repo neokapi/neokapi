@@ -54,7 +54,7 @@ result before and after a deprecation date. It also gives a different result
 inside and outside the market that a deprecation applies to.
 
 `governed_by` stores the half-open validity window that `kapi.yaml` declares.
-The graph can therefore answer *what governed here on that date* with the same
+A query can therefore find *what governed here on that date* with the same
 temporal model as the resolution ladder.
 
 ## Building a subgraph {#materializing-a-subgraph}

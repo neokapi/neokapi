@@ -238,7 +238,7 @@ export function changeLines(op: Op, nameOf: NameOf): ChangeLine[] {
     case "log.release":
       return releaseLines(op.payload as LogReleasePayload, nameOf);
     default:
-      return [{ text: t("An edit this page can’t name. Reload it to read the edit.") }];
+      return [{ text: t("This page can’t show this edit. Reload it to read the edit.") }];
   }
 }
 

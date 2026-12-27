@@ -200,7 +200,7 @@ A project flow's input set is split by the policy of each file
 `kapi up` and its plan reach the step through the same assembly. The MCP
 `run_flow` tool and the desktop flow preview build their chains under the policy
 of the single file they run over, in the project of the call
-(`App.BuildFlowToolsIn`, `App.BuildProjectFlowTools`). A server answers several
+(`App.BuildFlowToolsIn`, `App.BuildProjectFlowTools`). A server processes several
 calls at once, and a chain reads its project from the `App`, so each of these
 calls, and each run of the MCP `up` tool, has an `App` of its own
 (`App.passApp`, `App.callApp`). A

@@ -80,8 +80,8 @@ source's skeleton. If a translation already contains every stored target and
 every block of its source, merge leaves it unchanged and does not count it. If
 the source of a translated document gained or lost a block, merge writes the
 document again, with the new block in the source's language. A collection
-without a `target` is source-only and gets no file. With neither a project nor
-a workspace, merge reports an error and does not guess.
+without a `target` is source-only and gets no file. Without a project or a
+workspace, merge reports an error and writes no file.
 
 ## The monolingual round trip {#the-monolingual-sibling}
 

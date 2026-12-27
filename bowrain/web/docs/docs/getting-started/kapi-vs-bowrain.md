@@ -38,8 +38,8 @@ Both read files and check them with the same engine,
 
 ## How a decision reaches the team {#from-one-machine-to-a-workspace}
 
-A writer's article says "Open the dashboard." The reviewer needs to know which screen
-that is before choosing the French word.
+A writer's article contains the text "Open the dashboard." The reviewer needs to know
+which screen that is before choosing the French word.
 
 <SwimlaneDiagram
   actors={[

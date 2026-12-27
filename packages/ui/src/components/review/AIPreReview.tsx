@@ -32,8 +32,8 @@ export function AIPreReview({ score, model, findings }: AIPreReviewProps) {
           <SimpleTooltip
             content={
               model
-                ? t("Scored by {model}, stored with the translation it judged.", { model })
-                : t("Stored with the translation it judged.")
+                ? t("Scored by {model}. The score is stored with the translation.", { model })
+                : t("The score is stored with the translation.")
             }
           >
             <span className="tabular-nums text-xs" data-slot="review-ai-score">

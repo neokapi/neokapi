@@ -23,7 +23,7 @@ You may not need Go:
 ## Choose a handler {#tool-basics}
 
 You build a tool on `tool.BaseTool` and set one handler for blocks. A block is one text,
-such as a paragraph or a label. The handler decides what the tool may write:
+such as a paragraph or a label. What the tool may write depends on the handler:
 
 | Handler | Use it to | It may write |
 | --- | --- | --- |

@@ -233,10 +233,11 @@ below it. A decision stays with the text it was made about:
   checkout. The text waits for a reviewer there, and the next run reports the
   decision it lost. An approval never takes the place of a rejection in this
   way.
-- All of this applies to the checkouts of one workspace. Two machines can decide
-  on equal texts with the same translation before either has the other's
-  context. When the logs come together, a decision applies to the text that has
-  its key, which can be the other equal text, and the later decision wins.
+- All of this applies to the checkouts of one workspace. People on two
+  machines can decide on equal texts with the same translation before either
+  machine has the other's context. When the logs come together, a decision
+  applies to the text that has its key, which can be the other equal text, and
+  the later decision wins.
 - A text also loses its decision when the workspace doesn't have it any more.
   The next run reports it.
 - A translation that kapi writes leaves the verdicts of equal texts on their texts.

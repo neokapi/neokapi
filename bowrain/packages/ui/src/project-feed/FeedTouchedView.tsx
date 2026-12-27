@@ -70,7 +70,7 @@ function titleFor(kind: string | undefined): string {
     case "push":
       return t("What this push wrote");
     case "review_summary":
-      return t("What this review decided on");
+      return t("What was decided in this review");
     case "context_change":
       return t("What this context change touched");
     default:
