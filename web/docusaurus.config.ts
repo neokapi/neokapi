@@ -437,7 +437,12 @@ const config: Config = {
           { from: "/framework/glossary", to: "/framework/concepts" },
           {
             from: "/kapi/recipes/tm-termbase-storage",
-            to: "/kapi/recipes/memory-and-terms-storage",
+            to: "/kapi/project-store",
+          },
+          { from: "/kapi/recipes/memory-and-terms-storage", to: "/kapi/project-store" },
+          {
+            from: "/kapi/desktop/recipes/build-a-flow-visually",
+            to: "/kapi/direct-execution-layer",
           },
           {
             from: "/kapi/recipes/pre-translate-with-tm",

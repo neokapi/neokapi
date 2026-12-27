@@ -19,7 +19,7 @@ In the CLI, `kapi check <path>` checks authored content and `kapi check --ship`
 enforces project release gates. Checks also run inside `kapi up`'s loop: each pass runs the project's bound
 checks over what was produced. `kapi exec` runs a single check tool (`qa`,
 `term-check`, `voice-check`) on its own. See
-[Understanding the CLI layers](/kapi/direct-execution-layer).
+[Tools and flows](/kapi/direct-execution-layer).
 
 ## Checks are tests for AI output {#checks-are-tests-for-ai-output}
 

@@ -1,205 +1,107 @@
 ---
-title: Understanding the CLI layers
-description: "The plumbing under kapi's porcelain verbs: exec runs one registry tool, run composes tools into a named flow, extract and merge handle the translator hand-off, and kapi up is the loop that drives the same flow toward the project's gates."
-keywords: [kapi, exec, run, flow, extract, merge, plumbing, porcelain, CLI layers, tools]
+title: Tools and flows
+description: "Run one tool on a file with kapi exec, make a flow of your own from several tools in Kapi Desktop or kapi.yaml, and see which command to use when."
+keywords: [kapi, exec, run, flow, tool, translate, recycle, qa, term-check, redact, default flow, Kapi Desktop, kapi.yaml]
 ---
 
-import { LanesDiagram } from "@neokapi/docs-shared";
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+import { PipelineDiagram } from "@neokapi/docs-shared";
 
-# Understanding the CLI layers
+# Tools and flows
 
-Most users run `kapi up` and stop: it catches the whole project up to its
-ship gates, and the porcelain verbs around it (`status`, `check`, `apply`,
-`translate`) cover the daily work. Underneath them are the layers those verbs
-are made of, which you can run one piece at a time.
+A **tool** does one thing, such as translate or check terms. A **flow** runs several tools
+in order. `kapi up` runs a flow for every language, with checks and gates around it, and is
+all you need for most work.
 
-At the bottom is a registry
-of **tools**: translate, recycle, qa, term-check, redact, and the rest (list
-them with `kapi tools list`; the [tool reference](/tools) documents each). A
-**flow** composes tools into a named pipeline. The porcelain verbs are
-workflows over those two layers: `kapi translate` wraps recycle → translate →
-checks, and `kapi up` loops a flow until the project's gates are met.
+| You want to | Use |
+| --- | --- |
+| Bring all languages up to date | [`kapi up`](/kapi/convergence) |
+| Translate the files you give, with checks | `kapi translate` |
+| Run a flow once | `kapi run <flow>` |
+| Run one tool, with nothing around it | `kapi exec <tool>` |
+| Send texts to a translator | [`kapi extract` and `kapi merge`](/kapi/bilingual-workflow) |
 
-<LanesDiagram
-  handoff="composes"
-  lanes={[
-    {
-      title: "Porcelain",
-      sub: "kapi up · translate · check · status",
-      role: "qa",
-      steps: [
-        "loop the default flow over pending blocks",
-        "re-derive coverage before each pass",
-        "run the bound checks, evaluate the gates",
-        "hold back for review what needs a person",
-      ],
-    },
-    {
-      title: "Flows",
-      sub: "kapi run <flow>",
-      role: "translate",
-      steps: [
-        "one named flow, one pass",
-        "an ordered composition of tools",
-        "no gate loop, no review hold",
-      ],
-    },
-    {
-      title: "Tools",
-      sub: "kapi exec <tool>",
-      role: "annotate",
-      steps: [
-        "one registry tool, one pass",
-        "no content-memory pass, no checks around it",
-        "discover with kapi tools list",
-      ],
-    },
+## Run one tool {#exec-one-tool-one-pass}
+
+```bash
+kapi tools list                                    # every tool
+kapi exec qa app.json --target app.fr.json --target-lang fr
+kapi exec term-check app.json --target app.fr.json --target-lang fr
+```
+
+A check that compares a translation with its original needs both. Give the original first
+and the translation with `--target`. A file that contains both, such as XLIFF, needs no
+`--target`. When `term-check` or `review` finds no translation, it did not run and the exit
+code is `4`. `qa` lists each text as empty instead.
+
+`kapi exec` only reports: it exits with `0` also when it finds a problem. To stop a build, use
+[`kapi check`](/kapi/recipes/verify-content). `kapi exec translate` only translates. It does
+not reuse approved wording, and it does not check the result.
+
+## Make a flow {#run-compose-tools-into-a-flow}
+
+This flow reuses what you have, translates the rest and checks the result:
+
+<PipelineDiagram
+  channelLabel=""
+  stages={[
+    { label: "recycle", sub: "approved wording", role: "translate" },
+    { label: "translate", sub: "your model", role: "translate" },
+    { label: "qa", sub: "check", role: "qa" },
   ]}
-  caption="Each layer composes the one below: a flow is an ordered list of tools; kapi up is a flow in a loop with coverage, checks, and gates around it."
 />
 
-## `exec`: one tool, one pass {#exec-one-tool-one-pass}
+<Tabs groupId="surface" queryString>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-`kapi exec <tool>` executes a single registry tool on the files you name: one
-tool, one pass, no guardrails around it. These are the same tools a flow runs:
-`exec translate` is a bare AI translate with no content-memory pass before it and no checks
-after it; `exec term-check` runs just the terminology check; `exec recycle`
-runs just the content-memory leverage. Discover a tool's options with
-`kapi tools schema <name>`.
+1. Open **Settings** and select **Flows**.
+2. Click **New flow**, or click a flow under **Available to add** to start from it.
+3. Click **Add step** and choose a tool. Drag a step to move it. The arrow beside a step
+   opens its options.
+4. Click **Run** to try it. The filter at the top of the window limits it to some files or
+   languages.
+5. Turn on **Default flow** if `kapi up` must use it. Click **Save Changes**.
+
+</TabItem>
+<TabItem value="cli" label="Command line">
+
+```yaml title="kapi.yaml"
+flows:
+  careful:
+    steps:
+      - tool: recycle
+      - tool: translate
+      - tool: qa
+
+defaults:
+  flow: careful # kapi up uses this flow
+```
 
 ```bash
-kapi exec translate app.json --target-lang fr    # bare translate, no memory, no checks
-kapi exec term-check locales/en.json --target locales/fr.json --target-lang fr
-kapi exec recycle app.json --target-lang fr      # content-memory leverage only
+kapi run careful   # once, for all files of the project
+kapi merge         # write the result to your files
 ```
 
-A check that compares a block's source with its translation reads both. A
-file that holds both, such as XLIFF, needs nothing more. When the translation
-is a file of its own, name the source file and pass the translation with
-`--target`. The run reads the two files as one set of blocks, prints its
-findings, and writes no file:
+`kapi flows` lists the flows that come with kapi, such as `translate-qa`, which asks your
+model to check the translation.
 
-```console
-$ kapi exec qa docs/contacts.md --target docs/nb/contacts.md --target-lang nb
-  outcome  rule             location                       message
-  REPORTS  qa.doubled-word  docs/contacts.md:contacts/p#2  Target contains doubled word: "på"
+</TabItem>
+</Tabs>
 
-0 failing, 1 reported · score 99/100
-```
+[Every option of a flow](/reference/project-manifest#flow-steps)
 
-Run on `docs/contacts.md` alone, `qa` finds no `nb` translation to compare
-with. kapi reports that the check did not run and that it needs `--target`, and
-exits with code 4, as `kapi check` does when it checks no content. `qa` writes a
-file only when you pass `-o` or `--output-dir`.
+## With redaction {#with-redaction}
 
-`review` pairs a translation file the same way. It sends a provider a request to review
-each block's translation, prints what the provider found, and changes neither
-file:
+Does your project [withhold values from models](/framework/redaction)? `kapi exec` then
+replaces them before a tool calls a model and restores them after it. A flow of your own needs
+a `redact` step before the first step that calls a model, and an `unredact` step after the last
+one. Without them, kapi stops before it sends anything to a cloud model.
+[What each command does](/framework/redaction#workflows)
 
-```console
-$ kapi exec review docs/contacts.md --target docs/nb/contacts.md --target-lang nb --provider demo
-demo mode: illustrative output from a built-in stub rather than a real language model.
-  outcome  rule           location                     message
-  REPORTS  review.review  docs/contacts.md:contacts/p  ⟦demo⟧ illustrative stub response (no real language model)
-  REPORTS  review.review  docs/contacts.md:h           ⟦demo⟧ illustrative stub response (no real language model)
+## Next {#next}
 
-0 failing, 2 reported · score 98/100
-```
-
-The demo provider returns prose for each block, so each block gets one
-finding that contains the response. A provider that returns the review's
-findings reports one row per finding, and counts a critical or major one as
-failing. When it runs without `--target` on a file that contains no `nb` translation,
-`review` reports that it did not run and exits with code 4, as `qa` does.
-
-Reach for `exec` when you want exactly one tool's behavior: isolating a step
-while debugging a flow, or a one-off check on a file. See the
-[`exec` reference](/reference/commands/exec).
-
-In a project that declares a [redaction policy](/framework/redaction#recipe-configuration),
-`exec` puts `redact` before a tool that calls a model and `unredact` after it.
-Each file is redacted under the policy that covers it: its collection's or
-content item's `redaction:`, else `defaults.redaction`.
-The model reads placeholders in every block, in each translation beside it,
-and in everything the tool sends with them: term rules, the voice profile,
-the content memory's previous version and the instruction. The output carries
-the original values. A policy that detects entities
-stops the run; run the tool in a flow with `entity-extract` ahead of `redact`
-instead.
-
-## `run`: compose tools into a flow {#run-compose-tools-into-a-flow}
-
-`kapi run <flow>` runs a named [flow](/framework/flows) (an ordered
-composition of tools) for one pass. Built-in flows cover the common
-compositions (`translate`, `translate-qa`, `secure-translate`; `kapi flows`
-lists what your build ships), and a `kapi.yaml` defines its own under
-`flows:`.
-
-```bash
-kapi run translate-qa -i app.xliff --target-lang fr   # translate, then LLM-judged review
-kapi run secure-translate -i notes.md --target-lang de # redact → translate → unredact, with the project's redaction rules
-kapi run pseudo -p kapi.yaml                           # a project-defined flow
-```
-
-A flow `kapi.yaml` defines runs over the project's files, so given a `.kpz` package it stops: `kapi exec <tool> work.kpz` runs one tool on the package, and `kapi merge work.kpz` brings it into the project first.
-
-A flow is also what `kapi up` loops: `defaults.flow` sets the project's default,
-and without one `up` runs the built-in default: content-memory reuse
-(recycle) followed by AI translate. `run` executes the composition once and stops;
-it computes no coverage and checks no gates. See the
-[`run` reference](/reference/commands/run).
-
-## `extract` / `merge`: the translator hand-off {#extract--merge-the-translator-hand-off}
-
-Not every pass is a tool run. When a person does the translation, `kapi
-extract` emits one bilingual file per source → target pair (XLIFF 2.x or PO
-for a third-party CAT tool, a lossless `.kpz` for a recipient working in kapi),
-pre-filled from the project's content memory. `kapi merge` applies the returned
-file back onto the project, restoring the original formats through the skeleton
-captured at extract time and absorbing the corrections into memory.
-
-```bash
-kapi extract --target-lang fr          # → out/<file>.en-to-fr.xliff, memory pre-filled
-kapi merge -i out/app.json.en-to-fr.xliff
-```
-
-Extract and merge sit at the same layer as `run`: they move work through an
-external pass instead of a tool pass, and the result lands in the same project
-state the porcelain re-derives. The workflow (carriers, memory provenance,
-vendor rounds) is covered in [Send files to a translator](/kapi/bilingual-workflow);
-the flags are in the [`extract`](/reference/commands/extract) and
-[`merge`](/reference/commands/merge) references.
-
-## What `kapi up` adds {#what-kapi-up-adds}
-
-Seen from this layer, `kapi up` is *run the default flow, in a loop, with the
-project machinery around it*. Each pass:
-
-1. **re-derives coverage** from the working tree (re-extracting when source
-   files changed),
-2. **runs the flow** for the locales still short of their gate: the same
-   composition `run` would execute once,
-3. **runs the bound checks** over what was produced, so a locale with a
-   failing finding does not clear its gate,
-4. **evaluates the gates** and either loops, stops when the project is up to
-   date, or **leaves for review** what needs a person.
-
-`run` and `exec` skip the coverage derivation, the checks and the gates. The full
-model is [the kapi loop](/kapi/convergence).
-
-## When to use each {#when-to-reach-for-each}
-
-| You want                                                        | Reach for                                            |
-| --------------------------------------------------------------- | ---------------------------------------------------- |
-| The daily catch-up: everything toward the gates                  | `kapi up`                                            |
-| One guardrailed translation pass over named files                | `kapi translate`                                     |
-| A specific composition, one pass, no gate loop                   | `kapi run <flow>`                                    |
-| Exactly one tool's behavior, nothing around it                   | `kapi exec <tool>`                                   |
-| A person translates: hand the work out and take it back          | `kapi extract` / `kapi merge`                        |
-
-## See also {#see-also}
-
-- [The kapi loop](/kapi/convergence): the model behind `up`, `status`, and the gates.
-- [Flows](/framework/flows): how a flow is authored and executed.
-- [Send files to a translator](/kapi/bilingual-workflow): the bilingual interchange workflow.
-- [`exec`](/reference/commands/exec), [`run`](/reference/commands/run), [`extract`](/reference/commands/extract), [`merge`](/reference/commands/merge): command reference.
+- [The kapi loop](/kapi/convergence): what `kapi up` does around a flow.
+- [Add a plugin](/kapi/desktop/recipes/manage-plugins): more tools and formats.
+- [How flows work](/framework/flows)
+- [Tools](/tools) and [commands](/commands): every one, with its options.

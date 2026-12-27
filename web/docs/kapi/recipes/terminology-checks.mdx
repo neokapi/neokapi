@@ -60,6 +60,8 @@ kapi terms import terms-fr.csv -s en -t fr --header
 - **A term without a status is imported as `approved`.** Review the list first.
 - The import adds and changes terms, and removes none. To retire a term, give it
   the status `forbidden` or `deprecated`.
+- You can import one list for each language. A row with the same English term adds its
+  translation to that term.
 - With `--advisory`, the words to avoid report and do not fail.
 - kapi also reads TBX, JSON and its own [terms
   bundle](/reference/serialization/terms).
@@ -106,5 +108,5 @@ French terms that are missing.
 ## Next {#next}
 
 - [How terms work](/framework/terminology): concepts, status and relations.
-- [Where terms and translations live](/kapi/recipes/memory-and-terms-storage).
+- [Use a terms store outside a project](/kapi/project-store#outside-a-project).
 - [Check your content](/kapi/recipes/verify-content).

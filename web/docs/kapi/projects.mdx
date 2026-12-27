@@ -1,159 +1,80 @@
 ---
 title: Projects
 slug: /kapi/projects
-description: "The one working model behind every Kapi surface: run ad-hoc on loose files when nothing needs remembering, or set up a kapi project whose store accumulates your work. The mechanics underneath are a single source → flow → sink binding model."
-keywords: [kapi, project, ad-hoc, store, binding, source, sink, kapi project, .kpz, pack, content memory]
+description: "What a kapi project is, when you need one, and how to pack a whole project into one file."
+keywords: [kapi, project, kapi.yaml, project manifest, store, .kpz, pack, unpack, single file]
 ---
-
-import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # Projects
 
-There are two ways to drive Kapi, and it's the **same commands** either way. What changes is whether anything is **saved** between runs.
+A project is a folder with a `kapi.yaml`. This file, the project manifest, lists which
+files are your content, which languages you translate into, and what applies where. kapi
+finds it from any folder below, as git does.
 
-## Ad-hoc: one-off, nothing saved {#ad-hoc-one-off-nothing-saved}
+## With or without a project {#ad-hoc-one-off-nothing-saved}
 
-Run a tool or flow directly on the files you name. Nothing is kept after the run.
+The same commands work on a single file, without a project:
 
-> _Translate this one file to French._ · _Check this folder for off-brand terms._
-
-This is the quick path for a one-time job, a script, or a CI step. You name the files on the command line.
-
-## Project: a manifest plus a memory {#project-a-recipe-plus-a-memory}
-
-A **project** is a small **project manifest**, `kapi.yaml` (which files count as content, the voice, terms and coordinates that govern them, your flows and defaults, and, if you translate, your languages) plus a store that **saves your work**: translations, terminology, and where each block stands in review, ready to reuse on the next run. Kapi finds the project automatically by walking up the folder tree, the way git finds its repo.
-
-> _Translate this whole repo every release, reusing everything translated last time._
-
-| | **Ad-hoc** | **Project** |
+| | One file | A project |
 | --- | --- | --- |
-| Setup | none | a `kapi.yaml` (commit it) |
-| Memory | nothing saved | a store accumulates work (content memory, terms, approvals) |
-| Finds your files | you name them | discovered automatically |
-| The main verb | `kapi <tool> <file>` | `kapi up`, bring the project up to date |
-| Best for | one-offs, scripts, CI | a repo you work on repeatedly |
+| Set up | Nothing | [`kapi init`](/kapi/get-started/first-project), or open the folder in Kapi Desktop |
+| Which files | The ones you give | The ones `kapi.yaml` lists |
+| Rules and terms | What you pass to the command | The project's own, for every command |
+| What kapi keeps | Nothing | Your rules, translations and approvals |
+| Example | `kapi check notes.md` | `kapi check` |
 
-Set one up: [your first project](/kapi/get-started/first-project). In a project, `kapi up` runs the default flow until every gated locale is shippable or waits for review, `kapi status` shows standing, and `kapi check --ship` enforces the gates; the model behind those verbs is [the kapi loop](/kapi/convergence).
+In a project, `kapi check notes.md` also uses the rules of the project.
 
-## The mechanics: source → flow → sink {#the-mechanics-source--flow--sink}
+## The files of a project {#project-a-recipe-plus-a-memory}
 
-Kapi has one set of commands, and what changes between ad-hoc and project use is the **binding**: where content enters (the *source*) and where results go (the *sink*), resolved when you run.
-
-<PipelineDiagram
-  stages={[
-    { label: "source", sub: "binding", role: "io" },
-    { label: "recycle", role: "translate" },
-    { label: "translate", role: "translate" },
-    { label: "qa", role: "qa" },
-    { label: "sink", sub: "binding", role: "io" },
-  ]}
-/>
-
-| Binding | As source | As sink |
+| Part | Where it is | Commit it |
 | --- | --- | --- |
-| `file` (default) | read + parse a file | write the file back (round-trip via skeleton) |
-| `store` | the project store (blocks + overlays) | commit overlays, **no file** |
-| interchange | import XLIFF / PO / a bilingual `.kpz` | emit one for a translator |
-| `none` | n/a | discard (checks/analysis only) |
+| `kapi.yaml` | In the folder | Yes |
+| Your content and its translations | In the folder | Yes |
+| [Rules files for agents](/kapi/context#rules-files), such as `.kapi/rules.md` | In the folder | Yes |
+| Rules, terms, approvals and drafts | [On your machine, outside the folder](/kapi/project-store) | No. [Share them](/kapi/context-portability) through a server or a file |
 
-- **Ad-hoc** = the `file` binding: you name `-i`/`-o`.
-- **In a project**, the default *sink* is the **store** (a *process-only* run); an explicit `-o` forces a file instead.
+Every clone and worktree of the project on your machine uses the same rules, because
+`kapi.yaml` has an `id:`. Keep that line.
 
-A process-only run keeps only *working* output: the target overlays it produced, in the checkout's `work/store.db`, until you merge them. A review **decision** is kept elsewhere: `kapi apply` records it in the project's context store, and a flow's sink never writes decisions. kapi can rebuild the working output from your files. The decisions are what people authored. See [the project store](/kapi/project-store).
+## When files are written {#the-mechanics-source--flow--sink}
 
-`--explain` prints the resolved binding without running:
-
-```bash
-kapi run translate-qa -i app.json -o app.fr.json --explain
-#   → flow translate-qa: file(app.json) → file(app.fr.json)
-kapi run translate-qa -i app.json --explain          # inside a project
-#   → flow translate-qa: file(app.json) → store
-```
-
-## Two project loops, both ending at `merge` {#two-project-loops-both-ending-at-merge}
-
-**1. The kapi loop** (the everyday one): `kapi up` runs the default flow over every locale short of its gate and materializes the translated files; what a machine can't finish waits for [review](/kapi/recipes/review-and-approve).
-
-**2. Interchange loop** (hand bilingual files to a translator or CAT tool):
-
-<PipelineDiagram
-  channelLabel=""
-  stages={[
-    { label: "kapi extract", sub: "memory pre-fill", role: "io" },
-    { label: "bilingual file", sub: "XLIFF / PO / .kpz", role: "io" },
-    { label: "translate elsewhere", role: "translate" },
-    { label: "kapi merge", sub: "+ memory absorb", role: "io" },
-    { label: "translated files", role: "io" },
-  ]}
-/>
+In a project, `kapi run` keeps the translations it makes until `kapi merge` writes them to
+your files. With `-o`, a command writes that file at once. To see what a command would do,
+add `--explain`:
 
 ```bash
-kapi extract --target-lang fr,de     # → out/*.xliff (or --format kpz)
-#   …translate the bilingual files…
-kapi merge -i out/                   # apply back onto sources, absorb into memory
+kapi run translate-qa -i app.json --explain                # kept until you merge
+kapi run translate-qa -i app.json -o app.fr.json --explain # writes the file
 ```
 
-See the [bilingual workflow](/kapi/bilingual-workflow) for the interchange loop in depth.
+## A project in one file {#the-kpz-parcel-move-work-without-a-server}
 
-## The `.kpz` parcel: move work without a server {#the-kpz-parcel-move-work-without-a-server}
-
-A `.kpz` is a portable single file that moves work between machines or people without a server. It comes in two profiles:
+To continue work on another machine without git or a server, pack the project:
 
 ```bash
-# Whole-project snapshot: a runnable "project in a file"
-kapi pack -o snapshot.kpz        # kapi.yaml + content + memory & terms
-kapi unpack snapshot.kpz         # rehydrate elsewhere
-
-# Bilingual interchange: for a kapi-equipped reviewer
-kapi extract --format kpz --target-lang fr
-kapi merge bundle.fr.kpz
+kapi pack --dry-run          # what the file will contain
+kapi pack -o acme.kpz
+kapi unpack acme.kpz         # on the other machine
 ```
 
-Source is stored as identity + a round-trip skeleton by default; `--with-source` embeds the raw originals. [One file for the whole job](/kapi/bilingual-workflow#one-file) walks the `.kpz` workspace lifecycle.
+`kapi unpack` makes a folder with the name of the project beside the file, and never
+overwrites a file there.
 
-### What a snapshot contains {#what-a-snapshot-carries}
-
-`kapi pack --dry-run` lists this for the project in the current directory before you pack it, and `kapi unpack --list` lists it for an archive you have been handed. Both list the same parts:
-
-| Part | What it is |
+| In the file | Not in the file |
 | --- | --- |
-| `recipe` | the project's `kapi.yaml`, with the server binding, `hooks` and `automations` stripped so they are inert |
-| `sources` | source identity + per-file round-trip skeletons (raw bytes only with `--with-source`) |
-| `blocks` | the extracted content blocks (`.kbf.json`) |
-| `overlays` | committed target overlays, one per locale |
-| `memory` | the authoritative content memory (`.memory.json`) |
-| `terms` | the authoritative terms (`.terms.json`) |
-| `history` | an advisory provenance chain (`--log`) |
+| `kapi.yaml`, without the address of a server | Voice profiles, suggestions and approvals. [Export them](/kapi/context-portability#carrying-context-in-one-file) |
+| The texts and their translations | Your keys and sign-ins |
+| Approved wording and terms | Your original files. Add `--with-source` for the ones `kapi extract` has read |
 
-A snapshot leaves out the checkout's `work/cache/` (parse cache, extractions and collections, which kapi regenerates), credentials (they are stored in the OS keychain) and server sync tokens. It contains only state kapi cannot recompute, with no secrets and no derived data. A part with nothing in it is absent from the archive.
+[The format of a `.kpz` file](/reference/serialization/project-archive#the-kpz-package)
 
-```bash
-kapi pack --dry-run                        # this project: what a snapshot would capture
-kapi unpack --list handoff.kpz             # this archive: what it contains
-kapi pack --dry-run --output-format json   # either, machine-readable
-```
+To send texts to a translator, use
+[`kapi extract` and `kapi merge`](/kapi/bilingual-workflow) instead.
 
-Each part reports whether it is present and how many items it contains, measured the way `pack` collects it. `sources` counts what the extraction manifests record, not what `kapi.yaml` tracks, so a project that has never been extracted reports none. For a part that is absent, the list shows what would produce it.
+## Next {#next}
 
-A *workspace* `.kpz` is the ad-hoc parcel with a shadow cache. `kapi unpack --list work.kpz` on one reports its documents, locales and whether the cache contains work not yet packed back into the file.
-
-`pack` writes exactly the parts `pack --dry-run` lists and `unpack` restores exactly those parts: the content memory, the terms, the blocks and overlays, the skeletons, and, with `--with-source`, the raw source files, which `unpack` writes back into the tree without overwriting anything already there. To check the round trip, compare `kapi pack --dry-run` on a project with `kapi unpack --list` on its snapshot. `pack` fails when the project has no content to write.
-
-## Do the modes mix? {#do-the-modes-mix}
-
-Yes: same commands, different bindings:
-
-| You want… | Use |
-| --- | --- |
-| A throwaway job on one file | **ad-hoc** (`kapi <tool>` or `run -i -o`) |
-| A repo you work on repeatedly (accumulating memory) | **project** (`add` / `up` / `merge`) |
-| To move work between machines/people | **`.kpz` parcel** (`pack` or `extract --format kpz`) |
-
-A tool run *inside* a project (`kapi translate src/app.json`) still picks up the project's defaults and content memory while working on one file. The one thing to avoid: two stateful stores over the same content, an ad-hoc `.kpz` workspace *and* a kapi project for the same files. Inside a project, an explicit `-o` writes a file and skips the store on purpose; `--explain` shows which you got.
-
-## See also {#see-also}
-
-- [The kapi loop](/kapi/convergence): the derived-state model behind `up`, `status`, gates, and review.
-- [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): enforce the gates with `kapi check --ship`.
-- [Flows](/framework/flows): authoring composed flows and the source/sink ends.
-- [Project manifest](/reference/project-manifest): the format of `kapi.yaml`.
+- [Your first project](/kapi/get-started/first-project)
+- [Where your work is stored](/kapi/project-store)
+- [Different rules for different parts](/kapi/parts-of-a-project)
+- [Every key of `kapi.yaml`](/reference/project-manifest)
