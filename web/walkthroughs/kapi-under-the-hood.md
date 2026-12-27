@@ -18,7 +18,7 @@ scenes:
 ## Story
 
 This walkthrough covers direct execution of the steps used by `kapi up`. It
-accompanies [Understanding the CLI layers](/kapi/direct-execution-layer).
+accompanies [Tools and flows](/kapi/direct-execution-layer).
 
 `kapi exec <tool>` runs one registered tool, here `recycle` for content-memory
 reuse. `kapi run <flow>` executes one pass of a composed flow, here

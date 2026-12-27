@@ -1,64 +1,65 @@
 ---
 id: rewrite-content
-title: "Edit content in any format, faithfully"
-description: "Read a file's blocks, rewrite the text yourself, and write it back with kapi apply; the format, structure, and non-text elements stay byte-for-byte intact, and no model is involved."
-hide_table_of_contents: true
+title: "Edit a file"
+description: "Change the text in a Word document, a web page, a JSON catalog or a Markdown file, and keep everything else in the file as it was."
+keywords: [kapi inspect, kapi apply, edit, docx, JSON, Markdown, HTML, change set, ref, rev, if_match, inline codes, stale, guard, round-trip]
 ---
 
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
-import { PendingMedia } from "@neokapi/docs-shared";
+import { ThemedImage } from "@neokapi/docs-shared";
 
-# Edit content in any format, faithfully
+# Edit a file
 
-**Goal:** edit the text inside a file without touching its structure (a Word document, a JSON catalog, a Markdown guide, or any other format kapi reads). The result is the same file (same keys, same styles, same inline codes) with only the prose changed. You (or your assistant) do the rewriting; kapi parses the format, enforces a faithful round-trip, and writes the result back. kapi sends no content to a model for the rewrite, and you need no project, provider or credential.
-
-<PendingMedia
-  kind="video"
-  scene="web/walkthroughs/kapi-rewrite-content.scene.yaml"
->
-  A short walkthrough inspecting a file's blocks, previewing an edit as a diff,
-  applying it in place, and verifying the result with a check, showing how only
-  the leaf text changes while the format round-trips.
-</PendingMedia>
+You change the text, and kapi writes it into the file. Styles, tables, keys, links
+and formatting stay as they were. This works for Word documents, web pages, JSON
+catalogs, Markdown and [many more formats](/formats). It uses no AI model of its
+own, and outside a project it needs no setup.
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-1. **Read the blocks.** Open the file under **Settings → Files**: **Blocks** lists each text block as the engine reads it; **Preview** shows the rendered document with the source ↔ target toggle.
-2. **Edit a block in place.** In **Preview**, click a block and choose **Edit**. Formatting and placeholders stay as chips you type around, and saving writes the file through its format, leaving every other byte as it was.
-3. **Edit translated text in Review.** For target-language blocks you can also edit in the [Review queue](/kapi/recipes/review-and-approve), then approve; the write goes through the same round-trip.
-4. **Rewrite many blocks at once with `apply`.** Drive the inspect → `apply` loop from the CLI tab or a [connected assistant](/kapi/get-started/use-with-claude). Then reopen **Preview** to see that headings, styles and inline codes are intact, and click **Run on everything** on the project's **Home** to confirm the gate.
+Open **Content** and click the file. Click a text, then **Edit**. Links, formatting
+and variables are small labels that you type around. **Save** writes the text into
+the file.
 
-</TabItem>
-<TabItem value="agent" label="Agent (Claude)">
-
-With kapi wired as an [MCP server](/reference/mcp) or through the [Agent Skill](/kapi/get-started/use-with-claude), ask:
-
-> Simplify the setup section of `guide.md`: shorter sentences, same meaning, keep every link.
-
-The assistant drives the loop through structured calls: `read_blocks` to read blocks, `apply_edits` to write the change set back, `check_file` to confirm the gate. The assistant is the writer; kapi enforces the round-trip, rejects an edit to a block that changed since the assistant read it, and rejects an edit that would corrupt inline markup. No model is called for the write itself.
+<ThemedImage
+  alt="A document with a finding marked on its words, the rule's wording under the text and Fix beside it"
+  sources={{
+    light: "/img/desktop/light/reader.png",
+    dark: "/img/desktop/dark/reader.png",
+  }}
+/>
 
 </TabItem>
-<TabItem value="cli" label="CLI">
+<TabItem value="agent" label="Your agent">
 
-**Read the blocks.** `kapi inspect` returns one record per content block: its reference (`ref`), the revision of its text (`rev`), the `text`, the inline codes it contains, the operations it accepts, and its structural role:
+[Connect the agent](/kapi/get-started/use-with-claude), then ask:
+
+```text
+Simplify the setup section of guide.docx. Use shorter sentences, keep the meaning
+and keep every link.
+```
+
+The agent reads the text with `read_blocks`, writes it back with `apply_edits`, and
+checks the result. kapi rejects an edit that would lose a link or a variable.
+
+</TabItem>
+<TabItem value="cli" label="Command line">
+
+**1. Read the text.** Each line is one block:
 
 ```bash
-kapi inspect guide.md --jsonl        # one JSON object per line
+kapi inspect guide.md --jsonl > blocks.jsonl
 ```
 
 ```json
-{"ref":{"doc":"guide.md","block":"setup/p"},"rev":"r:5e10a2b3c4d5e6f7","text":"See the <x id=\"1\"/>dashboard<x id=\"/1\"/>.","codes":{"1":{"kind":"paired","type":"link:hyperlink","attrs":{"href":"/dashboard"}}},"ops":["set_content","replace_text"]}
+{"ref":{"doc":"guide.md","block":"setup/p"},"rev":"r:5e10a2b3c4d5e6f7","text":"See the <x id=\"1\"/>dashboard<x id=\"/1\"/>."}
 ```
 
-Three fields anchor an edit. **`ref`** identifies the block; copy it into the edit. **`rev`** is the revision you read; send it back as `if_match` so kapi can check that the block has not changed since. **`text`** renders inline codes as `<x id="…"/>` tokens; keep every token in your edited text (a placeholder is `<x id="1/"/>`, a paired span opens with `<x id="1"/>` and closes with `<x id="/1"/>`). A character reference the source spells out, such as `&amp;` in HTML, shows as its character; keep each one where it is, and it keeps its spelling. `inspect` reads a file with the same reader `apply` writes it back through, so every `ref` and `rev` it prints is one `apply` resolves.
+**2. Write the edits.** Take `block` from `ref`, and `if_match` from `rev`:
 
-Everything else in `text` is text, and kapi encodes it for the file's format: in HTML a `<` or `&` you type is written as a character reference. Markdown, MDX and AsciiDoc keep some of their own syntax in `text`, such as a backslash escape, an MDX `{expression}` or an AsciiDoc `+++` passthrough. Syntax the block already holds stays as you keep it, and syntax you add (a tag, a link, an expression, an `import` line, a macro) is escaped so the page shows the characters you typed.
-
-**Edit, then apply.** Write a change set with one operation per changed block: `set_content` with the new `text`, or `replace_text` to change words inside it and keep everything around them:
-
-```json
+```json title="edits.json"
 {"ops": [
   {"op": "set_content", "at": {"doc": "guide.md", "block": "setup/p"}, "if_match": "r:5e10a2b3c4d5e6f7",
    "text": "Open the <x id=\"1\"/>dashboard<x id=\"/1\"/>."},
@@ -67,45 +68,69 @@ Everything else in `text` is text, and kapi encodes it for the file's format: in
 ]}
 ```
 
-```bash
-kapi inspect guide.md --jsonl > blocks.jsonl
-# write the operations for the blocks you change (keeping every <x id="…"/>
-# token) to edits.json (you do this; no command)
-kapi apply edits.json --dry-run           # check it and print a diff per document, write nothing
-kapi apply edits.json                     # apply in place
-kapi apply edits.json --in-place=.bak     # apply, keeping a .bak
-```
-
-**Verify.** `kapi check` confirms the result meets your content rules: deterministic, read-only, exit `0` pass and `3` on gate failure:
+**3. Look at the result, then write it.**
 
 ```bash
-kapi check guide.md --max-chars 500 --forbid "utilize"
+kapi apply edits.json --dry-run           # show the changes
+kapi apply edits.json                     # write the files
+kapi apply edits.json --in-place=.bak     # write them, and keep a copy
 ```
 
 </TabItem>
 </Tabs>
 
-## Why an edit is rejected {#what-refuses-an-edit}
+## Edits from a script {#rules-for-the-edits}
 
-`apply` writes a change set only when every operation in it is valid. When one is rejected, nothing in the change set is written, the rejected operation reports the reason, and the others report `not_applied`:
+- Keep each `<x id="…"/>`. It stands for a link, formatting or a variable. A pair
+  has `<x id="1"/>` before the words and `<x id="/1"/>` after them.
+- Write other characters as you want the reader to see them. kapi adds what the
+  format needs, such as `&lt;` for `<` in HTML.
+- `set_content` replaces a whole block. `replace_text` changes only the words it
+  finds.
+- To edit one form of a plural, use the `path` that `kapi inspect` lists under
+  `structures`.
 
-- **`stale`**: the block's revision differs from the `if_match` you sent; it changed since you read it. The result contains the current revision and text to rebase on.
-- **`guard`**: an edited `text` that drops, invents, duplicates, or unbalances an `<x id="…"/>` token, or flat text in place of a block that contains a plural or select. Edit one branch of a plural with the `path` that `inspect` lists under `structures`.
-- **`not_found`**: the reference matches no document or block, or a `find` matches nothing; the block may have been removed or renamed since you read it.
-- **`unsupported`**: the block takes no edit, such as a Markdown code block, which `inspect` lists with no `ops`. A Word file that holds tracked changes takes no edit at all, because writing it would accept every one of them. Accept or reject the changes in Word first.
+`kapi apply --schema` prints every operation.
 
-A rejection exits with code `3`, distinct from an operational error: read the affected blocks again and resend with fresh revisions. A change set that does not decode exits `2` before anything is read. Resending a change set that was already written writes nothing: the revisions it contains have moved, so it is rejected as stale with each block's current text. An operation whose revision still matches and whose text the block already has reports `unchanged`. The same change set can include a term or a content memory pair ([Create content](/kapi/recipes/create-content)) or a review decision ([The kapi loop](/kapi/convergence#review-the-state-record)), applied after the content; `kapi apply --schema` prints every operation.
+## When an edit is rejected {#what-refuses-an-edit}
 
-## What "faithfully" means {#what-faithfully-means}
+kapi writes all the edits in a file of edits, or none. When it rejects one, the exit
+code is `3` and nothing is written:
 
-Only the extracted prose changes; everything outside it (`.docx` character styles and table borders, JSON keys and non-string values, Markdown headings and fences) is reproduced byte for byte. So you can edit binary office formats (`.docx`, `.pptx`) safely; `kapi formats` marks such formats `faithful` in its Edit column.
+| Reason | What happened | What to do |
+| --- | --- | --- |
+| `stale` | somebody changed the block after you read it | read it again. The result has the text as it is now |
+| `guard` | a link, formatting or a variable is missing, added or in the wrong place | put every `<x id="…"/>` back |
+| `not_found` | the block or the words are not there | read the file again |
+| `unsupported` | the block cannot be edited, such as a code block in Markdown | edit it in your editor |
 
-## In a project {#in-a-project}
+A **Word file with tracked changes** takes no edit, because writing it would accept
+all of them. Accept or reject the changes in Word first.
 
-In a [kapi project](/kapi/get-started/first-project), `kapi inspect` and `kapi check` run against the content `kapi.yaml` declares, with no file argument. `inspect` prints the project-relative path of each document and lists each translation among a block's `editions`, and `kapi apply` resolves those references in the same project.
+Exit code `2` means that kapi could not read the file of edits. Sending the same
+edits twice is safe.
+
+## Fix the text and record the rule {#close-the-loop-fix-the-content-and-the-rule-together}
+
+In a project, one file of edits can also have the rule behind a correction, so the
+next check finds the word:
+
+```json
+{"ops": [
+  {"op": "replace_text", "at": {"doc": "draft.md", "block": "setup/p#2"}, "if_match": "r:a1b2c3d4e5f60718",
+   "edits": [{"find": "control panel", "text": "dashboard"}]},
+  {"op": "term", "action": "upsert", "term": "control panel", "locale": "en", "status": "forbidden", "replacement": "dashboard"}
+]}
+```
+
+Run this yourself. A rule is your decision, so kapi rejects the whole file of edits
+when an agent sends one with a term. The agent sends the text alone, and records the
+rule as a [suggestion](/kapi/context-decisions).
 
 ## Next {#next}
 
-- [Checks](/framework/checks): rule families, profiles, scoring, and the gate exit codes.
-- [Create content](/kapi/recipes/create-content): the author → parse → check loop and the mixed change-set.
-- [Feed content to your AI](/kapi/recipes/ingest-for-ai): the same anchored blocks as an ingestion stream.
+- [Change a word everywhere](/kapi/recipes/bulk-rewrite-with-an-agent).
+- [Check your content](/kapi/recipes/verify-content).
+- [Formats](/formats): what kapi can write in each one.
+- [`kapi apply`](/reference/commands/apply) and [`kapi
+  inspect`](/reference/commands/inspect): every option.

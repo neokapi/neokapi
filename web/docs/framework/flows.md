@@ -24,7 +24,7 @@ the flows that ship in a given build.
 In the CLI, a flow is the abstraction behind `kapi run <flow>`: one named
 flow, one pass. `kapi up` loops the project's default flow (`defaults.flow`,
 or the built-in default when none is set) until the project's gates are met.
-[Understanding the CLI layers](/kapi/direct-execution-layer) explains how the
+[Tools and flows](/kapi/direct-execution-layer) explains how the
 two verbs relate and where the raw tool layer sits.
 
 ## A flow is a sequence of tools {#a-flow-is-a-sequence-of-tools}

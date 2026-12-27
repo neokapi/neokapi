@@ -1,0 +1,152 @@
+---
+id: check-code-comments
+title: "Check code comments"
+description: "Check the comments in your source code against writing rules: which languages kapi reads, how to declare the files, give comments a voice and length limits of their own, and fix a comment safely."
+keywords: [kapi, code comments, doc comments, Go, TypeScript, Python, gofmt, comments true, directives, style.comments, comment.length, sourcecode plugin, kapi apply]
+---
+
+# Check code comments
+
+Comments are text too, and an agent that writes code writes many of them. kapi
+checks them with your rules, and can hold them to a length.
+
+```bash
+kapi check internal/parse/parse.go
+```
+
+## The languages {#languages}
+
+| Files | What you need |
+| --- | --- |
+| Go | nothing. kapi also compares each comment with what `gofmt` writes, and a difference fails |
+| YAML, HTML, Markdown, MDX, PO, Java properties, and XML files such as [Android strings](/reference/formats/androidxml) and [RESX](/reference/formats/resx) | declare them with `comments: true` |
+| TypeScript, JavaScript, Python, Bash, CSS, Rust, Java, C#, C, C++, Ruby | the plugin: `kapi plugins install sourcecode` |
+
+Without the plugin, kapi prints a warning and reports the files as not checked.
+
+These are not checked as text: directives such as `//go:embed`, `eslint-disable` or
+`# noqa`, licence tags, generated files, code blocks in a comment, and code that is
+commented out in an XML file.
+
+## Add the comments to your project {#declare-the-files}
+
+```yaml title="kapi.yaml"
+collections:
+  - name: code-comments
+    channel: acme/engineering
+    source_only: true
+    content:
+      - path: "internal/**/*.go"
+        comments: true
+```
+
+`kapi check` now also checks these comments, with the voice and the terms of that
+[channel](/kapi/parts-of-a-project). They are never translated.
+
+**Only the comments.** A CI workflow has comments for people and values for a
+machine. To leave the values alone:
+
+```yaml title="kapi.yaml"
+      - path: ".github/workflows/*.yaml"
+        comments:
+          only: true
+```
+
+**Markers of your own tools.** List the words that such a line starts with, and
+kapi leaves the line out. The match is exact:
+
+```yaml title="kapi.yaml"
+defaults:
+  comments:
+    directives: ["audit-note:"]
+```
+
+The [project manifest](/reference/project-manifest#collections) has the rest,
+also for a file that two entries match.
+
+## Give comments their own rules {#own-rules}
+
+The style of your website is seldom right for a comment. Put all comments on a
+channel of their own, and give it a voice profile:
+
+```yaml title="kapi.yaml"
+defaults:
+  comments:
+    channel: acme/comments
+```
+
+```yaml title="the voice profile of the comments"
+name: Acme comments
+style:
+  comments:
+    sentence_words: 50        # in one sentence
+    comment_words: 100        # in one comment
+    doc_words: 150            # in the comment of a function or type
+    package_doc_words: 300
+    density: { ratio: 1, min_comment_lines: 8 }
+```
+
+- `density` is about a change: it reports when a change adds at least 8 lines of
+  comment and more comment than code. Only a [check of a
+  change](/kapi/recipes/check-changes-in-git) measures it.
+- These limits only **report**. Add `fails: true` under `comments:` to make them
+  fail.
+- `comments: {}` uses the numbers above.
+
+The [voice profile reference](/reference/serialization/voice-profile#comment-limits)
+describes how the words are counted. To find phrases you do not want in a comment,
+use patterns:
+
+```yaml title="the acme profile"
+style:
+  prohibited_patterns:
+    - regex: "\u2014"
+      description: An em dash; use a comma, a full stop or two sentences.
+      scope: prose
+    - regex: '(?i)\bused to\b'
+      not_after: '(?i)(?:(?:\b(?:is|are|was|were|be|been|being|get|gets|got|isn''t|aren''t|wasn''t|weren''t)|[''’]s)\s+(?:\w+\s+)?|[^\w\s)\]"''\x60’”]\s*|(?:^|\s)["“‘''\x60]|^\s*)$'
+      description: The past-habitual "used to"; describe what the code does.
+      scope: prose
+    - regex: "(?i)\\b(?:crucially|importantly|load[- ]bearing|worth noting)\\b"
+      description: A significance label; state the claim.
+      scope: prose
+```
+
+`not_after` leaves out matches that follow certain words, here "is used to" and "an
+id, used to flag".
+
+An agent reads the rules for comments with
+`kapi context internal/parse/parse.go --comments`.
+
+## Fix a comment {#repair-a-comment-finding}
+
+You can edit the file yourself. A script or an agent can use `kapi apply`, which
+changes the one comment and nothing else:
+
+```bash
+kapi check --diff-against HEAD                  # the finding shows the comment, such as func/Parse
+kapi inspect internal/parse/parse.go --jsonl    # its text, and its revision in `rev`
+kapi apply edits.json
+```
+
+```json title="edits.json"
+{"ops": [{"op": "set_content", "at": {"doc": "internal/parse/parse.go", "block": "func/Parse"}, "if_match": "r:8d65ce744d4fe688",
+          "text": "Parse reads the input from an [io.Reader] and helps callers use the result.\n\nIt stops at the end."}]}
+```
+
+- Write the text without `//`. kapi adds the markers, the indentation and the line
+  breaks.
+- Keep code blocks, list items, references such as `[io.Reader]` and a
+  `Deprecated:` paragraph.
+- kapi rejects the edit, and leaves the file as it was, when somebody changed the
+  comment, when something from the list above is missing, or when the file would no
+  longer parse. The exit code is then `3`.
+- One set of edits has comments or documents, never both.
+
+[Edit a file](/kapi/recipes/rewrite-content) describes the format of the edits.
+
+## Next {#next}
+
+- [Check changes in git](/kapi/recipes/check-changes-in-git): check only the
+  comments a change touches.
+- [Write a voice profile](/kapi/recipes/brand-guide-in-10-minutes).

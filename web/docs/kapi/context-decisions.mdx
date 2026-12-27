@@ -1,362 +1,148 @@
 ---
 sidebar_position: 5
-title: Growing context
-description: "An assistant records the wording the project's files use and the changes you make. Each note is added as a suggestion. You keep or drop it with kapi rules, widen it with kapi context review, and reset the context to an earlier state."
-keywords: [kapi, context, rules, note, suggest, review, keep, drop, choose, widen, reset, suggestion, rule, contested, evidence, terms, content memory, agent, session]
+title: Decide on suggestions
+description: "Keep, drop or postpone each rule that kapi or an agent suggests, settle two that disagree, apply a rule to more or fewer files, and go back to an earlier state."
+keywords: [kapi, kapi rules, suggestion, rule, keep, drop, later, contested, choose, narrow, widen, reset, review, advisory, Kapi Desktop]
 ---
 
-import { PhaseFlow } from "@neokapi/docs-shared";
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+import { ThemedImage } from "@neokapi/docs-shared";
 
-# Growing context
+# Decide on suggestions
 
-A new project starts with no terms, voice profile or approved wording. Its
-context grows as you work: an assistant suggests the name the files always use,
-or the word you changed in its draft, and records it. Each note is added as a
-**suggestion**. Checks report a suggestion from the moment it is recorded, and you
-decide about it when it suits you. A suggestion you keep becomes a **rule**.
+kapi and your agents suggest rules from what they find in your files, such as
+the spelling of a name. You decide which of them become rules. Until then, a
+check reports a suggestion and never fails on it, so you can decide when it
+suits you.
 
-<PhaseFlow
-  nodes={[
-    { label: "note", sub: "an assistant or kapi records it", role: "io" },
-    { label: "suggestion", sub: "checks report it, none fails", role: "annotate", edge: "recorded" },
-    { label: "rule", sub: "a check fails on it", role: "qa", edge: "a person keeps it" },
-  ]}
-  caption="A note is added as a suggestion that checks report at once. It becomes a rule when a person keeps it."
+To practise first, click **Try the sample** in Kapi Desktop. The KapiMart
+project has suggestions from two agents.
+
+## Decide {#deciding-with-kapi-rules}
+
+<Tabs groupId="surface" queryString>
+<TabItem value="desktop" label="Kapi Desktop" default>
+
+Open **Review** and pick **Suggestions**.
+
+<ThemedImage
+  alt="Review: the list of suggestions, and beside it the question which spelling the project should use, with the options and the sentences that would become findings"
+  sources={{
+    light: "/img/desktop/light/decide.png",
+    dark: "/img/desktop/dark/decide.png",
+  }}
 />
 
-In Kapi Desktop you decide in **Review** and go back to an earlier state from
-**Activity**, which **All activity** on **Home** opens. On the command line, the commands are these:
+1. Read the question. For a name, the options are the spellings in your files,
+   with the number of uses. Pick one, or type another under **Other…**.
+2. Look at **What becomes a finding**. It shows each sentence that breaks the
+   rule.
+3. Click **Keep**, **Not a rule** or **Later**, or press `a`, `r` or `l`.
 
-| Command | Does |
-| --- | --- |
-| `kapi context suggest` | record patterns kapi finds in the project's files as suggestions |
-| `kapi rules` | decide about each suggestion, list the rules that apply, narrow or drop one |
-| `kapi context review` | the same decisions, as an assistant records them, and applying a rule more widely |
-| `kapi context reset --before <when>` | go back to how the context stood at an earlier point |
-| `kapi context note` | record what you found, or what a person changed (an assistant runs this) |
-| `kapi context log` | list what was recorded, or what one assistant session recorded |
+**Open the document** shows the sentence where the suggestion comes from.
 
-## An assistant notes as it works {#an-assistant-notes-as-it-works}
-
-A coding agent using kapi's [MCP server](/reference/mcp) records with the
-`context_note` tool; one running kapi from its shell runs `kapi context note`.
-Each call records one thing:
-
-```bash
-# consistent wording in the files
-kapi context note --term Quickcast --instead-of "Quick cast" \
-  --seen-in docs/guide.md --quote "Quickcast forecasts the next hour."
-
-# wording a person changed, and the rule it implies
-kapi context note --from "sign in" --to "log in" --seen-in web/src/auth.tsx --suggest
-
-# a fact in prose
-kapi context note "the docs address the reader as you"
-```
-
-From `--term` and `--instead-of`, kapi works out the other spellings to avoid,
-with spaces, hyphens and capitals. This note avoids `Quick cast`, `Quick-cast`
-and `QuickCast`. The lower-case `quickcast` stays allowed, because it is often
-the name's own slug; name it in `--instead-of` when the project avoids it too.
-
-A note applies only where the assistant found it: in the part of the project
-the file in `--seen-in` belongs to. Applying it more widely is a person's decision
-in review. You can give the file by any path, and kapi records its path in the
-project. The command fails for a file outside the project.
-
-Everything one assistant run records belongs to its **session**. An assistant
-that recorded something ends its report with the session's id and the command
-that reviews it:
-
-```bash
-kapi context log --session this           # the assistant reads back its own run
-kapi context review --session s4980103f5148
-```
-
-An assistant can take back a note of its own that was wrong, in the session
-that recorded it:
-
-```bash
-kapi context note --withdraw 0n794e2gk7 --why "recorded the wrong way round"
-```
-
-## Suggestions from your files {#what-kapi-sees-in-the-files}
-
-`kapi context suggest` reads the files `kapi.yaml` declares and records the
-patterns it finds in them, with no AI model:
-
-| It finds | It suggests |
-| --- | --- |
-| one word written more than one way, such as `e-mail` and `email` | the form written most often, instead of the others |
-| three or more words a starter voice pack avoids, in a project that binds no voice | a note with the pack and the words |
-| most blocks with a personal pronoun addressing the reader as you, and none saying we | a note that the files address the reader as you |
-
-```bash
-kapi context suggest             # record the suggestions
-kapi context suggest --dry-run   # print them and record nothing
-kapi context suggest --ai        # then ask the connected AI model as well
-```
-
-Each suggestion is recorded as found by kapi, with the counts and a quote from
-the files, and is listed in review like an assistant's note. You decide about
-each one. Running the command again records nothing new, and a suggestion you
-dropped stays dropped.
-
-With `--ai`, kapi then sends the same blocks to the connected AI model,
-through `term-extract` and `voice-infer`, and records what the model proposes
-the same way. A term is recorded when it appears in two or more blocks exactly
-as the model wrote it; a term spelled more than one way in the files is left to the
-spelling suggestion in the table. A name with spellings to
-avoid, such as `Harbor Help`, becomes a term rule; a single word becomes a note
-about the term. Each voice measure the model reads becomes a note that contains the
-measure, such as `(sentence_length: short)`; in a project that binds a voice,
-no voice measures are recorded. These suggestions are recorded as found by
-kapi with the model's name, and the line before them shows the model, the
-blocks it read and the tokens the provider reported. The model reads a
-bounded sample of a large project. A project that declares redaction has it
-applied before the model reads anything. With no AI provider configured, or
-no key for the one configured, the command fails before it records anything;
-`kapi models setup` connects one. `--dry-run` with `--ai`
-still calls the model and records nothing. In Kapi Desktop, **Deeper look with
-AI** on the project's **Home** does the same.
-
-## A suggestion never stops your work {#a-suggestion-never-stops-your-work}
-
-Checks report a suggestion at once: `kapi context <path>` lists it under
-*Suggested, not yet established*, and checks report text that goes against it.
-No check fails on it and no score changes until it becomes a rule. A
-suggestion that nobody decides about stays reported, so nothing here has to be
-cleared.
-
-## Deciding with kapi rules {#deciding-with-kapi-rules}
+</TabItem>
+<TabItem value="cli" label="Command line">
 
 ```bash
 kapi rules
 ```
 
-In a terminal, `kapi rules` shows one question per suggestion. For a name the
-files write more than one way, the options are the forms, each with the blocks
-and files that use it. Before you answer, it shows what keeping the marked form
-does: how many blocks a check then reports, and where the rule applies.
-
-```
-[1/2] Which spelling should the project use?  #0rbavbmqsx
-  * 1) Quickcast  2 blocks in 2 files
-    2) Quick cast  1 block in 1 file
-    3) Quick-cast  0 blocks in 0 files
-    4) QuickCast  1 block in 1 file
+```text
+[2/6] Which spelling should the project use?  #0wytqnv437
+  * 1) PayPal  3 blocks in 2 files
+    2) Paypal  0 blocks in 0 files
+    3) Pay Pal  0 blocks in 0 files
+    4) Pay-Pal  0 blocks in 0 files
     5) Other…
-  If you keep "Quickcast": the other 3 forms become findings in 2 blocks. Applies to the whole project.
-  Seen "Quickcast forecasts the next hour." in docs/billing.md
+  If you keep "PayPal": no block uses the other 3 forms. Applies to checkout-flow.json, email-templates.html, product-catalog.yaml and 1 more file in Online Store.
+  Seen "You will be redirected to PayPal to complete your purchase." in src/en/checkout-flow.json
 k keep, n not a rule, l later, 1-5 pick another, q quit:
 ```
 
-A number marks another form and shows again what keeping it does. **Other…**
-takes a form you type. `k` keeps the marked form, `n` sets the suggestion
-aside as not a rule, and `l` leaves it for later. Outside a terminal, `kapi
-rules` prints the same questions, and the decisions take the id:
+In a script, use the id:
 
 ```bash
-kapi rules --keep 0rbavbmqsx --use "Quickcast"
-kapi rules --drop 0rbavbp7cv
-kapi rules --later 0rbavbp7cv
+kapi rules --keep 0wytqnv437 --use "PayPal"
+kapi rules --drop 0wytqnv437
+kapi rules --later 0wytqnv437
 ```
 
-`kapi rules list` lists the rules that apply, one line each, grouped as names,
-words, tone and suggested:
+</TabItem>
+</Tabs>
 
-```
-1 rule · 1 suggested · 0 narrowed
+| Your answer | What happens |
+| --- | --- |
+| **Keep** | It is a rule now, on every branch and in every copy of the project on this computer. A word rule fails a check. With `--advisory` it only reports. A kept note goes to writers and agents, and no check reads it. |
+| **Not a rule** | The checks stop reporting it. kapi does not suggest it again. An agent that finds it later can. |
+| **Later** | Nothing is recorded. It waits for you, and the checks go on reporting it. |
 
-Names
-  Write Quickcast, not Quick cast, Quick-cast or QuickCast.  terms · kept by you, 2026-10-30  #0rbavbmqsx
+The same suggestion from several sessions is one question.
 
-Suggested
-  Write use, not utilise.  suggested by claude-code  #0rbavbp7cv
-```
+## Two that disagree {#when-two-suggestions-disagree}
 
-A suggestion that one assistant records again in a later session stays one
-question. The question shows how often the suggestion was recorded and when it
-was last recorded, and one answer settles all of them. A suggested change to a
-voice lists each field as it is now and as it is after the change:
-
-```
-[2/2] Accept this change to the voice "Shop pages"?  #0wrdc6tg5z
-  style.sentence_length
-    now   medium
-    after short
-  tone.formality
-    now   neutral
-    after casual
-  If you accept it: the voice reads as shown here, and drafts and checks that use it follow.
-  Suggested by claude-code, twice, last on 2026-12-24
-```
-
-A character you would not see is written as its code. A suggestion that holds one
-that reverses the text after it, for example, shows `\u202e` at that place.
-
-`kapi rules keep <id>` and `kapi rules drop <id>` decide about one line.
-`kapi rules narrow <id> --to <collection>` limits a kept rule to one collection
-or folder, and `kapi rules find <word>` lists the rules, suggestions and
-decisions that mention a word. `kapi context review`, below, records the same
-decisions; it is the spelling an assistant uses, and it also applies a rule
-more widely.
-
-## Review the suggestions {#reviewing-what-kapi-learned}
+When one agent suggests *log in* and another *sign in*, you see both in one
+question, **Which one holds?**. Keep one side, and the other is set aside. On the
+command line:
 
 ```bash
-kapi context review
+kapi rules --choose 0wytqnt1x3
 ```
 
-In a terminal, review shows each suggestion in turn with the evidence behind
-it:
+When you change text against one of your own rules and an agent records your
+change, the rule is in this list too. Until you answer, it reports and does not
+fail, so your own edit never breaks your build.
 
-```
-[1/2] 0pjby7f9fx  Write Quickcast, not Quick cast, Quick-cast or QuickCast.
-  seen "Quickcast forecasts the next hour." in docs/billing.md
-  noticed by claude-code
-k keep, w keep and apply more widely, d drop, s skip, q quit:
-```
-
-Each answer is recorded as you give it, so quitting part way keeps what you
-decided.
-
-Run anywhere else, such as in a script or by an assistant, review lists what
-was added since you last looked, with the id each decision takes:
-
-```
-Since you last looked (Tuesday 22 September 09:14):
-
-Needs you
-  These rules differ on the same word. Choose one, and the others are set aside.
-    0njy7pxnst  Write log in, not login.
-          noticed by codex
-    0njy7pwmtj  Write sign in, not login.
-          noticed by claude
-
-Established
-  0njy7pghcn  Write studio, not business.
-        seen "Our business plan" in docs/billing.md
-        docs/ uses "studio" 41 times and "business" twice
-        merged in #412 · your correction in docs/billing.md
-
-Suggested
-  Names and spellings
-    0njy7pfhjp  Write Quickcast, not Quick cast, Quick-cast or QuickCast.
-          seen "Try Quick cast today" in docs/intro.md
-          seen in 2 sessions · suggested by claude
-
-23 rules for Fernwell; 4 are new this week. 1 suggestion is waiting for you.
-```
-
-The sections come in the order you read them: disagreements that need you,
-the rules that were established and the evidence behind them, suggestions grouped by
-theme (names and spellings, words to avoid, how the project writes), content
-drifting away from a rule, and the project in numbers.
-
-Reviewing moves your "since you last looked" marker, which kapi stores on this
-machine and never in the project. `--peek` leaves it where it is, `--since`
-reads from a date instead, and an assistant reading the list never moves it.
-`--json` prints the same sections for a program. Kapi Desktop shows the same
-list in a project's **Review**, under **Suggestions**.
-
-## Keeping a rule {#keeping-is-what-makes-a-rule-bind}
-
-Select a suggestion by its id. Any prefix of an id that matches one suggestion
-works, and `--keep` repeats:
+## Change a rule later {#dropping-a-suggestion-or-a-rule}
 
 ```bash
-kapi context review --keep 0pjby7nz7z
+kapi rules list                              # every rule, with its id
+kapi rules find "sign in"                    # the rules about a word
+kapi rules drop 0wytqnt1x3                   # not a rule any more
+kapi rules keep 0wytqnt1x3 --advisory        # report, do not fail
 ```
 
-```
-#0pjc4e498b  2026-10-08T13:03:48Z  person  keep  of #0pjby7nz7z
-  written to the project's terms store
-```
+In the app, **Rules** under **Context** lists the rules.
 
-A rule you keep applies to every later command that reads the project's
-context, on any branch and in any worktree. A use of the word it
-avoids fails a check, unless the rule is advisory, in which case it reports.
+## Apply a rule to more or fewer files {#where-a-rule-holds}
 
-Change the rule as you keep it, and record why:
+A suggestion applies to the part of the project where it was found, for example
+one product. Only you can apply it more widely:
 
 ```bash
-kapi context review --keep 0pjby7nz7z --use "module" --advisory --note "house style"
+kapi context review --keep 0wytqnt1x3 --widen-to project     # the whole project
+kapi context review --keep 0wytqnt1x3 --widen-to workspace   # all your projects
+kapi rules narrow 0wytqnt1x3 --to docs                       # one collection or folder
 ```
 
-Keep everything one session suggested that no other suggestion contradicts:
+If a project has its own decision about a word, that decision wins over a rule
+for all your projects. [Different rules for different
+parts](/kapi/parts-of-a-project) shows how to divide a project.
+
+## Go back to an earlier state {#going-back-to-an-earlier-state}
+
+If an agent recorded a lot that you do not want, go back to the time before it.
+In the app, open **Activity** from **Home**, select the session and click **Reset
+to before this session**. On the command line:
 
 ```bash
-kapi context review --session s4980103f5148 --keep all
+kapi context log                                       # find the session
+kapi context reset --before s4980103f5148 --dry-run    # see what is set aside
+kapi context reset --before s4980103f5148
 ```
 
-## Dropping a suggestion or a rule {#dropping-a-suggestion-or-a-rule}
+A reset sets aside **everything** recorded from that point on, also what you and
+your colleagues decided since. Nothing is erased. The reset prints the command that takes it
+back, and the app has **Take this reset back**. To change one rule only, use
+`kapi rules drop`.
 
-```bash
-kapi context review --drop 0pjby7f9fx --note "we say it both ways on purpose"
-```
+## You and a colleague changed the same term {#both-changed}
 
-Checks stop reporting a dropped suggestion at once. Dropping an established rule
-removes it from the project's terms or content memory, so checks stop
-failing on it. The record stays either way, so the same suggestion is
-recognisable the next time somebody makes it.
-
-To change your mind about a rule, decide again: drop it, or keep a different
-one.
-
-## How a suggestion becomes a rule {#how-a-suggestion-becomes-a-rule}
-
-Keeping is the direct way. A suggestion also becomes a rule when your own work
-confirms it and nothing contradicts it:
-
-- you change wording toward it, and an assistant records your change
-  (`kapi context note --from widget --to component --seen-in docs/guide.md`);
-- a change that writes its preferred form, or removes a form it avoids, is
-  merged to the default branch (`kapi context sync --merged`, run after a
-  merge; see [the kapi loop in CI](/kapi/convergence-in-ci#settle-suggestions-after-a-merge)).
-
-Other evidence adds to a suggestion's standing without making it a rule:
-another session recording the same thing, an agent's edit writing the
-preferred form, and your content writing it, which `kapi check` over the whole
-project and `kapi up` count. The review list shows the standing as plain
-counts:
-
-```
-0njy7pfhjp  Write Quickcast, not Quick cast, Quick-cast or QuickCast.
-      seen in 3 sessions · merged in #412
-```
-
-Evidence against a suggestion is a change away from it, its withdrawal, or
-your content moving to a form it avoids after it was recorded. Any of these
-beside evidence from you leaves the suggestion open for you to decide. A
-suggestion never becomes a rule because time passes.
-
-## When two suggestions disagree {#when-two-suggestions-disagree}
-
-Two suggestions that name different forms for one word are **contested**.
-Checks still report both, review shows them together under *Needs you*, and neither
-can be kept on its own. Choose one side:
-
-```bash
-kapi context review --choose 0njy7pxnst
-```
-
-The side you choose is kept and the other is dropped. `--keep all` for a
-session skips a contested suggestion and reports that it did.
-
-A suggestion that contradicts a rule is contested too, and the rule still
-applies. When you change wording against a rule yourself, the rule is contested:
-it reports instead of failing, so your own edit never fails your build. Keep
-the rule again, or drop it, to settle it.
-
-## When you and a colleague change the same term {#both-changed}
-
-In a project that shares its context through a server, a colleague can change a
-term or a voice while you change it too. When you changed different parts, such
-as the definition and the domain, both changes stay.
-
-When you changed the same part, you choose. `kapi push` and `kapi context sync`
-send nothing and exit `1`, and they show both versions:
+This happens in a project that shares its rules through a server. If you
+changed different parts of the term, kapi keeps both changes. If you changed the
+same part, `kapi push` and `kapi context sync` send nothing, end with exit code
+`1`, and show both versions:
 
 ```text
 You and Maria Schmidt both changed the term "sign in".
@@ -367,122 +153,13 @@ You and Maria Schmidt both changed the term "sign in".
   Keep theirs:  kapi context review --choose 0wtqyna7sf
 ```
 
-Keep one with its command, or change the part again to write a third version.
-Then push. Your colleague gets the result and does not see the question again.
+Run one of the two commands and push again. Your colleague gets the result and
+no question. Until you choose, your copy uses the later version, and
+`kapi status` lists the open question.
 
-`kapi pull` and `kapi context review` show the same two versions, and
-`kapi status` lists what is still open. Until you choose, your checkout works with the
-later version.
+## Next {#what-to-read-next}
 
-## Where a rule applies {#where-a-rule-holds}
-
-A rule applies where its evidence was found: a term found in one product's
-reference pages applies to that product, and not to another product's
-tutorials. Evidence alone never widens a rule, and an assistant's note applies
-only where the assistant found it until a person applies it more widely. The [Context](/kapi/context#the-context-space) page explains how
-`kapi.yaml` divides a project.
-
-A file can have a place of its own inside its collection. A rule found there
-applies to that file and not to the rest of the collection. `kapi rules` and Kapi
-Desktop then name the file, for example `error-messages.properties in Online Store`.
-
-Apply a rule more widely as you keep it, or later, by giving the id of an
-established rule:
-
-```bash
-kapi context review --keep 0pjby7nz7z --widen-to project     # across this project
-kapi context review --keep 0pjby7nz7z --widen-to workspace   # in every project you work on
-kapi context review --keep 0pjby7nz7z --widen-to mode        # across every mode, the rest unchanged
-```
-
-A rule applied to the workspace applies in every project you work on, and
-`kapi context sync` copies it to every machine that syncs the project. A
-project with its own decision about the word keeps that decision, because the
-more specific decision wins.
-
-## Going back to an earlier state {#going-back-to-an-earlier-state}
-
-An assistant run can record a great deal in an evening. Go back to how the
-context stood before it:
-
-```bash
-kapi context reset --before s4980103f5148 --dry-run
-kapi context reset --before s4980103f5148 --note "start over"
-```
-
-```
-Set aside 2 suggestions and rules and 2 decisions recorded since s4980103f5148.
-  #0pjby7f9fx  2026-10-08T13:00:24Z  agent claude-code/s4980103f5148  observe  term "Quickcast", not "Quick cast", "Quick-cast", "QuickCast"  [suggested]
-  #0pjby7nz7z  2026-10-08T13:00:25Z  agent claude-code/s4980103f5148  correct  term "log in", not "sign in"  "sign in" became "log in"  [established]
-Recorded as reset #0pjc4e94p0; `kapi context reset --before 0pjc4e94p0` takes it back.
-```
-
-`--before` takes an assistant session, a date such as `2026-10-01`, an
-instant, or an id from `kapi context log`. Everything recorded from that point
-on is set aside, including what people decided since, and the project's terms,
-approved wording and voice are rebuilt as they stood. Nothing is erased: what
-was set aside stays in the history marked `reset`, and the reset is recorded
-too, so resetting to before it brings everything back. `--dry-run` lists what
-would be set aside without doing it.
-
-Reset works on the whole context from a point onward. To change one rule,
-decide again in review.
-
-## Who may do what {#who-may-do-what}
-
-People and assistants both record notes. Only a person keeps, drops or chooses
-a suggestion, chooses between two versions of a term or a voice, changes
-somebody else's suggestion, applies a rule more widely, imports into the
-project's store, or resets. kapi rejects these from an assistant, and the error
-message instructs the assistant to have you run
-`kapi context review`. The evidence of a merge, and
-the rules it settles, are recorded as kapi acting for the merge, never as an
-assistant.
-
-An assistant can withdraw only its own notes, in the session that recorded
-them.
-
-## Who recorded a note {#how-kapi-knows-who-recorded-a-note}
-
-The MCP server records everything as the assistant's, uses the client's name,
-and groups its notes under one session. For shell commands, kapi recognises
-Claude Code and Codex from their environment. In any other tool that runs `kapi`
-for an assistant, set `KAPI_ACTOR=agent`: without it, kapi records what the
-assistant does as your own decision.
-
-| Variable | Sets |
-| --- | --- |
-| `KAPI_ACTOR` | who runs the command: `agent` or `person` |
-| `KAPI_AGENT_NAME` | what the assistant is called, in a tool that kapi does not recognise |
-| `KAPI_AGENT_SESSION` | the id that groups this run, for the same case |
-
-Set either the name or the session, and kapi treats the run as an assistant's.
-
-When the host provides no session id, kapi derives one from the process tree,
-so the commands of one run share a session. On Windows, where that information
-is unavailable, each command is its own session unless `KAPI_AGENT_SESSION` is
-set.
-
-## `kapi apply` writes the same history {#kapi-apply-writes-the-same-history}
-
-The term and content-memory changes of `kapi apply` are decisions about the
-same context, and appear in `kapi context log` beside the rest:
-
-```
-#0n79x4m0cb  2026-09-21T19:37:31Z  person  edit  term "use", not "leverage"  [established]
-  applied with `kapi apply`
-```
-
-A person's changes apply at once. An assistant's term, content-memory
-and `kapi.yaml` changes are rejected, through the MCP `apply_edits` tool and through
-`kapi apply` from its shell alike, because writing a rule directly is a
-person's decision. The assistant records the rule with
-`kapi context note` instead, and you keep it. `kapi store import` also adds
-context directly, and records each file it read.
-
-## What to read next {#what-to-read-next}
-
-- [Context](./context.mdx): what applies before you write, and where a rule
-  applies.
-- [Sharing context](./context-portability.mdx): `kapi context sync`, and
-  storing a project's context in one file.
+- [Where suggestions come from](/kapi/suggestions): what kapi looks for, what an
+  agent records, and who may decide.
+- [See the rules for a file](/kapi/context).
+- [Share your rules](/kapi/context-portability) with your team.

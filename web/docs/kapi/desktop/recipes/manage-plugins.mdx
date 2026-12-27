@@ -1,39 +1,45 @@
 ---
 id: manage-plugins
-title: "Install and manage plugins"
-description: "Use Kapi Desktop's plugin manager to install format and engine plugins from the registry in one click, and keep them up to date."
-hide_table_of_contents: true
+title: "Add a plugin"
+description: "Install a plugin in Kapi Desktop or on the command line to read more formats, such as PDF, scanned pages and audio, or to connect a project to a server."
+keywords: [kapi, plugin, install, PDF, OCR, speech, sentences, okapi, kapi plugin install]
 ---
 
-# Install and manage plugins
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
 
-**Goal:** add new formats and tools to a project from Kapi Desktop, for example
-the **kapi-sat** segmenter for ML sentence segmentation or the **kapi-pdfium**
-PDF reader. The plugin manager does what `kapi plugin install` does on the
-command line. For how plugins work, see [Plugins](/contribute/plugins).
+# Add a plugin
 
-## Steps {#steps}
+A plugin adds formats or tools to kapi, for example to read PDF files, the text in images,
+or speech. Kapi Desktop and the command line use the same plugins. When a file needs a plugin,
+Kapi Desktop offers to install it.
 
-1. **Open the plugin manager.** Open **Settings** with **All projects** picked, or
-   click **App settings** at the end of the tabs, and choose **Plugins**. Browse the registry
-   of available plugins: format readers and writers, segmenters, OCR and ASR
-   engines, and tool packs.
-2. **Install.** Click **Install** on a plugin (for example the kapi-sat
-   segmenter). The app downloads and verifies it, then registers the formats and
-   tools it adds.
-3. **Use it immediately.** New formats appear in the project's files, and
-   new tools appear under **Add step** in **Settings → Flows**, ready to run
-   against the project's content. Opening a file whose format needs a plugin
-   offers to install it there and then.
-4. **Keep current.** The manager flags updates; one click pulls the latest version.
+<Tabs groupId="surface" queryString>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-## What the desktop adds {#what-the-desktop-adds}
+1. Open **Settings**, click **App settings** and choose **Plugins**.
+2. Click **Install** beside a plugin.
 
-You see what a plugin adds before you install it, the app verifies the download,
-and the new formats and tools appear in the editor at once. The plugins and the
-registry are the same ones the CLI uses.
+The list also shows when an update is ready.
+
+</TabItem>
+<TabItem value="cli" label="Command line">
+
+```bash
+kapi plugin search           # the plugins you can install
+kapi plugin install pdfium   # read PDF files
+kapi plugin update pdfium
+kapi plugin remove pdfium
+```
+
+</TabItem>
+</Tabs>
+
+kapi checks each download before it installs it. The new formats and tools are ready at
+once.
 
 ## Next {#next}
 
-- [Build a flow visually](/kapi/desktop/recipes/build-a-flow-visually): use the
-  new tools a plugin provides.
+- [Formats](/formats): what kapi reads and writes, and which ones need a plugin.
+- [Tools and flows](/kapi/direct-execution-layer): use the tools of a plugin.
+- [Write a plugin](/contribute/plugins)

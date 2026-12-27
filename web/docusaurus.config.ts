@@ -274,7 +274,30 @@ const config: Config = {
           { from: "/kapi/get-started/project-vs-adhoc", to: "/kapi/projects" },
           {
             from: "/kapi/desktop/recipes/review-what-your-assistant-noticed",
-            to: "/kapi/desktop/recipes/review-your-assistants-suggestions",
+            to: "/kapi/context-decisions",
+          },
+          {
+            from: "/kapi/desktop/recipes/review-your-assistants-suggestions",
+            to: "/kapi/context-decisions",
+          },
+          { from: "/kapi/recipes/estimate-cost", to: "/kapi/recipes/translate-content" },
+          { from: "/kapi/recipes/prepare-content", to: "/kapi/recipes/translate-content" },
+          { from: "/kapi/recipes/resumable-workspace", to: "/kapi/bilingual-workflow" },
+          {
+            from: "/kapi/desktop/recipes/share-context-with-your-team",
+            to: "/kapi/context-portability",
+          },
+          {
+            from: "/kapi/recipes/machine-ship-strategy",
+            to: "/kapi/recipes/ship-gates-and-ci",
+          },
+          {
+            from: "/kapi/recipes/keep-source-on-brand",
+            to: "/kapi/recipes/brand-guide-in-10-minutes",
+          },
+          {
+            from: "/kapi/recipes/content-governance-for-ai",
+            to: "/kapi/recipes/brand-guide-in-10-minutes",
           },
           // The engine service is retired; the channels an application drives
           // kapi through are listed on the scripting contract.
@@ -290,6 +313,10 @@ const config: Config = {
           { from: "/kapi/get-started/cli-vs-desktop", to: "/kapi/overview" },
           { from: "/kapi/cli", to: "/kapi/overview" },
           { from: "/kapi/desktop/tour", to: "/kapi/desktop/overview" },
+          {
+            from: "/kapi/desktop/recipes/connect-an-assistant",
+            to: "/kapi/get-started/use-with-claude",
+          },
           {
             from: "/kapi/desktop/recipes/author-a-project-visually",
             to: "/kapi/get-started/first-project",
@@ -410,7 +437,12 @@ const config: Config = {
           { from: "/framework/glossary", to: "/framework/concepts" },
           {
             from: "/kapi/recipes/tm-termbase-storage",
-            to: "/kapi/recipes/memory-and-terms-storage",
+            to: "/kapi/project-store",
+          },
+          { from: "/kapi/recipes/memory-and-terms-storage", to: "/kapi/project-store" },
+          {
+            from: "/kapi/desktop/recipes/build-a-flow-visually",
+            to: "/kapi/direct-execution-layer",
           },
           {
             from: "/kapi/recipes/pre-translate-with-tm",

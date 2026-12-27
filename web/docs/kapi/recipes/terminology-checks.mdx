@@ -2,131 +2,112 @@
 id: terminology-checks
 title: "Keep terms consistent"
 sidebar_position: 5
-description: "Define a dashboard, approve its French name, and check a translated message against that decision."
+description: "Decide one word for one thing, avoid the others, give each term a translation, and let a check find the text that uses another word."
 hide_table_of_contents: true
+keywords: [kapi, terms, terms store, kapi terms import, kapi terms expand, forbidden, preferred, approved, terminology, CSV, TBX, forms]
 ---
 
 import KapiGuidedEmbed from "@site/src/components/KapiPlayground/KapiGuidedEmbed";
-import CsvTable from "@site/src/components/CsvTable";
-
-export const termsCsv = `source,target,domain,definition,concept_id
-dashboard,tableau de bord,ui,Page showing account activity,ui-dashboard`;
 
 # Keep terms consistent
 
-The English menu has **Dashboard**. A French customer sees **Tableau de bord**
-in the menu, but reads **le panneau** in the help page. Which page should they
-open?
+The menu has **Dashboard**, a help page has *overview page*, and the French help
+page has *le panneau* where the menu has *Tableau de bord*. Decide the term
+once, and a check finds the text that uses another word.
 
-Resolve the name once, then check every message that refers to the same
-page. You can [try a check in your browser](#try-it) or follow the example
-below with your own files.
+## Add one term {#record-the-approved-terms}
 
-## Agree on the meaning {#agree-on-the-meaning}
-
-1. **Find the page.** In this product the dashboard shows account activity.
-   Check the menu and the help page to confirm they point to the same place.
-2. **Identify the concept.** Search the [terms store](/kapi/recipes/memory-and-terms-storage)
-   for that meaning before creating a new entry. Here the concept has ID
-   `ui-dashboard`, domain `ui` and definition “Page showing account activity”.
-3. **Review the names.** The writer confirms “dashboard” in English.
-   The French reviewer chooses “tableau de bord” to match the menu. Record
-   both terms as approved on `ui-dashboard`.
-
-The word “panneau” may be correct elsewhere. You can require the approved
-translation of “dashboard” without banning “panneau” throughout the project.
-
-## Record the approved terms {#record-the-approved-terms}
-
-For this exercise, work in an empty directory outside a project. Use a new
-named store, `dashboard-demo`, so the exercise leaves project terms alone.
-The store persists after you close the terminal.
-
-Select **Raw** and save the two lines as `terms.csv`. A CSV import
-defaults to `approved` when you omit the status. Review any draft
-suggestions before importing a list this way.
-
-<CsvTable csv={termsCsv} caption="terms.csv" />
-
-Import the row and look up the English term. The result should show
-`ui-dashboard` and the approved French term `tableau de bord`.
+Often you only confirm what kapi or an agent found: see [Decide on
+suggestions](/kapi/context-decisions). To add a term yourself, record it and
+keep it:
 
 ```bash
-kapi terms import terms.csv --name dashboard-demo --format csv --header -s en -t fr
-kapi terms lookup dashboard --name dashboard-demo -s en -t fr
+kapi context note --term workspace --instead-of "team space" --seen-in docs/guide.md
+kapi rules
 ```
 
-## Check and correct one message {#check-and-correct-one-message}
+From then on, *team space* fails a check, and your agent writes *workspace*.
 
-Save the English source as `messages.json`.
+In the app, **Terms** under **Context** lists the terms. You can search them and
+see where each one comes from.
 
-```json
-{"open":"Open the dashboard"}
+## Import a list {#import-a-list}
+
+Put the names of the columns in the first line of the CSV file. The columns can then be
+in any order. The [command reference](/reference/commands/terms-import) lists every
+name. For a list in one language:
+
+```csv title="terms.csv"
+term,definition,domain,status
+workspace,The place where a team keeps its projects,,preferred
+team space,,,forbidden
 ```
-
-Save the draft translation as `messages.fr.json`. The same key, `open`,
-identifies the message in both files.
-
-```json
-{"open":"Ouvrez le panneau"}
-```
-
-Pair the files and select the same named store with `--termstore`.
 
 ```bash
-kapi check messages.json --target messages.fr.json \
-  --source-lang en --target-lang fr --termstore dashboard-demo
+kapi terms import terms.csv -s en --monolingual
 ```
 
-The first check **fails with exit code 3**. The `terms.terminology` finding
-points to `messages.json:open`. It shows the source term “dashboard”, the
-missing translation “tableau de bord” and the concept `ui-dashboard`.
+For a list with translations, use `source,target,domain,definition,status`:
 
-Replace the contents of `messages.fr.json` with the corrected message.
-
-```json
-{"open":"Ouvrez le tableau de bord"}
+```csv title="terms-fr.csv"
+source,target,domain,definition,status
+dashboard,tableau de bord,ui,Page that shows the activity of the account,approved
 ```
 
-Run the same check again. It **passes with exit code 0**. Confirm that a
-French reader can follow the instruction and find the menu item.
+```bash
+kapi terms import terms-fr.csv -s en -t fr
+```
 
-Use [`kapi check`](/reference/commands/check) when a failing finding
-should stop a build. For a report, [`kapi exec term-check`](/reference/commands/exec-term-check)
-accepts the same file pair and store. It exits 0 even when it reports
-a missing translation.
+- **A term without a status is imported as `approved`.** Review the list first.
+- The import adds and changes terms, and removes none. To retire a term, give it
+  the status `forbidden` or `deprecated`.
+- You can import one list for each language. A row with the same English term adds its
+  translation to that term.
+- With `--advisory`, the words to avoid report and do not fail.
+- kapi also reads TBX, JSON and its own [terms
+  bundle](/reference/serialization/terms).
 
-## Keep a project consistent {#keep-a-project-consistent}
+## Check the text {#check-and-correct-one-message}
 
-- **Before changing a name**, inspect the concept and its
-  [occurrences](/reference/commands/terms-occurrences) in extracted content.
-  In kapi-desktop, start in **Context → Terms**. If an assistant helps, ask
-  it to list affected messages and show the surrounding text for each match.
-- **When recording a decision**, use the project's own store or the store
-  bound to the relevant profile with `profiles.<name>.termstore`. Inside a
-  project, omit `--name` to import into the project's store. A
-  [terms bundle](/reference/serialization/terms)
-  carries concepts and relations between stores. Checks read the store, so
-  import any reviewed bundle before checking.
-- **When a valid translation fails**, check the meaning first. If the
-  sentence needs the plural “tableaux de bord”, record that form on the
-  French term. If reviewers accept another name, add it as a separate
-  [admitted term](/framework/terminology#term-lifecycle-statuses).
-- **Before release**, include terminology in the [project checks](/kapi/recipes/ship-gates-and-ci).
-  A project with only source content can still check for forbidden terms.
-  To check a translation, kapi needs both the source and the corresponding target.
+`kapi check` reads the terms of the project. In a translation, it also looks for
+the approved word:
 
-## Try it {#try-it}
+```text
+FAILS  terms.terminology  messages.json:open  term "dashboard" found in source but
+       required translation "tableau de bord" missing in target (concept ui-dashboard)
+```
 
-This exercise imports a sample `terms.json` bundle into a local `terms.db`
-in the browser. Look up “password” and confirm that French uses “mot de passe”.
-The exercise then generates a pseudo-translation to stand in for a draft.
-Expect missing French terms in the final report.
+If the finding is wrong, look at the meaning first:
+
+- **Another form of the word**, such as the plural *tableaux de bord*: add the
+  form to the term. `kapi terms expand --locale fr` gets the forms from
+  your AI model. Use `--dry-run` to see them first.
+- **Another word is fine too**: add it as a term with the status `admitted`.
+- **The word has another meaning here**: do not forbid it for the whole project. A
+  required translation is often enough. *Panneau* can be right in another text.
+
+## Before you change a term {#keep-a-project-consistent}
+
+See where it is used:
+
+```bash
+kapi terms occurrences dashboard
+```
+
+The result is from the last `kapi up`. Then add the new term, forbid the old one,
+and run `kapi check`. For products with different words, give each one [terms of
+its own](/kapi/parts-of-a-project#what-holds-for-a-product).
+
+## Try it in your browser {#try-it}
+
+Look up *password* in a small list and see that the French term is *mot de
+passe*. Then check a text with invented translations: the report lists the
+French terms that are missing.
 
 <KapiGuidedEmbed id="kapi-terminology-checks" />
 
 ## Next {#next}
 
-- [Choose the right store for a project](/kapi/recipes/memory-and-terms-storage)
-- [Reuse earlier translations](/kapi/recipes/pre-translate-from-memory)
-- [Look up terms in Go](/framework/terminology#go-library)
+- [How terms work](/framework/terminology): concepts, status and relations.
+- [Use a terms store outside a project](/kapi/project-store#outside-a-project).
+- [Check your content](/kapi/recipes/verify-content).

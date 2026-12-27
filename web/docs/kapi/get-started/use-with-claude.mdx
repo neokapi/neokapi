@@ -1,248 +1,126 @@
 ---
-title: Use with Claude
-description: "Run kapi connect to set up Claude on a project. Claude reads the rules when it starts, runs kapi context before it writes, and runs kapi check after. kapi can also run Claude through your local Claude Code sign-in, with no API key."
-keywords: [kapi, claude, claude code, claude subscription, kapi connect, agent skills, mcp, model context protocol, kapi models setup, voice profile, terms, CI]
+title: Connect your agent
+description: "Connect Claude Code, Cursor, VS Code, Codex or Claude Desktop to a project, so it reads your rules before it writes, checks each file it changes, and suggests new rules for you to decide on."
+keywords: [kapi, claude, claude code, cursor, vs code, codex, claude desktop, assistant, agent, kapi connect, agent skills, mcp, model context protocol, hooks, rules files, AGENTS.md, CLAUDE.md, claude subscription, kapi models setup]
 ---
 
-# Use with Claude
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+import { ThemedImage } from "@neokapi/docs-shared";
 
-An assistant connected to a kapi project writes by the project's rules. It
-reads the terms and voice that apply to a file before it writes, checks each
-file it changes, and records the wording it finds for a person to review. Connect
-one in Kapi Desktop with **Connect** on **Assistants**, a tab of **Settings**, or
-run `kapi connect` in the project's folder. Both write the same files.
+# Connect your agent
 
-kapi can also run Claude itself, through your Claude Code sign-in; see
-[Let kapi run Claude](#let-kapi-run-claude).
+An agent that you connect to a project reads your rules before it writes, checks
+each file it changes, and suggests new rules. You decide which of them to keep.
 
-## Connect an assistant {#connect-an-assistant}
+## Connect it to a project {#connect-an-assistant}
+
+You need the [command line](/kapi/get-started/installation) on your machine: the
+agent starts `kapi` itself.
+
+<Tabs groupId="surface" queryString>
+<TabItem value="desktop" label="Kapi Desktop" default>
+
+Open the project, then **Settings** and **Assistants**. Click **Connect** beside
+the agent you use.
+
+<ThemedImage
+  alt="The Assistants page with a row for each agent. Claude Code is connected, and the others have a Connect button"
+  sources={{
+    light: "/img/desktop/light/assistants.png",
+    dark: "/img/desktop/dark/assistants.png",
+  }}
+/>
+
+The row turns to **Connected** and lists the files the app wrote.
+
+</TabItem>
+<TabItem value="cli" label="Command line">
+
+In the folder of the project:
 
 ```text
-$ kapi connect
-Claude Code   connected · rules, MCP server, skill
-  .mcp.json            created
-  .claude/skills/kapi  created
-  Edit hook            pending: in Claude Code, /plugin marketplace add neokapi/claude-plugins, then /plugin install kapi@neokapi-plugins
-  Stop hook            pending: in Claude Code, /plugin marketplace add neokapi/claude-plugins, then /plugin install kapi@neokapi-plugins
+$ kapi connect cursor
 Cursor        connected · rules, MCP server
-  .cursor/mcp.json     created
-VS Code       not connected: no .vscode/ folder here (kapi connect vscode adds it)
-Codex         not connected: no .codex/ folder here (kapi connect codex adds it)
+  .cursor/mcp.json  created
 
 Project
-  kapi.yaml            created
-  .kapi/rules.md       created
-  AGENTS.md            created
-  CLAUDE.md            updated (@.kapi/rules.md)
+  kapi.yaml         kept
+  .kapi/rules.md    kept
+  AGENTS.md         kept
+  CLAUDE.md         kept
 
 See what an assistant reads for a file: kapi context <path> --explain
 ```
 
-That run was in a folder with a `.cursor/` directory, a `CLAUDE.md` of its own
-and no `kapi.yaml`. `kapi connect` connects Claude Code and each assistant whose
-folder the project contains, and lists the others. Each line shows what happened:
-created, updated or kept for a file; deleted for a folder's rules file once the
-folder has no rules of its own. In a project an earlier kapi set up, it also
-removes the rules section that version wrote inside `AGENTS.md` and
-`CLAUDE.md`. A folder with no `kapi.yaml` gets the one `kapi init` writes. A second
-run keeps every file as it is.
+Use `claude`, `cursor`, `vscode`, `codex` or `agents`. Without a name,
+`kapi connect` connects Claude Code and each agent that has a folder in the
+project, such as `.cursor/`. `kapi init` does the same when it sets up a project.
+`--dry-run` lists the files and writes nothing.
 
-- `kapi connect --dry-run` lists the same files with what it would do, and
-  writes none of them.
-- `kapi connect codex` connects one assistant: `claude`, `cursor`, `vscode`,
-  `codex` or `agents`. Any other name exits with status 1 and lists these.
-- `kapi connect --json` gives the assistants and the files as data.
+</TabItem>
+</Tabs>
 
-`kapi init` writes the same files when it creates a project, so a project made
-with `kapi init` is already connected to Claude Code. Run `kapi connect` in a
-project an earlier kapi created to bring its wiring up to date.
+Commit the new files, so your colleagues get the same setup. They contain a
+command, and no key. The first time you open the project, Claude Code asks you to
+approve the server in `.mcp.json`. Read the file before you do, as you would any
+file in a repository.
 
-## When the assistant reads the rules {#when-the-assistant-reads-the-rules}
+## Check every edit in Claude Code {#check-every-edit}
 
-An assistant on a kapi project reads the rules at three points: when it
-starts, before it writes and after it edits.
-
-**As it starts**, it reads `.kapi/rules.md`, which `CLAUDE.md` (the file
-Claude Code reads) and `AGENTS.md` (which most other agents read) load with the
-line `@.kapi/rules.md`: the voice, what to write and what not, and the
-`kapi check` line. A folder whose rules differ from the root's gets a file of
-its own in `.claude/rules/`, so a rename kept for `help/` is stated in
-`.claude/rules/kapi-help.md`, and `.claude/rules/kapi-api.md` states that the
-old name is correct there. Claude Code loads a folder's file when it reads a
-file in that folder. kapi rewrites its own files when the rules change and
-never edits the rest of your `CLAUDE.md` or `AGENTS.md`. See
-[rules files for agents](/kapi/context#rules-files).
-
-**Before it writes** a file the rules files do not cover, it runs
-`kapi context <path>`, or calls `context_read` through the MCP server.
-`kapi context <path> --explain` prints what it reads there.
-
-**After it edits**, it runs `kapi check` on each file it changed, or
-`check_file`, and fixes what fails. The kapi Claude Code plugin makes both
-checks automatic:
-
-- The **edit hook** runs after each edit and checks the one file the edit
-  wrote, as `kapi check <file>` does. A failing finding (a name, a spelling, a
-  word rule) is returned to Claude beside the edit's result, with the fix when
-  the rule has one, so Claude corrects the file before it reports done.
-- The **Stop hook** runs the project gate (`kapi check --ship`) when Claude
-  tries to finish. While a gate fails, the hook blocks the stop and Claude
-  continues working.
-
-`kapi connect` reports both hooks as pending until the plugin is installed and
-enabled, with the two commands that install it.
-
-As it works, the assistant records wording that appears consistently in the
-files and the changes you make to its drafts, with the file and sentence each came from.
-Each note is added as a suggestion: checks report it and never fail on it until
-you keep it with `kapi rules`. A note applies only in the files where the
-assistant found it until you widen it. See [Growing context](/kapi/context-decisions).
-
-### What `kapi connect` writes {#what-kapi-init-wires-up}
-
-| Agent | What it gets |
-|---|---|
-| **Claude Code** | `.mcp.json` with the `kapi` server, and the kapi skill in `.claude/skills/kapi/SKILL.md` |
-| **Cursor** | `.cursor/mcp.json` with the `kapi` server |
-| **VS Code** | `.vscode/mcp.json` with the `kapi` server |
-| **Codex** | `.codex/config.toml` with the `kapi` server, read once you trust the repository |
-| **Any SKILL.md-aware tool** | the kapi skill in `.agents/skills/kapi/SKILL.md` |
-
-Every agent also gets the rules files. The skill describes how to read what
-applies to a file, record the wording it finds and the changes you make, check
-edits, and report the session, with the CLI and MCP form of each. `kapi help <topic>` prints the
-longer guides from your installed binary.
-
-Claude Code is wired every time. The others are wired when the project already
-contains their directory, so neither command adds a directory for an editor you
-do not use. Select one with `kapi connect <assistant>`, or choose with
-`kapi init --agents`:
-
-```bash
-kapi init --agents claude-code,cursor   # exactly these
-kapi init --agents all                  # every agent kapi supports
-kapi init --agents none                 # write no agent configuration
-```
-
-`kapi init --no-rules-files` leaves out the rules files.
-
-Everything it writes is inside the project. The MCP entry contains a command
-only, with no shell, environment or credential. An entry called
-`kapi` that you wrote or changed is left exactly as it is. An entry exactly as
-kapi wrote it is updated from `kapi.yaml`, so after you add target languages, running
-`kapi connect` again adds the translation tools. A skill directory an earlier
-kapi filled with reference files is cleared of the files kapi wrote there, and
-any file of yours in it stays.
-
-Claude Code prompts you to approve a project MCP server the first time you open
-the project, so review `.mcp.json` before you approve it, the way you would any file a
-repository ships.
-
-## Set it up by hand {#set-it-up-by-hand}
-
-These are the pieces `kapi connect` writes, for a client it does not configure
-or a setup you want to control yourself. All of them need `kapi` on your `PATH`
-([installation](/kapi/get-started/installation)), and none needs a provider
-credential for attended work: Claude writes, kapi applies and checks.
-
-| You work in… | Use | How it calls kapi |
-|---|---|---|
-| **Chat** (Claude Code, plain-language prompts) | the **Agent Skill** (`SKILL.md`) | Claude runs `kapi` commands itself and loops until the checks pass |
-| **IDE** (Claude Desktop, Cursor, Windsurf, VS Code) | the **MCP server** (`kapi mcp`) | `context_read` for a file the rules files do not cover, `context_note` for what it suggests, and `check_file`; `--tools` adds [more sets](/reference/mcp#available-tools) |
-| **CI** (no assistant in the loop) | the **CLI** directly | `kapi check` / `kapi check --ship` exit non-zero, failing the build |
-
-What an assistant records waits for you, and what you record is your decision.
-kapi recognises Claude Code and Codex, and every client of the MCP server. In any
-other tool that runs `kapi` commands for an assistant, set `KAPI_ACTOR=agent` in
-its environment
-([who recorded a note](/kapi/context-decisions#how-kapi-knows-who-recorded-a-note)).
-
-<details>
-<summary>Install the Agent Skill (Claude Code and any SKILL.md-aware tool)</summary>
-
-**Claude Code**: the plugin bundles the skill, the edit hook and the Stop hook
-above, and a **PreToolUse hook**:
+Install the kapi plugin once, in Claude Code:
 
 ```text
 /plugin marketplace add neokapi/claude-plugins
 /plugin install kapi@neokapi-plugins
 ```
 
-The PreToolUse hook denies hand-edits to generated translation targets,
-steering changes through the source. Every hook is fail-open outside a project, and all follow one
-[decision protocol](#the-hook-decision-protocol). `kapi connect` reads the
-project's `.claude/settings.json` and `.claude/settings.local.json`, then your
-own Claude Code settings (`settings.json` in `$CLAUDE_CONFIG_DIR`, or in
-`~/.claude`), and reports the hooks as kept once one of them enables the plugin,
-or `kept (enabled for your user)` when only your own settings do.
+kapi then checks each file right after Claude edits it, and Claude gets what
+failed and how to fix it. When Claude wants to finish, kapi checks the whole
+project, and Claude goes on working while something fails. Without the plugin,
+the checks are only an instruction in your rules, and Claude can forget it.
 
-**Copilot, Cursor, Windsurf, VS Code, Codex**: `SKILL.md` is an open standard:
+## What the agent does {#when-the-assistant-reads-the-rules}
 
-```bash
-npx skills add neokapi/agent-skills --skill kapi     # add -a <tool> for a specific tool
-npx skills update kapi                               # refresh later
-```
+- **When it starts**, it reads the rules in `.kapi/rules.md`, through
+  `CLAUDE.md` or `AGENTS.md`. kapi updates this file when your rules change, and
+  leaves the rest of your `CLAUDE.md` and `AGENTS.md` alone.
+- **Before it writes** a file that has other rules, it reads
+  `kapi context <path>`. Run the same command with `--explain` to see what it
+  reads.
+- **After it edits**, it runs `kapi check` on the file and fixes what fails.
+- **While it works**, it records spellings and names that your files keep to, and
+  words you change in its drafts. Each one waits for you as a
+  [suggestion](/kapi/context-decisions). A suggestion never fails a check.
 
-</details>
-
-<details>
-<summary>Install the MCP server (Claude Desktop, Claude Code, Cursor, and the rest)</summary>
-
-Your client launches `kapi mcp` as a stdio subprocess. Claude Code and Cursor read the server list under `mcpServers`; VS Code reads it under `servers`. Claude Desktop uses `claude_desktop_config.json` with the same shape as Claude Code's:
-
-```json
-{
-  "mcpServers": {
-    "kapi": {
-      "type": "stdio",
-      "command": "kapi",
-      "args": ["mcp", "--project", "kapi.yaml"]
-    }
-  }
-}
-```
-
-`--project` sets the project the server serves. Without it, the server uses whichever project sits above the directory your client started it in. The writing tools include `read_blocks`, `apply_edits` and `describe_format`, which read a file's blocks, write edits back with the file's structure and inline codes preserved, and report what a format supports. For a project that declares target languages, `kapi connect` and `kapi init` add `"--tools", "writing,translation"` to the arguments, so the agent also gets the translation tools beside the writing ones.
-
-See [MCP server](/reference/mcp) for every client's configuration and the full tool list.
-
-</details>
-
-### The hook decision protocol {#the-hook-decision-protocol}
-
-A kapi hook states its verdict as JSON on stdout and always exits `0`. Claude Code reads a non-zero exit as a *broken hook*, so a denial sent as an exit code would count as a hook error and not be enforced. `kapi check --ship` keeps its own gate exit code (`3`) when you run it yourself; the hook drives that gate without replacing it.
-
-| What the hook found | On stdout | What happens |
-|---|---|---|
-| The edited file has a failing finding | `{"decision":"block","reason":"…"}` (PostToolUse) | The edit stands. Claude reads the `reason` beside the edit's result: one line per finding, the fix when the rule has one, and the `kapi check <file>` command to run. |
-| A gate fails / the file is a generated target | `{"decision":"block","reason":"…"}` (Stop) · `{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"…"}}` (PreToolUse) | Claude keeps working, or the edit is rejected. The `reason` lists the findings, or the source and locale to change instead. |
-| Nothing to report (the file or the gates pass, the file is not generated or not read by the project, or there is no kapi project) | nothing | The operation proceeds. |
-| **The guard could not run at all** | `{"systemMessage":"…"}` plus the same warning on stderr, with the hook's name | The operation proceeds: kapi hooks fail open, so a broken guard never blocks work. The notice reports the bypass, so you can tell a guard that never ran from one that passed. |
-
-An unreadable, empty, or malformed hook payload; a session directory kapi cannot enter; a `kapi.yaml` that will not load because it needs a plugin you have not installed: each of those leaves the guard installed but inert. The notice shows which hook, and what stopped it.
-
-The JSON shapes are Claude Code's, and Claude Code versions its own hook schema. kapi adds no version of its own. The policy in the table stays fixed: a hook fails open and reports the bypass.
+Only a person can turn a suggestion into a rule.
 
 ## Let kapi run Claude {#let-kapi-run-claude}
 
-For unattended runs (`kapi up` across every locale, `kapi translate` without you in the loop) kapi needs a provider of its own. If Claude Code is signed in on your machine, that provider can be your Claude subscription:
+It also works the other way round. When kapi translates on its own, with
+`kapi up` or `kapi translate`, it can use your Claude subscription, with no API
+key:
 
 ```bash
-kapi models setup     # detects the Claude Code CLI ("uses your Claude subscription"): one confirm, no key
+kapi models setup
 ```
 
-| You have… | Use |
-|---|---|
-| **Claude Pro or Max** (Claude Code installed) | `kapi models setup`, and kapi runs Claude on your subscription with no key. |
-| **An API key** (Anthropic, OpenAI, Gemini) | `kapi models setup` finds keys already in your environment, or stores one in the OS keychain, and verifies it with a test call. |
-| **Nothing, or offline** | A local model via [`kapi models ollama`](/kapi/recipes/choose-a-translation-provider), or Kapi Desktop's demo engine (illustrative output, no AI). |
+It finds the Claude Code sign-in on your machine, and you confirm. Kapi Desktop
+offers the same on the card **Connect your AI**.
 
-Setup verifies the choice with a small test call and writes the default provider to the global config, shared with Kapi Desktop, whose first-open **Connect your AI** card offers the same detected sign-in as a one-click button. `kapi models list` shows it under *Detected*, alongside Ollama models and any cloud keys.
+- Your subscription has a limit for each period. When a large run reaches it, kapi
+  stops and shows when it can go on. The next `kapi up` continues with what is
+  left.
+- In CI, use an API key. A subscription belongs to one person.
 
-Subscription use is limited by your Claude usage window. A heavy run that uses up the window pauses the remaining work and reports when it resumes ("Claude subscription limit reached; resumes ~7pm"). The next `kapi up` picks up exactly the blocks still pending. For uninterrupted runs, use an API key. Subscription auth is bound to your personal sign-in and its usage window, so **CI should always use a key** (a provider env var, or `kapi credentials add`). See [Ship gates & CI](/kapi/recipes/ship-gates-and-ci).
+[Choose a model](/kapi/recipes/choose-a-translation-provider) covers API keys and
+local models.
 
 ## Next {#next}
 
-- [Content governance for AI](/kapi/recipes/content-governance-for-ai): the guardrails that make agent output pass.
-- [Bulk rewrite with an agent](/kapi/recipes/bulk-rewrite-with-an-agent): a repo-wide sweep, gated.
-- [Choose a model](/kapi/recipes/choose-a-translation-provider): every provider kapi can run.
+- [Decide on suggestions](/kapi/context-decisions): what to do with what your
+  agent found.
+- [Files and hooks for agents](/kapi/agent-files): every file kapi writes, the
+  setup by hand, and what the hooks return.
+- [MCP server](/reference/mcp): the tools an agent gets, and the setup of each
+  client.

@@ -249,5 +249,5 @@ gives the new name, `established_gate`.
 
 ## Related {#related}
 
-- [Ship gates and CI](/kapi/recipes/ship-gates-and-ci): declaring gates and failing a release on them.
+- [Ship gates](/kapi/recipes/ship-gates-and-ci): declaring gates and failing a release on them.
 - [Runtime vs. inline mode](./modes): loading the locales the picker offers.

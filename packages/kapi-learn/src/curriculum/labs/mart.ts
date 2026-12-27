@@ -19,7 +19,7 @@ const DOCS = {
   terms: { label: "Terminology", href: "/framework/terminology" },
   firstProject: { label: "Your first project", href: "/kapi/get-started/first-project" },
   preview: { label: "Use neokapi from Go", href: "/framework/go-quickstart" },
-  pseudo: { label: "Preview before you ship", href: "/kapi/recipes/pseudo-translate" },
+  pseudo: { label: "Test the layout", href: "/kapi/recipes/pseudo-translate" },
 };
 
 export const martFormats: Lab = {

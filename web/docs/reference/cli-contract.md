@@ -368,7 +368,7 @@ the server's session, so the change policy rejects its term, content-memory
 and `kapi.yaml` operations, a `decide` other than `prereview`, an `if_match` of `*` and
 the `report` gate, and `kapi apply` records the person or agent set in
 its environment. See
-[Growing context](/kapi/context-decisions).
+[Who may do what](/kapi/suggestions#who-may-do-what).
 
 Two tools record and read a project's context history: `context_note` and
 `context_session_summary`, in parity with `kapi context note` and `kapi context
@@ -405,7 +405,7 @@ The context policy reserves those operations for people, who make them with
 `withdraw` takes back only what the same session recorded. A by-location context result and a
 `context_search` result carry a `suggestions` array, each entry with `status`
 `suggested` or `contested`, `contested_by` and `suggested_by`. See
-[Growing context](/kapi/context-decisions).
+[Who may do what](/kapi/suggestions#who-may-do-what).
 
 Three tools walk the context graph, in parity with `kapi context neighbours`,
 `kapi context similar` and `kapi context map`, and are served in the `explore`

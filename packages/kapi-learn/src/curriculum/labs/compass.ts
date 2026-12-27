@@ -9,17 +9,17 @@ import type { Lab } from "../types.ts";
 
 const DOCS = {
   loop: { label: "The kapi loop", href: "/kapi/convergence" },
-  ci: { label: "The kapi loop in CI", href: "/kapi/convergence-in-ci" },
+  ci: { label: "kapi in CI", href: "/kapi/convergence-in-ci" },
   addLanguages: { label: "Add languages", href: "/kapi/get-started/add-languages" },
   review: { label: "Review and approve", href: "/kapi/recipes/review-and-approve" },
-  gates: { label: "Ship gates and CI", href: "/kapi/recipes/ship-gates-and-ci" },
+  gates: { label: "Ship gates", href: "/kapi/recipes/ship-gates-and-ci" },
   memory: {
-    label: "Reuse what you've translated",
+    label: "Reuse past translations",
     href: "/kapi/recipes/pre-translate-from-memory",
   },
   provider: { label: "Choose a model", href: "/kapi/recipes/choose-a-translation-provider" },
-  bilingual: { label: "Hand off to translators", href: "/kapi/bilingual-workflow" },
-  sharing: { label: "Sharing context", href: "/kapi/context-portability" },
+  bilingual: { label: "Send files to a translator", href: "/kapi/bilingual-workflow" },
+  sharing: { label: "Share your rules", href: "/kapi/context-portability" },
 };
 
 const DECIDE_NL = `kapi status --review --json --jq '.pending[]|select(.locale=="nl" and (.target|startswith("⟦")|not))|{op:"decide",at:{doc:.relative,block:.key,edition:.locale},if_match:"*",outcome:"establish"}' > dutch.json`;
