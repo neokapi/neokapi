@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,6 +52,8 @@ type fakePRGitHub struct {
 
 	files    map[int][]forge.PullRequestFile
 	contents map[string]string // "path@sha" → body
+	links    map[string]string // "path@sha" → the text of a symbolic link
+	noBase   bool              // the base branch does not exist
 
 	checksForbidden bool
 	checkCreates    []forge.CheckRun
@@ -65,7 +68,7 @@ type fakePRGitHub struct {
 
 func newFakePRGitHub(t *testing.T) (*fakePRGitHub, *httptest.Server) {
 	f := &fakePRGitHub{
-		t: t, files: map[int][]forge.PullRequestFile{}, contents: map[string]string{},
+		t: t, files: map[int][]forge.PullRequestFile{}, contents: map[string]string{}, links: map[string]string{},
 		checkUpdates: map[int64][]forge.CheckRun{}, comments: map[int64]string{}, commentPR: map[int64]int{},
 		commentApp: map[int64]int64{}, nextID: 100,
 	}
@@ -108,9 +111,20 @@ func (f *fakePRGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(f.files[n])
-	case r.Method == http.MethodGet && strings.HasPrefix(rest, "contents/"):
-		key := strings.TrimPrefix(rest, "contents/") + "@" + r.URL.Query().Get("ref")
-		c, ok := f.contents[key]
+	case r.Method == http.MethodGet && strings.HasPrefix(rest, "git/trees/"):
+		ref, dir, sub := strings.Cut(strings.TrimPrefix(rest, "git/trees/"), "!") // "ref!dir" is the id of a folder's tree
+		entries, ok := f.folder(ref, dir)
+		if !ok || sub && len(entries) == 0 {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"tree": entries, "truncated": false})
+	case r.Method == http.MethodGet && strings.HasPrefix(rest, "git/blobs/"):
+		at := strings.TrimPrefix(rest, "git/blobs/")
+		c, ok := f.contents[at]
+		if !ok {
+			c, ok = f.links[at]
+		}
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -178,6 +192,35 @@ func (f *fakePRGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		f.t.Errorf("unexpected request %s %s", r.Method, r.URL)
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+// folder lists a folder at a commit or on a branch as the git trees API does,
+// with the mode that marks a link. It reports false for a ref that is unknown.
+func (f *fakePRGitHub) folder(ref, dir string) ([]map[string]string, bool) {
+	known := ref == "main" && !f.noBase
+	entries := map[string]map[string]string{}
+	for mode, files := range map[string]map[string]string{"100644": f.contents, "120000": f.links} {
+		for key := range files {
+			at, of, _ := strings.Cut(key, "@")
+			if of != ref {
+				continue
+			}
+			known = known || ref != "main"
+			if dir != "" {
+				var in bool
+				if at, in = strings.CutPrefix(at, dir+"/"); !in {
+					continue
+				}
+			}
+			name, _, deeper := strings.Cut(at, "/")
+			if deeper {
+				entries[name] = map[string]string{"path": name, "mode": "040000", "type": "tree", "sha": ref + "!" + path.Join(dir, name)}
+			} else {
+				entries[name] = map[string]string{"path": name, "mode": mode, "type": "blob", "sha": key}
+			}
+		}
+	}
+	return slices.Collect(maps.Values(entries)), known
 }
 
 // commentJSON is a comment as GitHub's API returns it.
@@ -678,6 +721,7 @@ func TestPRImpact_ReadsNothingUnderRedactionRules(t *testing.T) {
 		{name: "rules the pull request adds", changed: "kapi.yaml", contents: map[string]string{"kapi.yaml@head0001": on, "kapi.yaml@main": off}, summary: "kapi.yaml has redaction rules"},
 		{name: "rules the pull request turns off", changed: "kapi.yaml", contents: map[string]string{"kapi.yaml@head0001": off, "kapi.yaml@main": on}, summary: "kapi.yaml has redaction rules"},
 		{name: "rules the pull request deletes", changed: "kapi.yaml", contents: map[string]string{"kapi.yaml@main": on}, summary: "kapi.yaml has redaction rules"},
+		{name: "rules of the base branch alone, with a kapi.yaml that is not in the list of changed files", contents: map[string]string{"kapi.yaml@head0001": off, "kapi.yaml@main": on}, summary: "kapi.yaml has redaction rules"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newPRImpactEnv(t, "always")
@@ -707,6 +751,195 @@ func TestPRImpact_ReadsNothingUnderRedactionRules(t *testing.T) {
 				assert.Contains(t, strings.ReplaceAll(done.Output.Summary, "\\", ""), tc.summary)
 				assert.NotContains(t, done.Output.Summary, "secret words", "nothing of the file is quoted")
 				assert.Empty(t, comments)
+			}
+		})
+	}
+}
+
+// A file is under the rules of each place it has: the path in the pull request,
+// the path it had, and the path a link on the base branch leads to.
+func TestPRImpact_ChecksTheRulesOfEveryPlaceOfAFile(t *testing.T) {
+	const (
+		on    = "defaults: {redaction: {enabled: true, rules: names.yaml}}"
+		names = `{"n1": "Ada Lovelace"}`
+	)
+	for _, tc := range []struct {
+		name     string
+		file     forge.PullRequestFile
+		contents map[string]string
+		links    map[string]string
+		noBase   bool
+		stopped  string // of the check, empty for one that reports
+		notRead  string // of the comment
+	}{
+		{
+			name:     "a file moved out of a folder with rules",
+			file:     forge.PullRequestFile{Filename: "locales/names.json", Status: "renamed", PreviousFilename: "internal/names.json"},
+			contents: map[string]string{"locales/names.json@head0001": names, "internal/kapi.yaml@main": on},
+			stopped:  "internal/kapi.yaml has redaction rules",
+		},
+		{
+			name:     "a file moved into a folder that has rules on the base branch",
+			file:     forge.PullRequestFile{Filename: "locales/names.json", Status: "renamed", PreviousFilename: "names.json"},
+			contents: map[string]string{"locales/names.json@head0001": names, "locales/kapi.yaml@main": on},
+			stopped:  "locales/kapi.yaml has redaction rules",
+		},
+		{
+			name:     "a link to a file under rules",
+			file:     forge.PullRequestFile{Filename: "locales/names.json", Status: "added"},
+			contents: map[string]string{"internal/names.json@head0001": names, "internal/kapi.yaml@head0001": on, "internal/kapi.yaml@main": on},
+			links:    map[string]string{"locales/names.json@head0001": "../internal/names.json"},
+			notRead:  "<code>locales/names.json</code>: it is a link",
+		},
+		{
+			name:     "a file in place of a link to a file under rules",
+			file:     forge.PullRequestFile{Filename: "locales/names.json", Status: "changed"},
+			contents: map[string]string{"locales/names.json@head0001": names, "internal/names.json@main": names, "internal/kapi.yaml@main": on},
+			links:    map[string]string{"locales/names.json@main": "../internal/names.json"},
+			stopped:  "internal/kapi.yaml has redaction rules",
+		},
+		{
+			name:     "a file in place of a link to a folder under rules",
+			file:     forge.PullRequestFile{Filename: "locales/names.json", Status: "added"},
+			contents: map[string]string{"locales/names.json@head0001": names, "internal/other.json@main": names, "internal/kapi.yaml@main": on},
+			links:    map[string]string{"locales@main": "internal"},
+			stopped:  "internal/kapi.yaml has redaction rules",
+		},
+		{
+			name:     "a kapi.yaml that is a link",
+			file:     forge.PullRequestFile{Filename: "locales/names.json", Status: "added"},
+			contents: map[string]string{"locales/names.json@head0001": names, "shared/rules.yaml@head0001": on},
+			links:    map[string]string{"kapi.yaml@head0001": "shared/rules.yaml"},
+			stopped:  "kapi.yaml has redaction rules",
+		},
+		{
+			name:     "a kapi.yaml that is a link out of the repository",
+			file:     forge.PullRequestFile{Filename: "locales/names.json", Status: "added"},
+			contents: map[string]string{"locales/names.json@head0001": names},
+			links:    map[string]string{"kapi.yaml@head0001": "../kapi.yaml"},
+			stopped:  "cannot read the redaction setting in kapi.yaml",
+		},
+		{
+			name:     "a base branch that cannot be found",
+			file:     forge.PullRequestFile{Filename: "locales/names.json", Status: "added"},
+			contents: map[string]string{"locales/names.json@head0001": names},
+			noBase:   true,
+			stopped:  "could not read this pull request",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPRImpactEnv(t, "always")
+			e.gh.set(func() {
+				e.gh.files[1] = []forge.PullRequestFile{tc.file}
+				maps.Copy(e.gh.contents, tc.contents)
+				maps.Copy(e.gh.links, tc.links)
+				e.gh.noBase = tc.noBase
+			})
+			e.deliver(t, "opened", 1, "head0001", "acme/site")
+			e.s.prImpact.wait()
+
+			_, updates, comments, _ := e.gh.snapshot()
+			require.Len(t, updates, 1)
+			for id := range updates {
+				done := lastUpdate(updates, id)
+				require.NotNil(t, done.Output)
+				assert.NotContains(t, done.Output.Summary, "Ada Lovelace")
+				if tc.stopped != "" {
+					assert.Equal(t, "Content impact not available", done.Output.Title)
+					assert.Contains(t, strings.ReplaceAll(done.Output.Summary, "\\", ""), tc.stopped)
+					assert.Empty(t, comments)
+					return
+				}
+				require.Len(t, comments, 1)
+				for _, c := range comments {
+					assert.Contains(t, c, tc.notRead)
+					assert.NotContains(t, c, "Ada Lovelace")
+				}
+			}
+		})
+	}
+}
+
+// A file that moved and changed a lot is in the list of changed files as a
+// removed and an added one. The report checks the rules of every removed file
+// before it reads an added one, and reads no added file when it cannot check all.
+func TestPRImpact_ChecksRemovedFilesBeforeItReadsAnAddedOne(t *testing.T) {
+	const (
+		on    = "defaults: {redaction: {enabled: true, rules: names.yaml}}"
+		names = `{"n1": "Ada Lovelace"}`
+	)
+	added := forge.PullRequestFile{Filename: "locales/names.json", Status: "added"}
+	edited := forge.PullRequestFile{Filename: "locales/en.json", Status: "modified"}
+	removed := func(p string) forge.PullRequestFile { return forge.PullRequestFile{Filename: p, Status: "removed"} }
+	removedFrom := func(folders int) []forge.PullRequestFile {
+		files := []forge.PullRequestFile{edited, added}
+		for i := range folders {
+			files = append(files, removed(fmt.Sprintf("old%d/a.json", i)))
+		}
+		return files
+	}
+	for _, tc := range []struct {
+		name    string
+		files   []forge.PullRequestFile
+		links   map[string]string
+		stopped bool   // by the rules in internal/kapi.yaml
+		notRead string // the reason beside the added file, empty when it is read
+	}{
+		{name: "a removed file under rules", files: []forge.PullRequestFile{added, removed("internal/names.json")}, stopped: true},
+		{name: "a removed file under rules that is no content of the connection", files: []forge.PullRequestFile{added, removed("internal/deep/names.txt")}, stopped: true},
+		{
+			name: "a removed link to a file under rules", files: []forge.PullRequestFile{added, removed("old/names.json")},
+			links: map[string]string{"old/names.json@main": "../internal/names.json"}, stopped: true,
+		},
+		{name: "a removed file without rules", files: []forge.PullRequestFile{added, removed("old/names.json")}},
+		{name: "as many folders as the report checks", files: removedFrom(prImpactMaxFolders)},
+		{
+			name: "more folders than the report checks", files: removedFrom(prImpactMaxFolders + 1),
+			notRead: fmt.Sprintf("the pull request removes files from more than %d folders, so no added file is read", prImpactMaxFolders),
+		},
+		{
+			name:    "more files than the report lists",
+			files:   append([]forge.PullRequestFile{edited, added}, slices.Repeat([]forge.PullRequestFile{{Filename: "README.txt", Status: "modified"}}, prImpactMaxFiles)...),
+			notRead: fmt.Sprintf("the pull request changes more than %d files, so no added file is read", prImpactMaxFiles),
+		},
+		{name: "a removed file under rules, with no added file", files: []forge.PullRequestFile{edited, removed("internal/names.json")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPRImpactEnv(t, "always")
+			e.gh.set(func() {
+				e.gh.files[1] = tc.files
+				maps.Copy(e.gh.contents, map[string]string{
+					"locales/names.json@head0001": names, "locales/en.json@head0001": headEN,
+					"internal/kapi.yaml@main": on, "internal/names.json@main": names, "internal/deep/names.txt@main": "Ada Lovelace",
+				})
+				maps.Copy(e.gh.links, tc.links)
+			})
+			e.deliver(t, "opened", 1, "head0001", "acme/site")
+			e.s.prImpact.wait()
+
+			_, updates, comments, _ := e.gh.snapshot()
+			require.Len(t, updates, 1)
+			for id := range updates {
+				done := lastUpdate(updates, id)
+				require.NotNil(t, done.Output)
+				if tc.stopped {
+					assert.Equal(t, "Content impact not available", done.Output.Title)
+					assert.Contains(t, strings.ReplaceAll(done.Output.Summary, "\\", ""), "internal/kapi.yaml has redaction rules")
+					assert.NotContains(t, done.Output.Summary, "Ada Lovelace")
+					assert.Empty(t, comments)
+					return
+				}
+			}
+			require.Len(t, comments, 1)
+			for _, c := range comments {
+				if slices.Contains(tc.files, edited) {
+					assert.Contains(t, c, "Welcome back", "a file changed in place is read")
+				}
+				reads := slices.Contains(tc.files, added) && tc.notRead == ""
+				assert.Equal(t, reads, strings.Contains(c, "Ada Lovelace"))
+				if tc.notRead != "" {
+					assert.Contains(t, c, "<code>locales/names.json</code>: "+tc.notRead)
+				}
 			}
 		})
 	}

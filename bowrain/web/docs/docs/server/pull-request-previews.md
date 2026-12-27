@@ -37,6 +37,18 @@ For a project with [redaction rules](/server/connectors/github#redaction-rules),
 shows *Content impact not available*. Bowrain reads no content of the pull request, and
 writes no comment.
 
+- The rules on the base branch apply until the pull request is merged, also when the pull
+  request removes them.
+- They apply to a file at its path in the pull request, and at the path it had before.
+- When the pull request adds a file, they also apply to each file it removes, because a file
+  that moved can be listed as removed and added.
+
+These files are not read. The report lists them under **Not read here**, with the reason:
+
+- a file that is a symbolic link
+- each added file, when the pull request changes more files than the report lists, or removes
+  files from more folders than it checks
+
 :::info[What a public repository shows]
 Everyone can read a pull request in a public repository, so the report leaves something
 out:

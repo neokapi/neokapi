@@ -110,8 +110,14 @@ stops at, from one function of the framework. The check is part of the read, so 
 covers every start of a sync: the first import, a webhook, a fetch by a person or
 through the API, and a context scan of a repository. It covers each `kapi.yaml` in the
 folder of a file or above it. The impact report of a pull request applies the same
-check to the head commit, and to the base branch for a `kapi.yaml` the pull request
-changes. Such a stop is final: the job is not repeated, and the next push starts a
+check to the head commit, and to the base branch: the rules there apply until the merge.
+On the base branch it covers the path a file has in the pull request, the path it had
+before, and the place a link in either leads to. The report reads no link at the head.
+GitHub lists a file that moved as removed and added when its text changed a lot. So the
+report checks the rules at the place of every removed file before it reads an added one. It
+reads no added file when the list of changed files is not complete, or when the removed
+files are in more folders than it checks.
+Such a stop is final: the job is not repeated, and the next push starts a
 new one. Content that is already stored stays. The working copy of the repository, which
 the check reads, stays in the server's temporary directory as after any sync.
 
