@@ -8,6 +8,7 @@ import (
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
 )
@@ -131,7 +132,7 @@ func ForgeIngest(ctx context.Context, deps ForgeIngestDeps, p ForgeIngestParams)
 		slog.WarnContext(ctx, "forge ingest: fetch failed",
 			"source", p.Source, "connector", p.ConnectorID, "project", p.ProjectID, "error", err)
 		if deps.Recorder != nil {
-			if rerr := deps.Recorder.SetLastError(ctx, p.WorkspaceID, p.ConnectorID, err.Error()); rerr != nil {
+			if rerr := deps.Recorder.SetLastError(ctx, p.WorkspaceID, p.ConnectorID, SyncErrorText(err)); rerr != nil {
 				slog.WarnContext(ctx, "forge ingest: record last-error failed", "connector", p.ConnectorID, "error", rerr)
 			}
 		}
@@ -158,4 +159,13 @@ func ForgeIngest(ctx context.Context, deps ForgeIngestDeps, p ForgeIngestParams)
 		},
 	})
 	return nil
+}
+
+// SyncErrorText is what a connector's status shows for a sync that failed: the
+// text of a refusal alone (refusal.Error), and otherwise the whole error.
+func SyncErrorText(err error) string {
+	if why, ok := refusal.Of(err); ok {
+		return why.Error()
+	}
+	return err.Error()
 }

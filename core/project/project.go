@@ -1692,7 +1692,7 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 	if err := p.Defaults.Memory.validate(); err != nil {
 		return err
 	}
-	if err := p.Defaults.Redaction.validateAt("defaults.redaction"); err != nil {
+	if err := p.validateRedaction(); err != nil {
 		return err
 	}
 	if err := p.Defaults.Voice.validate("defaults.voice"); err != nil {
@@ -1726,9 +1726,6 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 		if !ValidPriority(c.Priority) {
 			return fmt.Errorf("collections[%d].priority: %q is not one of high, normal, low", i, c.Priority)
 		}
-		if err := c.Redaction.validateAt(fmt.Sprintf("collections[%d].redaction", i)); err != nil {
-			return err
-		}
 		if err := validateTargetInside(fmt.Sprintf("collections[%d].target", i), JoinBase(c.Base, c.Target)); err != nil {
 			return err
 		}
@@ -1751,9 +1748,6 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 					return err
 				}
 				if err := item.validateCommentsOnly(fmt.Sprintf("collections[%d].content[%d]", i, j)); err != nil {
-					return err
-				}
-				if err := item.Redaction.validateAt(fmt.Sprintf("collections[%d].content[%d].redaction", i, j)); err != nil {
 					return err
 				}
 				field := fmt.Sprintf("collections[%d].content[%d].comments.directives", i, j)

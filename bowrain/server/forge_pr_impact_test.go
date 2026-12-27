@@ -657,6 +657,61 @@ func TestPRImpact_ForkIsReadThroughTheAppOnly(t *testing.T) {
 	assert.Empty(t, queued, "no job, so no AI spend")
 }
 
+// The server reads no file of a pull request whose project has redaction rules:
+// the check gives the reason, and there is no comment. Rules the pull request
+// removes apply until it is merged.
+func TestPRImpact_ReadsNothingUnderRedactionRules(t *testing.T) {
+	const (
+		on  = "defaults: {redaction: {enabled: true, rules: names.yaml}}"
+		off = "defaults: {redaction: {enabled: false}}"
+	)
+	for _, tc := range []struct {
+		name     string
+		contents map[string]string
+		changed  string // a kapi.yaml the pull request changes
+		summary  string // of the check, empty for one that reports
+	}{
+		{name: "rules off", contents: map[string]string{"kapi.yaml@head0001": off}},
+		{name: "rules on", contents: map[string]string{"kapi.yaml@head0001": on}, summary: "kapi.yaml has redaction rules"},
+		{name: "rules on in a folder", contents: map[string]string{"locales/kapi.yaml@head0001": on}, summary: "locales/kapi.yaml has redaction rules"},
+		{name: "a setting that cannot be read", contents: map[string]string{"kapi.yaml@head0001": "defaults: {redaction: secret words}"}, summary: "cannot read the redaction setting in kapi.yaml"},
+		{name: "rules the pull request adds", changed: "kapi.yaml", contents: map[string]string{"kapi.yaml@head0001": on, "kapi.yaml@main": off}, summary: "kapi.yaml has redaction rules"},
+		{name: "rules the pull request turns off", changed: "kapi.yaml", contents: map[string]string{"kapi.yaml@head0001": off, "kapi.yaml@main": on}, summary: "kapi.yaml has redaction rules"},
+		{name: "rules the pull request deletes", changed: "kapi.yaml", contents: map[string]string{"kapi.yaml@main": on}, summary: "kapi.yaml has redaction rules"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPRImpactEnv(t, "always")
+			e.flaggedPR(1, "head0001")
+			e.gh.set(func() {
+				maps.Copy(e.gh.contents, tc.contents)
+				if tc.changed != "" {
+					e.gh.files[1] = append(e.gh.files[1], forge.PullRequestFile{Filename: tc.changed, Status: "modified"})
+				}
+			})
+			e.deliver(t, "opened", 1, "head0001", "acme/site")
+			e.s.prImpact.wait()
+
+			creates, updates, comments, _ := e.gh.snapshot()
+			require.Len(t, creates, 1)
+			require.Len(t, updates, 1)
+			for id := range updates {
+				done := lastUpdate(updates, id)
+				require.NotNil(t, done.Output)
+				if tc.summary == "" {
+					assert.NotEqual(t, "Content impact not available", done.Output.Title)
+					assert.Len(t, comments, 1)
+					return
+				}
+				assert.Equal(t, "neutral", done.Conclusion)
+				assert.Equal(t, "Content impact not available", done.Output.Title)
+				assert.Contains(t, strings.ReplaceAll(done.Output.Summary, "\\", ""), tc.summary)
+				assert.NotContains(t, done.Output.Summary, "secret words", "nothing of the file is quoted")
+				assert.Empty(t, comments)
+			}
+		})
+	}
+}
+
 func TestPRImpact_RapidPushesReportTheLatestHeadOnly(t *testing.T) {
 	e := newPRImpactEnv(t, "")
 	// The debounce outlasts the test, so all three pushes arrive while the

@@ -267,6 +267,11 @@ func (s *Server) runPRImpact(cfg bstore.ConnectorConfig, ev forge.PullRequestEve
 		})
 		return
 	}
+	if stopped, ok := errors.AsType[*connector.RedactedSourceError](err); ok {
+		log.Info("pull request impact: no report for a project with redaction rules", "error", err)
+		complete("neutral", redactedPROutput(stopped))
+		return
+	}
 	if err != nil {
 		log.Warn("pull request impact: the report failed", "error", err)
 		complete("neutral", forge.CheckRunOutput{
@@ -278,6 +283,18 @@ func (s *Server) runPRImpact(cfg bstore.ConnectorConfig, ev forge.PullRequestEve
 	complete(rep.Conclusion(), rep.CheckOutput())
 	s.updatePRComment(ctx, cfg, ev, rep)
 	log.Info("pull request impact: reported", "conclusion", rep.Conclusion(), "check", checkID != 0)
+}
+
+// redactedPROutput is the check of a pull request the server did not read
+// because of its redaction rules. Everybody who can read the pull request reads
+// it, so it quotes nothing of a kapi.yaml that does not parse.
+func redactedPROutput(stopped *connector.RedactedSourceError) forge.CheckRunOutput {
+	manifest := primpact.Escape(stopped.Manifest)
+	why := manifest + " has redaction rules, and Bowrain does not read the content of a project that has them."
+	if stopped.Unread != nil {
+		why = "Bowrain cannot read the redaction setting in " + manifest + ", so it did not read the content of this pull request."
+	}
+	return forge.CheckRunOutput{Title: "Content impact not available", Summary: why}
 }
 
 // startPRCheck creates the in-progress check and returns its id, or 0 when
@@ -477,6 +494,7 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 		return n
 	}
 
+	redaction := s.newPRRedaction(ev, files)
 	rows := map[string]*primpact.CollectionImpact{}
 	slug := s.workspaceSlugOf(ctx, proj.WorkspaceID)
 	open := func(at passage.Address) string {
@@ -544,6 +562,9 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 				continue
 			}
 			reads++
+			if err := redaction.check(ctx, p); err != nil {
+				return rep, err
+			}
 			raw, err := s.GitHubApp.FileAt(ctx, ev.InstallationID, ev.RepoPath, p, ev.HeadSHA)
 			if err != nil {
 				rep.NotRead = append(rep.NotRead, primpact.NotRead{Path: p, Reason: "the GitHub App could not read it"})
@@ -617,6 +638,52 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 		}
 	}
 	return rep, nil
+}
+
+// prRedaction checks the redaction rules of the files a report reads.
+type prRedaction struct {
+	app     *forge.GitHubApp
+	ev      forge.PullRequestEvent
+	changed map[string]bool // the paths the pull request changes
+	checked map[string]bool // the manifests looked at
+}
+
+func (s *Server) newPRRedaction(ev forge.PullRequestEvent, files []forge.PullRequestFile) *prRedaction {
+	r := &prRedaction{app: s.GitHubApp, ev: ev, changed: map[string]bool{}, checked: map[string]bool{}}
+	for _, f := range files {
+		r.changed[f.Filename] = true
+		r.changed[f.PreviousFilename] = true
+	}
+	return r
+}
+
+// check returns a *connector.RedactedSourceError when a kapi.yaml that applies
+// to the file at p has redaction rules. A kapi.yaml the pull request changes is
+// checked on the base branch too: rules it removes apply until the merge.
+func (r *prRedaction) check(ctx context.Context, p string) error {
+	for _, manifest := range connector.ManifestsOf([]string{p}) {
+		if r.checked[manifest] {
+			continue
+		}
+		refs := []string{r.ev.HeadSHA}
+		if r.changed[manifest] {
+			refs = append(refs, r.ev.BaseRef)
+		}
+		for _, ref := range refs {
+			content, err := r.app.FileAt(ctx, r.ev.InstallationID, r.ev.RepoPath, manifest, ref)
+			if forge.IsNotFound(err) {
+				continue
+			}
+			if err != nil {
+				return fmt.Errorf("read %s: %w", manifest, err)
+			}
+			if err := connector.CheckManifest(manifest, content); err != nil {
+				return err
+			}
+		}
+		r.checked[manifest] = true
+	}
+	return nil
 }
 
 // markAvoidedWords names, for the texts the report shows, the words in each that

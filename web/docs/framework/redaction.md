@@ -34,7 +34,8 @@ translation. The originals stay on your machine.
   or a sound clip as it is.
 - **Another spelling, an inflected form or a translation of a name.** Each needs
   [a rule of its own](/framework/redaction-reference#how-a-rule-finds-a-value).
-- **A server.** kapi sends nothing to a connected server while redaction is on. See
+- **A server.** kapi sends nothing to a connected server while redaction is on, and a
+  server that reads your repository stores nothing from it. See
   [Redaction in a project with a server](#redaction-and-a-connected-project).
 
 ## Set it up {#recipe-configuration}
@@ -184,8 +185,15 @@ request:
 The same applies in Kapi Desktop, for the MCP tools and for an automation. `kapi pull`,
 `kapi up --plan`, `kapi exec` and `kapi extract` work.
 
+A server can also read the files itself, when the repository is connected to it. That
+sync stops too, before the server stores anything. It stops for a `kapi.yaml` in the
+folder of a file it reads, or in any folder above it, and also when the redaction
+setting in that `kapi.yaml` cannot be read.
+
 If the server may store the values, set `enabled: false`. If it may not, remove the
-`server:` block and work on your machine.
+`server:` block, disconnect the repository from the server and work on your machine.
+When you turn redaction on in a project that is already connected, the content sent
+before stays on the server.
 
 ## Look up {#look-up}
 

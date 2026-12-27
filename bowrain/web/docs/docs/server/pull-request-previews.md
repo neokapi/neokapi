@@ -33,6 +33,10 @@ a table lists the first 20 texts, with the number of the others:
 
 The links work for people who can open the project in Bowrain.
 
+For a project with [redaction rules](/server/connectors/github#redaction-rules), the check
+shows *Content impact not available*. Bowrain reads no content of the pull request, and
+writes no comment.
+
 :::info[What a public repository shows]
 Everyone can read a pull request in a public repository, so the report leaves something
 out:

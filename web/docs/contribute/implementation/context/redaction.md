@@ -160,6 +160,12 @@ connection:
   `App.SyncProjectContext` without `NoPush`, and `App.SyncProjectContextWith`
   when it pushes.
 
+`project.CheckManifestRedaction` takes the content of a `kapi.yaml` and is for a
+server that reads a repository. It parses the file, validates the redaction
+declarations and calls `RefuseRedactedPush`. It returns the same
+`RedactedPushError`, or a `RedactionUnreadError` when the file does not parse or a
+declaration is not valid. It does not read the rules file.
+
 The connector's scan still resolves each file's policy with
 `host.RedactionFor` and applies it with `host.RedactAtIngest`. The originals go
 into the project vault. `kapi status` and `kapi pull` use that scan.

@@ -686,6 +686,27 @@ describe("GithubSetupRoute import lockout", () => {
 });
 
 describe("GithubSetupRoute import failure and progress", () => {
+  it("shows the whole reason when the server stopped the import", async () => {
+    const reason =
+      "Nothing new was stored. kapi.yaml has redaction rules (defaults.redaction), and Bowrain stores text without applying them. " +
+      "If Bowrain may store the text, remove the rules. If not, remove the connector and use kapi without the server for this project. " +
+      "Anything an earlier sync stored is still on the server.";
+    setup({
+      overrides: {
+        getConnectorStatus: vi.fn().mockResolvedValue({
+          lastSync: "0001-01-01T00:00:00Z",
+          errors: [reason],
+        }),
+      },
+    });
+
+    fireEvent.click(await screen.findByTestId("create-and-connect-acme/website"));
+
+    const notice = await screen.findByTestId("import-error-acme/website");
+    expect(notice).toHaveTextContent("The import failed");
+    expect(notice).toHaveTextContent(reason);
+  });
+
   it("surfaces the recorded server-side failure (production clone-error shape)", async () => {
     setup({
       overrides: {

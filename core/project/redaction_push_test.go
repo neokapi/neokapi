@@ -37,3 +37,39 @@ func TestRefuseRedactedPush(t *testing.T) {
 	}
 	require.NoError(t, (*KapiProject)(nil).RefuseRedactedPush())
 }
+
+// A manifest read as bytes is judged by the same rule. One that cannot be read,
+// or whose redaction setting is not valid, is a *RedactionUnreadError, whatever
+// else the manifest declares.
+func TestCheckManifestRedaction(t *testing.T) {
+	const on = "{enabled: true, rules: no-such-file.yaml}"
+	for _, tc := range []struct{ name, manifest, at, unread string }{
+		{name: "empty"},
+		{name: "no policy", manifest: "version: v1\nname: site\ncollections: [{path: a.json}]"},
+		{name: "off", manifest: "defaults: {redaction: {enabled: false}}"},
+		{name: "a setting without a value", manifest: "defaults: {redaction: }"},
+		{name: "a fault elsewhere in the manifest", manifest: "version: v99\nrequires: {no-such-plugin: '>=1'}"},
+		{name: "defaults", manifest: "defaults: {redaction: " + on + "}", at: "defaults.redaction"},
+		{name: "item", manifest: "collections: [{name: legal, content: [{path: a.json}, {path: b.json, redaction: " + on + "}]}]", at: "collections[0].content[1].redaction"},
+		{name: "not YAML", manifest: "defaults: {redaction: ", unread: "yaml"},
+		{name: "not a mapping", manifest: "defaults: {redaction: on}", unread: "line 1"},
+		{name: "rules without enabled", manifest: "defaults: {redaction: {rules: names.yaml}}", unread: "without enabled: true"},
+		{name: "an unknown detector", manifest: "collections: [{path: a.json, redaction: {enabled: true, detectors: [people]}}]", unread: "unknown detector"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := CheckManifestRedaction([]byte(tc.manifest))
+			var refused *RedactedPushError
+			var unread *RedactionUnreadError
+			switch {
+			case tc.at != "":
+				require.ErrorAs(t, err, &refused)
+				assert.Equal(t, tc.at, refused.At)
+			case tc.unread != "":
+				require.ErrorAs(t, err, &unread)
+				assert.Contains(t, err.Error(), tc.unread)
+			default:
+				require.NoError(t, err)
+			}
+		})
+	}
+}

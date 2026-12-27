@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -397,7 +398,7 @@ func (s *Server) HandleFetch(c *echo.Context) error {
 	}
 	if err != nil {
 		s.setConnectorLastError(c.Request().Context(), wsID, connID, err)
-		return serverErr(c, err)
+		return refusedOr(c, http.StatusConflict, err)
 	}
 	s.touchConnectorLastSync(c.Request().Context(), wsID, connID)
 
@@ -616,7 +617,7 @@ func (s *Server) setConnectorLastError(ctx context.Context, wsID, connID string,
 	if s.ConnectorConfigStore == nil {
 		return
 	}
-	if err := s.ConnectorConfigStore.SetLastError(ctx, wsID, connID, syncErr.Error()); err != nil {
+	if err := s.ConnectorConfigStore.SetLastError(ctx, wsID, connID, jobs.SyncErrorText(syncErr)); err != nil {
 		slog.WarnContext(ctx, "record connector last-error", "connector", connID, "error", err)
 	}
 }

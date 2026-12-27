@@ -242,6 +242,13 @@ processing:
    not read the rules file. The reason: a pushed block includes more than its
    text (its translations, properties, notes, name and the editor's rendering),
    and the redact step rewrites the text.
+
+   A server that reads a project's files from its repository applies the same
+   rule, from the same function, to the `kapi.yaml` it finds there
+   (`CheckManifestRedaction`). It stores nothing from a project that declares
+   redaction. A redaction setting that cannot be read stops it too, because the
+   server cannot tell such a project from one without rules. A fault elsewhere in
+   the file does not.
 3. **Flows.** Every `redact` step applies the policy of the file it reads,
    whichever surface started the flow (the CLI, an MCP call or Kapi Desktop) and
    whether the flow is built in or the project's own. Rules on the step, and the

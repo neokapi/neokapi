@@ -25,6 +25,25 @@ The language in the path of a source file becomes the other language:
 `locales/en/app.json` gives `locales/fr/app.json`. In a path with no language, it is
 added to the name of the file.
 
+### A project with redaction rules {#redaction-rules}
+
+A project can list values that must not reach an AI model, under `redaction` in its
+[`kapi.yaml`](https://neokapi.github.io/framework/redaction#redaction-and-a-connected-project).
+Bowrain stores the text of the files it reads, and applies no such rule to it. For a
+project that has one, the sync therefore stops before it stores anything. The same
+happens when Bowrain cannot read the redaction setting.
+
+The `kapi.yaml` can be in the folder of a file Bowrain reads, or in any folder above it.
+The reason is on the connector, under **Connections** in **Settings**.
+
+| If | Do this |
+| --- | --- |
+| Bowrain may store the text | Remove the rules, or set `enabled: false`, and push. The push starts a sync |
+| Bowrain may not store the text | Remove the connector, and use kapi without the server for this project |
+
+When you add rules to a project that is already connected, the next sync stops. What
+earlier syncs stored stays in the project until you delete it.
+
 ## What a delivery writes {#what-a-delivery-writes}
 
 Each translated file is a copy of its source file on the branch, with the
