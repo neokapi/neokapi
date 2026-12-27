@@ -91,7 +91,8 @@ store sync has not read.
 
 `backend/firstlook.go` runs the pass over the files of a project that opens, on an
 engine of its own. `OverviewSummary` and `RulesDecideView` carry `looking` while
-it runs, and `workspace:changed` tells the pages to read again when it ends.
+it runs, and the pages read again on `workspace:changed` when it
+ends.
 `RunChecks` and `RunFirstChecks` over the whole project wait for it, because the
 findings of a suggested rule exist only after it.
 

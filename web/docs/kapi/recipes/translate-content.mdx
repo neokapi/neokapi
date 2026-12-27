@@ -1,81 +1,132 @@
 ---
 id: translate-content
-title: "Translate with your AI"
-description: "Get your content into other languages with the AI you already have (kapi up catches a project up to its ship gates; kapi translate handles a single file) while every format round-trips back intact."
-hide_table_of_contents: true
+title: "Translate"
+description: "Keep every language up to date with kapi up: see the work and the cost first, translate only what is new or changed, protect sensitive text, and translate a single file."
+keywords: [kapi up, kapi translate, plan, cost, tokens, estimate, translate_after, redaction, do not translate, Word]
 ---
 
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
-import { PendingMedia } from "@neokapi/docs-shared";
 
-# Translate with your AI
+# Translate
 
-**Goal:** the same content in other languages, with only the text changed and the keys, tags and structure intact. In a project the verb is **`kapi up`**: it catches every target language up to its ship gate and leaves what needs a person for review. For a loose file, `kapi translate` does one file, one language. The trade-offs behind the model choice are in [Choose a translation model](/kapi/recipes/choose-a-translation-provider); how translation works as a tool in [Translation](/framework/translation).
+When your text changes, kapi translates what is new or changed and nothing else. It
+reuses translations it has, sends the rest to your AI model and checks the result.
+Then the translations wait for you to approve.
 
-The loop settles the **source** first. Content below the project's `translate_after` level is held back (`source_not_ready`) for a source review, so you fix a defect in the source once and not once per locale; see [Source first](/kapi/convergence#source-first).
+Has the project no languages yet? Start with [Add
+languages](/kapi/get-started/add-languages).
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-Open your project, then **Content → Languages**: the page counts the blocks to translate, the blocks waiting for review, and the languages held back by their ship gate.
-
-1. **Translate.** Click the button labelled with the work, such as **Translate 12 blocks**: kapi runs the project's default flow over every locale short of its gate, looping until each scope ships or waits for review. Progress is per-file and live.
-2. **Watch the counts.** The blocks to translate go down as translations are written; anything that needs a person's judgement waits for review.
-3. **Review the waiting blocks.** Click **waiting for review** to open **Review**; see [Review & approve](/kapi/recipes/review-and-approve).
-
-For a one-off file with no project, use the command line: `kapi translate <file> --target-lang fr`.
-
-<PendingMedia kind="video" scene="harness/demos/kapi-desktop-review/demo.yaml">
-  The review queue where a run leaves the work that needs a person's decision: every language in one list, one block
-  in focus with the context behind it, and a decision taken from the keyboard.
-</PendingMedia>
+1. Open **Content**, then **Languages**. The page counts the blocks to translate.
+2. Click **Translate**, with that number on the button.
+3. Click **waiting for review** to [approve the
+   result](/kapi/recipes/review-and-approve).
 
 </TabItem>
-<TabItem value="agent" label="Agent (Claude)">
+<TabItem value="agent" label="Your agent">
 
-With [kapi connected](/kapi/get-started/use-with-claude), ask:
+```text
+Bring every language up to date with kapi, and fix what the checks find.
+```
 
-> Translate `src/locales/en.json` into French and German, keep the placeholders intact, and fix anything the checks flag.
-
-The assistant routes the work **through kapi** so the guardrails apply: approved terms from the terms store, voice profile in the prompt, placeholder integrity checked after. In a project it runs `kapi up` and reads `kapi status` for what waits for review; for a single document it translates block by block and writes the result back with the file's structure kept. Either way it finishes by checking, and fixes what the gate flags before it reports that it is done.
+The agent runs `kapi up`, so your terms and your voice profile are part of each
+request to the model. It cannot approve a translation for you.
 
 </TabItem>
-<TabItem value="cli" label="CLI">
-
-**In a project**: `kapi.yaml` declares the languages and content, so the whole job is one verb:
+<TabItem value="cli" label="Command line">
 
 ```bash
-kapi up                # catch every locale up to its ship gate; the rest waits for review
-kapi up --passes 1     # a single pass (the behavior of the bare 'kapi run')
-kapi status            # coverage per locale: informational, never fails
+kapi up                # translate what is new or changed, in every language
+kapi status            # how far each language is
+kapi status --review   # what is waiting for you
 ```
-
-`up` re-derives coverage from the working tree each pass and runs the flow only for the locales still short of their gate. The project store reuses what you've already translated, so a run only touches what changed; see [Reuse what you've translated](/kapi/recipes/pre-translate-from-memory).
-
-**Ad-hoc**: one file, one language, flags for everything:
-
-```bash
-kapi translate -i src/locales/en.json --target-lang fr -o src/locales/fr.json
-kapi translate -i guide.md --target-lang de        # documents work the same way
-```
-
-`--target-lang` takes one language tag, and kapi rejects a list such as `fr,de` before it reads anything. For several languages, run the command once per language, or declare the languages in a project and run `kapi up`.
-
-The default engine is an LLM; `kapi models setup` detects what you already have (a Claude Code sign-in, an API key in the environment, or a local Ollama model) and saves it as the default ([Choose a translation model](/kapi/recipes/choose-a-translation-provider)).
 
 </TabItem>
 </Tabs>
 
+## See the work and the cost first {#estimate}
+
+In Kapi Desktop, click **Plan…**. On the command line:
+
+```bash
+kapi up --plan
+```
+
+```text
+  locale  missing  stale  content memory exact  drafted by flow  ~tokens
+  de      7        0      0                     7                70
+  fr      0        1      0                     1                7
+```
+
+(The output has a few more columns.) `missing` is text without a translation. `stale`
+is text whose original changed. `drafted by flow` is what goes to the model.
+
+The number of tokens is the length of the text divided by 4. It leaves out the
+instructions, the terms and the answer of the model, so the bill is higher. A plan
+writes nothing and calls no model.
+
+For files outside a project, `kapi inspect --stats docs/*.md` counts the words.
+
+## The original comes first {#original-first}
+
+A mistake in the original would be translated into every language. kapi checks the
+original first and holds back a text with a finding that fails. `kapi up` and
+`kapi status` list what is held back. Fix the text or the rule, and run again.
+
+You can change when a text is ready:
+
+```yaml title="kapi.yaml"
+defaults:
+  translate_after: written
+```
+
+| Value | kapi translates a text when |
+| --- | --- |
+| `written` (default) | its checks pass |
+| `established` | a person also approved the original |
+| `none` | always |
+
+## What is translated {#what-is-translated}
+
+Only the text. Keys, code, links and formatting stay as they are. To see the text
+of a file as kapi reads it, open **Settings**, then **Files**, and click the file. On
+the command line, use `kapi inspect <file>`.
+
+- **Names that must stay as they are**: give the term
+  [`do_not_translate`](/framework/terminology). The model then keeps the name, and a
+  check finds a translation without it.
+- **Text that must not leave your machine**: kapi can put placeholders in its place
+  before a request goes to a model, and restore it afterwards. You list what to
+  replace, and [add two steps to your flow](/framework/redaction#workflows).
+  Without a list, everything is sent. See [Redaction](/framework/redaction).
+- **Text without a translation** stays in the original language in the translated
+  file. [The release check](/kapi/recipes/ship-gates-and-ci) finds it.
+
+## One file, without a project {#one-file}
+
+```bash
+kapi translate -i guide.md --target-lang de -o guide.de.md
+kapi translate -i letter.docx --target-lang fr -o letter.fr.docx
+```
+
+`--target-lang` takes one language. Run the command once for each.
+
 ## Formatting in Word files {#formatting-in-word-files}
 
-A translated paragraph keeps its bold and italic text, links and icons. It can lose a color, a highlight or a font size that only some of its words have, so look through the file before you deliver it. A change to the original text keeps all of them.
+A translated paragraph keeps its bold and italic text, links and icons. It can lose a
+color, a highlight or a font size that only some of its words have, so look through
+the file before you deliver it. When you [edit the
+original](/kapi/recipes/rewrite-content) instead, everything stays.
 
-In a heading that its style makes bold, you can set words to not bold. The translation keeps this when the whole heading is set so. When only some of its words are, kapi reads the heading as one text, and all of the translation looks the way most of the heading does.
+In a heading that its style makes bold, you can set words to not bold. The
+translation keeps this only when the whole heading is set so.
 
 ## Next {#next}
 
-- [Add languages](/kapi/get-started/add-languages): the full on-ramp: locales → `up` → review → gates.
-- [Estimate a run's cost](/kapi/recipes/estimate-cost): size the job first.
-- [Keep terms consistent](/kapi/recipes/terminology-checks): enforce your approved terms.
-- [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): `kapi check --ship` before a release.
+- [Review and approve](/kapi/recipes/review-and-approve).
+- [Reuse past translations](/kapi/recipes/pre-translate-from-memory).
+- [kapi in CI](/kapi/convergence-in-ci): translate after each change.
+- [The kapi loop](/kapi/convergence): what `kapi up` does in each step.

@@ -1,0 +1,125 @@
+---
+title: Where suggestions come from
+description: "What kapi looks for in your files, what an agent records, when a suggestion becomes a rule without a decision, and what an agent may not do."
+keywords: [kapi, kapi context suggest, kapi context note, kapi context log, kapi context review, suggestion, evidence, contested, session, KAPI_ACTOR, agent, person]
+---
+
+# Where suggestions come from
+
+A suggestion comes from kapi, from an agent or from you. [Decide on
+suggestions](/kapi/context-decisions) covers what you do with one. This page is
+the reference behind it.
+
+## kapi reads your files {#what-kapi-sees-in-the-files}
+
+`kapi explain` does this once in a new project, and `kapi context suggest`
+whenever you run it. It uses no AI model.
+
+| It finds | It suggests |
+| --- | --- |
+| one word written in more than one way, such as `e-mail` and `email` | the most used form, instead of the others |
+| three or more words that a starter pack avoids, in a project without a voice | a note with the pack and the words |
+| that most blocks with a pronoun address the reader as *you*, and none has *we* | a note about it |
+
+`--dry-run` prints the suggestions and records nothing. A second run adds
+nothing twice, and what you dropped stays dropped.
+
+### With an AI model {#suggest-with-ai}
+
+`kapi context suggest --ai`, or **Deeper look with AI** in Kapi Desktop, also
+sends text to your [AI model](/kapi/recipes/choose-a-translation-provider), which
+proposes terms and measures of the voice.
+
+- kapi sends a limited part of a large project, and shows the model, the number
+  of blocks and the tokens. Redaction, if your project has it, runs first.
+- A term is recorded when it is in at least two blocks exactly as the model
+  wrote it.
+- If your project has a voice, no voice measures are recorded.
+- `--dry-run` still calls the model.
+
+## An agent records what it finds {#an-assistant-notes-as-it-works}
+
+Over [MCP](/reference/mcp) with `context_note`, or in its shell:
+
+```bash
+# a name that the files write in one way
+kapi context note --term Quickcast --instead-of "Quick cast" \
+  --seen-in docs/guide.md --quote "Quickcast forecasts the next hour."
+
+# a word that you changed in its draft, and the rule from it
+kapi context note --from "sign in" --to "log in" --seen-in web/src/auth.tsx --suggest
+
+# a fact in prose
+kapi context note "the docs address the reader as you"
+```
+
+kapi adds the other spellings of a name by itself, with a space, a hyphen and
+capitals. The lower-case form is not added, because it is often used in addresses and
+code. A note applies to the part of the project where it was seen, and a file
+outside the project is an error.
+
+Everything from one run of an agent is one **session**. At the end, the agent
+prints the command that shows you the session:
+
+```bash
+kapi context review --session s4980103f5148
+kapi context review --session s4980103f5148 --keep all   # keep all that nothing contradicts
+```
+
+## When a suggestion becomes a rule without your answer {#how-a-suggestion-becomes-a-rule}
+
+Your own work can also make the decision, if nothing contradicts it:
+
+- you change text to the suggested form, and an agent records your change
+- a change with the suggested form is merged to the main branch, and
+  `kapi context sync --merged` runs after the merge. See [kapi in
+  CI](/kapi/convergence-in-ci#settle-suggestions-after-a-merge)
+
+These things count as evidence and never make a rule: another session with the
+same suggestion, an edit by an agent, and your existing text. A suggestion never
+becomes a rule because time passes.
+
+When there is evidence against it too, such as your change away from the form,
+the suggestion is **contested** and waits for you.
+
+## Who may do what {#who-may-do-what}
+
+| | A person | An agent |
+| --- | --- | --- |
+| Record a note or a suggestion | yes | yes |
+| Take back a note | yes | its own, in the same session |
+| Keep, drop, choose, widen, reset | yes | no |
+| Import terms or a voice, change `kapi.yaml` through `kapi apply` | yes | no |
+
+kapi rejects what an agent may not do, with a message that the agent should ask
+you. This holds for its shell and for MCP.
+
+## Who recorded a note {#how-kapi-knows-who-recorded-a-note}
+
+kapi recognises Claude Code, Codex and every client of the MCP server. In
+another tool that runs `kapi` for an agent, set `KAPI_ACTOR=agent`. **Without it,
+kapi records what the agent does as your own decision.**
+
+| Variable | Value |
+| --- | --- |
+| `KAPI_ACTOR` | `agent` or `person` |
+| `KAPI_AGENT_NAME` | the name of the agent |
+| `KAPI_AGENT_SESSION` | an id for this run. On Windows, set it, or each command is a session of its own |
+
+A run with a name or a session is an agent's run.
+
+## The history {#the-history}
+
+`kapi context log` lists every note, decision and import, with who made it:
+
+```text
+#0n79x4m0cb  2026-09-21T19:37:31Z  person  edit  term "use", not "leverage"  [established]
+  applied with `kapi apply`
+```
+
+`--session <id>` limits it to one session, and `kapi context log <id>` shows
+one rule with every decision about it.
+
+`kapi context review` lists what is new since you last looked: what needs you,
+what became a rule, what is suggested. `--peek` keeps the marker where it is,
+`--since <date>` starts at a date, and `--json` is for a script.

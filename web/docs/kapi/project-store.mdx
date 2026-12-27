@@ -1,229 +1,110 @@
 ---
 sidebar_position: 2
-title: The project store
-description: "Where kapi keeps what it reads from your files and the context your project works under, and how to back up or rebuild each."
-keywords: [kapi, project store, store.db, workspace, context store, context graph, blocks, review, coverage, cache, ship state]
+title: Where your work is stored
+description: "Where kapi keeps your rules, terms, approvals and drafts, what you can delete, what to back up, and how to use a terms store or content memory outside a project."
+keywords: [kapi, project store, workspace, data directory, KAPI_DATA_DIR, backup, delete, cache, content memory, terms store, store rebuild, state path]
 ---
 
-# The project store
+# Where your work is stored
 
-A kapi project consists of:
+Your content and its translations are files in your project. kapi keeps the rest outside
+the project folder, so nothing appears in git:
 
-- the **project manifest** (`kapi.yaml`), your *config*: content, where each voice and set of terms applies, flows, defaults, languages;
-- the **files**, your *deliverable*: the source and target files on disk;
-- the **project store**, your *work*: what kapi derives from your files, plus
-  the context the project works under and the decisions people record in it.
+| What | Where | If you delete it |
+| --- | --- | --- |
+| **Rules, terms, voice profiles, approved wording, approvals, history** | `workspaces/default/` in the data directory | Lost for every project on this machine. [Back it up](#back-it-up) |
+| **Drafts that wait for review** | The same place | Lost |
+| **Original values of [redacted text](/framework/redaction)** | `vault/` in the folder that `kapi state path` prints | Lost. The drafts keep the placeholders |
+| **What kapi read from your files**, and translations of `kapi run` before you merge them | `work/` in the same folder | kapi reads your files again. Translations you have not merged are lost |
+| **Your own filters in Kapi Desktop** | `filters.local.json` in the same folder | Lost |
 
-The storage model has two authoritative sources:
+The data directory is:
 
-> **Your files are the source of truth for the deliverable, and the store is the
-> source of truth for the context. Derived indexes and caches can be rebuilt.**
+| System | Data directory |
+| --- | --- |
+| macOS | `~/Library/Application Support/kapi` |
+| Linux | `~/.local/share/kapi` |
+| Windows | `%LocalAppData%\kapi` |
+| Any, with `KAPI_DATA_DIR` set | That directory |
 
-## What's in the store {#whats-in-the-store}
+All clones and worktrees of a project share its rules and approvals. Each has a folder of
+its own for what kapi read from its files.
 
-kapi separates derived content data from authored context. The checkout index
-belongs to one checkout; the context database is shared by the
-project's checkouts in the local workspace.
+## Back it up {#back-it-up}
 
-| Layer | Lives in | Kind | Lose it? |
-|---|---|---|---|
-| **context store** | a workspace under your data directory | **authored**: terms, voice profiles, content memory, recorded decisions | **back it up with [`kapi store export`](/kapi/context-portability#carrying-context-in-one-file)** |
-| history | the same workspace | every note, suggestion and decision, with the evidence behind each ([Growing context](/kapi/context-decisions)) | shared by `kapi context sync`, and included in an export |
-| drafts waiting for review | the same workspace | **authored**: the drafts of a language whose files `materialize: on-converge` withholds, and the edits made to them | kept until a delivery writes them to their files |
-| checkout index | the checkout's `work/store.db` | **derived from your files**: the block cache, the overlays a run wrote, the extraction stamps | rebuilds on the next run |
-| cache | the checkout's `work/cache/` | **derived**: parse cache, extractions, collections, sync cache | rebuilds on the next run |
-
-### The checkout index stays with your checkout {#the-checkout-index-stays-with-your-checkout}
-
-the checkout's `work/store.db` holds what kapi read out of the working tree: the parsed
-blocks, the translations a run produced before you merged them, and the stamps
-that let the next run skip a file it has already read. A second checkout of the
-project keeps one of its own, because each describes the tree beside it.
-
-### The context store sits outside your checkout {#the-context-store-sits-outside-your-checkout}
-
-The terms, the voice profiles, the content memory and the record of who
-approved what live in a **workspace** under your per-user data directory, one
-database per project:
-
-```text
-<data directory>/workspaces/default/
-  workspace.db          the project registry, the context graph, and the record
-                        of what people and agents have recorded and decided
-  projects/<key>.db     one project's terms, voice profiles, memory and decisions
-```
-
-The data directory is `$KAPI_DATA_DIR` when you set it, `$XDG_DATA_HOME/kapi`
-when that is set, and otherwise the platform's own: `~/Library/Application Support/kapi`
-on macOS, `%LocalAppData%\kapi` on Windows, `~/.local/share/kapi` elsewhere.
-kapi creates the workspace on first use; no setting in `kapi.yaml` is required.
-
-`kapi init` assigns a stable project `id:`. Clones and worktrees with that id
-share the local context store while maintaining separate indexes of their
-files. Switching branches preserves the context. Checks and context queries
-use the same store, so a rule you keep is available to the next command in
-every checkout.
-
-Use [`kapi store import`](/kapi/context-portability#reading-context-in) to read
-context files from a checkout. Nothing in them applies until a person reads
-them in.
-
-## What to commit, and what to ignore {#what-to-commit-and-what-to-ignore}
-
-Commit `kapi.yaml` and agent configuration. `.kapi/` holds checkout-local data:
-the block store, caches, redaction vault and personal reader filters. Shared
-filters are kept in the project's context store. By default, `kapi init` writes
-`.kapi/.gitignore` containing `*` to exclude the directory from version control.
-
-Deletion has different consequences for each location:
-
-- **`rm -rf "$(kapi state path)/work/cache"` is always safe.** Everything under it is rebuilt on
-  the next run.
-- **Deleting `.kapi/` removes derived data, personal filters and any redaction
-  vault.** The [redaction](/framework/redaction) vault at the checkout's `vault/`
-  contains withheld originals that are neither committed nor synced. Merge
-  in-flight batches before deleting it. Workspace context is unaffected, and so
-  are the drafts of a language waiting for review and the edits made to them: the next `kapi up`
-  serves them again without translating them anew. In a project that declares
-  redaction, the values withheld from those drafts are in the vault, and a draft
-  reads with placeholders without it.
-- **Deleting the workspace costs the context of every project on the machine**:
-  the terms, the voice profiles, the content memory and the recorded decisions.
-  A project with a [context backend](/kapi/context-portability#sharing-context-through-a-backend)
-  keeps a copy there once you run `kapi context sync`; for any other, take a
-  copy with [`kapi store export`](/kapi/context-portability#carrying-context-in-one-file)
-  before you do anything that changes your data directory.
-
-## Repairing non-canonical locale identifiers {#rows-filed-under-an-old-language-spelling}
-
-kapi stores and looks up locale identifiers in canonical form. Some rows may
-use an identifier such as `nb_NO` that does not match a lookup for `nb-NO`,
-leaving terms or approved wording absent from results. `kapi status` and
-`kapi up` report these rows when detected.
+A project that [syncs with a server](/kapi/context-portability) has a copy there. For any
+other project, write a copy to a file:
 
 ```bash
-kapi store locales    # inspect stored locale identifiers
-kapi store rebuild    # write the context rows again from their history
+kapi store export -o acme-rules.kpz
 ```
 
-kapi files every row under the canonical identifier as it writes it, so
-`kapi store rebuild` writes the project's context rows again in canonical
-form.
+Do this before you delete or move the data directory.
 
-Rows in the checkout index are what kapi read out of your own files, so kapi
-rebuilds them from the files: delete the checkout's `work/store.db` and the next
-`kapi up` reads your files again.
+## What to commit {#what-to-commit-and-what-to-ignore}
 
-## Rebuilding the context store from its history {#rebuilding-the-context-store-from-its-history}
+Commit `kapi.yaml`, your content, its translations, and the
+[rules files for agents](/kapi/context#rules-files). kapi keeps nothing secret in the
+project folder.
 
-Every change to a project's terms, voice profiles, content memory and approvals
-is kept in `workspace.db` together with what it wrote: an import, an edit
-through `kapi apply`, a rule a person kept or dropped, the wording a run
-approved, a decision in a review. The project's database stores the result of
-those changes, and kapi can write it again from the history:
+## Move a project folder {#move-a-project-folder}
+
+When you move or rename the folder on the same disk, kapi finds its data again. After a
+move to another disk or a restored backup, bring over the vault and the filters:
+
+```bash
+kapi state relink --from /old/path/to/the/project
+```
+
+Before you delete a project folder with redacted text, merge what is still in work.
+Otherwise the original values are lost.
+
+## Repair {#rebuilding-the-context-store-from-its-history}
+
+kapi records every change to your rules, terms and approvals. If a term or an approval is
+missing, write them again from that record:
 
 ```bash
 kapi store rebuild
 ```
 
-It empties the project's terms, voice profiles, content memory and approvals,
-and the rules the project applied to every project, then replays the history
-into them. `--checkpoint` keeps a copy of the result, so the next rebuild starts
-from it and replays only the changes after it.
-The result is the store the changes left behind, so a rebuild is safe to run
-whenever a store looks wrong. A row that no recorded change wrote is not
-written again. It takes a few seconds for a project with tens of
-thousands of approved entries.
+It is safe at any time. It also corrects entries with another spelling of a language, such
+as `nb_NO` for `nb-NO`. `kapi store locales` lists them.
 
-## One context graph {#one-context-graph}
+If kapi shows old text from your files, run `kapi state path` and delete the folder
+`work/cache` in the folder it prints. The next command reads your files again.
 
-The workspace keeps a graph that links a term to the blocks that use it, a
-decision to the block it approves, and both to their
-[context coordinates](/kapi/context#the-context-space). kapi runs graph queries
-for a project without a server: which blocks use this term, in which collection, at
-which coordinate. Because the graph spans the projects you have opened, *which
-projects use this concept* is a query you can run locally too. A connected
-project runs the same query shapes server-side across more dimensions. See
-[The context store and graph](/contribute/architecture/context/context-store-and-graph).
+## Terms and content memory outside a project {#outside-a-project}
 
-## Two stages: working, then ship {#two-stages-working-then-ship}
+In a project, `kapi terms` and `kapi memory` use the project. Elsewhere, choose a store:
 
-Work goes to the store before it goes to your files, so a run has two stages:
-
-1. **Working**: `kapi run` (with no `-o`, in a project) writes its translations
-   as overlays in the block tables of `store.db`, and a `kapi up` under
-   `materialize: on-converge` stores the drafts of each language pending review
-   in the workspace. The work is *recorded and not yet in your files*.
-2. **Ship**: `kapi merge` writes that work out to the **target files**, the
-   drafts of a language waiting for review and the edits made to them first, and the
-   workspace stops keeping them; `kapi status` then reads the files (plus the
-   block-state record) for the real ship state, the
-   [kapi loop](/kapi/convergence)'s ladders and gates.
-
-So coverage has two readings: "what's translated in the store" (working,
-pre-merge) and "what's in the files and reviewed" (ship). In Kapi Desktop, the
-**content** line under **Settings → Files** is the working reading; `kapi status` reports
-the ship reading.
-
-## A decision is durable the moment it is recorded {#a-decision-is-durable-the-moment-it-is-recorded}
-
-Approving a translation records a **decision** in the store, and it counts from
-that moment (see [Review](/kapi/convergence#review-the-state-record)). Every
-checkout of the project reads it, and there is no second step.
-
-The decision applies to the exact wording of the translation and of the source
-it was approved against. Editing either drops the
-block below *reviewed*, a changed link as much as a changed word.
+| Option | Terms | Content memory |
+| --- | --- | --- |
+| None, outside a project | `./terms.db` | `./memory.db` |
+| `--name <name>`, to use it in every folder | `terms/<name>.db` in the settings folder | `memory/<name>.db` in the settings folder |
+| `--file <path>` | That file | That file |
 
 ```bash
-kapi status --review        # the worklist: blocks awaiting approval
-kapi apply <<<'{"ops":[{"op":"decide","at":{"doc":"src/en.json","block":"save.label","edition":"nb"},"if_match":"r:74dbfac2ed1c9d6e","outcome":"establish"}]}'
-kapi context log            # the decision, with the evidence behind it
+kapi terms import terms.json --name product
+kapi terms list     # every store with a name, and where it is
 ```
 
-A team shares the record through the project's
-[context backend](/kapi/context-portability#sharing-context-through-a-backend):
-`kapi context sync` shares it, and the next sync on every other machine reads
-it.
+A command that uses a store takes its name or its path:
 
-The same model maps to a server-backed project: with the server plugin
-installed, it **pushes** its decisions to a remote (`kapi push`) and **pulls**
-them back (`kapi pull`), the same record with a different sink.
+```bash
+kapi exec term-check app.fr.xliff --target-lang fr --termstore product
+kapi exec recycle app.json --target-lang fr --memory ./memory.db
+```
 
-## A store with nothing in it {#a-store-with-nothing-in-it}
+## In the browser {#in-the-browser}
 
-kapi checks whether a store is present table by table. A context store whose
-terms tables are empty behaves exactly as though there were no terms store at
-all: the terminology gate enforces nothing, `kapi up --plan` never creates
-state, and `kapi pack` includes only the parts that contain something.
+The playground and the labs keep their files in your browser. The browser can delete them,
+and Safari does so after seven days without a visit. **Export workspace** in the files
+panel saves everything in one file.
 
-The same model runs in the browser. The playground and the labs keep their
-files, the workspace and its history in the browser's storage for the
-site, so a project is still there after a reload or a browser restart. One tab
-uses the workspace at a time. A second tab keeps its own work in memory and
-shows a note beside its files, and **Use the workspace here** moves the workspace
-to it; the first tab then keeps its files in memory and shows the same note. The
-browser may clear what a site stores (Safari does after seven days without a visit), so
-treat the browser copy as a cache: **Export workspace** in the files panel
-saves the files, each project's context and every terms store outside a
-project as a `.kpz`, and **Import workspace** reads one back into any browser,
-including the same one after a reset. A project's context can also be shared
-through a folder on your computer; see
-[Sharing context](/kapi/context-portability#from-the-browser).
+## Next {#next}
 
-## The store, the content memory and your files {#the-store-the-content-memory-and-your-files}
-
-- The **content memory** in the store is a recycle corpus. A `memory` operation
-  through `kapi apply` adds leverage for future translation and records no
-  review; a review outcome is a decision. See
-  [Memory & terms storage](/kapi/recipes/memory-and-terms-storage).
-- Your **files** are authoritative for your translations. The store indexes
-  what the files hold.
-
-## See also {#see-also}
-
-- [Sharing context](/kapi/context-portability): sharing the context with the team, reading a checkout's context files in, and packing it into one file for a backup or another machine.
-- [The kapi loop](/kapi/convergence): the derived ladder, gates, and review queue.
-- [Projects](/kapi/projects): how a run's source and sink resolve.
-- [Project manifest reference](/reference/project-manifest): the fields of `kapi.yaml`, and what
-  each one binds.
+- [Share your rules](/kapi/context-portability)
+- [Projects](/kapi/projects): the files of a project, and a project in one file.
+- [The context store and graph](/contribute/architecture/context/context-store-and-graph):
+  how the storage works.

@@ -65,10 +65,6 @@ ALLOWLIST=(
   # The four verbs' own page: it documents the artifact layout each one writes
   # and reads, which is the whole subject.
   "web/docs/kapi/context-portability.mdx"
-  # The store page and the context page name the artifact once each, pointing
-  # at the import.
-  "web/docs/kapi/project-store.mdx"
-  "web/docs/kapi/context.mdx"
   # The recipe and serialization references document the file shapes.
   "web/docs/reference/project-manifest.mdx"
   "web/docs/reference/serialization/terms.mdx"
@@ -86,11 +82,6 @@ ALLOWLIST=(
   "web/docs/contribute/architecture/context/context-operations.md"
   "web/docs/contribute/architecture/multilingual/content-packages.md"
   "web/docs/contribute/implementation/context/kapi-project-file.md"
-  # The CI pages name the one import step a runner needs before a gate.
-  "web/docs/kapi/recipes/ship-gates-and-ci.mdx"
-  "web/docs/kapi/recipes/machine-ship-strategy.mdx"
-  # The storage recipe walks import, snapshot, export and restore.
-  "web/docs/kapi/recipes/memory-and-terms-storage.mdx"
   # SKILL.md tells an agent that reading a checkout's context files is the
   # person's to do.
   "host/skills/data/kapi/SKILL.md"
