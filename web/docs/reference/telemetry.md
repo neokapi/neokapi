@@ -97,9 +97,19 @@ command before a long pause arrive when kapi next runs.
 No command waits for the network at exit. Events that have not been sent
 when a command ends stay in the folder for a later command, and a failed
 request keeps them there. The folder contains at most 500 events and nothing
-older than 7 days; past either bound the oldest events are deleted. Turning
-telemetry off, with any of the switches above, deletes the folder at the
-next command, and `kapi telemetry off` deletes it at once.
+older than 7 days; past either bound the oldest events are deleted when kapi
+records the next one.
+
+When you turn telemetry off, the events that have not been sent are deleted.
+`kapi telemetry off` deletes the folder at once and sends nothing from it.
+With `KAPI_TELEMETRY=0` or `DO_NOT_TRACK=1`, the next command deletes it. This
+is the same in every build. A build with a reporting key also deletes the
+folder when `CI` is set.
+
+A build that cannot send events, because it has no reporting key or was built
+with `-tags notelemetry`, leaves the folder as it is unless you turned
+telemetry off. A kapi that you compile yourself therefore does not delete the
+events of the kapi you installed.
 
 ## The first-run notice {#the-first-run-notice}
 

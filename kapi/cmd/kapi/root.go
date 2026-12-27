@@ -57,7 +57,7 @@ var rootCmd = &cobra.Command{
 		selfupdate.StartBackgroundRefresh(updateChannel())
 		// Send the telemetry events earlier commands recorded, in the
 		// background; nothing waits for it at exit.
-		cli.StartTelemetryFlush(app)
+		cli.StartTelemetryFlush(app, cmd)
 		// The one-time notices about the checkout's state, for a command that
 		// concerns a project and a person reading its error stream.
 		return cli.CheckCommandState(cmd)
