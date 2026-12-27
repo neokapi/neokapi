@@ -1277,11 +1277,11 @@ func (a *App) reportReaderDiagnostics(cmd Command, inputPath string, reader form
 //     comes from core's project.ResolveTargetPath (the single canonical
 //     resolver, shared with merge and the desktop). This honours {lang}, the
 //     full path-token set, the legacy bare `*`, and directory targets.
-//  2. No explicit -o and no project target → the ad-hoc default
-//     <basename>_<lang><ext> beside the source, unless that sibling would land
-//     inside a collection the project already tracks as source (see
-//     collectionTracking). Then there is no safe destination and the run is
-//     refused.
+//  2. No explicit -o and no project target → the ad-hoc default: a bundle
+//     document in place (writesInPlace), any other file as
+//     <basename>_<lang><ext> beside the source. The run is refused when the
+//     destination would land inside a collection the project already tracks as
+//     source (see collectionTracking): then there is no safe destination.
 //  3. An explicit -o template/path → the shared ad-hoc token vocabulary
 //     (project.ResolvePathPattern + project.ExpandTemplate); a template ending
 //     in a separator or naming a directory mirrors the input beneath it. An
@@ -1315,12 +1315,15 @@ func (a *App) resolveOutputPathFrom(inputPath, outputTemplate, base string) (str
 		}
 		ext := format.Ext(inputPath)
 		name := filepath.Base(inputPath[:len(inputPath)-len(ext)])
-		out = filepath.Join(filepath.Dir(inputPath), fmt.Sprintf("%s_%s%s", name, a.TargetLang, ext))
-		if pattern, tracked := a.collectionTracking(out); tracked {
+		sibling := filepath.Join(filepath.Dir(inputPath), fmt.Sprintf("%s_%s%s", name, a.TargetLang, ext))
+		if pattern, tracked := a.collectionTracking(sibling); tracked {
 			return "", fmt.Errorf("%s: writing %s beside its source would land inside the collection %q, which tracks it as source on the next run. Give the collection a target: template, or pass -o",
-				filepath.Base(inputPath), filepath.Base(out), pattern)
+				filepath.Base(inputPath), filepath.Base(sibling), pattern)
 		}
-		return out, nil
+		if writesInPlace(inputPath) {
+			return inputPath, nil
+		}
+		return sibling, nil
 	}
 
 	if base == "" {

@@ -21,6 +21,12 @@ The plugin applies [W3C HTML5 translatability rules](https://www.w3.org/TR/its20
 npm install @neokapi/i18n-react
 ```
 
+### Upgrading from 3.0.0
+
+`extract` keeps the translations in a catalog, so `kapi translate i18n/` can add
+one language after another to the same files. Before 3.0.1, `extract` removed
+them.
+
 ### Upgrading from 2.x
 
 3.0.0 writes and compiles catalogs in KBF schema 2, which carries each string's

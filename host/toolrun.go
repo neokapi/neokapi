@@ -83,14 +83,11 @@ type ToolRunConfig struct {
 	NoWarn         bool
 	Progress       bool
 	OutputTemplate string
-	// InPlace: write back to the input file path instead of expanding
-	// OutputTemplate. Enabled automatically when all inputs are KBF
-	// files and -o was omitted. KBF writers are locale-additive,
-	// so in-place accumulates translations rather than clobbering.
-	InPlace bool
-	// DefaultLayout: no -o/--output-dir was given, so resolve each output
-	// path with localeOutputPath: swap the source locale in the input path
-	// if present, else write under a {lang}/ directory beside the input.
+	// DefaultLayout: no -o/--output-dir was given, so each file's output path
+	// is resolved on its own. A bundle document is written in place
+	// (writesInPlace). Any other file goes through localeOutputPath: swap the
+	// source locale in the input path if present, else write under a {lang}/
+	// directory beside the input.
 	DefaultLayout bool
 	TargetLang    string
 	// Pack: when the input is a .kpz workspace, auto-eject the transform to
@@ -463,15 +460,13 @@ type batchTraceInfo struct {
 }
 
 // resolveOutputPath computes a run's destination path and whether it produces a
-// file at all, from the output template / in-place / default-layout settings.
+// file at all, from the output template and default-layout settings.
 // For the default project layout it also ensures the parent directory exists.
 func (a *App) resolveRunOutputPath(cfg ToolRunConfig, filePath, commonDir string) (outputPath string, producesOutput bool, err error) {
-	producesOutput = cfg.OutputTemplate != "" || cfg.InPlace || cfg.DefaultLayout
+	producesOutput = cfg.OutputTemplate != "" || cfg.DefaultLayout
 	switch {
 	case !producesOutput:
 		// Tool produces no output file (e.g. an analysis tool).
-	case cfg.InPlace:
-		outputPath = filePath
 	case cfg.OutputTemplate != "":
 		if outputPath, err = expandOutputPath(cfg.OutputTemplate, filePath, commonDir, cfg.TargetLang); err != nil {
 			return "", false, err
@@ -493,6 +488,8 @@ func (a *App) resolveRunOutputPath(cfg ToolRunConfig, filePath, commonDir string
 			return "", false, perr
 		case ok:
 			outputPath = p
+		case writesInPlace(filePath):
+			outputPath = filePath
 		default:
 			outputPath = localeOutputPath(filePath, a.SourceLocale(), cfg.TargetLang)
 		}
@@ -587,12 +584,9 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 	// intent declaration.
 	var writer format.DataFormatWriter
 	if producesOutput {
-		writerFormatName := registryName
 		// The writer comes from the reader's engine (WriterFormatFor), so a
 		// format named with -f pins the reader and the writer to one engine.
-		if !cfg.InPlace {
-			writerFormatName = string(a.FormatReg.WriterFormatFor(registry.FormatID(registryName), filePath, outputPath))
-		}
+		writerFormatName := string(a.FormatReg.WriterFormatFor(registry.FormatID(registryName), filePath, outputPath))
 		var err error
 		writer, err = a.FormatReg.NewWriter(registry.FormatID(writerFormatName))
 		if err != nil {

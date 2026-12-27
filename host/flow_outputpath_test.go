@@ -115,6 +115,45 @@ func TestResolveOutputPath_AdHocKeepsTheSibling(t *testing.T) {
 	assert.Equal(t, filepath.Join("docs", "index_fr.md"), out)
 }
 
+// A bundle document holds every language of its blocks, so a run that names no
+// output adds its language to the file it read. A project target and an
+// explicit -o still say where the result goes, and a collection that tracks the
+// file as source only still refuses.
+func TestResolveOutputPath_BundleDocumentInPlace(t *testing.T) {
+	root := t.TempDir()
+	proj := &project.KapiProject{
+		Version:  "v1",
+		Defaults: project.Defaults{SourceLanguage: "en"},
+		Collections: []project.Collection{
+			{Name: "app", Content: []project.ContentItem{
+				{Path: "i18n/src/**/*.kbf.json", Target: "i18n/{lang}/{path}.kbf.json"},
+			}},
+			{Name: "source only", Content: []project.ContentItem{{Path: "lib/**/*.kbf.json"}}},
+		},
+	}
+	inProject := &App{ProjectContext: project.NewProjectContext(proj, filepath.Join(root, "kapi.yaml"))}
+	inProject.TargetLang = "fr"
+	adHoc := &App{}
+	adHoc.TargetLang = "fr"
+
+	source := filepath.Join(root, "i18n", "src", "App.kbf.json")
+	out, err := adHoc.resolveOutputPath(source, "")
+	require.NoError(t, err)
+	assert.Equal(t, source, out)
+
+	out, err = adHoc.resolveOutputPath(source, filepath.Join(root, "out/{lang}"))
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(root, "out/fr/App.kbf.json"), out)
+
+	out, err = inProject.resolveOutputPath(source, "")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(root, "i18n/fr/App.kbf.json"), out)
+
+	_, err = inProject.resolveOutputPath(filepath.Join(root, "lib", "Button.kbf.json"), "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "target:")
+}
+
 // With no target language the sibling would be `index_.md`, a name for
 // nothing. Refuse and say what is missing instead of writing it.
 func TestResolveOutputPath_RefusesWithNoTargetLanguage(t *testing.T) {

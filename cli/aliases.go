@@ -138,7 +138,6 @@ var (
 	WriteAgentWiring             = host.WriteAgentWiring
 	MCPToolSets                  = host.MCPToolSets
 	AiProgressWriter             = host.AiProgressWriter
-	AllKBF                       = host.AllKBF
 	ApplyAIDefaults              = host.ApplyAIDefaults
 	ApplySourceLocale            = host.ApplySourceLocale
 	MCPToolSetNames              = host.MCPToolSetNames
