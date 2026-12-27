@@ -172,7 +172,10 @@ func (a *App) RunFromProject(cmd Command, flowName, projectPath string, opts Run
 	// this gate the project-flow path fell through to execution and wrote
 	// outputs project-wide (#1295).
 	if explain {
-		outputFlag, _ := cmd.Flags().GetString("output")
+		sink, err := a.resolveRunSink(cmd, spec, inputPaths)
+		if err != nil {
+			return err
+		}
 		locales := []string{a.TargetLang}
 		if !cmd.Flags().Changed("target-lang") {
 			if passes := flow.ResolveFlowLocales(spec, flow.BuildToolInfoMap(a.ToolReg), a.SourceLocale(), localeStrings(ctx.TargetLocales)); len(passes) > 0 {
@@ -184,7 +187,7 @@ func (a *App) RunFromProject(cmd Command, flowName, projectPath string, opts Run
 				}
 			}
 		}
-		return explainProjectFlowRun(cmd.OutOrStdout(), flowName, inputPaths, outputFlag, locales)
+		return explainProjectFlowRun(cmd.OutOrStdout(), flowName, inputPaths, sink, locales)
 	}
 
 	// A missing key refuses before any file is written, as `kapi up` refuses

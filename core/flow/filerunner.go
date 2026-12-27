@@ -137,6 +137,12 @@ type FileRunnerConfig struct {
 	// the writer's format id.
 	ConfigureWriter func(writer format.DataFormatWriter, formatName registry.FormatID) error
 
+	// WriterFormat, when set, is the format RunFile writes its output in,
+	// whatever the output's extension. Empty lets the extension decide: the
+	// input's own format, or the one another extension calls for
+	// (registry.WriterFormatFor).
+	WriterFormat registry.FormatID
+
 	// Edits says a RunStream caller puts what the run writes back where it was
 	// read, as a run over an archive that rewrites the archive does. A run over
 	// a file answers for itself (Document.Edits).
@@ -278,10 +284,9 @@ func NewFileRunner(cfg FileRunnerConfig) *FileRunner {
 	return &FileRunner{cfg: cfg}
 }
 
-// RunFile detects the format, creates a reader and writer, and runs the
-// standard read → process → write pipeline. Mode-C plugin formats are
-// transparently routed through their daemon by the registered factories.
-func (r *FileRunner) RunFile(ctx context.Context, flowName string, tools []tool.Tool, inputPath, outputPath, targetLang string) error {
+// inputReader detects the format of inputPath and returns a configured reader
+// for it.
+func (r *FileRunner) inputReader(inputPath string) (format.DataFormatReader, registry.FormatID, error) {
 	reg := r.cfg.FormatReg
 
 	var fmtName registry.FormatID
@@ -294,30 +299,47 @@ func (r *FileRunner) RunFile(ctx context.Context, flowName string, tools []tool.
 		// .xml, …) is disambiguated by the file head, not extension alone.
 		fmtName, err = reg.Detect(inputPath, registry.DetectOptions{})
 		if err != nil {
-			return fmt.Errorf("detect format for %q: %w", filepath.Base(inputPath), err)
+			return nil, "", fmt.Errorf("detect format for %q: %w", filepath.Base(inputPath), err)
 		}
 	}
 
 	reader, err := reg.NewReader(fmtName)
 	if err != nil {
-		return fmt.Errorf("no reader for %q: %w", fmtName, err)
+		return nil, "", fmt.Errorf("no reader for %q: %w", fmtName, err)
 	}
 
 	// Apply reader configuration (project defaults, presets).
 	if r.cfg.ConfigureReader != nil {
 		if err := r.cfg.ConfigureReader(reader, fmtName); err != nil {
 			reader.Close()
-			return fmt.Errorf("configure reader for %q: %w", fmtName, err)
+			return nil, "", fmt.Errorf("configure reader for %q: %w", fmtName, err)
 		}
 	}
+	return reader, fmtName, nil
+}
 
-	writer, err := reg.NewWriter(fmtName)
+// RunFile detects the format, creates a reader and writer, and runs the
+// standard read → process → write pipeline. The writer is the one
+// FileRunnerConfig.WriterFormat names, else the one the output's extension
+// calls for (registry.WriterFormatFor). Mode-C plugin formats are transparently
+// routed through their daemon by the registered factories.
+func (r *FileRunner) RunFile(ctx context.Context, flowName string, tools []tool.Tool, inputPath, outputPath, targetLang string) error {
+	reader, fmtName, err := r.inputReader(inputPath)
 	if err != nil {
-		reader.Close()
-		return fmt.Errorf("no writer for %q: %w", fmtName, err)
+		return err
 	}
 
-	if err := r.configureWriter(writer, fmtName); err != nil {
+	writerFmt := r.cfg.WriterFormat
+	if writerFmt == "" {
+		writerFmt = r.cfg.FormatReg.WriterFormatFor(fmtName, inputPath, outputPath)
+	}
+	writer, err := r.cfg.FormatReg.NewWriter(writerFmt)
+	if err != nil {
+		reader.Close()
+		return fmt.Errorf("no writer for %q: %w", writerFmt, err)
+	}
+
+	if err := r.configureWriter(writer, writerFmt); err != nil {
 		reader.Close()
 		return err
 	}
@@ -331,35 +353,22 @@ func (r *FileRunner) RunFile(ctx context.Context, flowName string, tools []tool.
 // (AD-026 §3). It is the process-only twin of RunFile: same detection and
 // reader-configuration path, but no sink. Requires a persistent Store.
 func (r *FileRunner) RunFileProcessOnly(ctx context.Context, flowName string, tools []tool.Tool, inputPath, targetLang string) error {
-	reg := r.cfg.FormatReg
-
-	var fmtName registry.FormatID
-	if r.cfg.DetectFormat != nil {
-		fmtName = r.cfg.DetectFormat(inputPath)
-	}
-	if fmtName == "" {
-		var err error
-		// Content-aware: an extension claimed by several formats (.xliff 1.x/2.x,
-		// .xml, …) is disambiguated by the file head, not extension alone.
-		fmtName, err = reg.Detect(inputPath, registry.DetectOptions{})
-		if err != nil {
-			return fmt.Errorf("detect format for %q: %w", filepath.Base(inputPath), err)
-		}
-	}
-
-	reader, err := reg.NewReader(fmtName)
+	reader, _, err := r.inputReader(inputPath)
 	if err != nil {
-		return fmt.Errorf("no reader for %q: %w", fmtName, err)
+		return err
 	}
-
-	if r.cfg.ConfigureReader != nil {
-		if err := r.cfg.ConfigureReader(reader, fmtName); err != nil {
-			reader.Close()
-			return fmt.Errorf("configure reader for %q: %w", fmtName, err)
-		}
-	}
-
 	return r.RunFileToStore(ctx, flowName, tools, inputPath, targetLang, reader)
+}
+
+// RunFileDiscard detects the format, creates and configures a reader, runs the
+// tool chain and keeps nothing: the run of a `none` sink (AD-026 §3). The steps
+// still report what they find.
+func (r *FileRunner) RunFileDiscard(ctx context.Context, flowName string, tools []tool.Tool, inputPath, targetLang string) error {
+	reader, _, err := r.inputReader(inputPath)
+	if err != nil {
+		return err
+	}
+	return r.RunReaderDiscard(ctx, flowName, tools, inputPath, targetLang, reader)
 }
 
 // configureWriter gives writer the run's encoding, so it writes back in the
@@ -823,6 +832,23 @@ func (r *FileRunner) RunFileToStore(ctx context.Context, flowName string, tools 
 			return fmt.Errorf("process-only run: %w", err)
 		}
 	}
+	return r.runUnwritten(ctx, flowName, tools, inputPath, targetLang, reader)
+}
+
+// RunReaderDiscard is RunFileDiscard with a reader the caller has configured.
+// The reader is closed by this method. A persistent store would keep the work of
+// the steps, so the run refuses one.
+func (r *FileRunner) RunReaderDiscard(ctx context.Context, flowName string, tools []tool.Tool, inputPath, targetLang string, reader format.DataFormatReader) error {
+	if r.cfg.Store != nil && r.cfg.Store.Capabilities().Persistent {
+		reader.Close()
+		return errors.New("a run that keeps nothing takes no persistent block store")
+	}
+	return r.runUnwritten(ctx, flowName, tools, inputPath, targetLang, reader)
+}
+
+// runUnwritten reads the input and runs the tool chain with no writer. What the
+// run keeps is what its store keeps.
+func (r *FileRunner) runUnwritten(ctx context.Context, flowName string, tools []tool.Tool, inputPath, targetLang string, reader format.DataFormatReader) error {
 	ctx = r.overlayScope(ctx, inputPath)
 
 	// A merge reads this document with its skeleton wired and finds the overlays
@@ -855,10 +881,10 @@ func (r *FileRunner) RunFileToStore(ctx context.Context, flowName string, tools 
 	return r.runProcessOnly(ctx, flowName, tools, targetLang, r.seededFeed(inputPath, sliceFeed(parts)))
 }
 
-// runProcessOnly builds the flow (with the implicit commit-targets step), runs
-// the executor against the persistent store, and feeds it from `feed` (a cache
-// replay or a buffered slice) while draining the output. It is a process-only run
-// that commits `targets/<locale>` overlays and writes no file. `feed` closes inCh.
+// runProcessOnly builds the flow, runs the executor, and feeds it from `feed` (a
+// cache replay or a buffered slice) while draining the output, so it writes no
+// file. With a store, the implicit commit-targets step commits the
+// `targets/<locale>` overlays to it. `feed` closes inCh.
 // seededFeed applies SeedBlockState to each block feed yields, under
 // sourcePath, before the first tool sees it: the process-only twin of the
 // relay in runExecuteWrite. Without a hook it returns feed.
@@ -909,7 +935,9 @@ func (r *FileRunner) runProcessOnly(ctx context.Context, flowName string, tools 
 	// persisted as targets/<locale> overlays for a later merge. Bespoke
 	// SessionTools already wrote their overlay; this step idempotently re-affirms
 	// the same key from the block's final target text.
-	fb.AddTool(newCommitTargetsTool(model.LocaleID(targetLang)))
+	if r.cfg.Store != nil {
+		fb.AddTool(newCommitTargetsTool(model.LocaleID(targetLang)))
+	}
 	f, err := fb.Build()
 	if err != nil {
 		return fmt.Errorf("build flow: %w", err)

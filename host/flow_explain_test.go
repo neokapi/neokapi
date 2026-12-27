@@ -2,8 +2,77 @@ package host
 
 import (
 	"bytes"
+	"context"
 	"testing"
+
+	"github.com/neokapi/neokapi/core/flow"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// sinkOf resolves the sink a run with this -o has, outside a project.
+func sinkOf(t *testing.T, inputs []string, output string) runSink {
+	t.Helper()
+	a := &App{}
+	a.InitRegistries()
+	cmd := NewEnvCommand(context.Background(), "run")
+	a.AddFlowRunFlags(cmd)
+	if output != "" {
+		require.NoError(t, cmd.Flags().Set("output", output))
+	}
+	sink, err := a.resolveRunSink(cmd, nil, inputs)
+	require.NoError(t, err)
+	return sink
+}
+
+// With no -o and no sink: in the flow, a run in a project keeps its result
+// there and a run outside one writes a file. A convergence pass writes files in
+// either place, whatever the flow declares.
+func TestResolveRunSink(t *testing.T) {
+	declared := &flow.StepsSpec{Sink: "none"}
+	inProject := &project.ProjectContext{Project: &project.KapiProject{}}
+	for _, tt := range []struct {
+		name     string
+		project  *project.ProjectContext
+		spec     *flow.StepsSpec
+		output   []string // the values -o is set to, in order
+		converge bool
+		want     flow.BindingKind
+	}{
+		{name: "outside a project", want: flow.BindingFile},
+		{name: "in a project", project: inProject, want: flow.BindingStore},
+		{name: "sink of the flow", project: inProject, spec: declared, want: flow.BindingNone},
+		{name: "-o over the sink of the flow", project: inProject, spec: declared, output: []string{"a.json"}, want: flow.BindingFile},
+		{name: "empty -o asks for the default file", project: inProject, spec: declared, output: []string{""}, want: flow.BindingFile},
+		{name: "convergence pass", project: inProject, spec: declared, converge: true, want: flow.BindingFile},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			a := &App{}
+			a.InitRegistries()
+			a.ProjectContext, a.convergeWriteFiles = tt.project, tt.converge
+			cmd := NewEnvCommand(context.Background(), "run")
+			a.AddFlowRunFlags(cmd)
+			for _, out := range tt.output {
+				require.NoError(t, cmd.Flags().Set("output", out))
+			}
+			sink, err := a.resolveRunSink(cmd, tt.spec, []string{"en.json"})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, sink.Kind())
+		})
+	}
+}
+
+// A store sink needs a project to keep the result in.
+func TestResolveRunSinkStoreOutsideAProject(t *testing.T) {
+	a := &App{}
+	a.InitRegistries()
+	cmd := NewEnvCommand(context.Background(), "run")
+	a.AddFlowRunFlags(cmd)
+	require.NoError(t, cmd.Flags().Set("output", "store:"))
+	_, err := a.resolveRunSink(cmd, nil, []string{"en.json"})
+	require.ErrorContains(t, err, "this run has none")
+}
 
 func TestExplainBindings(t *testing.T) {
 	tests := []struct {
@@ -23,7 +92,7 @@ func TestExplainBindings(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			if err := explainBindings(&buf, tt.flow, tt.inputs, tt.output); err != nil {
+			if err := explainBindings(&buf, tt.flow, tt.inputs, sinkOf(t, tt.inputs, tt.output)); err != nil {
 				t.Fatalf("explainBindings: %v", err)
 			}
 			if got := buf.String(); got != tt.want {
@@ -63,7 +132,7 @@ func TestExplainProjectFlowRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			if err := explainProjectFlowRun(&buf, tt.flow, tt.inputs, tt.output, tt.locales); err != nil {
+			if err := explainProjectFlowRun(&buf, tt.flow, tt.inputs, sinkOf(t, tt.inputs, tt.output), tt.locales); err != nil {
 				t.Fatalf("explainProjectFlowRun: %v", err)
 			}
 			if got := buf.String(); got != tt.want {

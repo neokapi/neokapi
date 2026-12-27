@@ -367,6 +367,9 @@ type FlowRunOutput struct {
 	// the run landed `targets/<locale>` overlays in the project block store
 	// instead of writing an output file.
 	ProcessOnly bool `json:"process_only,omitempty"`
+	// Discarded reports a run whose output is `none`: the steps ran, and
+	// nothing is written.
+	Discarded bool `json:"discarded,omitempty"`
 	// ParseCacheOff is why the parse cache was off for the run, which then
 	// parsed every file; "" when it was on.
 	ParseCacheOff string `json:"parse_cache_off,omitempty"`
@@ -378,6 +381,11 @@ func (o FlowRunOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w,
 			"Committed overlays for %s to the project store. Run `kapi merge` to write target files.\n",
 			s.Accent.Render(filepath.Base(o.InputPath)))
+		return nil
+	}
+	if o.Discarded {
+		fmt.Fprintf(w, "Flow %s completed: read %s and wrote nothing\n",
+			s.Accent.Render(o.FlowName), o.InputPath)
 		return nil
 	}
 	if o.FilesProcessed > 0 {

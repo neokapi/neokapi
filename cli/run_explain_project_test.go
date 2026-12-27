@@ -94,8 +94,8 @@ func TestRunProjectFlow_ExplainIsDryRun(t *testing.T) {
 
 	// The plan uses the source → sink binding vocabulary explainBindings
 	// renders, one line per resolved input, plus the locale passes.
-	assert.Contains(t, out, "flow sidecars: file("+filepath.Join(root, "src", "locales", "en", "a.json")+") → file")
-	assert.Contains(t, out, "flow sidecars: file("+filepath.Join(root, "src", "locales", "en", "b.json")+") → file")
+	assert.Contains(t, out, "flow sidecars: file("+filepath.Join(root, "src", "locales", "en", "a.json")+") → store")
+	assert.Contains(t, out, "flow sidecars: file("+filepath.Join(root, "src", "locales", "en", "b.json")+") → store")
 	assert.Contains(t, out, "locales: fr-FR, de-DE")
 
 	assertNoRunSideEffects(t, root, "fr-FR", "de-DE")
@@ -112,7 +112,7 @@ func TestRunProjectFlow_ExplainSingleInput(t *testing.T) {
 	out, err := runRunCmd(t, a, recipe, "sidecars", "-i", src, "--target-lang", "fr-FR", "--explain")
 	require.NoError(t, err, "output: %s", out)
 
-	assert.Contains(t, out, "flow sidecars: file("+src+") → file")
+	assert.Contains(t, out, "flow sidecars: file("+src+") → store")
 	assert.Contains(t, out, "locales: fr-FR")
 
 	assertNoRunSideEffects(t, root, "fr-FR")
