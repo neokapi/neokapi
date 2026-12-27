@@ -191,6 +191,6 @@ Most are also reachable from the repo root as `make -C bowrain <target>`.
 ## License
 
 The Bowrain platform uses [AGPL-3.0](LICENSE). The [CLI plugin](plugin/LICENSE)
-and [mobile client](mobile/LICENSE) each have an Apache-2.0 license.
+and [mobile client](mobile/LICENSE) each carry an Apache-2.0 license.
 `make -C .. check-module-boundaries` checks the Go and frontend imports
 across these boundaries.

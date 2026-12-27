@@ -1,7 +1,7 @@
 ---
 sidebar_position: 2
 title: Send files to a translator
-description: "Export the text for a translator as XLIFF or PO, merge the returned files into your project, and see what happens when the original changed in the meantime. Also: put a whole job in one .kpz file."
+description: "Export the text for a translator as XLIFF or PO, merge the returned files into your project, and see what happens when the original changed in the meantime. Also: carry a whole job in one .kpz file."
 keywords: [kapi extract, kapi merge, XLIFF, PO, gettext, CAT tool, TMS, translator, agency, conflict_policy, stale, kpz, workspace]
 ---
 
@@ -108,14 +108,14 @@ merge.
 | Format | For |
 | --- | --- |
 | XLIFF 2.2 (default) | most translation tools. `--xliff-version 2.0` for an older one |
-| PO | gettext tools. It cannot store sentences as separate parts, so a project with `segmentation.source: true` needs XLIFF |
+| PO | gettext tools. It cannot hold sentences as separate parts, so a project with `segmentation.source: true` needs XLIFF |
 | KPZ (`--format kpz`) | a person who uses kapi too. It also has the terms and the reused translations |
 
 For terms and content memory alone, use [TBX and TMX](/reference/serialization/choosing).
 
 ## Without a project: one file for the whole job {#one-file}
 
-A `.kpz` file contains the texts, the translations so far and the settings of a job. You
+A `.kpz` file holds the texts, the translations so far and the settings of a job. You
 can stop, send the file to another machine and go on there.
 
 ```bash
@@ -149,6 +149,6 @@ Try it in your browser: work, pack, and open the file as if on another machine.
 ## Next {#next}
 
 - [Review and approve](/kapi/recipes/review-and-approve).
-- [Choosing a format](/reference/serialization/choosing): what each one can contain.
+- [Choosing a format](/reference/serialization/choosing): what each one can hold.
 - [`kapi extract`](/reference/commands/extract) and [`kapi
   merge`](/reference/commands/merge): every option.

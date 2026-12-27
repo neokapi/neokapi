@@ -10,6 +10,10 @@ rules:
     severity: minor
     reports: A thing with a verb that fits only a person, such as "the file says" or "a rule named by the project". The finding quotes the subject with its verb, and suggests verbs that fit.
     fix: Use the verb for what happens. A file sets or contains a value, a page shows it, a program returns or rejects something.
+  - id: wording.project-verb
+    severity: minor
+    reports: A thing with a verb that your project does not use for things, from `defaults.wording.verbs`. The finding quotes the subject with its verb, and suggests the verbs you listed.
+    fix: Use one of the verbs in the suggestion.
 overview: |
   Ťĥé **Ṕĺàîñ Ŵöŕḋîñĝ** ćĥéćḱ ḟîñḋš šéñťéñćéš îñ ŵĥîćĥ à ťĥîñĝ àćťš ĺîḱé à
   ṕéŕšöñ. ÀÎ ḿöḋéĺš ŵŕîťé šüćĥ šéñťéñćéš öḟťéñ, àñḋ ťĥéý ĥîḋé ŵĥàť ĥàṕṕéñš:
@@ -43,6 +47,8 @@ parameters:
     description: "Ŵöŕḋš ťĥàť ḿéàñ à ṕéŕšöñ îñ ýöüŕ ćöñťéñť, àĺťĥöüĝĥ ťĥé ćĥéćḱ ĺîšťš ťĥéḿ àš ťĥîñĝš. À ŕéšťàüŕàñť àḋḋš `server`."
   defaults.wording.things:
     description: "Ŵöŕḋš ťö ťŕéàť àš ťĥîñĝš îñ àḋḋîťîöñ ťö ťĥé ḃüîĺť-îñ ĺîšť, šüćĥ àš ťĥé ñàḿéš öḟ ýöüŕ ṕŕöḋüćťš."
+  defaults.wording.verbs:
+    description: "Ṽéŕḃš ýöüŕ ṕŕöĵéćť ḋöéš ñöť üšé ḟöŕ à ťĥîñĝ, éàćĥ ŵîťĥ ťĥé ṽéŕḃš ťö üšé îñšťéàḋ. Ŵîťĥ `hold` šéť ťö `[contain, have]`, \"Ťĥé ḟîĺé ĥöĺḋš ťĥé ťéŕḿš\" îš ŕéṕöŕťéḋ."
 limitations:
   - "Ŕéàḋš Éñĝĺîšĥ öñĺý. Îñ à ṕŕöĵéćť ŵîťĥ àñöťĥéŕ šöüŕćé ĺàñĝüàĝé ťĥé ćĥéćḱ îš šḱîṕṕéḋ, àñḋ ťĥé ŕéṕöŕť ĝîṽéš ťĥé ŕéàšöñ."
   - "Ŕéàḋš ŵöŕḋ ĺîšťš ŕàťĥéŕ ťĥàñ ĝŕàḿḿàŕ. Îť ḿîššéš à šéñťéñćé ŵĥöšé šüḃĵéćť îť ḋöéš ñöť ĥàṽé öñ îťš ĺîšť, àñḋ îť ĺéàṽéš à šéñťéñćé àĺöñé ŵĥéñ à ṕéŕšöñ šťàñḋš îñ ťĥé šàḿé ćĺàüšé."

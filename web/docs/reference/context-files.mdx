@@ -9,7 +9,7 @@ keywords: [context file, kapictx, slot kind, max_chars, translator note, block e
 
 A context file describes the content beside it: the kind of
 slot a text fills, an exact limit, a note for the translator, text that stays
-as written, and the point the content is at. The [project
+as written, and the point the content sits at. The [project
 manifest](project-manifest.mdx) covers whole folders and files. A context file covers
 parts of a file too.
 
@@ -53,11 +53,11 @@ blocks:
 | `kind`        | string | The slot kind the text fills, such as `button`, `label` or `heading`. It selects the surface profile's guidance |
 | `max_chars`   | int    | An exact hard character limit on the source. A translation may run longer by its language's allowance. A text over it fails |
 | `max_lines`   | int    | An exact hard line limit, source and translation alike |
-| `note`        | string | A note for the translator. The translate prompt includes it with the text |
+| `note`        | string | A note for the translator. The translate prompt carries it with the text |
 | `translate`   | bool   | `false` keeps the text as written in every language. The translation tools leave it alone |
 | `coordinates` | map    | The point on the axes `kapi.yaml` declares, overlaid per axis on the collection's and the content item's |
-| `channel`     | string | The channel the content is at, a qualified `profile/channel` `kapi.yaml` declares |
-| `blocks`      | list   | Entries for blocks of one file. Only a file's context file can contain them |
+| `channel`     | string | The channel the content sits at, a qualified `profile/channel` `kapi.yaml` declares |
+| `blocks`      | list   | Entries for blocks of one file. Only a file's context file holds them |
 
 A context file binds no governance. Bind a voice, a terms store or a surface
 at a point in [`kapi.yaml`](project-manifest.mdx#profiles-and-channels), and place
@@ -84,7 +84,7 @@ file already records where a string ships:
 | -------------------- | ------------- |
 | `androidxml.product` | The `product` attribute of an Android string, such as `tablet` |
 | `restype`            | The `restype` attribute of an XLIFF 1.2 unit, such as `x-tab` or `button` |
-| `figma.frame`        | The frames a Figma text is in, outermost first and joined by `/`, such as `Settings/Save button` |
+| `figma.frame`        | The frames a Figma text sits in, outermost first and joined by `/`, such as `Settings/Save button` |
 
 The two variants of an Android string share a key, so a signal is the only
 way to tell them apart:
@@ -97,17 +97,17 @@ blocks:
 ```
 
 An entry's `channel:` or `coordinates:` places the matching blocks at a point
-of their own. A placed block is checked under the voice, terms, surface and
-limits of that point. To place a block at two points,
+of their own. A placed block is checked under the voice and terms of that
+point and held to its surface and limits. To place a block at two points,
 write an entry for each. A block placed at several points is checked under
 each, and every finding shows its point. When those points bind different
 voice profiles, `kapi check` reports `voice.points-conflict` for the block
 and does not fail on it.
 
 `kapi up` and the translation tools draft a placed block under the voice,
-terms and limits of the point it is at. A block placed at several points is
-drafted under the voice of the file's own point, with the smallest of the
-points' limits and every term rule of each point.
+terms and limits of the point it sits at. A block placed at several points is
+drafted under the voice of the file's own point, held to the smallest of the
+points' limits, and to every term rule of each point.
 
 ## Precedence {#precedence}
 
@@ -124,7 +124,7 @@ A fact can be stated at several scopes. From the narrowest:
 For `kind`, `note`, `translate`, `channel` and each coordinate, the narrowest
 scope that sets a value is used. Limits are different: every limit at every
 scope applies, and the strictest wins. A narrower scope can tighten a limit
-and never loosen it. In the example above, a `nav.*` label is limited to 24
+and never loosen it. In the example above, a `nav.*` label is held to 24
 characters, and a block no entry matches to the file's 200.
 
 When no scope sets a kind, kapi uses the first segment of the block's key
@@ -134,14 +134,14 @@ when that is a kind the surface declares (`button.save`).
 
 kapi reads the `.kapictx.yaml` files when it loads the project: the folder files on
 the way from the project root to each content item, and every context file in
-the folders where a file of the item's pattern can be. Hidden folders,
+the folders where a file of the item's pattern can sit. Hidden folders,
 `node_modules`, the folders listed in `.kapiignore` and the folders matched by an `exclude:`
 entry ending in `/**` are skipped.
 
 - The facts are part of the block's governing context. Changing a context
   file makes the translations drafted under the old facts stale.
-- `kapi push` sends the `.kapictx.yaml` files with the governance in `kapi.yaml`, so the
-  server applies the same facts to each block as the checkout.
+- `kapi push` carries the `.kapictx.yaml` files with the governance in `kapi.yaml`, so the
+  server holds each block to the same facts as the checkout.
 - A block with `translate: false` is not translatable. Its target keeps the
   source text, and `kapi status`, coverage and the quality checks count no
   work for it: no `qa.empty-target`, no untranslated block. A redact step
@@ -165,7 +165,7 @@ at the first `kapi.yaml` it finds.
 ## Moving from `kapi.yaml` {#moving-from-kapi-yaml}
 
 A content item no longer takes `constraints:` or `blocks:`. A `kapi.yaml` that
-contains either fails to load, and the error gives the context file to move the
+holds either fails to load, and the error gives the context file to move the
 values to:
 
 ```yaml

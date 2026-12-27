@@ -29,7 +29,7 @@ make up the [content model](/framework/content-model).
 | **Anchor** | Where an Overlay or a Finding attaches: a path into the Block's Runs with a start and end offset, or a key. The annotation survives edits to the text around it and can be re-resolved after the Runs change. | | [Content Model](/framework/content-model) |
 | **Resource** | The payload of a Part: a Block, Data, or Media. | The Part is the envelope; the Resource is the letter | [Content Model](/framework/content-model) |
 | **Data** | Structure that is never translated but must survive the round trip, such as keys, attributes and layout. | | [Content Model](/framework/content-model) |
-| **Media** | Binary content, such as an image or an audio or video clip, passed through the pipeline. | | [Content Model](/framework/content-model) |
+| **Media** | Binary content, such as an image or an audio or video clip, carried through the pipeline. | | [Content Model](/framework/content-model) |
 
 ## Vocabularies and inline codes {#vocabularies-and-inline-codes}
 
@@ -55,14 +55,14 @@ make up the [content model](/framework/content-model).
 | **Content memory** | A store of already settled content: source segments paired with the targets produced for them, matched exactly or fuzzily to reuse past work. | [Content memory](/framework/content-memory) |
 | **Terms store** | A store of approved terminology used to keep term renderings consistent. | [Terminology](/framework/terminology) |
 | **Voice profile** | The tone, style measures and pattern rules content is checked and produced against (`core/profile`). Word rules are terms. | [Voice](/framework/checks/voice) |
-| **Point** (coordinates) | The position of a piece of content in a project's context space, on axes such as brand and product. A voice profile, a terms store and gates are bound at a point, and all content at that point follows them. | [Projects](/kapi/projects) |
+| **Point** (coordinates) | Where a piece of content sits in a project's context space, on axes such as brand and product. A voice profile, a terms store and gates are bound at a point, and all content at that point follows them. | [Projects](/kapi/projects) |
 
 ## Checks {#checks}
 
 | Term | Definition | Covered in |
 | --- | --- | --- |
 | **Check** | A test that runs over content and emits findings, the content analogue of a unit test. | [Checks](/framework/checks) |
-| **Finding** | A single issue a check reports, anchored to where it occurs and marked as failing the check or as report-only. Findings are attached to the content as overlays. | [Checks](/framework/checks) |
+| **Finding** | A single issue a check reports, anchored to where it occurs and marked as failing the check or as report-only. Findings travel with the content as overlays. | [Checks](/framework/checks) |
 
 :::note Project vocabulary
 The project manifest (`kapi.yaml`) and its model are framework code (`core/project`), as

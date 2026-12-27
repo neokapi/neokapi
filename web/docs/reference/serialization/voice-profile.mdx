@@ -1,7 +1,7 @@
 ---
 sidebar_position: 8
 title: Voice profile
-description: "The voice profile: a YAML document describing tone, style measures, pattern rules and worked examples, how kapi.yaml binds one, the word rules a voice file may contain as terms, and the locale, channel and persona overrides."
+description: "The voice profile: a YAML document describing tone, style measures, pattern rules and worked examples, how kapi.yaml binds one, the word rules a voice file may carry as terms, and the locale, channel and persona overrides."
 keywords:
   [
     voice profile,
@@ -21,7 +21,7 @@ A voice profile describes how a project's content should sound: its tone, its
 style measures and pattern rules, and worked examples of the voice being got
 right and wrong. Voice checks score content against it, and generation steps
 are steered by it. Word rules ("write this, not that") are
-[terms](/reference/serialization/terms); a voice file may contain them beside the
+[terms](/reference/serialization/terms); a voice file may carry them beside the
 voice under `terms:` (see [Word rules](#term-rules)).
 
 It is the one serialization in this family written in **YAML**; the others are
@@ -37,9 +37,9 @@ a command, canonicalized for hashing. A voice profile is the opposite: it is
 **authored and edited by a person**, and it is mostly prose. Tone descriptions,
 style rules, and the worked examples are multi-line English text.
 
-YAML represents multi-line prose without escaping it, allows comments explaining
+YAML carries multi-line prose without escaping it, allows comments explaining
 *why* a rule exists, and diffs a reworded paragraph legibly. JSON does none of
-those well. The type also has JSON tags, so the same profile serializes to
+those well. The type also carries JSON tags, so the same profile serializes to
 JSON when it moves over an API or into a store; the YAML is the authoring
 form. `kapi voice edit` opens the stored profile as this YAML, validates what
 you save, and reads it back into the store as one recorded change.
@@ -77,14 +77,14 @@ more than one is an error.
 | `locales` | map | Per-locale overrides, keyed by locale id (see [Overrides](#overrides)). |
 | `channels` | map | Per-channel overrides. |
 | `personas` | map | Per-persona overrides. |
-| `constraints` | Constraint[] | Content rules that apply at every point the voice governs (see [Constraints](#constraints)). |
+| `constraints` | Constraint[] | Content rules the voice carries at every point it governs (see [Constraints](#constraints)). |
 | `autonomy` | object | How far automated steps may act on the profile (see [Autonomy](#autonomy)). |
 | `min_score` | int | The compliance bar, 0–100 (see [The compliance bar](#the-compliance-bar)). |
 | `version`, `version_note` | int, string | Profile revision and a note describing it. |
 | `created_at`, `updated_at`, `created_by` | two timestamps and a string | Provenance. |
 | `workspace_id` | string | Set when the profile came from a workspace. |
 
-A voice file may also contain a top-level `terms:` list of word rules beside these
+A voice file may also hold a top-level `terms:` list of word rules beside these
 fields (see [Word rules](#term-rules)). The list belongs to the file, not to the
 profile, and importing the file moves it into the project's terms.
 
@@ -161,18 +161,18 @@ comment is not a word.
 
 | Field | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `sentence_words` | int | 50 | The most words a sentence may have. A sentence over it is a finding. |
-| `comment_words` | int | 100 | The most words a comment that documents no declaration may have. |
-| `doc_words` | int | 150 | The most words a declaration's doc comment may have. |
-| `package_doc_words` | int | 300 | The most words the doc comment of a package or module may have. |
+| `sentence_words` | int | 50 | The most words a sentence may hold. A sentence over it is a finding. |
+| `comment_words` | int | 100 | The most words a comment that documents no declaration may hold. |
+| `doc_words` | int | 150 | The most words a declaration's doc comment may hold. |
+| `package_doc_words` | int | 300 | The most words the doc comment of a package or module may hold. |
 | `density.ratio` | number | 1 | The most comment lines a change may add for each code line it adds. |
 | `density.min_comment_lines` | int | 8 | How many comment lines a change adds before `density.ratio` applies. |
 | `fails` | bool | false | Makes a sentence over `sentence_words`, a comment over a length limit and a change over the density limit fail a check. Unset, the limits are style measures and every finding they raise reports. |
 
 A comment over a length limit is a finding, and so is a change over the
 density limit. Density is measured in a check scoped to a diff: it counts the
-lines the change adds to each file, a comment line being one that contains a
-comment and nothing else and a code line one that contains anything outside a
+lines the change adds to each file, a comment line being one that holds a
+comment and nothing else and a code line one that holds anything outside a
 comment. The package or module doc comment, a directive and a blank line count
 as neither, so a new package's doc comment is never dense. A check over whole
 files reports density as unsupported. Each limit is a positive
@@ -194,11 +194,11 @@ about it.
 
 ### Constraints {#constraints}
 
-A constraint is a rule about content that applies on every channel and for every
-persona the profile governs. Each one has an `id`, a positive `version`, a
+A constraint is a rule about content that holds on every channel and for every
+persona the profile governs. Each one carries an `id`, a positive `version`, a
 `source` reference and a `statement`, and one of three kinds:
 
-| `kind` | What it requires | Fails a check |
+| `kind` | What it holds | Fails a check |
 | --- | --- | --- |
 | `prohibited_pattern` | No text matches `regex`. | When it matches. |
 | `guidance` | A requirement rendered into the guide a writer or a model reads. | Never: no check verifies its meaning. |
@@ -247,13 +247,13 @@ check source content, a word rule or a voice pattern that matches only words
 a reader marked as written in another language is not reported, and the
 analyzer's record in the JSON report gives the count. Those words are checked
 against the terms store in their own language instead: a forbidden French
-term inside a French quotation fails the check, and the finding has the
+term inside a French quotation fails the check, and the finding carries the
 language in its `language` metadata.
 
 ### Word rules {#term-rules}
 
-A voice profile contains no word list. Every word rule is a term, and a voice file
-may contain its rules beside the voice under a top-level `terms:` list, as the
+A voice profile holds no word list. Every word rule is a term, and a voice file
+may carry its rules beside the voice under a top-level `terms:` list, as the
 starter packs do. [`kapi store import`](/reference/commands/store-import)
 and `kapi voice import` move the list into the project's terms and report how
 many rules they moved. Where a starter pack is bound as the voice, its terms
@@ -268,7 +268,7 @@ replacement. Abbreviations are dropped.
 
 Each entry under `terms:` is a **TermRule**. The same shape is what a flow step
 or `defaults.tools` accepts under `term_rules:` for `term-check`, `translate`,
-`recycle`, `dnt-check` and `pseudo-translate`, so a rule in a voice file
+`recycle`, `dnt-check` and `pseudo-translate`, so a rule carried by a voice file
 and a rule handed to a tool read identically.
 
 A rule matches whole words. It never matches inside a placeholder's name, a URL
@@ -287,7 +287,7 @@ leaves `docs.example.com` alone and still matches "the docs page".
 | `forms` | string[] | The other surface shapes the term takes (inflections, declensions, conjugations), matched alongside `term`. Matching is exact, so the forms are declared rather than derived; `kapi terms expand` requests them from a model in the term's language and writes them onto the term for review. |
 | `case_sensitive` | bool | Whether the term and its forms match in their own casing. Unset, a rule whose `replacement` is capitalised matches case-sensitively, as a product name does (`term: QuickCast`, `replacement: Quickcast` flags `QuickCast` and leaves a lower-case URL slug `quickcast` alone), and so does a rule whose `term` differs from its `replacement` only in case (`term: Ripgrep`, `replacement: ripgrep`); any other rule matches regardless of case. `true` or `false` overrides the default. `term-check` compares a source term with a replacement in another language, so it matches in the term's own casing only when this is `true`. |
 | `replacement_forms` | string[] | Other forms of `replacement` in the language it is written in, such as the plural. `term-check` accepts a translation that contains any of them. |
-| `accepted` | object[] | Further wordings that satisfy the rule, each with `text` and optional `forms`: the admitted and approved terms a concept has beside its preferred one. `replacement` stays the wording a translation should use. |
+| `accepted` | object[] | Further wordings that satisfy the rule, each with `text` and optional `forms`: the admitted and approved terms a concept carries beside its preferred one. `replacement` stays the wording a translation should use. |
 | `scope` | string | The same values a pattern's `scope` takes. Empty means everywhere. |
 
 ```yaml
@@ -317,7 +317,7 @@ terms:
 
 ### Overrides {#overrides}
 
-`locales`, `channels`, and `personas` each contain partial overrides layered onto
+`locales`, `channels`, and `personas` each hold partial overrides layered onto
 the base profile at resolution time. A profile can therefore describe the
 voice once and then vary it (terser in a push notification, more formal in
 `de-DE`, warmer for a particular persona) without duplicating the whole
@@ -326,7 +326,7 @@ document per variant.
 Resolution applies the requested locale, channel, and persona to produce one
 effective profile; the stored profile stays the single authored source.
 
-A **locale override** (`locales.<locale>`) contains:
+A **locale override** (`locales.<locale>`) carries:
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -365,7 +365,7 @@ every channel and to every persona.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `auto_promote_at_count` | int | Propose a candidate rule for review once this many corrections support it. A proposed rule fails no check until a person keeps it. `0` (the default) proposes nothing. |
+| `auto_promote_at_count` | int | Propose a candidate rule for review once this many corrections stand behind it. A proposed rule fails no check until a person keeps it. `0` (the default) proposes nothing. |
 
 ### The compliance bar {#the-compliance-bar}
 
@@ -384,7 +384,7 @@ historical scores stay comparable.
 - **Scores and findings.** Those are check results computed against the
   profile, stored with the content or the run, and never written back here.
 - **The store it came from.** A profile document is one profile; the voice store
-  contains every profile of a project (`voice.db` for a standalone store; inside a
+  holds every profile a project has (`voice.db` for a standalone store; inside a
   project, the voice tables of the [project store](/kapi/project-store)).
 - **Locale-specific *content*.** Overrides adjust voice, never copy. Translated
   strings belong in the deliverable.

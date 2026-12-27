@@ -114,7 +114,7 @@ start with the [Go quickstart](/framework/go-quickstart). The framework rests on
 a few concepts, each with its own page:
 
 - **[Content Model](/framework/content-model)**: the format-independent
-  representation. A document becomes a stream of `Part`s that contain layers, blocks,
+  representation. A document becomes a stream of `Part`s carrying layers, blocks,
   runs, overlays, data, and media. Embedded content (HTML inside JSON, CDATA in
   XML) is modeled as nested layers, each with its own format.
 - **[Formats](/framework/formats)**: paired readers and writers that produce and

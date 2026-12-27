@@ -22,20 +22,20 @@ import { KbfExplorer } from "@site/src/components/Lab/KbfExplorer";
 # Content bundle (`.kbf.json`)
 
 The **content bundle** is the JSON serialization of neokapi's
-[content model](/framework/content-model): a set of `Document`s, each with
+[content model](/framework/content-model): a set of `Document`s, each holding
 `Block`s whose content is a set of peer **editions**, each a flat sequence of
 `Run`s: the source, and every translation or other edition of it. Its marker
 segment and Go package are both `kbf`, for Kapi Bundle Format.
 
 The normative schema comes first, followed by
-[worked examples](#worked-examples) of every run kind. For how the bundle
-relates to kapi's other formats, start with the
+[worked examples](#worked-examples) of every run kind. For where the bundle
+sits among kapi's other formats, start with the
 [overview](/reference/serialization/overview).
 
 ## Authoring and exchange, not runtime {#authoring-and-exchange-not-runtime}
 
 A content bundle is an **authoring and exchange** format, not a runtime
-catalog. It is heavy by design: it has the data shape that lets
+catalog. It is heavy by design: it carries the data shape that lets
 translators work, that tools round-trip, and that a review platform can
 persist. That richness is waste at runtime, where the only operation is
 `(scope, source) → translated`. Compile it down to an established runtime
@@ -74,7 +74,7 @@ implementations.
 
 ## Versioning {#versioning}
 
-The current schema version is `2.0`, given in the `schemaVersion` field of
+The current schema version is `2.0`, carried in the `schemaVersion` field of
 every file. Versions follow a `MAJOR.MINOR` contract:
 
 - **Major** means a breaking change. A consumer **must reject** a file whose
@@ -87,20 +87,20 @@ A reader validates the envelope on load: it rejects any document whose `kind` is
 not `kapi-bundle` and any `schemaVersion` whose major it does not read.
 
 Both implementations read schema `1.0` as well as `2.0`, and write `2.0`. In
-schema `1.0` a block had its source runs under `source`, its translations
+schema `1.0` a block carried its source runs under `source`, its translations
 in a `targets` map from locale to runs, and how each was produced in a
 `targetOrigins` map from locale to origin. A reader turns such a block into the
 editions it describes:
 
 - `source` becomes the source edition, under the empty key;
-- each `targets` entry becomes the edition under its locale, with the
+- each `targets` entry becomes the edition under its locale, carrying the
   `targetOrigins` entry for that locale as its `origin`;
 - a `targets` entry under the empty locale becomes the `unlabelled` edition;
 - a `targetOrigins` entry for a locale with no target describes nothing and is
   dropped.
 
-The file then has `schemaVersion` `2.0`, so writing it again writes the
-current schema. A block that has both `editions` and `source` or `targets`
+The file then carries `schemaVersion` `2.0`, so writing it again writes the
+current schema. A block that carries both `editions` and `source` or `targets`
 is rejected. A writer stamps `2.0` on any file whose version is not a minor of
 major 2, because the blocks it writes are in schema 2.
 
@@ -219,7 +219,7 @@ Hints for rendering a representative preview of a block.
 | `storyId`      | string                 | Storybook story identifier. Omitted when empty.                                 |
 | `snapshotPath` | string                 | Path to a rendered snapshot. Omitted when empty.                                |
 | `sampleValues` | map&lt;string, any&gt; | Sample values for placeholders, keyed by placeholder name. Omitted when absent. |
-| `screens`      | string[]               | Screens the text was shown on in the running product, each a `/`-separated path, sorted. Review context only. Omitted when empty. |
+| `screens`      | string[]               | Screens the text was seen on in the running product, each a `/`-separated path, sorted. Review context only. Omitted when empty. |
 
 ### Placeholder {#placeholder}
 
@@ -264,7 +264,7 @@ conditional JSX expression, a `<br/>`, an icon, a redaction, and so on.
 | `type`        | string         | yes      | Producer-specific run type, e.g. `"jsx:var"`, `"jsx:node"`.                               |
 | `subType`     | string         | no       | Finer classification, e.g. `"number"`, `"string"`. Omitted when empty.                    |
 | `data`        | string         | yes      | The original token the reader captured, e.g. `"{count}"`.                                 |
-| `equiv`       | string         | yes      | Equivalence name; the placeholder this run represents.                                    |
+| `equiv`       | string         | yes      | Equivalence name; the placeholder this run stands for.                                    |
 | `disp`        | string         | no       | Short display label for chips. Falls back to `equiv`. Omitted when empty.                 |
 | `constraints` | RunConstraints | no       | Per-run editing constraints (see [RunConstraints](#runconstraints)). Omitted when absent. |
 
@@ -287,8 +287,8 @@ A paired code is split into an opening run (`pcOpen`) and a closing run
 (`pcClose`) that share the same `id` within a runs scope. They wrap the content
 between them, the analogue of an opening and closing HTML/JSX tag.
 
-`pcOpen` has the same fields as `ph` (`id`, `type`, `subType`, `data`,
-`equiv`, `disp`, `constraints`). `pcClose` has `id`, `type`, `subType`,
+`pcOpen` carries the same fields as `ph` (`id`, `type`, `subType`, `data`,
+`equiv`, `disp`, `constraints`). `pcClose` carries `id`, `type`, `subType`,
 `data`, and an optional `equiv` (repeated for locality so a renderer can render
 the closing half on its own).
 
@@ -335,7 +335,7 @@ subfilter produces a separate block, and the outer block points at it.
 
 ### plural: a structured plural construct {#plural-a-structured-plural-construct}
 
-A `plural` run stores an ICU plural construct as first-class structure: a
+A `plural` run carries an ICU plural construct as first-class structure: a
 `pivot` variable that drives selection, and a `forms` map keyed by plural form.
 Each form's value is itself a `Run[]`, so inline markup and placeholders inside a
 plural clause stay first-class.
@@ -413,25 +413,25 @@ run overrides its vocabulary defaults.
 ## Editions {#editions}
 
 A block's content is a set of peer editions in `editions`, a map from edition
-key to `Edition`. The **source edition**, under the empty key `""`, contains the
+key to `Edition`. The **source edition**, under the empty key `""`, holds the
 content the block was extracted with, in the project's `sourceLocale`; it is
-always present, empty if the block has no content. Every other edition is
+always present, empty if the block has no content. Every other edition sits
 under its own key:
 
 - a translation under its BCP-47 locale (`"fr"`, `"nb-NO"`);
 - an edition with a tone or a channel under the locale followed by
   `;tone=<value>` and `;channel=<value>` (`"fr;tone=formal"`,
-  `"en;channel=short"`), so a short English edition is stored beside the English
+  `"en;channel=short"`), so a short English edition sits beside the English
   source.
 
 Keys are sorted on the wire. A block with no edition in a language is
 untranslated in that language, and a writer leaves out any edition other than
-the source that contains no runs, whatever status it records.
+the source that holds no runs, whatever status it records.
 
-A key consists of a language, then at most one tone and one channel, each with a
+A key carries a language, then at most one tone and one channel, each with a
 value. A key with a dimension a reader does not support, such as one a later minor
 version adds, or a key with no language, refers to an edition that reader
-cannot represent. kapi reads every other edition of the block, never files that one
+cannot hold. kapi reads every other edition of the block, never files that one
 under the shorter key its text would leave (`nb;audience=kids` is never `nb`),
 and writes it back unchanged when it rewrites the bundle.
 
@@ -442,7 +442,7 @@ and writes it back unchanged when it rewrites the bundle.
 | `runs`    | Run[]      | yes      | The edition's content as a run sequence, using the same run primitives as every other edition. Written as `[]` when empty. |
 | `status`  | string     | no       | Lifecycle state: `written` or `established` for a source; `draft`, `translated` or `established` for a translation. `established` is the state `kapi status` shows as *approved*. Omitted when none is recorded. |
 | `origin`  | Origin     | no       | How the content was produced and what governed it. Omitted when it records nothing.                                       |
-| `score`   | number     | no       | The producer's quality score for a translation or other derived edition. Omitted when zero. The source has none.          |
+| `score`   | number     | no       | The producer's quality score for a translation or other derived edition. Omitted when zero. The source carries none.      |
 | `derived` | Derivation | no       | The edition this one was made from. Omitted for an edition nothing derived it from.                                        |
 
 ### Derivation {#derivation}
@@ -474,7 +474,7 @@ the content model gives them.
 | `confidence`          | number | A recognizer's confidence in [0, 1], for recognized content.                                      |
 | `profile`             | string | The context profile that governed production.                                                     |
 | `profile_version`     | string | The revision of that profile in force.                                                            |
-| `context_fingerprint` | string | A hash of the governing context as it reached the producer, so a later change can be detected.   |
+| `context_fingerprint` | string | A hash of the governing context as it reached the producer, so a later change to it can be seen. |
 
 ```json
 {
@@ -521,7 +521,7 @@ the same shape as any other edition.
 
 ## Validation {#validation}
 
-The validator reports problems as typed errors, each with a machine-readable
+The validator reports problems as typed errors, each carrying a machine-readable
 `kind`. Two checks are exposed: a structural well-formedness check over the runs
 of every edition of a block (`ValidateBlock`), and a placeholder-preservation
 check of a translation against its source (`ValidateTargetAgainstSource`).
@@ -551,9 +551,9 @@ grep- and diff-friendly. The first
 non-empty line is a header record (`"type": "header"`); every subsequent non-empty
 line is an annotation record (`"type": "annotation"`).
 
-The header contains `annotationType`, `annotationVersion`, a `producer` (`id` +
+The header carries `annotationType`, `annotationVersion`, a `producer` (`id` +
 `version`), a `created` timestamp, and `targetArchive`, the archive state the
-annotations were produced against. Each annotation record contains a `type`, an
+annotations were produced against. Each annotation record carries a `type`, an
 `id`, the `block` it is about, an `anchor` for the place inside that block, and a
 producer-specific `data` payload (the framework imposes no schema on `data`).
 
@@ -577,7 +577,7 @@ refers to the top-level runs of the block's source edition.
 <runes>}`, where `offset` is a rune offset into that run's text and defaults to
 0. A range bounded by run positions can cross run boundaries, which a flat
 character offset cannot. A phrase running through a bold segment is then one
-range, and a boundary can be on either side of a placeholder, which has no
+range, and a boundary can sit either side of a placeholder, which carries no
 text of its own.
 
 Resolving an anchor against a block either succeeds or returns one of six
@@ -734,7 +734,7 @@ code and the `count` variable, so it validates clean:
 
 #### Optional nodes {#optional-nodes}
 
-`tag-chip` has two **optional** `jsx:node` placeholders (conditional JSX
+`tag-chip` carries two **optional** `jsx:node` placeholders (conditional JSX
 expressions that may or may not render) around a required `{label}` variable.
 Because `badge` and `required` are declared `"optional": true`, a target may drop
 them; it may not drop `label`:
@@ -806,7 +806,7 @@ them; it may not drop `label`:
 
 #### Plural {#plural}
 
-A `plural` run stores an ICU plural construct as structure: a `pivot` and a
+A `plural` run carries an ICU plural construct as structure: a `pivot` and a
 `forms` map, where each form is its own `Run[]`, so markup and placeholders
 inside a clause stay first-class. Form keys are emitted in sorted order on the
 wire (`one`, `other`, `zero`):
@@ -890,7 +890,7 @@ A full `.kbf.json` bundles documents and blocks under the envelope; a companion
 `.overlays.jsonl` overlay attaches stand-off annotations by anchor. The header below is one
 line; each annotation is one line. The `term-1` record anchors to the `label`
 run of `tag-chip`; `entity-1` anchors to a character range; `check-1` anchors to the
-`one` plural form; `orphan-1` has a stale `runId` and will _not_ resolve:
+`one` plural form; `orphan-1` carries a stale `runId` and will _not_ resolve:
 
 ```jsonl
 {"type":"header","annotationType":"@neokapi/example","annotationVersion":"1.0.0","producer":{"id":"@neokapi/kapi-format-examples","version":"0.0.1"},"created":"2026-04-15T12:00:00Z","targetArchive":"sha256:deadbeef"}

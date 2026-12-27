@@ -80,7 +80,7 @@ kapi status      # where each language stands
   [The original comes first](/kapi/recipes/translate-content#original-first).
 - **Approved wording comes first.** kapi reuses it when the original is the same, and
   your model translates only the rest.
-- **A failed check blocks the language.** kapi tries up to five passes, and lists
+- **A failed check holds the language back.** kapi tries up to five passes, and lists
   what is left.
 - **kapi never approves a translation**, and never writes an original over a
   translation.
@@ -116,7 +116,7 @@ The last column shows whether you can release the language:
 | `blocked: checks` | A check fails |
 | `blocked: terms not checked` | A [term rule](/kapi/recipes/terminology-checks) applies and kapi could not check it |
 | `blocked: outdated file` | An original lost or moved a text, and the translated file still has the old order |
-| `not gated` | You set no gate for this language, and nothing blocks it |
+| `not gated` | You set no gate for this language, and nothing holds it back |
 
 An agent can score a translation, but only a person can approve it.
 

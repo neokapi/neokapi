@@ -15,7 +15,7 @@ with it afterwards.
 To make one for your project, follow
 [Set up your brand guide in 10 minutes](/kapi/recipes/brand-guide-in-10-minutes).
 
-## What a profile contains {#what-a-profile-holds}
+## What a profile holds {#what-a-profile-holds}
 
 ```yaml title="voice.yaml"
 name: Acme

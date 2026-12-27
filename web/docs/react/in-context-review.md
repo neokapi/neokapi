@@ -8,7 +8,7 @@ keywords: [in-context review, translator, edit translations, page title, staging
 # Review in the app
 
 In a file, “Save” is one word. On the page, it is a button that is 40 pixels wide. Review mode
-lets a translator read and change each translation in its place on the page.
+lets a translator read and change each translation where it stands.
 
 ## Turn it on {#turn-it-on}
 

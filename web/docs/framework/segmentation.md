@@ -20,7 +20,7 @@ Segmentation divides a block's source into the units a translator or model
 works on, usually sentences. neokapi records it as a **run-anchored stand-off
 overlay**: spans over the existing runs, which stay exactly as they were read
 ([Content Model](/contribute/architecture/foundations/content-model)). A block
-can have several segmentation layers at once, and removing the overlay restores
+can carry several segmentation layers at once, and removing the overlay restores
 the unsegmented block exactly. The
 [Segmentation explorer](/framework/explorers/segmentation) shows where each
 engine splits the same text.
@@ -38,7 +38,7 @@ engine splits the same text.
 Segmentation is a [check-like annotation](/framework/content-model), produced
 after any [transformers](/framework/flows#transformers) have settled the source, so
 every boundary is anchored to the canonical runs that translation and content
-memory also read. If a later transformer does rewrite the source, the framework
+memory will also see. If a later transformer does rewrite the source, the framework
 applier rebases the boundaries onto the new runs.
 
 ## Why stand-off {#why-stand-off}
@@ -46,7 +46,7 @@ applier rebases the boundaries onto the new runs.
 A structural split forces a choice at parse time and is lossy: re-joining
 segments to recover the original paragraph is fiddly, and inline markup that
 straddles a boundary has to be duplicated. An overlay avoids both. The same
-block can have:
+block can hold:
 
 - a **sentence** layer for translation and memory lookup,
 - a coarser **clause** or **chunk** layer for an LLM that prefers larger units,
@@ -150,7 +150,7 @@ kapi exec segmentation transcript.txt --engine sat --sat-model sat-3l-sm
 
 Useful flags: `--segment-source` (default true) / `--segment-target` to choose
 which side to segment, and `--overwrite-segmentation` to re-segment blocks that
-already have an overlay. By default each segment is **trimmed of
+already carry an overlay. By default each segment is **trimmed of
 leading/trailing whitespace**: a segment is the clean sentence, and the
 whitespace between sentences belongs to no segment. Memory keys therefore stay
 stable whichever engine ran. Pass `--trim-leading-whitespace=false` /
@@ -182,7 +182,7 @@ project's content memory.
 - **Content memory**: memory is a store of *segment* pairs, so segmentation
   makes prior sentence translations reusable. Segment, then
   [`recycle`](/framework/content-memory) matches **sentence by sentence**:
-  when a block has a multi-segment overlay, each sentence is looked up
+  when a block carries a multi-segment overlay, each sentence is looked up
   against memory and the block target is assembled from the per-segment matches,
   so a paragraph whose sentences were translated before is leveraged even though
   the paragraph as a whole was never a single entry.

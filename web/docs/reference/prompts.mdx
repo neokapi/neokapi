@@ -15,7 +15,7 @@ The reference is **generated from the code**: it is built from the same prompt
 builders the binary uses, and a CI drift gate fails the build if the two
 differ.
 
-Each section has a **kind** and an **origin**. The kinds are grouped by who supplies
+Each section carries a **kind** and an **origin**. The kinds are grouped by who supplies
 them:
 
 - **framework**: the `task` and the `constraint`s. These are what keep output
@@ -27,17 +27,17 @@ them:
   where terms from that store are pinned.)
 - **your document**: the `content`, and any `context`. Data, never instruction.
 
-Beyond the block itself, a prompt can include the block's key or its neighbouring
+Beyond the block itself, a prompt can carry the block's key or its neighbouring
 source blocks (`--context key`, the default, or `--context neighbours`), the
 block's own last approved translation as reference (`reuse: prior`, the
 default), your voice profile, and your term rules. The prompts below are
 rendered with a representative input, so a section that appears only when you
 supply an instruction, a prior version or a profile is absent from them;
-`--explain-prompts` shows every section of a real run.
+`--explain-prompts` shows every section a real run carries.
 
 Placeholders like `<your content>` mark where your text is substituted.
 
-The `media.refine.*` prompts also have an **attachment** (a cropped image, a
+The `media.refine.*` prompts also carry an **attachment** (a cropped image, a
 speech clip, a video frame). The reference lists the attachment and does not
 render it, because it is your data and not prompt text.
 

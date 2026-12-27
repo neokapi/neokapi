@@ -7,7 +7,7 @@ keywords: [linting, i18n-react-lint, ESLint, oxlint, i18n lint rules, extraction
 
 # Linting
 
-`@neokapi/i18n-react-lint` marks, in your editor, the code whose text the extractor can't read: a `t(variable)` call, a label string in a data array the extractor never walks, a template literal in a ternary branch. Without it, these surface only after extraction, as English strings in a translated build.
+`@neokapi/i18n-react-lint` marks, in your editor, the code whose text the extractor can't see: a `t(variable)` call, a label string in a data array the extractor never walks, a template literal in a ternary branch. Without it, these surface only after extraction, as English strings in a translated build.
 
 The same rule objects work under **ESLint** and **oxlint**. oxlint's plugin API is ESLint v9 compatible, so you install one plugin and add it to the linter you already use. Oxlint is the faster choice, typically 100–200ms on a few hundred files.
 
@@ -185,7 +185,7 @@ Variants the rule handles cleanly:
 
 ### `no-string-literal-jsx-expr` {#no-string-literal-jsx-expr}
 
-`<p>{'Hello'}</p>`: a bare string literal wrapped in an expression container. It looks extractable, but the extractor reads JSX text, and treats an expression container as a placeholder even when it contains a string. The rule auto-fixes it to `<p>Hello</p>`.
+`<p>{'Hello'}</p>`: a bare string literal wrapped in an expression container. It looks extractable, but the extractor reads JSX text, and treats an expression container as a placeholder even when it holds a string. The rule auto-fixes it to `<p>Hello</p>`.
 
 ### `prefer-t-for-label-expr` {#prefer-t-for-label-expr}
 
@@ -203,7 +203,7 @@ const categoryMeta = {
 };
 ```
 
-It fires only on property names that _almost always_ contain user-visible copy: `label`, `title`, `heading`, `caption`, `subtitle`, `tooltip`, `placeholder`, `summary`. It skips `.name`, `.description`, `.text` and `.message`, which in React apps mostly contain backend or runtime data.
+It fires only on property names that _almost always_ hold user-visible copy: `label`, `title`, `heading`, `caption`, `subtitle`, `tooltip`, `placeholder`, `summary`. It skips `.name`, `.description`, `.text` and `.message`, which in React apps mostly hold backend or runtime data.
 
 Customise via the `keys` option:
 
@@ -285,7 +285,7 @@ Non-zero exit when any rule at severity `error` fires. Wire it alongside your ty
 vp neokapi-i18n extract --strict
 ```
 
-Exits non-zero if the extractor recorded any warning (`unknown-component`, `ternary-attr-complex`, `dyn-label-splice`). This catches authoring issues that a single-file lint rule can't detect.
+Exits non-zero if the extractor recorded any warning (`unknown-component`, `ternary-attr-complex`, `dyn-label-splice`). This catches authoring issues that a single-file lint rule can't see.
 
 **Plugin (build-time):**
 

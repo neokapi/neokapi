@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 title: Content memory
-description: "The .memory.json content-memory bundle: envelope, entries, entity mappings, origins and import sessions, why it is JSON and not JSON Lines, and what TMX cannot store."
+description: "The .memory.json content-memory bundle: envelope, entries, entity mappings, origins and import sessions, why it is JSON and not JSON Lines, and what TMX cannot carry."
 keywords:
   [
     content memory,
@@ -19,11 +19,11 @@ keywords:
 
 A content-memory bundle is the portable, lossless serialization of a project's
 content memory: the multilingual entries kapi reuses to avoid re-translating
-text that is already translated, together with where each entry came from.
+text it has already seen, together with where each entry came from.
 
 It is a **bundle**, not a store. The working store is SQLite: inside a
 project, the memory tables of the [project store](/kapi/project-store), which
-is outside the checkout and outside git, and `memory.db` for a standalone
+sits outside the checkout and outside git, and `memory.db` for a standalone
 store. Exporting that store gives you a bundle: a single reviewable, hashable
 file. `kapi memory export` writes one and `kapi store import`
 reads one.
@@ -108,7 +108,7 @@ locatable as well as named.
 
 `origins` records provenance per entry (`source`, `key`, `reference`,
 `addedAt`, `addedBy`, `sessionId`). Where an entry arrived through a file
-import, `sessionId` points at an `importSessions` record with the
+import, `sessionId` points at an `importSessions` record holding the
 per-file metadata captured once at import time: `fileKey`, `fileHash`,
 `fileSizeBytes`, `importedAt`, `importedBy`, `toolName`, `toolVersion`,
 `segType`, `adminLang`, `srcLang`, `dataType`, `originalFormat`,
@@ -141,7 +141,7 @@ interleave.
   `kapi memory import` rebuilds them after a bulk load.
 - **A privileged source language.** See [Entry](#entry).
 - **Fuzzy-match scores or thresholds.** Matching is a runtime concern driven by
-  `kapi.yaml`, and stored content has none.
+  `kapi.yaml`, and stored content carries none.
 
 ## Relationship to TMX {#relationship-to-tmx}
 
@@ -159,4 +159,4 @@ trade-off in full.
 
 - [Overview](/reference/serialization/overview): store, bundle, and exported artifact.
 - [Terms](/reference/serialization/terms): the terminology bundle and its lookup ladder.
-- [Project archive](/reference/serialization/project-archive): the `.kpz` that contains a memory bundle as a member.
+- [Project archive](/reference/serialization/project-archive): the `.kpz` that carries a memory bundle as a member.

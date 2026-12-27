@@ -92,8 +92,8 @@ kapi memory export -o backup.memory.json
 ```
 
 A lookup also returns similar texts, with a score from 70% up. TMX is the exchange format
-of other translation tools. A `.memory.json` file contains everything in an entry, and a TMX
-file does not.
+of other translation tools. A `.memory.json` file keeps everything an entry holds, and TMX
+does not.
 
 <span id="resource-location" /><span id="storage-backends" />
 
@@ -103,8 +103,8 @@ In a project, these commands use the project's memory, which is in the
 
 ## Content memory or terms {#content-memory-and-terminology}
 
-The memory contains whole texts and their translations. The
-[terms store](/framework/terminology) contains the words to use today. When a term
+The memory holds whole texts and how they were translated. The
+[terms store](/framework/terminology) holds what each word should be today. When a term
 changes, a translation in the memory that breaks the new rule is not filled in.
 
 ## Related {#related}

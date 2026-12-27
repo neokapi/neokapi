@@ -29,19 +29,19 @@ in the [format reference](/formats).
 
 A file in this family plays one of three roles.
 
-**A projection is derived working state.** The checkout's `work/store.db` contains what
+**A projection is derived working state.** The checkout's `work/store.db` holds what
 kapi read out of the working tree: the block cache, the overlays a run wrote,
 the skeleton and parse caches beside it. It is fast, indexed, mutable and
 **rebuildable** from the content files.
 
 **A context store is authored state.** The project's own store, in a workspace
-outside the checkout, contains the content memory, the terms, the voice profiles
+outside the checkout, holds the content memory, the terms, the voice profiles
 and the decision ledger. Every checkout of the project reads it, nothing
 rebuilds it, and `kapi store export` is its backup. See
 [the project store](/kapi/project-store).
 
 **A bundle is a portable serialization.** One reviewable, hashable, diff-able
-file that contains the same content losslessly: a
+file carrying the same content losslessly: a
 [content bundle](/reference/serialization/content-bundle), a
 [content-memory bundle](/reference/serialization/content-memory), a
 [terms bundle](/reference/serialization/terms), a
@@ -62,7 +62,7 @@ snapshot directory.
 
 ## The formats {#the-formats}
 
-| Format | Suffix | `kind` | What it contains |
+| Format | Suffix | `kind` | What it carries |
 | --- | --- | --- | --- |
 | [Content bundle](/reference/serialization/content-bundle) | `.kbf.json` | `kapi-bundle` | Extracted blocks and their per-locale targets |
 | [Content memory](/reference/serialization/content-memory) | `.memory.json` | `kapi-memory` | Multilingual entries, entities, provenance |
@@ -81,7 +81,7 @@ Every one of these files except the project archive and the voice profile is
 JSON or JSON Lines, and each portable one keeps a **marker segment ahead of the
 serialization suffix**: `.kbf.json`, `.terms.json`, `.overlays.jsonl`. The state
 shards are the exception: they are never sent on their own, their names are derived
-from document keys, and the directory that contains them (`.kapi/state/`) already
+from document keys, and the directory holding them (`.kapi/state/`) already
 identifies them.
 
 The `.json` tail keeps `jq`, GitHub, editors and
@@ -99,7 +99,7 @@ leaves a stray `.kbf` behind.
 
 ## One version contract, applied per format {#one-version-contract-applied-per-format}
 
-Every format in the family has a `schemaVersion` as `MAJOR.MINOR` and
+Every format in the family carries a `schemaVersion` as `MAJOR.MINOR` and
 follows the same forward-compatibility rule:
 
 > Reject an unknown **major**. Accept unknown **minors** of a known major.
@@ -108,7 +108,7 @@ Strict on major, best-effort on minor. A file from a future major version is
 rejected with a message that gives the version the build supports.
 
 The rule is the same for every format, but each format implements the check
-separately, and the overlay set inside a project archive has **its own**
+separately, and the overlay set inside a project archive carries **its own**
 `schemaVersion`, versioned independently of the enclosing package.
 
 ## Two ways a file identifies itself {#two-ways-a-file-says-what-it-is}
@@ -123,7 +123,7 @@ A file identifies itself in two ways:
 
 The two are checked independently, so a file whose content does not match its name
 is caught by whichever check runs first: a wrong `kind` by the reader
-for the envelope, a wrong extension by the command that had to select a
+for the envelope, a wrong extension by the command that had to choose a
 reader before opening anything.
 
 ## Import rejects a file it cannot identify {#import-refuses-a-file-it-cannot-identify}

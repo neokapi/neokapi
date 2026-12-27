@@ -66,7 +66,7 @@ against human judgment whenever the evaluation model changes.
 
 ## Vigilance: upstream, corpus, security {#vigilance-upstream-corpus-security}
 
-Three ongoing watches keep the evidence current:
+Three standing watches keep the evidence current:
 
 - **Upstream.** The format specifications and the
   upstream reference implementations are watched for revisions.
@@ -77,7 +77,7 @@ Three ongoing watches keep the evidence current:
   memory caps), so support is proven over real and wild files as well as
   hand-picked fixtures. Every bug fix lands a minimized failing file, so the
   corpus grows from real defects.
-- **Security.** Parsers have resource budgets and fuzz targets; sweep failures
+- **Security.** Parsers carry resource budgets and fuzz targets; sweep failures
   are minimized and promoted into the fuzz seed corpus automatically, so a crash
   found once becomes a permanent regression test.
 

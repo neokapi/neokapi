@@ -135,7 +135,7 @@ This step fails when a developer changed a text and did not extract it:
 - run: git diff --exit-code i18n/
 ```
 
-A translation that is still missing does not fail a build. To delay a release until a language
+A translation that is still missing does not fail a build. To hold a release until a language
 is ready, see [Ship gates and CI](/kapi/recipes/ship-gates-and-ci).
 
 ## Related {#related}

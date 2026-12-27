@@ -18,7 +18,7 @@ type, and every tool downstream treats them identically. (See
 [Concepts](/framework/concepts) for **Run**, **span**,
 and **semantic type** in one place.)
 
-## The metadata of a semantic type {#what-a-semantic-type-carries}
+## What a semantic type carries {#what-a-semantic-type-carries}
 
 Each type maps a span to a consistent set of metadata:
 

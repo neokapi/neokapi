@@ -15,7 +15,7 @@ every way to turn it off.
 
 Telemetry is **opt-out**: it is enabled by default in official release
 binaries, disclosed by a one-time notice on first use, and disabled by any
-of the switches below. Builds you compile yourself have no reporting key
+of the switches below. Builds you compile yourself carry no reporting key
 and send nothing.
 
 ## What is collected {#what-is-collected}
@@ -96,7 +96,7 @@ command before a long pause arrive when kapi next runs.
 
 No command waits for the network at exit. Events that have not been sent
 when a command ends stay in the folder for a later command, and a failed
-request keeps them there. The folder contains at most 500 events and nothing
+request keeps them there. The folder holds at most 500 events and nothing
 older than 7 days; past either bound the oldest events are deleted. Turning
 telemetry off, with any of the switches above, deletes the folder at the
 next command, and `kapi telemetry off` deletes it at once.

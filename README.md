@@ -130,5 +130,5 @@ make pre-push           Run checks relevant to your changes (mirrors CI)
 
 The [repository license](LICENSE) is Apache-2.0.
 [Bowrain](bowrain/LICENSE) uses AGPL-3.0. Its [CLI plugin](bowrain/plugin/LICENSE)
-and [mobile client](bowrain/mobile/LICENSE) each have their own Apache-2.0
+and [mobile client](bowrain/mobile/LICENSE) each carry their own Apache-2.0
 license.

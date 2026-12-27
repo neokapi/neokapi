@@ -18,7 +18,7 @@ keywords:
 # Overlays
 
 "Overlay" is the name of two different serializations in kapi. They are the same idea at
-two granularities, both storing data *beside* content. They are distinct formats
+two granularities, both holding data *beside* content. They are distinct formats
 with different schemas, different suffixes and independent version numbers.
 Both are specified below:
 
@@ -29,11 +29,11 @@ Both are specified below:
   member inside a [`.kpz`](/reference/serialization/project-archive), keyed by
   block hash.
 
-## Why the data is stored beside the content {#why-the-data-sits-beside-the-content}
+## Why the data sits beside the content {#why-the-data-sits-beside-the-content}
 
 Annotating content in place would mean rewriting the content to record an
 opinion about it. Stand-off keeps the two separable: the same extracted
-document can have a segmentation overlay from one tool, a terminology overlay
+document can carry a segmentation overlay from one tool, a terminology overlay
 from another, and a check overlay from a third, with no tool needing write access
 to another's output, and none of them modifying the content itself.
 
@@ -43,7 +43,7 @@ resolution is specified exactly.
 ## Spec A: annotation sidecar (`.overlays.jsonl`) {#spec-a-annotation-sidecar-overlaysjsonl}
 
 A JSON Lines file: **one header record, then zero or more annotation records**,
-one per line. It is stored beside a [content bundle](/reference/serialization/content-bundle),
+one per line. It sits beside a [content bundle](/reference/serialization/content-bundle),
 and inside a project archive it is stored at `annotations/<id>.overlays.jsonl`.
 
 JSON Lines fits here, where content memory uses a different shape, because the
@@ -57,7 +57,7 @@ Implemented in Go at
 | Field | Type | Notes |
 | --- | --- | --- |
 | `type` | string | Record discriminator. |
-| `annotationType` | string | What kind of annotation this file contains. Consumers use it to select how they read the file. |
+| `annotationType` | string | What kind of annotation this file carries. Consumers use it to select how they read the file. |
 | `annotationVersion` | string | Version of that annotation type. |
 | `producer` | object | `{id, version}` of the tool that wrote the file. |
 | `created` | string | Timestamp. |
@@ -106,16 +106,16 @@ run inside it.
 `start` and `end` are each a **run position**, `{"run": <index>, "offset":
 <runes>}`, where `offset` is a rune offset into that run's text. Both the
 position and its offset default to zero and are omitted when they are zero, so
-a range over the first run of a sequence has no `start` at all.
+a range over the first run of a sequence carries no `start` at all.
 
 A range bounded by two run positions can cross run boundaries, which an offset
 and a length into one run cannot. A phrase running through a bold segment is
-then one range, and a boundary can be on either side of a placeholder, which
-has no text of its own.
+then one range, and a boundary can sit either side of a placeholder, which
+carries no text of its own.
 
 ## Spec B: overlay set (`.overlays.json`) {#spec-b-overlay-set-overlaysjson}
 
-A single JSON document with **in-progress overlay layers** (targets,
+A single JSON document carrying **in-progress overlay layers** (targets,
 annotations, segmentation) for a resumable workspace. Inside a project archive
 it is the one `overlays.json` member.
 
@@ -145,7 +145,7 @@ from the enclosing package's `schemaVersion`. The two move independently.
 | `source` | string | The source document this belongs to. Optional. |
 
 `source` exists because **block ids are only unique within one document**. A
-package with several sources would collide in a shared keyspace, so each
+package carrying several sources would collide in a shared keyspace, so each
 document's block-addressed work is scoped by its source member path. It is
 empty for a whole-project snapshot, whose overlays share one block store.
 
@@ -185,5 +185,5 @@ can be resumed. A `.kpz` can contain both: per-document sidecars under
 ## See also {#see-also}
 
 - [Content bundle](/reference/serialization/content-bundle): the content overlays anchor into, and the full anchor-failure reasons.
-- [Project archive](/reference/serialization/project-archive): the container of both overlay forms.
+- [Project archive](/reference/serialization/project-archive): the container carrying both overlay forms.
 - [Bundle anatomy](/framework/explorers/kbf-anatomy): edit an overlay and watch each anchor resolve or fail against a live document.
