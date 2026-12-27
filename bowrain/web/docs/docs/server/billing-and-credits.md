@@ -76,7 +76,7 @@ give someone a part of the content.
 
 The Team plan is priced per seat per month. The seat is the custodian seat
 described above: the subscription quantity is the number of custodians the
-workspace may have, up to the plan's allowance of five. Members who are not
+workspace may hold, up to the plan's allowance of five. Members who are not
 custodians are free. The whole workspace shares the monthly credits.
 
 At checkout the quantity defaults to the number of custodians the workspace
