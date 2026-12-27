@@ -29,7 +29,7 @@ func NewFormatsCmd(a *App) *cobra.Command {
 
 Use --mime or --ext to filter by MIME type or file extension.
 
---ops says what a format takes of a change set (kapi apply): each content
+--ops shows what a format takes of a change set (kapi apply): each content
 operation it supports, with the forms, code types and attributes it writes,
 and whether it keeps a document's translations in one file. Name a format to
 describe it alone, as MCP describe_format does; with no name every format kapi
@@ -57,7 +57,7 @@ can edit is listed.`,
 
 	formatsCmd.Flags().StringVar(&fmtMime, "mime", "", "filter by MIME type (e.g., text/html)")
 	formatsCmd.Flags().StringVar(&fmtExt, "ext", "", "filter by file extension (e.g., .docx)")
-	formatsCmd.Flags().BoolVar(&ops, "ops", false, "say what each format, or the one named, takes of a change set")
+	formatsCmd.Flags().BoolVar(&ops, "ops", false, "show what each format, or the one given, takes of a change set")
 
 	formatsCmd.AddCommand(newFormatsListCmd(a))
 	formatsCmd.AddCommand(newFormatsExplainCmd(a))
@@ -72,17 +72,17 @@ can edit is listed.`,
 func newFormatsExplainCmd(a *App) *cobra.Command {
 	explainCmd := &cobra.Command{
 		Use:   "explain <file>...",
-		Short: "Say which format reads a file, and why",
+		Short: "Show which format reads a file, and why",
 		Long: `Resolve each file the way a run does and report the decision: the format
 that reads it, the engine the format belongs to (native, or a plugin such as
 okapi-bridge), the rule that chose the engine, the engines consulted in order
-and every format claiming the file's extension.
+and every format registered for the file's extension.
 
 The kapi.yaml in scope supplies its declared plugins, its engine preference
 (defaults.engine) and its per-format pins (defaults.formats.<name>.engine);
-a content item that names the file's format is reported as such. Without a
+a content item that sets the file's format is reported as such. Without a
 kapi.yaml the installed engines apply, native first. --engine ranks an engine
-above the preference in kapi.yaml, as it does on a run, and --format names the
+above the preference in kapi.yaml, as it does on a run, and --format sets the
 format outright: a reference such as html@okapi-bridge resolves to that
 engine's format for the same files.`,
 		Example: `  kapi formats explain src/messages.json

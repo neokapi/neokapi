@@ -52,6 +52,11 @@ export const Paused: Story = {
   },
 };
 
+/** The first look at a project runs, and nothing it files is here yet. */
+export const Looking: Story = {
+  args: { counts: { kinds: [], languages: [] }, looking: true },
+};
+
 export const One: Story = {
   args: {
     counts: {

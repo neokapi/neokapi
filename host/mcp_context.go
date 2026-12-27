@@ -69,7 +69,7 @@ func registerContextMCPTools(server *mcp.Server, a *App) {
 type contextReadInput struct {
 	Path     string `json:"path" jsonschema:"the project-relative file you are about to write, or profile/<name>"`
 	Format   string `json:"format,omitempty" jsonschema:"markdown (default) or json"`
-	Comments bool   `json:"comments,omitempty" jsonschema:"answer for the comments in the file rather than its content"`
+	Comments bool   `json:"comments,omitempty" jsonschema:"return what applies to the comments in the file rather than its content"`
 	Project  string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 

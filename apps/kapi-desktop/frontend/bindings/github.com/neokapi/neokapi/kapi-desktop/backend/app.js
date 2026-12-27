@@ -1892,7 +1892,7 @@ export function KeepContextSuggestion(req) {
 /**
  * KeptRules lists the rules in force in the project a tab holds that the
  * operation log records a keeper for, in the order `kapi rules list` prints
- * them. A folder without a kapi.yaml has none.
+ * them.
  * @param {string} tabID
  * @returns {$CancellablePromise<screentypes$0.KeptRuleDTO[]>}
  */
@@ -2374,8 +2374,7 @@ export function OpenWorkspaceContext(key) {
 
 /**
  * OverviewSummary answers the Overview of the project a tab holds in one call. A tab
- * with no recipe on disk, or holding a project's context alone, answers with
- * zeros.
+ * holding a project's context alone answers with zeros.
  * @param {string} tabID
  * @returns {$CancellablePromise<screentypes$0.OverviewSummaryDTO | null>}
  */
@@ -2832,8 +2831,7 @@ export function RulesDecideConsequence(tabID, id, form) {
 }
 
 /**
- * RulesDecideView reads the questions about the project a tab holds. A folder
- * without a kapi.yaml has nothing recorded and answers with no question.
+ * RulesDecideView reads the questions about the project a tab holds.
  * @param {string} tabID
  * @returns {$CancellablePromise<screentypes$0.RulesDecideViewDTO | null>}
  */
@@ -2885,6 +2883,9 @@ export function RunAIPreReview(tabID, locale, scope) {
  * run inside the project document cache so unchanged files replay instead of
  * re-parsing. The panel and `kapi check` therefore report the same findings,
  * verdict and score for the same content.
+ * 
+ * It is the run a person asks for. One over the whole project takes the step
+ * "Check the files" (OverviewSummary).
  * @param {string} tabID
  * @param {$models.ProjectFilter} filter
  * @returns {$CancellablePromise<$models.CheckRunResult | null>}
@@ -2913,6 +2914,20 @@ export function RunChecks(tabID, filter) {
 export function RunExtract(tabID) {
     return $Call.ByID(4222482902, tabID).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType196($result);
+    }));
+}
+
+/**
+ * RunFirstChecks is RunChecks for the run Home makes by itself the first time it
+ * shows a project, so the findings count is there when the page is. It takes no
+ * step for the person.
+ * @param {string} tabID
+ * @param {$models.ProjectFilter} filter
+ * @returns {$CancellablePromise<$models.CheckRunResult | null>}
+ */
+export function RunFirstChecks(tabID, filter) {
+    return $Call.ByID(4176946504, tabID, filter).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType119($result);
     }));
 }
 

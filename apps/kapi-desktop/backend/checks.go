@@ -138,13 +138,25 @@ type CheckRunResult struct {
 // run inside the project document cache so unchanged files replay instead of
 // re-parsing. The panel and `kapi check` therefore report the same findings,
 // verdict and score for the same content.
+//
+// It is the run a person asks for. One over the whole project takes the step
+// "Check the files" (OverviewSummary).
 func (a *App) RunChecks(tabID string, filter ProjectFilter) (*CheckRunResult, error) {
+	return a.runChecks(tabID, filter, checkScope{asked: true})
+}
+
+// RunFirstChecks is RunChecks for the run Home makes by itself the first time it
+// shows a project, so the findings count is there when the page is. It takes no
+// step for the person.
+func (a *App) RunFirstChecks(tabID string, filter ProjectFilter) (*CheckRunResult, error) {
 	return a.runChecks(tabID, filter, checkScope{})
 }
 
 // checkScope narrows a checks run to one file, for ReaderFile, and keeps the
 // source blocks the run read from it.
 type checkScope struct {
+	// asked marks a run a person asked for.
+	asked bool
 	// file is the project-relative, slash-separated file the run checks; empty
 	// checks every file the filter selects.
 	file string
@@ -166,6 +178,12 @@ func (a *App) runChecks(tabID string, filter ProjectFilter, scope checkScope) (*
 		return nil, fmt.Errorf("tab %q not found", tabID)
 	}
 
+	// A run over the project reports the suggestions the files break, so it
+	// follows the look that files them.
+	if scope.file == "" {
+		op.awaitFirstLook()
+	}
+
 	pctx := project.NewProjectContext(op.Project, op.Path)
 	resolved, err := pctx.ResolveContent(a.formatReg)
 	if err != nil {
@@ -179,10 +197,7 @@ func (a *App) runChecks(tabID string, filter ProjectFilter, scope checkScope) (*
 
 	// The files the run hands the check, each with the translations the
 	// filter's languages select, at the paths the project resolves for them.
-	req := host.ProjectCheckRequest{Root: root, SourceLang: sourceLang}
-	if op.onDisk() {
-		req.Recipe = op.Path
-	}
+	req := host.ProjectCheckRequest{Root: root, SourceLang: sourceLang, Recipe: op.Path}
 	byPath := map[string]project.ResolvedFile{}
 	for _, rf := range resolved {
 		if filter.FilesNarrowed() && !filter.MatchesFile(rf.Collection, rf.Relative) {
@@ -258,6 +273,9 @@ func (a *App) runChecks(tabID string, filter ProjectFilter, scope checkScope) (*
 	// counts findings from.
 	if scope.file == "" && coversProject(filter, op.Project) {
 		op.recordCheck(result, time.Now())
+		if scope.asked {
+			a.notePersonCheck(op, result)
+		}
 	}
 	return result, nil
 }
@@ -468,13 +486,6 @@ func (v *pointResolver) termsAt(ctx context.Context, collection, relPath string)
 // loadTerms performs one vocabulary resolution through the same host resolver
 // the CLI's gate uses, taking checksMu unless the caller holds it.
 func (v *pointResolver) loadTerms(ctx context.Context, relPath string) terms.Terminology {
-	// A folder opened without a kapi.yaml has no recipe on disk for the host
-	// resolver to load, and the recipe drafted for it binds no terms store, so
-	// there is no vocabulary to read. Asking would fail the whole run with a
-	// missing-file error the person cannot act on.
-	if v.op.unsaved.Load() {
-		return nil
-	}
 	if !v.held {
 		v.app.checksMu.Lock()
 		defer v.app.checksMu.Unlock()

@@ -314,6 +314,7 @@ export function ReviewPage(props: ReviewPageProps) {
         onSelect={pick}
         onMore={reading ? () => {} : left.length > shown ? () => setDrawn(shown + PAGE) : undefined}
         loadingMore={reading}
+        looking={questions.looking}
         later={
           left.length < waiting.length
             ? { count: waiting.length - left.length, onShow: () => setLater(new Set()) }

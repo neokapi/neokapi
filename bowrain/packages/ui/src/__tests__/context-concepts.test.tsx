@@ -182,6 +182,60 @@ describe("ConceptsSection", () => {
     expect(within(provenance).getByText("Every project in the workspace")).toBeInTheDocument();
   });
 
+  it("tells the history of a term in sentences, an entry stored before included", async () => {
+    const name = `Mark "basket" (en) forbidden`;
+    const op = (to: string) => ({
+      op: "term.status" as const,
+      payload: { concept_id: "c-cart", locale: "en", text: "basket", from: "admitted", to },
+    });
+    const change = (id: string, status: string, actor: string, at: string, to: string) => ({
+      kind: "changeset" as const,
+      at,
+      actor,
+      ref: id,
+      summary: `${name} (${status})`,
+      data: { id, name, status },
+      ops: [op(to)],
+    });
+    const revision = (id: string, actor: string, at: string, to: string) => ({
+      kind: "revision" as const,
+      at,
+      actor,
+      summary: name,
+      data: { changeset_id: id, summary: `merged change-set ${JSON.stringify(name)}` },
+      ops: [op(to)],
+    });
+    const entries = [
+      revision("cs-1", "u-alex", "2026-06-01T09:00:00Z", "forbidden"),
+      change("cs-1", "merged", "u-alex", "2026-06-01T09:00:00Z", "forbidden"),
+      change("cs-2", "merged", "u-maria", "2026-06-02T09:00:00Z", "admitted"),
+      revision("cs-2", "u-alex", "2026-06-02T09:00:00Z", "admitted"),
+      change("cs-3", "in_review", "u-maria", "2026-06-03T09:00:00Z", "forbidden"),
+      { kind: "revision" as const, at: "2026-05-01T09:00:00Z", data: { changeset_id: "cs-0" } },
+    ] as ConceptStory["entries"];
+    renderSection(
+      <ConceptsSection selectedId="c-cart" />,
+      mockAdapter({
+        getConceptStory: vi.fn().mockResolvedValue({ concept_id: "c-cart", entries }),
+      }),
+    );
+
+    const detail = await screen.findByTestId("concept-view");
+    const lines = await waitFor(() => {
+      const found = [...detail.querySelectorAll("[data-slot='concept-history-entry']")];
+      expect(found).toHaveLength(5);
+      return found.map((li) => li.textContent ?? "");
+    });
+    // Newest first. A change that took effect is told once, except where
+    // somebody else applied it.
+    expect(lines[0]).toMatch(/^Avoid “basket”English.*Maria Lund.*Waits for approval$/);
+    expect(lines[1]).toMatch(/^Set “basket” to admittedEnglish.*Maria Lund.*Applied$/);
+    expect(lines[2]).toMatch(/^Changed “basket” \(English\) to Admitted.*Alex Romero/);
+    expect(lines[3]).toMatch(/^Changed “basket” \(English\) to Forbidden.*Alex Romero/);
+    expect(lines[4]).toMatch(/^Changed the term/);
+    expect(detail.textContent).not.toMatch(/change-set|\\/);
+  });
+
   it("opens a concept the list has not read, from its link", async () => {
     const adapter = mockAdapter({
       listConcepts: vi.fn().mockResolvedValue({ concepts: [cart], total_count: 1 }),

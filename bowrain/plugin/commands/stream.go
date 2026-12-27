@@ -37,7 +37,7 @@ var streamDiffCmd = &cobra.Command{
 	Long: `Compare a stream with the stream it was created from, as both are now:
 
   +  a text or a translation that only the stream has
-  ~  one that reads differently, with what the parent says below it
+  ~  one that reads differently, with the parent's text below it
   -  one that only the parent has
 
 The list goes by document, in reading order, with the language in front of a

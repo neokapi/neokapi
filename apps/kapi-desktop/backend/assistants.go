@@ -144,9 +144,7 @@ func (a *App) AssistantsView(tabID string) (*AssistantsView, error) {
 		}
 	}
 
-	// A folder opened without a recipe is not in the workspace yet, so its
-	// log holds no session.
-	if op.workspaceKey != "" && !op.unsaved.Load() {
+	if op.workspaceKey != "" {
 		feed, ferr := a.contextFeed(ctx, op.workspaceKey, contextFeedDefaultLimit)
 		if ferr != nil {
 			out.SessionsError = ferr.Error()

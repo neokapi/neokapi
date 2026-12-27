@@ -51,7 +51,7 @@ Name a .kpz written by "kapi store export" to merge it instead, the way
 "kapi context sync" merges what others shared: everything it carries that this
 project does not hold, with its history.
 
-This is the one command that opens those files. Everything else answers from the
+This is the one command that opens those files. Everything else reads from the
 store, so what you read here is in force for every checkout of this project on
 this machine, and for everyone else once they run it too. A person runs it: it
 is a decision about the project, and it appears in "kapi context log" with each
@@ -63,11 +63,11 @@ project's context across.
 
 It lists the files it would read and what each carries (term concepts,
 content-memory entries, voice profiles and their word rules, approvals from
-the decision record) and asks before reading. With no terminal attached it
+the decision record) and prompts you before reading. With no terminal attached it
 reads nothing unless --yes is given.
 
 Running it twice changes nothing. Everything is matched by the identity the file
-carries, so a second read finds the store already holding what the file says.
+carries, so a second read finds the content of the file already in the store.
 A file whose bytes have not moved since this checkout read it is skipped;
 --force reads it anyway.`,
 		Example: "  kapi store import\n" +
@@ -199,16 +199,16 @@ func newStoreLocalesCmd(a *App) *cobra.Command {
 		Use:   "locales",
 		Short: "Report the locale each stored row is filed under",
 		Long: `Report the locale spelling every stored row carries, and whether it
-is the one lookups ask in.
+is the one lookups use.
 
-A row filed under a spelling nothing asks for is never matched. The term, the
+A row filed under a spelling no lookup uses is never matched. The term, the
 approved wording or the overlay it holds reads as absent, which looks exactly
 like content nobody has worked on yet.
 
-kapi files every row under the spelling lookups ask in as it writes it. A
+kapi files every row under the spelling lookups use as it writes it. A
 context row under another spelling is written again canonically by "kapi
 store rebuild", which rewrites the project's store from its history. The rows
-kapi read out of your own files are rebuilt from the files: the report names
+kapi read out of your own files are rebuilt from the files: the report lists
 the file to delete, and the next "kapi up" reads your files again.`,
 		Example: "  kapi store locales\n" +
 			"  kapi store locales --json",

@@ -324,6 +324,13 @@ func (b *atlasBuilder) operations(ctx context.Context) error {
 	// A check run records what a check found and changes nothing the context
 	// holds, so the atlas leaves it out.
 	all = slices.DeleteFunc(all, func(r contextop.Record) bool { return r.Kind == contextop.KindCheck })
+	if b.all {
+		held, err := heldProjects(ctx, b.ws)
+		if err != nil {
+			return err
+		}
+		all = recordsOfHeld(all, held)
+	}
 	histories, complete, err := b.ledger.Histories(ctx, contextop.Filter{Project: b.key, Subjects: true}, 0)
 	if err != nil {
 		return err

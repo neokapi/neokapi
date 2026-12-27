@@ -1789,7 +1789,7 @@
       "additionalProperties": false,
       "properties": {
         "comments": {
-          "description": "answer for the comments in the file rather than its content",
+          "description": "return what applies to the comments in the file rather than its content",
           "type": "boolean"
         },
         "format": {

@@ -301,6 +301,9 @@ type openProject struct {
 	decideMu   sync.Mutex
 	decideView *host.RulesDecideView
 
+	// look is the first look at the project (firstlook.go).
+	look firstLook
+
 	// unsaved marks a tab over a folder that holds no kapi.yaml. Its Project
 	// is the recipe `kapi init` would write there, held in memory, and draft
 	// is that recipe as the bytes ensureRecipe writes. recipeMu serializes the
@@ -664,6 +667,7 @@ func (a *App) OpenProject(path string) (*TabInfo, error) {
 	a.mu.Unlock()
 
 	a.registerInWorkspace(op)
+	a.startFirstLook(op)
 	info := tabInfoOf(op)
 	return &info, nil
 }
@@ -692,7 +696,7 @@ func (a *App) openFolder(recipe string) (*TabInfo, error) {
 		workspaceKey: workspaceKeyFor(proj, dir),
 	}
 	op.unsaved.Store(true)
-	if err := a.hostEngine().BindDraftProject(dir, op.workspaceKey, stateDir); err != nil {
+	if err := a.hostEngine().BindDraftProject(dir, op.workspaceKey, stateDir, draft); err != nil {
 		return nil, err
 	}
 
@@ -703,6 +707,7 @@ func (a *App) openFolder(recipe string) (*TabInfo, error) {
 	a.projects[op.ID] = op
 	a.mu.Unlock()
 
+	a.startFirstLook(op)
 	info := tabInfoOf(op)
 	return &info, nil
 }
@@ -756,14 +761,16 @@ func (a *App) CloseProject(tabID string) {
 	a.releaseProjectResources(op)
 }
 
-// releaseProjectResources stops the file watcher and releases the tab's borrowed
-// store handles and memoized project store without removing the tab entry.
+// releaseProjectResources stops the file watcher and the first look, and
+// releases the tab's borrowed store handles and memoized project store without
+// removing the tab entry.
 // CloseProject calls it before closing a tab. ResetSampleProject calls it before
 // renaming the directory, then reloads the tab in place.
 //
 // Closing the memoized store prevents the reloaded tab from receiving a handle
 // to a database at its old location.
 func (a *App) releaseProjectResources(op *openProject) {
+	op.stopFirstLook()
 	if op.watcher != nil {
 		op.watcher.stop()
 		op.watcher = nil

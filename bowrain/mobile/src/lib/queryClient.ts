@@ -27,6 +27,7 @@ import {
   shouldRetry,
 } from "./decisions";
 import { UNREADABLE_KEY, UNSAVED_KEY, type DecisionStore } from "./decisionStore";
+import { serverReach } from "./reachability";
 import { isRefused } from "./refusal";
 
 /** How long the responses on the device stay usable: a reviewer may stay offline for a day. */
@@ -184,22 +185,25 @@ export function createPersister(decisions: DecisionStore): Persister {
 
 let wired = false;
 
-/** Feed connectivity and foreground state to TanStack Query. Safe to call more than once. */
+/**
+ * Feed connectivity and foreground state to TanStack Query. Safe to call more
+ * than once. The app is online while the platform reports a connection and
+ * the server can be reached (reachability.ts).
+ */
 export function wireAppSignals(): void {
   if (wired) return;
   wired = true;
-  onlineManager.setEventListener((setOnline) => {
-    const sub = Network.addNetworkStateListener((state) => {
-      setOnline(state.isConnected === true && state.isInternetReachable !== false);
-    });
-    void Network.getNetworkStateAsync().then((state) =>
-      setOnline(state.isConnected === true && state.isInternetReachable !== false),
-    );
+  onlineManager.setEventListener(() => {
+    const connected = (state: Network.NetworkState) =>
+      serverReach.setConnected(state.isConnected === true && state.isInternetReachable !== false);
+    const sub = Network.addNetworkStateListener(connected);
+    void Network.getNetworkStateAsync().then(connected);
     return () => sub.remove();
   });
   focusManager.setEventListener((setFocused) => {
     const sub = AppState.addEventListener("change", (status) => {
       if (Platform.OS !== "web") setFocused(status === "active");
+      serverReach.setActive(status !== "background");
     });
     return () => sub.remove();
   });

@@ -43,8 +43,8 @@ skipping dependency, vendored and build directories, and writes a collection
 for each kind of content it recognises: documents grouped by directory
 (docs/**/*.md), a file at the root on its own (README.md), and i18n catalogs
 where a framework preset's layout or a file named for the source language
-marks them. Each collection carries a comment saying what it matched. The
-result is the same every time for the same tree, and nothing is asked.
+marks them. Each collection carries a comment with what it matched. The
+result is the same every time for the same tree, and there are no prompts.
 
 Run it again on a project that already has a kapi.yaml and it leaves your
 collections as they are. It prints the content no collection reads yet, as

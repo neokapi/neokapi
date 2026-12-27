@@ -111,6 +111,7 @@ export {
 export { shown } from "@neokapi/kapi-format";
 export {
   NEEDS_YOU_COVER,
+  LookingAtFiles,
   NeedsYou,
   NeedsYouFrame,
   NeedsYouPaused,

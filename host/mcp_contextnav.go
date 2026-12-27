@@ -60,7 +60,7 @@ func registerContextNavMCPTools(server *mcp.Server, a *App) {
 		Name: "context_map",
 		Description: "Lay the project's content out on its points (product and channel): block counts and " +
 			"health per point. Set `zoom` with `point` to lay one point out by document or by kind. A health " +
-			"measure the project cannot answer is named in `unavailable` rather than reported as zero.",
+			"measure that is not available is listed in `unavailable` rather than reported as zero.",
 	}, a.handleContextMap)
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -71,12 +71,12 @@ func registerContextNavMCPTools(server *mcp.Server, a *App) {
 			"governs, shaded by check findings, failing tone rules and suggestions), people (people, agents and " +
 			"tools sized by the decisions each recorded, shaded by reviews waiting on them and their suggestions; " +
 			"group_by kind) or time (a strip of days or weeks sized by operations, counted by kind). Each tile's " +
-			"`ref` opens with context_neighbours. A measure the project cannot answer is named in `unavailable`.",
+			"`ref` opens with context_neighbours. A measure that is not available is listed in `unavailable`.",
 	}, a.handleContextLens)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "context_impact",
-		Description: "Say what a proposed governance change would do, without making it: which collections it " +
+		Description: "Show what a proposed governance change would do, without making it: which collections it " +
 			"re-governs, how many approvals would go stale (their governing context would no longer match, so " +
 			"the staleness gate would fail them) and an estimate of the tokens re-drafting them would take. " +
 			"`kind` is move (collection, to), voice (product, voice) or term_rule (term, replacement, scope, " +

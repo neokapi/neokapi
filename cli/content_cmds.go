@@ -22,8 +22,8 @@ func NewAddCmd(a *App) *cobra.Command {
 		Use:     "add <pattern> [pattern...]",
 		Short:   "Add file patterns to the project's content",
 		GroupID: "work",
-		Long: `Add file patterns to this project's content to tell kapi which files to
-process. Patterns support ** for recursive matching. Format is auto-detected
+		Long: `Add file patterns to this project's content to set which files kapi
+processes. Patterns support ** for recursive matching. Format is auto-detected
 from the extension unless --format is given.
 
 By default each pattern becomes a bare entry, which the project's default point
@@ -36,15 +36,15 @@ Adding to a name that already exists extends that collection.
 path tokens ({path}, {name}, {ext}), or a directory to mirror into. Without one
 a flow that writes has nowhere of its own to write, so give it here rather than
 by hand-editing kapi.yaml. A target that lands back inside the pattern it
-comes from is refused: the collection would re-track its own output as source.
+comes from is rejected: the collection would re-track its own output as source.
 On a pattern the project already tracks, --target sets the target its entry
-lacks; an entry that already declares another target is refused, with the
-change to kapi.yaml to make instead. A file belongs to the first entry in kapi.yaml
-whose pattern matches it, so a target applies to the files its entry claims.
-The output names each other file and the entry that claims it, and a pattern
-an earlier entry claims every file of is refused. Under a named collection with
-a base, the target is given from the project root and kept relative to the
-base.
+lacks. If the entry already has another target, kapi add fails and prints the
+change to make in kapi.yaml instead. A file belongs to the first entry in
+kapi.yaml whose pattern matches it, so a target applies only to the files of
+its own entry. The output lists each other file with the entry it belongs to,
+and kapi add rejects a pattern when every file it matches belongs to an earlier
+entry. Under a named collection with a base, the target is given from the
+project root and kept relative to the base.
 
   kapi add "src/**/*.html"
   kapi add "locales/*.json" --format json

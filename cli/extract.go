@@ -45,7 +45,7 @@ kapi merge checks the returned file against.`,
 				// -o names the .kpz an ad-hoc extract writes. A project's
 				// bilingual files go one per source and language into
 				// --out-dir, so an -o here would be ignored.
-				return WithExitCode(ExitUsage, fmt.Errorf("extract: -o names a .kpz workspace, and %s is not one; "+
+				return WithExitCode(ExitUsage, fmt.Errorf("extract: -o takes a .kpz workspace, and %s is not one; "+
 					"a project's bilingual files are written one per source and language into --out-dir (default out/)", out))
 			}
 			if IsKpzPath(out) || len(args) > 0 {

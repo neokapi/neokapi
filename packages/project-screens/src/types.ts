@@ -386,6 +386,8 @@ export interface RulesDecideView {
   rules: number;
   suggested: number;
   narrowed: number;
+  /** The first look at the project runs, so more questions can follow. */
+  looking?: boolean;
 }
 
 /** Everything the Overview renders, in one read (OverviewSummary). */
@@ -403,6 +405,8 @@ export interface OverviewSummary {
   suggested: number;
   conflicts: number;
   awaiting: number;
+  /** The first look at the project runs, so an empty list of suggestions is not the answer yet. */
+  looking?: boolean;
   target_languages: string[];
   file_rows: OverviewFileRow[];
   suggestions: MapSuggestionRow[];
@@ -413,6 +417,7 @@ export interface OverviewSummary {
 /** One step of a first project, in the order "Your first project" takes them. */
 export interface OverviewStep {
   id: "decide" | "check" | "fix" | "connect" | "share";
+  /** Somebody did it, or the project shows that it was done before. */
   done: boolean;
   /** What is left: items awaiting a decision, or failing findings. */
   count?: number;

@@ -100,7 +100,7 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
   }
   const sentence = foldedSentence(card, activeLocale());
   const folded = card.entries.length > 1;
-  // A folded card stands for several entries, which others may have proposed.
+  // A folded card stands for several entries, which others may have suggested.
   const proposed = folded ? undefined : proposedByline(lead, activeLocale());
   const meta = [authorByline(lead), proposed, ageLabel(lead.at, activeLocale())]
     .filter(Boolean)
@@ -132,10 +132,7 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
       </Pressable>
 
       <Pressable accessible={false} onPress={() => onOpen(lead)} className="mt-3">
-        <Preview
-          entry={lead.kind === "push" ? cardEntry(card) : lead}
-          onOpenLanguage={onOpenLanguage}
-        />
+        <Preview entry={cardEntry(card)} onOpenLanguage={onOpenLanguage} />
       </Pressable>
 
       {folded ? (

@@ -143,7 +143,7 @@ func TestDiffCheckRange(t *testing.T) {
 		cmd := rangeCommand(t, "a..b")
 		require.NoError(t, cmd.Flags().Set("diff-against", "HEAD"))
 		_, err := app.ComputeCheck(cmd, nil)
-		require.ErrorContains(t, err, "each name a diff")
+		require.ErrorContains(t, err, "each give a diff")
 	})
 
 	t.Run("check_file checks a range as the CLI does", func(t *testing.T) {
@@ -159,6 +159,6 @@ func TestDiffCheckRange(t *testing.T) {
 		assert.Equal(t, 3, mcp.Target.Blocks)
 
 		_, _, err = app.checkFileMCP(t.Context(), checkFileInput{DiffRange: "a..b", Staged: true})
-		require.ErrorContains(t, err, "each name a diff")
+		require.ErrorContains(t, err, "each give a diff")
 	})
 }

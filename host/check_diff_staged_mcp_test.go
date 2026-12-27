@@ -169,7 +169,7 @@ func TestDiffCheckStaged(t *testing.T) {
 		cmd := stagedCommand(t)
 		require.NoError(t, cmd.Flags().Set("diff-against", "HEAD"))
 		_, err := app.ComputeCheck(cmd, nil)
-		require.ErrorContains(t, err, "each name a diff")
+		require.ErrorContains(t, err, "each give a diff")
 	})
 
 	t.Run("check_file checks the staged changes as the CLI does", func(t *testing.T) {
@@ -185,6 +185,6 @@ func TestDiffCheckStaged(t *testing.T) {
 		assert.Equal(t, 2, mcp.Target.Blocks)
 
 		_, _, err = app.checkFileMCP(t.Context(), checkFileInput{Staged: true, DiffAgainst: "HEAD"})
-		require.ErrorContains(t, err, "each name a diff")
+		require.ErrorContains(t, err, "each give a diff")
 	})
 }

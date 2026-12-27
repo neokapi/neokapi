@@ -16,7 +16,7 @@ func NewFixCmd(a *App) *cobra.Command {
 		GroupID: "work",
 		Args:    cobra.ArbitraryArgs,
 		Long: `Run the checks 'kapi check' runs and apply the fixes they computed: the
-replacement that each failing finding of a name, spelling or word rule names.
+replacement in each failing finding of a name, spelling or word rule.
 Each file's fixes are one change set, applied through the change service 'kapi
 apply' uses, so the file keeps its formatting and every byte outside the
 replaced words stays as it is. kapi fix previews each change set first, and a
@@ -27,7 +27,7 @@ Some findings have no automatic fix: a finding about tone or style, a rule
 with no replacement, words inside a code span, and words that hold a link, a
 formatting span or a placeholder, which the replacement would delete. kapi
 fix lists them as needing a rewrite. A finding that only reports stays as it
-is. A fix the change service refuses, such as one over words another fix also
+is. A fix the change service rejects, such as one over words another fix also
 changes, is listed with the reason, and the file's other fixes land.
 
 With no file arguments inside a project, kapi fix checks the project's declared

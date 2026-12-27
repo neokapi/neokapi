@@ -181,8 +181,7 @@ func (op *openProject) mapReads() (time.Time, *mapCheckTally) {
 }
 
 // OverviewSummary answers the Overview of the project a tab holds in one call. A tab
-// with no recipe on disk, or holding a project's context alone, answers with
-// zeros.
+// holding a project's context alone answers with zeros.
 func (a *App) OverviewSummary(tabID string) (*screentypes.OverviewSummaryDTO, error) {
 	op := a.getOpenProject(tabID)
 	if op == nil {
@@ -197,6 +196,9 @@ func (a *App) OverviewSummary(tabID string) (*screentypes.OverviewSummaryDTO, er
 	if op.contextOnly || op.Project == nil || op.Path == "" {
 		return out, nil
 	}
+	// Asked before the suggestions are read, so an answer that is not looking
+	// holds everything the look found.
+	out.Looking = op.looking()
 	if err := a.checkProjectOnDisk(op); err != nil {
 		return nil, err
 	}
@@ -270,17 +272,27 @@ func (a *App) OverviewSummary(tabID string) (*screentypes.OverviewSummaryDTO, er
 	return out, nil
 }
 
-// overviewSteps reads the first project's steps for the Overview: none for a project
-// the workspace does not hold or whose steps the person dismissed. A state it
-// cannot read counts as a step not taken, so the step stays on the list.
-func (a *App) overviewSteps(ctx context.Context, op *openProject, out *screentypes.OverviewSummaryDTO, check *mapCheckTally) []screentypes.OverviewStepDTO {
+// overviewSteps reads the first project's steps for the Overview: none for a tab
+// with no project key or whose steps the person dismissed. A state it cannot
+// read counts as a step not taken, so the step stays on the list. The run the
+// app makes when it opens a project gives the count of what fails, and is not
+// the check a person takes as a step.
+func (a *App) overviewSteps(ctx context.Context, op *openProject, out *screentypes.OverviewSummaryDTO, run *mapCheckTally) []screentypes.OverviewStepDTO {
 	if op.workspaceKey == "" || a.overviewStepsDismissed(string(op.workspaceKey)) {
 		return nil
 	}
-	state := screens.OverviewStepState{Awaiting: out.Awaiting}
-	if check != nil && check.result != nil {
-		state.Checked = true
-		for _, f := range check.result.Files {
+	a.mu.RLock()
+	recipe := op.Path
+	a.mu.RUnlock()
+	state := screens.OverviewStepState{Awaiting: out.Awaiting, Decided: out.Rules > 0}
+	taken, terr := a.hostEngine().ProjectStepsTaken(ctx, recipe)
+	if terr == nil {
+		state.Decided = state.Decided || taken.Decided
+		state.Checked = taken.Checked
+	}
+	if run != nil && run.result != nil && run.result.Verdict != string(check.VerdictDidNotRun) {
+		state.Current = run.at.After(taken.RulesChanged)
+		for _, f := range run.result.Files {
 			for _, d := range f.Findings {
 				if d.Fails {
 					state.Failing++
@@ -288,9 +300,6 @@ func (a *App) overviewSteps(ctx context.Context, op *openProject, out *screentyp
 			}
 		}
 	}
-	a.mu.RLock()
-	recipe := op.Path
-	a.mu.RUnlock()
 	if root, ok := projectRoot(op); ok {
 		if hosts, err := a.assistantHosts(ctx, recipe, root); err == nil {
 			for _, h := range hosts {
@@ -347,12 +356,8 @@ func (a *App) mapBlockCounts(ctx context.Context, op *openProject) (map[string]i
 }
 
 // mapRuleCount counts the rules in force across the project's places, the
-// count `kapi explain` reports, through host.ProjectRuleCount. A folder whose
-// recipe is not written yet has no place to count rules at and counts none.
+// count `kapi explain` reports, through host.ProjectRuleCount.
 func (a *App) mapRuleCount(ctx context.Context, op *openProject) (int, error) {
-	if !op.onDisk() {
-		return 0, nil
-	}
 	a.mu.RLock()
 	recipe := op.Path
 	a.mu.RUnlock()
@@ -367,11 +372,6 @@ func (a *App) mapRuleCount(ctx context.Context, op *openProject) (int, error) {
 // digest, the same read the Decide view makes, with each item's evidence
 // counted from the operation that carries it.
 func (a *App) mapSuggestions(ctx context.Context, op *openProject, out *screentypes.OverviewSummaryDTO) error {
-	if !op.onDisk() {
-		// Suggestions are recorded against a recipe; a folder without one
-		// has none yet.
-		return nil
-	}
 	digest, err := a.hostEngine().ContextDigest(ctx, host.ContextDigestRequest{Key: op.workspaceKey})
 	if err != nil {
 		return fmt.Errorf("read the project's suggestions: %w", err)

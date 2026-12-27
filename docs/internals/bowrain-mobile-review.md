@@ -477,6 +477,31 @@ draft from a decision's page. Decisions on translations go through the queue
 above and work offline. A suggestions session is dealt by the server, so it
 starts once there is a connection.
 
+### A Wi-Fi without internet
+
+On a plane or in a hotel the phone reports a connection, and requests hang,
+fail, or get the sign-in page of the Wi-Fi. So the app is online only while
+the server can be reached too (`src/lib/reachability.ts`):
+
+- A request that fails without an answer, or has none after 3 seconds, starts
+  a check: `GET /api/v1/health`, which has 5 seconds. One slow or failed
+  request changes nothing while the server answers the check.
+- When the check fails, the app is offline, and every screen and the decision
+  queue behave as described above. The check repeats after 5, 10, 20 and then
+  every 30 seconds, and at once when the app returns to the foreground. In the
+  background it does not repeat.
+- A 4xx or 5xx is an answer of the server. An HTML page with a good status, or
+  a 511, is an answer of the network. It counts as no answer, so it replaces
+  nothing on the phone, ends no session and settles no decision.
+- Requests that still hang when the server turns out to be unreachable are
+  ended, and any request without an answer after 65 seconds, because Expo's
+  `fetch` sets no limit on iOS. For a decision that is a lost answer, and the
+  queue sends it again.
+
+A failure is passed on after the check. So a decision whose request failed
+waits in the queue without a connection, however often that happens, and the
+limit of attempts counts only while the server can be reached.
+
 ## Notifications
 
 - A digest per reviewer and language: "42 nb blocks are waiting", at most

@@ -34,11 +34,11 @@ func NewCheckCmd(a *App) *cobra.Command {
 plus a verdict (passed, failed, or did not run): the content-first counterpart
 to a test runner.
 
-Each finding either fails or reports, as the rule that raised it says. An
+Each finding either fails or reports, as set in the rule that raised it. An
 established term fails unless the rule is marked advisory. A voice pattern rule
 and a style measure report unless the rule is marked "fails: true", and a
 suggested rule reports. The check fails when at least one finding fails. The
-score is reported beside the findings and never decides the verdict.
+score is reported beside the findings and does not affect the verdict.
 
 The default checkset is source-side and needs no translation: text hygiene
 (empty, doubled spaces/words, stray whitespace), plain wording in English
@@ -65,7 +65,7 @@ and never change the score, the verdict or the exit code.
 A report longer than 50 lines prints as a summary: the verdict and counts, the
 findings counted by rule and by file, the first 50 findings in full with the
 failing ones first, and each repeated warning on one line with the number of
-files it names. --all prints every finding and warning. --json and
+files it applies to. --all prints every finding and warning. --json and
 --output-format yaml always carry the complete report.
 
 Positional paths accept glob patterns and directories, expanded by kapi itself.
@@ -83,7 +83,7 @@ files receive content checks; named targets retain their source pairing.
 
 Diff scope (--diff-file, --diff-against, --staged, --diff-range): check only
 the content blocks a unified diff touches, each block whole, and report the
-lines each spans. Every file the diff names is listed with what became of it:
+lines each spans. Every file in the diff is listed with what became of it:
 checked, untouched, out of scope (inside a project, content kapi.yaml does
 not declare), deleted, or did not run (a changed file whose blocks cannot be
 located). --diff-file reads a diff from a file, or from standard input with -.

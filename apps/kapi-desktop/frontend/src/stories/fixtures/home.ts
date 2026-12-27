@@ -3,7 +3,12 @@
 
 import type { QueueCounts } from "@neokapi/project-screens";
 import type { ConvergenceRead } from "../../hooks/useConvergence";
-import type { ContextFeed, ConvergenceReport, LocaleCoverage } from "../../types/api";
+import type {
+  ContextFeed,
+  ContextFeedEntry,
+  ConvergenceReport,
+  LocaleCoverage,
+} from "../../types/api";
 import { CANDIDATE, IN_FORCE, feedEntry, feedGroup } from "./contextFeed";
 
 const hour = 3_600_000;
@@ -94,14 +99,28 @@ export const KEPT_DAY = feedGroup({
   ],
 });
 
+const insteadOf = (term: string, replacement: string): ContextFeedEntry["subject"] => ({
+  kind: "term",
+  term,
+  replacement,
+  describe: `term "${term}", use "${replacement}"`,
+});
+
+/** What an agent suggests after it read the files of the first-project sample. */
+const SUGGESTED: ContextFeedEntry["subject"][] = [
+  insteadOf("log in", "sign in"),
+  insteadOf("e-mail", "email"),
+  { kind: "note", text: "Address the reader as you" },
+  insteadOf("help centre", "help center"),
+  { kind: "note", text: "Write headings in sentence case" },
+];
+
 /** An agent's session with more rules than Home lists. */
 export const AGENT_SESSION = feedGroup({
   id: "sess-1",
   last: ago(1),
-  recorded: 5,
-  entries: [1, 2, 3, 4, 5].map((n) =>
-    feedEntry({ id: `4${n}`, subject: { kind: "note", text: `Suggestion ${n}` } }),
-  ),
+  recorded: SUGGESTED.length,
+  entries: SUGGESTED.map((subject, i) => feedEntry({ id: `4${i + 1}`, subject })),
 });
 
 export const HOME_FEED: ContextFeed = {

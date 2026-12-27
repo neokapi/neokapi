@@ -294,6 +294,9 @@ export const api = {
   // backend/checks.go.
   runChecks: (tabID: string, filter: ProjectFilter) =>
     call<CheckRunResult>("RunChecks", tabID, filter),
+  /** The run Home makes by itself when it first shows a project. */
+  runFirstChecks: (tabID: string, filter: ProjectFilter) =>
+    call<CheckRunResult>("RunFirstChecks", tabID, filter),
   /** The last checks run over every file and target language, the Overview's findings. */
   lastProjectChecks: (tabID: string) => call<CheckRunResult>("LastProjectChecks", tabID),
 

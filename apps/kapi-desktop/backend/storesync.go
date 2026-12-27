@@ -98,6 +98,11 @@ func (a *App) SyncProjectStore(tabID string) (*StoreSyncResult, error) {
 	})
 	op.recycleChecked.Store(true)
 	a.recycleAfterSync(tabID, op, out)
+	// A look over a folder that held no content stays due, and there is some
+	// now.
+	if out.Blocks > 0 {
+		a.startFirstLook(op)
+	}
 	return out, nil
 }
 

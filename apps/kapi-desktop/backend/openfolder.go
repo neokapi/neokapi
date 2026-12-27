@@ -24,8 +24,9 @@ import (
 // ensureRecipe writes it the first time a person changes something it holds or
 // acts on the project: keeping a suggestion, connecting an assistant, saving a
 // setting, running a flow. Until then the folder holds no kapi.yaml and the
-// workspace has no record of it. Every surface that reads the recipe from disk
-// answers as for a project with nothing in it.
+// workspace does not register it. The host holds the drafted recipe
+// (host.App.BindDraftProject), so a surface that reads the project answers as it
+// will once the file is there, and what the first look found stays.
 
 // openTarget is what a path handed to OpenProject names: the recipe path the
 // tab is keyed on, and whether that recipe is on disk.
@@ -312,6 +313,11 @@ func (a *App) adoptRecipe(op *openProject, draftRoot string) {
 	if op.tbHandle != "" {
 		a.tbHandles.Close(op.tbHandle)
 		op.tbHandle = ""
+	}
+	// The draft's store closes here, so a first look that still reads starts
+	// again over the recipe on disk.
+	if op.stopFirstLook() {
+		defer a.startFirstLook(op)
 	}
 	if err := a.hostEngine().UnbindDraftProject(draftRoot); err != nil {
 		a.logger.Printf("close the draft store for %s: %v", draftRoot, err)

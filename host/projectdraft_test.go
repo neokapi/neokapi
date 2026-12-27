@@ -21,7 +21,7 @@ func TestADraftProjectKeepsItsStoreOutsideTheFolder(t *testing.T) {
 	root := t.TempDir()
 	state := filepath.Join(t.TempDir(), "draft")
 	key := workspace.ProjectKey(project.NewID())
-	require.NoError(t, a.BindDraftProject(root, key, state))
+	require.NoError(t, a.BindDraftProject(root, key, state, []byte("version: v1\nid: "+string(key)+"\nname: docs\n")))
 	assert.Equal(t, project.Layout{StateDir: state}.StorePath(), a.ProjectStorePath(root))
 
 	_, err := a.ProjectDB(ctx, root)
@@ -63,5 +63,5 @@ func TestBindDraftProjectRefusesAnOpenStore(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, project.RecipeFileName), []byte("version: v1\nname: x\n"), 0o644))
 	_, err := a.ProjectDB(t.Context(), root)
 	require.NoError(t, err)
-	require.Error(t, a.BindDraftProject(root, "prj_aaaaaaaaaaaaaaaaaaaaaaaaaa", t.TempDir()))
+	require.Error(t, a.BindDraftProject(root, "prj_aaaaaaaaaaaaaaaaaaaaaaaaaa", t.TempDir(), nil))
 }

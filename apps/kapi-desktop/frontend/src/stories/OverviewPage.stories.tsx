@@ -53,9 +53,51 @@ type Story = StoryObj<typeof OverviewPage>;
 
 const dark = { theme: "dark" };
 
-/** Suggestions and translations wait; the first steps are not hidden yet. */
-export const SomethingWaits: Story = {};
-export const SomethingWaitsDark: Story = { globals: dark };
+/** Suggestions and translations wait. The person has checked the files, the one step done so far. */
+export const SomethingWaits: Story = {
+  args: {
+    given: {
+      ...GIVEN,
+      summary: {
+        ...MAP_PENDING,
+        steps: [
+          { id: "decide", done: false, count: MAP_PENDING.awaiting },
+          { id: "check", done: true },
+          { id: "fix", done: false, count: MAP_PENDING.findings ?? 0 },
+          { id: "connect", done: false },
+          { id: "share", done: false },
+        ],
+      },
+    },
+  },
+};
+export const SomethingWaitsDark: Story = { ...SomethingWaits, globals: dark };
+
+/** A folder that was just opened: kapi looks through its files, and no step is done. */
+export const LookingThroughTheFiles: Story = {
+  args: {
+    languages: false,
+    given: {
+      summary: {
+        ...MAP_PENDING,
+        looking: true,
+        awaiting: 0,
+        findings: null,
+        steps: [
+          { id: "decide", done: false },
+          { id: "check", done: false },
+          { id: "fix", done: false },
+          { id: "connect", done: false },
+          { id: "share", done: false },
+        ],
+      },
+      waiting: NOTHING_WAITING,
+      feed: EMPTY_FEED,
+      convergence: convergenceRead(),
+    },
+  },
+};
+export const LookingThroughTheFilesDark: Story = { ...LookingThroughTheFiles, globals: dark };
 
 /** Nothing waits, and the first steps are hidden. */
 export const NothingWaits: Story = {

@@ -15,7 +15,7 @@ func newContextSyncCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "sync",
 		Short: "Share the context with the rest of the team",
-		Long: `Share this project's context through the Bowrain server kapi.yaml names: first
+		Long: `Share this project's context through the Bowrain server in kapi.yaml: first
 read what others shared and merge it here, then share what was recorded on
 this machine. Everything travels with its history: every suggestion, decision,
 term and approved wording, and the rules you applied to every project, which
@@ -35,9 +35,9 @@ same evidence, so a second run changes nothing. A project that shares its
 context nowhere settles the merge on this machine.
 
 --no-push reads what others shared and shares nothing back, for a check or
-a fresh checkout that only needs the context to answer from.
+a fresh checkout that only needs to read the context.
 
---status says where the context is shared and how far this machine and the
+--status shows where the context is shared and how far this machine and the
 shared copy were apart at the last sync, without contacting it.
 
 Once the context is merged, sync rewrites the project's rules files:
@@ -97,7 +97,7 @@ changes here.`,
 			return output.Print(cmd, res)
 		},
 	}
-	cmd.Flags().Bool("status", false, "say where the context is shared and how far apart this machine is, without syncing")
+	cmd.Flags().Bool("status", false, "show where the context is shared and how far apart this machine is, without syncing")
 	cmd.Flags().String("merged", "", "a range of commits that reached the default branch, counted as a person's signal")
 	cmd.Flags().Int("pr", 0, "the pull request that merged the range (read from the commit subject when unset)")
 	cmd.Flags().String("merger", "", "who merged it (the last commit's committer when unset)")

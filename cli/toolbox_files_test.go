@@ -56,7 +56,7 @@ func TestFilesAliasApplyHelp(t *testing.T) {
 	root.SetArgs([]string{"--help"})
 	require.NoError(t, root.Execute())
 	assert.NotContains(t, out.String(), "explain-prompts")
-	assert.Contains(t, out.String(), "Apply a change set to the files it names")
+	assert.Contains(t, out.String(), "Apply a change set to the files in it")
 }
 
 // kapi's own command tree never carries the alias, so neither its help nor the

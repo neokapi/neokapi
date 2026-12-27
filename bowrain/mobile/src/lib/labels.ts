@@ -497,37 +497,37 @@ export function mixLabel(group: string, count: number): string {
 
 const FEED_KINDS: Phrases = {
   push: () => t("Push"),
-  convergence_activity: () => t("Run"),
+  convergence_activity: () => t("AI drafts"),
   review_summary: () => t("Review"),
   recipe_change: () => t("Project settings"),
   context_change: () => t("Context"),
-  change_set: () => t("Change set"),
+  change_set: () => t("Change"),
   coverage_milestone: () => t("Coverage"),
 };
 
-/** A feed entry's kind: Push, Run, Review. An unknown kind is a change. */
+/** A feed entry's kind: Push, AI drafts, Review. An unknown kind is a change. */
 export function feedKindLabel(kind: string): string {
   return entryOf(FEED_KINDS, kind)?.() ?? t("Change");
 }
 
 const FEED_STATES: Phrases = {
-  converged: () => t("converged"),
+  converged: () => t("finished"),
   parked: () => t("waiting for review"),
   needs_person: () => t("needs a person"),
   stopped: () => t("stopped"),
-  failed: () => t("failed"),
-  canceled: () => t("canceled"),
-  submitted: () => t("submitted"),
+  failed: () => t("not finished"),
+  canceled: () => t("stopped"),
+  submitted: () => t("suggested"),
   approved: () => t("approved"),
   rejected: () => t("rejected"),
-  merged: () => t("merged"),
-  created: () => t("opened"),
-  abandoned: () => t("abandoned"),
-  superseded: () => t("superseded"),
-  returned: () => t("sent back"),
+  merged: () => t("in effect"),
+  created: () => t("suggested"),
+  abandoned: () => t("withdrawn"),
+  superseded: () => t("replaced"),
+  returned: () => t("waiting for approval"),
 };
 
-/** A run's outcome or a change set's step; an unknown one as sent. */
+/** How a run ended or where a change stands; an unknown one as sent. */
 export function feedStateLabel(state: string): string {
   return phrase(FEED_STATES, state);
 }
@@ -536,7 +536,7 @@ const UNITS: Counted = {
   files: (count) =>
     t("{count, plural, one {{count, number} file} other {{count, number} files}}", { count }),
   blocks: (count) =>
-    t("{count, plural, one {{count, number} block} other {{count, number} blocks}}", { count }),
+    t("{count, plural, one {{count, number} text} other {{count, number} texts}}", { count }),
   passes: (count) =>
     t("{count, plural, one {{count, number} pass} other {{count, number} passes}}", { count }),
   locales: (count) =>
@@ -671,7 +671,7 @@ const UNITS: Counted = {
     ),
 };
 
-/** A feed count with its unit: "40 blocks", "6 term rules". An unknown unit is the number. */
+/** A feed count with its unit: "40 texts", "6 term rules". An unknown unit is the number. */
 export function unitLabel(unit: string, count: number, locale: string): string {
   return entryOf(UNITS, unit)?.(count) ?? new Intl.NumberFormat(locale).format(count);
 }

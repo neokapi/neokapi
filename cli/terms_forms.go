@@ -18,12 +18,12 @@ func newTermsExpandCmd(a *App) *cobra.Command {
 		Long: `Ask a model for the other shapes each term takes in its own language (the
 plural, the definite form, a case ending) and write them onto the term as forms.
 
-A declared form is how kapi recognises a rendering that changes the word: the
+kapi uses a declared form to recognise a rendering that changes the word: the
 Norwegian plural "varsler" is a use of the term "varsel" once the term lists it.
 
-By default this asks about target terms, meaning every language except the source
+By default this covers target terms, meaning every language except the source
 language, and leaves terms that already declare forms alone. It writes the bundle
-named on the command line, or the project's committed terms source, or else the
+given on the command line, or the project's committed terms source, or else the
 store the terms flags select. It prints each proposal and the forms the filters
 dropped; review the diff before committing it.`,
 		Example: "  kapi terms expand --dry-run\n  kapi terms expand --locale nb --locale de\n  kapi terms expand .kapi/terms.json --overwrite",
@@ -93,7 +93,7 @@ dropped; review the diff before committing it.`,
 	}
 	addTermsSourceLocaleFlag(cmd)
 	cmd.Flags().StringSlice("locale", nil, "only terms in these locales; a bare language matches every region (default: every language except the source language)")
-	cmd.Flags().Bool("overwrite", false, "ask again about terms that already declare forms, and replace them")
+	cmd.Flags().Bool("overwrite", false, "include terms that already declare forms, and replace the forms")
 	cmd.Flags().Bool("dry-run", false, "print what would be added and write nothing")
 	// Not AddVoiceAIFlags: that carries `--ai`, which opts a check into using a
 	// model. This command is the model call, and it needs `--model`.
@@ -121,7 +121,7 @@ the plural "varsler" is not a use of "varsel" until the term lists it (see
 ` + "`kapi terms expand`" + `). A form spelled the same as another term in the same
 language makes one word a use of two entries.
 
-It reads the bundle named on the command line, or the project's committed terms
+It reads the bundle given on the command line, or the project's committed terms
 source, or else the store the terms flags select.
 
 Exit codes: 0 when there are no errors, 1 otherwise. With --json the result is

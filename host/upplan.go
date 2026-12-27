@@ -205,7 +205,7 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		return nil
 	}
 	if o.NoTargets {
-		fmt.Fprintln(w, "Nothing to translate: no collection has a target path, so a run writes no translations. Add `target:` to a collection in kapi.yaml to say where its translations go.")
+		fmt.Fprintln(w, "Nothing to translate: no collection has a target path, so a run writes no translations. Add `target:` to a collection in kapi.yaml to set where its translations go.")
 		return nil
 	}
 	if len(o.Scopes) == 0 {
@@ -214,7 +214,7 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 			return nil
 		}
 		if n := o.Totals.UnreadTargets; n > 0 {
-			fmt.Fprintf(w, "%d block(s) not priced: the content memory does not answer them, and this checkout "+
+			fmt.Fprintf(w, "%d block(s) not priced: they have no match in the content memory, and this checkout "+
 				"has no project store yet, so whether a run drafts them is not known. "+
 				"`kapi up` creates the store and states its price before it drafts.\n", n)
 			return nil
@@ -224,10 +224,10 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 			return nil
 		}
 		if len(o.Warnings) > 0 {
-			fmt.Fprintln(w, "Nothing to do in the rest of the project: every block there has a committed target the project's content memory answers.")
+			fmt.Fprintln(w, "Nothing to do in the rest of the project: every block there has a committed target with a match in the project's content memory.")
 			return nil
 		}
-		fmt.Fprintln(w, "Nothing to do: every block has a committed target the project's content memory answers.")
+		fmt.Fprintln(w, "Nothing to do: every block has a committed target with a match in the project's content memory.")
 		return nil
 	}
 	fmt.Fprintf(w, "Plan for flow %q (dry run: nothing written, no provider calls):\n\n", o.Flow)
@@ -259,7 +259,7 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 				"un-approved. See `kapi status --review`.")
 		} else {
 			fmt.Fprintln(w, "This run drafts nothing, so they keep the earlier translation unless the content memory "+
-				"answers the new source.")
+				"has a match for the new source.")
 		}
 	}
 	if o.Totals.OutdatedFiles > 0 {
@@ -285,7 +285,7 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		}
 	}
 	if n := o.Totals.UnreadTargets; n > 0 {
-		fmt.Fprintf(w, "\n  %d block(s) are not priced: the content memory does not answer them, and this checkout "+
+		fmt.Fprintf(w, "\n  %d block(s) are not priced: they have no match in the content memory, and this checkout "+
 			"has no project store yet, so whether a run drafts them is not known.\n", n)
 	}
 	if o.Totals.OutOfReach > 0 {

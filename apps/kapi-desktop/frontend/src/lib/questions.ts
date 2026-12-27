@@ -18,6 +18,8 @@ const settles = (d: RuleDecision, id: string) => d.id === id || d.options.some((
 export interface Questions {
   /** Undefined until they are read. */
   decisions?: RuleDecision[];
+  /** The first look at the project runs, so more can follow. */
+  looking?: boolean;
   error: Error | null;
   /** Reads and answers them, and stays one object while the tab does. */
   port: ProjectScreensPort;
@@ -104,6 +106,7 @@ export function useQuestions(tabID: string, passages: PassageRead, listed: boole
 
   return {
     decisions: query.data?.decisions,
+    looking: query.data?.looking,
     error: query.error,
     port,
     readAgain: () => void qc.invalidateQueries({ queryKey }),

@@ -134,12 +134,16 @@ export interface ConceptStoryEntry {
   ref?: string;
   /** The kind-specific record (ConceptRevision | Observation | Comment | ChangeSet). */
   data?: unknown;
+  /** What a change-set does to the concept, on it and on the revision its merge made. */
+  ops?: Pick<ChangeSetOp, "op" | "payload">[];
 }
 
 /** A concept's merged chronological timeline (server ConceptStoryResponse). */
 export interface ConceptStory {
   concept_id: string;
   entries: ConceptStoryEntry[];
+  /** A term of each concept the ops act on, by the concept's id. */
+  concept_names?: Record<string, string>;
 }
 
 /** An immutable concept snapshot (knowledge.ConceptRevision). */

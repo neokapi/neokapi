@@ -149,7 +149,7 @@ kapi up
 ```
 seeded: 5 concept(s) and 5 content-memory entry(ies) from 3 committed source(s)
 absorbed: 86 pair(s) from 3 committed target document(s): 30 added, 0 reconciled
-plan: 26 block(s) missing · drafting 2 block(s) the content memory does not answer · 5 recycled · 23 AI · ≈241 tokens
+plan: 26 block(s) missing · drafting 2 block(s) with no match in the content memory · 5 recycled · 23 AI · ≈241 tokens
   nb         38/38 blocks  (recycled 37 · AI 1)
   de         38/38 blocks  (recycled 35 · AI 3)
   nl         38/38 blocks  (recycled 19 · AI 19)
@@ -203,7 +203,7 @@ The seven points the shaped samples are held to, as this sample meets them.
 | --- | --- | --- |
 | 1 | Onboarded through the discovery path, so the graph arrives as reviewable files | **MET**: `kapi.yaml`, `context/voice.yaml` and `context/terms.json` are the drafted-then-corrected artifacts the monolingual sample established, carried forward rather than re-authored |
 | 2 | Governance bound at the point from day one; review workflow on | **MET**: `profiles.northsea` binds voice and channel; `context/state/` carries 54 decisions the import reads in before the loop is ever run |
-| 3 | First converge shows recycle numbers and an estimate before it spends | **MET**: `plan: 26 block(s) missing · drafting 2 block(s) the content memory does not answer · 5 recycled · 23 AI · ≈241 tokens`, then per-locale `(recycled N · AI M)` summing to the same 23. No credential is spent: the AI leg is the `demo` provider |
+| 3 | First converge shows recycle numbers and an estimate before it spends | **MET**: `plan: 26 block(s) missing · drafting 2 block(s) with no match in the content memory · 5 recycled · 23 AI · ≈241 tokens`, then per-locale `(recycled N · AI M)` summing to the same 23. No credential is spent: the AI leg is the `demo` provider |
 | 4 | Governed review exercised, with a decision that changes an outcome | **MET**: the Dutch review moves `nl` from withheld to offered, and the Norwegian review removes its AI marker. Both are `kapi apply` round-trips landing in the project's record |
 | 5 | Delivery proven | **MET**: `kapi up` materializes into `site/locales/`, `kapi status --ship --emit` writes `site/ship.json`, and the deployed page reads both. No copy step, no second pipeline |
 | 6 | Recorded as a harness walkthrough | **NOT MET**: no page embeds a recording of this journey, so there is none |

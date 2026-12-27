@@ -1,7 +1,7 @@
 // A first project's steps on the Overview: decide, check, fix, connect and share,
 // each with what it has left and the place that does it. The host reads which
-// are done from the project; the list ends once the project is set up, and a
-// person can dismiss it sooner.
+// are done: the ones somebody did, or that the project shows were done before.
+// The list ends once the project is set up, and a person can dismiss it sooner.
 
 import { Check, ChevronRight, X } from "lucide-react";
 import { Button, SectionHeading, SimpleTooltip } from "@neokapi/ui-primitives";
@@ -69,7 +69,8 @@ export function OverviewSteps({
   const nav: ScreenNavigation = { navigate, canNavigate };
   const done = steps.filter((s) => s.done).length;
   const actionOf = (step: OverviewStep): (() => void) | undefined => {
-    if (step.done) return undefined;
+    // With nothing waiting there is nothing to decide yet.
+    if (step.done || (step.id === "decide" && !step.count)) return undefined;
     if (step.id === "check") return running ? undefined : onRun;
     const target = targets[step.id];
     return target && opens(nav, target) ? () => navigate(target) : undefined;

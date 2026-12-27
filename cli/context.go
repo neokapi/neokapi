@@ -30,19 +30,19 @@ const (
 func NewContextCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "context [path]",
-		Short:   "Ask what applies before you write a file",
+		Short:   "Show what applies before you write a file",
 		GroupID: "work",
-		Long: `Ask what this project keeps to before you write a file: the voice, the
+		Long: `See what this project keeps to before you write a file: the voice, the
 words to use and to avoid, and what has been suggested but not yet decided.
 
   kapi context <path>          what applies to that file
   kapi context <path> --comments
                                what applies to a comment written in it
   kapi context --profile <n>   the same answer for a named profile
-  kapi context search <word>   what the project says about one word
+  kapi context search <word>   what the project has about one word
 
-The answer is the text an assistant reads too. --explain adds how it was
-reached; --json gives all of it as data.
+The answer is the text an assistant reads too. --explain adds how kapi
+reached it; --json gives all of it as data.
 
 Rules grow out of ordinary work. An assistant notes what it sees and what you
 change, and each note arrives as a suggestion: checks report it and none fails
@@ -103,8 +103,8 @@ the rest of the team with sync, and go back to an earlier state with reset.`,
 			return output.Print(cmd, res)
 		},
 	}
-	cmd.Flags().String("profile", "", "answer for a named profile instead of a location")
-	cmd.Flags().Bool("comments", false, "answer for the comments in the file rather than its content")
+	cmd.Flags().String("profile", "", "show the context of a named profile instead of a location")
+	cmd.Flags().Bool("comments", false, "show what applies to the comments in the file rather than its content")
 	cmd.Flags().StringP("locale", "l", "", "narrow the reported terms to one language")
 	cmd.Flags().Int("limit", host.DefaultContextTermsLimit, "max word rules to render")
 	cmd.Flags().Bool("explain", false, "add how the answer was reached: point, binding, project, revision and notes")

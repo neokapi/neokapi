@@ -249,7 +249,9 @@ func TestOverviewSummary_Steps(t *testing.T) {
 
 	first := steps()
 	require.Len(t, first, 5)
+	assert.False(t, first[screentypes.StepDecide].Done, "nothing waits, and nothing was decided")
 	assert.False(t, first[screentypes.StepCheck].Done, "no checks have run")
+	assert.False(t, first[screentypes.StepFix].Done, "nothing was checked, so nothing was fixed")
 	assert.False(t, first[screentypes.StepConnect].Done)
 	assert.False(t, first[screentypes.StepShare].Done, "the rules stay on this machine")
 

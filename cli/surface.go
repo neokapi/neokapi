@@ -25,11 +25,11 @@ project's context store.
 A surface profile describes one rendering environment: its form factor, its
 modality (screen, notification or speech), and for each slot kind (button,
 tab, label, heading, title, toast, notification-title, body) how much text
-such a slot typically holds. A channel in kapi.yaml names a profile with
+such a slot typically holds. You bind a profile to a channel in kapi.yaml with
 'surface: <id>'. A text over a profile's guidance is reported, and fails only
 where the slot is marked 'fails: true'.
 
-The allowance says how much longer a translation into a language may run. It
+The allowance sets how much longer a translation into a language may run. It
 widens every character limit for that language, the surface's guidance and a
 slot's hard limit alike.
 
@@ -123,7 +123,7 @@ line width (measure, line-width, line-length, content-width, max-width).
 
 Slot guidance comes from component tokens named max-chars, max-length,
 max-lines or line-clamp. The slot kind is the outermost group above the token
-that names a component (button, tab, heading), so button.label.max-chars is
+that matches a component (button, tab, heading), so button.label.max-chars is
 the button's.
 
 A rem or an em is read at 16px. The file lists the token behind each number.

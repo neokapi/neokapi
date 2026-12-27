@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -93,6 +94,68 @@ func TestChangeSets_HoldWhatIsInView(t *testing.T) {
 		for _, path := range []string{"/changesets", "/changesets/" + open} {
 			assert.Equal(t, http.StatusForbidden, env.ask(t, who, http.MethodGet, path, "").Code, "%s %s", who, path)
 		}
+	}
+}
+
+// A concept's story holds what each change-set does to the concept, and a
+// revision has the name of the change-set that made it, however the summary was
+// stored. It has neither where the caller may not view the change-set.
+func TestConceptStory_HoldsWhatAChangeSetDoes(t *testing.T) {
+	env := newThingsEnv(t)
+	env.shutOut(t)
+	ctx, ks := t.Context(), env.srv.KnowledgeStore
+	forbids := knowledge.ChangeSetOp{Op: knowledge.OpTermStatus, Payload: []byte(`{"concept_id":"c-open","locale":"en","text":"guide","from":"admitted","to":"forbidden"}`)}
+	name := `Mark "guide" (en) forbidden`
+	open := env.propose(t, name, "someone", forbids)
+	both := env.propose(t, "Of both", "someone", env.addsTerm(t, "c-open", "manual"), env.addsTerm(t, env.concept, "input"))
+	for i, cs := range []string{open, both} {
+		require.NoError(t, ks.AddRevision(ctx, &knowledge.ConceptRevision{
+			WorkspaceID: env.wsID, ConceptID: "c-open", Rev: int64(i + 1), Snapshot: json.RawMessage(`{}`), Actor: "someone",
+			Summary: fmt.Sprintf("merged change-set %q", map[string]string{open: name, both: "Of both"}[cs]), ChangesetID: cs, CreatedAt: time.Now(),
+		}))
+	}
+
+	told := func(who string) (map[string]ConceptStoryEntry, ConceptStoryResponse) {
+		story := readAs[ConceptStoryResponse](t, env, who, "/concepts/c-open/story")
+		by := map[string]ConceptStoryEntry{}
+		for _, e := range story.Entries {
+			by[e.Kind+" "+e.Ref] = e
+		}
+		return by, story
+	}
+	kinds := func(ops []FeedChangeOp) (out []knowledge.OpType) {
+		for _, op := range ops {
+			out = append(out, op.Op)
+		}
+		return out
+	}
+
+	member, story := told("member")
+	assert.Equal(t, name, member["revision 1"].Summary)
+	assert.Equal(t, []knowledge.OpType{knowledge.OpTermStatus}, kinds(member["revision 1"].Ops))
+	assert.Equal(t, member["revision 1"].Ops, member["changeset "+open].Ops)
+	assert.Contains(t, story.ConceptNames, "c-open")
+	assert.Empty(t, member["revision 2"].Summary)
+	assert.Empty(t, member["revision 2"].Ops)
+	assert.NotContains(t, env.ask(t, "member", http.MethodGet, "/concepts/c-open/story", "").Body.String(), "Of both")
+
+	owner, _ := told("owner")
+	assert.Equal(t, "Of both", owner["revision 2"].Summary)
+	assert.Equal(t, []knowledge.OpType{knowledge.OpTermAdd}, kinds(owner["revision 2"].Ops), "the operation on another concept is not in the story")
+}
+
+func TestOpsOnConcept(t *testing.T) {
+	for payload, on := range map[string]bool{
+		`{"concept_id":"c"}`:                             true,
+		`{"concept":{"id":"c"}}`:                         true,
+		`{"relation":{"source_id":"c","target_id":"d"}}`: true,
+		`{"relation":{"source_id":"d","target_id":"c"}}`: true,
+		`{"concept_id":"d"}`:                             false,
+		`{"relation_id":"r"}`:                            false,
+		`{"project_id":"p","changes":[{"kind":"term"}]}`: false,
+	} {
+		ops := []*knowledge.ChangeSetOp{{Payload: json.RawMessage(payload)}}
+		assert.Equal(t, on, len(opsOnConcept(ops, "c")) == 1, payload)
 	}
 }
 

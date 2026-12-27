@@ -1,189 +1,148 @@
 ---
 sidebar_position: 2
 title: Quick start
-description: "Add neokapi-i18n to a Vite + React project in about five minutes: install the plugin, write plain JSX, run kapi pseudo-translate, and flip between locales from a toolbar."
-keywords: [neokapi-i18n, quick start, Vite, React, install, pseudo-translate, i18n setup]
+description: "Add neokapi-i18n to a Vite and React app, and switch the page to a test language, in about ten minutes."
+keywords: [neokapi-i18n, quick start, Vite, React, install, test language, language picker]
 ---
 
 # Quick start
 
-In about five minutes you'll have a Vite + React app that switches between English and pseudo-English from a language picker. You write the JSX as usual, and the build finds the text to translate.
+In about ten minutes, your Vite and React app switches between English and a test language
+from a picker. The test language is English with accents. A text that has none is one that a
+translator would never see.
 
 ## 1. Install {#1-install}
 
 ```bash
-npm install -D @neokapi/i18n-react
+npm install @neokapi/i18n-react
+brew install neokapi/tap/kapi-cli      # macOS and Linux
+winget install Neokapi.KapiCli         # Windows
 ```
 
-The package ships a build plugin (Vite, Rollup, webpack, Rspack, esbuild), the `extract` / `compile` / `split` / `explain` CLI subcommands, and the runtime (~2 kB). No peer dependencies beyond React 18+.
+[`kapi`](/kapi/overview) translates the texts. Use version 1.3.0 or later with version 3 of
+the package.
 
-The [`kapi` CLI](/kapi/overview) fills the KBF directory that neokapi-i18n extracts with translations. This guide uses it for pseudo-translation. Install it too:
+## 2. Add the plugin {#2-add-the-plugin-to-viteconfigts}
 
-```bash
-# macOS / Linux
-brew install neokapi/tap/kapi-cli
-```
-
-On Windows, run `winget install Neokapi.KapiCli`.
-
-Use `@neokapi/i18n-react` 3 with kapi 1.3.0 or later. Both read and write the
-KBF schema 2 catalogs that carry each string's source and translations together.
-An older kapi cannot read the catalogs `@neokapi/i18n-react` 3 extracts, and an
-older `@neokapi/i18n-react` compiles none of the translations a current kapi
-writes. `kapi inspect` on a catalog exits with an error when the installed kapi
-cannot read it.
-
-## 2. Add the plugin to `vite.config.ts` {#2-add-the-plugin-to-viteconfigts}
-
-```ts
+```ts title="vite.config.ts"
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import neokapi from "@neokapi/i18n-react/vite";
 
 export default defineConfig({
-  plugins: [
-    neokapi({ mode: "runtime" }), // ← add this
-    react(),
-  ],
+  plugins: [neokapi({ mode: "runtime" }), react()],
 });
 ```
 
-Two modes are available; pick `runtime` for now:
+With `runtime`, the app loads a language when a person selects it. You can also
+[build the app once for each language](./modes).
 
-- `runtime`: ship one bundle; load a translation dict at runtime via `fetch`. Good for apps that ship many locales from a CDN.
-- `inline`: produce one bundle per locale with translations pre-inlined. Zero runtime lookup, fastest first paint.
-
-## 3. Write JSX as you normally would {#3-write-jsx-as-you-normally-would}
+## 3. Write JSX {#3-write-jsx-as-you-normally-would}
 
 ```tsx title="src/App.tsx"
+import { LocaleSwitcher } from "./LocaleSwitcher";
+
 export default function App() {
   return (
     <main>
       <h1>Welcome to Acme</h1>
       <p>Ship your product in every language your users speak.</p>
       <button>Get started</button>
+      <LocaleSwitcher />
     </main>
   );
 }
 ```
 
-There are no `t(...)` calls and no keys. The plugin walks the JSX at build time and rewrites each translatable site to a hash-based lookup.
+## 4. Add a language picker {#8-add-a-language-switcher-optional}
 
-## 4. Extract to a KBF directory {#4-extract-to-a-kbf-directory}
+```tsx title="src/LocaleSwitcher.tsx"
+import { loadTranslations, setTranslations } from "@neokapi/i18n-react/runtime";
 
-Wire the extractor and the compiler into your package scripts:
-
-```json title="package.json"
-{
-  "scripts": {
-    "extract": "vp neokapi-i18n extract",
-    "compile": "vp neokapi-i18n compile i18n/ --out public/translations"
-  }
+async function change(locale: string) {
+  if (locale === "en") setTranslations("en", {});
+  else await loadTranslations(locale, `/translations/${locale}.json`);
 }
-```
-
-The `vp` prefix is the Vite+ runner, used throughout these pages. A project without it runs `neokapi-i18n extract` directly: the dev dependency puts the binary on the script's `PATH`.
-
-Run extract:
-
-```bash
-npm run extract
-```
-
-Output:
-
-```
-Scanning 1 files...
-Extracted 3 blocks from 1 files → i18n/
-```
-
-`i18n/` is a directory carrying one `.kbf.json` document per source file, mirroring
-your source tree (e.g. `i18n/src/App.kbf.json`). The three blocks are
-"Welcome to Acme", the paragraph, and "Get started". Each file is plain JSON, as
-the suffix indicates, so your editor, `jq` and GitHub read it with no setup and its
-diffs stay readable.
-
-## 5. Pseudo-translate with `kapi` {#5-pseudo-translate-with-kapi}
-
-Pseudo-translation produces accented strings such as `▒ Wëlcömé tö Âcmé ▒`. Every extracted string changes, so a string that still reads as plain English is one the extractor missed.
-
-```bash
-kapi pseudo-translate i18n/
-```
-
-## 6. Compile to a runtime dict {#6-compile-to-a-runtime-dict}
-
-`neokapi-i18n compile` turns the translated KBF into a `{locale}.json` file per locale:
-
-```bash
-npm run compile
-```
-
-Output:
-
-```
-Compiled 3 entries → public/translations/qps.json
-```
-
-The JSON is `{ "<hash>": "<flattened target text>" }`.
-
-## 7. Load the translation at runtime {#7-load-the-translation-at-runtime}
-
-Two lines in your app bootstrap:
-
-```tsx title="src/main.tsx"
-import { loadTranslations } from "@neokapi/i18n-react/runtime";
-import ReactDOM from "react-dom/client";
-import App from "./App";
-
-async function bootstrap() {
-  await loadTranslations("qps", "/translations/qps.json").catch(() => {});
-  ReactDOM.createRoot(document.getElementById("root")!).render(<App />);
-}
-
-void bootstrap();
-```
-
-`loadTranslations(locale, url)` fetches the dict and activates it. After it resolves, every rendered `<h1>Welcome to Acme</h1>` renders as `▒ Wëlcömé tö Âcmé ▒`. To build a [fallback chain](./modes#fallback-chain), such as `pt-BR` over `pt`, pass an array of URLs instead of one.
-
-## 8. Add a language switcher (optional) {#8-add-a-language-switcher-optional}
-
-A 10-line language picker wired to `setTranslations` / `loadTranslations`:
-
-```tsx
-import { loadTranslations, setTranslations, useNeokapi } from "@neokapi/i18n-react/runtime";
 
 export function LocaleSwitcher() {
-  useNeokapi(); // subscribe so the component re-renders on locale change
-
   return (
-    <select
-      onChange={async (e) => {
-        const value = e.target.value;
-        if (value === "en") setTranslations("en", {});
-        else await loadTranslations(value, `/translations/${value}.json`);
-      }}
-    >
+    <select translate="no" onChange={(e) => change(e.target.value)}>
       <option value="en">English</option>
-      <option value="qps">Pseudo-English</option>
+      <option value="qps">Test language</option>
     </select>
   );
 }
 ```
 
-`useNeokapi()` subscribes the component to neokapi-i18n's translation store, so a locale change re-renders it and its subtree without a navigation.
+`translate="no"` keeps the names of the languages as they are.
 
-## What each step did {#what-each-step-did}
+## 5. Start in English {#7-load-the-translation-at-runtime}
 
-1. **You wrote plain JSX**, with no wrappers.
-2. **The plugin** found every translatable element at build time, computed stable hashes, and rewrote the JSX to look them up at render time.
-3. **kapi** added `qps` targets to the KBF catalogs.
-4. **neokapi-i18n compile** turned the catalogs into a JSON dict your app loads.
-5. **The runtime** resolved each hash on render. An unknown hash renders the JSX source text, so the app never shows a raw identifier.
+```tsx title="src/main.tsx"
+import { createRoot } from "react-dom/client";
+import { NeokapiProvider, setTranslations } from "@neokapi/i18n-react/runtime";
+import App from "./App";
+
+setTranslations("en", {});
+
+createRoot(document.getElementById("root")!).render(
+  <NeokapiProvider>
+    <App />
+  </NeokapiProvider>,
+);
+```
+
+`NeokapiProvider` shows the page again when the language changes. Without it, the page keeps
+the old texts.
+
+## 6. Set up kapi {#6-set-up-kapi}
+
+```bash
+kapi init --framework neokapi-i18n --target-locale fr
+```
+
+This writes `kapi.yaml`, which has the folders of your translations and the languages you
+translate into. It also writes a few files that a coding agent reads.
+
+## 7. Extract, translate, compile {#4-extract-to-a-kbf-directory}
+
+<span id="5-pseudo-translate-with-kapi" /><span id="6-compile-to-a-runtime-dict" />
+
+```json title="package.json"
+{
+  "scripts": {
+    "extract": "neokapi-i18n extract",
+    "compile": "neokapi-i18n compile i18n/ --out public/translations"
+  }
+}
+```
+
+```bash
+npm run extract        # writes the texts to i18n/src/
+kapi pseudo-translate i18n/src --target-lang qps -o i18n/qps/
+npm run compile        # writes public/translations/qps.json
+npm run dev
+```
+
+Open the app and select **Test language**. The heading is now `▒ Ŵéĺćöḿé ťö Àćḿé ▒`.
+
+## 8. Translate into French {#what-each-step-did}
+
+```bash
+kapi up                # writes i18n/fr/
+npm run compile        # writes public/translations/fr.json
+```
+
+`kapi up` sends the texts to your
+[AI provider](/kapi/recipes/choose-a-translation-provider). When you run it again, it sends
+only the texts that are new or changed. Then add `fr` to the picker, and commit `kapi.yaml`
+and `i18n/`.
+
+[Get translations](./translating-with-kapi) has the other ways, with a translator too. If a
+text stays in English, see [What gets translated](./writing-components).
 
 ## Related {#related}
 
-- [Writing translatable components](./writing-components): what neokapi-i18n picks up automatically, what it warns about, and how to opt out.
-- [Plurals and select](./plurals-and-select): CLDR-aware plural authoring without ICU strings in your source.
-- [Extract → translate → compile pipeline](./pipeline): AI translation, incremental extracts, CI integration.
-- [`t()` escape hatch](./t-escape-hatch): for the strings that genuinely belong outside JSX.
+- [What gets translated](./writing-components): which JSX works as it is, and what to change.
+- [Plurals and select](./plurals-and-select): “1 message”, “2 messages”.
+- [Extract, translate, compile](./pipeline): the same steps in CI.

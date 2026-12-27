@@ -57,7 +57,7 @@ func (formPrompter) SelectProvider(choices []host.AISetupChoice, def int) (int, 
 		huh.NewGroup(
 			huh.NewSelect[int]().
 				Title("Choose the default AI provider").
-				Description("Used when a run names no --provider. Change it later with `kapi models default`.").
+				Description("Used when a run has no --provider. Change it later with `kapi models default`.").
 				Options(opts...).
 				Value(&selected),
 		),

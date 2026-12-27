@@ -57,7 +57,7 @@ func newOpenCmd(_ *App, launch desktopLauncher) *cobra.Command {
 folder or kapi.yaml you name. A window that is already open shows it in a new
 tab.
 
-When Kapi Desktop is not installed, open says where to get it and exits with
+When Kapi Desktop is not installed, open prints where to get it and exits with
 status 1. --dry-run prints the command it would run.`,
 		Example: "  kapi open\n" +
 			"  kapi open ~/work/site\n" +

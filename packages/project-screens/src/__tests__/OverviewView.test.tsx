@@ -266,6 +266,12 @@ describe("the first steps", () => {
     expect(props.onRun).toHaveBeenCalledOnce();
   });
 
+  it("draws no tick and no action for a decision when nothing waits yet", () => {
+    renderSteps({ steps: [{ id: "decide", done: false }] });
+    expect(document.querySelector('[data-slot="overview-steps-done"]')).toHaveTextContent("0 of 1");
+    expect(document.querySelector('[data-slot="overview-step-act"]')).toBeNull();
+  });
+
   it("hides a step's action when the host does not open its place", () => {
     renderSteps({ canNavigate: (target) => target.kind !== "share" });
     expect(
