@@ -627,6 +627,24 @@ no unsafe override. The manifest ships inside the signed tarball, so those
 digests are the root of trust. A `bundled: true` asset ships inside the
 tarball and needs only a `path`.
 
+Two optional fields describe a model. `purpose` connects it to the check or tool of
+kapi that uses it. `credits` lists the works it is made of. kapi writes the license and
+the credits to standard error before it downloads a model, also when it starts a daemon
+that needs one, and `kapi models list` shows them:
+
+```json
+"credits": [
+  { "role": "model", "name": "my-model", "author": "Acme", "license": "Apache-2.0" },
+  { "role": "base_model", "name": "base-encoder", "license": "MIT" },
+  { "role": "training_data", "name": "A treebank", "license": "CC BY-SA 4.0",
+    "url": "https://example.com/treebank" }
+]
+```
+
+`role`, `name` and `license` are required. The role is `model`, `base_model`,
+`training_data` or `tokenizer`. Write each license as the publisher of the work states
+it.
+
 ## Distribution {#distribution}
 
 A release tarball contains a single top-level directory named after the

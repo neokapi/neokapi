@@ -148,3 +148,30 @@ func TestParseWithModels(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "gemma-4-e2b", d.ID)
 }
+
+func TestModelCredits(t *testing.T) {
+	model := func(credits string) string {
+		return `{"manifest_version":"1","plugin":"check","version":"1","binary":"kapi-check","models":[
+			{"id":"other","version":"1","files":[{"path":"a","url":"https://example.com/a","sha256":"` + strings.Repeat("a", 64) + `"}]},
+			{"id":"parser","version":"2","purpose":"grammar","license":"Apache-2.0","credits":` + credits + `,
+			 "files":[{"path":"a","url":"https://example.com/a","sha256":"` + strings.Repeat("a", 64) + `"}]}]}`
+	}
+	m, err := Parse([]byte(model(`[{"role":"model","name":"Parser","license":"Apache-2.0"},
+		{"role":"training_data","name":"Treebank","author":"A university","license":"CC BY-SA 4.0","url":"https://example.com"}]`)))
+	require.NoError(t, err)
+	asset, ok := m.ModelFor("grammar")
+	require.True(t, ok)
+	assert.Equal(t, "parser", asset.ID)
+	assert.Equal(t, ModelCredit{Role: CreditTrainingData, Name: "Treebank", Author: "A university", License: "CC BY-SA 4.0", URL: "https://example.com"}, asset.Credits[1])
+	_, ok = m.ModelFor("voice")
+	assert.False(t, ok)
+
+	for credits, want := range map[string]string{
+		`[{"role":"author","name":"Parser","license":"MIT"}]`: `role "author" is not model, base_model, training_data or tokenizer`,
+		`[{"role":"model","name":"Parser"}]`:                  "name and license are required",
+		`[{"role":"model","license":"MIT"}]`:                  "name and license are required",
+	} {
+		_, err := Parse([]byte(model(credits)))
+		require.ErrorContains(t, err, want)
+	}
+}

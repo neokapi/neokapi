@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/neokapi/neokapi/core/plugin/manifest"
+	"github.com/neokapi/neokapi/host/output"
 )
 
 // Model assets are large data dependencies a plugin declares in its manifest
@@ -67,7 +68,8 @@ type ModelEnsureOptions struct {
 	// HTTPClient overrides the default client (tests). A long timeout suiting
 	// multi-GB files is used when nil.
 	HTTPClient *http.Client
-	// Logf receives progress/log lines when stderr is not a terminal. Optional.
+	// Logf receives the license and the credits of the model before a download,
+	// and progress/log lines when stderr is not a terminal. Optional.
 	Logf func(format string, args ...any)
 	// Concurrency bounds simultaneous file downloads. Defaults to 3.
 	Concurrency int
@@ -132,6 +134,11 @@ func EnsureModel(ctx context.Context, asset manifest.ModelAsset, opts ModelEnsur
 	}
 	if len(todo) == 0 {
 		return dir, nil
+	}
+	if opts.Logf != nil {
+		for _, line := range output.ModelLicenseNotice(opts.Plugin, asset) {
+			opts.Logf("%s", line)
+		}
 	}
 
 	prog := newDownloadProgress(opts.Logf)
@@ -205,7 +212,11 @@ func downloadModelFile(ctx context.Context, dst string, f manifest.ModelFile, pr
 		return fmt.Errorf("get %s: %w", f.URL, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound, http.StatusGone, http.StatusUnauthorized, http.StatusForbidden:
+		return fmt.Errorf("its publisher does not offer this file for download: %s (%s)", f.URL, resp.Status)
+	default:
 		return fmt.Errorf("get %s: unexpected status %s", f.URL, resp.Status)
 	}
 

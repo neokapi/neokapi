@@ -1,0 +1,106 @@
+---
+id: grammar-rule
+sidebar_position: 23
+title: Running the grammar rule
+description: The parse operation of the kapi-check plugin, the batches the host sends, the kept parses, and how the model turns a text into a tree.
+keywords: [implementation note, grammar, parser, kapi-check, ONNX, check cache]
+architecture: ../../architecture/engine/grammar-rule.md
+---
+
+# Running the grammar rule
+
+Implements [The grammar rule](../../architecture/engine/grammar-rule.md).
+
+## The parse operation {#the-parse-operation}
+
+The host sends one JSON line to the plugin and reads one
+(`plugins/check/checkproto`):
+
+```json
+{"id": 3, "op": "parse", "texts": ["Kapi reads it."], "model": "kniv-v8-small-en"}
+{"id": 3, "parses": [[{"start": 0, "end": 4, "lemma": "kapi", "tag": "PROPN", "head": 1, "relation": "nsubj"}]]}
+```
+
+`start` and `end` are byte offsets, and `head` is the index of a word, or -1 for the root.
+The example shows the first word only. An inline code span in the block is the word
+`CODE` in the text that the plugin receives, so a file name in code can be a subject.
+
+## The host {#the-host}
+
+`host/check_grammar.go` makes one check for a run. The files of the run share one plugin
+process, which starts with the first text that has no kept parse. A request has at most 64
+texts and about 32 KB. A text over 128 KB is left out before the host looks for the
+placeholders in it. One pass over the text finds them, so the time grows with its length
+only.
+
+`host/check_grammar_parses.go` keeps the parses in the table `parses` of `checks.db`,
+beside the [check cache](https://github.com/neokapi/neokapi/blob/main/docs/internals/performance.md#the-check-cache).
+New parses are written in groups of 256, so a first run that you stop keeps most of its
+work. A parse that no run reads for 90 days is deleted. `KAPI_NO_CHECK_CACHE=1` switches
+it off.
+
+The key of a checked file and the fingerprint of the project snapshot contain the plugin,
+the version of the model and whether the rule can run. A run in which the plugin stopped
+with an error records neither.
+
+## The model {#the-model}
+
+`plugins/check/internal/parse` splits a text into sentences and words, runs the model on
+windows of up to 64 words and builds the tree from the scores of each pair of words
+(`tree.go`). The memory at the peak depends on the longest window: with these limits it was
+316 to 350 MB in three runs over our documentation, and with windows of 128 words and
+sentences of 200 words it was 480 MB, for the same processor time. One text at a time
+needs less memory than a batch and is not slower.
+
+Three limits keep a window small. The other sentences and windows of the text are parsed.
+
+| Limit | What is left out | Longest in our documentation and that of others |
+| --- | --- | --- |
+| 100 words | The sentence | About one sentence in 750 is longer |
+| 1,000 bytes, with one space between the words | The sentence. A window has the same limit | 591 bytes |
+| 1,024 tokens, the longest input that the publisher of the model states | The window, with every sentence in it | 174 tokens |
+
+The limit in bytes is for a text without spaces, such as an encoded value: it is one word,
+and one token for each one or two bytes. The tokenizer makes at most one token of a byte,
+so the limit in tokens applies only when it replaces a character with a longer one. An
+English sentence has about 1.2 tokens for each word (median). With one text at the limits,
+the peak memory of the plugin was 253 MB, and with 120 texts of different lengths up to
+the limits it was 297 MB. A word of 8 KB needs 2.9 GB without the limit in bytes.
+
+The build tag `onnx` includes the engine. A build without it returns an error for the
+operation, and the tests of the words, the windows and the tree run in both.
+
+A file that its publisher no longer offers stops the download with an error that contains
+the address. The rule then has the same state as with a missing model.
+
+## Accuracy {#accuracy}
+
+A finding is right when a thing is the subject of a verb for people. The sentences come
+from documentation of this project and of others, and from general English such as news
+and fiction. Each sentence was judged before the rule ran on it, and the table has the
+first count, before any change to the rule because of it.
+
+| Set | Findings | Right | Harmless | Wrong | Uses found |
+| --- | --- | --- | --- | --- | --- |
+| First | 83 | 79 | 0 | 4 | 79 of 89 |
+| Second | 77 | 72 | 3 | 2 | 72 of 82 |
+
+In the documentation in both sets, no finding was wrong. Twelve sentences of the second
+set, with the noun "name" or "promise" after an article, were counted as no use without
+a judgement of their own, and the rule reports none of them. Both sets are known now, so
+a later change of the rule needs a new set.
+
+## Tests {#tests}
+
+`core/check/grammar_test.go` contains sentences with their parses from the model, so the
+rule is tested without the plugin. `host/check_grammar_test.go` replaces the plugin with
+one that returns fixed parses. `TestParseSmoke` in the plugin runs the real model, and needs
+the build tag `onnx`, the ONNX Runtime library and the model.
+
+`TestGrammarCheckWithItsModel` in `kapi/e2e` uses the real kapi binary, plugin and model. It
+installs the packaged plugin, downloads the model with `kapi models pull`, and compares the
+findings of a short text and their positions. The workflow `grammar-model.yml` runs it on
+Linux and Windows when a pull request changes the plugin, the rule or the model download. To
+run it on your machine, package the plugin with `scripts/package-check-plugin.sh` and give
+the archive to `scripts/test-grammar-model.sh`. The test fails when the archive or the model
+is missing.

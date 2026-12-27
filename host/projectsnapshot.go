@@ -32,7 +32,7 @@ const projectSnapshotFileName = "snapshots.db"
 // projectSnapshotFormat names the shape of a fingerprint and of a stored
 // result. A change to either changes it, so no snapshot of another shape is
 // served.
-const projectSnapshotFormat = "project-snapshot/1"
+const projectSnapshotFormat = "project-snapshot/2"
 
 // projectSnapshotServed counts the results served from a snapshot in this
 // process, for the tests that prove a run was served from one.
@@ -319,11 +319,12 @@ func (a *App) projectFingerprint(ctx context.Context, s *projectSnapshot) (proje
 		Run       json.RawMessage `json:"run"`
 		Files     []fileStamp     `json:"files"`
 		Stores    string          `json:"stores"`
+		Grammar   string          `json:"grammar"`
 	}{
 		Format: projectSnapshotFormat, Purpose: s.in.purpose, Build: s.build, Plugins: plugins,
 		Recipe: s.in.recipe, RecipeSum: hex.EncodeToString(recipeSum[:]), Cwd: cwd, DataDir: DataDir(), ConfigDir: ConfigDir(),
 		Settings: []string{a.FormatFlag, a.Encoding, a.SourceLang, a.projectRoot()}, Env: env, Run: run,
-		Files: files, Stores: storesDigest,
+		Files: files, Stores: storesDigest, Grammar: grammarState(recipe),
 	})
 	if digest == unfingerprinted {
 		return projectFingerprint{}, false

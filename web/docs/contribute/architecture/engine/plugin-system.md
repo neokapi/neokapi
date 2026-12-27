@@ -122,7 +122,10 @@ service or another program. If it states nothing, kapi treats the engine as one
 that does, and applies the project's redaction rules
 ([Redaction](../context/redaction.md)). The `daemon` block is present only for
 plugins that declare formats, segmenters, comment languages or source connectors
-(Mode C). `manifest.SupportedVersions` lists the manifest-document revisions
+(Mode C). An entry of `models` pins each file it downloads and gives the license of
+the model. It can also list the works the model is made of, with their licenses. kapi
+shows the license and the works before it downloads the model.
+`manifest.SupportedVersions` lists the manifest-document revisions
 that a kapi binary accepts. The full schema is embedded at
 `core/plugin/manifest/schema.json`, and the canonical Go types are in
 `core/plugin/manifest/manifest.go`. The wire contract is specified in

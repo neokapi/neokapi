@@ -138,10 +138,46 @@ type ModelAsset struct {
 	// weights: surfaced so users can see terms before a multi-GB download.
 	License string `json:"license,omitempty"`
 
+	// Credits are the works the model is made of: the model itself, the model
+	// it is based on and its training data, each with the license that its
+	// publisher states. `kapi models` shows them.
+	Credits []ModelCredit `json:"credits,omitempty"`
+
+	// Purpose is the check or tool of kapi that uses the model, such as
+	// "grammar". The host finds the model of a check by it.
+	Purpose string `json:"purpose,omitempty"`
+
 	// Files are the artifacts to fetch. Every file is stored flat under its
 	// Path basename in the model cache dir, so sibling references (e.g. ONNX
 	// external-data) resolve.
 	Files []ModelFile `json:"files"`
+}
+
+// Roles of a ModelCredit.
+const (
+	CreditModel        = "model"
+	CreditBaseModel    = "base_model"
+	CreditTrainingData = "training_data"
+	CreditTokenizer    = "tokenizer"
+)
+
+// ModelCredit is one work that a model is, or is made of.
+type ModelCredit struct {
+	// Role is CreditModel, CreditBaseModel, CreditTrainingData or
+	// CreditTokenizer.
+	Role string `json:"role"`
+
+	// Name is the name of the work, such as "UD English EWT".
+	Name string `json:"name"`
+
+	// Author is the publisher or the authors.
+	Author string `json:"author,omitempty"`
+
+	// License is the license that the publisher states.
+	License string `json:"license"`
+
+	// URL is the page of the work.
+	URL string `json:"url,omitempty"`
 }
 
 // ModelFile is one artifact within a ModelAsset.
@@ -185,6 +221,16 @@ func (m *Manifest) DefaultModel() (ModelAsset, bool) {
 func (m *Manifest) Model(id string) (ModelAsset, bool) {
 	for _, a := range m.Models {
 		if a.ID == id {
+			return a, true
+		}
+	}
+	return ModelAsset{}, false
+}
+
+// ModelFor returns the first ModelAsset with the given purpose, or false.
+func (m *Manifest) ModelFor(purpose string) (ModelAsset, bool) {
+	for _, a := range m.Models {
+		if a.Purpose == purpose {
 			return a, true
 		}
 	}
@@ -996,6 +1042,16 @@ func (m *Manifest) Validate() error {
 		}
 		if a.Default {
 			defaults++
+		}
+		for j, c := range a.Credits {
+			switch c.Role {
+			case CreditModel, CreditBaseModel, CreditTrainingData, CreditTokenizer:
+			default:
+				return fmt.Errorf("models[%d] (%s).credits[%d]: role %q is not %s, %s, %s or %s", i, a.ID, j, c.Role, CreditModel, CreditBaseModel, CreditTrainingData, CreditTokenizer)
+			}
+			if c.Name == "" || c.License == "" {
+				return fmt.Errorf("models[%d] (%s).credits[%d]: name and license are required", i, a.ID, j)
+			}
 		}
 		if len(a.Files) == 0 {
 			return fmt.Errorf("models[%d] (%s): at least one file is required", i, a.ID)

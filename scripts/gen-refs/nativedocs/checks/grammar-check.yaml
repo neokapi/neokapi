@@ -1,0 +1,32 @@
+# Native reference doc for the `grammar-check` source-side check.
+# Source: core/check/grammar.go, host/check_grammar.go and
+# core/project/wording.go (defaults.wording.grammar).
+# A check, not a registry tool: it has no schema. The rule ids are held to the
+# ones core/check.SourceChecks reports.
+displayName: Grammar Rule
+description: Report a thing as the subject of a verb that fits only a person, found with a parser in English text.
+rules:
+  - id: grammar.thing-as-person
+    severity: minor
+    reports: A thing as the subject of a verb that fits only a person, or after "by" in the passive voice, such as "the change was decided by the schedule". The verbs are those of the Plain Wording check and those in `defaults.wording.verbs`.
+    fix: Use the verb for what happens, or make the person the subject.
+overview: |
+  The **grammar rule** finds what the [Plain Wording](/reference/checks/plain-wording)
+  check looks for, with a parser that marks the subject of each verb. It also finds a
+  thing that is not on the list of that check, and a subject that is far from its verb.
+
+  The rule is off until you turn it on with `--grammar` or with
+  `defaults.wording.grammar`. It needs the `kapi-check` plugin and one model. See
+  [The grammar rule](/framework/checks/grammar-rule).
+parameters:
+  --grammar:
+    description: Run the rule in this check. The check stops when the plugin or the model is missing.
+  defaults.wording.grammar:
+    description: Set to `true` to run the rule in every check of the project. Without the plugin or the model, the report states that the rule did not run.
+limitations:
+  - Reads English only.
+  - Its findings only report. No setting makes them fail a check.
+  - Leaves out sentences of more than 100 words or 1,000 bytes, texts of more than 128 KB, translations, and the comments in source code.
+processingNotes:
+  - When Plain Wording reports the same words, the report has one finding.
+  - The parses are kept in the check cache, so the next run parses only new and changed texts.

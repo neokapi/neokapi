@@ -63,6 +63,7 @@ defaults:
 | --- | --- | --- | --- |
 | `kapi check` | Words and patterns from your rules | No | A word to avoid fails, unless its rule has `advisory: true`. A pattern reports, unless it has `fails: true` |
 | `kapi check --voice` | Text that differs from your examples. Needs the `kapi-check` plugin | A small one on your machine | No, it reports |
+| `kapi check --grammar` | A thing described as a person, in English text. See [The grammar rule](/framework/checks/grammar-rule) | A small one on your machine | No, it reports |
 | `kapi voice check --ai` | Tone, style and clarity, as a model reads them | Your AI provider | No, it reports |
 
 - **No finding means that no rule matched.** Whether a promise or a fact in the text is

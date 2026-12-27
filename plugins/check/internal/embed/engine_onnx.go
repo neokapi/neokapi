@@ -9,12 +9,14 @@ package embed
 import (
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 
 	"github.com/daulet/tokenizers"
 	ort "github.com/yalue/onnxruntime_go"
 
 	"github.com/neokapi/neokapi/plugins/check/internal/model"
+	"github.com/neokapi/neokapi/plugins/check/internal/ortenv"
 	"github.com/neokapi/neokapi/plugins/check/internal/vec"
 )
 
@@ -38,7 +40,7 @@ func NewEngine(logf func(string, ...any)) (Engine, error) {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	if err := initORT(); err != nil {
+	if err := ortenv.Init(); err != nil {
 		return nil, err
 	}
 	return &onnxEngine{
@@ -70,7 +72,6 @@ func (e *onnxEngine) Close() error {
 		}
 	}
 	e.models = map[string]*loadedModel{}
-	errs = append(errs, ort.DestroyEnvironment())
 	return errors.Join(errs...)
 }
 
@@ -92,7 +93,7 @@ func (e *onnxEngine) get(name string) (*loadedModel, error) {
 		return nil, err
 	}
 	spec, _ := model.Lookup(name)
-	tkBytes, err := readFile(paths.Tokenizer)
+	tkBytes, err := os.ReadFile(paths.Tokenizer)
 	if err != nil {
 		return nil, fmt.Errorf("check: read tokenizer: %w", err)
 	}

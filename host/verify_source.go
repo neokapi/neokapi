@@ -88,6 +88,8 @@ func targetVerifyUnits(units []VerifyUnit) []VerifyUnit {
 type sourceCheckResolvers struct {
 	voice *checkVoice
 	vocab *checkTerms
+	// grammar is the grammar check of the gate, nil when nothing turns it on.
+	grammar *grammarCheck
 }
 
 // get returns the resolvers, building them on first use. A build that fails
@@ -105,6 +107,10 @@ func (r *sourceCheckResolvers) get(a *App, cmd Command, warnings *voiceWarnings)
 		if err != nil {
 			return nil, nil, err
 		}
+		recipe, _ := ResolveProjectPath(cmd)
+		if r.grammar, err = grammarCheckFor(cmd, recipe, r.voice, vocab); err != nil {
+			return nil, nil, err
+		}
 		r.vocab = vocab
 	}
 	return r.voice, r.vocab, nil
@@ -113,6 +119,7 @@ func (r *sourceCheckResolvers) get(a *App, cmd Command, warnings *voiceWarnings)
 // close releases what the voice resolver opened.
 func (r *sourceCheckResolvers) close() {
 	r.voice.close()
+	r.grammar.close()
 }
 
 func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit, gate *verifyGateResult, warnings *voiceWarnings, resolvers *sourceCheckResolvers) error {
@@ -141,6 +148,7 @@ func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit,
 	opts.require, _ = cmd.Flags().GetStringSlice("require")
 	opts.voice, _ = cmd.Flags().GetBool("voice")
 	opts.voiceMin, _ = cmd.Flags().GetFloat64("voice-min")
+	opts.grammar = resolvers.grammar
 	diagnostics, err := a.collectFileDiagnostics(ctx, blocks, u.DisplayPath, opts)
 	if err != nil {
 		return err

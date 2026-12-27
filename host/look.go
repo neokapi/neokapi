@@ -159,6 +159,8 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 	if served {
 		kept.restore(out)
 	}
+	// complete is false for a check that lacks findings of this run.
+	complete := true
 	// Each file is read once, by the check: the Overview counts the blocks of
 	// the check's read of it, or of the read the check cache recorded for it.
 	if !served {
@@ -257,6 +259,7 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 				return nil
 			}
 			out.Findings, out.Failing = report.Summary.Findings, report.Summary.Failing
+			complete = !grammarCheckStopped(report)
 			byFile := map[string]int{}
 			for _, d := range report.Findings {
 				if d.Location.File != "" {
@@ -299,7 +302,7 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 		}
 		out.Steps = screens.OverviewSteps(state)
 	}
-	if !served {
+	if !served && complete {
 		a.recordProjectSnapshot(ctx, snap, keepLook(out))
 	}
 

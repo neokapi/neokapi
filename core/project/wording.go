@@ -27,6 +27,10 @@ type WordingDefaults struct {
 	// the built-in ones. The key is the verb as in "to hold", and the value
 	// lists the verbs to use instead.
 	Verbs map[string][]string `yaml:"verbs,omitempty" json:"verbs,omitempty"`
+	// Grammar turns the grammar rule on: the same verbs, with their subjects
+	// found by a parser that the kapi-check plugin runs. What the rule finds is
+	// reported only.
+	Grammar bool `yaml:"grammar,omitempty" json:"grammar,omitempty"`
 }
 
 // The verbs become part of the writing rules that agents load, so they are
@@ -39,7 +43,7 @@ var (
 // UnmarshalYAML rejects a key the mapping does not have, and an entry that is
 // not one word.
 func (d *WordingDefaults) UnmarshalYAML(node *yaml.Node) error {
-	if err := knownKeys(node, "defaults.wording", "off", "fails", "people", "things", "verbs"); err != nil {
+	if err := knownKeys(node, "defaults.wording", "off", "fails", "people", "things", "verbs", "grammar"); err != nil {
 		return err
 	}
 	type alias WordingDefaults

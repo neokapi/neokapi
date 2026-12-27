@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T11:46:59Z",
+  "generatedAt": "2026-12-27T21:25:59Z",
   "kind": "check",
   "entries": [
     {
@@ -105,7 +105,7 @@
         },
         "limitations": [
           "Reads English only. In a project with another source language the check is skipped, and the report gives the reason.",
-          "Reads word lists rather than grammar. It misses a sentence whose subject it does not have on its list, and it leaves a sentence alone when there is a person in the same clause.",
+          "Reads word lists rather than grammar. It misses a sentence whose subject it does not have on its list, and it leaves a sentence alone when there is a person in the same clause. The optional [grammar rule](/framework/checks/grammar-rule) finds more of them.",
           "Does not read translations, or the comments in source code."
         ],
         "processingNotes": [
@@ -260,6 +260,42 @@
           "Ịṇ ạ çḥẹçḳ ṣçọp̣ẹḍ ṭọ ạ ḍịf̣f̣, ṭḥẹ ḷịṃịṭṣ ạp̣p̣ḷỵ ṭọ ṭḥẹ çọṃṃẹṇṭṣ ṭḥẹ çḥạṇg̣ẹ ṭọụçḥẹḍ.",
           "Ḍẹṇṣịṭỵ çọụṇṭṣ ḷịṇẹṣ f̣ṛọṃ ẉḥẹṛẹ ṭḥẹ çọṃṃẹṇṭ ṛẹạḍẹṛ p̣ḷạçẹṣ ẹạçḥ çọṃṃẹṇṭ, ṇẹṿẹṛ f̣ṛọṃ çọṃṃẹṇṭ ṃạṛḳẹṛṣ, ạṇḍ ịṭṣ çạṇạṛỵ ịṣ ạ ḅḷọçḳ çọṃṃẹṇṭ ṇọ ṃạṛḳẹṛ ọp̣ẹṇṣ. Ạ çḥẹçḳ ọṿẹṛ ẉḥọḷẹ f̣ịḷẹṣ ṛẹp̣ọṛṭṣ ḍẹṇṣịṭỵ ạṣ ụṇṣụp̣p̣ọṛṭẹḍ.",
           "F̣ịṇḍịṇg̣ṣ çọụṇṭ ṭọẉạṛḍ ṭḥẹ ṣạṃẹ ṣẹṿẹṛịṭỵ g̣ạṭẹ ạṣ ạṇỵ ọṭḥẹṛ f̣ịṇḍịṇg̣. `kapi check` f̣ạịḷṣ ọṇ ạ çṛịṭịçạḷ f̣ịṇḍịṇg̣ ḅỵ ḍẹf̣ạụḷṭ, ạṇḍ `kapi check --ship` f̣ạịḷṣ ịṭṣ çḥẹçḳṣ g̣ạṭẹ ọṇ ạ ṃạj̣ọṛ ọṇẹ."
+        ]
+      }
+    },
+    {
+      "id": "grammar-check",
+      "source": "built-in",
+      "kind": "check",
+      "displayName": "Grammar Rule",
+      "description": "Report a thing as the subject of a verb that fits only a person, found with a parser in English text.",
+      "ruleFamily": "grammar",
+      "rules": [
+        {
+          "id": "grammar.thing-as-person",
+          "severity": "minor",
+          "reports": "A thing as the subject of a verb that fits only a person, or after \"by\" in the passive voice, such as \"the change was decided by the schedule\". The verbs are those of the Plain Wording check and those in `defaults.wording.verbs`.",
+          "fix": "Use the verb for what happens, or make the person the subject."
+        }
+      ],
+      "doc": {
+        "overview": "The **grammar rule** finds what the [Plain Wording](/reference/checks/plain-wording)\ncheck looks for, with a parser that marks the subject of each verb. It also finds a\nthing that is not on the list of that check, and a subject that is far from its verb.\n\nThe rule is off until you turn it on with `--grammar` or with\n`defaults.wording.grammar`. It needs the `kapi-check` plugin and one model. See\n[The grammar rule](/framework/checks/grammar-rule).\n",
+        "parameters": {
+          "--grammar": {
+            "description": "Run the rule in this check. The check stops when the plugin or the model is missing."
+          },
+          "defaults.wording.grammar": {
+            "description": "Set to `true` to run the rule in every check of the project. Without the plugin or the model, the report states that the rule did not run."
+          }
+        },
+        "limitations": [
+          "Reads English only.",
+          "Its findings only report. No setting makes them fail a check.",
+          "Leaves out sentences of more than 100 words or 1,000 bytes, texts of more than 128 KB, translations, and the comments in source code."
+        ],
+        "processingNotes": [
+          "When Plain Wording reports the same words, the report has one finding.",
+          "The parses are kept in the check cache, so the next run parses only new and changed texts."
         ]
       }
     }

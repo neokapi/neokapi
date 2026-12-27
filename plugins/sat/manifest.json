@@ -34,6 +34,22 @@
       "default": true,
       "description": "SaT 3-layer small (wtpsplit Segment any Text), a fast multilingual sentence segmenter. Pinned to segment-any-text commit 137da05.",
       "license": "MIT",
+      "credits": [
+        {
+          "role": "model",
+          "name": "sat-3l-sm",
+          "author": "Segment any Text",
+          "license": "MIT",
+          "url": "https://huggingface.co/segment-any-text/sat-3l-sm"
+        },
+        {
+          "role": "tokenizer",
+          "name": "xlm-roberta-base",
+          "author": "Facebook AI community",
+          "license": "MIT",
+          "url": "https://huggingface.co/FacebookAI/xlm-roberta-base"
+        }
+      ],
       "files": [
         {
           "path": "model.onnx",
@@ -54,6 +70,22 @@
       "version": "1",
       "description": "SaT 12-layer small, higher quality and larger. Pinned to segment-any-text commit d70c72a.",
       "license": "MIT",
+      "credits": [
+        {
+          "role": "model",
+          "name": "sat-12l-sm",
+          "author": "Segment any Text",
+          "license": "MIT",
+          "url": "https://huggingface.co/segment-any-text/sat-12l-sm"
+        },
+        {
+          "role": "tokenizer",
+          "name": "xlm-roberta-base",
+          "author": "Facebook AI community",
+          "license": "MIT",
+          "url": "https://huggingface.co/FacebookAI/xlm-roberta-base"
+        }
+      ],
       "files": [
         {
           "path": "model.onnx",

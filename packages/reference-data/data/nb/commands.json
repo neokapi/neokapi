@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T11:25:38Z",
+  "generatedAt": "2026-12-27T18:55:42Z",
   "commands": [
     {
       "id": "add",
@@ -206,6 +206,12 @@
           "usage": "med --ship: kjør bare de angitte prosjektkontrollene (voice, terminology, qa); kan angis flere ganger",
           "default": "[]",
           "type": "stringSlice"
+        },
+        {
+          "name": "grammar",
+          "usage": "also find things described as people with a parser, in English text (needs the kapi-check plugin and its model); the findings only report",
+          "default": "false",
+          "type": "bool"
         },
         {
           "name": "locale",

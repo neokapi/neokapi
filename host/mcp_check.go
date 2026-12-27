@@ -136,6 +136,7 @@ func (a *App) checkTextMCP(ctx context.Context, in checkTextInput) (*mcp.CallToo
 			return nil, check.Report{}, err
 		}
 	}
+	defer opts.grammar.close()
 	execution.recordContext("", in.ContextPath, opts)
 	execution.Timings.ContextMS += elapsedMS(contextStart)
 	block := &model.Block{ID: "text", Translatable: true}
@@ -201,7 +202,8 @@ func (a *App) resolveTextCheckContext(ctx context.Context, projectPath, contextP
 	// sits at the destination's own point.
 	*opts = opts.govern(g)
 	opts.comments = nil
-	return nil
+	opts.grammar, err = newGrammarCheck(ctx, false, opts.wording, recipe)
+	return err
 }
 
 // checkFileMCP runs the content checkset over a file's content, optionally with
@@ -266,6 +268,10 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 		return nil, check.Report{}, err
 	}
 	opts = opts.govern(g)
+	if opts.grammar, err = newGrammarCheck(ctx, false, opts.wording, recipe); err != nil {
+		return nil, check.Report{}, err
+	}
+	defer opts.grammar.close()
 	opts.formats, err = a.newCheckFormats(cmd)
 	if err != nil {
 		return nil, check.Report{}, err

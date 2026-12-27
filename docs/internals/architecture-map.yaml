@@ -271,6 +271,17 @@ entries:
           - core/function/sdk/stub.go
           - examples/functions/names/main.go
 
+  - ad: engine/grammar-rule.md
+    paths:
+      - core/check/grammar.go
+      - plugins/check/checkproto/checkproto.go
+    notes:
+      - note: engine/grammar-rule.md
+        paths:
+          - host/check_grammar.go
+          - host/check_grammar_parses.go
+          - plugins/check/internal/parse/parse.go
+
   # ── Context ─────────────────────────────────────────────────────────────
   - ad: context/project-model.md
     paths:

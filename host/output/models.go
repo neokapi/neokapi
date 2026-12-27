@@ -3,6 +3,9 @@ package output
 import (
 	"fmt"
 	"io"
+	"strings"
+
+	"github.com/neokapi/neokapi/core/plugin/manifest"
 )
 
 // Model sources, used as ModelRow.Source so the unified `kapi models` view can
@@ -28,6 +31,9 @@ type ModelRow struct {
 	SizeBytes int64  `json:"size_bytes,omitempty"`
 	Size      string `json:"size,omitempty"`
 	Note      string `json:"note,omitempty"`
+	// License and Credits are those that a plugin's manifest states for a model.
+	License string                 `json:"license,omitempty"`
+	Credits []manifest.ModelCredit `json:"credits,omitempty"`
 }
 
 // ModelsListOutput is the unified `kapi models list` view across Ollama, plugin
@@ -93,15 +99,18 @@ func (o ModelsListOutput) FormatText(w io.Writer) error {
 	if rows := o.rows(ModelSourcePlugin); len(rows) > 0 {
 		section("Plugin models", func(t *Table) {
 			s := t.Styles()
-			t.Headers("PLUGIN", "MODEL", "VERSION", "STATUS", "SIZE")
+			t.Headers("PLUGIN", "MODEL", "VERSION", "STATUS", "SIZE", "LICENSE")
 			for _, m := range rows {
 				name := m.Model
 				if m.Default {
 					name += " (default)"
 				}
-				t.Row(m.Provider, name, s.Dim(m.Version), modelStatusCell(s, m.Status), s.Dim(m.Size))
+				t.Row(m.Provider, name, s.Dim(m.Version), modelStatusCell(s, m.Status), s.Dim(m.Size), s.Dim(m.License))
 			}
 		})
+		for _, m := range rows {
+			writeModelCredits(w, m.Model, m.Credits)
+		}
 	}
 
 	if rows := o.rows(ModelSourceCloud); len(rows) > 0 {
@@ -114,6 +123,45 @@ func (o ModelsListOutput) FormatText(w io.Writer) error {
 	}
 
 	return nil
+}
+
+// writeModelCredits lists the works a model is made of, with their licenses.
+func writeModelCredits(w io.Writer, model string, credits []manifest.ModelCredit) {
+	if len(credits) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "\n  Credits for %s\n", model)
+	for _, c := range credits {
+		fmt.Fprintf(w, "    %s\n", creditLine(c))
+	}
+}
+
+// creditLine is one credit: its role, its name, who publishes it and its license.
+func creditLine(c manifest.ModelCredit) string {
+	name := c.Name
+	if c.Author != "" {
+		name += ", " + c.Author
+	}
+	return fmt.Sprintf("%s: %s (%s)", strings.ReplaceAll(c.Role, "_", " "), name, c.License)
+}
+
+// ModelLicenseNotice returns the lines that a person reads before kapi downloads
+// a model of a plugin: the license and the credits in the plugin's manifest.
+func ModelLicenseNotice(plugin string, asset manifest.ModelAsset) []string {
+	if asset.License == "" && len(asset.Credits) == 0 {
+		return []string{
+			fmt.Sprintf("The manifest of the %s plugin states no license for the model %s.", plugin, asset.ID),
+			"You are responsible for whether you may use it.",
+		}
+	}
+	var lines []string
+	if asset.License != "" {
+		lines = append(lines, fmt.Sprintf("The license of the model %s/%s is %s, as its publisher states it.", plugin, asset.ID, asset.License))
+	}
+	for _, c := range asset.Credits {
+		lines = append(lines, strings.TrimRight("  "+creditLine(c)+" "+c.URL, " "))
+	}
+	return append(lines, "You are responsible for whether these licenses fit your use.")
 }
 
 // modelStatusCell colors a ModelRow.Status by whether the model is usable right
@@ -137,6 +185,11 @@ type ModelActionOutput struct {
 	Model  string `json:"model"`
 	Dir    string `json:"dir,omitempty"`
 	Action string `json:"action"` // "ready" | "removed" | "absent" | "present"
+	// License and Credits are those that the plugin's manifest states for the
+	// model that is ready. The text output has them before the download
+	// (ModelLicenseNotice).
+	License string                 `json:"license,omitempty"`
+	Credits []manifest.ModelCredit `json:"credits,omitempty"`
 }
 
 func (o ModelActionOutput) FormatText(w io.Writer) error {

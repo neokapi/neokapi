@@ -51,7 +51,7 @@ parameters:
     description: Verbs your project does not use for a thing, each with the verbs to use instead. With `hold` set to `[contain, have]`, "The file holds the terms" is reported.
 limitations:
   - Reads English only. In a project with another source language the check is skipped, and the report gives the reason.
-  - Reads word lists rather than grammar. It misses a sentence whose subject it does not have on its list, and it leaves a sentence alone when there is a person in the same clause.
+  - Reads word lists rather than grammar. It misses a sentence whose subject it does not have on its list, and it leaves a sentence alone when there is a person in the same clause. The optional [grammar rule](/framework/checks/grammar-rule) finds more of them.
   - Does not read translations, or the comments in source code.
 processingNotes:
   - The suggestion is a hint. `kapi fix` does not apply it, because the right verb depends on what happens.

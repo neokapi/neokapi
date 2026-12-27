@@ -393,7 +393,8 @@ A finding's `fails` field is determined by the rule and its status:
   `style.comments.fails: true`.
 - Empty content fails; whitespace and doubled-word findings report.
 - A thing described as a person reports, unless the project sets
-  `defaults.wording.fails: true`.
+  `defaults.wording.fails: true`. A finding of the grammar rule reports with that
+  setting too.
 - Length and pattern findings from `--max-chars`, `--max-words`, `--forbid` and
   `--require` fail.
 - A dropped or extra placeholder fails, and so does a comment the language's
@@ -440,6 +441,11 @@ checkset):
   a project changes it under
   [`defaults.wording`](/reference/project-manifest#wording). See the
   [Plain Wording reference](/reference/checks/plain-wording).
+- **Grammar rule**: the same mistake found with a parser in English text, also for a
+  thing that is not on the list of the check above (`grammar.thing-as-person`). It is
+  off until you turn it on with `--grammar` or `defaults.wording.grammar`, and needs the
+  `kapi-check` plugin with one model. See
+  [The grammar rule](/framework/checks/grammar-rule).
 - **Length**: flag content over a character or word budget (`--max-chars`/
   `--max-words`).
 - **Patterns**: regex that must not appear (`--forbid`) or must appear
@@ -547,4 +553,5 @@ for the edit loop and its release checks.
 
 - [Ship gates](/kapi/recipes/ship-gates-and-ci): set the bar for a release, and stop a pull request that does not meet it.
 - [Rule-based checks](/framework/checks/rule-checks): the full rule-based family.
+- [The grammar rule](/framework/checks/grammar-rule): an optional check with a parser.
 - [Check reference](/reference/checks): every rule id and its fix.
