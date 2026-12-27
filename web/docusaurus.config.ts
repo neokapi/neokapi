@@ -413,9 +413,11 @@ const config: Config = {
             "server",
           ].map((area) => ({
             from: [`/contribute/architecture/${area}`, `/contribute/implementation/${area}`],
-            to: "/contribute/architecture/index",
+            to: "/contribute/architecture",
           })),
-          { from: "/contribute/implementation/repo", to: "/contribute/implementation/index" },
+          { from: "/contribute/implementation/repo", to: "/contribute/implementation" },
+          { from: "/contribute/architecture/index", to: "/contribute/architecture" },
+          { from: "/contribute/implementation/index", to: "/contribute/implementation" },
           {
             from: "/contribute/architecture/025-klf-package",
             to: "/contribute/architecture/multilingual/content-packages",
@@ -1009,7 +1011,7 @@ const config: Config = {
           // web/docs/contribute/implementation/ one-for-one, and the four whose
           // note has since left this site are grouped separately further down.
           // The bare /contribute/notes-internal covers the directory-index form.
-          { from: "/contribute/notes-internal", to: "/contribute/implementation/index" },
+          { from: "/contribute/notes-internal", to: "/contribute/implementation" },
           {
             from: "/contribute/notes-internal/cdn-assets",
             to: "/contribute/implementation/repo/cdn-assets",
@@ -1034,7 +1036,7 @@ const config: Config = {
             from: "/contribute/notes-internal/implementing-formats",
             to: "/contribute/implementation/engine/implementing-formats",
           },
-          { from: "/contribute/notes-internal/index", to: "/contribute/implementation/index" },
+          { from: "/contribute/notes-internal/index", to: "/contribute/implementation" },
           {
             from: "/contribute/notes-internal/kapi-project-file",
             to: "/contribute/implementation/context/kapi-project-file",
@@ -1101,35 +1103,35 @@ const config: Config = {
           // rather than 404ing.
           {
             from: "/contribute/implementation/analytics-events",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/implementation/dogfood-sync",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/implementation/loop-docs-review",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/implementation/positioning",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/notes-internal/analytics-events",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/notes-internal/dogfood-sync",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/notes-internal/loop-docs-review",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           {
             from: "/contribute/notes-internal/positioning",
-            to: "/contribute/implementation/index",
+            to: "/contribute/implementation",
           },
           // Workspace paths was contributor machine setup (NEOKAPI_* variables
           // and the absolute-path guard), not product documentation, so it was

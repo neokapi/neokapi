@@ -1,7 +1,7 @@
 ---
 sidebar_position: 0
 title: Implementation Notes Overview
-slug: index
+slug: /contribute/implementation
 description: Index of Implementation Notes for the neokapi framework, grouped by area, with the architecture decision each note implements.
 keywords: [implementation notes, neokapi, reference, SQL schema, wire protocol, algorithms, Go interfaces]
 ---
@@ -12,7 +12,7 @@ An implementation note describes how one implementation meets a contract. It
 covers schemas, routes and payloads, file layouts, algorithms, limits and
 tuning, and the trade-offs made in code. It changes with the code.
 
-An [architecture decision](/contribute/architecture/index) describes the
+An [architecture decision](/contribute/architecture) describes the
 purpose of a part, its boundaries, the contracts between parts and the reasons
 for them. It stays true across a rewrite. If a second implementation could do
 something differently and still be correct, the detail belongs in a note.

@@ -74,6 +74,14 @@
   margin: 0.5rem 0 0.75rem;
 }
 
+/* A long id or value makes the table wider than a phone, and then it scrolls. */
+@media (max-width: 600px) {
+  .paramTable {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
 .paramTable th {
   text-align: left;
   font-size: 0.7rem;
