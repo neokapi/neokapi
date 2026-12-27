@@ -1,181 +1,142 @@
 ---
-sidebar_position: 5
-title: Reviewing a large project
+sidebar_position: 1
+title: Review a large project
 slug: /reviewing-a-large-project
-description: How to review a project with more text than anyone can read. Decide first what applies to the most text, read a sample, and let the checks approve the rest under a policy you set.
+description: More text than anyone can read. Decide first what covers the most text, read a sample, and let the checks approve the rest under a policy you set.
 keywords: [review, review plan, large project, involvement, context, terms, voice profile, policy, approve]
 ---
 
-# Reviewing a large project
+import { ThemedImage } from "@neokapi/docs-shared";
+
+# Review a large project
 
 A connected repository can hold thousands of sentences, and as many again in each
-language. You will not read them one by one, and you do not need to. Most of them
-follow from a few decisions: what each part of the project is, which terms it
-uses, and how it sounds. Decide those first.
+language. Most of them follow from a few decisions: what the parts of the project are,
+which terms it uses, and how it sounds. Decide those first, and let the checks approve
+the rest.
 
-Each project has a **Review plan** that puts the decisions in that order. On the
-web, pick the project, open **Review** and click **Review plan**. On your phone, it
-is on the project's page.
+Open **Review** and click **Review plan**. On your phone, it is on the project's page.
+
+<ThemedImage
+  alt="The review plan beside the review list, with its steps and the next one marked"
+  sources={{
+    light: "/img/web-app/light/review-plan.png",
+    dark: "/img/web-app/dark/review-plan.png",
+  }}
+/>
 
 ## The five steps {#the-five-steps}
 
-| Step | You decide | One decision applies to |
+| Step | You decide | One decision covers |
 | --- | --- | --- |
-| 1. **Where context applies** | What the project's parts are: products, channels, languages, and the voice of each | Everything in that part |
-| 2. **Context** | The terms and voice rules, in the source language first, then in each language | Every text that uses the term or meets the rule |
-| 3. **Exceptions** | What fails a check, grouped by the rule it breaks | Every text that breaks the rule |
-| 4. **Interfaces in context** | Whole screens and pages, read as they ship | The text on that page |
-| 5. **Approved by the checks** | Nothing. What passes every check is approved under your policy | |
+| 1. [**Where context applies**](#1-coordinates) | The parts of the project: products, channels, languages and the voice of each | Everything in that part |
+| 2. [**Context**](#2-context) | The terms and the voice, in the original first, then in each language | Every text that uses them |
+| 3. [**Exceptions**](#3-exceptions) | What fails a check, by the rule it breaks | Every text that breaks the rule |
+| 4. [**Interfaces in context**](#4-interfaces-in-context) | Whole pages, read as they ship | The text on that page |
+| 5. [**Approved by the checks**](#5-settled-by-the-checks) | Nothing | |
 
-A step is not started, open, done, or changed since your team finished it. The
-plan marks the next one for you.
+The plan marks the next step for you. A decision counts for the whole team, so nobody
+decides twice.
 
-### 1. The parts of the project {#1-coordinates}
+### 1. The parts {#1-coordinates}
 
-The plan lists each part with its product and channel, its voice, and the languages
-you translate into. They come from the project's `kapi.yaml`, or from the scan Bowrain
-runs when you connect a repository. Read them once, and choose **Confirm**. A product
-with the wrong voice, or a language you never ship, makes every later step harder.
+Read the list once and choose **Confirm**. A product with the wrong voice, or a language
+you never ship, makes every later step harder. If the project's settings change later,
+the plan shows what changed.
 
-On your phone, **Take a look** opens the parts as a picture: each product with its
-channels. A bigger tile holds more text, and a stronger color means that more of it is
-approved. After a change, the button is labelled **See what changed**.
-
-One confirmation counts for the whole team. If the project settings change later, the plan
-lists what changed since then, with the name of the person who confirmed. Anyone who
-can edit the project's settings can confirm again.
+The parts come from `kapi.yaml`, or from the scan Bowrain runs when you connect a
+repository. Confirming takes the permission to edit the project's settings.
 
 ### 2. The terms and the voice {#2-context}
 
-Decide [what a term means](/server/terminology#review-a-term) in the source language,
-then its word in each language you review. **Review context** opens the questions.
+**Review context** opens the questions. Bowrain reads a sample of your content and
+suggests the terms the project uses most. For each term you keep, it suggests a word in
+every language, with its other forms, such as the plural. Correct them before you keep
+the word.
 
-You do not have to look for the terms. Bowrain reads a sample of every collection when
-content first arrives, and suggests the terms the project uses most. It reads again
-when a push adds a collection, or when the source has grown a lot. Keep a term, or
-mark it as not a term, and it is not suggested again.
+A name that stays the same in every language needs no translation: mark it
+do-not-translate. [How to decide on a term](/server/terminology#review-a-term).
 
-For each term you keep, Bowrain suggests a word in every target language, with its
-other forms, such as the plural. The forms let a check recognize "varsler" as a use of
-"varsel". You can change or remove each of them before you keep the word, or turn the
-word down for good. If you write a word of your own, add its forms too. A name marked
-do-not-translate needs no words in other languages.
-
-| While the step shows | What it means |
+| The step shows | It means |
 | --- | --- |
 | **Starts when content arrives** | Nothing has been imported yet |
-| **Reading your content** | Bowrain is looking for terms. You have nothing to decide yet |
+| **Reading your content** | Bowrain is looking for terms |
 | **Proposing terms in your target languages** | Bowrain is suggesting words for the terms you kept |
 | **Waits for** the AI limit, AI credits or an AI provider | Suggestions use AI. The step shows the day the limit resets |
 
-While the step has nothing for you, the plan shows the next one. To have Bowrain
-read the project again, choose **Scan again**.
+Bowrain reads again when a push adds a collection or the original has grown a lot. To
+start it yourself, choose **Scan again**.
 
-#### Ten at a time, on your phone {#sessions-on-the-phone}
-
-On your phone, the questions come ten at a time, the ones that affect the most text
-first. Swipe right to keep one, left to turn it down, and up to put it at the end. While
-you answer, those ten are yours, so a colleague gets others. The first
-card shows what changed since the team's last session. The summary counts what you
-kept, changed and turned down, and how much text uses the terms you kept. Then choose
-**Ten more** or **Done for now**.
-
-A second person reviews a decision only when your workspace turns on
-[separation of duties](/server/members-and-roles#governance-controls).
+On your phone, the questions come ten at a time, the ones that cover the most text
+first. While you answer, those ten are yours, so a colleague gets others.
 
 ### 3. What fails a check {#3-exceptions}
 
-Bowrain checks the source after each push, and again when a term or a voice rule
-changes. While it does, the plan shows **Checking the source text…**. **Check again**
-checks every document once more. In a project that waits until somebody starts a
-run, a changed rule is checked when the content changes next.
+Many findings are often one rule, broken many times. The plan lists the rules with the
+most findings. Decide about the rule before the text:
 
-Many findings are often one rule broken many times. So the plan lists the rules with
-the most findings, for the source and for each language you review.
+- **The rule is wrong.** Change it, and its findings go.
+- **The text is wrong.** Correct the original, and its translations are drafted again.
 
-Decide about the rule before the text:
-
-- If the rule is wrong, change it. Its findings disappear.
-- If the text is wrong, correct the source. The translations are drafted again.
-
-Decide what remains one text at a time.
+Bowrain checks the original after each push and when a rule changes. **Check again** does
+it once more. In a project that waits until somebody starts a run, a changed rule is
+checked when the content changes next.
 
 ### 4. Pages, as they ship {#4-interfaces-in-context}
 
-Read whole pages: a component where it runs, a section with its heading. Read the
-source first, then the translation of the same page.
+You get a sample: one page in ten, and every page with a translation that fails a check.
+Read the original first, then the translation. The sample shows whether your decisions
+produce good text.
 
-By default you read a sample: one page in ten, and every page with a translation that
-fails a check. The sample shows you whether the decisions above produce good text.
-
-### 5. The rest, approved by the checks {#5-settled-by-the-checks}
+### 5. The rest {#5-settled-by-the-checks}
 
 A translation that passes the checks, uses the terms and meets the voice's bar is
-approved under your policy. The decision is recorded in the name of the person who
-last chose the project's [involvement](#choosing-your-involvement), or who confirmed
-the parts of the project, with the reason "review policy". Rejecting the translation
-later opens it again.
+approved, with the reason "review policy". Rejecting it later opens it again.
 
-Bowrain does this after each run that drafts translations. When nobody qualifies, for
-example because that person can no longer review the project, nothing is approved and
-the step shows why. You can also start it yourself on the web. The decisions are then
-yours.
+The decision is recorded in the name of the person who last chose the project's
+[involvement](#choosing-your-involvement), or who confirmed the parts. If that person can
+no longer review the project, nothing is approved and the step shows why.
 
-The first time, the checks are enough. After that, the terms have to be decided first,
-in each language. Until then, the step shows how many questions are open.
+The first time, the checks are enough. After that, the terms of a language have to be
+decided first. Bowrain approves after each run that drafts, and you can start it yourself
+on the web. The decisions are then yours.
 
-## Why some translations wait {#what-waits-until-the-context-is-decided}
+## Choose how much people read {#choosing-your-involvement}
 
-A translation you read before its terms are decided has to be read twice. While
-questions about the terms are open, you therefore see only the translations that fail
-a check, and the sample of pages. The others wait, and a line shows how many. They
-appear once the terms are decided.
+Set **Involvement** in the plan. It takes the permission to edit the project's settings.
 
-## The languages you review {#the-languages-you-review}
-
-You choose the languages you review in each project, and the plan and the phone count
-only those. Until you choose, you get every language you may review.
-
-Everyone who reviews a language shares the same work. When one person decides, the
-text is gone for the others.
-
-On your phone, choose **Set up review** on **Home**, or **Languages you review** in
-**Settings**. If you manage the project, the same screen changes its target languages.
-The next sync writes that to the project's `kapi.yaml`.
-
-## Choosing your involvement {#choosing-your-involvement}
-
-**Involvement** sets how much people read. Changing it needs the permission to edit the
-project's settings.
-
-| Involvement | You read | The checks approve |
+| Involvement | People read | The checks approve |
 | --- | --- | --- |
 | **Context** (the default) | The parts, the terms, what fails, and a sample of pages | Every translation that passes |
 | **Interfaces** | The same, and every page | The translations that are on no page |
 | **Every translation** | Everything | Nothing |
 
-One reviewer can keep up with **Context** on a large project. Choose **Interfaces** when
-a team can read every screen before a release, and **Every translation** when each
-sentence has legal or safety weight.
+One reviewer can keep up with **Context** on a large project. Choose **Every
+translation** where a sentence has legal or safety weight.
 
-### A different choice for one part {#involvement-by-product-or-channel}
+### Another choice for one part {#involvement-by-product-or-channel}
 
-You can read everything in one product and a sample in the rest. On your phone, add this
-under **Involvement by product or channel**. The web lists your choices under the
-selector.
+On your phone, open **Involvement by product or channel**. The web lists the choices
+under the selector. The most specific one counts, so `app · ui` replaces `app` for the
+app's interface. If two are equally specific, the one where people read more counts. Text
+under **Every translation** is never approved by the checks, and never waits for the
+terms.
 
-The most specific choice counts, so `app · ui` replaces `app` for the app's interface.
-When two are equally specific, the one where people read more counts. Text under
-**Every translation** never waits for the terms, and the checks never approve it.
+## Choose your languages {#the-languages-you-review}
 
-## Start with the source {#getting-the-source-right-first}
+The plan counts only the languages you review. Until you choose, you get every language
+you may review. On your phone, choose **Languages you review** in **Settings**. If you
+manage the project, the same screen changes the project's languages, and the next sync
+writes them to `kapi.yaml`.
 
-Every translation is made from the source, so each step starts there: its terms, its
-findings, its pages. Translation continues while you review. When you correct the
-source, the translations that depend on it are drafted again.
+## Why some translations wait {#what-waits-until-the-context-is-decided}
+
+A translation you read before its terms are decided has to be read twice. While terms are
+open, you see only the translations that fail a check and the sample of pages. A line
+shows how many wait. They appear once the terms are decided.
 
 ## Related {#related}
 
-- [The loop](/the-loop): one question, from start to finish
 - [Review](/server/review) and [Review on your phone](/server/review-on-your-phone)
+- [Review rules](/server/review-rules): what a language needs before it ships
 - [Terms](/server/terminology): how to decide on a term in each language

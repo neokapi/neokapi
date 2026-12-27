@@ -418,34 +418,27 @@ const WEB_SHOTS: WebShot[] = [
     },
   },
   {
+    name: "review-plan",
+    open: async (c) => {
+      await go(c, `/review?project=${c.pid}`, '[data-slot="review-item"]');
+      await c.page.getByRole("button", { name: "Review plan" }).click();
+      await c.page.getByRole("dialog").getByText("Exceptions", { exact: true }).waitFor({ timeout: 20_000 });
+    },
+    title: /^Review · /,
+  },
+  {
     name: "editor",
     open: async (c) => {
-      await go(c, "", '[data-testid^="project-card"]');
-      await c.page.locator('[data-testid^="project-card"]', { hasText: "Company Website" }).first().click();
-      await dismissDesktopPrompt(c.page);
-      await c.page.getByTestId("nav-content").click();
-      await c.page.locator('[data-slot="document-actions"]').first().click();
+      await go(c, `/content?project=${c.pid}`, '[data-slot="document"][data-document="docs/account.md"]');
+      await c.page
+        .locator('[data-slot="document"][data-document="docs/account.md"] [data-slot="document-actions"]')
+        .click();
       await c.page.getByRole("menuitem", { name: "Preview" }).click();
       await c.page.waitForSelector('[data-testid="file-preview"]', { timeout: 20_000 });
       await c.page.getByTestId("file-preview-translate").click();
       await c.page.waitForSelector('[data-testid="view-switcher"]', { timeout: 30_000 });
-      await c.page.getByTestId("view-visual").click();
-      await c.page.waitForSelector('[data-testid="visual-editor-layout"]', { timeout: 20_000 });
-      const wanted = (process.env.BOWRAIN_TERM_BLOCK_TEXT ?? "").replace(/\s+/g, " ").trim();
-      const card = c.page.getByTestId("visual-editor-card").first();
-      const onBlock = async () =>
-        wanted
-          ? (await card.innerText().catch(() => "")).replace(/\s+/g, " ").includes(wanted)
-          : (await c.page.getByTestId("term-sidebar").count()) > 0;
-      for (let i = 0; i < 20 && !(await onBlock()); i++) {
-        const next = c.page.getByTestId("next-block-btn");
-        if (!(await next.isEnabled().catch(() => false))) break;
-        await next.click();
-        await c.page.waitForTimeout(500);
-      }
-      await c.page.getByTestId("term-sidebar").waitFor({ timeout: 10_000 }).catch(() => {
-        throw new Error("editor: no block in the file shows the term sidebar; re-run make -C harness seed");
-      });
+      await c.page.getByTestId("view-table").click();
+      await c.page.getByText("After you log in, the dashboard shows your projects.").first().waitFor({ timeout: 20_000 });
     },
   },
   {

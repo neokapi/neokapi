@@ -1,201 +1,59 @@
 ---
-sidebar_position: 4
+sidebar_position: 1
 title: Review
-description: Decide on the text a run leaves for a person. What you see, what your decision does, and what each language can ship as.
-keywords: [review, approve, reject, ship state, approved, established, translated, pending, bulk approve, pre-review, in-context review, bowrain]
+description: Answer questions about words and approve translations. What each button does, how to go faster, and what to do when the problem is in the original.
+keywords: [review, approve, reject, suggestion, translation, conflict, bulk approve, bowrain]
 ---
 
-import { ThemedImage, ThemedVideo, PhaseFlow } from "@neokapi/docs-shared";
+import { ThemedImage } from "@neokapi/docs-shared";
 
 # Review
 
-A [run](/server/staying-up-to-date) drafts and checks content, and leaves the
-text that needs a person. You decide on it here. Your decision is recorded with
-your name, reused in later drafts, and sets what each language can ship as.
-
-<ThemedVideo
-  sources={{
-    light: "/video/bowrain-web/bowrain-web-review-light.webm",
-    dark: "/video/bowrain-web/bowrain-web-review-dark.webm",
-  }}
-  outdated="wording"
-/>
-
-## One list of what waits {#the-review-inbox}
-
-Open **Review**. It lists what waits for your decision in the project you picked
-at the top of the app, or in every project with **All projects**. You see only what
-you may decide.
-
-| Filter | What it lists |
-| --- | --- |
-| **Changes** | [Changes to the terms](/server/context#changes) that a second person approves |
-| **Suggestions** | [Terms and their translations](/server/terminology#review-a-term), and rules somebody suggested or that [your corrections suggest](/server/context-voice#where-it-shows-up) |
-| **Conflicts** | Source text that changed in Bowrain and in its file, for [you to choose from](#conflicts) |
-| **Source text** | Fixes to the source that a colleague proposed |
-| **Translations** | Translations nobody has approved yet. Choose a language to see only that one |
-| **Assigned to me** | The suggestions assigned to you |
+**Review** lists what waits for you, in the project you picked or in all of them. You
+see only what you may decide.
 
 <ThemedImage
-  alt="Review for all projects, with a filter for each kind"
-  sources={{
-    light: "/img/web-app/light/review-inbox.png",
-    dark: "/img/web-app/dark/review-inbox.png",
-  }}
-/>
-
-Select an item to open it beside the list, shown in its document. The buttons to
-decide are at the top of it. **Later** leaves the item in the list and opens the
-next one. You can also use the keyboard:
-
-| Key | What it does |
-| --- | --- |
-| `j`, `k` | Opens the next or the previous item |
-| `a` | Approves, or keeps a suggestion |
-| `r` | Rejects |
-| `e` | Edits a translation, or writes another text for a conflict |
-| `b`, `f` | For a conflict, keeps Bowrain's text or takes the file's |
-| `l` | Later |
-
-The address of the page includes the open item, so you can send it to a colleague.
-
-## Reviewing a translation {#the-review-session}
-
-A translation opens in its document, with the source under it. The line beside the
-document's name shows whether it passes the checks. Below the document you see what
-the checks found, the rules that apply there and how the translation was written.
-
-<ThemedImage
-  alt="A translation in its document, with the source under it and the buttons to decide"
+  alt="Review, with a German translation on its page and the original text under it"
   sources={{
     light: "/img/web-app/light/review-session.png",
     dark: "/img/web-app/dark/review-session.png",
   }}
 />
 
-| You choose | What it does |
+## What waits for you {#the-review-inbox}
+
+| Filter | What it lists |
 | --- | --- |
-| **Approve** | Approves the translation for that language. It needs the `review` permission for the language, which the **Reviewer** role includes |
-| **Reject** | Sends it back for a new draft. You can pick what is wrong and add a note, and the next draft is written with them. It needs the `review` permission too |
-| **Edit** | Opens the source and the translation side by side, and you fix the draft. When people keep making the same fix, Bowrain [suggests a rule](/server/context-voice) |
+| **Suggestions** | Questions about a word, a name or a rule. Start here: one answer can change many texts |
+| **Translations** | Translations nobody has approved yet |
+| **Changes** | [Changes to the terms](/server/context#changes) that need a second person |
+| **Source text** | A colleague's corrections to the original |
+| **Conflicts** | [A text that changed](#conflicts) both in Bowrain and in its file |
+| **Assigned to me** | Suggestions somebody gave to you |
 
-Each language is decided on its own. Approving the French text changes nothing
-in German, and a French reviewer can approve only French. A translator can edit,
-and cannot approve or reject. One approval is enough, unless your workspace's
-policy requires more.
+## Decide on a translation {#the-review-session}
 
-To review one file, open it under **Content** and choose **Review**. With a project
-picked and **Translations** on, you can also choose who wrote them:
+You see the translation on its page, with the original under it. The line at the top
+shows whether it passes the checks.
 
-- **Written by an agent** lists the translations an agent or an AI model wrote.
-- **Written by an agent for me** lists the ones among them that you pushed. As in
-  git, you are the author and the agent is a co-author.
-
-On your phone, the same text comes as cards, one language at a time. See
-[Review on your phone](/server/review-on-your-phone).
-
-### When someone changed the text {#when-someone-changed-the-text}
-
-A decision applies to the wording you read. If the translation changed after you
-opened it, Bowrain records nothing and shows you the current one, and you decide
-again. If it was removed, you see a message.
-
-The same applies to the original beside it. If the original changed, nothing is
-decided, and you see the new one. Read the translation against it, and then decide.
-
-A correction gets the same test, and the project's checks run on it. If they find
-a problem in your wording, you can change it or save it anyway.
-
-### A score from an assistant {#a-score-from-an-assistant}
-
-An assistant connected to [Bowrain's MCP endpoint](/connect/mcp) can read a
-translation first and score it from 0 to 100, with its reasons. You see the score,
-the assistant's name and the reasons. The decision stays with you. The score
-disappears once someone changes the translation.
-
-### Correct the source or the rules {#correct-the-context-from-the-session}
-
-Sometimes the draft is right and the problem is elsewhere. Under the document:
-
-| Action | What happens |
+| You choose | What happens |
 | --- | --- |
-| **Add a term** | Select words in the source first. Adds them to the terms with their translation. **Do not translate** and **Do not use** [wait for a second person](/server/context#tiered-governance) |
-| **Propose a source change** | Sends your fix to someone who may edit the source. They see how many languages it affects. Once accepted, every language is drafted again. The fix keeps the formatting and the variables of the text: to remove one, change the file. A text with plural forms is also changed in its file |
-| **Suggest a rule** | Suggests a rule for the voice that applies to this text, from the words you selected. It [waits under **Suggestions**](/server/context-voice#where-it-shows-up) |
+| **Approve** | The translation is ready to use in that language. The same wording is recycled in later drafts |
+| **Reject** | You say what is wrong, and Bowrain writes a new draft with your answer |
+| **Edit** | You correct the translation yourself |
+| **Later** | Nothing. It stays in the list |
 
-### Approve many at once {#bulk-approval}
+Your decision is for one language. If somebody changes the translation or the original
+while you read, nothing is recorded: you see the new text and decide again.
 
-With a project picked, **Approve all that pass** approves every translation in the
-list that has no failing check and whose voice score meets the bar you set. The
-score is for the words as they are now, against the voice that applies where the
-text sits. You first see how many that is, and why the rest stay for you to read.
-In a workspace that blocks self-approval, that includes the ones you wrote
-yourself.
+Under the page you find what the checks found, the rules that apply, what was approved
+before, and how the translation was written. If an assistant has read it first, you see
+its score and its reasons too.
 
-### Approving your own work {#machine-authorship}
+## Answer a suggestion {#suggestions}
 
-When [separation of duties](/server/members-and-roles#governance-controls) is on,
-you cannot approve a translation you wrote by hand, or one your push brought in
-for the first time.
-
-A draft from a run belongs to the person who started the run. When they approve
-it:
-
-- with separation of duties off, or when nobody else can review, their approval
-  counts;
-- in a team that warns or blocks, it is recorded as their own review. The
-  translation moves to another reviewer, who sees **Self-reviewed** and the name,
-  and decides.
-
-The same rule covers every way to approve: one at a time, **Approve all that
-pass**, and an approval that `kapi push` brings in. When the latest change of a
-translation has no author, as with one a connector brought in, anyone with
-review permission can approve it.
-[Which decisions count](/connect/troubleshooting#which-decisions-count) describes
-decisions made in a repository.
-
-### What an approval leaves behind {#what-an-approval-leaves-behind}
-
-Each approval writes two records:
-
-- **A decision.** Who decided, when, the exact translation, and the source it was
-  approved for. The wording is added to the workspace's
-  [content memory](/server/translation-memory), and `kapi pull` brings the
-  decision to every checkout. If the source or the translation changes later, even
-  by one link, the approval stops applying until someone decides again.
-- **An audit entry**, in the workspace's
-  [audit log](/server/security-and-privacy#the-audit-log). A rejection and a
-  withdrawn approval get one too. **Approve all that pass** gets one entry with the
-  number approved per language, because you decided on all of them at once. The
-  decisions list each text.
-
-### Notices {#notifying-reviewers}
-
-When a run leaves text for review, Bowrain notifies the reviewers of each language
-in which something waits, and shows the number waiting in the app. They get the next
-notice for that language when new text waits after everything was decided. A change to the
-rules or terms that waits for your approval also reaches you by email, unless you
-[turn that email off](/server/workspaces#emails).
-
-### After the last approval {#after-the-last-approval}
-
-When nothing waits for review any more, a run starts by itself and delivers the
-approved content.
-
-<PhaseFlow
-  nodes={[
-    { label: "A run", sub: "drafts and checks", role: "translate" },
-    { label: "Review", sub: "a person decides", role: "qa", edge: "what needs a person" },
-    { label: "Delivery", sub: "the approved content", role: "io", edge: "the last approval" },
-  ]}
-  caption="A run leaves the text that needs a person. The last approval starts the run that delivers it."
-/>
-
-## Answering a suggestion {#suggestions}
-
-A suggestion is a question about a word, a name or a rule. An assistant, a colleague or
-Bowrain raised it. Several people may have raised the same one, and one answer settles
-it.
+An assistant, a colleague or Bowrain asks which word to use, or whether something is a
+rule. **What becomes a finding** shows the sentences your answer affects.
 
 <ThemedImage
   alt="A question about a name, with its forms and the sentence it was seen in"
@@ -205,151 +63,66 @@ it.
   }}
 />
 
-| You choose | What it does |
+| You choose | What happens |
 | --- | --- |
-| **Keep** | Makes it a rule, with your name |
-| **Not a rule** | Turns it down, with your name |
-| **Later** | Records nothing, and the question stays |
-| **Accept** or **Leave it as it is** | Answers a suggested change of a [voice](/server/context-voice). **Accept** changes the voice for every project of the workspace |
+| **Keep** | It becomes a rule, with your name |
+| **Not a rule** | It is turned down, with your name |
+| **Later** | Nothing. The question stays |
+| **Accept** | For a suggested change of the [voice](/server/context-voice). It applies to every project of the workspace |
 
-**What becomes a finding** shows the sentences that break the rule once you keep it, one
-at a time in their place. **Assigned to** gives the question to a member, who finds it
-under **Assigned to me**.
+To ask a colleague, pick them under **Assigned to**.
 
-While a colleague's change to the same rule waits for review, your answer is saved as a
-suggestion, and a reviewer decides.
+## Go faster {#bulk-approval}
 
-You see the questions you may answer: `manage_terms` for a name or a word, `manage_voice`
-for a note or a voice, and `manage_memory` for a pair of texts.
+- **Approve all that pass** approves every translation in the list that passes the
+  checks. You first see how many that is, and why the others are left.
+  [What it covers](/server/review-rules#approve-all-that-pass).
+- **Written by an agent** shows only what an agent or an AI model wrote. **Written by an
+  agent for me** shows what you sent in yourself.
+- **More than you can read?** [Review a large project](/reviewing-a-large-project)
+  starts with the decisions that cover the most text.
 
-## A text that changed in Bowrain and in its file {#conflicts}
+With the keyboard:
 
-A push [keeps a correction](/connect/troubleshooting#text-corrected-in-bowrain)
-somebody made in Bowrain. If the same text changed in the file too, someone who
-may edit the source chooses under **Conflicts**. You see both texts in their
-document, with the difference marked, and who pushed.
-
-| You choose | What it does |
+| Key | What it does |
 | --- | --- |
-| **Keep Bowrain's text** | Your file keeps its own text, and later pushes of it don't open the conflict again |
-| **Take the file's text** | Replaces Bowrain's text and drafts its translations again |
-| **Write another** | Opens Bowrain's text in the editor. What you save replaces it, and its translations are drafted again |
+| <kbd>J</kbd> <kbd>K</kbd> | Next, previous |
+| <kbd>A</kbd> | Approve or keep |
+| <kbd>R</kbd> | Reject |
+| <kbd>E</kbd> | Edit |
+| <kbd>L</kbd> | Later |
 
-If the file no longer has the text, you choose between **Keep it in Bowrain** and
-**Remove it**. Removing it also removes its translations.
+## When the problem is somewhere else {#correct-the-context-from-the-session}
 
-An answer applies to the two texts you read. If one changed after you opened it,
-Bowrain records nothing and shows you both as they are now. A text you were
-writing stays in the editor.
+The translation can be right and the original or a rule wrong. Under the page:
 
-## Reviewing the source first {#source-review-the-first-worklist}
+| Button | What happens |
+| --- | --- |
+| **Add a term** | Select words in the original first. They go into your terms with their translation. **Do not translate** and **Do not use** wait for a second person |
+| **Propose a source change** | Your new original goes to somebody who may edit it. Once they accept it, every language is drafted again |
+| **Suggest a rule** | Your suggestion waits under **Suggestions** |
 
-An unclear source makes unclear translations, and you pay for each one. A
-project can therefore hold its translations until the source has been
-[written or approved](/server/staying-up-to-date#source-first). The setting is
-`translate_after` in `kapi.yaml`, and [every push sends it](/connect/kapi-yaml#settings-a-push-carries).
+Two things have to be changed in the file: a text with plural forms, and removing a
+variable or formatting from a text.
 
-When a run finds source that is not ready:
+## A text changed in two places {#conflicts}
 
-- it stops for that text. **Drafting waits for the source text**, under **Needs
-  you** on **Home**, lists the documents. The run does not count as failed.
-- it notifies the people who may edit the source, once. Work through the terms, the
-  placeholders and the words that must not be translated.
+Somebody corrected a text in Bowrain, and the same text changed in its file. Under
+**Conflicts** you see both, with the difference marked.
 
-A source text with a forbidden word, or one that fails a rule of the voice, is
-not ready either, so it is never sent to the AI. Its earlier translations stay.
-
-When you edit or approve the source text in Bowrain, or push it again, the next
-run checks that text again and translates what is ready. In a project that
-runs on every push, that run starts by itself. A change to the term or the voice
-and a lower `translate_after` start one too. To translate without waiting, set
-`translate_after: none`.
-
-## What a language can ship as {#ship-states}
-
-Bowrain works out one state per language. **Languages** on the project's **Home**
-shows them:
-
-| State | In the app | Meaning |
+| You choose | Key | What happens |
 | --- | --- | --- |
-| `established` | **Approved** | Everything is translated, no check fails, and a person approved every translation |
-| `translated` | **Translated** | Everything is translated and no check fails. Some translations still wait for a person |
-| `pending` | **Pending** | Something is missing, fails a check, was rejected, or was decided for a source that has since changed |
+| **Keep Bowrain's text** | <kbd>B</kbd> | The file keeps its own text, and the question does not come back for it |
+| **Take the file's text** | <kbd>F</kbd> | It replaces Bowrain's text, and the translations are drafted again |
+| **Write another** | <kbd>E</kbd> | What you write replaces both in Bowrain, and the translations are drafted again |
 
-A translation with a forbidden word, or without a required one, fails a check,
-unless the rule only advises. That covers your terms and the `term_rules:` in
-`kapi.yaml`. Where terms apply, a text without a result for them also keeps the
-language at `pending`. A low voice score does not change the state. It only keeps
-the text out of **Approve all that pass**.
-
-A translation that is the same text as its source fails a check as well, because
-nobody may have translated it. A name can be right as it is: approve the
-translation, or keep the word as a term that stays the same in every language. A
-text that is only a number, an address, a placeholder or code passes.
-
-A rejected translation keeps the language at `pending` until the text has another
-translation or somebody approves this one. Bowrain stops making drafts of a text
-whose drafts you keep rejecting. A person then writes the translation, and the
-language waits for it.
-
-When a term or a voice changes, Bowrain checks the translations again. The page
-shows how many are **not checked yet**, and the language stays at `pending` until
-they are done. If the voice profile you bound was deleted or can't be used, its
-texts have no result. Bind another one to let the language ship.
-
-The state is the same on every screen, in `kapi check --ship`, and in the
-manifest your site can read to hide a language that is not ready:
-
-- from the server, at `GET /api/v1/projects/:id/ship.json`;
-- from a build, with `kapi status --ship --emit ship.json`.
-
-While Bowrain checks translations again, the server's manifest keeps the last
-finished result for that language for up to a day, so your site doesn't lose it.
-A language with a failing check is withheld at once. A text that is the same as
-its source is the exception: your visitors read the same words either way, so the
-server's manifest goes on listing the language.
-
-In the manifest, `"not_governed": ["terms"]` marks a language that no terms apply
-to.
-
-Choose the bar that suits the content. A legal notice needs a person
-(`established`). A help article may ship when its checks pass (`translated`). The
-[`ship_gate`](https://neokapi.github.io/reference/project-file#ship-gates) in
-`kapi.yaml` keeps that choice, for the project or for one part of it.
-
-## Read the text where it ships {#review-in-place}
-
-A string reads differently in a component than in a list. Tell Bowrain where a
-collection's strings can be seen:
-
-```yaml title="kapi.yaml"
-collections:
-  - name: web-ui
-    channel: app
-    preview:
-      kind: storybook
-      url: https://storybook.example.com
-    content:
-      - path: "i18n/en/*.json"
-        format: json
-```
-
-A file from that collection can then be reviewed in place. Bowrain opens the
-stories that use its strings, and your translations appear in the running page as
-you work.
-
-## Checks while you review {#checks-in-review}
-
-The checks run on a translation when you open it, and again after you edit it.
-**Check again**, beside the line that shows whether it passes, runs them once more.
-What they find is marked in the document and listed under it, with what to write
-instead.
+If the text is gone from the file, choose **Keep it in Bowrain** or **Remove it**.
+Removing it removes its translations too.
 
 ## Related {#related}
 
 - [Review on your phone](/server/review-on-your-phone)
-- [Reviewing a large project](/reviewing-a-large-project): what to decide first
-  when there is more than you can read
-- [Voice and corrections](/server/context-voice): how a correction becomes a rule
-- [Members and roles](/server/members-and-roles): who may review what
-- [Continuous integration](/connect/ci): the same bar, in a pipeline
+- [Work with documents](/server/documents): read the whole text
+- [Review rules](/server/review-rules): why you may not approve a text, and what a
+  language needs before it ships
+- [Notifications](/server/notifications): when Bowrain writes to you

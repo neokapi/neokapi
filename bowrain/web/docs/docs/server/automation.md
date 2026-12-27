@@ -121,7 +121,7 @@ requirement, when it is no longer met:
 
 Bowrain looks after each push, edit and decision, and at the end of a run. The
 project's members also get a notice in the app and an email, which each person can
-[turn off](/server/workspaces#emails).
+[turn off](/server/notifications#emails).
 
 This stops nothing. To stop a release until the requirements are met, run
 `kapi check --ship` [in your build](/connect/ci).
@@ -137,7 +137,7 @@ work Bowrain started, the owners and admins get them.
 
 Failures with the same cause within an hour give one notice, with their number. Nobody
 gets more than three of these emails in an hour from one workspace. To get none, turn off
-**Work that stopped** in [your settings](/server/workspaces#emails).
+**Work that stopped** in [your settings](/server/notifications#emails).
 
 When the workspace has used its AI credits, nothing is lost. The work waits, and
 [starts again](/server/runs#held-work) when there are credits.

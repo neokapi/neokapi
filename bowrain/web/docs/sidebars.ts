@@ -50,6 +50,7 @@ const sidebars: SidebarsConfig = {
         "server/documents",
         "server/translation-editor",
         "server/runs",
+        "server/notifications",
         "server/desktop-app",
       ],
     },
@@ -83,7 +84,11 @@ const sidebars: SidebarsConfig = {
       label: "Drafting and review",
       collapsible: false,
       className: "sidebar-section-heading",
-      items: ["getting-started/reviewing-a-large-project", "server/staying-up-to-date"],
+      items: [
+        "getting-started/reviewing-a-large-project",
+        "server/review-rules",
+        "server/staying-up-to-date",
+      ],
     },
     {
       type: "category",

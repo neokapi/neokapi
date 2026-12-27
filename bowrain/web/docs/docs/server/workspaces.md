@@ -56,24 +56,7 @@ Open **People** in **Settings** and click **Invite**. Enter the email address an
 
 ### Choosing which emails you get {#emails}
 
-Click your picture and choose **Settings**. **Notifications from** the workspace
-has a switch for each kind of email that Bowrain sends at once:
-
-| Switch | When the email is sent |
-| --- | --- |
-| **Changes to approve, and tasks** | A change waits for your approval, you get a task marked high or urgent, or your task is almost due |
-| **Quality gates** | Content in one of your projects does not pass a quality gate |
-| **Work that stopped** | Work you are responsible for did not finish |
-
-All of them are on until you turn them off. The app shows you the same things
-either way, and a change you can approve waits in **Review**. Each workspace has
-its own switches, and the last line of each email links to them.
-
-**Email digest** is off until you choose **Daily** or **Weekly**. The digest holds
-what you haven't read since the last one, and nothing is sent when there is nothing
-new. Each workspace has a digest of its own, with the workspace's name in it. Each
-line opens what it is about, and the digest leaves out what you can no longer open.
-You can set hours in which no digest is sent.
+Each workspace has its own switches. See [Notifications](/server/notifications#emails).
 
 ### Workspace settings {#workspace-settings}
 
