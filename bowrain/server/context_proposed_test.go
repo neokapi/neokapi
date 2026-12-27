@@ -190,3 +190,34 @@ func TestFeed_AnApprovalOfSeveralRulesIsOneEntry(t *testing.T) {
 	assert.Equal(t, matrixManager, entries[0].ProposedBy[0].ID)
 	assert.Len(t, entries[0].Samples, 3)
 }
+
+// An operation an agent recorded and a member synced is in the feed as the
+// member's, with the agent beside them under the name it recorded. An agent
+// without a name has none there, and never the member's a second time.
+func TestFeed_AnAgentsChangeHasItsOwnName(t *testing.T) {
+	for _, tc := range []struct{ name, agent string }{
+		{"named", "claude-code"},
+		{"without a name", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, f, _ := changeSetEnv(t)
+			consumeContextEvents(t, env.s)
+			d := newDesktop(t, f.KeyA)
+			_, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+				Project: f.KeyA, Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: tc.agent, Session: "s1"},
+				Kind:    contextop.KindObserve,
+				Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "Write studio in lower case."},
+			})
+			require.NoError(t, err)
+			accepted, raw := env.pushOps(t, pManager, f, f.A, pushedWriter(pManager), desktopOps(t, d, f.KeyA)...)
+			require.True(t, accepted, raw)
+
+			entries := contextFeed(t, env, f, pAdmin)
+			require.Len(t, entries, 1)
+			assert.Equal(t, FeedActor{ID: matrixManager, Kind: "agent", Name: tc.agent, Session: "s1"}, entries[0].Actor)
+			manager := env.s.personName(t.Context(), matrixManager)
+			require.NotEmpty(t, manager)
+			assert.Equal(t, &FeedMember{ID: matrixManager, Name: manager}, entries[0].OnBehalfOf)
+		})
+	}
+}

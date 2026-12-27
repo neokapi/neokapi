@@ -118,6 +118,25 @@ func TestFeedEntryOf_NamesAndViewer(t *testing.T) {
 	assert.Equal(t, "Former Member", gone.Actor.Name, "an account that no longer exists keeps its recorded name")
 }
 
+// A row where an agent has the name of the member it worked for shows the
+// member, and an agent without a name.
+func TestFeedEntryOf_AnAgentHasNoNameOfAMember(t *testing.T) {
+	names := func(id string) string { return map[string]string{"u-sam": "Sam Okoye"}[id] }
+	for _, tc := range []struct{ name, recorded, want string }{
+		{"its own name", "claude-code", "claude-code"},
+		{"the member's name", "Sam Okoye", ""},
+		{"no name", "", ""},
+	} {
+		for _, kind := range []string{bstore.ActorKindAgent, bstore.ActorKindTool} {
+			t.Run(kind+" with "+tc.name, func(t *testing.T) {
+				e := feedEntryOf(&bstore.Activity{ActorID: "u-sam", ActorKind: kind, ActorName: tc.recorded}, names, "")
+				assert.Equal(t, tc.want, e.Actor.Name)
+				assert.Equal(t, &FeedMember{ID: "u-sam", Name: "Sam Okoye"}, e.OnBehalfOf)
+			})
+		}
+	}
+}
+
 func TestOnboarding_RefusesABadDisplayName(t *testing.T) {
 	h := newWelcomeHarness(t)
 	h.store.users["u-new"].Name = ""
