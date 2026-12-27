@@ -20,6 +20,7 @@
     "test": "vp test"
   },
   "dependencies": {
+    "pagefind": "^1.6.0",
     "posthog-js": "^1.467.3"
   },
   "devDependencies": {

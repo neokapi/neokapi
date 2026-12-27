@@ -3,6 +3,7 @@ title: Set up a server for production
 sidebar_label: Set up for production
 sidebar_position: 2
 description: Set up your own Bowrain server for real use with Docker, from the secrets and the sign-in to TLS and file storage.
+keywords: [self-host, self-hosting, install, docker, on-premises, own server, tls]
 ---
 
 # Set up a server for production
