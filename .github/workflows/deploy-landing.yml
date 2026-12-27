@@ -295,13 +295,16 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      # Sync fingerprinted assets long-cached-immutable; re-put HTML/JSON/XML with
-      # no-cache so a new release is picked up immediately (the final CloudFront
-      # invalidation purges the edge). One bucket holds the landing at /, the
-      # stable docs at /docs/ and the next docs at /docs/next/, so every sync
-      # below is scoped to its own prefix: --delete then prunes that prefix alone
-      # and a channel can never remove the other's pages. Both passes delete, so
-      # a page that leaves the site leaves the bucket too. Rollback = re-run this
+      # Scripts, styles and pictures are cached for a year. Pages are checked
+      # again on every visit. The landing is at / in the bucket, the stable docs
+      # at /docs/ and the next docs at /docs/next/. Each tree below has its own
+      # prefix and filters, so a channel can never delete the other's files.
+      #
+      # The order keeps every page whole while the deployment runs. A new page
+      # goes up after the files it links to. An old file is deleted when no page
+      # links to it: after the new pages are up and the CDN serves them. When a
+      # step fails, the job stops there, and nothing after it is deleted. The
+      # next deployment deletes what is left over. Rollback = re-run this
       # workflow from an older commit.
       - name: Sync to S3 and invalidate CloudFront
         env:
@@ -311,35 +314,56 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Two passes over one tree: fingerprinted assets immutable, then the
-          # documents re-put with no-cache. Each pass deletes only the kinds of
-          # file it writes. Filters passed by the caller come last, so they win
-          # over the extension filters above them, and --delete skips what they
-          # exclude.
-          sync_tree() { # <local dir> <s3 uri> [extra filters…]
-            local src="$1" dst="$2"; shift 2
-            aws s3 sync "$src" "$dst" --delete \
-              --cache-control "public,max-age=31536000,immutable" \
-              --exclude "*.html" --exclude "*.xml" --exclude "*.txt" --exclude "*.json" "$@"
-            aws s3 sync "$src" "$dst" --delete \
-              --cache-control "no-cache" \
-              --exclude "*" --include "*.html" --include "*.xml" --include "*.txt" --include "*.json" "$@"
+          # Uploads the assets or the pages of one tree. With --delete it also
+          # deletes the files of that kind that the build does not have.
+          # Filters of the caller come last, so they win over the filters here,
+          # and --delete skips what they exclude.
+          sync_files() { # <assets|pages> <local dir> <s3 uri> [filters, --delete]
+            local kind="$1" src="$2" dst="$3"; shift 3
+            if [ "$kind" = assets ]; then
+              aws s3 sync "$src" "$dst" \
+                --cache-control "public,max-age=31536000,immutable" \
+                --exclude "*.html" --exclude "*.xml" --exclude "*.txt" --exclude "*.json" "$@"
+            else
+              aws s3 sync "$src" "$dst" \
+                --cache-control "no-cache" \
+                --exclude "*" --include "*.html" --include "*.xml" --include "*.txt" --include "*.json" "$@"
+            fi
           }
 
+          # Every tree of this channel. The upload and the deletion both run
+          # through here, so they have the same filters.
+          sync_channel() { # <assets|pages> [--delete]
+            local kind="$1"; shift
+            if [ "$CHANNEL" = "stable" ]; then
+              # All of /docs/ except the next channel's subtree and its
+              # channel-root page.
+              sync_files "$kind" site/docs "s3://$BUCKET/docs" --exclude "next/*" --exclude "next.html" "$@"
+            else
+              # The landing: everything except /docs/, where the two docs
+              # channels are.
+              sync_files "$kind" site "s3://$BUCKET" --exclude "docs/*" "$@"
+              sync_files "$kind" site/docs/next "s3://$BUCKET/docs/next" "$@"
+            fi
+          }
+
+          sync_channel assets
+          sync_channel pages
           if [ "$CHANNEL" = "stable" ]; then
-            # The stable docs own /docs/ apart from the next channel's subtree
-            # and its channel-root page.
-            sync_tree site/docs "s3://$BUCKET/docs" --exclude "next/*" --exclude "next.html"
             paths=("/docs" "/docs/*")
           else
-            # The landing owns the root apart from /docs/, which belongs to the
-            # two docs channels.
-            sync_tree site "s3://$BUCKET" --exclude "docs/*"
-            sync_tree site/docs/next "s3://$BUCKET/docs/next"
             # The channel-root page the router asks for (see the assemble step).
             aws s3 cp site/docs/next.html "s3://$BUCKET/docs/next.html" --cache-control "no-cache"
             paths=("/" "/*")
           fi
 
-          aws cloudfront create-invalidation \
-            --distribution-id "$DISTRIBUTION_ID" --paths "${paths[@]}" > /dev/null
+          invalidation="$(aws cloudfront create-invalidation \
+            --distribution-id "$DISTRIBUTION_ID" --paths "${paths[@]}" \
+            --query Invalidation.Id --output text)"
+          # Up to ten minutes; a run that waits longer fails before it deletes.
+          aws cloudfront wait invalidation-completed \
+            --distribution-id "$DISTRIBUTION_ID" --id "$invalidation"
+
+          # Pages first: a page that left the site still links to its files.
+          sync_channel pages --delete
+          sync_channel assets --delete
