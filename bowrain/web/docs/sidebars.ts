@@ -99,6 +99,7 @@ const sidebars: SidebarsConfig = {
       items: [
         "server/workspaces",
         "server/members-and-roles",
+        "server/permissions",
         "server/billing-and-credits",
         "server/security-and-privacy",
       ],

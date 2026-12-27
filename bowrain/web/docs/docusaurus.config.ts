@@ -248,7 +248,7 @@ const config: Config = {
             from: "/architecture-decisions/002-authentication-and-workspaces",
             to: "/server/workspaces",
           },
-          { from: "/architecture-decisions/003-permissions", to: "/server/members-and-roles" },
+          { from: "/architecture-decisions/003-permissions", to: "/server/permissions" },
           { from: "/architecture-decisions/004-content-store", to: "/developer/content-store" },
           { from: "/architecture-decisions/005-streams", to: "/developer/content-store" },
           {
