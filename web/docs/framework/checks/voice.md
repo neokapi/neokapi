@@ -103,7 +103,6 @@ its words apply beside your own, and a finding shows that it came from the pack.
 
 ## Related {#related}
 
-- [Keep your source content on brand](/kapi/recipes/keep-source-on-brand): check and correct a whole project.
 - [Checks](/framework/checks): what else kapi checks.
 - <span id="go-library" /><span id="store" /><span id="scoring-and-resolution" /><span id="pipeline-tools" /><span id="starter-packs-1" /><span id="content-model-integration" />[Content memory, terms and voice from Go](/framework/stores-from-go#voice): the Go packages.
 - [Voice profiles](/contribute/architecture/context/voice-profiles): the design.
