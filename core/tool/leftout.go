@@ -12,14 +12,15 @@ import (
 // for each text, and the writer leaves the place empty when the text does not
 // arrive. Steps run at the same time, so a Keeper is safe for concurrent use.
 //
-// step is the position of a step in the run, counted from 0.
+// step is the position of a step in the run, counted from 0, and -1 when it is
+// not known, as inside a nested pipeline.
 type Keeper interface {
 	// Keep receives the parts that a step leaves out between two that it
 	// passes on, before it passes on the second. before is that second part,
 	// and nil at the end of the document.
 	Keep(step int, name string, parts []*model.Part, before *model.Part)
-	// Withholds marks a step that takes values out of the texts it reads. A
-	// step calls it before it reads its first part.
+	// Withholds marks a step that takes values out of the texts it reads, or
+	// may do so. A step calls it before it reads its first part.
 	Withholds(step int)
 	// Restores marks a step that puts such values back, in the same way.
 	Restores(step int)
@@ -28,6 +29,7 @@ type Keeper interface {
 type (
 	keeperCtxKey struct{}
 	stepCtxKey   struct{}
+	nestedCtxKey struct{}
 )
 
 // WithKeeper returns the context of a run whose left-out parts go to k.
@@ -38,6 +40,15 @@ func WithKeeper(ctx context.Context, k Keeper) context.Context {
 // AtStep returns the context of the step at position i of a run.
 func AtStep(ctx context.Context, i int) context.Context {
 	return context.WithValue(ctx, stepCtxKey{}, i)
+}
+
+// Nested returns the context of a pipeline that runs inside the step ctx
+// belongs to, over the parts that come before end. The step calls Withholds
+// when it starts, since the pipeline can hold a redact step that runs late or
+// never. A text that the pipeline leaves out then counts as one that a redact
+// step has yet to read.
+func Nested(ctx context.Context, end *model.Part) context.Context {
+	return context.WithValue(ctx, nestedCtxKey{}, end)
 }
 
 // Withholds tells the run that the step ctx belongs to takes values out of the
@@ -72,6 +83,7 @@ type LeftParts struct {
 	keeper Keeper
 	step   int
 	name   string
+	end    *model.Part // comes after the last part, nil at the end of the document
 	parts  []*model.Part
 }
 
@@ -80,7 +92,9 @@ type LeftParts struct {
 func LeavingOut(ctx context.Context, name string) *LeftParts {
 	l := &LeftParts{name: name, step: -1}
 	l.keeper, _ = ctx.Value(keeperCtxKey{}).(Keeper)
-	if i, ok := ctx.Value(stepCtxKey{}).(int); ok {
+	if end, ok := ctx.Value(nestedCtxKey{}).(*model.Part); ok {
+		l.end = end
+	} else if i, ok := ctx.Value(stepCtxKey{}).(int); ok {
 		l.step = i
 	}
 	return l
@@ -94,8 +108,11 @@ func (l *LeftParts) Add(p *model.Part) {
 }
 
 // Before hands over what was added since the last call. The step calls it
-// before it passes on next, and with nil at the end of the document.
+// before it passes on next, and with nil at the end of its input.
 func (l *LeftParts) Before(next *model.Part) {
+	if next == nil {
+		next = l.end
+	}
 	if len(l.parts) > 0 {
 		l.keeper.Keep(l.step, l.name, l.parts, next)
 		l.parts = nil

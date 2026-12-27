@@ -199,7 +199,10 @@ format, the writer never receives the Part.
 
 The runner never puts back a text that a later `redact` step has yet to read, or
 one with withheld values that a later `unredact` step has yet to restore. The
-run fails with an error that lists the texts by number, and writes no file.
+run fails with an error that lists the texts by number, and writes no file. The
+same holds for each text left out inside a pipeline that `LayerProcessor` runs
+over an embedded layer, or by a step before such a pipeline. The steps in it have
+no position in the run, so the runner treats it as one that can redact.
 
 A run with no target language can write the file it reads (`Document.Edits`).
 Before its first tool starts, the runner checks whether the writer can edit that

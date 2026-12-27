@@ -25,7 +25,8 @@ import (
 //
 // A text whose withheld values are the business of a later step is not given
 // to the writer: a redact step has yet to read it, or an unredact step has yet
-// to put its values back. Err then returns an error, and the run fails.
+// to put its values back. Neither is one that a nested pipeline left out, or a
+// step before one (tool.Nested). Err then returns an error, and the run fails.
 type LeftOut struct {
 	mu sync.Mutex
 	// before holds the parts by the part they come before.
@@ -99,7 +100,7 @@ func (l *LeftOut) Err() error {
 	defer l.mu.Unlock()
 	var errs []error
 	for _, t := range l.held {
-		errs = append(errs, fmt.Errorf("%s leaves out %s before the redaction steps of this flow are complete, so the file cannot keep what was left out. Let %[1]s pass on each text, or move it after those steps",
+		errs = append(errs, fmt.Errorf("%s leaves out %s, and a later step can redact texts or restore redacted values, so the file cannot keep what was left out. Let %[1]s pass on each text, or move it after that step",
 			termtext.Plain(t.Step, 60), t.Numbers(maxNumbersInError)))
 	}
 	return errors.Join(errs...)

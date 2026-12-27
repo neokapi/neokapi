@@ -203,6 +203,93 @@ func TestFileRunner_ATextLeftOutBeforeRedactStopsTheRun(t *testing.T) {
 	}
 }
 
+// inLayers is a step that runs steps over each embedded JSON layer.
+func inLayers(steps ...tool.Tool) tool.Tool {
+	return tools.NewLayerProcessorTool(&tools.LayerProcessorConfig{Pipelines: map[string][]tool.Tool{"json": steps}})
+}
+
+// layeredRun runs steps over a document with an embedded layer, in which the
+// second text holds a name, and returns what goes to the writer.
+func layeredRun(t *testing.T, steps ...tool.Tool) (string, *flow.LeftOut) {
+	t.Helper()
+	text := func(id, s string) *model.Part {
+		return &model.Part{Type: model.PartBlock, Resource: model.NewBlock(id, s)}
+	}
+	root := &model.Layer{ID: "root", Format: "html"}
+	child := &model.Layer{ID: "child", ParentID: "root", Format: "json"}
+	parts := []*model.Part{
+		{Type: model.PartLayerStart, Resource: root}, text("a", "One"),
+		{Type: model.PartLayerStart, Resource: child}, text("b", "Two"), text("c", "Call Ada Example"),
+		{Type: model.PartLayerEnd, Resource: child}, text("d", "Four"),
+		{Type: model.PartLayerEnd, Resource: root},
+	}
+	builder := flow.NewFlow("layers")
+	for _, s := range steps {
+		builder = builder.AddTool(s)
+	}
+	f, err := builder.Build()
+	require.NoError(t, err)
+	kept := &flow.LeftOut{}
+	in, out, wait := flow.NewExecutor().ExecuteWithChannels(kept.Context(t.Context()), f)
+	go func() {
+		defer close(in)
+		for _, p := range parts {
+			in <- p
+		}
+	}()
+	received := func(yield func(*model.Part) bool) {
+		for p := range out {
+			if !yield(p) {
+				return
+			}
+		}
+	}
+	var texts []string
+	for p := range kept.Restored(received) {
+		if b, ok := p.Resource.(*model.Block); ok {
+			texts = append(texts, b.SourceText())
+		}
+	}
+	require.NoError(t, wait())
+	return strings.Join(texts, "|"), kept
+}
+
+// The steps of a nested pipeline have no position in the run, so a text left
+// out there, or by a step before it, is never put back.
+func TestLeftOut_NestedPipeline(t *testing.T) {
+	drop := func() tool.Tool { return dropping("Call Ada Example") }
+	for name, tc := range map[string]struct {
+		steps []tool.Tool
+		want  []int
+	}{
+		"left out and redacted in one layer":     {[]tool.Tool{inLayers(drop(), redactingAda(t))}, []int{3}},
+		"every text of the layer left out":       {[]tool.Tool{inLayers(dropAll(), redactingAda(t))}, []int{2, 3}},
+		"left out before the layer is redacted":  {[]tool.Tool{drop(), inLayers(redactingAda(t))}, []int{3}},
+		"every part left out before":             {[]tool.Tool{dropAll(), inLayers(redactingAda(t))}, []int{1, 2, 3, 4}},
+		"left out in a layer, redacted after it": {[]tool.Tool{inLayers(drop()), redactingAda(t)}, []int{3}},
+		"no redact step":                         {[]tool.Tool{inLayers(drop())}, []int{3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, kept := layeredRun(t, tc.steps...)
+			assert.NotContains(t, got, "Ada")
+			assert.Empty(t, kept.Texts())
+			require.Error(t, kept.Err())
+			assert.Contains(t, kept.Err().Error(), "script leaves out "+flow.LeftOutTexts{Texts: tc.want}.Numbers(10)+",")
+		})
+	}
+
+	t.Run("left out after the layer was redacted", func(t *testing.T) {
+		got, kept := layeredRun(t, inLayers(redactingAda(t)), dropAll())
+		require.NoError(t, kept.Err())
+		assert.Equal(t, "One|Two|Call |Four", got, "the stand-in is an inline code, which SourceText leaves out")
+	})
+	t.Run("a layer processor without pipelines", func(t *testing.T) {
+		got, kept := layeredRun(t, drop(), tools.NewLayerProcessorTool(nil))
+		require.NoError(t, kept.Err())
+		assert.Equal(t, "One|Two|Call Ada Example|Four", got)
+	})
+}
+
 // A text left out behind the redact step keeps the stand-in it had there. Only
 // an unredact step puts the value back, and it does not read the text either.
 func TestFileRunner_ATextLeftOutAfterRedact(t *testing.T) {
@@ -230,7 +317,7 @@ func TestFileRunner_ATextLeftOutAfterRedact(t *testing.T) {
 	assert.Contains(t, got, "[REDACTED:Person]")
 
 	_, err = run(t, redactingAda(t), dropAll(), unredact())
-	require.ErrorContains(t, err, "leaves out text 2 ", "the other two texts hold no withheld value")
+	require.ErrorContains(t, err, "leaves out text 2,", "the other two texts hold no withheld value")
 
 	got, err = run(t, redactingAda(t), dropping("Call us", "Thank you"), unredact())
 	require.NoError(t, err)
