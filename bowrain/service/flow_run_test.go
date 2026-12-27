@@ -6,9 +6,11 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
@@ -205,4 +207,44 @@ func TestFlowServiceRunFlow_RejectsIncompleteRequests(t *testing.T) {
 	bare := NewFlowService(nil, nil, nil)
 	_, err = bare.RunFlow(ctx, FlowRun{Definition: builtInFlow(t, "qa"), ProjectID: "p1"})
 	require.Error(t, err)
+}
+
+// TestFlowServiceRunFlow_RedactNeedsRules proves a flow whose redact step has
+// nothing to withhold is refused before any content is read, in words a person
+// can act on. The server has no rules for a built-in flow. The store here answers
+// no call, so a run that read content would panic.
+func TestFlowServiceRunFlow_RedactNeedsRules(t *testing.T) {
+	reg := registry.NewToolRegistry()
+	tools.RegisterAll(reg)
+	aitools.RegisterAll(reg)
+	fs := NewFlowService(struct{ store.ContentStore }{}, nil, reg)
+	rec := &recordingTracker{}
+	fs.tracker = rec
+	custom := func(config map[string]any) *flow.FlowDefinition {
+		return &flow.FlowDefinition{
+			ID: "careful", Name: "Careful", Source: "project",
+			Nodes: []flow.FlowNode{
+				{ID: "r", Type: flow.NodeTool, Name: "redact", Config: config},
+				{ID: "p", Type: flow.NodeTool, Name: "pseudo-translate"},
+				{ID: "u", Type: flow.NodeTool, Name: "unredact"},
+			},
+			Edges: []flow.FlowEdge{{ID: "e1", Source: "r", Target: "p"}, {ID: "e2", Source: "p", Target: "u"}},
+		}
+	}
+
+	for want, def := range map[string]*flow.FlowDefinition{
+		"Secure Translate has no redaction rules on the server, so it would withhold nothing, and it did not run. Run it with kapi, in a project whose kapi.yaml sets the rules":                                    builtInFlow(t, "secure-translate"),
+		"the redact step of Careful has no rules, so it would withhold nothing, and the flow did not run. Choose the kinds of names to withhold in the step's settings, and put a step that finds them ahead of it": custom(nil),
+	} {
+		_, err := fs.RunFlow(context.Background(), FlowRun{Definition: def, ProjectID: "p1", TargetLocales: []string{"fr"}})
+		require.EqualError(t, err, want)
+		_, refused := refusal.Of(err)
+		assert.True(t, refused, "the text is fit to show")
+		assert.Equal(t, "failed", rec.find(analytics.EventFlowRunCompleted).props["outcome"])
+	}
+
+	_, err := fs.storeFlowToolNodes(custom(map[string]any{"rules": []any{map[string]any{"term": "Hello", "category": "word"}}}))
+	require.NoError(t, err)
+	_, err = fs.storeFlowToolNodes(builtInFlow(t, "redact-pii"))
+	require.NoError(t, err, "a flow that finds the names itself needs no rules")
 }

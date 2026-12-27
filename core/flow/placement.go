@@ -244,13 +244,40 @@ func (d *FlowDefinition) CheckPlacement(reg *registry.ToolRegistry) error {
 	return errors.Join(errs...)
 }
 
+// RedactionCoverageError is the error for a flow that sends content out of
+// kapi under a redaction policy, with no step that withholds anything.
+type RedactionCoverageError struct {
+	Flow string // the flow's name
+	Tool string // the first step that sends content out
+	// Program is true when that step hands the content to a program outside
+	// kapi, and false when it sends it to a provider.
+	Program bool
+	// NoRules is true when the flow has a redact step, and the step has
+	// neither rules nor entity detection.
+	NoRules bool
+}
+
+func (e *RedactionCoverageError) Error() string {
+	sends := "sends source to a remote sink"
+	if e.Program {
+		sends = "hands source to a program outside kapi"
+	}
+	has, do := "the flow has no redact step", "Add a redact step before it, and an unredact step after it"
+	if e.NoRules {
+		has, do = "the flow's redact step has no rules", "Give the redact step rules (rules_path or rules)"
+	}
+	return fmt.Sprintf("flow %q: the project declares a redaction policy for the content it runs over, but %q %s and %s. %s", e.Flow, e.Tool, sends, has, do)
+}
+
 // CheckRedactionCoverage rejects a flow that sends source to a remote sink, or
-// hands it to a program outside kapi, without a recoverable transformer when
-// requireRedaction is set.
+// hands it to a program outside kapi, without a step that withholds values when
+// requireRedaction is set. The error is a *RedactionCoverageError.
 //
 // ValidatePlacement checks the order of existing redact steps, including the
 // AD-020 exemption for remote detection inputs. This check covers flows with no
-// redact step. A nil registry or unset requireRedaction disables it.
+// redact step, and flows whose redact step has neither rules nor entity
+// detection. Each node's config is therefore the one its step is built with. A
+// nil registry or unset requireRedaction disables it.
 func (d *FlowDefinition) CheckRedactionCoverage(reg *registry.ToolRegistry, requireRedaction bool) error {
 	if reg == nil || !requireRedaction {
 		return nil
@@ -259,7 +286,7 @@ func (d *FlowDefinition) CheckRedactionCoverage(reg *registry.ToolRegistry, requ
 	if err != nil {
 		return err
 	}
-	hasRedact := false
+	hasRedact, noRules := false, false
 	var egressTool, execTool string
 	for _, n := range ordered {
 		info := reg.ResolveToolInfo(registry.ToolID(n.Name), n.Config)
@@ -267,7 +294,8 @@ func (d *FlowDefinition) CheckRedactionCoverage(reg *registry.ToolRegistry, requ
 			continue
 		}
 		if info.Recoverable {
-			hasRedact = true
+			hasRedact = hasRedact || !info.WithholdsNothing
+			noRules = noRules || info.WithholdsNothing
 		}
 		if egressTool == "" && hasSideEffect(info, schema.SideEffectRemoteSourceEgress) {
 			egressTool = n.Name
@@ -276,15 +304,14 @@ func (d *FlowDefinition) CheckRedactionCoverage(reg *registry.ToolRegistry, requ
 			execTool = n.Name
 		}
 	}
-	if execTool != "" && !hasRedact && egressTool == "" {
-		return fmt.Errorf("flow %q: the project declares a redaction policy for the content it runs over, but %q hands source to a program outside kapi and the flow has no redact step. Add a redact step before it",
-			d.Name, execTool)
+	switch {
+	case hasRedact || (egressTool == "" && execTool == ""):
+		return nil
+	case egressTool != "":
+		return &RedactionCoverageError{Flow: d.Name, Tool: egressTool, NoRules: noRules}
+	default:
+		return &RedactionCoverageError{Flow: d.Name, Tool: execTool, Program: true, NoRules: noRules}
 	}
-	if egressTool != "" && !hasRedact {
-		return fmt.Errorf("flow %q: the project declares a redaction policy for the content it runs over, but %q sends source to a remote sink and the flow has no redact step. Add a redact step before it, or run it on a local provider",
-			d.Name, egressTool)
-	}
-	return nil
 }
 
 // isTransformer reports whether a tool may rewrite source: the capability

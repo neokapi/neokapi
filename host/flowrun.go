@@ -299,6 +299,9 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 
 	// Pipeline metrics from the spec's step names (the labels a UI renders),
 	// snapshotted on a ticker while the run is live.
+	if builtInFlow(opts.FlowName) != nil {
+		spec = a.rulesFirstSpec(spec)
+	}
 	stepNames := make([]string, len(spec.Steps))
 	for i, s := range spec.Steps {
 		stepNames[i] = s.Tool
@@ -569,17 +572,31 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 	// node's config with the presets of the project and the language merged in, so a
 	// preset that enables entity detection, or an engine, resolves the same
 	// contract the run does.
+	if builtInFlow(flowName) != nil {
+		spec = a.rulesFirstSpec(spec)
+	}
+	policies := a.chainPolicies(rCtx)
 	if nodes, edges, err := flow.StepsToGraph(spec); err == nil {
 		for i := range nodes {
 			nodes[i].Config = a.withToolPresets(nodes[i].Name, nodes[i].Config)
 		}
 		def := &flow.FlowDefinition{ID: flowName, Name: flowName, Nodes: nodes, Edges: edges}
-		// The tools are built once for every file of the pass, so a policy
-		// declared for any of them holds the flow to the coverage check.
-		if err := a.checkFlowPlacement(def, a.flowRequiresRedaction("")); err != nil {
+		if err := a.checkFlowPlacement(def); err != nil {
 			return nil, nil, err
 		}
 	}
+	written := make([]flow.FlowStep, len(spec.Steps))
+	for i, step := range spec.Steps {
+		step.Config = a.withToolPresets(step.Tool, step.Config)
+		written[i] = step
+	}
+	if _, err := a.holdFlow(flowName, policies, written, written); err != nil {
+		if builtInFlow(flowName) != nil {
+			err = builtInRedactionError(err, flowName, "", a.TargetLang, a.filePolicies(""))
+		}
+		return nil, nil, err
+	}
+	stepPolicies := a.policiesByStep(policies, written)
 
 	var cleanups []func()
 	cleanup := func() {
@@ -589,40 +606,28 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 	}
 
 	var tools []tool.Tool
-	entitiesProduced := false // an earlier step produces the entity port
-	entitiesRedacted := false // an earlier step redacts the entities found
-	for _, step := range spec.Steps {
+	redaction := a.newFlowRedactionCheck(flowName, policies)
+	for i, step := range spec.Steps {
 		if onProgress != nil {
 			// Live progress for AI tools; non-marshalable config values are
 			// skipped by schema decoding, so tools that don't read the key
 			// ignore it (the desktop runner's historical injection).
 			step.Config = mergeFlowNodeConfig(step.Config, map[string]any{"onProgress": onProgress})
 		}
-		t, stepCleanup, err := a.toolFromStep(step, cmd, rCtx)
+		t, stepCleanup, err := a.toolFromStep(step, cmd, rCtx, stepPolicies[i])
 		if stepCleanup != nil {
 			cleanups = append(cleanups, stepCleanup)
 		}
 		if err != nil {
 			cleanup()
+			if withholdsNothing(err) && builtInFlow(flowName) != nil {
+				return nil, nil, a.builtInWithoutRulesError(flowName, "")
+			}
 			return nil, nil, fmt.Errorf("flow %q: %w", flowName, &FlowToolBuildError{Tool: step.Tool, Locale: a.TargetLang, Err: err})
 		}
-		if err := cmp.Or(a.checkRedactEntities(flowName, t, entitiesProduced), refuseTypedInstruction(flowName, t, cmd)); err != nil {
+		if err := cmp.Or(redaction.step(step.Tool, a.withToolPresets(step.Tool, step.Config), t), refuseTypedInstruction(flowName, t, cmd)); err != nil {
 			cleanup()
 			return nil, nil, err
-		}
-		if entitiesRedacted {
-			if err := a.refuseUnreadTranslations(flowName, step.Tool, a.withToolPresets(step.Tool, step.Config), t); err != nil {
-				cleanup()
-				return nil, nil, err
-			}
-		}
-		entitiesRedacted = entitiesRedacted || redactsEntities(t)
-		if info := a.ToolReg.ResolveToolInfo(registry.ToolID(step.Tool), step.Config); info != nil {
-			for _, p := range info.Produces {
-				if p.Type == string(model.OverlayEntity) {
-					entitiesProduced = true
-				}
-			}
 		}
 		tools = append(tools, t)
 	}
@@ -636,9 +641,10 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 // gate and binding resolution as the CLI without reproducing them.
 //
 // The inputPath argument names the one file the chain will process. A redact
-// step that names no rules of its own redacts under the policy that governs
-// that file, as a `kapi run` over the file does. The returned cleanup
-// releases resources the assembly opened and must run after the pass.
+// step redacts under the policy that governs that file, as a `kapi run` over
+// the file does, and the steps take the project's tool settings
+// (defaults.tools, defaults.locales). The returned cleanup releases resources
+// the assembly opened and must run after the pass.
 func (a *App) BuildProjectFlowTools(ctx context.Context, flowName string, spec *flow.StepsSpec, pctx *project.ProjectContext, projectPath, inputPath, src, tgt string) ([]tool.Tool, func(), error) {
 	cmd := NewEnvCommand(ctx, "mcp-flow")
 	cmd.SetOut(io.Discard)
@@ -649,21 +655,14 @@ func (a *App) BuildProjectFlowTools(ctx context.Context, flowName string, spec *
 			return nil, nil, err
 		}
 	}
-	savedPctx, savedRedaction, savedFeedback := a.ProjectContext, a.flowRedaction, a.flowReviewFeedback
-	savedSrc, savedTgt := a.SourceLang, a.TargetLang
-	a.ProjectContext = pctx
-	a.SourceLang, a.TargetLang = src, tgt
+	pass := a.passApp(pctx, recipePresets(pctx.Project), src, tgt)
 	resolved := pctx.Project.RedactionForPath(redactionPath(pctx.ProjectDir, inputPath))
-	a.flowRedaction = &resolved
-	defer func() {
-		a.ProjectContext, a.flowRedaction, a.flowReviewFeedback = savedPctx, savedRedaction, savedFeedback
-		a.SourceLang, a.TargetLang = savedSrc, savedTgt
-	}()
-	fb, err := a.reviewFeedbackFor(ctx, pctx.Project, pctx.ProjectDir, tgt, []string{inputPath})
+	pass.flowRedaction = &resolved
+	fb, err := pass.reviewFeedbackFor(ctx, pctx.Project, pctx.ProjectDir, tgt, []string{inputPath})
 	if err != nil {
 		return nil, nil, err
 	}
-	a.flowReviewFeedback = fb
+	pass.flowReviewFeedback = fb
 	rCtx := &flow.ResourceContext{ProjectDir: pctx.ProjectDir, SourceLocale: src, TargetLocale: tgt}
-	return a.buildProjectFlowTools(cmd, flowName, spec, rCtx, nil)
+	return pass.buildProjectFlowTools(cmd, flowName, spec, rCtx, nil)
 }

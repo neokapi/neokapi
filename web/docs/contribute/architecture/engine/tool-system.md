@@ -747,6 +747,11 @@ detection is enabled. Only a *required* input exempts its producer from the
 egress rule, so the pass still rejects a rules-only `redact` placed after a cloud
 NER step.
 
+The resolved contract also records whether a redacting step would withhold
+nothing, because its configuration has neither rules nor entity detection. The
+redaction coverage check then treats the flow as one without the step
+([Redaction and clearance](../context/redaction.md#the-policy-and-its-readers)).
+
 ## Consequences {#consequences}
 
 - Implementing a new tool requires only embedding `BaseTool` and setting one

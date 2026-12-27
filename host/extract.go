@@ -874,7 +874,7 @@ func applyMemoryPrefill(ctx context.Context, tm memory.ContentMemory, block *mod
 // applied.
 func applyRedaction(ctx context.Context, doc string, blocks []*model.Block, cfg *tools.RedactConfig) (*redaction.Policy, error) {
 	cfg.Document = doc
-	rt, err := tools.NewRedactTool(cfg)
+	rt, err := newPolicyRedactTool(cfg)
 	if err != nil {
 		return nil, err
 	}

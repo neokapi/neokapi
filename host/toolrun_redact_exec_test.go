@@ -225,9 +225,7 @@ func TestToolRun_ExternalCommandWithNoPolicyReadsTheBlockAsItIs(t *testing.T) {
 func TestFlowPlacement_ExternalCommandNeedsARedactStepUnderAPolicy(t *testing.T) {
 	isolateKapiEnv(t)
 	config, _ := echoProgram(t)
-	def := &flow.FlowDefinition{ID: "pipe", Name: "pipe", Nodes: []flow.FlowNode{
-		{ID: "x", Type: flow.NodeTool, Name: "external-command", Config: config},
-	}}
+	steps := []flow.FlowStep{{Tool: "external-command", Config: config}}
 
 	for name, defaults := range map[string]string{"a policy": redactionYAML, "no policy": ""} {
 		t.Run(name, func(t *testing.T) {
@@ -236,7 +234,7 @@ func TestFlowPlacement_ExternalCommandNeedsARedactStepUnderAPolicy(t *testing.T)
 			require.NoError(t, err)
 			a := &App{SourceLang: "en", ProjectContext: project.NewProjectContext(proj, recipe)}
 			a.InitRegistries()
-			err = a.checkFlowPlacement(def, a.flowRequiresRedaction(""))
+			_, err = a.holdFlow("pipe", a.filePolicies(""), steps, steps)
 			if defaults == "" {
 				require.NoError(t, err)
 				return
@@ -333,9 +331,8 @@ func TestFlowRun_ARedactStepRedactsEachFileUnderItsOwnPolicy(t *testing.T) {
 	assert.NotContains(t, sent, redactedName+" leads "+legalName, "no file reaches the provider whole")
 }
 
-// A redact step that names rules of its own keeps them, and the project's
-// policy does not replace them.
-func TestFlowRun_ARedactStepWithItsOwnRulesKeepsThem(t *testing.T) {
+// A redact step with rules of its own applies them beside the project's rules.
+func TestFlowRun_ARedactStepWithItsOwnRulesAppliesTheProjectsToo(t *testing.T) {
 	isolateKapiEnv(t)
 	onlyDemoProvider(t)
 	// The step names its rules inside the project, as recipe content must.
@@ -350,7 +347,7 @@ func TestFlowRun_ARedactStepWithItsOwnRulesKeepsThem(t *testing.T) {
 	sent := saw()
 	require.Contains(t, sent, "Write to", "the run asked the provider about the block")
 	assert.NotContains(t, sent, "today", "the step's own rule applies")
-	assert.Contains(t, sent, redactedName, "the project's rule does not replace the step's own")
+	assert.NotContains(t, sent, redactedName, "the project's rule applies too")
 }
 
 // The plan builds a unit's chain under the policy that governs the unit's

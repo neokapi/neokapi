@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/ai/prompt"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/schema"
 	"github.com/neokapi/neokapi/core/segment"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
@@ -59,6 +60,11 @@ func init() {
 		Description: "Semantic chunking via an AI provider: produces meaning-based chunks rather than sentence boundaries.",
 		Order:       30,
 		Schema:      schema.FromStruct(&LLMParams{}, schema.ToolMeta{ID: "segment-engine-llm"}),
+		SideEffects: func(params map[string]any) []schema.SideEffect {
+			return ResolveAIEgressContract(params, registry.ToolInfo{
+				SideEffects: []schema.SideEffect{schema.SideEffectAPICall, schema.SideEffectRemoteSourceEgress},
+			}).SideEffects
+		},
 		New: func(base segment.BaseConfig, params map[string]any) (segment.Segmenter, error) {
 			p := &LLMParams{}
 			if err := schema.ApplyConfig(params, p); err != nil {

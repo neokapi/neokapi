@@ -9,7 +9,6 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/tool"
-	"github.com/neokapi/neokapi/core/tools"
 )
 
 // `kapi voice check --ai` and `kapi terms expand` ask a model outside a run of
@@ -98,7 +97,7 @@ func (a *App) TermsExpandRedaction(ctx context.Context, cmd Command) (context.Co
 	if locale.IsEmpty() {
 		locale = model.LocaleID(a.SourceLocale())
 	}
-	rt, err := tools.NewRedactTool(redactToolConfig(resolved.Spec, filepath.Dir(recipe), "", locale))
+	rt, err := newPolicyRedactTool(redactToolConfig(resolved.Spec, filepath.Dir(recipe), "", locale))
 	if err != nil {
 		return ctx, fmt.Errorf("redaction: %w", err)
 	}

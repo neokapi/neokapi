@@ -21,7 +21,6 @@ import (
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/tool"
-	"github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/kpz"
 	"gopkg.in/yaml.v3"
 )
@@ -293,7 +292,7 @@ func (a *App) redactSourceForKpz(ctx context.Context, in redactedSourceInput) (*
 
 	cfg := redactToolConfig(in.spec, in.rootDir, in.vaultPath, in.locale)
 	cfg.Document = in.doc
-	rt, err := tools.NewRedactTool(cfg)
+	rt, err := newPolicyRedactTool(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("redaction: %w", err)
 	}

@@ -433,7 +433,15 @@ func handlePseudoTranslate(ctx context.Context, a *cli.App, input PseudoTranslat
 // chain is assembled by the host so the AD-006 placement gate, data-flow
 // validation and per-node config all apply.
 func executeFlow(ctx context.Context, a *cli.App, flowName, inputPath, sourceLang, targetLang, outputPath string, pctx *project.ProjectContext) (string, error) {
-	flowTools, cleanup, err := a.BuildFlowTools(flowName, inputPath, sourceLang, targetLang)
+	build := a.BuildFlowTools
+	if pctx != nil {
+		// The project of the call settles the redaction policy and the tool
+		// settings. The App's own project is the one the server started in.
+		build = func(flowName, inputPath, src, tgt string, _ ...host.Command) ([]tool.Tool, func(), error) {
+			return a.BuildFlowToolsIn(pctx, flowName, inputPath, src, tgt)
+		}
+	}
+	flowTools, cleanup, err := build(flowName, inputPath, sourceLang, targetLang)
 	if err != nil {
 		return "", err
 	}

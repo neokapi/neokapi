@@ -129,3 +129,87 @@ func TestHandleRunFlowHoldsAForbiddenWord(t *testing.T) {
 	assert.Contains(t, sent.String(), "Alpha greets you.")
 	assert.NotContains(t, sent.String(), "The account of Alpha.")
 }
+
+// A built-in flow over MCP applies the redaction policy of the project the call
+// is for, whichever project the server started in.
+func TestHandleRunFlowBuiltInRedactsUnderTheProjectOfTheCall(t *testing.T) {
+	const page = `{"line": "Ada Lovelace leads Project Nightfall."}` + "\n"
+	write := func(t *testing.T, redaction string) string {
+		t.Helper()
+		dir := t.TempDir()
+		for rel, body := range map[string]string{
+			project.RecipeFileName: "version: v1\nname: mcp-builtin\ndefaults:\n  source_language: en\n  target_languages: [fr]\n" + redaction +
+				"  tools:\n    translate:\n      provider: demo\ncollections:\n  - name: docs\n    path: docs/*.json\n",
+			"redact.yaml":    "version: v1\nrules:\n  - term: Project Nightfall\n    category: product\n",
+			"docs/memo.json": page,
+		} {
+			path := filepath.Join(dir, filepath.FromSlash(rel))
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+			require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+		}
+		return dir
+	}
+	const policy = "  redaction:\n    enabled: true\n    rules: redact.yaml\n"
+	for name, tc := range map[string]struct {
+		start string // the policy of the project the server started in
+		call  string // the policy of the project of the call
+		flow  string
+		stops string
+	}{
+		"no start project":                {"none", policy, "secure-translate", ""},
+		"a start project without policy":  {"", policy, "secure-translate", ""},
+		"translate stops":                 {"", policy, "translate", "run: kapi run secure-translate"},
+		"secure-translate without policy": {policy, "", "secure-translate", "there are none for"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("KAPI_NO_PROJECT", "1")
+			t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+			t.Setenv("KAPI_DATA_DIR", t.TempDir())
+			t.Setenv("XDG_DATA_HOME", t.TempDir())
+			t.Setenv("XDG_CACHE_HOME", t.TempDir())
+			t.Setenv("KAPI_PLUGINS_DIR_ONLY", "1")
+			for _, vars := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "MISTRAL_API_KEY"} {
+				t.Setenv(vars, "")
+			}
+			var (
+				mu   sync.Mutex
+				sent strings.Builder
+			)
+			t.Cleanup(aiprovider.AddRecorder(func(_ context.Context, ex aiprovider.Exchange) {
+				mu.Lock()
+				defer mu.Unlock()
+				for _, m := range ex.Messages {
+					sent.WriteString(m.Text() + "\n")
+				}
+			}))
+
+			a := testApp()
+			if tc.start != "none" {
+				start := filepath.Join(write(t, tc.start), project.RecipeFileName)
+				proj, err := project.Load(start)
+				require.NoError(t, err)
+				a.ProjectContext = project.NewProjectContext(proj, start)
+			}
+			dir := write(t, tc.call)
+			out := filepath.Join(dir, "docs", "memo.fr.json")
+			_, _, err := handleRunFlow(t.Context(), a, RunFlowInput{
+				FlowName: tc.flow, Project: filepath.Join(dir, project.RecipeFileName), TargetLang: "fr",
+				Path: filepath.Join(dir, "docs", "memo.json"), OutputPath: out,
+			})
+			mu.Lock()
+			defer mu.Unlock()
+			if tc.stops != "" {
+				require.ErrorContains(t, err, tc.stops)
+				assert.Empty(t, sent.String(), "the provider is not asked")
+				assert.NoFileExists(t, out)
+				return
+			}
+			require.NoError(t, err)
+			require.Contains(t, sent.String(), "Ada Lovelace leads", "the run asked the provider about the block")
+			assert.NotContains(t, sent.String(), "Project Nightfall")
+			raw, err := os.ReadFile(out)
+			require.NoError(t, err)
+			assert.Contains(t, string(raw), "Project Nightfall", "the output carries the name again")
+		})
+	}
+}

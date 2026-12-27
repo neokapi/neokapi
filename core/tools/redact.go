@@ -3,6 +3,7 @@ package tools
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -33,6 +34,10 @@ var defaultEntityCategories = []string{
 	redaction.CategoryLocation,
 }
 
+// DefaultEntityTypes are the kinds of names a redact step with entity detection
+// withholds when its config lists none.
+func DefaultEntityTypes() []string { return slices.Clone(defaultEntityCategories) }
+
 // RedactConfig configures the redact tool.
 type RedactConfig struct {
 	Detectors   []string `json:"detectors,omitempty" schema:"title=Detectors,description=Detection backends to run: rules and/or entities"`
@@ -42,6 +47,11 @@ type RedactConfig struct {
 
 	// Rules supplies rules inline as an alternative (or addition) to RulesPath.
 	Rules []redaction.Rule `json:"rules,omitempty" schema:"-"`
+
+	// PolicyRules are further rules files. A host puts the rules file of the
+	// project's redaction policy here when the step has rules of its own, so
+	// both sets apply.
+	PolicyRules []string `json:"policy_rules,omitempty" schema:"-"`
 
 	// VaultPath, when set, switches to external mode: originals are written
 	// to a sidecar [redaction.FileVault] at this path instead of riding on
@@ -74,6 +84,7 @@ func (c *RedactConfig) Reset() {
 	c.Placeholder = redaction.DefaultPlaceholder
 	c.EntityTypes = nil
 	c.Rules = nil
+	c.PolicyRules = nil
 	c.VaultPath = ""
 	c.Document = ""
 	c.SourceLocale = ""
@@ -103,6 +114,32 @@ func (c *RedactConfig) Validate() error {
 // It is the one place that decides, for the tool and for a host.
 func (c *RedactConfig) DetectsEntities() bool {
 	return slices.Contains(c.Detectors, DetectEntities) || len(c.EntityTypes) > 0
+}
+
+// HasRules reports whether the config selects the rule detector, by name or by
+// default, and gives it rules: inline or in a rules file. It does not read the
+// file, which can be missing or hold no rules (NewRedactFromConfig).
+func (c *RedactConfig) HasRules() bool {
+	if len(c.Detectors) > 0 && !slices.Contains(c.Detectors, DetectRules) {
+		return false
+	}
+	return c.RulesPath != "" || len(c.Rules) > 0 || len(c.PolicyRules) > 0
+}
+
+// ErrNoRedactRules is the error for a redact step that has neither rules nor
+// entity detection. It would withhold nothing, and the step after it would
+// read every value.
+var ErrNoRedactRules = errors.New("the redact step has no rules, so it would withhold nothing. Set rules_path to a rules file, list the rules under rules, or set entity_types to the kinds of names to withhold")
+
+// EmptyRulesError is the error for a redact step whose rules files hold no
+// rules.
+type EmptyRulesError struct {
+	// Paths are the rules files that were read.
+	Paths []string
+}
+
+func (e *EmptyRulesError) Error() string {
+	return "the redaction rules file " + strings.Join(e.Paths, " and ") + " has no rules, so nothing would be withheld. Add at least one entry under rules"
 }
 
 // RedactSchema returns the auto-generated schema for the redact tool.
@@ -138,14 +175,17 @@ func RedactSchema() *schema.ComponentSchema {
 // entities with no producer of them upstream then fails data-flow validation,
 // where it would otherwise redact nothing and send the content on. A producer is
 // a step such as entity-extract, or a store or interchange source that carries
-// entities. With rule-based detection alone, redact reads no upstream port and
-// the contract is unchanged. Registered via ToolRegistry.SetContractResolver.
+// entities. With rule-based detection alone, redact reads no upstream port.
+// A config with neither rules nor entity detection withholds nothing, and the
+// contract is marked so (ToolInfo.WithholdsNothing).
+// Registered via ToolRegistry.SetContractResolver.
 func ResolveRedactContract(config map[string]any, base registry.ToolInfo) registry.ToolInfo {
 	var cfg RedactConfig
 	if err := schema.ApplyConfig(config, &cfg); err != nil {
 		return base
 	}
 	if !cfg.DetectsEntities() {
+		base.WithholdsNothing = !cfg.HasRules()
 		return base
 	}
 	consumes := make([]schema.IOPort, len(base.Consumes))
@@ -167,6 +207,7 @@ type RedactTool struct {
 	*tool.BaseTool
 	cfg         *RedactConfig
 	rules       redaction.Detector // compiled rule detector; nil when unused
+	ruleCount   int                // rules the detector was compiled from
 	useEntities bool
 	entityCats  map[string]bool
 	opts        redaction.RedactOptions
@@ -187,7 +228,8 @@ type RedactTool struct {
 	read   map[string]int
 }
 
-// NewRedactFromConfig builds a redact tool from a config map.
+// NewRedactFromConfig builds a redact tool from a config map. A config with
+// nothing to withhold is an error (RedactTool.CheckWithholds).
 func NewRedactFromConfig(config map[string]any, targetLang string) (tool.Tool, error) {
 	var cfg RedactConfig
 	if err := schema.ApplyConfig(config, &cfg); err != nil {
@@ -196,11 +238,43 @@ func NewRedactFromConfig(config map[string]any, targetLang string) (tool.Tool, e
 	if len(cfg.Detectors) == 0 {
 		cfg.Detectors = []string{DetectRules}
 	}
-	return NewRedactTool(&cfg)
+	t, err := NewRedactTool(&cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.CheckWithholds(); err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+
+// CheckWithholds returns an error when the tool has neither rules nor entity
+// detection, so it would pass every value on: ErrNoRedactRules, or an
+// *EmptyRulesError when its rules files hold no rules.
+func (t *RedactTool) CheckWithholds() error {
+	if t.useEntities || t.ruleCount > 0 {
+		return nil
+	}
+	if t.cfg.HasRules() {
+		return &EmptyRulesError{Paths: t.cfg.rulesFiles()}
+	}
+	return ErrNoRedactRules
+}
+
+// rulesFiles are the rules files the config reads, in order.
+func (c *RedactConfig) rulesFiles() []string {
+	var files []string
+	for _, path := range append([]string{c.RulesPath}, c.PolicyRules...) {
+		if path != "" && !slices.Contains(files, path) {
+			files = append(files, path)
+		}
+	}
+	return files
 }
 
 // NewRedactTool builds a redact tool, compiling rules and opening the sidecar
-// vault if configured.
+// vault if configured. It accepts a config without rules; a caller that sends
+// the content on or writes it to a file calls CheckWithholds.
 func NewRedactTool(cfg *RedactConfig) (*RedactTool, error) {
 	if cfg.Placeholder == "" {
 		cfg.Placeholder = redaction.DefaultPlaceholder
@@ -214,14 +288,14 @@ func NewRedactTool(cfg *RedactConfig) (*RedactTool, error) {
 	}
 
 	if slices.Contains(cfg.Detectors, DetectRules) {
-		rules := cfg.Rules
-		if cfg.RulesPath != "" {
-			rf, err := redaction.LoadRulesFile(cfg.RulesPath)
+		rules := slices.Clone(cfg.Rules)
+		for _, path := range cfg.rulesFiles() {
+			rf, err := redaction.LoadRulesFile(path)
 			if err != nil {
 				return nil, err
 			}
 			rules = append(rules, rf.Rules...)
-			if cfg.Placeholder == redaction.DefaultPlaceholder && rf.Placeholder != "" {
+			if t.opts.Placeholder == redaction.DefaultPlaceholder && rf.Placeholder != "" {
 				t.opts.Placeholder = rf.Placeholder
 			}
 		}
@@ -229,7 +303,7 @@ func NewRedactTool(cfg *RedactConfig) (*RedactTool, error) {
 		if err != nil {
 			return nil, err
 		}
-		t.rules = det
+		t.rules, t.ruleCount = det, len(rules)
 	}
 
 	cats := cfg.EntityTypes

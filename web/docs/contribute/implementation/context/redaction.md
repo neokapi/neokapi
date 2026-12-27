@@ -166,23 +166,52 @@ into the project vault. `kapi status` and `kapi pull` use that scan.
 
 ### Flows {#flows}
 
-`FlowDefinition.CheckRedactionCoverage` runs during flow placement. It rejects
-a flow that sends source to a remote destination without a `redact` step. A
-project flow's tools are built once per pass, so the check applies to the flow
-when any declaration enables redaction (`KapiProject.DeclaresRedaction`). A
-built-in flow built for one input file is checked when a policy covers that
-file.
+A flow's tools are built in two places: `App.buildFlowTools`, for a built-in flow
+over a named file, and `App.buildProjectFlowTools`, for a steps spec. Both use the
+functions in `host/flow_redact.go`:
+
+- `filePolicies` and `chainPolicies` return the policies of the chain. A chain
+  for one file, or for one group of files, has at most one. A chain over a
+  `.kpz` package has every policy the project declares.
+- `redactStepConfig` gives a `redact` step those policies. The step detects with
+  its own detectors and the policies' together. Its own rules stay under
+  `rules_path` and `rules`, and the policies' rules files are added under
+  `policy_rules`, a key only a host sets. Under a policy that detects entities,
+  the default categories are added to the step's `entity_types`.
+- `holdFlow` runs `FlowDefinition.CheckRedactionCoverage`, which rejects a flow
+  that sends source to a remote destination without a `redact` step, or with one
+  that has no rules (`ToolInfo.WithholdsNothing`). It then rejects a flow that
+  sends source to a remote destination or a program before its first `redact`
+  step (`checkRulesFirst`).
+- `rulesFirst` puts a `redact` step ahead of a built-in flow whose own step comes
+  after one that sends source out. A `redact` step ahead of the step that finds
+  the entities applies rules alone (`findsEntitiesLater`).
+
+A project flow is checked when any declaration enables redaction
+(`KapiProject.DeclaresRedaction`), because it runs over every file. A built-in
+flow over one input file is checked when a policy covers that file. A `redact`
+step with neither rules nor entity detection fails when it is built
+(`tools.ErrNoRedactRules`), and a rules file without rules fails when it is read
+(`tools.EmptyRulesError`). For files under no policy, in a project that has one
+for others, `newIdleRedactStep` builds a step that passes each block on.
 
 A project flow's input set is split by the policy of each file
-(`groupInputsByBinding`). A `redact` step without its own `rules_path` or
-`rules` redacts each part under that part's policy (`App.applyFlowRedaction`).
-A step with its own rules keeps them. `kapi run`, `kapi up` and its plan reach
-the step through the same assembly. The MCP `run_flow` tool and the desktop flow
-preview build their chains under the policy of the single file they run over.
-The step detects with its own detectors and the policy's detectors together. A
+(`groupInputsByBinding`), and a chain is built for each part. `kapi run`,
+`kapi up` and its plan reach the step through the same assembly. The MCP
+`run_flow` tool and the desktop flow preview build their chains under the policy
+of the single file they run over, in the project of the call
+(`App.BuildFlowToolsIn`, `App.BuildProjectFlowTools`). A server answers several
+calls at once, and a chain reads its project from the `App`, so each of these
+calls, and each run of the MCP `up` tool, has an `App` of its own
+(`App.passApp`, `App.callApp`). A
 step that detects entities without an `entity-extract` step before it is
 rejected. A step that sends source out after `unredact` with no `redact`
 between them fails placement (`egress-after-restore`).
+
+A server that runs stored flows checks the same thing before it reads a block:
+`ToolInfo.WithholdsNothing`, resolved for the config of each `redact` step. A
+project's rules file never reaches a server, so the built-in `secure-translate`
+has no rules there and always stops with an error.
 
 ### Single-tool runs {#single-tool-runs}
 
@@ -210,6 +239,10 @@ the file, resolved per file before any file is read.
   under a collection's or an item's policy.
 - The chain that each run builds must pass `CheckRedactionCoverage` and
   `CheckPlacement`.
+
+`segmentation` calls a model with the `llm` engine alone. Its contract takes the
+side effects of the engine from the engine's descriptor
+(`segment.EngineDescriptor.SideEffects`).
 
 `external-command` passes each block to a program, so its contract declares the
 `process-exec` side effect, and the policy treats it as a provider call. The
@@ -465,10 +498,12 @@ receives the visible token as text, because it could translate the token.
 ## CLI surface {#cli-surface}
 
 - `kapi run secure-translate -i <file> --target-lang <l>`: the in-process flow
-  `reader → redact → translate → unredact → writer`.
+  `reader → redact → translate → unredact → writer`, with the rules of the
+  file's policy.
 - `kapi run redact-pii -i <file> --target-lang <l>`: `entity-extract` then `redact` for the
-  common categories.
-- `kapi exec redact`: the one step. With entity detection it rejects a document
+  common categories, with a `redact` step ahead of them when the policy has rules.
+- `kapi exec redact`: the one step, with the rules of the file's policy and of
+  `--rules-path`. With entity detection it rejects a document
   that brings no entity marks along (`entityMarks`), as the MCP tool `redact`
   does a text.
 - `kapi extract --redact` (or `--redact-rules <path>`): a redacted bilingual
@@ -487,5 +522,5 @@ are in the code. The package is `core/redaction/`.
 | Finding a value in a text | `core/redaction/readings.go`, `redaction.DetectRuns` |
 | Applying detected spans | `redaction.Redact` |
 | A file's policy | `KapiProject.RedactionForPath` |
-| The flow placement gate | `FlowDefinition.CheckRedactionCoverage` in `core/flow` |
+| The flow placement gate | `FlowDefinition.CheckRedactionCoverage` in `core/flow`, called by `App.holdFlow` in `host/flow_redact.go` |
 | Redacting a model request | `redaction.Egress`, bound to the call's context, and the provider wrapper `aiprovider.Redacting` (`providers/ai/egress.go`) |

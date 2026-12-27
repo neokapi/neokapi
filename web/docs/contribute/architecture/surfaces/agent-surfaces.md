@@ -608,6 +608,8 @@ use it whichever sets the entry lists. The listing helpers and
 `--all-flows`. `--all` serves every set and both groups. `list_flows` lists what
 `kapi flows` lists for the call's project, and `run_flow` resolves a name in the
 same way as `kapi run` ([Flows and I/O binding](../engine/flows-and-io-binding.md)).
+A flow run over MCP, built in or the project's own, applies the redaction policy
+and the tool settings of the call's project.
 `translate`, `term-check` and `redact` are the registry tools in a set. They
 produce something a caller cannot produce itself, or check something that has no
 porcelain equivalent. The full generated list is in the

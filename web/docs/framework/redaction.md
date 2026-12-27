@@ -32,7 +32,7 @@ For the architecture and design decisions behind this, see
 In the CLI, `redact` and `unredact` are pipeline steps. They run in four places:
 
 - the built-in `secure-translate` flow runs redact, translate, unredact
-  (`kapi run secure-translate`);
+  (`kapi run secure-translate`), with the rules of your project;
 - a project flow can place the same steps around its own pipeline;
 - `kapi extract --redact` protects a translator hand-off;
 - in a project that declares a redaction policy, `kapi exec <tool>` puts the
@@ -49,10 +49,12 @@ determine whether it calls a model. See [Understanding the CLI
 layers](/kapi/direct-execution-layer) for the flow and
 single-tool surfaces.
 
-`kapi exec redact` finds no names by itself. With `--entity-types` or
-`--detectors entities` it stops and writes nothing when the file has no entity
-marks. The flow `redact-pii` finds and withholds them. Its first step sends the text
-to the model you name, so name one on your machine when the names may not leave it:
+`kapi exec redact` applies your project's rules, together with the rules file you
+give with `--rules-path`. With neither, it stops and writes nothing. It finds no
+names by itself: with `--entity-types` or `--detectors entities` it stops when the
+file has no entity marks. The flow `redact-pii` finds and withholds names. When your
+project has rules, the flow applies them first. It then sends the text to the
+model you name, so name one on your machine when the other names may not leave it:
 
 ```bash
 kapi run redact-pii -i docs/launch.md --target-lang fr --provider ollama --model <model>
@@ -271,6 +273,21 @@ Redaction finds sensitive spans with one or both detectors:
   `kapi extract`, `kapi exec` with a tool that calls a provider, and the deeper
   look with AI.
 
+  When your rules apply and `entity-extract` uses a cloud model, the flow needs
+  a `redact` step ahead of it as well. Without that step kapi stops the flow,
+  because the model would read the values your rules withhold:
+
+  ```yaml
+  steps:
+    - tool: redact                 # the project's rules
+    - tool: entity-extract
+    - tool: redact                 # the names the model found
+      config:
+        detectors: [entities]
+    - tool: translate
+    - tool: unredact
+  ```
+
 Each match is assigned a category. The recommended categories are `person`,
 `role`, `product`, `org`, `location`, and `custom`, but categories are
 free-form, so use whatever the placeholder template should display.
@@ -301,11 +318,16 @@ rules:
 
 The built-in `secure-translate` flow redacts, AI-translates against the
 placeholders, and restores the originals, all in a single run, so the secret
-is only ever in memory:
+is only ever in memory. It takes its rules from your project, so
+[declare them in `kapi.yaml`](#recipe-configuration) first. Then run it in the
+project:
 
 ```bash
 kapi run secure-translate -i src/locales/en.json --target-lang fr
 ```
+
+Without rules for the file, or outside a project, the flow stops before it sends
+anything.
 
 <PipelineDiagram
   stages={[
@@ -334,9 +356,10 @@ steps:
   - tool: unredact
 ```
 
-In a project, a `redact` step with no `rules_path` or `rules` of its own
-redacts each file under the policy `kapi.yaml` declares for that file. A step
-with its own rules uses them.
+In a project, a `redact` step redacts each file under the policy `kapi.yaml`
+declares for that file. A step with a `rules_path` or `rules` of its own applies
+them together with the policy's rules. A step with no rules from either place, and
+no entity detection, would withhold nothing, so kapi stops the flow.
 
 ### External: extract, translate, merge {#external-extract-translate-merge}
 
@@ -423,12 +446,18 @@ collection, so in a project that declares a collection's or an item's policy,
 `kapi exec` rejects a tool that calls a model over a package; run it on
 the project's files instead. A redacted package (below) that
 `kapi extract --format kpz` wrote in this project is the exception: its files
-already hold placeholders, so the tool runs and reads them. A flow places its
-own `redact` step, and
+already hold placeholders, so the tool runs and reads them. A built-in flow with a
+`redact` step, such as `secure-translate`, runs over a package and applies the
+rules of every policy in `kapi.yaml` to all of it.
+
+A flow places its own `redact` step, and
 kapi rejects a flow that sends source to a remote provider without one.
 A project flow runs over every file of the run, so it needs the step when any
 declaration in `kapi.yaml` turns redaction on. A built-in flow run on one file
-needs it when a policy covers that file.
+needs it when a policy covers that file. The flow behind `kapi translate` has no
+`redact` step, so under a policy the command stops and prints the
+`kapi run secure-translate` command to use instead. A project flow without the step
+does run when its model is on your machine, and that model reads the text as it is.
 
 ### Redaction and a connected project {#redaction-and-a-connected-project}
 
