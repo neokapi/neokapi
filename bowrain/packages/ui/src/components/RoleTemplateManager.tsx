@@ -99,23 +99,23 @@ export function RoleTemplateManager({ title, workspace }: RoleTemplateManagerPro
     setError(null);
     try {
       if (editingRole) {
-        const updated = await api.updateRoleTemplate(workspace.slug, editingRole.id, {
+        await api.updateRoleTemplate(workspace.slug, editingRole.id, {
           name: form.name.trim(),
           display_name: form.display_name.trim(),
           description: form.description.trim(),
           permissions: form.permissions,
         });
-        setRoles((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       } else {
-        const created = await api.createRoleTemplate(workspace.slug, {
+        await api.createRoleTemplate(workspace.slug, {
           name: form.name.trim(),
           display_name: form.display_name.trim(),
           description: form.description.trim(),
           permissions: form.permissions,
         });
-        setRoles((prev) => [...prev, created]);
       }
       setShowDialog(false);
+      // The server orders the roles, so the list is read again.
+      await loadRoles();
     } catch (e: unknown) {
       setError({ title: "Couldn't save the role", cause: e });
     } finally {

@@ -2,12 +2,13 @@
 // origin/main's: a list in the working tree and the same list on origin/main
 // carrying one version under two names, or a version the committed migration
 // ledger files (core/storage, bowrain/storage) list on origin/main whose name
-// or identity differs here. The ledger files are written by the runners
-// themselves (make migration-ledger), so they cover every list however it is
-// built, a spliced range included, and pin each shipped migration's identity:
-// an edit to a shipped migration fails here before it merges. Two branches that each append "the
-// next version" pass every test on their own and collide once both merge; the
-// database records whichever ran first and skips the other for good.
+// or identity differs here, or a ledger file that has one key twice. The ledger
+// files are written by the runners themselves (make migration-ledger), so they
+// cover every list however it is built, a spliced range included, and pin each
+// shipped migration's identity: an edit to a shipped migration fails here
+// before it merges. Two branches that each append "the next version" pass every
+// test on their own and collide once both merge; the database records whichever
+// ran first and skips the other for good.
 //
 // It reads every Go file that declares a []storage.Migration literal, at the
 // working tree and at origin/main (fetched shallowly when the checkout lacks
@@ -126,6 +127,11 @@ func check() ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", f, err)
 		}
+		if double, err := doubleKeys(here); err != nil {
+			return nil, fmt.Errorf("read %s: %w", f, err)
+		} else if len(double) > 0 {
+			return nil, fmt.Errorf("%s has a key twice, and a JSON reader keeps only the last one: %s. Run make migration-ledger", f, strings.Join(double, ", "))
+		}
 		there, err := git("show", mainRef+":"+f)
 		if err != nil {
 			continue // not on main yet
@@ -144,6 +150,52 @@ func check() ([]string, error) {
 		problems = append(problems, p...)
 	}
 	return problems, nil
+}
+
+// doubleKeys returns the path of each key that an object of the document has
+// more than once. A merge can leave a version in a ledger file twice, and
+// json.Unmarshal reads such a file without an error.
+func doubleKeys(b []byte) ([]string, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	var double []string
+	var value func(path string) error
+	value = func(path string) error {
+		tok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		switch tok {
+		case json.Delim('{'):
+			seen := map[string]bool{}
+			for dec.More() {
+				key, err := dec.Token()
+				if err != nil {
+					return err
+				}
+				name, _ := key.(string)
+				at := strings.TrimPrefix(path+" "+name, " ")
+				if seen[name] {
+					double = append(double, at)
+				}
+				seen[name] = true
+				if err := value(at); err != nil {
+					return err
+				}
+			}
+		case json.Delim('['):
+			for dec.More() {
+				if err := value(path); err != nil {
+					return err
+				}
+			}
+		default:
+			return nil
+		}
+		_, err = dec.Token() // the closing delimiter
+		return err
+	}
+	err := value("")
+	return double, err
 }
 
 // forkPoint is the commit where this change left origin/main, or "" when it
@@ -511,6 +563,13 @@ var Migrations = []storage.Migration{
 	appendedLedger := `{"store_schema_migrations": {"63": {"description": "the reasons", "identity": "aaa"}, "64": {"description": "holds", "identity": "bbb"}, "65": {"description": "new", "identity": "ddd"}}}`
 	if got, err := compareLedgers("l.json", []byte(appendedLedger), mainLedger, nil); err != nil || len(got) != 0 {
 		return fmt.Errorf("an appended version was reported: %q: %w", got, err)
+	}
+	twice := `{"a": {"9": {"names": ["x"]}, "10": {"names": ["y", "y"]}, "11": {}, "10": {"names": ["y"]}}, "b": {"10": {}}}`
+	if got, err := doubleKeys([]byte(twice)); err != nil || len(got) != 1 || got[0] != "a 10" {
+		return fmt.Errorf("a version listed twice was not reported: %q: %w", got, err)
+	}
+	if got, err := doubleKeys(mainLedger); err != nil || len(got) != 0 {
+		return fmt.Errorf("a ledger with each version once was reported: %q: %w", got, err)
 	}
 	return selfTestForkPoint(there, collided)
 }

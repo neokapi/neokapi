@@ -111,6 +111,12 @@ type projectMember struct {
 	User memberUser `json:"user"`
 }
 
+// namedProjectMember is the form of a membership in every answer of these
+// routes, so a screen shows the same name after a change as after a reload.
+func (s *Server) namedProjectMember(ctx context.Context, pm *platauth.ProjectMembership) projectMember {
+	return projectMember{ProjectMembership: pm, User: s.memberUser(ctx, pm.UserID)}
+}
+
 // HandleListProjectMembers returns all members of a project. Requires
 // PermViewContent.
 func (s *Server) HandleListProjectMembers(c *echo.Context) error {
@@ -127,7 +133,7 @@ func (s *Server) HandleListProjectMembers(c *echo.Context) error {
 	}
 	named := make([]projectMember, 0, len(members))
 	for _, m := range members {
-		named = append(named, projectMember{ProjectMembership: m, User: s.memberUser(ctx, m.UserID)})
+		named = append(named, s.namedProjectMember(ctx, m))
 	}
 	return c.JSON(http.StatusOK, named)
 }
@@ -203,7 +209,7 @@ func (s *Server) HandleAddProjectMember(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusCreated, pm)
+	return c.JSON(http.StatusCreated, s.namedProjectMember(ctx, pm))
 }
 
 // HandleUpdateProjectMember replaces a project member's role, languages and
@@ -273,7 +279,11 @@ func (s *Server) HandleUpdateProjectMember(c *echo.Context) error {
 	if err != nil {
 		return s.memberUnchanged(c, err)
 	}
-	return c.JSON(http.StatusOK, pm)
+	// The stored membership also has the date it began.
+	if stored, err := s.AuthStore.GetProjectMembership(ctx, projectID, userID); err == nil {
+		pm = stored
+	}
+	return c.JSON(http.StatusOK, s.namedProjectMember(ctx, pm))
 }
 
 // HandleRemoveProjectMember removes a member from a project. Requires

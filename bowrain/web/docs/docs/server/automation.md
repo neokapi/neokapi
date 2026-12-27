@@ -66,7 +66,8 @@ An upload, a fetch from a website or a design, and the end of a flow start no ru
 
 A review task for a push goes to the members who review its language and its part of the
 content. An [editor](/server/members-and-roles#editors) gets it only when no other member
-can do it, and a workspace owner only when no editor can.
+can do it, and a workspace owner only when no editor can. When a push touches several parts,
+such as two brands, each part gets its own people, and a person gets one task.
 
 <span id="from-an-automation-rule"></span>For **run flow**, choose the flow. These
 settings are optional:

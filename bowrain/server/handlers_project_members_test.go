@@ -122,8 +122,9 @@ func TestAddProjectMember(t *testing.T) {
 
 	require.Equal(t, http.StatusCreated, rec.Code, "add member: %s", rec.Body.String())
 
-	var pm platauth.ProjectMembership
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &pm))
+	pm := decodeJSON[projectMember](t, rec)
+	assert.Equal(t, "Translator", pm.User.Name, "the answer has the name that the list shows")
+	assert.False(t, pm.CreatedAt.IsZero())
 	assert.Equal(t, member.ID, pm.UserID)
 	assert.Equal(t, translatorRoleID, pm.RoleID)
 	assert.Equal(t, []string{"fr"}, pm.Languages)
@@ -187,8 +188,9 @@ func TestUpdateProjectMember(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, rec.Code, "update member: %s", rec.Body.String())
 
-	var updated platauth.ProjectMembership
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &updated))
+	updated := decodeJSON[projectMember](t, rec)
+	assert.Equal(t, "Reviewer", updated.User.Name, "the answer has the name that the list shows")
+	assert.False(t, updated.CreatedAt.IsZero())
 	assert.Equal(t, reviewerRoleID, updated.RoleID)
 	assert.Equal(t, []string{"fr", "de"}, updated.Languages)
 }

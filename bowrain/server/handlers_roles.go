@@ -24,7 +24,20 @@ type RoleTemplateRequest struct {
 	DisplayName string   `json:"display_name"`
 	Description string   `json:"description"`
 	Permissions []string `json:"permissions"` // permission names, e.g. ["translate", "review"]
-	Position    int      `json:"position"`
+	// Position is the place among the roles of its kind (platauth.SortRoleTemplates).
+	// An update without it leaves the role where it is.
+	Position *int `json:"position"`
+}
+
+// roleTemplateResponse is a role with the names of its permissions beside the
+// bitmask. The list and every change of a role answer in this form.
+type roleTemplateResponse struct {
+	*platauth.RoleTemplate
+	PermissionNames []string `json:"permission_names"`
+}
+
+func newRoleTemplateResponse(rt *platauth.RoleTemplate) roleTemplateResponse {
+	return roleTemplateResponse{RoleTemplate: rt, PermissionNames: rt.Permissions.Strings()}
 }
 
 // HandleListRoleTemplates returns all role templates for the workspace.
@@ -40,17 +53,9 @@ func (s *Server) HandleListRoleTemplates(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	// Convert to response with permission names instead of bitmask.
-	type roleTemplateResponse struct {
-		*platauth.RoleTemplate
-		PermissionNames []string `json:"permission_names"`
-	}
 	result := make([]roleTemplateResponse, len(templates))
 	for i, rt := range templates {
-		result[i] = roleTemplateResponse{
-			RoleTemplate:    rt,
-			PermissionNames: rt.Permissions.Strings(),
-		}
+		result[i] = newRoleTemplateResponse(rt)
 	}
 	return c.JSON(http.StatusOK, result)
 }
@@ -98,7 +103,9 @@ func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 		DisplayName: req.DisplayName,
 		Description: req.Description,
 		Permissions: perms,
-		Position:    req.Position,
+	}
+	if req.Position != nil {
+		rt.Position = *req.Position
 	}
 
 	// The id is minted here rather than by the store, so the audit event
@@ -116,7 +123,7 @@ func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusCreated, rt)
+	return c.JSON(http.StatusCreated, newRoleTemplateResponse(rt))
 }
 
 // HandleUpdateRoleTemplate updates a role template. Admin/owner only.
@@ -167,7 +174,9 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 		rt.Name = cmp.Or(req.Name, rt.Name)
 		rt.DisplayName = cmp.Or(req.DisplayName, rt.DisplayName)
 		rt.Description = cmp.Or(req.Description, rt.Description)
-		rt.Position = req.Position
+		if req.Position != nil {
+			rt.Position = *req.Position
+		}
 		if len(req.Permissions) > 0 && perms != rt.Permissions {
 			if err := reach.judgeRole(rt.Permissions, perms, projects); err != nil {
 				return err
@@ -187,7 +196,7 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 	if err != nil {
 		return notFoundOr(c, err, "role template")
 	}
-	return c.JSON(http.StatusOK, rt)
+	return c.JSON(http.StatusOK, newRoleTemplateResponse(rt))
 }
 
 // HandleDeleteRoleTemplate deletes a custom (non-builtin) role template that

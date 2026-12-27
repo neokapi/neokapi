@@ -1,5 +1,10 @@
 package auth
 
+import (
+	"cmp"
+	"slices"
+)
+
 // DefaultRoleTemplates defines the built-in role templates seeded when a workspace is created.
 // Workspace admins can rename, customize permissions, or add custom templates.
 // Built-in templates cannot be deleted but their permissions can be modified.
@@ -58,4 +63,36 @@ var DefaultRoleTemplates = []RoleTemplate{
 		IsBuiltin:   true,
 		Position:    4,
 	},
+}
+
+// SortRoleTemplates puts the roles of a workspace into the order in which every
+// screen lists them: the built-in roles, then the roles the workspace made, each
+// by position and then by name.
+//
+// Position 0 is the place of Project Admin. Another built-in role with it was
+// saved without a position, so it is listed at its default one.
+func SortRoleTemplates(roles []*RoleTemplate) {
+	defaults := map[string]int{}
+	for _, d := range DefaultRoleTemplates {
+		defaults[d.Name] = d.Position
+	}
+	place := func(r *RoleTemplate) int {
+		if r.IsBuiltin && r.Position == 0 {
+			return defaults[r.Name]
+		}
+		return r.Position
+	}
+	group := func(r *RoleTemplate) int {
+		if r.IsBuiltin {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(roles, func(a, b *RoleTemplate) int {
+		return cmp.Or(
+			cmp.Compare(group(a), group(b)),
+			cmp.Compare(place(a), place(b)),
+			cmp.Compare(a.Name, b.Name),
+		)
+	})
 }
