@@ -462,9 +462,17 @@ export function ReviewPlanSteps({
           {plan.context.scan?.status === "completed" && (
             <p>The last scan finished. Its terms are on the Review page.</p>
           )}
-          {plan.context.scan?.status === "failed" && !plan.context.scanWaiting && (
-            <p>The last scan failed. The next push starts it again, or you can scan again now.</p>
-          )}
+          {plan.context.scan?.status === "failed" &&
+            !plan.context.scanWaiting &&
+            (plan.context.scan.error ? (
+              <div data-testid="plan-scan-error">
+                <p className="text-warning-ink">The scan for terms stopped.</p>
+                <p>{plan.context.scan.error}</p>
+                <p>It starts again with the next push, or you can scan again now.</p>
+              </div>
+            ) : (
+              <p>The last scan failed. The next push starts it again, or you can scan again now.</p>
+            ))}
           <ScanWaiting
             waiting={plan.context.scanWaiting}
             quotaResetsAt={plan.context.quotaResetsAt}

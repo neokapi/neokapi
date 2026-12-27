@@ -175,6 +175,26 @@ describe("the review plan", () => {
     expect(shown).toHaveTextContent("Term proposals start again with the next push.");
   });
 
+  it("shows why the scan for terms stopped on the workspace's own AI provider", async () => {
+    const job = {
+      id: "job-1",
+      status: "failed",
+      progress: 0,
+      created_at: "2026-11-20T00:00:00Z",
+      updated_at: "2026-11-20T00:01:00Z",
+    };
+    const reason = "The AI provider configured for this workspace rejected the request.";
+    const served = counting(2);
+    setup(["view_content"], "main", {
+      ...served,
+      context: { ...served.context, scan: { ...job, error: reason } },
+    });
+    const shown = await screen.findByTestId("plan-scan-error");
+    expect(shown).toHaveTextContent("The scan for terms stopped.");
+    expect(shown).toHaveTextContent(reason);
+    expect(screen.queryByText(/The last scan failed/)).toBeNull();
+  });
+
   it("shows no reason for any other failed proposal job", async () => {
     const served = counting(2);
     setup(["view_content"], "main", {

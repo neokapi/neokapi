@@ -166,7 +166,7 @@ func RunExtractionWorker(ctx context.Context, deps *ExtractionWorkerDeps) error 
 				// than trusting nack() to reproduce a delivery whose visibility
 				// may already have lapsed; ClaimExtractionJob dedups a stray
 				// concurrent redelivery.
-				if eqErr := deps.Queue.Enqueue(postCtx, jobID); eqErr != nil {
+				if eqErr := enqueueAfter(postCtx, deps.Queue, jobID, retryDelay(processErr)); eqErr != nil {
 					slog.Warn("extraction transient failure; re-enqueue failed, nacking instead",
 						"job_id", jobID, "error", processErr, "enqueue_error", eqErr)
 					nack()

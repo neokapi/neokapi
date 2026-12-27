@@ -135,6 +135,10 @@ func unavailableErr(c *echo.Context, err error) (error, bool) {
 		_ = apiErr(c, http.StatusServiceUnavailable, apierror.CodeContextUnread, map[string]any{"part": unread.Part})
 		return errAnswered, true
 	}
+	if _, ok := errors.AsType[*jobs.ProviderUnreadError](err); ok {
+		_ = apiErr(c, http.StatusServiceUnavailable, apierror.CodeContextUnread, map[string]any{"part": "the AI provider of this workspace"})
+		return errAnswered, true
+	}
 	u, ok := resilience.AsUnavailable(err)
 	if !ok {
 		return nil, false

@@ -1952,7 +1952,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	s.registerContextDeckRoutes(g)
 	// Propose, with AI, the term each concept takes in each target language
 	// that has none; the deck deals the proposals after their source terms.
-	g.POST("/:id/context/term-proposals", s.refuseTool(s.HandleProposeTermTranslations), aiLimit, s.guardTermProposalCredits())
+	g.POST("/:id/context/term-proposals", s.refuseTool(s.HandleProposeTermTranslations), aiLimit, s.guardTermWorkCredits())
 	// The Overview and the Reader: a project's stream at a glance, one item with
 	// its findings and the rules at it, a project-wide check as a job, and a
 	// fix filed as a source proposal.
@@ -2087,7 +2087,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.PUT("/:id/review/plan/involvement/overrides", s.refuseTool(s.HandlePutReviewInvolvementOverrides))
 	g.POST("/:id/review/plan/coordinates", s.refuseTool(s.HandleConfirmReviewCoordinates))
 	g.POST("/:id/review/plan/settle", s.refuseTool(s.HandleSettleReviewPlan))
-	g.POST("/:id/review/plan/scan", s.refuseTool(s.HandleStartReviewPlanScan), aiLimit, billing.QuotaGuard(s.BillingStore))
+	g.POST("/:id/review/plan/scan", s.refuseTool(s.HandleStartReviewPlanScan), aiLimit, s.guardTermWorkCredits())
 	// The languages the caller follows in the project, and the project's own.
 	g.GET("/:id/review/languages", s.HandleGetReviewLanguages)
 	g.PUT("/:id/review/languages", s.refuseTool(s.HandlePutReviewLanguages))

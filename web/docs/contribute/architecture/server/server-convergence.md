@@ -230,6 +230,10 @@ workspace's usage limit and credits give `quota_exceeded` and
 the work stays on hold until its release. The server returns
 503 with `Retry-After` to any request that needs the provider.
 
+Drafting and the work on terms never move from the provider a workspace saved to
+the platform's. When the saved provider cannot be read, the job is tried again,
+and ends with the reason after its last attempt.
+
 Before work is put on hold for an AI budget (`ai_unavailable`, `needs_credits`,
 `quota_exceeded` or `provider_quota`), the server fills what it can from content
 memory. Only exact and cosmetic matches are used, as in every recycle. Recycling

@@ -763,9 +763,14 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 	// A request that names neither a saved config nor an inline key runs on the
 	// workspace's own saved key when it has one, the way automatic jobs do
 	// (workspaceProviderConfig). An explicit "platform" keeps the platform path.
+	// The request ends here when that key cannot be read.
 	wsID, _ := c.Get("workspace_id").(string)
 	if req.ProviderConfigID == "" && req.APIKey == "" {
-		if cfg, ok := s.workspaceProviderConfig(c.Request().Context(), wsID); ok {
+		cfg, own, err := s.workspaceProviderConfig(c.Request().Context(), wsID)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if own {
 			req.ProviderConfigID = cfg.ID
 			req.Model = jobs.BYOModel(cfg)
 		}

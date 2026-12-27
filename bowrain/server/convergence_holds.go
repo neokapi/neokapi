@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 )
@@ -203,8 +204,10 @@ func (o *convergenceOrchestrator) budgetGateOpen(ctx context.Context, projectID,
 	}
 	switch reason {
 	case StallNeedsCredits:
+		// Work stays held while the workspace's provider cannot be read.
 		providerConfigID, _ := s.translationJobProvider(ctx, proj)
-		return !s.insufficientPlatformCredits(ctx, proj.WorkspaceID, providerConfigID)
+		return providerConfigID != jobs.WorkspaceProviderConfig &&
+			!s.insufficientPlatformCredits(ctx, proj.WorkspaceID, providerConfigID)
 	case StallQuotaExceeded:
 		return !s.projectAIMetered(ctx, proj) || !s.overAIQuota(ctx, proj.WorkspaceID)
 	}

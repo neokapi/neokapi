@@ -96,15 +96,10 @@ func (s *Server) HandleCreateTranslationJob(c *echo.Context) error {
 	ctx := c.Request().Context()
 
 	// A request that names no provider runs on the workspace's own saved key
-	// when it has one (workspaceProviderConfig), otherwise on the platform.
-	providerConfigID := req.ProviderConfigID
-	model := req.Model
+	// when it has one, otherwise on the platform.
+	providerConfigID, model := req.ProviderConfigID, req.Model
 	if providerConfigID == "" {
-		providerConfigID = "platform"
-		if cfg, ok := s.workspaceProviderConfig(ctx, wsID); ok {
-			providerConfigID = cfg.ID
-			model = jobs.BYOModel(cfg)
-		}
+		providerConfigID, model = s.draftProvider(ctx, wsID, req.Model)
 	}
 
 	// Credit pre-check (Epic 004): refuse a platform-key job on a zero-credit
@@ -180,11 +175,6 @@ func (s *Server) HandleCreateProjectTranslationJob(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "item_name and target_locale are required"})
 	}
 
-	providerConfigID := req.ProviderConfigID
-	if providerConfigID == "" {
-		providerConfigID = "platform"
-	}
-
 	ctx := c.Request().Context()
 
 	// The job belongs to the workspace of the path-scoped project: its id says
@@ -201,6 +191,10 @@ func (s *Server) HandleCreateProjectTranslationJob(c *echo.Context) error {
 			workspaceSlug = slug
 		}
 	}
+	providerConfigID, model := req.ProviderConfigID, req.Model
+	if providerConfigID == "" {
+		providerConfigID, model = s.draftProvider(ctx, workspaceID, req.Model)
+	}
 
 	requester, _ := c.Get("user_id").(string)
 	job := &jobs.TranslationJob{
@@ -212,7 +206,7 @@ func (s *Server) HandleCreateProjectTranslationJob(c *echo.Context) error {
 		Stream:           refParam(c),
 		TargetLocale:     req.TargetLocale,
 		ProviderConfigID: providerConfigID,
-		Model:            req.Model,
+		Model:            model,
 		Status:           jobs.StatusQueued,
 		CreatedBy:        requester,
 	}

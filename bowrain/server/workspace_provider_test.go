@@ -85,9 +85,16 @@ func TestCreateTranslationJobsProviderChoice(t *testing.T) {
 			wantModel:    "gemini-3.5-flash",
 		},
 		{
-			name:         "a failed lookup falls back to the platform",
+			name:         "a failed lookup leaves the provider for the job to read",
 			lookupErr:    assert.AnError,
-			wantConfigID: "platform",
+			wantConfigID: jobs.WorkspaceProviderConfig,
+			wantModel:    platformJobModel,
+		},
+		{
+			name:         "a failed lookup does not refuse the job for credits the workspace may not need",
+			lookupErr:    assert.AnError,
+			zeroCredits:  true,
+			wantConfigID: jobs.WorkspaceProviderConfig,
 			wantModel:    platformJobModel,
 		},
 	}
@@ -140,9 +147,11 @@ func TestWorkspaceProviderConfigNeedsAWorkspace(t *testing.T) {
 		t.Fatal("lookup must not run without a workspace id")
 		return bstore.ProviderConfig{}, nil
 	}}
-	_, ok := s.workspaceProviderConfig(context.Background(), "")
+	_, ok, err := s.workspaceProviderConfig(context.Background(), "")
+	require.NoError(t, err)
 	assert.False(t, ok)
 
-	_, ok = (&Server{}).workspaceProviderConfig(context.Background(), "ws-1")
+	_, ok, err = (&Server{}).workspaceProviderConfig(context.Background(), "ws-1")
+	require.NoError(t, err)
 	assert.False(t, ok, "no provider store means no saved config")
 }

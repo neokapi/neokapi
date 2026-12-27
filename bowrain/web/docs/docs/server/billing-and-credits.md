@@ -133,16 +133,20 @@ last.
 
 | Work | With your own key |
 | --- | --- |
-| Drafting | Runs on your key and uses no credits |
+| Drafting, also when somebody asks for a new draft of one text | Runs on your key and uses no credits |
 | Reading new content for terms, and proposing them in your languages | Runs on your key and uses no credits. It also runs when the workspace has no credits left |
-| Context scans, and **Suggest a rewrite** in the phone app | Run on Bowrain's AI and use credits |
+| The scan for terms that starts by itself after a push, or again from **Review plan** | Runs on your key and uses no credits. It also runs when the workspace has no credits left |
+| A context scan that somebody starts, and **Suggest a rewrite** in the phone app | Run on Bowrain's AI and use credits |
 | An AI step in a flow that an automation runs | Runs on Bowrain's AI and uses credits, unless the step sets a provider of its own |
 
 If your provider rejects the key, or its quota is used up, the work stops. It never
 continues on Bowrain's AI. An owner or admin corrects the key under **Connections**.
+Bowrain also stops, with the reason, when it still cannot read the provider you saved after
+several attempts.
 
-Term work also needs a model that returns structured answers (JSON). When the proposing of
-terms stops, **Review plan** shows the reason. It starts again with the next push.
+Term work also needs a model that returns structured answers (JSON). When the scan for terms
+or the proposing of terms stops, **Review plan** shows the reason. It starts again with the
+next push.
 
 ### When credits run out {#when-credits-run-out}
 

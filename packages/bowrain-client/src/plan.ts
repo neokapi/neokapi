@@ -177,10 +177,7 @@ export interface PlanScan {
   progress: number;
   createdAt: string;
   updatedAt: string;
-  /**
-   * Why a job proposing target terms failed, when the cause is the AI provider
-   * the workspace configured.
-   */
+  /** Why the job failed, when the cause is the AI provider the workspace configured. */
   error?: string;
 }
 
