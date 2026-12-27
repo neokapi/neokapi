@@ -191,7 +191,7 @@ var messages = map[string]string{
 	"file_unreadable":        "This file could not be read. Choose the file the document was uploaded from.",
 	"file_unwritable":        "The translations could not be written into this file. Its structure does not allow them.",
 	"file_only_read":         "Bowrain reads files of this kind and can't write them.",
-	"file_in_other_language": "This file already holds translations into another language.",
+	"file_in_other_language": "This file already has translations into another language.",
 
 	// Workspace resolution. A lookup that could not be completed is not the
 	// same as a workspace that is not there, and the sentence says so: the
@@ -221,7 +221,7 @@ var messages = map[string]string{
 func MessageFor(code string, details map[string]any) string {
 	switch code {
 	case CodeContextUnread:
-		part := "What holds for this content"
+		part := "What applies to this content"
 		if p, ok := details["part"].(string); ok && p != "" {
 			part = strings.ToUpper(p[:1]) + p[1:]
 		}
@@ -231,10 +231,10 @@ func MessageFor(code string, details map[string]any) string {
 		// (see billing.ProjectAbuseCap), so the sentence does not offer an
 		// upgrade the way a metered limit's would.
 		if limit, ok := details["limit"]; ok {
-			return fmt.Sprintf("A free workspace can hold %v projects and this one already has %v. Get in touch if you need more.",
+			return fmt.Sprintf("A free workspace can have %v projects and this one already has %v. Get in touch if you need more.",
 				limit, detailOr(details, "current", limit))
 		}
-		return "A free workspace cannot hold more projects. Get in touch if you need more."
+		return "A free workspace cannot have more projects. Get in touch if you need more."
 	case "custodian_limit_reached":
 		if limit, ok := details["limit"]; ok {
 			return fmt.Sprintf("This workspace's plan allows %v custodian(s) and this would make %v. A custodian governs a brand, product or channel; every other member is free.",

@@ -105,7 +105,7 @@ func TestMessageFor(t *testing.T) {
 		{
 			name: "project limit without details",
 			code: "project_limit_reached",
-			want: "A free workspace cannot hold more projects. Get in touch if you need more.",
+			want: "A free workspace cannot have more projects. Get in touch if you need more.",
 		},
 		{
 			name: "unknown code falls back to itself so message is always present",

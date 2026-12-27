@@ -55,7 +55,7 @@ func (s *Server) runFlowRequest(ctx context.Context, action event.AutomationActi
 		return service.FlowRun{}, errors.New("run_flow: the action has no flow")
 	}
 	if ev.ProjectID == "" {
-		return service.FlowRun{}, errors.New("run_flow: the event carries no project")
+		return service.FlowRun{}, errors.New("run_flow: the event has no project")
 	}
 	def, err := s.flowCatalog().Get(ctx, ev.ProjectID, flowID)
 	if err != nil {

@@ -85,7 +85,7 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 	}
 	if len(req.BlockIDs) > maxBulkBlocks {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error: fmt.Sprintf("block_ids holds %d blocks, more than the %d a single request applies", len(req.BlockIDs), maxBulkBlocks),
+			Error: fmt.Sprintf("block_ids has %d blocks, more than the %d a single request applies", len(req.BlockIDs), maxBulkBlocks),
 		})
 	}
 	outcome, landsOn := change.OutcomeWithdraw, model.TargetStatusTranslated

@@ -124,7 +124,7 @@ func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change
 	row := d.rows.find(ctx, target.Doc.Doc, target.Ref.Block)
 	if row == nil {
 		return &change.Error{Code: change.CodeNotFound, Field: "at/block",
-			Message: fmt.Sprintf("%s holds no block keyed %q", target.Doc.Doc, target.Ref.Block)}
+			Message: fmt.Sprintf("%s contains no block keyed %q", target.Doc.Doc, target.Ref.Block)}
 	}
 	if body.Outcome != change.OutcomeEstablish {
 		return nil // the policy asked what a rejection and a withdrawal take
@@ -195,7 +195,7 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 	row := d.rows.find(ctx, target.Doc.Doc, target.Ref.Block)
 	if row == nil {
 		return "", &change.Error{Code: change.CodeNotFound, Field: "at/block",
-			Message: fmt.Sprintf("%s holds no block keyed %q", target.Doc.Doc, target.Ref.Block)}
+			Message: fmt.Sprintf("%s contains no block keyed %q", target.Doc.Doc, target.Ref.Block)}
 	}
 	locale := string(target.Ref.Edition.Locale)
 	if review, self := d.selfReviews[heldKey(row.Block.ID, locale)]; self && body.Outcome == change.OutcomeEstablish {

@@ -109,9 +109,9 @@ func (l *logTx) requireRemoval(ctx context.Context, t touch) error {
 		}
 	}
 	if t.relation != "" {
-		return fmt.Errorf("relation %s is held by no project, so where its removal lands cannot be read", t.relation)
+		return fmt.Errorf("relation %s is in no project, so where its removal lands cannot be read", t.relation)
 	}
-	return fmt.Errorf("concept %s is held by no project, so where the write lands cannot be read", t.concept)
+	return fmt.Errorf("concept %s is in no project, so where the write lands cannot be read", t.concept)
 }
 
 // priorTerms folds only the terms writes and resets the server admitted.

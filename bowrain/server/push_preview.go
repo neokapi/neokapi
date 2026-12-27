@@ -52,12 +52,12 @@ func (s *Server) pushStreamRefusal(ctx context.Context, m *pushCommitManifest, p
 	if m.Preview {
 		if !emptyJSON(m.Terms) {
 			return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewContentOnlyCode,
-				"a preview push carries content only, and this one carries terminology edits"}, nil
+				"a preview push contains content only, and this one contains terminology edits"}, nil
 		}
 		for _, key := range previewPushParts {
 			if !emptyJSON(parts[key]) {
 				return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewContentOnlyCode,
-					"a preview push carries content only, and this one carries " + key}, nil
+					"a preview push contains content only, and this one contains " + key}, nil
 			}
 		}
 	}

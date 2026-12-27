@@ -72,7 +72,7 @@ func runWithoutItsVoice(t *testing.T, workspace string) {
 	run := h.start(h.s, p)
 	h.await(run.ID)
 
-	const why = `the voice profile "house-gone" bound at the project is not held in this workspace; bind a voice profile the workspace holds at the project`
+	const why = `the voice profile "house-gone" bound at the project is not in this workspace; bind a voice profile of this workspace at the project`
 	all, err := h.jobs.ListJobs(ctx, workspace, nil, 100)
 	require.NoError(t, err)
 	drafted := 0

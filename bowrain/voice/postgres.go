@@ -38,7 +38,7 @@ var ErrNoWorkspace = errors.New("voice: a profile id names a profile only within
 var ErrNoSlug = errors.New("voice: a profile name needs a letter a to z or a digit to spell its id")
 
 // ErrProfileExists is a create, or a rename, to an id the workspace holds.
-var ErrProfileExists = errors.New("voice: the workspace holds a profile with that id")
+var ErrProfileExists = errors.New("voice: the workspace has a profile with that id")
 
 // InWorkspace returns this store reading and writing the profiles of one
 // workspace. The receiver is left alone.

@@ -44,7 +44,7 @@ func TestPreviewPushCarryingDecisionsIsRefused(t *testing.T) {
 
 	err = ProcessSyncPushJobForTest(ctx, deps, job.ID)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "carries decisions, writes or translations")
+	assert.Contains(t, err.Error(), "contains decisions, writes or translations")
 
 	ledger, err := deps.ContentStore.(store.DecisionStore).ListUnitDecisions(ctx, projectID, "pr/7")
 	require.NoError(t, err)

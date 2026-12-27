@@ -18,7 +18,7 @@ func TestLeftOutNote(t *testing.T) {
 
 ### Not in this delivery
 
-- `+"`a.fr.md`"+`: the source file no longer holds the translated texts
+- `+"`a.fr.md`"+`: the source file no longer contains the translated texts
 - `+"`b ' @team.fr.md`"+`: the source file is not in this repository
 - `+"`fr/app.json`"+`: 1 text left as it is. The file has no entry for it, or its translation may be for an earlier text
 - 2 files of the project with no source file in this repository`,

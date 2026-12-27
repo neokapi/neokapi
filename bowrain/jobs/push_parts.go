@@ -75,7 +75,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 			return none, fmt.Errorf("bind the project's context: %w", err)
 		}
 		if now != l.Key {
-			return none, fmt.Errorf("this project's context belongs to project key %s, and the push carries project key %s", now, l.Key)
+			return none, fmt.Errorf("this project's context belongs to project key %s, and the push has project key %s", now, l.Key)
 		}
 		out.Bound = true
 	}
@@ -100,7 +100,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 		held, err := tx.ContextTx().GetContextObject(ctx, projectID, obj.Name)
 		switch {
 		case err == nil && !bytes.Equal(held.Data, obj.Data):
-			return none, fmt.Errorf("the project already holds context object %s with other bytes", obj.Name)
+			return none, fmt.Errorf("the project already has context object %s with other bytes", obj.Name)
 		case err != nil && !errors.Is(err, store.ErrNoContextObject):
 			return none, fmt.Errorf("read context object %s: %w", obj.Name, err)
 		}
@@ -127,7 +127,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people, Others: others})
 	if err != nil {
 		if exists, ok := errors.AsType[*store.ContextObjectExistsError](err); ok {
-			return none, fmt.Errorf("the project already holds context object %s with other bytes", exists.Name)
+			return none, fmt.Errorf("the project already has context object %s with other bytes", exists.Name)
 		}
 		if held, ok := errors.AsType[*store.ContextWriterHeldError](err); ok {
 			return none, errors.New(held.Explain())

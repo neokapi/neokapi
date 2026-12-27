@@ -35,7 +35,7 @@ func (g ImpactGovernance) ResolveChange(ctx context.Context, change contextnav.C
 	case contextnav.ChangeTermRule:
 	case contextnav.ChangeMove, contextnav.ChangeVoice:
 		return &contextnav.GovernanceDelta{Unsupported: fmt.Sprintf(
-			"the server holds no governance document and operation log for this project, so it cannot apply a %s; push from a checkout of the project, or run `kapi context impact` there", change.Kind)}, nil
+			"the server has no governance document and operation log for this project, so it cannot apply a %s; push from a checkout of the project, or run `kapi context impact` there", change.Kind)}, nil
 	default:
 		return &contextnav.GovernanceDelta{Unsupported: fmt.Sprintf("the server cannot evaluate a %s change", change.Kind)}, nil
 	}

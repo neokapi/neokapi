@@ -608,7 +608,7 @@ func (g *pushGovernor) judge(
 		return nil
 	}
 	if g.authority == nil {
-		return errors.New("this deployment cannot resolve review permissions, so a push carrying approvals or rejections, or withdrawing an approved translation, is refused")
+		return errors.New("this deployment cannot resolve review permissions, so a push that contains approvals or rejections, or withdraws an approved translation, is refused")
 	}
 
 	locales := verdictVariants(staged, decisions)

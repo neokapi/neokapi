@@ -44,7 +44,7 @@ func CheckAddressLogin(connectorType string, config map[string]string) error {
 		if err != nil || u.User == nil {
 			continue
 		}
-		msg := fmt.Sprintf("'%s' holds a user name or a password. Leave them out of the address", k)
+		msg := fmt.Sprintf("'%s' contains a user name or a password. Leave them out of the address", k)
 		if fields := loginConfigKeys[connectorType]; len(fields) > 0 && config["auth"] != "app" {
 			msg += " and fill in " + quotedFields(fields)
 		}

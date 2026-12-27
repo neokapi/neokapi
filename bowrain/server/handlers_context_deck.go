@@ -408,7 +408,7 @@ func (s *Server) HandleContextDeckDecide(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	if held {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: "another person's session holds this card", Code: deckCodeHeld})
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: "this card is in another person's session", Code: deckCodeHeld})
 	}
 	if err := s.decideContextCard(c, req); err != nil || own == "" || responseStatusOf(c) != http.StatusOK {
 		return err

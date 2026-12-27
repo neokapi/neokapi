@@ -17,7 +17,7 @@ var ErrBlockChanged = errors.New("block changed since it was read")
 // under that language (StoredBlock.SourceRevision), and every decision's basis
 // names one of those revisions, so a change would leave each basis naming a
 // source the project no longer grades by.
-var ErrSourceLanguageFixed = errors.New("the source language of a project that holds content cannot change")
+var ErrSourceLanguageFixed = errors.New("the source language of a project that has content cannot change")
 
 // TargetRevision identifies one locale's target on a block as a reader sees
 // it: the edition revision of that target (model.RunsRevision), a function of

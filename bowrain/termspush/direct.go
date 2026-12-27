@@ -181,7 +181,7 @@ func (a *applier) create(ctx context.Context, c apiclient.CreateConceptParams) e
 			// The pusher's right to a create limited to one project covers that
 			// project. An edit of a concept that applies further needs more.
 			if c.ProjectID != "" && !slices.Equal(termscope.Projects(held), []string{c.ProjectID}) {
-				return fmt.Errorf("create concept %s: the workspace holds a concept under that id beyond project %s; pull, then push again", c.ID, c.ProjectID)
+				return fmt.Errorf("create concept %s: the workspace has a concept under that id beyond project %s; pull, then push again", c.ID, c.ProjectID)
 			}
 			// The push knows of no concept under this id, so all of the create
 			// is a change.
@@ -227,7 +227,7 @@ func (a *applier) create(ctx context.Context, c apiclient.CreateConceptParams) e
 		// The ledger's own entry waits for review where the concept is
 		// governed, whatever the create says of it.
 		if concept.DoNotTranslate || terms.GovernedCreate(concept.Terms) {
-			return fmt.Errorf("%w: create concept %s: the context log carries it with a governed term or flag", ErrGoverned, c.ID)
+			return fmt.Errorf("%w: create concept %s: the context log contains it with a governed term or flag", ErrGoverned, c.ID)
 		}
 	}
 	concept.ID, concept.CreatedAt, concept.UpdatedAt = c.ID, a.now, a.now

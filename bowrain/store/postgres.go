@@ -912,7 +912,7 @@ func foldEmptyOccupantTx(ctx context.Context, tx Runner, projectID, stream, item
 		return fmt.Errorf("read the blocks at %q: %w", newName, err)
 	}
 	if live {
-		return fmt.Errorf("rename item %s to %q: item %s still holds content there", itemID, newName, occupant)
+		return fmt.Errorf("rename item %s to %q: item %s still has content there", itemID, newName, occupant)
 	}
 
 	later, err := keepLaterVerdictsTx(ctx, tx, projectID, stream, itemID, occupant, newName)
@@ -938,7 +938,7 @@ func foldEmptyOccupantTx(ctx context.Context, tx Runner, projectID, stream, item
 		{"record the decisions the mover overrides", `INSERT INTO block_history
 				(project_id, block_id, locale, change_type, text, origin, author, edit_reason, stream, created_at)
 			SELECT d.project_id, b.id, d.variant, 'decision_superseded', '', d.review_state, d.decided_by,
-				'superseded: ' || $4 || ' was folded into the file moved there, which holds its own decision',
+				'superseded: ' || $4 || ' was folded into the file moved there, which has its own decision',
 				d.stream, NOW()
 			FROM unit_decisions d
 			JOIN blocks b ON b.project_id=d.project_id AND b.stream=d.stream AND b.item_id=$5 AND b.source_id=d.unit

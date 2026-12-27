@@ -235,7 +235,7 @@ func (s *Server) HandleConceptProjects(c *echo.Context) error {
 	res.Uses = s.conceptUseRows(ctx, uses, names)
 	if len(res.Projects) == 0 {
 		res.Notes = append(res.Notes,
-			"the workspace graph holds this concept, and no project's content uses it")
+			"this concept is in the workspace graph, and no project's content uses it")
 	}
 	return c.JSON(http.StatusOK, res)
 }

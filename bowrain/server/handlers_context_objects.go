@@ -215,7 +215,7 @@ func (s *Server) HandleGetContextObject(c *echo.Context) error {
 	obj, err := cos.GetContextObject(c.Request().Context(), c.Param("id"), name)
 	if errors.Is(err, platstore.ErrNoContextObject) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{
-			Error: "the project holds no context object by that name", Details: name, Code: contextObjectMissingCode,
+			Error: "the project has no context object by that name", Details: name, Code: contextObjectMissingCode,
 		})
 	}
 	if err != nil {
@@ -399,7 +399,7 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	}
 	if exists, ok := errors.AsType[*platstore.ContextObjectExistsError](err); ok {
 		return c.JSON(http.StatusConflict, ErrorResponse{
-			Error: "the project already holds that context object with other bytes", Details: exists.Name, Code: contextObjectExistsCode,
+			Error: "the project already has that context object with other bytes", Details: exists.Name, Code: contextObjectExistsCode,
 		})
 	}
 	if held, ok := errors.AsType[*platstore.ContextWriterHeldError](err); ok {
@@ -539,7 +539,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		}
 		if version.SHA256 != contextObjectDigest(obj.Data) {
 			return accepted, true, c.JSON(http.StatusConflict, ErrorResponse{
-				Error: "the project already holds that context object with other bytes", Details: obj.Name, Code: contextObjectExistsCode,
+				Error: "the project already has that context object with other bytes", Details: obj.Name, Code: contextObjectExistsCode,
 			})
 		}
 	}
@@ -561,7 +561,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		named := segmentKeys(obj.Data)
 		if len(named) == 0 {
 			return accepted, true, c.JSON(http.StatusBadRequest, ErrorResponse{
-				Error: "the segment holds no operations of a project", Details: obj.Name, Code: contextInvalidSegmentCode,
+				Error: "the segment contains no operations of a project", Details: obj.Name, Code: contextInvalidSegmentCode,
 			})
 		}
 		for _, key := range named {
@@ -575,7 +575,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	}
 	if len(keys) > 1 {
 		return accepted, true, c.JSON(http.StatusConflict, ErrorResponse{
-			Error: fmt.Sprintf("the push carries the context of two projects, project key %s and project key %s", keys[0], keys[1]),
+			Error: fmt.Sprintf("the push contains the context of two projects, project key %s and project key %s", keys[0], keys[1]),
 			Code:  contextKeyMismatchCode,
 		})
 	}
@@ -625,7 +625,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		if have, ok := byID[op.ID]; ok {
 			if !sameOperation(have, op) {
 				return accepted, true, c.JSON(http.StatusConflict, ErrorResponse{
-					Error:   fmt.Sprintf("operation %s is held with other content", workspace.ShortOpID(op.ID)),
+					Error:   fmt.Sprintf("operation %s already exists with other content", workspace.ShortOpID(op.ID)),
 					Details: op.ID, Code: contextOperationConflictCode,
 				})
 			}
@@ -712,12 +712,12 @@ func keyMismatch(c *echo.Context, bound, pushed workspace.ProjectKey) error {
 
 // keyMismatchRefusal says why a push naming another project key is refused.
 func keyMismatchRefusal(bound, pushed workspace.ProjectKey) string {
-	return fmt.Sprintf("this project's context belongs to project key %s, and the push carries project key %s", bound, pushed)
+	return fmt.Sprintf("this project's context belongs to project key %s, and the push has project key %s", bound, pushed)
 }
 
 // checkoutKeyRefusal says why a push naming a checkout's key is refused.
 func checkoutKeyRefusal(key workspace.ProjectKey) string {
-	return fmt.Sprintf("the push carries project key %s, which belongs to one checkout because kapi.yaml states neither id: nor name:", key)
+	return fmt.Sprintf("the push has project key %s, which belongs to one checkout because kapi.yaml states neither id: nor name:", key)
 }
 
 // checkoutKeyRemedy is what the person pushing a checkout's key does next.

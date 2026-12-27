@@ -205,7 +205,7 @@ func (h *Home) Open(ctx context.Context, doc string) (change.Session, error) {
 	ws, ok := h.Store.(store.BlockWriteStore)
 	if !ok {
 		return nil, &change.Error{Code: change.CodeUnsupported, Capability: "stream",
-			Message: fmt.Sprintf("the content store %T keeps no held writes, so the stream takes no change set", h.Store)}
+			Message: fmt.Sprintf("the content store %T does not support locked block writes, so the stream takes no change set", h.Store)}
 	}
 	if doc == "" {
 		return nil, &change.Error{Code: change.CodeInvalid, Field: "at/doc", Message: "the reference has no item"}
@@ -214,7 +214,7 @@ func (h *Home) Open(ctx context.Context, doc string) (change.Session, error) {
 	switch {
 	case errors.Is(err, sql.ErrNoRows) || (err == nil && item == nil):
 		return nil, &change.Error{Code: change.CodeNotFound, Field: "at/doc",
-			Message: fmt.Sprintf("stream %s holds no item %s", h.stream(), doc)}
+			Message: fmt.Sprintf("stream %s has no item %s", h.stream(), doc)}
 	case err != nil:
 		return nil, fmt.Errorf("read item %s: %w", doc, err)
 	}
@@ -498,7 +498,7 @@ func (h *Home) WriteMeta(ctx context.Context, drafts []Draft) ([]Refusal, error)
 	}
 	ws, ok := h.Store.(store.BlockWriteStore)
 	if !ok {
-		return nil, fmt.Errorf("the content store %T keeps no held writes", h.Store)
+		return nil, fmt.Errorf("the content store %T does not support locked block writes", h.Store)
 	}
 	byItem := map[string][]Draft{}
 	for _, d := range drafts {

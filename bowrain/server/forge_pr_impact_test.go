@@ -585,7 +585,7 @@ func TestPRImpact_CommentModes(t *testing.T) {
 		_, _, comments, _ := e.gh.snapshot()
 		require.Len(t, comments, 1)
 		for _, body := range comments {
-			assert.Contains(t, body, "changes no content the project holds")
+			assert.Contains(t, body, "changes no content of the project")
 		}
 	})
 

@@ -156,7 +156,7 @@ func DecodeGovernance(g *ProjectGovernance) (*project.KapiProject, error) {
 		return p, nil
 	}
 	if len(g.Document) > MaxGovernanceDocument {
-		return nil, fmt.Errorf("governance: the document is %d bytes, more than the %d a push may carry", len(g.Document), MaxGovernanceDocument)
+		return nil, fmt.Errorf("governance: the document is %d bytes, more than the limit of %d for a push", len(g.Document), MaxGovernanceDocument)
 	}
 	p, err := project.DecodeGovernance(g.Document)
 	if err != nil {

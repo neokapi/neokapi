@@ -29,7 +29,7 @@ func (s *Server) syncPullAt(c *echo.Context, projectID, stream, at string, curso
 	case errors.Is(err, store.ErrTagNotFound):
 		return apiErr(c, http.StatusNotFound, "stream "+stream+" has no tag "+at)
 	case errors.Is(err, store.ErrNoTagSnapshot):
-		return apiErr(c, http.StatusConflict, "tag "+at+" holds no snapshot of the translations: only a release tag made by this server version or later does")
+		return apiErr(c, http.StatusConflict, "tag "+at+" has no snapshot of the translations: only a release tag made by this server version or later has one")
 	case err != nil:
 		return serverErr(c, err)
 	}

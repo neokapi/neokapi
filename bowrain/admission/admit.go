@@ -336,7 +336,7 @@ func checkSystemBatch(ctx context.Context, p principal.Principal, lt *logTx, bat
 		}
 		if !contextop.FollowsFromLog(ctx, op, byID) {
 			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind,
-				Err: errors.New("the settling does not follow from the operations the log holds")}
+				Err: errors.New("the settling does not follow from the operations in the log")}
 		}
 	}
 	if len(filed) == 0 {

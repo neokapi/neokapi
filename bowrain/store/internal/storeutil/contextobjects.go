@@ -55,7 +55,7 @@ func CheckContextObject(name string, data []byte) error {
 	}
 	if strings.HasPrefix(name, workspace.RemoteBlobDir) &&
 		workspace.BlobObjectName(workspace.BlobAddress(data)) != name {
-		return fmt.Errorf("%q is not the address of the bytes it holds", name)
+		return fmt.Errorf("%q is not the address of its bytes", name)
 	}
 	return nil
 }
@@ -84,7 +84,7 @@ func CheckPusher(name string, data []byte, p platstore.Pusher) error {
 		}
 		for _, op := range ops {
 			if !platstore.SystemOp(op) {
-				return fmt.Errorf("%w: %s holds a %s operation, which is no system write", platstore.ErrServerObject, name, op.Kind)
+				return fmt.Errorf("%w: %s contains a %s operation, which is no system write", platstore.ErrServerObject, name, op.Kind)
 			}
 		}
 	}
@@ -124,7 +124,7 @@ func segmentOps(data []byte) ([]workspace.Op, error) {
 		out = append(out, workspace.Op{Kind: line.Kind, Payload: line.Payload})
 	}
 	if len(out) == 0 {
-		return nil, errors.New("the segment holds no operation")
+		return nil, errors.New("the segment contains no operation")
 	}
 	return out, nil
 }

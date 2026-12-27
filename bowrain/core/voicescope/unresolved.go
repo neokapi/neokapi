@@ -19,10 +19,10 @@ import (
 // collection is the name of the point's collection, empty for none.
 func LeftOut(err error, collection string) string {
 	if unresolved, ok := errors.AsType[*coreprofile.UnresolvedBindingError](err); ok && unresolved.NotHeld() {
-		return Named(err, collection) + " is not held in this workspace"
+		return Named(err, collection) + " is not in this workspace"
 	}
 	if errors.Is(err, coreprofile.ErrInvalidConstraint) {
-		return "the voice in force here holds a rule that cannot be used"
+		return "the voice in force here has a rule that cannot be used"
 	}
 	return ""
 }
@@ -36,7 +36,7 @@ func Remedy(err error, collection string) string {
 	case unresolved.Tier == coreprofile.TierCollection:
 		return "the next push from the project's kapi.yaml binds the collection again"
 	default:
-		return "bind a voice profile the workspace holds at " + bindingPoint(unresolved.Tier, collection)
+		return "bind a voice profile of this workspace at " + bindingPoint(unresolved.Tier, collection)
 	}
 }
 

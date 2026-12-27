@@ -133,7 +133,7 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 		case 0:
 			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no block with that content key in this project"})
 		case 2:
-			return c.JSON(http.StatusConflict, ErrorResponse{Error: "more than one file holds that content key: name the document"})
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: "more than one file contains that content key: name the document"})
 		}
 		document, unit = listed[0].Block.Properties.File, listed[0].Block.ID
 	}

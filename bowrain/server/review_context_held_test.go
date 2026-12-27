@@ -251,6 +251,6 @@ func TestReviewContext_SaysThatTheLimitsCouldNotBeRead(t *testing.T) {
 	s.ContentStore = governanceUnread{s.ContentStore}
 	out := reviewContextResponse{}
 	s.fillReviewPoint(t.Context(), &out, proj, blocks[0], "main", "fr", nil, nil)
-	assert.Equal(t, []string{"the limits that hold here could not be read; try again"}, out.Point.Notes)
+	assert.Equal(t, []string{"the limits that apply here could not be read; try again"}, out.Point.Notes)
 	assert.Nil(t, out.Point.Length)
 }

@@ -13,7 +13,7 @@ import (
 
 // ErrContextObjectExists reports a put of a context object the project already
 // holds with other bytes.
-var ErrContextObjectExists = errors.New("the project already holds that context object with other bytes")
+var ErrContextObjectExists = errors.New("the project already has that context object with other bytes")
 
 // ContextObjectExistsError names the object a put was refused on. It matches
 // ErrContextObjectExists under errors.Is.
@@ -30,7 +30,7 @@ func (e *ContextObjectExistsError) Is(target error) bool { return target == ErrC
 
 // ErrContextWriterHeld reports a put of a segment under a writer id another
 // account holds.
-var ErrContextWriterHeld = errors.New("another account holds that writer id")
+var ErrContextWriterHeld = errors.New("that writer id belongs to another account")
 
 // ContextWriterHeldError names the writer id a put was refused on. It matches
 // ErrContextWriterHeld under errors.Is.
@@ -53,7 +53,7 @@ func (e *ContextWriterHeldError) Explain() string {
 	return "another account pushed first under writer id " + e.Writer +
 		", the id the kapi data directory this push came from writes this project under, so this account cannot push under it. " +
 		"To push the project's context as yourself, set KAPI_DATA_DIR to a new, empty directory, run kapi pull, and push again. " +
-		"Operations recorded only in the old data directory are not carried over."
+		"Operations recorded only in the old data directory are not copied to the new one."
 }
 
 // ContextWriterStore is the capability of a context object store that ties
@@ -73,7 +73,7 @@ type ContextWriterStore interface {
 }
 
 // ErrNoContextObject reports a context object the project does not hold.
-var ErrNoContextObject = errors.New("the project holds no context object by that name")
+var ErrNoContextObject = errors.New("the project has no context object by that name")
 
 // A ContextObject is one object of a project's context, under the name the
 // context layout of core/workspace gives it: a segment of operations under

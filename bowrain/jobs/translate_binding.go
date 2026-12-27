@@ -311,14 +311,14 @@ func (b TranslateBinding) voiceAt(ctx context.Context, rc *coreproject.ResolvedG
 	}
 	switch {
 	case errors.Is(err, governing.ErrVoiceProfileNotFound):
-		return nil, "a voice profile bound at " + place + " is not held in this workspace; the next push from the project's kapi.yaml sends it again", nil
+		return nil, "a voice profile bound at " + place + " is not in this workspace; the next push from the project's kapi.yaml sends it again", nil
 	case err != nil:
 		return nil, "", b.unread(ctx, "the voice profile bound at "+place, err)
 	case !found:
 		return nil, "", nil
 	}
 	if voice, err = governing.ComposeVoice(ctx, bound, rc, "", "", ""); err != nil {
-		return nil, fmt.Sprintf("the voice profile %q bound at %s holds a rule that cannot be used; correct the voice (%v)", bound.Name, place, err), nil
+		return nil, fmt.Sprintf("the voice profile %q bound at %s has a rule that cannot be used; correct the voice (%v)", bound.Name, place, err), nil
 	}
 	return voice, "", nil
 }

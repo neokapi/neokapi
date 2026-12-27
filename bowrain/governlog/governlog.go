@@ -66,7 +66,7 @@ func Materialize(ctx context.Context, r termslog.ObjectReader, w platstore.Gover
 	out.Head = head.ID
 	out.DocumentBefore = held
 	if len(head.Document) > platstore.MaxGovernanceDocument {
-		return out, fmt.Errorf("governance write %s holds a document of %d bytes, over the %d a project's governance may hold",
+		return out, fmt.Errorf("governance write %s has a document of %d bytes, more than the limit of %d",
 			workspace.ShortOpID(head.ID), len(head.Document), platstore.MaxGovernanceDocument)
 	}
 	if digest := project.GovernanceDigest(head.Document); digest != held {

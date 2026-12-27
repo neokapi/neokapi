@@ -262,7 +262,7 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 		// allows, which reads the file as it is then.
 		if errors.Is(err, errExtractionQuotaExceeded) {
 			if holdFile(ctx, deps, job) {
-				err = fmt.Errorf("%w; the file is held until the limit allows it", err)
+				err = fmt.Errorf("%w; the file is queued again when the limit allows it", err)
 			}
 		}
 		owner, ferr := deps.ExtractionJobStore.FailExtractionJob(ctx, jobID, epoch, err.Error())
@@ -506,7 +506,7 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	if overBudget {
 		holdFile(ctx, deps, job)
 		emitExtractionLog(deps, job.StepID, "info",
-			fmt.Sprintf("Extraction of %s reached its token budget after %d of %d blocks; the rest is held for a later round",
+			fmt.Sprintf("Extraction of %s reached its token budget after %d of %d blocks; the rest is left for a later round",
 				job.ItemName, skipped+read, totalBlocks),
 			map[string]string{"item": job.ItemName})
 	}

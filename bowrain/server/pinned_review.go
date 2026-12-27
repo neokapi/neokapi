@@ -159,12 +159,12 @@ func (s *Server) resolvePinnedScope(c *echo.Context, projectID, id, name string,
 		if capped > 0 {
 			scope.Capped = true
 			scope.Notes = append(scope.Notes, fmt.Sprintf(
-				"%d of the pinned terms are used in more than %d blocks; the batch holds the first %d of each.",
+				"%d of the pinned terms are used in more than %d blocks; the batch contains the first %d of each.",
 				capped, pinnedTermBlocks, pinnedTermBlocks))
 		}
 	}
 	if len(scope.keys) >= pinnedScopeBlocks && scope.Capped {
-		scope.Notes = append(scope.Notes, fmt.Sprintf("The batch holds at most %d blocks.", pinnedScopeBlocks))
+		scope.Notes = append(scope.Notes, fmt.Sprintf("The batch contains at most %d blocks.", pinnedScopeBlocks))
 	}
 	if scope.Other > 0 {
 		scope.Notes = append(scope.Notes, fmt.Sprintf(

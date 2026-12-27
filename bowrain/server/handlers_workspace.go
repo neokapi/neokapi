@@ -651,7 +651,7 @@ func (s *Server) equipProject(ctx context.Context, userID string, p *store.Proje
 type projectLimitError struct{ Current, Limit int }
 
 func (e *projectLimitError) Error() string {
-	return fmt.Sprintf("the workspace holds %d projects and its limit is %d", e.Current, e.Limit)
+	return fmt.Sprintf("the workspace has %d projects and its limit is %d", e.Current, e.Limit)
 }
 
 // projectLimit is a *projectLimitError when the workspace holds as many

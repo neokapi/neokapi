@@ -61,7 +61,7 @@ func writeSourceAsTarget(ctx context.Context, deps *WorkerDeps, job *Translation
 		return errRedraftAccess
 	}
 	emitLog(deps, job.StepID, "info",
-		fmt.Sprintf("%d block(s) hold no text to translate, so their source is kept as their translation.", len(landed)),
+		fmt.Sprintf("%d block(s) have no text to translate, so their source is kept as their translation.", len(landed)),
 		map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "kept_as_source": strconv.Itoa(len(landed))})
 	return nil
 }

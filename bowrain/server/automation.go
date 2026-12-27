@@ -345,7 +345,7 @@ func (s *Server) executeWriteOverlay(ctx context.Context, action event.Automatio
 func (s *Server) overlayStepFailed(ctx context.Context, stepID, what string, err error) {
 	slog.ErrorContext(ctx, "automation: write_overlay failed", "step", stepID, "doing", what, "error", err)
 	s.appendAutomationLog(ctx, stepID, "error",
-		"write_overlay: the server could not "+what+". Its log holds the cause under this step.", nil)
+		"write_overlay: the server could not "+what+". The cause is in its log, under this step.", nil)
 }
 
 // appendAutomationLog records one AutomationLog entry against a step

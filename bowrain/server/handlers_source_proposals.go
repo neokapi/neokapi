@@ -282,7 +282,7 @@ func (s *Server) openTextFix(ctx context.Context, projectID, stream string, bloc
 func (p *streamPolicy) reworded(at change.Ref, ops []change.Op) (*model.Block, *change.Error) {
 	row := p.rows.find(p.ctx, at.Doc, at.Block)
 	if row == nil {
-		return nil, &change.Error{Code: change.CodeNotFound, Field: "at/block", Message: "the item holds no such block"}
+		return nil, &change.Error{Code: change.CodeNotFound, Field: "at/block", Message: "the item contains no such block"}
 	}
 	for _, op := range ops {
 		_, source := p.editionLocale(op.At.Edition)

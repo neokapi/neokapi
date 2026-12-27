@@ -307,7 +307,7 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 			skipped = append(skipped, skippedContextScanSource{kind: string(contextscan.SourceProject), label: projectID, reason: perr.Error()})
 			emitContextScanLog(deps, job.ID, "warn", fmt.Sprintf("Skipped project source %q: %s", projectID, perr), nil)
 		case len(segments) == 0:
-			skipped = append(skipped, skippedContextScanSource{kind: string(contextscan.SourceProject), label: sp.project.Name, reason: "the project holds no text"})
+			skipped = append(skipped, skippedContextScanSource{kind: string(contextscan.SourceProject), label: sp.project.Name, reason: "the project has no text"})
 		default:
 			proj = sp
 			sources = append(sources, contextscan.Source{Kind: contextscan.SourceProject, Label: sp.project.Name, Text: termcandidate.Text(segments)})

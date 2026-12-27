@@ -55,7 +55,7 @@ func (s *Server) overlayReport(ctx context.Context, proj *platstore.Project, st 
 	case st.DraftingSuspended() != "":
 		rep.DraftingSuspended = st.DraftingSuspended()
 	case st.DraftingBy() != "":
-		rep.DraftingSuspended = "the preview holds content from a head other than the one drafting was turned on at"
+		rep.DraftingSuspended = "the preview has content from a head other than the one drafting was turned on at"
 	}
 	if slug := s.workspaceSlugOf(ctx, proj.WorkspaceID); slug != "" {
 		rep.OverlayURL = s.absoluteAppURL(applink.Project(slug, proj.ID, st.Name))
