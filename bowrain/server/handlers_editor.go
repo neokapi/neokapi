@@ -681,7 +681,10 @@ func (s *Server) HandleGetItem(c *echo.Context) error {
 	})
 }
 
-// HandlePseudoTranslate pseudo-translates all blocks in a file.
+// HandlePseudoTranslate pseudo-translates the texts of one document that have no
+// translation in a language.
+//
+// POST /:ws/:id/actions/:ref/pseudo-translate  {item, target_locale}
 func (s *Server) HandlePseudoTranslate(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermTranslate); err != nil {
 		return err
@@ -692,9 +695,9 @@ func (s *Server) HandlePseudoTranslate(c *echo.Context) error {
 	}
 
 	pid := projectParam(c)
-	fname := fileParam(c)
 
 	var req struct {
+		Item         string `json:"item"`
 		TargetLocale string `json:"target_locale"`
 	}
 	if err := c.Bind(&req); err != nil {
@@ -702,6 +705,10 @@ func (s *Server) HandlePseudoTranslate(c *echo.Context) error {
 	}
 	if err := s.requireLanguagePermission(c, platauth.PermTranslate, req.TargetLocale); err != nil {
 		return err
+	}
+	fname := actionItem(c, req.Item)
+	if fname == "" {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: errNoDocument.Error()})
 	}
 
 	commit, err := s.requestCommit(c, pid)
@@ -715,7 +722,10 @@ func (s *Server) HandlePseudoTranslate(c *echo.Context) error {
 	return c.JSON(http.StatusOK, stats)
 }
 
-// HandleAITranslate translates all blocks using an AI provider.
+// HandleAITranslate translates the texts of one document that have no translation
+// in a language, using an AI provider.
+//
+// POST /:ws/:id/actions/:ref/ai-translate  {item, target_locale, …}
 func (s *Server) HandleAITranslate(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermTranslate); err != nil {
 		return err
@@ -726,7 +736,6 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 	}
 
 	pid := projectParam(c)
-	fname := fileParam(c)
 
 	var req TranslateRequest
 	if err := c.Bind(&req); err != nil {
@@ -734,6 +743,10 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 	}
 	if err := s.requireLanguagePermission(c, platauth.PermTranslate, req.TargetLocale); err != nil {
 		return err
+	}
+	fname := actionItem(c, req.Item)
+	if fname == "" {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: errNoDocument.Error()})
 	}
 
 	// Weekly-credit gate (Epic 004), BYO-aware. This synchronous route is not
@@ -790,7 +803,10 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 	return c.JSON(http.StatusOK, stats)
 }
 
-// HandleMemoryTranslate leverages content memory to translate blocks.
+// HandleMemoryTranslate recycles approved wording into the texts of one document
+// that have no translation in a language.
+//
+// POST /:ws/:id/actions/:ref/tm-translate  {item, target_locale}
 func (s *Server) HandleMemoryTranslate(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermTranslate); err != nil {
 		return err
@@ -802,9 +818,9 @@ func (s *Server) HandleMemoryTranslate(c *echo.Context) error {
 
 	ws := c.Param("ws")
 	pid := projectParam(c)
-	fname := fileParam(c)
 
 	var req struct {
+		Item         string `json:"item"`
 		TargetLocale string `json:"target_locale"`
 	}
 	if err := c.Bind(&req); err != nil {
@@ -812,6 +828,10 @@ func (s *Server) HandleMemoryTranslate(c *echo.Context) error {
 	}
 	if err := s.requireLanguagePermission(c, platauth.PermTranslate, req.TargetLocale); err != nil {
 		return err
+	}
+	fname := actionItem(c, req.Item)
+	if fname == "" {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: errNoDocument.Error()})
 	}
 
 	commit, err := s.requestCommit(c, pid)

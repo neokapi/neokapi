@@ -11,12 +11,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@neokapi/ui-primitives";
+import { One, Other, Plural, t } from "@neokapi/i18n-react/runtime";
 import { useState, useCallback, useEffect } from "react";
 import { ErrorNotice } from "../errors";
 import type { ProjectInfo, TranslationStats } from "../types/api";
 import { useEditorApi } from "../hooks/useEditorApi";
-import { useApi } from "../context/ApiContext";
-import { useWorkspace } from "../context/WorkspaceContext";
 import { useLocales } from "../hooks/useLocales";
 import { Languages, Wand2, Sparkles, Loader2 } from "./icons";
 
@@ -31,11 +30,10 @@ interface PreProcessSurfaceProps {
 type OpKey = "pseudo" | "memory" | "ai";
 
 /**
- * PreProcessSurface is the pre-flight route — bulk source-prep operations run
- * before per-block translation: pseudo-translate (layout/expansion testing),
- * bulk content-memory leverage (apply exact + fuzzy matches across the file), and AI bulk
- * draft. These were removed from the per-block Translate toolbar so the editor
- * stays focused on editing one block at a time.
+ * PreProcessSurface fills the texts of one document that have no translation in
+ * a language: with stand-in text (pseudo-translate), or with approved wording
+ * recycled from the content memory. A text that has a translation is left
+ * alone. A third card points to where drafting with AI starts.
  */
 export function PreProcessSurface({
   project,
@@ -51,9 +49,6 @@ export function PreProcessSurface({
 
   const { getDisplayName } = useLocales();
   const api = useEditorApi();
-  const fullApi = useApi();
-  const { activeWorkspace } = useWorkspace();
-  const wsSlug = activeWorkspace?.slug ?? "";
 
   // The file's translatable size is a count query — the surface reports the
   // number, so it asks for the number.
@@ -76,14 +71,14 @@ export function PreProcessSurface({
     setRunning("pseudo");
     setError(null);
     try {
-      const stats = await fullApi.pseudoTranslateFile(wsSlug, project.id, fileName, targetLocale);
+      const stats = await api.pseudoTranslateFile(project.id, fileName, targetLocale);
       setResults((prev) => ({ ...prev, pseudo: stats }));
     } catch (e) {
       setError({ title: "Couldn't pseudo-translate the file", cause: e });
     } finally {
       setRunning(null);
     }
-  }, [fullApi, wsSlug, project.id, fileName, targetLocale]);
+  }, [api, project.id, fileName, targetLocale]);
 
   const runMemory = useCallback(async () => {
     setRunning("memory");
@@ -100,8 +95,17 @@ export function PreProcessSurface({
 
   const resultLine = (stats?: TranslationStats) =>
     stats ? (
-      <span className="text-xs text-success">
-        Filled {stats.translated_blocks} of {stats.total_blocks} block(s)
+      <span className="text-xs text-success" data-testid="preprocess-result">
+        <Plural count={stats.filled_blocks}>
+          <One>Filled {stats.filled_blocks} text.</One>
+          <Other>Filled {stats.filled_blocks} texts.</Other>
+        </Plural>{" "}
+        {stats.kept_blocks > 0 && (
+          <Plural count={stats.kept_blocks}>
+            <One>{stats.kept_blocks} already had a translation.</One>
+            <Other>{stats.kept_blocks} already had a translation.</Other>
+          </Plural>
+        )}
       </span>
     ) : null;
 
@@ -111,34 +115,33 @@ export function PreProcessSurface({
     desc: string;
     icon: React.ReactNode;
     run?: () => void;
-    cta: string;
-    disabled?: boolean;
-    note?: string;
+    cta?: string;
   }[] = [
     {
       key: "pseudo",
-      title: "Pseudo-translate",
-      desc: "Generate accented, length-expanded placeholder translations to surface truncation, layout, and encoding problems before real translation begins.",
+      title: t("Pseudo-translate"),
+      desc: t(
+        "Fills each text that has no translation with accented, longer stand-in text. It shows where a layout breaks before you translate.",
+      ),
       icon: <Wand2 className="w-4 h-4" />,
       run: runPseudo,
-      cta: "Run pseudo-translate",
+      cta: t("Run pseudo-translate"),
     },
     {
       key: "memory",
-      title: "Bulk recycle",
-      desc: "Pre-fill targets from the content memory across the whole file: exact and high-confidence fuzzy matches land as drafts you can review.",
+      title: t("Bulk recycle"),
+      desc: t(
+        "Fills each text that has no translation when the content memory has an approved one for the same words. You get drafts to review.",
+      ),
       icon: <Languages className="w-4 h-4" />,
       run: runMemory,
-      cta: "Recycle from memory",
+      cta: t("Recycle from memory"),
     },
     {
       key: "ai",
-      title: "AI bulk draft",
-      desc: "Draft every untranslated block with the configured AI provider. Configure a provider in project settings, then start the draft from the Translate editor's AI actions.",
+      title: t("Draft with AI"),
+      desc: t("Select Run now on the project's Home. It drafts the texts of the whole project."),
       icon: <Sparkles className="w-4 h-4" />,
-      cta: "Configure in settings",
-      disabled: true,
-      note: "Provider required",
     },
   ];
 
@@ -163,8 +166,16 @@ export function PreProcessSurface({
       </div>
 
       <p className="text-sm text-muted-foreground mb-4 max-w-2xl">
-        Run file-wide source-prep here before editing block by block.
-        {blockTotal !== null && <> This file has {blockTotal} translatable block(s).</>}
+        These actions fill this document only. A text that has a translation is left alone.
+        {blockTotal !== null && (
+          <>
+            {" "}
+            <Plural count={blockTotal}>
+              <One>The document has {blockTotal} text.</One>
+              <Other>The document has {blockTotal} texts.</Other>
+            </Plural>
+          </>
+        )}
       </p>
 
       {error && (
@@ -186,24 +197,25 @@ export function PreProcessSurface({
               </CardTitle>
               <CardDescription>{op.desc}</CardDescription>
             </CardHeader>
-            <CardContent className="flex items-center gap-3">
-              <Button
-                size="sm"
-                onClick={op.run}
-                disabled={op.disabled || running !== null}
-                data-testid={`preprocess-run-${op.key}`}
-              >
-                {running === op.key ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> Running…
-                  </>
-                ) : (
-                  op.cta
-                )}
-              </Button>
-              {op.note && <span className="text-xs text-muted-foreground">{op.note}</span>}
-              {resultLine(results[op.key])}
-            </CardContent>
+            {op.run && (
+              <CardContent className="flex items-center gap-3">
+                <Button
+                  size="sm"
+                  onClick={op.run}
+                  disabled={running !== null}
+                  data-testid={`preprocess-run-${op.key}`}
+                >
+                  {running === op.key ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> Running…
+                    </>
+                  ) : (
+                    op.cta
+                  )}
+                </Button>
+                {resultLine(results[op.key])}
+              </CardContent>
+            )}
           </Card>
         ))}
       </div>

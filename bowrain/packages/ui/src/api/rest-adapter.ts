@@ -1586,9 +1586,10 @@ export class RestApiAdapter implements ApiAdapter {
   async aiTranslateFile(
     workspaceSlug: string,
     req: AITranslateFileRequest,
+    stream?: string,
   ): Promise<TranslationStats> {
     return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, req.project_id)}/actions/${this.ref()}/ai-translate`,
+      `${this.projectEp(workspaceSlug, req.project_id)}/actions/${this.ref(stream)}/ai-translate`,
       { method: "POST", body: JSON.stringify({ ...req, item: req.item_name }) },
     );
   }

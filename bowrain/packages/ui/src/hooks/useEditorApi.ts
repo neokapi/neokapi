@@ -73,7 +73,14 @@ export function useEditorApi() {
   );
 
   const aiTranslateFile = useCallback(
-    async (req: AITranslateFileRequest): Promise<TranslationStats> => api.aiTranslateFile(ws, req),
+    async (req: AITranslateFileRequest): Promise<TranslationStats> =>
+      api.aiTranslateFile(ws, req, activeStream),
+    [api, ws, activeStream],
+  );
+
+  const pseudoTranslateFile = useCallback(
+    async (projectId: string, fileName: string, targetLocale: string): Promise<TranslationStats> =>
+      api.pseudoTranslateFile(ws, projectId, fileName, targetLocale, activeStream),
     [api, ws, activeStream],
   );
 
@@ -217,6 +224,7 @@ export function useEditorApi() {
       getBlock,
       applyChanges,
       aiTranslateFile,
+      pseudoTranslateFile,
       memoryTranslateFile,
       getWordCount,
       lookupMemoryForBlock,
@@ -241,6 +249,7 @@ export function useEditorApi() {
       getBlock,
       applyChanges,
       aiTranslateFile,
+      pseudoTranslateFile,
       memoryTranslateFile,
       getWordCount,
       lookupMemoryForBlock,
