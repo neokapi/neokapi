@@ -2,7 +2,7 @@
 title: Members and roles
 description: Invite people to your workspace, choose what each of them may do, limit somebody to a language or a brand, and decide who may approve their own work.
 sidebar_position: 10
-keywords: [members, invite, roles, reviewer, translator, custodian, separation of duties, bowrain]
+keywords: [members, invite, roles, reviewer, translator, editor, separation of duties, bowrain]
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
@@ -55,6 +55,7 @@ A role in a project is more exact than the one in the workspace. Pick the projec
 | **Observer** | Read |
 | **Translator** | Write translations |
 | **Reviewer** | Write translations, and approve or reject them |
+| **Editor** | What a reviewer can, and change the terms and the voice |
 | **Developer** | Write translations, edit the original, and manage files, runs, connectors and automation |
 | **Project Admin** | Everything in the project |
 
@@ -66,22 +67,33 @@ Then limit it, if you want:
   person then reviews, or changes terms, only there. Outside that part, their change is a
   suggestion that somebody else decides.
 
+A workspace that already had a role of its own with the name `editor` keeps that role in
+place of the built-in one.
+
 To change what a role gives, or to make your own, select **Edit roles** under **People**.
 [Permissions](/server/permissions) lists what each one covers.
 
-## Choose who looks after the voice and the terms {#custodians-and-points}
+## Choose who looks after the voice and the terms {#editors}
 
-A **custodian** changes the voice or the terms of one part of the content, such as a
-brand. To make somebody one, give them a role in the project that has **Manage voice** or
-**Manage terminology**, and limit it to that part.
+<a id="custodians-and-points"></a>
 
-- [Your plan](/server/billing-and-credits#custodians) sets how many people can be
-  custodians, on Team together with the number of seats you pay for. Bowrain rejects one
+An **editor** may change the voice or the terms. The owner and the admins of the workspace
+are editors. To make somebody else one, give them the role **Editor** in the project. To
+let them look after one part of the content, such as a brand, limit the role to it.
+
+- An editor of a part changes the terms there. For the rest of the content they suggest a
+  change, and somebody else decides.
+- An editor also reviews, and gets a [review task](/server/automation#actions) of a push
+  when no other member can do it.
+- A voice profile belongs to the whole workspace, so [changing one](/server/permissions#voice-permission)
+  takes an editor without a limit in every project.
+- [Your plan](/server/billing-and-credits#custodians) sets how many people can be editors
+  of a part, on Team together with the number of seats you pay for. Bowrain rejects one
   more. Somebody who looks after several parts counts once.
-- The workspace owner can always decide, and uses no seat. A part that nobody else looks
-  after is left to the owner.
-- On a plan without custodian seats, custodians keep their role but cannot use it until
-  you have a plan with seats again.
+- The workspace owner can always decide, and uses no seat. For a part without
+  an editor of its own, an editor of all the content decides.
+- On a plan without seats, an editor of a part keeps the role but cannot change the terms
+  or the voice until you have a plan with seats again.
 
 Choose at least two people, counting yourself, so that
 [changes that need a second person](/server/changes) do not wait.

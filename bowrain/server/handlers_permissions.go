@@ -21,7 +21,7 @@ type CallerPermissionsResponse struct {
 // HandleGetCallerPermissions answers with the caller's own effective
 // permissions on the project, already resolved by ProjectAccessMiddleware
 // (project membership, workspace-role fallback, or claim-token grant, narrowed
-// by deny rules, token scopes and any custody lapse).
+// by deny rules, token scopes and what the plan suspends).
 //
 // It exists so a surface can offer only the actions the server will accept: a
 // translator sees no Approve button rather than a 403 after clicking it. It

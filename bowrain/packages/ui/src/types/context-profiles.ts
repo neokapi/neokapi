@@ -53,33 +53,34 @@ export interface ContextProfileChecks {
   last_checked_at?: string;
 }
 
-/** One person holding a point. */
-export interface ContextProfileCustodian {
+/** One editor of a point. */
+export interface ContextProfileEditor {
   user_id: string;
   name?: string;
   email?: string;
-  /** The region their membership names; empty when their authority is unbounded. */
+  /** The part of the content their membership is limited to; empty for an editor of everything. */
   scope?: string;
-  /** The membership granting the custody — a person can hold a point via several. */
+  /** The project of the membership that makes them an editor. A person can have several. */
   project_id: string;
 }
 
 /**
- * Who governs one point.
+ * The editors of one point.
  *
- * `covered` asks whether anyone holds this point *specifically*. Blanket
- * authority does not make a point covered: the question is which content has
- * nobody who knows it, and an owner who can approve everything is the fallback
- * rather than the answer.
+ * `covered` is true when the point has an editor of its own. Editors of
+ * everything do not make a point covered: the question is which content has
+ * nobody who knows it, and an owner who can approve everything steps in where
+ * there is nobody else.
  *
- * This reports and never blocks. An ungoverned point is an org-chart gap, not a
- * content defect.
+ * This reports and never blocks. A part without an editor is a gap in who does
+ * what and no defect of the content.
  */
-export interface ContextProfileCustody {
+export interface ContextProfileEditors {
   covered: boolean;
-  custodians: ContextProfileCustodian[];
-  /** People who can act here only because their authority is unbounded. */
-  fallback?: ContextProfileCustodian[];
+  /** The editors whose limited reach includes this point. */
+  own: ContextProfileEditor[];
+  /** The editors of all of the content. */
+  everywhere?: ContextProfileEditor[];
 }
 
 export interface ContextProfile {
@@ -104,9 +105,9 @@ export interface ContextProfile {
   /** The stored checks that resolved through this profile's voice. Absent when
    *  nothing here has been checked. */
   checks?: ContextProfileChecks;
-  /** Who governs this point. Absent for a voice bound to no point, which is not
-   *  a place and therefore cannot be uncovered. */
-  custody?: ContextProfileCustody;
+  /** Who may change the voice and the terms at this point. Absent for a voice
+   *  bound to no point, which is not a place and therefore cannot be uncovered. */
+  editors?: ContextProfileEditors;
 }
 
 /** The vocabulary every profile shares. */

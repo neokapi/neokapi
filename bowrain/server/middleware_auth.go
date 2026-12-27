@@ -706,7 +706,7 @@ func (s *Server) requireRole(c *echo.Context, allowed ...platauth.Role) error {
 //     override, for workspace resources and for a project the user holds no
 //     membership of.
 //
-// Deny rules, suspended custody and an API token's scopes narrow the result,
+// Deny rules, a suspended editor and an API token's scopes narrow the result,
 // and a tool never holds review. A token whose scopes cannot be read, or a
 // stored grant whose scope does not parse, is refused (403). A store that
 // cannot answer gives a 503 and records no denial.
@@ -802,7 +802,7 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 				// token the project does not exist.
 				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 			}
-			if p.CustodyLapsed {
+			if p.EditorLapsed {
 				s.recordCustodyLapse(c, p.Coordinates)
 			}
 			setPrincipal(c, p)
@@ -903,8 +903,8 @@ func allowsLanguage(c *echo.Context, perm platauth.Permission, locale string) bo
 	return p.ReachesLanguage(locale)
 }
 
-// callerReach is the caller's custody on this request, for the surfaces that
-// report custody rather than enforce it.
+// callerReach is the part of the content the caller's grants reach on this
+// request, for the surfaces that report it and enforce nothing.
 func callerReach(c *echo.Context) platauth.CoordinateReach {
 	p, _ := principalOf(c)
 	return p.Coordinates

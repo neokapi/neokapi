@@ -1032,67 +1032,54 @@ func (s *Server) fallbackReviewAssignees(ctx context.Context, proj *store.Projec
 	return others
 }
 
-// findMembersForLocale returns project members whose language scope includes the locale
-// and whose role has the required permission for the given mode.
-// It applies two rules beyond language and permission, both of them consequences
-// of what a membership now carries:
+// findMembersForLocale returns the project members who get the task for a
+// language of a push: those whose role has the permission for the mode, whose
+// languages include the locale, and whose part of the content the push touched.
+// A member without a limit on the content is considered for every push.
 //
-//   - A member bounded to a region only receives work for a push that touched
-//     that region. An unbounded member receives everything, as before.
-//   - A custodian is never the first choice for volume work. The seat is priced
-//     against the review function it replaces, so a custodian sitting on a queue
-//     that grows with content pushed is the failure that would invalidate the
-//     price. A reviewer bounded to one brand is not a custodian: see
-//     auth.CustodialPermissions.
+// Members who are not editors come first. The editors (auth.IsEditor), with a
+// limited reach or without one, get the task only when there is nobody else.
+// This queue grows with the content pushed, and an editor's own work is the
+// voice and the terms: a team with reviewers does not fill an editor's list,
+// and a team of editors alone still gets its tasks.
 //
-// Neither rule can starve the queue: when nothing survives them the caller falls
-// back to the workspace owners, which is what keeps governed review visible.
+// With neither, the result is empty, and the caller sends review work to the
+// workspace owners (fallbackReviewAssignees).
 func (s *Server) findMembersForLocale(ctx context.Context, members []*platauth.ProjectMembership, locale, mode string, points []map[string]string) []*platauth.ProjectMembership {
+	if s.AuthStore == nil {
+		return nil
+	}
 	requiredPerm := platauth.PermReview
 	if mode == "translate" {
 		requiredPerm = platauth.PermTranslate
 	}
-	taskType := bstore.TaskReview
-	if mode == "translate" {
-		taskType = bstore.TaskTranslate
-	}
 
-	var result []*platauth.ProjectMembership
+	var others, editors []*platauth.ProjectMembership
 	for _, m := range members {
-		// Check language scope: empty = all languages.
-		if len(m.Languages) > 0 {
-			found := slices.Contains(m.Languages, locale)
-			if !found {
-				continue
-			}
-		}
-
-		// Check permission via role template.
-		if s.AuthStore == nil {
+		// An empty list of languages is all of them.
+		if len(m.Languages) > 0 && !slices.Contains(m.Languages, locale) {
 			continue
 		}
 		rt, err := s.AuthStore.GetRoleTemplate(ctx, m.WorkspaceID, m.RoleID)
-		if err != nil {
+		if err != nil || !rt.Permissions.Has(requiredPerm) {
 			continue
 		}
-		if !rt.Permissions.Has(requiredPerm) {
+		if !reachesAnyPoint(platauth.CoordinateReach{}.Add(m.Coordinates), points) {
 			continue
 		}
-
-		reach := platauth.CoordinateReach{}.Add(m.Coordinates)
-		if !reachesAnyPoint(reach, points) {
-			continue
+		if platauth.IsEditor(rt.Permissions) {
+			editors = append(editors, m)
+		} else {
+			others = append(others, m)
 		}
-		if taskType.IsVolume() && platauth.IsCustodian(rt.Permissions, reach) {
-			continue
-		}
-
-		result = append(result, m)
 	}
-	return result
+	if len(others) > 0 {
+		return others
+	}
+	return editors
 }
 
-// reachesAnyPoint reports whether a member's custody covers at least one of the
+// reachesAnyPoint reports whether a member's reach covers at least one of the
 // points a push touched. No points means the push told us nothing about where
 // its content sits, which routes to everyone as it did before regions existed.
 // Silence about the region must widen the audience, never narrow it, or a push
@@ -1151,7 +1138,7 @@ func (s *Server) pushPoints(ctx context.Context, projectID, items string) []map[
 		}
 		// The default point (a collection that declared no coordinates) is a
 		// real place content sits, so it is carried as an empty point rather
-		// than skipped. Only a bounded custodian of some other region misses it.
+		// than skipped. Only a member limited to some other region misses it.
 		key := platauth.CoordinateFilter(col.Context).String()
 		if seen[key] {
 			continue

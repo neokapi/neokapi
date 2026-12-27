@@ -56,27 +56,34 @@ func (p Permission) CoordinateScoped() bool {
 	return p == PermReview || p == PermManageVoice || p == PermManageTerms
 }
 
-// CustodialPermissions are the powers that author what governs content, rather
-// than exercising it: voice and terms. Holding either over a bounded region is
-// what makes someone a custodian of that region — see IsCustodian.
+// EditorPermissions are the permissions that change the rules for content: the
+// voice and the terms. Whoever has one of them is an editor (IsEditor).
 //
-// PermReview is coordinate-scoped but deliberately absent. Reviewing content is
-// volume work whose count grows with what was pushed; authoring a rule is not.
-// A reviewer bounded to one brand is a contributor with a narrow beat, and
-// folding them in here would both bill them as a custodian and — via
-// TaskType.IsVolume routing — stop sending them the very work they are there to
-// do.
-const CustodialPermissions = PermManageVoice | PermManageTerms
+// PermReview can be limited to a part of the content too, and is left out:
+// a reviewer works by the rules and does not change them.
+const EditorPermissions = PermManageVoice | PermManageTerms
 
-// IsCustodian reports whether a grant is custody of a region rather than blanket
-// authority: at least one coordinate-scoped permission, held over something
-// narrower than the whole space.
+// IsEditor reports whether somebody with these permissions is an editor: they
+// may change the voice or the terms, in all of the content or in a part of it.
+// The owner and the admins of a workspace have every permission, so they are
+// editors.
 //
-// Custodian is derived, never declared, so the billable role and the
-// authorization model cannot drift apart. Whoever can decide what governs
-// content at a point IS the custodian of that point, by construction.
+// Nothing records that somebody is an editor. It follows from the permissions,
+// so it always agrees with what the person may do.
+func IsEditor(perms Permission) bool {
+	return perms&EditorPermissions != 0
+}
+
+// IsLimitedEditor reports whether a grant makes somebody an editor of a part of
+// the content only, such as one brand.
+func IsLimitedEditor(perms Permission, reach CoordinateReach) bool {
+	return IsEditor(perms) && !reach.Unconstrained()
+}
+
+// IsCustodian is IsLimitedEditor under the name that the seat count of the
+// server uses (bowrain/server/custodian_seats.go).
 func IsCustodian(perms Permission, reach CoordinateReach) bool {
-	return perms&CustodialPermissions != 0 && !reach.Unconstrained()
+	return IsLimitedEditor(perms, reach)
 }
 
 // permNames maps each single-bit permission to its string name.

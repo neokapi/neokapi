@@ -123,7 +123,7 @@ func (g *grantWorkspace) membership(t *testing.T, userID string) string {
 const (
 	noPermissions = "cannot grant permissions beyond your own"
 	noLanguages   = "cannot grant languages beyond your own"
-	noRegion      = "cannot grant custody outside your own"
+	noRegion      = "cannot grant access to a part of the content outside your own"
 	holdsMore     = "this member has permissions in the project that you do not have"
 	leftWithMore  = "without this membership the person has their workspace role, which allows more here than you hold"
 )

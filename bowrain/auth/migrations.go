@@ -21,6 +21,8 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	11 auth baseline (folds 1-10) + membership coordinates and custodian seat billing
 //	12 auth baseline (folds 1-11) + api token tool name
 //	13 linked forge accounts
+//	14 the key of a workspace's rows
+//	15 the role Editor in the workspaces that exist
 //
 // Versions 2, 4 and 6 were catch-ups: PR #428 had already added their columns
 // and tables to the v1 baseline, so they existed only to roll forward
@@ -41,11 +43,11 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 // Version 12 has shipped, and the migration ledger pins it
 // (scripts/migrationguard), so a later schema change is a migration of its
 // own after the baseline: version 13 adds user_forge_accounts. The next
-// migration is version 14. Version 11 adds the coordinate columns that scope a
-// membership to a region of the context space, plus the workspace a custodian
-// seat is billed to. They reach an existing database through the ALTERs beside
-// each CREATE, and an existing database reads the baseline again only because
-// the version moved — which is the lesson version 10 paid for: its column
+// migration is version 16. Version 11 adds the coordinate columns that scope a
+// membership to a region of the context space, plus the workspace that a
+// membership is billed to. They reach an existing database through the ALTERs
+// beside each CREATE, and an existing database reads the baseline again only
+// because the version moved — which is the lesson version 10 paid for: its column
 // rename reached the CREATE and stopped there, so it moved for databases built
 // after it and stayed put for every database built before, and every workspace
 // query in production failed until the bump landed.
@@ -363,6 +365,24 @@ var Migrations = []storage.Migration{
 			-- No two workspaces ever share it.
 			CREATE UNIQUE INDEX IF NOT EXISTS workspaces_store_key
 				ON workspaces (COALESCE(NULLIF(store_key, ''), slug));
+		`,
+	},
+	{
+		Version:     15,
+		Description: "the role Editor in the workspaces that exist",
+		SQL: `
+			-- A new workspace gets its built-in roles when it is created
+			-- (SeedDefaultRoleTemplates), so one that exists gets this role
+			-- here. The values are those of the role in DefaultRoleTemplates:
+			-- 8221 is view content, translate, review, manage terms and manage
+			-- voice. Every other role stays as it is, and a workspace that has
+			-- a role of its own named editor keeps that one.
+			INSERT INTO role_templates
+				(id, workspace_id, name, display_name, description, permissions, is_builtin, position)
+			SELECT gen_random_uuid()::text, id, 'editor', 'Editor',
+				'Change the terms and the voice, translate and review', 8221, TRUE, 1
+			FROM workspaces
+			ON CONFLICT (workspace_id, name) DO NOTHING;
 		`,
 	},
 }

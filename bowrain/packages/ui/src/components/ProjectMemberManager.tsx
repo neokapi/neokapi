@@ -225,7 +225,7 @@ export function ProjectMemberManager({
                       Languages
                     </th>
                     <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                      Governs
+                      Part of the content
                     </th>
                     <th className="px-4 py-2.5 text-sm font-medium text-muted-foreground w-[100px]">
                       Actions
@@ -373,11 +373,10 @@ export function ProjectMemberManager({
               </div>
             </div>
             <div>
-              <Label className="text-muted-foreground">Governs</Label>
+              <Label className="text-muted-foreground">Part of the content</Label>
               <p className="text-xs text-muted-foreground mt-0.5 mb-2">
-                The region of the context space this member governs, as an axis and its value, such
-                as brand and acme. Leave it empty for the whole space. Paired with a role that can
-                edit voice or terms, a region makes this member its custodian.
+                Leave empty for all of the content, or enter a part, such as brand and acme. An
+                editor of a part changes the terms there, and suggests changes elsewhere.
               </p>
               <CoordinatesEditor
                 value={coordinates}
@@ -387,7 +386,7 @@ export function ProjectMemberManager({
                 }}
                 allowNewAxis
                 requireValues
-                emptyText="The whole space."
+                emptyText="All of the content."
                 testId="project-member-coordinates"
               />
               {coordinateError && (

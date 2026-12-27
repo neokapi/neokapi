@@ -23,6 +23,18 @@ var DefaultRoleTemplates = []RoleTemplate{
 		Position:  1,
 	},
 	{
+		Name:        "editor",
+		DisplayName: "Editor",
+		Description: "Change the terms and the voice, translate and review",
+		Permissions: PermViewContent | PermTranslate | PermReview |
+			PermManageTerms | PermManageVoice,
+		IsBuiltin: true,
+		// The position of Developer. Roles with the same position are listed by
+		// name, so Editor follows Developer. A workspace from before this role
+		// has a role at each position from 0 to 4 and keeps those numbers.
+		Position: 1,
+	},
+	{
 		Name:        "translator",
 		DisplayName: "Translator",
 		Description: "Translate content (language-scoped)",

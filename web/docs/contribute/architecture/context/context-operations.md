@@ -437,11 +437,11 @@ kind registry (`contextop.RuleOf`). Each entry declares:
 - its effect: `none` (a run, evidence, working state), `suggestion` (always a
   suggestion, whoever records it) or `governs` (establishes, changes or sets
   aside a rule, so `PersonDecides` applies);
-- the permission its author needs: a store's custodian, the project's
-  manager, the subject's custodian read through the operation it acts on
-  (`NeedOf`), or the rule for each setting name (`SettingRuleOf`). An `attest`
-  needs the custodian of the item it refers to: a term, a rule of a voice, or
-  the operation that it reviews;
+- the permission its author needs: to manage the terms, the voice, the content
+  memory or the project, the one that the subject needs, read through the
+  operation it acts on (`NeedOf`), or the rule for each setting name
+  (`SettingRuleOf`). An `attest` needs the permission of the item it refers to:
+  a term, a rule of a voice, or the operation that it reviews;
 - the reach of its effect: the project, every project with a shared concept,
   or the workspace;
 - whether a rejected write is kept as a suggestion, and whether only the
@@ -1068,7 +1068,8 @@ permissions on the project in the request and in the workspace. Each permission 
 
 - start from the member's role where the effect lands, from a project
   membership, or from the workspace role with the workspace's override;
-- remove the deny rules and any custody the plan suspends;
+- remove the deny rules and, for an editor of a part, the permissions that
+  the plan suspends;
 - intersect with the token's scopes.
 
 A tool never has review permission. A token whose scopes do not parse is

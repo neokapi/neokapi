@@ -333,18 +333,18 @@ type ProjectMembership struct {
 	Languages   []string `json:"languages"`
 	// Coordinates is the region this membership governs: a partial point, empty
 	// meaning the whole space. Combined with a coordinate-scoped permission it is
-	// what makes the holder a custodian of that region rather than of everything.
+	// what makes the holder an editor of that part rather than of everything.
 	Coordinates CoordinateFilter `json:"coordinates,omitempty"`
 	// BilledToWorkspaceID names the workspace that pays for this membership when
-	// it is a custodian seat. It is always WorkspaceID today and is not exposed:
-	// a member governs content in the workspace they belong to, so the two cannot
+	// it takes a seat. It is always WorkspaceID today and is not exposed: a
+	// member is an editor in the workspace they belong to, so the two cannot
 	// differ yet.
 	//
-	// The case that separates them is an agency custodian governing a client's
-	// point, billed to the agency. It is the one part of workspace-crossing
-	// custody that is expensive to retrofit, since it reaches the seat count
-	// every plan is priced on. Everything else about that case is
-	// deliberately undesigned.
+	// The case that separates them is an editor from an agency who works on a
+	// client's brand and is billed to the agency. This field is the one part of
+	// that case that is expensive to add later, since it reaches the seat count
+	// every plan is priced on. Everything else about it is deliberately
+	// undesigned.
 	BilledToWorkspaceID string    `json:"-"`
 	CreatedAt           time.Time `json:"created_at"`
 }
@@ -391,8 +391,8 @@ type GroupRoleBinding struct {
 	Languages   []string `json:"languages"`
 	// Coordinates scopes the binding the way ProjectMembership.Coordinates scopes
 	// a direct membership. It is carried here too because permission resolution
-	// unions both sources: without it, a group binding would hand out
-	// unconstrained custody through a door the direct grant had closed.
+	// unions both sources: without it, a group binding would give its members
+	// the voice and the terms of everything where the direct grant gave a part.
 	Coordinates CoordinateFilter `json:"coordinates,omitempty"`
 	CreatedAt   time.Time        `json:"created_at"`
 }

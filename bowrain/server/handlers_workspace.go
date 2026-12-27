@@ -344,8 +344,8 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	// No seat cap. Members are free and uncapped on every plan: the people most
 	// worth having in the system notice what no rule caught (the country
 	// manager, the brand owner, the support lead), and a seat cap is a
-	// standing reason not to invite them. What a plan meters is custody, which
-	// is checked where a membership becomes custodial (HandleAddProjectMember).
+	// standing reason not to invite them. What a plan meters is editors, which
+	// is checked where a membership makes one (HandleAddProjectMember).
 
 	role := platauth.Role(req.Role)
 	may, err := s.rolesWithinCaller(c)
@@ -664,8 +664,8 @@ func (e *projectLimitError) Error() string {
 //
 // A project is a container, not value: customers split and merge them for
 // tooling reasons, so metering one only made them contort their structure to
-// fit the bill. What a plan bounds is the scope of custody (markets and
-// brands) and how many custodians hold it.
+// fit the bill. What a plan bounds is the scope of the context (markets and
+// brands) and how many editors change it.
 //
 // What survives is an abuse guard on Free, which is a different argument: a
 // workspace with no payment instrument can be created by script, and each one

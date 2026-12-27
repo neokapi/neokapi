@@ -2407,9 +2407,9 @@ export interface ProjectMembership {
   workspace_id: string;
   languages: string[];
   /**
-   * The region this membership governs — a partial point, absent meaning the
-   * whole space. Combined with a role that can author what governs content, it
-   * is what makes this member a custodian of that region.
+   * The part of the content this membership is limited to — a partial point,
+   * absent meaning everything. With a role that may change the voice or the
+   * terms, it makes this member an editor of that part.
    */
   coordinates?: Record<string, string>;
   created_at: string;

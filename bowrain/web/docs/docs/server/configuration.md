@@ -136,8 +136,8 @@ invite people: copy the link from **People** in **Settings**.
 
 ## AI provider and worker {#worker-environment-variables}
 
-The worker drafts in a run. The server drafts when somebody asks for it in the
-editor. Give both the same provider.
+The worker drafts in a run. The server drafts when somebody asks for it on the
+Translate page. Give both the same provider.
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
