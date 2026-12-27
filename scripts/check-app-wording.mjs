@@ -1,26 +1,31 @@
 #!/usr/bin/env node
 //
-// Guard: the texts of the apps, the command help and the sites' own pages pass
-// kapi's plain-wording check ("the file says" describes a thing as a person).
+// Guard: this repository's English texts pass kapi's plain-wording check ("the
+// file says" describes a thing as a person), also for the verbs this repository
+// avoids for a thing ("the file holds").
 //
 // `make check-docs-prose` runs `kapi check` over the documentation under the
-// project's voice, which it pulls from Bowrain. The texts this guard reads are
-// in no file of that kind: the apps and the landing page hold theirs in TSX and
-// the extractor writes them to catalogs git ignores, and the pages under
-// `src/` of the two documentation sites hold theirs in <Translate>. The l10n
-// job has the catalogs on disk and no sign-in, so this guard needs neither the
-// voice nor the terms.
+// project's voice, which it pulls from Bowrain. Other texts are in no file that
+// it covers. Those of the apps and the landing page are in TSX, and the
+// extractor writes them to catalogs that git ignores. Those of the pages under
+// `src/` of the two documentation sites are in <Translate>. The l10n job has
+// the catalogs on disk and no sign-in, so this guard needs neither the voice
+// nor the terms.
 //
-// It copies the texts into a throwaway project whose manifest takes
-// `defaults.wording` from the root kapi.yaml, and runs `kapi check` there. The
-// setting stays in one place, and a finding fails here exactly when it fails in
-// this repository's own project. Each run also checks one planted sentence that
-// has to fail, so a run whose setting or reader is broken cannot pass.
+// It copies the texts into a throwaway project and runs `kapi check` there. The
+// manifest has `defaults.wording` of the root kapi.yaml, and the `avoid` verbs
+// of scripts/verb-sweep/verbs.yaml as `defaults.wording.verbs`: the released
+// kapi that the workflows use does not accept that key in the root manifest
+// yet. Each run also checks a planted sentence for the built-in verbs and one
+// for ours. Both have to fail, so a run whose setting or reader is broken
+// cannot pass.
 //
 // Usage:
 //     node scripts/check-app-wording.mjs --kapi bin/kapi --dir DIR --surface DIR...
+//     node scripts/check-app-wording.mjs --kapi bin/kapi --dir DIR --docs
 //
-// Run it through `make check-app-wording` after `make l10n-extract`.
+// Run it through `make check-app-wording`, after `make l10n-extract`. With
+// --docs it checks the documentation and the READMEs (`make check-docs-wording`).
 
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -36,22 +41,29 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // with the Docusaurus installed for web/.
 const SITES = ["web", "bowrain/web/docs"];
 
+// The documentation and the READMEs. The scripts of the walkthrough videos are
+// not here: their words change when a video is recorded again.
+const DOCS = ["web/docs", "bowrain/web/docs/docs", "README.md", "bowrain/README.md"];
+
 const { values } = parseArgs({
   options: {
     kapi: { type: "string", default: "bin/kapi" },
     dir: { type: "string" },
     surface: { type: "string", multiple: true, default: [] },
+    docs: { type: "boolean", default: false },
   },
 });
-if (!values.dir || values.surface.length === 0) {
-  console.error("usage: check-app-wording.mjs --kapi BIN --dir DIR --surface DIR...");
+if (!values.dir || values.docs === values.surface.length > 0) {
+  console.error("usage: check-app-wording.mjs --kapi BIN --dir DIR (--docs | --surface DIR...)");
   process.exit(2);
 }
 const kapi = resolve(ROOT, values.kapi);
 const work = resolve(ROOT, values.dir);
 
+const name = values.docs ? "check-docs-wording" : "check-app-wording";
+
 function fail(message) {
-  console.error(`check-app-wording: ${message}`);
+  console.error(`${name}: ${message}`);
   process.exit(1);
 }
 
@@ -87,45 +99,60 @@ mkdirSync(work, { recursive: true });
 for (const surface of values.surface) {
   const catalogs = join(ROOT, surface, "i18n");
   if (!existsSync(catalogs) || filesUnder(catalogs, (n) => n.endsWith(".kbf.json")).length === 0) {
-    fail(`${surface}/i18n holds no catalog. Run \`make l10n-extract\` first.`);
+    fail(`${surface}/i18n contains no catalog. Run \`make l10n-extract\` first.`);
   }
   cpSync(catalogs, join(work, "apps", surface), { recursive: true });
 }
-mkdirSync(join(work, "cli"), { recursive: true });
-cpSync(join(ROOT, "host/i18n/commands.json"), join(work, "cli/commands.json"));
-cpSync(join(ROOT, "core/i18n/builtins/metadata.json"), join(work, "cli/metadata.json"));
-writeFileSync(join(work, "sites.json"), JSON.stringify(await siteTexts(), null, 2));
+if (values.docs) {
+  for (const path of DOCS) cpSync(join(ROOT, path), join(work, path), { recursive: true });
+} else {
+  mkdirSync(join(work, "cli"), { recursive: true });
+  cpSync(join(ROOT, "host/i18n/commands.json"), join(work, "cli/commands.json"));
+  cpSync(join(ROOT, "core/i18n/builtins/metadata.json"), join(work, "cli/metadata.json"));
+  writeFileSync(join(work, "sites.json"), JSON.stringify(await siteTexts(), null, 2));
+}
 const PLANTED = "planted.json";
-writeFileSync(join(work, PLANTED), JSON.stringify({ planted: "The file says which language it is in." }));
+const planted = {
+  "wording.thing-as-person": "The file says which language it is in.",
+  "wording.project-verb": "The file holds the terms.",
+};
+writeFileSync(join(work, PLANTED), JSON.stringify(planted));
 
 // The manifest is written as JSON, which is YAML too. The two command
 // inventories are read the way the root manifest declares them.
 const yaml = createRequire(import.meta.url)("js-yaml");
 const root = yaml.load(readFileSync(join(ROOT, "kapi.yaml"), "utf8"));
+const { avoid } = yaml.load(readFileSync(join(ROOT, "scripts/verb-sweep/verbs.yaml"), "utf8"));
 const formatOf = (collection, path) => {
   const item = root.collections.find((c) => c.name === collection)?.content.find((i) => i.path === path);
   if (!item) fail(`kapi.yaml has no ${path} in ${collection}`);
   return item.format;
 };
 if (!root.defaults.wording?.fails) fail("kapi.yaml has no `defaults.wording.fails: true`");
+const content = values.docs
+  ? [{ path: "**/*.md" }, { path: "**/*.mdx" }]
+  : [
+      { path: "apps/**/*.kbf.json" },
+      { path: "cli/commands.json", format: formatOf("neokapi-cli", "commands.json") },
+      { path: "cli/metadata.json", format: formatOf("neokapi-engine", "builtins/metadata.json") },
+      { path: "sites.json", format: { name: "json", config: { use_key_as_name: true } } },
+    ];
 writeFileSync(
   join(work, "kapi.yaml"),
   JSON.stringify(
     {
       version: root.version,
-      name: "app-wording",
-      defaults: { source_language: "en", target_languages: [], wording: root.defaults.wording },
+      name,
+      defaults: {
+        source_language: "en",
+        target_languages: [],
+        wording: { ...root.defaults.wording, verbs: avoid },
+      },
       collections: [
         {
           name: "texts",
           source_only: true,
-          content: [
-            { path: "apps/**/*.kbf.json" },
-            { path: "cli/commands.json", format: formatOf("neokapi-cli", "commands.json") },
-            { path: "cli/metadata.json", format: formatOf("neokapi-engine", "builtins/metadata.json") },
-            { path: "sites.json", format: { name: "json", config: { use_key_as_name: true } } },
-            { path: PLANTED },
-          ],
+          content: [...content, { path: PLANTED }],
         },
       ],
     },
@@ -144,7 +171,11 @@ if (run.error) fail(`${kapi}: ${run.error.message}`);
 if (run.status !== 0 && run.status !== 3) fail(`kapi check stopped with ${run.status}\n${run.stderr}${run.stdout}`);
 const report = JSON.parse(run.stdout);
 const isPlanted = (f) => f.location.file === PLANTED;
-if (!report.findings.some((f) => isPlanted(f) && f.fails)) fail("the planted sentence was not found");
+for (const [rule, sentence] of Object.entries(planted)) {
+  if (!report.findings.some((f) => isPlanted(f) && f.rule === rule && f.fails)) {
+    fail(`no finding for the planted sentence "${sentence}"`);
+  }
+}
 const failing = report.findings.filter((f) => f.fails && !isPlanted(f));
 for (const { message, suggestion, location } of failing) {
   // The block of an app's text and the key of a site's are the place in the
@@ -154,6 +185,6 @@ for (const { message, suggestion, location } of failing) {
     : `${location.file.replace(/^apps\//, "")}: ${location.block}`;
   console.error(`${place}\n    ${message}. ${suggestion}.`);
 }
-const texts = report.target.blocks - 1;
+const texts = report.target.blocks - Object.keys(planted).length;
 if (failing.length > 0) fail(`${failing.length} findings in ${texts} texts`);
-console.log(`check-app-wording: ${texts} texts passed`);
+console.log(`${name}: ${texts} texts passed`);

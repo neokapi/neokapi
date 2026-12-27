@@ -3,7 +3,10 @@
 # things: fits a file, a page or a program. A few are nouns that the parser took
 #         for verbs; they stay here so that they are not reported again.
 # people: fits only a person. Each is on the list in core/check/wording.go too.
-# open:   a question of style that is not settled yet.
+# avoid:  fits a thing in many other texts, and this repository uses the verbs
+#         beside it instead. scripts/check-app-wording.mjs has kapi check them.
+#         The next release of kapi reads them from `defaults.wording.verbs`, so
+#         move them to kapi.yaml when the workflows use that release.
 #
 # "share" fits a thing, except with a person after "with" ("shares the terms with
 # the team"), which the check looks for.
@@ -23,11 +26,11 @@ things: >-
   contest context continue contradict contribute control convert coordinate copy corrupt cost
   count cover crash create crop cross csv cursor customfield cut damage dash data dataset
   deadlock deal declare decline decode decompress decorate default defeat defer define deflate
-  degrade delete delimit deliver demonstrate demote deny depend deploy derive descend describe
-  detect determine develop dial die diff differ digest direct disable disagree disambiguate
-  disappear discard disclose discover discriminate dispatch displace display distinguish
-  distribute diverge divide do document double download draft draw drift drill drive drop
-  duplicate echo edit editor elapse embed emit empty enable encode end enforce ensure enter
+  degrade delay delete delimit deliver demonstrate demote deny depend deploy derive descend
+  describe detect determine develop dial die diff differ digest direct disable disagree
+  disambiguate disappear discard disclose discover discriminate dispatch displace display
+  distinguish distribute diverge divide do document double download draft draw drift drill drive
+  drop duplicate echo edit editor elapse embed emit empty enable encode end enforce ensure enter
   enumerate equal erase escape establish estimate evaluate evict evolve exceed exchange exclude
   execute exempt exercise exist exit expand expect expire explain export expose express extend
   extract fact fail fall fan favour feature feed fetch file fill filter find finding finish fire
@@ -43,39 +46,45 @@ things: >-
   look loop loosen lose lower maintain make manage manifest map mapping mark marker markup match
   materialize matter mean measure meet membership memoize mention merge metadata migrate mint
   mirror misplace miss mix mode model modify mount move narrate narrow need negotiate nest nod
-  normalise normalize note notify object observe occupy occur occurrence offer omit open operate
-  opt order orphan outcome outdate outermost outlive outrank overlap overlay override overrun
-  overwrite own oxfmt pack paint pair panic paragraph parallelize parse participate partition
-  pass paste pause pay perform permit persist phrase pick pile pin pinpoint pixel place plan
-  play plug plugin point poll pollute populate pose post predate predict prefer prefix prepare
-  prepende prescribe present preserve prevent preview price print prioritize probe proceed
-  process produce profile progress project promote prompt propagate propose prose protect prove
-  provide prune publish pull push put qualify query queue quote race raise range rank re reach
-  react read reapplie rebase rebuild receive reclassify recognise recognize recommend recompute
-  reconcile reconnect reconstruct record recover recycle redact redirect redrafte reduce refer
-  reference refine reflect refresh regenerate register rehydrate reimagine reject relate
-  relativize relay release rely remain remount remove rename render renew reopen reorder repack
-  repaint repeat replace replay reply report represent reproduce request require reserve reset
-  resist resolve resource respect respond rest restart restore restrict result resume retain
-  retarget retire retrieve retry return reuse revalidate reverse revert review reviewer revise
-  revoke rewind reword rewrite rewrote rid ride rise root rotate rout route row rule run satisfy
-  saturate save scaffold scale scan schedule schema scope score script scroll search section
-  seed seem segment select send sentence separate serialize serve server set settle setup shadow
-  shape share shell ship shorten shorthand show shrink shut sign signal simplify size skip slip
-  slug sniff solve sort sound source space span specify spell spend spin split spread stack stag
-  stage stamp start starve stat state status stay stdout steer step stop store stray stream
-  strip structure style subscribe substitute subtract succeed suggest suit sum summarise
-  summarize supply support surface survive suspend sweep swipe switch sync synthesize table
-  tagline take target teach tear tend test testify text throw tick tie tighten token tokenize
-  tolerate touch trace track train transfer transform translate translates trap traverse treat
-  trigger trim trip truncate try turn type unattende uncover underline undo unpack unprocesse
-  unsave unwrap update upgrade upload use validate vanish variable vary vault verify view visit
-  wait walk warm warn watch welcome widen win window withdraw withhold word wording work wrap
-  write wtpsplit yield
+  normalise normalize note notify null object observe occupy occur occurrence offer omit open
+  operate opt order orphan outcome outdate outermost outlive outrank overlap overlay override
+  overrun overwrite own oxfmt pack paint pair panic paragraph parallelize parse participate
+  partition pass paste pause pay perform permit persist phrase pick pile pin pinpoint pixel
+  place plan play plug plugin point poll pollute populate pose post predate predict prefer
+  prefix prepare prepende prescribe present preserve prevent preview price print prioritize
+  probe proceed process produce profile progress project promote prompt propagate propose prose
+  protect prove provide prune publish pull push put qualify query queue quote race raise range
+  rank re reach react read reapplie rebase rebuild receive reclassify recognise recognize
+  recommend recompute reconcile reconnect reconstruct record recover recycle redact redirect
+  redrafte reduce refer reference refine reflect refresh regenerate register rehydrate reimagine
+  reject relate relativize relay release rely remain remount remove rename render renew reopen
+  reorder repack repaint repeat replace replay reply report represent reproduce request require
+  reserve reset resist resolve resource respect respond rest restart restore restrict result
+  resume retain retarget retire retrieve retry return reuse revalidate reverse revert review
+  reviewer revise revoke rewind reword rewrite rewrote rid ride rise root rotate rout route row
+  rule run satisfy saturate save scaffold scale scan schedule schema scope score script scroll
+  search section seed seem segment select send sentence separate serialize serve server set
+  settle setup shadow shape share shell ship shorten shorthand show shrink shut sign signal
+  simplify size skip slip slug sniff solve sort sound source space span specify spell spend spin
+  split spread stack stag stage stamp start starve stat state status stay stdout steer step stop
+  store stray stream strip structure style subscribe substitute subtract succeed suggest suit
+  sum summarise summarize supply support surface survive suspend sweep swipe switch sync
+  synthesize table tagline take target teach tear tend test testify text throw tick tie tighten
+  token tokenize tolerate touch trace track train transfer transform translate translates trap
+  traverse treat trigger trim trip truncate try turn type unattende uncover underline undo
+  unpack unprocesse unsave unwrap update upgrade upload use validate vanish variable vary vault
+  verify view visit wait walk warm warn watch welcome widen win window withdraw withhold word
+  wording work wrap write wtpsplit yield
 
 people: >-
   say tell name know think believe understand guess notice decide judge ask answer refuse insist
   want complain promise owe speak talk learn remember forget
 
-open: >-
-  see choose travel sit stand hold carry
+avoid:
+  hold: [contain, have, store]
+  carry: [include, have]
+  sit: [be]
+  stand: [be, apply]
+  travel: [go, move]
+  see: [find, read, receive]
+  choose: [select, use]

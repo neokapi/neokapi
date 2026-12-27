@@ -181,6 +181,15 @@ if matches '^(core|providers|memory|terms|cli|host|kapi)/.*\.go$' '^core/i18n/(b
     run_check "Reference dataset is fresh" make check-reference-docs
 fi
 
+# ── Wording of the documentation ──────────────────────────────────────────
+
+# The verbs this repository avoids for a thing. reference-data-drift.yml runs
+# the same check, and the project's voice with it, which needs a sign-in.
+if matches '^web/docs/' '^bowrain/web/docs/docs/' '^(bowrain/)?README\.md$' \
+    '^scripts/(check-app-wording\.mjs$|verb-sweep/)' '^core/check/'; then
+    run_check "Documentation does not use the avoided verbs" make check-docs-wording
+fi
+
 # ── Kapi Desktop bindings ─────────────────────────────────────────────────
 
 # The committed Wails bindings are generated from Go types in the framework and
