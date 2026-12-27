@@ -39,7 +39,11 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
 - Live updates over a same-origin event stream.
 - The **Open in Bowrain Desktop** banner on a project and on a document, which
   opens the same page in the desktop app through a `bowrain:` link.
-- Error reporting and product analytics for the hosted service.
+- Error reporting and product analytics for the hosted service. The shared app
+  passes on the id of an account and of a workspace, and no name or email
+  address (`bowrain/packages/app/src/platform.tsx`). An event contains the
+  pattern of a page in place of its address
+  (`bowrain/packages/app/src/page-pattern.ts`).
 
 ## What the desktop shell adds {#what-the-desktop-shell-adds}
 

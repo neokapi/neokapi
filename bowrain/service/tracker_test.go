@@ -69,7 +69,7 @@ func TestFlowServiceExecuteFlow_TracksFlowRunCompleted(t *testing.T) {
 	ev := rec.find(analytics.EventFlowRunCompleted)
 	require.NotNil(t, ev, "flow_run_completed not captured")
 	assert.Equal(t, "server", ev.distinctID, "no project scope falls back to server")
-	assert.Equal(t, "test-flow", ev.props["flow"])
+	assert.Equal(t, "custom", ev.props["flow"], "the caller chose the name of this flow")
 	assert.Equal(t, "completed", ev.props["outcome"])
 	assert.Equal(t, 1, ev.props["part_count"])
 	assert.NotEmpty(t, ev.props["duration_bucket"])

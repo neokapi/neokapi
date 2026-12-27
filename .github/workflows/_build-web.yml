@@ -41,10 +41,10 @@ jobs:
         working-directory: bowrain/apps/web
         env:
           VITE_POSTHOG_KEY: phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD
-          # First-party reverse proxy (modules/spa-site enable_posthog_proxy) so
-          # analytics + session replay survive ad blockers. ui_host in posthog.ts
-          # still points at eu.posthog.com for SDK-generated links.
-          VITE_POSTHOG_HOST: https://app.bowrain.cloud/ph
+          # An address of ours that passes usage events on to PostHog's EU region
+          # (modules/usage-relay in the bowrain-infra repo). Ad blockers block
+          # posthog.com. The content policy of app.bowrain.cloud allows it.
+          VITE_POSTHOG_HOST: https://relay.bowrain.cloud
           # Sentry DSN is publish-safe (it ships in the browser bundle by
           # design), so it is baked in at build time, the same as the PostHog
           # key above. This is the "inject on deploy to S3" point: the build

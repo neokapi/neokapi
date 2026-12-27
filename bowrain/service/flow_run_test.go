@@ -188,6 +188,7 @@ func TestFlowServiceRunFlow_UnknownToolFailsBeforeReading(t *testing.T) {
 	ev := rec.find(analytics.EventFlowRunCompleted)
 	require.NotNil(t, ev)
 	assert.Equal(t, "failed", ev.props["outcome"])
+	assert.Equal(t, "custom", ev.props["flow"], "a person chose the id of this flow")
 }
 
 // TestFlowServiceRunFlow_RejectsIncompleteRequests covers the inputs a run

@@ -21,7 +21,10 @@ const acquisitionCookie = "bowrain_acquisition"
 // than become a free-text field in the analytics store.
 const maxAcquisitionSource = 64
 
-// trackEvent captures a PostHog product analytics event if the client is configured.
+// trackEvent captures a PostHog product analytics event if the client is
+// configured. Its properties hold no name, no email address and no words of a
+// person, a workspace, a project or a document: only ids, kinds and counts
+// (TestEventsHoldNoNames).
 func (s *Server) trackEvent(userID, event string, properties map[string]any) {
 	if s.PostHogClient == nil {
 		return
@@ -31,22 +34,17 @@ func (s *Server) trackEvent(userID, event string, properties map[string]any) {
 
 // trackUserLogin captures a login or signup event.
 // If the user was created within the last 10 seconds, it's treated as a signup.
-func (s *Server) trackUserLogin(c *echo.Context, userID, email string, createdAt time.Time) {
+func (s *Server) trackUserLogin(c *echo.Context, userID string, createdAt time.Time) {
 	if s.PostHogClient == nil {
 		return
 	}
 
 	if time.Since(createdAt) >= 10*time.Second {
-		s.trackEvent(userID, analytics.EventUserLogin, map[string]any{
-			"email": email,
-		})
+		s.trackEvent(userID, analytics.EventUserLogin, nil)
 		return
 	}
 
-	s.PostHogClient.Identify(userID, map[string]any{
-		"email": email,
-	})
-	props := map[string]any{"email": email}
+	props := map[string]any{}
 	if src := acquisitionSource(c); src != "" {
 		props[analytics.PropAcquisitionSource] = src
 	}

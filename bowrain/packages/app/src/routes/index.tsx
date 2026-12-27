@@ -185,7 +185,7 @@ const indexRoute = createRoute({
     // here is what starts analytics on the web host, and it happens before this
     // resolution fires its own `$pageview`, so the opening event of the session
     // is not the one spent starting up.
-    analytics?.identify?.({ id: user.id, email: user.email, name: user.name });
+    analytics?.identify?.({ id: user.id });
 
     const workspaces = await workspacesPromise;
 
@@ -390,11 +390,7 @@ const workspaceRoute = createRoute({
       // analytics; a direct hit on a workspace URL reaches here without ever
       // passing through the index route, so the announcement has to live on
       // both entries.
-      analytics?.identify?.({
-        id: fetchedUser.id,
-        email: fetchedUser.email,
-        name: fetchedUser.name,
-      });
+      analytics?.identify?.({ id: fetchedUser.id });
 
       user = fetchedUser;
       workspaces = fetchedWorkspaces;

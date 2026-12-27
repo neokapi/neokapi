@@ -415,9 +415,9 @@ jobs:
           # key is the PUBLIC client-side key already hardcoded in
           # _build-web.yml; set only on push so PR previews and forks never
           # initialize analytics. Empty key → the site executes zero analytics
-          # code. The host is the PostHog EU ingestion endpoint.
+          # code. The host is an address of ours that passes events on to PostHog EU.
           POSTHOG_KEY: ${{ github.event_name != 'pull_request' && 'phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD' || '' }}
-          POSTHOG_HOST: https://eu.i.posthog.com
+          POSTHOG_HOST: https://relay.bowrain.cloud
 
       # The artifact NAME carries the channel: pages-deploy.yml slots kapi-site
       # at the site root and kapi-site-next under /next/, so neither deploy can

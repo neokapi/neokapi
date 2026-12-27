@@ -70,7 +70,7 @@ describe("the words of a link that opens the app", () => {
     // Back from sign-in, at the path the cookie held.
     load(PLACE);
     words = history.location.state.exactWords;
-    identifyUser("user-1", { email: "a@example.test" });
+    identifyUser("user-1");
     report("the place");
 
     // The link again, typed over the address and from inside the app. Sentry

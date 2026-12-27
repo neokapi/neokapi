@@ -54,7 +54,7 @@ jobs:
           # push so PR previews and forks never initialize analytics. Empty
           # key → the page executes zero analytics code.
           VITE_POSTHOG_KEY: ${{ github.event_name != 'pull_request' && 'phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD' || '' }}
-          VITE_POSTHOG_HOST: https://eu.i.posthog.com
+          VITE_POSTHOG_HOST: https://relay.bowrain.cloud
         run: vp run build
 
       # nb variant → dist/nb/ (same artifact). Inline-mode build from the
@@ -66,7 +66,7 @@ jobs:
         env:
           VITE_BASE: ${{ steps.base.outputs.bowrain_base }}
           VITE_POSTHOG_KEY: ${{ github.event_name != 'pull_request' && 'phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD' || '' }}
-          VITE_POSTHOG_HOST: https://eu.i.posthog.com
+          VITE_POSTHOG_HOST: https://relay.bowrain.cloud
         run: vp run build:nb
 
       # The smoke suite guards the two things that break without failing

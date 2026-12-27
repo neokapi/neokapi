@@ -39,11 +39,12 @@ export function TelemetryNotice() {
     >
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle>Anonymous usage statistics</DialogTitle>
+          <DialogTitle>Usage statistics</DialogTitle>
           <DialogDescription>
-            Bowrain collects anonymous usage statistics: page views and feature usage, never your
-            content, project names, or file paths. This helps prioritize improvements. You can turn
-            it off now, or at any time in Settings.
+            Bowrain sends which pages and functions you use, linked to the number of your account,
+            without your name or email address. Your texts, file names and project names are never
+            sent. This shows us what to improve and what to remove. You can turn it off now, or at
+            any time in Settings.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

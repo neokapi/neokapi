@@ -11,7 +11,7 @@
 // @neokapi/ui takes on no analytics dependency; each app passes its own client
 // and keeps its own init-once guard.
 
-import { changeTexts, pagesOnly } from "./address";
+import { changeTexts, pagePatterns, pagesOnly } from "./address";
 
 /** The subset of the posthog-js client this initializer drives. */
 interface PostHogClient {
@@ -28,6 +28,12 @@ export interface PostHogSurfaceOptions {
   key: string | undefined;
   /** Ingestion host; defaults to the PostHog EU endpoint. */
   host?: string;
+  /**
+   * The pattern of the page at a path (`/$workspace/content`). With it, events
+   * hold the pattern in place of an address, so none holds the name of a
+   * workspace, an id or a branch.
+   */
+  pagePattern?: (path: string) => string;
   /** Extra posthog.init config merged over `{ api_host }` (autocapture, session_recording, …). */
   init?: Record<string, unknown>;
 }
@@ -49,7 +55,7 @@ export function initPostHogSurface(client: PostHogClient, opts: PostHogSurfaceOp
   client.init(opts.key, {
     api_host: opts.host ?? "https://eu.i.posthog.com",
     ...opts.init,
-    ...pagesOnlyConfig(opts.init?.session_recording),
+    ...pagesOnlyConfig(opts.init?.session_recording, opts.pagePattern),
   });
   client.register({ surface: opts.surface, environment: opts.environment });
   return true;
@@ -131,19 +137,28 @@ function attributeInRecording(name: string, value: string, element?: Element): s
   return name === "href" && element?.tagName === "A" ? pagesOnly(value) : value;
 }
 
+/** The properties of an event that hold no address of a page, or its pattern already. */
+const NO_ADDRESS = ["$snapshot_data", "$lib_custom_api_host", "path_pattern", "route"];
+
 /**
- * Cuts every address the library sends to its page (`pagesOnly`): in an event
+ * Cuts every address the library sends to its page (`pagesOnly`), and to the
+ * pattern of the page where the surface has patterns: in an event
  * and in the properties of a person it sets, and in a session's recording. An
  * event leaves out the title of the page, which names a file or a project. The
  * page itself is recorded as it is, except for the addresses of its links and
  * the attributes of a part marked `data-sensitive`.
  */
-function pagesOnlyConfig(recording: unknown): Record<string, unknown> {
+function pagesOnlyConfig(
+  recording: unknown,
+  pagePattern?: (path: string) => string,
+): Record<string, unknown> {
+  const page = (text: string) =>
+    pagePattern
+      ? pagePatterns(pagesOnly(text), window.location.origin, pagePattern)
+      : pagesOnly(text);
   return {
     before_send: (event: unknown) =>
-      changeTexts(event, (text, name) => (name === "title" ? undefined : pagesOnly(text)), [
-        "$snapshot_data",
-      ]),
+      changeTexts(event, (text, name) => (name === "title" ? undefined : page(text)), NO_ADDRESS),
     // The request for a person's feature flags holds the first address and the
     // referrer, and never passes before_send. No Bowrain app reads a flag.
     advanced_disable_feature_flags: true,

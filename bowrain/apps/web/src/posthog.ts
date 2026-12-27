@@ -1,5 +1,6 @@
 import posthog from "posthog-js";
 import { initPostHogSurface } from "@neokapi/ui";
+import { pagePattern } from "@neokapi/bowrain-app/page-pattern.ts";
 
 const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const POSTHOG_HOST = (import.meta.env.VITE_POSTHOG_HOST as string) || "https://eu.i.posthog.com";
@@ -14,10 +15,10 @@ let identified: string | undefined;
  * Authentication is the gate, and `posthog.init` is the whole of what is being
  * gated: it is the call that writes the year-long `ph_*` identifier — on the
  * registrable domain, `.bowrain.cloud`, which the landing and documentation
- * sites share and publish as cookieless — arms autocapture, and starts session
- * replay. So an anonymous visitor reaches PostHog in no way at all: no cookie
- * on any domain, no recording, and not one request, including on the leg where
- * the app bounces a visitor with no session to the identity provider.
+ * sites share and publish as cookieless — and arms autocapture. So an anonymous
+ * visitor reaches PostHog in no way at all: no cookie on any domain and not one
+ * request, including on the leg where the app bounces a visitor with no session
+ * to the identity provider.
  *
  * `identifyUser` is the only caller, because a user id is exactly the evidence
  * that a session exists. Every other entry point below is inert until it has
@@ -33,6 +34,7 @@ function startAuthenticatedSession(): boolean {
     environment: import.meta.env.MODE,
     key: POSTHOG_KEY,
     host: POSTHOG_HOST,
+    pagePattern,
     init: {
       // SPA route changes never trigger a full document load, so automatic
       // pageviews would only cover the first hit. All $pageview events —
@@ -49,8 +51,7 @@ function startAuthenticatedSession(): boolean {
       mask_all_text: true,
       mask_all_element_attributes: true,
       // What is captured is decided here, never by a setting of the analytics
-      // project. Session replay starts from those settings, so they are still
-      // read, and each capture we do not use is refused by name.
+      // project. Each capture we do not use is refused by name.
       capture_dead_clicks: false,
       capture_heatmaps: false,
       capture_exceptions: false,
@@ -61,13 +62,11 @@ function startAuthenticatedSession(): boolean {
       // takes them out before this starts (passageHistory), and no such part is
       // reported even so.
       disable_capture_url_hashes: true,
-      // Session replay — the best tool for reproducing a user-reported error:
-      // watch exactly what they did. Privacy-first (GDPR / EU PostHog): every
-      // text input is masked, and so are the words and the attributes of a part
-      // marked [data-sensitive]. The shell marks its pages and its top bar, and
-      // each dialog and menu marks itself (posthogRecording.test.tsx).
-      // [data-ph-no-capture] leaves a part out entirely.
-      disable_session_recording: false,
+      // No session is recorded, whatever the analytics project is set to: a
+      // recording contains the names of people, workspaces and projects on a page.
+      // The masking below stays in force for a recording that is switched on
+      // by hand (posthogRecording.test.tsx).
+      disable_session_recording: true,
       session_recording: {
         maskAllInputs: true,
         maskTextSelector: "[data-sensitive]",
@@ -102,12 +101,14 @@ function startAuthenticatedSession(): boolean {
  * that resolution goes on to fire, so the opening event of a session is not the
  * one lost to starting up. Repeat calls for the same id are dropped: route
  * loads re-run, and PostHog only needs telling once.
+ *
+ * The id of the account is all that is sent of the person.
  */
-export function identifyUser(id: string, properties?: Record<string, unknown>) {
+export function identifyUser(id: string) {
   if (!startAuthenticatedSession()) return;
   if (identified === id) return;
   identified = id;
-  posthog.identify(id, properties);
+  posthog.identify(id);
 }
 
 /**
@@ -132,9 +133,9 @@ export function captureEvent(
 }
 
 /** Associate the session with a PostHog group (platform seam `analytics.group`). */
-export function groupIdentify(type: string, key: string, properties?: Record<string, unknown>) {
+export function groupIdentify(type: string, key: string) {
   if (!initialized) return;
-  posthog.group(type, key, properties);
+  posthog.group(type, key);
 }
 
 export function resetPostHog() {

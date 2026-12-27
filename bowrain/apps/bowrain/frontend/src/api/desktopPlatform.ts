@@ -94,7 +94,7 @@ export function createDesktopPlatform(): PlatformAdapter {
       identify: (user) => identifyUser(user.id),
       reset: () => resetAnalytics(),
       capture: (event, properties) => captureEvent(event, properties),
-      group: (type, key, props) => groupAnalytics(type, key, props),
+      group: (type, key) => groupAnalytics(type, key),
       // The settings toggle renders only when telemetry can exist at all
       // (keyed build, DNT unset) — keyless builds show no dead switch.
       ...(analyticsAvailable()

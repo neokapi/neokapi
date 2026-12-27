@@ -181,6 +181,7 @@ func (s *MCPServer) authorize(ctx context.Context, c call, workspaceID, projectI
 	if c.access.suggests && p.Workspace&admission.WritePermission == 0 {
 		return ctx, none, refusal.Newf("%w: %s writes to the workspace", ErrNotPermitted, c.name)
 	}
+	noteAdmitted(ctx, c, p.WorkspaceID, projectID)
 	return s.actAs(ctx, p), p, nil
 }
 

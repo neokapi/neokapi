@@ -194,7 +194,7 @@ func (s *Server) HandleDeviceAuthPoll(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}
-	s.trackUserLogin(c, user.ID, user.Email, user.CreatedAt)
+	s.trackUserLogin(c, user.ID, user.CreatedAt)
 	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
 	token, refreshToken, err := s.startSession(ctx, user)
@@ -482,7 +482,7 @@ func (s *Server) HandleDesktopCallback(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}
-	s.trackUserLogin(c, user.ID, user.Email, user.CreatedAt)
+	s.trackUserLogin(c, user.ID, user.CreatedAt)
 	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
 	if entry.ResponseMode == desktopResponseModeCode {
@@ -860,7 +860,7 @@ func (s *Server) handleOIDCCodeExchange(c *echo.Context, code, state string) err
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}
-	s.trackUserLogin(c, user.ID, user.Email, user.CreatedAt)
+	s.trackUserLogin(c, user.ID, user.CreatedAt)
 	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
 	token, refreshToken, err := s.startSession(ctx, user)

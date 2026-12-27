@@ -28,7 +28,11 @@ export interface PlatformAdapter {
    * inline literals — and props carry ids/enum-ish values only.
    */
   analytics?: {
-    identify(user: { id: string; email?: string; name?: string }): void;
+    /**
+     * The person who is signed in, by the id of their account. Analytics get no
+     * name and no email address, so a shell has none to pass on.
+     */
+    identify(user: { id: string }): void;
     reset(): void;
     /**
      * Fire-and-forget product event ($pageview, feature_entered, …).
@@ -45,8 +49,8 @@ export interface PlatformAdapter {
       props?: Record<string, unknown>,
       options?: { transport?: "beacon" },
     ): void;
-    /** Associate the session with a PostHog group (e.g. "workspace"). */
-    group(type: string, key: string, props?: Record<string, unknown>): void;
+    /** Associate the session with a PostHog group (e.g. "workspace"), by its id alone. */
+    group(type: string, key: string): void;
     /**
      * Local-client telemetry opt-out control (desktop shells only; absent on
      * the web, where the privacy policy covers the cloud app). When present,

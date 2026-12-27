@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -25,7 +24,8 @@ func WithEventTracker(t EventTracker) Option {
 func (s *MCPServer) analyticsMiddleware() mcp.Middleware {
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-			result, err := next(ctx, method, req)
+			var in admitted
+			result, err := next(context.WithValue(ctx, admittedKey{}, &in), method, req)
 			if err != nil {
 				return result, err
 			}
@@ -35,9 +35,9 @@ func (s *MCPServer) analyticsMiddleware() mcp.Middleware {
 			case "initialize":
 				s.trackSessionStart(req)
 			case "tools/call":
-				s.trackToolCall(req)
+				s.trackToolCall(req, in)
 			case "resources/read":
-				s.trackResourceRead(req)
+				s.trackResourceRead(req, in)
 			}
 
 			return result, nil
@@ -57,54 +57,41 @@ func (s *MCPServer) trackSessionStart(req mcp.Request) {
 	s.tracker.TrackEvent(userID, analytics.EventMCPSessionStart, props)
 }
 
-// trackToolCall emits an mcp_tool_call event.
-func (s *MCPServer) trackToolCall(req mcp.Request) {
-	userID := extractUserID(req)
-	props := map[string]any{}
+// admitted is what a call was allowed to reach, by the server's own ids. An
+// event reports these and none of the caller's arguments: a caller may give the
+// name of a project in place of its id, and any words at all in a call that
+// fails.
+type admitted struct {
+	// name is the tool, resource template or prompt.
+	name                   string
+	workspaceID, projectID string
+}
 
-	if params := req.GetParams(); params != nil {
-		if raw, ok := params.(*mcp.CallToolParamsRaw); ok {
-			props["tool_name"] = raw.Name
-			// Extract workspace_id or project_id from arguments if present.
-			if len(raw.Arguments) > 0 {
-				var args map[string]json.RawMessage
-				if json.Unmarshal(raw.Arguments, &args) == nil {
-					if wsRaw, ok := args["workspace_id"]; ok {
-						var ws string
-						if json.Unmarshal(wsRaw, &ws) == nil && ws != "" {
-							props["workspace_id"] = ws
-						}
-					}
-					if pidRaw, ok := args["project_id"]; ok {
-						var pid string
-						if json.Unmarshal(pidRaw, &pid) == nil && pid != "" {
-							props["project_id"] = pid
-						}
-					}
-				}
-			}
-		}
+type admittedKey struct{}
+
+// noteAdmitted records what authorize let the call c reach.
+func noteAdmitted(ctx context.Context, c call, workspaceID, projectID string) {
+	if in, ok := ctx.Value(admittedKey{}).(*admitted); ok {
+		*in = admitted{name: c.name, workspaceID: workspaceID, projectID: projectID}
 	}
+}
 
-	s.tracker.TrackEvent(userID, analytics.EventMCPToolCall, props)
+// trackToolCall emits an mcp_tool_call event.
+func (s *MCPServer) trackToolCall(req mcp.Request, in admitted) {
+	props := analytics.Props(in.workspaceID, in.projectID)
+	if raw, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok {
+		props["tool_name"] = raw.Name
+	}
+	s.tracker.TrackEvent(extractUserID(req), analytics.EventMCPToolCall, props)
 }
 
 // trackResourceRead emits an mcp_resource_read event.
-func (s *MCPServer) trackResourceRead(req mcp.Request) {
-	userID := extractUserID(req)
-	props := map[string]any{}
-
-	if params := req.GetParams(); params != nil {
-		if rr, ok := params.(*mcp.ReadResourceParams); ok {
-			props["resource_uri"] = rr.URI
-			// Extract workspace_id from terminology URIs.
-			if wsID := extractParam(rr.URI, "brand://terminology/"); wsID != "" {
-				props["workspace_id"] = wsID
-			}
-		}
+func (s *MCPServer) trackResourceRead(req mcp.Request, in admitted) {
+	props := analytics.Props(in.workspaceID, in.projectID)
+	if in.name != "" {
+		props["resource"] = in.name
 	}
-
-	s.tracker.TrackEvent(userID, analytics.EventMCPResourceRead, props)
+	s.tracker.TrackEvent(extractUserID(req), analytics.EventMCPResourceRead, props)
 }
 
 // extractUserID returns the user ID from the request's bearer token info,

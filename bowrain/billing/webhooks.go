@@ -349,7 +349,6 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 
 	h.track(workspaceID, analytics.EventCheckoutCompleted, map[string]any{
 		"workspace_id": workspaceID,
-		"customer_id":  after.StripeCustomerID,
 		"plan":         string(after.Plan),
 		"seats":        after.SeatCount,
 	})

@@ -84,23 +84,6 @@ func (c *PostHogClient) CaptureEvent(distinctID, event string, properties map[st
 	})
 }
 
-// Identify associates properties with a user.
-func (c *PostHogClient) Identify(distinctID string, properties map[string]any) {
-	if c == nil || c.client == nil {
-		return
-	}
-
-	props := posthog.NewProperties()
-	for k, v := range properties {
-		props.Set(k, v)
-	}
-
-	_ = c.client.Enqueue(posthog.Identify{
-		DistinctId: distinctID,
-		Properties: props,
-	})
-}
-
 // Close flushes pending events and closes the client.
 func (c *PostHogClient) Close() error {
 	if c == nil || c.client == nil {

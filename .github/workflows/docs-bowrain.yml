@@ -108,7 +108,7 @@ jobs:
           # set only on push so PR previews and forks never initialize
           # analytics. Empty key → the site executes zero analytics code.
           POSTHOG_KEY: ${{ github.event_name != 'pull_request' && 'phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD' || '' }}
-          POSTHOG_HOST: https://eu.i.posthog.com
+          POSTHOG_HOST: https://relay.bowrain.cloud
 
       - name: Upload bowrain site artifact
         uses: actions/upload-artifact@v7

@@ -2,13 +2,21 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { bodyOf, decoded } from "./requests";
 
-// Analytics hears which page a person is on, and never the secret of a link, the
-// words of a search or the file of a document. This drives posthog-js itself, against a stub in place
-// of the network, and reads what the library sends.
+// An event holds the pattern of the page a person is on. It never holds the
+// address of a workspace, which is the person's handle for their own one, nor an
+// id, a branch, the secret of a link, the words of a search or the file of a
+// document. This drives posthog-js itself, against a stub in place of the
+// network, and reads what the library sends.
 
 const SECRET = "one-time-4f1c";
 const SEARCH = "merger";
 const FILE = "price-list.md";
+/** A person's own workspace, with a project and a branch in it. */
+const HANDLE = "ada-lovelace";
+const PROJECT = "k3r5vDFS";
+const BRANCH = "northwind-merger";
+/** What an earlier version of the app stored of the person in this browser. */
+const PERSON = { email: "ada@lovelace.example", name: "Ada Lovelace" };
 
 const sent: string[] = [];
 
@@ -29,19 +37,30 @@ describe("the addresses in analytics", () => {
     // The page before this one, after a full load from one of ours to another.
     Object.defineProperty(document, "referrer", {
       configurable: true,
-      value: `https://app.test/github/setup?code=${SECRET}`,
+      value: `${window.location.origin}/${HANDLE}/content?q=${SEARCH}`,
     });
-    window.history.replaceState(null, "", `/claim/${SECRET}?q=${SEARCH}`);
+    window.history.replaceState(null, "", `/${HANDLE}?q=${SEARCH}`);
     document.body.innerHTML = `<main><a id="join" href="/join/${SECRET}?q=${SEARCH}">Join</a></main>`;
     document.querySelector("#join")!.addEventListener("click", (e) => e.preventDefault());
 
     document.title = `${FILE} · Bowrain`;
-    const { identifyUser, captureEvent } = await import("../posthog");
-    identifyUser("user-1", { email: "a@example.test" });
+    localStorage.setItem(
+      "ph_phc_test_posthog",
+      JSON.stringify({ $stored_person_properties: PERSON }),
+    );
+    const { identifyUser, captureEvent, posthog } = await import("../posthog");
+    identifyUser("user-1");
+    expect(posthog.get_property("$stored_person_properties"), "is read").toMatchObject(PERSON);
+    captureEvent("$pageview", { path_pattern: "/$workspace" });
+    window.history.pushState(null, "", `/claim/${SECRET}?q=${SEARCH}`);
     captureEvent("$pageview", { path_pattern: "/claim/$token" });
     window.history.pushState(null, "", `/join/${SECRET}?q=${SEARCH}`);
     captureEvent("$pageview", { path_pattern: "/join/$code" });
-    window.history.pushState(null, "", `/acme/p/p1/s/main/at/docs/${FILE}?q=${SEARCH}`);
+    window.history.pushState(
+      null,
+      "",
+      `/${HANDLE}/p/${PROJECT}/s/${BRANCH}/at/docs/${FILE}?q=${SEARCH}`,
+    );
     captureEvent("$pageview", { path_pattern: "/$workspace/p/$projectId/s/$stream/at/$" });
     // The library ignores clicks until it has read the project's settings, and
     // sends what it has gathered every few seconds.
@@ -66,29 +85,37 @@ describe("the addresses in analytics", () => {
 
   it("say which page a person is on", () => {
     expect(new Set(valuesOf("path_pattern"))).toEqual(
-      new Set(["/claim/$token", "/join/$code", "/$workspace/p/$projectId/s/$stream/at/$"]),
+      new Set([
+        "/$workspace",
+        "/claim/$token",
+        "/join/$code",
+        "/$workspace/p/$projectId/s/$stream/at/$",
+      ]),
     );
     expect(new Set(valuesOf("$pathname"))).toEqual(
-      new Set(["/claim/*", "/join/*", "/acme/p/p1/s/main/at/*"]),
+      new Set(["/$workspace", "/claim/*", "/join/*", "/$workspace/p/*/s/*/at/*"]),
     );
   });
 
   it.each([
-    ["$current_url", "http://localhost:3000/claim/*"],
-    ["$referrer", "https://app.test/github/setup"],
-    ["$initial_current_url", "http://localhost:3000/claim/*"],
-    ["$initial_pathname", "/claim/*"],
-    ["$initial_referrer", "https://app.test/github/setup"],
-    ["$session_entry_url", "http://localhost:3000/claim/*"],
-    ["$session_entry_pathname", "/claim/*"],
-    ["$session_entry_referrer", "https://app.test/github/setup"],
-    ["$prev_pageview_pathname", "/claim/*"],
-  ])("end at their path in %s", (property, value) => {
+    ["$current_url", "http://localhost:3000/$workspace"],
+    ["$referrer", "http://localhost:3000/$workspace/content"],
+    ["$initial_current_url", "http://localhost:3000/$workspace"],
+    ["$initial_pathname", "/$workspace"],
+    ["$initial_referrer", "http://localhost:3000/$workspace/content"],
+    ["$session_entry_url", "http://localhost:3000/$workspace"],
+    ["$session_entry_pathname", "/$workspace"],
+    ["$session_entry_referrer", "http://localhost:3000/$workspace/content"],
+    ["$prev_pageview_pathname", "/$workspace"],
+  ])("are the pattern of a page in %s", (property, value) => {
     expect(valuesOf(property)).toContain(value);
   });
 
-  it("never hold the secret of a link, the words of a search or a document's file", () => {
+  it("never hold a workspace, a person, an id, a branch, a secret, a search or a file", () => {
     const everything = decoded(sent.join("\n"));
-    for (const secret of [SECRET, SEARCH, FILE]) expect(everything).not.toContain(secret);
+    const told = [HANDLE, PERSON.email, PERSON.name, PROJECT, BRANCH, SECRET, SEARCH, FILE];
+    for (const words of told) {
+      expect(everything).not.toContain(words);
+    }
   });
 });
