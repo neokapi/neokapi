@@ -12,6 +12,16 @@ type BillingStore interface {
 	UpsertSubscription(ctx context.Context, sub *Subscription) error
 	ListSubscriptions(ctx context.Context, limit, offset int) ([]*Subscription, error)
 
+	// SetStripeCustomer stores the workspace's Stripe customer and leaves the
+	// rest of its subscription as it is.
+	SetStripeCustomer(ctx context.Context, workspaceID, customerID string) error
+
+	// LockBilling locks the workspace's subscription against another change, in
+	// this instance of the server and in the others, and returns the unlock. A
+	// change that reads the subscription and then writes it, or that makes a
+	// purchase in Stripe, runs under this lock.
+	LockBilling(ctx context.Context, workspaceID string) (unlock func(), err error)
+
 	// Credits
 	GetCurrentAllocation(ctx context.Context, workspaceID string) (*CreditAllocation, error)
 	DeductCredits(ctx context.Context, workspaceID string, amount int64, op string, refID string) error

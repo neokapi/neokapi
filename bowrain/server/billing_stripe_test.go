@@ -1,0 +1,204 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/billing"
+	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+)
+
+const stripeTestSecret = "whsec_test"
+
+// stripeWorkspace is a workspace on a server with a real database, whose Stripe
+// account is in memory.
+type stripeWorkspace struct {
+	*Server
+	stripe *stripetest.Server
+	token  string
+	slug   string
+	id     string
+}
+
+func newStripeWorkspace(t *testing.T) *stripeWorkspace {
+	t.Helper()
+	srv, token, slug, wsID, _ := newProjectMembersTestServer(t)
+	store, err := billing.NewPgBillingStore(pgtest.NewTestDB(t))
+	require.NoError(t, err)
+	srv.BillingStore = store
+	account := stripetest.New()
+	t.Cleanup(account.Close)
+	srv.StripeClient = billing.NewStripeClient("sk_test_1", billing.WithStripeAPI(account.URL))
+	srv.WebhookHandler = billing.NewWebhookHandler(srv.BillingStore, stripeTestSecret)
+	srv.WebhookHandler.SetSubscriptionReader(srv.StripeClient)
+	srv.WebhookHandler.SetPlanSyncer(srv.planSyncer())
+	srv.Config.StripeProPriceID = "price_pro"
+	srv.Config.StripeTeamPriceID = "price_team"
+	srv.Config.StripeCreditPriceID = "price_credits"
+	return &stripeWorkspace{Server: srv, stripe: account, token: token, slug: slug, id: wsID}
+}
+
+func (w *stripeWorkspace) call(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, "/api/v1/"+w.slug+"/billing/"+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+w.token)
+	rec := httptest.NewRecorder()
+	w.GetEcho().ServeHTTP(rec, req)
+	return rec
+}
+
+func (w *stripeWorkspace) checkout(t *testing.T, plan string) *httptest.ResponseRecorder {
+	t.Helper()
+	return w.call(t, http.MethodPost, "checkout", `{"plan":"`+plan+`","success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`)
+}
+
+// event delivers a webhook with an object as it was when Stripe sent it.
+func (w *stripeWorkspace) event(t *testing.T, id, eventType string, object stripetest.Object) {
+	t.Helper()
+	payload, signature := stripetest.Event(stripeTestSecret, id, eventType, object)
+	req := httptest.NewRequest(http.MethodPost, "/api/webhooks/stripe", strings.NewReader(string(payload)))
+	req.Header.Set("Stripe-Signature", signature)
+	rec := httptest.NewRecorder()
+	w.GetEcho().ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func (w *stripeWorkspace) subscription(t *testing.T) *billing.Subscription {
+	t.Helper()
+	sub, err := w.BillingStore.GetSubscription(t.Context(), w.id)
+	require.NoError(t, err)
+	return sub
+}
+
+func answerOf(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	return got
+}
+
+// A workspace buys Pro and then changes to Team. It has one subscription from
+// the start to the end, also when a late event for an ended one arrives.
+func TestBilling_ChangeOfPlanKeepsOneSubscription(t *testing.T) {
+	w := newStripeWorkspace(t)
+
+	first := answerOf(t, w.checkout(t, "pro"))
+	assert.Equal(t, "checkout", first["kind"])
+	assert.Contains(t, first["checkout_url"], "checkout.stripe.com")
+
+	// The person pays: Stripe starts the subscription and completes the session.
+	session := w.stripe.All("checkout/sessions")[0]
+	customer := session["customer"].(string)
+	assert.Equal(t, customer, w.subscription(t).StripeCustomerID, "the customer is stored before the payment")
+	pro := w.stripe.Create("subscriptions", stripetest.Subscription(customer, w.id, "price_pro", "pro", 1, "active"))
+	w.stripe.Update(session["id"].(string), stripetest.Object{"status": "complete", "subscription": pro})
+	w.event(t, "evt_1", "checkout.session.completed", stripetest.Object{
+		"id": session["id"], "object": "checkout.session", "customer": customer, "subscription": pro, "metadata": session["metadata"],
+	})
+	require.Equal(t, billing.PlanPro, w.subscription(t).Plan)
+
+	second := answerOf(t, w.checkout(t, "team"))
+	assert.Equal(t, "change", second["kind"])
+	assert.Contains(t, second["checkout_url"], "billing.stripe.com")
+	assert.Len(t, w.stripe.All("checkout/sessions"), 1, "no second subscription is for sale")
+
+	// The person confirms: Stripe changes the subscription.
+	w.stripe.Update(pro, stripetest.Subscription(customer, w.id, "price_team", "team", 1, "active"))
+	w.event(t, "evt_2", "customer.subscription.updated", w.stripe.Get(pro))
+	old := stripetest.Subscription(customer, w.id, "price_pro", "pro", 1, "canceled")
+	old["id"] = w.stripe.Create("subscriptions", old)
+	w.event(t, "evt_3", "customer.subscription.deleted", old)
+
+	got := w.subscription(t)
+	assert.Equal(t, billing.PlanTeam, got.Plan)
+	assert.Equal(t, pro, got.StripeSubscriptionID)
+	ws, err := w.AuthStore.GetWorkspace(t.Context(), w.id)
+	require.NoError(t, err)
+	assert.Equal(t, "team", ws.Plan)
+}
+
+// Two requests at the same time leave one customer and one page that can be
+// paid.
+func TestBilling_TwoPurchasesAtTheSameTime(t *testing.T) {
+	w := newStripeWorkspace(t)
+
+	var wg sync.WaitGroup
+	codes := make([]int, 4)
+	for i := range codes {
+		wg.Go(func() { codes[i] = w.checkout(t, []string{"pro", "team"}[i%2]).Code })
+	}
+	wg.Wait()
+
+	assert.Equal(t, []int{200, 200, 200, 200}, codes)
+	assert.Len(t, w.stripe.All("customers"), 1)
+	open := 0
+	for _, s := range w.stripe.All("checkout/sessions") {
+		if s["status"] == "open" {
+			open++
+		}
+	}
+	assert.Equal(t, 1, open)
+}
+
+// A stored customer that Stripe does not have is replaced, for a plan and for a
+// credit pack.
+func TestBilling_CustomerThatStripeDoesNotHave(t *testing.T) {
+	for name, buy := range map[string]func(*stripeWorkspace) *httptest.ResponseRecorder{
+		"a plan": func(w *stripeWorkspace) *httptest.ResponseRecorder { return w.checkout(t, "pro") },
+		"a credit pack": func(w *stripeWorkspace) *httptest.ResponseRecorder {
+			return w.call(t, http.MethodPost, "buy-credits", `{"success_url":"https://app.test/ok"}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newStripeWorkspace(t)
+			require.NoError(t, w.BillingStore.SetStripeCustomer(t.Context(), w.id, "cus_other_account"))
+
+			answerOf(t, buy(w))
+
+			customers := w.stripe.All("customers")
+			require.Len(t, customers, 1)
+			assert.Equal(t, customers[0]["id"], w.subscription(t).StripeCustomerID)
+			assert.Equal(t, customers[0]["id"], w.stripe.All("checkout/sessions")[0]["customer"])
+		})
+	}
+}
+
+// While a first payment is processed, a second purchase is rejected with the
+// reason.
+func TestBilling_PaymentInProgress(t *testing.T) {
+	w := newStripeWorkspace(t)
+	customer := w.stripe.Create("customers", stripetest.Object{})
+	require.NoError(t, w.BillingStore.SetStripeCustomer(t.Context(), w.id, customer))
+	w.stripe.Create("subscriptions", stripetest.Subscription(customer, w.id, "price_pro", "pro", 1, "incomplete"))
+
+	rec := w.checkout(t, "team")
+
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "in progress")
+}
+
+// Storing the customer changes nothing else, so a trial keeps its plan and its
+// end.
+func TestBilling_CustomerDuringATrial(t *testing.T) {
+	w := newStripeWorkspace(t)
+	billing.SetupTrialWith(t.Context(), w.BillingStore, w.id, billing.PlanPro, 14)
+	before := w.subscription(t)
+
+	answerOf(t, w.checkout(t, "team"))
+
+	after := w.subscription(t)
+	assert.Equal(t, billing.PlanPro, after.Plan)
+	assert.Equal(t, "trialing", after.Status)
+	assert.Equal(t, before.TrialEndsAt, after.TrialEndsAt)
+	assert.NotEmpty(t, after.StripeCustomerID)
+}

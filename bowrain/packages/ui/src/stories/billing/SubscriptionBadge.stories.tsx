@@ -38,14 +38,19 @@ export const AllCombinations: Story = {
   render: () => (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {(["free", "pro", "team", "enterprise"] as const).map((plan) =>
-        (["active", "trialing", "past_due", "canceled"] as const).map((status) => (
-          <div key={`${plan}-${status}`} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span style={{ width: 140, fontSize: 12, color: "#888" }}>
-              {plan} / {status}
-            </span>
-            <SubscriptionBadge plan={plan} status={status} />
-          </div>
-        )),
+        (["active", "trialing", "past_due", "unpaid", "paused", "canceled"] as const).map(
+          (status) => (
+            <div
+              key={`${plan}-${status}`}
+              style={{ display: "flex", alignItems: "center", gap: 8 }}
+            >
+              <span style={{ width: 140, fontSize: 12, color: "#888" }}>
+                {plan} / {status}
+              </span>
+              <SubscriptionBadge plan={plan} status={status} />
+            </div>
+          ),
+        ),
       )}
     </div>
   ),

@@ -36,9 +36,11 @@ type mockBillingStore struct {
 	grantedAmount int64
 	grantedSource string
 	upsertedSub   *billing.Subscription
-	addedNote     *billing.WorkspaceNote
-	setOverride   *billing.FeatureOverride
-	recordedEvts  []*billing.BillingEvent
+	// stripeCustomer is what SetStripeCustomer stored.
+	stripeCustomer string
+	addedNote      *billing.WorkspaceNote
+	setOverride    *billing.FeatureOverride
+	recordedEvts   []*billing.BillingEvent
 
 	// spendable is what CheckCredits reports (the full multi-bucket balance).
 	spendable int64
@@ -61,6 +63,13 @@ func (m *mockBillingStore) GetSubscription(_ context.Context, workspaceID string
 func (m *mockBillingStore) UpsertSubscription(_ context.Context, sub *billing.Subscription) error {
 	m.upsertedSub = sub
 	return nil
+}
+func (m *mockBillingStore) SetStripeCustomer(_ context.Context, _, customerID string) error {
+	m.stripeCustomer = customerID
+	return nil
+}
+func (m *mockBillingStore) LockBilling(context.Context, string) (func(), error) {
+	return func() {}, nil
 }
 func (m *mockBillingStore) MarkStripeEventProcessed(_ context.Context, _, _ string) (bool, error) {
 	return false, nil

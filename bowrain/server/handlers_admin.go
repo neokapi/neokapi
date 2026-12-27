@@ -332,7 +332,15 @@ func (s *Server) HandleAdminUpdatePlan(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+	unlock, err := s.BillingStore.LockBilling(ctx, wsID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	defer unlock()
 	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
+	if err != nil && !noSuch(err) {
+		return serverErr(c, err)
+	}
 	if err != nil {
 		// Create a new subscription record.
 		sub = &billing.Subscription{

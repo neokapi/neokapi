@@ -2149,7 +2149,7 @@ export interface FlowDefinitionInfo {
 export type BillingPlan = "free" | "pro" | "team" | "enterprise";
 
 /** Billing subscription status */
-export type BillingStatus = "active" | "past_due" | "canceled" | "trialing";
+export type BillingStatus = "active" | "past_due" | "unpaid" | "paused" | "canceled" | "trialing";
 
 /**
  * Workspace subscription state.
@@ -2194,6 +2194,8 @@ export interface BillingOverview {
    */
   spendableCredits: number;
   stripeCustomerId?: string;
+  /** The subscription the workspace pays for. A plan that was given has none. */
+  stripeSubscriptionId?: string;
 }
 
 /**

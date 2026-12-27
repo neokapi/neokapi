@@ -18,6 +18,8 @@ const statusColors: Record<BillingStatus, string> = {
   active: "bg-success/10 text-success dark:bg-success/20 dark:text-success",
   trialing: "bg-warning/10 text-warning-ink dark:bg-warning/20",
   past_due: "bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive",
+  unpaid: "bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive",
+  paused: "bg-muted text-muted-foreground",
   canceled: "bg-muted text-muted-foreground",
 };
 
@@ -32,6 +34,8 @@ const statusLabels: Record<BillingStatus, string> = {
   active: "Active",
   trialing: "Trial",
   past_due: "Past Due",
+  unpaid: "Unpaid",
+  paused: "Paused",
   canceled: "Canceled",
 };
 

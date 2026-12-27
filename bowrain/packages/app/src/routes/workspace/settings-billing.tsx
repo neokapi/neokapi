@@ -279,8 +279,14 @@ export function SettingsBillingRoute() {
   // The seats limit the custodians only on a plan that is bought per seat, so a
   // plan that was given shows no number.
   const paysPerSeat =
-    overview.stripeCustomerId !== undefined &&
+    overview.stripeSubscriptionId !== undefined &&
     (plans?.plans ?? []).some((p) => p.current && p.per_seat);
+
+  // The portal shows a subscription and its invoices, also after the
+  // subscription has ended. A payment that was started and left has a customer
+  // in Stripe and nothing to manage.
+  const hasSubscription =
+    overview.stripeSubscriptionId !== undefined || subscription.status === "canceled";
 
   // Per-operation credit SPEND for the window, summed by the server. Rows are
   // whatever the deployment actually charged, so a newly-added operation shows
@@ -325,7 +331,7 @@ export function SettingsBillingRoute() {
           <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-ink">
             Your last payment failed. Stripe will retry it; if every retry fails, the subscription
             is canceled and the workspace drops to the Free plan.{" "}
-            {isOwner && overview.stripeCustomerId
+            {isOwner && hasSubscription
               ? "Update your payment method under Manage Subscription."
               : "Ask a workspace owner to update the payment method."}
           </div>
@@ -361,7 +367,7 @@ export function SettingsBillingRoute() {
             )}
             {isOwner && (
               <div className="flex flex-wrap gap-2">
-                {overview.stripeCustomerId && (
+                {hasSubscription && (
                   <Button
                     variant="outline"
                     size="sm"

@@ -194,7 +194,21 @@ var Migrations = []storage.Migration{
 
 // PgBillingStore implements BillingStore using PostgreSQL.
 type PgBillingStore struct {
-	db *storage.PgDB
+	db    *storage.PgDB
+	locks storage.KeyLocks
+}
+
+// billingLock is the lock on a workspace's subscription. A request to Stripe
+// runs under it, so the wait is longer than one such request takes.
+var billingLock = storage.KeyLockOptions{
+	Prefix: "bowrain_billing:",
+	Conns:  3,
+	Wait:   20 * time.Second,
+}
+
+// LockBilling implements BillingStore.
+func (s *PgBillingStore) LockBilling(ctx context.Context, workspaceID string) (unlock func(), err error) {
+	return s.locks.Lock(ctx, s.db.DB, workspaceID, billingLock)
 }
 
 // NewPgBillingStore creates a PostgreSQL-backed BillingStore and runs migrations.
@@ -261,6 +275,24 @@ func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscripti
 		sub.CancelAt, sub.TrialEndsAt, sub.CreatedAt, sub.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("upsert subscription: %w", err)
+	}
+	return nil
+}
+
+// SetStripeCustomer implements BillingStore. A workspace without a billing record
+// gets one for the Free plan.
+func (s *PgBillingStore) SetStripeCustomer(ctx context.Context, workspaceID, customerID string) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO subscriptions
+			(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count,
+			 current_period_start, current_period_end, created_at, updated_at)
+		 VALUES ($1, $2, $3, '', $4, 'active', 1, $5, $5, $6, $6)
+		 ON CONFLICT (workspace_id) DO UPDATE SET
+			stripe_customer_id = EXCLUDED.stripe_customer_id,
+			updated_at = EXCLUDED.updated_at`,
+		id.New(), workspaceID, customerID, string(PlanFree), time.Time{}, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("set stripe customer: %w", err)
 	}
 	return nil
 }

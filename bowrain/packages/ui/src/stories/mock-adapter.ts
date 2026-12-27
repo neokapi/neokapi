@@ -1779,6 +1779,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       },
       spendableCredits: 1_510_000,
       stripeCustomerId: "cus_mock",
+      stripeSubscriptionId: "sub_mock",
     }),
     billingGetPlans: async () => ({
       plans: [

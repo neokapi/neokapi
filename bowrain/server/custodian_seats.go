@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/storage"
 )
 
 // Custodian seats are what a plan meters about people. A custodian is derived
@@ -332,90 +332,22 @@ func (s *Server) guardCustody(c *echo.Context, change func(ctx context.Context, 
 	return unlock, nil
 }
 
-// lockCustody locks the custody of a workspace against another change of it and
-// returns the unlock. Two locks apply: one in this instance, and a PostgreSQL
-// advisory lock that covers the other instances. Without PostgreSQL only the
-// first applies.
-//
-// The second takes a database connection until the unlock, and the change needs
-// others meanwhile. So one request for each workspace takes a connection, and
-// custodyConns of them in this instance, which leaves the rest of the pool to
-// the changes. The wait for the locks ends after custodyLockBudget.
+// lockCustody locks the custody of a workspace against another change of it, in
+// this instance and in the others, and returns the unlock.
 func (s *Server) lockCustody(ctx context.Context, wsID string) (unlock func(), err error) {
-	wait, cancel := context.WithTimeout(ctx, custodyLockBudget)
-	defer cancel()
-	workspace, _ := s.custodyLocks.LoadOrStore(wsID, make(chan struct{}, 1))
-	leave, err := enter(wait, workspace.(chan struct{}))
-	if err != nil {
-		return nil, fmt.Errorf("lock the workspace's custody: %w", err)
-	}
-	db := s.advisoryDB()
-	if db == nil {
-		return leave, nil
-	}
-	conns, _ := s.custodyLocks.LoadOrStore(custodyConnsKey{}, make(chan struct{}, custodyConns))
-	giveBack, err := enter(wait, conns.(chan struct{}))
-	if err != nil {
-		leave()
-		return nil, fmt.Errorf("lock the workspace's custody: %w", err)
-	}
-	conn, err := db.Conn(wait)
-	if err != nil {
-		giveBack()
-		leave()
-		return nil, fmt.Errorf("lock the workspace's custody: %w", err)
-	}
-	key := "bowrain_custody:" + wsID
-	if _, err := conn.ExecContext(wait, `SELECT pg_advisory_lock(hashtextextended($1, 0))`, key); err != nil {
-		closeSession(conn)
-		giveBack()
-		leave()
-		return nil, fmt.Errorf("lock the workspace's custody: %w", err)
-	}
-	return func() {
-		defer leave()
-		defer giveBack()
-		uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), custodyUnlockBudget)
-		defer cancel()
-		if _, err := conn.ExecContext(uctx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, key); err != nil {
-			slog.WarnContext(ctx, "custodian seats: ending the session that has the lock", "workspace", wsID, "error", err)
-			closeSession(conn)
-			return
-		}
-		_ = conn.Close()
-	}, nil
-}
-
-// enter takes a place in room, waiting for one until ctx is done, and returns
-// what gives it back.
-func enter(ctx context.Context, room chan struct{}) (leave func(), err error) {
-	select {
-	case room <- struct{}{}:
-		return func() { <-room }, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
+	return s.custodyLocks.Lock(ctx, s.advisoryDB(), wsID, storage.KeyLockOptions{
+		Prefix: "bowrain_custody:",
+		Conns:  custodyConns,
+		Wait:   custodyLockBudget,
+	})
 }
 
 // custodyConns is how many custody locks one server instance has at a time, and
 // so how many database connections they take.
 const custodyConns = 2
 
-// custodyConnsKey is the entry of Server.custodyLocks that counts them.
-type custodyConnsKey struct{}
-
 // custodyLockBudget bounds the wait for a custody lock.
 const custodyLockBudget = 10 * time.Second
-
-// custodyUnlockBudget bounds the release of a custody lock.
-const custodyUnlockBudget = 5 * time.Second
-
-// closeSession closes the database session behind conn instead of returning it to
-// the pool, which releases a session lock it may still have.
-func closeSession(conn *sql.Conn) {
-	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
-	_ = conn.Close()
-}
 
 // adds reports whether after has a person that before does not.
 func adds(before, after map[string]bool) bool {

@@ -132,6 +132,7 @@ import type {
   NotificationPreferenceChange,
   BillingOverview,
   BillingPlan,
+  BillingStatus,
   BillingPlansResponse,
   BillingUsageBreakdown,
   ModelUsageResponse,
@@ -275,9 +276,10 @@ function encodeConceptSegment(id: string): string {
  */
 interface BillingSubscriptionDTO {
   plan: BillingPlan;
-  status: "active" | "past_due" | "canceled" | "trialing";
+  status: BillingStatus;
   seat_count: number;
   stripe_customer_id?: string;
+  stripe_subscription_id?: string;
   current_period_start?: string;
   current_period_end?: string;
   cancel_at?: string;
@@ -3270,6 +3272,7 @@ export class RestApiAdapter implements ApiAdapter {
       },
       spendableCredits: raw.spendable_credits ?? raw.credits_remaining,
       stripeCustomerId: raw.subscription?.stripe_customer_id || undefined,
+      stripeSubscriptionId: raw.subscription?.stripe_subscription_id || undefined,
     };
   }
 

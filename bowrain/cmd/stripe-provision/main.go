@@ -1,12 +1,13 @@
 // Command stripe-provision creates (or confirms) the Stripe objects the Bowrain
 // billing code expects: the Pro and Team subscription prices, the credit-pack
-// price, the AI-token meter, and the webhook endpoint.
+// price, the AI-token meter, the webhook endpoint, and the settings of the
+// customer portal.
 //
-// It is idempotent. Every object it owns is addressed by a stable key — prices by
-// `lookup_key`, products and the meter by `event_name`/metadata, the webhook by
-// URL — so running it twice creates nothing the second time. That matters because
-// the alternative is a Stripe account slowly accumulating near-duplicate prices
-// nobody can tell apart, and a price is not deletable.
+// It is idempotent. Every object it owns is addressed by a stable key: prices by
+// `lookup_key`, products by metadata, the meter by `event_name`, the webhook by
+// URL, and the portal by being the account's default. So a second run changes
+// nothing. A Stripe price cannot be deleted, so a run that created another one
+// each time would fill the account with prices that look the same.
 //
 // It is an operator tool, not part of any shipped image: run it once per Stripe
 // account (test mode first, then live).
@@ -42,8 +43,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/stripe/stripe-go/v87"
+
 	"github.com/neokapi/neokapi/bowrain/billing"
-	"github.com/stripe/stripe-go/v82"
 )
 
 // The lookup keys are this tool's idempotency handles: they are unique per Stripe
@@ -64,11 +66,12 @@ const (
 	meterEventName = "ai_token_usage"
 )
 
-// webhookEvents is exactly what billing.WebhookHandler.dispatch handles. Keeping
-// the endpoint subscribed to only these avoids paying for deliveries we ignore,
-// and keeping it subscribed to ALL of them is load-bearing.
+// webhookEvents is exactly what billing.WebhookHandler.dispatch handles. A type
+// that is missing here never arrives, and a plan or a credit pack then stays
+// without effect.
 var webhookEvents = []string{
 	"checkout.session.completed",
+	"checkout.session.async_payment_succeeded",
 	"customer.subscription.created",
 	"customer.subscription.updated",
 	"customer.subscription.deleted",
@@ -92,15 +95,20 @@ func run() error {
 	if !billing.IsStripeSecretKey(key) {
 		return errors.New("STRIPE_SECRET_KEY must be set to a Stripe secret key (sk_… or rk_…)")
 	}
+	live := strings.HasPrefix(key, "sk_live_") || strings.HasPrefix(key, "rk_live_")
 	mode := "TEST"
-	if strings.HasPrefix(key, "sk_live_") || strings.HasPrefix(key, "rk_live_") {
+	if live {
 		mode = "LIVE"
 	}
 	fmt.Printf("Provisioning Bowrain billing in %s mode\n\n", mode)
 
-	ctx := context.Background()
-	sc := stripe.NewClient(key)
+	return provision(context.Background(), stripe.NewClient(key), *webhookURL, *env, live)
+}
 
+// provision creates what is missing in the account and prints the configuration
+// of the server. Without a default portal configuration it does the rest first
+// and then returns an error with the step to do by hand.
+func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, live bool) error {
 	proProduct, err := ensureProduct(ctx, sc, "Bowrain Pro", "pro")
 	if err != nil {
 		return err
@@ -156,11 +164,16 @@ func run() error {
 	}
 
 	var webhookSecret string
-	if *webhookURL != "" {
-		webhookSecret, err = ensureWebhook(ctx, sc, *webhookURL)
+	if webhookURL != "" {
+		webhookSecret, err = ensureWebhook(ctx, sc, webhookURL)
 		if err != nil {
 			return err
 		}
+	}
+
+	portalErr := ensurePortal(ctx, sc, wantedPortal(proProduct, proPrice, teamProduct, teamPrice))
+	if portalErr != nil && !errors.Is(portalErr, errNoDefaultPortal) {
+		return portalErr
 	}
 
 	fmt.Println("\n--- Configuration ---")
@@ -169,23 +182,23 @@ func run() error {
 	fmt.Printf("STRIPE_CREDIT_PRICE_ID=%s\n", packPrice)
 	if webhookSecret != "" {
 		fmt.Printf("STRIPE_WEBHOOK_SECRET=%s\n", webhookSecret)
-	} else if *webhookURL == "" {
+	} else if webhookURL == "" {
 		fmt.Println("STRIPE_WEBHOOK_SECRET=  (no -webhook-url given; for local testing use `stripe listen`, which prints its own secret)")
 	} else {
 		fmt.Println("STRIPE_WEBHOOK_SECRET=  (endpoint already existed: Stripe only reveals the signing secret at creation; read it from the dashboard, or delete and re-create the endpoint)")
 	}
 
-	if *env != "" {
-		printSSM(*env, proPrice, teamPrice, packPrice, webhookSecret)
+	if env != "" {
+		printSSM(env, proPrice, teamPrice, packPrice, webhookSecret)
 	}
 
-	fmt.Println("\nRemaining dashboard steps (not API-configurable):")
-	fmt.Println("  - Billing → Automatic collection: enable smart retries, and cancel the")
-	fmt.Println("    subscription after the final retry. That is what turns a failed payment")
-	fmt.Println("    into customer.subscription.deleted, which is the only thing that")
-	fmt.Println("    downgrades a past_due workspace (AD-018).")
-	fmt.Println("  - Customer portal: allow customers to update payment methods, cancel, and")
-	fmt.Println("    change the Team seat quantity (the quantity IS the seat count).")
+	fmt.Println("\nStep to do in the Stripe Dashboard:")
+	fmt.Println("  - Billing > Automatic collection: turn on smart retries, and cancel the")
+	fmt.Println("    subscription after the last retry. A workspace with a failed payment")
+	fmt.Println("    keeps its plan until Stripe cancels the subscription.")
+	if portalErr != nil {
+		return fmt.Errorf("%w. Open %s, press Save, and run this command again", portalErr, portalPage(live))
+	}
 	return nil
 }
 
@@ -195,7 +208,7 @@ func run() error {
 func ensureProduct(ctx context.Context, sc *stripe.Client, name, kind string) (string, error) {
 	for p, err := range sc.V1Products.List(ctx, &stripe.ProductListParams{
 		Limit: stripe.Int64(100),
-	}) {
+	}).All(ctx) {
 		if err != nil {
 			return "", fmt.Errorf("list products: %w", err)
 		}
@@ -235,7 +248,7 @@ func ensurePrice(ctx context.Context, sc *stripe.Client, spec priceSpec) (string
 	for p, err := range sc.V1Prices.List(ctx, &stripe.PriceListParams{
 		LookupKeys: []*string{stripe.String(spec.lookupKey)},
 		Limit:      stripe.Int64(1),
-	}) {
+	}).All(ctx) {
 		if err != nil {
 			return "", fmt.Errorf("list prices for %s: %w", spec.lookupKey, err)
 		}
@@ -288,7 +301,7 @@ func ensureMeter(ctx context.Context, sc *stripe.Client) error {
 	for m, err := range sc.V1BillingMeters.List(ctx, &stripe.BillingMeterListParams{
 		Status: stripe.String("active"),
 		Limit:  stripe.Int64(100),
-	}) {
+	}).All(ctx) {
 		if err != nil {
 			return fmt.Errorf("list meters: %w", err)
 		}
@@ -331,7 +344,7 @@ func ensureMeter(ctx context.Context, sc *stripe.Client) error {
 func ensureWebhook(ctx context.Context, sc *stripe.Client, url string) (string, error) {
 	for w, err := range sc.V1WebhookEndpoints.List(ctx, &stripe.WebhookEndpointListParams{
 		Limit: stripe.Int64(100),
-	}) {
+	}).All(ctx) {
 		if err != nil {
 			return "", fmt.Errorf("list webhook endpoints: %w", err)
 		}

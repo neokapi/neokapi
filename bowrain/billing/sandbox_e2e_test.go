@@ -48,14 +48,14 @@ func TestSandboxE2E_RealCheckoutSessions(t *testing.T) {
 
 	// Pro: single-seat subscription checkout, carrying the metadata the webhook
 	// routes on (workspace_id + plan) — the exact shape HandleCreateCheckout sends.
-	proURL, err := client.CreateCheckoutSessionWithOptions(cust, proPrice, okURL, cancelURL,
+	proURL, err := client.CreateCheckoutSessionWithOptions(ctx, cust, proPrice, okURL, cancelURL,
 		CheckoutOptions{Metadata: map[string]string{"workspace_id": "ws-sandbox", "plan": "pro"}})
 	require.NoError(t, err, "create Pro checkout session")
 	assert.Contains(t, proURL, "checkout.stripe.com", "Pro checkout URL")
 	t.Logf("Pro checkout (pay with 4242 4242 4242 4242): %s", proURL)
 
 	// Team: per-seat plan — the seat count rides as the subscription quantity.
-	teamURL, err := client.CreateCheckoutSessionWithOptions(cust, teamPrice, okURL, cancelURL,
+	teamURL, err := client.CreateCheckoutSessionWithOptions(ctx, cust, teamPrice, okURL, cancelURL,
 		CheckoutOptions{Quantity: 5, Metadata: map[string]string{"workspace_id": "ws-sandbox", "plan": "team", "seats": "5"}})
 	require.NoError(t, err, "create Team checkout session")
 	assert.Contains(t, teamURL, "checkout.stripe.com", "Team checkout URL")

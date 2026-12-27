@@ -56,6 +56,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	mcpserver "github.com/neokapi/neokapi/bowrain/server/mcp"
 	"github.com/neokapi/neokapi/bowrain/service"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	bwblockstore "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	coreblockstore "github.com/neokapi/neokapi/core/blockstore"
@@ -427,7 +428,7 @@ type Server struct {
 
 	// custodyLocks has a lock per workspace for a change of its custodians, and
 	// the places for the database connections of those locks.
-	custodyLocks sync.Map // map[string]chan struct{}, and custodyConnsKey{}
+	custodyLocks storage.KeyLocks
 
 	// planSnapshots keeps the review plan's snapshots fresh; nil when the
 	// content store keeps none, and the plan then counts on each request.
@@ -1085,6 +1086,7 @@ func NewServer(cfg Config) *Server {
 		s.StripeClient = billing.NewStripeClient(cfg.StripeSecretKey)
 		if cfg.StripeWebhookSecret != "" && s.BillingStore != nil {
 			s.WebhookHandler = billing.NewWebhookHandler(s.BillingStore, cfg.StripeWebhookSecret)
+			s.WebhookHandler.SetSubscriptionReader(s.StripeClient)
 			// Wire plan syncer so webhooks update workspace.plan.
 			if s.AuthStore != nil {
 				s.WebhookHandler.SetPlanSyncer(s.planSyncer())

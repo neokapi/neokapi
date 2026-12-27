@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/stripe/stripe-go/v82"
-	"github.com/stripe/stripe-go/v82/webhook"
+	"github.com/stripe/stripe-go/v87"
+	"github.com/stripe/stripe-go/v87/webhook"
 )
 
 // recordingStore wraps mockBillingStore to capture calls for webhook tests.
@@ -512,6 +512,7 @@ func TestNewWebhookHandler(t *testing.T) {
 // idempotency guard.
 func signWebhook(t *testing.T, secret string, event stripe.Event) ([]byte, string) {
 	t.Helper()
+	event.Object = "event" // stripe-go rejects a payload without it
 	payload, err := json.Marshal(event)
 	require.NoError(t, err)
 	ts := time.Now()
