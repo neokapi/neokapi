@@ -17,8 +17,10 @@ const easOwner = process.env.EXPO_OWNER ?? "neokapi";
 
 // The web domain whose apple-app-site-association file lists this app
 // (bowrain/apps/web/public/.well-known/). Universal links and the https
-// sign-in redirect resolve against it.
-const webDomain = "app.bowrain.cloud";
+// sign-in redirect resolve against it. iOS and Maestro make requests to this
+// domain, so a build for a local check sets BOWRAIN_LINK_DOMAIN=localhost. A
+// build for the store leaves the variable unset.
+const webDomain = process.env.BOWRAIN_LINK_DOMAIN || "app.bowrain.cloud";
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
