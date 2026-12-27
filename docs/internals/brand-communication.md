@@ -305,5 +305,12 @@ project's context on the Bowrain project and bound project-wide by
 `defaults.voice` in the root `kapi.yaml`; keep the two in step. `make check-docs-prose` runs `kapi check` over both documentation sites,
 and the READMEs under that profile, and `make check-governed-prose` does the
 same for the package and installer descriptions and the product lines; both run in the `reference-data-drift.yml` workflow.
+`make check-app-wording` checks the texts of the apps, the landing page, the
+command help and the sites' own pages for plain wording, in the `l10n.yml`
+workflow after the extract.
+
+The plain-wording check finds the verbs on its list. `make verb-sweep` reads the
+same texts with a sentence parser before a release and lists each verb that has a
+thing as its subject and that `scripts/verb-sweep/verbs.yaml` does not hold.
 `scripts/check-vocabulary.sh` sweeps the retired vocabulary in `make lint`,
 `make pre-push` and the *Repo guards* CI job.
