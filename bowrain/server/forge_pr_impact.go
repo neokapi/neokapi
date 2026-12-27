@@ -8,9 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,10 +19,10 @@ import (
 	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/bowrain/connector"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/primpact"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
@@ -41,8 +39,9 @@ import (
 // the project's content: blocks added, changed and removed per collection, the
 // texts it writes with a link to each, and per target language the blocks to
 // translate and how many content memory covers. The server reads the changed
-// files through the GitHub App, at the head commit, with the readers a forge
-// ingest uses, and diffs them against the blocks the base branch's stream holds.
+// files through the GitHub App, at the head commit, as the source of the
+// project's blocks reads them (forge_pr_content.go), and diffs them against the
+// blocks of the base branch's stream.
 // Nothing in this path calls an AI provider, starts a run or writes content: a
 // pull request from a fork gets exactly what the App can read, and nothing more.
 
@@ -262,7 +261,11 @@ func (s *Server) runPRImpact(cfg bstore.ConnectorConfig, ev forge.PullRequestEve
 		}
 	}
 
-	rep, err := s.buildPRImpact(ctx, cfg, proj, ev, projectURL)
+	var rep primpact.Report
+	err := observe.Contain(ctx, "pull request impact", func() (err error) {
+		rep, err = s.buildPRImpact(ctx, cfg, proj, ev, projectURL)
+		return err
+	})
 	if s.prSuperseded(ctx, ev) {
 		complete("neutral", forge.CheckRunOutput{
 			Title:   "Superseded",
@@ -452,52 +455,12 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 	}
 	rep.Truncated = truncated
 
-	items, err := s.ContentStore.ListItems(ctx, projectID, "main")
-	if err != nil {
-		return rep, fmt.Errorf("list items: %w", err)
-	}
-	byName := make(map[string]*platstore.Item, len(items))
-	generatedFrom := map[string]bool{} // a source file the project builds items from
-	dirCollections := map[string]map[string]bool{}
-	for _, it := range items {
-		byName[it.Name] = it
-		if src := it.Properties[platstore.ItemPropSourcePath]; src != "" && src != it.Name {
-			generatedFrom[src] = true
-		}
-		dir := path.Dir(it.Name)
-		if dirCollections[dir] == nil {
-			dirCollections[dir] = map[string]bool{}
-		}
-		dirCollections[dir][it.CollectionID] = true
-	}
-
-	patterns := forge.DefaultContentPatterns()
-	if p := strings.TrimSpace(cfg.Config["patterns"]); p != "" {
-		patterns = strings.Split(p, ",")
-	}
-	targets := map[string]bool{}
-	for _, l := range proj.TargetLanguages {
-		targets[strings.ToLower(string(l))] = true
-		targets[strings.ToLower(strings.ReplaceAll(string(l), "-", "_"))] = true
-	}
-
-	names := map[string]string{}
-	collectionName := func(id string) string {
-		if id == "" {
-			return ""
-		}
-		if n, ok := names[id]; ok {
-			return n
-		}
-		n := id
-		if c, err := s.ContentStore.GetCollection(ctx, projectID, id); err == nil && c != nil && c.Name != "" {
-			n = c.Name
-		}
-		names[id] = n
-		return n
-	}
-
 	redaction := s.newPRRedaction(ev, files, truncated)
+	content, err := s.newPRContent(ctx, cfg, proj, redaction.head, files)
+	if err != nil {
+		return rep, err
+	}
+	rep.ManifestNotUsed, rep.ManifestOfLastPush = content.unused, content.lastPush
 	rows := map[string]*primpact.CollectionImpact{}
 	slug := s.workspaceSlugOf(ctx, proj.WorkspaceID)
 	open := func(at passage.Address) string {
@@ -507,40 +470,20 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 	var heldAt []string // the document the project holds each of them in, or ""
 	reads := 0
 	for _, f := range files {
+		if err := ctx.Err(); err != nil {
+			return rep, err
+		}
 		p := f.Filename
-		baseName := p
-		if f.PreviousFilename != "" {
-			baseName = f.PreviousFilename
+		pl, ok := content.place(f)
+		if !ok {
+			continue
 		}
-		item := byName[baseName]
-		if item == nil {
-			item = byName[p]
-		}
-
-		var collectionID string
-		switch {
-		case item != nil:
-			collectionID = item.CollectionID
-		case generatedFrom[p]:
+		if pl.needsBuild {
 			rep.NotRead = append(rep.NotRead, primpact.NotRead{Path: p,
 				Reason: "the project builds content from this file, which needs the project's own build"})
 			continue
-		default:
-			// A file the stream does not hold is new content only when it is
-			// a content file beside content the project already holds.
-			if f.Status == "removed" || !forge.MatchesContentPatterns(patterns, p) || looksLikeTargetFile(p, targets) {
-				continue
-			}
-			ids := dirCollections[path.Dir(p)]
-			if len(ids) == 0 {
-				continue
-			}
-			if len(ids) == 1 {
-				for id := range ids {
-					collectionID = id
-				}
-			}
 		}
+		item := pl.item
 
 		var base []*model.Block
 		held := map[*model.Block]passage.Address{}
@@ -559,7 +502,7 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 			}
 		}
 		var head []*model.Block
-		if f.Status != "removed" {
+		if pl.head {
 			if f.Status == "added" {
 				why, err := redaction.checkRemoved(ctx)
 				if err != nil {
@@ -591,19 +534,22 @@ func (s *Server) buildPRImpact(ctx context.Context, cfg bstore.ConnectorConfig, 
 				rep.NotRead = append(rep.NotRead, primpact.NotRead{Path: p, Reason: "the GitHub App could not read it"})
 				continue
 			}
-			head, err = s.readPRFile(ctx, p, raw)
+			head, err = content.read(ctx, pl, raw)
 			if err != nil {
-				rep.NotRead = append(rep.NotRead, primpact.NotRead{Path: p, Reason: "the server has no reader for it"})
+				reason := "the server could not read it"
+				if errors.Is(err, errNoPRReader) {
+					reason = "the server has no reader for it"
+				}
+				rep.NotRead = append(rep.NotRead, primpact.NotRead{Path: p, Reason: reason})
 				continue
 			}
 		}
 
 		d := primpact.Diff(base, head)
-		name := collectionName(collectionID)
-		row := rows[name]
+		row := rows[pl.collection]
 		if row == nil {
-			row = &primpact.CollectionImpact{Name: name}
-			rows[name] = row
+			row = &primpact.CollectionImpact{Name: pl.collection}
+			rows[pl.collection] = row
 		}
 		row.Add(d)
 		for _, w := range d.Written {
@@ -818,53 +764,6 @@ func (s *Server) prImpactMemory(ctx context.Context, cfg bstore.ConnectorConfig,
 		tb = t
 	}
 	return tm, tb
-}
-
-// readPRFile extracts a file's blocks with the reader a forge ingest uses:
-// the file connector over a scratch directory holding the one file.
-func (s *Server) readPRFile(ctx context.Context, rel string, raw []byte) ([]*model.Block, error) {
-	dir, err := os.MkdirTemp("", "bowrain-pr-impact-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(dir)
-	clean := path.Clean("/" + rel)[1:]
-	if clean == "" || clean != rel {
-		return nil, fmt.Errorf("unsafe path %q", rel)
-	}
-	abs := filepath.Join(dir, filepath.FromSlash(clean))
-	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(abs, raw, 0o600); err != nil {
-		return nil, err
-	}
-	fc, err := connector.NewFileConnector(s.FormatRegistry, map[string]string{"path": dir})
-	if err != nil {
-		return nil, err
-	}
-	items, err := fc.Fetch(ctx, platconn.FetchOptions{Paths: []string{clean}})
-	if err != nil {
-		return nil, err
-	}
-	var blocks []*model.Block
-	for _, it := range items {
-		blocks = append(blocks, it.Blocks...)
-	}
-	return blocks, nil
-}
-
-// looksLikeTargetFile reports whether a path names one of the project's
-// target languages as a file name or directory, such as locales/fr.json or
-// docs/fr/intro.md. Such a file holds translations, not source.
-func looksLikeTargetFile(p string, targets map[string]bool) bool {
-	for seg := range strings.SplitSeq(strings.ToLower(p), "/") {
-		stem := strings.TrimSuffix(seg, path.Ext(seg))
-		if targets[seg] || targets[stem] {
-			return true
-		}
-	}
-	return false
 }
 
 // prCommentRequest is the body of PUT /:ws/connectors/:id/pull-request-comment.

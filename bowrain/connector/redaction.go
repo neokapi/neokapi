@@ -85,7 +85,7 @@ func ManifestsOf(paths []string) []string {
 }
 
 // maxManifestBytes bounds a kapi.yaml the server reads.
-const maxManifestBytes = 1 << 20
+const maxManifestBytes = coreproj.MaxManifestBytes
 
 // manifestsAbove is ManifestsOf for the files at paths, by the path each is
 // named by and by the one its links lead to.

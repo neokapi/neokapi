@@ -61,6 +61,25 @@ out:
 
 :::
 
+### Which files count {#which-files-count}
+
+The report covers the files the pull request changes. Which of them count, and how Bowrain
+reads them, depends on where the project's content comes from:
+
+| Content from | Files that count | How a file is read |
+| --- | --- | --- |
+| `kapi push` | The files a content item in your `kapi.yaml` matches | With the format and the settings in `kapi.yaml` |
+| The connection | The files that match the patterns of the connection, in a folder with content of the project. Files of a package manager, such as `package.json`, never count | With the standard reader for the file type |
+
+- When the pull request changes `kapi.yaml`, the report uses the changed version. It still
+  covers only the files the pull request changes.
+- Files under `exclude`, and files declared with `comments: {only: true}`, do not count.
+- When `kapi.yaml` in the pull request is not valid, the report uses the one of the last push
+  and has a note about it. Before the first push, the files are selected and read as in the
+  second row.
+- A file that needs a plugin or your own build is listed under **Not read here**. To include
+  it, use [the preview](#the-preview).
+
 ### Post it as a comment {#comment}
 
 Pick the project, open **Connections** in **Settings**, and set **Pull request comment**:
