@@ -190,6 +190,17 @@ reports it as moved (`filehome.ErrMoved`). If the destination already has the
 bytes the run produced, the runner leaves it alone. A tool or writer error
 discards the staged file, so a failed run leaves no partial destination.
 
+A step can leave a Part out of the run, and no later step receives it
+([the tool system](tool-system.md)). If the writer writes over the layout of
+the input, the runner puts the Part back in its place before the writer, as the
+step received it. The file then keeps the text, and the run reports it by its
+number in the document (`FileRunnerConfig.LeftOut`). If the output has another
+format, the writer never receives the Part.
+
+The runner never puts back a text that a later `redact` step has yet to read, or
+one with withheld values that a later `unredact` step has yet to restore. The
+run fails with an error that lists the texts by number, and writes no file.
+
 A run with no target language can write the file it reads (`Document.Edits`).
 Before its first tool starts, the runner checks whether the writer can edit that
 file in place (`format.CheckEdit`, [the format

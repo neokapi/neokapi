@@ -537,6 +537,7 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 		TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(a.TargetLang)),
 		Home:            home,
 		Documents:       docs,
+		LeftOut:         warnKeptTexts(cmd.ErrOrStderr()),
 	})
 
 	if processOnly {
@@ -1185,6 +1186,7 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 		SeedBlockState: a.readHook(projRoot),
 		Home:           home,
 		Documents:      docs,
+		LeftOut:        warnKeptTexts(cmd.ErrOrStderr()),
 
 		TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(a.TargetLang)),
 	})
@@ -3214,7 +3216,7 @@ func reportFailedDrafts(cmd Command, tools []tool.Tool) {
 			continue
 		}
 		for _, f := range r.FailedDrafts() {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was rejected (%s)\n", f.Label(), f.Reason)
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was rejected (%s)\n", termtext.Plain(f.Label(), maxReason), termtext.Plain(f.Reason, maxReason))
 		}
 	}
 }
