@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 )
@@ -121,7 +120,7 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound
 }
 
-// maxFileBytes bounds one file read through the contents API.
+// maxFileBytes bounds one file read from a repository.
 const maxFileBytes = 5 << 20
 
 // installationCall makes one REST call as an installation and returns the
@@ -205,19 +204,6 @@ func (a *GitHubApp) PullRequestFiles(ctx context.Context, installationID int64, 
 			return files, false, nil
 		}
 	}
-}
-
-// FileAt reads one file of a repository at a commit through the contents API.
-// A commit of a fork's pull request is readable through the base repository,
-// so the read needs no access to the fork.
-func (a *GitHubApp) FileAt(ctx context.Context, installationID int64, repoPath, filePath, ref string) ([]byte, error) {
-	escaped := make([]string, 0, 8)
-	for seg := range strings.SplitSeq(filePath, "/") {
-		escaped = append(escaped, url.PathEscape(seg))
-	}
-	return a.installationCall(ctx, installationID, http.MethodGet,
-		fmt.Sprintf("/repos/%s/contents/%s?ref=%s", repoPath, strings.Join(escaped, "/"), url.QueryEscape(ref)),
-		"application/vnd.github.raw+json", nil, maxFileBytes)
 }
 
 // CheckRunOutput is the title and markdown summary a check run shows.
