@@ -18,15 +18,21 @@ import (
 
 // telemetryAnswerWait is how long a command waits for the answer. A program
 // that runs kapi in a terminal of its own would otherwise wait for ever.
-const telemetryAnswerWait = 60 * time.Second
+const telemetryAnswerWait = 30 * time.Second
 
-// telemetryQuestion gives the same facts as the dialog of Kapi Desktop
-// (TelemetryDialog.tsx), because one answer counts for both programs.
-const telemetryQuestion = `
-kapi can send which screens, commands and formats you use. It never sends your
-texts, file names or project names. This shows us what to improve and what to
-remove. You can change this at any time: ` + telemetryDocsURL + `
+// telemetryFacts is the text above the question. One answer counts for both
+// programs, so the dialog of Kapi Desktop has the same sentences
+// (TelemetryDialog.tsx), and a test compares the two.
+const telemetryFacts = `kapi can send us which commands, options, formats and screens you use, and
+where you click on three of the screens. Your texts, file names and project
+names are never sent. We use this to improve what people use and to remove what
+nobody needs.`
+
+const telemetryQuestion = "\n" + telemetryFacts + `
+Details, and how to change it: ` + telemetryDocsURL + `
 Send usage data to help improve kapi? [y/N] `
+
+const telemetryAnswerLater = "To answer later: kapi telemetry on, or kapi telemetry off"
 
 // mayAskTelemetry reports whether a command that has ended is a place for the
 // question: a person ran it at a terminal, it succeeded, and it printed text. A
@@ -74,9 +80,9 @@ func terminalIsFree() bool {
 }
 
 // askTelemetry prints the question once on out, reads the answer from in, and
-// stores it. Enter counts as no. No answer within wait, or a line that is no
-// answer, leaves the question open.
-func askTelemetry(cfg *config.AppConfig, in io.Reader, out io.Writer, wait time.Duration) {
+// stores it. Enter counts as no. No answer within wait, a signal on interrupt
+// (Ctrl-C), or a line that is no answer leaves the question open.
+func askTelemetry(cfg *config.AppConfig, in io.Reader, out io.Writer, wait time.Duration, interrupt <-chan os.Signal) {
 	// Counted before it is printed, so an interrupted question counts too.
 	if err := telemetry.CountAsk(cfg); err != nil {
 		return
@@ -93,15 +99,14 @@ func askTelemetry(cfg *config.AppConfig, in io.Reader, out io.Writer, wait time.
 		line <- strings.ToLower(strings.TrimSpace(text))
 	}()
 	var answer string
+	answered := false
 	select {
-	case text, ok := <-line:
-		if !ok {
-			fmt.Fprintln(out, "\nNo answer. Nothing is sent.")
-			return
-		}
-		answer = text
+	case answer, answered = <-line:
+	case <-interrupt:
 	case <-time.After(wait):
-		fmt.Fprintln(out, "\nNo answer. Nothing is sent.")
+	}
+	if !answered {
+		fmt.Fprintln(out, "\nNo answer. Nothing is sent. "+telemetryAnswerLater)
 		return
 	}
 
@@ -119,6 +124,6 @@ func askTelemetry(cfg *config.AppConfig, in io.Reader, out io.Writer, wait time.
 		}
 		fmt.Fprintln(out, "Nothing is sent, and you do not get this question again.")
 	default:
-		fmt.Fprintln(out, "That is not a yes or a no. Nothing is sent.")
+		fmt.Fprintln(out, "That is not a yes or a no. Nothing is sent. "+telemetryAnswerLater)
 	}
 }

@@ -179,4 +179,7 @@ func (a *App) GetAIActivity(limit int) AIActivityResult {
 }
 
 // ClearAIActivity empties the log.
-func (a *App) ClearAIActivity() { a.aiActivity.clear() }
+func (a *App) ClearAIActivity() {
+	a.actionUsed("clear_ai_activity")
+	a.aiActivity.clear()
+}

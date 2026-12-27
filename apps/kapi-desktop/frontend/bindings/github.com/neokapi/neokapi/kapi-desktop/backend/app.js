@@ -2705,7 +2705,8 @@ export function RenderFormatConfig(formatName, config, outputFormat) {
  * ReportUsage records an event of the frontend after a yes, and nothing before
  * one. The telemetry package drops an event or a value that is not in its
  * lists. The formats that the app has read and written since the last report go
- * into an event of their own.
+ * into an event of their own. An action is counted with those of the backend
+ * (actionUsed).
  * @param {string} event
  * @param {{ [_ in string]?: any }} fields
  * @returns {$CancellablePromise<void>}

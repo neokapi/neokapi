@@ -62,6 +62,8 @@ func TestAValueOutsideTheListIsNeverSent(t *testing.T) {
 		{EventFlowCompleted, "duration_bucket", secret, nil},
 		{EventFormatsUsed, "formats_read", []string{secret}, []any{"plugin"}},
 		{EventFormatsUsed, "formats_written", []string{secret}, []any{"plugin"}},
+		{EventActionUsed, "action", secret, nil},
+		{EventActionUsed, "calls", secret, nil},
 	}
 	tested := map[string]bool{}
 	for _, tt := range tests {
@@ -144,6 +146,19 @@ func TestFormatUseCollectsEachFormatOnce(t *testing.T) {
 	assert.Empty(t, written)
 }
 
+func TestActionUseCountsUntilItIsTaken(t *testing.T) {
+	var u ActionUse
+	assert.Zero(t, u.Age())
+	u.Used("approve")
+	u.Used("approve")
+	u.Used("run_checks")
+	u.Used(secret)
+	assert.Positive(t, u.Age())
+	assert.Equal(t, map[string]int{"approve": 2, "run_checks": 1}, u.Take())
+	assert.Empty(t, u.Take())
+	assert.Zero(t, u.Age())
+}
+
 // docsPage tells people what kapi sends, so its tables list the events and
 // fields of Events, no more and no fewer.
 const docsPage = "../../web/docs/reference/telemetry.md"
@@ -213,7 +228,7 @@ func TestTheEmbeddedListsAreFilled(t *testing.T) {
 	n := ShippedNames()
 	for name, list := range map[string][]string{
 		"commands": n.Commands, "options": n.Options, "formats": n.Formats,
-		"flows": n.Flows, "mcp_tools": n.MCPTools, "routes": Routes(),
+		"flows": n.Flows, "mcp_tools": n.MCPTools, "routes": Routes(), "actions": Actions(),
 	} {
 		assert.NotEmpty(t, list, name)
 		assert.True(t, slices.IsSorted(list), name)

@@ -39,8 +39,9 @@ var (
 	endpoint string
 )
 
-// DefaultEndpoint is the ingestion host of a build that sets no endpoint.
-const DefaultEndpoint = "https://eu.i.posthog.com"
+// DefaultEndpoint receives the events of a build that sets no endpoint. It is an
+// address of ours, which passes them on to PostHog in the EU.
+const DefaultEndpoint = "https://relay.bowrain.cloud"
 
 // Environment variables that turn telemetry off.
 const (
@@ -185,9 +186,9 @@ func DurationBucket(d time.Duration) string {
 	}
 }
 
-// resolvedEndpoint returns the ingestion host: the ldflags override when
-// set, else DefaultEndpoint.
-func resolvedEndpoint() string {
+// Endpoint returns the address that receives the events: the one set
+// with -ldflags, else DefaultEndpoint.
+func Endpoint() string {
 	if endpoint != "" {
 		return strings.TrimRight(endpoint, "/")
 	}

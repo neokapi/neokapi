@@ -92,6 +92,7 @@ func (a *App) GetProjectFilters(tabID string) (ProjectFilters, error) {
 
 // SaveProjectFilter saves a filter in its requested scope and returns its ID.
 func (a *App) SaveProjectFilter(tabID string, f ProjectFilter) (*ProjectFilter, error) {
+	a.actionUsed("save_filter")
 	if f.ID == "" {
 		f.ID = id.New()
 	}
@@ -113,6 +114,7 @@ func (a *App) SaveProjectFilter(tabID string, f ProjectFilter) (*ProjectFilter, 
 
 // DeleteProjectFilter deletes the filter and clears its active selection.
 func (a *App) DeleteProjectFilter(tabID, filterID string) error {
+	a.actionUsed("delete_filter")
 	return a.editFilters(tabID, false, func(next *filterSettings) {
 		next.remove(filterID)
 		if next.local.Active == filterID {
@@ -123,6 +125,7 @@ func (a *App) DeleteProjectFilter(tabID, filterID string) error {
 
 // SetActiveFilter records the selection for this checkout. An empty ID clears it.
 func (a *App) SetActiveFilter(tabID, filterID string) error {
+	a.actionUsed("select_filter")
 	return a.editFilters(tabID, false, func(next *filterSettings) {
 		next.local.Active = filterID
 	})

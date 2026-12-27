@@ -121,6 +121,7 @@ func (a *App) recordChecked(tabID string, r *readerRead) {
 // answers with the file read again. A fix the service refuses is set aside
 // with its reason, and the rest are applied without it.
 func (a *App) FixFile(tabID, relPath string) (*screentypes.ReaderFileDTO, error) {
+	a.actionUsed("fix_file")
 	r, err := a.readerRead(tabID, relPath)
 	if err != nil {
 		return nil, err

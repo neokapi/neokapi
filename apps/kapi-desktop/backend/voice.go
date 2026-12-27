@@ -338,6 +338,7 @@ func (a *App) VoiceStarterPack(name string) (*coreprofile.VoiceProfile, error) {
 //
 // A person is at the keyboard, so the operation is recorded as theirs.
 func (a *App) SaveVoiceProfile(tabID, profileName string, profile coreprofile.VoiceProfile) (*VoiceSaveResult, error) {
+	a.actionUsed("edit_voice")
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return nil, fmt.Errorf("project tab %q not found", tabID)

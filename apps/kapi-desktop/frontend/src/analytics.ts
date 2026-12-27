@@ -9,7 +9,14 @@
 import { api } from "./hooks/useApi";
 
 /** The events of this window. host/telemetry/events.go lists them with their fields. */
-type UsageEvent = "$pageview" | "flow_run_started" | "flow_run_completed";
+type UsageEvent = "$pageview" | "flow_run_started" | "flow_run_completed" | "app_action_used";
+
+/**
+ * The actions that only this window can count. The backend counts every other
+ * action when the window calls it (backend/telemetry.go). host/telemetry/actions.json
+ * lists them all.
+ */
+type WindowAction = "approve_all_passing";
 
 /**
  * Report the start of the app to the backend, and return whether the app shows
@@ -31,6 +38,11 @@ export function captureEvent(event: UsageEvent, fields: Record<string, string> =
 /** Report a page view. `route` is one of analyticsRoutes() (lib/places.ts). */
 export function capturePageview(route: string): void {
   captureEvent("$pageview", { route });
+}
+
+/** Count one use of an action. The backend sends the counts when the app closes. */
+export function captureAction(action: WindowAction): void {
+  captureEvent("app_action_used", { action });
 }
 
 /** Coarsen the duration of a run into buckets, never the exact time. */

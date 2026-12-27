@@ -304,6 +304,7 @@ func TestTelemetryOnOffStatusCommands(t *testing.T) {
 	status := run("status")
 	assert.Contains(t, status, "Telemetry: off ("+telemetry.ReasonNotAsked+")\n")
 	assert.Contains(t, status, "Your answer: not asked\n")
+	assert.Contains(t, status, "Events go to: "+telemetry.Endpoint())
 	assert.Equal(t, telemetry.NotAsked, consent(), "status asks nothing and stores nothing")
 
 	assert.Contains(t, run("off"), "Telemetry: off ("+telemetry.ReasonConfigOff+")\n")

@@ -121,6 +121,7 @@ func (a *App) GetSettings() AppSettings {
 
 // SaveSettings persists the app settings (theme, tabs, samples, locale).
 func (a *App) SaveSettings(s AppSettings) {
+	a.actionUsed("change_language_settings")
 	a.settings.mu.Lock()
 	defer a.settings.mu.Unlock()
 	a.settings.settings = s
@@ -136,6 +137,7 @@ func (a *App) GetTheme() string {
 
 // SetTheme updates the theme preference.
 func (a *App) SetTheme(theme string) {
+	a.actionUsed("change_theme")
 	a.settings.mu.Lock()
 	defer a.settings.mu.Unlock()
 	a.settings.settings.Theme = theme
@@ -159,6 +161,7 @@ func (a *App) GetUILanguage() string {
 // the SetLocale call re-resolves catalogs, which is cheap (cached MO
 // reads).
 func (a *App) SetUILanguage(lang string) {
+	a.actionUsed("change_app_language")
 	a.settings.mu.Lock()
 	a.settings.settings.UILanguage = lang
 	a.settings.save()
@@ -168,6 +171,7 @@ func (a *App) SetUILanguage(lang string) {
 
 // DismissSamples marks the sample project cards as dismissed.
 func (a *App) DismissSamples() {
+	a.actionUsed("hide_first_steps")
 	a.settings.mu.Lock()
 	defer a.settings.mu.Unlock()
 	a.settings.settings.SamplesDismissed = true
@@ -176,6 +180,7 @@ func (a *App) DismissSamples() {
 
 // DismissStartHere hides the home's Start here steps.
 func (a *App) DismissStartHere() error {
+	a.actionUsed("hide_first_steps")
 	a.settings.mu.Lock()
 	defer a.settings.mu.Unlock()
 	a.settings.settings.StartHereDismissed = true
@@ -184,6 +189,7 @@ func (a *App) DismissStartHere() error {
 
 // RestoreStartHere shows the home's Start here steps again.
 func (a *App) RestoreStartHere() error {
+	a.actionUsed("show_first_steps")
 	a.settings.mu.Lock()
 	defer a.settings.mu.Unlock()
 	a.settings.settings.StartHereDismissed = false
@@ -193,6 +199,7 @@ func (a *App) RestoreStartHere() error {
 // DismissOverviewSteps hides the first steps on the Overview of a tab's project, for
 // that project on this machine.
 func (a *App) DismissOverviewSteps(tabID string) error {
+	a.actionUsed("hide_first_steps")
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return fmt.Errorf("project tab %q not found", tabID)

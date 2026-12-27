@@ -124,6 +124,15 @@ func TestResolveLattice(t *testing.T) {
 	}
 }
 
+// The release workflow sets a key and no endpoint, so its programs use this one.
+func TestTheDefaultEndpointIsTheRelay(t *testing.T) {
+	Configure("phc_test", "")
+	t.Cleanup(func() { Configure("", "") })
+	assert.Equal(t, "https://relay.bowrain.cloud", Endpoint())
+	Configure("phc_test", "http://127.0.0.1:8941/")
+	assert.Equal(t, "http://127.0.0.1:8941", Endpoint())
+}
+
 func TestDurationBucket(t *testing.T) {
 	tests := []struct {
 		d    time.Duration

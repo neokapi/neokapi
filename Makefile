@@ -26,7 +26,8 @@ export VERSION_PKG := github.com/neokapi/neokapi/core/version
 # Usage data, sent only after a person says yes: a build with a PostHog project
 # key can send it, and a build without one never does. release.yml sets the key
 # in its own ldflags. For a make build, set KAPI_POSTHOG_KEY, and
-# KAPI_POSTHOG_ENDPOINT for another host (a local server in a test).
+# KAPI_POSTHOG_ENDPOINT for another address than telemetry.DefaultEndpoint, such
+# as a local server in a test.
 export TELEMETRY_PKG := github.com/neokapi/neokapi/host/telemetry
 LDFLAGS_X := -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).BuildDate=$(BUILD_DATE)
 ifneq ($(strip $(KAPI_POSTHOG_KEY)),)

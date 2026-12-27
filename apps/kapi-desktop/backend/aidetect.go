@@ -84,6 +84,7 @@ func (a *App) DetectAIProviders() AIDetectionResult {
 // the flow runner and review AI already read (shared ai.provider/ai.model).
 // One click from a detected card → configured.
 func (a *App) SelectAIProvider(providerID, model string) error {
+	a.actionUsed("select_ai_provider")
 	providerID = strings.TrimSpace(providerID)
 	if providerID == "" {
 		return errors.New("provider id is required")

@@ -8,11 +8,13 @@ keywords: [telemetry, privacy, analytics, consent, usage data, DO_NOT_TRACK, KAP
 # Telemetry
 
 The kapi command line and Kapi Desktop send usage data only after you say yes.
-You get one question, and your answer counts for both programs. Before a yes,
-nothing is stored for sending, no identifier is made and nothing is sent.
+You get one question, and your answer counts for both programs. Before you
+answer, kapi stores no usage data and sends nothing. It stores only how often it
+has shown the question.
 
-The usage data shows which commands, screens, formats and tools are in use. We
-use it to find what to improve and what to remove.
+The usage data shows which commands, options, formats, screens, flows and agent
+tools are in use. We use it to improve what people use and to remove what nobody
+needs.
 
 Versions up to 1.5.1 have no such question. Their command line sends nothing,
 and their Kapi Desktop sends page views and runs only while you have turned on
@@ -28,7 +30,12 @@ You get the question in one of two places, whichever you use first:
 
 A no is final: neither program shows the question again. If you close the dialog
 or leave the question in the terminal without an answer, you get it once more at
-a later start, and then no more. The terminal waits one minute for an answer.
+a later start, and then no more. The terminal waits 30 seconds for an answer.
+After that, or when you press Ctrl-C, the command ends as it does without the
+question, and kapi prints how to answer later.
+
+The question also covers where you click on three of the screens of Kapi
+Desktop. No version sends this yet.
 
 The command line does not show the question when its input or output is not a
 terminal, when an assistant runs it, in a CI environment, in `kapi mcp`, with
@@ -75,7 +82,8 @@ Kapi Desktop has these events:
 | `$pageview` | You open another page | `route` |
 | `flow_run_started` | A flow or an update starts | `flow` |
 | `flow_run_completed` | A flow or an update ends | `flow`, `outcome`, `duration_bucket` |
-| `formats_used` | You open another page, or a flow starts or ends, after the app has read or written files | `formats_read`, `formats_written` |
+| `formats_used` | You open another page, a flow starts or ends, or the app closes, after the app has read or written files | `formats_read`, `formats_written` |
+| `app_action_used` | The app closes, or once a day while it stays open, once for each action that you used | `action`, `calls` |
 
 There are no others. A test compares these tables with the code.
 
@@ -91,7 +99,8 @@ the list is replaced by the word in the last column, or left out.
 | `formats_read` | The built-in formats that were read, such as `openxml` | `plugin` |
 | `formats_written` | The built-in formats that were written | `plugin` |
 | `tool` | The name of a kapi MCP tool, such as `check_file`, or of a tool of a plugin that we publish | `other`, or `plugin` for a tool of another plugin |
-| `calls` | How often the tool was called in the session | left out |
+| `action` | A fixed name for something that you did in the app, such as `approve`, `run_checks` or `export_flow` | left out |
+| `calls` | How often the tool was called in the session, or how often you used the action | left out |
 | `route` | A fixed name for the page, such as `home` or `projects/checks` | `other` |
 | `flow` | The name of a built-in flow, or `up` for an update of the project | `own`, for a flow that your project defines |
 | `outcome` | `completed`, `failed` or `canceled` | left out |
@@ -106,16 +115,22 @@ the list is replaced by the word in the last column, or left out.
 | `$geoip_disable` | `true`, which turns off the lookup of a place for an address | |
 
 The names of commands, options, formats, flows and tools are in
-[names.json](https://github.com/neokapi/neokapi/blob/main/host/telemetry/names.json),
-and the names of the pages are in
-[routes.json](https://github.com/neokapi/neokapi/blob/main/host/telemetry/routes.json).
+[names.json](https://github.com/neokapi/neokapi/blob/main/host/telemetry/names.json).
+The names of the pages are in
+[routes.json](https://github.com/neokapi/neokapi/blob/main/host/telemetry/routes.json),
+and the names of the actions are in
+[actions.json](https://github.com/neokapi/neokapi/blob/main/host/telemetry/actions.json).
 
-Each event also has the time, an id of its own, and a random identifier. The
-identifier is a random UUID. kapi makes it with the first event after your yes
-and stores it under `telemetry.machine_id` in its configuration file (`kapi
-config path` prints the location). It contains nothing about you or your
-computer. It connects the events of one installation, so that we can count how
-many installations use a feature.
+Each event also has the time and an id of its own.
+
+## The identifier {#identifier}
+
+Each event has a random identifier, a UUID. kapi makes it with the first event
+after your yes and stores it under `telemetry.machine_id` in its configuration
+file (`kapi config path` prints the location). The command line and Kapi Desktop
+use the same one. It contains nothing about you or your computer. It connects the
+events of one installation, so that we can count how many installations use a
+feature.
 
 ## What is never sent {#what-is-never-collected}
 
@@ -127,13 +142,21 @@ many installations use a feature.
 
 Help, shell completion and the `kapi telemetry` commands are not reported.
 
+## Who receives the data {#who-receives-it}
+
+We receive it, through PostHog, a service for usage data. The events go to an
+address of ours, and from there to PostHog in the European Union, which stores
+them for us. `kapi telemetry status` prints the address.
+
+As with every request on the internet, the address receives it from your network
+address. The events have `0.0.0.0` in its place.
+
 ## Delivery {#delivery}
 
 Each event is written to a file under `~/.cache/kapi/telemetry`
 (`$XDG_CACHE_HOME/kapi/telemetry` when that is set). A later command, or Kapi
-Desktop while it runs, sends the waiting events in the background to PostHog in
-the European Union, and deletes the ones that arrived. As every server does, the
-one at PostHog receives the request from your network address.
+Desktop while it runs, sends the waiting events in the background and deletes the
+ones that arrived.
 
 No command waits for the network. An event that was not sent stays in the
 folder for a later command. The folder contains at most 500 events and nothing

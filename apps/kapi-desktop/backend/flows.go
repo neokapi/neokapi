@@ -192,6 +192,11 @@ func (a *App) GetUserFlow(id string) *UserFlowDetail {
 
 // SaveUserFlow persists a flow to ~/.config/kapi/flows/.
 func (a *App) SaveUserFlow(req SaveUserFlowRequest) error {
+	a.actionUsed("edit_flow")
+	return saveUserFlow(req)
+}
+
+func saveUserFlow(req SaveUserFlowRequest) error {
 	dir := userFlowsDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create flows directory: %w", err)
@@ -216,6 +221,7 @@ func (a *App) SaveUserFlow(req SaveUserFlowRequest) error {
 
 // DeleteUserFlow deletes a user flow. Returns error for built-in flows.
 func (a *App) DeleteUserFlow(id string) error {
+	a.actionUsed("delete_flow")
 	for _, def := range flowdef.BuiltInFlows() {
 		if def.ID == id {
 			return fmt.Errorf("cannot delete built-in flow %q", id)
@@ -231,13 +237,14 @@ func (a *App) DeleteUserFlow(id string) error {
 
 // CopyBuiltInFlow creates a user copy of a built-in flow.
 func (a *App) CopyBuiltInFlow(builtInID, newName string) (string, error) {
+	a.actionUsed("copy_flow")
 	detail := a.GetUserFlow(builtInID)
 	if detail == nil {
 		return "", fmt.Errorf("flow %q not found", builtInID)
 	}
 
 	newID := strings.ToLower(strings.ReplaceAll(newName, " ", "-"))
-	if err := a.SaveUserFlow(SaveUserFlowRequest{
+	if err := saveUserFlow(SaveUserFlowRequest{
 		ID:          newID,
 		Name:        newName,
 		Description: detail.Description,
@@ -266,6 +273,7 @@ type AdoptFlowResult struct {
 // the same name, a deduped name ("name-2", …) is used and reported in the
 // result; the existing flow is never overwritten.
 func (a *App) AdoptUserFlowIntoProject(tabID, flowID string) (*AdoptFlowResult, error) {
+	a.actionUsed("add_flow_to_project")
 	detail := a.GetUserFlow(flowID)
 	if detail == nil {
 		return nil, fmt.Errorf("flow %q not found", flowID)
@@ -321,6 +329,7 @@ func dedupeFlowName(requested string, existing map[string]*flow.StepsSpec) (stri
 
 // OpenFlowFileDialog shows a native file dialog to open a flow YAML file.
 func (a *App) OpenFlowFileDialog() (*UserFlowDetail, error) {
+	a.actionUsed("import_flow")
 	if a.app == nil {
 		return nil, nil
 	}
@@ -373,6 +382,7 @@ func (a *App) openFlowFile(path string) (*UserFlowDetail, error) {
 
 // SaveFlowFileDialog shows a native save dialog and writes a flow as YAML.
 func (a *App) SaveFlowFileDialog(name string, steps []flow.FlowStep) error {
+	a.actionUsed("export_flow")
 	if a.app == nil {
 		return nil
 	}

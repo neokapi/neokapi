@@ -71,6 +71,12 @@ func (a *App) RulesDecideView(tabID string) (*screentypes.RulesDecideViewDTO, er
 // Keeping is the first act that gives a folder opened without a recipe its
 // kapi.yaml.
 func (a *App) DecideRule(tabID, id, answer, form, revision string) (*screentypes.RuleDecideResultDTO, error) {
+	switch answer {
+	case host.RuleAnswerKeep:
+		a.actionUsed("keep_suggestion")
+	case host.RuleAnswerDrop:
+		a.actionUsed("drop_suggestion")
+	}
 	op, err := a.decideTab(tabID)
 	if err != nil {
 		return nil, err

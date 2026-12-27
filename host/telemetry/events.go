@@ -23,6 +23,7 @@ const (
 	EventFlowStarted   = "flow_run_started"
 	EventFlowCompleted = "flow_run_completed"
 	EventFormatsUsed   = "formats_used"
+	EventActionUsed    = "app_action_used"
 )
 
 // Event is one event that a program may send. Capture drops an event that is
@@ -88,8 +89,12 @@ var Events = []Event{
 		},
 	},
 	{
-		Name: EventFormatsUsed, Surface: SurfaceDesktop, When: "another page opens, or a flow starts or ends, after the app has read or written files",
+		Name: EventFormatsUsed, Surface: SurfaceDesktop, When: "another page opens, a flow starts or ends, or the app closes, after the app has read or written files",
 		Fields: []Field{formatsField("formats_read"), formatsField("formats_written")},
+	},
+	{
+		Name: EventActionUsed, Surface: SurfaceDesktop, When: "the app closes, or once a day while it stays open, once for each action that was used",
+		Fields: []Field{{Name: "action", Values: Actions}, {Name: "calls"}},
 	},
 }
 

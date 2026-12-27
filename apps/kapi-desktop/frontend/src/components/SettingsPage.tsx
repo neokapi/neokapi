@@ -232,7 +232,7 @@ export function SettingsPage({
                 <SettingsRow
                   label={t("Usage data")}
                   help={t(
-                    "Which screens, commands and formats you use. Never your texts, file names or project names. This counts for the kapi command line too.",
+                    "Which commands, options, formats and screens you use, and where you click on three of the screens. Never your texts, file names or project names. This counts for the kapi command line too.",
                   )}
                 >
                   <Switch

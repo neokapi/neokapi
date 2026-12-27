@@ -527,6 +527,7 @@ func namedResourceDir(kind string) string {
 // open pool leaves the pool on the moved inode, and the replacement would be
 // written by a second one.
 func (a *App) RecoverResource(path string) (string, error) {
+	a.actionUsed("replace_broken_store")
 	if root, ok := projectStoreRoot(path); ok {
 		// The record names the checkout in its resolved spelling; the open
 		// tabs and the engine know it by the spelling it was opened with.
@@ -608,6 +609,7 @@ func (a *App) OpenMemory(path string) (string, error) {
 }
 
 func (a *App) OpenMemoryDialog() (string, error) {
+	a.actionUsed("open_memory_file")
 	if a.app == nil {
 		return "", nil
 	}
@@ -625,6 +627,7 @@ func (a *App) OpenMemoryDialog() (string, error) {
 }
 
 func (a *App) CreateMemory(path string) (string, error) {
+	a.actionUsed("create_memory")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", fmt.Errorf("create directory: %w", err)
 	}
@@ -632,6 +635,7 @@ func (a *App) CreateMemory(path string) (string, error) {
 }
 
 func (a *App) CreateNamedMemory(name string) (string, error) {
+	a.actionUsed("create_memory")
 	dir := namedResourceDir("memory")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("create Memory directory: %w", err)
@@ -759,6 +763,7 @@ func (a *App) GetMemoryEntry(handle, entryID string) *MemoryEntryDTO {
 
 // AddMemoryEntry adds a new multilingual content-memory entry.
 func (a *App) AddMemoryEntry(handle string, req AddMemoryEntryRequest) error {
+	a.actionUsed("add_memory_entry")
 	tm, ok := a.memoryHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("content-memory handle %q not found", handle)
@@ -787,6 +792,7 @@ func (a *App) AddMemoryEntry(handle string, req AddMemoryEntryRequest) error {
 
 // UpdateMemoryEntry updates an existing multilingual content-memory entry.
 func (a *App) UpdateMemoryEntry(handle string, req UpdateMemoryEntryRequest) error {
+	a.actionUsed("edit_memory_entry")
 	tm, ok := a.memoryHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("content-memory handle %q not found", handle)
@@ -829,6 +835,7 @@ func (a *App) UpdateMemoryEntry(handle string, req UpdateMemoryEntryRequest) err
 
 // DeleteMemoryEntry deletes a single content-memory entry.
 func (a *App) DeleteMemoryEntry(handle, entryID string) error {
+	a.actionUsed("delete_memory_entry")
 	tm, ok := a.memoryHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("content-memory handle %q not found", handle)
@@ -838,6 +845,7 @@ func (a *App) DeleteMemoryEntry(handle, entryID string) error {
 
 // DeleteMemoryEntries deletes multiple content-memory entries.
 func (a *App) DeleteMemoryEntries(handle string, entryIDs []string) error {
+	a.actionUsed("delete_memory_entry")
 	tm, ok := a.memoryHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("content-memory handle %q not found", handle)
@@ -1034,6 +1042,7 @@ func (a *App) GetMemoryImportSession(handle, sessionID string) *ImportSessionDTO
 // DeleteMemoryImportSession removes a session; its origins keep pointing at
 // empty session_id (see memory.DeleteImportSession).
 func (a *App) DeleteMemoryImportSession(handle, sessionID string) error {
+	a.actionUsed("delete_memory_import")
 	tm, ok := a.memoryHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("content-memory handle %q not found", handle)
@@ -1069,6 +1078,7 @@ func importSessionToDTO(s memory.ImportSession) ImportSessionDTO {
 // also runs). When TermsHandle is set, each new entity is linked to the terms
 // concept its text matches.
 func (a *App) AnnotateEntities(handle string, req AnnotateEntitiesRequest) (*AnnotateResult, error) {
+	a.actionUsed("mark_entities")
 	tm, ok := a.memoryHandles.Get(handle)
 	if !ok {
 		return nil, fmt.Errorf("content-memory handle %q not found", handle)
@@ -1095,6 +1105,7 @@ func (a *App) AnnotateEntities(handle string, req AnnotateEntitiesRequest) (*Ann
 // import or for entities created with no terms store at hand. An entity
 // already linked is skipped unless force is true.
 func (a *App) ResolveEntityConcepts(memoryHandle, tbHandle string, entryIDs []string, force bool) (int, error) {
+	a.actionUsed("link_entities")
 	tm, ok := a.memoryHandles.Get(memoryHandle)
 	if !ok {
 		return 0, fmt.Errorf("content-memory handle %q not found", memoryHandle)

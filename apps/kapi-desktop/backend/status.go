@@ -301,6 +301,7 @@ type ExtractSkip struct {
 // number and key blocks identically and both leave the context graph rebuilt
 // over them.
 func (a *App) RunExtract(tabID string) (*ExtractResult, error) {
+	a.actionUsed("read_files")
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return nil, fmt.Errorf("project tab %q not found", tabID)

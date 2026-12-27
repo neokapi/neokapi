@@ -5,7 +5,7 @@ const startTelemetry = vi.fn(async (): Promise<boolean | null> => true);
 const reportUsage = vi.fn(async (_event: string, _fields: Record<string, string>) => undefined);
 vi.mock("../hooks/useApi", () => ({ api: { startTelemetry, reportUsage } }));
 
-const { startUsageData, captureEvent, capturePageview, durationBucket } =
+const { startUsageData, captureAction, captureEvent, capturePageview, durationBucket } =
   await import("../analytics");
 
 describe("usage data", () => {
@@ -25,9 +25,11 @@ describe("usage data", () => {
     document.title = "merger.md";
     capturePageview("projects/checks");
     captureEvent("flow_run_started", { flow: "translate" });
+    captureAction("approve_all_passing");
     expect(reportUsage.mock.calls).toEqual([
       ["$pageview", { route: "projects/checks" }],
       ["flow_run_started", { flow: "translate" }],
+      ["app_action_used", { action: "approve_all_passing" }],
     ]);
   });
 

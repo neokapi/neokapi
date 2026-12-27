@@ -10,6 +10,7 @@ import (
 // SaveProjectFlow writes a flow's steps (and their inline options) to the
 // recipe on disk. It is the persist behind the linear flow editor's save.
 func (a *App) SaveProjectFlow(tabID, name string, spec *flow.StepsSpec) error {
+	a.actionUsed("edit_flow")
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	op := a.projects[tabID]
@@ -38,6 +39,7 @@ func (a *App) SaveProjectFlow(tabID, name string, spec *flow.StepsSpec) error {
 // SetDefaultFlow sets the project's defaults.flow, or clears it with an empty
 // name, and writes the recipe. It refuses a name no flow carries.
 func (a *App) SetDefaultFlow(tabID, name string) error {
+	a.actionUsed("select_default_flow")
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	op := a.projects[tabID]
@@ -63,6 +65,7 @@ func (a *App) SetDefaultFlow(tabID, name string) error {
 // stays consistent, and writes it. It refuses an unknown source or a name
 // already taken.
 func (a *App) RenameProjectFlow(tabID, oldName, newName string) error {
+	a.actionUsed("rename_flow")
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	op := a.projects[tabID]

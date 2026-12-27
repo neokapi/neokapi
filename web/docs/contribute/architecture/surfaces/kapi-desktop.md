@@ -1002,7 +1002,10 @@ affect the other.
 The answer to the question about usage data is in the shared configuration file,
 because one answer counts for the CLI and the desktop. The frontend reports an
 event to the Go backend, which sends it with the package that the CLI uses
-(`host/telemetry`). No analytics library runs in the window.
+(`host/telemetry`). The backend counts each action of a person when the frontend
+calls the method for it. A method that changes something is either in the list of
+actions or in a list of exceptions with a reason, and a test compares both lists
+with the methods. No analytics library runs in the window.
 
 ### Reuse of framework primitives {#it-reuses-framework-primitives-rather-than-re-deriving-them}
 

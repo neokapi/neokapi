@@ -14,9 +14,9 @@ import { useError } from "./ErrorBanner";
 
 /**
  * The question whether kapi may send usage data. The answer counts for the kapi
- * command line too, which shows the same question (cli/telemetry_ask.go). Both
- * buttons have the same weight, and neither has the focus, so Enter chooses
- * nothing. Closing the dialog leaves the question open.
+ * command line too, which shows the same words (cli/telemetry_ask.go; a test
+ * there compares them). Both buttons have the same weight, and neither has the
+ * focus, so Enter chooses nothing. Closing the dialog leaves the question open.
  */
 export function TelemetryDialog({ onClose }: { onClose: () => void }) {
   const { showError } = useError();
@@ -45,7 +45,7 @@ export function TelemetryDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>{t("Help improve kapi?", "Telemetry")}</DialogTitle>
           <DialogDescription>
             {t(
-              "kapi can send which screens, commands and formats you use. It never sends your texts, file names or project names. This shows us what to improve and what to remove. You can change this in the settings at any time.",
+              "kapi can send us which commands, options, formats and screens you use, and where you click on three of the screens. Your texts, file names and project names are never sent. We use this to improve what people use and to remove what nobody needs. You can change it in the settings at any time.",
               "Telemetry",
             )}
           </DialogDescription>
@@ -53,7 +53,7 @@ export function TelemetryDialog({ onClose }: { onClose: () => void }) {
             href={`${DOCS_SITE}/reference/telemetry`}
             className="w-fit text-sm underline underline-offset-4"
           >
-            {t("See everything that kapi sends", "Telemetry")}
+            {t("See everything that is sent", "Telemetry")}
           </a>
         </DialogHeader>
         <DialogFooter>

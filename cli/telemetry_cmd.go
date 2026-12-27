@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
 	"text/tabwriter"
 
@@ -35,9 +36,10 @@ After a yes, kapi sends the name of the built-in command that ran and the names
 of the options you set, the built-in formats it read and wrote, the tools that
 an assistant called in 'kapi mcp', a coarse duration, the exit class, the kapi
 version, the operating system and the architecture, with a random identifier.
-Kapi Desktop sends the pages you open and the built-in flows you run as well.
-Neither sends arguments, option values, file paths, file contents, or the names
-of your projects or of your own flows, formats and checks.
+Kapi Desktop sends the pages you open, the actions you use, such as "approve",
+and the built-in flows you run as well. Neither sends arguments, option values, file paths, file contents, or the names
+of your projects or of your own flows, formats and checks. The data goes to an
+address of ours, and from there to PostHog in the EU.
 
 Nothing is sent with KAPI_TELEMETRY=0 or DO_NOT_TRACK=1, in a CI environment,
 from a build made with -tags notelemetry, or from a build without a telemetry
@@ -67,7 +69,8 @@ func newTelemetryStatusCmd(a *App) *cobra.Command {
 			if id == "" {
 				id = "none"
 			}
-			fmt.Fprintf(out, "Random identifier: %s\n\nEvents:\n", id)
+			fmt.Fprintf(out, "Random identifier: %s\n", id)
+			fmt.Fprintf(out, "Events go to: %s\n\nEvents:\n", telemetryReceiver())
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 			for _, e := range telemetry.Events {
 				fields := make([]string, 0, len(e.Fields))
@@ -88,6 +91,15 @@ Details: `+telemetryDocsURL+"\n")
 			return nil
 		},
 	}
+}
+
+// telemetryReceiver is the address that events go to, with what follows it when
+// it is ours.
+func telemetryReceiver() string {
+	if address := telemetry.Endpoint(); address != telemetry.DefaultEndpoint {
+		return address
+	}
+	return telemetry.DefaultEndpoint + ", an address of ours, and from there to PostHog in the EU"
 }
 
 // telemetryState is "on" or "off" with the reason, in one line.
@@ -202,7 +214,12 @@ func NewTelemetryReporter(a *App) func(CommandReport) {
 		})
 		if client == nil {
 			if mayAskTelemetry(a, r, terminalIsFree(), os.Getenv) && telemetry.ShouldAsk(cfg) {
-				askTelemetry(cfg, os.Stdin, os.Stderr, telemetryAnswerWait)
+				// Ctrl-C ends the wait. The command has ended already, so its
+				// exit code stays.
+				interrupt := make(chan os.Signal, 1)
+				signal.Notify(interrupt, os.Interrupt)
+				defer signal.Stop(interrupt)
+				askTelemetry(cfg, os.Stdin, os.Stderr, telemetryAnswerWait, interrupt)
 			}
 			return
 		}

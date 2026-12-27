@@ -88,7 +88,7 @@ func TestAskTelemetry(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			setupReporterEnv(t, "")
 			var out bytes.Buffer
-			askTelemetry(telemetryConfig(nil), strings.NewReader(tt.typed), &out, time.Minute)
+			askTelemetry(telemetryConfig(nil), strings.NewReader(tt.typed), &out, time.Minute, nil)
 			assert.Contains(t, out.String(), "Send usage data to help improve kapi? [y/N] ")
 			assert.Contains(t, out.String(), telemetryDocsURL)
 			assert.Equal(t, tt.want, telemetry.ConsentOf(telemetryConfig(nil)))
@@ -103,13 +103,33 @@ func TestAskTelemetryStopsWaiting(t *testing.T) {
 	in, typing := io.Pipe()
 	defer typing.Close()
 	var out bytes.Buffer
-	askTelemetry(telemetryConfig(nil), in, &out, time.Millisecond)
-	assert.Contains(t, out.String(), "No answer. Nothing is sent.")
+	askTelemetry(telemetryConfig(nil), in, &out, time.Millisecond, nil)
+	assert.Contains(t, out.String(), "No answer. Nothing is sent. To answer later: kapi telemetry on, or kapi telemetry off\n")
 	assert.Equal(t, telemetry.NotAsked, telemetry.ConsentOf(telemetryConfig(nil)))
 
 	// The question comes once more at a later command, and then no more.
-	askTelemetry(telemetryConfig(nil), in, io.Discard, time.Millisecond)
+	askTelemetry(telemetryConfig(nil), in, io.Discard, time.Millisecond, nil)
 	assert.False(t, telemetry.ShouldAsk(telemetryConfig(nil)))
+}
+
+func TestAskTelemetryStopsAtCtrlC(t *testing.T) {
+	setupReporterEnv(t, "")
+	in, typing := io.Pipe()
+	defer typing.Close()
+	interrupt := make(chan os.Signal, 1)
+	interrupt <- os.Interrupt
+	var out bytes.Buffer
+	askTelemetry(telemetryConfig(nil), in, &out, time.Minute, interrupt)
+	assert.Contains(t, out.String(), telemetryAnswerLater)
+	assert.Equal(t, telemetry.NotAsked, telemetry.ConsentOf(telemetryConfig(nil)))
+}
+
+// The terminal and the dialog of Kapi Desktop state the same facts.
+func TestTheDialogHasTheSameWords(t *testing.T) {
+	dialog, err := os.ReadFile("../apps/kapi-desktop/frontend/src/components/TelemetryDialog.tsx")
+	require.NoError(t, err)
+	facts := strings.Join(strings.Fields(telemetryFacts), " ")
+	assert.Contains(t, string(dialog), `"`+facts+` You can change it in the settings at any time."`)
 }
 
 // Without a place to count the question, kapi does not show it.
@@ -119,6 +139,6 @@ func TestAskTelemetryNeedsAConfigurationItCanWrite(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
 	t.Setenv("KAPI_CONFIG_DIR", file+"/config")
 	var out bytes.Buffer
-	askTelemetry(config.NewAppConfig(), strings.NewReader("y\n"), &out, time.Minute)
+	askTelemetry(config.NewAppConfig(), strings.NewReader("y\n"), &out, time.Minute, nil)
 	assert.Empty(t, out.String())
 }

@@ -509,6 +509,7 @@ func feedKinds() []contextop.Kind {
 // KeepContextSuggestion establishes a suggestion, with whatever edit and
 // whatever widening the person asked for in the same step.
 func (a *App) KeepContextSuggestion(req ContextDecisionRequest) (*ContextFeedEntry, error) {
+	a.actionUsed("keep_suggestion")
 	project, err := contextProjectKey(req.Project)
 	if err != nil {
 		return nil, err
@@ -539,6 +540,7 @@ func (a *App) KeepContextSuggestion(req ContextDecisionRequest) (*ContextFeedEnt
 
 // DropContextSuggestion sets a suggestion aside. It stops answering at once.
 func (a *App) DropContextSuggestion(req ContextDecisionRequest) (*ContextFeedEntry, error) {
+	a.actionUsed("drop_suggestion")
 	project, err := contextProjectKey(req.Project)
 	if err != nil {
 		return nil, err
@@ -563,6 +565,7 @@ func (a *App) DropContextSuggestion(req ContextDecisionRequest) (*ContextFeedEnt
 // names. What was recorded from that point on is set aside, stays in the log,
 // and the project's stores are rebuilt without it.
 func (a *App) ResetContext(req ContextResetRequest) (*ContextResetSummary, error) {
+	a.actionUsed("reset_context")
 	project, err := contextProjectKey(req.Project)
 	if err != nil {
 		return nil, err
@@ -633,6 +636,7 @@ func resetSummary(result host.ContextResetResult) *ContextResetSummary {
 
 // WidenContextRule moves an established rule to a broader point.
 func (a *App) WidenContextRule(req ContextDecisionRequest) (*ContextFeedEntry, error) {
+	a.actionUsed("widen_rule")
 	project, err := contextProjectKey(req.Project)
 	if err != nil {
 		return nil, err
