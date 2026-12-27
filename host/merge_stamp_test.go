@@ -448,6 +448,8 @@ func TestUp_ListsADraftAnEarlierKapiWrote(t *testing.T) {
 	proj, err := project.Load(recipe)
 	require.NoError(t, err)
 	proj.Defaults.Materialize = project.MaterializeOnConverge
+	// The farewell stays without a translation, and the gate allows for it.
+	proj.ShipGate = gate.Gate{"translated": {Pct: 50}}
 	proj.Flows["translate"] = &flow.StepsSpec{Steps: []flow.FlowStep{{Tool: "recycle"}}}
 	require.NoError(t, project.Save(recipe, proj))
 	layout, err := project.LayoutFor(recipe)

@@ -156,8 +156,11 @@ determines what counts as a document. A file in a built-in format whose
 family contains documents is content wherever it is. Such files are grouped
 by top-level directory and extension. i18n catalogues are recognised by the
 layouts of the framework presets, or by a path that contains the source
-language. A file whose name contains another language is a translation and is
-left out. Each collection has a comment that states what it matched. If the
+language. A catalogue whose name contains another language is a translation and
+is left out. So is a folder of documents with the name of another language,
+when at least half of its files have an original at the same path without that
+folder, or when it is in a folder of languages such as `i18n/`. `kapi init`
+writes such a folder under `defaults.exclude`. Each collection has a comment that states what it matched. If the
 project already has a `kapi.yaml`, `kapi init` does not change the collections. It
 reports the content that no collection reads.
 

@@ -877,7 +877,10 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 				continue
 			}
 			base := unitState(b, u.Locale)
-			if base == string(model.TargetStatusTranslated) && original.holdsOriginal(b, model.LocaleID(a.SourceLocale())) {
+			// A file that holds its own translations leaves a missing one out, so
+			// the original text there is what somebody wrote.
+			if base == string(model.TargetStatusTranslated) && !samePath(u.SourcePath, u.TargetPath) &&
+				original.holdsOriginal(b, model.LocaleID(a.SourceLocale())) {
 				base = ""
 			}
 			read := recorded.apply(base, b)
