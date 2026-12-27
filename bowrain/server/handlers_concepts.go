@@ -149,12 +149,18 @@ type ConceptStoryEntry struct {
 	Summary string    `json:"summary,omitempty"`
 	Ref     string    `json:"ref,omitempty"`
 	Data    any       `json:"data,omitempty"`
+	// Ops are what a change-set does to the concept, on the change-set and on
+	// the revision its merge made, so that a client words them as it does on the
+	// change-set's own page.
+	Ops []FeedChangeOp `json:"ops,omitempty"`
 }
 
 // ConceptStoryResponse is the merged chronological timeline of a concept.
 type ConceptStoryResponse struct {
 	ConceptID string              `json:"concept_id"`
 	Entries   []ConceptStoryEntry `json:"entries"`
+	// ConceptNames is a term of each concept the ops act on, by the concept's id.
+	ConceptNames map[string]string `json:"concept_names,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -519,21 +525,6 @@ func (s *Server) HandleGetConceptStory(c *echo.Context) error {
 	// as an empty timeline. A nil slice encodes as `null` instead.
 	entries := []ConceptStoryEntry{}
 
-	revisions, err := s.KnowledgeStore.ListRevisions(ctx, wsID, cid)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	for _, r := range revisions {
-		entries = append(entries, ConceptStoryEntry{
-			Kind:    "revision",
-			At:      r.CreatedAt,
-			Actor:   r.Actor,
-			Summary: r.Summary,
-			Ref:     strconv.FormatInt(r.Rev, 10),
-			Data:    r,
-		})
-	}
-
 	observations, err := s.KnowledgeStore.ListObservationsByConcept(ctx, wsID, cid)
 	if err != nil {
 		return serverErr(c, err)
@@ -570,23 +561,29 @@ func (s *Server) HandleGetConceptStory(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	var touching []*knowledge.ChangeSet
+	opsOn := map[string][]*knowledge.ChangeSetOp{}
 	for _, cs := range changesets {
 		ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
 		if err != nil {
 			return serverErr(c, err)
 		}
-		if changeSetTouchesConcept(ops, cid) {
+		if on := opsOnConcept(ops, cid); len(on) > 0 {
 			touching = append(touching, cs)
+			opsOn[cs.ID] = on
 		}
 	}
 	inView, err := s.changeSetsInView(c, touching)
 	if err != nil {
 		return err
 	}
+	shown := map[string]*knowledge.ChangeSet{}
+	var named []*knowledge.ChangeSetOp
 	for _, cs := range touching {
 		if !inView(cs.ID) {
 			continue
 		}
+		shown[cs.ID] = cs
+		named = append(named, opsOn[cs.ID]...)
 		at := cs.UpdatedAt
 		if at.IsZero() {
 			at = cs.CreatedAt
@@ -595,14 +592,50 @@ func (s *Server) HandleGetConceptStory(c *echo.Context) error {
 			Kind:    "changeset",
 			At:      at,
 			Actor:   cs.CreatedBy,
-			Summary: fmt.Sprintf("change-set %q (%s)", changeSetName(cs), cs.Status),
+			Summary: fmt.Sprintf("%s (%s)", changeSetName(cs), cs.Status),
 			Ref:     cs.ID,
 			Data:    cs,
+			Ops:     storyOps(opsOn[cs.ID]),
 		})
 	}
+	names, err := s.changeConceptNames(ctx, c.Param("ws"), named, s.viewableProjects(c))
+	if err != nil {
+		return serverErr(c, err)
+	}
 
+	revisions, err := s.KnowledgeStore.ListRevisions(ctx, wsID, cid)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	made := make([]ConceptStoryEntry, 0, len(revisions))
+	for _, r := range revisions {
+		rev := *r
+		if rev.ChangesetID != "" {
+			// The summary is the name of the change-set that made the revision, and
+			// is left out where the caller may not view that change-set.
+			rev.Summary = ""
+			if cs := shown[rev.ChangesetID]; cs != nil {
+				rev.Summary = changeSetName(cs)
+			}
+		}
+		entry := ConceptStoryEntry{
+			Kind:    "revision",
+			At:      rev.CreatedAt,
+			Actor:   rev.Actor,
+			Summary: rev.Summary,
+			Ref:     strconv.FormatInt(rev.Rev, 10),
+			Data:    &rev,
+		}
+		if shown[rev.ChangesetID] != nil {
+			entry.Ops = storyOps(opsOn[rev.ChangesetID])
+		}
+		made = append(made, entry)
+	}
+
+	// A revision comes before what was recorded in the same moment.
+	entries = slices.Insert(entries, 0, made...)
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].At.Before(entries[j].At) })
-	return c.JSON(http.StatusOK, ConceptStoryResponse{ConceptID: cid, Entries: entries})
+	return c.JSON(http.StatusOK, ConceptStoryResponse{ConceptID: cid, Entries: entries, ConceptNames: names})
 }
 
 // ---------------------------------------------------------------------------
@@ -1471,32 +1504,41 @@ func scopeFromQuery(c *echo.Context) *graph.Scope {
 	return sc
 }
 
-// changeSetTouchesConcept reports whether any op in a change-set references the
-// concept (by concept_id for concept/term ops, or by relation endpoint for
-// relation.add ops).
-func changeSetTouchesConcept(ops []*knowledge.ChangeSetOp, cid string) bool {
-	var probe struct {
-		ConceptID string `json:"concept_id"`
-		Relation  struct {
-			SourceID string `json:"source_id"`
-			TargetID string `json:"target_id"`
-		} `json:"relation"`
-	}
+// opsOnConcept is those of ops that act on the concept cid: on the concept
+// itself, on one of its terms, or on a relation it is an end of.
+func opsOnConcept(ops []*knowledge.ChangeSetOp, cid string) []*knowledge.ChangeSetOp {
+	var on []*knowledge.ChangeSetOp
 	for _, op := range ops {
 		if op == nil || len(op.Payload) == 0 {
 			continue
 		}
-		probe.ConceptID = ""
-		probe.Relation.SourceID = ""
-		probe.Relation.TargetID = ""
+		var probe struct {
+			ConceptID string `json:"concept_id"`
+			Concept   struct {
+				ID string `json:"id"`
+			} `json:"concept"`
+			Relation struct {
+				SourceID string `json:"source_id"`
+				TargetID string `json:"target_id"`
+			} `json:"relation"`
+		}
 		if json.Unmarshal(op.Payload, &probe) != nil {
 			continue
 		}
-		if probe.ConceptID == cid || probe.Relation.SourceID == cid || probe.Relation.TargetID == cid {
-			return true
+		if slices.Contains([]string{probe.ConceptID, probe.Concept.ID, probe.Relation.SourceID, probe.Relation.TargetID}, cid) {
+			on = append(on, op)
 		}
 	}
-	return false
+	return on
+}
+
+// storyOps is ops as a story entry holds them.
+func storyOps(ops []*knowledge.ChangeSetOp) []FeedChangeOp {
+	out := make([]FeedChangeOp, 0, len(ops))
+	for _, op := range ops {
+		out = append(out, FeedChangeOp{Op: op.Op, Payload: op.Payload})
+	}
+	return out
 }
 
 // changeSetName returns a change-set's display name, falling back to its ID.

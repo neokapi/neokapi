@@ -5,7 +5,7 @@ import type {
   LogReleasePayload,
   OpType,
 } from "../../types/brand-graph";
-import { changeLines, changeNames, changeSetLines, releaseDigests } from "./changeLines";
+import { changeLines, changeNames, changeSetLines, doneLines, releaseDigests } from "./changeLines";
 
 const op = (kind: OpType, payload: ChangeSetOpPayload): ChangeSetOp => ({
   workspace_id: "ws-1",
@@ -451,5 +451,54 @@ describe("what a change does, in words", () => {
 
     const ops = [op("relation.remove", { relation_id: "r-1", relation }), removed];
     expect(changeSetLines(ops, nameOf).map(({ lines }) => lines.length)).toEqual([1, 0]);
+  });
+});
+
+describe("what a change did, in words", () => {
+  const term = (status: string, text = "utilise") => ({ text, locale: "en", status });
+  const relation = { id: "r-1", source_id: "c-1", target_id: "c-2", created_at: "" };
+  const useInstead = { ...relation, relation_type: "REPLACED_BY" };
+  const status = { concept_id: "c-1", locale: "en", text: "utilise", from: "forbidden" };
+
+  it.each<[OpType, unknown, string[]]>([
+    ["term.status", { ...status, to: "admitted" }, ["Changed “utilise” (English) to Admitted"]],
+    ["term.status", { ...status, to: "forbidden" }, ["Changed “utilise” (English) to Forbidden"]],
+    [
+      "concept.create",
+      { concept: { id: "c-9", terms: [term("preferred", "cart"), term("", "basket")] } },
+      ["Added “cart” (English) as Preferred", "Added “basket” (English)"],
+    ],
+    [
+      "term.add",
+      { concept_id: "c-1", term: term("proposed", "employ") },
+      ["Added “employ” (English) as Proposed"],
+    ],
+    [
+      "term.update",
+      { concept_id: "c-1", locale: "en", text: "utilise", term: term("approved", "utilize") },
+      ["Changed “utilise” (English) to “utilize”"],
+    ],
+    [
+      "term.update",
+      { concept_id: "c-1", locale: "en", text: "utilise", term: term("forbidden") },
+      ["Changed “utilise” (English) to Forbidden"],
+    ],
+    [
+      "term.remove",
+      { concept_id: "c-1", locale: "en", text: "utilise" },
+      ["Removed “utilise” (English)"],
+    ],
+    [
+      "concept.update",
+      { concept_id: "cloud", do_not_translate: true, definition: "Ours." },
+      ["Left “Cloud” untranslated in every language", "Changed the definition of “Cloud”"],
+    ],
+    ["concept.delete", { concept_id: "c-1" }, ["Removed “utilize”"]],
+    ["relation.add", { relation: useInstead }, ["Added: Write “use”, not “utilize”"]],
+    ["relation.remove", { relation: useInstead }, ["Removed: Write “use”, not “utilize”"]],
+    ["relation.remove", { relation_id: "r-1" }, ["Removed a link between two terms"]],
+  ])("%s %j", (kind, payload, want) => {
+    const done = doneLines(op(kind, payload as ChangeSetOpPayload), nameOf, () => "English");
+    expect(done.map((l) => l.text)).toEqual(want);
   });
 });

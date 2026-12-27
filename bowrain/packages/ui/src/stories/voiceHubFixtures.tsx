@@ -119,10 +119,46 @@ const sampleComments: ConceptComment[] = [
 const sampleStory: ConceptStory = {
   concept_id: "c-checkout",
   entries: [
-    { kind: "revision", at: earlier, actor: "alex", summary: "Created concept with 3 terms." },
+    {
+      kind: "revision",
+      at: earlier,
+      actor: "alex",
+      summary: "Prefer “checkout”",
+      ops: [
+        {
+          op: "term.status",
+          payload: {
+            concept_id: "c-checkout",
+            locale: "en",
+            text: "checkout",
+            from: "approved",
+            to: "preferred",
+          },
+        },
+      ],
+    },
     { kind: "observation", at: earlier, actor: "alex", summary: "Recorded a competitor phrasing." },
     { kind: "comment", at: now, actor: "sam", summary: "Asked about the fr-FR status." },
-    { kind: "changeset", at: now, actor: "sam", summary: "Opened change ‘Prefer Paiement’." },
+    {
+      kind: "changeset",
+      at: now,
+      actor: "sam",
+      summary: "Prefer “Paiement” (in_review)",
+      ref: "cs-paiement",
+      data: { id: "cs-paiement", name: "Prefer “Paiement”", status: "in_review" },
+      ops: [
+        {
+          op: "term.status",
+          payload: {
+            concept_id: "c-checkout",
+            locale: "fr-FR",
+            text: "Paiement",
+            from: "approved",
+            to: "preferred",
+          },
+        },
+      ],
+    },
   ],
 };
 
