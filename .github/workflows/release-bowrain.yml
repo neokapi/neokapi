@@ -992,7 +992,7 @@ jobs:
           # notice + settings toggle, DNT honored); dev/self-builds are keyless
           # and silent.
           VITE_POSTHOG_KEY: phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD
-          VITE_POSTHOG_HOST: https://eu.i.posthog.com
+          VITE_POSTHOG_HOST: https://relay.bowrain.cloud
         run: vp run build
 
       # The bundle that ships. A chunk that fails to load turns every backend
