@@ -44,6 +44,9 @@ export function initDocsAnalytics(options: DocsAnalyticsOptions): void {
   void import("posthog-js").then(({ default: posthog }) => {
     posthog.init(key, {
       api_host: options.host || "https://eu.i.posthog.com",
+      // api_host can be an address of ours that passes the events on. Links that
+      // the library makes always go to PostHog.
+      ui_host: "https://eu.posthog.com",
       // Cookieless mode: state lives in memory for the tab's lifetime only.
       persistence: "memory",
       respect_dnt: true,

@@ -148,7 +148,7 @@ jobs:
         env:
           VITE_BASE: /
           VITE_POSTHOG_KEY: phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD
-          VITE_POSTHOG_HOST: https://eu.i.posthog.com
+          VITE_POSTHOG_HOST: https://relay.bowrain.cloud
         run: vp run build
 
       # The pseudo-locale build, served at /qps/. Every string that runs through
@@ -211,7 +211,7 @@ jobs:
           DOCS_STABLE_VERSION: ${{ needs.resolve.outputs.stable_version }}
           DOCS_CDN_URL: ${{ env.CDN_URL }}
           POSTHOG_KEY: phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD
-          POSTHOG_HOST: https://eu.i.posthog.com
+          POSTHOG_HOST: https://relay.bowrain.cloud
         run: vpx docusaurus build
 
       - name: Assemble site tree
