@@ -100,7 +100,7 @@ describe("GovernanceSettings", () => {
 
   it("splits governance into where content sits and what runs", () => {
     renderSettings();
-    expect(screen.getByText("Where content sits")).toBeInTheDocument();
+    expect(screen.getByText("Where content is placed")).toBeInTheDocument();
     expect(screen.getByText("What runs, and what is skipped")).toBeInTheDocument();
     // The channel map (its own data source) replaces the old declared-channels
     // list; the names themselves are covered by the ChannelMap tests.
@@ -137,9 +137,7 @@ describe("GovernanceSettings", () => {
         }}
       />,
     );
-    expect(
-      screen.getByText("Every collection sits at the project's own point."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Every collection is at the project's own point.")).toBeInTheDocument();
     expect(screen.queryByText("Declared channels")).not.toBeInTheDocument();
   });
 });

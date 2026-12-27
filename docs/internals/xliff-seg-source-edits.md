@@ -28,7 +28,7 @@ runs with a target overlay keyed by `mid`, and the body is kept in
 A probe on current main gives three outcomes for a source edit:
 
 - **Text between segments** (the issue's example). The writer refuses the unit
-  by name with "the file holds more for it than the content it was read as"
+  by name with "the file has more for it than the content it was read as"
   (`errReadShort`, from #3919). Nothing is written. The silent writes the issue
   reports no longer happen for this shape.
 - **Segments that hold all the text** (`<mrk>First. </mrk><mrk>Second.</mrk>`).

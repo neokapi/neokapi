@@ -57,7 +57,7 @@ func TestApplyBlock_FindNamesCodesByToken(t *testing.T) {
 		err := requireRefused(t, apply(t, b, person, replace("", sourceRev(b),
 			find(`<x id="9"/>shop guide`, "handbook")))[0], change.CodeNotFound)
 		assert.Contains(t, err.Message, `<x id="9"/>`)
-		assert.Contains(t, err.Message, "a code the text does not hold")
+		assert.Contains(t, err.Message, "a code the text does not have")
 	})
 
 	t.Run("dropping a code that may be deleted lands", func(t *testing.T) {

@@ -50,7 +50,7 @@ func TestUnknownKeysNamesEachKeyTheLoadDrops(t *testing.T) {
 		assert.True(t, p.Warning, "an unknown key leaves the profile usable")
 		if p.Field == "brand_voice" {
 			assert.Equal(t, `unknown key "brand_voice" (line 2) is ignored when the profile loads; `+
-				"check its spelling and the section it sits under", p.Message)
+				"check its spelling and the section it is under", p.Message)
 		}
 		if p.Field == "channels.docs.vocabulary" {
 			assert.Contains(t, p.Message, "word rules are terms",

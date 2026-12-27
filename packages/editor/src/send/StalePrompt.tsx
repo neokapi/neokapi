@@ -58,15 +58,15 @@ function intro(action: ChangeAction): string {
       );
     case "establish":
       return t(
-        "Someone changed this translation after you opened it, so your approval was not recorded. Read the translation as it stands before you approve it.",
+        "Someone changed this translation after you opened it, so your approval was not recorded. Read the current translation before you approve it.",
       );
     case "reject":
       return t(
-        "Someone changed this translation after you opened it, so your rejection was not recorded. Read the translation as it stands before you reject it.",
+        "Someone changed this translation after you opened it, so your rejection was not recorded. Read the current translation before you reject it.",
       );
     case "withdraw":
       return t(
-        "Someone changed this translation after you opened it, so your decision was not recorded. Read the translation as it stands before you decide.",
+        "Someone changed this translation after you opened it, so your decision was not recorded. Read the current translation before you decide.",
       );
   }
 }
@@ -142,7 +142,7 @@ function TextStalePrompt({
       <TriangleAlert aria-hidden />
       <AlertTitle>{t("Changed since you opened it")}</AlertTitle>
       <AlertDescription>
-        <p>{t("Nothing was saved. This is the text as it stands now:")}</p>
+        <p>{t("Nothing was saved. This is the current text:")}</p>
         <div className="my-2 w-full rounded-md border bg-muted/40 px-2 py-1.5 text-foreground">
           <EditionText
             text={current.text ?? ""}

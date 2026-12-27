@@ -146,7 +146,7 @@ describe("the download of a translation", () => {
   it.each([
     ["file_unreadable", "This file can't be read."],
     ["file_unwritable", "The translation can't be written into this file."],
-    ["file_in_other_language", "This file already holds a translation into another language."],
+    ["file_in_other_language", "This file already contains a translation into another language."],
   ])("says what is wrong with a file: %s", async (code, said) => {
     show({ translateFile: refuse(code) });
     await open();

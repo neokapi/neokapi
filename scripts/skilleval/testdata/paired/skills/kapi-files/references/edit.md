@@ -44,7 +44,7 @@ Three fields anchor an edit:
 `ops` lists the operations the block accepts; a block with none, such as a
 Markdown code block (`role` is `code`), keeps its text. `structures` lists each
 plural or select with the path to each of its branches. A bilingual file lists
-the translation it holds, and a PO catalog lists it once you name its language
+the translation it contains, and a PO catalog lists it once you name its language
 (`kapi-files inspect fr.po --target-lang fr`). An operation on a translation
 names its language in `at.edition`.
 
@@ -52,7 +52,7 @@ Everything else in `text` is text, and kapi-files encodes it for the file's
 format. In HTML a `<` or `&` you type is written as a character reference.
 Markdown, MDX and AsciiDoc keep some of their own syntax in `text`: a backslash
 escape, a bracket that opens no link, an MDX `{expression}`, an AsciiDoc `+++`
-passthrough. Syntax the block already holds stays as you keep it, and syntax
+passthrough. Syntax the block already contains stays as you keep it, and syntax
 you add (a tag, a link, an expression, an `import` line, a macro) is escaped so
 it reads as the characters you typed.
 
@@ -153,19 +153,19 @@ and `kapi-files apply` round-trips it back.
 
 ## 3. What refuses an edit
 
-`apply` writes a change set only when every operation in it holds. When one is
-refused, nothing in the change set is written, the refused operation carries an
+`apply` writes a change set only when every operation in it is accepted. When one is
+refused, nothing in the change set is written, the refused operation has an
 `error` with a `code`, and every other operation reports `not_applied`:
 
 - **`stale`**: the block changed after you read it, so the `if_match` you sent
-  no longer holds. The result's `current` is the re-read: resend against its
+  no longer matches. The result's `current` is the re-read: resend against its
   `rev`. The difference is another editor's change; keep it, and tell the
   user.
-  Without `current`, another block holds the text you read, because a text was
+  Without `current`, another block has the text you read, because a text was
   added or removed above it. The message names that block. Run `kapi inspect`
   again and send the change there.
 - **`guard`**: your edited `text` drops, invents, duplicates or unbalances an
-  `<x id="…"/>` token (`codes_changed`), or replaces a block holding a plural or
+  `<x id="…"/>` token (`codes_changed`), or replaces a block containing a plural or
   select with flat text (`structure_lost`). Edit a branch with `path` instead.
 - **`not_found`**: the `ref` names no document or block, or a `find` matches
   nothing; the refusal quotes the text it searched, and a `find` that lies in
@@ -175,10 +175,10 @@ refused, nothing in the change set is written, the refused operation carries an
   Markdown code block, which `inspect` lists with no `ops`. A block of a file
   in another encoding than UTF-8 shows `�` in its text and lists no
   `replace_text`. An edit that would write `�` over the bytes you cannot see,
-  a `replace_text` or a `set_content` whose text still holds `�`, is refused
+  a `replace_text` or a `set_content` whose text still contains `�`, is refused
   with capability `encoding`. Send the block's whole text with `set_content`,
   every character stated, or ask the user to convert the file to UTF-8. A Word
-  file that holds tracked changes takes no edit (capability `tracked_changes`),
+  file that contains tracked changes takes no edit (capability `tracked_changes`),
   because the edit would accept all of them. Ask the user to accept or reject
   them in Word first.
 
@@ -186,9 +186,9 @@ A refusal exits **3**, distinct from an operational error: fix the operation
 and resend, against the `current` of a `stale` one. A change set that does not
 decode exits
 **2**. Resending a change set that landed writes nothing: its revisions no
-longer hold, so it is refused `stale` with each block's current text, which
+longer match, so it is refused `stale` with each block's current text, which
 already reads as you wrote it. An operation reports `unchanged` when its
-`if_match` still holds and the block already says what it sends.
+`if_match` still matches and the block already says what it sends.
 
 An agent's change is refused as `not_permitted` when it writes a term, a
 content-memory pair or the recipe, records a review decision other than a
@@ -215,7 +215,7 @@ The `ops` a block lists in `kapi-files inspect` show where they apply:
   the catalog's own language. The key goes in the object its key path names
   (`nav.checkout` goes in `nav`), after the key `after` names or before the one
   `before` names, and last in that object with neither; an object missing on
-  the path is created. A key the catalog already holds is refused as `stale`
+  the path is created. A key the catalog already has is refused as `stale`
   with that block as `current`.
 - `delete_block` names the block in `at`, with no edition, and the revision
   of the catalog's own language in `if_match`.

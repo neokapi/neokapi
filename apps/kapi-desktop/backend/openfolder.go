@@ -225,7 +225,7 @@ func draftID(stateDir string) string {
 // errBroadFolder refuses a recipe for a home directory or the root of the
 // disk, which open for reading and are never a project.
 func errBroadFolder(dir string) error {
-	return fmt.Errorf("%s is not a project folder. Open the folder that holds your content before you keep rules or connect an assistant", dir)
+	return fmt.Errorf("%s is not a project folder. Open the folder that contains your content before you keep rules or connect an assistant", dir)
 }
 
 // ensureRecipe writes the tab's recipe into its folder, if it is not there
@@ -349,7 +349,7 @@ func (a *App) saveRecipe(op *openProject) error {
 	if fresh, lerr := project.LoadWithOptions(op.Path, project.LoadOptions{SkipRequiresCheck: true}); lerr == nil {
 		op.Project = fresh
 	}
-	return fmt.Errorf("%s changed on disk since this tab read it; the tab now shows it as it stands, so make the change again: %w", project.RecipeFileName, err)
+	return fmt.Errorf("%s changed on disk since this tab read it; the tab now shows it as it is, so make the change again: %w", project.RecipeFileName, err)
 }
 
 // ensureRecipeForKey writes the recipe of every open tab of one workspace

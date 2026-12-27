@@ -88,7 +88,7 @@ describe("ConvergenceHero ship states", () => {
     );
     expect(screen.queryByText("Up to date")).not.toBeInTheDocument();
     expect(screen.getByText("Waiting for a person")).toBeInTheDocument();
-    expect(screen.getByText("language held back")).toBeInTheDocument();
+    expect(screen.getByText("language not shipping yet")).toBeInTheDocument();
   });
 
   // An approved translation and one nobody reviewed read alike here: the reason
@@ -118,7 +118,7 @@ describe("ConvergenceHero ship states", () => {
         lastRunError={null}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /language held back/ }));
+    await userEvent.click(screen.getByRole("button", { name: /language not shipping yet/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent(
       "1 translated from an earlier source",
     );
@@ -151,7 +151,7 @@ describe("ConvergenceHero ship states", () => {
     );
     expect(screen.getByText("Not up to date")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Catch up" })).toBeEnabled();
-    await userEvent.click(screen.getByRole("button", { name: /language held back/ }));
+    await userEvent.click(screen.getByRole("button", { name: /language not shipping yet/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent(
       "1 file to write again: its source lost or moved a text",
     );
@@ -182,7 +182,7 @@ describe("ConvergenceHero ship states", () => {
         lastRunError={null}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: /language held back/ }));
+    await userEvent.click(screen.getByRole("button", { name: /language not shipping yet/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent(
       "docs/nb/harbor.md: which text each translation belongs to is not known",
     );

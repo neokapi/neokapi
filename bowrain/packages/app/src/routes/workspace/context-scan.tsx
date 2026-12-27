@@ -71,7 +71,7 @@ export function ContextScanRoute() {
     <PageContainer width="narrow" className="space-y-6">
       <PageHeader
         title="Scan your brand"
-        subtitle="Give the scan anything that carries your voice: pasted text, web pages, marketing files, or a repository. It drafts a voice profile and candidate terms, with the evidence behind each field; nothing is saved until you review and approve."
+        subtitle="Give the scan anything that is written in your voice: pasted text, web pages, marketing files, or a repository. It drafts a voice profile and candidate terms, with the evidence behind each field; nothing is saved until you review and approve."
       />
       <ContextScanInput onStarted={handleStarted} />
     </PageContainer>

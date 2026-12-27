@@ -77,17 +77,17 @@ func TestExternalCommand_OutputThatChangesATokenLeavesTheBlock(t *testing.T) {
 	}{
 		{
 			name: "dropped", cmd: sourceCommand("sed", `s/\[REDACTED:Person\]/someone/`), kind: "dropped",
-			message:  "sed dropped the redaction placeholder [REDACTED:Person] that the source holds; the block is unchanged",
+			message:  "sed dropped the redaction placeholder [REDACTED:Person] that the source has; the block is unchanged",
 			expected: "1", found: "0",
 		},
 		{
 			name: "altered", cmd: sourceCommand("tr", "a-z", "A-Z"), kind: "altered",
-			message:  "tr gave back [REDACTED:PERSON] where the source holds the redaction placeholder [REDACTED:Person]; the block is unchanged",
+			message:  "tr gave back [REDACTED:PERSON] where the source has the redaction placeholder [REDACTED:Person]; the block is unchanged",
 			expected: "1", found: "0",
 		},
 		{
 			name: "duplicated", cmd: sourceCommand("sed", `s/\(\[REDACTED:Person\]\)/\1 and \1/`), kind: "duplicated",
-			message:  "sed gave back the redaction placeholder [REDACTED:Person] 2 times; the source holds it 1 time(s); the block is unchanged",
+			message:  "sed gave back the redaction placeholder [REDACTED:Person] 2 times; the source has it 1 time(s); the block is unchanged",
 			expected: "1", found: "2",
 		},
 	}
@@ -140,7 +140,7 @@ func TestExternalCommand_OutputThatDropsOneOfTwoOccurrencesReportsTheCounts(t *t
 	processPart(t, cmd, &model.Part{Type: model.PartBlock, Resource: block})
 	findings := check.Findings(tool.NewBlockView(block))
 	require.Len(t, findings, 1)
-	assert.Equal(t, "sed gave back the redaction placeholder [REDACTED:Person] 1 time(s); the source holds it 2 time(s); the block is unchanged", findings[0].Message)
+	assert.Equal(t, "sed gave back the redaction placeholder [REDACTED:Person] 1 time(s); the source has it 2 time(s); the block is unchanged", findings[0].Message)
 	assert.Equal(t, "dropped", findings[0].Metadata["kind"])
 	assert.Equal(t, "2", findings[0].Metadata["expected"])
 	assert.Equal(t, "1", findings[0].Metadata["found"])
@@ -167,7 +167,7 @@ func TestExternalCommand_OutputThatAddsATokenLeavesTheBlock(t *testing.T) {
 	assert.Equal(t, "Write to [REDACTED:Person] today.", srcText, "the source is unchanged")
 	findings := check.Findings(tool.NewBlockView(block))
 	require.Len(t, findings, 1)
-	assert.Equal(t, "sed gave back the redaction placeholder [REDACTED:Email], which the source does not hold; the block is unchanged", findings[0].Message)
+	assert.Equal(t, "sed gave back the redaction placeholder [REDACTED:Email], which the source does not have; the block is unchanged", findings[0].Message)
 	assert.Equal(t, "added", findings[0].Metadata["kind"])
 }
 

@@ -709,7 +709,7 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 				Gate:   gateShip,
 				Locale: lc.Locale,
 				Fails:  true,
-				Message: fmt.Sprintf("%s: %d translated file(s) hold a text the source no longer has, or hold its texts in another order",
+				Message: fmt.Sprintf("%s: %d translated file(s) contain a text the source no longer has, or contain its texts in another order",
 					scope, lc.OutdatedFiles),
 				Suggestion: "run kapi up, which writes them from the source again",
 			})
@@ -911,7 +911,7 @@ func (a *App) ungovernedTermsGate(cmd Command, proj *project.KapiProject, root s
 		Findings: []verifyFinding{{
 			Gate:       gateTerms,
 			Fails:      true,
-			Message:    fmt.Sprintf("%s gate was requested with %s, and no content in scope sits where terms govern its language (terms come from %s)", gateTerms, flag, where),
+			Message:    fmt.Sprintf("%s gate was requested with %s, and no content in scope is at a point where terms govern its language (terms come from %s)", gateTerms, flag, where),
 			Suggestion: "give the content a channel whose profile binds terms, or add terms for the language it is in",
 		}},
 	}, nil

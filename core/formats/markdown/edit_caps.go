@@ -148,7 +148,7 @@ func (w *Writer) WriteAttr(seq []model.Run, at int, name, value string) ([]model
 // bare destination and is kept between angle brackets.
 func spellLinkDestination(value string, angle bool) (string, error) {
 	if strings.Contains(value, "\n") {
-		return "", errors.New("a link destination cannot hold a line break")
+		return "", errors.New("a link destination cannot contain a line break")
 	}
 	var forms []string
 	if !angle && value != "" {
@@ -211,10 +211,10 @@ func (w *Writer) SynthesizeCode(site format.CodeSite) (open, closing model.Run, 
 	if b := site.Block; b != nil {
 		switch b.Type {
 		case "front-matter", "code-block", "math", "html-block", "html-text", "html-attr":
-			return open, closing, errors.New("the block's text is literal and holds no Markdown markup")
+			return open, closing, errors.New("the block's text is literal and cannot contain Markdown markup")
 		}
 		if b.SemanticRole() == model.RoleCode {
-			return open, closing, errors.New("the block's text is literal and holds no Markdown markup")
+			return open, closing, errors.New("the block's text is literal and cannot contain Markdown markup")
 		}
 	}
 	for _, enc := range site.Enclosing {
@@ -264,7 +264,7 @@ func (w *Writer) SynthesizeCode(site format.CodeSite) (open, closing model.Run, 
 		return open, closing, errors.New("a link goes neither inside nor around another link or image")
 	}
 	if !bracketsBalance(model.RenderRunsWithData(site.Inner)) {
-		return open, closing, errors.New("the text holds a bracket that does not balance, which would end the link text early")
+		return open, closing, errors.New("the text contains a bracket that does not balance, which would end the link text early")
 	}
 	for name := range site.Attrs {
 		if name != model.AttrHref {

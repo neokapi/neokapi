@@ -29,7 +29,7 @@ parameters:
     description: Name of the overlay layer to write.
     help: |
       When empty, the engine's own layer is used: the sentence layer for `srx`
-      and `uax29`, `llm-chunk` for `llm`. A named layer sits beside the others.
+      and `uax29`, `llm-chunk` for `llm`. A named layer is written beside the others.
     values: "string (default empty)"
   segment_source:
     description: Segment the source.
@@ -47,7 +47,7 @@ parameters:
   overwrite_segmentation:
     description: Re-segment blocks that already have the layer.
     help: |
-      By default a block that already carries the layer keeps it. Enable this to
+      By default a block that already has the layer keeps it. Enable this to
       replace it.
     values: "`true` / `false` (default `false`)"
   treat_isolated_codes_as_whitespace:

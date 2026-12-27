@@ -1,6 +1,6 @@
 # Ask what applies here
 
-kapi writes the rules that hold in each folder into a section of the
+kapi writes the rules that apply in each folder into a section of the
 `AGENTS.md` and `CLAUDE.md` there, which your host loads by itself. Follow
 those. Retrieve the full context for a file only when no section covers it, or
 when you need more than the section states: the whole voice profile, every
@@ -49,9 +49,9 @@ kapi context places --within no     # the places directly inside Norway
 kapi context places                 # the places kapi.yaml declares
 ```
 
-A rule at a place holds at every place inside it. A rule for `no` applies at
-`oslo` when `kapi.yaml` declares Oslo within `no-03`. A note holds where its
-evidence sits. Use `--point` to narrow it to a place inside that one:
+A rule at a place applies at every place inside it. A rule for `no` applies at
+`oslo` when `kapi.yaml` declares Oslo within `no-03`. A note applies where its
+evidence is. Use `--point` to narrow it to a place inside that one:
 
 ```bash
 kapi context note --term County --instead-of "State / Province" \
@@ -68,7 +68,7 @@ Every project-scoped MCP tool takes an optional `project`, and the resource
 takes `?project=<path>`. Pass it whenever you work outside the project the
 server started in: the value is that project's `kapi.yaml`, its root directory,
 or any path inside it, so the file you are editing will do. Omit it and the call
-acts on the project the server started in. A path that holds no project is
+acts on the project the server started in. A path that contains no project is
 refused, and names the path back to you.
 
 ## Coverage and provenance
@@ -80,9 +80,9 @@ stores so you can distinguish missing context from a failed lookup.
   context is recorded at that point. Its notes suggest what you can
   record while working; see [growing-context.md](growing-context.md).
 - `provenance` names the project that answered, the workspace revision it was
-  read at, and whether the content kapi holds still matches the files on disk.
+  read at, and whether the content kapi has stored still matches the files on disk.
 - `scope` says how much could have been read, so you can tell "this project
-  holds no answer" from "nothing that could hold one was consulted".
+  has no answer" from "nothing that could have one was consulted".
 
 ## Suggestions are not rules
 
@@ -102,7 +102,7 @@ colleague's approved decision. Check the governance status:
 kapi status                       # the governance line: in sync, or what moved
 ```
 
-A `context_search` answer carries a note when the context, the terms or the
+A `context_search` answer includes a note when the context, the terms or the
 decisions moved since you last read them here. **Read the notes, and when one
 says the context moved, retrieve it again before continuing.** Review your
 existing work against the updated guidance and explain any resulting changes.

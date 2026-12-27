@@ -236,7 +236,7 @@ func TestExecTrust_TheAnswerClaimsOnlyWhatItChecks(t *testing.T) {
 	assert.Contains(t, prompt, "Checked, by content: no file; the commands contain no file of the project")
 	assert.NotContains(t, prompt, "Checked, by content: -c")
 	assert.Contains(t, prompt, "Named and not checked (directories): lib")
-	assert.Contains(t, prompt, "Runs code given inline, so kapi cannot see which files it uses: flows.default.steps[0] external-command (sh -c)")
+	assert.Contains(t, prompt, "Runs code given inline, so kapi cannot detect which files it uses: flows.default.steps[0] external-command (sh -c)")
 	assert.Contains(t, prompt, execCheckLimit)
 
 	list := (&App{}).ExecTrustList()
@@ -277,7 +277,7 @@ func TestExecTrust_InlineInterpreterCodeIsFlagged(t *testing.T) {
 	recipePath := namedFileProject(t, idA, step, "lib/x.js", "console.log(1)\n")
 	prompt := answer(t, recipePath)
 	t.Log(prompt)
-	assert.Contains(t, prompt, "Runs code given inline, so kapi cannot see which files it uses: flows.default.steps[0] external-command (node -e)")
+	assert.Contains(t, prompt, "Runs code given inline, so kapi cannot detect which files it uses: flows.default.steps[0] external-command (node -e)")
 	assert.Contains(t, prompt, "Checked, by content: no file; the commands contain no file of the project")
 	assert.Contains(t, prompt, execCheckLimit)
 }

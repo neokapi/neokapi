@@ -65,11 +65,11 @@ In a project that declares a redaction policy, a tool that calls a model reads
 every block, and each translation beside it, with the policy's rules applied.
 The rules apply as well to everything it sends with them: term rules, the voice
 profile, the content memory's previous version and the instruction. Its output
-carries the original values. A policy that detects entities stops the run,
+has the original values. A policy that detects entities stops the run,
 because no step ahead of the tool finds them.
 
 On a redacted .kpz package (one kapi extract wrote under a redaction policy)
-a tool reads and writes the placeholders the package holds, and never the
+a tool reads and writes the placeholders in the package, and never the
 withheld values: those stay in the package's vault until kapi merge restores
 them. In a project that declares a collection's or an item's policy, a tool
 that calls a model runs over a package only when it is a redacted package
@@ -384,7 +384,7 @@ func newToolCommand(a *App, entry registry.CLIToolEntry) *cobra.Command {
 	}
 	RegisterSchemaFlags(cmd, ToolSchema)
 	if pairsTarget && cmd.Flags().Lookup("target") == nil {
-		cmd.Flags().String("target", "", "the translation of the one source file named, in --target-lang, to check it against (a file that holds both, such as XLIFF, needs none)")
+		cmd.Flags().String("target", "", "the translation of the one source file named, in --target-lang, to check it against (a file that contains both, such as XLIFF, needs none)")
 	} else {
 		pairsTarget = false
 	}

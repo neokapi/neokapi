@@ -29,7 +29,7 @@ the same path, and the prompt shows which file changed. A file in a command
 that is a link out of the project is rejected. The prompt and kapi trust list
 show the files checked by content, the paths in the commands that kapi does not
 check (a directory), and the commands that run code given inline (sh -c,
-node -e, python -c), whose files kapi cannot see. kapi checks the files listed,
+node -e, python -c), whose files kapi cannot detect. kapi checks the files listed,
 not what they run or read: to have a script checked, write its path in
 kapi.yaml (command: ./tools/run.sh) rather than inside inline code or behind
 npm run or make. Flow files in flows_dir are covered as kapi.yaml is, and the
@@ -55,7 +55,7 @@ the record; it is for automation and is not shown here as a decision.`,
 		Use:   "list",
 		Short: "List every recorded decision and whether it still applies",
 		Long: `List every recorded decision: the path it is keyed by, allow or deny, when it
-was recorded, and how it stands against what is at the path now.
+was recorded, and how it compares with what is at the path now.
 
   current     kapi.yaml still runs what was decided; the next run honours it
   changed     kapi.yaml runs something else now; the next run prompts you again

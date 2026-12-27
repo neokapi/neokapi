@@ -12,10 +12,10 @@ import (
 var (
 	// errCodeNotHeld: the content holds a code the stored body has no
 	// element for, so the writer has no bytes to write it with.
-	errCodeNotHeld = errors.New("it holds an inline code the file does not hold for it")
+	errCodeNotHeld = errors.New("it contains an inline code the file does not have for it")
 	// errCodeCopied: the content holds a code twice that the stored body
 	// holds once, and its element may not be copied.
-	errCodeCopied = errors.New("it holds an inline code twice that the file holds once, and that code cannot be copied")
+	errCodeCopied = errors.New("it contains an inline code twice that is in the file once, and that code cannot be copied")
 	// errCodeNesting: a <g> or <mrk> is one element in the file, so the
 	// content must begin and end it inside the same element.
 	errCodeNesting = errors.New("it begins or ends a paired code that is one element in the file across another, and elements cannot overlap")
@@ -26,7 +26,7 @@ var (
 // unit of two segments. The body's <mrk mtype="seg"> elements pair each
 // segment with its source segment, and content with no such division would
 // be written into the first of them, with the others left empty.
-var errSegmentsDiffer = errors.New("it is not divided into the segments the file holds for it, so its words cannot be written to the segments they belong to")
+var errSegmentsDiffer = errors.New("it is not divided into the segments the file has for it, so its words cannot be written to the segments they belong to")
 
 // cannotPlace reports whether err says a body has no place for a unit's
 // content, as against a failure to write.
@@ -238,7 +238,7 @@ func writeFromRuns(b *strings.Builder, inls []Inline, runs []model.Run, opts ren
 // errReadShort is why the writer refuses an edit to a unit the reader gave
 // less of than the file holds: text between two segments, codes around
 // them. Written from its runs, the unit would lose what no run holds.
-var errReadShort = errors.New("the file holds more for it than the content it was read as, so an edit cannot be written without losing that")
+var errReadShort = errors.New("the file has more for it than the content it was read as, so an edit cannot be written without losing that")
 
 // sourceReadsWhole reports whether runs, the source as the reader gave it,
 // write the <source> body back as it was read. When they do, the runs hold

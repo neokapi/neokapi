@@ -44,9 +44,9 @@ skipping dependency, vendored and build directories, and writes a collection
 for each kind of content it recognises: documents grouped by directory
 (docs/**/*.md), a file at the root on its own (README.md), and i18n catalogs
 where a framework preset's layout or a file named for the source language
-marks them. A folder that holds translations of these documents, such as
+marks them. A folder that contains translations of these documents, such as
 help/fr/ beside help/, goes under exclude: in kapi.yaml, so kapi does not read
-it as originals. Each collection carries a comment with what it matched. The
+it as originals. Each collection has a comment with what it matched. The
 result is the same every time for the same tree, and there are no prompts.
 
 Run it again on a project that already has a kapi.yaml and it leaves your
@@ -79,8 +79,8 @@ filled, the files it copied there are removed and any other file is kept.
 Codex reads its entry once you trust this repository there.
 
 kapi init also writes the project's rules where agents load them without
-asking: .kapi/rules.md for the rules that hold everywhere, and a file in
-.claude/rules/ for each folder whose rules differ, such as a rename that holds
+asking: .kapi/rules.md for the rules that apply everywhere, and a file in
+.claude/rules/ for each folder whose rules differ, such as a rename that applies
 in help/ and not in api/. kapi owns these files and keeps them current as the
 context changes. It adds one line, @.kapi/rules.md, to the AGENTS.md and
 CLAUDE.md at the project root, creating them when they do not exist, and

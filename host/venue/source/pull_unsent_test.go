@@ -108,7 +108,7 @@ func TestPull_KeepsAWordingTheServerNeverHad(t *testing.T) {
 	files := func(nb string) map[string]string { return map[string]string{"en.json": english, "nb.json": nb + "\n"} }
 	corrected := files(`{"done": "Fullført", "open": "Mynd Open", "save": "Mynd Save"}`)
 	held := venueconn.UnwrittenEdition{File: "nb.json", Block: "done", Language: "nb", Rule: venueconn.HeldUnsent,
-		Reason: `the file holds "Fullført", which the server never had, and the server has "Ny Done"`}
+		Reason: `the file has "Fullført", which the server never had, and the server has "Ny Done"`}
 	const kept = `{"done": "Fullført", "open": "Ny Open", "save": "Ny Save"}`
 
 	// serving is a server that has had one draft of every text, with files on a

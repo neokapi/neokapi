@@ -6,7 +6,7 @@ scores in [frameworks.yaml](frameworks.yaml)).
 **`res/values/strings.xml` is the only option: T2 (recommended).** There is
 no alternative string system on Android; the decision space is *around* it:
 lint enforcement, per-app language, packaging filters, and the translation
-pipeline. Stock it sits at S2/R2 (manual key lifecycle, runtime-only failure
+pipeline. Stock it is at S2/R2 (manual key lifecycle, runtime-only failure
 discovery); the recommended config below buys it down to T2's best case.
 
 ## strings.xml: T2 (recommended; the only option)

@@ -137,7 +137,7 @@ fmt.Println("hello, world")
     label: "support-reply.json",
     filename: "support-reply.json",
     blurb:
-      "A support reply carrying a brand name (Acme Corp) and a person name (Jane Doe), both good targets for redaction, plus US spelling (color) that a search-replace normaliser can settle to British English before translation.",
+      "A support reply with a brand name (Acme Corp) and a person name (Jane Doe), both good targets for redaction, plus US spelling (color) that a search-replace normaliser can settle to British English before translation.",
     content: `{
   "subject": "Your Acme Corp order",
   "body": "Hi, we love the color of your order. Jane Doe will follow up tomorrow.",
@@ -150,7 +150,7 @@ fmt.Println("hello, world")
     label: "Localizable.xcstrings",
     filename: "Localizable.xcstrings",
     blurb:
-      "An Apple string catalog: one file carries every language of a string. Each French entry becomes a Block holding the English source and its French edition, so the content model shows the pair directly.",
+      "An Apple string catalog: one file contains every language of a string. Each French entry becomes a Block with the English source and its French edition, so the content model shows the pair directly.",
     content: `{
   "sourceLanguage": "en",
   "strings": {

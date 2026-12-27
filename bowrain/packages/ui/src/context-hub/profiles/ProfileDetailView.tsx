@@ -54,7 +54,7 @@ export function ProfileDetailView({
           description={
             error instanceof Error
               ? error.message
-              : "A profile exists for as long as content sits at its point. Nothing sits here."
+              : "A profile exists for as long as there is content at its point. There is no content here."
           }
           action={
             <Button variant="outline" onClick={onBack}>
@@ -101,8 +101,8 @@ export function ProfileDetailView({
           ) : (
             <p className="text-sm text-muted-foreground">
               {profile.is_default
-                ? "No coordinates. This is where content that declares none sits, governed by the project's defaults."
-                : "This voice sits at no point. Bind it under profiles.<name>.voice in a project's kapi.yaml to give it one."}
+                ? "No coordinates. This is the point of content that declares none, governed by the project's defaults."
+                : "This voice has no point. Bind it under profiles.<name>.voice in a project's kapi.yaml to give it one."}
             </p>
           )}
         </Section>
@@ -210,7 +210,7 @@ export function ProfileDetailView({
         <Section icon={<Folder />} title="Content" className="lg:col-span-2">
           {profile.collections.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No collection sits here yet. A collection arrives when a project declares it under
+              There is no collection here yet. A collection arrives when a project declares it under
               content: with this point&rsquo;s context: and runs kapi push.
             </p>
           ) : (
@@ -236,7 +236,7 @@ export function ProfileDetailView({
                 </p>
               )}
               <p className="text-xs text-muted-foreground">
-                A scan covers the whole workspace: it carries no coordinates, so it is reported here
+                A scan covers the whole workspace: it has no coordinates, so it is reported here
                 rather than split across points it never distinguished.
               </p>
               {onScanVoice && (
@@ -254,11 +254,10 @@ export function ProfileDetailView({
 
 function profileSubtitle(profile: ContextProfile): string {
   if (profile.is_default) return "The workspace's own point.";
-  if (!profile.declared) return "A voice the workspace holds, bound to no point.";
+  if (!profile.declared) return "A voice in the workspace, bound to no point.";
   const count = profile.collections.length;
-  // A plain string, so the plural is ICU inside t() rather than <Plural>. "sit"
-  // agrees with the count too — the one-collection form is "sits".
-  return t("{count, plural, one {# collection sits here.} other {# collections sit here.}}", {
+  // A plain string, so the plural is ICU inside t() rather than <Plural>.
+  return t("{count, plural, one {# collection here.} other {# collections here.}}", {
     count,
   });
 }

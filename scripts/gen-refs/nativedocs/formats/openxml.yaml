@@ -41,7 +41,7 @@ parameters:
   translate_hidden_text:
     description: Extract text marked with the hidden (vanish) property.
     help: |
-      When enabled, runs carrying the `w:vanish` (hidden) property are
+      When enabled, runs with the `w:vanish` (hidden) property are
       extracted. When disabled (the default), hidden text is skipped.
     values: "`true` / `false` (default `false`)"
   translate_headers_footers:
@@ -86,7 +86,7 @@ parameters:
   translate_shared_strings:
     description: Extract shared strings from Excel workbooks.
     help: |
-      When enabled (the default), the cell text held in the workbook's
+      When enabled (the default), the cell text in the workbook's
       shared-strings table is extracted, which is where most Excel text
       lives. Disable it to skip cell content.
     values: "`true` / `false` (default `true`)"
@@ -122,7 +122,7 @@ parameters:
   translate_slide_masters:
     description: Extract text from slide masters.
     help: |
-      When enabled, text held on slide masters and layouts is extracted.
+      When enabled, text on slide masters and layouts is extracted.
       When disabled (the default), master-slide text is skipped.
     values: "`true` / `false` (default `false`)"
   translate_hidden_slides:
@@ -141,7 +141,7 @@ parameters:
   translate_diagrams:
     description: Extract text from SmartArt diagrams.
     help: |
-      When enabled, the text held in SmartArt diagram data is extracted.
+      When enabled, the text in SmartArt diagram data is extracted.
       When disabled (the default), diagram text is skipped.
     values: "`true` / `false` (default `false`)"
   included_slides:

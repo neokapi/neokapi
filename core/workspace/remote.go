@@ -157,11 +157,11 @@ func GetEach(ctx context.Context, remote Remote, names []string, fn func(name st
 }
 
 // ErrNoObject reports a name a remote does not hold.
-var ErrNoObject = errors.New("workspace: the remote holds no object by that name")
+var ErrNoObject = errors.New("workspace: the remote has no object by that name")
 
 // ErrObjectExists reports a Put of a name the remote already holds with other
 // bytes.
-var ErrObjectExists = errors.New("workspace: the remote already holds that object with other bytes")
+var ErrObjectExists = errors.New("workspace: the remote already has that object with other bytes")
 
 // ErrRemoteUnreachable wraps a failure to reach a remote at all: no network,
 // a mount that is not there, credentials refused.

@@ -8,13 +8,13 @@ overview: |
   XLIFF 1.2 is the OASIS XML interchange standard for bilingual content,
   the exchange format that translation tools and TMS platforms use
   to move content between extraction and translation. A document groups
-  `<trans-unit>` elements under `<file>` containers, each unit holding a
+  `<trans-unit>` elements under `<file>` containers, each unit with a
   `<source>` and an optional `<target>`, with inline markup represented
   through paired (`bpt`/`ept`, `g`) or standalone (`x`, `ph`) code
   elements and segmentation expressed via `<seg-source>` and
   `<mrk mtype="seg">`.
 
-  The reader emits one block per translatable `<trans-unit>`, carrying
+  The reader emits one block per translatable `<trans-unit>`, with
   the source, any existing target, segmentation, alt-trans matches, and
   unit metadata. The writer updates targets and, by default, the target
   `state` attribute, so a round-tripped file reflects translation
@@ -39,7 +39,7 @@ parameters:
   include_its:
     description: Include ITS (Internationalization Tag Set) markup in extracted content.
     help: |
-      When enabled (the default), ITS markup carried in the XLIFF (e.g.
+      When enabled (the default), ITS markup in the XLIFF (e.g.
       translate, locale-filter, or terminology annotations) is preserved
       in the extracted content. When disabled, ITS markup is omitted.
     values: "`true` / `false` (default `true`)"

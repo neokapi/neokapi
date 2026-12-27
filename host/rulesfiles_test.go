@@ -243,7 +243,7 @@ func TestWriteRulesFiles_TheAnswerSaysTheOldNameIsCorrect(t *testing.T) {
 		want   string
 		absent string
 	}{
-		{path: "legal/terms.md", want: `- "Workspace" is correct here; do not rename it to "Space". That rename holds only in changelog/ and help/.`},
+		{path: "legal/terms.md", want: `- "Workspace" is correct here; do not rename it to "Space". That rename applies only in changelog/ and help/.`},
 		{path: "api/workspaces.md", want: `- "Workspace" is correct here; do not rename it to "Space".`},
 		{path: "api/workspaces.md", want: `- "Workspace admin" is correct here; do not rename it to "Space Admin".`, absent: "SpaceAdmin"},
 		{path: "help/getting-started.md", want: `Space, not "Workspace"`, absent: "is correct here"},
@@ -766,7 +766,7 @@ func TestWriteRulesFiles_AFolderHoldingTheRuleKeepsNoOldWording(t *testing.T) {
 	assert.Contains(t, rootLines["legal/en"], keep)
 	assert.NotContains(t, rootLines["legal/en"], write)
 	assert.Contains(t, got[rulesPath("legal/en")],
-		`"log in" is correct here; do not rename it to "sign in". That rename holds only in src/en/ and web/en/.`)
+		`"log in" is correct here; do not rename it to "sign in". That rename applies only in src/en/ and web/en/.`)
 }
 
 // TestImportProjectContext_ReadingNothingLeavesTheRulesFiles: an import that

@@ -122,7 +122,7 @@ features:
       Each WebVTT cue (timecode line followed by one or more text
       lines, terminated by a blank line) emits one translatable Block
       whose source is the cue text and whose `timecode` Property
-      carries the verbatim timecode line. The WEBVTT header and any
+      contains the verbatim timecode line. The WEBVTT header and any
       cue identifiers flow out as Data parts and are not translatable.
     spec_refs:
       - "W3C WebVTT §4.1 WebVTT file structure, cue block (https://www.w3.org/TR/webvtt1/#webvtt-cue-block)"
@@ -306,7 +306,7 @@ features:
       WebVTT inline markup (voice spans (<v Speaker>...</v>), class
       tags, italic, bold and underline tags, language tags, ruby,
       timestamp tags, character references, and tags of names WebVTT
-      does not define) is read as inline codes, so the block text holds
+      does not define) is read as inline codes, so the block text contains
       the cue's words. Each code keeps the markup's bytes, and the
       writer re-emits them unchanged.
     spec_refs:

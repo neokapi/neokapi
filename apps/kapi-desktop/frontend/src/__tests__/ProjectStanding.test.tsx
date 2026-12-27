@@ -168,7 +168,7 @@ describe("ProjectStanding", () => {
     expect(rows[1]).toHaveTextContent("Northsea Support");
     expect(rows[0]).not.toHaveTextContent("Northsea");
     // A point nothing sits at says so rather than reading as an error.
-    expect(rows[2]).toHaveTextContent("no collection sits here");
+    expect(rows[2]).toHaveTextContent("no collection here");
     expect(rows[2]).toHaveTextContent("fell through");
   });
 

@@ -114,7 +114,7 @@ func message(d *jsonobject.Doc, i int, id string) (*jsonobject.Member, error) {
 		return nil, format.StructureErrorf(i, format.StructureNotFound, "the catalog has no message %q", id)
 	}
 	if !d.IsString(m) {
-		return nil, format.StructureErrorf(i, format.StructureUnsupported, "%q holds no message text", id)
+		return nil, format.StructureErrorf(i, format.StructureUnsupported, "%q contains no message text", id)
 	}
 	return m, nil
 }

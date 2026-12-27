@@ -87,7 +87,7 @@ func registerKapiTools(server *mcp.Server, a *cli.App) {
 	if a.MCPSurface.AllTools {
 		mcp.AddTool(server, &mcp.Tool{
 			Name:        "pseudo_translate",
-			Description: "Pseudo-translate a file to test how the UI holds expanded text",
+			Description: "Pseudo-translate a file to test whether the UI has room for expanded text",
 		}, func(ctx context.Context, req *mcp.CallToolRequest, input PseudoTranslateInput) (*mcp.CallToolResult, RunFlowOutput, error) {
 			return handlePseudoTranslate(withWriteRoots(ctx, sessionWriteRoots(ctx, req, startDir)), a, input)
 		})

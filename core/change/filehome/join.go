@@ -250,7 +250,7 @@ func (je *joinedEdition) unsettled(doc string) *change.Error {
 // UnsettledPairs says that nothing pairs the translations in file with the
 // texts of doc (Pairs.Guess), and SettlePairs what a person can do about it.
 func UnsettledPairs(file, doc string) string {
-	return fmt.Sprintf("kapi cannot match each translation in %s to a text of %s: the two hold different numbers of texts, "+
+	return fmt.Sprintf("kapi cannot match each translation in %s to a text of %s: the two contain different numbers of texts, "+
 		"and no record shows what each translation was made from", file, doc)
 }
 

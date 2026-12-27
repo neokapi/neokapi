@@ -19,7 +19,7 @@ const (
 	KapiRootShort = "neokapi on your machine"
 	KapiRootLong  = `kapi is neokapi on your machine. It reads any format into one content model,
 checks the content against the project's rules, and writes edits back
-faithfully. It holds the project's context, such as its terms and its voice,
+faithfully. It stores the project's context, such as its terms and its voice,
 which its checks and AI tools apply.`
 )
 

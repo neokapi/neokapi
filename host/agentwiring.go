@@ -610,12 +610,12 @@ func upsertMCPServerEntry(w projectWrites, path, serversKey string, entry mcpSer
 
 	var doc map[string]json.RawMessage
 	if jerr := json.Unmarshal(raw, &doc); jerr != nil {
-		return out, fmt.Errorf("%s holds JSON kapi could not read, so it was left alone: %w", path, jerr)
+		return out, fmt.Errorf("%s contains JSON kapi could not read, so it was left alone: %w", path, jerr)
 	}
 	servers := map[string]json.RawMessage{}
 	if held, ok := doc[serversKey]; ok {
 		if jerr := json.Unmarshal(held, &servers); jerr != nil {
-			return out, fmt.Errorf("%s holds a %s that is not an object, so it was left alone: %w", path, serversKey, jerr)
+			return out, fmt.Errorf("%s contains a %s that is not an object, so it was left alone: %w", path, serversKey, jerr)
 		}
 	}
 	if raw, held := servers[mcpServerName]; held {
@@ -696,7 +696,7 @@ func upsertCodexMCPServerEntry(w projectWrites, path string, entry mcpServerEntr
 
 	var doc map[string]any
 	if terr := toml.Unmarshal(raw, &doc); terr != nil {
-		return out, fmt.Errorf("%s holds TOML kapi could not read, so it was left alone: %w", path, terr)
+		return out, fmt.Errorf("%s contains TOML kapi could not read, so it was left alone: %w", path, terr)
 	}
 	if servers, ok := doc[codexMCPServersTable].(map[string]any); ok {
 		if table, held := servers[mcpServerName]; held {

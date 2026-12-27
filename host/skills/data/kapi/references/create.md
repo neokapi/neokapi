@@ -2,8 +2,8 @@
 
 When you are **authoring new content** (there is no frozen source file to edit;
 you are writing the document), kapi is still the checker. You write; kapi parses
-what you wrote, holds it to the voice profile and terminology, and tells you what
-to fix. No model provider is involved; the loop is just you and kapi.
+what you wrote, checks it against the voice profile and terminology, and reports
+what to fix. No model provider is involved; the loop is just you and kapi.
 
 This is the **author → parse → check** loop. It is the create-side counterpart of
 the read → edit → write loop in [edit.md](edit.md): there the source is fixed and
@@ -29,14 +29,14 @@ from an existing binary file and edit it in place ([edit.md](edit.md)).
 
 Reading the file back is the first verification that what you wrote is
 well-formed and says what you intend. `kapi inspect --stats` summarizes it; `kapi inspect`
-shows it block by block, the same structured view a reader or RAG pipeline sees:
+shows it block by block, the same structured view a reader or RAG pipeline gets:
 
 ```bash
 kapi inspect --stats draft.md --json
 kapi inspect draft.md --jsonl
 ```
 
-If a block is missing, merged, or carries text you didn't intend, fix the source
+If a block is missing, merged, or contains text you didn't intend, fix the source
 and parse again.
 
 ## 3. Gate on voice and terminology
@@ -59,7 +59,7 @@ coverage and review unsupported guidance separately. Use `kapi check --ship`
 when the task includes project release gates.
 
 Inside a project, the `AGENTS.md` and `CLAUDE.md` at the root and in each
-folder with rules of its own state the voice and the rules that hold there, so
+folder with rules of its own state the voice and the rules that apply there, so
 the first draft can follow them without a lookup. When a project you are
 standing up has none, `kapi context sync --files-only` writes them
 ([project.md](project.md)). Ask kapi only for a file no section covers, or for

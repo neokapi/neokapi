@@ -5,15 +5,15 @@
 # A check, not a registry tool: the voice profile at a comment's point configures it.
 # The rule ids are held to the ones core/check.SourceChecks reports.
 displayName: Comment Style
-description: Hold the comments in source files to the sentence and comment word limits a voice profile sets for them.
+description: Check the comments in source files against the sentence and comment word limits a voice profile sets for them.
 rules:
   - id: comment.sentence-length
     severity: minor
-    reports: A sentence in a comment holds more words than the limit under `style.comments` in the voice profile. Over the minor limit the finding is minor; over the major limit it is major. The finding points at the sentence inside its comment and quotes it.
+    reports: A sentence in a comment has more words than the limit under `style.comments` in the voice profile. Over the minor limit the finding is minor; over the major limit it is major. The finding points at the sentence inside its comment and quotes it.
     fix: Split the sentence, or cut the words it does not need.
   - id: comment.length
     severity: major
-    reports: A comment holds more words than the limit for what it documents. The doc comment of a package or module, a declaration's doc comment and every other comment each have a limit of their own.
+    reports: A comment has more words than the limit for what it documents. The doc comment of a package or module, a declaration's doc comment and every other comment each have a limit of their own.
     fix: Shorten the comment, or move what it explains to the documentation it belongs in.
   - id: comment.density
     severity: major
@@ -21,8 +21,8 @@ rules:
     fix: Cut the comments the change adds to what the code needs, or raise the ratio in the voice profile.
 overview: |
   The **Comment Style** check reads the comments a comment layer locates and
-  holds them to the limits under `style.comments` in the voice profile at the
-  point the comments sit at. A profile without that section sets no limits,
+  compares them with the limits under `style.comments` in the voice profile at
+  the point of the comments. A profile without that section sets no limits,
   and the check reports its analyzers as not requested.
 
   - `comment.sentence-length`: a sentence over the minor word limit is a minor
@@ -33,8 +33,8 @@ overview: |
     comment and every other comment each have a limit of their own.
   - `comment.density`: in a check scoped to a diff, a change that adds at least
     the minimum number of comment lines to a file, and more comment lines for
-    each code line than the ratio allows, is a major finding. A line holding a
-    comment and nothing else is a comment line, a line holding anything outside
+    each code line than the ratio allows, is a major finding. A line with a
+    comment and nothing else is a comment line, a line with anything outside
     a comment is a code line, and the package doc comment, a directive and a
     blank line count as neither.
 
@@ -43,13 +43,13 @@ overview: |
   sentence break ends a sentence at every line break. A blank line, a line of
   code, and a divider line such as `── Section ──` end a sentence, and a
   divider's title is a sentence of its own. A heading, a list item and a
-  documentation tag such as `@param` each start one. A word holds a letter or a
-  digit, so a code span, a reference, a link or a dash standing alone is never
+  documentation tag such as `@param` each start one. A word contains a letter or a
+  digit, so a code span, a reference, a link or a dash on its own is never
   counted.
 limitations:
-  - Reads comments only; the blocks a format reader extracts are never held to comment limits.
+  - Reads comments only; comment limits never apply to the blocks a format reader extracts.
   - Needs the UAX 29 sentence break, which a build without ICU lacks. The sentence check then did not run, and the run is not a pass.
-  - Counts words by whitespace, so a language written without spaces between words is held to the limits as one long word per stretch.
+  - Counts words by whitespace, so in a language written without spaces between words each stretch counts as one long word.
 processingNotes:
   - Each analyzer catches canaries built from the limits in force beside every file. The wrapped sentence canary is one sentence over three lines, so a check that ends a sentence at a line break misses it.
   - In a check scoped to a diff, the limits apply to the comments the change touched.

@@ -34,7 +34,7 @@ Two modes:
   --target LOCALE)              within one file: which blocks are untranslated or
                                 are still a verbatim copy of the source.
 
-Alignment is chosen automatically: keyed formats (JSON, XLIFF, PO, … with stable
+Alignment is selected automatically: keyed formats (JSON, XLIFF, PO, … with stable
 block IDs) align by ID, so added / removed / changed / reordered keys are
 reported directly; prose formats align by the block text. Force either with
 --by id or --by content.

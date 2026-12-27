@@ -108,7 +108,7 @@ export function upgradeBlock(raw: Block | BlockV1): Block {
   if (!v1) return raw as Block;
   if (value.editions !== undefined || value.unlabelled !== undefined) {
     throw new Error(
-      `kbf: block "${value.id}" carries both editions and the schema 1 source and targets`,
+      `kbf: block "${value.id}" has both editions and the schema 1 source and targets`,
     );
   }
   const { source, targets, targetOrigins, ...rest } = value as BlockV1;

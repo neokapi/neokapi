@@ -192,7 +192,7 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 	drafted := target.drafted
 	target.mu.Unlock()
 	if drafted == nil {
-		return nil, fmt.Errorf("no block %s in %s was drafted for %s: check the block's key, or whether its source is held below the project's translate_after level", unit, document, loc)
+		return nil, fmt.Errorf("no block %s in %s was drafted for %s: check the block's key, or whether its source is below the project's translate_after level", unit, document, loc)
 	}
 	switch drafted.Origin.Kind {
 	case model.OriginAI, model.OriginMT:
@@ -263,7 +263,7 @@ func (a *App) resolveRedraft(ctx context.Context, cmd Command, req RedraftReques
 		case 0:
 			return "", "", "", fmt.Errorf("no block with the content key %s in this project", key)
 		case 2:
-			return "", "", "", errors.New("more than one file holds that content key: name the file")
+			return "", "", "", errors.New("more than one file contains that content key: name the file")
 		}
 		return listed[0].Block.Properties.File, listed[0].UnitOf(), loc, nil
 	}

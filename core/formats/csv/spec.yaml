@@ -360,7 +360,7 @@ features:
     description: |
       A line break inside a quoted field is part of the field's
       value, not a record separator. The reader keeps reading until
-      it sees an unescaped closing qualifier.
+      it finds an unescaped closing qualifier.
     spec_refs:
       - "RFC 4180 §2.6 — Fields containing line breaks (CRLF) must be enclosed in double-quotes (https://datatracker.ietf.org/doc/html/rfc4180#section-2)"
     examples:
@@ -472,7 +472,7 @@ features:
       When `translatable_columns` is non-empty, only cells in the
       listed (0-based) column indices are extracted as Blocks; cells
       in other columns are emitted as Data. Lets a single CSV file
-      carry source / target / metadata columns in arbitrary positions
+      contain source / target / metadata columns in arbitrary positions
       and have only the source extracted.
     examples:
       - name: source_only_three_column
@@ -595,7 +595,7 @@ features:
     description: |
       Multi-byte UTF-8 sequences (CJK, Cyrillic, Latvian diacritics,
       emoji) flow through the parser unchanged. Block source text
-      carries the decoded characters as-is — the reader does no
+      contains the decoded characters as-is — the reader does no
       normalization beyond what UTF-8 decoding implies. UTF-8 BOM at
       the start of the file is stripped and does not appear in any
       extracted Block.
@@ -641,7 +641,7 @@ features:
     description: |
       Reading any CSV document emits a LayerStart Part before the
       first row and a LayerEnd Part after the last one. The Layer
-      carries the `csv` format id and `text/csv` mime type so
+      has the `csv` format id and `text/csv` mime type so
       downstream tools can route on format. Verifies the document
       scaffolding mirrors Okapi's StartDocument / EndDocument event
       pair.

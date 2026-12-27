@@ -98,12 +98,12 @@ describe("AppHome", () => {
     expect(screen.queryByText("Run a Tool")).not.toBeInTheDocument();
   });
 
-  it("draws Holds in every project only when the workspace holds a rule", () => {
+  it("draws Applies in every project only when the workspace holds a rule", () => {
     const { rerender } = render(
       <AppHome {...defaultProps} workspace={workspaceOf(SEVERAL_ROWS)} workspaceRules={[]} />,
     );
     expect(slot("workspace-rules")).toBeNull();
-    expect(screen.queryByText("Holds in every project")).not.toBeInTheDocument();
+    expect(screen.queryByText("Applies in every project")).not.toBeInTheDocument();
     expect(screen.queryByText(/apply more widely/)).not.toBeInTheDocument();
     rerender(
       <AppHome
@@ -112,7 +112,7 @@ describe("AppHome", () => {
         workspaceRules={WORKSPACE_RULES}
       />,
     );
-    expect(screen.getByText("Holds in every project")).toBeInTheDocument();
+    expect(screen.getByText("Applies in every project")).toBeInTheDocument();
   });
 
   it("lists the projects something waits in, with the numbers Review shows for them", () => {

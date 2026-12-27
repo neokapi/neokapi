@@ -161,7 +161,7 @@ func (t translated) lost(b *model.Block, formatName, ref string) *change.Error {
 			return nil
 		}
 		return &change.Error{Code: change.CodeUnsupported, Capability: string(change.KindRemoveEdition), Field: "at/edition",
-			Message: fmt.Sprintf("the %s writer writes a translation of every block, taking the source where a block holds none, so removing translation %s of block %s from %s would write its source in its place; give the translation new content with set_content instead",
+			Message: fmt.Sprintf("the %s writer writes a translation of every block, taking the source where a block has none, so removing translation %s of block %s from %s would write its source in its place; give the translation new content with set_content instead",
 				formatName, edition, t.block, ref)}
 	}
 	var holds string
@@ -171,12 +171,12 @@ func (t translated) lost(b *model.Block, formatName, ref string) *change.Error {
 			// An empty translation reads back as none in most formats.
 			return nil
 		}
-		holds = "the file holds no such edition"
+		holds = "the file contains no such edition"
 		if others != "" {
-			holds = "the file holds its translation in " + others
+			holds = "the file has its translation in " + others
 		}
 	case t.before.held && change.SameFileContent(t.before.runs, read.runs) && !change.SameFileContent(t.before.runs, t.after.runs):
-		holds = "the file still holds the edition as it was before the change"
+		holds = "the file still has the edition as it was before the change"
 	default:
 		return nil
 	}

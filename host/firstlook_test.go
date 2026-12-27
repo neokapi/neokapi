@@ -144,7 +144,7 @@ func TestAMissingRecipeIsStillAnError(t *testing.T) {
 	_, err := a.ContextDigest(t.Context(), ContextDigestRequest{Project: missing})
 	require.ErrorContains(t, err, "does not exist")
 	_, err = a.ContextDigest(t.Context(), ContextDigestRequest{Key: "prj_aaaaaaaaaaaaaaaaaaaaaaaaaa"})
-	require.ErrorContains(t, err, "holds no project")
+	require.ErrorContains(t, err, "has no project")
 }
 
 // A look cancelled while it reads files nothing, and runs whole the next time.

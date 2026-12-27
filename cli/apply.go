@@ -53,7 +53,7 @@ decide records a review decision on the revision a person read. term, memory
 and recipe write a term, a content-memory pair or a field of kapi.yaml into the
 project, after the content they refer to. kapi apply records every change as
 made by the person or agent set in the environment (see 'kapi help
-growing-context'). That holds for a change set a run printed with --print-ops
+growing-context'). That applies to a change set a run printed with --print-ops
 too: the "origin" in its operations (the tool that produced a translation) is
 not kept, and kapi apply prints one line about it.
 Only a person may send a decision other than prereview, a term, a content-memory
@@ -73,7 +73,7 @@ documents, never both.
 Inside a project, "doc" is the project-relative path of the document. For a
 file outside the project it is the absolute path, as kapi inspect prints it, and
 a change set that edits one edits nothing in the project. Outside a project a
-document holds one edition, in the language of its file or directory name
+document has one edition, in the language of its file or directory name
 (locales/nb.json, or docs/de/guide.md beside docs/en/guide.md), which a read
 prints in each ref, else English; --out FILE writes the one
 edition a change set adds to it, a translation, to FILE.
@@ -82,7 +82,7 @@ edition a change set adds to it, a translation, to FILE.
 per document. --gate report lands a change that would otherwise be rejected for
 its findings, for a person who has read them. --json prints the result
 (kapi.change-result/v1), also for a change set that does not decode, whose
-result carries the error. --print-ops prints the change set as decoded, with
+result includes the error. --print-ops prints the change set as decoded, with
 its defaults filled in, and applies nothing.
 
 Exit status: 0 when the change set applied or previewed; 2 when it does not

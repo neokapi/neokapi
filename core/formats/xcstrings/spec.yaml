@@ -16,9 +16,9 @@
 format: xcstrings
 mime_type: application/json
 description: |
-  Apple String Catalog filter (Xcode .xcstrings). One file holds every language
+  Apple String Catalog filter (Xcode .xcstrings). One file contains every language
   of a string. Each string becomes a Block whose source is the value of the
-  sourceLanguage, or the key where the file has none, and which holds the value
+  sourceLanguage, or the key where the file has none, and which contains the value
   of every other language as a translation. A string that varies by plural
   category or device, or has substitutions, becomes a Block for each form. The
   "comment" is attached as a translator note, and %@, %lld, %arg and
@@ -43,7 +43,7 @@ config:
     description: |
       The state of a translation that is added to the catalog, in a language
       that has none for the string or in an empty value. A translation the
-      catalog holds keeps its state.
+      catalog already has keeps its state.
 
 features:
   - id: simple_extraction

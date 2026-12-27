@@ -162,7 +162,7 @@ func (c *findingsCollector) Result() (flow.CollectorResult, error) {
 		}
 		report.Verdict, report.Pass = check.VerdictDidNotRun, false
 		report.DidNotRunCause = check.CauseContentNotChecked
-		report.DidNotRun = []string{fmt.Sprintf("no block holds a %s translation for %s to compare with its source; name the source file and pass its translation with --target <file>, or run it on a file that holds both, such as XLIFF", lang, c.readsTarget)}
+		report.DidNotRun = []string{fmt.Sprintf("no block has a %s translation for %s to compare with its source; name the source file and pass its translation with --target <file>, or run it on a file that contains both, such as XLIFF", lang, c.readsTarget)}
 		out := newFindingsReport(report)
 		out.untranslated = &untranslatedRun{tool: c.readsTarget, lang: lang}
 		return flow.CollectorResult{Name: "findings", Data: out}, nil

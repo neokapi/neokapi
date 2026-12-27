@@ -168,7 +168,7 @@ func decodeStrict(data string, v any) error {
 		return err
 	}
 	if dec.More() {
-		return errors.New("the request holds more than one JSON value")
+		return errors.New("the request contains more than one JSON value")
 	}
 	return nil
 }

@@ -64,7 +64,7 @@ var streamArchiveCmd = &cobra.Command{
 var streamTagCmd = &cobra.Command{
 	Use:   "tag <name>",
 	Short: "Tag the stream's translations as a release",
-	Long: `Tag the current stream's translations, as they stand now, as the release
+	Long: `Tag the current stream's translations, as they are now, as the release
 <name>. The server keeps a copy of them with the tag, so a build of that
 release pulls the same translations however the stream moves on:
 

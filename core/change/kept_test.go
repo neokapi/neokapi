@@ -97,13 +97,13 @@ func TestService_AChangeTheWriterDropsIsRefused(t *testing.T) {
 		says    string
 	}{
 		{name: "other words, in a format that keeps no space at the ends", keeps: noEdgeSpace{}, edition: "nb", op: setTextRun, edit: "Hallo ",
-			says: "the file still holds the edition as it was before the change"},
+			says: "the file still has the edition as it was before the change"},
 		{name: "a space after the translation, in a format that declares nothing", edition: "nb", op: setTextRun, edit: "Hei ",
-			says: "the file still holds the edition as it was before the change"},
+			says: "the file still has the edition as it was before the change"},
 		{name: "an edition the file does not hold", keeps: noEdgeSpace{}, edition: "de", op: setTextRun, edit: "Hallo",
-			says: "the file holds no such edition"},
+			says: "the file contains no such edition"},
 		{name: "an edition the change removes", keeps: noEdgeSpace{}, edition: "nb", op: removeEdition,
-			says: "the file still holds the edition"},
+			says: "the file still has the edition"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newMemHome(map[string][]memBlock{"a": {textBlock("greeting", "Hello", "nb", "Hei")}})

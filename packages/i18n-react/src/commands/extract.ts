@@ -485,15 +485,13 @@ export function applyRenderLocations(
   if (!setting?.map) return { located: 0, unknown: 0 };
   if ("kept" in setting) {
     throw new Error(
-      "renderLocations.kept: the screens a string was seen on are review context, so whether the map is committed or generated no longer matters. Remove `kept`.",
+      "renderLocations.kept: the screens that show a string are review context, so whether the map is committed or generated no longer matters. Remove `kept`.",
     );
   }
   const path = configPath ? resolve(dirname(configPath), setting.map) : resolve(setting.map);
   const map = readRenderLocations(path);
   if (!map) {
-    log.log(
-      `Render locations: ${path} is not there, so no block carries the screens it was seen on.`,
-    );
+    log.log(`Render locations: ${path} is not there, so no block lists the screens that show it.`);
     return { located: 0, unknown: 0 };
   }
   const named = new Set(Object.keys(map.locations));

@@ -485,7 +485,7 @@ function DigestEmpty({
               : t("Nothing to review")
           }
           description={t(
-            "Every rule kapi holds for this project is settled. New suggestions from your assistants appear here.",
+            "Every rule in this project's context is settled. New suggestions from your assistants appear here.",
           )}
         />
       </div>
@@ -496,7 +496,7 @@ function DigestEmpty({
       <EmptyState
         title={t("Nothing is recorded yet")}
         description={t(
-          "When you or an assistant working here record a name, a word the project avoids or how it addresses its readers, it appears here. Assistants and checks see it from the moment it is recorded.",
+          "When you or an assistant working here record a name, a word the project avoids or how it addresses its readers, it appears here. Assistants and checks use it from the moment it is recorded.",
         )}
         action={
           onConnectAssistant && (

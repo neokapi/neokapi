@@ -44,7 +44,7 @@ export const contextEngine: Lab = {
       id: "content",
       title: "A project with no context",
       narration:
-        "Compass has one source file, 38 blocks of interface strings, and three editions of it: German and Norwegian nearly complete, Dutch half done. The graph shows the content and the point it sits at, and nothing else: no voice, no terms, no memory, no record. There is no record of who wrote those translations or whether anyone approved them, so every gate would run against an empty store.",
+        "Compass has one source file, 38 blocks of interface strings, and three editions of it: German and Norwegian nearly complete, Dutch half done. The graph shows the content and its point, and nothing else: no voice, no terms, no memory, no record. There is no record of who wrote those translations or whether anyone approved them, so every gate would run against an empty store.",
       command: "kapi ls --stats",
       expect: ["en-GB.json"],
       focus: "content",
@@ -63,7 +63,7 @@ export const contextEngine: Lab = {
       id: "point",
       title: "What applies at this point",
       narration:
-        "Content sits at a point: the Northsea profile on the app channel. Ask what applies there and the answer is the voice, the terms and the rules that hang off that point in the graph. An assistant working in the repository asks the same question and reads the same answer.",
+        "The content is at one point: the Northsea profile on the app channel. Ask what applies there and the answer is the voice, the terms and the rules that hang off that point in the graph. An assistant working in the repository asks the same question and reads the same answer.",
       command: "kapi context site/locales/en-GB.json | head -20",
       expect: ["northsea"],
       focus: "point",
@@ -101,7 +101,7 @@ export const contextEngine: Lab = {
       id: "select",
       title: "Pick what to approve",
       narration:
-        "The review queue is data. One filter keeps the Dutch blocks that carry a real translation, and turns each into a decide operation addressed at its block.",
+        "The review queue is data. One filter keeps the Dutch blocks that have a real translation, and turns each into a decide operation addressed at its block.",
       command: DECIDE_NL,
       look: { file: "dutch.json", view: "raw" },
       focus: "editions",
@@ -110,7 +110,7 @@ export const contextEngine: Lab = {
       id: "decide",
       title: "A review becomes a record",
       narration:
-        "Applying the change set establishes twenty blocks. Nothing is written into a target file; what changes is the project's record: twenty Dutch blocks now carry a decision a person made, the edition's established share rises to match, and the decisions join the record at the bottom of the graph beside the imports.",
+        "Applying the change set establishes twenty blocks. Nothing is written into a target file; what changes is the project's record: twenty Dutch blocks now have a decision a person made, the edition's established share rises to match, and the decisions join the record at the bottom of the graph beside the imports.",
       command: "kapi apply dutch.json",
       expect: ["20 applied"],
       focus: "record",
@@ -119,7 +119,7 @@ export const contextEngine: Lab = {
       id: "log",
       title: "The record is the history",
       narration:
-        "The log prints what was recorded about the context: who imported or noted what, when, and from which evidence. The block decisions sit beside it in the same record, and both travel with the project, so a colleague's clone and a server share one history.",
+        "The log prints what was recorded about the context: who imported or noted what, when, and from which evidence. The block decisions are beside it in the same record, and both are part of the project's context, so a colleague's clone and a server share one history.",
       command: "kapi context log | head -8",
       expect: ["import", "[established]"],
       focus: "record",

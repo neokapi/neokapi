@@ -1261,7 +1261,7 @@ function SignInOutcome({ result, workspace }: { result: GitHubSignInResult; work
     ...result.held_elsewhere.map((a) => ({
       account: a,
       status: "not connected",
-      detail: "Another workspace already holds this installation.",
+      detail: "This installation is already connected to another workspace.",
     })),
     ...(result.not_connected ?? []).map((n) => ({
       account: n.account,

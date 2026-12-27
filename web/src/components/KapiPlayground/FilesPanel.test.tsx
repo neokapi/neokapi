@@ -69,11 +69,11 @@ it("offers to take the workspace over when another tab holds it, and redraws on 
   } as unknown as KapiRuntime;
   const onChange = vi.fn();
   const { rerender } = render(<FilesPanel runtime={runtime} refreshKey={0} onChange={onChange} />);
-  expect(screen.getByText(/Another tab holds the workspace/)).toBeTruthy();
+  expect(screen.getByText(/The workspace is open in another tab/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Use the workspace here" }));
   expect(await screen.findByRole("status")).toHaveProperty(
     "textContent",
-    "This tab now holds the workspace kept in this browser.",
+    "This tab now uses the workspace kept in this browser.",
   );
   expect(runtime.takeOver).toHaveBeenCalledOnce();
   expect(onChange).toHaveBeenCalled();

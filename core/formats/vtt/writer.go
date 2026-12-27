@@ -166,7 +166,7 @@ func (w *Writer) blockText(block *model.Block) (string, error) {
 // checkCueText reports text that a reader would not read back as one cue.
 func checkCueText(text string) error {
 	if strings.Contains(text, "-->") {
-		return errors.New(`cue text may not hold "-->"`)
+		return errors.New(`cue text may not contain "-->"`)
 	}
 	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text), "\n")
 	blank := false

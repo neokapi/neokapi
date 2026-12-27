@@ -27,11 +27,11 @@ func TestRecordContextObservation_HoldsTheEvidenceToTheFile(t *testing.T) {
 
 	err := observe("Harbor Help", "HarborHelp")
 	require.Error(t, err, "config/app.yaml holds no Harbor Help")
-	assert.Contains(t, err.Error(), `config/app.yaml holds neither "Harbor Help" nor a form it avoids`)
+	assert.Contains(t, err.Error(), `config/app.yaml contains neither "Harbor Help" nor a form it avoids`)
 
 	err = observe("Quickcast", "Quickcast product name variant")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "holds the term \"Quickcast\" with more words")
+	assert.Contains(t, err.Error(), "contains the term \"Quickcast\" with more words")
 
 	assert.NoError(t, observe("Quickcast", "Quick cast"), "the file holds the form it avoids")
 }
@@ -73,7 +73,7 @@ func TestRecordContextObservation_SeesTheTermAsAReaderDoes(t *testing.T) {
 
 	err := observe("site/menu.html", "Quickcast", "Quick cast")
 	require.Error(t, err, "the page holds neither form")
-	assert.Contains(t, err.Error(), `site/menu.html holds neither "Quickcast" nor a form it avoids`)
+	assert.Contains(t, err.Error(), `site/menu.html contains neither "Quickcast" nor a form it avoids`)
 }
 
 func TestDescribesTerm(t *testing.T) {

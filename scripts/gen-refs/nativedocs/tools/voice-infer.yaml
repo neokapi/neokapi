@@ -3,8 +3,8 @@
 description: Draft a voice profile from a body of existing content with an LLM, with per-field confidence and source notes.
 overview: |
   The **AI Voice Inference** tool reads a body of content and proposes the voice
-  profile it is already written in, the inverse of `voice-check`, which holds
-  content to a profile that exists. It is the onboarding move: a project that has
+  profile it is already written in, the inverse of `voice-check`, which checks
+  content against a profile that exists. It is the onboarding move: a project that has
   been writing in a consistent register for years has a profile, and this reads
   it off the corpus rather than asking someone to write it down.
 
@@ -17,7 +17,7 @@ overview: |
 
   The result is a draft in the ordinary voice-profile shape (tone, style,
   vocabulary and before/after examples), read from `Draft()` after the flow
-  completes, together with an evidence sidecar carrying the model's confidence
+  completes, together with an evidence sidecar with the model's confidence
   and a short source note for each top-level field. The evidence stays beside the
   profile rather than inside it, so the draft round-trips through the same
   `profile.yaml` an author edits by hand. Treat the output as a draft: it is a
@@ -44,7 +44,7 @@ parameters:
   profile_name:
     description: Name for the drafted profile.
     help: |
-      The name the draft carries. Omitted, the draft is named "Inferred Voice".
+      The name of the draft. Omitted, the draft is named "Inferred Voice".
     values: "string"
   domain:
     description: Subject-domain hint woven into the prompt.
@@ -54,7 +54,7 @@ parameters:
       the corpus speaks for itself.
     values: "string"
   max_examples:
-    description: How many before/after examples the draft may carry.
+    description: How many before/after examples the draft may contain.
     help: |
       Caps the rewrite examples requested from the model and kept out of its
       response. Defaults to 3.

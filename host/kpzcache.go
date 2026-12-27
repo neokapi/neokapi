@@ -363,7 +363,7 @@ func (a *App) ensureKpzCache(ctx context.Context, kpzPath string) (*kpzCache, er
 				if err := a.syncKpzEdits(ctx, c); err != nil {
 					return nil, err
 				}
-				fmt.Fprintf(os.Stderr, "Warning: %s changed on disk but the workspace cache has unpacked work. Keeping the cache; %d edited document(s) the file carries another version of are listed as conflicts to rebase or discard (run `kapi unpack %s` to discard the cache)\n", filepath.Base(kpzPath), n, termtext.ShellArg(filepath.Base(kpzPath)))
+				fmt.Fprintf(os.Stderr, "Warning: %s changed on disk but the workspace cache has unpacked work. Keeping the cache; %d edited document(s) with another version in the file are listed as conflicts to rebase or discard (run `kapi unpack %s` to discard the cache)\n", filepath.Base(kpzPath), n, termtext.ShellArg(filepath.Base(kpzPath)))
 				return c, nil
 			}
 			fmt.Fprintf(os.Stderr, "Warning: %s changed on disk but the workspace cache has unpacked work. Keeping the cache (run `kapi unpack %s` to discard it)\n", filepath.Base(kpzPath), termtext.ShellArg(filepath.Base(kpzPath)))

@@ -288,7 +288,7 @@ func TestStatusReview_ListsSourceUnitsAndFiltersByLanguage(t *testing.T) {
 	assert.Contains(t, text, "a decide operation with outcome establish", "the approval names the operation kapi apply takes")
 	assert.Contains(t, text, "Approve source wording the same way, with no edition",
 		"kapi apply establishes source wording too, with a decide operation that names no edition")
-	assert.Contains(t, text, "are held below the project's translate_after level", "a held source unit says why the loop is waiting")
+	assert.Contains(t, text, "are below the project's translate_after level, so the loop does not translate them yet", "a held source unit says why the loop is waiting")
 	// The table draws an em dash for an empty cell; the prose beside it carries
 	// none.
 	for line := range strings.SplitSeq(text, "\n") {

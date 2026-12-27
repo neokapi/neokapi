@@ -133,7 +133,7 @@ func locateComments(src []byte, classify func(inner string) (string, bool)) (*co
 			}
 			c, ok := expressionComment(region)
 			if !ok || len(bytes.TrimSpace(region[c.end:])) > 0 {
-				return nil, commentsUnlocated("the expression at byte %d holds more than one comment", start)
+				return nil, commentsUnlocated("the expression at byte %d contains more than one comment", start)
 			}
 			comments = append(comments, mdxComment{start: start, end: start + c.end, open: c.open, close: c.close})
 		}

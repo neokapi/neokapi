@@ -21,7 +21,7 @@ func NewExplainCmd(a *App) *cobra.Command {
 		Use:     ExplainVerb + " [path]",
 		Short:   "Show the project's files, rules and findings, or one file with the rules that apply and each finding in place",
 		GroupID: "work",
-		Long: `Show where the project stands, or one file with what applies to it.
+		Long: `Show the state of the project, or one file with what applies to it.
 
 With no path, ` + v + ` prints the project: the files kapi reads, the blocks in
 them, the rules in force, the findings kapi check reports, and the
@@ -33,7 +33,7 @@ and sharing the rules that is left, or kapi check once all are done.
 
 With a path, ` + v + ` prints the file's blocks in order, with the same names
 as in kapi check and kapi inspect. A finding is marked with carets under the
-words it is about, and the rules that hold in the file follow the blocks. A
+words it is about, and the rules that apply in the file follow the blocks. A
 file the project does not read as content is shown too, without rules.
 
 --json gives the same as data.`,

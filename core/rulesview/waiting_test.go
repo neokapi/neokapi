@@ -242,10 +242,10 @@ func TestQuestions_AVoiceEdit(t *testing.T) {
 			records: []contextop.Record{voiceEdit(t, "v", neutral, nil, -1)}, voices: Voices{}},
 		{name: "a voice the project does not hold",
 			records: []contextop.Record{voiceEdit(t, "v", neutral, formal, -1)}, voices: Voices{Writes: []VoiceWrite{writes("w", -1, formal)}},
-			question: `Accept this change to the voice "Docs"?`, sentence: `Edit the voice "Docs", which this project does not hold`, after: formal},
+			question: `Accept this change to the voice "Docs"?`, sentence: `Edit the voice "Docs", which this project does not have`, after: formal},
 		{name: "a voice nothing names",
 			records: []contextop.Record{voiceEdit(t, "v", unnamed, unnamedFormal, -1)}, voices: Voices{Held: held{neutral}},
-			question: "Accept this change to a voice this project does not hold?", sentence: "Edit a voice this project does not hold: tone",
+			question: "Accept this change to a voice this project does not have?", sentence: "Edit a voice this project does not have: tone",
 			changes: []contextop.VoiceChange{tone}, refused: true},
 		{name: "an edit whose write did not arrive",
 			records: []contextop.Record{voiceEdit(t, "v", neutral, longer, -1)}, voices: Voices{Held: held{formal}},
@@ -385,7 +385,7 @@ func TestVoiceQuestion_OfAVoiceThePersonMayNotRead(t *testing.T) {
 			assert.Equal(t, tt.settles, q.Writes)
 			assert.False(t, q.Missing)
 			require.Error(t, q.Shown(q.Revision))
-			assert.NotContains(t, got[0].Sentence, "does not hold")
+			assert.NotContains(t, got[0].Sentence, "does not have")
 			assert.Equal(t, got[0].Question, questionsIn(records[1:], Voices{Partial: true, Writes: tt.writes})[0].Question)
 		})
 	}

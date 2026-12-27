@@ -46,7 +46,7 @@ func TestContextPush_NamesWhatWaitsForReview(t *testing.T) {
 
 	push.OutsideRegion = []string{"ship"}
 	require.NoError(t, push.FormatText(&text))
-	assert.Contains(t, text.String(), "1 term is outside the region you manage: ship. The change that holds it is saved as a suggestion, and a reviewer decides.")
+	assert.Contains(t, text.String(), "1 term is outside the region you manage: ship. The change that contains it is saved as a suggestion, and a reviewer decides.")
 
 	push.InEffect = []string{"wharf"}
 	require.NoError(t, push.FormatText(&text))

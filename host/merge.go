@@ -316,11 +316,11 @@ func emptyMergeNote(sc materializeScope, pulls bool) string {
 	case len(sc.Held) == 0 && pulls:
 		return output.MergeNotePulled
 	case len(sc.Held) == 0:
-		return fmt.Sprintf("The project store holds no translation for %s. kapi up drafts them into the store, and kapi merge -i merges a file a translator returned.", joinLocales(sc.Asked))
+		return fmt.Sprintf("The project store contains no translation for %s. kapi up drafts them into the store, and kapi merge -i merges a file a translator returned.", joinLocales(sc.Asked))
 	case sc.Compared == 0:
-		return fmt.Sprintf("The project store holds translations for %s, but none of the %d file(s) kapi.yaml declares.", joinLocales(sc.Held), sc.Files)
+		return fmt.Sprintf("The project store contains translations for %s, but none of the %d file(s) kapi.yaml declares.", joinLocales(sc.Held), sc.Files)
 	default:
-		return fmt.Sprintf("Compared %d target file(s) for %s with the project store. Each already holds the stored translation.", sc.Compared, joinLocales(sc.Held))
+		return fmt.Sprintf("Compared %d target file(s) for %s with the project store. Each already contains the stored translation.", sc.Compared, joinLocales(sc.Held))
 	}
 }
 
@@ -1066,7 +1066,7 @@ func settlePOLanguage(task mergeTask, rf *returnedFile) error {
 		for i, t := range targets {
 			names[i] = string(t)
 		}
-		return fmt.Errorf("merge: %s has the language %q, which is none of the project's target languages (%s), and no extraction this project holds wrote it",
+		return fmt.Errorf("merge: %s has the language %q, which is none of the project's target languages (%s), and no extraction in this project wrote it",
 			filepath.Base(rf.input), rf.locale, strings.Join(names, ", "))
 	}
 	if settled != rf.locale {

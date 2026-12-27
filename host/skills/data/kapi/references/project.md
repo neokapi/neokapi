@@ -47,7 +47,7 @@ none, offer to set one up; do not impose a project on a genuine one-off.
 
 The porcelain verbs compose a lower layer you can drive directly. `kapi exec
 <tool>` runs one registry tool with nothing around it, `kapi run <flow>` runs one
-named flow for one pass, and `kapi extract`/`kapi merge` carry the translator
+named flow for one pass, and `kapi extract`/`kapi merge` handle the translator
 hand-off. Reach for them only when a task needs exactly one tool or one custom
 pipeline; the layer model is
 [Understanding the CLI layers](https://neokapi.github.io/kapi/direct-execution-layer).
@@ -90,13 +90,13 @@ refuses `--choose` from an agent. Then run the push again. `kapi pull` prints th
 same versions and exits 0. Changes to different parts need no choice.
 
 `kapi init` also writes the project's rules where agents load them without a
-tool call: `.kapi/rules.md` for the rules that hold everywhere, loaded by the
+tool call: `.kapi/rules.md` for the rules that apply everywhere, loaded by the
 line `@.kapi/rules.md` that `kapi init` adds to the root `AGENTS.md` and
 `CLAUDE.md`, and a `.claude/rules/kapi-<folder>.md` for each folder whose rules
-differ from the root's. A folder's file says what holds there, including the
-wording that stays as it is: a rename held for `help/` leaves the file for
+differ from the root's. A folder's file lists what applies there, including the
+wording that stays as it is: a rename that applies to `help/` leaves the file for
 `api/` saying the old name is correct in `api/`, and a note a person kept is
-written into the file of the folder it holds in. Each file ends with the
+written into the file of the folder it applies in. Each file ends with the
 `kapi check` line. kapi owns these files and deletes a folder's file once the
 folder has no rules of its own; in `AGENTS.md` and `CLAUDE.md` it adds the
 import line and changes nothing else, and a `CLAUDE.md` that imports
@@ -112,7 +112,7 @@ since they commit them.
 `.codex/config.toml`), naming `--tools writing,translation` when `kapi.yaml`
 declares target languages, and the short kapi skill (one `SKILL.md`) in the
 host's skills directory. It names every file it writes and leaves an entry
-someone else put there alone. `--agents <list|all|none>` chooses; tell the user
+someone else put there alone. `--agents <list|all|none>` selects the agents; tell the user
 which files landed, since they commit them.
 
 `kapi connect` writes the same files for the assistants found in the folder,
@@ -122,12 +122,12 @@ and `kapi.yaml` first when there is none (`kapi connect codex` names one;
 - **The checkout's state directory**, under the user's data directory and
   outside the checkout (`kapi state path` prints it). `work/store.db` is the
   checkout's projection of the working tree: the block cache, the overlays a run
-  wrote, the extraction stamps. Beside it sit the caches, the redaction vault
+  wrote, the extraction stamps. Beside it are the caches, the redaction vault
   and `filters.local.json`, the reader filters saved as personal to this
   checkout. kapi reads no state from inside a checkout; state an earlier kapi
   left in `.kapi/` comes across only when the user runs `kapi state import`.
 - **The workspace**, under the user's data directory
-  (`<data dir>/workspaces/default/`), holds one context store per project: the
+  (`<data dir>/workspaces/default/`), contains one context store per project: the
   terms, the voice profiles, the content memory, the decision ledger and the
   reader filters saved as shared, all shared by every checkout of that
   project. This is where every read goes: a gate, a
@@ -135,7 +135,7 @@ and `kapi.yaml` first when there is none (`kapi connect codex` names one;
   or write either database directly and never commit one; go through kapi
   commands.
 
-`.kapi/` holds only what a project commits there, such as a terms bundle or a
+`.kapi/` contains only what a project commits there, such as a terms bundle or a
 voice profile for `kapi store import` to read; kapi writes nothing into it.
 
 Deleting:
@@ -145,7 +145,7 @@ Deleting:
 - `rm -rf "$(kapi state path)/work"` costs a re-extraction and nothing else. Decisions are in
   the workspace and survive it.
 - `rm -rf "$(kapi state path)"` also removes the checkout's `vault/`, which in a project that uses
-  redaction holds the withheld originals, local-only by design and rebuilt from
+  redaction contains the withheld originals, local-only by design and rebuilt from
   nothing (merge any batch that is out with a translator first), and
   the checkout's `sync/`, what it last exchanged with a server.
 - Deleting the workspace costs every project's terms, voice profiles, content
@@ -214,7 +214,7 @@ project is refused when it is written.
   ```
 
   Profile names and channels are slugs. A profile that binds no `voice:` is
-  answered by the profile the store holds under its own name. An explicit
+  answered by the profile the store has under its own name. An explicit
   `--profile` still beats `kapi.yaml`.
   The channel additionally picks the override inside the selected profile's
   voice (its tone, its style, or both),
@@ -223,15 +223,15 @@ project is refused when it is written.
   declare, both fail the load; kapi will not quietly translate that content in
   the wrong voice.
 
-  `kapi.yaml` is the authoring surface for governance. A push carries every
+  `kapi.yaml` is the authoring surface for governance. A push includes every
   collection, its point and the governing voice, so a connected project resolves
   the same voice on the server. A profile's `termstore:` is the exception: it names,
   by the name `--termstore` takes, a terms store this machine keeps, and a push
-  does not carry it, so a project binding terms per profile and also bound to a
+  does not include it, so a project binding terms per profile and also bound to a
   server warns on every run that the binding applies to local runs only.
 - **Declared axes**: `defaults.coordinates` names the axes the project varies
   along beyond product and channel (`brand`, `mode`), inherited by every
-  collection; a collection that sits elsewhere sets the one axis it differs on
+  collection; a collection at another point sets the one axis it differs on
   in its own `coordinates:`. `product` and `channel` are derived from `channel:`
   and rejected here. `kapi context <path>` prints the point a file resolved to
   and everything governing it; `kapi context search <query>` asks every bound
@@ -283,7 +283,7 @@ project is refused when it is written.
   inside a comment splits it in two. `comments: {channel: profile/channel}` on
   an item, or `defaults.comments.channel`, checks the comments under that
   point's voice and terms while the rest of the file keeps the item's point;
-  each finding and each `execution.contexts` entry carries the `point` it was
+  each finding and each `execution.contexts` entry has the `point` it was
   checked at.
 - **Terms**: import terms into the project terms store
   (`kapi terms import terms.csv -s en -t fr`); `kapi check --ship` and the
@@ -292,10 +292,10 @@ project is refused when it is written.
   a store go under a flow step's `term_rules:` (one `term`, its `replacement`,
   `advisory: true` for a rule that only reports, optionally a `concept_id`),
   the same shape as every word rule, including the `terms:` a voice file
-  carries; `term-check`, `translate`, `recycle`, `dnt-check` and
+  contains; `term-check`, `translate`, `recycle`, `dnt-check` and
   `pseudo-translate` all take it. The ship gate, `kapi status` and `kapi up`
-  hold every target language to those rules too (a rule under
-  `defaults.locales.<lang>.tools` holds that language only), so the rules the
+  check every target language against those rules too (a rule under
+  `defaults.locales.<lang>.tools` applies to that language only), so the rules the
   translate step is given are the rules its output is checked against.
 - **Locales + content**: `kapi run <flow>`, `kapi extract`, and `kapi merge`
   apply the project's locales and content globs without `-i` / `--target-lang`.
@@ -335,7 +335,7 @@ kapi check --ship --json --no-fail         # report: read `verdict` + findings
 ```
 
 Exit 3 means a gate failed. With `--no-fail`, a failed gate exits 0 and the
-`verdict` field carries it; omit that flag when CI must enforce the release bar.
+`verdict` field reports it; omit that flag when CI must enforce the release bar.
 Exit 4 means a gate did not run, with or without `--no-fail`: read
 `did_not_run_cause` before continuing. `checker_invalid` means a checker is
 broken and the run cannot be trusted; `nothing_to_check` and

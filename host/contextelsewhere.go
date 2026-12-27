@@ -302,7 +302,7 @@ func keepRuleSets(held []ContextElsewhere) []profile.TermRuleSet {
 		rules = append(rules, profile.TermRule{
 			Term:          e.Instead,
 			Replacement:   e.Keep[0],
-			Note:          fmt.Sprintf("%s correct here; the rename to %q holds only in %s", keptWording(e.Keep), e.Instead, joinAnd(e.HeldIn)),
+			Note:          fmt.Sprintf("%s correct here; the rename to %q applies only in %s", keptWording(e.Keep), e.Instead, joinAnd(e.HeldIn)),
 			Advisory:      e.advisory,
 			ConceptID:     e.conceptID,
 			CaseSensitive: new(true),
@@ -311,7 +311,7 @@ func keepRuleSets(held []ContextElsewhere) []profile.TermRuleSet {
 	if len(rules) == 0 {
 		return nil
 	}
-	return []profile.TermRuleSet{{Rules: rules, Kind: profile.VocabForbidden, From: "a rename held elsewhere in the project"}}
+	return []profile.TermRuleSet{{Rules: rules, Kind: profile.VocabForbidden, From: "a rename that applies elsewhere in the project"}}
 }
 
 // keptWording renders the wordings to keep as the subject of a sentence.
@@ -366,7 +366,7 @@ func elsewhereLine(e ContextElsewhere) string {
 		verb, pronoun = "are", "them"
 	}
 	return "- " + quotedAll(e.Keep) + " " + verb + " correct here; do not rename " + pronoun + " to \"" + e.Instead +
-		"\". That rename holds only in " + joinAnd(e.HeldIn) + "."
+		"\". That rename applies only in " + joinAnd(e.HeldIn) + "."
 }
 
 // quotedAll renders wordings as `"a"`, `"a" and "b"`, or `"a", "b" and "c"`.

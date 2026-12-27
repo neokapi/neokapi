@@ -90,7 +90,7 @@ func matchesSegment(seg, name string, prefix bool) bool {
 // out.
 func errCloudSynced(path, segment, product string) error {
 	return fmt.Errorf(
-		"workspace: %s sits inside %q, which %s keeps in sync. A synchronized copy of a "+
+		"workspace: %s is inside %q, which %s keeps in sync. A synchronized copy of a "+
 			"SQLite database and its write-ahead log is reported as corruption later, in a "+
 			"process that did nothing wrong. Set KAPI_DATA_DIR to a directory outside the "+
 			"synchronized folder",

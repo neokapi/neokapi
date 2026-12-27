@@ -37,7 +37,7 @@ const GROUPED: FlowSpec = {
 };
 
 const REFUSAL =
-  "step[1] holds a parallel: list (qa, word-count), and flow steps run in order, one after another: list those tools as ordered steps";
+  "step[1] has a parallel: list (qa, word-count), and flow steps run in order, one after another: list those tools as ordered steps";
 
 describe("FlowEditor and parallel groups", () => {
   it("shows a loaded group as invalid and does not run it", () => {

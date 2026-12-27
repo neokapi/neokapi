@@ -20,7 +20,7 @@ type contextRedraftInput struct {
 	Decision string `json:"decision,omitempty" jsonschema:"the block and language as a decision: decision:<document|unit|variant> or the bare id"`
 	Block    string `json:"block,omitempty" jsonschema:"the block as block:<content key> or the bare key; give locale with it"`
 	Locale   string `json:"locale,omitempty" jsonschema:"the language to draft the block into; a decision includes its own"`
-	File     string `json:"file,omitempty" jsonschema:"the project-relative file that holds the block, when two files hold its content key"`
+	File     string `json:"file,omitempty" jsonschema:"the project-relative file that contains the block, when two files contain its content key"`
 	Local    bool   `json:"local,omitempty" jsonschema:"in a project whose kapi.yaml declares a server, draft on this machine; the draft reaches the server with the next push"`
 	Project  string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }

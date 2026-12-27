@@ -165,7 +165,7 @@ func (w *Writer) checkPattern(block *model.Block, text string) error {
 }
 
 // errLineBreak is the refusal of a value that holds a line feed.
-var errLineBreak = errors.New("the value holds a line break, and a message is one line")
+var errLineBreak = errors.New("the value contains a line break, and a message is one line")
 
 // branchOpen opens a select with one branch. A value parsed inside it is read
 // with the context a branch body has in the line: # is the number, and a brace

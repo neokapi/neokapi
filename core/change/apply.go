@@ -295,7 +295,7 @@ func staleMessage(label, read, now string) string {
 	if now == model.AbsentRevision {
 		return fmt.Sprintf("edition %s was removed after you read it at %s", label, read)
 	}
-	return fmt.Sprintf("edition %s changed after you read it at %s; it is now %s. Its current text holds a change you have not seen: keep it, and resend against %s",
+	return fmt.Sprintf("edition %s changed after you read it at %s; it is now %s. Its current text contains a change you have not seen: keep it, and resend against %s",
 		label, read, now, now)
 }
 
@@ -349,7 +349,7 @@ func (w *workset) utf8Text(op Op) *Error {
 		if body == nil || !carriesReplacement(body.Content) {
 			return nil
 		}
-		why = "the U+FFFD this set_content carries would replace them; send the text with every character stated"
+		why = "the U+FFFD in this set_content would replace them; send the text with every character stated"
 	default:
 		return nil
 	}
@@ -358,7 +358,7 @@ func (w *workset) utf8Text(op Op) *Error {
 		return nil
 	}
 	return &Error{Code: CodeUnsupported, Capability: "encoding",
-		Message: fmt.Sprintf("edition %s holds bytes that are not UTF-8, which a read shows as U+FFFD, because the file is in another encoding "+
+		Message: fmt.Sprintf("edition %s contains bytes that are not UTF-8, which a read shows as U+FFFD, because the file is in another encoding "+
 			"and kapi reads it as UTF-8: %s, or convert the file to UTF-8", w.label(st), why)}
 }
 
@@ -671,7 +671,7 @@ func (w *workset) setContent(op Op, body *SetContent, res *OpResult) *Error {
 	var err *Error
 	if body.Text != nil {
 		if model.HasStructuredRuns(ref) {
-			return guardf(SubcodeStructureLost, "edition %s holds a plural or select; replace one branch with path, or the whole structure with runs", w.label(st))
+			return guardf(SubcodeStructureLost, "edition %s contains a plural or select; replace one branch with path, or the whole structure with runs", w.label(st))
 		}
 		parsed := model.ParseRunsEditText(*body.Text, ref)
 		seq, findings, err = resolveTextCodes(parsed, ref, restorable, w.env.Guards == Report)

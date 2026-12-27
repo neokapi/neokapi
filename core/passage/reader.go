@@ -155,7 +155,7 @@ func (r *Reader) stretch(ctx context.Context, q Request) (*Stretch, Container, e
 		st, err := r.read(ctx, query)
 		if e, ok := errors.AsType[*change.Error](err); ok && e.Code == change.CodeNotFound && e.Field == "block" {
 			return nil, Container{}, &change.Error{Code: change.CodeStale, Field: "cursor",
-				Message: q.Ref.Doc + " no longer holds the block the cursor continues from; read the passage again"}
+				Message: q.Ref.Doc + " no longer contains the block the cursor continues from; read the passage again"}
 		}
 		if err != nil {
 			return nil, Container{}, err
@@ -234,7 +234,7 @@ func NoDocument(doc string) *change.Error {
 
 // NoBlock is the refusal of a block its document no longer holds.
 func NoBlock(doc, block string) *change.Error {
-	return &change.Error{Code: change.CodeNotFound, Field: "block", Message: doc + " holds no block " + block + "; it has been removed or rewritten"}
+	return &change.Error{Code: change.CodeNotFound, Field: "block", Message: doc + " contains no block " + block + "; it has been removed or rewritten"}
 }
 
 // NoEdition is the refusal of an edition the project does not write, with the

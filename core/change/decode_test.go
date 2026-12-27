@@ -271,7 +271,7 @@ func TestDecode_RefusalsSayWhatToSend(t *testing.T) {
 		"the operations as a string": {
 			in:      `{"ops":"[{\"op\":\"set_content\"}]"}`,
 			pointer: "/ops",
-			says:    []string{"is a string", "not as text that holds JSON"},
+			says:    []string{"is a string", "not as text that contains JSON"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

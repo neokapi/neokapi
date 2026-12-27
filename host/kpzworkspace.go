@@ -445,7 +445,7 @@ func (a *App) MergeFromKpz(ctx context.Context, kpzPath, outOverride string) err
 				written++
 				stale += hydrate.Stale()
 				if n := hydrate.Unstamped(); n > 0 {
-					unstamped = append(unstamped, fmt.Sprintf("  %s (%s): %d block(s) hold a draft an earlier kapi wrote; a translating tool run on %s drafts them again.",
+					unstamped = append(unstamped, fmt.Sprintf("  %s (%s): %d block(s) have a draft an earlier kapi wrote; a translating tool run on %s drafts them again.",
 						src.Path, locale, n, filepath.Base(kpzPath)))
 				}
 			}

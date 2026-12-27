@@ -242,7 +242,7 @@ type contextLensInput struct {
 	GroupBy string   `json:"group_by,omitempty" jsonschema:"terms: status; people: kind; empty lists the tiles ungrouped"`
 	Where   []string `json:"where,omitempty" jsonschema:"keep the content within each filter, written axis=value, as context_map takes them"`
 	Period  string   `json:"period,omitempty" jsonschema:"time: day (default) or week"`
-	Periods int      `json:"periods,omitempty" jsonschema:"time: how many periods the strip holds (default 14 days or 12 weeks, at most 92)"`
+	Periods int      `json:"periods,omitempty" jsonschema:"time: how many periods the strip shows (default 14 days or 12 weeks, at most 92)"`
 	Limit   int      `json:"limit,omitempty" jsonschema:"the most tiles listed (default 60, at most 500)"`
 	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
@@ -279,7 +279,7 @@ type contextImpactInput struct {
 	Voice       string `json:"voice,omitempty" jsonschema:"voice: the voice to bind, by name, or pack:<name> for a starter pack"`
 	Term        string `json:"term,omitempty" jsonschema:"term_rule: the term the rule is about"`
 	Replacement string `json:"replacement,omitempty" jsonschema:"term_rule: the wording to use instead"`
-	Scope       string `json:"scope,omitempty" jsonschema:"term_rule: the product in kapi.yaml the rule holds under (default: everywhere)"`
+	Scope       string `json:"scope,omitempty" jsonschema:"term_rule: the product in kapi.yaml the rule applies to (default: everywhere)"`
 	Locale      string `json:"locale,omitempty" jsonschema:"term_rule: the target language of the replacement (default: every target language)"`
 	Project     string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }

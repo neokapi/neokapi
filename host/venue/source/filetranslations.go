@@ -115,7 +115,7 @@ func (c *Connector) fileTranslations(ctx context.Context, files *host.FileTransl
 	slices.Sort(left.Unreadable)
 	out.report.UnpairedFiles, out.report.UnreadableFiles = left.Unpaired, slices.Compact(left.Unreadable)
 	if n := len(out.send); n > 0 {
-		slog.DebugContext(ctx, "the push carries translations the server lacks", "stream", c.stream, "translations", n)
+		slog.DebugContext(ctx, "the push includes translations the server lacks", "stream", c.stream, "translations", n)
 	}
 	return out, nil
 }

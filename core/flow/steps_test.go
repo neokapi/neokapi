@@ -231,7 +231,7 @@ func TestCheckSequential(t *testing.T) {
 				{Tool: "translate"},
 				{Parallel: []FlowStep{{Tool: "qa"}, {Label: "Count"}}},
 			},
-			want: "step[1] holds a parallel: list (qa, Count), and flow steps run in order",
+			want: "step[1] has a parallel: list (qa, Count), and flow steps run in order",
 		},
 	}
 	for _, tt := range tests {

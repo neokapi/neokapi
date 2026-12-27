@@ -46,10 +46,10 @@ parameters:
       - property: ocr
         condition: only applies when OCR is enabled
 limitations:
-  - PNG/JPEG/GIF/BMP/TIFF are detected by magic-byte prefix; WebP and the ISOBMFF still images HEIC/HEIF and AVIF by content sniff (their markers sit past offset 0 and share the RIFF/ftyp container with audio/video).
+  - PNG/JPEG/GIF/BMP/TIFF are detected by magic-byte prefix; WebP and the ISOBMFF still images HEIC/HEIF and AVIF by content sniff (their markers are past offset 0 and share the RIFF/ftyp container with audio/video).
   - OCR of HEIC/HEIF and AVIF requires ffmpeg (the kapi-av bundle or PATH) to transcode the frame; without it those images are still emitted as a Media asset but are not OCR'd.
   - OCR and layout require the kapi-vision plugin; without it the image is a Media asset only.
 processingNotes:
   - The image is always emitted as a Media part by reference; OCR Blocks are additive enrichment and OCR failures are non-fatal.
   - Formats the vision engine can't read natively are normalized to PNG before OCR (GIF/BMP/TIFF/WebP in-core, HEIC/AVIF via ffmpeg) while the emitted Media keeps the original bytes.
-  - Alt-text / caption copy travels through the standard block path with no special tool support, and is written back to a per-locale `<image>.alt.txt` sidecar.
+  - Alt-text / caption copy goes through the standard block path with no special tool support, and is written back to a per-locale `<image>.alt.txt` sidecar.

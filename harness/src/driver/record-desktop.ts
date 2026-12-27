@@ -1288,7 +1288,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   const suggestion = (text: string) =>
     page.locator('[data-slot="review-item"][data-kind="suggestion"]').filter({ hasText: text }).first();
   // The one question of the sample that has two sides.
-  const conflict = '[data-slot="review-item"][data-kind="suggestion"]:has-text("Which one holds?")';
+  const conflict = '[data-slot="review-item"][data-kind="suggestion"]:has-text("Which one applies?")';
   // The question about the selected row, and the line that says what keeping
   // the picked option does.
   const question = page.locator('[data-slot="decide-question"]');

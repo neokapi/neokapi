@@ -192,6 +192,6 @@ func TestConvergeOutput_NamesTheRefusedUnits(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	require.NoError(t, out.FormatText(&buf))
-	assert.Contains(t, buf.String(), "2 block(s) still hold wording a reviewer turned down")
+	assert.Contains(t, buf.String(), "2 block(s) still have wording a reviewer turned down")
 	assert.Equal(t, 2, out.RejectedUnits())
 }

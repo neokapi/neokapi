@@ -8,7 +8,7 @@ overview: |
   pairs `msgid` source strings with `msgstr` translations, optionally
   disambiguated by `msgctxt`, with plural forms via `msgid_plural` and
   `msgstr[N]`, translator and extracted comments, source references, and
-  `#, fuzzy` flags. `.pot` templates carry the same structure with empty
+  `#, fuzzy` flags. `.pot` templates have the same structure with empty
   translations.
 
   The reader emits one translatable block per message: in the default
@@ -85,6 +85,6 @@ examples:
     config: |
       bilingual_mode: false
   - title: Skip untranslated entries
-    description: Extract only messages that already carry a translation.
+    description: Extract only messages that already have a translation.
     config: |
       preserve_untranslated: false

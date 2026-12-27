@@ -65,7 +65,7 @@ func (n *nav) voice(ctx context.Context, name string, ans *NeighboursAnswer) err
 		case n.src.Voices == nil:
 			shelf.Note = capitalize(n.src.venue()) + " does not read its voice profiles here."
 		case vp == nil:
-			shelf.Note = "The voice store holds no profile of this name; a starter pack's rules are read where it is bound."
+			shelf.Note = "The voice store contains no profile of this name; a starter pack's rules are read where it is bound."
 		default:
 			all := voiceRules(vp)
 			shelf.Total, shelf.Offset, shelf.Items = len(all), off, page(all, off, n.limit)

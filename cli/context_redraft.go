@@ -27,7 +27,7 @@ flow:redraft.
 
 Give the block as a decision, as kapi context neighbours lists it, which
 includes the language, or as its content key with --locale. --file picks
-the file when two files hold the same content key.`,
+the file when two files contain the same content key.`,
 		Example: "  kapi context redraft 'decision:app/en.json|berth|nb'\n" +
 			"  kapi context redraft block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --locale nb\n" +
 			"  kapi context redraft block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --locale nb --provider ollama",
@@ -50,7 +50,7 @@ the file when two files hold the same content key.`,
 		},
 	}
 	cmd.Flags().StringP("locale", "l", "", "the language to draft the block into (a decision includes its own)")
-	cmd.Flags().String("file", "", "the project-relative file that holds the block, when two files hold its content key")
+	cmd.Flags().String("file", "", "the project-relative file that contains the block, when two files contain its content key")
 	cmd.Flags().Bool("local", false, "draft on this machine even when kapi.yaml declares a server")
 	AddProjectFlag(cmd)
 	host.AddRunConfigFlags(cmd)

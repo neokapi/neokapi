@@ -45,7 +45,7 @@ func (w *Writer) CheckEdit() error {
 		if held {
 			return &format.EditRefusedError{
 				Capability: CapabilityTrackedChanges,
-				Reason:     "the file holds tracked changes, and an edit would accept all of them; accept or reject them in Word first",
+				Reason:     "the file contains tracked changes, and an edit would accept all of them; accept or reject them in Word first",
 			}
 		}
 	}

@@ -88,7 +88,7 @@
                 "items": {
                   "$ref": "#/$defs/run"
                 },
-                "description": "the content as runs; a code carries type and attributes and never data"
+                "description": "the content as runs; a code has a type and attributes and never data"
               },
               "path": {
                 "$ref": "#/$defs/path",
@@ -167,7 +167,7 @@
                     },
                     "find": {
                       "type": "string",
-                      "description": "the text to match, in placeholder form: inline codes have zero width unless a \u003cx id=\"…\"/\u003e token stands for one"
+                      "description": "the text to match, in placeholder form: inline codes have zero width unless a \u003cx id=\"…\"/\u003e token represents one"
                     },
                     "occurrence": {
                       "type": "integer",
@@ -348,7 +348,7 @@
                   },
                   "find": {
                     "type": "string",
-                    "description": "the text to match, in placeholder form: inline codes have zero width unless a \u003cx id=\"…\"/\u003e token stands for one"
+                    "description": "the text to match, in placeholder form: inline codes have zero width unless a \u003cx id=\"…\"/\u003e token represents one"
                   },
                   "occurrence": {
                     "type": "integer",
@@ -630,7 +630,7 @@
                       "items": {
                         "$ref": "#/$defs/run"
                       },
-                      "description": "the content as runs; a code carries type and attributes and never data"
+                      "description": "the content as runs; a code has a type and attributes and never data"
                     }
                   },
                   "additionalProperties": false,
@@ -804,7 +804,7 @@
               },
               "replaces": {
                 "type": "string",
-                "description": "a term the project already holds, or the id of its concept; the new term joins that concept"
+                "description": "a term the project already has, or the id of its concept; the new term joins that concept"
               },
               "do_not_translate": {
                 "type": "boolean",

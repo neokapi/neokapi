@@ -307,7 +307,7 @@ func (o ConvergeOutput) staleSplit() (awaitingDraft, awaitingReview int) {
 // reports only their total.
 func writeStaleSplit(w io.Writer, awaitingDraft, awaitingReview int) {
 	if awaitingDraft > 0 {
-		fmt.Fprintf(w, "  %d still hold the earlier translation: a `kapi up` that drafts translates them again.\n", awaitingDraft)
+		fmt.Fprintf(w, "  %d still have the earlier translation: a `kapi up` that drafts translates them again.\n", awaitingDraft)
 	}
 	if awaitingReview > 0 {
 		fmt.Fprintf(w, "  %d have another translation than the recorded one and await review: `kapi status --review`.\n", awaitingReview)
@@ -422,7 +422,7 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 	// Those blocks were NOT translated, and the fix is to settle the source
 	// rather than to wait for review.
 	if o.BlockedOnSource > 0 {
-		fmt.Fprintf(w, "%d block(s) held on source. Settle your source first "+
+		fmt.Fprintf(w, "%d block(s) waiting on source. Settle your source first "+
 			"(kapi check --ship, or fix terms/brand/source and kapi apply), then re-run.\n", o.BlockedOnSource)
 	}
 	// Source drift under a decided translation, and the two halves of settling
@@ -444,7 +444,7 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 	// the reader is told which half of the loop is stuck: production reached the
 	// unit and produced the same words, or the flow has no step that would.
 	if rejected := o.RejectedUnits(); rejected > 0 {
-		fmt.Fprintf(w, "%d block(s) still hold wording a reviewer turned down. "+
+		fmt.Fprintf(w, "%d block(s) still have wording a reviewer turned down. "+
 			"They do not ship until a pass drafts something else for them: a run whose flow drafts "+
 			"(an AI or machine translation step with its provider set up) drafts them again, "+
 			"and the reviewer's reasons and note go into the AI prompt.\n", rejected)
@@ -472,7 +472,7 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 	} else if o.Converged {
 		fmt.Fprintln(w, o.upToDateLine())
 	} else if o.StallReason == convergence.StallSourceNotReady {
-		fmt.Fprintln(w, "Held on source. Nothing translatable is settled yet. Set defaults.translate_after: none to draft freely.")
+		fmt.Fprintln(w, "Waiting on source. Nothing translatable is settled yet. Set defaults.translate_after: none to draft freely.")
 	} else {
 		fmt.Fprintln(w, o.notUpToDateLine())
 	}
@@ -480,7 +480,7 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Materialized %d target file(s) from the project store.\n", o.MaterializedFiles)
 	}
 	if staleDrafts := o.StaleDraftUnits(); staleDrafts > 0 {
-		fmt.Fprintf(w, "Note: %d block(s) hold a stale draft (an earlier source, or an earlier kapi) and were not written.\n", staleDrafts)
+		fmt.Fprintf(w, "Note: %d block(s) have a stale draft (an earlier source, or an earlier kapi) and were not written.\n", staleDrafts)
 		for _, lc := range o.Locales {
 			for _, u := range lc.UnstampedDrafts {
 				fmt.Fprintf(w, "  %s\n", u.Line())
@@ -1285,12 +1285,12 @@ func settleSourceLine(s settledSource, level model.TranslateAfterLevel) string {
 	var line string
 	switch {
 	case s.heldOf == 0:
-		return fmt.Sprintf("Settled source: %d translatable block(s). No target language reads them, so translate_after %q holds nothing.",
+		return fmt.Sprintf("Settled source: %d translatable block(s). No target language reads them, so translate_after %q has no effect.",
 			settled, level)
 	case s.heldOf == settled:
-		line = fmt.Sprintf("Settled source: %d translatable block(s), %d held below translate_after %q.", settled, s.held, level)
+		line = fmt.Sprintf("Settled source: %d translatable block(s), %d below translate_after %q.", settled, s.held, level)
 	default:
-		line = fmt.Sprintf("Settled source: %d translatable block(s). Of the %d with a target language, %d held below translate_after %q.",
+		line = fmt.Sprintf("Settled source: %d translatable block(s). Of the %d with a target language, %d below translate_after %q.",
 			settled, s.heldOf, s.held, level)
 	}
 	if len(s.words) > 0 {
@@ -1669,7 +1669,7 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 		a.endConvergeDrafts()
 		cov, _, rerr := a.deriveCoverage(ctx, cmd, proj, filepath.Dir(projectPath), !opts.noChecks, facts.unread)
 		if rerr != nil {
-			return fmt.Errorf("re-derive the delivered standing: %w", rerr)
+			return fmt.Errorf("re-derive the delivered state: %w", rerr)
 		}
 		report := buildConvergeOutput(flowName, passes, cov, locales, facts.redraftable)
 		// How many files each locale got, and how many stale drafts its

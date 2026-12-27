@@ -273,7 +273,7 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 					label = "AI rewrite for " + strings.ReplaceAll(string(req.Reason), "_", " ")
 				}
 				if !model.DiffRunCodes(req.Block.SourceRuns(), runs).Balanced() {
-					out.Dropped = append(out.Dropped, DroppedFix{Kind: FixAI, Label: label, Why: "it drops or adds a placeholder the source holds"})
+					out.Dropped = append(out.Dropped, DroppedFix{Kind: FixAI, Label: label, Why: "it drops a placeholder of the source or adds one"})
 				} else {
 					offer(FixCandidate{Kind: FixAI, Label: label, Runs: runs, Reasons: reasons})
 				}

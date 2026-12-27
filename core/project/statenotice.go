@@ -100,7 +100,7 @@ func PendingStateNotices(l Layout) []PendingStateNotice {
 		}
 		out = append(out, PendingStateNotice{
 			Name:    NoticeStateInTree,
-			Message: fmt.Sprintf("kapi: %s in this checkout hold saved data kapi no longer reads; to use it here, run `kapi state import -p %s`.", strings.Join(names, ", "), termtext.ShellArg(l.Root)),
+			Message: fmt.Sprintf("kapi: %s in this checkout contain saved data kapi no longer reads; to use it here, run `kapi state import -p %s`.", strings.Join(names, ", "), termtext.ShellArg(l.Root)),
 		})
 	}
 	return out

@@ -53,7 +53,7 @@ terminology, and this command pushes local changes, streams the server run's
 live progress, and pulls the produced targets when the run finishes. Translations
 waiting for review land in the team's review queue on the server.
 
-The push phase carries the same payload as kapi push: content blocks, governed
+The push phase sends the same payload as kapi push: content blocks, governed
 terminology edits, and the voice profile kapi.yaml binds (upserted into the
 workspace's voice profiles by name; kapi.yaml states whether one is bound).
 
@@ -862,7 +862,7 @@ func printEstimate(w io.Writer, est *apiclient.ConvergenceEstimate) {
 	fmt.Fprintln(w, "\nPre-flight estimate:")
 	// Source readiness FIRST (epic 019): held source is the honest, cheap message.
 	if src.Held > 0 {
-		fmt.Fprintf(w, "  Source: %d of %d blocks ready; %d held on source. Settle your source first (terminology, brand, source checks), or set defaults.translate_after: none to translate anyway.\n",
+		fmt.Fprintf(w, "  Source: %d of %d blocks ready; %d waiting on source. Settle your source first (terminology, brand, source checks), or set defaults.translate_after: none to translate anyway.\n",
 			src.Ready, src.Total, src.Held)
 	} else if src.Total > 0 {
 		fmt.Fprintf(w, "  Source: all %d blocks ready.\n", src.Total)

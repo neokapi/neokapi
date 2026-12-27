@@ -8,19 +8,19 @@ description: Require a pattern to appear in every source block, or forbid one fr
 rules:
   - id: pattern.forbidden-pattern
     severity: major
-    reports: The block's source text matches a pattern given with `--forbid`. The finding carries the text it matched.
+    reports: The block's source text matches a pattern given with `--forbid`. The finding contains the text it matched.
     fix: Remove or reword the matched text, or drop the pattern from the run when the text is intended.
   - id: pattern.pattern-missing
     severity: major
-    reports: The block's source text does not match a pattern given with `--require`. Every block is held to every required pattern.
+    reports: The block's source text does not match a pattern given with `--require`. Every required pattern applies to every block.
     fix: Add the required text to the block, or narrow the run to the files the requirement applies to.
 overview: |
-  The **Pattern Check** holds each translatable block's source text to regular
+  The **Pattern Check** compares each translatable block's source text with regular
   expressions you give. `--forbid` gives a pattern that must not appear
   and `--require` one that must, both repeatable, and both reported at major
   severity: `pattern.forbidden-pattern` when a forbidden pattern is found, and
   `pattern.pattern-missing` when a required one is absent. A forbidden-pattern
-  finding carries the text it matched, so you see both the block and the
+  finding contains the text it matched, so you see both the block and the
   offending words.
 
   The patterns are Go regular expressions, matched as written: no implicit case
@@ -29,8 +29,8 @@ overview: |
   does not compile, or a rule that both requires and forbids is rejected when the
   check is built, so it cannot pass everything unnoticed.
 
-  Use it for a requirement that no other check covers. A voice profile holds a
-  project's tone and style rules, and its terms hold the approved words. A
+  Use it for a requirement that no other check covers. A voice profile contains a
+  project's tone and style rules, and its terms contain the approved words. A
   pattern suits a requirement that is neither,
   such as a placeholder syntax that must survive or a marker that must never ship.
 parameters:
@@ -44,13 +44,13 @@ parameters:
     description: A regular expression that must appear in the source.
     help: |
       Reports every block whose source does not match. Repeatable. Applied per
-      block, so a pattern only one section of a document carries reports
+      block, so a pattern that is in only one section of a document reports
       everywhere else.
     values: "Go regular expression, repeatable"
 limitations:
   - Reads source text only; the bilingual `qa` check covers whether a translation preserved a pattern.
   - A required pattern is checked on every block, so it suits a rule that is true of each block rather than of a document as a whole.
-  - Matching is over the block's plain text, so a pattern cannot address the runs a placeholder or an inline code stands for.
+  - Matching is over the block's plain text, so a pattern cannot address the runs a placeholder or an inline code replaces.
 processingNotes:
   - Off unless a pattern is given, so an ordinary check run reports nothing from it.
   - Runs over translatable blocks; content a reader surfaces as structure or code is never matched.

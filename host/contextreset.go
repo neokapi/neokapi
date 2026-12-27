@@ -200,7 +200,7 @@ func (s *contextOpsSession) resetPlan(ctx context.Context, before string) (Conte
 	if n := len(held); n > 0 {
 		if r := held[n-1]; r.Kind == contextop.KindReset && r.Before == point && r.Status != optypes.StatusReset {
 			return ContextResetResult{}, fmt.Errorf(
-				"the context already stands as it did before %s (reset #%s), and nothing was recorded since; nothing to do",
+				"the context is already as it was before %s (reset #%s), and nothing was recorded since; nothing to do",
 				before, r.Short)
 		}
 	}

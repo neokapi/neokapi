@@ -42,7 +42,7 @@ applies exactly what was printed.
 By default the edited document is written to standard output (like sed) and the
 file stays as it is; use -i to edit files in place, optionally keeping a backup
 (-i.bak). Edits apply to the source text unless --target LOCALE selects the
-translation a bilingual file holds. An archive is edited all or nothing: when
+translation in a bilingual file. An archive is edited all or nothing: when
 the edit of one member is rejected, no member is written.
 
 Inside a kapi project (the one found from the working directory, or the one
@@ -107,7 +107,7 @@ With no FILE, or when FILE is "-", standard input is read.`,
 	f := cmd.Flags()
 	f.StringArrayVarP(&scripts, "expression", "e", nil, "add a substitution script (repeatable; SCRIPT positional not needed)")
 	f.BoolVarP(&recursive, "recursive", "R", false, "recurse into directory arguments (-R, not -r: sed's -r is --regexp-extended)")
-	f.StringVar(&targetLoc, "target", "", "edit the translation for LOCALE a bilingual file holds instead of the source")
+	f.StringVar(&targetLoc, "target", "", "edit the translation for LOCALE in a bilingual file instead of the source")
 	f.BoolVar(&force, "force", false, "write an edited binary document (.docx, .idml, …) to the terminal anyway")
 	f.BoolVar(&printOps, "print-ops", false, "print the change set the substitutions compile to (kapi.change/v1) and change nothing")
 	f.StringVarP(&a.FormatFlag, "format", "f", "", "input/output format (default: what kapi.yaml binds, else auto-detect by extension/content)")

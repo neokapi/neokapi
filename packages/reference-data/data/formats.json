@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T23:56:45Z",
+  "generatedAt": "2026-12-27T11:25:38Z",
   "kind": "format",
   "entries": [
     {
@@ -54,13 +54,13 @@
           "skip_name_data_references": {
             "type": "boolean",
             "title": "Skip name-reference entries",
-            "description": "Exclude designer name-reference entries (those whose name starts with \"\u003e\", e.g. \"\u003e\u003econtrol.Name\") from extraction. These carry WinForms field names, not UI strings.",
+            "description": "Exclude designer name-reference entries (those whose name starts with \"\u003e\", e.g. \"\u003e\u003econtrol.Name\") from extraction. These contain WinForms field names, not UI strings.",
             "default": true
           }
         }
       },
       "doc": {
-        "overview": "The **.NET RESX** format reads Microsoft ResX 2.0 resource files and their\nstring-only `.resw` variant, the standard container for translatable\nresources in .NET applications (locale by satellite filename, e.g.\n`Strings.fr.resx`).\n\nString `\u003cdata\u003e` entries become translatable blocks: the `name` attribute is\nthe block name, `\u003cvalue\u003e` is the source, a sibling `\u003ccomment\u003e` becomes a\ntranslator note, and `xml:space=\"preserve\"` is honored. .NET composite-format\nplaceholders such as `{0}` and `{1:t}` are protected as inline codes. Typed\nand binary `\u003cdata\u003e` (those carrying `type`/`mimetype`), `\u003cmetadata\u003e`,\n`\u003cassembly\u003e`, name-reference entries, and the `\u003cresheader\u003e` boilerplate pass\nthrough untouched. Round-trips are byte-faithful, and only changed `\u003cvalue\u003e`\ncontent is spliced back into the original document.\n",
+        "overview": "The **.NET RESX** format reads Microsoft ResX 2.0 resource files and their\nstring-only `.resw` variant, the standard container for translatable\nresources in .NET applications (locale by satellite filename, e.g.\n`Strings.fr.resx`).\n\nString `\u003cdata\u003e` entries become translatable blocks: the `name` attribute is\nthe block name, `\u003cvalue\u003e` is the source, a sibling `\u003ccomment\u003e` becomes a\ntranslator note, and `xml:space=\"preserve\"` is honored. .NET composite-format\nplaceholders such as `{0}` and `{1:t}` are protected as inline codes. Typed\nand binary `\u003cdata\u003e` (those with `type`/`mimetype`), `\u003cmetadata\u003e`,\n`\u003cassembly\u003e`, name-reference entries, and the `\u003cresheader\u003e` boilerplate pass\nthrough untouched. Round-trips are byte-faithful, and only changed `\u003cvalue\u003e`\ncontent is spliced back into the original document.\n",
         "parameters": {
           "extract_comments": {
             "description": "Attach each entry's \u003ccomment\u003e as a translator note.",
@@ -162,7 +162,7 @@
           },
           "skip_non_translatable": {
             "description": "Skip entries marked translatable=\"false\".",
-            "help": "When enabled (the default), `\u003cstring\u003e`/`\u003cstring-array\u003e`/`\u003cplurals\u003e`\nentries carrying `translatable=\"false\"` are passed through untouched\nand not extracted.\n",
+            "help": "When enabled (the default), `\u003cstring\u003e`/`\u003cstring-array\u003e`/`\u003cplurals\u003e`\nentries with `translatable=\"false\"` are passed through untouched\nand not extracted.\n",
             "values": "`true` / `false` (default `true`)"
           },
           "skip_resource_references": {
@@ -243,13 +243,13 @@
           "mark_translated_state": {
             "type": "string",
             "title": "State for new translations",
-            "description": "The state of a translation that is added to the catalog, in a language that has none for the string or in an empty value. A translation the catalog holds keeps its state.",
+            "description": "The state of a translation that is added to the catalog, in a language that has none for the string or in an empty value. A translation already in the catalog keeps its state.",
             "default": "translated"
           }
         }
       },
       "doc": {
-        "overview": "The **Apple String Catalog** format reads `.xcstrings` files, the default\nstring-resource container for iOS, macOS, and other Apple-platform projects\nsince Xcode 15. Unlike legacy `.strings`/`.stringsdict`, a single catalog\nholds the source language and every translation in one JSON document,\ncarrying per-locale state (`new`, `translated`, `needs_review`),\ndeveloper comments, and plural / device / substitution variations.\n\nEach string becomes one block. The source is the string in the source\nlanguage, or the key when the catalog has no value in that language. Every\nother language is a translation of it. A string that varies becomes a block\nfor each form. Strings that nobody has translated yet are included, and\nstrings marked \"Don't translate\" in Xcode are left alone. Developer\n`comment`s surface as translator notes, and `printf` specifiers (`%@`,\n`%lld`, `%1$@`, `%arg` and `%#@name@`) are protected as inline placeholders\nso they are never altered.\n\nWhen kapi writes the catalog, it adds the new translations next to the\nlanguages already there. Everything that did not change stays byte for byte\nas it was.\n",
+        "overview": "The **Apple String Catalog** format reads `.xcstrings` files, the default\nstring-resource container for iOS, macOS, and other Apple-platform projects\nsince Xcode 15. Unlike legacy `.strings`/`.stringsdict`, a single catalog\ncontains the source language and every translation in one JSON document,\nwith per-locale state (`new`, `translated`, `needs_review`),\ndeveloper comments, and plural / device / substitution variations.\n\nEach string becomes one block. The source is the string in the source\nlanguage, or the key when the catalog has no value in that language. Every\nother language is a translation of it. A string that varies becomes a block\nfor each form. Strings that nobody has translated yet are included, and\nstrings marked \"Don't translate\" in Xcode are left alone. Developer\n`comment`s surface as translator notes, and `printf` specifiers (`%@`,\n`%lld`, `%1$@`, `%arg` and `%#@name@`) are protected as inline placeholders\nso they are never altered.\n\nWhen kapi writes the catalog, it adds the new translations next to the\nlanguages already there. Everything that did not change stays byte for byte\nas it was.\n",
         "parameters": {
           "extract_stale": {
             "description": "Extract entries whose extractionState is \"stale\".",
@@ -263,7 +263,7 @@
           }
         },
         "processingNotes": [
-          "One file holds the source language and all translations, and each block has the string in every language.",
+          "One file contains the source language and all translations, and each block has the string in every language.",
           "Each plural category (CLDR), device (iphone/ipad/mac/…) and form of a substitution is a block of its own. A language that lacks the form gets it when it is translated.",
           "Xcode builds a string either by plural category or by device. If a language varies a string by device and the source varies it by plural category, kapi rejects that translation and reports the string.",
           "The state of each translation stays as it is. A catalog's `needs_review` or `translated` is not an approval in kapi.",
@@ -391,7 +391,7 @@
       "hasReader": true,
       "family": "binary-readonly",
       "doc": {
-        "overview": "An archive (ZIP, TAR, or gzip-compressed TAR such as `.tar.gz` / `.tgz`) is\na namespace of inner documents rather than a single document. This reader is the\n**inspection** face of that model: it walks the container's entries and, for\neach one neokapi recognises (JSON, Markdown, HTML, XML, `.po`, YAML, …), parses\nit through that format's own reader and surfaces its content as a child layer,\nso `kapi inspect` and analysis tools can see inside the archive. Binary assets,\nnested containers, and unrecognised entries are listed as opaque data members.\n\n**There is no archive writer.** Translating the content inside a container\nis the *container binding*, not a format round-trip: when a ZIP/TAR is given\nto an output-producing command (`kapi translate`, `kapi pseudo-translate`, a\nflow), each eligible entry is run as its **own file** through the normal\nreader and writer with full skeleton round-trip, and the results are\nrepacked over the original container, copying every other member\nbyte-for-byte. Because each entry is a real, standalone file run, a\nskeleton-bound packaged format such as a DOCX, PPTX, or EPUB *inside* the\narchive round-trips faithfully, and each entry resolves its own format\nconfiguration. Binary assets, nested containers, and bilingual interchange\nfiles (XLIFF/PO/TMX) are copied through unchanged.\n\nBecause the shared ZIP signature is also used by OOXML, ODF, IDML, and EPUB,\ndetection resolves those specific formats first (by content) and falls back to\nthe generic archive reader for a plain ZIP/TAR. Inspection scope can be\nnarrowed with `include` / `exclude` glob patterns matched against the entry\npath.\n",
+        "overview": "An archive (ZIP, TAR, or gzip-compressed TAR such as `.tar.gz` / `.tgz`) is\na namespace of inner documents rather than a single document. This reader is the\n**inspection** face of that model: it walks the container's entries and, for\neach one neokapi recognises (JSON, Markdown, HTML, XML, `.po`, YAML, …), parses\nit through that format's own reader and surfaces its content as a child layer,\nso `kapi inspect` and analysis tools can read what is inside the archive. Binary assets,\nnested containers, and unrecognised entries are listed as opaque data members.\n\n**There is no archive writer.** Translating the content inside a container\nis the *container binding*, not a format round-trip: when a ZIP/TAR is given\nto an output-producing command (`kapi translate`, `kapi pseudo-translate`, a\nflow), each eligible entry is run as its **own file** through the normal\nreader and writer with full skeleton round-trip, and the results are\nrepacked over the original container, copying every other member\nbyte-for-byte. Because each entry is a real, standalone file run, a\nskeleton-bound packaged format such as a DOCX, PPTX, or EPUB *inside* the\narchive round-trips faithfully, and each entry resolves its own format\nconfiguration. Binary assets, nested containers, and bilingual interchange\nfiles (XLIFF/PO/TMX) are copied through unchanged.\n\nBecause the shared ZIP signature is also used by OOXML, ODF, IDML, and EPUB,\ndetection resolves those specific formats first (by content) and falls back to\nthe generic archive reader for a plain ZIP/TAR. Inspection scope can be\nnarrowed with `include` / `exclude` glob patterns matched against the entry\npath.\n",
         "limitations": [
           "Read-only, so this format has no writer; a container is written through the container binding, not by reading and re-writing an \"archive document\".",
           "During inspection, binary assets, nested containers, and unrecognised entries are surfaced as opaque data members rather than parsed.",
@@ -467,7 +467,7 @@
         }
       },
       "doc": {
-        "overview": "The **AsciiDoc** format reads `.adoc` / `.asciidoc` documents, the\nlightweight prose markup language used widely for technical documentation.\nThe reader extracts the logical, translatable content and preserves\neverything else byte-for-byte.\n\nHeadings (the document title `=` and section headings `==`…`======`),\nparagraphs, list items (ordered and unordered, with nesting), block titles\n(`.Title`), admonition text (`NOTE:`, `TIP:`, `WARNING:`, …), and table cells\neach become blocks carrying a normalized structural role (heading, paragraph,\nlist-item, caption, table-cell). Tables are reconstructed as table / table-row\ngroups so cell geometry stays intact. Inline markup is linearized into\ncanonical inline-code runs: `*bold*`, `_italic_`, `` `mono` ``, `^super^` /\n`~sub~`, URL and `link:` macros, inline `image:` macros, attribute references\n`{name}`, and cross references `\u003c\u003cid,text\u003e\u003e`. The visible text, an image's alt\ntext included, stays translatable; the markup never leaks into it. A block\nmacro such as `image::` or `include::` stays in the skeleton, and a block\nimage's alt text becomes a block of its own. An alt text an edit or a\ntranslation changed is written for the macro's attribute list: in double\nquotes when it holds a comma or an `=`, with a quote inside the quotes\nwritten `\\\"` and, in an inline `image:` macro, a `]` written `\\]`. An alt\ntext holding a line break is rejected, since it would end the macro.\n\nVerbatim blocks (listing/literal/source/passthrough), comments, attribute\nentries, and the document header are non-translatable and round-trip as\nskeleton: an untouched document is reproduced byte-for-byte, and only changed\nvalues are spliced back in.\n",
+        "overview": "The **AsciiDoc** format reads `.adoc` / `.asciidoc` documents, the\nlightweight prose markup language used widely for technical documentation.\nThe reader extracts the logical, translatable content and preserves\neverything else byte-for-byte.\n\nHeadings (the document title `=` and section headings `==`…`======`),\nparagraphs, list items (ordered and unordered, with nesting), block titles\n(`.Title`), admonition text (`NOTE:`, `TIP:`, `WARNING:`, …), and table cells\neach become blocks with a normalized structural role (heading, paragraph,\nlist-item, caption, table-cell). Tables are reconstructed as table / table-row\ngroups so cell geometry stays intact. Inline markup is linearized into\ncanonical inline-code runs: `*bold*`, `_italic_`, `` `mono` ``, `^super^` /\n`~sub~`, URL and `link:` macros, inline `image:` macros, attribute references\n`{name}`, and cross references `\u003c\u003cid,text\u003e\u003e`. The visible text, an image's alt\ntext included, stays translatable; the markup never leaks into it. A block\nmacro such as `image::` or `include::` stays in the skeleton, and a block\nimage's alt text becomes a block of its own. An alt text an edit or a\ntranslation changed is written for the macro's attribute list: in double\nquotes when it contains a comma or an `=`, with a quote inside the quotes\nwritten `\\\"` and, in an inline `image:` macro, a `]` written `\\]`. An alt\ntext with a line break is rejected, since it would end the macro.\n\nVerbatim blocks (listing/literal/source/passthrough), comments, attribute\nentries, and the document header are non-translatable and round-trip as\nskeleton: an untouched document is reproduced byte-for-byte, and only changed\nvalues are spliced back in.\n",
         "parameters": {
           "extract_block_titles": {
             "description": "Extract AsciiDoc block titles (`.Title`) as translatable blocks.",
@@ -481,8 +481,8 @@
           }
         },
         "processingNotes": [
-          "Headings carry their level on Properties[\"level\"] (the count of `=`), so the structure survives translation and cross-format export.",
-          "Tables are reconstructed as table / table-row groups; header cells carry the table-header role, body cells the table-cell role.",
+          "Headings have their level on Properties[\"level\"] (the count of `=`), so the structure survives translation and cross-format export.",
+          "Tables are reconstructed as table / table-row groups; header cells have the table-header role, body cells the table-cell role.",
           "Inline markup (bold/italic/mono/super/sub, links, inline images, attribute references, cross references) is protected as inline-code runs and must not be translated.",
           "Block macros (`image::`, `include::`, …) are skeleton; the alt text of a block image is extracted as its own block.",
           "A changed image alt text is quoted and escaped for the macro's attribute list, so a comma in a translation never splits it into attributes.",
@@ -688,11 +688,11 @@
           },
           "column_names_row": {
             "description": "1-based row number containing column names.",
-            "help": "The 1-based row that holds the column names. `0` means auto-detect: row\n1 is used when `has_header` is enabled.\n",
+            "help": "The 1-based row that contains the column names. `0` means auto-detect: row\n1 is used when `has_header` is enabled.\n",
             "values": "Integer; `0` = auto-detect (default `0`)"
           },
           "comment_columns": {
-            "description": "0-based indices of columns holding comments or notes.",
+            "description": "0-based indices of columns with comments or notes.",
             "help": "The 0-based column indices whose values are recorded as notes on the\nrow's translatable blocks rather than extracted as content.\n",
             "values": "Array of 0-based integers (default empty)"
           },
@@ -1007,7 +1007,7 @@
       "hasReader": true,
       "family": "plain-text",
       "doc": {
-        "overview": "The exec format is a declarative wrapper around an external\nextractor. Instead of parsing a file format itself, it launches a\nsubprocess you name, feeds it the matched file paths on standard\ninput (NUL-separated), and reads back translatable blocks as\nnewline-delimited JSON (NDJSON) on standard output. Each output line\nis a record of the form `{\"type\":\"block\",\"document\":\"\u003cpath\u003e\",\n\"block\":{ … }}`; lines that are not JSON objects are treated as noise\n(progress or log output) and ignored. A non-zero exit status surfaces\nas an error with the subprocess's captured stderr attached.\n\nUse exec when a format has no built-in reader but you can extract its\nstrings with a script or tool in any language, for example a\nproject-specific source-code extractor. The protocol is transparent\nto inspect (plain JSON) and carries no kapi-specific schema beyond the\nblock shape the subprocess emits.\n\nThe exec format is opt-in per project: it has no file extensions or\nMIME types and is never auto-detected by file type. It is declared on\na collection's `format:` block in a `.kapi` project and run via\n`kapi extract -p project.kapi`, which spawns the declared command once\nper collection with every matched path on stdin. It is not usable as a\nper-file reader; opening a file directly with this format returns an\nerror pointing at the project-driven path.\n",
+        "overview": "The exec format is a declarative wrapper around an external\nextractor. Instead of parsing a file format itself, it launches a\nsubprocess you name, feeds it the matched file paths on standard\ninput (NUL-separated), and reads back translatable blocks as\nnewline-delimited JSON (NDJSON) on standard output. Each output line\nis a record of the form `{\"type\":\"block\",\"document\":\"\u003cpath\u003e\",\n\"block\":{ … }}`; lines that are not JSON objects are treated as noise\n(progress or log output) and ignored. A non-zero exit status surfaces\nas an error with the subprocess's captured stderr attached.\n\nUse exec when a format has no built-in reader but you can extract its\nstrings with a script or tool in any language, for example a\nproject-specific source-code extractor. The protocol is transparent\nto inspect (plain JSON) and has no kapi-specific schema beyond the\nblock shape the subprocess emits.\n\nThe exec format is opt-in per project: it has no file extensions or\nMIME types and is never auto-detected by file type. It is declared on\na collection's `format:` block in a `.kapi` project and run via\n`kapi extract -p project.kapi`, which spawns the declared command once\nper collection with every matched path on stdin. It is not usable as a\nper-file reader; opening a file directly with this format returns an\nerror pointing at the project-driven path.\n",
         "limitations": [
           "Not usable as a standalone per-file reader; it only runs through the project extraction path (`kapi extract -p`).",
           "The subprocess must implement the NUL-separated-paths-in, NDJSON-blocks-out protocol; no other transport is supported.",
@@ -1076,7 +1076,7 @@
         }
       },
       "doc": {
-        "overview": "The **Flutter ARB** format reads `.arb` files, the JSON message-resource\nformat used by Flutter's `gen-l10n` tooling and the Dart `intl` package.\nEach file is monolingual: one locale (named by `@@locale`, or inferred from\nthe filename), where resource keys map to ICU MessageFormat message strings.\n\nEach message becomes a translatable block. Sibling `@\u003cid\u003e` objects describe a\nresource (its `description` and `placeholders`) and `@@\u003cglobal\u003e` keys hold\nfile metadata (`@@locale`, `@@last_modified`, `@@author`, `@@context`); both\nare preserved verbatim and never extracted. An ICU placeholder (`{name}`) is\nprotected as an inline code. A plural (`{count, plural, …}`), selectordinal\nor select (`{g, select, …}`) is read with its branches: the words of each\nbranch are translated and edited one branch at a time, with `#` and any\nplaceholder inside a branch protected as inline codes, while the keyword,\nthe branch keys and the layout are written as they were read.\n`@description` is surfaced as a translator note. Output is byte-faithful:\nkey order, JSON escaping, and all `@`/`@@` metadata round-trip untouched,\nand an edit rewrites only the value it changes.\n",
+        "overview": "The **Flutter ARB** format reads `.arb` files, the JSON message-resource\nformat used by Flutter's `gen-l10n` tooling and the Dart `intl` package.\nEach file is monolingual: one locale (named by `@@locale`, or inferred from\nthe filename), where resource keys map to ICU MessageFormat message strings.\n\nEach message becomes a translatable block. Sibling `@\u003cid\u003e` objects describe a\nresource (its `description` and `placeholders`) and `@@\u003cglobal\u003e` keys contain\nfile metadata (`@@locale`, `@@last_modified`, `@@author`, `@@context`); both\nare preserved verbatim and never extracted. An ICU placeholder (`{name}`) is\nprotected as an inline code. A plural (`{count, plural, …}`), selectordinal\nor select (`{g, select, …}`) is read with its branches: the words of each\nbranch are translated and edited one branch at a time, with `#` and any\nplaceholder inside a branch protected as inline codes, while the keyword,\nthe branch keys and the layout are written as they were read.\n`@description` is surfaced as a translator note. Output is byte-faithful:\nkey order, JSON escaping, and all `@`/`@@` metadata round-trip untouched,\nand an edit rewrites only the value it changes.\n",
         "parameters": {
           "description_notes": {
             "description": "Surface each resource's @description as a translator note.",
@@ -1088,8 +1088,8 @@
           "One file = one locale; the message value is the block's source content.",
           "`@\u003cid\u003e` attribute objects and `@@\u003cglobal\u003e` metadata are preserved but not extracted as translatable content.",
           "ICU placeholders are protected as inline codes; plurals, selectordinals and selects are read with their branches, and an edit to one branch changes that branch alone.",
-          "`kapi extract` leaves a message holding a plural or select out of an XLIFF or PO exchange file and reports it; `kapi translate` translates each of its branches.",
-          "ARB defines no length field. kapi reads the custom attribute `x-maxLength` in a message's `@\u003cid\u003e` object, a whole number or a string holding one, as a hard character limit on the message."
+          "`kapi extract` leaves a message with a plural or select out of an XLIFF or PO exchange file and reports it; `kapi translate` translates each of its branches.",
+          "ARB defines no length field. kapi reads the custom attribute `x-maxLength` in a message's `@\u003cid\u003e` object, a whole number or a string with one, as a hard character limit on the message."
         ],
         "examples": [
           {
@@ -1181,7 +1181,7 @@
           "elements": {
             "type": "object",
             "title": "Element rules",
-            "description": "Rules for elements, by element name or by a regular expression in single quotes. Each rule replaces the reader's own rule for that name, and an empty rule removes it. rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. conditions is an [attribute, operator, value] test, or a list of them that must all hold; the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. id_attributes lists the attributes that identify the element. translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes list attributes, or map each to the conditions under which it applies.",
+            "description": "Rules for elements, by element name or by a regular expression in single quotes. Each rule replaces the reader's own rule for that name, and an empty rule removes it. rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. conditions is an [attribute, operator, value] test, or a list of them that must all be true; the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. id_attributes lists the attributes that identify the element. translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes list attributes, or map each to the conditions under which it applies.",
             "x-okapi-flatten-path": "elements"
           },
           "extract_non_translatable_content": {
@@ -1215,7 +1215,7 @@
         }
       },
       "doc": {
-        "overview": "The **HTML** format reads HTML documents, extracts element text and\nattribute values, and writes the translations back while preserving the\nsurrounding markup. Inline elements (such as `b`, `i`, `a`) become inline\ncodes within a block, so formatting and links survive translation.\n\nThe reader ships with sensible defaults for which elements hold content,\nwhich are inline, and which attributes (such as `alt` and `title`) are\nextracted. The `elements` and `attributes` maps let you override or extend\nthose rules per element and per attribute, mirroring the okf_html bridge\nconfiguration. Parser behaviour (whitespace handling) is grouped under\n`parser`.\n",
+        "overview": "The **HTML** format reads HTML documents, extracts element text and\nattribute values, and writes the translations back while preserving the\nsurrounding markup. Inline elements (such as `b`, `i`, `a`) become inline\ncodes within a block, so formatting and links survive translation.\n\nThe reader ships with sensible defaults for which elements contain content,\nwhich are inline, and which attributes (such as `alt` and `title`) are\nextracted. The `elements` and `attributes` maps let you override or extend\nthose rules per element and per attribute, mirroring the okf_html bridge\nconfiguration. Parser behaviour (whitespace handling) is grouped under\n`parser`.\n",
         "parameters": {
           "attributes": {
             "description": "Per-attribute extraction rules.",
@@ -1239,7 +1239,7 @@
           },
           "elements": {
             "description": "Per-element extraction rules.",
-            "help": "A map from element name to a rule. A name in single quotes is a regular\nexpression matched against the whole element name. A rule replaces the\nreader's own rule for that name, and an empty rule removes it; elements\nyou do not name keep the built-in rules. The built-in rules for the HTML\n`translate` attribute are named `'.*'` and `'.+'`, so a rule of either\nname replaces them.\n\n`rule_types` takes `INLINE` (an inline code inside the text around it),\n`TEXTUNIT` (a block of its own), `GROUP` (a container whose children\nare read), `EXCLUDE` and `INCLUDE` (leave out, or take back in, the\nelement's text and attributes), `PRESERVE_WHITESPACE`, and\n`ATTRIBUTES_ONLY`. `conditions` is an `[attribute, operator, value]`\ntest, or a list of tests that must all hold, and limits every type but\n`INLINE`. The operator is `EQUALS` or `NOT_EQUALS`, which ignore case,\nor `MATCHES`, a regular expression; the value may be a list.\n\n`id_attributes` lists the attributes whose value identifies the\nelement's block. `translatable_attributes` lists the attributes whose\nvalues are extracted, or maps each to the tests under which it is;\none passing test is enough. `writable_localizable_attributes` and\n`read_only_localizable_attributes` take the same shape and record the\nvalues as properties of the element's block.\n",
+            "help": "A map from element name to a rule. A name in single quotes is a regular\nexpression matched against the whole element name. A rule replaces the\nreader's own rule for that name, and an empty rule removes it; elements\nyou do not name keep the built-in rules. The built-in rules for the HTML\n`translate` attribute are named `'.*'` and `'.+'`, so a rule of either\nname replaces them.\n\n`rule_types` takes `INLINE` (an inline code inside the text around it),\n`TEXTUNIT` (a block of its own), `GROUP` (a container whose children\nare read), `EXCLUDE` and `INCLUDE` (leave out, or take back in, the\nelement's text and attributes), `PRESERVE_WHITESPACE`, and\n`ATTRIBUTES_ONLY`. `conditions` is an `[attribute, operator, value]`\ntest, or a list of tests that must all be true, and limits every type but\n`INLINE`. The operator is `EQUALS` or `NOT_EQUALS`, which ignore case,\nor `MATCHES`, a regular expression; the value may be a list.\n\n`id_attributes` lists the attributes whose value identifies the\nelement's block. `translatable_attributes` lists the attributes whose\nvalues are extracted, or maps each to the tests under which it is;\none passing test is enough. `writable_localizable_attributes` and\n`read_only_localizable_attributes` take the same shape and record the\nvalues as properties of the element's block.\n",
             "values": "Map of element name → rule object (default: built-in rules)",
             "examples": [
               "`{ div: { rule_types: [EXCLUDE], conditions: [class, EQUALS, notranslate] } }` leaves out every `div` with that class",
@@ -1260,7 +1260,7 @@
         "limitations": [
           "The `elements` and `attributes` maps replace built-in rules one name at a time; they do not replace the whole rule set.",
           "The bodies of `script`, `style` and `noscript` are raw text, and no rule extracts them.",
-          "Inside an element that cannot hold blocks, such as `p` or `h1`, an element HTML reads as inline stays an inline code even when a rule makes it a `TEXTUNIT`."
+          "Inside an element that cannot contain blocks, such as `p` or `h1`, an element HTML reads as inline stays an inline code even when a rule makes it a `TEXTUNIT`."
         ],
         "processingNotes": [
           "Inline elements become inline codes within blocks; block-level elements form the surrounding structure.",
@@ -1406,7 +1406,7 @@
         }
       },
       "doc": {
-        "overview": "ICU MessageFormat is the pattern syntax used by ICU and many i18n\nlibraries to express messages with placeholders and grammatical\nvariation. This format treats each input line as one independent\nMessageFormat pattern.\n\nA plain-text pattern extracts as a single translatable block. A\npattern with simple placeholders (`{0}`, `{name}`, `{name, type}`,\n`{name, type, style}`) also extracts as a single block, with the\nplaceholders carried as inline runs around the literal text so they\ncannot be accidentally translated or reordered. A pattern with a\nplural, select, or selectordinal picker splits into one block per\nbranch body, so each grammatical form can be translated independently;\nthe picker scaffolding (`{count, plural, …}`, `{gender, select, …}`)\nand any text outside the picker is preserved through the skeleton\nrather than extracted. ICU quoting is decoded before extraction: `''`\nbecomes a literal apostrophe and `'{…}'` protects a literal-brace\npassage. Java's deprecated `choice` format is rejected with an error.\n",
+        "overview": "ICU MessageFormat is the pattern syntax used by ICU and many i18n\nlibraries to express messages with placeholders and grammatical\nvariation. This format treats each input line as one independent\nMessageFormat pattern.\n\nA plain-text pattern extracts as a single translatable block. A\npattern with simple placeholders (`{0}`, `{name}`, `{name, type}`,\n`{name, type, style}`) also extracts as a single block, with the\nplaceholders kept as inline runs around the literal text so they\ncannot be accidentally translated or reordered. A pattern with a\nplural, select, or selectordinal picker splits into one block per\nbranch body, so each grammatical form can be translated independently;\nthe picker scaffolding (`{count, plural, …}`, `{gender, select, …}`)\nand any text outside the picker is preserved through the skeleton\nrather than extracted. ICU quoting is decoded before extraction: `''`\nbecomes a literal apostrophe and `'{…}'` protects a literal-brace\npassage. Java's deprecated `choice` format is rejected with an error.\n",
         "limitations": [
           "Each line is parsed as a self-contained pattern; a single pattern spanning multiple lines is not supported.",
           "A line break cannot be written into a pattern. One at an end of an edited block is left out, and one inside a block makes the writer reject the document.",
@@ -1483,14 +1483,14 @@
           }
         },
         "limitations": [
-          "PNG/JPEG/GIF/BMP/TIFF are detected by magic-byte prefix; WebP and the ISOBMFF still images HEIC/HEIF and AVIF by content sniff (their markers sit past offset 0 and share the RIFF/ftyp container with audio/video).",
+          "PNG/JPEG/GIF/BMP/TIFF are detected by magic-byte prefix; WebP and the ISOBMFF still images HEIC/HEIF and AVIF by content sniff (their markers are past offset 0 and share the RIFF/ftyp container with audio/video).",
           "OCR of HEIC/HEIF and AVIF requires ffmpeg (the kapi-av bundle or PATH) to transcode the frame; without it those images are still emitted as a Media asset but are not OCR'd.",
           "OCR and layout require the kapi-vision plugin; without it the image is a Media asset only."
         ],
         "processingNotes": [
           "The image is always emitted as a Media part by reference; OCR Blocks are additive enrichment and OCR failures are non-fatal.",
           "Formats the vision engine can't read natively are normalized to PNG before OCR (GIF/BMP/TIFF/WebP in-core, HEIC/AVIF via ffmpeg) while the emitted Media keeps the original bytes.",
-          "Alt-text / caption copy travels through the standard block path with no special tool support, and is written back to a per-locale `\u003cimage\u003e.alt.txt` sidecar."
+          "Alt-text / caption copy goes through the standard block path with no special tool support, and is written back to a per-locale `\u003cimage\u003e.alt.txt` sidecar."
         ]
       }
     },
@@ -1718,7 +1718,7 @@
         "processingNotes": [
           "Each entry's value becomes a translatable block; keys, separators, and comments form the non-translatable skeleton.",
           "Multi-line values continued with a trailing backslash are joined per the properties format.",
-          "`\\uXXXX`, `\\n`, `\\t`, `\\r` and `\\f` are read as the characters they stand for, and a backslash before any other character is dropped, so `\\:` reads as `:` and `\\\\` as one backslash.",
+          "`\\uXXXX`, `\\n`, `\\t`, `\\r` and `\\f` are read as the characters they represent, and a backslash before any other character is dropped, so `\\:` reads as `:` and `\\\\` as one backslash.",
           "The writer doubles a backslash that is part of the text, writes a line feed, tab, carriage return or form feed as its escape, and writes a backslash before a space, `:` or `=` that starts a value. It writes no other backslash."
         ],
         "examples": [
@@ -2180,7 +2180,7 @@
       "hasWriter": true,
       "family": "rich-markup",
       "doc": {
-        "overview": "This format reads and writes the Kapi Bundle Format (`.kbf.json`), a\nstructured JSON envelope for translatable strings extracted from\nsource code such as JSX / React components. A KBF document is a\n`kind: kapi-bundle` envelope holding one or more\ndocuments, each carrying blocks. Every block holds its source and\neach of its editions (a translation, or a tone or channel edition)\nas a structured run sequence: text plus placeholders, paired inline\ncodes, plurals, and selects.\n\nOn read, each KBF block becomes one translatable block. Its source\ntext is the flattened run sequence: placeholders contribute their\nequivalent (wrapped in braces), paired codes elide their wrappers, and\nplural forms collapse to the `other` branch. The block ID is carried\nverbatim, and the full structured run graph travels alongside in an\nannotation so the writer can reassemble the original document. The\nwriter reverses the process; a block that arrives without that\nannotation (for example one inserted by an intermediate tool) is\nwritten as a minimal text-only run sequence so the file stays\nwell-formed.\n",
+        "overview": "This format reads and writes the Kapi Bundle Format (`.kbf.json`), a\nstructured JSON envelope for translatable strings extracted from\nsource code such as JSX / React components. A KBF document is a\n`kind: kapi-bundle` envelope with one or more\ndocuments, each with blocks. Every block contains its source and\neach of its editions (a translation, or a tone or channel edition)\nas a structured run sequence: text plus placeholders, paired inline\ncodes, plurals, and selects.\n\nOn read, each KBF block becomes one translatable block. Its source\ntext is the flattened run sequence: placeholders contribute their\nequivalent (wrapped in braces), paired codes elide their wrappers, and\nplural forms collapse to the `other` branch. The block ID is kept\nverbatim, and the full structured run graph is stored alongside in an\nannotation so the writer can reassemble the original document. The\nwriter reverses the process; a block that arrives without that\nannotation (for example one inserted by an intermediate tool) is\nwritten as a minimal text-only run sequence so the file stays\nwell-formed.\n",
         "limitations": [
           "This is a neokapi-specific exchange format; the okapi-bridge daemon ships no equivalent filter.",
           "Blocks that lose their structured-run annotation in the pipeline are written back as plain text, without the original placeholder or paired-code structure."
@@ -2188,10 +2188,10 @@
         "processingNotes": [
           "One translatable block per KBF block; the block ID is preserved verbatim.",
           "Source text is the flattened run sequence, where placeholders become brace-wrapped equivalents, paired codes elide their wrappers, and plurals collapse to the `other` branch.",
-          "Translator-facing context (file, component, element, JSX path, line, notes) and the structured runs travel in a block annotation for faithful round-tripping.",
-          "Every edition a block holds is read and written under its own key, with its status, how it was produced, and the edition it was made from, so a tone or channel edition sits beside the plain translation in its language.",
+          "Translator-facing context (file, component, element, JSX path, line, notes) and the structured runs are in a block annotation for faithful round-tripping.",
+          "Every edition of a block is read and written under its own key, with its status, how it was produced, and the edition it was made from, so a tone or channel edition is stored beside the plain translation in its language.",
           "A bundle in schema 1.0, which kept translations in a `targets` map keyed by language, reads the same way and is written back in the current schema.",
-          "A catalog extracted by `@neokapi/i18n-react` 1.2.3 carries the suffix `.klf` and that release's own root marker. It reads as any other bundle, and the current `kapi-bundle` envelope is written back."
+          "A catalog extracted by `@neokapi/i18n-react` 1.2.3 has the suffix `.klf` and that release's own root marker. It reads as any other bundle, and the current `kapi-bundle` envelope is written back."
         ],
         "examples": [
           {
@@ -2604,7 +2604,7 @@
         "properties": null
       },
       "doc": {
-        "overview": "MO (Machine Object) is the compiled binary catalog that GNU gettext loads\nat runtime. It stores one entry per `(msgctxt, msgid)` pair together with\nits translation, indexed for lookup by gettext libraries. Where a PO file\nis the editable source catalog, the MO file is the artifact an application\nships and reads.\n\nneokapi provides MO as a **writer only**. The pipeline consumes translatable\nBlocks and emits a binary catalog for a single target locale. `msgctxt` is\nresolved from each Block in order: `Properties[\"context\"]`, then `Name`, then\n`ID`, so Blocks produced by the PO reader (which set the context property)\nand Blocks produced by the JSON reader with full key paths (which set the\nBlock name) both compile to MO without extra configuration. Untranslated\nentries are dropped, since a runtime catalog is expected to carry only\ntranslations, and the required empty-`msgid` metadata header entry is always\nwritten.\n\nMO cannot be read back through the pipeline. Although the format registers a\nreader so that `.mo` is recognised for output routing and extension\ndetection, opening an MO file as a source returns an error directing you to\nload compiled catalogs with a gettext runtime library instead.\n",
+        "overview": "MO (Machine Object) is the compiled binary catalog that GNU gettext loads\nat runtime. It stores one entry per `(msgctxt, msgid)` pair together with\nits translation, indexed for lookup by gettext libraries. Where a PO file\nis the editable source catalog, the MO file is the artifact an application\nships and reads.\n\nneokapi provides MO as a **writer only**. The pipeline consumes translatable\nBlocks and emits a binary catalog for a single target locale. `msgctxt` is\nresolved from each Block in order: `Properties[\"context\"]`, then `Name`, then\n`ID`, so Blocks produced by the PO reader (which set the context property)\nand Blocks produced by the JSON reader with full key paths (which set the\nBlock name) both compile to MO without extra configuration. Untranslated\nentries are dropped, since a runtime catalog is expected to contain only\ntranslations, and the required empty-`msgid` metadata header entry is always\nwritten.\n\nMO cannot be read back through the pipeline. Although the format registers a\nreader so that `.mo` is recognised for output routing and extension\ndetection, opening an MO file as a source returns an error directing you to\nload compiled catalogs with a gettext runtime library instead.\n",
         "limitations": [
           "Write-only in the pipeline; MO files cannot be parsed as a translation source.",
           "Emits a catalog for a single target locale; untranslated entries are omitted.",
@@ -3194,7 +3194,7 @@
           },
           "translate_diagrams": {
             "description": "Extract text from SmartArt diagrams.",
-            "help": "When enabled, the text held in SmartArt diagram data is extracted.\nWhen disabled (the default), diagram text is skipped.\n",
+            "help": "When enabled, the text in SmartArt diagram data is extracted.\nWhen disabled (the default), diagram text is skipped.\n",
             "values": "`true` / `false` (default `false`)"
           },
           "translate_doc_properties": {
@@ -3219,7 +3219,7 @@
           },
           "translate_hidden_text": {
             "description": "Extract text marked with the hidden (vanish) property.",
-            "help": "When enabled, runs carrying the `w:vanish` (hidden) property are\nextracted. When disabled (the default), hidden text is skipped.\n",
+            "help": "When enabled, runs with the `w:vanish` (hidden) property are\nextracted. When disabled (the default), hidden text is skipped.\n",
             "values": "`true` / `false` (default `false`)"
           },
           "translate_hyperlinks": {
@@ -3229,7 +3229,7 @@
           },
           "translate_shared_strings": {
             "description": "Extract shared strings from Excel workbooks.",
-            "help": "When enabled (the default), the cell text held in the workbook's\nshared-strings table is extracted, which is where most Excel text\nlives. Disable it to skip cell content.\n",
+            "help": "When enabled (the default), the cell text in the workbook's\nshared-strings table is extracted, which is where most Excel text\nlives. Disable it to skip cell content.\n",
             "values": "`true` / `false` (default `true`)"
           },
           "translate_sheet_names": {
@@ -3239,7 +3239,7 @@
           },
           "translate_slide_masters": {
             "description": "Extract text from slide masters.",
-            "help": "When enabled, text held on slide masters and layouts is extracted.\nWhen disabled (the default), master-slide text is skipped.\n",
+            "help": "When enabled, text on slide masters and layouts is extracted.\nWhen disabled (the default), master-slide text is skipped.\n",
             "values": "`true` / `false` (default `false`)"
           },
           "translate_slide_notes": {
@@ -3303,7 +3303,7 @@
           "geometry": {
             "type": "boolean",
             "title": "Geometry",
-            "description": "Emit one block per positioned text rectangle, each carrying a bounding box (for the visual layout view), instead of one plain-text block per page.",
+            "description": "Emit one block per positioned text rectangle, each with a bounding box (for the visual layout view), instead of one plain-text block per page.",
             "default": false
           },
           "glyphs": {
@@ -3395,7 +3395,7 @@
         }
       },
       "doc": {
-        "overview": "The plain text format reads generic `.txt` documents and emits the\ntext content as translatable blocks. It is the fallback for files that\ncarry no markup or structure of their own: release notes, prompts,\nword lists, or any free-form text that needs translating.\n\nBy default the reader segments by line: each non-empty line becomes one\nblock, and blank lines and the original line endings (LF, CRLF, or bare\nCR) are preserved as skeleton so the document round-trips after merge.\nSwitching to paragraph mode groups runs of lines separated by blank\nlines into a single block, which suits prose where sentences span\nseveral wrapped lines. This mirrors Okapi's plain-text filter.\n",
+        "overview": "The plain text format reads generic `.txt` documents and emits the\ntext content as translatable blocks. It is the fallback for files that\nhave no markup or structure of their own: release notes, prompts,\nword lists, or any free-form text that needs translating.\n\nBy default the reader segments by line: each non-empty line becomes one\nblock, and blank lines and the original line endings (LF, CRLF, or bare\nCR) are preserved as skeleton so the document round-trips after merge.\nSwitching to paragraph mode groups runs of lines separated by blank\nlines into a single block, which suits prose where sentences span\nseveral wrapped lines. This mirrors Okapi's plain-text filter.\n",
         "parameters": {
           "segment_by_line": {
             "description": "Treat each line as a block, rather than each paragraph.",
@@ -3524,7 +3524,7 @@
         }
       },
       "doc": {
-        "overview": "PO (Portable Object) is the GNU gettext catalogue format. A `.po` file\npairs `msgid` source strings with `msgstr` translations, optionally\ndisambiguated by `msgctxt`, with plural forms via `msgid_plural` and\n`msgstr[N]`, translator and extracted comments, source references, and\n`#, fuzzy` flags. `.pot` templates carry the same structure with empty\ntranslations.\n\nThe reader emits one translatable block per message: in the default\nbilingual mode the `msgid` is the source text and the `msgstr` is the\ntarget. In monolingual mode the `msgid` is treated purely as an\nidentifier and the `msgstr` provides the source text instead, the\nshape used by catalogues that ship message IDs rather than English\nstrings. Comments, context, and references are preserved on the block\nand written back. This mirrors Okapi's PO filter.\n",
+        "overview": "PO (Portable Object) is the GNU gettext catalogue format. A `.po` file\npairs `msgid` source strings with `msgstr` translations, optionally\ndisambiguated by `msgctxt`, with plural forms via `msgid_plural` and\n`msgstr[N]`, translator and extracted comments, source references, and\n`#, fuzzy` flags. `.pot` templates have the same structure with empty\ntranslations.\n\nThe reader emits one translatable block per message: in the default\nbilingual mode the `msgid` is the source text and the `msgstr` is the\ntarget. In monolingual mode the `msgid` is treated purely as an\nidentifier and the `msgstr` provides the source text instead, the\nshape used by catalogues that ship message IDs rather than English\nstrings. Comments, context, and references are preserved on the block\nand written back. This mirrors Okapi's PO filter.\n",
         "parameters": {
           "allow_empty_output_target": {
             "description": "Write an empty target when no translation is available.",
@@ -3579,7 +3579,7 @@
           },
           {
             "title": "Skip untranslated entries",
-            "description": "Extract only messages that already carry a translation.",
+            "description": "Extract only messages that already have a translation.",
             "config": "preserve_untranslated: false\n"
           }
         ]
@@ -3599,17 +3599,17 @@
       "hasWriter": true,
       "family": "bilingual-interchange",
       "doc": {
-        "overview": "Qt Linguist TS is the bilingual XML format used by Qt's `lupdate` and\n`lrelease` tools to carry UI translations. A `\u003cTS\u003e` document groups\none or more `\u003ccontext\u003e` elements; each context groups `\u003cmessage\u003e`\nentries with a `\u003csource\u003e` and a `\u003ctranslation\u003e`. Translation state is\nencoded on the `\u003ctranslation\u003e` element's `type` attribute: no type\nmeans approved, `unfinished` means pending review, and `obsolete`\nmeans the entry is unused. Plural messages (`numerus=\"yes\"`) carry one\n`\u003cnumerusform\u003e` per locale plural form. Inline non-XML bytes appear as\n`\u003cbyte value=\"…\"/\u003e` elements.\n\nThe reader extracts each message's source as a translatable block,\nmatched with its existing translation, and preserves the context and\nmessage structure for the writer. The format is detected by sniffing\nfor a `\u003cTS\u003e` … `\u003c/TS\u003e` document rather than by the `.ts` extension,\nwhich collides with TypeScript.\n",
+        "overview": "Qt Linguist TS is the bilingual XML format used by Qt's `lupdate` and\n`lrelease` tools for UI translations. A `\u003cTS\u003e` document groups\none or more `\u003ccontext\u003e` elements; each context groups `\u003cmessage\u003e`\nentries with a `\u003csource\u003e` and a `\u003ctranslation\u003e`. Translation state is\nencoded on the `\u003ctranslation\u003e` element's `type` attribute: no type\nmeans approved, `unfinished` means pending review, and `obsolete`\nmeans the entry is unused. Plural messages (`numerus=\"yes\"`) have one\n`\u003cnumerusform\u003e` per locale plural form. Inline non-XML bytes appear as\n`\u003cbyte value=\"…\"/\u003e` elements.\n\nThe reader extracts each message's source as a translatable block,\nmatched with its existing translation, and preserves the context and\nmessage structure for the writer. The format is detected by sniffing\nfor a `\u003cTS\u003e` … `\u003c/TS\u003e` document rather than by the `.ts` extension,\nwhich collides with TypeScript.\n",
         "limitations": [
           "The format is not auto-detected by the `.ts` file extension (it conflicts with TypeScript); detection relies on sniffing the `\u003cTS\u003e` root element or an explicit format declaration.",
           "Non-XML bytes (`\u003cbyte value=\"…\"/\u003e` elements) are surfaced as inline placeholder runs and preserved through exchange; they are not decoded to their raw character equivalents on read.",
           "There are no configurable parameters; behaviour follows the default contract.",
-          "Each `\u003cnumerusform\u003e` of a plural message is written from its own part of the translation. A translation that no longer divides into the forms, such as an edit that joins two forms or one translation written for the whole message over forms that hold text, is refused and the document is left unwritten.",
+          "Each `\u003cnumerusform\u003e` of a plural message is written from its own part of the translation. A translation that no longer divides into the forms, such as an edit that joins two forms or one translation written for the whole message over forms that contain text, is refused and the document is left unwritten.",
           "A plural message's forms that were empty when read are written empty, so a translation written for such a message does not reach the file."
         ],
         "processingNotes": [
           "One translatable block per `\u003cmessage\u003e`; context and message structure round-trip as skeleton.",
-          "Plural messages carry one `\u003cnumerusform\u003e` per locale plural form.",
+          "Plural messages have one `\u003cnumerusform\u003e` per locale plural form.",
           "Translation state (approved / unfinished / obsolete) is read from the `\u003ctranslation\u003e` `type` attribute."
         ],
         "examples": [
@@ -3627,7 +3627,7 @@
       "source": "plugin",
       "kind": "format",
       "displayName": "Source code",
-      "description": "Product copy held in source files, such as package descriptions and installer notes.",
+      "description": "Product copy in source files, such as package descriptions and installer notes.",
       "extensions": [
         ".rb"
       ],
@@ -3639,7 +3639,7 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "$id": "https://neokapi.dev/schemas/sourcecode.json",
         "title": "Source code (tree-sitter)",
-        "description": "Prose held in source files, located by syntax rather than by pattern. Read-only: this format has no writer, and a program is never written back.",
+        "description": "Prose in source files, located by syntax rather than by pattern. Read-only: this format has no writer, and a program is never written back.",
         "type": "object",
         "properties": {
           "language": {
@@ -3654,13 +3654,13 @@
               "type": "string"
             },
             "title": "Node paths",
-            "description": "The calls whose arguments hold prose, e.g. [\"desc\", \"caveats\"] for a Homebrew cask. The analogue of the JSON and YAML readers' key paths: a recipe already says which keys of a config file hold sentences, and says the same thing here about a call. Empty extracts every string the grammar exposes, which is how you find out what a file holds before narrowing it.",
+            "description": "The calls whose arguments contain prose, e.g. [\"desc\", \"caveats\"] for a Homebrew cask. The analogue of the JSON and YAML readers' key paths, which select the keys of a config file that contain sentences: these patterns select calls. Empty extracts every string the grammar exposes, which is how you find out what a file contains before narrowing it.",
             "default": []
           },
           "comments": {
             "type": "boolean",
             "title": "Include comments",
-            "description": "Read the file's comments as well as its strings, each comment one block named for what it documents, without its markers and with the directives tools read set aside. Off by default: a comment is written for the next person reading the code, and holding it to the register of published prose is a separate decision from holding a product string to it.",
+            "description": "Read the file's comments as well as its strings, each comment one block named for what it documents, without its markers and with the directives tools read set aside. Off by default: a comment is written for the next person reading the code, and checking it against the register of published prose is a separate decision from checking a product string against it.",
             "default": false
           }
         }
@@ -3700,10 +3700,10 @@
         "properties": null
       },
       "doc": {
-        "overview": "SubRip (`.srt`) is the line-oriented subtitle format used by most\nvideo players. A file is a sequence of cues, each made of a sequence\nnumber, a timecode range (`00:00:01,000 --\u003e 00:00:04,000`), and one\nor more lines of subtitle text, separated by a blank line.\n\nThe reader extracts each cue's subtitle text as a translatable block\nand keeps the sequence number and timecode as block properties so the\nwriter can reconstruct the cue. Sequence numbers, timecodes, and the\nblank-line separators are non-translatable structure: they are\ncarried in the skeleton and round-trip unchanged. Multi-line cues\npreserve their internal line breaks in the block text, so a wrapped\ncaption stays wrapped.\n",
+        "overview": "SubRip (`.srt`) is the line-oriented subtitle format used by most\nvideo players. A file is a sequence of cues, each made of a sequence\nnumber, a timecode range (`00:00:01,000 --\u003e 00:00:04,000`), and one\nor more lines of subtitle text, separated by a blank line.\n\nThe reader extracts each cue's subtitle text as a translatable block\nand keeps the sequence number and timecode as block properties so the\nwriter can reconstruct the cue. Sequence numbers, timecodes, and the\nblank-line separators are non-translatable structure: they are\nkept in the skeleton and round-trip unchanged. Multi-line cues\npreserve their internal line breaks in the block text, so a wrapped\ncaption stays wrapped.\n",
         "limitations": [
           "Timecodes are preserved verbatim, not adjusted; retiming for a longer or shorter translation is out of scope.",
-          "SubRip styling tags inside cue text (for example `\u003ci\u003e…\u003c/i\u003e` or `{\\an8}`) are carried as part of the block text rather than parsed into inline codes."
+          "SubRip styling tags inside cue text (for example `\u003ci\u003e…\u003c/i\u003e` or `{\\an8}`) are kept as part of the block text rather than parsed into inline codes."
         ],
         "processingNotes": [
           "One translatable block per cue; the sequence number and timecode ride along as block properties (`sequence`, `timecode`).",
@@ -3812,11 +3812,11 @@
         }
       },
       "doc": {
-        "overview": "TMX is the XML interchange format for content memories, the portable form\nin which bilingual segment pairs move between tools. A TMX document holds\na header declaring the source language (`srclang`) and a body of `\u003ctu\u003e`\ntranslation units; each unit carries one `\u003ctuv\u003e` translation-unit variant\nper language, with optional unit- and header-level `\u003cnote\u003e` and `\u003cprop\u003e`\nmetadata.\n\nThe reader emits one translatable block per `\u003ctu\u003e`: the source segment\nmatches the header `srclang` and a target segment is produced for each\nother-language `\u003ctuv\u003e`. The header attributes and any header-level note\nor property are surfaced as a single non-translatable data part ahead\nof the blocks, while unit-level notes and properties attach to the\nblock. This makes TMX usable both as an input for review or alignment\nand as an output for exporting a memory. It mirrors Okapi's TMX filter.\n",
+        "overview": "TMX is the XML interchange format for content memories, the portable form\nin which bilingual segment pairs move between tools. A TMX document has\na header declaring the source language (`srclang`) and a body of `\u003ctu\u003e`\ntranslation units; each unit has one `\u003ctuv\u003e` translation-unit variant\nper language, with optional unit- and header-level `\u003cnote\u003e` and `\u003cprop\u003e`\nmetadata.\n\nThe reader emits one translatable block per `\u003ctu\u003e`: the source segment\nmatches the header `srclang` and a target segment is produced for each\nother-language `\u003ctuv\u003e`. The header attributes and any header-level note\nor property are surfaced as a single non-translatable data part ahead\nof the blocks, while unit-level notes and properties attach to the\nblock. This makes TMX usable both as an input for review or alignment\nand as an output for exporting a memory. It mirrors Okapi's TMX filter.\n",
         "parameters": {
           "code_finder_rules": {
             "description": "Regular-expression patterns that match inline codes in segment text.",
-            "help": "A list of regular expressions; each match within a translatable\nblock is protected as an inline code rather than translated. Used to\nshield placeholders or markup carried inside memory segments. Only takes\neffect when `use_code_finder` is enabled; invalid patterns are skipped.\n",
+            "help": "A list of regular expressions; each match within a translatable\nblock is protected as an inline code rather than translated. Used to\nshield placeholders or markup inside memory segments. Only takes\neffect when `use_code_finder` is enabled; invalid patterns are skipped.\n",
             "values": "Array of regular-expression strings",
             "examples": [
               "`\\{[0-9]+\\}` protects numbered placeholders like `{0}`"
@@ -4029,11 +4029,11 @@
           },
           "column_names_row": {
             "description": "1-based row number containing column names.",
-            "help": "The 1-based row that holds the column names. `0` means auto-detect: row\n1 is used when `has_header` is enabled.\n",
+            "help": "The 1-based row that contains the column names. `0` means auto-detect: row\n1 is used when `has_header` is enabled.\n",
             "values": "Integer; `0` = auto-detect (default `0`)"
           },
           "comment_columns": {
-            "description": "0-based indices of columns holding comments or notes.",
+            "description": "0-based indices of columns with comments or notes.",
             "help": "The 0-based column indices whose values are recorded as notes on the\nrow's translatable blocks rather than extracted as content.\n",
             "values": "Array of 0-based integers (default empty)"
           },
@@ -4443,7 +4443,7 @@
         }
       },
       "doc": {
-        "overview": "XLIFF 1.2 is the OASIS XML interchange standard for bilingual content,\nthe exchange format that translation tools and TMS platforms use\nto move content between extraction and translation. A document groups\n`\u003ctrans-unit\u003e` elements under `\u003cfile\u003e` containers, each unit holding a\n`\u003csource\u003e` and an optional `\u003ctarget\u003e`, with inline markup represented\nthrough paired (`bpt`/`ept`, `g`) or standalone (`x`, `ph`) code\nelements and segmentation expressed via `\u003cseg-source\u003e` and\n`\u003cmrk mtype=\"seg\"\u003e`.\n\nThe reader emits one block per translatable `\u003ctrans-unit\u003e`, carrying\nthe source, any existing target, segmentation, alt-trans matches, and\nunit metadata. The writer updates targets and, by default, the target\n`state` attribute, so a round-tripped file reflects translation\nprogress. This mirrors Okapi's XLIFF 1.2 filter.\n",
+        "overview": "XLIFF 1.2 is the OASIS XML interchange standard for bilingual content,\nthe exchange format that translation tools and TMS platforms use\nto move content between extraction and translation. A document groups\n`\u003ctrans-unit\u003e` elements under `\u003cfile\u003e` containers, each unit with a\n`\u003csource\u003e` and an optional `\u003ctarget\u003e`, with inline markup represented\nthrough paired (`bpt`/`ept`, `g`) or standalone (`x`, `ph`) code\nelements and segmentation expressed via `\u003cseg-source\u003e` and\n`\u003cmrk mtype=\"seg\"\u003e`.\n\nThe reader emits one block per translatable `\u003ctrans-unit\u003e`, with\nthe source, any existing target, segmentation, alt-trans matches, and\nunit metadata. The writer updates targets and, by default, the target\n`state` attribute, so a round-tripped file reflects translation\nprogress. This mirrors Okapi's XLIFF 1.2 filter.\n",
         "parameters": {
           "add_alt_trans": {
             "description": "Allow new alt-trans elements to be added.",
@@ -4506,7 +4506,7 @@
           },
           "include_its": {
             "description": "Include ITS (Internationalization Tag Set) markup in extracted content.",
-            "help": "When enabled (the default), ITS markup carried in the XLIFF (e.g.\ntranslate, locale-filter, or terminology annotations) is preserved\nin the extracted content. When disabled, ITS markup is omitted.\n",
+            "help": "When enabled (the default), ITS markup in the XLIFF (e.g.\ntranslate, locale-filter, or terminology annotations) is preserved\nin the extracted content. When disabled, ITS markup is omitted.\n",
             "values": "`true` / `false` (default `true`)"
           },
           "override_target_language": {
@@ -4697,7 +4697,7 @@
         }
       },
       "doc": {
-        "overview": "XLIFF 2.x is the modern OASIS XML interchange standard for bilingual\ncontent. It replaces the 1.2 element soup with an explicit\n`\u003cunit\u003e`/`\u003csegment\u003e` structure, file-scoped notes, a small set of inline tag\nelements (`ph`, `pc`, `sc`/`ec`, `mrk`), and per-segment translation states.\nThe reader accepts the 2.0, 2.1, and 2.2 namespaces as one compatible family.\n\nThe reader emits one block per translatable unit and reads its inline\nelements as inline codes. A segment nothing edited is written with its own\nbytes, so unmodified content round-trips byte-for-byte, and an edited one\nkeeps each code with the attributes the document gave it; the annotation\nmarkers (`\u003cmrk\u003e`, `\u003csm\u003e`/`\u003cem\u003e`) an edited segment held are dropped. A unit\nof several segments is written segment by segment. Content that no longer\ndivides into the segments it was read with, such as an edit that joins two\nsegments or one translation written for a unit translated segment by\nsegment, is rejected and the document is left unwritten, so no words move\nfrom one segment into another. A translation written as one text for a unit\nread with no translation goes into the unit's first segment.\nThe writer can emit any 2.x version: by default it preserves the input\ndocument's version on round-trip and falls back to 2.2 for content\nextracted from a non-XLIFF source. This mirrors Okapi's XLIFF 2 filter.\n",
+        "overview": "XLIFF 2.x is the modern OASIS XML interchange standard for bilingual\ncontent. It replaces the 1.2 element soup with an explicit\n`\u003cunit\u003e`/`\u003csegment\u003e` structure, file-scoped notes, a small set of inline tag\nelements (`ph`, `pc`, `sc`/`ec`, `mrk`), and per-segment translation states.\nThe reader accepts the 2.0, 2.1, and 2.2 namespaces as one compatible family.\n\nThe reader emits one block per translatable unit and reads its inline\nelements as inline codes. A segment nothing edited is written with its own\nbytes, so unmodified content round-trips byte-for-byte, and an edited one\nkeeps each code with the attributes the document gave it; the annotation\nmarkers (`\u003cmrk\u003e`, `\u003csm\u003e`/`\u003cem\u003e`) of an edited segment are dropped. A unit\nof several segments is written segment by segment. Content that no longer\ndivides into the segments it was read with, such as an edit that joins two\nsegments or one translation written for a unit translated segment by\nsegment, is rejected and the document is left unwritten, so no words move\nfrom one segment into another. A translation written as one text for a unit\nread with no translation goes into the unit's first segment.\nThe writer can emit any 2.x version: by default it preserves the input\ndocument's version on round-trip and falls back to 2.2 for content\nextracted from a non-XLIFF source. This mirrors Okapi's XLIFF 2 filter.\n",
         "parameters": {
           "code_finder_rules": {
             "description": "Regular-expression patterns that match inline codes in content.",
@@ -4744,7 +4744,7 @@
           },
           "write_original_data": {
             "description": "Include original data in the output when available.",
-            "help": "When enabled (the default), the `\u003coriginalData\u003e` carried by inline\ntags is written to the output, preserving the original markup that\nplaceholders stand in for. When disabled, original data is omitted\nfrom the output.\n",
+            "help": "When enabled (the default), the `\u003coriginalData\u003e` of inline\ntags is written to the output, preserving the original markup that\nplaceholders replace. When disabled, original data is omitted\nfrom the output.\n",
             "values": "`true` / `false` (default `true`)"
           }
         },
@@ -4946,7 +4946,7 @@
         "parameters": {
           "attributes": {
             "description": "Advanced attribute-specific rules.",
-            "help": "A map of attribute name (or a single-quoted regex pattern) to a rule\nobject. A rule may carry `rule_types` (such as `ATTRIBUTE_TRANS`,\n`ATTRIBUTE_ID`, `ATTRIBUTE_WRITABLE`) and an element scope via\n`only_these_elements` or `all_elements_except`.\n",
+            "help": "A map of attribute name (or a single-quoted regex pattern) to a rule\nobject. A rule may have `rule_types` (such as `ATTRIBUTE_TRANS`,\n`ATTRIBUTE_ID`, `ATTRIBUTE_WRITABLE`) and an element scope via\n`only_these_elements` or `all_elements_except`.\n",
             "values": "Map of attribute name → rule object (default empty)",
             "examples": [
               "`{ alt: { rule_types: [ATTRIBUTE_TRANS], only_these_elements: [img] } }`"
@@ -4970,7 +4970,7 @@
           },
           "elements": {
             "description": "Advanced element-specific rules.",
-            "help": "A map of element name (or a single-quoted regex pattern) to a rule\nobject. A rule may carry `rule_types` (`TEXTUNIT`, `INLINE`, `EXCLUDE`,\n`INCLUDE`, `PRESERVE_WHITESPACE`, …), an attribute `conditions` triplet,\n`id_attributes`, and a `translatable_attributes` map. Conditions let a rule\nfire only when an attribute matches, mirroring ITS-style selectors.\n",
+            "help": "A map of element name (or a single-quoted regex pattern) to a rule\nobject. A rule may have `rule_types` (`TEXTUNIT`, `INLINE`, `EXCLUDE`,\n`INCLUDE`, `PRESERVE_WHITESPACE`, …), an attribute `conditions` triplet,\n`id_attributes`, and a `translatable_attributes` map. Conditions let a rule\nfire only when an attribute matches, mirroring ITS-style selectors.\n",
             "values": "Map of element name → rule object (default empty)",
             "examples": [
               "`{ p: { rule_types: [TEXTUNIT] } }` extracts `p` element text"
@@ -5033,7 +5033,7 @@
           },
           "translatable_attributes": {
             "description": "Attribute names that are translatable across all elements.",
-            "help": "A list of attribute names whose values are extracted as translatable,\non any element that carries them.\n",
+            "help": "A list of attribute names whose values are extracted as translatable,\non any element that has them.\n",
             "values": "Array of attribute names (default empty)",
             "examples": [
               "`[title, alt]` extracts `title` and `alt` attribute values"

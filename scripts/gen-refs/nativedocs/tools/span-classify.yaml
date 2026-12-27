@@ -6,7 +6,7 @@ overview: |
   (placeholders and paired open/close codes) into proper semantic vocabulary
   types such as bold, italic, hyperlink, or image. It is designed to run after
   readers that emit generic markup codes (for example bridge XLIFF or Okapi
-  readers), so that later tools and editors see meaningful inline-code types
+  readers), so that later tools and editors get meaningful inline-code types
   rather than opaque markup.
 
   Classification uses two strategies: a map of known Okapi code sub-types, and,

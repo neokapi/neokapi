@@ -105,7 +105,7 @@ features:
       surrounding skeleton (open + close tags, sibling whitespace)
       preserved for round-trip. Inline runs inside a block are folded
       into the block's source text; container-only elements
-      (`<html>`, `<body>`, `<div>`) carry no block themselves.
+      (`<html>`, `<body>`, `<div>`) have no block themselves.
     spec_refs:
       - "EPUB 3.3 §6.1 XHTML Content Documents (https://www.w3.org/TR/epub-33/#sec-xhtml)"
       - "HTML Living Standard §4.4 Grouping content (https://html.spec.whatwg.org/multipage/grouping-content.html)"
@@ -198,12 +198,12 @@ features:
     description: |
       Resources listed in the manifest but not in the spine —
       stylesheets, images, fonts, navigation documents — pass through
-      as non-translatable Data parts (one per ZIP entry, carrying
+      as non-translatable Data parts (one per ZIP entry, with
       `entry` + `size` properties) so the writer can copy them
       verbatim into the output package. The structural files
       `mimetype`, `META-INF/container.xml`, and the OPF are NOT
       emitted as Data (the writer reconstructs them from the original
-      content). This assertion sits inside a `block_count_max: 0`
+      content). This assertion is inside a `block_count_max: 0`
       stub feature: the Assertions vocabulary does not yet describe
       Data emission directly, so the regression coverage lives in
       `epub.TestReadEPUBNonContentAsData` instead.

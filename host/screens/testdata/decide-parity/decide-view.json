@@ -4,7 +4,7 @@
   "decisions": [
     {
       "kind": "disagreement",
-      "question": "Which one holds?",
+      "question": "Which one applies?",
       "reason": "These rules differ on the same word. Choose one, and the others are set aside.",
       "sentence": "",
       "label": "utilise",

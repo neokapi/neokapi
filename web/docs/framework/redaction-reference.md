@@ -89,7 +89,7 @@ kapi searches each finished request once more before it sends it. If a value is 
 it, kapi sends nothing for that text, continues with the others, and prints a warning:
 
 ```text
-warning: no draft for docs/launch.md, text 4: the request still holds a value a redaction rule withholds, so kapi did not send it
+warning: no draft for docs/launch.md, text 4: the request still contains a value a redaction rule withholds, so kapi did not send it
 ```
 
 - A step that checks, such as `kapi voice check --ai` or a review, stops instead.

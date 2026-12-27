@@ -24,7 +24,7 @@ extraction/merge tooling there is and rebuild its guarantees by hand.
 - **Total extraction.** `xgettext` parses ~30 source languages (C, Python, JS,
   Rust, shell, …) into a `.pot` template. Catalogs are derived artifacts,
   never hand-authored by developers.
-- **Mechanical merge.** `msgmerge` carries translations across re-extraction;
+- **Mechanical merge.** `msgmerge` preserves translations across re-extraction;
   a changed source string degrades to a `#, fuzzy` entry queued for review. It
   can never silently serve a stale translation, which is the structural
   failure of every key-based stack.

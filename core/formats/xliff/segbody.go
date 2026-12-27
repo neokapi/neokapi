@@ -134,7 +134,7 @@ func readSegmented(nc *NativeContent) (segmentedContent, bool) {
 // errBetweenSegmentsEdited says an edit changed the content between a unit's
 // segments, which the file holds around its segment markers and which the
 // writer keeps as it was read.
-var errBetweenSegmentsEdited = errors.New("the content between its segments is not what the file holds there, and only the segments are written")
+var errBetweenSegmentsEdited = errors.New("the content between its segments is not what is there in the file, and only the segments are written")
 
 // hasIgnorable reports whether any view is the content between segments.
 func hasIgnorable(segs []segView) bool {

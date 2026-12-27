@@ -160,7 +160,7 @@ features:
     name: Nested mapping with full key paths
     description: |
       Values inside nested mappings extract recursively, with each
-      Block's name carrying the dotted path from the document root
+      Block's name containing the dotted path from the document root
       (e.g. `en.activerecord.errors.messages.blank`). Container keys
       have no translatable text themselves.
     spec_refs:
@@ -273,7 +273,7 @@ features:
     description: |
       Literal (`|`) block scalars preserve newlines verbatim; folded
       (`>`) block scalars join continuation lines with spaces.
-      Either way the scalar produces one Block whose source carries
+      Either way the scalar produces one Block whose source contains
       the decoded multi-line text. Chomp indicators (`|-`, `|+`)
       tweak trailing-newline handling.
     spec_refs:
@@ -332,7 +332,7 @@ features:
     description: |
       `&anchor` and `*alias` references resolve to the anchored
       value at each use site — both the original definition and the
-      alias produce their own Blocks carrying the same source text.
+      alias produce their own Blocks with the same source text.
       Native reader walks the alias target node directly (via
       yaml.v3's Node.Alias), matching the Okapi behavior of
       extracting at every node occurrence.
@@ -394,7 +394,7 @@ features:
     name: Trailing line comments excluded from value
     description: |
       An end-of-line `# comment` is part of the YAML structure, not
-      the scalar value. The Block source carries only the value text;
+      the scalar value. The Block source contains only the value text;
       the comment lives in skeleton. Verified upstream as the round
       trip preserving comments while keeping them out of the source.
     spec_refs:
@@ -423,7 +423,7 @@ features:
     name: Inline placeholder text preserved in value
     description: |
       Mustache-style `{{name}}` placeholders inside a scalar are part
-      of the source text by default — the Block's source carries the
+      of the source text by default — the Block's source contains the
       placeholder verbatim. Upstream Okapi (with default code-finder
       rules) tags them as inline codes; the native reader keeps them
       as plain text under default config. Source text is identical

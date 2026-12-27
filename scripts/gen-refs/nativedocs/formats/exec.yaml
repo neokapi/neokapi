@@ -16,7 +16,7 @@ overview: |
   Use exec when a format has no built-in reader but you can extract its
   strings with a script or tool in any language, for example a
   project-specific source-code extractor. The protocol is transparent
-  to inspect (plain JSON) and carries no kapi-specific schema beyond the
+  to inspect (plain JSON) and has no kapi-specific schema beyond the
   block shape the subprocess emits.
 
   The exec format is opt-in per project: it has no file extensions or

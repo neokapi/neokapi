@@ -289,7 +289,7 @@ func TestFileRunner_DoesNotEditAWordFileWithTrackedChanges(t *testing.T) {
 				assert.FileExists(t, output)
 				return
 			}
-			require.ErrorContains(t, err, "edit a.docx: the file holds tracked changes")
+			require.ErrorContains(t, err, "edit a.docx: the file contains tracked changes")
 			assert.False(t, ran, "no tool runs for a file the run cannot write")
 		})
 	}

@@ -53,7 +53,7 @@ config:
     description: |
       Whether and how to emit segmentation markers on extracted TUs.
       Mirrors Okapi's segType parameter (also exposed by the bridge
-      composite schema). Native reader carries the value through TU
+      composite schema). Native reader passes the value through TU
       `segtype` attributes and the header `segtype`; downstream
       segmentation lives in the writer.
     okapi_param: segType
@@ -95,7 +95,7 @@ config:
       bridge composite schema exposes under `inlineCodes`. Native
       reader recognises the per-leaf flags `use_code_finder` and
       `code_finder_rules`; the parent `inlineCodes` map is declared
-      here so drift detection sees the grouping the bridge advertises.
+      here so drift detection finds the grouping the bridge advertises.
     okapi_param: inlineCodes
 
 features:
@@ -142,7 +142,7 @@ features:
     name: Multiple target languages per TU
     description: |
       A `<tu>` with several non-source `<tuv>` children produces one
-      Block whose Targets map carries every additional language. With
+      Block whose Targets map contains every additional language. With
       the default `process_all_targets: true` all targets are kept; the
       block source is the TUV matching `srclang`.
     spec_refs:
@@ -301,7 +301,7 @@ features:
     name: Header attributes, note, and prop
     description: |
       The `<header>` element contributes one Data part named
-      "tmx-header" before any block. The Data carries the standard
+      "tmx-header" before any block. The Data has the standard
       header attributes (version, srclang, adminlang, datatype,
       segtype, o-tmf, creationtool) plus any `<note>` (joined into a
       `notes` property) and `<prop type="X">` (keyed `prop:X`).
@@ -344,7 +344,7 @@ features:
       pos="begin"/"end" becomes an open/close span; without pos it
       becomes a placeholder. `<hi>` produces an open span, the
       highlighted text, and a close span. The Block source text
-      strips inline-code data and only carries the textual content.
+      strips inline-code data and only contains the textual content.
     spec_refs:
       - "TMX 1.4b spec — inline elements <bpt>/<ept>, <ph>, <it>, <hi>"
     examples:

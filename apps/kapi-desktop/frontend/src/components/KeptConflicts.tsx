@@ -90,7 +90,7 @@ function editionOf(c: KeptConflict, b: KeptConflictBlock): string {
 function refusalOf(res: ChangeResult): string {
   const op = res.ops.find((o) => o.error);
   if (op?.error?.code === "stale") {
-    return t("The wording changed since this conflict was read. It is shown again as it stands.");
+    return t("The wording changed since this conflict was read. It is shown again as it is now.");
   }
   return op?.error?.message ?? t("The change was not applied.");
 }
@@ -251,7 +251,7 @@ export function KeptConflicts({
                         { doc: c.doc },
                       )
                     : t(
-                        "The workspace keeps {locale} wording of {doc} that {file} does not hold.",
+                        "The workspace has {locale} wording of {doc} that {file} does not contain.",
                         {
                           locale: c.locale,
                           doc: c.doc,
@@ -451,7 +451,7 @@ function DocumentWrite({
       </p>
       <p className="text-xs text-muted-foreground">
         {t(
-          "Rebase it to carry its changes over onto the document as it stands. A block both versions changed is then listed for you to decide. Discard it to keep the document as it stands.",
+          "Rebase it to apply its changes to the current document. A block both versions changed is then listed for you to decide. Discard it to keep the current document.",
         )}
       </p>
       <div className="flex gap-2">

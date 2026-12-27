@@ -82,7 +82,7 @@ describe("MapView: shapes", () => {
   it("counts records at the world once, beside the map, rather than hatching the globe", async () => {
     render(<Harness initialFocus="world" />);
     await screen.findByTestId("atlas-map-place-no");
-    const row = within(pane()).getByRole("button", { name: /Held everywhere/u });
+    const row = within(pane()).getByRole("button", { name: /Applies everywhere/u });
     const atWorld = data.records.filter((r) => r.coordinates.market === "world").length;
     expect(atWorld).toBeGreaterThan(0);
     expect(row).toHaveTextContent(String(atWorld));
@@ -97,7 +97,7 @@ describe("MapView: shapes", () => {
     const layers = se.parentElement!.querySelectorAll("path");
     expect(layers).toHaveLength(2);
     expect(layers[1].getAttribute("fill")).toMatch(/^url\(#atlas-map-hatch-/u);
-    expect(se.getAttribute("aria-label")).toMatch(/more hold here through .*Nordics/u);
+    expect(se.getAttribute("aria-label")).toMatch(/more apply here through .*Nordics/u);
   });
 
   it("drills from the world into a country, with a path back", async () => {

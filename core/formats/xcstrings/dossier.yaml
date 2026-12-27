@@ -10,7 +10,7 @@ spec_sources:
       Apple publishes no formal schema for String Catalogs — the Xcode
       documentation plus observed Xcode/xcstringstool output define the
       format (extractionState, plural/device variation, substitutions).
-      Apple is link-only: no stored text; citations carry URL + short
+      Apple is link-only: no stored text; citations contain URL + short
       fair-use quote only.
 implementations:
   - name: Xcode xcstringstool / String Catalog editor

@@ -18,7 +18,7 @@ func NewStateCmd(a *App) *cobra.Command {
 		Long: `Show where a checkout's state is stored, and import state into it.
 
 kapi stores each checkout's state outside the checkout, in a directory under
-the data root. The directory holds the project store and caches, which kapi
+the data root. The directory contains the project store and caches, which kapi
 can rebuild, and the redaction vault, the sync state and the saved filters,
 which it cannot rebuild. kapi locates the directory from the checkout's path
 and the identity of its folder, never from files inside the checkout. A
@@ -112,14 +112,14 @@ connects to that project; to a kapi.yaml that connects to none, only with
 
 	pathCmd := &cobra.Command{
 		Use:   "path",
-		Short: "Print the directory that holds the checkout's state",
-		Long: `Print the directory that holds the checkout's own state. With --json the
+		Short: "Print the directory of the checkout's state",
+		Long: `Print the directory that contains the checkout's own state. With --json the
 output also has the parse cache directory, parse_cache: work/cache/docs in
 the state directory, or the directory set in KAPI_PARSE_CACHE_DIR.
 
 A CI workflow caches the parse cache only. It sets KAPI_PARSE_CACHE_DIR to a
 fixed directory and caches that, because the state directory changes with
-every fresh checkout and also holds the sync state and the redaction vault.`,
+every fresh checkout and also contains the sync state and the redaction vault.`,
 		Example: "  kapi state path -p .\n  kapi state path -p . --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

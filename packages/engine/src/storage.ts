@@ -60,7 +60,7 @@ export function describeStorage(info: StorageInfo): string {
   }
   switch (info.reason) {
     case "another-tab":
-      return "Another tab holds the workspace, so this tab keeps its files in memory and loses them when it closes.";
+      return "The workspace is open in another tab, so this tab keeps its files in memory and loses them when it closes.";
     case "taken":
       return "Another tab took over the workspace, so this tab keeps its files in memory and loses them when it closes.";
     case "unsupported":
@@ -269,7 +269,7 @@ export async function openPool(
   const patience = new Patience();
   try {
     for (let attempt = 0; !(await patience.answer(poolFree(directory, patience))); attempt++) {
-      if (attempt >= attempts) throw new Error("the pool's files are held elsewhere");
+      if (attempt >= attempts) throw new Error("the pool's files are open elsewhere");
       await sleep(250);
     }
     const pool = await patience.answer(

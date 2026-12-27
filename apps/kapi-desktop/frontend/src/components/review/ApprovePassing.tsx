@@ -98,7 +98,7 @@ export function ApprovePassing({
                 ? t(
                     "The original changed since the queue listed it. Read the translation against the new one.",
                   )
-                : t("The block changed since the queue listed it. Review the text as it stands."),
+                : t("The block changed since the queue listed it. Review the current text."),
           );
           break;
         }

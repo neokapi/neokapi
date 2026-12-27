@@ -109,7 +109,7 @@ func (c *extractCheck) keep(ctx context.Context, blocks []*model.Block, render f
 		return nil, nil, err
 	}
 	if held {
-		return nil, nil, errors.New("the path of the file holds a value a redaction rule withholds, and an extract carries the path. kapi wrote no extract of this file")
+		return nil, nil, errors.New("the path of the file contains a value a redaction rule withholds, and an extract includes the path. kapi wrote no extract of this file")
 	}
 	for _, b := range blocks {
 		held, err := holds(b)
@@ -327,6 +327,6 @@ func writeWithheldWarning(w io.Writer, source string, locale model.LocaleID, pla
 		}
 		named = append(named, strconv.Itoa(p))
 	}
-	fmt.Fprintf(w, "Warning: extract: %s → %s: left out %d of its texts (by number: %s): each still holds a value a redaction rule withholds. "+
+	fmt.Fprintf(w, "Warning: extract: %s → %s: left out %d of its texts (by number: %s): each still contains a value a redaction rule withholds. "+
 		"kapi merge leaves them as they are\n", termtext.Path(source), termtext.Path(string(locale)), len(places), strings.Join(named, ", "))
 }

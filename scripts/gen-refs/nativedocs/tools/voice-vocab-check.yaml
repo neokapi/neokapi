@@ -4,24 +4,24 @@
 # properties).
 description: Flag forbidden, competitor and retired wording from a voice profile and the project's terms.
 overview: |
-  The **Voice Vocabulary Check** tool is the deterministic gate a voice profile
-  carries: the forbidden terms, the competitor terms and the prohibited style
+  The **Voice Vocabulary Check** tool is the deterministic gate of a voice
+  profile: the forbidden terms, the competitor terms and the prohibited style
   patterns, matched over each block's source text with no model and no network.
   A forbidden term and a competitor term each fail the check unless the rule is
   marked advisory, which makes a match report only; where the rule has a
-  replacement, the finding carries it as the suggestion. Terms match whole-word
+  replacement, the finding has it as the suggestion. Terms match whole-word
   and Unicode-aware, so `use` never fires inside `user`; style patterns match as
   the regular expression the author wrote them as.
 
   When the project binds a terms store, the tool enforces that too: the
-  vocabulary the project *decided*, alongside the lists the profile carries. A
+  vocabulary the project *decided*, alongside the lists in the profile. A
   competitor or forbidden entry fails unless it is marked advisory, and a
   retired one only reports, the softer reading for a word that was the
   project's own until a decision replaced it. The alternative comes from the concept: its preferred
   term in the same language, or the replacement in the term's note. The
   lookup uses the block's own language and, when that has a region, also the bare
-  language beneath it, so a project writing `en-GB` is still held to a decision
-  recorded as `en`.
+  language beneath it, so a decision recorded as `en` still applies to a
+  project writing `en-GB`.
 
   Findings and an overall score are attached as a `voice` annotation. The profile
   and the terms store are supplied by the host rather than by step configuration:
@@ -40,7 +40,7 @@ processingNotes:
   - Operates on blocks; a block with no findings is left unannotated.
   - Monolingual by declaration, because it reads the source; a bilingual declaration would yield no pass at all on a project with no target languages.
   - A term recorded in both a regional and a bare language is one decision and reports once.
-  - Every finding carries the run range it matched, so a preview can highlight the exact words.
+  - Every finding has the run range it matched, so a preview can highlight the exact words.
 examples:
   - title: Add to a flow
     description: The profile and terms come from the project binding, so the step needs no configuration of its own.

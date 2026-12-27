@@ -308,7 +308,7 @@ describe("PassageAt", () => {
         onOpenDocument={onOpenDocument}
       />,
     );
-    expect(await screen.findByText("alerts.md no longer holds this text.")).toBeTruthy();
+    expect(await screen.findByText("alerts.md no longer contains this text.")).toBeTruthy();
     expect(screen.getByText("“emergency message”")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open the document" }));
     expect(onOpenDocument).toHaveBeenCalledWith({ doc: "docs/alerts.md" });

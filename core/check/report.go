@@ -145,9 +145,9 @@ func (f NoContentFile) String() string {
 	case f.Empty:
 		return f.Path + " is empty"
 	case f.Properties:
-		return f.Path + " holds no text kapi can read, only properties such as its title"
+		return f.Path + " contains no text kapi can read, only properties such as its title"
 	}
-	return f.Path + " holds no text kapi can read"
+	return f.Path + " contains no text kapi can read"
 }
 
 // Summary is the count + score roll-up over a Report's findings. A check

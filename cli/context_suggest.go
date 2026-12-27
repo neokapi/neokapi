@@ -16,8 +16,8 @@ import (
 func newContextSuggestCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "suggest",
-		Short: "File what kapi can see in the files as suggestions for you to decide",
-		Long: `Read the files this project declares and file what kapi can see in them as
+		Short: "File what kapi finds in the files as suggestions for you to decide",
+		Long: `Read the files this project declares and file what kapi finds in them as
 suggestions:
 
   - a word spelled more than one way in the files, such as e-mail and email:
@@ -43,7 +43,7 @@ for the one configured, --ai fails before anything is filed; "kapi models
 setup" connects one.
 
 Running it again files nothing new. A suggestion you dropped stays dropped,
-and one the files have changed is filed again as it now stands. --dry-run
+and one the files have changed is filed again as it now is. --dry-run
 prints what it would file and records nothing; with --ai it still calls the
 model.`,
 		Example: "  kapi context suggest\n" +

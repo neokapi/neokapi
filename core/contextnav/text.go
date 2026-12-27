@@ -157,7 +157,7 @@ var relationTitles = map[string]string{
 	"used_with":       "Often used with",
 	"in_collection":   "Collection",
 	"sits_at":         "Points",
-	"holds":           "Holds",
+	"holds":           "Contains",
 	"governs":         "Governs",
 	"binds":           "Voice",
 	"blessed_by":      "Decisions",
@@ -233,7 +233,7 @@ func (a *ImpactAnswer) FormatText(w io.Writer) error {
 		fmt.Fprintf(b, "%d approvals are stale already\n", t.AlreadyStale)
 	}
 	if t.Unstamped > 0 {
-		fmt.Fprintf(b, "%d approvals carry no governing basis: the gate reports them and never fails them\n", t.Unstamped)
+		fmt.Fprintf(b, "%d approvals have no governing basis: the gate reports them and never fails them\n", t.Unstamped)
 	}
 	for _, u := range a.Unavailable {
 		fmt.Fprintf(b, "Not shown: %s\n", u)

@@ -176,7 +176,7 @@ func (o reviewQueueOutput) FormatText(w io.Writer) error {
 		fmt.Fprintln(w, "Blocks marked `source` are the project's own source language. Approve source wording the same way, with no edition.")
 	}
 	if held > 0 {
-		fmt.Fprintf(w, "%d source block(s) are held below the project's translate_after level, so the loop holds their translations.\n", held)
+		fmt.Fprintf(w, "%d source block(s) are below the project's translate_after level, so the loop does not translate them yet.\n", held)
 	}
 	if elsewhere != "" {
 		fmt.Fprintf(w, "Also waiting in other languages: %s.\n", elsewhere)

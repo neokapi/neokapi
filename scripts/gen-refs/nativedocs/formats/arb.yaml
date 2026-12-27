@@ -9,7 +9,7 @@ overview: |
   the filename), where resource keys map to ICU MessageFormat message strings.
 
   Each message becomes a translatable block. Sibling `@<id>` objects describe a
-  resource (its `description` and `placeholders`) and `@@<global>` keys hold
+  resource (its `description` and `placeholders`) and `@@<global>` keys contain
   file metadata (`@@locale`, `@@last_modified`, `@@author`, `@@context`); both
   are preserved verbatim and never extracted. An ICU placeholder (`{name}`) is
   protected as an inline code. A plural (`{count, plural, …}`), selectordinal
@@ -32,8 +32,8 @@ processingNotes:
   - One file = one locale; the message value is the block's source content.
   - "`@<id>` attribute objects and `@@<global>` metadata are preserved but not extracted as translatable content."
   - ICU placeholders are protected as inline codes; plurals, selectordinals and selects are read with their branches, and an edit to one branch changes that branch alone.
-  - "`kapi extract` leaves a message holding a plural or select out of an XLIFF or PO exchange file and reports it; `kapi translate` translates each of its branches."
-  - "ARB defines no length field. kapi reads the custom attribute `x-maxLength` in a message's `@<id>` object, a whole number or a string holding one, as a hard character limit on the message."
+  - "`kapi extract` leaves a message with a plural or select out of an XLIFF or PO exchange file and reports it; `kapi translate` translates each of its branches."
+  - "ARB defines no length field. kapi reads the custom attribute `x-maxLength` in a message's `@<id>` object, a whole number or a string with one, as a hard character limit on the message."
 examples:
   - title: Ignore descriptions
     description: Do not turn @description values into translator notes.

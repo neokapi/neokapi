@@ -65,7 +65,9 @@ describe("storage", () => {
 
   it("says where the workspace is", () => {
     expect(describeStorage({ kind: "opfs" })).toMatch(/kept in this browser/);
-    expect(describeStorage({ kind: "memory", reason: "another-tab" })).toMatch(/Another tab/);
+    expect(describeStorage({ kind: "memory", reason: "another-tab" })).toMatch(
+      /open in another tab/,
+    );
     expect(describeStorage({ kind: "memory", reason: "taken" })).toMatch(/took over/);
   });
 });

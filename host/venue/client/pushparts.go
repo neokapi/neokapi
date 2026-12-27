@@ -31,10 +31,10 @@ var ErrPartUnsupported = errors.New("the server does not apply this part with a 
 // checkParts refuses a push carrying a part the venue did not state at init.
 func (s *pushSettings) checkParts(stated []string) error {
 	if s.terms != nil && !slices.Contains(stated, PartTerms) {
-		return fmt.Errorf("%w: the server predates terminology edits travelling with a push, so this push would drop them; nothing was sent. Update the server, or push without terminology edits", ErrPartUnsupported)
+		return fmt.Errorf("%w: the server predates terminology edits in a push, so this push would drop them; nothing was sent. Update the server, or push without terminology edits", ErrPartUnsupported)
 	}
 	if len(s.ledger) > 0 && !slices.Contains(stated, PartContextObjects) {
-		return fmt.Errorf("%w: the server predates the context ledger travelling with a push, so this push would drop it; nothing was sent. Update the server, or keep the context on another backend until it is", ErrPartUnsupported)
+		return fmt.Errorf("%w: the server predates the context ledger in a push, so this push would drop it; nothing was sent. Update the server, or keep the context on another backend until it is", ErrPartUnsupported)
 	}
 	return nil
 }

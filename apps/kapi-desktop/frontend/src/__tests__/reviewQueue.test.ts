@@ -38,7 +38,7 @@ describe("what waits in Review", () => {
   });
 
   it("says which word a disagreement is about", () => {
-    expect(questionEntry(DISAGREEMENT).entry.line).toBe("Which one holds? shop");
+    expect(questionEntry(DISAGREEMENT).entry.line).toBe("Which one applies? shop");
   });
 
   it("orders the original first, then the languages as the app lists them, findings first", () => {

@@ -52,7 +52,7 @@ the person made.
   only when they ask.
 
   Everything recorded is a **suggestion**: every check reports it, and no check
-  can fail on it until a person's signal backs it. A note holds only where
+  can fail on it until a person's signal backs it. A note applies only where
   you saw it, the place of its `--seen-in` files, until a person applies it
   more widely in review. Never tell the user a rule is in force because you
   noted one.
@@ -82,7 +82,7 @@ nothing.
 
 ## What the entry says about you
 
-Every operation carries who recorded it and, for an agent, a session that groups
+Every operation includes who recorded it and, for an agent, a session that groups
 one run. kapi works both out for itself: it recognises the common agent hosts
 from the environment they put a command in, and over MCP the server knows. So
 these calls take no flag naming you, and an entry you record reads back under
@@ -90,7 +90,7 @@ these calls take no flag naming you, and an entry you record reads back under
 
 In a host kapi does not recognise, set `KAPI_ACTOR=agent`. Otherwise what you
 record counts as the person's own decision. Set `KAPI_AGENT_NAME` to what you are
-called and `KAPI_AGENT_SESSION` to an id that holds still for this task and
+called and `KAPI_AGENT_SESSION` to an id that stays the same for this task and
 differs from the last one.
 
 Read your own run back with `kapi context log --session this`, which is the
@@ -198,9 +198,9 @@ Three artifacts, all plain files the user can review before anything binds:
   kapi context note --term "our platform" --instead-of Globex --seen-in web/src/pricing.tsx
   ```
 
-  The user then reviews a list where every entry carries its evidence, and
+  The user then reviews a list where every entry has its evidence, and
   keeping writes each one into the project's store. Tone, style and
-  `examples` carry no rule, so they stay an edit the user makes with
+  `examples` contain no rule, so they stay an edit the user makes with
   `kapi voice edit`.
 
 - **Content mapping**: which files the gates will watch: the `collections:` paths
@@ -212,7 +212,7 @@ Three artifacts, all plain files the user can review before anything binds:
 
   Surfaces with genuinely different registers belong at different **points**: a
   named collection per surface, each bound to a `channel:` of the profile that
-  governs it. One voice profile carries them all; a channel override bends tone
+  governs it. One voice profile covers them all; a channel override bends tone
   and style. Terms apply on every channel.
 
 ## 3. Review with the user
@@ -269,11 +269,11 @@ Then write the rules where the next assistant loads them:
 kapi context sync --files-only   # the project's rules into .kapi/rules.md and .claude/rules/
 ```
 
-kapi writes the rules that hold everywhere into `.kapi/rules.md`, and the
+kapi writes the rules that apply everywhere into `.kapi/rules.md`, and the
 rules of each folder whose rules differ into `.claude/rules/kapi-<folder>.md`,
 scoped to that folder. It adds the line `@.kapi/rules.md` to the root
 `AGENTS.md` and `CLAUDE.md`, so agents load the rules, and changes nothing
-else in them. A rename held for `help/` gives `.claude/rules/kapi-help.md`
+else in them. A rename that applies to `help/` gives `.claude/rules/kapi-help.md`
 the new name and `.claude/rules/kapi-api.md` a line saying the old name is
 correct there. Each file states the voice, what to write and what not, the
 wording to keep, the notes a person kept, and the `kapi check` line, and
@@ -309,7 +309,7 @@ kapi up                      # reconcile the graph and the content
 kapi check --ship --json     # voice + terminology (+ rule-based) gates: all green
 ```
 
-`kapi.yaml` carries the bindings. The voice gate fails on a failing finding and
+`kapi.yaml` contains the bindings. The voice gate fails on a failing finding and
 reports the compliance score beside it; a translation-coverage bar is an
 optional top-level `ship_gate:` (see
 [translate.md](translate.md)). Without one, `kapi status` and `kapi up` report
@@ -378,10 +378,10 @@ kapi push        # changed blocks, and existing translations the server doesn't 
 On a workspace project, push prints the project and review URLs and, with the
 default `converge: on-push`, the server picks up translation, checks, and
 review queueing from there. An anonymous project pushes too (the machine that
-ran init holds the claim token), but prints no workspace URLs until claimed.
+ran init has the claim token), but prints no workspace URLs until claimed.
 
 **Terminology and the voice profile reach the server after the claim.** Both
-are workspace-scoped, so an anonymous project's first push carries content
+are workspace-scoped, so an anonymous project's first push contains content
 only. Once the user has claimed, they open the claim URL, or you run
 `kapi auth login` then `kapi auth claim` (which also rebinds `kapi.yaml` to the
 workspace URL):
@@ -391,7 +391,7 @@ kapi pull               # establish the concept baseline
 kapi push               # synchronize content and declared context
 ```
 
-**The bound voice profile travels with the push.** On a workspace project,
+**The bound voice profile is sent with the push.** On a workspace project,
 `kapi push` upserts it into the workspace brand hub, matched by profile name:
 created on first push, a no-op when unchanged, a new server-side version when
 it changed, server-side edits are archived in the version history, never
@@ -410,9 +410,9 @@ Shared context can change during a task. Use these reports to detect updates:
 
 - `kapi status` prints a **governance** line: `in sync`, or which of the
   context, the terms and the decisions moved since this project last observed
-  the server. Movement is not distance: two identities that differ carry no
+  the server. Movement is not distance: two identities that differ have no
   ordering, so the line names what moved and never how far behind you are.
-- A `context_search` answer carries a **note** when any of them moved since you
+- A `context_search` answer includes a **note** when any of them moved since you
   last read them in this session. Re-read the context before continuing; the
   answer you were working from describes a graph that has changed.
 
@@ -479,7 +479,7 @@ below are how it changes, and `kapi context log` is how the user reads it back.
 | Tone, style, `examples` | an edit to the profile YAML | the file diff |
 
 Two routes for the same two kinds, and the difference is who decides.
-`kapi context note --term` records a suggestion the user keeps, each carrying
+`kapi context note --term` records a suggestion the user keeps, each with
 the file it came from. A `kapi apply` change set lands what the user has already
 decided, recorded as theirs, so the user runs it: kapi records each operation
 as whoever runs the command, and from your shell it refuses `term` and `recipe`
@@ -564,6 +564,6 @@ record and the gate can disagree in public without blocking anybody.
 kapi push               # synchronize corrected content and declared context
 ```
 
-The voice profile travels with `kapi push`, versioned server-side rather than
+The voice profile is sent with `kapi push`, versioned server-side rather than
 overwritten (§6 above). Terminology reconciles into the workspace hub, where a
-term the server already holds is matched rather than duplicated.
+term the server already has is matched rather than duplicated.

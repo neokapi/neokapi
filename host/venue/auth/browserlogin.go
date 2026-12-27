@@ -149,8 +149,8 @@ func callbackHandler(state string, out chan<- callbackResult) http.Handler {
 			res.err = fmt.Errorf("the sign-in was not completed: %s", msg)
 			writeCallbackPage(w, http.StatusBadRequest, "The sign-in was not completed. Return to the terminal for details.")
 		case q.Get("code") == "":
-			res.err = errors.New("the sign-in redirect carried no code")
-			writeCallbackPage(w, http.StatusBadRequest, "The sign-in redirect carried no code. Start the login again.")
+			res.err = errors.New("the sign-in redirect had no code")
+			writeCallbackPage(w, http.StatusBadRequest, "The sign-in redirect had no code. Start the login again.")
 		default:
 			res.code = q.Get("code")
 			writeCallbackPage(w, http.StatusOK, "You are signed in. You can close this tab and return to the terminal.")
@@ -206,7 +206,7 @@ func redeemCode(ctx context.Context, client *http.Client, serverURL, code, verif
 		return nil, fmt.Errorf("redeem the sign-in code: %w", err)
 	}
 	if tok.AccessToken == "" {
-		return nil, errors.New("redeem the sign-in code: the response carried no access token")
+		return nil, errors.New("redeem the sign-in code: the response had no access token")
 	}
 	return &tok, nil
 }

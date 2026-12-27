@@ -1,7 +1,7 @@
 <!-- kapi:owned (written by kapi from this project's context; kapi replaces this file when the context changes) -->
 ## Writing rules
 
-These rules hold for every file in this project. Follow them as you write; you do not need to ask kapi first. kapi writes this file from the project's context and replaces it when the context changes, so change the context rather than this file.
+These rules apply to every file in this project. Follow them as you write; you do not need to ask kapi first. kapi writes this file from the project's context and replaces it when the context changes, so change the context rather than this file.
 
 Voice: House. Plain and direct, for busy team leads. Lead with the answer.
 

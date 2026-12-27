@@ -45,7 +45,7 @@ func TestOutsideAProject_ACatalogHoldsTheLanguageItsNameSays(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, change.SetRefused, res.Status)
 	require.NotNil(t, res.Ops[0].Error)
-	assert.Contains(t, res.Ops[0].Error.Message, "outside a project locales/nb.json holds one edition, its own (nb)")
+	assert.Contains(t, res.Ops[0].Error.Message, "outside a project locales/nb.json has one edition, its own (nb)")
 	assert.Contains(t, res.Ops[0].Error.Message, "kapi apply --out")
 
 	res, err = svc.Apply(t.Context(), set("nb"), change.Actor{Kind: change.ActorAgent, Name: "test"})

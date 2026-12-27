@@ -460,7 +460,7 @@ const SHELVES: Phrases = {
   blesses: () => t("Decides"),
   decided_by: () => t("Decided by"),
   decided: () => t("Decisions"),
-  holds: () => t("Holds"),
+  holds: () => t("Contains"),
   binds: () => t("Voice profile"),
   governs: () => t("Governs"),
   previous_versions: () => t("Previous versions"),
@@ -870,7 +870,7 @@ const REFUSED: Phrases = {
   edit_needs_approval: () =>
     t("Keeping this in your own wording needs a second person's approval."),
   no_context_key: () => t("Push this project from kapi before you keep items."),
-  held: () => t("Someone else's session holds this item."),
+  held: () => t("This item is open in someone else's session."),
 };
 
 /** Why the server refused a decision on a context card. Undefined for a code the app does not know. */

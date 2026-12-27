@@ -31,7 +31,7 @@ const (
 
 // errNoCheckout refuses a sync, or a read of the checkout's state, in a tab
 // with no recipe.
-var errNoCheckout = errors.New("this tab holds the project's context and no checkout of it; open the project's folder to name where its context is shared")
+var errNoCheckout = errors.New("this tab has the project's context and no checkout of it; open the project's folder to name where its context is shared")
 
 // projectSharingAt reads where the project at recipe shares its context. A
 // recipe that cannot be read reports the workspace alone, which is where its

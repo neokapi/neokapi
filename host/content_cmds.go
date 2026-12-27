@@ -219,7 +219,7 @@ func CollectionForAdd(proj *coreproj.KapiProject, name, channel string) (*corepr
 			coll.Channel = channel
 		}
 		if coll.IsBareEntry() {
-			return nil, fmt.Errorf("collection %q is a bare entry, which holds one pattern and no content list. Give the new pattern its own name", name)
+			return nil, fmt.Errorf("collection %q is a bare entry, which has one pattern and no content list. Give the new pattern its own name", name)
 		}
 		return coll, nil
 	}
@@ -310,7 +310,7 @@ func SetTrackedTarget(proj *coreproj.KapiProject, recipePath, pattern, target st
 		return false, -1, fmt.Errorf("%s is not tracked in %s", pattern, recipe)
 	case 1:
 	default:
-		return false, -1, fmt.Errorf("%s is tracked by %d entries in %s. Set the target in kapi.yaml on the one that should carry it", pattern, len(entries), recipe)
+		return false, -1, fmt.Errorf("%s is tracked by %d entries in %s. Set the target in kapi.yaml on the one that should have it", pattern, len(entries), recipe)
 	}
 	e := entries[0]
 	c := &proj.Collections[e.coll]

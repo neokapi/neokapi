@@ -365,7 +365,7 @@ func TestPullRouteReportsTheHeldTranslations(t *testing.T) {
 	buildFakeDaemon(t)
 	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
 	const held = `[{"file": "msgs/nb.json", "block": "saved", "language": "nb", "reason": "Placeholder {path} is missing", "rule": "placeholders"}]`
-	const listed = "1 translation was held back: each is unsound against its source, so its block keeps what the file held (its source, in a file no pull wrote before):\n" +
+	const listed = "1 translation was not written: each is unsound against its source, so its block keeps the text already in the file (its source, in a file no pull wrote before):\n" +
 		"  msgs/nb.json (nb), block saved: placeholders: Placeholder {path} is missing\n"
 
 	for _, tc := range []struct {
@@ -458,7 +458,7 @@ func TestPullRouteReportsTheLevel(t *testing.T) {
 		{name: "a last known pull says so", level: connector.LevelLastKnown, args: []string{"--fail-on-unwritten"},
 			want: "Wrote the last known translations: the server could not be reached; last known at " + cache},
 		{name: "a source pull says so and succeeds", level: connector.LevelSource,
-			want: "Wrote no translations; every file keeps what it held"},
+			want: "Wrote no translations; every file stays as it is"},
 		{name: "a source pull fails with --fail-on-unwritten", level: connector.LevelSource, args: []string{"--fail-on-unwritten"},
 			wantErr: "no translations were written"},
 		{name: "--json names the level", level: connector.LevelLastKnown, args: []string{"--json"}, json: true},
@@ -509,7 +509,7 @@ func TestPullRoutePullsAtATag(t *testing.T) {
 		want      string
 		wantErr   string
 	}{
-		{name: "the text names the tag", want: "Wrote the pinned translations: the translations release tag v1.0 holds"},
+		{name: "the text names the tag", want: "Wrote the pinned translations: the translations of release tag v1.0"},
 		{name: "--json names the level", json: true},
 		{name: "an old daemon is refused", ignoresAt: true, wantErr: "the plugin serving it predates --at"},
 	} {

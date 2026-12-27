@@ -236,7 +236,7 @@ describe("the counts of the questions, read apart", () => {
     };
     const checked = () => screen.getAllByRole("radio").map((r) => r.ariaChecked === "true");
     const { unmount } = render(question(port, DECIDE_IDS.store));
-    await screen.findByText("Which one holds?");
+    await screen.findByText("Which one applies?");
     expect(checked()).toEqual([false, false]);
     expect(screen.getByRole("button", { name: /^Keep/ })).toBeDisabled();
     const first = await count(0);
@@ -246,7 +246,7 @@ describe("the counts of the questions, read apart", () => {
     unmount();
 
     render(question(port, DECIDE_IDS.store));
-    await screen.findByText("Which one holds?");
+    await screen.findByText("Which one applies?");
     fireEvent.keyDown(document.body, { key: "1" });
     const second = await count(1);
     await act(async () => second.answer(most));

@@ -97,7 +97,7 @@ func (e *UnresolvedBindingError) Error() string {
 	if !e.NotHeld() {
 		return fmt.Sprintf("the voice profile %q bound at the %s could not be read: %v", e.ID, e.Tier, e.Err)
 	}
-	return fmt.Sprintf("the voice profile %q bound at the %s is not held", e.ID, e.Tier)
+	return fmt.Sprintf("the voice profile %q bound at the %s was not found", e.ID, e.Tier)
 }
 
 // NotHeld reports that the store holds no profile under the bound id, which

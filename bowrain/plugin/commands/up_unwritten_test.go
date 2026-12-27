@@ -17,7 +17,7 @@ import (
 )
 
 var unwrittenFixture = []connector.UnwrittenEdition{
-	{File: "docs/nb/guide.md", Block: "intro/p", Language: "nb", Reason: "unsupported: the file still holds the edition as it was before the change"},
+	{File: "docs/nb/guide.md", Block: "intro/p", Language: "nb", Reason: "unsupported: the file still has the edition as it was before the change"},
 	{File: "site/nb.json", Block: "title", Language: "nb", Reason: "unsupported: site/en.json marks block title as content an edit does not change, such as code"},
 }
 
@@ -46,7 +46,7 @@ func TestServerUpJSONDocument_NamesTheUnwrittenTranslations(t *testing.T) {
 	require.Len(t, unwritten, 2)
 	assert.Equal(t, map[string]any{
 		"file": "docs/nb/guide.md", "block": "intro/p", "language": "nb",
-		"reason": "unsupported: the file still holds the edition as it was before the change",
+		"reason": "unsupported: the file still has the edition as it was before the change",
 	}, unwritten[0])
 
 	// A run that wrote everything says nothing about it.
@@ -71,7 +71,7 @@ func TestServerUpText_ListsTheUnwrittenTranslations(t *testing.T) {
 
 	text := out.String()
 	assert.Contains(t, text, "2 translations were not written. Every other translation was written, and the next pull tries these again:")
-	assert.Contains(t, text, "  docs/nb/guide.md (nb), block intro/p: unsupported: the file still holds the edition as it was before the change\n")
+	assert.Contains(t, text, "  docs/nb/guide.md (nb), block intro/p: unsupported: the file still has the edition as it was before the change\n")
 	assert.Contains(t, text, "  site/nb.json (nb), block title: ")
 }
 
@@ -90,7 +90,7 @@ func TestPullOutput_ListsTheUnwrittenTranslations(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &rec))
 	assert.Equal(t, []any{map[string]any{
 		"file": "docs/nb/guide.md", "block": "intro/p", "language": "nb",
-		"reason": "unsupported: the file still holds the edition as it was before the change",
+		"reason": "unsupported: the file still has the edition as it was before the change",
 	}}, rec["unwritten"])
 
 	// A pull that was served nothing still lists what it tried again.

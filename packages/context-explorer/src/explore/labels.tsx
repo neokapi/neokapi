@@ -133,7 +133,7 @@ export function shelfTitle(relation: string, subject: NodeKind): string {
     case "decided":
       return t("Decisions");
     case "holds":
-      return t("Holds");
+      return t("Contains");
     case "binds":
       return t("Voice profile");
     case "governs":

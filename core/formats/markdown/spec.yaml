@@ -218,7 +218,7 @@ features:
     name: Inline code spans
     description: |
       Backtick-delimited inline code (`` `code` ``) becomes an inline
-      code Span carrying the verbatim code text. The delimiters are
+      code Span containing the verbatim code text. The delimiters are
       part of the Span's open/close data, not the block text.
     spec_refs:
       - "CommonMark §6.1 Code spans (https://spec.commonmark.org/0.31.2/#code-spans)"

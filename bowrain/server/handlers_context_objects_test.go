@@ -282,7 +282,7 @@ func TestContextObjectRoutes_UnknownProject_SQLite(t *testing.T) {
 	err := r.Put(t.Context(), workspace.Object{Name: workspace.SegmentName("w1", "000000000000000000000001"), Data: workspacetest.Segment("prj", "000000000000000000000001", "x")})
 	require.Error(t, err)
 	require.NotErrorIs(t, err, workspace.ErrRemoteUnreachable)
-	assert.Contains(t, err.Error(), "holds no project ws/no-such-project")
+	assert.Contains(t, err.Error(), "has no project ws/no-such-project")
 }
 
 // The routes on the full server, behind its real auth middleware and over

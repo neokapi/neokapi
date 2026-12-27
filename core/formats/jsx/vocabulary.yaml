@@ -28,7 +28,7 @@ constructs:
       status: lossless
       evidence: [jsx.TestReaderReadsKBF, jsx.TestWriterRoundTripKBF]
       notes: >-
-        Paired non-styling component wrappers carry the canonical jsx:element
+        Paired non-styling component wrappers have the canonical jsx:element
         run Type (rich-jsx pack); the KBF round-trip preserves them.
     write:
       status: lossless
@@ -41,7 +41,7 @@ constructs:
       status: lossless
       evidence: [jsx.TestWriterPreservesStructuredTargetRuns]
       notes: >-
-        {expr} interpolation carries the canonical jsx:var Ph Type. NOTE:
+        {expr} interpolation has the canonical jsx:var Ph Type. NOTE:
         constructs.yaml gives placeholder.named a rich-markup baseline of
         `false`; this is an evidence-backed `true` override — jsx:var is one
         of placeholder.named's canonical_types and the package demonstrably
@@ -69,7 +69,7 @@ constructs:
     read:
       status: lossless
       evidence: ["core/formats/vocab_equivalence_test.go:TestVocabEquivalence"]
-      notes: Inherited rich-html styling carried in KBF.
+      notes: Inherited rich-html styling stored in KBF.
     write:
       status: lossless
       evidence: [jsx.TestWriterRoundTripKBF]
@@ -79,7 +79,7 @@ constructs:
     read:
       status: lossless
       evidence: ["core/formats/vocab_equivalence_test.go:TestVocabEquivalence"]
-      notes: Inherited common-formatting link construct carried in KBF.
+      notes: Inherited common-formatting link construct stored in KBF.
     write:
       status: lossless
       evidence: [jsx.TestWriterRoundTripKBF]

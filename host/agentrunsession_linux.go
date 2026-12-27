@@ -38,14 +38,14 @@ func readProcStat(pid int) (ppid int, name string, start int64, err error) {
 	opened := strings.IndexByte(line, '(')
 	closed := strings.LastIndexByte(line, ')')
 	if opened < 0 || closed < opened {
-		return 0, "", 0, fmt.Errorf("host: /proc/%d/stat holds no command name", pid)
+		return 0, "", 0, fmt.Errorf("host: /proc/%d/stat has no command name", pid)
 	}
 	name = line[opened+1 : closed]
 	fields := strings.Fields(line[closed+1:])
 	// state, ppid, pgrp, … : the parent is the second field after the name,
 	// and the start time the twentieth.
 	if len(fields) < 20 {
-		return 0, "", 0, fmt.Errorf("host: /proc/%d/stat holds %d fields", pid, len(fields))
+		return 0, "", 0, fmt.Errorf("host: /proc/%d/stat has %d fields", pid, len(fields))
 	}
 	ppid, err = strconv.Atoi(fields[1])
 	if err != nil {

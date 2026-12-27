@@ -291,11 +291,11 @@ func (e *AdmitError) Error() string {
 	case RefusedNoWrite:
 		b.WriteString("the principal may not write to the project's context")
 	case RefusedUnknownKind:
-		b.WriteString("the kind is not one a project's context holds")
+		b.WriteString("the kind is not one a project's context can contain")
 	case RefusedSystem:
 		b.WriteString("only the venue records an operation of this kind")
 	case RefusedConflict:
-		b.WriteString("the project holds an operation with this id and other content")
+		b.WriteString("the project has an operation with this id and other content")
 	case RefusedOrder:
 		b.WriteString("its id does not follow the head of its kind, or has a time ahead of the venue's clock")
 	case RefusedActor:
@@ -347,7 +347,7 @@ func Admit(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 
 // AnswerWhy says why an operation of an answer stands as a suggestion when
 // another operation of the same answer does.
-const AnswerWhy = "another part of the same answer is beyond the principal's reach, and an answer stands or falls together"
+const AnswerWhy = "another part of the same answer is beyond the principal's reach, and an answer applies as a whole or not at all"
 
 // Judge decides ops as Admit does and returns what Admit would write,
 // writing nothing. A venue that appends one answer to several logs judges
@@ -528,7 +528,7 @@ func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op works
 		return refuse(RefusedUnreadable, errors.New("the operation has no id"))
 	}
 	if project.Key != "" && op.Project != project.Key {
-		return refuse(RefusedUnreadable, fmt.Errorf("it carries project key %s, not %s", op.Project, project.Key))
+		return refuse(RefusedUnreadable, fmt.Errorf("it has project key %s, not %s", op.Project, project.Key))
 	}
 	rule, err := RuleOf(op.Kind)
 	if err != nil {

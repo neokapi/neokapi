@@ -173,7 +173,7 @@ func (a *App) PreviewContextWidening(ctx context.Context, req ContextWidenPrevie
 		return ContextWidenPreview{}, err
 	}
 	if target.Subject.Kind == optypes.SubjectNone {
-		return ContextWidenPreview{}, fmt.Errorf("operation %s carries no rule to widen", contextop.ShortID(target.ID))
+		return ContextWidenPreview{}, fmt.Errorf("operation %s has no rule to widen", contextop.ShortID(target.ID))
 	}
 	if target.Project != s.key {
 		// The rule belongs to another project than the request came through.

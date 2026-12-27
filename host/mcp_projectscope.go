@@ -136,14 +136,14 @@ func resolveNamedMCPProject(ctx context.Context, named string) (string, error) {
 	if ext := strings.ToLower(filepath.Ext(named)); ext == ".yaml" || ext == ".yml" {
 		return absOrAsGiven(named), nil
 	}
-	return "", &MCPProjectError{Path: named, Reason: "sits in no kapi project (no kapi.yaml with a .kapi/ beside it, here or above)"}
+	return "", &MCPProjectError{Path: named, Reason: "is in no kapi project (no kapi.yaml with a .kapi/ beside it, here or above)"}
 }
 
 // walkToMCPProject runs the git-style upward walk from a path inside a project.
 func walkToMCPProject(from string) (string, error) {
 	layout, err := project.ResolveLayout(from)
 	if err != nil {
-		reason := "sits in no kapi project (no kapi.yaml with a .kapi/ beside it, here or above)"
+		reason := "is in no kapi project (no kapi.yaml with a .kapi/ beside it, here or above)"
 		if !errors.Is(err, project.ErrNoProject) {
 			reason = err.Error()
 		}

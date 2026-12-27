@@ -8,7 +8,7 @@ description: Report the text-hygiene defects of a single source text, covering e
 rules:
   - id: hygiene.empty
     severity: major
-    reports: The block holds nothing but whitespace. It is the only finding reported for that block, because the rest have nothing to judge.
+    reports: The block contains nothing but whitespace. It is the only finding reported for that block, because the other checks have no text to read.
     fix: Give the block content, or remove the block from the source.
   - id: hygiene.leading-whitespace
     severity: minor
@@ -35,8 +35,8 @@ overview: |
   translatable block's source text on its own, with no target and no locale
   comparison, and reports what is wrong with the shape of the content:
 
-  - `hygiene.empty`: the block holds nothing but whitespace. Major, and the only
-    finding reported for that block, because the rest have nothing to judge.
+  - `hygiene.empty`: the block contains nothing but whitespace. Major, and the only
+    finding reported for that block, because the other checks have no text to read.
   - `hygiene.leading-whitespace` and `hygiene.trailing-whitespace`: whitespace on
     an edge that an author left there.
   - `hygiene.double-spaces`: two or more spaces between two pieces of content on
@@ -51,9 +51,9 @@ overview: |
   space in a comment, which is major.
 
   Every one of these is a judgement about *shape*, and shape is judged over the
-  block's runs rather than its plain text. A placeholder is content: it holds a
+  block's runs rather than its plain text. A placeholder is content: it has a
   position, so the space beside it separates it from a word rather than trailing
-  off the content's edge. An inline code span stands whole, so what an
+  off the content's edge. An inline code span is one unit, so what an
   author wrote inside backticks is quoted rather than graded, so two spaces in a
   code span are the example rather than a defect. And a single terminating line break is
   the content's line ending, which formats such as a YAML block scalar require, so
@@ -64,7 +64,7 @@ limitations:
   - Runs over translatable blocks; content a reader surfaces as structure or code is never graded.
 processingNotes:
   - Always on. It needs no configuration and has no flag to enable or disable it.
-  - Findings carry the stable rule id `hygiene.<category>` and the block's location, so a fix loop can address the exact block and track a rule across iterations.
+  - Findings have the stable rule id `hygiene.<category>` and the block's location, so a fix loop can address the exact block and track a rule across iterations.
   - The double-space rule discounts a run of spaces that indents a continuation line, because that is the source's line structure rather than spacing inside a sentence.
   - In a comment, the double-space rule reports only a run of exactly two spaces between two characters, and not one that ends where a word starts on the line above or below, or one inside backticks or double quotes, because a comment lays text out in columns and quotes literal text. A double space it does report is major.
   - The doubled-word rule reports a repeated *word*, so a repeated glyph or bullet, the notation an author meant to show, is not one.

@@ -162,7 +162,7 @@ func TestRulesFiles_KeptNotesBudget(t *testing.T) {
 			assert.NotContains(t, root0, line, "the oldest notes are cut")
 		}
 	}
-	assert.Contains(t, root0, "- 2 more notes hold here: `kapi context <path>` lists them all.\n")
+	assert.Contains(t, root0, "- 2 more notes apply here: `kapi context <path>` lists them all.\n")
 	newest := strings.Index(root0, fmt.Sprintf("Note number %02d", total-1))
 	next := strings.Index(root0, fmt.Sprintf("Note number %02d", total-2))
 	assert.Less(t, newest, next, "newest first")
@@ -186,7 +186,7 @@ func TestRenderSectionBody_Notes(t *testing.T) {
 			section: rulesSection{Notes: orderNotes(many)},
 			want: []string{
 				"\nNotes a person kept:\n- note 12\n- note 11\n",
-				"- note 03\n- 3 more notes hold here: `kapi context docs/<file>` lists them all.\n",
+				"- note 03\n- 3 more notes apply here: `kapi context docs/<file>` lists them all.\n",
 			},
 			lacks: []string{"note 02", "note 00"},
 		},
@@ -198,7 +198,7 @@ func TestRenderSectionBody_Notes(t *testing.T) {
 				map[[2]string]bool{}),
 			want: []string{
 				"\nNotes a person kept:\n- Here only.\n",
-				"\nThe project's notes that do not hold for these files:\n- Root only.\n",
+				"\nThe project's notes that do not apply to these files:\n- Root only.\n",
 			},
 			lacks: []string{"Both."},
 		},

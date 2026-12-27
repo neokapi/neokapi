@@ -10,7 +10,7 @@ spec_sources:
       "Strings Files" in Apple's Documentation Archive (frozen) is the
       closest thing to a spec for .strings ("key" = "value"; with the
       old-style plist grammar behind it). Apple is link-only: no stored
-      text; citations carry URL + short fair-use quote only. Successor
+      text; citations contain URL + short fair-use quote only. Successor
       authoring format is String Catalogs (see xcstrings dossier).
 implementations:
   - name: Apple Foundation / plutil (.strings loader)

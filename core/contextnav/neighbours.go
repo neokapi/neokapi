@@ -227,7 +227,7 @@ func (n *nav) termsOfBlock(ctx context.Context, key string, off int) (Shelf, err
 		}
 		if count == 0 {
 			shelf.Empty = EmptyNoTerms
-			shelf.Note = "The terms store holds no concepts yet, so no block uses one."
+			shelf.Note = "The terms store contains no concepts yet, so no block uses one."
 		}
 	}
 	return shelf, nil
@@ -458,7 +458,7 @@ func (n *nav) point(ctx context.Context, point string, ans *NeighboursAnswer) er
 		ans.Shelves = append(ans.Shelves, Shelf{Relation: "binds", Kind: KindVoice, Total: len(items), Items: items})
 	}
 	if len(collections) == 0 {
-		n.note("No collection sits at this point.")
+		n.note("No collection is at this point.")
 	}
 	return nil
 }

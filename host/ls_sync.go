@@ -27,7 +27,7 @@ func (a *App) MergeServerLs(cmd Command, recipePath string, proj *project.KapiPr
 	}
 	if problem := a.serverPluginProblem(serverLsCommand, binding.Key); problem != "" {
 		if !a.Quiet {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no per-file sync standing: %s\n", problem)
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no per-file sync status: %s\n", problem)
 		}
 		return
 	}
@@ -35,7 +35,7 @@ func (a *App) MergeServerLs(cmd Command, recipePath string, proj *project.KapiPr
 	raw, err := route.CaptureStdout(cmd.Context(), append([]string{"--json", "--project=" + recipePath}, serverLsArgs(out, paths)...)...)
 	if err != nil {
 		if !a.Quiet {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not read per-file sync standing: %v\n", err)
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not read per-file sync status: %v\n", err)
 		}
 		return
 	}
@@ -47,7 +47,7 @@ func (a *App) MergeServerLs(cmd Command, recipePath string, proj *project.KapiPr
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		if !a.Quiet {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not parse per-file sync standing: %v\n", err)
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not parse per-file sync status: %v\n", err)
 		}
 		return
 	}

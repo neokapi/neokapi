@@ -25,7 +25,7 @@ project's context store.
 A surface profile describes one rendering environment: its form factor, its
 modality (screen, notification or speech), and for each slot kind (button,
 tab, label, heading, title, toast, notification-title, body) how much text
-such a slot typically holds. You bind a profile to a channel in kapi.yaml with
+typically fits in such a slot. You bind a profile to a channel in kapi.yaml with
 'surface: <id>'. A text over a profile's guidance is reported, and fails only
 where the slot is marked 'fails: true'.
 
@@ -60,8 +60,8 @@ func newSurfaceNewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "new",
 		Short: "Write a surface profile YAML to fill in",
-		Long: `Write a commented surface profile YAML. It holds no numbers: fill in the
-lengths your design holds, then 'kapi context surface import' it.`,
+		Long: `Write a commented surface profile YAML. It contains no numbers: fill in the
+lengths that fit your design, then 'kapi context surface import' it.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if out == "" {
@@ -84,7 +84,7 @@ func newSurfaceImportCmd(a *App) *cobra.Command {
 		Use:   "import <file.yaml>",
 		Short: "Store a surface profile YAML in the project's context store",
 		Long: `Read a surface profile YAML and store it in this project's context store,
-replacing a profile held under the same id. A document with no 'id' takes the
+replacing a profile stored under the same id. A document with no 'id' takes the
 file's base name.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -166,7 +166,7 @@ func (p *docPlan) Edit(b *model.Block) ([]model.EditionKey, error) {
 		for _, i := range p.byKey[k] {
 			p.results[i] = OpResult{I: i, Op: p.set.Ops[i].Kind, At: p.results[i].At}
 			p.refuse(i, &Error{Code: CodeAmbiguous, Field: "at/block", Candidates: cands,
-				Message: fmt.Sprintf("%s holds more than one block keyed %q", p.info.Doc, k)})
+				Message: fmt.Sprintf("%s contains more than one block keyed %q", p.info.Doc, k)})
 		}
 	}
 	if len(ambiguous) > 0 {
@@ -411,7 +411,7 @@ func (p *docPlan) End() error {
 			cands = c.list()
 		}
 		p.refuse(i, &Error{Code: CodeNotFound, Field: "at/block", Candidates: cands,
-			Message: fmt.Sprintf("%s holds no block keyed %q", p.info.Doc, op.At.Block)})
+			Message: fmt.Sprintf("%s contains no block keyed %q", p.info.Doc, op.At.Block)})
 	}
 	if p.refused {
 		return ErrRefused

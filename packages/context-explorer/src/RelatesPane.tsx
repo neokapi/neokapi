@@ -46,7 +46,7 @@ export function RelatesPane({ subject, link, limit, onScopeTo, className }: Rela
         className={className}
         data-testid="relates-pane"
       >
-        <ReachNote>{t("This surface holds no relations for a selection.")}</ReachNote>
+        <ReachNote>{t("This view has no relations for a selection.")}</ReachNote>
       </Pane>
     );
   }

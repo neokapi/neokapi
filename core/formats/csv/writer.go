@@ -208,7 +208,7 @@ func (w *Writer) blockText(block *model.Block) string {
 func gridCoord(props map[string]string, key, owner string) (int, error) {
 	raw, ok := props[key]
 	if !ok || raw == "" {
-		return 0, fmt.Errorf("csv writer: %q has no %s property: a cell needs a grid position, which parts from a non-tabular source do not carry", owner, key)
+		return 0, fmt.Errorf("csv writer: %q has no %s property: a cell needs a grid position, which parts from a non-tabular source do not have", owner, key)
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil {

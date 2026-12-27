@@ -56,8 +56,8 @@ func TestRetireRefusedVerdicts_KeepsARefusedSourceApproval(t *testing.T) {
 // translation. It is the report the server's own test asserts, to the letter
 // (bowrain/server, TestSyncPush_AnAPITokenCarriesNoApprovals).
 const tokenRefusalReport = `{"refusals":[
-	{"locale":"en","kind":"approval","reason":"an API token carries no approvals: a person approves with their own sign-in","count":1},
-	{"locale":"nb","kind":"approval","reason":"an API token carries no approvals: a person approves with their own sign-in","count":1}
+	{"locale":"en","kind":"approval","reason":"an API token cannot record approvals: a person approves with their own sign-in","count":1},
+	{"locale":"nb","kind":"approval","reason":"an API token cannot record approvals: a person approves with their own sign-in","count":1}
 ]}`
 
 // projectFiles reads every file under root, by path.

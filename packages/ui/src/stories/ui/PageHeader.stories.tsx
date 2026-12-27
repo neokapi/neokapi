@@ -106,7 +106,7 @@ export const Section: Story = {
   render: () => (
     <div className="max-w-3xl space-y-2 p-4">
       <SectionHeading icon={<Globe size={14} />} count={12}>
-        Where content sits
+        Where content is placed
       </SectionHeading>
       <p className="text-sm text-muted-foreground">A section body sits beneath the eyebrow.</p>
     </div>

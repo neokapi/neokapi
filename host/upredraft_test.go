@@ -135,7 +135,7 @@ func TestConvergeOutput_ReportsRedraftsBesideStale(t *testing.T) {
 	assert.Contains(t, text, "Re-drafted 2 stale block(s) against the current source")
 	assert.Contains(t, text, "the earlier approval is not restored")
 	assert.Contains(t, text, "3 block(s) stale")
-	assert.Contains(t, text, "1 still hold the earlier translation")
+	assert.Contains(t, text, "1 still have the earlier translation")
 	assert.Contains(t, text, "2 have another translation than the recorded one and await review")
 	assert.Equal(t, 2, out.RedraftedUnits())
 

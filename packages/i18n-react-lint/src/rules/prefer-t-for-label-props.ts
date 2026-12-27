@@ -29,7 +29,7 @@ export const rule: Rule = {
     type: "suggestion",
     docs: {
       description:
-        "suggest wrapping user-facing strings in data arrays with `t()` so the extractor can see them",
+        "suggest wrapping user-facing strings in data arrays with `t()` so the extractor can find them",
       recommended: false,
     },
     schema: [

@@ -152,9 +152,7 @@ describe("review plan", () => {
     expect(screen.getByText("Read 34 of 300 pages")).toBeTruthy();
     expect(screen.getByText("800 translations clear every check")).toBeTruthy();
     expect(
-      screen.getByText(
-        "1,160 Norwegian Bokmål translations are held until the context is decided.",
-      ),
+      screen.getByText("1,160 Norwegian Bokmål translations wait until the context is decided."),
     ).toBeTruthy();
     expect(screen.queryByTestId("plan-involvement")).toBeNull();
     // Only the next step carries an action.

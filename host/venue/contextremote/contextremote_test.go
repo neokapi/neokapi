@@ -150,7 +150,7 @@ func TestAnObjectLargerThanOneRequestIsRefused(t *testing.T) {
 	blob := make([]byte, 40<<20)
 	err = r.Put(t.Context(), workspace.Object{Name: workspace.BlobObjectName(workspace.BlobAddress(blob)), Data: blob})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "is 40 MiB, and one push to Bowrain carries at most 37 MiB per object")
+	assert.Contains(t, err.Error(), "is 40 MiB, and one push to Bowrain can contain at most 37 MiB per object")
 	assert.Zero(t, hits.Load())
 }
 

@@ -96,7 +96,7 @@ func TestQuestions(t *testing.T) {
 			name:    "a disagreement offers each side",
 			records: []contextop.Record{sideA, sideB},
 			want: []Decision{{
-				Kind: DecisionDisagreement, Question: "Which one holds?",
+				Kind: DecisionDisagreement, Question: "Which one applies?",
 				Reason: "These rules differ on the same word. Choose one, and the others are set aside.",
 				Options: []Option{
 					{ID: "sa", Short: contextop.ShortID("sa"), Sentence: "Write sign in, not log in.", Subject: sideA.Subject, Scope: docs, RecordedBy: claude},
@@ -202,13 +202,13 @@ func TestCounterFill(t *testing.T) {
 		assert.Equal(t, "If you keep it: it is stated to writers and assistants where it applies. No check reads it. Applies to docs.", note.Consequence)
 		pair := Decision{Kind: DecisionMemory, Subject: optypes.Subject{Kind: optypes.SubjectMemory, Memory: &optypes.MemoryPair{Source: "Save", Target: "Lagre", TargetLocale: "nb"}}}
 		counter(pair).Fill(&pair)
-		assert.Equal(t, "If you keep it: the content memory holds this wording. Applies to docs.", pair.Consequence)
+		assert.Equal(t, "If you keep it: the content memory contains this wording. Applies to docs.", pair.Consequence)
 	})
 
 	t.Run("a word to write reports nothing", func(t *testing.T) {
 		d := Decision{Kind: DecisionWord, Subject: term("studio", ""), Scope: docs}
 		counter(d).Fill(&d)
-		assert.Equal(t, "If you keep it: the project's terms hold this word. No check reports it. Applies to docs.", d.Consequence)
+		assert.Equal(t, "If you keep it: the project's terms contain this word. No check reports it. Applies to docs.", d.Consequence)
 	})
 
 	t.Run("no blocks count no use", func(t *testing.T) {

@@ -71,9 +71,9 @@ func (o *Only) validate(q Request) error {
 	case o == nil:
 		return nil
 	case strings.ContainsRune(o.Text, 0):
-		return invalid("only/text", "a text holds no NUL character")
+		return invalid("only/text", "a text cannot contain a NUL character")
 	case o.Standing != "" && !slices.Contains(Standings(), o.Standing):
-		return invalid("only/standing", "a translation stands untranslated, waiting, rejected or failing, not "+string(o.Standing))
+		return invalid("only/standing", "the standing of a translation is untranslated, waiting, rejected or failing, not "+string(o.Standing))
 	case o.Standing != "" && q.Ref.Edition.IsZero():
 		return noStanding()
 	case q.Cursor == "" && q.Extent != ExtentDocument:

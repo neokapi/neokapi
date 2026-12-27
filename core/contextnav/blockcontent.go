@@ -161,7 +161,7 @@ func (n *nav) previousVersions(ctx context.Context, b *blockstore.Block, off int
 	if len(versions) >= want {
 		shelf.Floor = true
 	}
-	shelf.Note = "Approved translations the content memory holds for this block, newest first."
+	shelf.Note = "Approved translations of this block in the content memory, newest first."
 	return shelf, nil
 }
 

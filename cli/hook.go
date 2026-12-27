@@ -102,7 +102,7 @@ working directory, and:
     the guard could not run at all: an unreadable, empty, or malformed payload,
     a session directory it cannot enter, or a project that will not load (for
     example because it requires a plugin that is not installed). The edit
-    proceeds with no decision carried, so the normal permission flow is
+    proceeds with no decision, so the normal permission flow is
     untouched, and the bypass is on record instead of invisible.
 
 Wire it up via the kapi Claude Code plugin (hooks/hooks.json) with a matcher of
@@ -140,7 +140,7 @@ directory, runs the check "kapi check <file>" runs on that one file, and:
   - emits {"systemMessage":"…"} (exit 0), and the same warning on stderr, when
     the check could not run: an unreadable, empty, or malformed payload, a
     session directory it cannot enter, a project that will not load, or a
-    check that did not run. The edit stands. When the check reports that it
+    check that did not run. The edit is kept. When the check reports that it
     did not run, the run is on record as unchecked rather than passing.
 
 Each run that reaches the check is recorded in the project's log, under the
@@ -153,7 +153,7 @@ The Stop hook ("kapi hook stop") runs the ship gates over the whole project as
 the turn ends; this hook runs the writing check on one file after each edit.
 Wire it up via the kapi Claude Code plugin (hooks/hooks.json) with a matcher of
 Edit|Write|MultiEdit. A block here stops nothing: the assistant reads the
-findings and carries on, so an unfixable finding cannot trap it.`,
+findings and continues, so an unfixable finding cannot trap it.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.RunHookPostEdit(cmd)
 		},

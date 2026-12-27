@@ -30,7 +30,7 @@ import (
 func NewUpCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "up",
-		Short:   "Bring the project up to date: run the default flow and stop where a gate holds content back",
+		Short:   "Bring the project up to date: run the default flow and stop where a gate blocks content",
 		GroupID: "work",
 		Args:    cobra.NoArgs,
 		Long: `Bring the project up to date: kapi.yaml declares the languages, the flow, and
@@ -52,13 +52,13 @@ the locales still short of their gate, and stops when everything ships, a pass
 makes no progress (the remainder waits for review, because it needs a person), or the
 pass cap is reached. After each pass the project's bound checks run over what was
 produced: a translation with failing findings (dropped placeholders,
-terminology violations) still counts as translated, which it is, and holds its
-locale out of shipping until the finding is fixed. 'kapi status' runs the same checks and
+terminology violations) still counts as translated, which it is, and its
+locale does not ship until the finding is fixed. 'kapi status' runs the same checks and
 reports the same verdict. --no-checks opts out.
 
 The materialize policy determines whether the run owns delivery of the
 target-language files. Under 'defaults.materialize: on-converge' (or the
---materialize flag) it does, and the ship gate holds it back: each pass drafts
+--materialize flag) it does, and the ship gate controls delivery: each pass drafts
 into a run-local tree, and only a locale whose gated collections are all shippable
 has its files written where kapi.yaml points, and the files of a locale
 waiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to
@@ -83,7 +83,7 @@ against the working tree, with no provider calls and no writes. Combine with
 
 up never fails the build on target drift: target content that is pending or
 waiting for review is normal toil, reported rather than thrown. Use 'kapi status' to inspect
-standing without running anything, and 'kapi check --ship' to enforce the
+status without running anything, and 'kapi check --ship' to enforce the
 gates (e.g. before a release tag).
 
 --passes 1 runs a single pass (the behavior of the bare 'kapi run');
@@ -97,7 +97,7 @@ files.
 --pre-review, after the run, has the AI review tool score each translation
 awaiting review against the voice and terms that apply to its file. A score is
 advisory: it never approves a block, and 'kapi status --review' lists it.`,
-		Example: `  kapi up                # run the default flow; stop where a gate holds content back
+		Example: `  kapi up                # run the default flow; stop where a gate blocks content
   kapi up --plan         # dry run: pending work, content-memory leverage, and a token estimate per locale
   kapi up --passes 1     # a single pass over every locale that needs work
   kapi up --recycle-only # fill exact content-memory matches only, with no provider

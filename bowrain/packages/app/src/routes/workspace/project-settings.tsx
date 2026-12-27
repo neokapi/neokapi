@@ -117,10 +117,10 @@ export function ProjectSettingsRoute() {
         />
       </Card>
 
-      {/* Where content sits: the voice governing the project's point. */}
+      {/* Where content is placed: the voice governing the project's point. */}
       <section>
         <SectionHeading className="mb-3" icon={<Compass size={14} />}>
-          Where content sits
+          Where content is placed
         </SectionHeading>
         <Card>
           <CardContent className="p-4">

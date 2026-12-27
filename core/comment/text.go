@@ -15,7 +15,7 @@ func TextLines(text string) ([]string, error) {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	for _, r := range text {
 		if reason := unwritable(r); reason != "" {
-			return nil, refuse(RefusedText, "the text holds %s (U+%04X)", reason, r)
+			return nil, refuse(RefusedText, "the text contains %s (U+%04X)", reason, r)
 		}
 	}
 	lines := strings.Split(text, "\n")

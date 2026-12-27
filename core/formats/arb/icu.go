@@ -429,7 +429,7 @@ var errInvalidMessage = errors.New("arb writer: the message would not read back 
 
 // errReadsAsAnother is why a value that parses is refused: it reads as
 // another message than the runs it was written from.
-var errReadsAsAnother = errors.New("the text of a branch holds ICU syntax")
+var errReadsAsAnother = errors.New("the text of a branch contains ICU syntax")
 
 // checkMessage refuses value, written from runs, when runs hold a plural or
 // select and value does not read back as runs: text in a branch that holds an

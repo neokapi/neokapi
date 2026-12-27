@@ -392,9 +392,9 @@ function warnOnElementParam(hash: string, key: string, value: unknown): void {
   if (typeof process !== "undefined" && process.env?.NODE_ENV === "production") return;
   if (!holdsElement(value)) return;
   console.warn(
-    `[neokapi-i18n] parameter "${key}" of "${hash}" holds a React element, and this ` +
+    `[neokapi-i18n] parameter "${key}" of "${hash}" is or contains a React element, and this ` +
       `message resolves to a string. Move the element out of the translated text, or ` +
-      `let it sit in JSX so the block renders through __tx.`,
+      `leave it in JSX so the block renders through __tx.`,
   );
 }
 

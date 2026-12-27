@@ -17,9 +17,9 @@ func newContextSyncCmd(a *App) *cobra.Command {
 		Short: "Share the context with the rest of the team",
 		Long: `Share this project's context through the Bowrain server in kapi.yaml: first
 read what others shared and merge it here, then share what was recorded on
-this machine. Everything travels with its history: every suggestion, decision,
+this machine. Everything is sent with its history: every suggestion, decision,
 term and approved wording, and the rules you applied to every project, which
-hold on every machine that syncs the project. Withheld originals stay on this
+apply on every machine that syncs the project. Withheld originals stay on this
 machine. Running it twice changes nothing.
 
 A project whose kapi.yaml has a server: block keeps its context on that
@@ -48,7 +48,7 @@ folder whose rules differ from the root's. Sync writes only those files.
 check that reads the context from an isolated store in a checkout whose
 committed rules files it must not change.
 
---files-only writes them from the context this machine holds and does nothing
+--files-only writes them from the context on this machine and does nothing
 else, which also writes them for a project that has none yet. It also adds the
 line @.kapi/rules.md to the AGENTS.md and CLAUDE.md at the project root, so
 agents load the rules, and takes out the rules section earlier versions of kapi

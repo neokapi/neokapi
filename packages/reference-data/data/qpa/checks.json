@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T09:58:24Z",
+  "generatedAt": "2026-12-27T11:46:59Z",
   "kind": "check",
   "entries": [
     {
@@ -85,7 +85,7 @@
         }
       ],
       "doc": {
-        "overview": "The **Plain Wording** check finds sentences in which a thing acts like a\nperson. AI models write such sentences often, and they hide what happens:\n\n| Reported | Plain |\n| --- | --- |\n| `The file says which language it is in.` | `The file sets the language.` |\n| `Each finding names its place.` | `Each finding shows its place.` |\n| `The server refuses the request.` | `The server rejects the request.` |\n| `The app shares the terms with your team.` | `Your team uses the same terms in the app.` |\n\nThe check looks for the verbs say, tell, name, know, think, believe,\nunderstand, guess, notice, decide, judge, ask, answer, refuse, insist, want,\ncomplain, promise, owe, speak, talk, learn, remember and forget. It also looks\nfor *share* when a person follows, as in \"share with your team\"; two programs\ncan share a cache. It reports one of them when its subject is a\nword for a part of software or a document, such as *file*, *rule*, *page* or\n*server*, or an inline code span. The same sentence about a person, a team or\nan agent is not reported.\n\nThe check runs in every project whose source language is English. Its findings\nreport and never fail a check, until you set `fails: true`. The same rule stands\nin the writing rules that kapi gives an assistant, so most sentences are right\nbefore they are checked.\n",
+        "overview": "The **Plain Wording** check finds sentences in which a thing acts like a\nperson. AI models write such sentences often, and they hide what happens:\n\n| Reported | Plain |\n| --- | --- |\n| `The file says which language it is in.` | `The file sets the language.` |\n| `Each finding names its place.` | `Each finding shows its place.` |\n| `The server refuses the request.` | `The server rejects the request.` |\n| `The app shares the terms with your team.` | `Your team uses the same terms in the app.` |\n\nThe check looks for the verbs say, tell, name, know, think, believe,\nunderstand, guess, notice, decide, judge, ask, answer, refuse, insist, want,\ncomplain, promise, owe, speak, talk, learn, remember and forget. It also looks\nfor *share* when a person follows, as in \"share with your team\"; two programs\ncan share a cache. It reports one of them when its subject is a\nword for a part of software or a document, such as *file*, *rule*, *page* or\n*server*, or an inline code span. The same sentence about a person, a team or\nan agent is not reported.\n\nThe check runs in every project whose source language is English. Its findings\nreport and never fail a check, until you set `fails: true`. The same rule is\nin the writing rules that kapi gives an assistant, so most sentences are right\nbefore they are checked.\n",
         "parameters": {
           "defaults.wording.fails": {
             "description": "Set to `true` to make each finding fail a check."
@@ -105,7 +105,7 @@
         },
         "limitations": [
           "Reads English only. In a project with another source language the check is skipped, and the report gives the reason.",
-          "Reads word lists rather than grammar. It misses a sentence whose subject it does not have on its list, and it leaves a sentence alone when a person stands in the same clause.",
+          "Reads word lists rather than grammar. It misses a sentence whose subject it does not have on its list, and it leaves a sentence alone when there is a person in the same clause.",
           "Does not read translations, or the comments in source code."
         ],
         "processingNotes": [

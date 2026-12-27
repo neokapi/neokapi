@@ -558,7 +558,7 @@ type MergeStoreOutput struct {
 
 // MergeNotePulled is the note of a merge that wrote nothing in a checkout
 // that pulls its translations from a server.
-const MergeNotePulled = "This checkout pulls its translations from a server, and the project store holds none. kapi pull writes them to their files, and writes each existing translation again from its current source."
+const MergeNotePulled = "This checkout pulls its translations from a server, and the project store contains none. kapi pull writes them to their files, and writes each existing translation again from its current source."
 
 // UnstampedDrafts names a file whose stored drafts for one locale an earlier
 // kapi wrote. They name no source they translate, so a merge counts them as
@@ -571,7 +571,7 @@ type UnstampedDrafts struct {
 
 // Line is the line a report prints for u, under its stale count.
 func (u UnstampedDrafts) Line() string {
-	return fmt.Sprintf("%s (%s): %d block(s) hold a draft an earlier kapi wrote; a translating pass drafts them again.", u.File, u.Locale, u.Blocks)
+	return fmt.Sprintf("%s (%s): %d block(s) have a draft an earlier kapi wrote; a translating pass drafts them again.", u.File, u.Locale, u.Blocks)
 }
 
 func (o MergeStoreOutput) FormatText(w io.Writer) error {

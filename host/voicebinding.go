@@ -19,11 +19,11 @@ var ErrVoiceProfileNotFound = governing.ErrVoiceProfileNotFound
 // a built-in starter pack, so it is suggested only when a pack carries that
 // name; for any other name it would install something else entirely.
 func voiceProfileNotFound(name string) error {
-	hint := "`kapi voice profiles` lists what it holds"
+	hint := "`kapi voice profiles` lists what is in it"
 	if names, err := packs.List(); err == nil && slices.Contains(names, name) {
 		hint = fmt.Sprintf("`kapi voice pack %s` installs the starter pack of that name, and %s", name, hint)
 	}
-	return fmt.Errorf("%w: the store holds no profile %q (%s)", ErrVoiceProfileNotFound, name, hint)
+	return fmt.Errorf("%w: the store contains no profile %q (%s)", ErrVoiceProfileNotFound, name, hint)
 }
 
 // boundVoiceNotHeld is the error for a recipe that binds a voice by name on a
@@ -37,9 +37,9 @@ func boundVoiceNotHeld(field, name string, err error) error {
 	if !errors.Is(err, ErrVoiceProfileNotFound) {
 		return err
 	}
-	return fmt.Errorf("%s binds voice profile %q, and this machine's store for the project does not hold it: "+
+	return fmt.Errorf("%s binds voice profile %q, and this machine's store for the project does not contain it: "+
 		"the project's context has not been imported or pulled here. "+
-		"Run `kapi context sync` when the project shares its context, or `kapi store import` in a checkout that carries the profile "+
-		"(`kapi voice profiles` lists what the store holds): %w",
+		"Run `kapi context sync` when the project shares its context, or `kapi store import` in a checkout that has the profile "+
+		"(`kapi voice profiles` lists what is in the store): %w",
 		field, name, ErrVoiceProfileNotFound)
 }

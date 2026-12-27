@@ -177,7 +177,7 @@ steps:
     narration: --plan reports pending units, exact content-memory matches, remaining AI work and estimated tokens for each locale. It makes no provider calls or writes.
     offline: false
   - command: kapi up
-    narration: kapi up takes all three French translations from content memory. The ship gate needs a person's approval first, so kapi up holds them for review and does not write messages.fr.json yet. The command still exits with code 0.
+    narration: kapi up takes all three French translations from content memory. The ship gate needs a person's approval first, so the translations wait for review and kapi up does not write messages.fr.json yet. The command still exits with code 0.
     offline: false
   - command: kapi status --review
     narration: List translated units awaiting approval, each with the source document, block and language for a decision.

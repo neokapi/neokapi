@@ -573,7 +573,7 @@ func (st *staged) writeEditionInPlace(ctx context.Context, f *stagedFile, je *jo
 		}
 		return st.refuseEach(je, keys, func(keys []string) *change.Error {
 			return &change.Error{Code: change.CodeUnsupported, Capability: "edition", Field: "at/block",
-				Message: fmt.Sprintf("%s holds no block that pairs with %s of %s, and an edition is written only into a block its file already holds; add the block to %s first",
+				Message: fmt.Sprintf("%s contains no block that pairs with %s of %s, and an edition is written only into a block its file already contains; add the block to %s first",
 					je.file.Ref, blockList(keys), s.doc.Ref, je.file.Ref)}
 		})
 	}
@@ -836,11 +836,11 @@ func (st *staged) restructureEditionFile(ctx context.Context, f *stagedFile, je 
 	for _, k := range slices.Sorted(maps.Keys(removed)) {
 		switch seen[k] {
 		case 0:
-			return fmt.Errorf("remove a translation from %s: the file the stage wrote holds no block keyed %s", je.file.Ref, k)
+			return fmt.Errorf("remove a translation from %s: the file the stage wrote contains no block keyed %s", je.file.Ref, k)
 		case 1:
 		default:
 			return st.refuseEdition(removed[k], je.key, &change.Error{Code: change.CodeUnsupported, Capability: string(change.KindRemoveEdition), Field: "at/edition",
-				Message: fmt.Sprintf("%s holds more than one block keyed %s, so translation %s of block %s of %s cannot leave it with its block; give the translation new content with set_content instead",
+				Message: fmt.Sprintf("%s contains more than one block keyed %s, so translation %s of block %s of %s cannot leave it with its block; give the translation new content with set_content instead",
 					je.file.Ref, k, keyText(je.key), removed[k], s.doc.Ref)})
 		}
 	}
@@ -876,7 +876,7 @@ func (st *staged) restructureEditionFile(ctx context.Context, f *stagedFile, je 
 			advice = "give that entry of " + je.file.Ref + " a text value, or remove it, first"
 		}
 		return st.refuseEdition(docKeys[i], je.key, &change.Error{Code: change.CodeUnsupported, Capability: "edition", Field: "at/block",
-			Message: fmt.Sprintf("%s holds no block that pairs with block %s of %s, so translation %s arrives there with a block of its own, and %s; %s",
+			Message: fmt.Sprintf("%s contains no block that pairs with block %s of %s, so translation %s arrives there with a block of its own, and %s; %s",
 				je.file.Ref, docKeys[i], s.doc.Ref, keyText(je.key), se.Message, advice)})
 	}
 	if len(adds) > 0 {

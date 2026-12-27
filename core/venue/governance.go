@@ -51,7 +51,7 @@ const (
 	// for it, so a producer keeps its approval records untouched, and they
 	// reach the venue when a person pushes with their own sign-in or approves
 	// there.
-	RefusedTokenApproval = "an API token carries no approvals: a person approves with their own sign-in"
+	RefusedTokenApproval = "an API token cannot record approvals: a person approves with their own sign-in"
 	// RefusedSourceApprovalDeclined: the push approves a source at a revision
 	// a reviewer already declined as a proposed approval. The source is stored
 	// without the approval, and the venue names the unit, so a producer drops
@@ -77,7 +77,7 @@ const (
 	// venue has since replaced. A rejection judges one translation, so it
 	// changes nothing about the one the venue holds now; the venue keeps its
 	// own record and sends it back when it holds one.
-	RefusedStaleRejection = "the rejection names a translation the platform no longer holds"
+	RefusedStaleRejection = "the rejection refers to a translation the platform no longer has"
 	// RefusedNewerVerdict: the push carries a verdict that would replace one
 	// the venue recorded after the producer last read the unit's record. The
 	// record names the venue's verdict it was based on (UnitDecision.VerdictAt),

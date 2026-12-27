@@ -187,7 +187,7 @@ features:
     description: |
       Standard PO escapes (`\n`, `\t`, `\\`, `\"`) are decoded into
       their literal characters at read time. The Block source text
-      carries the decoded characters, not the escape sequences.
+      contains the decoded characters, not the escape sequences.
     spec_refs:
       - "GNU gettext PO format: string escape sequences (https://www.gnu.org/software/gettext/manual/html_node/PO-Files.html)"
     examples:
@@ -214,7 +214,7 @@ features:
     name: PO header entry
     description: |
       A PO file's first entry has an empty msgid and a msgstr that
-      carries the file's metadata (Content-Type, Plural-Forms,
+      contains the file's metadata (Content-Type, Plural-Forms,
       Language, …). The header is NOT a translatable unit — the
       reader emits it as a Data part named `header` and continues
       with the actual entries.
@@ -326,7 +326,7 @@ features:
       according to the locale's nplurals. The reader emits a
       GroupStart wrapping one Block per plural form declared by the
       header's `Plural-Forms: nplurals=N` (default 2 when absent).
-      Form 0 carries the singular `msgid`; every later form carries
+      Form 0 has the singular `msgid`; every later form has
       the `msgid_plural`, and each form's target is the matching
       `msgstr[N]` — the TU-per-msgstr[N] shape Okapi's POFilter uses.
     spec_refs:
@@ -366,7 +366,7 @@ features:
         description: |
           Russian declares nplurals=3. The reader honors the header's
           nplurals and surfaces one text unit per plural form: form 0
-          carries the singular msgid ("one day"), forms 1 and 2 carry
+          has the singular msgid ("one day"), forms 1 and 2 have
           the msgid_plural ("many days"), and each form's target is the
           corresponding msgstr[N]. Matches Okapi's testThreePlurals,
           which expects three text units from this entry. The source
@@ -404,7 +404,7 @@ features:
   - id: comments_and_metadata
     name: Comments, references, and extracted notes
     description: |
-      A complete entry can carry translator comments (`# `),
+      A complete entry can have translator comments (`# `),
       extracted comments (`#.`), references to source locations
       (`#:`), and previous-msgid context (`#|`) before its msgid.
       The reader emits these as Data parts (`comment`, `reference`,
@@ -429,7 +429,7 @@ features:
       - name: trailing_skeleton
         origin: "real-world: nautilus-style fm-icon-view PO snippet"
         description: |
-          Two entries separated by a blank line, the second carrying
+          Two entries separated by a blank line, the second with
           a `#, fuzzy` flag — exercises the comment / reference
           serialization path that round-tripping depends on.
         input_xml: |

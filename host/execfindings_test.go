@@ -145,7 +145,7 @@ func TestFindingsCollectorOverNoBlockDidNotRun(t *testing.T) {
 
 	var buf bytes.Buffer
 	report.FormatTable(&buf)
-	assert.Contains(t, buf.String(), "Did not run: kapi found no text it can read. (nothing_to_check)\n  src/empty.xlf holds no text kapi can read\n")
+	assert.Contains(t, buf.String(), "Did not run: kapi found no text it can read. (nothing_to_check)\n  src/empty.xlf contains no text kapi can read\n")
 	assert.NotContains(t, buf.String(), "No findings.")
 }
 

@@ -81,7 +81,7 @@ export const WORD_DECISION: RuleDecision = {
 
 export const DISAGREEMENT: RuleDecision = {
   kind: "disagreement",
-  question: "Which one holds?",
+  question: "Which one applies?",
   reason: "two suggestions replace one word with different words",
   sentence: "",
   label: "shop",

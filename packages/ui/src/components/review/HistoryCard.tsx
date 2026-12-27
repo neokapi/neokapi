@@ -81,7 +81,7 @@ export function HistoryCard({
                   variant="outline"
                   className="text-[11px] text-muted-foreground"
                   title={t(
-                    "The governing context has moved since this was approved, so the translate prompt would not have carried it.",
+                    "The governing context has moved since this was approved, so the translate prompt would not have contained it.",
                   )}
                 >
                   {t("context has moved")}

@@ -53,7 +53,7 @@ apply:
   ops         the operations the block accepts
   role, level the block's structural role (heading, list-item, table-cell,
               …) and nesting level
-  layer       the layer the block sits on when it is not the body: furniture
+  layer       the layer the block is on when it is not the body: furniture
               for page headers, footers and slide masters, metadata for
               speaker notes and comments
   visibility  hidden for text the file does not show, such as a hidden
@@ -64,7 +64,7 @@ directory), "doc" is the project-relative path of the file, kapi reads it with
 the format and configuration in kapi.yaml, and each declared translation is
 listed among the editions. For a file outside the project, "doc" is its
 absolute path. A bilingual file whose reader needs the language of the
-translation it holds, such as a PO catalog, lists it with --target-lang. A
+translation it contains, such as a PO catalog, lists it with --target-lang. A
 source file whose comments are what kapi edits in it lists each comment, keyed
 as kapi check reports it (func/Parse).
 

@@ -48,7 +48,7 @@ features:
     name: Key/value entry extraction
     description: |
       Each "key" = "value"; entry becomes one Block in document order; the
-      key is carried on Block.Name and the value is the translatable source.
+      key is stored in Block.Name and the value is the translatable source.
     spec_refs:
       - "Apple Documentation Archive — Strings Files (key = value grammar) (https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/LoadingResources/Strings/Strings.html)"
     native_refs:

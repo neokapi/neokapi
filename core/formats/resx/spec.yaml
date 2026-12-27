@@ -40,14 +40,14 @@ config:
     description: |
       Exclude string <data> entries whose @name begins with ">" (WinForms
       designer "name reference" entries such as ">>control.Name", which
-      carry a field name, not UI text). When false they are extracted too.
+      have a field name, not UI text). When false they are extracted too.
 
 features:
   - id: string_extraction
     name: String data extraction
     description: |
       Each <data name="…"><value>…</value></data> string entry becomes one
-      Block in document order; the @name is carried on Block.Name and a
+      Block in document order; the @name is stored in Block.Name and a
       sibling <comment> becomes a translator note.
     spec_refs:
       - "Microsoft .NET — Work with .resx files programmatically (data/value/comment elements) (https://learn.microsoft.com/en-us/dotnet/core/extensions/work-with-resx-files-programmatically)"

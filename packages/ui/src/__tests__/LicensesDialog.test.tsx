@@ -29,7 +29,7 @@ describe("LicensesDialog", () => {
   it("says so in a build without the texts, where the server answers with its page", async () => {
     const page = () => answer("<!doctype html><div id=root>", "text/html");
     open({ "/licenses/libraries.txt": page(), "/licenses/packages.md": page() });
-    await screen.findByText("This build of the app does not hold the license texts.");
+    await screen.findByText("This build of the app does not contain the license texts.");
     expect(screen.queryByLabelText("License texts")).toBeNull();
   });
 });

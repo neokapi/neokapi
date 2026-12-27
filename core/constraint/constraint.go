@@ -318,7 +318,7 @@ func (c Constraint) Measures() bool {
 // holds it.
 func (c Constraint) ValidateAllowance(field string) error {
 	if c.MaxChars != 0 || c.MaxLines != 0 || c.Kind != "" {
-		return fmt.Errorf("%s: an allowance carries no limit and no kind", field)
+		return fmt.Errorf("%s: an allowance has no limit and no kind", field)
 	}
 	return c.validate(field)
 }

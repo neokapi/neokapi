@@ -198,7 +198,7 @@ export function PairDetail({
       <section data-slot="memory-provenance" aria-label={t("Where it came from")}>
         <h3 className="mb-1.5 text-[11px] font-medium text-muted-foreground">Where it came from</h3>
         <dl className="grid grid-cols-[minmax(7rem,max-content)_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-[11px] text-muted-foreground">Held for</dt>
+          <dt className="text-[11px] text-muted-foreground">Applies to</dt>
           <dd data-slot="memory-scope" className="min-w-0 break-words">
             {entry.project_id ? (
               <span translate="no">{projectName ?? entry.project_id}</span>

@@ -54,7 +54,7 @@ func CheckTokenStaysLocal(variable, server string) error {
 	if u, err := url.Parse(server); err == nil && IsLoopbackHost(u.Hostname()) {
 		return nil
 	}
-	return fmt.Errorf("%s holds a token for %s, which is not on this machine: unset %s, or set %s to a server on this machine",
+	return fmt.Errorf("%s contains a token for %s, which is not on this machine: unset %s, or set %s to a server on this machine",
 		variable, server, variable, ServerURLEnvVar)
 }
 

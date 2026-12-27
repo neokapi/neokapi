@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T23:56:45Z",
+  "generatedAt": "2026-12-27T11:25:38Z",
   "kind": "format",
   "entries": [
     {
@@ -1179,7 +1179,7 @@
           "elements": {
             "type": "object",
             "title": "Element rules",
-            "description": "Rules for elements, by element name or by a regular expression in single quotes. Each rule replaces the reader's own rule for that name, and an empty rule removes it. rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. conditions is an [attribute, operator, value] test, or a list of them that must all hold; the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. id_attributes lists the attributes that identify the element. translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes list attributes, or map each to the conditions under which it applies.",
+            "description": "Rules for elements, by element name or by a regular expression in single quotes. Each rule replaces the reader's own rule for that name, and an empty rule removes it. rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. conditions is an [attribute, operator, value] test, or a list of them that must all be true; the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. id_attributes lists the attributes that identify the element. translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes list attributes, or map each to the conditions under which it applies.",
             "x-okapi-flatten-path": "elements"
           },
           "extract_non_translatable_content": {
@@ -3297,7 +3297,7 @@
           "geometry": {
             "type": "boolean",
             "title": "Geometry",
-            "description": "Emit one block per positioned text rectangle, each carrying a bounding box (for the visual layout view), instead of one plain-text block per page.",
+            "description": "Emit one block per positioned text rectangle, each with a bounding box (for the visual layout view), instead of one plain-text block per page.",
             "default": false
           },
           "glyphs": {
@@ -3621,7 +3621,7 @@
       "source": "plugin",
       "kind": "format",
       "displayName": "Source code",
-      "description": "Product copy held in source files, such as package descriptions and installer notes.",
+      "description": "Product copy in source files, such as package descriptions and installer notes.",
       "extensions": [
         ".rb"
       ],
@@ -3633,7 +3633,7 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "$id": "https://neokapi.dev/schemas/sourcecode.json",
         "title": "Source code (tree-sitter)",
-        "description": "Prose held in source files, located by syntax rather than by pattern. Read-only: this format has no writer, and a program is never written back.",
+        "description": "Prose in source files, located by syntax rather than by pattern. Read-only: this format has no writer, and a program is never written back.",
         "type": "object",
         "properties": {
           "language": {
@@ -3648,13 +3648,13 @@
               "type": "string"
             },
             "title": "Node paths",
-            "description": "The calls whose arguments hold prose, e.g. [\"desc\", \"caveats\"] for a Homebrew cask. The analogue of the JSON and YAML readers' key paths: a recipe already says which keys of a config file hold sentences, and says the same thing here about a call. Empty extracts every string the grammar exposes, which is how you find out what a file holds before narrowing it.",
+            "description": "The calls whose arguments contain prose, e.g. [\"desc\", \"caveats\"] for a Homebrew cask. The analogue of the JSON and YAML readers' key paths, which select the keys of a config file that contain sentences: these patterns select calls. Empty extracts every string the grammar exposes, which is how you find out what a file contains before narrowing it.",
             "default": []
           },
           "comments": {
             "type": "boolean",
             "title": "Include comments",
-            "description": "Read the file's comments as well as its strings, each comment one block named for what it documents, without its markers and with the directives tools read set aside. Off by default: a comment is written for the next person reading the code, and holding it to the register of published prose is a separate decision from holding a product string to it.",
+            "description": "Read the file's comments as well as its strings, each comment one block named for what it documents, without its markers and with the directives tools read set aside. Off by default: a comment is written for the next person reading the code, and checking it against the register of published prose is a separate decision from checking a product string against it.",
             "default": false
           }
         }

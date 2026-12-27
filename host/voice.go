@@ -152,7 +152,7 @@ style:
       fails: true            # fails a check; omit to report
 
 # Word rules are terms. Importing this file moves them into the project's
-# terms, where they apply beside the terms the project already holds.
+# terms, where they apply beside the terms already in the project.
 terms:
   - term: log in
     replacement: sign in
@@ -241,7 +241,7 @@ func (a *App) SaveProfileToStore(cmd Command, profile *coreprofile.VoiceProfile,
 func (a *App) storeCarriedTerms(cmd Command, words []coreprofile.TermRule) (int, string) {
 	_, root, err := a.resolveProjectRoot(cmd)
 	if err != nil {
-		return 0, "no kapi project holds a terms store here; import the file inside the project it governs"
+		return 0, "no kapi project has a terms store here; import the file inside the project it governs"
 	}
 	w, err := a.Projector(CmdContext(cmd), root)
 	if err != nil {

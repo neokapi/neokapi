@@ -43,7 +43,7 @@ func TestReadProjectContext(t *testing.T) {
 		{name: "a server without the routes", status: http.StatusNotFound, body: `{"message":"Not Found"}`,
 			want: connector.ContextExchange{Skipped: noServerContext}},
 		{name: "a server that is failing", status: http.StatusBadGateway, body: `bad gateway`, notRead: "502"},
-		{name: "a project the server does not hold", status: http.StatusNotFound, body: `{"error":"project not found","code":"no_project"}`, notRead: "holds no project"},
+		{name: "a project the server does not hold", status: http.StatusNotFound, body: `{"error":"project not found","code":"no_project"}`, notRead: "has no project"},
 		{name: "a member who may not read it", status: http.StatusForbidden, body: `{"error":"insufficient project permissions"}`, notRead: "may not"},
 	}
 	for _, tt := range tests {

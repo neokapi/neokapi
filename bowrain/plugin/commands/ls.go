@@ -17,7 +17,7 @@ import (
 // pattern as server-status under `kapi status`.
 var serverLsCmd = &cobra.Command{
 	Use:    "server-ls [paths...]",
-	Short:  "Emit per-file sync standing as JSON (plumbing for kapi ls)",
+	Short:  "Emit per-file sync status as JSON (plumbing for kapi ls)",
 	Hidden: true,
 	RunE:   runServerLs,
 }

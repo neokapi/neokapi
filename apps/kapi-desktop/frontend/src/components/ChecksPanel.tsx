@@ -600,7 +600,7 @@ export function ChecksPanel({
               refindable(row.finding, fixer.stale.current)
                 ? undefined
                 : t(
-                    "The fix no longer fits this block: its words are gone, or formatting now sits among them. Edit it by hand.",
+                    "The fix no longer fits this block: its words are gone, or there is now formatting among them. Edit it by hand.",
                   )
             }
             onDiscard={() => {

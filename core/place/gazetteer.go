@@ -108,7 +108,7 @@ func buildIndex() (*index, error) {
 	for id, p := range idx.places {
 		for _, parent := range p.Within {
 			if _, ok := idx.places[parent]; !ok {
-				return nil, fmt.Errorf("%s sits within %s, which is not a place", id, parent)
+				return nil, fmt.Errorf("%s is within %s, which is not a place", id, parent)
 			}
 			idx.children[parent] = append(idx.children[parent], id)
 		}

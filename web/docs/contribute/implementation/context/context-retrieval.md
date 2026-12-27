@@ -32,7 +32,7 @@ The Markdown response provides a writing brief:
   line gives the wording that stays correct here, and the places where the rule
   applies (`host/contextelsewhere.go`). For example, a rename kept for `help/`
   gives the response for `api/workspaces.md` the line `"Workspace" is correct here; do not rename it to
-  "Space". That rename holds only in help/.` An agent reads silence at an
+  "Space". That rename applies only in help/.` An agent reads silence at an
   out-of-scope point as permission, and an agent told to rename everywhere
   renames there too. The listed wording is only the rule's old wording. The new
   name's own spelling variants (`Space-Admin` for `Space Admin`) are wrong
@@ -108,7 +108,7 @@ written into that campaign folder's file. A note scoped to the project's default
 point is written into the root's file. Each note is one line under **Notes a
 person kept**, with its text as recorded. A folder's file also lists any root
 note whose scope excludes the folder, under **The project's notes that do not
-hold for these files**, in the same way that **Keep as it is** lists a root
+apply to these files**, in the same way that **Keep as it is** lists a root
 rule. Notes with identical text are written as one line.
 
 An instruction file is a privileged surface, because every agent in the tree

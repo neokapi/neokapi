@@ -92,7 +92,7 @@ func TestPull_KeepsAnApprovedTranslationOverADraft(t *testing.T) {
 		require.Len(t, res.Held, 1)
 		assert.Equal(t, venueconn.UnwrittenEdition{
 			File: "msgs/nb.json", Block: "done", Language: "nb", Rule: venueconn.HeldApproved,
-			Reason: `the file holds "Fullført", which somebody approved, and the server has "Gjort", which a machine made`,
+			Reason: `the file has "Fullført", which somebody approved, and the server has "Gjort", which a machine made`,
 		}, res.Held[0])
 		assert.JSONEq(t, approvedFile, p.read(t, "msgs/nb.json"))
 	}

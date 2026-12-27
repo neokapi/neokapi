@@ -76,7 +76,7 @@ type MemoryAnnotateOutput struct {
 // FormatText writes the counts for a person.
 func (o MemoryAnnotateOutput) FormatText(w io.Writer) error {
 	if o.EntitiesAdded == 0 {
-		_, err := fmt.Fprintln(w, "No entry holds the text, so nothing was marked.")
+		_, err := fmt.Fprintln(w, "No entry contains the text, so nothing was marked.")
 		return err
 	}
 	_, err := fmt.Fprintf(w, "Marked %s in %s.\n",

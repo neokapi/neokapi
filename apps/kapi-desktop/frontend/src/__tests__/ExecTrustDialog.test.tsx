@@ -62,7 +62,7 @@ describe("asking about a project's commands before a run", () => {
     expect(slot("exec-trust-checked", dialog)).toBe("Checked, by content: tools/run.sh");
     expect(slot("exec-trust-not-checked", dialog)).toBe("Named and not checked (directories): lib");
     expect(slot("exec-trust-inline", dialog)).toBe(
-      "Runs code given inline, so kapi cannot see which files it uses: flows.default.steps[1] external-command (node -e)",
+      "Runs code given inline, so kapi cannot detect which files it uses: flows.default.steps[1] external-command (node -e)",
     );
     expect(slot("exec-trust-changed", dialog)).toBe("Changed since the last answer: tools/run.sh");
     expect(slot("exec-trust-limit", dialog)).toBe(REQUEST.limit);

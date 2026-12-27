@@ -322,7 +322,7 @@ function refusal(error: unknown): string | undefined {
     case "file_unwritable":
       return t("The translation can't be written into this file.");
     case "file_in_other_language":
-      return t("This file already holds a translation into another language.");
+      return t("This file already contains a translation into another language.");
     case "nothing_translated":
       return t("No translation is ready yet.");
   }

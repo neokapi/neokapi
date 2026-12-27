@@ -94,8 +94,8 @@ func TestFileHome_AnEditionFileInAnotherLanguageIsRefused(t *testing.T) {
 	body := germanFiles["a.xlf"]
 	source := strings.NewReplacer("<target>Sichern</target>", "", "<target>Zumachen</target>", "").Replace(body)
 	const (
-		oneLanguage = "fr/a.xlf holds translations into de, and one file holds one language, so no translation into fr is written there"
-		keepsNot    = "the file holds its translation in de"
+		oneLanguage = "fr/a.xlf contains translations into de, and one file contains one language, so no translation into fr is written there"
+		keepsNot    = "the file has its translation in de"
 	)
 	for _, tc := range []struct {
 		materialize bool
@@ -192,7 +192,7 @@ func TestFileHome_AChangeAWriterLeavesOutIsRefusedAlone(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, change.SetRefused, res.Status)
 	require.Equal(t, change.OpRefused, res.Ops[1].Status)
-	assert.Contains(t, res.Ops[1].Error.Message, "the file still holds the edition as it was before the change")
+	assert.Contains(t, res.Ops[1].Error.Message, "the file still has the edition as it was before the change")
 	assert.Equal(t, change.OpNotApplied, res.Ops[0].Status)
 	assert.Equal(t, body, f.read(t, "fr.po"), "nothing is written")
 

@@ -453,7 +453,7 @@ func (l *dirChangeLayout) Locate(_ context.Context, doc string) (filehome.Doc, e
 		}
 		source := d.SourceLocale
 		d.NoEditionFile = func(model.EditionKey) string {
-			return fmt.Sprintf("outside a project %s holds one edition, its own (%s); "+
+			return fmt.Sprintf("outside a project %s has one edition, its own (%s); "+
 				"to write a translation of it, give the file with kapi apply --out, or work in a project whose kapi.yaml has a target for it", ref, source)
 		}
 		if l.out != "" {
@@ -1224,11 +1224,11 @@ func (c *changeAssets) prepareDecision(actor change.Actor, op change.Op, target 
 	}
 	if target.Role != change.RoleAuthoritative && target.Rev == model.AbsentRevision {
 		return &change.Error{Code: change.CodeNotFound, Field: "at/edition",
-			Message: fmt.Sprintf("block %s holds no %s edition to decide on, in its file or in the workspace home", target.Ref.Block, editionText(target.Ref.Edition))}
+			Message: fmt.Sprintf("block %s has no %s edition to decide on, in its file or in the workspace home", target.Ref.Block, editionText(target.Ref.Edition))}
 	}
 	if body.Outcome == change.OutcomePrereview && body.Score == nil {
 		return &change.Error{Code: change.CodeInvalid, Field: "score",
-			Message: "a pre-review carries the score it gives, from 0 to 100"}
+			Message: "a pre-review includes the score it gives, from 0 to 100"}
 	}
 	switch {
 	case body.Outcome == change.OutcomeWithdraw:
@@ -1293,7 +1293,7 @@ func (c *changeAssets) applyDecision(ctx context.Context, actor change.Actor, se
 			// The review queue holds no unit at this edition, so the
 			// pre-review has nothing to annotate.
 			return "", &change.Error{Code: change.CodeNotFound, Field: "at",
-				Message: fmt.Sprintf("the review queue holds no %s translation of block %s in %s to record a pre-review on", locale, ref.Key, file)}
+				Message: fmt.Sprintf("the review queue contains no %s translation of block %s in %s to record a pre-review on", locale, ref.Key, file)}
 		}
 		return decisionOutcome(n > 0, err)
 	}

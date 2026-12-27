@@ -81,7 +81,7 @@ func TestExtractRedactedWorkspaceKeepsAnEarlierVault(t *testing.T) {
 	require.NoError(t, err)
 	err = a.ExtractRedactedToKpz(t.Context(), []string{filepath.Join(dir, "a.json")}, work, "fr", "", false, filepath.Join(dir, "redact.yaml"))
 	require.Error(t, err)
-	assert.Equal(t, "extract: "+work+".vault already holds the values an earlier extract withheld. Merge that package and remove the vault, or extract to another name", err.Error())
+	assert.Equal(t, "extract: "+work+".vault already contains the values an earlier extract withheld. Merge that package and remove the vault, or extract to another name", err.Error())
 	after, err := os.ReadFile(work + ".vault")
 	require.NoError(t, err)
 	assert.Equal(t, before, after, "the earlier vault is kept as it is")
@@ -133,7 +133,7 @@ func TestExtractRedactedWorkspaceRefusesAValueOutsideTheBlocks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			work, err := adHocExtract(t, tc.base, tc.content, "Alice Archer", "Bruno Black")
 			require.Error(t, err)
-			assert.Equal(t, "extract: "+tc.base+" holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, or in a field kapi does not read). kapi wrote no package", err.Error())
+			assert.Equal(t, "extract: "+tc.base+" contains a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, or in a field kapi does not read). kapi wrote no package", err.Error())
 			assert.NoFileExists(t, work)
 			assert.NoFileExists(t, work+".vault")
 		})
@@ -271,7 +271,7 @@ func TestExtractKpzLeavesOutAMemoryMatchThatWritesAValueAcrossACode(t *testing.T
 
 // The path of a file stands in its package.
 func TestExtractKpzRefusesAFileWhosePathHoldsAValue(t *testing.T) {
-	const refused = "the path of a file holds a value a redaction rule withholds, and a package carries the path. kapi wrote no package"
+	const refused = "the path of a file contains a value a redaction rule withholds, and a package includes the path. kapi wrote no package"
 	work, err := adHocExtract(t, "alice-archer.json", `{"a":"Hello there"}`, "alice archer")
 	require.EqualError(t, err, "extract: "+refused)
 	assert.NoFileExists(t, work)
@@ -355,7 +355,7 @@ func TestMergeRedactedKpzRefusesAChangedPlaceholder(t *testing.T) {
 		returnTranslationRuns(t, packages[0], "tu1", redactedHello, changed)
 		err := a.MergeOneKpz(mergeKpzCommand(t, recipe), packages[0])
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), ", block tu1: the translation holds a placeholder no value in the vault matches (\"[REDACTED:\"…), so a translator changed it")
+		assert.Contains(t, err.Error(), ", block tu1: the translation contains a placeholder no value in the vault matches (\"[REDACTED:\"…), so a translator changed it")
 		assertNoFrenchFile(t, dir)
 	})
 	t.Run("source files", func(t *testing.T) {
@@ -364,7 +364,7 @@ func TestMergeRedactedKpzRefusesAChangedPlaceholder(t *testing.T) {
 		merged := filepath.Join(dir, "translated")
 		err := a.MergeFromKpz(t.Context(), work, merged)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "block tu1: the translation holds a placeholder no value in the vault matches")
+		assert.Contains(t, err.Error(), "block tu1: the translation contains a placeholder no value in the vault matches")
 		assert.NoDirExists(t, merged, "the merge writes no file")
 	})
 }

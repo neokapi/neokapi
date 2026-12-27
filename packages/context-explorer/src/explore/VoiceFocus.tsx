@@ -68,7 +68,7 @@ function Rules({ shelf }: { shelf: Shelf }) {
     <ShelfCard shelf={shelf} subject="voice" onOpen={() => {}}>
       {shelf.items.length === 0 ? (
         <p className="px-1 py-2 text-xs text-muted-foreground">
-          {shelf.note || t("This voice profile holds no rules.")}
+          {shelf.note || t("This voice profile contains no rules.")}
         </p>
       ) : (
         <div className="flex flex-col gap-2">

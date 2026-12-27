@@ -102,7 +102,7 @@ func encodeIn(doc []byte, charset string) ([]byte, error) {
 	for i := 0; i < len(doc); {
 		r, n := utf8.DecodeRune(doc[i:])
 		if !canEncode(enc, r) {
-			return nil, fmt.Errorf("xliff writer: the document declares %s, which cannot hold %U %q at byte %d of its UTF-8 form, and a character reference cannot stand there", charset, r, r, i)
+			return nil, fmt.Errorf("xliff writer: the document declares %s, which cannot encode %U %q at byte %d of its UTF-8 form, and a character reference is not allowed there", charset, r, r, i)
 		}
 		i += n
 	}

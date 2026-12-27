@@ -122,7 +122,7 @@ func (c *Connector) saveSyncState(ctx context.Context) error {
 func (c *Connector) saveSyncStateOnClose() error {
 	unlock, err := heldLock(filehome.LockWithin(bproject.SyncCachePathFor(c.project.Layout), closeLockBound))
 	if errors.Is(err, filelock.ErrStillHeld) {
-		return fmt.Errorf("could not save the checkout's sync state: another kapi command held its lock for more than %s; "+
+		return fmt.Errorf("could not save the checkout's sync state: another kapi command kept it locked for more than %s; "+
 			"the next pull or push starts from the position saved before this one: %w", closeLockBound, err)
 	}
 	if err != nil {
@@ -255,7 +255,7 @@ func (h *heldEditions) kept() []bproject.HeldEdition {
 
 // lostReason says why a held translation leaves the list unwritten, after
 // the reason it was refused for.
-const lostReason = "; kept from an earlier pull without the block the server sent, so it cannot be tried again and is no longer held. " +
+const lostReason = "; kept from an earlier pull without the block the server sent, so it cannot be tried again and is no longer in the list. " +
 	"The server sends it again when it changes, or on a pull that replays the feed (kapi pull --force)"
 
 // unwritten reports the translations the pull could not write, in order of

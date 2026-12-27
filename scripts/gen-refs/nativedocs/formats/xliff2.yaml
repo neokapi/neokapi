@@ -15,7 +15,7 @@ overview: |
   elements as inline codes. A segment nothing edited is written with its own
   bytes, so unmodified content round-trips byte-for-byte, and an edited one
   keeps each code with the attributes the document gave it; the annotation
-  markers (`<mrk>`, `<sm>`/`<em>`) an edited segment held are dropped. A unit
+  markers (`<mrk>`, `<sm>`/`<em>`) of an edited segment are dropped. A unit
   of several segments is written segment by segment. Content that no longer
   divides into the segments it was read with, such as an edit that joins two
   segments or one translation written for a unit translated segment by
@@ -42,9 +42,9 @@ parameters:
   write_original_data:
     description: Include original data in the output when available.
     help: |
-      When enabled (the default), the `<originalData>` carried by inline
+      When enabled (the default), the `<originalData>` of inline
       tags is written to the output, preserving the original markup that
-      placeholders stand in for. When disabled, original data is omitted
+      placeholders replace. When disabled, original data is omitted
       from the output.
     values: "`true` / `false` (default `true`)"
   force_unique_ids:

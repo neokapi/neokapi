@@ -199,7 +199,7 @@ export function LivesPane({ link, limit, onOpenCollection, className }: LivesPan
             ) : (
               <EmptyHint
                 title={t("No content at this point")}
-                description={t("Narrow or widen the scope to find where content sits.")}
+                description={t("Narrow or widen the scope to find the content.")}
               />
             )}
           </section>

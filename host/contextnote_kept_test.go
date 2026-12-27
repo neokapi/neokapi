@@ -118,7 +118,7 @@ func TestKeptNoteHoldsWithinItsProject(t *testing.T) {
 		Actor: person, Project: recipeOf(root), ID: noted.ID, WidenTo: WidenToWorkspace,
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "a note holds within its project")
+	assert.Contains(t, err.Error(), "a note applies within its project")
 
 	log, err := app.ContextOperations(ctx, ContextLogRequest{Project: recipeOf(root)})
 	require.NoError(t, err)

@@ -84,7 +84,7 @@ func New(declared map[string]Place) (*Gazetteer, error) {
 		}
 	}
 	if cycle := g.cycle(); cycle != "" {
-		return nil, fmt.Errorf("places.%s: the place sits within itself through %s", cycle, strings.Join(g.cyclePath(cycle), " › "))
+		return nil, fmt.Errorf("places.%s: the place is within itself through %s", cycle, strings.Join(g.cyclePath(cycle), " › "))
 	}
 	for _, id := range ids {
 		parent := g.declaredParent(g.own[id])
@@ -101,9 +101,9 @@ func New(declared map[string]Place) (*Gazetteer, error) {
 func normalize(where string, p *Place) error {
 	switch {
 	case len(p.Within) > 0 && len(p.Of) > 0:
-		return fmt.Errorf("%s: a place sits within places or is made of places, never both", where)
+		return fmt.Errorf("%s: a place is within places or is made of places, never both", where)
 	case len(p.Within) == 0 && len(p.Of) == 0:
-		return fmt.Errorf("%s: a place needs the places it sits within (`within:`) or is made of (`of:`)", where)
+		return fmt.Errorf("%s: a place needs the places it is within (`within:`) or is made of (`of:`)", where)
 	}
 	for field, list := range map[string][]string{"within": p.Within, "of": p.Of} {
 		seen := map[string]bool{}
@@ -112,7 +112,7 @@ func normalize(where string, p *Place) error {
 			case ref == "":
 				return fmt.Errorf("%s.%s: an empty place id", where, field)
 			case ref == p.ID:
-				return fmt.Errorf("%s.%s: a place cannot sit within or be made of itself", where, field)
+				return fmt.Errorf("%s.%s: a place cannot be within or be made of itself", where, field)
 			case seen[ref]:
 				return fmt.Errorf("%s.%s: %q is named twice", where, field, ref)
 			}

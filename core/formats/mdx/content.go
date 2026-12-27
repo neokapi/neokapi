@@ -374,7 +374,7 @@ func (r *Reader) notePromotion(element string) {
 		Category: "structure.jsx-promoted",
 		Message: "<" + element + "> is not in the translatability table, so its " +
 			"text was taken as translatable. Add translate=\"no\" to the element " +
-			"if it holds markup rather than prose.",
+			"if it contains markup rather than prose.",
 	})
 }
 

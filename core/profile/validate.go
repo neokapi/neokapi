@@ -333,7 +333,7 @@ func validatePresentationOverrides(p *VoiceProfile) []ProfileProblem {
 				Field: field,
 				Message: fmt.Sprintf(
 					"%s %q supplies its own style, so the base pattern %q does not apply there. "+
-						"Either state it under constraints: if it must hold for every audience "+
+						"Either state it under constraints: if it must apply to every audience "+
 						"(a constraint's pattern always fails a check), or restate it in the style of each %s "+
 						"that sets one, where it reports unless it is marked `fails: true`.",
 					kind, name, regex, kind,

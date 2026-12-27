@@ -45,7 +45,7 @@ func (a *App) compileMemoryBundle(ctx context.Context, db *projectdb.DB, tm memo
 		return 0, err
 	}
 	if err := a.restoreGoverningFingerprints(ctx, db.Work(), root, file.ModelEntries()); err != nil {
-		return n, fmt.Errorf("carry the governing context of %s onto the decision record: %w", filepath.Base(path), err)
+		return n, fmt.Errorf("copy the governing context of %s to the decision record: %w", filepath.Base(path), err)
 	}
 	return n, nil
 }

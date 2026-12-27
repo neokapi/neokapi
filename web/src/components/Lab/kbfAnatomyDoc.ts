@@ -230,7 +230,7 @@ export const TERMS: AnatomyTerm[] = [
     spec: "/reference/serialization/content-bundle#file-envelope",
     body: [
       t(
-        "The top-level object of a .kbf.json file. kind is the magic string readers sniff to detect the format; schemaVersion carries the MAJOR.MINOR wire contract — a consumer must reject an unrecognized major version and should accept unknown minors, ignoring fields it does not recognize.",
+        "The top-level object of a .kbf.json file. kind is the magic string readers sniff to detect the format; schemaVersion is the MAJOR.MINOR version of the wire contract — a consumer must reject an unrecognized major version and should accept unknown minors, ignoring fields it does not recognize.",
         "KBF anatomy explanation",
       ),
       t(
@@ -278,7 +278,7 @@ export const TERMS: AnatomyTerm[] = [
     spec: "/reference/serialization/content-bundle#document",
     body: [
       t(
-        "One extracted source file: its path, its documentType, and the blocks extracted from it. A .kbf.json file wraps one or more documents. A document may also carry a sourceHash and a skeleton — the opaque payload a merge step consumes to reconstruct the original file with translated content spliced back in (omitted in this example).",
+        "One extracted source file: its path, its documentType, and the blocks extracted from it. A .kbf.json file wraps one or more documents. A document may also have a sourceHash and a skeleton — the opaque payload a merge step consumes to reconstruct the original file with translated content spliced back in (omitted in this example).",
         "KBF anatomy explanation",
       ),
     ],
@@ -304,11 +304,11 @@ export const TERMS: AnatomyTerm[] = [
     spec: "/reference/serialization/content-bundle#editions",
     body: [
       t(
-        "The block's content as peer editions, each under its edition key. The empty key holds the source, in the project's source locale; every translation sits under its BCP-47 locale, and an edition with a tone or a channel under a key such as en;channel=short. Keys are sorted in canonical output.",
+        "The block's content as peer editions, each under its edition key. The source is under the empty key, in the project's source locale; every translation is under its BCP-47 locale, and an edition with a tone or a channel under a key such as en;channel=short. Keys are sorted in canonical output.",
         "KBF anatomy explanation",
       ),
       t(
-        "Each edition holds its content as a flat sequence of runs. Inline markup lives in runs rather than in the text, so a consumer has no marked-up string to re-parse, and a translator's tool can present each run as an atomic token. A translation is validated against the source: every required placeholder must be preserved.",
+        "Each edition has its content as a flat sequence of runs. Inline markup is in runs rather than in the text, so a consumer has no marked-up string to re-parse, and a translator's tool can present each run as an atomic token. A translation is validated against the source: every required placeholder must be preserved.",
         "KBF anatomy explanation",
       ),
       t(
@@ -323,7 +323,7 @@ export const TERMS: AnatomyTerm[] = [
     spec: "/reference/serialization/content-bundle#edition",
     body: [
       t(
-        "Beside its runs an edition records where it stands (status), how it was produced and under what governance (origin), and, for a derived edition, the edition it was made from and that edition's revision at the time (derived). Compare that revision with the source's current one to see whether the translation is stale.",
+        "Beside its runs an edition records its status (status), how it was produced and under what governance (origin), and, for a derived edition, the edition it was made from and that edition's revision at the time (derived). Compare that revision with the source's current one to see whether the translation is stale.",
         "KBF anatomy explanation",
       ),
     ],
@@ -334,7 +334,7 @@ export const TERMS: AnatomyTerm[] = [
     spec: "/reference/serialization/content-bundle#text-a-plain-text-chunk",
     body: [
       t(
-        "A plain text chunk: the only run kind that carries translatable characters. Everything else in the sequence is structure.",
+        "A plain text chunk: the only run kind that contains translatable characters. Everything else in the sequence is structure.",
         "KBF anatomy explanation",
       ),
     ],
@@ -367,7 +367,7 @@ export const TERMS: AnatomyTerm[] = [
     spec: "/reference/serialization/content-bundle#plural-a-structured-plural-construct",
     body: [
       t(
-        "A structured plural construct: each CLDR plural form holds its own run sequence, keyed by the pivot placeholder that selects the form at render time. Plurals are structured data, not flattened strings — a target language supplies exactly the forms its plural rules require.",
+        "A structured plural construct: each CLDR plural form has its own run sequence, keyed by the pivot placeholder that selects the form at render time. Plurals are structured data, not flattened strings — a target language supplies exactly the forms its plural rules require.",
         "KBF anatomy explanation",
       ),
     ],

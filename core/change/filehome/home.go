@@ -590,7 +590,7 @@ func (s *session) Picture(part string) (io.ReadCloser, error) {
 			file.Close()
 		}
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, &change.Error{Code: change.CodeNotFound, Field: "picture", Message: s.doc.Ref + " holds no such picture"}
+			return nil, &change.Error{Code: change.CodeNotFound, Field: "picture", Message: s.doc.Ref + " contains no such picture"}
 		}
 		return nil, err
 	}

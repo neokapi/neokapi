@@ -99,11 +99,11 @@ func TestResolve_StatusNamesTheNextStepAndResolveTakesIt(t *testing.T) {
 	assert.Equal(t, "work.kpz!messages.json", c.Doc)
 	assert.False(t, c.Rebased)
 	assert.Empty(t, c.Blocks)
-	assert.Equal(t, "kapi resolve 'work.kpz!messages.json' --rebase "+c.Edit+" (or --discard "+c.Edit+" to keep the document as it stands)", c.Next)
+	assert.Equal(t, "kapi resolve 'work.kpz!messages.json' --rebase "+c.Edit+" (or --discard "+c.Edit+" to keep the document as it is)", c.Next)
 
 	text, err := runCLI(t, NewStatusCmd(a), "--project", recipe)
 	require.NoError(t, err, text)
-	assert.Contains(t, text, "Conflict: work.kpz!messages.json holds another version, written from an earlier one, that did not land")
+	assert.Contains(t, text, "Conflict: work.kpz!messages.json contains another version, written from an earlier one, that did not land")
 	assert.Contains(t, text, "Next: kapi resolve 'work.kpz!messages.json' --rebase "+c.Edit)
 
 	out := runVerb(t, a, NewResolveCmd, "resolve", "work.kpz!messages.json", "--rebase", c.Edit, "--project", recipe, "--json")

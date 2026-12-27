@@ -51,7 +51,7 @@ features:
     name: Lists with ldiv-delimited items
     description: |
       A <list> becomes a Group; each <text> item inside it becomes a list-item
-      Block. The <ldiv> delimiter (holding the bullet/number marker) is dropped.
+      Block. The <ldiv> delimiter (containing the bullet/number marker) is dropped.
     spec_refs:
       - "DocLang v0.6 spec — lists and ldiv (https://doclang.ai)"
     examples:
@@ -70,10 +70,10 @@ features:
     description: |
       A <table> becomes a Group of row Groups; each OTSL cell token (fcel/ched/
       rhed/...) starts a cell Block whose content runs until the next cell token
-      or <nl/>. Header tokens carry the table-header role plus the OTSL header
+      or <nl/>. Header tokens have the table-header role plus the OTSL header
       sub-kind (ched=column, rhed=row, corn=corner, srow=section); fcel the
       table-cell role. Span continuations (lcel/ucel/xcel) merge cells: the grid
-      is resolved before emission so each origin cell carries ColSpan/RowSpan.
+      is resolved before emission so each origin cell has ColSpan/RowSpan.
     spec_refs:
       - "DocLang v0.6 spec — OTSL table model (https://doclang.ai)"
     examples:

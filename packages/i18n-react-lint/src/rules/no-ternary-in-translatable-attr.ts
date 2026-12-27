@@ -21,7 +21,7 @@ export const rule: Rule = {
     type: "problem",
     docs: {
       description:
-        "reject translatable-attribute conditionals whose branches aren't both string literals — the extractor can't see them",
+        "reject translatable-attribute conditionals whose branches aren't both string literals — the extractor can't extract them",
       recommended: true,
     },
     schema: [],

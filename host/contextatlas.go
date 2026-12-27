@@ -336,7 +336,7 @@ func (b *atlasBuilder) operations(ctx context.Context) error {
 		return err
 	}
 	if !complete {
-		b.note(fmt.Sprintf("The log holds more than %d instants, so each record's history shows where it started and where it stands now.", contextop.HistoryLimit))
+		b.note(fmt.Sprintf("The log contains more than %d instants, so each record's history shows its first and its current status.", contextop.HistoryLimit))
 	}
 	// Oldest first: the order a history reads in.
 	slices.Reverse(all)
@@ -476,7 +476,7 @@ func (b *atlasBuilder) terms(ctx context.Context) error {
 			return err
 		}
 		if info, err := os.Stat(layout.StorePath()); err != nil || info.IsDir() {
-			b.note("This project has no store yet, so it holds no terms.")
+			b.note("This project has no store yet, so it has no terms.")
 			return nil
 		}
 	}
@@ -629,7 +629,7 @@ func (b *atlasBuilder) content(ctx context.Context) error {
 			cells++
 		}
 	}
-	b.note(fmt.Sprintf("Content cells count units per collection, language and state as they stand now (%d cells); earlier states are not known.", cells))
+	b.note(fmt.Sprintf("Content cells count units per collection, language and state as they are now (%d cells); earlier states are not known.", cells))
 	return nil
 }
 
@@ -1021,23 +1021,23 @@ func polygonGeometry(data []byte) (*AtlasGeometry, error) {
 	case "Polygon", "MultiPolygon":
 		var rings []any
 		if len(doc.Coordinates) == 0 || json.Unmarshal(doc.Coordinates, &rings) != nil {
-			return nil, fmt.Errorf("holds a %s with no coordinates", doc.Type)
+			return nil, fmt.Errorf("contains a %s with no coordinates", doc.Type)
 		}
 		return &AtlasGeometry{Type: doc.Type, Coordinates: rings}, nil
 	case "Feature":
 		if len(doc.Geometry) == 0 || string(doc.Geometry) == "null" {
-			return nil, errors.New("holds a feature with no geometry")
+			return nil, errors.New("contains a feature with no geometry")
 		}
 		return polygonGeometry(doc.Geometry)
 	case "FeatureCollection":
 		if len(doc.Features) != 1 {
-			return nil, fmt.Errorf("holds %d features; a place's shape is one polygon feature", len(doc.Features))
+			return nil, fmt.Errorf("contains %d features; a place's shape is one polygon feature", len(doc.Features))
 		}
 		return polygonGeometry(doc.Features[0])
 	case "":
 		return nil, errors.New("is not GeoJSON")
 	}
-	return nil, fmt.Errorf("holds a %s, not a polygon", doc.Type)
+	return nil, fmt.Errorf("contains a %s, not a polygon", doc.Type)
 }
 
 func round2(f float64) float64 { return math.Round(f*100) / 100 }

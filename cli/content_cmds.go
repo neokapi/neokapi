@@ -232,7 +232,7 @@ version-control status, it is reported and never adopted.
 
 In a server-connected project (a kapi.yaml with a server: block, with the
 bowrain plugin installed) a SYNC column reports each file's pending-push
-standing ("2 to push" / "synced"), derived from the sync cache.
+status ("2 to push" / "synced"), derived from the sync cache.
 
   kapi ls
   kapi ls src/

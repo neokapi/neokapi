@@ -79,7 +79,7 @@ func Decode(r io.Reader) (Set, error) {
 		envelope = obj
 		if len(values) > 1 {
 			if _, ok := envelope["ops"]; ok {
-				return Set{}, invalidAt("/ops", "a JSONL change set carries its operations on the lines after the envelope, not in ops")
+				return Set{}, invalidAt("/ops", "a JSONL change set has its operations on the lines after the envelope, not in ops")
 			}
 			opsRaw = values[1:]
 		} else if rawOps, ok := envelope["ops"]; ok {
@@ -88,7 +88,7 @@ func Decode(r io.Reader) (Set, error) {
 			}
 			if trimmed := bytes.TrimSpace(rawOps); len(trimmed) > 0 && trimmed[0] == '"' {
 				return Set{}, invalidAt("/ops", "must be an array of operations, and is a string: send the change set's fields as JSON values, "+
-					"as a tool's arguments or the document itself, not as text that holds JSON")
+					"as a tool's arguments or the document itself, not as text that contains JSON")
 			}
 			if err := json.Unmarshal(rawOps, &opsRaw); err != nil {
 				return Set{}, invalidAt("/ops", "must be an array of operations")
@@ -765,7 +765,7 @@ func checkRunJSON(raw json.RawMessage, ptr string) *Error {
 			if k == "data" && kind != "plural" && kind != "select" && kind != "sub" {
 				var data string
 				if json.Unmarshal(body[k], &data) != nil || data != "" {
-					return invalidAt(at+"/data", "a run in a change set carries no data: name the code by its id and the writer keeps its native form")
+					return invalidAt(at+"/data", "a run in a change set has no data: give the code by its id and the writer keeps its native form")
 				}
 				continue
 			}

@@ -100,7 +100,7 @@ func TestValidateWarnsWhenAnOverrideDropsABasePattern(t *testing.T) {
 	assert.Contains(t, found.Message, `(?i)risk-free`)
 	// Both routes, because following only the first turns an advisory pattern
 	// into one that fails the check.
-	assert.Contains(t, found.Message, "state it under constraints: if it must hold for every audience",
+	assert.Contains(t, found.Message, "state it under constraints: if it must apply to every audience",
 		"the message must name constraints as the route for a rule every audience keeps")
 	assert.Contains(t, found.Message, "a constraint's pattern always fails a check",
 		"the message must say what moving the rule under constraints does to its outcome")

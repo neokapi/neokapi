@@ -627,7 +627,7 @@ func (w *Writer) sourceText(block *model.Block) (string, error) {
 // errNoPluralInUnit refuses a block holding a plural or a select: XLIFF 1.2
 // writes one translation per <source> and <target>, and has no element for a
 // choice among forms. Writing one form would lose the others without a word.
-var errNoPluralInUnit = errors.New("it holds a plural or select, and an XLIFF 1.2 unit holds one form of its text; write it to XLIFF 2 or keep it in its own format")
+var errNoPluralInUnit = errors.New("it contains a plural or select, and an XLIFF 1.2 unit has one form of its text; write it to XLIFF 2 or keep it in its own format")
 
 // renderXliffRuns serializes a Run sequence into XLIFF 1.2 inline markup,
 // answering for every run kind:

@@ -103,7 +103,7 @@ func (a Address) Validate() error {
 	case a.Doc == "":
 		return refuse("doc", "name the document")
 	case a.Words != "" && a.Block == "":
-		return refuse("block", "name the block that holds the words")
+		return refuse("block", "give the block that contains the words")
 	case a.Occurrence < 0:
 		return refuse("occurrence", "an occurrence counts from 1")
 	case a.Occurrence > 0 && a.Words == "":

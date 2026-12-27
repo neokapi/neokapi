@@ -621,7 +621,7 @@ func (r *Reader) recordOpaqueFallback(span []byte, div spanDivergence) {
 	r.AddDiagnostic(format.Diagnostic{
 		Severity: format.SeverityMajor,
 		Category: "structure.markdown-span-opaque",
-		Message: "this span did not reconstruct byte-for-byte, so it carries no " +
+		Message: "this span did not reconstruct byte-for-byte, so it has no " +
 			"translatable content and will stay in the source language: " + detail,
 		Line:       line,
 		Column:     col,

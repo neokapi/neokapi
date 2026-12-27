@@ -3,11 +3,11 @@
 description: Judge each block's source text against a voice profile with an LLM and record the findings and a compliance score.
 overview: |
   The **AI Voice Check** tool sends each block's source text to a configured LLM
-  provider alongside the guidelines a voice profile carries, and reads back
+  provider alongside the guidelines in a voice profile, and reads back
   structured findings over four dimensions (tone, style, clarity and brand
   compliance), each with a severity, a message and a suggested rewrite. It
   computes an overall compliance score, records the score and any findings on the
-  block's properties, and attaches a `voice` annotation carrying both. A block
+  block's properties, and attaches a `voice` annotation with both. A block
   whose source text is empty or whitespace-only is skipped.
 
   A voice profile is the context type that describes how content should read; a
@@ -15,7 +15,7 @@ overview: |
   three ways: selected with `profile_id` and resolved from the local store, supplied
   already-resolved by the host (the `kapi voice` command, or a project's
   `defaults.voice` binding), or resolved lazily from the organizational context
-  hierarchy on first use. With no profile the prompt carries no guidelines, and
+  hierarchy on first use. With no profile the prompt contains no guidelines, and
   the model has nothing to judge against.
 
   This is the judged half of a pair. `voice-vocab-check` is the deterministic
@@ -54,7 +54,7 @@ limitations:
   - Judges source text only, and skips a block whose source is empty or whitespace-only.
 processingNotes:
   - Operates on blocks; blocks are judged in parallel by default for throughput.
-  - The compliance score and any findings are written to the block's properties, and a `voice` annotation carries both.
+  - The compliance score and any findings are written to the block's properties, and a `voice` annotation contains both.
   - A profile that cannot be resolved is not an error, and the run proceeds with no guidelines in the prompt.
 examples:
   - title: Judge against a stored profile

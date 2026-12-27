@@ -371,7 +371,7 @@ func (r *Remote) Put(ctx context.Context, objs ...workspace.Object) error {
 			return fmt.Errorf("bowrain: %q is not a name in the context layout", obj.Name)
 		}
 		if len(obj.Data) > maxSingleObject {
-			return fmt.Errorf("bowrain: %s is %d MiB, and one push to Bowrain carries at most %d MiB per object",
+			return fmt.Errorf("bowrain: %s is %d MiB, and one push to Bowrain can contain at most %d MiB per object",
 				obj.Name, len(obj.Data)>>20, maxSingleObject>>20)
 		}
 	}
@@ -437,7 +437,7 @@ func (r *Remote) refusal(verb, name string, err error) error {
 		// The details carry the bare name of the refused object.
 		return fmt.Errorf("%w: %s", workspace.ErrObjectExists, e.Details)
 	case e.StatusCode == http.StatusNotFound && e.Code == apiclient.ContextObjectNoProjectCode:
-		return fmt.Errorf("bowrain %s %s: %s holds no project %s/%s; check the url in the server: block of kapi.yaml",
+		return fmt.Errorf("bowrain %s %s: %s has no project %s/%s; check the url in the server: block of kapi.yaml",
 			verb, name, r.server, r.workspace, r.project)
 	case e.StatusCode == http.StatusUnauthorized:
 		return fmt.Errorf("%w: bowrain %s %s: the server did not accept the sign-in: run `kapi auth login`", workspace.ErrRemoteUnreachable, verb, name)

@@ -29,7 +29,7 @@ export const martFormats: Lab = {
   title: "Preview a storefront",
   tagline: "Check prices and plural messages, then export the About page as HTML.",
   summary:
-    "Prepare a test catalog for KapiMart. Check that shoppers can still see the price and the right wording for one item or several. Then see how the same content model carries a Markdown heading into HTML.",
+    "Prepare a test catalog for KapiMart. Check that shoppers can still see the price and the right wording for one item or several. Then see how the same content model converts a Markdown heading to HTML.",
   sample: "mart",
   concepts: ["content model", "block", "run", "inline code", "reader and writer", "round trip"],
   docs: [DOCS.contentModel, DOCS.inline, DOCS.formats, DOCS.pseudo, DOCS.preview],
@@ -99,7 +99,7 @@ export const martFormats: Lab = {
       id: "convert",
       title: "Export the About page",
       narration:
-        "The Markdown reader records the heading level. The HTML writer uses it to choose the tag for the page title.",
+        "The Markdown reader records the heading level. The HTML writer uses it to select the tag for the page title.",
       command: "kconv src/about.md -o src/about.html",
     },
     {
@@ -115,7 +115,7 @@ export const martFormats: Lab = {
       id: "formats",
       title: "What the engine reads and writes",
       narration:
-        "Each format has a reader and, where it can write back, a writer, with its edit fidelity named. A faithful writer changes only the bytes that carry the text that changed.",
+        "Each format has a reader and, where it can write back, a writer, with its edit fidelity named. A faithful writer changes only the bytes of the text that changed.",
       command: "kapi formats",
       expect: ["openxml", "faithful"],
     },
@@ -176,7 +176,7 @@ export const martTools: Lab = {
     {
       id: "result",
       title: "The marked output",
-      narration: "Every sentence the stub wrote carries its marker, so nobody ships it by mistake.",
+      narration: "Every sentence the stub wrote has its marker, so nobody ships it by mistake.",
       command: "head -8 src/about.fr.md",
       expect: ["⟦fr⟧"],
       look: { file: "src/about.fr.md", view: "preview" },
@@ -240,9 +240,9 @@ export const martProject: Lab = {
   series: "engine",
   position: 3,
   title: "A project keeps its decisions",
-  tagline: "Set up a project, give it memory and terms, and hold a draft to them.",
+  tagline: "Set up a project, give it memory and terms, and check a draft against them.",
   summary:
-    "Ad hoc, nothing is kept between runs. A project keeps a content memory, a terms store and a record. This lab sets one up around KapiMart with kapi init, reads its context in, approved French pairs and the vocabulary, holds a returned draft to the terms, catches brand words in a new page, and runs the loop.",
+    "Ad hoc, nothing is kept between runs. A project keeps a content memory, a terms store and a record. This lab sets one up around KapiMart with kapi init, reads its context in, approved French pairs and the vocabulary, checks a returned draft against the terms, catches brand words in a new page, and runs the loop.",
   sample: "mart",
   concepts: [
     "kapi init",
@@ -279,7 +279,7 @@ export const martProject: Lab = {
       id: "status",
       title: "Standing, derived from the files",
       narration:
-        "kapi status derives each language's standing from what is on disk: French complete, German two thirds, Japanese one third. No gate is declared yet, so nothing is withheld.",
+        "kapi status derives each language's status from what is on disk: French complete, German two thirds, Japanese one third. No gate is declared yet, so nothing is withheld.",
       command: "kapi status",
       expect: ["fr", "ja", "not gated"],
     },
@@ -287,13 +287,13 @@ export const martProject: Lab = {
       id: "import",
       title: "Read the context in",
       narration:
-        "The context arrives as files under context/, in two kinds. The terms carry the product and payment names kept as written in every language, the shop words with their renderings, and the brand's forbidden words beside the word to use instead. The content memory carries approved French pairs from earlier work, in the memory's own form. One import reads both into the project's store.",
+        "The context arrives as files under context/, in two kinds. The terms contain the product and payment names kept as written in every language, the shop words with their renderings, and the brand's forbidden words beside the word to use instead. The content memory contains approved French pairs from earlier work, in the memory's own form. One import reads both into the project's store.",
       command: "kapi store import ./context --yes",
       expect: ["14 concepts", "5 content-memory entries"],
     },
     {
       id: "memory",
-      title: "What the memory holds",
+      title: "What the memory contains",
       narration:
         "Approved pairs, source beside target. The recycle step reads these before any request to a provider, so a string the shop has already translated is never drafted again.",
       command: "kapi memory search cart",
@@ -308,9 +308,9 @@ export const martProject: Lab = {
     },
     {
       id: "draft",
-      title: "Hold a draft to the terms",
+      title: "Check a draft against the terms",
       narration:
-        "A French draft someone sent back. The terminology check holds it to the terms: chariot where the terms have panier, and two payment brands that went missing.",
+        "A French draft someone sent back. The terminology check compares it with the terms: chariot where the terms have panier, and two payment brands that went missing.",
       files: [{ path: "src/fr-draft.json", content: FR_DRAFT }],
       command: "kapi exec term-check src/en.json --target src/fr-draft.json --target-lang fr",
       expect: ['required translation "panier" missing', "PayPal"],
@@ -326,7 +326,7 @@ export const martProject: Lab = {
     },
     {
       id: "promo",
-      title: "Prose is held to the same words",
+      title: "The same words apply to prose",
       narration:
         "A new promo page uses three words the brand does not. The project's check fails on each and shows the replacement.",
       files: [{ path: "src/promo.md", content: PROMO }],
@@ -355,7 +355,7 @@ export const martProject: Lab = {
       id: "up",
       title: "Run the loop",
       narration:
-        "kapi up drafts the missing German and Japanese with the demo stub, after recycling what the catalogs and the memory already hold. Japanese waits for review on a failing check, for a person to look at.",
+        "kapi up drafts the missing German and Japanese with the demo stub, after recycling what the catalogs and the memory already contain. Japanese waits for review on a failing check, for a person to look at.",
       command: "kapi up",
       expect: ["Ran flow"],
     },

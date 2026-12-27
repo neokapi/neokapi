@@ -769,7 +769,7 @@ function ContentBrowserSheet({
             <span className="truncate">Content · {connectorName}</span>
           </SheetTitle>
           <SheetDescription>
-            Items this connector can see. Read-only: use “Fetch now” to pull them into the project.
+            Items this connector can read. Read-only: use “Fetch now” to pull them into the project.
           </SheetDescription>
         </SheetHeader>
 

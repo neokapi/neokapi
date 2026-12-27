@@ -47,7 +47,7 @@ describe("CollectionPointFields", () => {
       />,
     );
     expect(
-      screen.getByText("This project declares no profiles, so its content sits at one point."),
+      screen.getByText("This project declares no profiles, so all its content is at one point."),
     ).toBeInTheDocument();
   });
 

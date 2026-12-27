@@ -181,7 +181,7 @@ func MapSummaryOf(ctx context.Context, src Sources, req MapRequest) (*MapSummary
 	ans.By = by
 	collections := src.collectionsAt(req.Point)
 	if len(collections) == 0 {
-		ans.Notes = append(ans.Notes, "No collection sits at this point.")
+		ans.Notes = append(ans.Notes, "No collection is at this point.")
 		return ans, nil
 	}
 	switch by {
@@ -287,7 +287,7 @@ func mapPoints(ctx context.Context, src Sources, cat blockstore.Catalog, health 
 	}
 	sortTiles(ans)
 	if len(rows) == 0 {
-		ans.Notes = append(ans.Notes, capitalize(src.venue())+" holds no extracted content yet.")
+		ans.Notes = append(ans.Notes, capitalize(src.venue())+" has no extracted content yet.")
 	}
 	return nil
 }

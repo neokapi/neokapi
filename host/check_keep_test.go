@@ -66,8 +66,8 @@ func TestCheckFlagsARenameAppliedWhereTheOldNameStays(t *testing.T) {
 		assert.True(t, strings.HasPrefix(d.Rule, "terms."), d.Rule)
 	}
 	joined := strings.Join(messages, "\n")
-	assert.Contains(t, joined, `"Workspace" is correct here; the rename to "Space" holds only in changelog/ and help/`)
-	assert.Contains(t, joined, `"Workspace admin" is correct here; the rename to "Space Admin" holds only in changelog/ and help/`)
+	assert.Contains(t, joined, `"Workspace" is correct here; the rename to "Space" applies only in changelog/ and help/`)
+	assert.Contains(t, joined, `"Workspace admin" is correct here; the rename to "Space Admin" applies only in changelog/ and help/`)
 	assert.Equal(t, check.VerdictFailed, report.Verdict, "the check fails on the over-applied rename")
 
 	assert.Empty(t, keepFindings(report, "api/workspaces.md"), "lower-case space is a word, not the renamed name")

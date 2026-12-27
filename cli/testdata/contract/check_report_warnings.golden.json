@@ -18,7 +18,7 @@
   "warnings": [
     {
       "code": "voice.unknown_key",
-      "message": "unknown key \"vocab\" (line 6) is ignored when the profile loads; check its spelling and the section it sits under",
+      "message": "unknown key \"vocab\" (line 6) is ignored when the profile loads; check its spelling and the section it is under",
       "source": ".kapi/voice.yaml",
       "key": "channels.docs.vocab"
     }

@@ -23,7 +23,7 @@ func NewTermsCmd(a *App) *cobra.Command {
 		GroupID: "assets",
 		Long: `Manage project terminology.
 
-A terms store holds approved terminology (concepts and their renderings per
+A terms store contains approved terminology (concepts and their renderings per
 locale) as a SQLite database. Use these commands to import, export, look up,
 and manage terms.
 
@@ -81,7 +81,7 @@ language can be imported in turn. A term the store has already is changed where
 the file has something else about it. A term you take out of a file stays in the
 store: give it another status there to retire it.
 
-The first row of a CSV file can hold the names of its columns. The columns can
+The first row of a CSV file can contain the names of its columns. The columns can
 then be in any order, and kapi ignores a column with another name:
 
   source           the source term
@@ -100,7 +100,7 @@ names, kapi reads the columns in this order: source, target, domain, definition,
 status, term_source, competitor_term, advisory. With --monolingual the order is
 term, definition, domain, status, term_source, competitor_term, advisory.
 
-Pass --header when the first row holds other names, or term alone. Without it,
+Pass --header when the first row has other names, or term alone. Without it,
 kapi imports that row as a term.`,
 		Example: "  kapi terms import terms.csv -s en -t fr --header\n  kapi terms import vocab.csv -s en --monolingual --header\n  kapi terms import terms.tbx --format tbx\n  kapi terms import house-style.csv -s en --monolingual --advisory\n  kapi terms import seeds/terms.json",
 		Args:    cobra.ExactArgs(1),
@@ -194,7 +194,7 @@ kapi imports that row as a term.`,
 	cmd.Flags().StringP("source-locale", "s", "", "source locale of a CSV import (default: the project's source_language in the project's own store, else en); a TBX import keeps every concept in every language")
 	cmd.Flags().StringP("target-locale", "t", "", "target locale for CSV import")
 	cmd.Flags().String("domain", "", "domain to assign to imported concepts")
-	cmd.Flags().Bool("header", false, "the first row of the CSV holds column names")
+	cmd.Flags().Bool("header", false, "the first row of the CSV contains column names")
 	cmd.Flags().String("delimiter", "", "CSV field delimiter (default: comma)")
 	cmd.Flags().Bool("monolingual", false, "import a single-locale concept list (term[, definition]) without translations")
 	cmd.Flags().Bool("advisory", false, "mark every imported concept advisory: a use of its forbidden terms reports without failing a check")
@@ -436,7 +436,7 @@ func newTermsOccurrencesCmd(a *App) *cobra.Command {
 		Long: `Show where a term is used in the project's extracted content.
 
 The argument is a term as written, or a concept id. A concept is searched for
-under every term it carries, in every language, so an approved English term is
+under every term it has, in every language, so an approved English term is
 found in the source text and its counterpart in the translated text.
 
 Matching folds case, spans any whitespace between a term's words, and requires a

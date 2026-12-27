@@ -61,7 +61,7 @@ export function CollectionPointFields({
           </Select>
         ) : (
           <p className="text-xs text-muted-foreground">
-            {t("This project declares no profiles, so its content sits at one point.")}
+            {t("This project declares no profiles, so all its content is at one point.")}
           </p>
         )}
       </div>

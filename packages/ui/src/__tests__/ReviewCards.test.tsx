@@ -285,7 +285,7 @@ describe("NeighbourhoodCard", () => {
     const { unmount } = render(
       <NeighbourhoodCard neighbourhood={{ window: 2 }} unitKey="k" testId="hood" />,
     );
-    expect(screen.getByTestId("hood-summary").textContent).toContain("stands alone");
+    expect(screen.getByTestId("hood-summary").textContent).toContain("only block in its document");
     unmount();
     render(<NeighbourhoodCard testId="hood" />);
     expect(screen.getByTestId("hood-summary").textContent).toContain("could not be read");

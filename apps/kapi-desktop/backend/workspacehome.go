@@ -308,7 +308,7 @@ func (a *App) WorkspaceRemovalFor(key string) (*WorkspaceRemoval, error) {
 		return nil, err
 	}
 	if !ok {
-		return nil, fmt.Errorf("this workspace holds no project %q", key)
+		return nil, fmt.Errorf("this workspace has no project %q", key)
 	}
 	desc := ws.Describe()
 	out := &WorkspaceRemoval{
@@ -400,7 +400,7 @@ func (a *App) OpenWorkspaceContext(key string) (*TabInfo, error) {
 		return nil, err
 	}
 	if !ok {
-		return nil, fmt.Errorf("this workspace holds no project %q", key)
+		return nil, fmt.Errorf("this workspace has no project %q", key)
 	}
 
 	a.mu.RLock()

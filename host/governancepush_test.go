@@ -121,7 +121,7 @@ func TestStageGovernanceWrite(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, GovernanceConflict, st.State)
 		assert.Empty(t, st.Objects)
-		assert.EqualError(t, st.Conflict, "kapi.yaml was changed here and on the server, and your kapi.yaml does not hold the server's change yet: "+
+		assert.EqualError(t, st.Conflict, "kapi.yaml was changed here and on the server, and your kapi.yaml does not have the server's change yet: "+
 			"on the server server.converge is on-push. Run `kapi pull` for a change made in Bowrain, or edit kapi.yaml, then push again")
 	})
 

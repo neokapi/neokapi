@@ -90,8 +90,8 @@ func TestCheck_AFileWithNoContentDidNotRun(t *testing.T) {
 		want                   check.NoContentFile
 	}{
 		{"empty.txt", emptySentence, "empty.txt is empty", check.NoContentFile{Path: "empty.txt", Empty: true}},
-		{"data.json", unreadSentence, "data.json holds no text kapi can read", check.NoContentFile{Path: "data.json"}},
-		{"pictures.docx", unreadSentence, "pictures.docx holds no text kapi can read, only properties such as its title",
+		{"data.json", unreadSentence, "data.json contains no text kapi can read", check.NoContentFile{Path: "data.json"}},
+		{"pictures.docx", unreadSentence, "pictures.docx contains no text kapi can read, only properties such as its title",
 			check.NoContentFile{Path: "pictures.docx", Properties: true}},
 	} {
 		t.Run(tt.file, func(t *testing.T) {
@@ -119,8 +119,8 @@ func TestCheck_NamesFilesWithNoContentBesideOthers(t *testing.T) {
 	assert.Equal(t, 1, report.Target.Blocks)
 	assert.Equal(t, []check.NoContentFile{{Path: "empty.txt", Empty: true}, {Path: "data.json"}, {Path: "pictures.docx", Properties: true}}, report.Target.NoContent)
 	assert.Contains(t, text, `  no content: empty.txt is empty
-  no content: data.json holds no text kapi can read
-  no content: pictures.docx holds no text kapi can read, only properties such as its title
+  no content: data.json contains no text kapi can read
+  no content: pictures.docx contains no text kapi can read, only properties such as its title
 `)
 
 	_, report, _ = checkTextAndJSON(t, "", "a.txt")
@@ -136,7 +136,7 @@ func TestCheck_AFindingInADocumentPropertyFails(t *testing.T) {
 	assert.Equal(t, check.VerdictFailed, report.Verdict)
 	require.Len(t, report.Findings, 1)
 	assert.Contains(t, report.Findings[0].Location.Block, "title")
-	assert.Contains(t, text, "  no content: pictures.docx holds no text kapi can read")
+	assert.Contains(t, text, "  no content: pictures.docx contains no text kapi can read")
 }
 
 // A list of files with no content longer than the terminal's limit is counted.
@@ -144,7 +144,7 @@ func TestWriteNoContent_FoldsALongList(t *testing.T) {
 	files := []check.NoContentFile{{Path: "a.json"}, {Path: "b.json"}, {Path: "c.json"}, {Path: "d.json"}}
 	var out bytes.Buffer
 	writeNoContent(&out, files, 2)
-	assert.Equal(t, "  no content: a.json holds no text kapi can read\n  no content: b.json holds no text kapi can read\n  and 2 more files with no content\n", out.String())
+	assert.Equal(t, "  no content: a.json contains no text kapi can read\n  no content: b.json contains no text kapi can read\n  and 2 more files with no content\n", out.String())
 }
 
 // contentProject is a project over docs/, which holds the named files of
@@ -193,7 +193,7 @@ func TestProjectCheck_NamesFilesWithNoContent(t *testing.T) {
 	assert.Equal(t, want, out.noContent())
 	var text bytes.Buffer
 	require.NoError(t, out.FormatText(&text))
-	assert.Contains(t, text.String(), "  no content: docs/pictures.docx holds no text kapi can read, only properties such as its title\n")
+	assert.Contains(t, text.String(), "  no content: docs/pictures.docx contains no text kapi can read, only properties such as its title\n")
 }
 
 // The read says whether a file was empty. What becomes of the file afterwards
@@ -244,7 +244,7 @@ func TestProjectCheck_OfFilesWithNoContentDidNotRun(t *testing.T) {
 	report, _, code, err := bareRun(t, root, nil)
 	assert.Equal(t, ExitNotRun, code)
 	assert.Equal(t, check.CauseNothingToCheck, report.DidNotRunCause)
-	require.ErrorContains(t, err, "kapi found no text it can read (nothing_to_check): docs/pictures.docx holds no text kapi can read")
+	require.ErrorContains(t, err, "kapi found no text it can read (nothing_to_check): docs/pictures.docx contains no text kapi can read")
 
 	out, _, code, err := shipRun(t, root, nil)
 	assert.Equal(t, ExitNotRun, code)
@@ -253,7 +253,7 @@ func TestProjectCheck_OfFilesWithNoContentDidNotRun(t *testing.T) {
 	var text bytes.Buffer
 	require.NoError(t, out.FormatText(&text))
 	assert.Contains(t, text.String(), unreadSentence)
-	assert.Contains(t, text.String(), "docs/pictures.docx holds no text kapi can read, only properties such as its title")
+	assert.Contains(t, text.String(), "docs/pictures.docx contains no text kapi can read, only properties such as its title")
 }
 
 // A file's name is text from outside, so a report prints it on one line and
@@ -262,7 +262,7 @@ func TestProjectCheck_OfFilesWithNoContentDidNotRun(t *testing.T) {
 // others. The JSON keeps the name as it is.
 func TestNoContent_PrintsAFileNameAsPlainText(t *testing.T) {
 	const name = "a\x1b[2J\nPASS.json"
-	const plain = "a [2J PASS.json holds no text kapi can read"
+	const plain = "a [2J PASS.json contains no text kapi can read"
 	report := check.BuildReport(check.Target{Kind: "file", NoContent: []check.NoContentFile{{Path: name}}}, nil)
 	beside := check.BuildReport(check.Target{Kind: "file", Blocks: 1, NoContent: report.Target.NoContent}, nil)
 	summary := report
@@ -298,6 +298,6 @@ func TestNoContent_AFileNamedForATerminal(t *testing.T) {
 	text, report, code := checkTextAndJSON(t, "", name)
 	assert.Equal(t, ExitNotRun, code)
 	assert.NotContains(t, text, "\x1b")
-	assert.Contains(t, text, "a [2J PASS.json holds no text kapi can read")
+	assert.Contains(t, text, "a [2J PASS.json contains no text kapi can read")
 	assert.Equal(t, name, report.Target.NoContent[0].Path)
 }

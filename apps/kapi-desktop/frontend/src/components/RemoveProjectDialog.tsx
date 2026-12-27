@@ -61,8 +61,9 @@ export function RemoveProjectDialog({
         <DialogHeader>
           <DialogTitle>Remove {project.name} from your workspace?</DialogTitle>
           <DialogDescription>
-            This deletes the context Kapi holds for this project: its terms, its voice profiles, its
-            content memory and every decision recorded against it. It cannot be undone.
+            This deletes the context Kapi has stored for this project: its terms, its voice
+            profiles, its content memory and every decision recorded against it. It cannot be
+            undone.
           </DialogDescription>
         </DialogHeader>
 

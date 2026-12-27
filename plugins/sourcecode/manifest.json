@@ -15,7 +15,7 @@
       {
         "name": "sourcecode",
         "display_name": "Source code",
-        "description": "Product copy held in source files, such as package descriptions and installer notes.",
+        "description": "Product copy in source files, such as package descriptions and installer notes.",
         "extensions": [
           ".rb"
         ],

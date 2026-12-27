@@ -78,7 +78,7 @@ export function AIExchangeView({ exchange }: { exchange: AIExchange }) {
               // empty prompt. Saying so beats an empty box that reads as "kapi
               // sent nothing" — which is the one thing it never does.
               <p className="text-[11px] italic text-muted-foreground">
-                {t("This message carried no text this view could render.")}
+                {t("This message has no text that this view can show.")}
               </p>
             )}
           </div>

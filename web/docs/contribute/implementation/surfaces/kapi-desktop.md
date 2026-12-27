@@ -198,15 +198,15 @@ The map drills down from the world to a country, then to its subdivisions, then
 to the project's own places. A breadcrumb built from the place's path shows the
 current level. A place is filled when it contains records. It is hatched when a
 record applies there from a wider place, or from a place made of places that
-covers it. Records at `world` appear as one *Held everywhere* count, with no
+covers it. Records at `world` appear as one *Applies everywhere* count, with no
 hatch over the globe. A declared place is drawn from its own geometry. Without
 geometry, it is drawn as a circle at its centroid. Without a centroid, it is
 listed beside the map. The map flags a declared place whose centroid falls
 outside the outline of its parent place. Places made of places are chips beside
 the map. Hovering over one outlines its members.
 
-The side list shows the records *Here* and the records *Held* through a wider
-place, for each place. Every place in the list is a button with an accessible
+For each place, the side list shows the records *Here* and the records that apply
+through a wider place (*Wider*). Every place in the list is a button with an accessible
 name and count. When the view has up to 30 places, the list shows all of them,
 so you can pick a county by name. In a larger view, such as the world's
 countries, the list shows only the places that contain records, that the map

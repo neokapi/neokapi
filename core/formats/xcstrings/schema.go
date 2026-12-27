@@ -39,7 +39,7 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Type:        "string",
 				Title:       "State for new translations",
 				Default:     "translated",
-				Description: "The state of a translation that is added to the catalog, in a language that has none for the string or in an empty value. A translation the catalog holds keeps its state.",
+				Description: "The state of a translation that is added to the catalog, in a language that has none for the string or in an empty value. A translation already in the catalog keeps its state.",
 			}),
 			"extract_non_translatable_content": schema.Prop(coreschema.PropertySchema{
 				Type:        "boolean",

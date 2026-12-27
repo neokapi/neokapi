@@ -81,7 +81,7 @@ func renderNativeWithRunsOpts(nc *NativeContent, runs []model.Run, opts renderOp
 // such a unit when the reader did not give every code of the body as a run:
 // a code the content lacks may be one the reader never gave, and writing
 // from the runs would then leave it out of the file.
-var errCodesDiffer = errors.New("its inline codes are not the ones the file holds for it, in the same order, so the text cannot be placed among them")
+var errCodesDiffer = errors.New("its inline codes are not the ones the file has for it, in the same order, so the text cannot be placed among them")
 
 // renderNativeVerbatimOpts re-emits a captured body exactly as it was read,
 // with no run substitution. The caller must have established that the model

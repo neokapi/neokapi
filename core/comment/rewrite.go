@@ -336,7 +336,7 @@ func (f *File) address(src []byte, r Rewriter, target Target) (int, *Refusal) {
 		switch {
 		case target.Fingerprint != "":
 			if got := Fingerprint(src, c); got != target.Fingerprint {
-				return 0, refuse(RefusedChanged, "the comment changed since it was checked: %s has fingerprint %s, and the edit carries %s; check the file again",
+				return 0, refuse(RefusedChanged, "the comment changed since it was checked: %s has fingerprint %s, and the edit has %s; check the file again",
 					target.ID, got, target.Fingerprint)
 			}
 		case target.Prose != nil:
@@ -345,7 +345,7 @@ func (f *File) address(src []byte, r Rewriter, target Target) (int, *Refusal) {
 				return 0, refusal
 			}
 			if err != nil || prose != normalizeProse(*target.Prose) {
-				return 0, refuse(RefusedChanged, "the comment changed since it was read: the prose of %s differs from the text the edit carries; read it again", target.ID)
+				return 0, refuse(RefusedChanged, "the comment changed since it was read: the prose of %s differs from the text in the edit; read it again", target.ID)
 			}
 		case target.Lines != nil && *target.Lines != c.Lines:
 			return 0, refuse(RefusedStale, "%s spans lines %d-%d, and was read at lines %d-%d; read the file again",
@@ -360,7 +360,7 @@ func (f *File) address(src []byte, r Rewriter, target Target) (int, *Refusal) {
 			return 0, refuse(RefusedGenerated, "the file is generated, and its generator owns every comment in it")
 		case e.Reason == ReasonBlank:
 		case target.Lines != nil && e.Lines.First <= target.Lines.Last && target.Lines.First <= e.Lines.Last:
-			return 0, refuse(RefusalReason(e.Reason), "lines %d-%d hold %s, which is not prose and is never rewritten", e.Lines.First, e.Lines.Last, describe(e))
+			return 0, refuse(RefusalReason(e.Reason), "lines %d-%d contain %s, which is not prose and is never rewritten", e.Lines.First, e.Lines.Last, describe(e))
 		default:
 			setAside = append(setAside, fmt.Sprintf("%s on lines %d-%d", describe(e), e.Lines.First, e.Lines.Last))
 		}
@@ -468,7 +468,7 @@ func Contain(p Provider, name string, before, after []byte, declared Directives,
 		}
 	}
 	if len(relocated.Comments) != len(located.Comments) || len(relocated.Excluded) != len(located.Excluded) {
-		return nil, refuse(RefusedContainment, "the file holds %d comments and %d set-aside lines before the rewrite and %d and %d after it",
+		return nil, refuse(RefusedContainment, "the file contains %d comments and %d set-aside lines before the rewrite and %d and %d after it",
 			len(located.Comments), len(located.Excluded), len(relocated.Comments), len(relocated.Excluded))
 	}
 	_, ids := located.names()
@@ -493,7 +493,7 @@ func Contain(p Provider, name string, before, after []byte, declared Directives,
 	case rc.Style != c.Style:
 		return nil, refuse(RefusedContainment, "the rewrite turns a %s comment into a %s comment", c.Style, rc.Style)
 	case rc.Subject != c.Subject || rc.Doc != c.Doc:
-		return nil, refuse(RefusedAttachment, "the rewritten comment sits on %s (doc %t), and the comment it replaces sits on %s (doc %t)", rc.Subject, rc.Doc, c.Subject, c.Doc)
+		return nil, refuse(RefusedAttachment, "the rewritten comment is on %s (doc %t), and the comment it replaces is on %s (doc %t)", rc.Subject, rc.Doc, c.Subject, c.Doc)
 	case rc.Deprecated != c.Deprecated:
 		if c.Deprecated {
 			return nil, refuse(RefusedDeprecation, "the text drops the paragraph opening with \"Deprecated: \", which tools read")
@@ -508,7 +508,7 @@ func Contain(p Provider, name string, before, after []byte, declared Directives,
 		if len(added) > 0 {
 			parts = append(parts, "adds "+strings.Join(added, ", "))
 		}
-		return nil, refuse(RefusedStructure, "the text %s; code blocks, links, references and list items stay as the comment holds them", strings.Join(parts, " and "))
+		return nil, refuse(RefusedStructure, "the text %s; code blocks, links, references and list items stay as they are in the comment", strings.Join(parts, " and "))
 	}
 
 	out := &Rewritten{Source: after, Index: index, ID: ids[index], Before: c, After: rc, File: relocated, Changed: !bytes.Equal(before, after)}
@@ -581,7 +581,7 @@ func formatterLeaves(f Formatter, name string, before, after []byte, c, rc Comme
 		switch {
 		case line >= rc.Lines.First && line <= rc.Lines.Last:
 			if !commentWas {
-				return refuse(RefusedFormatter, "%s would change line %d, which holds the rewritten comment, after the rewrite", f.FormatterName(), line)
+				return refuse(RefusedFormatter, "%s would change line %d, which contains the rewritten comment, after the rewrite", f.FormatterName(), line)
 			}
 		case line < rc.Lines.First && !was[line], line > rc.Lines.Last && !was[line-lineDelta]:
 			return refuse(RefusedFormatter, "%s would change line %d after the rewrite, and leaves it as it is before", f.FormatterName(), line)

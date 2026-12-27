@@ -226,7 +226,7 @@ const (
 
 func (e *GovernanceConflictError) Error() string {
 	var b strings.Builder
-	b.WriteString("kapi.yaml was changed here and on the server, and your kapi.yaml does not hold the server's change yet")
+	b.WriteString("kapi.yaml was changed here and on the server, and your kapi.yaml does not have the server's change yet")
 	for i, c := range e.NotTaken[:min(len(e.NotTaken), conflictFields)] {
 		sep := ", "
 		if i == 0 {

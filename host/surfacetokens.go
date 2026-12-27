@@ -120,7 +120,7 @@ func ProposeSurfaceFromTokens(data []byte, file string, opts SurfaceTokenOptions
 	var tokens []designToken
 	collectTokens(root, nil, "", &tokens)
 	if len(tokens) == 0 {
-		return out, fmt.Errorf("%s holds no design tokens: a token is an object with a $value", file)
+		return out, fmt.Errorf("%s contains no design tokens: a token is an object with a $value", file)
 	}
 	slices.SortFunc(tokens, func(a, b designToken) int { return strings.Compare(a.name(), b.name()) })
 	byPath := make(map[string]designToken, len(tokens))

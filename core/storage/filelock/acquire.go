@@ -101,7 +101,7 @@ func acquire(path string, s stop) (*Lock, error) {
 
 // ErrStillHeld is the error AcquireWithin returns for a lock someone else
 // still held when its time ran out.
-var ErrStillHeld = errors.New("still held by another writer")
+var ErrStillHeld = errors.New("still locked by another writer")
 
 // AcquireWithin is Acquire for a caller with no context to give, such as a
 // Close: it waits at most d for the lock, and then returns an error that

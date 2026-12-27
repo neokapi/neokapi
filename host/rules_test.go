@@ -409,7 +409,7 @@ func TestNarrowRuleToACollection(t *testing.T) {
 
 	// A folder reads as the point its files sit at.
 	_, err = app.NarrowRule(t.Context(), RulesNarrowRequest{Actor: person, Project: recipeOf(root), ID: word.ID, To: "docs/"})
-	require.ErrorContains(t, err, "does not hold at docs")
+	require.ErrorContains(t, err, "does not apply at docs")
 
 	// A suggestion is kept before it is narrowed.
 	name := suggestName(t, app, root)
@@ -461,7 +461,7 @@ func TestNarrowRuleRefusesAFolderAtTheProjectsOwnPoint(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = app.NarrowRule(t.Context(), RulesNarrowRequest{Actor: person, Project: recipeOf(root), ID: op.ID, To: "config"})
-	require.ErrorContains(t, err, "sits at the project's own point")
+	require.ErrorContains(t, err, "is at the project's own point")
 	_, err = app.NarrowRule(t.Context(), RulesNarrowRequest{Actor: person, Project: recipeOf(root), ID: op.ID, To: "nowhere"})
 	require.ErrorContains(t, err, "neither a collection of this project nor a folder in it")
 }

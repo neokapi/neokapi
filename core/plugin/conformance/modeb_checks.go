@@ -378,7 +378,7 @@ func checkModeBStdoutClean(ctx context.Context, r *runner) (Status, string, erro
 
 	if _, err := s.initialize(); err != nil {
 		if _, ok := errors.AsType[*json.SyntaxError](err); ok {
-			return Fail, fmt.Sprintf("stdout carries non-JSON output: %v", err), err
+			return Fail, fmt.Sprintf("stdout contains non-JSON output: %v", err), err
 		}
 		return Skip, "the initialize handshake did not complete (see modeB.initialize)", nil
 	}

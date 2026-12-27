@@ -1069,7 +1069,7 @@
       "properties": {
         "level": {
           "title": "Translate After",
-          "description": "What a block's source must reach before its translations are produced: written (its checks pass) or established (a person reviewed it); none holds nothing",
+          "description": "What a block's source must reach before its translations are produced: written (its checks pass) or established (a person reviewed it); none sets no condition",
           "options": {
             "established": {
               "label": "established"
@@ -1611,7 +1611,7 @@
         },
         "elements": {
           "title": "Element rules",
-          "description": "Rules for elements, by element name or by a regular expression in single quotes. Each rule replaces the reader's own rule for that name, and an empty rule removes it. rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. conditions is an [attribute, operator, value] test, or a list of them that must all hold; the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. id_attributes lists the attributes that identify the element. translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes list attributes, or map each to the conditions under which it applies."
+          "description": "Rules for elements, by element name or by a regular expression in single quotes. Each rule replaces the reader's own rule for that name, and an empty rule removes it. rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. conditions is an [attribute, operator, value] test, or a list of them that must all be true; the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. id_attributes lists the attributes that identify the element. translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes list attributes, or map each to the conditions under which it applies."
         },
         "extract_non_translatable_content": {
           "title": "Extract non-translatable content",
@@ -2395,7 +2395,7 @@
         },
         "skip_name_data_references": {
           "title": "Skip name-reference entries",
-          "description": "Exclude designer name-reference entries (those whose name starts with \"\u003e\", e.g. \"\u003e\u003econtrol.Name\") from extraction. These carry WinForms field names, not UI strings."
+          "description": "Exclude designer name-reference entries (those whose name starts with \"\u003e\", e.g. \"\u003e\u003econtrol.Name\") from extraction. These contain WinForms field names, not UI strings."
         }
       },
       "groups": {
@@ -2624,7 +2624,7 @@
         },
         "mark_translated_state": {
           "title": "State for new translations",
-          "description": "The state of a translation that is added to the catalog, in a language that has none for the string or in an empty value. A translation the catalog holds keeps its state."
+          "description": "The state of a translation that is added to the catalog, in a language that has none for the string or in an empty value. A translation already in the catalog keeps its state."
         }
       },
       "groups": {

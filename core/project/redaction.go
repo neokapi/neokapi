@@ -97,7 +97,7 @@ type RedactedPushError struct {
 
 func (e *RedactedPushError) Error() string {
 	return "nothing was sent. " + RecipeFileName + " withholds values with a redaction rule (" + e.At + "), and kapi can't keep them out of everything it sends to a server yet. " +
-		"If the server may hold them, turn the rule off. If not, take the `server:` block out of " + RecipeFileName + " and work on this machine"
+		"If the server may store them, turn the rule off. If not, take the `server:` block out of " + RecipeFileName + " and work on this machine"
 }
 
 // RefuseRedactedPush returns a *RedactedPushError when any declaration in the

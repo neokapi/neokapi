@@ -98,13 +98,13 @@ func TestSynthesizeCode(t *testing.T) {
 	}{
 		{"inside a link", format.CodeSite{Type: "link:hyperlink", Attrs: href, Block: para, Enclosing: []model.Run{link}}, "inside another link"},
 		{"inside a button", format.CodeSite{Type: "link:hyperlink", Attrs: href, Block: para, Enclosing: []model.Run{button}}, "or a button"},
-		{"inside a link the markup holds", format.CodeSite{Type: "link:hyperlink", Attrs: href, Block: inAnchor}, "sits inside an <a> element"},
-		{"around a link", format.CodeSite{Type: "link:hyperlink", Attrs: href, Block: para, Inner: []model.Run{link}}, "hold another link"},
+		{"inside a link the markup holds", format.CodeSite{Type: "link:hyperlink", Attrs: href, Block: inAnchor}, "is inside an <a> element"},
+		{"around a link", format.CodeSite{Type: "link:hyperlink", Attrs: href, Block: para, Inner: []model.Run{link}}, "contain another link"},
 		{"around a button", format.CodeSite{Type: "link:hyperlink", Attrs: href, Block: para, Inner: []model.Run{button}}, "or a button"},
 		{"no href", format.CodeSite{Type: "link:hyperlink", Block: para}, "needs an href"},
 		{"attributes on bold", format.CodeSite{Type: "fmt:bold", Attrs: href, Block: para}, "no attributes"},
-		{"an attribute value", format.CodeSite{Type: "fmt:bold", Block: &model.Block{Type: "alt", IsReferent: true}}, "holds no markup"},
-		{"the document title", format.CodeSite{Type: "fmt:bold", Block: &model.Block{Type: "title"}}, "holds no markup"},
+		{"an attribute value", format.CodeSite{Type: "fmt:bold", Block: &model.Block{Type: "alt", IsReferent: true}}, "cannot contain markup"},
+		{"the document title", format.CodeSite{Type: "fmt:bold", Block: &model.Block{Type: "title"}}, "cannot contain markup"},
 		{"an unknown type", format.CodeSite{Type: "fmt:underline", Block: para}, "no element"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

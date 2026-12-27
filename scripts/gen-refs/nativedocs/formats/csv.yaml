@@ -35,7 +35,7 @@ parameters:
   column_names_row:
     description: 1-based row number containing column names.
     help: |
-      The 1-based row that holds the column names. `0` means auto-detect: row
+      The 1-based row that contains the column names. `0` means auto-detect: row
       1 is used when `has_header` is enabled.
     values: Integer; `0` = auto-detect (default `0`)
   values_start_row:
@@ -62,7 +62,7 @@ parameters:
     examples:
       - "`[0]` uses the first column as the record ID"
   comment_columns:
-    description: 0-based indices of columns holding comments or notes.
+    description: 0-based indices of columns with comments or notes.
     help: |
       The 0-based column indices whose values are recorded as notes on the
       row's translatable blocks rather than extracted as content.

@@ -157,7 +157,7 @@ func (h *navHistory) GoverningAt(ctx context.Context, document, variant string, 
 		return nil, err
 	}
 	if !sel.InProject() {
-		in.Limits = append(in.Limits, "The terms came from a named terms store the operation log does not record, so they are read as that store holds them now.")
+		in.Limits = append(in.Limits, "The terms came from a named terms store the operation log does not record, so they are read as they are in that store now.")
 		in.Rules, err = h.a.resolveTermRules(h.cmd, h.source, string(key.Locale), point)
 		return in, err
 	}
@@ -169,7 +169,7 @@ func (h *navHistory) GoverningAt(ctx context.Context, document, variant string, 
 		in.Rules = sqlterms.RulesFromConcepts(held, model.LocaleID(h.source), key.Locale)
 	}
 	if in.Voice != nil && strings.HasPrefix(in.VoiceSource, "pack:") {
-		in.Limits = append(in.Limits, "The voice is a starter pack, which ships with kapi rather than the log, so it is read as this release holds it.")
+		in.Limits = append(in.Limits, "The voice is a starter pack, which ships with kapi rather than the log, so it is read as it is in this release.")
 	}
 	in.Limits = append(in.Limits, "kapi.yaml is read as it is now: its history is in version control, not the operation log.")
 	return in, nil

@@ -130,7 +130,7 @@ export function layoutGraph(model: GraphModel, width = 1040): Layout {
     placed,
     columns: [
       { x: x0, label: "Content" },
-      { x: x1, label: "Where it sits" },
+      { x: x1, label: "Where it is" },
       { x: x2, label: "What applies there" },
     ],
     recordY,

@@ -454,7 +454,7 @@ func Impact(ctx context.Context, src Sources, change Change) (*ImpactAnswer, err
 	}
 	if split > 0 {
 		ans.Notes = append(ans.Notes,
-			"Some files sit at a point of their own; their approvals are graded at that point, not their collection's.")
+			"Some files are at a point of their own; their approvals are graded at that point, not their collection's.")
 	}
 
 	if err := priceScopes(ctx, src, ans); err != nil {

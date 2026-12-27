@@ -24,7 +24,7 @@ import (
 
 // HistoryNotPulledNote is the line kapi up and kapi status print for a
 // checkout whose translations exist and whose block history records none.
-const HistoryNotPulledNote = "This checkout holds no record of the source its translations were made from; " +
+const HistoryNotPulledNote = "This checkout has no record of the source its translations were made from; " +
 	"run `kapi context sync` to read the project's context before a pass grades them"
 
 // historyNotPulled reports whether any translation the units name exists on

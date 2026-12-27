@@ -284,7 +284,7 @@ export default function CoordinatesScreen() {
                   Alert.alert(
                     t("Confirm"),
                     t(
-                      "This confirms it as it stands now, for the whole team. You see later changes here.",
+                      "This confirms it as it is now, for the whole team. You see later changes here.",
                     ),
                     [
                       { text: t("Cancel"), style: "cancel" },

@@ -635,7 +635,7 @@ func (a *App) readWithExtents(ctx context.Context, path string, content []byte, 
 		return scopedRead{}, readErr
 	}
 	if store == nil {
-		out.unlocated = fmt.Errorf("the %s format keeps no record of where its content sits in the file", fmtName)
+		out.unlocated = fmt.Errorf("the %s format keeps no record of where its content is in the file", fmtName)
 		return out, nil
 	}
 	if err := store.Flush(); err != nil {

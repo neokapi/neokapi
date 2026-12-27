@@ -187,7 +187,7 @@ func runFlowAction(cmd *cobra.Command, action project.ActionConfig, proj *projec
 		// Only a pass whose flow holds a check step reports, so a run that
 		// reported nothing checked none of the content it ran over.
 		cause := check.CauseContentNotChecked
-		notRunErr = fmt.Errorf("flow %q holds no check step: %s (%s)",
+		notRunErr = fmt.Errorf("flow %q has no check step: %s (%s)",
 			flowName, check.CauseSummary(cause), cause)
 	case len(notRun) > 0:
 		cause := notRun[0].DidNotRunCause

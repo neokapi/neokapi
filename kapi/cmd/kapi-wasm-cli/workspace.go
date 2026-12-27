@@ -363,7 +363,7 @@ func importWorkspace(ctx context.Context, root string, data []byte) (*workspaceI
 	for _, c := range pkg.Contexts {
 		dir := filepath.Join(root, filepath.FromSlash(c.Project))
 		if _, err := os.Stat(filepath.Join(dir, project.RecipeFileName)); err != nil {
-			return nil, fmt.Errorf("the package carries the context of %s, and the package holds no %s there", dir, project.RecipeFileName)
+			return nil, fmt.Errorf("the package contains the context of %s, and no %s for it", dir, project.RecipeFileName)
 		}
 		inner, err := kpz.Unmarshal(c.Data)
 		if err != nil {

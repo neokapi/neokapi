@@ -18,7 +18,7 @@ func NewStatusCmd(a *App) *cobra.Command {
 		GroupID: "work",
 		Short:   "Show how ready the project's content is against its gates",
 		Long: `Show how far the project's content has progressed and whether it clears the
-project's gates: a derived dashboard, like git status. The standing is
+project's gates: a derived dashboard, like git status. The status is
 recomputed from the working tree on every run; nothing is tracked as state.
 
 A project with target languages also gets per-language coverage: for each
@@ -30,7 +30,7 @@ This is the informational counterpart to 'kapi check --ship' (the quality
 gate), and it never fails.
 
 Text output lists the first 50 rows of the grid and of the --review worklist,
-and counts the rest. --all lists every row; --json always carries every row.`,
+and counts the rest. --all lists every row; --json always includes every row.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return a.RunStatus(cmd, args) },
 	}

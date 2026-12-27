@@ -430,7 +430,7 @@ The profile is written to a temporary file, your editor opens it, and what you
 save is checked the way 'kapi voice validate' checks a file. A profile that
 reads cleanly goes into the store as one recorded change, which 'kapi context
 log' shows beside everything else recorded in the project. The temporary file
-goes; the store holds the result.
+is deleted; the store contains the result.
 
 The document states the profile entire, so a section you delete is gone from the
 profile, including 'constraints:'. An editor that exits with an error, and a

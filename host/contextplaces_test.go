@@ -78,7 +78,7 @@ func TestContextPlaces_FormatText(t *testing.T) {
 	}{
 		{ContextPlaces{Declared: true}, "This project declares no places. Look one up with `kapi context places <query>`.\n"},
 		{ContextPlaces{Query: "atlantis"}, "No place matches \"atlantis\".\n"},
-		{ContextPlaces{Within: "no-03"}, "No place sits directly within no-03.\n"},
+		{ContextPlaces{Within: "no-03"}, "No place is directly within no-03.\n"},
 		{ContextPlaces{Query: "a", Places: []ContextPlace{{ID: "ad", Name: "Andorra", Type: "country", Path: []string{"world", "europe", "southern-europe", "ad"}}}, Total: 40}, "ad  Andorra  country  world › europe › southern-europe › ad\n1 of 40 matches; narrow the query or add --within.\n"},
 	} {
 		out.Reset()

@@ -50,7 +50,7 @@ func TestBuildPushContext_ReportsTheDefaultVoiceItDoesNotCarry(t *testing.T) {
 	require.NotNil(t, brand, "the bound voice is reported")
 	assert.Equal(t, "Acme Voice", brand.Name)
 	assert.Equal(t, "skipped", brand.Action)
-	assert.Contains(t, brand.Reason, "no named collection carries it")
+	assert.Contains(t, brand.Reason, "no named collection has it")
 }
 
 // A recipe of bare entries that binds a voice this machine's store does not
@@ -60,5 +60,5 @@ func TestBuildPushContext_RefusesADefaultVoiceTheStoreDoesNotHold(t *testing.T) 
 
 	_, _, err := BuildPushContext(t.Context(), app, proj, false)
 	require.ErrorIs(t, err, host.ErrVoiceProfileNotFound)
-	assert.Contains(t, err.Error(), "does not hold it")
+	assert.Contains(t, err.Error(), "does not contain it")
 }

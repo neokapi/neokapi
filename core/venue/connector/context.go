@@ -140,9 +140,9 @@ func WriteOutsideRegion(w io.Writer, names []string) {
 	switch len(names) {
 	case 0:
 	case 1:
-		fmt.Fprintf(w, "1 term is outside the region you manage: %s. The change that holds it is saved as a suggestion, and a reviewer decides. Terms you change apart from it take effect.\n", names[0])
+		fmt.Fprintf(w, "1 term is outside the region you manage: %s. The change that contains it is saved as a suggestion, and a reviewer decides. Terms you change apart from it take effect.\n", names[0])
 	default:
-		fmt.Fprintf(w, "%d terms are outside the region you manage: %s. The changes that hold them are saved as suggestions, and a reviewer decides. Terms you change apart from them take effect.\n",
+		fmt.Fprintf(w, "%d terms are outside the region you manage: %s. The changes that contain them are saved as suggestions, and a reviewer decides. Terms you change apart from them take effect.\n",
 			len(names), strings.Join(names, "; "))
 	}
 }

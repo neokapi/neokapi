@@ -189,7 +189,7 @@ func TestContextSessionSummary_DefaultFallsBackToTheLatestSession(t *testing.T) 
 	assert.Equal(t, 1, out.Observed)
 	assert.Zero(t, out.Checked)
 	assert.Equal(t,
-		"Session "+recorded.Session+", the latest in the project's log (no session holds a check run), last recorded "+
+		"Session "+recorded.Session+", the latest in the project's log (no session has a check run), last recorded "+
 			out.Last+".",
 		out.Chosen)
 }
@@ -204,7 +204,7 @@ func TestContextSessionSummary_DefaultWithAnEmptyLog(t *testing.T) {
 	t.Logf("context_session_summary (empty log): %s", raw)
 	assert.Equal(t, contextSessionOutput{Report: noSessionReport}, out)
 	assert.Equal(t,
-		"The project's log holds no session's operations yet: the edit hook records one "+
+		"The project's log contains no session's operations yet: the edit hook records one "+
 			"each time it checks a file an assistant edited, and the Stop hook each time it runs the project's "+
 			"checks at the end of an assistant turn.",
 		out.Report)

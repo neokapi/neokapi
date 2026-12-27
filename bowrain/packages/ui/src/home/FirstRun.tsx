@@ -84,7 +84,7 @@ export function FirstRun({
               <h3 className="text-base font-semibold">Create or import a project</h3>
             </div>
             <p className="mb-5 text-sm leading-relaxed text-muted-foreground">
-              A project holds your files, languages, and translation state. Create one, then add
+              A project contains your files, languages, and translation state. Create one, then add
               JSON, XLIFF, PO, Office documents, or any other supported format.
             </p>
             <div

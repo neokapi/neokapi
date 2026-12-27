@@ -90,7 +90,7 @@ func TestProposeSurfaceFromTokens_Refusals(t *testing.T) {
 		name, data, id, want string
 	}{
 		{"not JSON", `{`, "phone", "read t.json as a design tokens file"},
-		{"no tokens", `{"color": {"red": "#f00"}}`, "phone", "holds no design tokens"},
+		{"no tokens", `{"color": {"red": "#f00"}}`, "phone", "contains no design tokens"},
 		{"nothing a surface holds", `{"color": {"$type": "color", "red": {"$value": "#f00"}}}`, "phone", "states no font family"},
 		{"an id that is not a slug", `{"font": {"$type": "fontFamily", "body": {"$value": "Inter"}}}`, "Design Tokens", "is not a slug"},
 		{"an alias to nothing", `{"font": {"$type": "fontFamily", "body": {"$value": "{font.missing}"}}}`, "phone", "states no font family"},

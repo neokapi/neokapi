@@ -51,7 +51,7 @@ func TestContextRules_KeepTheEntryAChangeWasMadeAt(t *testing.T) {
 		Actor: agentIn("s1"), Project: recipeOf(root), From: "Bok", To: "Bestill", Evidence: at, Suggest: true,
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `locales/nb/messages.po holds "Bok" at library/Book as well as at button/Book`)
+	assert.Contains(t, err.Error(), `locales/nb/messages.po contains "Bok" at library/Book as well as at button/Book`)
 	assert.Contains(t, err.Error(), "record the correction without the rule")
 
 	_, err = app.RecordContextObservation(t.Context(), ContextObserveRequest{

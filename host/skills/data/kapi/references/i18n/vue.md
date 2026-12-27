@@ -11,8 +11,8 @@ scores in [frameworks.yaml](frameworks.yaml)).
 **Opinionated defaults:** plain Vue 3 → **vue-i18n** (v11+, Composition API).
 Nuxt → **@nuxtjs/i18n** (v10); never hand-roll vue-i18n inside Nuxt; the
 module owns routing, detection, and SEO. Both are T2 because keys are invented
-by hand and there is no first-party extractor. The lint stack below is what
-holds the grade, so install it in the same change as adoption. Never adopt the
+by hand and there is no first-party extractor. The grade depends on the
+lint stack below, so install it in the same change as adoption. Never adopt the
 Legacy (Options) API in new code: it is deprecated in v11 and removed in v12.
 
 ## vue-i18n: T2 (recommended for plain Vue 3)
@@ -79,13 +79,13 @@ Legacy (Options) API in new code: it is deprecated in v11 and removed in v12.
   kapi run translate-qa -i i18n/locales/en.json --target-lang fr --json
   ```
   Then add the new locale to `locales: [{ code: 'fr', file: 'fr.json' }]` in
-  the module config. kapi writes the catalog; the module won't see it until
+  the module config. kapi writes the catalog; the module won't load it until
   it is declared.
 - **Footguns:** every major migration has broken something: v8→v9 moved the
   directory layout under `i18n/`, v9→v10 changed redirect behavior
   (`prefix` + `redirectOn: 'root'` no longer redirects non-root paths) and
-  deprecated Legacy API mode. Your vue-i18n major is chosen for you by the
-  module version. Plurals are Intlify format, not ICU (inherited).
+  deprecated Legacy API mode. The module version sets your vue-i18n
+  major. Plurals are Intlify format, not ICU (inherited).
 
 ## Verify (both stacks)
 

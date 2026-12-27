@@ -199,7 +199,7 @@ func CheckReplaces(concepts []termtypes.Concept, d Decision) error {
 	d.Locale = model.NormalizeLocale(d.Locale)
 	named := IndexOfConcept(concepts, d.Replaces, d.Locale)
 	if named < 0 {
-		return fmt.Errorf("term %q: replaces names %q, and the project's terms hold no such term. "+
+		return fmt.Errorf("term %q: replaces names %q, and the project's terms contain no such term. "+
 			"To avoid a word, give it the status forbidden, with replacement for the word to write", d.Text, d.Replaces)
 	}
 	held := IndexOfTerm(concepts, d.Text, d.Locale)

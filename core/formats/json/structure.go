@@ -48,7 +48,7 @@ func (w *Writer) EditStructure(doc []byte, edits []format.StructuralEdit) ([]byt
 				return nil, serr
 			}
 			if !d.IsString(m) {
-				return nil, format.StructureErrorf(i, format.StructureUnsupported, "%s holds no text value, so no block is there to remove", m.Path)
+				return nil, format.StructureErrorf(i, format.StructureUnsupported, "%s has no text value, so no block is there to remove", m.Path)
 			}
 			doc = d.Delete(m)
 			delete(inserted, m.Path)
@@ -212,7 +212,7 @@ func checkInserted(doc []byte, inserted map[string]int) error {
 			return serr
 		}
 		if !d.IsString(m) {
-			return format.StructureErrorf(i, format.StructureUnsupported, "%s would not hold a text value", path)
+			return format.StructureErrorf(i, format.StructureUnsupported, "%s would not have a text value", path)
 		}
 	}
 	return nil

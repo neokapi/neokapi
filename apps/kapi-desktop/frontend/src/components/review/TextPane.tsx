@@ -363,7 +363,7 @@ export function TextPane({
                 language: localeLabel(item.locale),
               },
             })}
-            {...(isSource && { reapplyLabel: t("Approve the text as it stands") })}
+            {...(isSource && { reapplyLabel: t("Approve the text as it is") })}
             onReapply={() => void decideAgain()}
             onDiscard={() => void decisions.discard()}
           />

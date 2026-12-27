@@ -58,7 +58,7 @@ export function NeighbourhoodCard({
       ? t("Reading the document…")
       : t("The blocks around this one could not be read.")
     : around === 0
-      ? t("This block stands alone in its document.")
+      ? t("This is the only block in its document.")
       : t("{before} before, {after} after", { before: before.length, after: after.length });
 
   return (

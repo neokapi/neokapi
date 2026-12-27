@@ -458,7 +458,7 @@ func EncodeSegment(ops []Op) ([]byte, error) {
 		}
 		if len(op.Payload) > 0 {
 			if !json.Valid(op.Payload) {
-				return nil, fmt.Errorf("workspace: %s %s carries a payload that is not JSON", op.Kind, ShortOpID(op.ID))
+				return nil, fmt.Errorf("workspace: %s %s has a payload that is not JSON", op.Kind, ShortOpID(op.ID))
 			}
 			line.Payload = op.Payload
 		}
@@ -585,7 +585,7 @@ func (s *Sync) fetch(ctx context.Context, db *storage.DB) ([]string, error) {
 	}
 	err = GetEach(ctx, s.remote, unseen, func(name string, data []byte) error {
 		if len(data) > MaxBlobSize {
-			return fmt.Errorf("workspace: %s holds %d bytes, over the %d a segment may", name, len(data), MaxBlobSize)
+			return fmt.Errorf("workspace: %s has %d bytes, over the %d a segment may", name, len(data), MaxBlobSize)
 		}
 		ops, err := DecodeSegment(data, s.key)
 		if err != nil {
@@ -1413,7 +1413,7 @@ func (s *Sync) fetchBlob(ctx context.Context, ref string) error {
 // what its address names.
 func (s *Sync) keepBlob(ctx context.Context, ref string, data []byte) error {
 	if BlobAddress(data) != ref {
-		return fmt.Errorf("workspace: blob %s on the remote does not hold the bytes its name stands for", ref)
+		return fmt.Errorf("workspace: blob %s on the remote does not contain the bytes its name was made from", ref)
 	}
 	_, err := s.w.PutBlob(ctx, data)
 	return err

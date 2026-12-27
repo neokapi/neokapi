@@ -374,7 +374,7 @@ func TestAFileWhoseLanguageCantBeReadIsLeftAsItIs(t *testing.T) {
 	err = a.ExecuteUp(cmd, recipe)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "3 translated files")
-	assert.Contains(t, printed.String(), "po/pt.po can't be read for the language it holds, so po/app.pot gets no pt translation there")
+	assert.Contains(t, printed.String(), "po/pt.po can't be read for its language, so po/app.pot gets no pt translation there")
 	assert.Equal(t, brazilian, fileText(t, filepath.Join(dir, "po", "pt.po")))
 	assert.NotContains(t, fileText(t, filepath.Join(dir, "po", "de.po")), `msgstr ""`+"\n\n"+`msgid "Open"`)
 

@@ -5,7 +5,7 @@ scores in [frameworks.yaml](frameworks.yaml)).
 
 | Stack | Grade | One-liner |
 |---|---|---|
-| **react-i18next + expo-localization / react-native-localize** | **T2** | The de-facto default; holds T2 only with i18next-cli + iOS Intl polyfills. |
+| **react-i18next + expo-localization / react-native-localize** | **T2** | The de-facto default; T2 only with i18next-cli + iOS Intl polyfills. |
 | Lingui | T2 | Source-as-key macros, real extraction, ICU, ~3KB runtime; smaller ecosystem. |
 
 No vendor recommendation exists (Meta ships nothing), so **the RN i18n stack
@@ -63,7 +63,7 @@ the web-side setups).
     static keys or an explicit key map.
   - Polyfill weight/perf on iOS, hence `polyfill-force` + per-locale data
     rather than the blanket polyfills.
-  - OTA-updated JS bundles carry catalogs that can drift from store-listing
+  - OTA-updated JS bundles contain catalogs that can drift from store-listing
     language metadata and the per-app language declarations, so update both
     when adding a locale.
   - TS slows down on huge typed catalogs; split namespaces.

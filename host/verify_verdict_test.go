@@ -53,7 +53,7 @@ func TestShip_ANoContentGateDidNotRun(t *testing.T) {
 		assert.Equal(t, ExitNotRun, ExitCode(cmd, runErr))
 		assert.Contains(t, buf.String(), "DID NOT RUN")
 		assert.Contains(t, buf.String(), "Did not run: kapi found no text it can read. (nothing_to_check)")
-		assert.Contains(t, buf.String(), "content.json holds no text kapi can read")
+		assert.Contains(t, buf.String(), "content.json contains no text kapi can read")
 		assert.NotContains(t, buf.String(), "NO CONTENT")
 	}
 }

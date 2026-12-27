@@ -134,7 +134,7 @@ func (r ContextImport) FormatText(w io.Writer) error {
 			_, err = fmt.Fprintf(w, "Nothing to read: %s already in the store at these bytes.\n",
 				pluralUnit(r.Unchanged, "source", "sources"))
 		} else {
-			_, err = fmt.Fprintf(w, "Nothing to read: %s holds no context.\n", r.Dir)
+			_, err = fmt.Fprintf(w, "Nothing to read: %s contains no context.\n", r.Dir)
 		}
 		if err != nil {
 			return err

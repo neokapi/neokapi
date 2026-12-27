@@ -288,7 +288,7 @@ func execNotTrustedError(recipePath string, surface execSurface, why string) err
 // printExecTrustPrompt states the facts the answer depends on: which recipe,
 // what it would run, and what those commands would have access to.
 func printExecTrustPrompt(w io.Writer, recipePath string, surface execSurface) {
-	fmt.Fprintf(w, "\n%s runs commands chosen by the project:\n\n", recipePath)
+	fmt.Fprintf(w, "\n%s runs commands set by the project:\n\n", recipePath)
 	fmt.Fprintln(w, formatExecSites(surface.Sites))
 	fmt.Fprint(w, "\n"+formatExecCoverage(surface, execTrustKey(recipePath)))
 	fmt.Fprintln(w, "They run with your privileges and your environment, including any provider")
@@ -353,7 +353,7 @@ func (a *App) checkExecToolAllowed(toolName string) error {
 	if decision, found := lookupExecTrust(recipePath, surface.Digest); found && decision == execTrustAllow {
 		return nil
 	}
-	return execNotTrustedError(recipePath, surface, fmt.Sprintf("the %q step has not been approved as the project stands now", toolName))
+	return execNotTrustedError(recipePath, surface, fmt.Sprintf("the %q step has not been approved as the project is now", toolName))
 }
 
 // execTrustAnswer is the project a decision in this process covered: the

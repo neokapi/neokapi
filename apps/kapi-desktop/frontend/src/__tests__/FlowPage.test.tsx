@@ -116,7 +116,7 @@ describe("FlowPage", () => {
   // does not run.
   it("shows a loaded parallel group as invalid in both views", async () => {
     const refusal =
-      "step[1] holds a parallel: list (qa, word-count), and flow steps run in order, one after another: list those tools as ordered steps";
+      "step[1] has a parallel: list (qa, word-count), and flow steps run in order, one after another: list those tools as ordered steps";
     renderPage({
       steps: [
         { tool: "translate" },

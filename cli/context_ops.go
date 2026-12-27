@@ -54,10 +54,11 @@ never fails their build.
 
 Every note is a suggestion. Checks report it, no check fails on it, and a
 person decides about it with "kapi context review". Say where you saw it with
---seen-in and --quote. A note holds where its evidence sits; --point narrows
-that one axis at a time to a value inside it, such as --point market=no, and
---valid-from and --valid-to bound how long it holds. Take back a note of your own that was wrong with
---withdraw <id>, in the session that recorded it.`,
+--seen-in and --quote. A note applies at the point its evidence comes from;
+--point narrows that one axis at a time to a value inside it, such as
+--point market=no, and --valid-from and --valid-to set the period in which it
+applies. Take back a note of your own that was wrong with --withdraw <id>, in
+the session that recorded it.`,
 		Example: "  kapi context note \"the docs address the reader as you\"\n" +
 			"  kapi context note --term Quickcast --instead-of \"Quick cast\" \\\n" +
 			"    --seen-in README.md --quote \"Quickcast forecasts the next hour.\"\n" +
@@ -159,9 +160,9 @@ that one axis at a time to a value inside it, such as --point market=no, and
 	cmd.Flags().Bool("advisory", false, "with --suggest: make that rule report without failing a check once kept")
 	cmd.Flags().StringSlice("seen-in", nil, "a file you saw it in, or the change was made in (repeatable)")
 	cmd.Flags().String("quote", "", "the wording you saw")
-	cmd.Flags().StringArray("point", nil, "narrow where it holds, as axis=value within where the evidence sits, such as market=no (repeatable)")
-	cmd.Flags().String("valid-from", "", "it holds from this date (2006-01-02) or instant on")
-	cmd.Flags().String("valid-to", "", "it holds until this date (2006-01-02) or instant, not including it")
+	cmd.Flags().StringArray("point", nil, "narrow where it applies, as axis=value within the point the evidence comes from, such as market=no (repeatable)")
+	cmd.Flags().String("valid-from", "", "it applies from this date (2006-01-02) or instant on")
+	cmd.Flags().String("valid-to", "", "it applies until this date (2006-01-02) or instant, not including it")
 	cmd.Flags().String("withdraw", "", "take back a note of your own by its id")
 	cmd.Flags().String("why", "", "what the person said about the change, or what was wrong with the note withdrawn")
 	AddProjectFlag(cmd)
@@ -175,8 +176,8 @@ func newContextLogCmd(a *App) *cobra.Command {
 		Long: `List what has been noted, imported and decided about this project's
 context, newest first.
 
-Each line carries an id, when it happened, who did it, what it was about and
-where it stands: suggested and waiting for a person, established and in force,
+Each line has an id, when it happened, who did it, what it was about and its
+status: suggested and waiting for a person, established and in force,
 contested by another rule, or withdrawn, dropped or reset.
 
 "--session this" is an assistant reading back what its own run recorded, which
@@ -186,7 +187,7 @@ id to see that rule or fact and every decision about it, the history Kapi
 Desktop's Explore shows for it.
 
 Text output lists the 50 most recent operations and counts the rest, unless
-you set --limit. --all lists every operation; --json always carries
+you set --limit. --all lists every operation; --json always includes
 every operation.`,
 		Example: "  kapi context log --session this\n" +
 			"  kapi context log --status suggested\n" +
@@ -253,13 +254,13 @@ every operation.`,
 func newContextResetCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "reset --before <session | date | id>",
-		Short: "Go back to how the context stood at an earlier point",
-		Long: `Go back to how this project's context stood at an earlier point: before an
+		Short: "Go back to how the context was at an earlier point",
+		Long: `Go back to how this project's context was at an earlier point: before an
 assistant's session started, before a date or a moment, or before one entry in
 "kapi context log".
 
 Everything recorded from that point on is set aside: it no longer applies, and
-the project's terms, approved wording and voice are rebuilt as they stood.
+the project's terms, approved wording and voice are rebuilt as they were.
 Nothing is erased. What was set aside stays in the log, and the reset is
 recorded too, so a later reset to before it brings everything back.
 
@@ -333,7 +334,7 @@ func pointFrom(values []string) (map[string]string, error) {
 			return nil, fmt.Errorf("--point takes axis=value, such as --point market=no, not %q", v)
 		}
 		if held, twice := out[name]; twice && held != value {
-			return nil, fmt.Errorf("--point sets %s twice (%s and %s): a note holds at one value per axis", name, held, value)
+			return nil, fmt.Errorf("--point sets %s twice (%s and %s): a note applies at one value per axis", name, held, value)
 		}
 		out[name] = value
 	}

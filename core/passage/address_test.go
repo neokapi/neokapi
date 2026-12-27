@@ -60,7 +60,7 @@ func TestRequestRefusesAnAddress(t *testing.T) {
 	}{
 		{"an unknown field", `{"doc":"a.md","key":"u-1"}`, "key"},
 		{"no document", `{"block":"u-1"}`, "name the document"},
-		{"words with no block", `{"doc":"a.md","words":"hello"}`, "name the block that holds the words"},
+		{"words with no block", `{"doc":"a.md","words":"hello"}`, "give the block that contains the words"},
 		{"an occurrence of nothing", `{"doc":"a.md","block":"u-1","occurrence":2}`, "name the words"},
 		{"a negative occurrence", `{"doc":"a.md","block":"u-1","words":"x","occurrence":-1}`, "counts from 1"},
 		{"an edition that is no language", `{"doc":"a.md","block":"u-1","edition":"not a language"}`, "edition"},

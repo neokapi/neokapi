@@ -270,7 +270,7 @@ export function VoiceProfileEditor({
         </h3>
         <p className="text-sm text-muted-foreground">
           {t(
-            "Word rules are terms, held in the project's terms beside this voice. A voice holds tone, style, patterns and examples.",
+            "Word rules are terms. They are in the project's terms, beside this voice. A voice contains tone, style, patterns and examples.",
           )}
         </p>
       </section>

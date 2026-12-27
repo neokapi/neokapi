@@ -47,7 +47,7 @@ func ruleWindow(from, to string) (*time.Time, *time.Time, error) {
 		}
 	}
 	if start != nil && end != nil && !end.After(*start) {
-		return nil, nil, fmt.Errorf("valid_to %s is not after valid_from %s: the window holds from valid_from up to, and not including, valid_to",
+		return nil, nil, fmt.Errorf("valid_to %s is not after valid_from %s: the window goes from valid_from up to, and not including, valid_to",
 			strings.TrimSpace(to), strings.TrimSpace(from))
 	}
 	return start, end, nil
@@ -69,7 +69,7 @@ func withWindow(scope contextop.Scope, from, to string) (contextop.Scope, error)
 	// One bound may arrive now and the other have been set when the rule was
 	// recorded; together they must still leave a window that holds somewhere.
 	if scope.ValidFrom != nil && scope.ValidTo != nil && !scope.ValidTo.After(*scope.ValidFrom) {
-		return scope, fmt.Errorf("the rule would hold from %s up to %s, which is no time at all: give a valid_to after %s, or a valid_from before %s",
+		return scope, fmt.Errorf("the rule would apply from %s up to %s, which is no time at all: give a valid_to after %s, or a valid_from before %s",
 			scope.ValidFrom.Format(time.DateOnly), scope.ValidTo.Format(time.DateOnly),
 			scope.ValidFrom.Format(time.DateOnly), scope.ValidTo.Format(time.DateOnly))
 	}
@@ -109,23 +109,23 @@ func (s *contextOpsSession) narrowScope(scope contextop.Scope, point map[string]
 			return scope, errors.New("a point is an axis and a value, such as market=no")
 		}
 		if name == project.ProductAxis || name == project.ChannelAxis {
-			return scope, fmt.Errorf("%s=%s: the %s comes from the file the evidence was seen in, so name a file that sits there as the evidence (--seen-in, or path)",
+			return scope, fmt.Errorf("%s=%s: the %s comes from the file the evidence was seen in, so give a file at that value as the evidence (--seen-in, or path)",
 				name, value, name)
 		}
 		if _, held := out[name]; s.proj != nil && !declared[name] && !held {
 			known := s.proj.DeclaredAxisNames()
 			if len(known) == 0 {
-				return scope, fmt.Errorf("%s=%s: kapi.yaml declares no axis called %s, so no content sits on it and the rule would apply nowhere. "+
+				return scope, fmt.Errorf("%s=%s: kapi.yaml declares no axis called %s, so no content is on it and the rule would apply nowhere. "+
 					"Declare it under defaults.coordinates or a collection's coordinates first", name, value, name)
 			}
-			return scope, fmt.Errorf("%s=%s: kapi.yaml declares no axis called %s, so no content sits on it and the rule would apply nowhere. "+
+			return scope, fmt.Errorf("%s=%s: kapi.yaml declares no axis called %s, so no content is on it and the rule would apply nowhere. "+
 				"The axes it declares are %s", name, value, name, strings.Join(known, ", "))
 		}
 		if err := space.Validate(name, value); err != nil {
 			return scope, fmt.Errorf("%s=%s: %w", name, value, err)
 		}
 		if held, ok := out[name]; ok && !space.Contains(name, held, value) {
-			return scope, fmt.Errorf("%s=%s: the evidence sits at %s=%s, and a note may narrow where it holds, never widen it. "+
+			return scope, fmt.Errorf("%s=%s: the evidence is at %s=%s, and a note may narrow where it applies, never widen it. "+
 				"Name a value within %s, or record it there and ask a person to widen it with `kapi context review --keep <id> --widen-to %s`",
 				name, value, name, held, held, termtext.ShellArg(name))
 		}

@@ -11,7 +11,7 @@ const day = (iso: string) =>
 describe("the rules that hold in every project", () => {
   it("reads each rule as a sentence with who decided it, where and when", () => {
     render(<WorkspaceRules rules={WORKSPACE_RULES} />);
-    expect(screen.getByText("Holds in every project")).toBeInTheDocument();
+    expect(screen.getByText("Applies in every project")).toBeInTheDocument();
     const rows = all("workspace-rule");
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain("Write sign in, not log in");
@@ -24,6 +24,6 @@ describe("the rules that hold in every project", () => {
   it("draws nothing when no rule holds in every project", () => {
     render(<WorkspaceRules rules={[]} />);
     expect(all("workspace-rules")).toHaveLength(0);
-    expect(screen.queryByText("Holds in every project")).not.toBeInTheDocument();
+    expect(screen.queryByText("Applies in every project")).not.toBeInTheDocument();
   });
 });

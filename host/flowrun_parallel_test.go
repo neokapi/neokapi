@@ -34,7 +34,7 @@ func TestRunFlowAllLocales_RefusesAParallelStep(t *testing.T) {
 	}, func(FlowRunEvent) {})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(),
-		`flow "review": step[1] holds a parallel: list (qa, placeholder-check), and flow steps run in order`)
+		`flow "review": step[1] has a parallel: list (qa, placeholder-check), and flow steps run in order`)
 	assert.NotContains(t, err.Error(), "unknown tool")
 
 	_, statErr := os.Stat(filepath.Join(dir, "out"))

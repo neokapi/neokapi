@@ -139,7 +139,7 @@ export type SetContentOp = {
    * the content with inline codes as the <x id="…"/> placeholders a read shows
    */
   text?: string;
-  /** the content as runs; a code carries type and attributes and never data */
+  /** the content as runs; a code has a type and attributes and never data */
   runs?: ChangeRun[];
   /**
    * a plural form or select case to replace instead of the whole edition, for
@@ -377,7 +377,7 @@ export interface TermOp {
   /** the wording to use instead of a discouraged term */
   replacement?: string;
   /**
-   * a term the project already holds, or the id of its concept; the new term
+   * a term the project already has, or the id of its concept; the new term
    * joins that concept
    */
   replaces?: string;
@@ -522,7 +522,7 @@ export type TextEdit = {
   path?: RunPath;
   /**
    * the text to match, in placeholder form: inline codes have zero width unless
-   * a <x id="…"/> token stands for one
+   * a <x id="…"/> token represents one
    */
   find?: string;
   /**
@@ -563,7 +563,7 @@ export type TextSelection = {
   path?: RunPath;
   /**
    * the text to match, in placeholder form: inline codes have zero width unless
-   * a <x id="…"/> token stands for one
+   * a <x id="…"/> token represents one
    */
   find?: string;
   /**
@@ -607,7 +607,7 @@ export type EditionContent = {
    * the content with inline codes as the <x id="…"/> placeholders a read shows
    */
   text?: string;
-  /** the content as runs; a code carries type and attributes and never data */
+  /** the content as runs; a code has a type and attributes and never data */
   runs?: ChangeRun[];
 } & (
   | { text: string; runs?: never }
