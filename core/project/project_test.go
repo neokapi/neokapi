@@ -661,13 +661,13 @@ func TestLoad_RejectsFileBindings(t *testing.T) {
 		{
 			name: "voice as a bare path",
 			body: "defaults:\n  voice: context/voice.yaml\n",
-			want: []string{"defaults.voice:", `"context/voice.yaml" names a file`,
+			want: []string{"defaults.voice:", `"context/voice.yaml" is a file`,
 				"Remove it", "`kapi store import context`", "binds the voice it brings here by name"},
 		},
 		{
 			name: "voice.profile_file",
 			body: "defaults:\n  voice:\n    profile_file: .kapi/voice.yaml\n",
-			want: []string{"defaults.voice:", `".kapi/voice.yaml" names a file`,
+			want: []string{"defaults.voice:", `".kapi/voice.yaml" is a file`,
 				"`kapi store import`,"},
 		},
 		{
@@ -679,12 +679,12 @@ func TestLoad_RejectsFileBindings(t *testing.T) {
 		{
 			name: "voice as a bare file name",
 			body: "defaults:\n  voice: voice.yaml\n",
-			want: []string{"defaults.voice:", `"voice.yaml" names a file`, "`kapi store import .`"},
+			want: []string{"defaults.voice:", `"voice.yaml" is a file`, "`kapi store import .`"},
 		},
 		{
 			name: "defaults.terms_source",
 			body: "defaults:\n  terms_source: context/terms.json\n",
-			want: []string{"defaults.terms_source:", `"context/terms.json" names a file`,
+			want: []string{"defaults.terms_source:", `"context/terms.json" is a file`,
 				"`kapi store import context`", "termstore: <name>"},
 		},
 		{
@@ -695,12 +695,12 @@ func TestLoad_RejectsFileBindings(t *testing.T) {
 		{
 			name: "a termstore that is a path",
 			body: "profiles:\n  acme:\n    channels: [docs]\n    termstore: .kapi/profiles/acme/terms.json\n",
-			want: []string{"profiles.acme.termstore:", "names a file", "binds a terms store by name"},
+			want: []string{"profiles.acme.termstore:", `terms.json" is a file`, "binds a terms store by name"},
 		},
 		{
 			name: "a termstore that is a database file",
 			body: "profiles:\n  acme:\n    channels: [docs]\n    termstore: acme-terms.db\n",
-			want: []string{"profiles.acme.termstore:", `"acme-terms.db" names a file`},
+			want: []string{"profiles.acme.termstore:", `"acme-terms.db" is a file`},
 		},
 	}
 	for _, tt := range tests {

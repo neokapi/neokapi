@@ -103,7 +103,7 @@ func normalize(where string, p *Place) error {
 	case len(p.Within) > 0 && len(p.Of) > 0:
 		return fmt.Errorf("%s: a place sits within places or is made of places, never both", where)
 	case len(p.Within) == 0 && len(p.Of) == 0:
-		return fmt.Errorf("%s: a place names the places it sits within (`within:`) or is made of (`of:`)", where)
+		return fmt.Errorf("%s: a place needs the places it sits within (`within:`) or is made of (`of:`)", where)
 	}
 	for field, list := range map[string][]string{"within": p.Within, "of": p.Of} {
 		seen := map[string]bool{}

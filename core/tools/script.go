@@ -439,7 +439,7 @@ func jsToPartUpdate(vm *goja.Runtime, obj *goja.Object, original *model.Part, al
 	env := change.BlockEnv{Actor: change.Actor{Kind: change.ActorTool, Name: "script"}, Guards: change.Report}
 	for _, r := range change.ApplyBlock(block, ops, env) {
 		if r.Status == change.OpRefused {
-			return original, fmt.Errorf("block %q: %s refused: %w", block.ID, r.Op, r.Error)
+			return original, fmt.Errorf("block %q: %s rejected: %w", block.ID, r.Op, r.Error)
 		}
 	}
 	return original, nil

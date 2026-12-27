@@ -529,11 +529,11 @@ var renamedDefaultsKeys = map[string]string{
 // would load and carry nothing.
 var retiredDefaultsKeys = map[string]struct{ binds, then string }{
 	"terms_source": {
-		"kapi.yaml names no terms file",
+		"kapi.yaml binds no terms file",
 		"and the project's own terms govern with nothing bound (a profile binds a named store with `termstore: <name>`)",
 	},
 	"memory_source": {
-		"kapi.yaml names no content-memory file",
+		"kapi.yaml binds no content-memory file",
 		"and the project's content memory holds it with nothing bound",
 	},
 }
@@ -543,7 +543,7 @@ var retiredDefaultsKeys = map[string]struct{ binds, then string }{
 // store once, and let the store answer from then on. The key goes first,
 // because a recipe that still carries it does not load for the import either.
 func retiredFileBinding(field, path, binds, then string) error {
-	return fmt.Errorf("%s: %q names a file, and %s. Remove it and read the file into the store with `%s`, %s",
+	return fmt.Errorf("%s: %q is a file, and %s. Remove it and read the file into the store with `%s`, %s",
 		field, path, binds, importCommandFor(path), then)
 }
 
@@ -596,7 +596,7 @@ func (r *RedactionSpec) validateAt(at string) error {
 		switch d {
 		case "rules", "entities":
 		default:
-			return fmt.Errorf("%s: unknown detector %q (want \"rules\" or \"entities\")", at, d)
+			return fmt.Errorf("%s: unknown detector %q (expected \"rules\" or \"entities\")", at, d)
 		}
 	}
 	if r.Enabled {

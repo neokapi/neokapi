@@ -206,10 +206,52 @@ test.describe("Governance chrome", () => {
     await expect(change.getByRole("status").filter({ hasText: "1 of 2" })).toBeVisible();
   });
 
-  test("an edit that needs review goes from the term to its change in Review", async ({
+  test("an owner who works alone decides an edit of a term by sending it", async ({
     api,
     authenticatedPage: page,
   }) => {
+    const word = "leverage";
+    const { id } = await api.addConcept(wsSlug, {
+      domain: "product",
+      definition: "A word we may stop writing.",
+      terms: [{ text: word, locale: "en", status: "admitted" }],
+    });
+    await page.goto(`/${wsSlug}/context/terms/${id}`);
+    const title = page.getByRole("heading", { level: 2, name: word });
+    await expect(title).toContainText("Admitted");
+
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("combobox", { name: `Status for ${word}` }).click();
+    await page.getByRole("option", { name: "Forbidden" }).click();
+    const sent = page.waitForResponse((r) => r.url().endsWith("/submit") && r.ok());
+    await page.getByRole("button", { name: "Send for review" }).click();
+    const changesetId = new URL((await sent).url()).pathname.split("/").at(-2)!;
+
+    // Nobody else may approve it, so the term changes where the owner reads it.
+    await expect(title).toContainText("Forbidden");
+    expect(new URL(page.url()).pathname).toBe(`/${wsSlug}/context/terms/${id}`);
+
+    // The ledger holds who decided it, and on what ground.
+    const detail = await api.getChangeset(wsSlug, changesetId);
+    expect(detail.status).toBe("merged");
+    expect(detail.governed).toBe(true);
+    expect(detail.reviews).toHaveLength(1);
+    expect(detail.reviews![0]).toMatchObject({
+      reviewer: detail.created_by,
+      verdict: "approve",
+      basis: "solo_owner",
+    });
+  });
+
+  test("an edit another member may approve goes from the term to its change in Review", async ({
+    api,
+    apiFor,
+    newPerson,
+    authenticatedPage: page,
+  }) => {
+    const invite = await api.createInvite(wsSlug, "admin");
+    await apiFor(await newPerson()).acceptInvite(invite.code);
+
     await page.goto(`/${wsSlug}/context/terms/${conceptId}`);
     await page.getByRole("button", { name: "Edit" }).click({ timeout: 30_000 });
     await page.getByRole("combobox", { name: `Status for ${TERM}` }).click();
@@ -222,6 +264,8 @@ test.describe("Governance chrome", () => {
     const detail = await api.getChangeset(wsSlug, changesetId);
     expect(detail.status).toBe("in_review");
     expect(detail.governed).toBe(true);
+    expect(detail.solo_review).toBe(false);
+    expect(detail.reviews ?? []).toHaveLength(0);
 
     // The counts are stored when the change is submitted. The affected text is
     // measured when a reviewer asks for it.

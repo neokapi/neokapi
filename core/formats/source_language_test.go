@@ -58,7 +58,7 @@ func TestXLIFFBuiltFromBlocksStatesItsSourceLanguage(t *testing.T) {
 				assert.Contains(t, out, "<target>Bonjour</target>")
 			}
 			out, err := write(t, text(""))
-			require.ErrorContains(t, err, "state its source language")
+			require.ErrorContains(t, err, "writer: the file needs its source language, and the content has none")
 			assert.Empty(t, out)
 		})
 	}

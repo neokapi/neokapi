@@ -259,7 +259,7 @@ func checkModeACommandProbe(ctx context.Context, r *runner) (Status, string, err
 		return Skip, "no Suite.CommandProbe configured: the suite never invokes a declared command on its own", nil
 	}
 	if !declaresCommand(r, probe.Command) {
-		return Fail, fmt.Sprintf("probe names command %q, which the manifest does not declare", probe.Command), nil
+		return Fail, fmt.Sprintf("probe uses command %q, which the manifest does not declare", probe.Command), nil
 	}
 	args := append([]string{"command", probe.Command}, probe.Args...)
 	res := r.runPlugin(ctx, args...)

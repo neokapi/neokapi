@@ -127,7 +127,7 @@ func (a *App) ReviewAIAction(tabID, locale, file, key, action, instruction strin
 		}
 		res, err = a.reviewAIPropose(ctx, op, unit, b, sourceLang, instruction)
 	default:
-		return nil, fmt.Errorf("unknown review AI action %q: want %s, %s, or %s",
+		return nil, fmt.Errorf("unknown review AI action %q: expected %s, %s, or %s",
 			action, ReviewAIFixFindings, ReviewAIRetranslate, ReviewAIExplain)
 	}
 	if err != nil {

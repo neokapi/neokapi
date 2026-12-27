@@ -237,7 +237,7 @@ func run() error {
 		cfg.AuthProvider = server.AuthProviderKeycloak
 	}
 	if cfg.AuthProvider != server.AuthProviderKeycloak && cfg.AuthProvider != server.AuthProviderCognito {
-		return fmt.Errorf("invalid BOWRAIN_AUTH_PROVIDER %q (want %q or %q)",
+		return fmt.Errorf("invalid BOWRAIN_AUTH_PROVIDER %q (expected %q or %q)",
 			cfg.AuthProvider, server.AuthProviderKeycloak, server.AuthProviderCognito)
 	}
 	// Opt-out of verified-email enforcement (default: enforce). See Config docs.

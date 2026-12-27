@@ -93,7 +93,7 @@ func newerReleaseCases(t *testing.T, remedy string, migrate func([]storage.Migra
 	require.NoError(t, migrate(newer))
 	err := migrate(code)
 	require.ErrorIs(t, err, corestorage.ErrNewerDatabase)
-	assert.Contains(t, err.Error(), "the database is at version 3 and this build knows versions up to 2")
+	assert.Contains(t, err.Error(), "the database is at version 3 and this build supports versions up to 2")
 	assert.Contains(t, err.Error(), remedy, "the refusal says what to run instead")
 	assert.Equal(t, 3, rows(), "the ledger is left as the newer release wrote it")
 }

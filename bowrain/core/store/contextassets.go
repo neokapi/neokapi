@@ -177,7 +177,7 @@ func (l *readLog) Blob(ctx context.Context, digest string) ([]byte, error) {
 		return nil, err
 	}
 	if workspace.BlobAddress(obj.Data) != digest {
-		return nil, fmt.Errorf("context log: blob %s does not hold the bytes its address names", digest)
+		return nil, fmt.Errorf("context log: blob %s does not hold the bytes its address stands for", digest)
 	}
 	return obj.Data, nil
 }

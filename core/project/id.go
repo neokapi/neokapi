@@ -65,7 +65,7 @@ func ValidateID(id string) error {
 	}
 	if !idPattern.MatchString(id) {
 		return fmt.Errorf(
-			"id: %q is not a project id (want %s followed by %d to %d characters from a-z2-7, as `kapi init` mints)",
+			"id: %q is not a project id (expected %s followed by %d to %d characters from a-z2-7, as `kapi init` mints)",
 			id, IDPrefix, idMinBodyChars, idMaxBodyChars)
 	}
 	return nil

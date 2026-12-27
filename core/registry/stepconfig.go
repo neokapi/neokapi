@@ -96,7 +96,7 @@ func StepConfigError(toolID ToolID, config map[string]any, at, keys string) erro
 			if !strings.HasSuffix(at, ".qa") {
 				step += " (qa)"
 			}
-			return fmt.Errorf("%s sets provider: %v without mode, and a qa config that names a provider requires mode. Write %s",
+			return fmt.Errorf("%s sets provider: %v without mode, and a qa config with a provider requires mode. Write %s",
 				step, provider, checkModeChoices())
 		}
 		return nil

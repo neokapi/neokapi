@@ -173,7 +173,7 @@ func (r *Reader) stretch(ctx context.Context, q Request) (*Stretch, Container, e
 	switch q.Extent {
 	case ExtentContainer, "":
 		if q.Ref.Block == "" {
-			return nil, Container{}, invalid("ref/block", "a container is read around a block; name one, or ask for the document")
+			return nil, Container{}, invalid("ref/block", "a container is read around a block; give one, or request the document")
 		}
 		query.Before, query.After = Reach, Reach
 		st, err := r.read(ctx, query)

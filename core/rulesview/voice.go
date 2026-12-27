@@ -83,7 +83,7 @@ type VoiceQuestion struct {
 }
 
 // errSettled is why a suggested edit nobody is asked about is not accepted.
-var errSettled = errors.New("this suggestion has nothing left to change: the voice already reads as it says, a later write replaced it, or it was recorded without its changes")
+var errSettled = errors.New("this suggestion has nothing left to change: the voice already has this change, a later write replaced it, or it was recorded without its changes")
 
 // Accept is what accepting a suggested edit of a voice writes: After, or the
 // removal of Held when After is nil, and the waiting Writes it settles. ok is
@@ -446,7 +446,7 @@ func (q VoiceQuestion) consequence() string {
 	case q.Removes:
 		return "If you accept it: the project no longer holds this voice."
 	case q.Creates:
-		return "If you accept it: the project holds this voice, and content follows it where kapi.yaml names it."
+		return "If you accept it: the project holds this voice, and content follows it where kapi.yaml binds it."
 	}
 	return "If you accept it: the voice reads as shown here, and drafts and checks that use it follow."
 }

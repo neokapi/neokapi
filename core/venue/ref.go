@@ -210,7 +210,7 @@ func CheckDecisionInput(note string, reasons []string) *DecisionInputError {
 	for _, r := range reasons {
 		if !knownReason(r) {
 			return &DecisionInputError{Field: "reasons",
-				Message: fmt.Sprintf("%q is not a reason: want one of %s", r,
+				Message: fmt.Sprintf("%q is not a reason: expected one of %s", r,
 					strings.Join(append(slices.Clone(DecisionReasons), ReasonReviewPolicy), ", "))}
 		}
 	}

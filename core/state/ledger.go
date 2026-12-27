@@ -160,7 +160,7 @@ func AllowAny(Transition) error { return nil }
 // ErrDecidesNothing refuses a ledger entry that decides nothing about its
 // unit (UnitState.Decides): the ledger holds decisions, and what a producer
 // made, and from which source, is the block history's.
-var ErrDecidesNothing = errors.New("state: the entry decides nothing, and the ledger holds decisions only")
+var ErrDecidesNothing = errors.New("state: the entry has no decision, and the ledger holds decisions only")
 
 // Supersedes reports whether a record arriving from elsewhere is newer than
 // one already in force, by the `Updated` stamp both ends write.

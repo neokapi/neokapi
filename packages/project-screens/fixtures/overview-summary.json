@@ -75,7 +75,7 @@
           ],
           "rejected_count": 3,
           "within": "docs/",
-          "line": "docs/ says \"Quickcast\" 14 times and \"Quick cast\" or \"QuickCast\" 3 times"
+          "line": "docs/ uses \"Quickcast\" 14 times and \"Quick cast\" or \"QuickCast\" 3 times"
         },
         "recorded_by": {
           "kind": "agent",
@@ -123,7 +123,7 @@
               ],
               "rejected_count": 3,
               "within": "docs/",
-              "line": "docs/ says \"Quickcast\" 14 times and \"Quick cast\" or \"QuickCast\" 3 times"
+              "line": "docs/ uses \"Quickcast\" 14 times and \"Quick cast\" or \"QuickCast\" 3 times"
             },
             "recorded_by": {
               "kind": "agent",

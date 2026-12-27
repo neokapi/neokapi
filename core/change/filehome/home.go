@@ -837,7 +837,7 @@ func ensureLockDir(dir string) error {
 		return fmt.Errorf("create the lock directory %s in kapi's data root: %w; make the data root writable, or set %s to a directory you can write", dir, err, dataroot.EnvDir)
 	}
 	if err := dataroot.CheckOwnedDir(dir); err != nil {
-		return fmt.Errorf("refused the lock directory %w; remove it, or name a lock directory of your own", err)
+		return fmt.Errorf("cannot use the lock directory %w; remove it, or set a lock directory of your own", err)
 	}
 	info, err := os.Lstat(dir)
 	if err != nil {

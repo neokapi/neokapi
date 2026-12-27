@@ -51,7 +51,7 @@ func UnwrittenError(unwritten []UnwrittenEdition, fail bool) error {
 	if !fail || len(unwritten) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%s, and --fail-on-unwritten is set; the list above names each one", UnwrittenCount(len(unwritten)))
+	return fmt.Errorf("%s, and --fail-on-unwritten is set; each one is listed above", UnwrittenCount(len(unwritten)))
 }
 
 // Rules (UnwrittenEdition.Rule) of the translations a pull holds back by the

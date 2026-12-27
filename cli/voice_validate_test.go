@@ -143,7 +143,7 @@ terms:
 	// A retired severity key is an unknown field.
 	assert.Contains(t, fields["severity"], "unknown field")
 	// A word rule with neither a term nor a replacement.
-	assert.Equal(t, "the rule names neither a term to avoid nor a replacement to use", fields["terms[0].term"])
+	assert.Equal(t, "the rule has neither a term to avoid nor a replacement to use", fields["terms[0].term"])
 }
 
 func TestVoiceValidate_SyntaxError(t *testing.T) {

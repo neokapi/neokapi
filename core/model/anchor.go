@@ -136,7 +136,7 @@ func (s *RunPathStep) UnmarshalJSON(data []byte) error {
 		*s = RunPathStep{Kind: StepSelect, SelectValue: value}
 		return nil
 	}
-	return fmt.Errorf("model: run path step names neither an index, a plural form nor a select case: %s", trimmed)
+	return fmt.Errorf("model: run path step is neither an index, a plural form nor a select case: %s", trimmed)
 }
 
 // BlockAnchor addresses a whole block.

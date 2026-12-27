@@ -297,7 +297,7 @@ func (e *AdmitError) Error() string {
 	case RefusedConflict:
 		b.WriteString("the project holds an operation with this id and other content")
 	case RefusedOrder:
-		b.WriteString("its id does not follow the head of its kind, or names an instant ahead of the venue's clock")
+		b.WriteString("its id does not follow the head of its kind, or has a time ahead of the venue's clock")
 	case RefusedActor:
 		b.WriteString("it is recorded as another account's work")
 	case RefusedBothChanged:

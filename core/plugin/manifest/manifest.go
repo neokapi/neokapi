@@ -725,7 +725,7 @@ func (c CommentLanguage) validate() error {
 	}
 	for _, ext := range c.Extensions {
 		if len(ext) < 2 || ext[0] != '.' || strings.ContainsAny(ext, `/\`) {
-			return fmt.Errorf("language %q: invalid extension %q (want a dot and a suffix, such as \".ts\")", c.Language, ext)
+			return fmt.Errorf("language %q: invalid extension %q (expected a dot and a suffix, such as \".ts\")", c.Language, ext)
 		}
 	}
 	if len(c.Markers.Line) == 0 && len(c.Markers.Block) == 0 {
@@ -760,7 +760,7 @@ func (r CommentRewrite) validate(delimited bool) error {
 		return errors.New("the language has delimited comments, so the canary declares delimited and terminator")
 	}
 	if len(r.Formatters) == 0 {
-		return errors.New("at least one formatter is required: a rewrite is written only when the project's formatter agrees with it")
+		return errors.New("at least one formatter is required: a rewrite is written only when the project's formatter leaves it unchanged")
 	}
 	if r.FormatterCanary == "" {
 		return errors.New("formatter_canary is required")
@@ -942,7 +942,7 @@ func (m *Manifest) Validate() error {
 		switch ext.Scope {
 		case "project", "defaults", "collection", "item":
 		default:
-			return fmt.Errorf("capabilities.schema_extensions[%d]: invalid scope %q (want project|defaults|collection|item)", i, ext.Scope)
+			return fmt.Errorf("capabilities.schema_extensions[%d]: invalid scope %q (expected project|defaults|collection|item)", i, ext.Scope)
 		}
 	}
 	for i, cc := range m.Capabilities.CommandContributions {
@@ -959,7 +959,7 @@ func (m *Manifest) Validate() error {
 			switch fl.Type {
 			case "bool", "string", "int", "stringSlice":
 			default:
-				return fmt.Errorf("capabilities.command_contributions[%d].flags[%d]: invalid type %q (want bool|string|int|stringSlice)", i, j, fl.Type)
+				return fmt.Errorf("capabilities.command_contributions[%d].flags[%d]: invalid type %q (expected bool|string|int|stringSlice)", i, j, fl.Type)
 			}
 			if fl.OptionalValue && fl.Type != "string" {
 				return fmt.Errorf("capabilities.command_contributions[%d].flags[%d]: optional_value applies to a string flag, not %q", i, j, fl.Type)

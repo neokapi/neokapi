@@ -43,7 +43,7 @@ type Policy func(Transition) error
 
 // ErrRefused is what every refusal wraps, so a caller can tell a policy
 // refusal from a storage failure without matching on wording.
-var ErrRefused = errors.New("refused by the context policy")
+var ErrRefused = errors.New("rejected by the context policy")
 
 // PersonDecides is the policy in force.
 //
@@ -102,7 +102,7 @@ func PersonDecides(t Transition) error {
 // author takes back a suggestion in the session that recorded it.
 func withdrawable(t Transition) error {
 	if !t.Targeted {
-		return refuse(t, "a withdrawal names one operation")
+		return refuse(t, "a withdrawal takes one operation")
 	}
 	if !sameActor(t.Actor, t.Target.Actor) {
 		return refuse(t, "only its author withdraws a suggestion, in the session that recorded it")

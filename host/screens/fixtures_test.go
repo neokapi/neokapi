@@ -75,7 +75,7 @@ func quickcastSides() []screentypes.DigestItem {
 			Standing:   "seen in 3 sessions · 14 of 17 uses in docs/",
 			Usage: &screentypes.DigestUsage{
 				Preferred: "Quickcast", PreferredCount: 14, Rejected: []string{"Quick cast", "QuickCast"}, RejectedCount: 3,
-				Within: "docs/", Line: `docs/ says "Quickcast" 14 times and "Quick cast" or "QuickCast" 3 times`,
+				Within: "docs/", Line: `docs/ uses "Quickcast" 14 times and "Quick cast" or "QuickCast" 3 times`,
 			},
 			RecordedBy: agent, At: recordedAt, New: true, Scope: "project acme/docs",
 			Droppable: true,

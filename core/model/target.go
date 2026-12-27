@@ -99,12 +99,12 @@ func EditionKeyDimensions(dims []EditionKeyDimension) (tone, channel string, err
 		switch d.Name {
 		case "tone":
 			if tone != "" {
-				return "", "", errors.New("it names its tone twice")
+				return "", "", errors.New("it has two tones")
 			}
 			tone = d.Value
 		case "channel":
 			if channel != "" {
-				return "", "", errors.New("it names its channel twice")
+				return "", "", errors.New("it has two channels")
 			}
 			channel = d.Value
 		default:

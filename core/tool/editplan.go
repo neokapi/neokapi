@@ -217,7 +217,7 @@ func canonicalKeys[V any](m map[model.EditionKey]V) (map[model.EditionKey]V, err
 		c := key.Canonical()
 		if _, dup := out[c]; dup {
 			text, _ := c.MarshalText()
-			return nil, fmt.Errorf("edit plan names the edition %s under two spellings", text)
+			return nil, fmt.Errorf("edit plan has the edition %s under two spellings", text)
 		}
 		out[c] = v
 	}
@@ -253,7 +253,7 @@ func applyEditPlan(toolName string, v *blockView, block *model.Block, plan EditP
 	env := change.BlockEnv{Actor: change.Actor{Kind: change.ActorTool, Name: toolName}, Guards: change.Report, Chained: true}
 	for _, r := range change.ApplyBlock(block, ops, env) {
 		if r.Status == change.OpRefused {
-			return fmt.Errorf("transform tool %q: block %q: %s %s refused: %w", toolName, block.ID, r.Op, editionText(r.At), r.Error)
+			return fmt.Errorf("transform tool %q: block %q: %s %s rejected: %w", toolName, block.ID, r.Op, editionText(r.At), r.Error)
 		}
 	}
 	return nil

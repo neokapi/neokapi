@@ -342,7 +342,7 @@ func compileSkeleton(entries []SkeletonEntry) (*skeletonPattern, error) {
 			cur = nil
 			gap = append(gap, id)
 		default:
-			return nil, noExtents("skeleton entry %d has type %d, which alignment does not know", i, e.Type)
+			return nil, noExtents("skeleton entry %d has type %d, which alignment does not support", i, e.Type)
 		}
 	}
 	if haveOriginal {

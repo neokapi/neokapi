@@ -68,7 +68,7 @@ func insertDecision(ctx context.Context, ex decisionExecer, entryID string, d De
 // decisionArgs renders d after the entry id, in sqliteInsertDecision's order.
 func decisionArgs(d Decision) ([]any, error) {
 	if d.Action != DecisionApproved && d.Action != DecisionRejected {
-		return nil, fmt.Errorf("decision action %q: want %q or %q", d.Action, DecisionApproved, DecisionRejected)
+		return nil, fmt.Errorf("decision action %q: expected %q or %q", d.Action, DecisionApproved, DecisionRejected)
 	}
 	if d.DecidedAt.IsZero() {
 		return nil, errors.New("decision without a time")

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T00:48:51Z",
+  "generatedAt": "2026-12-27T01:10:01Z",
   "commands": [
     {
       "id": "add",
@@ -5434,7 +5434,7 @@
         },
         {
           "name": "context",
-          "usage": "What the model is told about a block besides the block itself (none, key, neighbours)",
+          "usage": "What the model receives about a block besides the block itself (none, key, neighbours)",
           "default": "key",
           "type": "string"
         },

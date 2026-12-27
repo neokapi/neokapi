@@ -607,7 +607,7 @@ func checkModeCFormatProbe(ctx context.Context, r *runner) (Status, string, erro
 		return Skip, "no Suite.FormatProbe configured: the suite never reads a document through a declared format on its own", nil
 	}
 	if !declaresFormat(r, probe.Format) {
-		return Fail, fmt.Sprintf("probe names format %q, which the manifest does not declare", probe.Format), nil
+		return Fail, fmt.Sprintf("probe uses format %q, which the manifest does not declare", probe.Format), nil
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -737,7 +737,7 @@ func checkModeCSegmentRPC(ctx context.Context, r *runner) (Status, string, error
 
 	if probe != nil {
 		if !declaresSegmenter(r, probe.Engine) {
-			return Fail, fmt.Sprintf("probe names segmenter %q, which the manifest does not declare", probe.Engine), nil
+			return Fail, fmt.Sprintf("probe uses segmenter %q, which the manifest does not declare", probe.Engine), nil
 		}
 		engine, params = probe.Engine, probe.Params
 		if probe.Text != "" {

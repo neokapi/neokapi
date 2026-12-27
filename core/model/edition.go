@@ -76,7 +76,7 @@ func ParseEditionKey(s string) (EditionKey, error) {
 	}
 	language, dims := SplitEditionKey(s)
 	if language == "" {
-		return EditionKey{}, fmt.Errorf("edition %q names no language", s)
+		return EditionKey{}, fmt.Errorf("edition %q has no language", s)
 	}
 	locale, err := CanonicalLocale(language)
 	if err != nil {

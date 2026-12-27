@@ -74,7 +74,7 @@ func (c *ContentComments) UnmarshalYAML(node *yaml.Node) error {
 	case yaml.ScalarNode:
 		var declared bool
 		if node.ShortTag() != "!!bool" || node.Decode(&declared) != nil {
-			return fmt.Errorf("line %d: comments: want true, false or a mapping, not %q", node.Line, snippet(node.Value))
+			return fmt.Errorf("line %d: comments: expected true, false or a mapping, not %q", node.Line, snippet(node.Value))
 		}
 		*c = ContentComments{Declared: declared}
 		return nil
@@ -91,7 +91,7 @@ func (c *ContentComments) UnmarshalYAML(node *yaml.Node) error {
 		c.Declared = true
 		return nil
 	default:
-		return fmt.Errorf("line %d: comments: want true, false or a mapping", node.Line)
+		return fmt.Errorf("line %d: comments: expected true, false or a mapping", node.Line)
 	}
 }
 
@@ -201,7 +201,7 @@ func knownKeys(node *yaml.Node, field string, want ...string) error {
 	}
 	for i := 0; i < len(node.Content); i += 2 {
 		if key := node.Content[i]; !slices.Contains(want, key.Value) {
-			return fmt.Errorf("line %d: %s: unknown key %q (want %s)", key.Line, field, key.Value, strings.Join(want, ", "))
+			return fmt.Errorf("line %d: %s: unknown key %q (expected %s)", key.Line, field, key.Value, strings.Join(want, ", "))
 		}
 	}
 	return nil

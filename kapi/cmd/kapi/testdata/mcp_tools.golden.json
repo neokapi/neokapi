@@ -435,7 +435,7 @@
           "type": "array"
         },
         "gate": {
-          "description": "enforce (the default): a failing finding the change introduces refuses it; report: the change lands with its findings",
+          "description": "enforce (the default): a change that introduces a failing finding is rejected; report: the change lands with its findings",
           "enum": [
             "enforce",
             "report"
@@ -455,7 +455,7 @@
           "type": "string"
         },
         "ops": {
-          "description": "the operations, applied in order; a position names the content as read, and an empty list changes nothing. Several operations may name one block, each sending the rev you read, since every if_match is checked against the content the change set began with",
+          "description": "the operations, applied in order; a position refers to the content as read, and an empty list changes nothing. Several operations may change one block, each sending the rev you read, since every if_match is checked against the content the change set began with",
           "items": {
             "oneOf": [
               {
@@ -544,7 +544,7 @@
                     "$ref": "#/$defs/ref"
                   },
                   "edits": {
-                    "description": "the replacements, each naming its text by find, by start and end, or by range",
+                    "description": "the replacements, each selecting its text by find, by start and end, or by range",
                     "items": {
                       "additionalProperties": false,
                       "oneOf": [
@@ -571,7 +571,7 @@
                           "type": "integer"
                         },
                         "find": {
-                          "description": "the text to match, in placeholder form: inline codes have zero width unless a \u003cx id=\"…\"/\u003e token names one",
+                          "description": "the text to match, in placeholder form: inline codes have zero width unless a \u003cx id=\"…\"/\u003e token stands for one",
                           "type": "string"
                         },
                         "occurrence": {
@@ -628,7 +628,7 @@
                           "type": "integer"
                         },
                         "text": {
-                          "description": "the replacement text; after a find that names a code by its token, placeholder text naming the codes it keeps",
+                          "description": "the replacement text; after a find with a code token, placeholder text with the tokens of the codes it keeps",
                           "type": "string"
                         }
                       },
@@ -773,7 +773,7 @@
                         "type": "integer"
                       },
                       "find": {
-                        "description": "the text to match, in placeholder form: inline codes have zero width unless a \u003cx id=\"…\"/\u003e token names one",
+                        "description": "the text to match, in placeholder form: inline codes have zero width unless a \u003cx id=\"…\"/\u003e token stands for one",
                         "type": "string"
                       },
                       "occurrence": {
@@ -936,7 +936,7 @@
                     "$ref": "#/$defs/ref"
                   },
                   "id": {
-                    "description": "the annotation's id; omitted mints one and the result names it",
+                    "description": "the annotation's id; omitted mints one and the result contains it",
                     "type": "string"
                   },
                   "if_match": {
@@ -1041,7 +1041,7 @@
                     "type": "object"
                   },
                   "name": {
-                    "description": "the new block's key, where the format names blocks by key",
+                    "description": "the new block's key, where the format has a key for each block",
                     "type": "string"
                   },
                   "op": {
@@ -1125,7 +1125,7 @@
                     "$ref": "#/$defs/ref"
                   },
                   "basis": {
-                    "description": "the revision of the authoritative edition you read beside the edition you decide on; under require_basis a decision is refused when it moved",
+                    "description": "the revision of the authoritative edition you read beside the edition you decide on; under require_basis a decision is rejected when it moved",
                     "pattern": "^r:[0-9a-f]{16}$",
                     "type": "string"
                   },
@@ -1321,7 +1321,7 @@
           "type": "string"
         },
         "require_basis": {
-          "description": "refuse a derived-edition write, or a decision, whose authoritative edition moved since it was read",
+          "description": "reject a derived-edition write, or a decision, whose authoritative edition moved since it was read",
           "type": "boolean"
         },
         "schema": {
@@ -2310,7 +2310,7 @@
         },
         "context": {
           "default": "key",
-          "description": "What the model is told about a block besides the block itself",
+          "description": "What the model receives about a block besides the block itself",
           "options": [
             {
               "label": "none",

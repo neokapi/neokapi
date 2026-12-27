@@ -88,7 +88,7 @@ is not.
 
 In a project, `kapi terms` uses the terms store of the project. Outside one, it uses
 `terms.db` in the current directory, or a store you choose with `--name`. See
-[Where translations & terms live](/kapi/recipes/memory-and-terms-storage).
+[The project store](/kapi/project-store).
 
 <span id="import--export" />
 

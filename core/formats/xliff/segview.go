@@ -64,7 +64,7 @@ func nativeFromBlock(block *model.Block, key string) *NativeContent {
 // reader put them. The runs alone do not say where one <mrk mtype="seg"> ends
 // and the next begins, and written by the old spans the content would lose the
 // words that fall outside them.
-var errSegmentsStale = errors.New("its segments no longer divide its content, so where each of the file's segments begins cannot be told from it")
+var errSegmentsStale = errors.New("its segments no longer divide its content, so it does not show where each of the file's segments begins")
 
 // sourceSegViews reconstructs the source segment views of a block. When
 // the block carries a source segmentation overlay each span becomes one

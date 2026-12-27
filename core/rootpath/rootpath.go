@@ -42,7 +42,7 @@ type EscapeError struct {
 
 func (e *EscapeError) Error() string {
 	if e.Err != nil {
-		return fmt.Sprintf("%s: the symbolic link %s names a file that does not exist", e.Path, e.linkName())
+		return fmt.Sprintf("%s: the symbolic link %s points to a file that does not exist", e.Path, e.linkName())
 	}
 	if e.Link == "" {
 		// No link was found on the way: the path itself lies outside.

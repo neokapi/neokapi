@@ -34,7 +34,7 @@ each text, the first of these that applies is used:
 | --- | --- | --- |
 | Save your changes | Save your changes | Filled in |
 | Save your changes | Save your changes! | Filled in |
-| Welcome, Bob | Welcome, Alice | Filled in with the new name, if both names are [marked as names](/kapi/recipes/memory-and-terms-storage#mark-named-entities) |
+| Welcome, Bob | Welcome, Alice | Filled in with the new name, if both names are [marked as names](/reference/commands/memory-annotate) |
 | Save your changes | Save the changes | Translated again, with the earlier version as reference |
 
 A similar text is never filled in, however high its score. One word can turn a sentence
@@ -97,8 +97,9 @@ does not.
 
 <span id="resource-location" /><span id="storage-backends" />
 
-In a project, these commands use the project's memory. For a memory of your own, or a
-file, see [Where translations & terms live](/kapi/recipes/memory-and-terms-storage).
+In a project, these commands use the project's memory, which is in the
+[project store](/kapi/project-store). Add `--name my-memory` to use one of your own, or
+`--file memory.db` to use a file.
 
 ## Content memory or terms {#content-memory-and-terminology}
 
@@ -109,6 +110,6 @@ changes, a translation in the memory that breaks the new rule is not filled in.
 ## Related {#related}
 
 - [Reuse what you've translated](/kapi/recipes/pre-translate-from-memory): the steps, with an example.
-- [Estimate a run's cost](/kapi/recipes/estimate-cost): how much a run would reuse.
+- [Translate with your AI](/kapi/recipes/translate-content): the whole task, from the first draft to the file.
 - <span id="go-library" /><span id="interface" /><span id="key-types" /><span id="example" /><span id="tmx-import--export" />[Content memory, terms and voice from Go](/framework/stores-from-go#content-memory): the Go packages.
 - [Content memory](/contribute/architecture/context/content-memory): the design.

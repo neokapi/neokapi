@@ -96,7 +96,7 @@ func ParseLink(raw string) (Site, Address, error) {
 		}
 	}
 	if len(segments) < 7 || segments[1] != "p" || segments[3] != "s" || segments[5] != linkMark {
-		return refuse("the link names no place in a project")
+		return refuse("the link has no place in a project")
 	}
 	site := Site{
 		Server:    (&url.URL{Scheme: u.Scheme, Host: u.Host}).String(),
@@ -105,7 +105,7 @@ func ParseLink(raw string) (Site, Address, error) {
 	q := u.Query()
 	edition, err := model.ParseEditionKey(q.Get("edition"))
 	if err != nil {
-		return refuse("the link names no edition: " + err.Error())
+		return refuse("the link has no valid edition: " + err.Error())
 	}
 	a := At(strings.Join(segments[6:], "/"), q.Get("block"), edition)
 	exact, err := url.ParseQuery(u.EscapedFragment())

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T22:56:23Z",
+  "generatedAt": "2026-12-26T23:56:45Z",
   "kind": "format",
   "entries": [
     {
@@ -1181,7 +1181,7 @@
           "elements": {
             "type": "object",
             "title": "Element rules",
-            "description": "Rules for elements, by element name or by a regular expression in single quotes. Each rule replaces the reader's own rule for that name, and an empty rule removes it. rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. conditions is an [attribute, operator, value] test, or a list of them that must all hold; the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. id_attributes names the attributes that identify the element. translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes list attributes, or map each to the conditions under which it applies.",
+            "description": "Rules for elements, by element name or by a regular expression in single quotes. Each rule replaces the reader's own rule for that name, and an empty rule removes it. rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. conditions is an [attribute, operator, value] test, or a list of them that must all hold; the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. id_attributes lists the attributes that identify the element. translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes list attributes, or map each to the conditions under which it applies.",
             "x-okapi-flatten-path": "elements"
           },
           "extract_non_translatable_content": {

@@ -82,12 +82,12 @@ func TestLoadDirFlow_RejectsAStepNamingAPath(t *testing.T) {
 		{
 			name: "input",
 			body: "steps:\n  - tool: pseudo-translate\n    input: locales/en.json\n",
-			want: "step 1 (pseudo-translate) names an input path",
+			want: "step 1 (pseudo-translate) has an input path",
 		},
 		{
 			name: "output",
 			body: "steps:\n  - tool: qa\n  - tool: pseudo-translate\n    output: locales/qps.json\n",
-			want: "step 2 (pseudo-translate) names an output path",
+			want: "step 2 (pseudo-translate) has an output path",
 		},
 	}
 	for _, tt := range tests {

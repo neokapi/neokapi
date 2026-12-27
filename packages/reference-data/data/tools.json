@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T00:48:51Z",
+  "generatedAt": "2026-12-27T01:10:01Z",
   "kind": "tool",
   "entries": [
     {
@@ -4333,7 +4333,7 @@
           "context": {
             "type": "string",
             "title": "Context",
-            "description": "What the model is told about a block besides the block itself",
+            "description": "What the model receives about a block besides the block itself",
             "default": "key",
             "options": [
               {

@@ -354,12 +354,12 @@ func TestReadKey(t *testing.T) {
 	}
 	for text, reason := range map[string]string{
 		"nb;audience=kids":           `dimension this build does not read: "audience"`,
-		";x=y":                       "names no language",
-		";tone=formal":               "names no language",
+		";x=y":                       "has no language",
+		";tone=formal":               "has no language",
 		"nb;tone=":                   "is not name=value",
 		"nb;tone":                    "is not name=value",
-		"nb;tone=formal;tone=casual": "names its tone twice",
-		"nb;channel=a;channel=b":     "names its channel twice",
+		"nb;tone=formal;tone=casual": "it has two tones",
+		"nb;channel=a;channel=b":     "it has two channels",
 	} {
 		_, err := ReadKey(text)
 		require.Error(t, err, text)
