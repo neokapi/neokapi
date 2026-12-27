@@ -92,6 +92,11 @@ func LeftOutLine(why string) string {
 	return "Drafts are written without a part of their context: " + why + "."
 }
 
+// WorkspaceProviderConfig is the ProviderConfigID of a job created while the
+// server could not read which AI provider the workspace saved. The worker reads
+// it before the job drafts (settleProvider).
+const WorkspaceProviderConfig = "workspace"
+
 // IsPlatformProvider returns true if the job should use the platform-provided
 // Azure OpenAI service (managed identity auth) rather than a user-configured provider.
 func (j *TranslationJob) IsPlatformProvider() bool {

@@ -258,6 +258,11 @@ func (h *outageHarness) savedProvider(context.Context, string) (bstore.ProviderC
 	return bstore.ProviderConfig{}, bstore.ErrProviderConfigNotFound
 }
 
+// Latest answers the worker's lookup of the provider in use.
+func (h *outageHarness) Latest(ctx context.Context, workspaceID string) (bstore.ProviderConfig, error) {
+	return h.savedProvider(ctx, workspaceID)
+}
+
 // Resolve answers the worker's resolution of a saved provider config.
 func (h *outageHarness) Resolve(ctx context.Context, workspaceID, _ string) (bstore.ProviderConfig, error) {
 	return h.savedProvider(ctx, workspaceID)

@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,15 +45,15 @@ type ContextScanWorkerDeps struct {
 	// BlobStore resolves the request's upload_keys (brand-scan upload
 	// envelopes written by the server's uploads endpoint).
 	BlobStore corestorage.BlobStore
-	// Platform is the env-configured platform AI provider. Brand scans run
-	// exclusively on the platform key (they are part of onboarding, before any
-	// BYO key exists), so a nil Platform fails every scan with a clear error.
-	// A term-proposal job runs on it when the workspace has no provider of its
-	// own (ProviderStore).
+	// Platform is the env-configured platform AI provider. A context scan
+	// somebody starts always runs on it, so a nil Platform fails such a scan
+	// with a clear error. Term work (a scan for terms, and a job that proposes
+	// them) runs on it when the workspace has no provider of its own
+	// (ProviderStore).
 	Platform *PlatformProviderConfig
-	// ProviderStore finds the AI provider a workspace saved for its own key. A
-	// term-proposal job runs on it and uses no credits; a scan never does.
-	// Optional; nil runs every job on the platform.
+	// ProviderStore finds the AI provider a workspace saved for its own key.
+	// Term work runs on it and uses no credits. Optional; nil runs every job on
+	// the platform.
 	ProviderStore WorkspaceProviderStore
 	// PseudoAI lists the workspaces allowed a provider config of type
 	// pseudo-ai ($BOWRAIN_PSEUDO_AI_WORKSPACES).
@@ -188,7 +189,7 @@ func RunContextScanWorker(ctx context.Context, deps *ContextScanWorkerDeps) erro
 				// Same rationale as the translation worker: publish a FRESH
 				// message and ACK this delivery, falling back to NAK only when
 				// the fresh enqueue fails (see RunWorkerWithDeps).
-				if eqErr := deps.Queue.Enqueue(ctx, jobID); eqErr != nil {
+				if eqErr := enqueueAfter(ctx, deps.Queue, jobID, retryDelay(processErr)); eqErr != nil {
 					slog.WarnContext(ctx, "brand-scan transient failure; re-enqueue failed, nacking instead",
 						"job_id", jobID, "error", processErr, "enqueue_error", eqErr)
 					nack()
@@ -282,12 +283,12 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 }
 
 // contextScanCounted reports whether the job runs on a provider whose calls
-// count against the workspace's AI limit. A term-proposal job on a provider of
-// the workspace's own that costs nothing (aiprovider.IsMetered) does not.
+// count against the workspace's AI limit. Term work on a provider of the
+// workspace's own that costs nothing (aiprovider.IsMetered) does not.
 // Whatever cannot be read is counted.
 func contextScanCounted(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob) bool {
 	var req ContextScanRequest
-	if err := json.Unmarshal(job.Request, &req); err != nil || req.TermProposals == nil {
+	if err := json.Unmarshal(job.Request, &req); err != nil || (req.TermProposals == nil && !req.TermScan) {
 		return true
 	}
 	if deps.ProviderStore == nil || job.WorkspaceID == "" {
@@ -298,9 +299,12 @@ func contextScanCounted(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 }
 
 // executeContextScan runs the scan pipeline: gather sources → assemble corpus →
-// infer voice draft → extract candidate terms → persist result. Credit
-// deduction happens after the infer and term phases, each gated on a fresh
-// lease check so a swept-and-reclaimed job cannot double-bill.
+// infer voice draft → extract candidate terms → discover axes → persist result.
+// Each phase is recorded and charged as it ends, behind a fresh lease check, so
+// a swept-and-reclaimed job cannot double-bill.
+//
+// A scan for terms (ContextScanRequest.TermScan) on the provider the workspace
+// saved for its own key extracts terms and nothing else.
 func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob, epoch int64) error {
 	stopHeartbeat := startLeaseHeartbeat(ctx, deps.Store, job.ID, epoch)
 	defer stopHeartbeat()
@@ -364,76 +368,68 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 			"add pasted text, pages, or files with readable content and try again")
 	}
 
-	// Build the platform provider. Brand scans always run on the platform key
-	// (the request carries no provider config), so credit deduction below is
-	// unconditionally platform-metered. Context scan is not translation, so it uses
-	// the platform default model (no per-workspace model scope).
-	platform := activePlatform(ctx, "", deps.Platform, deps.PlatformResolver)
-	if platform == nil {
-		return errNoPlatformProvider
-	}
-	prov, provKind, err := platform.Build("")
+	ai, err := contextScanProvider(ctx, deps, job, &req)
 	if err != nil {
-		return fmt.Errorf("build platform provider: %w", err)
+		return err
 	}
-	// Model label for the ai_usage abuse-cap records: the operator-configured
-	// platform model when set, otherwise the provider kind (Azure path).
-	usageModel := platform.Model
-	if usageModel == "" {
-		usageModel = provKind
+	own := ai.Source == ProviderSourceBYO
+	totalTokens := 0
+	// charge records the usage of a phase, takes its credits, and keeps the
+	// running token total, so a scan that fails later still reports what it
+	// used.
+	charge := func(phase string, usage aiprovider.TokenUsage, tokens int) error {
+		if tokens <= 0 {
+			return nil
+		}
+		if err := chargeContextScan(ctx, deps, job, epoch, ai, phase, usage, tokens); err != nil {
+			return err
+		}
+		totalTokens += tokens
+		return nil
 	}
 
 	// Phase: draft the voice profile.
-	setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressDrafting, "drafting-voice")
-	recorder := &usageRecordingProvider{LLMProvider: prov}
-	draft, evidence, err := tools.InferVoiceProfile(ctx, recorder, corpus.Text, tools.InferOptions{
-		ProfileName: req.ProfileName,
-		Domain:      req.Domain,
-	})
-	if err != nil {
-		if errors.Is(err, tools.ErrEmptyCorpus) {
-			return errors.New("the provided sources contain no analyzable text; " +
-				"add pasted text, pages, or files with readable content and try again")
+	var draft *coreprofile.VoiceProfile
+	var evidence *tools.DraftEvidence
+	if !own {
+		setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressDrafting, "drafting-voice")
+		recorder := &usageRecordingProvider{LLMProvider: ai.LLM}
+		draft, evidence, err = tools.InferVoiceProfile(ctx, recorder, corpus.Text, tools.InferOptions{
+			ProfileName: req.ProfileName,
+			Domain:      req.Domain,
+		})
+		if err != nil {
+			if errors.Is(err, tools.ErrEmptyCorpus) {
+				return errors.New("the provided sources contain no analyzable text; " +
+					"add pasted text, pages, or files with readable content and try again")
+			}
+			return fmt.Errorf("infer voice profile: %w", err)
 		}
-		return fmt.Errorf("infer voice profile: %w", err)
-	}
-
-	inferUsage := recorder.TotalUsage()
-	inferTokens := inferUsage.TotalTokens()
-	if inferTokens <= 0 {
-		inferTokens = utf8.RuneCountInString(corpus.Text) / 4 // heuristic fallback
-	}
-	totalTokens := inferTokens
-
-	// Lease gate + billing for the infer phase: deduct only while we still own
-	// the job, so a retried/reclaimed run cannot double-bill (mirrors the
-	// translation worker's per-chunk gate).
-	owner, lerr := deps.Store.RenewLease(ctx, job.ID, epoch)
-	if lerr != nil {
-		return fmt.Errorf("renew lease: %w", lerr)
-	}
-	if !owner {
-		return errLeaseLost
-	}
-	// Record the phase in ai_usage (the abuse cap sees ALL AI traffic), deduct
-	// credits, and persist the running token total so a scan that fails after
-	// this point still reports the tokens actually billed.
-	recordContextScanUsage(ctx, deps, job, usageModel, inferUsage, inferTokens)
-	if deps.BillingHooks != nil && job.WorkspaceID != "" {
-		deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, inferTokens, "context_scan", job.ID+":infer")
-	}
-	if terr := deps.Store.AddContextScanTokens(ctx, job.ID, epoch, inferTokens); terr != nil {
-		slog.WarnContext(ctx, "brand-scan token bookkeeping failed", "job_id", job.ID, "error", terr)
+		inferUsage := recorder.TotalUsage()
+		inferTokens := inferUsage.TotalTokens()
+		if inferTokens <= 0 {
+			inferTokens = utf8.RuneCountInString(corpus.Text) / 4 // heuristic fallback
+		}
+		if err := charge("infer", inferUsage, inferTokens); err != nil {
+			return err
+		}
 	}
 
 	// Phase: extract candidate terms over the corpus using the
 	// existing term-extract tool machinery. A failure here degrades to the
 	// vocabulary-derived candidates rather than discarding the drafted voice.
+	// A scan on the workspace's own key has only its terms, so it fails.
 	setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressTerms, "extracting-terms")
 	if termChunks == nil {
 		termChunks = chunkRunes(corpus.Text, contextScanTermChunkRunes, contextScanMaxTermChunks)
 	}
-	terms, termUsage, termErr := extractContextScanTerms(ctx, prov, termChunks, termLocale, req.Domain)
+	terms, termUsage, termErr := extractContextScanTerms(ctx, ai.LLM, termChunks, termLocale, req.Domain)
+	if termErr != nil && own {
+		if err := charge("terms", termUsage, termUsage.TotalTokens()); err != nil {
+			return err
+		}
+		return ownProviderFailure(fmt.Errorf("extract terms: %w", termErr))
+	}
 	if termErr != nil {
 		slog.WarnContext(ctx, "brand-scan term extraction failed; keeping vocabulary-derived candidates only",
 			"job_id", job.ID, "error", termErr)
@@ -454,56 +450,30 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 		}
 	}
 
-	if termTokens := termUsage.TotalTokens(); termTokens > 0 {
-		owner, lerr := deps.Store.RenewLease(ctx, job.ID, epoch)
-		if lerr != nil {
-			return fmt.Errorf("renew lease: %w", lerr)
-		}
-		if !owner {
-			return errLeaseLost
-		}
-		recordContextScanUsage(ctx, deps, job, usageModel, termUsage, termTokens)
-		if deps.BillingHooks != nil && job.WorkspaceID != "" {
-			deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, termTokens, "context_scan", job.ID+":terms")
-		}
-		if terr := deps.Store.AddContextScanTokens(ctx, job.ID, epoch, termTokens); terr != nil {
-			slog.WarnContext(ctx, "brand-scan token bookkeeping failed", "job_id", job.ID, "error", terr)
-		}
-		totalTokens += termTokens
+	if err := charge("terms", termUsage, termUsage.TotalTokens()); err != nil {
+		return err
 	}
 
 	// Phase: discover the axes the corpus varies along. A failure here costs
 	// the axes and nothing else, the voice and the vocabulary are already
 	// drafted, and a scan that proposes them at the default point is exactly
 	// what a corpus with no internal variation should produce anyway.
-	setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressAxes, "discovering-axes")
-	axisRecorder := &usageRecordingProvider{LLMProvider: prov}
-	axes, axisUsage, axisErr := tools.InferAxes(ctx, axisRecorder, corpus.Text, tools.AxisOptions{
-		Domain: req.Domain,
-	})
-	if axisErr != nil {
-		slog.WarnContext(ctx, "context-scan axis discovery failed; proposing at the default point only",
-			"job_id", job.ID, "error", axisErr)
-		emitContextScanLog(deps, job.ID, "warn", "Axis discovery failed: "+axisErr.Error(), nil)
-		axes = nil
-	}
-
-	if axisTokens := axisUsage.TotalTokens(); axisTokens > 0 {
-		owner, lerr := deps.Store.RenewLease(ctx, job.ID, epoch)
-		if lerr != nil {
-			return fmt.Errorf("renew lease: %w", lerr)
+	var axes []tools.AxisProposal
+	if !own {
+		setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressAxes, "discovering-axes")
+		found, axisUsage, axisErr := tools.InferAxes(ctx, &usageRecordingProvider{LLMProvider: ai.LLM}, corpus.Text, tools.AxisOptions{
+			Domain: req.Domain,
+		})
+		if axisErr != nil {
+			slog.WarnContext(ctx, "context-scan axis discovery failed; proposing at the default point only",
+				"job_id", job.ID, "error", axisErr)
+			emitContextScanLog(deps, job.ID, "warn", "Axis discovery failed: "+axisErr.Error(), nil)
+		} else {
+			axes = found
 		}
-		if !owner {
-			return errLeaseLost
+		if err := charge("axes", axisUsage, axisUsage.TotalTokens()); err != nil {
+			return err
 		}
-		recordContextScanUsage(ctx, deps, job, usageModel, axisUsage, axisTokens)
-		if deps.BillingHooks != nil && job.WorkspaceID != "" {
-			deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, axisTokens, "context_scan", job.ID+":axes")
-		}
-		if terr := deps.Store.AddContextScanTokens(ctx, job.ID, epoch, axisTokens); terr != nil {
-			slog.WarnContext(ctx, "context-scan token bookkeeping failed", "job_id", job.ID, "error", terr)
-		}
-		totalTokens += axisTokens
 	}
 
 	// Persist the result. Skipped sources appear with zero runes so the review
@@ -513,12 +483,9 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	// to whatever defaults.coordinates says. A scan that can tell the corpus
 	// apart by axis will propose them at narrower points instead; nothing here
 	// assumes there is only ever one.
-	result := ContextScanResult{
-		Axes: axes,
-		Artefacts: []ArtefactProposal{
-			{Kind: ArtefactVoice, Voice: draft, Evidence: evidence},
-		},
-		Truncated: corpus.Truncated,
+	result := ContextScanResult{Axes: axes, Artefacts: []ArtefactProposal{}, Truncated: corpus.Truncated}
+	if draft != nil {
+		result.Artefacts = append(result.Artefacts, ArtefactProposal{Kind: ArtefactVoice, Voice: draft, Evidence: evidence})
 	}
 	if len(terms) > 0 {
 		result.Artefacts = append(result.Artefacts, ArtefactProposal{
@@ -542,7 +509,7 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 
 	// Final lease-guarded persist: CompleteContextScanJob writes the result and
 	// terminal status only while we still own the claim epoch.
-	owner, err = deps.Store.CompleteContextScanJob(ctx, job.ID, epoch, resultJSON, totalTokens)
+	owner, err := deps.Store.CompleteContextScanJob(ctx, job.ID, epoch, resultJSON, totalTokens)
 	if err != nil {
 		return fmt.Errorf("complete brand-scan job: %w", err)
 	}
@@ -559,6 +526,62 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 			ProjectID:   proj.project.ID,
 			Data:        map[string]string{"job_id": job.ID, "workspace_slug": job.WorkspaceSlug},
 		})
+	}
+	return nil
+}
+
+// contextScanProvider returns the provider a scan runs on. A scan for terms is
+// term work (termWorkProvider). Every other scan runs on the platform.
+func contextScanProvider(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob, req *ContextScanRequest) (workspaceProvider, error) {
+	if req.TermScan {
+		return termWorkProvider(ctx, deps, job)
+	}
+	return contextScanPlatform(ctx, deps)
+}
+
+// contextScanPlatform is the platform's provider with its default model: a scan
+// is no translation, so the model a workspace chose for its drafts does not
+// apply.
+func contextScanPlatform(ctx context.Context, deps *ContextScanWorkerDeps) (workspaceProvider, error) {
+	platform := activePlatform(ctx, "", deps.Platform, deps.PlatformResolver)
+	if platform == nil {
+		return workspaceProvider{}, errNoPlatformProvider
+	}
+	prov, provKind, err := platform.Build("")
+	if err != nil {
+		return workspaceProvider{}, fmt.Errorf("build platform provider: %w", err)
+	}
+	return workspaceProvider{
+		LLM:      prov,
+		Source:   ProviderSourcePlatform,
+		Provider: aiprovider.ProviderID(platform.Provider),
+		// The configured model, otherwise the provider kind (Azure path).
+		Model: cmp.Or(platform.Model, provKind),
+	}, nil
+}
+
+// chargeContextScan records the tokens a phase of the job used, while the job
+// still has its lease. On the platform they are taken from the workspace's
+// credits. On the workspace's own key they count for its AI limit, unless the
+// provider costs nothing, and take no credits. ref tells the phases of one job
+// apart in the credit ledger.
+func chargeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob, epoch int64, ai workspaceProvider, ref string, usage aiprovider.TokenUsage, tokens int) error {
+	owner, err := deps.Store.RenewLease(ctx, job.ID, epoch)
+	if err != nil {
+		return fmt.Errorf("renew lease: %w", err)
+	}
+	if !owner {
+		return errLeaseLost
+	}
+	own := ai.Source == ProviderSourceBYO
+	if !own || ai.Metered() {
+		recordContextScanUsage(ctx, deps, job, ai.Model, usage, tokens)
+	}
+	if !own && deps.BillingHooks != nil && job.WorkspaceID != "" {
+		deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, tokens, "context_scan", job.ID+":"+ref)
+	}
+	if terr := deps.Store.AddContextScanTokens(ctx, job.ID, epoch, tokens); terr != nil {
+		slog.WarnContext(ctx, "context-scan token bookkeeping failed", "job_id", job.ID, "error", terr)
 	}
 	return nil
 }

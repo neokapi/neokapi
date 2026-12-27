@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/bowrain/review"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	diffcache "github.com/neokapi/neokapi/bowrain/sync"
 	"github.com/neokapi/neokapi/bowrain/voicelog"
 	"github.com/neokapi/neokapi/core/ai/tools"
@@ -100,7 +101,7 @@ type WorkerDeps struct {
 	// (Epic 004). It replaces the machine-global keychain/file CredStore for
 	// worker translation jobs that carry a saved ProviderConfigID. Optional; when
 	// nil, a job that names a saved config cannot be resolved.
-	ProviderStore ProviderConfigResolver
+	ProviderStore WorkspaceProviderStore
 	// PseudoAI lists the workspaces allowed a provider config of type
 	// pseudo-ai ($BOWRAIN_PSEUDO_AI_WORKSPACES). A job on such a config from
 	// any other workspace fails before the provider is built.
@@ -1039,6 +1040,14 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		return nil
 	}
 
+	// Which provider the job runs on is known before anything below depends
+	// on it.
+	if totalBlocks > 0 {
+		if err := settleProvider(ctx, deps, job); err != nil {
+			return err
+		}
+	}
+
 	// The monthly token quota is checked once content memory has recycled
 	// what it holds, so a workspace over its limit still receives that. This
 	// is the internal abuse cap (see jobs.QuotaStore), a hard ceiling to bound
@@ -1458,6 +1467,27 @@ func jobProviderMetered(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	return aiprovider.IsMetered(aiprovider.ProviderID(cfg.Type))
 }
 
+// settleProvider reads which provider a job runs on, for a job created while
+// the server could not read it (WorkspaceProviderConfig). The job then has the
+// provider config and the model it would have been created with: the
+// workspace's own, or the platform's when the workspace saved none. A lookup
+// that fails again is *ProviderUnreadError, and the job is tried again.
+func settleProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob) error {
+	if job.ProviderConfigID != WorkspaceProviderConfig || deps.ProviderStore == nil {
+		return nil
+	}
+	cfg, err := deps.ProviderStore.Latest(ctx, job.WorkspaceID)
+	switch {
+	case errors.Is(err, bstore.ErrProviderConfigNotFound):
+		job.ProviderConfigID = "platform"
+	case err != nil:
+		return providerUnread(ctx, job.WorkspaceID, err)
+	default:
+		job.ProviderConfigID, job.Model = cfg.ID, BYOModel(cfg)
+	}
+	return nil
+}
+
 // resolveProvider selects the job's LLM provider and billing source. An empty or
 // platform ProviderConfigID uses the configured platform provider and consumes
 // credits. A saved config is resolved within the job's workspace and uses its
@@ -1504,8 +1534,11 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 			"cannot resolve saved provider config " + job.ProviderConfigID)
 	}
 	cfg, err := deps.ProviderStore.Resolve(ctx, job.WorkspaceID, job.ProviderConfigID)
-	if err != nil {
+	if errors.Is(err, bstore.ErrProviderConfigNotFound) {
 		return nil, fmt.Errorf("resolve provider config %q: %w", job.ProviderConfigID, err)
+	}
+	if err != nil {
+		return nil, providerUnread(ctx, job.WorkspaceID, fmt.Errorf("resolve provider config %q: %w", job.ProviderConfigID, err))
 	}
 	if err := deps.PseudoAI.CheckProvider(cfg.Type, job.WorkspaceID); err != nil {
 		return nil, err

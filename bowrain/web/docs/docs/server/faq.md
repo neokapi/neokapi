@@ -22,9 +22,9 @@ own sign-in provider, and has no credit limits and no plans. See
 
 ## Does my own AI key use credits? {#do-bring-your-own-key-runs-consume-credits}
 
-Drafting, checks, and proposing terms with your own key use none. A
-[context scan](/server/context-scan#credits-and-quota) does, because it runs on Bowrain's
-AI.
+Drafting, checks, and finding and proposing terms with your own key use none. A
+[context scan](/server/context-scan#credits-and-quota) that somebody starts does, because it
+runs on Bowrain's AI.
 
 ## Can I use my own machine translation provider? {#can-i-use-my-own-machine-translation-provider}
 

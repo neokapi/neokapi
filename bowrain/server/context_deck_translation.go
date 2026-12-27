@@ -509,7 +509,7 @@ func (s *Server) enqueueTermProposals(ctx context.Context, wsID, wsSlug string, 
 	if s.ContextScanStore == nil || s.ContextScanQueue == nil || s.TermProposals == nil || len(project.TargetLanguages) == 0 {
 		return "", false, nil
 	}
-	if s.termProposalsNeedCredits(ctx, wsID) {
+	if s.termWorkNeedsCredits(ctx, wsID) {
 		return "", false, nil
 	}
 	raw, err := json.Marshal(jobs.ContextScanRequest{
@@ -594,7 +594,7 @@ func (s *Server) HandleProposeTermTranslations(c *echo.Context) error {
 	if out.Waiting == 0 {
 		return c.JSON(http.StatusOK, out)
 	}
-	if s.termProposalsNeedCredits(ctx, wsID) {
+	if s.termWorkNeedsCredits(ctx, wsID) {
 		return c.JSON(http.StatusPaymentRequired, errInsufficientCredits)
 	}
 	jobID, started, err := s.enqueueTermProposals(ctx, wsID, c.Param("ws"), project, jobs.TermProposalRequest{Again: true})

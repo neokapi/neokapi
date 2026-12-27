@@ -31,8 +31,7 @@ type spentQuota struct{ jobs.QuotaStore }
 func (spentQuota) CheckQuota(context.Context, string) (int64, error) { return 0, nil }
 
 // A workspace with an AI key of its own gets its terms proposed with no
-// credits, and on a server with no AI provider. A term scan runs on the
-// platform's provider, so it still waits.
+// credits, and on a server with no AI provider.
 func TestAutoPropose_OnTheWorkspaceKey(t *testing.T) {
 	s, wsID, q := newAutoScanHarness(t)
 	s.BillingStore = zeroCreditBillingStore{}
@@ -49,10 +48,8 @@ func TestAutoPropose_OnTheWorkspaceKey(t *testing.T) {
 	require.True(t, ok)
 	assert.NotNil(t, req.TermProposals)
 
-	reason, _ := s.termScanBlocked(t.Context(), wsID, "rc")
-	assert.Equal(t, scanWaitingCredits, reason)
 	s.PlatformConfig = platformconfig.NewService(nil, platformconfig.Defaults{})
-	reason, _ = s.termProposalsBlocked(t.Context(), wsID, "rc")
+	reason, _ := s.termWorkBlocked(t.Context(), wsID)
 	assert.Empty(t, reason, "the platform's provider is not needed")
 }
 
@@ -60,12 +57,12 @@ func TestAutoPropose_OnTheWorkspaceKey(t *testing.T) {
 // costs nothing.
 func TestTermProposalsBlocked_TheAILimitOnTheWorkspaceKey(t *testing.T) {
 	s := &Server{QuotaStore: spentQuota{}, latestProviderConfig: ownKey(aiprovider.OpenAI)}
-	reason, resets := s.termProposalsBlocked(t.Context(), "ws-1", "acme")
+	reason, resets := s.termWorkBlocked(t.Context(), "ws-1")
 	assert.Equal(t, scanWaitingQuota, reason)
 	assert.False(t, resets.IsZero())
 
 	s.latestProviderConfig = ownKey(aiprovider.PseudoAI)
-	reason, _ = s.termProposalsBlocked(t.Context(), "ws-1", "acme")
+	reason, _ = s.termWorkBlocked(t.Context(), "ws-1")
 	assert.Empty(t, reason)
 }
 
@@ -117,7 +114,7 @@ func TestProposeTermTranslations_OnTheWorkspaceKey(t *testing.T) {
 		c := echo.New().NewContext(httptest.NewRequest(http.MethodPost, "/", nil), rec)
 		c.Set("workspace_plan", "free")
 		c.Set("workspace_id", "ws-1")
-		require.NoError(t, srv.guardTermProposalCredits()(func(c *echo.Context) error { return c.NoContent(http.StatusAccepted) })(c))
+		require.NoError(t, srv.guardTermWorkCredits()(func(c *echo.Context) error { return c.NoContent(http.StatusAccepted) })(c))
 		return rec.Code
 	}
 	assert.Equal(t, http.StatusAccepted, through())

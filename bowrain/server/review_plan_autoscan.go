@@ -20,7 +20,8 @@ import (
 // and starts a scan when one is due (termScanDue). A scan never starts while
 // another is queued or processing, nor while the workspace cannot pay for one;
 // the plan reports that reason instead, and the next push decides again.
-// POST /review/plan/scan scans again by hand.
+// POST /review/plan/scan scans again by hand. The scan is term work: it runs on
+// the workspace's own AI key when it has one (termWorkBlocked).
 
 // termScanOnPushGroup is the durable consumer group that starts a project's
 // term scan after a push. Stable by design (see convergeOnPushGroup): the
@@ -158,21 +159,6 @@ func termScanDue(last *planScanDTO, recorded termScanCoverage, hasRecorded bool,
 	return false, ""
 }
 
-// termScanBlocked names what keeps a term scan from running now, or "" when
-// nothing does. For the AI limit it also answers when the limit resets.
-func (s *Server) termScanBlocked(ctx context.Context, wsID, wsSlug string) (string, time.Time) {
-	if s.PlatformConfig == nil || s.PlatformConfig.AIProvider() == "" {
-		return scanNoAI, time.Time{}
-	}
-	if s.aiLimitSpent(ctx, wsID) {
-		return scanWaitingQuota, jobs.QuotaResetsAt(time.Now())
-	}
-	if s.insufficientPlatformCredits(ctx, wsID, "platform") {
-		return scanWaitingCredits, time.Time{}
-	}
-	return "", time.Time{}
-}
-
 // aiLimitSpent reports whether the workspace used its monthly AI limit. A
 // check that fails reports false: the worker checks the limit again before it
 // spends anything.
@@ -212,7 +198,7 @@ func (s *Server) sourceConcepts(ctx context.Context, wsID, projectID string, src
 // the project, with the coverage it reads. A nil coverage is counted here;
 // when it cannot be, the job is still recorded.
 func (s *Server) startProjectTermScan(ctx context.Context, proj *platstore.Project, wsSlug string, cov *termScanCoverage) (*jobs.ContextScanJob, int, error) {
-	job, status, err := s.enqueueContextScan(ctx, proj.WorkspaceID, wsSlug, jobs.ContextScanRequest{Project: proj.ID})
+	job, status, err := s.enqueueContextScan(ctx, proj.WorkspaceID, wsSlug, jobs.ContextScanRequest{Project: proj.ID, TermScan: true})
 	if err != nil {
 		return nil, status, err
 	}
@@ -294,7 +280,7 @@ func (s *Server) maybeStartTermScan(ctx context.Context, projectID, stream, wsSl
 		return nil
 	}
 	wsSlug = s.workspaceSlug(ctx, wsSlug, proj.WorkspaceID)
-	if reason, _ := s.termScanBlocked(ctx, proj.WorkspaceID, wsSlug); reason != "" {
+	if reason, _ := s.termWorkBlocked(ctx, proj.WorkspaceID); reason != "" {
 		slog.InfoContext(ctx, "term scan: due but waiting", "project", proj.ID, "trigger", why, "reason", reason)
 		return nil
 	}
@@ -309,7 +295,7 @@ func (s *Server) maybeStartTermScan(ctx context.Context, projectID, stream, wsSl
 
 // planScanWaiting sets why the context's term scan waits, while the
 // language has not started and no scan is running.
-func (s *Server) planScanWaiting(ctx context.Context, wsID, wsSlug string, proj *platstore.Project, k *planContextDTO) {
+func (s *Server) planScanWaiting(ctx context.Context, wsID string, proj *platstore.Project, k *planContextDTO) {
 	if !contextNotStarted(*k) || (k.Scan != nil && scanRunning(k.Scan.Status)) {
 		return
 	}
@@ -322,7 +308,7 @@ func (s *Server) planScanWaiting(ctx context.Context, wsID, wsSlug string, proj 
 		k.ScanWaiting = scanWaitingContent
 		return
 	}
-	reason, resets := s.termScanBlocked(ctx, wsID, wsSlug)
+	reason, resets := s.termWorkBlocked(ctx, wsID)
 	switch {
 	case reason == scanWaitingQuota:
 		k.ScanWaiting, k.QuotaResetsAt = reason, resets.UTC().Format(time.RFC3339)

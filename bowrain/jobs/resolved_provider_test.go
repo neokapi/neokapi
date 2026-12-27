@@ -2,7 +2,6 @@ package jobs
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -10,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeProviderResolver is an in-memory ProviderConfigResolver for exercising the
+// fakeProviderResolver is an in-memory WorkspaceProviderStore for exercising the
 // worker's BYO resolve path without a database.
 type fakeProviderResolver struct {
 	cfg bstore.ProviderConfig
@@ -26,6 +25,10 @@ func (f *fakeProviderResolver) Resolve(_ context.Context, workspaceID, id string
 		return bstore.ProviderConfig{}, f.err
 	}
 	return f.cfg, nil
+}
+
+func (f *fakeProviderResolver) Latest(context.Context, string) (bstore.ProviderConfig, error) {
+	return f.cfg, f.err
 }
 
 func TestResolveProvider_Platform(t *testing.T) {
@@ -93,7 +96,7 @@ func TestResolveProvider_BYO_NoStore(t *testing.T) {
 }
 
 func TestResolveProvider_BYO_ResolveError(t *testing.T) {
-	fake := &fakeProviderResolver{err: errors.New("not found")}
+	fake := &fakeProviderResolver{err: bstore.ErrProviderConfigNotFound}
 	deps := &WorkerDeps{ProviderStore: fake}
 	job := &TranslationJob{ProviderConfigID: "missing", WorkspaceID: "ws-id"}
 
