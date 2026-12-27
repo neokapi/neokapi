@@ -89,3 +89,17 @@
 article span[id]:empty {
   scroll-margin-top: calc(var(--ifm-navbar-height) + 0.5rem);
 }
+
+/* Pictures of the phone app, side by side at about the size of a phone. */
+.phone-pictures {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  margin: 1.5rem 0;
+}
+.phone-pictures .themed-img {
+  flex: 0 1 280px;
+  min-width: 0;
+  margin: 0;
+  border-radius: 24px;
+}
