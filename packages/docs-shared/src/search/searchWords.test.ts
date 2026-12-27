@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { hasWord, searchWords } from "./searchWords";
+import { hasWord, searchWords, titleFirst } from "./searchWords";
 
 describe("searchWords", () => {
   it.each([
@@ -22,5 +22,26 @@ describe("hasWord", () => {
     ["no mark here", "file", false],
   ])("%j for %j: %s", (excerpt, query, want) => {
     expect(hasWord(excerpt, query)).toBe(want);
+  });
+});
+
+describe("titleFirst", () => {
+  it.each([
+    ["install", ["kapi plugin install", "Installation"], ["Installation", "kapi plugin install"]],
+    [
+      "redaction",
+      ["Redaction reference", "Redact tool", "Redaction"],
+      ["Redaction", "Redaction reference", "Redact tool"],
+    ],
+    // The filler words of a title count as little as those of the search.
+    [
+      searchWords("review on my phone"),
+      ["Troubleshooting", "Review", "Review on your phone"],
+      ["Review on your phone", "Troubleshooting", "Review"],
+    ],
+    ["add language", ["Files and languages", "Terms"], ["Files and languages", "Terms"]],
+  ])("orders the results of %j", (query, titles, want) => {
+    const results = titles.map((title) => ({ title }));
+    expect(titleFirst(results, query).map((result) => result.title)).toEqual(want);
   });
 });
