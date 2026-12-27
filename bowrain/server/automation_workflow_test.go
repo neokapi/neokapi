@@ -476,29 +476,88 @@ func TestFindMembersForLocaleNarrowsByRegion(t *testing.T) {
 	})
 }
 
-func TestFindMembersForLocaleKeepsLimitedEditorsOffTheVolumeQueue(t *testing.T) {
-	srv, _, wsID := newWorkflowTestServer(t)
+// pushedAt stores a document in a collection at a point, as a push does.
+func pushedAt(t *testing.T, srv *Server, projID, item string, at platauth.CoordinateFilter) {
+	t.Helper()
 	ctx := t.Context()
+	col := &platstore.Collection{ProjectID: projID, Name: "at " + at.String(), Context: at}
+	require.NoError(t, srv.ContentStore.CreateCollection(ctx, col))
+	require.NoError(t, srv.ContentStore.StoreItem(ctx, projID, "main",
+		&platstore.Item{Name: item, Format: "json", ItemType: "file", CollectionID: col.ID}))
+	require.Equal(t, []map[string]string{at}, srv.pushPoints(ctx, projID, item))
+}
 
-	projID := createWorkflowProject(t, srv, wsID, map[string]string{
-		"workflow_enabled": "true",
-	})
+// A review task of a push goes to the people who review and are no editors, then
+// to the editors whose reach covers the push, then to the workspace owners. The
+// order is the same for an editor of a part and for one without a limit.
+func TestCreateReviewTasks_EditorsComeAfterReviewers(t *testing.T) {
+	const owner = "admin-1"
+	acme := platauth.CoordinateFilter{"brand": "acme"}
+	other := platauth.CoordinateFilter{"brand": "other"}
+	type member struct {
+		role      string
+		languages []string
+		at        platauth.CoordinateFilter
+	}
+	tests := []struct {
+		name    string
+		members []member
+		want    []string
+	}{
+		// 1. Somebody who is no editor can do it.
+		{"a reviewer before an editor of the brand", []member{{"reviewer", nil, nil}, {"editor", nil, acme}},
+			[]string{"user-reviewer-all"}},
+		{"a reviewer of the brand before its editor", []member{{"reviewer", nil, acme}, {"editor", nil, acme}},
+			[]string{"user-reviewer-all-brand-acme"}},
+		{"a reviewer before an editor without a limit", []member{{"reviewer", nil, nil}, {"editor", nil, nil}},
+			[]string{"user-reviewer-all"}},
+		{"a reviewer before a project admin", []member{{"reviewer", nil, nil}, {"project-admin", nil, nil}},
+			[]string{"user-reviewer-all"}},
 
-	editor := addProjectMemberAt(t, srv, wsID, projID, "editor", []string{"fr-FR"},
-		platauth.CoordinateFilter{"brand": "acme"})
-	// A reviewer bounded to the same region is a contributor with a narrow beat,
-	// and must keep receiving the work they are there to do.
-	reviewer := addProjectMemberAt(t, srv, wsID, projID, "reviewer", []string{"fr-FR"},
-		platauth.CoordinateFilter{"brand": "acme"})
+		// 2. Only editors can do it.
+		{"the editor of the brand", []member{{"editor", nil, acme}, {"editor", nil, other}},
+			[]string{"user-editor-all-brand-acme"}},
+		{"an editor without a limit", []member{{"editor", nil, nil}, {"editor", nil, other}},
+			[]string{"user-editor-all"}},
+		{"both kinds of editor", []member{{"editor", nil, acme}, {"project-admin", nil, nil}},
+			[]string{"user-editor-all-brand-acme", "user-project-admin-all"}},
+		{"an editor where the reviewer reads another language", []member{{"reviewer", []string{"de-DE"}, nil}, {"editor", nil, acme}},
+			[]string{"user-editor-all-brand-acme"}},
+		{"an editor where the reviewer has another brand", []member{{"reviewer", nil, other}, {"editor", nil, acme}},
+			[]string{"user-editor-all-brand-acme"}},
+		{"an editor where the other member cannot review", []member{{"translator", nil, nil}, {"editor", nil, acme}},
+			[]string{"user-editor-all-brand-acme"}},
 
-	members, err := srv.AuthStore.ListProjectMembers(ctx, projID)
-	require.NoError(t, err)
+		// 3. No member of the project can do it.
+		{"the owner of a project without members", nil, []string{owner}},
+		{"the owner where the editor has another brand", []member{{"editor", nil, other}}, []string{owner}},
+		{"the owner where the editor without a limit reads another language", []member{{"editor", []string{"de-DE"}, nil}},
+			[]string{owner}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _, wsID := newWorkflowTestServer(t)
+			ctx := t.Context()
+			projID := createWorkflowProject(t, srv, wsID, map[string]string{"workflow_enabled": "true"})
+			textWaiting(t, srv, projID, "main", "fr-FR")
+			pushedAt(t, srv, projID, "acme.json", acme)
+			for _, m := range tt.members {
+				addProjectMemberAt(t, srv, wsID, projID, m.role, m.languages, m.at)
+			}
 
-	points := []map[string]string{{"brand": "acme"}}
-	userIDs := extractUserIDs(srv.findMembersForLocale(ctx, members, "fr-FR", "review", points))
-	assert.Contains(t, userIDs, reviewer)
-	assert.NotContains(t, userIDs, editor,
-		"an editor of a part gets no work from a queue that grows with content pushed")
+			srv.createReviewTasks(ctx,
+				event.AutomationAction{Type: "create_review_tasks", Config: map[string]string{"mode": "review"}},
+				platev.Event{ProjectID: projID, Data: map[string]string{"push_id": "p1", "items": "acme.json"}}, "")
+
+			res, err := srv.TaskStore.List(ctx, bstore.TaskQuery{WorkspaceID: wsID, ProjectID: projID, Type: "review"})
+			require.NoError(t, err)
+			var got []string
+			for _, task := range filterTasksByLocale(res.Tasks, "fr-FR") {
+				got = append(got, task.AssigneeID)
+			}
+			assert.ElementsMatch(t, tt.want, got)
+		})
+	}
 }
 
 func filterTasksByLocale(tasks []bstore.Task, locale string) []bstore.Task {

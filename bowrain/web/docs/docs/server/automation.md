@@ -64,6 +64,10 @@ An upload, a fetch from a website or a design, and the end of a flow start no ru
 | **create source review** | Opens a task to review the original |
 | **notify** | Notifies the project's members in the app |
 
+A review task for a push goes to the members who review its language and its part of the
+content. An [editor](/server/members-and-roles#editors) gets it only when no other member
+can do it, and a workspace owner only when no editor can.
+
 <span id="from-an-automation-rule"></span>For **run flow**, choose the flow. These
 settings are optional:
 

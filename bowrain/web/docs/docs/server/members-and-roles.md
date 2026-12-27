@@ -83,6 +83,8 @@ let them look after one part of the content, such as a brand, limit the role to 
 
 - An editor of a part changes the terms there. For the rest of the content they suggest a
   change, and somebody else decides.
+- An editor also reviews, and gets a [review task](/server/automation#actions) of a push
+  when no other member can do it.
 - A voice profile belongs to the whole workspace, so [changing one](/server/permissions#voice-permission)
   takes an editor without a limit in every project.
 - [Your plan](/server/billing-and-credits#custodians) sets how many people can be editors
