@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/stripe/stripe-go/v87"
 
@@ -82,13 +81,7 @@ func (c *StripeClient) OpenPlanPage(ctx context.Context, req PlanRequest) (PlanP
 	}
 	url, err := c.CreateCheckoutSessionWithOptions(ctx, req.CustomerID, req.PriceID, req.SuccessURL, req.CancelURL, CheckoutOptions{
 		Quantity: int64(req.Seats),
-		// The checkout.session.completed webhook applies the plan and the seats
-		// from the metadata when it cannot read the subscription.
-		Metadata: map[string]string{
-			"workspace_id": req.WorkspaceID,
-			"plan":         string(req.Plan),
-			"seats":        strconv.Itoa(req.Seats),
-		},
+		Metadata: planMetadata(req.WorkspaceID, req.Plan, req.Seats),
 	})
 	if err != nil {
 		return PlanPage{}, err

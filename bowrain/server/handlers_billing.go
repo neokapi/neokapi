@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"slices"
 	"time"
@@ -234,10 +235,13 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // HandleListPlans returns the plans this deployment can sell, so the client can
 // render exactly the upgrade paths that are actually purchasable here.
 //
-// It carries no dollar amounts: prices live in Stripe (DECISIONS L4). A plan is
-// purchasable only when its Stripe price is configured. On a self-hosted or
+// The amounts are read from Stripe, where the prices are (DECISIONS L4). A plan
+// is purchasable only when its Stripe price is configured. On a self-hosted or
 // not-yet-provisioned deployment every plan comes back purchasable=false and the
 // UI shows no upgrade buttons rather than buttons that 503.
+//
+// publishable_key is for the payment form in the Billing page. It is empty on a
+// server without one, and the page then opens Stripe's own pages.
 // GET /api/v1/:ws/billing/plans
 func (s *Server) HandleListPlans(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -252,19 +256,45 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 		}
 	}
 
+	ctx, cancel := context.WithTimeout(c.Request().Context(), planPriceTimeout)
+	defer cancel()
 	plans := make([]billing.PlanInfo, 0, len(billing.ValidPlans))
 	for _, p := range []billing.Plan{billing.PlanFree, billing.PlanPro, billing.PlanTeam, billing.PlanEnterprise} {
 		purchasable := s.StripeClient != nil && s.priceForPlan(p) != ""
-		plans = append(plans, billing.DescribePlan(p, purchasable, p == current))
+		info := billing.DescribePlan(p, purchasable, p == current)
+		if purchasable {
+			info.Price = s.stripePrice(ctx, s.priceForPlan(p))
+		}
+		plans = append(plans, info)
+	}
+	pack := map[string]any{"credits": billing.CreditPackCredits, "purchasable": false, "price": nil}
+	if s.StripeClient != nil && s.Config.StripeCreditPriceID != "" {
+		pack["purchasable"], pack["price"] = true, s.stripePrice(ctx, s.Config.StripeCreditPriceID)
+	}
+	publishableKey := ""
+	if s.StripeClient != nil && s.WebhookHandler != nil {
+		publishableKey = s.Config.StripePublishableKey
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{
-		"plans": plans,
-		"credit_pack": map[string]any{
-			"credits":     billing.CreditPackCredits,
-			"purchasable": s.StripeClient != nil && s.Config.StripeCreditPriceID != "",
-		},
+		"plans":           plans,
+		"credit_pack":     pack,
+		"publishable_key": publishableKey,
 	})
+}
+
+// planPriceTimeout is how long the list of plans waits for the amounts. The
+// plans can be bought without them.
+const planPriceTimeout = 3 * time.Second
+
+// stripePrice returns the amount of a price, or nil when it cannot be read.
+func (s *Server) stripePrice(ctx context.Context, id string) *billing.Price {
+	price, err := s.StripeClient.Price(ctx, id)
+	if err != nil {
+		slog.WarnContext(ctx, "cannot read a price from Stripe", "price", id, "error", err)
+		return nil
+	}
+	return &price
 }
 
 // priceForPlan resolves a plan to its configured Stripe price ID. Only the
@@ -578,7 +608,7 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 // HandleStripeWebhook processes incoming Stripe webhook events.
 // POST /api/webhooks/stripe
 func (s *Server) HandleStripeWebhook(c *echo.Context) error {
-	if s.WebhookHandler == nil {
+	if s.WebhookHandler == nil || !s.WebhookHandler.Verifies() {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe webhooks not configured"})
 	}
 

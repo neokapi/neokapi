@@ -90,6 +90,10 @@ var prefixes = map[string]string{
 	"billing_portal/configurations": "bpc_",
 	"billing/meters":                "mtr_",
 	"webhook_endpoints":             "we_",
+	"payment_methods":               "pm_",
+	"payment_intents":               "pi_",
+	"setup_intents":                 "seti_",
+	"subscription_schedules":        "sub_sched_",
 }
 
 // Create adds an object of a kind, such as "subscriptions", and returns its id.
@@ -200,7 +204,7 @@ func Event(secret, id, eventType string, object Object) (payload []byte, signatu
 		"type":        eventType,
 		"api_version": stripe.APIVersion,
 		"created":     time.Now().Unix(),
-		"data":        Object{"object": object},
+		"data":        Object{"object": answered(object)},
 	})
 	if err != nil {
 		panic(err)
@@ -235,7 +239,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	answer = answered(answer)
+	answer = answered(s.expanded(answer, form))
 	if !strings.Contains(r.Form.Encode(), "subscription_update.products") {
 		answer = clone(answer)
 		withoutPortalProducts(answer)
@@ -292,10 +296,14 @@ func invalid(message string) *Failure {
 
 // answer runs one request.
 func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
-	if prefixes[path] != "" {
-		if method == http.MethodGet {
-			return s.list(path, form)
-		}
+	switch {
+	case method == http.MethodPost && path == "invoices/create_preview":
+		return s.preview(form)
+	case method == http.MethodPost && path == "subscription_schedules":
+		return s.createSchedule(form)
+	case prefixes[path] != "" && method == http.MethodGet:
+		return s.list(path, form)
+	case prefixes[path] != "":
 		return s.post(path, form)
 	}
 	cut := strings.LastIndex(path, "/")
@@ -321,13 +329,17 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 	switch {
 	case method == http.MethodGet && action == "":
 		return o, nil
-	case kind == "checkout/sessions" && action == "expire":
-		if o["status"] != "open" {
-			return nil, invalid("Only Checkout Sessions with a status in [\"open\"] can be expired.")
-		}
-		o["status"] = "expired"
+	case method == http.MethodPost && action != "":
+		return s.act(kind, action, o)
+	case method == http.MethodDelete && kind == "subscriptions":
+		o["status"], o["schedule"], o["pending_update"] = "canceled", nil, nil
 		return o, nil
-	case method == http.MethodPost && action == "":
+	case method == http.MethodPost && kind == "subscriptions":
+		return s.changeSubscription(o, form)
+	case method == http.MethodPost && kind == "subscription_schedules":
+		return s.changeSchedule(o, form)
+	case method == http.MethodPost:
+		delete(form, "expand")
 		merge(o, form)
 		return o, nil
 	}
@@ -391,8 +403,13 @@ func (s *Server) post(kind string, form Object) (Object, *Failure) {
 	case "checkout/sessions":
 		o["status"] = "open"
 		o["payment_status"] = "unpaid"
+		o["object"] = "checkout.session"
 		o = s.create(kind, o)
-		o["url"] = "https://checkout.stripe.com/c/pay/" + o["id"].(string)
+		if form["ui_mode"] == "form" {
+			o["client_secret"] = o["id"].(string) + "_secret_test"
+		} else {
+			o["url"] = "https://checkout.stripe.com/c/pay/" + o["id"].(string)
+		}
 		return o, nil
 	case "billing_portal/sessions":
 		if f := s.checkPortalFlow(form); f != nil {

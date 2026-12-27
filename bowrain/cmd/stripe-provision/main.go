@@ -187,6 +187,7 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 	} else {
 		fmt.Println("STRIPE_WEBHOOK_SECRET=  (endpoint already existed: Stripe only reveals the signing secret at creation; read it from the dashboard, or delete and re-create the endpoint)")
 	}
+	fmt.Println("BOWRAIN_STRIPE_PUBLISHABLE_KEY=  (the publishable key, pk_…: in the dashboard under Developers > API keys)")
 
 	if env != "" {
 		printSSM(env, proPrice, teamPrice, packPrice, webhookSecret)

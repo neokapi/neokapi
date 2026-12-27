@@ -1084,9 +1084,12 @@ func NewServer(cfg Config) *Server {
 	// Initialize Stripe client (Bowrain AD-018).
 	if cfg.StripeSecretKey != "" {
 		s.StripeClient = billing.NewStripeClient(cfg.StripeSecretKey)
-		if cfg.StripeWebhookSecret != "" && s.BillingStore != nil {
+		if s.BillingStore != nil {
+			// The Billing page applies its changes through it too, so it is there
+			// without a webhook secret, and then rejects every event.
 			s.WebhookHandler = billing.NewWebhookHandler(s.BillingStore, cfg.StripeWebhookSecret)
 			s.WebhookHandler.SetSubscriptionReader(s.StripeClient)
+			s.WebhookHandler.SetCardSetter(s.StripeClient)
 			// Wire plan syncer so webhooks update workspace.plan.
 			if s.AuthStore != nil {
 				s.WebhookHandler.SetPlanSyncer(s.planSyncer())
@@ -1584,15 +1587,22 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.GET("/usage", s.HandleGetBillingUsage)
 		billingGroup.GET("/model-usage", s.HandleGetBillingModelUsage)
 		billingGroup.GET("/invoices", s.HandleGetInvoices)
-		// The three POSTs each reach out to Stripe and mint an object (a Checkout
-		// session, a portal session, and, on first checkout, a Customer that is
-		// only persisted later by the webhook). An owner looping any of them would
-		// accumulate orphaned Stripe objects and API cost, so throttle the
-		// money-moving verbs. The GETs above power the billing page and stay
-		// unthrottled.
+		billingGroup.GET("/account", s.HandleGetBillingAccount)
+		// A preview creates nothing in Stripe, and a payment that is complete must
+		// reach the workspace, so neither has a limit.
+		billingGroup.POST("/preview", s.HandlePreviewPlanChange)
+		billingGroup.POST("/payments/finish", s.HandleFinishPayment)
+		// These POSTs each create or change an object in Stripe, such as a Checkout
+		// session, an invoice or a schedule. An owner who repeats one in a loop
+		// would pile up objects and API cost, so they have a limit.
 		billingGroup.POST("/checkout", s.HandleCreateCheckout, aiLimit)
 		billingGroup.POST("/portal", s.HandleCreatePortal, aiLimit)
 		billingGroup.POST("/buy-credits", s.HandleBuyCredits, aiLimit)
+		billingGroup.POST("/payments", s.HandleOpenPayment, aiLimit)
+		billingGroup.POST("/change", s.HandleChangePlan, aiLimit)
+		billingGroup.POST("/cancel", s.HandleCancelPlan, aiLimit)
+		billingGroup.POST("/keep", s.HandleKeepPlan, aiLimit)
+		billingGroup.POST("/pay", s.HandlePayInvoice, aiLimit)
 	}
 
 	// Stripe webhook (no auth, signature-verified) (Bowrain AD-018).

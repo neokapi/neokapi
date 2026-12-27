@@ -9,23 +9,26 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/billing"
+	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // checkoutServer builds a Server whose Stripe client exists but whose price
-// configuration is under the test's control. The Stripe key is deliberately a
-// fake: every assertion below must be reached *before* the handler would talk to
-// Stripe, which is the point — validation happens server-side, not at Stripe.
+// configuration is under the test's control. Its Stripe account is empty, so an
+// assertion about a rejected request is reached before the handler talks to
+// Stripe: validation happens server-side, not at Stripe.
 func checkoutServer(t *testing.T, cfg Config) *Server {
 	t.Helper()
+	account := stripetest.New()
+	t.Cleanup(account.Close)
 	authStore := newMockAuthStoreForBilling()
 	authStore.workspaces["ws-1"] = &platauth.Workspace{ID: "ws-1", Plan: "free"}
 	return &Server{
 		Config:       cfg,
 		BillingStore: &mockBillingStore{},
-		StripeClient: billing.NewStripeClient("sk_test_fake"),
+		StripeClient: billing.NewStripeClient("sk_test_fake", billing.WithStripeAPI(account.URL)),
 		AuthStore:    authStore,
 	}
 }

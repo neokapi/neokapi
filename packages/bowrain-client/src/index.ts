@@ -11,6 +11,7 @@ export * from "./feed.ts";
 export * from "./preview.ts";
 export * from "./terms.ts";
 export * from "./plan.ts";
+export * from "./billing.ts";
 export * from "./languages.ts";
 export * from "./explore.ts";
 export * from "./eventStream.ts";

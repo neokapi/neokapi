@@ -2203,8 +2203,6 @@ export interface BillingOverview {
  * is false when this deployment has no Stripe price configured for the plan (a
  * self-hosted install, or production before billing is provisioned), and the UI
  * renders no upgrade button rather than one that fails.
- *
- * There are deliberately no dollar amounts here — prices live in Stripe.
  */
 export interface BillingPlanInfo {
   id: BillingPlan;
@@ -2223,6 +2221,18 @@ export interface BillingPlanInfo {
   per_seat: boolean;
   purchasable: boolean;
   current: boolean;
+  /**
+   * The price per month, for one custodian on a plan with a price per seat. The
+   * server reads it from Stripe; it is null when it could not, and for a plan
+   * that is not purchasable.
+   */
+  price?: BillingPrice | null;
+}
+
+/** An amount in the smallest unit of its currency, such as cents. */
+export interface BillingPrice {
+  amount: number;
+  currency: string;
 }
 
 /** What this deployment can sell. */
@@ -2231,7 +2241,10 @@ export interface BillingPlansResponse {
   credit_pack: {
     credits: number;
     purchasable: boolean;
+    price?: BillingPrice | null;
   };
+  /** The key of the payment form. Without it, payments are made on Stripe's pages. */
+  publishable_key?: string;
 }
 
 /** Credit ledger entry (immutable transaction record) */

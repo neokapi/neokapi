@@ -85,7 +85,7 @@ describe("parseAppError(ApiError) — the central code → copy map", () => {
       apiErrorFromResponse(403, '{"current":3,"error":"custodian_seats_reached","paid":2}'),
     );
     expect(parsed.title).toBe("This workspace pays for 2 custodian seats, and this change needs 3");
-    expect(parsed.hint).toMatch(/choose Manage Subscription/);
+    expect(parsed.hint).toMatch(/add a seat under Billing/);
   });
 
   it("upgrade_required names the minimum plan", () => {

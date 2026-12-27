@@ -935,10 +935,11 @@ const settingsBillingRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "billing",
   // `?plan` pre-selects a plan when the user arrives from a landing CTA
-  // (via the index route's plan passthrough) so the page can offer a one-click
-  // "complete your upgrade".
-  validateSearch: (search: Record<string, unknown>): { plan?: IntendedPlan } => ({
+  // (via the index route's plan passthrough) so that one click subscribes to it.
+  // `?payment` is the payment form that a bank sent the owner back from.
+  validateSearch: (search: Record<string, unknown>): { plan?: IntendedPlan; payment?: string } => ({
     plan: searchPlan(search.plan),
+    payment: typeof search.payment === "string" ? search.payment : undefined,
   }),
   pendingComponent: SettingsSkeleton,
   component: lazyRouteComponent(

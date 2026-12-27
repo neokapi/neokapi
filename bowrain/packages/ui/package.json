@@ -32,6 +32,8 @@
     "@neokapi/i18n-react": "*",
     "@neokapi/status-views": "*",
     "@neokapi/ui-primitives": "*",
+    "@stripe/react-stripe-js": "^8.0.1",
+    "@stripe/stripe-js": "^10.5.1",
     "@tailwindcss/vite": "^4.3.5",
     "lucide-react": "^1.95.0",
     "radix-ui": "^1.9.1",

@@ -7,6 +7,7 @@ import "strings"
 const (
 	secretKeyPrefix      = "sk_" // standard secret key
 	restrictedKeyPrefix  = "rk_" // restricted key (scoped secret key)
+	publishableKeyPrefix = "pk_"
 	webhookSecretPrefix  = "whsec_"
 	pricePrefix          = "price_"
 	placeholderSSMSecret = "CHANGEME"
@@ -25,6 +26,12 @@ const (
 // value that fails this check as absent.
 func IsStripeSecretKey(v string) bool {
 	return strings.HasPrefix(v, secretKeyPrefix) || strings.HasPrefix(v, restrictedKeyPrefix)
+}
+
+// IsStripePublishableKey reports whether v looks like a Stripe publishable key,
+// which the browser uses for the payment form. It is no secret.
+func IsStripePublishableKey(v string) bool {
+	return strings.HasPrefix(v, publishableKeyPrefix)
 }
 
 // IsStripeWebhookSecret reports whether v looks like a Stripe webhook signing

@@ -87,9 +87,10 @@ plan.
 To add a custodian later, first add a seat:
 
 1. Open the workspace settings and choose **Billing**. You need to be the owner.
-2. Choose **Manage Subscription** and raise the quantity of your subscription, up to
-   five. You pay the difference for the rest of the month at once.
-3. Give the person the role for their part of the content.
+2. Raise **Custodian seats**, up to five. The page shows the amount for the rest of the
+   period you paid for.
+3. Select **Change and pay**.
+4. Give the person the role for their part of the content.
 
 When you reduce the seats, the lower price starts at the end of the period you paid
 for. The custodians you have keep their permissions. Bowrain rejects the next new one
@@ -119,8 +120,8 @@ Editing, reviewing, checks, and reading content memory or terms use no credits.
 | Order | Credits | When they end |
 | --- | --- | --- |
 | 1 | The monthly allowance of a paid plan | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits expire |
-| 2 | The 200K trial credits each new workspace gets once | They do not end, and they do not renew |
-| 3 | Credit packs: 200K credits for $5, a one-time purchase | They do not end |
+| 2 | The 200K trial credits each new workspace gets once | They do not expire, and they do not renew |
+| 3 | Credit packs: 200K credits for $5, a one-time purchase | They do not expire |
 
 To buy a pack, the owner selects **Buy credits**. Bowrain never buys one by itself.
 
@@ -158,26 +159,38 @@ with seats returns. You can subscribe before or after the trial ends.
 
 ## Change or cancel your plan {#managing-your-subscription}
 
-Only the owner can do this. The payment pages are Stripe's.
+Only the owner can do this, in the web app. In the desktop app, select **Change in the
+browser**.
 
 | To | Under **Billing** | It takes effect |
 | --- | --- | --- |
 | Subscribe | Select the plan, and pay | When the payment is complete |
-| Change the plan, for a higher price | Select the plan, and confirm | At once. You pay the difference for the rest of the month |
-| Change the plan, for a lower price | Select the plan, and confirm | At the end of the period you paid for |
-| Change the card | **Manage Subscription** | At once |
-| Cancel | **Manage Subscription** | At the end of the period you paid for |
+| Move from Pro to Team | Select **Team** and the seats, and confirm | When the payment is complete. The unused part of Pro lowers the price |
+| Add custodian seats | Raise **Custodian seats**, and confirm | When the payment is complete |
+| Move from Team to Pro, or reduce the seats | Select the plan or the seats, and confirm | At the end of the period you paid for |
+| Undo a change that has not started | **Undo change** | At once |
+| Change the card | **Change card** | At once |
+| Cancel | **Cancel plan** | At the end of the period you paid for |
+| Stay on the plan after you cancelled it | **Keep Pro** or **Keep Team** | At once |
 
-A workspace has one subscription, and each change applies to it. To change it while a
-payment is open, or while a cancellation or an earlier change waits for its date, first
-complete or undo that in **Manage Subscription**.
+Before you confirm a change, the page shows the amount to pay today, the new monthly
+amount and the day the change starts. If your bank needs a confirmation, its window opens
+above the page.
 
-Your invoices are in **Manage Subscription**.
+A workspace has one subscription, and each change applies to it. While a payment is open,
+or while a cancellation or a change waits for its date, complete or undo that first.
+
+You enter the card in a form of Stripe, and its number goes from your browser to Stripe.
+Bowrain shows only the type of the card, its last four digits and the month it expires.
+On a server without this form, the page opens Stripe's own pages for these steps.
+
+**Invoices** lists the newest invoices, each with its date, amount, status and PDF.
 
 ### If a payment fails {#if-a-payment-fails}
 
-The subscription is marked **past due**, and the owner gets an email. Update the card in
-**Manage Subscription** to stay on the plan. If the subscription is canceled, by you or by
+The subscription is marked **past due**, and the owner gets an email. **Billing** shows the
+amount. Select **Pay** to try the card again, or **Use another card** first. If the
+subscription is canceled, by you or by
 Stripe after repeated failed payments, the workspace moves to Free.
 
 ## Related {#related}

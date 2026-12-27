@@ -683,6 +683,7 @@ export type {
   BillingOverview,
   BillingPlanInfo,
   BillingPlansResponse,
+  BillingPrice,
   CreditLedgerEntry,
   BillingUsageBreakdown,
   ModelUsage,
@@ -1089,6 +1090,8 @@ export {
   ALL_OPERATIONS,
   operationLabel,
   ModelUsageTable,
+  BillingView,
+  BillingUnavailable,
 } from "./components/billing";
 export type {
   SubscriptionBadgeProps,
@@ -1099,6 +1102,10 @@ export type {
   ComparisonFeature,
   CreditLedgerProps,
   ModelUsageTableProps,
+  BillingViewProps,
+  BillingActions,
+  BillingMode,
+  PaymentFormProps,
 } from "./components/billing";
 
 // CodeFinder editor (from primitives)

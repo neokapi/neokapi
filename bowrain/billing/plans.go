@@ -186,6 +186,10 @@ type PlanInfo struct {
 	PerSeat       bool `json:"per_seat"` // the Stripe quantity is the custodian count
 	Purchasable   bool `json:"purchasable"`
 	Current       bool `json:"current"`
+	// Price is the price per month in Stripe, for one custodian on a plan with a
+	// price per seat. It is nil for a plan that is not purchasable, and when the
+	// price could not be read.
+	Price *Price `json:"price"`
 }
 
 // DescribePlan builds the client-facing description of a plan. purchasable is

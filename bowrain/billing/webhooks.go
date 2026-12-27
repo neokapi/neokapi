@@ -36,7 +36,15 @@ type SubscriptionReader interface {
 	UnfinishedSubscriptions(ctx context.Context, customerID string) ([]StripeSubscription, error)
 }
 
-// WebhookHandler processes Stripe webhook events.
+// CardSetter uses the card of a completed payment form. StripeClient implements
+// it.
+type CardSetter interface {
+	UseCard(ctx context.Context, formID, subscriptionID string) (PaymentOutcome, error)
+}
+
+// WebhookHandler applies what happens in Stripe to a workspace: the webhook
+// events (HandleWebhook), and what a request of the owner has just changed (Sync
+// and FinishPayment).
 //
 // A workspace has one current subscription, whose id is in its billing record.
 // Only an event for that subscription changes the workspace. An event for another
@@ -50,6 +58,7 @@ type SubscriptionReader interface {
 type WebhookHandler struct {
 	store         BillingStore
 	subs          SubscriptionReader
+	cards         CardSetter
 	planSyncer    WorkspacePlanSyncer
 	notifier      *BillingNotifier
 	tracker       EventTracker
@@ -57,7 +66,8 @@ type WebhookHandler struct {
 	webhookSecret string
 }
 
-// NewWebhookHandler creates a WebhookHandler.
+// NewWebhookHandler creates a WebhookHandler. Without a webhook secret it
+// rejects every event.
 func NewWebhookHandler(store BillingStore, webhookSecret string) *WebhookHandler {
 	return &WebhookHandler{
 		store:         store,
@@ -69,6 +79,11 @@ func NewWebhookHandler(store BillingStore, webhookSecret string) *WebhookHandler
 // Without one, the state is what the event contains.
 func (h *WebhookHandler) SetSubscriptionReader(subs SubscriptionReader) {
 	h.subs = subs
+}
+
+// SetCardSetter configures what uses the card of a completed payment form.
+func (h *WebhookHandler) SetCardSetter(cards CardSetter) {
+	h.cards = cards
 }
 
 // SetPlanSyncer configures the workspace plan syncer. When set, webhook
@@ -112,6 +127,91 @@ func (h *WebhookHandler) syncPlan(ctx context.Context, workspaceID string, plan 
 	}
 }
 
+// Verifies reports whether the handler has the secret that proves an event is
+// from Stripe.
+func (h *WebhookHandler) Verifies() bool {
+	return h.webhookSecret != ""
+}
+
+// Sync applies the subscription as Stripe has it now to the workspace. A request
+// that changed the subscription calls it, so the workspace has the change before
+// the webhook event arrives.
+func (h *WebhookHandler) Sync(ctx context.Context, workspaceID, subscriptionID string) error {
+	before, after, err := h.applySubscription(ctx, workspaceID, StripeSubscription{ID: subscriptionID, WorkspaceID: workspaceID}, fromUpdate)
+	if err != nil || after == nil {
+		return err
+	}
+	if after.Status == "canceled" {
+		return h.recordEnd(ctx, before, after)
+	}
+	return nil
+}
+
+// FinishPayment applies a completed payment form to its workspace: the plan, the
+// credits or the card. The webhook event of the form does the same. Either may
+// come first, and a second time changes nothing.
+func (h *WebhookHandler) FinishPayment(ctx context.Context, form FormState) (PaymentOutcome, error) {
+	outcome := PaymentOutcome{Status: PaymentDone}
+	if !form.Paid {
+		outcome.Status = PaymentProcessing
+	}
+	switch form.Kind {
+	case PayCredits:
+		if form.Paid {
+			return outcome, h.addCreditPack(ctx, form.WorkspaceID, form.ID)
+		}
+	case PayCard:
+		return h.useCard(ctx, form.WorkspaceID, form.ID)
+	case PayPlan:
+		if form.SubscriptionID != "" {
+			return outcome, h.Sync(ctx, form.WorkspaceID, form.SubscriptionID)
+		}
+	}
+	return outcome, nil
+}
+
+// addCreditPack adds the credits of a paid Checkout session, once for a session.
+func (h *WebhookHandler) addCreditPack(ctx context.Context, workspaceID, sessionID string) error {
+	if _, err := h.store.GrantPurchasedCredits(ctx, workspaceID, CreditPackCredits, sessionID); err != nil {
+		return fmt.Errorf("grant credits: %w", err)
+	}
+	if h.creditsAdded != nil {
+		h.creditsAdded(ctx, workspaceID)
+	}
+	return nil
+}
+
+// useCard makes the card of a completed form the workspace's, and then applies
+// its subscription: the new card may have paid an open invoice.
+func (h *WebhookHandler) useCard(ctx context.Context, workspaceID, formID string) (PaymentOutcome, error) {
+	if h.cards == nil {
+		return PaymentOutcome{}, errors.New("no access to the cards in Stripe")
+	}
+	outcome, subscriptionID, err := h.useCardLocked(ctx, workspaceID, formID)
+	if subscriptionID == "" {
+		return outcome, err
+	}
+	return outcome, errors.Join(err, h.Sync(ctx, workspaceID, subscriptionID))
+}
+
+func (h *WebhookHandler) useCardLocked(ctx context.Context, workspaceID, formID string) (PaymentOutcome, string, error) {
+	unlock, err := h.store.LockBilling(ctx, workspaceID)
+	if err != nil {
+		return PaymentOutcome{}, "", err
+	}
+	defer unlock()
+	stored, err := h.store.GetSubscription(ctx, workspaceID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return PaymentOutcome{}, "", fmt.Errorf("read the workspace's subscription: %w", err)
+	}
+	var subscriptionID string
+	if err == nil && stored != nil {
+		subscriptionID = stored.StripeSubscriptionID
+	}
+	outcome, err := h.cards.UseCard(ctx, formID, subscriptionID)
+	return outcome, subscriptionID, err
+}
+
 // HandleWebhook verifies the Stripe signature and processes the event.
 //
 // Stripe delivers webhooks at-least-once and retries on any non-2xx response,
@@ -127,6 +227,10 @@ func (h *WebhookHandler) syncPlan(ctx context.Context, workspaceID string, plan 
 // return a non-nil error only for genuine processing failures that should be
 // retried.
 func (h *WebhookHandler) HandleWebhook(payload []byte, signature string) error {
+	// Anybody can sign an event with an empty secret.
+	if !h.Verifies() {
+		return refusal.New("the server has no webhook secret")
+	}
 	// Accept an event of another API version. By default ConstructEvent rejects
 	// one whose api_version differs from the version of stripe-go, so an endpoint
 	// with another version would get a 400 for every event, and no change of a
@@ -218,17 +322,29 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 			// with it.
 			return nil
 		}
-		if _, err := h.store.GrantPurchasedCredits(ctx, workspaceID, CreditPackCredits, sess.ID); err != nil {
-			return fmt.Errorf("grant credits: %w", err)
-		}
-		if h.creditsAdded != nil {
-			h.creditsAdded(ctx, workspaceID)
+		if err := h.addCreditPack(ctx, workspaceID, sess.ID); err != nil {
+			return err
 		}
 		h.track(workspaceID, analytics.EventCheckoutCompleted, map[string]any{
 			"workspace_id": workspaceID,
 			"type":         "credit_pack",
 		})
 		return nil
+	}
+
+	// A new card. The owner's page did the same if it was open.
+	if sess.Metadata["type"] == string(PayCard) {
+		outcome, err := h.useCard(ctx, workspaceID, sess.ID)
+		if declined, ok := errors.AsType[*CardError](err); ok {
+			// Another delivery of the event would be declined too. The invoice stays
+			// open, and the Billing page shows it.
+			slog.InfoContext(ctx, "the new card did not pay the open invoice", "workspace", workspaceID, "error", declined)
+			return nil
+		}
+		if err == nil && outcome.Status == PaymentConfirm {
+			slog.InfoContext(ctx, "the bank of the new card asks for a confirmation of the open invoice", "workspace", workspaceID)
+		}
+		return err
 	}
 
 	if event.Type == "checkout.session.async_payment_succeeded" {

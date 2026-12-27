@@ -215,8 +215,11 @@ type Config struct {
 	StripeProPriceID    string
 	StripeTeamPriceID   string
 	StripeCreditPriceID string
-	PostHogAPIKey       string
-	PostHogHost         string
+	// StripePublishableKey is the key the browser uses for the payment form in
+	// the Billing page. Without it the page opens Stripe's own pages.
+	StripePublishableKey string
+	PostHogAPIKey        string
+	PostHogHost          string
 
 	// Admin control plane (Bowrain AD-018)
 	AdminOIDCIssuerURL    string

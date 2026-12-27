@@ -65,8 +65,8 @@ the Bearer token from the OS keychain. Uploads behave as in the browser.
   and sends that server nothing until you confirm.
 - Native menus, the in-app updater, and a telemetry notice with an opt-out in
   Settings.
-- A flow that needs a browser origin, such as registering a passkey, opens the
-  same page of the web app in the browser.
+- A flow that needs a browser origin, such as registering a passkey or paying
+  for a plan, opens the same page of the web app in the browser.
 
 ## How the documentation treats them {#how-the-documentation-treats-them}
 

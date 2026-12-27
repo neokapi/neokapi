@@ -129,7 +129,7 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
   custodian_seats_reached: (obj) => ({
     title: custodianSeatsTitle(obj),
     hint: t(
-      "The workspace owner can add a seat: open Billing in the workspace settings and choose Manage Subscription. Every member who is not a custodian is free.",
+      "The workspace owner can add a seat under Billing in the workspace settings. Every member who is not a custodian is free.",
     ),
   }),
   upgrade_required: (obj) => ({

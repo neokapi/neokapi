@@ -2,10 +2,12 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,6 +28,7 @@ type stripeWorkspace struct {
 	token  string
 	slug   string
 	id     string
+	calls  atomic.Int32
 }
 
 func newStripeWorkspace(t *testing.T) *stripeWorkspace {
@@ -36,13 +39,18 @@ func newStripeWorkspace(t *testing.T) *stripeWorkspace {
 	srv.BillingStore = store
 	account := stripetest.New()
 	t.Cleanup(account.Close)
+	account.AddPrice("price_pro", "pro", 2500)
+	account.AddPrice("price_team", "team", 2000)
+	account.AddPrice("price_credits", "", 500)
 	srv.StripeClient = billing.NewStripeClient("sk_test_1", billing.WithStripeAPI(account.URL))
 	srv.WebhookHandler = billing.NewWebhookHandler(srv.BillingStore, stripeTestSecret)
 	srv.WebhookHandler.SetSubscriptionReader(srv.StripeClient)
+	srv.WebhookHandler.SetCardSetter(srv.StripeClient)
 	srv.WebhookHandler.SetPlanSyncer(srv.planSyncer())
 	srv.Config.StripeProPriceID = "price_pro"
 	srv.Config.StripeTeamPriceID = "price_team"
 	srv.Config.StripeCreditPriceID = "price_credits"
+	srv.Config.StripePublishableKey = "pk_test_1"
 	return &stripeWorkspace{Server: srv, stripe: account, token: token, slug: slug, id: wsID}
 }
 
@@ -51,6 +59,9 @@ func (w *stripeWorkspace) call(t *testing.T, method, path, body string) *httptes
 	req := httptest.NewRequest(method, "/api/v1/"+w.slug+"/billing/"+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+w.token)
+	// The rate limit of these routes counts by address.
+	n := w.calls.Add(1)
+	req.RemoteAddr = fmt.Sprintf("203.0.%d.%d:1", n/250, n%250+1)
 	rec := httptest.NewRecorder()
 	w.GetEcho().ServeHTTP(rec, req)
 	return rec

@@ -71,6 +71,17 @@ func (s StripeSubscription) GivesPlan() bool {
 	}
 }
 
+// IsRecordedIn reports whether a billing record has the state of the
+// subscription.
+func (s StripeSubscription) IsRecordedIn(sub *Subscription) bool {
+	want := recordOf(sub.WorkspaceID, s)
+	return want.StripeSubscriptionID == sub.StripeSubscriptionID && want.Plan == sub.Plan &&
+		want.Status == sub.Status && want.SeatCount == sub.SeatCount &&
+		want.CurrentPeriodEnd.Equal(sub.CurrentPeriodEnd) &&
+		(want.CancelAt == nil) == (sub.CancelAt == nil) &&
+		(want.CancelAt == nil || want.CancelAt.Equal(*sub.CancelAt))
+}
+
 // stripeSubscription reads the fields Bowrain uses from Stripe's object. The
 // object of a webhook event may be of another API version, so an absent part
 // leaves its fields empty.

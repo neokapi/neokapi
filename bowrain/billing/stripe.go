@@ -16,7 +16,8 @@ import (
 
 // StripeClient wraps the Stripe SDK for billing operations.
 type StripeClient struct {
-	sc *stripe.Client
+	sc     *stripe.Client
+	prices prices
 }
 
 // StripeOption configures a StripeClient.
@@ -78,47 +79,92 @@ type CheckoutOptions struct {
 // CreateCheckoutSessionWithOptions creates a Stripe Checkout session for a
 // subscription and returns the address of its page.
 func (c *StripeClient) CreateCheckoutSessionWithOptions(ctx context.Context, customerID, priceID, successURL, cancelURL string, opts CheckoutOptions) (string, error) {
-	params := &stripe.CheckoutSessionCreateParams{
-		Mode: stripe.String(string(stripe.CheckoutSessionModeSubscription)),
-		// The metadata is on the subscription too, so that webhooks can route its
-		// events.
-		SubscriptionData: &stripe.CheckoutSessionCreateSubscriptionDataParams{Metadata: opts.Metadata},
-	}
+	params := subscriptionSession(priceID, max(opts.Quantity, 1), opts.Metadata)
 	if opts.TrialDays > 0 {
 		params.SubscriptionData.TrialPeriodDays = new(opts.TrialDays)
 	}
-	return c.createHostedSession(ctx, params, customerID, priceID, max(opts.Quantity, 1), successURL, cancelURL, opts.Metadata)
+	sess, err := c.createSession(ctx, params, customerID, opts.Metadata, onStripePage(successURL, cancelURL))
+	if err != nil {
+		return "", err
+	}
+	return sess.URL, nil
 }
 
 // CreatePaymentCheckout creates a one-time payment checkout session (e.g. credit packs).
 func (c *StripeClient) CreatePaymentCheckout(ctx context.Context, customerID, priceID, successURL, cancelURL string, metadata map[string]string) (string, error) {
-	params := &stripe.CheckoutSessionCreateParams{
-		Mode: stripe.String(string(stripe.CheckoutSessionModePayment)),
+	sess, err := c.createSession(ctx, paymentSession(priceID), customerID, metadata, onStripePage(successURL, cancelURL))
+	if err != nil {
+		return "", err
 	}
-	return c.createHostedSession(ctx, params, customerID, priceID, 1, successURL, cancelURL, metadata)
+	return sess.URL, nil
 }
 
-// createHostedSession creates every Checkout session that has a page at Stripe.
-func (c *StripeClient) createHostedSession(ctx context.Context, params *stripe.CheckoutSessionCreateParams, customerID, priceID string, quantity int64, successURL, cancelURL string, metadata map[string]string) (string, error) {
-	params.Customer = stripe.String(customerID)
-	params.LineItems = []*stripe.CheckoutSessionCreateLineItemParams{{
-		Price:    stripe.String(priceID),
-		Quantity: &quantity,
-	}}
-	params.SuccessURL = stripe.String(successURL)
-	if cancelURL != "" {
-		params.CancelURL = stripe.String(cancelURL)
+// subscriptionSession has the parameters of a session for a new subscription.
+func subscriptionSession(priceID string, quantity int64, metadata map[string]string) *stripe.CheckoutSessionCreateParams {
+	return &stripe.CheckoutSessionCreateParams{
+		Mode:      stripe.String(string(stripe.CheckoutSessionModeSubscription)),
+		LineItems: sessionItem(priceID, quantity),
+		// The metadata is on the subscription too, so that webhooks can route its
+		// events.
+		SubscriptionData: &stripe.CheckoutSessionCreateSubscriptionDataParams{Metadata: metadata},
 	}
+}
+
+// paymentSession has the parameters of a session for one payment.
+func paymentSession(priceID string) *stripe.CheckoutSessionCreateParams {
+	return &stripe.CheckoutSessionCreateParams{
+		Mode:      stripe.String(string(stripe.CheckoutSessionModePayment)),
+		LineItems: sessionItem(priceID, 1),
+	}
+}
+
+func sessionItem(priceID string, quantity int64) []*stripe.CheckoutSessionCreateLineItemParams {
+	return []*stripe.CheckoutSessionCreateLineItemParams{{Price: stripe.String(priceID), Quantity: new(quantity)}}
+}
+
+// sessionPlace sets where the person completes a Checkout session.
+type sessionPlace func(*stripe.CheckoutSessionCreateParams)
+
+// onStripePage is the page of the session at Stripe.
+func onStripePage(successURL, cancelURL string) sessionPlace {
+	return func(params *stripe.CheckoutSessionCreateParams) {
+		params.SuccessURL = stripe.String(successURL)
+		if cancelURL != "" {
+			params.CancelURL = stripe.String(cancelURL)
+		}
+	}
+}
+
+// inForm is the payment form in Bowrain's own page. It takes cards only, whose
+// payments are complete at once: a change of the plan that waits for its payment
+// needs that, and the page then shows the result.
+func inForm(returnURL string) sessionPlace {
+	return func(params *stripe.CheckoutSessionCreateParams) {
+		params.UIMode = stripe.String(string(stripe.CheckoutSessionUIModeForm))
+		params.ReturnURL = stripe.String(returnURL)
+		params.AllowedPaymentMethodTypes = []*string{stripe.String("card")}
+		params.WalletOptions = &stripe.CheckoutSessionCreateWalletOptionsParams{
+			Link: &stripe.CheckoutSessionCreateWalletOptionsLinkParams{
+				Display: stripe.String(string(stripe.CheckoutSessionWalletOptionsLinkDisplayNever)),
+			},
+		}
+	}
+}
+
+// createSession creates every Checkout session.
+func (c *StripeClient) createSession(ctx context.Context, params *stripe.CheckoutSessionCreateParams, customerID string, metadata map[string]string, place sessionPlace) (*stripe.CheckoutSession, error) {
+	params.Customer = stripe.String(customerID)
 	params.Metadata = metadata
+	place(params)
 
 	sess, err := c.sc.V1CheckoutSessions.Create(ctx, params)
 	if noCustomerInStripe(err) {
-		return "", ErrNoStripeCustomer
+		return nil, ErrNoStripeCustomer
 	}
 	if err != nil {
-		return "", fmt.Errorf("create %s checkout session: %w", stripe.StringValue(params.Mode), err)
+		return nil, fmt.Errorf("create %s checkout session: %w", stripe.StringValue(params.Mode), err)
 	}
-	return sess.URL, nil
+	return sess, nil
 }
 
 // CreatePortalSession creates a Stripe Customer Portal session for managing subscriptions.
@@ -209,6 +255,7 @@ type StripeInvoice struct {
 	ID         string `json:"id"`
 	Number     string `json:"number"`
 	Status     string `json:"status"`
+	Total      int64  `json:"total"`
 	AmountDue  int64  `json:"amount_due"`
 	AmountPaid int64  `json:"amount_paid"`
 	Currency   string `json:"currency"`
@@ -217,7 +264,8 @@ type StripeInvoice struct {
 	HostedURL  string `json:"hosted_url"`
 }
 
-// GetInvoices returns the newest invoices of a customer, at most limit.
+// GetInvoices returns the newest invoices of a customer, at most limit. A draft
+// and a void invoice need no payment, so they are left out.
 func (c *StripeClient) GetInvoices(ctx context.Context, customerID string, limit int) ([]StripeInvoice, error) {
 	params := &stripe.InvoiceListParams{Customer: stripe.String(customerID)}
 	params.Limit = new(int64(limit))
@@ -228,10 +276,14 @@ func (c *StripeClient) GetInvoices(ctx context.Context, customerID string, limit
 		if err != nil {
 			return nil, fmt.Errorf("list invoices: %w", err)
 		}
+		if inv.Status == stripe.InvoiceStatusDraft || inv.Status == stripe.InvoiceStatusVoid {
+			continue
+		}
 		invoices = append(invoices, StripeInvoice{
 			ID:         inv.ID,
 			Number:     inv.Number,
 			Status:     string(inv.Status),
+			Total:      inv.Total,
 			AmountDue:  inv.AmountDue,
 			AmountPaid: inv.AmountPaid,
 			Currency:   string(inv.Currency),

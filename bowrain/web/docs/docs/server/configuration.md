@@ -189,6 +189,7 @@ explained in [A GitHub App of your own](/server/your-own-github-app).
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` | _(empty)_ | Both. Error reports to Sentry |
 | `POSTHOG_API_KEY`, `POSTHOG_HOST` | _(empty)_ | Both. Usage figures to PostHog |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `STRIPE_TEAM_PRICE_ID`, `STRIPE_CREDIT_PRICE_ID` | _(empty)_ | Billing with Stripe. Your own server needs none of them |
+| `BOWRAIN_STRIPE_PUBLISHABLE_KEY` | _(empty)_ | The publishable key of the same Stripe account, which starts with `pk_`. With it, the owner pays and changes the plan inside the app, in a form of Stripe. Without it, the app opens Stripe's own pages |
 
 ## Rate limits {#rate-limiting}
 
@@ -201,7 +202,7 @@ zero gives the default. "Burst" is how many may come at once.
 | Send a claim email | 5 an hour | `BOWRAIN_RL_CLAIM_EMAIL_PER_HOUR` |
 | Sign in | 30 a minute, burst 15 | `BOWRAIN_RL_AUTH_PER_MIN`, `BOWRAIN_RL_AUTH_BURST` |
 | Invite people | 20 a minute, burst 10 | `BOWRAIN_RL_INVITE_PER_MIN`, `BOWRAIN_RL_INVITE_BURST` |
-| Draft, check the voice or scan with AI | 20 a minute, burst 10 | `BOWRAIN_RL_AI_PER_MIN`, `BOWRAIN_RL_AI_BURST` |
+| Draft, check the voice, scan with AI, or change and pay for a plan | 20 a minute, burst 10 | `BOWRAIN_RL_AI_PER_MIN`, `BOWRAIN_RL_AI_BURST` |
 
 ## Flags {#command-line-flags}
 

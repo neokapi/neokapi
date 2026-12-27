@@ -1,35 +1,39 @@
-import { useState, useEffect, useCallback, type ReactNode } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   useWorkspace,
   useApi,
   SettingsSkeleton,
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  Button,
-  SubscriptionBadge,
-  UsageBar,
+  SectionHeading,
+  BillingUnavailable,
+  BillingView,
   CreditLedger,
   ALL_OPERATIONS,
   operationLabel,
+  ModelUsageTable,
+  parseAppError,
+  type BillingActions,
+  type BillingMode,
   type BillingOverview,
-  type BillingPlan,
   type BillingPlansResponse,
   type CreditLedgerPage,
   type ModelUsage,
   type RunnerUsage,
-  ModelUsageTable,
-  EmptyState,
-  ErrorNotice,
-  parseAppError,
 } from "@neokapi/ui";
-import { useSearch } from "@tanstack/react-router";
+import type { BillingAccount, BillingInvoice } from "@neokapi/bowrain-client";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@neokapi/i18n-react/runtime";
 import { usePlatform } from "../../platform";
-import { searchPlan, type IntendedPlan } from "../intended-plan";
+import { searchPlan } from "../intended-plan";
 import { SettingsPage } from "./settings-page";
+
+/** Ledger rows per page; the server caps the window at its own maximum. */
+const LEDGER_PAGE_SIZE = 25;
+
+/** How often, and how many times, the page looks whether an open payment is complete. */
+const SETTLE_INTERVAL_MS = 1500;
+const SETTLE_ATTEMPTS = 12;
 
 function formatTokens(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
@@ -37,86 +41,55 @@ function formatTokens(value: number): string {
   return String(value);
 }
 
-function formatCredits(value: number): string {
-  return value < 0 ? "Unlimited" : formatTokens(value);
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-/** Ledger rows per page; the server caps the window at its own maximum. */
-const LEDGER_PAGE_SIZE = 25;
-
 function UsageBreakdownRow({ label, value }: { label: string; value: number }) {
-  const formatted = formatTokens(value);
   return (
-    <div className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-b-0">
+    <div className="flex items-center justify-between border-b border-border/50 py-1.5 last:border-b-0">
       <span className="text-sm text-muted-foreground">{label}</span>
-      <span className="font-mono text-sm text-foreground">{formatted}</span>
+      <span className="font-mono text-sm text-foreground">{formatTokens(value)}</span>
     </div>
   );
 }
 
-/**
- * Prominent card shown when the user arrived from a landing "Start free trial"
- * CTA (the index route carries `?plan` through, surviving the OIDC round-trip).
- * It names the pre-selected plan and offers one-click checkout — but never forces
- * it. Purchasability is decided by the server (the plans response), so this
- * degrades to a friendly "not enabled yet" state instead of a button that 503s
- * when the deployment has no Stripe price configured (prod placeholder keys).
- */
-function IntendedPlanBanner({
-  plan,
-  plans,
-  isOwner,
-  onUpgrade,
-}: {
-  plan: IntendedPlan;
-  plans: BillingPlansResponse | null;
-  isOwner: boolean;
-  onUpgrade: (plan: BillingPlan) => void;
-}) {
-  const info = plans?.plans.find((p) => p.id === plan);
-  const name = info?.name ?? plan.charAt(0).toUpperCase() + plan.slice(1);
+function modeOf(
+  isOwner: boolean,
+  desktop: boolean,
+  overview: BillingOverview | null,
+  plans: BillingPlansResponse | null,
+): BillingMode {
+  if (!isOwner) return "member";
+  // A plan the workspace pays for stays in the owner's hands on a server that
+  // sells none now.
+  const sells =
+    overview?.stripeSubscriptionId !== undefined ||
+    plans?.credit_pack.purchasable ||
+    plans?.plans.some((p) => p.purchasable);
+  if (!sells) return "unsold";
+  if (desktop) return "browser";
+  return plans?.publishable_key ? "page" : "stripe";
+}
 
-  let title = `Complete your ${name} upgrade`;
-  let body: string;
-  let action: ReactNode = null;
-
-  if (info?.current) {
-    title = `You're on the ${name} plan`;
-    body = `You're already subscribed to ${name}, so there is nothing more to do here.`;
-  } else if (info?.purchasable) {
-    if (isOwner) {
-      body = `You selected ${name} on bowrain.cloud. One step left: continue to checkout to activate it for this workspace.`;
-      action = (
-        <Button size="sm" onClick={() => onUpgrade(plan)}>
-          Complete your {name} upgrade
-        </Button>
-      );
-    } else {
-      body = `You selected ${name}, but only a workspace owner can complete the purchase. Ask an owner to finish the upgrade.`;
-    }
-  } else {
-    // Billing not provisioned on this deployment (e.g. prod placeholder Stripe
-    // keys): name the plan and degrade to a friendly state — never a 503 error.
-    body = `You selected ${name}. Paid plans aren't enabled on this deployment yet, so there's nothing to purchase right now.`;
-    title = `${name} plan`;
-  }
-
+/** Whether an answer is that of a server without billing. */
+function hasNoBilling(err: unknown): boolean {
+  const { status, raw } = parseAppError(err);
   return (
-    <Card className="border-primary/40 bg-primary/5">
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{body}</CardDescription>
-      </CardHeader>
-      {action && <CardContent>{action}</CardContent>}
-    </Card>
+    status === 503 && (raw as { error?: unknown } | undefined)?.error === "billing not configured"
+  );
+}
+
+/** Whether the workspace waits for a payment that is on its way. */
+function waitsForPayment(account: BillingAccount | null): boolean {
+  const sub = account?.subscription;
+  return Boolean(sub?.waiting || sub?.openInvoice);
+}
+
+/** Whether the overview has the plan that the account has. */
+function samePlan(overview: BillingOverview, account: BillingAccount): boolean {
+  const sub = account.subscription;
+  if (!sub) return overview.stripeSubscriptionId === undefined;
+  return (
+    overview.subscription.status === sub.status &&
+    overview.subscription.seatCount === sub.seats &&
+    overview.stripeSubscriptionId !== undefined
   );
 }
 
@@ -124,23 +97,23 @@ export function SettingsBillingRoute() {
   const { activeWorkspace } = useWorkspace();
   const api = useApi();
   const platform = usePlatform();
+  const navigate = useNavigate();
   const ws = activeWorkspace?.slug ?? "";
+  const isOwner = activeWorkspace?.role === "owner";
+  const desktop = platform.kind === "desktop";
 
-  // Plan pre-selected on the landing page and carried here by the index route's
-  // plan passthrough. The route already validated it; re-coerce defensively.
-  const rawSearch = useSearch({ strict: false }) as { plan?: unknown };
-  const intendedPlan = searchPlan(rawSearch.plan);
-
-  // Stripe portal/checkout URLs are external redirects. In the browser we
-  // navigate the tab; in the desktop webview that would trap the user on
-  // Stripe (and Stripe cannot redirect back to the app), so open the OS browser.
-  const openBilling = (url: string) => {
-    if (platform.kind === "desktop") platform.openExternal(url);
-    else window.location.href = url;
-  };
+  // `plan` is the one chosen on the website, which the index route passes on.
+  // `payment` is the payment form a bank sent the owner back from.
+  const search = useSearch({ strict: false }) as { plan?: unknown; payment?: unknown };
+  const [returnedForm] = useState(
+    typeof search.payment === "string" && search.payment ? search.payment : undefined,
+  );
 
   const [overview, setOverview] = useState<BillingOverview | null>(null);
   const [plans, setPlans] = useState<BillingPlansResponse | null>(null);
+  const [account, setAccount] = useState<BillingAccount | null>(null);
+  const [accountError, setAccountError] = useState<unknown>(null);
+  const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
   const [modelUsage, setModelUsage] = useState<ModelUsage[]>([]);
   const [runnerUsage, setRunnerUsage] = useState<RunnerUsage[]>([]);
   // One /usage read answers both billing panels: `usage_by_operation` is summed
@@ -151,23 +124,20 @@ export function SettingsBillingRoute() {
   const [ledgerOperation, setLedgerOperation] = useState<string>(ALL_OPERATIONS);
   const [ledgerOffset, setLedgerOffset] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  /** The refusal of a member whose role does not include billing. */
-  const [refused, setRefused] = useState<unknown>(null);
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  /** Why the overview could not be read, apart from a server without billing. */
+  const [failed, setFailed] = useState<unknown>(null);
 
-  useEffect(() => {
-    if (!ws) return;
-    void api
-      .billingGetOverview(ws)
-      .then(setOverview)
-      .catch((err: unknown) => {
-        if (parseAppError(err).status === 403) setRefused(err);
-      })
-      .finally(() => setLoaded(true));
-    void api
-      .billingGetPlans(ws)
-      .then(setPlans)
-      .catch(() => {});
+  const mode = modeOf(isOwner, desktop, overview, plans);
+  const readsAccount = mode === "page" || mode === "stripe" || mode === "browser";
+
+  const readOverview = useCallback(async () => {
+    const got = await api.billingGetOverview(ws);
+    setOverview(got);
+    return got;
+  }, [api, ws]);
+
+  const load = useCallback(async () => {
+    setFailed(null);
     void api
       .billingGetModelUsage(ws)
       .then((r) => {
@@ -175,7 +145,66 @@ export function SettingsBillingRoute() {
         setRunnerUsage(r.runner_usage ?? []);
       })
       .catch(() => {});
+    try {
+      // The page needs both: the plans tell what the owner can do on it.
+      const [, sold] = await Promise.all([readOverview(), api.billingGetPlans(ws)]);
+      setPlans(sold);
+    } catch (err) {
+      if (!hasNoBilling(err)) setFailed(err);
+    } finally {
+      setLoaded(true);
+    }
+  }, [api, ws, readOverview]);
+
+  useEffect(() => {
+    if (ws) void load();
+  }, [ws, load]);
+
+  /** Reads the paid plan, and the record of the workspace after it. */
+  const readAccount = useCallback(async () => {
+    const got = await api.billingGetAccount(ws);
+    setAccount(got);
+    setAccountError(null);
+    return got;
   }, [api, ws]);
+
+  const readInvoices = useCallback(async () => {
+    setInvoices(await api.billingGetInvoices(ws));
+  }, [api, ws]);
+
+  useEffect(() => {
+    if (!ws || !readsAccount) return;
+    void (async () => {
+      try {
+        const got = await readAccount();
+        // The server has just updated a record that was behind Stripe.
+        setOverview((had) => {
+          if (had && !samePlan(had, got)) void readOverview().catch(() => {});
+          return had;
+        });
+      } catch (err) {
+        setAccountError(err);
+      }
+    })();
+    void readInvoices().catch(() => {});
+  }, [ws, readsAccount, readAccount, readInvoices, readOverview]);
+
+  const refresh = useCallback(
+    async (options?: { settled?: boolean }) => {
+      let got = await readAccount();
+      for (let i = 0; options?.settled && waitsForPayment(got) && i < SETTLE_ATTEMPTS; i++) {
+        await new Promise((resolve) => setTimeout(resolve, SETTLE_INTERVAL_MS));
+        got = await readAccount();
+      }
+      await Promise.all([
+        readOverview(),
+        readInvoices().catch(() => {}),
+        api.billingGetPlans(ws).then(setPlans, () => {}),
+      ]);
+      return !options?.settled || !waitsForPayment(got);
+    },
+    [api, ws, readAccount, readInvoices, readOverview],
+  );
 
   useEffect(() => {
     if (!ws) return;
@@ -191,102 +220,57 @@ export function SettingsBillingRoute() {
       .finally(() => setLedgerLoading(false));
   }, [api, ws, ledgerOperation, ledgerOffset]);
 
-  const handleManageSubscription = useCallback(async () => {
-    if (!ws) return;
-    setCheckoutError(null);
-    try {
-      const { url } = await api.billingCreatePortal(ws, window.location.href);
-      openBilling(url);
-    } catch (err) {
-      setCheckoutError(err instanceof Error ? err.message : "Could not open the billing portal.");
-    }
-  }, [api, ws]);
+  // The address has the payment of a bank's return only until it is read, so a
+  // reload does not finish it again.
+  useEffect(() => {
+    if (!returnedForm) return;
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, payment: undefined }),
+      replace: true,
+    });
+  }, [navigate, returnedForm]);
 
-  // The client names a plan; the server resolves the price. A failure has to be
-  // shown — an upgrade button that silently does nothing is worse than one that
-  // errors, because the customer concludes the product is broken and leaves.
-  const handleUpgrade = useCallback(
-    async (plan: BillingPlan) => {
-      if (!ws) return;
-      setCheckoutError(null);
-      try {
-        const { url } = await api.billingCreateCheckout(
-          ws,
-          plan,
-          `${window.location.origin}/${ws}/settings/billing?success=true`,
-          `${window.location.origin}/${ws}/settings/billing`,
-        );
-        openBilling(url);
-      } catch (err) {
-        setCheckoutError(err instanceof Error ? err.message : "Could not start checkout.");
-      }
-    },
-    [api, ws],
-  );
-
-  const handleBuyCredits = useCallback(async () => {
-    if (!ws) return;
-    setCheckoutError(null);
-    try {
-      const { url } = await api.billingBuyCredits(
-        ws,
-        `${window.location.origin}/${ws}/settings/billing?credits=purchased`,
-        `${window.location.origin}/${ws}/settings/billing`,
-      );
-      openBilling(url);
-    } catch (err) {
-      setCheckoutError(err instanceof Error ? err.message : "Could not start the purchase.");
-    }
-  }, [api, ws]);
-
-  if (!activeWorkspace) return null;
-  if (!loaded) return <SettingsSkeleton />;
-
-  if (!overview) {
-    return (
-      <SettingsPage page={t("Billing")}>
-        <div className="space-y-4">
-          {intendedPlan && (
-            <IntendedPlanBanner
-              plan={intendedPlan}
-              plans={plans}
-              isOwner={activeWorkspace.role === "owner"}
-              onUpgrade={handleUpgrade}
-            />
-          )}
-          {refused ? (
-            <ErrorNotice error={refused} title={t("The billing could not be read")} />
-          ) : (
-            <EmptyState title={t("This server has no billing")} />
-          )}
-        </div>
-      </SettingsPage>
-    );
-  }
-
-  const subscription = overview.subscription;
-  const credits = overview.credits;
-  const resetsAt = credits?.resetsAt ? new Date(credits.resetsAt) : undefined;
-  // Paid plans have a monthly allowance; a Free (or still-trialing) workspace
-  // draws on its one-time trial credits, surfaced via spendableCredits.
-  const hasPlanAllowance = (credits?.creditsTotal ?? 0) > 0;
-  const isOwner = activeWorkspace.role === "owner";
-
-  // Only plans this deployment can actually sell, and only ones above the current
-  // plan — the server sets purchasability, so no button here can 503.
-  const upgradeable = (plans?.plans ?? []).filter((p) => p.purchasable && !p.current);
-  const creditPack = plans?.credit_pack;
-  // The seats limit the custodians only on a plan that is bought per seat, so a
-  // plan that was given shows no number.
-  const paysPerSeat =
-    overview.stripeSubscriptionId !== undefined &&
-    (plans?.plans ?? []).some((p) => p.current && p.per_seat);
-
-  // The portal shows a subscription and its invoices, also after the
-  // subscription has ended. A payment that was started and left has a customer
-  // in Stripe and nothing to manage.
-  const hasSubscription =
-    overview.stripeSubscriptionId !== undefined || subscription.status === "canceled";
+  const publishableKey = plans?.publishable_key ?? "";
+  const actions = useMemo<BillingActions>(() => {
+    const page = `${window.location.origin}/${ws}/settings/billing`;
+    return {
+      preview: (choice) => api.billingPreviewChange(ws, choice),
+      change: (confirmed) => api.billingChangePlan(ws, confirmed),
+      cancel: () => api.billingCancelPlan(ws),
+      keep: () => api.billingKeepPlan(ws),
+      pay: () => api.billingPayInvoice(ws),
+      openForm: (request) =>
+        // Stripe replaces the text in braces with the id of the form.
+        api.billingOpenPayment(ws, request, `${page}?payment={CHECKOUT_SESSION_ID}`),
+      finishForm: (id) => api.billingFinishPayment(ws, id),
+      confirmWithBank: async (clientSecret) => {
+        const { confirmPayment } = await import("@neokapi/ui/components/billing/stripe.ts");
+        await confirmPayment(publishableKey, clientSecret);
+      },
+      refresh,
+      openStripe: async (what) => {
+        const { url } =
+          what === "manage"
+            ? await api.billingCreatePortal(ws, page)
+            : what === "credits"
+              ? await api.billingBuyCredits(ws, `${page}?credits=purchased`, page)
+              : await api.billingCreateCheckout(
+                  ws,
+                  what.plan,
+                  `${page}?success=true`,
+                  page,
+                  what.seats,
+                );
+        window.location.href = url;
+      },
+      openInBrowser: async () => {
+        const base = await platform.webBaseUrl?.();
+        if (!base) throw new Error(t("The address of the server is unknown"));
+        platform.openExternal(`${base.replace(/\/$/, "")}/${ws}/settings/billing`);
+      },
+    };
+  }, [api, platform, publishableKey, refresh, ws]);
 
   // Per-operation credit SPEND for the window, summed by the server. Rows are
   // whatever the deployment actually charged, so a newly-added operation shows
@@ -306,204 +290,74 @@ export function SettingsBillingRoute() {
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     .map(([op]) => op);
 
+  if (!activeWorkspace) return null;
+  if (!loaded) return <SettingsSkeleton />;
+
+  if (!overview || !plans) {
+    return (
+      <SettingsPage page={t("Billing")}>
+        <BillingUnavailable error={failed} onRetry={() => void load()} />
+      </SettingsPage>
+    );
+  }
+
   return (
     <SettingsPage page={t("Billing")}>
-      <div className="space-y-4">
-        {checkoutError && (
-          <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {checkoutError}
-          </div>
-        )}
-
-        {intendedPlan && (
-          <IntendedPlanBanner
-            plan={intendedPlan}
-            plans={plans}
-            isOwner={isOwner}
-            onUpgrade={handleUpgrade}
-          />
-        )}
-
-        {/* A failed payment keeps full access until Stripe's dunning finally cancels
-          the subscription (AD-018). The customer needs to know that is happening —
-          this banner is the only warning before the plan drops to Free. */}
-        {subscription.status === "past_due" && (
-          <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-ink">
-            Your last payment failed. Stripe will retry it; if every retry fails, the subscription
-            is canceled and the workspace drops to the Free plan.{" "}
-            {isOwner && hasSubscription
-              ? "Update your payment method under Manage Subscription."
-              : "Ask a workspace owner to update the payment method."}
-          </div>
-        )}
-
-        {/* Subscription */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Subscription</CardTitle>
-            <CardDescription>Your current plan and subscription status</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between">
-              <SubscriptionBadge plan={subscription.plan} status={subscription.status} />
-              {paysPerSeat && (
-                <span className="text-sm text-muted-foreground">
-                  {t("{count, plural, one {# custodian seat} other {# custodian seats}}", {
-                    count: subscription.seatCount,
-                  })}
-                </span>
-              )}
-            </div>
-            {subscription.status === "trialing" && subscription.trialEndsAt && (
-              <p className="text-sm text-muted-foreground">
-                Your Pro trial ends on {formatDate(subscription.trialEndsAt)}. No card is needed.
-                After that the workspace moves to the Free plan unless you subscribe.
-              </p>
-            )}
-            {subscription.cancelAt && (
-              <p className="text-sm text-red-600 dark:text-red-400">
-                Cancels on {formatDate(subscription.cancelAt)}
-              </p>
-            )}
-            {isOwner && (
-              <div className="flex flex-wrap gap-2">
-                {hasSubscription && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void handleManageSubscription()}
-                  >
-                    Manage Subscription
-                  </Button>
-                )}
-                {upgradeable.map((plan) => (
-                  <Button key={plan.id} size="sm" onClick={() => void handleUpgrade(plan.id)}>
-                    {plan.current ? plan.name : `Switch to ${plan.name}`}
-                    {plan.per_seat ? " (per custodian)" : ""}
-                  </Button>
-                ))}
-              </div>
-            )}
-            {isOwner && upgradeable.length === 0 && plans && (
-              <p className="text-sm text-muted-foreground">
-                No paid plans are available on this deployment.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Credit Usage */}
-        {credits && (
-          <Card>
-            <CardHeader>
-              <CardTitle>{hasPlanAllowance ? "Monthly Credit Usage" : "AI Credits"}</CardTitle>
-              <CardDescription>
-                {hasPlanAllowance
-                  ? "Plan credits reset on the 1st of each month at 00:00 UTC"
-                  : "Your workspace draws on its one-time trial credits. Upgrade for a monthly allowance"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {hasPlanAllowance && resetsAt ? (
-                <UsageBar
-                  creditsUsed={credits.creditsUsed}
-                  creditsTotal={credits.creditsTotal}
-                  resetsAt={resetsAt}
-                />
-              ) : (
-                <p className="text-sm">
-                  <span className="font-mono text-foreground">
-                    {formatCredits(overview.spendableCredits)}
-                  </span>{" "}
-                  <span className="text-muted-foreground">
-                    credits remaining. Trial credits are granted once and do not renew.
-                  </span>
-                </p>
-              )}
-              {/* The credit pack has existed server-side since AD-018 with no way to
-                buy it: there was no button anywhere in the product. */}
-              {isOwner && creditPack?.purchasable && (
-                <div className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2">
-                  <div className="text-sm">
-                    <p className="text-foreground">
-                      Out of credits? Add {formatCredits(creditPack.credits)} more.
-                    </p>
-                    <p className="text-muted-foreground">
-                      Top-up credits don&apos;t expire, and are drawn on only after your plan and
-                      trial credits run out.
-                    </p>
-                  </div>
-                  <Button variant="outline" size="sm" onClick={() => void handleBuyCredits()}>
-                    Buy credits
-                  </Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Usage Breakdown */}
-        {usageRows.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Usage Breakdown</CardTitle>
-              <CardDescription>Credits consumed by operation type this month</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid">
+      <BillingView
+        overview={overview}
+        plans={plans}
+        mode={mode}
+        account={account ?? undefined}
+        accountError={accountError}
+        invoices={invoices}
+        wanted={searchPlan(search.plan)}
+        returnedForm={returnedForm}
+        actions={actions}
+      >
+        <section className="space-y-3">
+          <SectionHeading>{t("Usage this month")}</SectionHeading>
+          {usageRows.length > 0 && (
+            <Card>
+              <CardContent>
                 {usageRows.map(([op, value]) => (
                   <UsageBreakdownRow key={op} label={operationLabel(op)} value={value} />
                 ))}
-                <div className="flex items-center justify-between pt-2 mt-1 border-t border-border font-medium">
-                  <span className="text-sm text-foreground">Total</span>
+                <div className="mt-1 flex items-center justify-between border-t border-border pt-2 font-medium">
+                  <span className="text-sm text-foreground">{t("Total")}</span>
                   <span className="font-mono text-sm text-foreground">
-                    {usageTotal >= 1_000
-                      ? `${(usageTotal / 1_000).toFixed(0)}K`
-                      : String(usageTotal)}
+                    {formatTokens(usageTotal)}
                   </span>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Token Usage by Model */}
-        {(modelUsage.length > 0 || runnerUsage.length > 0) && (
+              </CardContent>
+            </Card>
+          )}
+          {(modelUsage.length > 0 || runnerUsage.length > 0) && (
+            <Card>
+              <CardContent>
+                <ModelUsageTable entries={modelUsage} runnerEntries={runnerUsage} />
+              </CardContent>
+            </Card>
+          )}
           <Card>
-            <CardHeader>
-              <CardTitle>Usage by Model</CardTitle>
-              <CardDescription>Token consumption per AI model this month</CardDescription>
-            </CardHeader>
             <CardContent>
-              <ModelUsageTable entries={modelUsage} runnerEntries={runnerUsage} />
+              <CreditLedger
+                entries={ledgerPage?.entries ?? []}
+                operations={ledgerOperations}
+                operation={ledgerOperation}
+                onOperationChange={(op) => {
+                  setLedgerOperation(op);
+                  setLedgerOffset(0);
+                }}
+                total={ledgerPage?.total ?? 0}
+                limit={ledgerPage?.limit || LEDGER_PAGE_SIZE}
+                offset={ledgerPage?.offset ?? 0}
+                onOffsetChange={setLedgerOffset}
+                loading={ledgerLoading}
+              />
             </CardContent>
           </Card>
-        )}
-
-        {/* Credit Ledger */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Credit Transactions</CardTitle>
-            <CardDescription>Recent credit activity for this workspace</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <CreditLedger
-              entries={ledgerPage?.entries ?? []}
-              operations={ledgerOperations}
-              operation={ledgerOperation}
-              onOperationChange={(op) => {
-                setLedgerOperation(op);
-                setLedgerOffset(0);
-              }}
-              total={ledgerPage?.total ?? 0}
-              limit={ledgerPage?.limit || LEDGER_PAGE_SIZE}
-              offset={ledgerPage?.offset ?? 0}
-              onOffsetChange={setLedgerOffset}
-              loading={ledgerLoading}
-            />
-          </CardContent>
-        </Card>
-      </div>
+        </section>
+      </BillingView>
     </SettingsPage>
   );
 }

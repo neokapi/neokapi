@@ -69,7 +69,7 @@ describe("billingGetOverview", () => {
     // The full multi-bucket balance (plan + trial grant + purchased packs).
     expect(overview.spendableCredits).toBe(2_077_000);
     expect(overview.stripeCustomerId).toBe("cus_123");
-    // The Manage Subscription button renders only when this is defined.
+    // The page offers the subscription at Stripe only when this is defined.
     expect(overview.stripeSubscriptionId).toBe("sub_123");
   });
 
@@ -221,5 +221,104 @@ describe("checkout", () => {
     const { url } = await adapter().billingCreatePortal("acme", "https://back");
 
     expect(url).toBe("https://billing.stripe.com/p/1");
+  });
+});
+
+describe("the paid plan in the page", () => {
+  const sent = (fetchMock: ReturnType<typeof mockFetch>) => {
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit | undefined];
+    return {
+      url,
+      method: init?.method ?? "GET",
+      body: init?.body ? (JSON.parse(init.body as string) as unknown) : undefined,
+    };
+  };
+
+  it("reads the account and the invoices", async () => {
+    const account = mockFetch({
+      subscription: {
+        plan: "team",
+        status: "active",
+        seats: 2,
+        amount: 4000,
+        currency: "usd",
+        period_end: "2027-02-01T00:00:00Z",
+      },
+      card: { brand: "visa", last4: "4242", exp_month: 4, exp_year: 2030 },
+      custodians: 1,
+    });
+    const got = await adapter().billingGetAccount("acme");
+    expect(got.subscription?.periodEnd).toBe("2027-02-01T00:00:00Z");
+    expect(got.card?.expYear).toBe(2030);
+    expect(sent(account).url).toBe("http://server/api/v1/acme/billing/account");
+
+    const invoices = mockFetch({ invoices: null });
+    expect(await adapter().billingGetInvoices("acme")).toEqual([]);
+    expect(sent(invoices).url).toBe("http://server/api/v1/acme/billing/invoices");
+  });
+
+  it("changes the plan with the amount and the time of the preview", async () => {
+    const preview = mockFetch({
+      plan: "team",
+      seats: 3,
+      at_once: true,
+      starts_at: "2027-01-16T10:00:00Z",
+      due_now: 1000,
+      credit: 0,
+      amount: 6000,
+      currency: "usd",
+      proration_date: 1800093600,
+    });
+    const confirmed = await adapter().billingPreviewChange("acme", { plan: "team", seats: 3 });
+    expect(sent(preview)).toEqual({
+      url: "http://server/api/v1/acme/billing/preview",
+      method: "POST",
+      body: { plan: "team", seats: 3 },
+    });
+
+    const change = mockFetch({ status: "confirm", client_secret: "pi_1_secret" });
+    expect(await adapter().billingChangePlan("acme", confirmed)).toEqual({
+      status: "confirm",
+      clientSecret: "pi_1_secret",
+    });
+    expect(sent(change)).toEqual({
+      url: "http://server/api/v1/acme/billing/change",
+      method: "POST",
+      body: { plan: "team", seats: 3, proration_date: 1800093600, due_now: 1000 },
+    });
+  });
+
+  it("opens a payment form and applies it", async () => {
+    const open = mockFetch({ id: "cs_1", client_secret: "cs_1_secret" });
+    expect(await adapter().billingOpenPayment("acme", { kind: "card" }, "https://app/x")).toEqual({
+      id: "cs_1",
+      clientSecret: "cs_1_secret",
+    });
+    expect(sent(open)).toEqual({
+      url: "http://server/api/v1/acme/billing/payments",
+      method: "POST",
+      body: { kind: "card", return_url: "https://app/x" },
+    });
+
+    const finish = mockFetch({ status: "done" });
+    await adapter().billingFinishPayment("acme", "cs_1");
+    expect(sent(finish)).toEqual({
+      url: "http://server/api/v1/acme/billing/payments/finish",
+      method: "POST",
+      body: { id: "cs_1" },
+    });
+  });
+
+  it.each([
+    ["billingCancelPlan", "cancel"],
+    ["billingKeepPlan", "keep"],
+    ["billingPayInvoice", "pay"],
+  ] as const)("%s posts to /%s", async (method, path) => {
+    const request = mockFetch({ status: "done" });
+    await adapter()[method]("acme");
+    expect(sent(request)).toMatchObject({
+      url: `http://server/api/v1/acme/billing/${path}`,
+      method: "POST",
+    });
   });
 });
