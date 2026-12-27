@@ -43,6 +43,19 @@ Verbs that fit a program: *read, write, return, accept, reject, require, check,
 send, store, start, stop*. Verbs that fit data and documents: *have, contain,
 list, show, set, identify, describe, apply to, refer to*.
 
+This repository also avoids seven verbs that fit a thing in other texts, because
+our own texts overused them: *hold, carry, sit, stand, travel, see* and *choose*.
+
+| Don't write | Write |
+| --- | --- |
+| The file holds the terms. | The file contains the terms. |
+| Each finding carries a rule id. | Each finding has a rule id. |
+| The button sits beside the title. | The button is beside the title. |
+| The rule stands until it changes. | The rule applies until it changes. |
+| The decision travels with the push. | The push sends the decision. |
+| The check sees every block. | The check reads every block. |
+| The setting chooses the engine. | The setting selects the engine. |
+
 The list of verbs is not complete. The same applies to other verbs for what people
 do with each other, such as *share with*, *promise* and *trust*. Two programs can
 still share a cache.
@@ -300,14 +313,16 @@ change a line, change the file, run the check, and change the places it names.
 
 ## Machine enforcement
 
-This guideline is encoded as the project's voice profile, held in the
+This guideline is encoded as the project's voice profile, stored in the
 project's context on the Bowrain project and bound project-wide by
 `defaults.voice` in the root `kapi.yaml`; keep the two in step. `make check-docs-prose` runs `kapi check` over both documentation sites,
 and the READMEs under that profile, and `make check-governed-prose` does the
 same for the package and installer descriptions and the product lines; both run in the `reference-data-drift.yml` workflow.
 `make check-app-wording` checks the texts of the apps, the landing page, the
 command help and the sites' own pages for plain wording, in the `l10n.yml`
-workflow after the extract.
+workflow after the extract. `make check-docs-wording` checks the documentation and
+the READMEs for the verbs this repository avoids. Both use the `avoid` list of
+`scripts/verb-sweep/verbs.yaml`.
 
 The plain-wording check has a fixed list of verbs. Run `make verb-sweep` before a
 release to find new ones: it uses a sentence parser, and prints each verb that has

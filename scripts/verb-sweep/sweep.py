@@ -156,7 +156,7 @@ def main():
     args = parser.parse_args()
 
     judged = yaml.safe_load(JUDGED.read_text()) if JUDGED.exists() else {}
-    known = {verb for group in judged.values() for verb in group.split()}
+    known = {verb for group in judged.values() for verb in (group.split() if isinstance(group, str) else group)}
 
     nlp = spacy.load("en_core_web_md")
     uses = collections.defaultdict(list)

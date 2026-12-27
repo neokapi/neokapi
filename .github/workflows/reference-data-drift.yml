@@ -53,6 +53,10 @@ on:
       - "web/src/components/reference/slugs.ts"
       - "web/docs/**"
       - "bowrain/web/docs/docs/**"
+      - "README.md"
+      - "bowrain/README.md"
+      - "scripts/check-app-wording.mjs"
+      - "scripts/verb-sweep/verbs.yaml"
       - "harness/demos/*/demo.yaml"
       - "kapi.yaml"
       # The prose `check-governed-prose` gates. The rule that decides the
@@ -100,6 +104,10 @@ on:
       - "web/src/components/reference/slugs.ts"
       - "web/docs/**"
       - "bowrain/web/docs/docs/**"
+      - "README.md"
+      - "bowrain/README.md"
+      - "scripts/check-app-wording.mjs"
+      - "scripts/verb-sweep/verbs.yaml"
       - "harness/demos/*/demo.yaml"
       - "kapi.yaml"
       # The prose `check-governed-prose` gates. The rule that decides the
@@ -241,3 +249,9 @@ jobs:
         run: |
           make generate-reference-pages
           git diff --exit-code -- web/docs/reference
+
+      # The verbs this repository does not use for a thing, such as "the file
+      # holds". The check reads its settings with a package of the workspace, so
+      # it runs after the install.
+      - name: "Guard: no thing with a verb this repository avoids for it"
+        run: make check-docs-wording

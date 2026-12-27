@@ -61,6 +61,7 @@ on:
       - "scripts/extract-warnings-baseline.json"
       - "scripts/check-em-dashes.sh"
       - "scripts/check-app-wording.mjs"
+      - "scripts/verb-sweep/verbs.yaml"
       - "scripts/emdashcheck/**"
       - ".github/workflows/l10n.yml"
   pull_request:
@@ -113,6 +114,7 @@ on:
       - "scripts/extract-warnings-baseline.json"
       - "scripts/check-em-dashes.sh"
       - "scripts/check-app-wording.mjs"
+      - "scripts/verb-sweep/verbs.yaml"
       - "scripts/emdashcheck/**"
       - ".github/workflows/l10n.yml"
 
