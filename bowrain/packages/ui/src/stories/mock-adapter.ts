@@ -773,6 +773,8 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       status: "email updated",
       new_email: "new@example.com",
     }),
+    answerUsageData: async (allowed: boolean) => ({ allowed, ask: false, server_sends: true }),
+    askUsageData: async () => ({ ask: true }),
     getGitHubAccount: async () => ({ available: true, linked: true, login: "octo" }),
     githubAccountLinkUrl: async () => ({ url: "https://github.com/login/oauth/authorize" }),
     linkGitHubAccount: async () => ({ available: true, linked: true, login: "octo" }),

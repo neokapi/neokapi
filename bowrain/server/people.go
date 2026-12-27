@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -68,11 +69,19 @@ type meResponse struct {
 
 	ShownName string `json:"shown_name"`
 	Handle    string `json:"handle,omitempty"`
+	// UsageData is absent on a server that keeps no answers, and when the
+	// answer could not be read. An app then sends nothing and asks nothing.
+	UsageData *usageDataView `json:"usage_data,omitempty"`
 }
 
-func (s *Server) meResponseOf(ctx context.Context, u *platauth.User) meResponse {
+// meResponseOf is the account of u for the sign-in sessionID.
+func (s *Server) meResponseOf(ctx context.Context, u *platauth.User, sessionID string) meResponse {
 	handle := s.personHandle(ctx, u.ID)
-	return meResponse{User: u, ShownName: platauth.ShownName(u, handle), Handle: handle}
+	usage, err := s.usageDataViewOf(ctx, u.ID, sessionID)
+	if err != nil {
+		slog.WarnContext(ctx, "the answer about usage data is left out of the account", "error", err)
+	}
+	return meResponse{User: u, ShownName: platauth.ShownName(u, handle), Handle: handle, UsageData: usage}
 }
 
 // updateMeRequest is the body of PATCH /auth/me. A field left out stays as
@@ -111,5 +120,5 @@ func (s *Server) HandleUpdateMe(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 	}
-	return c.JSON(http.StatusOK, s.meResponseOf(ctx, u))
+	return c.JSON(http.StatusOK, s.meResponseOf(ctx, u, sessionOf(c)))
 }

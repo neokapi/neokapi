@@ -359,7 +359,7 @@ func (s *AuthService) createWorkspaceWithOwner(ctx context.Context, w *platauth.
 
 	props := analytics.Props(w.ID, "")
 	props["workspace_type"] = string(w.Type)
-	track(s.tracker, ownerID, analytics.EventWorkspaceCreated, props)
+	track(ctx, s.tracker, ownerID, analytics.EventWorkspaceCreated, props)
 
 	if seedErr != nil {
 		// Log but don't fail: workspace and owner were created successfully.
@@ -459,7 +459,7 @@ func (s *AuthService) SpendClaim(ctx context.Context, userID string, claim *Clai
 	if err := s.store.DeleteUnclaimed(ctx, claim.ProjectID); err != nil {
 		return fmt.Errorf("spend the claim token: %w", err)
 	}
-	track(s.tracker, userID, analytics.EventProjectClaimed,
+	track(ctx, s.tracker, userID, analytics.EventProjectClaimed,
 		analytics.Props(claim.Workspace.ID, claim.ProjectID))
 	return nil
 }
@@ -492,7 +492,7 @@ func (s *AuthService) CreateInvite(ctx context.Context, workspaceID, createdBy s
 
 	props := analytics.Props(workspaceID, "")
 	props["role"] = string(role)
-	track(s.tracker, createdBy, analytics.EventMemberInvited, props)
+	track(ctx, s.tracker, createdBy, analytics.EventMemberInvited, props)
 
 	return inv, nil
 }
@@ -663,7 +663,7 @@ func (s *AuthService) AcceptInvite(ctx context.Context, code, userID string) (*A
 
 	props := analytics.Props(inv.WorkspaceID, "")
 	props["role"] = string(inv.Role)
-	track(s.tracker, userID, analytics.EventMemberJoined, props)
+	track(ctx, s.tracker, userID, analytics.EventMemberJoined, props)
 
 	return s.acceptedInvite(ctx, inv, inv.Role)
 }

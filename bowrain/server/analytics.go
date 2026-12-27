@@ -1,83 +1,47 @@
 package server
 
 import (
-	"net/url"
-	"strings"
-	"time"
+	"context"
 
-	"github.com/labstack/echo/v5"
-	"github.com/neokapi/neokapi/bowrain/analytics"
+	"github.com/neokapi/neokapi/bowrain/auth"
 )
 
-// acquisitionCookie carries the channel a visitor arrived through — the
-// campaign the landing stamped, or the site that referred them. The app writes
-// it on first load; it is SameSite=Lax, so it rides the top-level GET back from
-// the identity provider, which is the only request on which the server learns
-// that a signup just happened.
-const acquisitionCookie = "bowrain_acquisition"
-
-// maxAcquisitionSource bounds the label. The cookie is written by a browser and
-// can be written by anyone, so the property it feeds has to stay a label rather
-// than become a free-text field in the analytics store.
-const maxAcquisitionSource = 64
-
-// trackEvent captures a PostHog product analytics event if the client is
-// configured. Its properties hold no name, no email address and no words of a
+// trackEvent captures a product event that belongs to no person, if the server
+// has an analytics key. distinctID is a workspace, a project or "server".
+//
+// The properties of an event hold no name, no email address and no words of a
 // person, a workspace, a project or a document: only ids, kinds and counts
 // (TestEventsHoldNoNames).
-func (s *Server) trackEvent(userID, event string, properties map[string]any) {
+func (s *Server) trackEvent(distinctID, event string, properties map[string]any) {
 	if s.PostHogClient == nil {
 		return
 	}
-	s.PostHogClient.CaptureEvent(userID, event, properties)
+	s.PostHogClient.CaptureEvent(distinctID, event, properties)
 }
 
-// trackUserLogin captures a login or signup event.
-// If the user was created within the last 10 seconds, it's treated as a signup.
-func (s *Server) trackUserLogin(c *echo.Context, userID string, createdAt time.Time) {
+// trackPersonEvent captures what the person userID did. It is sent only when
+// that person said yes to usage data. For a request with a token, the person is
+// the one the token belongs to.
+func (s *Server) trackPersonEvent(ctx context.Context, userID, event string, properties map[string]any) {
 	if s.PostHogClient == nil {
 		return
 	}
-
-	if time.Since(createdAt) >= 10*time.Second {
-		s.trackEvent(userID, analytics.EventUserLogin, nil)
-		return
-	}
-
-	props := map[string]any{}
-	if src := acquisitionSource(c); src != "" {
-		props[analytics.PropAcquisitionSource] = src
-	}
-	s.trackEvent(userID, analytics.EventUserSignup, props)
+	s.PostHogClient.CapturePersonEvent(ctx, userID, event, properties)
 }
 
-// acquisitionSource reads the acquisition label off the request and normalizes
-// it to the shape an analytics property can be grouped on: lowercase, and only
-// the characters a campaign name or a host is made of. A value outside that
-// shape is dropped rather than repaired — a label that had to be cleaned up is
-// not one to group by.
-func acquisitionSource(c *echo.Context) string {
-	if c == nil {
-		return ""
+// usageData returns the store of the answers about usage data, or nil when the
+// server keeps none.
+func (s *Server) usageData() auth.UsageDataStore {
+	u, _ := s.AuthStore.(auth.UsageDataStore)
+	return u
+}
+
+// usageDataConsent is the check behind each event of a person. A server that
+// keeps no answers sends no such event.
+func (s *Server) usageDataConsent(ctx context.Context, userID string) (bool, error) {
+	u := s.usageData()
+	if u == nil {
+		return false, nil
 	}
-	ck, err := c.Cookie(acquisitionCookie)
-	if err != nil || ck == nil {
-		return ""
-	}
-	raw, err := url.QueryUnescape(ck.Value)
-	if err != nil {
-		return ""
-	}
-	raw = strings.ToLower(strings.TrimSpace(raw))
-	if raw == "" || len(raw) > maxAcquisitionSource {
-		return ""
-	}
-	for _, r := range raw {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
-		default:
-			return ""
-		}
-	}
-	return raw
+	return auth.UsageDataConsent(u)(ctx, userID)
 }

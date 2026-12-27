@@ -37,8 +37,8 @@ describe("what a click tells analytics", () => {
       </main>`;
     document.querySelector("#link")!.addEventListener("click", (e) => e.preventDefault());
 
-    const { identifyUser, captureEvent } = await import("../posthog");
-    identifyUser("user-1");
+    const { startUsageData, captureEvent } = await import("../posthog");
+    startUsageData("user-1");
     captureEvent("$pageview", { path_pattern: "/$workspace" });
     captureEvent("review_opened", { blocks: 3 });
     // The library ignores clicks until it has read the project's settings, and

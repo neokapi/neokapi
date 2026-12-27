@@ -19,6 +19,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platformAuth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -194,7 +195,7 @@ func (s *Server) HandleDeviceAuthPoll(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}
-	s.trackUserLogin(c, user.ID, user.CreatedAt)
+	s.trackPersonEvent(c.Request().Context(), user.ID, analytics.EventUserLogin, nil)
 	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
 	token, refreshToken, err := s.startSession(ctx, user)
@@ -482,7 +483,7 @@ func (s *Server) HandleDesktopCallback(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}
-	s.trackUserLogin(c, user.ID, user.CreatedAt)
+	s.trackPersonEvent(c.Request().Context(), user.ID, analytics.EventUserLogin, nil)
 	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
 	if entry.ResponseMode == desktopResponseModeCode {
@@ -860,7 +861,7 @@ func (s *Server) handleOIDCCodeExchange(c *echo.Context, code, state string) err
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}
-	s.trackUserLogin(c, user.ID, user.CreatedAt)
+	s.trackPersonEvent(c.Request().Context(), user.ID, analytics.EventUserLogin, nil)
 	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
 	token, refreshToken, err := s.startSession(ctx, user)
@@ -1014,7 +1015,7 @@ func (s *Server) HandleAuthMe(c *echo.Context) error {
 		return notFoundOr(c, err, "user")
 	}
 
-	return c.JSON(http.StatusOK, s.meResponseOf(ctx, user))
+	return c.JSON(http.StatusOK, s.meResponseOf(ctx, user, sessionOf(c)))
 }
 
 // WhoAmIResponse is the trimmed, display-only body returned by

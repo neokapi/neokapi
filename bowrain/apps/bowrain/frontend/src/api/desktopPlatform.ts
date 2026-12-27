@@ -3,13 +3,11 @@ import type { PlatformAdapter } from "@neokapi/bowrain-app";
 import type { ConnectionState } from "@neokapi/ui";
 import { Backend } from "./backend";
 import {
-  analyticsAvailable,
   captureEvent,
-  identifyUser,
-  isTelemetryEnabled,
-  resetAnalytics,
   groupAnalytics,
-  setTelemetryEnabled,
+  startUsageData,
+  stopUsageData,
+  usageDataAvailable,
 } from "../analytics";
 
 /**
@@ -33,11 +31,10 @@ import {
  * updater (backend InitUpdater, periodic background check) with no
  * frontend-callable binding, and the seam says not to invent one.
  *
- * `analytics` is the opt-out desktop telemetry (decision D1): PostHog keyed at
- * build time (keyless dev = silent), gated on the persisted telemetry setting
- * and Do Not Track, identifying by user id only and reporting route patterns,
- * never URLs/paths/content — see ../analytics.ts. `optOut` backs the settings
- * page toggle and the first-run notice's Disable button.
+ * `analytics` is usage data, which the shared app starts after a yes of the
+ * account: PostHog keyed at build time (keyless dev = silent), silent under Do
+ * Not Track, identifying by user id only and reporting route patterns, never
+ * URLs/paths/content — see ../analytics.ts.
  */
 export function createDesktopPlatform(): PlatformAdapter {
   // connectivity.state() is synchronous, but GetConnectionState is a binding
@@ -91,20 +88,11 @@ export function createDesktopPlatform(): PlatformAdapter {
       void Browser.OpenURL(url);
     },
     analytics: {
-      identify: (user) => identifyUser(user.id),
-      reset: () => resetAnalytics(),
+      available: usageDataAvailable(),
+      start: startUsageData,
+      stop: stopUsageData,
       capture: (event, properties) => captureEvent(event, properties),
       group: (type, key) => groupAnalytics(type, key),
-      // The settings toggle renders only when telemetry can exist at all
-      // (keyed build, DNT unset) — keyless builds show no dead switch.
-      ...(analyticsAvailable()
-        ? {
-            optOut: {
-              enabled: () => isTelemetryEnabled(),
-              setEnabled: (enabled: boolean) => setTelemetryEnabled(enabled),
-            },
-          }
-        : {}),
     },
     connectivity: {
       state: () => lastState,

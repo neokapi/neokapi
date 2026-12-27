@@ -208,17 +208,17 @@ func (s *FlowService) ExecuteFlow(ctx context.Context, f *flow.Flow, items []*fl
 	start := time.Now()
 	executor := flow.NewExecutor(opts...)
 	if err := executor.Execute(ctx, f, items); err != nil {
-		s.trackFlowRun(f.Name, len(items), time.Since(start), "failed")
+		s.trackFlowRun(ctx, f.Name, len(items), time.Since(start), "failed")
 		return fmt.Errorf("execute flow: %w", err)
 	}
-	s.trackFlowRun(f.Name, len(items), time.Since(start), "completed")
+	s.trackFlowRun(ctx, f.Name, len(items), time.Since(start), "completed")
 	return nil
 }
 
 // trackFlowRun captures a flow_run_completed analytics event after a flow
 // execution over items outside any project finishes (fire-and-forget,
 // nil-safe; never carries content).
-func (s *FlowService) trackFlowRun(flowName string, parts int, d time.Duration, outcome string) {
+func (s *FlowService) trackFlowRun(ctx context.Context, flowName string, parts int, d time.Duration, outcome string) {
 	if s.tracker == nil {
 		return
 	}
@@ -227,7 +227,7 @@ func (s *FlowService) trackFlowRun(flowName string, parts int, d time.Duration, 
 	props["duration_bucket"] = analytics.DurationBucket(d)
 	props["outcome"] = outcome
 	props["part_count"] = parts
-	track(s.tracker, "", analytics.EventFlowRunCompleted, props)
+	track(ctx, s.tracker, "", analytics.EventFlowRunCompleted, props)
 }
 
 // flowItemsWeight estimates the in-flight byte weight of a batch: the sum of

@@ -44,6 +44,23 @@ export interface User {
   avatar_url: string;
   /** Set once the user has completed onboarding. Null/undefined = needs /welcome. */
   onboarded_at?: string | null;
+  /** GET /auth/me only. Absent on a server that keeps no answer: an app then
+   * sends no usage data and shows no question. */
+  usage_data?: UsageData;
+}
+
+/**
+ * The person's answer to the question whether Bowrain may send data about how
+ * they use it. It belongs to the account, so it counts in every browser, in the
+ * desktop app and on the server.
+ */
+export interface UsageData {
+  /** The answer, and null while there is none. */
+  allowed: boolean | null;
+  /** True when this sign-in may show the question. */
+  ask: boolean;
+  /** True when the server itself sends usage data. */
+  server_sends: boolean;
 }
 
 /** Response from GET /api/v1/auth/me/onboarding. */

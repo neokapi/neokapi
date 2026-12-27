@@ -42,7 +42,8 @@ interface Bootstrap {
   mode?: "server" | "standalone";
   user: User | null;
   captured?: CapturedEvent[];
-  identified?: unknown[];
+  /** The accounts usage data was started for, and "stopped" for each stop. */
+  usage?: string[];
   /**
    * "never" reproduces `fetchJSON`'s unrecoverable-401 branch, which calls
    * `onSessionExpired` and then returns a promise that blocks forever while the
@@ -66,14 +67,15 @@ function fakeApi(b: Bootstrap): ApiAdapter {
 function indexBeforeLoad(b: Bootstrap) {
   const api = fakeApi(b);
   const analytics =
-    b.captured || b.identified
+    b.captured || b.usage
       ? ({
           capture: (
             event: string,
             props?: Record<string, unknown>,
             options?: { transport?: "beacon" },
           ) => b.captured?.push({ event, props, options }),
-          identify: (user: unknown) => b.identified?.push(user),
+          start: (userId: string) => b.usage?.push(userId),
+          stop: () => b.usage?.push("stopped"),
         } as unknown as PlatformAdapter["analytics"])
       : undefined;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -191,47 +193,48 @@ describe("index route: the intended plan survives the identity-provider hop", ()
     expect(readIntendedPlan()).toEqual({ plan: "team" });
   });
 
-  // The pre-auth leg is silent by design (#1940). On the web host `identify` is
-  // what starts PostHog at all, so anything the anonymous branch announced
-  // would be paid for with the year-long identifier that start writes — on
-  // `.bowrain.cloud`, the domain the landing and documentation sites publish as
-  // cookieless — for a visitor who has not signed in.
+  // The way to the identity provider sends nothing (#1940), and what an earlier
+  // session stored in the browser goes.
   it("announces nothing on the way to the identity provider", async () => {
     const captured: CapturedEvent[] = [];
-    const identified: unknown[] = [];
-    const run = indexBeforeLoad({ user: null, workspaces: "never", captured, identified });
+    const usage: string[] = [];
+    const run = indexBeforeLoad({ user: null, workspaces: "never", captured, usage });
     void run({ plan: "pro" }).catch(() => {});
 
     await drain();
 
     expect(captured).toEqual([]);
-    expect(identified).toEqual([]);
+    expect(usage).toEqual(["stopped"]);
     expect(window.location.href).toBe("/api/v1/auth/login");
   });
 
   it("announces nothing for an anonymous visitor who chose no plan either", async () => {
     const captured: CapturedEvent[] = [];
-    const identified: unknown[] = [];
-    const run = indexBeforeLoad({ user: null, workspaces: "never", captured, identified });
+    const usage: string[] = [];
+    const run = indexBeforeLoad({ user: null, workspaces: "never", captured, usage });
     void run({}).catch(() => {});
 
     await drain();
 
     expect(captured).toEqual([]);
-    expect(identified).toEqual([]);
+    expect(usage).toEqual(["stopped"]);
   });
 
-  // The other half of the same rule: a session exists, so this is the moment
-  // analytics may start — and it is reached before the route resolves, so the
-  // session's first $pageview is captured rather than spent starting up.
-  it("announces the signed-in user before the route resolves", async () => {
+  // Usage data follows the person's answer before the route resolves, so after
+  // a yes the session's first $pageview is captured.
+  it.each([
+    ["after a yes", { allowed: true, ask: false, server_sends: true }, "u-1"],
+    ["after a no", { allowed: false, ask: false, server_sends: true }, "stopped"],
+    ["before an answer", { allowed: null, ask: true, server_sends: true }, "stopped"],
+    ["on a server that keeps no answer", undefined, "stopped"],
+  ])("follows the account's answer: %s", async (_name, usage_data, want) => {
     const captured: CapturedEvent[] = [];
-    const identified: unknown[] = [];
-    const run = indexBeforeLoad({ user: ONBOARDED, captured, identified });
+    const usage: string[] = [];
+    const run = indexBeforeLoad({ user: { ...ONBOARDED, usage_data }, captured, usage });
     await thrownBy(run({}));
 
-    expect(identified, "the id, and no name or email address").toEqual([{ id: "u-1" }]);
-    expect(captured, "no event of its own — the router fires the pageview").toEqual([]);
+    expect(usage).toEqual([want]);
+    expect(captured, "no event of its own: the router fires the pageview").toEqual([]);
   });
 
   it("writes nothing when no plan was asked for", async () => {

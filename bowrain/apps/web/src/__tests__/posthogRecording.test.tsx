@@ -60,8 +60,8 @@ function valuesOf(attribute: string): unknown[] {
 beforeAll(async () => {
   vi.stubEnv("VITE_POSTHOG_KEY", "phc_test");
   const posthog = (await import("posthog-js")).default;
-  const { identifyUser } = await import("../posthog");
-  identifyUser("user-1");
+  const { startUsageData } = await import("../posthog");
+  startUsageData("user-1");
   const settings = vi.mocked(posthog.init).mock.calls[0][1]!.session_recording!;
 
   document.documentElement.innerHTML = readFileSync("index.html", "utf8");

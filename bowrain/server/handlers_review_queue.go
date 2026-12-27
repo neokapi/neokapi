@@ -196,7 +196,7 @@ func (s *Server) trackReviewDecision(c *echo.Context, decision string, batchSize
 	if wsID, ok := c.Get("workspace_id").(string); ok && wsID != "" {
 		props[analytics.PropWorkspaceID] = wsID
 	}
-	s.trackEvent(userID, event, props)
+	s.trackPersonEvent(c.Request().Context(), userID, event, props)
 }
 
 // HandleAssignReviewItem assigns a review item of the route's project to a

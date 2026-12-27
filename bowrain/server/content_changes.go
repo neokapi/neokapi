@@ -354,7 +354,7 @@ func (s *Server) HandleApplyChanges(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	if res.Status == change.SetApplied || res.Status == change.SetPartial {
-		s.trackContentChange(sender.userID, proj.ID, set, res)
+		s.trackContentChange(ctx, sender.userID, proj.ID, set, res)
 		s.notifyNoteMentions(c, proj, stream, set, res)
 	}
 	return answerResult(c, res)
@@ -403,20 +403,25 @@ func resultStatus(res *change.Result) int {
 
 // trackContentChange counts each translation a change set saved, as the
 // product analytics count a save.
-func (s *Server) trackContentChange(userID, projectID string, set change.Set, res *change.Result) {
+func (s *Server) trackContentChange(ctx context.Context, userID, projectID string, set change.Set, res *change.Result) {
+	if s.PostHogClient == nil {
+		return
+	}
+	var saved []map[string]any
 	for i, op := range res.Ops {
 		if op.Status != change.OpApplied || op.At == nil || op.At.Edition.IsZero() {
 			continue
 		}
 		switch set.Ops[i].Kind {
 		case change.KindSetContent, change.KindReplaceText:
-			s.trackEvent(userID, "translation_saved", map[string]any{
+			saved = append(saved, map[string]any{
 				"project_id": projectID,
 				"block_id":   op.At.Block,
 				"locale":     string(op.At.Edition.Locale),
 			})
 		}
 	}
+	s.PostHogClient.CapturePersonEvents(ctx, userID, "translation_saved", saved)
 }
 
 // mayOpenContent reports whether a member may read the content of proj now, for

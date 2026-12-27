@@ -1,35 +1,65 @@
-import posthog from "posthog-js";
-import { initPostHogSurface } from "@neokapi/ui";
+import posthog, { PostHog } from "posthog-js";
 import { pagePattern } from "@neokapi/bowrain-app/page-pattern.ts";
+import { forgetPostHog, silencePostHog } from "@neokapi/ui/analytics/posthog-stop.ts";
+import { initPostHogSurface } from "@neokapi/ui/analytics/posthog-surface.ts";
 
 const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const POSTHOG_HOST = (import.meta.env.VITE_POSTHOG_HOST as string) || "https://eu.i.posthog.com";
 
-let initialized = false;
-let identified: string | undefined;
+type Client = typeof posthog;
+
+/** The client that runs, and the account it runs for. */
+let running: Client | undefined;
+let account: string | undefined;
+/** A client that was stopped never runs again, so a later yes gets a new one. */
+let used = false;
+
+/** True in a build that can send usage data. */
+export const usageDataAvailable = Boolean(POSTHOG_KEY);
 
 /**
- * Start analytics for an authenticated session. Idempotent; returns whether
- * analytics are running.
+ * Starts usage data for the account `userId`, whose person said yes. Repeated
+ * calls for the same account do nothing.
  *
- * Authentication is the gate, and `posthog.init` is the whole of what is being
- * gated: it is the call that writes the year-long `ph_*` identifier — on the
- * registrable domain, `.bowrain.cloud`, which the landing and documentation
- * sites share and publish as cookieless — and arms autocapture. So an anonymous
- * visitor reaches PostHog in no way at all: no cookie on any domain and not one
- * request, including on the leg where the app bounces a visitor with no session
- * to the identity provider.
- *
- * `identifyUser` is the only caller, because a user id is exactly the evidence
- * that a session exists. Every other entry point below is inert until it has
- * run, so a call fired before the session is known is dropped rather than
- * queued — a dropped event is the price of the guarantee.
+ * `posthog.init` is the call that stores an identifier in this browser, reads
+ * the settings of the analytics project and listens for clicks. Nothing else in
+ * the app calls it, so before a yes, and after a no, PostHog receives no request
+ * and the browser holds nothing of it. The account id is the only thing about
+ * the person that is sent.
  */
-function startAuthenticatedSession(): boolean {
-  if (initialized) return true;
+export function startUsageData(userId: string): void {
+  if (running && account === userId) return;
+  if (running) stopUsageData();
+  const client = used ? new PostHog() : posthog;
+  if (!initClient(client)) return;
+  used = true;
+  running = client;
+  account = userId;
+  client.identify(userId);
+}
+
+/**
+ * Stops usage data at once and removes everything stored for it. The app calls
+ * this whenever it reads an account without a yes, and when nobody is signed
+ * in, so that nothing is left of an earlier answer either.
+ */
+export function stopUsageData(): void {
+  const client = running;
+  running = undefined;
+  account = undefined;
+  if (client) silencePostHog(client);
+  else forgetPostHog();
+}
+
+/** The client while it runs. */
+export function runningPostHog(): Client | undefined {
+  return running;
+}
+
+function initClient(client: Client): boolean {
   // initPostHogSurface registers the mandatory {surface, environment} taxonomy
   // and key-gates init (keyless builds stay silent).
-  initialized = initPostHogSurface(posthog, {
+  return initPostHogSurface(client, {
     surface: "web-app",
     environment: import.meta.env.MODE,
     key: POSTHOG_KEY,
@@ -90,25 +120,6 @@ function startAuthenticatedSession(): boolean {
       cross_subdomain_cookie: false,
     },
   });
-  return initialized;
-}
-
-/**
- * Bind analytics to the signed-in user, starting them on the first call.
- *
- * The shared app calls this from the router's `beforeLoad`, the moment the
- * current-user fetch comes back with a session — ahead of the first `$pageview`
- * that resolution goes on to fire, so the opening event of a session is not the
- * one lost to starting up. Repeat calls for the same id are dropped: route
- * loads re-run, and PostHog only needs telling once.
- *
- * The id of the account is all that is sent of the person.
- */
-export function identifyUser(id: string) {
-  if (!startAuthenticatedSession()) return;
-  if (identified === id) return;
-  identified = id;
-  posthog.identify(id);
 }
 
 /**
@@ -124,24 +135,14 @@ export function captureEvent(
   properties?: Record<string, unknown>,
   options?: { transport?: "beacon" },
 ) {
-  if (!initialized) return;
   if (options?.transport === "beacon") {
-    posthog.capture(event, properties, { transport: "sendBeacon" });
+    running?.capture(event, properties, { transport: "sendBeacon" });
     return;
   }
-  posthog.capture(event, properties);
+  running?.capture(event, properties);
 }
 
 /** Associate the session with a PostHog group (platform seam `analytics.group`). */
 export function groupIdentify(type: string, key: string) {
-  if (!initialized) return;
-  posthog.group(type, key);
+  running?.group(type, key);
 }
-
-export function resetPostHog() {
-  if (!initialized) return;
-  identified = undefined;
-  posthog.reset();
-}
-
-export { posthog };
