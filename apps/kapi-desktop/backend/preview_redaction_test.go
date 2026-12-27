@@ -1,16 +1,22 @@
 package backend
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/flow"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
 // previewRedactionProject opens a project whose defaults.redaction withholds
@@ -67,4 +73,58 @@ func TestPreviewFlow_AnExecStepNeedsTrust(t *testing.T) {
 	require.ErrorIs(t, err, host.ErrExecNotTrusted)
 	_, statErr := os.Stat(saw)
 	assert.True(t, os.IsNotExist(statErr), "the program never ran")
+}
+
+// The built-in flows apply the project's rules in a preview and in a run. No
+// setting beside defaults.redaction is needed.
+func TestDesktop_BuiltInFlowsTakeTheProjectsPolicy(t *testing.T) {
+	const text = "Write to Ada Lovelace today."
+	for name, steps := range map[string][]string{
+		"secure-translate": {"redact", "translate", "unredact"},
+		// The rules are applied before the step that looks for names reads the
+		// text.
+		"redact-pii": {"redact", "entity-extract", "redact"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, tab, _ := previewRedactionProject(t)
+			op := app.getOpenProject(tab)
+			op.Project.Defaults.TargetLanguages = []model.LocaleID{"fr"}
+			op.Project.Defaults.Tools = map[string]map[string]any{
+				"translate":      {"provider": "demo"},
+				"entity-extract": {"provider": "demo"},
+			}
+			op.Project.Collections = []project.Collection{{Name: "docs", Path: "docs/*.json", Target: "out/{name}.{ext}"}}
+			input := filepath.Join(filepath.Dir(op.Path), "docs", "page.json")
+			require.NoError(t, os.MkdirAll(filepath.Dir(input), 0o700))
+			require.NoError(t, os.WriteFile(input, []byte(`{"greeting": "`+text+`"}`+"\n"), 0o600))
+
+			var (
+				mu   sync.Mutex
+				sent strings.Builder
+			)
+			t.Cleanup(aiprovider.AddRecorder(func(_ context.Context, ex aiprovider.Exchange) {
+				mu.Lock()
+				defer mu.Unlock()
+				for _, m := range ex.Messages {
+					sent.WriteString(m.Text() + "\n")
+				}
+			}))
+
+			preview, err := app.PreviewFlow(tab, name, text, "en", "fr")
+			require.NoError(t, err)
+			var built []string
+			for _, n := range preview.Nodes {
+				built = append(built, n.Name)
+			}
+			assert.Equal(t, steps, built)
+
+			require.NoError(t, app.RunFlow(tab, name, []string{input}, []string{"fr"}))
+			require.Eventually(t, func() bool { return app.GetRunState() != string(RunStateRunning) }, 30*time.Second, 20*time.Millisecond)
+			require.Equal(t, string(RunStateComplete), app.GetRunState(), "%v", app.GetRunEvents())
+			mu.Lock()
+			defer mu.Unlock()
+			require.Contains(t, sent.String(), "today", "the run asked the provider")
+			assert.NotContains(t, sent.String(), "Ada Lovelace")
+		})
+	}
 }

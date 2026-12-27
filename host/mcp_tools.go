@@ -409,6 +409,11 @@ func (a *App) frameworkMCPHandler(name registry.ToolID, defaultTargetLang string
 		if err != nil {
 			return nil, err
 		}
+		if len(runPolicy.own.list) > 0 {
+			if config, err = a.redactStepConfig(runPolicy.own, string(name), config); err != nil {
+				return nil, err
+			}
+		}
 		tl, err := a.ToolReg.NewToolWithConfig(name, config, targetLang)
 		if err != nil {
 			return nil, err

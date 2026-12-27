@@ -162,10 +162,30 @@ func (a *App) checkPackagePolicy(cfg ToolRunConfig, proj *project.KapiProject) e
 	return fmt.Errorf("the project declares a redaction policy at %s, and %s would run over every file of %s under one policy. Run it on the project's files, so each file is redacted under its own policy", declaredAt, cfg.ToolName, DisplayName(pkgPath))
 }
 
+// errExecRedactWithoutRules replaces tools.ErrNoRedactRules for `kapi exec redact`, with
+// the flags of the command.
+var errExecRedactWithoutRules = errors.New("redact has no rules, so it would withhold nothing. Nothing was written. " +
+	"Give it a rules file with --rules-path <file>, or set defaults.redaction in " + project.RecipeFileName + ", with enabled: true and rules: <file>")
+
 // newToolChain builds the run's tool and the steps its redaction policy puts
 // around it.
 func (a *App) newToolChain(cfg ToolRunConfig) (toolChain, error) {
-	t, err := cfg.NewTool()
+	newTool := cfg.NewTool
+	if len(cfg.policy.own.list) > 0 {
+		// redact in a project: the policy that covers the file applies beside
+		// the rules the command gives.
+		newTool = func() (tool.Tool, error) {
+			config, err := a.redactStepConfig(cfg.policy.own, cfg.ToolName, cfg.ToolConfig)
+			if err != nil {
+				return nil, err
+			}
+			return a.ToolReg.NewToolWithConfig(registry.ToolID(cfg.ToolName), config, cfg.TargetLang)
+		}
+	}
+	t, err := newTool()
+	if withholdsNothing(err) {
+		return toolChain{}, errExecRedactWithoutRules
+	}
 	if err != nil {
 		return toolChain{}, fmt.Errorf("create tool: %w", err)
 	}

@@ -118,10 +118,12 @@ func BuiltInFlows() []flow.FlowDefinition {
 		{
 			ID:          "secure-translate",
 			Name:        "Secure Translate",
-			Description: "Redact sensitive content, AI-translate, then restore the originals locally",
+			Description: "Redact what the project's redaction rules withhold, AI-translate, then restore the originals locally",
 			Source:      registry.SourceBuiltIn,
 			// Redact precedes the remote-egress step (translate), the order the
-			// placement pass enforces; unredact restores after translation.
+			// placement pass enforces; unredact restores after translation. The
+			// redact step takes its rules from the project, and the flow stops
+			// when there are none.
 			Nodes: []flow.FlowNode{
 				{ID: "redact", Type: flow.NodeTool, Name: "redact", Label: "Redact", Position: flow.NodePosition{X: 0, Y: 100}},
 				{ID: "translate", Type: flow.NodeTool, Name: "translate", Label: "Translate", Position: flow.NodePosition{X: 250, Y: 100}},
@@ -141,7 +143,8 @@ func BuiltInFlows() []flow.FlowDefinition {
 			// entity overlay drives redact, which produces the source rewrite. The
 			// NER step egresses source during detection: the documented AD-020
 			// trade-off the placement pass permits because redact consumes the
-			// entity port that step produces.
+			// entity port that step produces. In a project with redaction rules
+			// the host puts a redact step with those rules ahead of it.
 			Nodes: []flow.FlowNode{
 				{ID: "entity-extract", Type: flow.NodeTool, Name: "entity-extract", Label: "Detect Entities (NER)", Position: flow.NodePosition{X: 0, Y: 100}},
 				{ID: "redact", Type: flow.NodeTool, Name: "redact", Label: "Redact", Position: flow.NodePosition{X: 250, Y: 100},

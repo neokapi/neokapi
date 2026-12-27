@@ -229,11 +229,11 @@ type App struct {
 	// brand- and terminology-aware with no flags. nil for ad-hoc runs.
 	ProjectBindings *ProjectBindings
 
-	// flowRedaction is the redaction policy that governs the files a project
+	// flowRedaction is the redaction policy that covers the files a project
 	// flow's chain is built for (bindingGroup.Redaction). Set beside
-	// ProjectBindings for each group; a redact step that names no rules of its
-	// own redacts under it (stepToolConfig). nil when no group was resolved,
-	// which stepToolConfig reads as the policy `defaults.redaction` declares.
+	// ProjectBindings for each group; every redact step takes it, beside the
+	// rules of its own (redactStepConfig). nil when no group was resolved: the
+	// chain is then built under defaults.redaction (chainPolicies).
 	flowRedaction *project.ResolvedRedaction
 
 	// flowReviewFeedback is what reviewers decided about the units of the files

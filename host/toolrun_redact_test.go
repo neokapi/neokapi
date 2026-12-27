@@ -151,6 +151,28 @@ func TestToolRun_TermExtractReadsTheRedactedBlocks(t *testing.T) {
 	assert.NotContains(t, sent, redactedName)
 }
 
+// The segmentation step sends text to a model with the llm engine alone.
+func TestToolRun_SegmentationWithAModelReadsTheRedactedBlocks(t *testing.T) {
+	isolateKapiEnv(t)
+	onlyDemoProvider(t)
+	recipe := redactProject(t, redactionYAML)
+	saw := providerSaw(t)
+	a := &App{SourceLang: "en"}
+	a.InitRegistries()
+	require.NoError(t, a.RunToolOnFiles(t.Context(), ToolRunConfig{
+		ToolName:   "segmentation",
+		Project:    recipe,
+		Files:      []string{filepath.Join(filepath.Dir(recipe), "docs", "page.json")},
+		ToolConfig: map[string]any{"engine": "llm", "provider": "demo"},
+		NewTool: func() (tool.Tool, error) {
+			return a.ToolReg.NewToolWithConfig(registry.ToolID("segmentation"), map[string]any{"engine": "llm", "provider": "demo"}, "")
+		},
+	}))
+	sent := saw()
+	require.Contains(t, sent, "Write to", "the run asked the provider about the block")
+	assert.NotContains(t, sent, redactedName)
+}
+
 func TestToolRun_LeavesAToolThatCallsNoProviderAsItWas(t *testing.T) {
 	// case-transform calls no provider, so it reads the name and upper-cases
 	// it; under redaction it would have read a placeholder, and the restored

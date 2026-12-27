@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"unicode/utf8"
@@ -178,7 +179,22 @@ func segmentationGroup() registry.ToolGroupDef {
 		Common:        segmentationCommonSchema(),
 		Members:       segmentationMembers(),
 		ConfigFactory: NewSegmentationFromConfig,
+		Resolver:      resolveSegmentationContract,
 	}
+}
+
+// resolveSegmentationContract adds the side effects of the engine that config
+// selects. An inline rules list replaces the engine, so it adds none.
+func resolveSegmentationContract(config map[string]any, base registry.ToolInfo) registry.ToolInfo {
+	cfg := &SegmentationConfig{}
+	if err := schema.ApplyConfig(config, cfg); err == nil && len(cfg.Rules) > 0 {
+		return base
+	}
+	engine, _ := config["engine"].(string)
+	if desc, ok := segment.Lookup(engine); ok && desc.SideEffects != nil {
+		base.SideEffects = slices.Concat(base.SideEffects, desc.SideEffects(config))
+	}
+	return base
 }
 
 // SegmentationSchema returns the composed (flat) projection of the segmentation

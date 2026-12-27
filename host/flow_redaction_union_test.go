@@ -11,7 +11,7 @@ import (
 )
 
 // A redact step detects with its own detectors and the policy's together, and
-// takes the policy's rules file only when it names no rules of its own.
+// with its own rules and the policy's rules file together.
 func TestApplyFlowRedaction_UnionsDetectors(t *testing.T) {
 	isolateKapiEnv(t)
 	recipe := redactProject(t, redactionYAML)
@@ -31,6 +31,7 @@ func TestApplyFlowRedaction_UnionsDetectors(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"rules"}, out["detectors"])
 	assert.Equal(t, own, out["rules_path"], "a step that names rules keeps them")
+	assert.Equal(t, []string{rules}, out["policy_rules"], "and the policy's rules file applies beside them")
 
 	out, err = a.applyFlowRedaction("translate", map[string]any{"provider": "demo"}, nil)
 	require.NoError(t, err)

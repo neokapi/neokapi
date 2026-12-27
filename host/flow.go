@@ -32,7 +32,6 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
-	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/safeio"
@@ -1551,11 +1550,18 @@ func (a *App) buildFlowTools(flowName, inputPath string, cmd ...Command) ([]tool
 	// Transformer placement gate (AD-006): errors (a transformer after a
 	// target producer, a redactor after remote egress) reject the flow;
 	// warnings (avoidable overlay rebasing) are surfaced but don't block.
-	if err := a.checkFlowPlacement(flowDef, a.flowRequiresRedaction(inputPath)); err != nil {
+	if err := a.checkFlowPlacement(flowDef); err != nil {
 		return nil, nil, err
 	}
 
-	toolNodes := orderedToolNodes(flowDef)
+	// The flow's steps as they are written, with a redact step ahead of one that
+	// sends the text out under a policy.
+	policies := a.filePolicies(inputPath)
+	var written []flow.FlowStep
+	for _, tn := range orderedToolNodes(flowDef) {
+		written = append(written, flow.FlowStep{Tool: tn.Name, Label: tn.Label, Config: tn.Config})
+	}
+	written = a.rulesFirst(policies, written)
 
 	// Build the tool chain from tool definitions.
 	var builtTools []tool.Tool
@@ -1579,32 +1585,43 @@ func (a *App) buildFlowTools(flowName, inputPath string, cmd ...Command) ([]tool
 
 	// The run flags reach each node by the rule every flow run applies
 	// (seedRunConfig): a node's own config, then the flag.
-	steps := make([]flow.FlowStep, len(toolNodes))
-	for i, tn := range toolNodes {
-		steps[i] = flow.FlowStep{Tool: tn.Name, Label: tn.Label, Config: tn.Config}
-	}
+	steps := slices.Clone(written)
 	if len(cmd) > 0 && cmd[0] != nil {
 		var notes []string
 		steps, notes = seedRunConfig(steps, runFlagToolConfig(cmd[0]))
 		PrintRunConfigNotes(cmd[0], notes)
 	}
 
-	for i, tn := range toolNodes {
+	for i, step := range steps {
 		// A graph/built-in node may carry per-tool config (e.g. redact's detectors
 		// and entityTypes); it sits over the shared run config for this node only.
-		toolConfig := mergeFlowNodeConfig(config, steps[i].Config)
-		toolConfig = a.applyBindings(bindings, tn.Name, a.ToolReg.Schema(registry.ToolID(tn.Name)), toolConfig)
-		t, toolCleanup, err := a.buildToolByName(tn.Name, toolConfig, cmd...)
+		toolConfig := mergeFlowNodeConfig(config, step.Config)
+		steps[i].Config = a.applyBindings(bindings, step.Tool, a.ToolReg.Schema(registry.ToolID(step.Tool)), toolConfig)
+	}
+
+	// A redact step takes the redaction policies that cover the file, and the
+	// flow is held to them, before any tool is built.
+	built, err := a.holdFlow(flowName, policies, written, steps)
+	if err != nil {
+		return nil, nil, builtInRedactionError(err, flowName, inputPath, a.TargetLang, policies)
+	}
+	redaction := a.newFlowRedactionCheck(flowName, policies)
+
+	for _, step := range built {
+		t, toolCleanup, err := a.buildToolByName(step.Tool, step.Config, cmd...)
 		if err != nil {
 			cleanup()
-			return nil, nil, fmt.Errorf("tool %q in flow %q: %w", tn.Name, flowName, err)
+			if withholdsNothing(err) {
+				return nil, nil, a.builtInWithoutRulesError(flowName, inputPath)
+			}
+			return nil, nil, fmt.Errorf("tool %q in flow %q: %w", step.Tool, flowName, err)
 		}
 		builtTools = append(builtTools, t...)
 		if toolCleanup != nil {
 			cleanups = append(cleanups, toolCleanup)
 		}
 		for i := range t {
-			if err := refuseTypedInstruction(flowName, t[i], cmd...); err != nil {
+			if err := cmp.Or(redaction.step(step.Tool, step.Config, t[i]), refuseTypedInstruction(flowName, t[i], cmd...)); err != nil {
 				cleanup()
 				return nil, nil, err
 			}
@@ -1693,50 +1710,29 @@ func runFlagToolConfig(cmd Command) map[string]any {
 // resources the assembly opened (e.g. SQLite content memory handles) and must
 // run after the pass.
 func (a *App) BuildFlowTools(flowName, inputPath, src, tgt string, cmd ...Command) ([]tool.Tool, func(), error) {
-	savedSrc, savedTgt := a.SourceLang, a.TargetLang
-	a.SourceLang, a.TargetLang = src, tgt
-	defer func() { a.SourceLang, a.TargetLang = savedSrc, savedTgt }()
-	return a.buildFlowTools(flowName, inputPath, cmd...)
+	return a.passApp(a.ProjectContext, a.ProjectBindings, src, tgt).buildFlowTools(flowName, inputPath, cmd...)
 }
 
-// checkFlowPlacement runs the AD-006 transformer placement pass over a flow
-// definition: error-severity diagnostics reject the flow (the unconditional
-// build gate beside ValidateDataFlow), warnings are printed to stderr.
-// requireRedaction holds the flow to the redaction coverage check
-// (flowRequiresRedaction).
-func (a *App) checkFlowPlacement(def *flow.FlowDefinition, requireRedaction bool) error {
-	diags, err := def.ValidatePlacement(a.ToolReg)
-	if err != nil {
-		return err
-	}
-	for _, d := range diags {
-		if d.Severity == flow.PlacementWarning {
-			fmt.Fprintf(os.Stderr, "warning: flow %q: %s\n", def.Name, d.Message)
-		}
-	}
-	if err := def.CheckPlacement(a.ToolReg); err != nil {
-		return err
-	}
-	// A declared redaction policy binds every route to a remote sink, including
-	// a flow the operator composes step by step: where a policy governs the
-	// content, a flow that egresses source remotely must carry a redact step.
-	return def.CheckRedactionCoverage(a.ToolReg, requireRedaction)
+// passApp is the App that the tools of one (source, target) pass are built on,
+// for a file of the project pctx. The assembly reads the project, the bindings,
+// the languages and the redaction policy from the App's fields. A server
+// answers several calls at once, so each call builds on an App of its own and
+// leaves a as it is. The two share what a converge worker shares.
+func (a *App) passApp(pctx *project.ProjectContext, bindings *ProjectBindings, src, tgt string) *App {
+	pass := a.convergeWorker(tgt, nil)
+	pass.Quiet = a.Quiet
+	pass.ProjectContext, pass.ProjectBindings = pctx, bindings
+	pass.SourceLang = src
+	return pass
 }
 
-// flowRequiresRedaction reports whether a policy the project declares governs
-// the content a flow runs over. A flow built for one file asks for that file's
-// policy; a flow built once for every file of a run (inputPath "") asks
-// whether the project declares a policy for any file. So does a flow over a
-// .kpz package, which holds files of every collection under one chain.
-func (a *App) flowRequiresRedaction(inputPath string) bool {
-	pc := a.ProjectContext
-	if pc == nil || pc.Project == nil {
-		return false
-	}
-	if inputPath == "" || IsKpzPath(inputPath) {
-		return RedactionDeclared(pc.Project)
-	}
-	return RedactionFor(pc.Project, redactionPath(pc.ProjectDir, inputPath)) != nil
+// BuildFlowToolsIn is BuildFlowTools for a file of the project pctx: the
+// redaction policy and the tool settings (defaults.tools, defaults.locales)
+// are that project's. A server that answers for several projects (kapi mcp)
+// builds a built-in flow with it, since the App's own project is the one the
+// server started in.
+func (a *App) BuildFlowToolsIn(pctx *project.ProjectContext, flowName, inputPath, src, tgt string) ([]tool.Tool, func(), error) {
+	return a.passApp(pctx, recipePresets(pctx.Project), src, tgt).buildFlowTools(flowName, inputPath)
 }
 
 // mergeFlowNodeConfig overlays a flow node's per-tool config onto the shared run
@@ -1781,7 +1777,7 @@ func (a *App) buildToolByName(toolName string, config map[string]any, cmd ...Com
 			switch req {
 			case schema.RequiresTerms:
 				// Tools requiring a terms store get term lookup/enforce tools appended.
-				t, err := a.ToolReg.NewToolWithConfig(registry.ToolID(toolName), config, a.TargetLang)
+				t, err := a.newStepTool(registry.ToolID(toolName), config)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -1822,7 +1818,7 @@ func (a *App) buildToolByName(toolName string, config map[string]any, cmd ...Com
 	}
 
 	// Default: create from registry.
-	t, err := a.ToolReg.NewToolWithConfig(registry.ToolID(toolName), config, a.TargetLang)
+	t, err := a.newStepTool(registry.ToolID(toolName), config)
 	if err != nil {
 		corpusCleanup()
 		return nil, nil, err
@@ -2732,10 +2728,19 @@ func refuseProjectFlowOverKpz(inputPaths []string) error {
 	return nil
 }
 
+// newStepTool builds the tool of a flow step in the languages of a. The
+// registry's preprocessor supplies the source language of the App that made the
+// registry, and passApp gives a pass an App with a language of its own.
+func (a *App) newStepTool(id registry.ToolID, config map[string]any) (tool.Tool, error) {
+	return a.ToolReg.NewToolWithConfig(id, ApplySourceLocale(a.SourceLocale(), maps.Clone(config)), a.TargetLang)
+}
+
 // toolFromStep creates a tool.Tool from a flow step definition.
 // Uses the tool registry as the single source of truth. If rCtx is non-nil,
 // resource references in the step config are resolved before applying.
-func (a *App) toolFromStep(step flow.FlowStep, cmd Command, rCtx *flow.ResourceContext) (tool.Tool, func(), error) {
+//
+// policies are the redaction policies a redact step takes (applyFlowRedaction).
+func (a *App) toolFromStep(step flow.FlowStep, cmd Command, rCtx *flow.ResourceContext, policies flowPolicies) (tool.Tool, func(), error) {
 	toolID := registry.ToolID(step.Tool)
 
 	// A step's argv comes from a file, which is not necessarily written by
@@ -2748,7 +2753,7 @@ func (a *App) toolFromStep(step flow.FlowStep, cmd Command, rCtx *flow.ResourceC
 
 	// Try config factory first (schema-driven tools).
 	if a.ToolReg.Has(toolID) {
-		config, cleanup, err := a.stepToolConfig(step, cmd, rCtx)
+		config, cleanup, err := a.stepToolConfigUnder(step, cmd, rCtx, policies)
 		if err != nil {
 			return nil, noop, err
 		}
@@ -2758,7 +2763,10 @@ func (a *App) toolFromStep(step flow.FlowStep, cmd Command, rCtx *flow.ResourceC
 			return nil, noop, err
 		}
 
-		t, err := a.ToolReg.NewToolWithConfig(toolID, config, a.TargetLang)
+		t, err := a.newStepTool(toolID, config)
+		if withholdsNothing(err) && a.redactionElsewhere(policies) {
+			t, err = newIdleRedactStep()
+		}
 		if err != nil {
 			cleanup()
 			// Return the real failure (a credential-resolution or config
@@ -2789,6 +2797,12 @@ func (a *App) toolFromStep(step flow.FlowStep, cmd Command, rCtx *flow.ResourceC
 // assembly rather than writing a second one. The returned cleanup releases any
 // store the memory grant opened and is always safe to call.
 func (a *App) stepToolConfig(step flow.FlowStep, cmd Command, rCtx *flow.ResourceContext) (map[string]any, func(), error) {
+	return a.stepToolConfigUnder(step, cmd, rCtx, a.chainPolicies(rCtx))
+}
+
+// stepToolConfigUnder is stepToolConfig with the redaction policies a redact
+// step takes given by the caller.
+func (a *App) stepToolConfigUnder(step flow.FlowStep, cmd Command, rCtx *flow.ResourceContext, policies flowPolicies) (map[string]any, func(), error) {
 	noop := func() {}
 	toolSchema := a.ToolReg.Schema(registry.ToolID(step.Tool))
 	config := step.Config
@@ -2800,7 +2814,7 @@ func (a *App) stepToolConfig(step flow.FlowStep, cmd Command, rCtx *flow.Resourc
 		}
 	}
 	config = a.ApplyProjectBindings(step.Tool, toolSchema, config)
-	config, err := a.applyFlowRedaction(step.Tool, config, rCtx)
+	config, err := a.redactStepConfig(policies, step.Tool, config)
 	if err != nil {
 		return nil, noop, err
 	}
@@ -2814,110 +2828,6 @@ func (a *App) stepToolConfig(step flow.FlowStep, cmd Command, rCtx *flow.Resourc
 	// becomes a tool. The map takes the handle for any tool that declared it
 	// wants one, whatever that tool's concrete config type.
 	return a.grantMemory(step.Tool, config, cmd)
-}
-
-// flowRedactionPolicy is the redaction policy that governs the files the
-// chain being built will process: a.flowRedaction, or the policy
-// `defaults.redaction` declares when no group was resolved. Its Spec is nil
-// when no policy governs them, or when the App has no project.
-func (a *App) flowRedactionPolicy() project.ResolvedRedaction {
-	if a.ProjectContext == nil || a.ProjectContext.Project == nil {
-		return project.ResolvedRedaction{}
-	}
-	if a.flowRedaction != nil {
-		return *a.flowRedaction
-	}
-	return a.ProjectContext.Project.RedactionForPath("")
-}
-
-// applyFlowRedaction gives a project flow's redact step the redaction policy
-// that governs the files its chain is built for (flowRedactionPolicy). The
-// step detects with its own detectors and the policy's together. A step that
-// names no rules of its own (no rules_path, no rules) takes the policy's rules
-// file; one that names rules keeps them. Every other step is returned as it
-// is. A rule-less step under a policy with no rules file and no entity
-// detection would withhold nothing, so it is refused.
-func (a *App) applyFlowRedaction(toolName string, config map[string]any, rCtx *flow.ResourceContext) (map[string]any, error) {
-	if toolName != "redact" {
-		return config, nil
-	}
-	resolved := a.flowRedactionPolicy()
-	if resolved.Spec == nil {
-		return config, nil
-	}
-	ownRules := stepNamesRedactRules(config)
-	if !ownRules {
-		if err := checkRedactionRules(resolved.Spec); err != nil {
-			return nil, fmt.Errorf("the redact step takes the policy at %s: %w", resolved.At, err)
-		}
-	}
-	root := a.ProjectContext.ProjectDir
-	if rCtx != nil && rCtx.ProjectDir != "" {
-		root = rCtx.ProjectDir
-	}
-	rcfg := redactToolConfig(resolved.Spec, root, "", model.LocaleID(a.SourceLocale()))
-	out := make(map[string]any, len(config)+3)
-	maps.Copy(out, config)
-	detectors := stepDetectors(config)
-	if len(detectors) == 0 && ownRules {
-		// A step that names rules and no detectors detects by its rules, as
-		// the redact tool's default has it.
-		detectors = []string{"rules"}
-	}
-	for _, d := range rcfg.Detectors {
-		if !slices.Contains(detectors, d) {
-			detectors = append(detectors, d)
-		}
-	}
-	out["detectors"] = detectors
-	if !ownRules && rcfg.RulesPath != "" {
-		out["rules_path"] = rcfg.RulesPath
-	}
-	if rcfg.Placeholder != "" {
-		if _, set := config["placeholder"]; !set {
-			out["placeholder"] = rcfg.Placeholder
-		}
-	}
-	return out, nil
-}
-
-// stepDetectors returns the detectors a redact step's config names, or nil
-// when it names none.
-func stepDetectors(config map[string]any) []string {
-	var out []string
-	switch ds := config["detectors"].(type) {
-	case []string:
-		out = append(out, ds...)
-	case []any:
-		for _, d := range ds {
-			if s, ok := d.(string); ok && s != "" {
-				out = append(out, s)
-			}
-		}
-	case string:
-		if ds != "" {
-			out = append(out, ds)
-		}
-	}
-	return out
-}
-
-// stepNamesRedactRules reports whether a redact step's config names rules of
-// its own: a rules_path or inline rules.
-func stepNamesRedactRules(config map[string]any) bool {
-	if p, ok := config["rules_path"].(string); ok && p != "" {
-		return true
-	}
-	switch rules := config["rules"].(type) {
-	case nil:
-		return false
-	case []any:
-		return len(rules) > 0
-	case []redaction.Rule:
-		return len(rules) > 0
-	default:
-		return true
-	}
 }
 
 // resolveRunBindings returns the standing context a flow run should carry.

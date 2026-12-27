@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/redaction"
+	"github.com/neokapi/neokapi/core/tools"
 )
 
 // A declared redaction policy belongs to the content. Every route that sends
@@ -143,6 +144,20 @@ func checkRedactionRules(spec *project.RedactionSpec) error {
 		return errors.New("redaction is enabled but no rules file is set. Add rules: to the redaction policy in kapi.yaml (defaults.redaction, or the redaction: of the collection or content item that holds the file)")
 	}
 	return nil
+}
+
+// newPolicyRedactTool builds the redact step of a declared policy. A rules file
+// without rules is an error (tools.EmptyRulesError): the step would withhold
+// nothing.
+func newPolicyRedactTool(cfg *tools.RedactConfig) (*tools.RedactTool, error) {
+	rt, err := tools.NewRedactTool(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := rt.CheckWithholds(); err != nil {
+		return nil, err
+	}
+	return rt, nil
 }
 
 func hasDetector(detectors []string, want string) bool {

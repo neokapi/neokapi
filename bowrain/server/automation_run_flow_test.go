@@ -211,6 +211,30 @@ func TestAutomation_RunFlow_UnknownFlowFailsLoudly(t *testing.T) {
 	assert.Empty(t, projectBlock(t, srv, projID).TargetText("fr-FR"))
 }
 
+// TestAutomation_RunFlow_RedactionWithoutRulesFailsOnce proves a rule that
+// starts a flow whose redact step has no rules fails its step once, with a
+// reason a person can act on, and writes nothing.
+func TestAutomation_RunFlow_RedactionWithoutRulesFailsOnce(t *testing.T) {
+	srv := newRunFlowTestServer(t)
+	projID := seedRunFlowProject(t, srv, "Secure")
+	storeRunFlowRule(t, srv, projID, "secure", "secure-translate")
+
+	publishPull(srv, projID)
+
+	run, step := runFlowStep(t, srv, projID)
+	assert.Equal(t, bstore.StepStatusFailed, step.Status)
+	assert.Contains(t, step.Error, "Secure Translate has no redaction rules on the server, so it would withhold nothing, and it did not run.")
+	assert.Equal(t, bstore.RunStatusPartial, run.Status)
+
+	entry := latestHistory(t, srv, projID)
+	assert.Equal(t, "failed", entry.Status)
+	page, err := srv.AutomationRuleStore.ListHistory(context.Background(), event.HistoryQuery{ProjectID: projID, Limit: 10})
+	require.NoError(t, err)
+	assert.Len(t, page.Entries, 1, "the run is not tried again")
+
+	assert.Empty(t, projectBlock(t, srv, projID).TargetText("fr-FR"))
+}
+
 // TestAutomation_RunFlow_ProjectScope proves two things about scope: a flow
 // one project authored is out of reach of another project's rule, and a
 // rule authored on one project never fires on another project's events.

@@ -56,6 +56,12 @@ type ToolInfo struct {
 	// (redaction); the placement pass holds it to the remote-egress rule.
 	Recoverable bool `json:"recoverable,omitempty"`
 
+	// WithholdsNothing marks a recoverable transformer whose config gives it
+	// nothing to look for: a redact step with neither rules nor entity
+	// detection. Only a contract resolved for a config sets it, and the
+	// redaction coverage check counts such a step as absent.
+	WithholdsNothing bool `json:"-"`
+
 	// CLI metadata
 	WritesOutput          bool     `json:"writes_output,omitempty"`
 	DefaultParallelBlocks int      `json:"default_parallel_blocks,omitempty"`
