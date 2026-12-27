@@ -155,7 +155,7 @@ on already. People who registered before get theirs at their next sign-in.
 
 ## TLS and your own proxy {#reverse-proxy}
 
-The server answers on port 80, without TLS. Put a proxy in front of it that has
+The server listens on port 80, without TLS. Put a proxy in front of it that has
 your certificate, such as Nginx or Caddy. With the proxy on the same machine, add
 two lines to `.env`:
 

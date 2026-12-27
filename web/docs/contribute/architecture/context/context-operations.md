@@ -231,7 +231,7 @@ A question shows a voice's present values to members who may read the voice.
 store or the content memory ([Terms](terms.md), [Content memory](content-memory.md)).
 Keeping a rule builds the same change-set entry and runs the same applier.
 Retrieval, checks, drafting, the governing fingerprint and every machine that
-pulls therefore see the rule through one code path.
+pulls therefore read the rule through one code path.
 
 - Keeping a word rule writes a concept. The concept is marked advisory when
   the rule is advisory. A word to write is stored as a preferred term, and a
@@ -274,7 +274,7 @@ Every store write goes through the projector
 ([the context store and graph](context-store-and-graph.md#the-stores-are-projections-of-the-log)).
 The log therefore contains each rule twice:
 
-- the context operation that decided it, which folds into a status;
+- the context operation with the decision, which folds into a status;
 - the `terms.write`, `memory.write`, `voice.write` or `rules.write` operation
   that contains the rows, which replays into the store.
 

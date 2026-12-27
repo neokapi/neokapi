@@ -37,8 +37,8 @@ both the same way against the target status ladder
   `ship_gate` / `ship_gates` configuration.
 - **The approval gate**: the bar to ship approved, meaning a person approved
   the content. It is the `established_gate` / `established_gates`
-  configuration. `kapi.yaml` and `ship.json` name the approved rung and state
-  `established`.
+  configuration. In `kapi.yaml` and `ship.json`, the approved rung and state are
+  called `established`.
 
 A locale that ships `translated` is AI work, and the picker marks it. A project
 that delivers only approved content sets that in its ship gate

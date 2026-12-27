@@ -52,8 +52,8 @@ Non-Block Parts count against a separate window of 4N. This keeps N blocks in
 flight when a reader puts Data or Group Parts between them.
 
 Reassembly keeps the accepted Parts in a ring and emits them in input order.
-Downstream tools see the same Part order, whichever worker finished first. A
-dropped Part advances the sequence and emits nothing.
+Downstream tools receive the Parts in the same order, whichever worker finished
+first. A dropped Part advances the sequence and emits nothing.
 
 ## Batch executor configuration {#batch-executor-configuration}
 

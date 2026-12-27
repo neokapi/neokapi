@@ -117,11 +117,11 @@ looks different from a judgement. It shows the language or role on hover.
 
 Two annotations, `structure` and `geometry`, are stored in private Block fields
 instead of the map. Every accessor returns them exactly as if they were in
-`Annotations`, so the wire, the stores and every consumer see no difference.
-They are set on nearly every structured block: a role on any block that a
-format gives structure to, and a position on any block from a grid or a page. A
-map entry costs around 285 bytes. In the map, a spreadsheet of a million cells
-would use about a quarter of a gigabyte to store one enum and four small
+`Annotations`, so there is no difference for the wire, the stores or any
+consumer. They are set on nearly every structured block: a role on any block
+that a format gives structure to, and a position on any block from a grid or a
+page. A map entry costs around 285 bytes. In the map, a spreadsheet of a million
+cells would use about a quarter of a gigabyte to store one enum and four small
 integers per cell. No other annotation in the vocabulary is common enough to
 justify moving it out of the map, so the map stores all the others.
 

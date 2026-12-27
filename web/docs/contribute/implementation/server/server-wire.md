@@ -369,7 +369,7 @@ block twice: when it reads the conflict, and in `answerConflictTx`, which
 locks the row until the answer commits. An answer that writes a source also
 passes the stream policy, as every edit does. There,
 `streamPolicy.settlesPush` lifts the rule for a synced source. Both the queue
-and the route ask for permission to view the project's content too.
+and the route require permission to view the project's content too.
 
 `store.WithConflictAnswer` puts the answer on the block write that applies it.
 `BeginBlockWrite` takes the stream's shared write lock, checks both revisions,

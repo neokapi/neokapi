@@ -335,9 +335,9 @@ mechanisms were considered and rejected. **Fiber inspection**, which reads
 React's internal tree for debug source information, does not work, because
 React 19 exposes none. **In-band markers**, which are invisible characters or
 private-use code points inside the rendered text, need no build step. But then
-the rendered string differs from the string the application computed. Equality
-comparisons, measurement and copy/paste all see the marker. An attribute value
-also has no text node to put a marker in. Review must not change what it
+the rendered string differs from the string the application computed. The marker
+is part of every equality comparison, measurement and copy/paste. An attribute
+value also has no text node to put a marker in. Review must not change what it
 observes: the application under review must behave exactly as it does in
 production.
 
@@ -444,7 +444,7 @@ gated locales only. A locale that ships but is not approved is AI work. It is
 the only case that this layer marks with a badge. Display labels come from each
 locale code's endonym through `Intl.DisplayNames`, so no per-locale label table
 is needed. An explicit label still takes priority, for the codes that `Intl`
-cannot name. See
+has no name for. See
 [Block state and the decision record](../context/block-state-and-decisions.md)
 for the meaning of the gates.
 

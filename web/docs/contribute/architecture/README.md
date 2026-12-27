@@ -109,7 +109,7 @@ What a server does so that kapi can work against it.
 
 | Decision | In short |
 | --- | --- |
-| [Server protocol](server/server-protocol.md) | How kapi signs in to a server and talks to it |
+| [Server protocol](server/server-protocol.md) | How kapi connects to a server and signs in |
 | [Push, pull and the sync tree](server/push-and-pull.md) | How a checkout and a server exchange content and decisions |
 | [Streams and previews](server/streams-and-previews.md) | How branches and previews are kept apart on a server |
 | [The update loop on the server](server/server-convergence.md) | How `kapi up` runs on a server, and what puts work on hold |

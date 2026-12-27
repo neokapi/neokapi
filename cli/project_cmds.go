@@ -69,7 +69,7 @@ agent rules described below, which you commit.
 
 For coding agents, kapi init writes an MCP server entry that starts
 'kapi mcp' for this project (with --tools writing,translation when kapi.yaml
-declares target languages) and one short skill, SKILL.md, naming the four
+declares target languages) and one short skill, SKILL.md, with the four
 habits kapi supports; 'kapi help <topic>' serves the rest. Claude Code is
 always wired; Cursor, VS Code, Codex and .agents/ are wired where the project
 already keeps their directory. --agents takes a comma-separated list

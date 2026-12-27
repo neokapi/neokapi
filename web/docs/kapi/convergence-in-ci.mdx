@@ -213,7 +213,7 @@ kapi up --plan --json
 A person reviewed and merged a change, so the change confirms the wording in it. After a
 push to the default branch, this job
 [turns the suggestions that it confirms into rules](/kapi/suggestions#how-a-suggestion-becomes-a-rule)
-and shares them with the team:
+and sends them to the server, where the rest of the team gets them:
 
 ```yaml title=".github/workflows/settle.yml"
 name: Settle suggestions

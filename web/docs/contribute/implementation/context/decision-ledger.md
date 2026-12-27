@@ -691,18 +691,19 @@ the content hash of the text it files the record on, so that the record can
 
 Only a reviewer can take such a record back on the server.
 
-The server's ledger had such records from pushes before a push recorded what it
-judged. Migration 118 of the content store fills in the translation of each of
-them once (`nameVerdicts`), where `block_history` shows the translation that the
-verdict found. The history has a row for each change of the words, and none for
-a change of the codes alone. So the migration fills in the present translation
-only where the state of the store matches: an approved translation is still
-established, and a rejected one has no current draft mark. Where the words
-changed afterwards, it fills in the earlier translation. It leaves a record as
-it is when the verdict is not in the history, or was recorded again after the
-words changed. It never fills in the source, because the history of a
-translation does not show every change of its source. A row's time stays as it
-was, and its `written_xid` moves, so the next pull hands the record out again.
+The server's ledger had such records from pushes that did not record which
+translation was approved or rejected. Migration 118 of the content store fills
+in the translation of each of them once (`nameVerdicts`), where `block_history`
+shows the translation that the verdict found. The history has a row for each
+change of the words, and none for a change of the codes alone. So the migration
+fills in the present translation only where the state of the store matches: an
+approved translation is still established, and a rejected one has no current
+draft mark. Where the words changed afterwards, it fills in the earlier
+translation. It leaves a record as it is when the verdict is not in the history,
+or was recorded again after the words changed. It never fills in the source,
+because the history of a translation does not show every change of its source. A
+row's time stays as it was, and its `written_xid` moves, so the next pull hands
+the record out again.
 
 **A decided block is redrafted once per source change.** A redraft cannot make
 a decision. So a stale decision stays stale until a person reviews it again. A
@@ -918,12 +919,12 @@ its record, and the report sends that record back. The project writes it into
 its own ledger with the server as the origin. So the two sides match again
 without a pull.
 
-A rejection is bound to the translation it judged in the same way. Suppose a
-push contains a rejection of a translation that the server has since replaced.
-The server changes nothing. It keeps the block's record, reports the rejection
-that it did not apply, and sends its record back. The project takes that
-record. If the server has no record, the project keeps the basis without the
-rejection.
+In the same way, a rejection is bound to the translation that was rejected.
+Suppose a push contains a rejection of a translation that the server has since
+replaced. The server changes nothing. It keeps the block's record, reports the
+rejection that it did not apply, and sends its record back. The project takes
+that record. If the server has no record, the project keeps the basis without
+the rejection.
 
 A new rejection by a pusher without review permission for the language is not
 accepted (`RefusedRejection`). The server stores the text at draft and the

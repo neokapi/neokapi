@@ -400,7 +400,7 @@ service as the change contract's entry points.
   `*_mcp_test.go` files beside the tests they belong with.
 - **No plugin host.** `kapi plugin` is a recorded gap. A plugin is a separate
   executable that kapi starts as a subprocess and calls over gRPC, and a page
-  can do neither. Some `host/pluginhost` files start a plugin or talk to one:
+  can do neither. Some `host/pluginhost` files start a plugin or connect to one:
   the daemon pool, the gRPC clients for formats, segmenters, comments and
   source connectors, and the subprocess launches. These are built with
   `//go:build !js`, so gRPC and the plugin protobuf stay out of the engine.

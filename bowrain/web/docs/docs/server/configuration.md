@@ -94,7 +94,7 @@ creates the realms. Change them later in Keycloak's admin console.
 | Variable | Default | What it sets |
 | --- | --- | --- |
 | `BOWRAIN_APP_PUBLIC_URL` | _(empty)_ | The address people open. Links in emails start with it, and a page at this address may call the server from a browser |
-| `BOWRAIN_PUBLIC_SITE_URL` | _(empty)_ | A website of yours that may ask whether the visitor is signed in, and nothing more |
+| `BOWRAIN_PUBLIC_SITE_URL` | _(empty)_ | A website of yours. Its pages may read from the server whether the visitor is signed in |
 | `BOWRAIN_TRUSTED_PROXIES` | _(empty)_ | Your own proxy, if its address is not a private one. The server takes the client's address and `https` from it. [Never list others](/server/self-hosting#reverse-proxy) |
 | `BOWRAIN_FORCE_SECURE_COOKIES` | `true` | Browsers send the session only over TLS |
 | `BOWRAIN_ALLOW_INSECURE_DEV` | `false` | Turns off the start-up checks and accepts pages from any `localhost` address. **Never set it on a server that others can reach** |

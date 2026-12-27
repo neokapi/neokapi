@@ -588,7 +588,7 @@ The full rules are in
 ### The pull {#the-pull}
 
 A live pull follows two positions. A reviewer can approve a translation
-without changing its text. The checkout must therefore ask for new
+without changing its text. The checkout must therefore request new
 decisions even when no block has changed.
 
 - The **content cursor** pages through changed blocks. A page contains their

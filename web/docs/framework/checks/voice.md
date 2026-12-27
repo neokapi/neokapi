@@ -67,8 +67,8 @@ defaults:
 
 - **No finding means that no rule matched.** Whether a promise or a fact in the text is
   right is for a person to check.
-- **A failed analysis is an error.** If the provider does not answer, or its answer cannot
-  be read, the command stops and gives no score.
+- **A failed analysis is an error.** If the provider returns no answer, or kapi cannot
+  read the answer, the command stops and gives no score.
 
 ## The score {#compliance-scoring}
 

@@ -98,7 +98,7 @@ writes it: the database selects the blocks that contain the letters, and
 addresses and no text, and stops at a number of blocks or at a time limit.
 
 A test in `server/handlers_queue_test.go` checks that no member sees or counts an
-entry their role may not decide.
+entry they have no permission to decide.
 
 ## Decide a term {#terms}
 

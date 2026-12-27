@@ -444,8 +444,8 @@ Tools read the overlays and annotations that earlier tools produced, and write
 their own for later tools. They share the data model and stay loosely coupled.
 
 Two annotations, `structure` and `geometry`, are stored outside the map. Every
-accessor returns them exactly as if they were in `Annotations`. The wire, the
-stores and every consumer see no difference
+accessor returns them exactly as if they were in `Annotations`. There is no
+difference for the wire, the stores or any consumer
 ([why](../../implementation/foundations/content-model-in-go.md#structure-and-geometry-outside-the-map)).
 
 #### Anchoring across media, and source provenance {#anchoring-and-provenance}

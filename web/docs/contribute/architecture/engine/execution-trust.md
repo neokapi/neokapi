@@ -115,11 +115,11 @@ trusted:
   `kapi trust list` show three groups: the files checked by content, the things
   the commands refer to that kapi does not check, and the commands that pass a
   program code as a string, whose files kapi cannot detect. kapi checks the
-  listed files. It does not check what they run or read, and it does not guess
-  what `npm run`, `make` or a `PATH` lookup will execute. The record stores each
-  file's hash, so the next prompt shows which file changed. The id distinguishes
-  two projects at one path. It does not prove which project a `kapi.yaml`
-  belongs to ([how the files are found and
+  listed files. It does not check what they run or read, or what `npm run`,
+  `make` or a `PATH` lookup will execute. The record stores each file's hash, so
+  the next prompt shows which file changed. The id distinguishes two projects at
+  one path. It does not prove which project a `kapi.yaml` belongs to ([how the
+  files are found and
   hashed](../../implementation/engine/exec-trust-record.md#the-files-a-command-names)).
 - **kapi checks the decision at every build, not once per process.**
   `checkExecToolAllowed` reads the project's commands and referenced files again

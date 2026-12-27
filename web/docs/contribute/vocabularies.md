@@ -276,8 +276,8 @@ tool := tools.NewSpanClassifyTool(&tools.SpanClassifyConfig{})
 
 It applies strategies in order: check the run's `SubType` against known Okapi
 type strings, parse `Data` for an HTML element name, look that name up in the
-semantic type map, and otherwise leave the run as `code:markup`. Flow definitions
-name it `span-classify`.
+semantic type map, and otherwise leave the run as `code:markup`. The tool's name
+in a flow definition is `span-classify`.
 
 ## The names for how a document looks {#appearance}
 
