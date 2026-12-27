@@ -1,29 +1,25 @@
 ---
 sidebar_position: 11
 title: Terminology
-description: "Define a concept, choose terms for each locale, and check that translations use them. Look up the same terms in Go."
+description: Decide once what a thing is called in each language, and let kapi use that word and check for it.
 keywords: [terminology, terms, TBX, concepts, term enforcement, quality checks]
 ---
 
-import { PipelineDiagram, StreamDiagram } from "@neokapi/docs-shared";
+import { StreamDiagram } from "@neokapi/docs-shared";
 
 # Terminology
 
-A customer opens the **dashboard** to see account activity. The navigation
-menu, help page and welcome message should all name that page consistently.
-A French reader should see **tableau de bord** in all three places, even
-when the surrounding sentences differ.
+A customer opens the **dashboard** from the menu, reads about it in the help, and gets
+an email that mentions it. In French, all three should say **tableau de bord**. You make
+that decision once, in the terms store. kapi then gives the word to the model that
+translates, and checks each translation for it.
 
-Start with the page and what it does. Record its names in each language.
-Then [check a translation](/kapi/recipes/terminology-checks) against that
-decision.
+To try it, follow [Keep terms consistent](/kapi/recipes/terminology-checks).
 
-## Concept-oriented model {#concept-oriented-model}
+## Concepts and terms {#concept-oriented-model}
 
-A **concept** identifies one meaning. Give it a stable ID, a domain and a
-definition that helps a writer distinguish it from similar concepts.
-A **term** is the name of that concept in one locale. Each term has its own
-status.
+A **concept** is one meaning. It has an ID, a domain and a definition. A **term** is a
+name of that concept in one language, with a status of its own.
 
 <StreamDiagram
   title="Concept ui-dashboard"
@@ -36,204 +32,85 @@ status.
   ]}
 />
 
-Keep the same concept ID when you add another language or change a name.
-Give the dashboard of a car a separate concept. A text match on “dashboard”
-alone cannot separate these meanings. Use the surrounding text to choose
-the meaning and restrict lookups to the relevant domain.
+- **Two meanings, two concepts.** The dashboard of a car gets a concept of its own, with
+  another domain.
+- **A synonym** is another term of the same concept, so you can review it separately.
+- **A plural or another inflection** is a form of the term. Record `tableaux de bord` as a
+  form of `tableau de bord`, or a check reports it. With [`kapi terms expand`](/reference/commands/terms-expand),
+  a model suggests the forms.
+- **A product name** that is the same in every language: mark the concept
+  `do_not_translate`. You need no term for each language.
 
-### Term lifecycle statuses {#term-lifecycle-statuses}
+Keep the ID when you add a language or change a name.
 
-| Status | Editorial decision |
+## Statuses {#term-lifecycle-statuses}
+
+| Status | Meaning |
 | --- | --- |
-| `proposed` | A reviewer still needs to assess this term. |
-| `approved` | Writers can use this term. |
-| `preferred` | Choose this term first when several are acceptable. |
-| `admitted` | Accept this alternative. |
-| `deprecated` | Retire this term from use. |
-| `forbidden` | Do not use this term. |
+| `proposed` | Nobody has reviewed it yet. |
+| `approved` | Writers can use it. |
+| `preferred` | Use this one first when several are allowed. |
+| `admitted` | An allowed alternative. |
+| `deprecated` | No longer in use. |
+| `forbidden` | Do not use it. |
 
-Give a synonym its own term so you can review it independently. Record a
-grammatical variation as a **form** of the same term. For example,
-`tableaux de bord` is the plural of `tableau de bord`. Forms let a check
-recognize spellings that differ from the one the reviewer approved.
+<span id="status-transitions" />
 
-For a product name that stays the same in every language, mark the concept
-`do_not_translate`. You can then check that the source name survives in a
-new locale without adding a term for each language.
+A change to a preferred name can affect many pages. Look at
+[where the term occurs](/reference/commands/terms-occurrences) before you decide.
 
-### Status transitions {#status-transitions}
+## What kapi does with terms {#pipeline-integration}
 
-A change to the preferred name can affect every page that mentions the
-concept. Inspect its [occurrences](/reference/commands/terms-occurrences)
-before deciding. Review translations in each affected locale separately.
+| Step | What it does |
+| --- | --- |
+| [`term-extract`](/reference/tools/term-extract) | Suggests terms from your text. You choose which to keep. |
+| [`translate`](/reference/tools/translate) | Receives the terms that occur in the text. |
+| `kapi check` | Finds words you do not want, also in one language. A rule marked `advisory` only reports. |
+| [`term-check`](/reference/tools/term-check) | Compares source and translation. For “Open the dashboard”, it reports “Ouvrez le panneau”, because the approved French name is missing. |
 
-The framework [classifies changes](https://github.com/neokapi/neokapi/blob/main/terms/transitions.go).
-`ValidateTransition` accepts changes between known statuses.
-`IsGovernedTransition` flags changes to `preferred` or `forbidden` and
-changes away from `forbidden`. Keeping the same status requires no transition.
-The application controls who can review and apply a change. Imports and
-`AddConcept` write state directly, so an application that requires review
-must arrange it before the write.
+A finding points to a word. Whether the sentence as a whole is right is for a reviewer.
 
-## Concept relations {#concept-relations}
+## Relations between concepts {#concept-relations}
 
-Use a relation when two concepts are connected. For example, the dashboard
-is part of the account area. Each has its own definition and terms.
-The arrow connects their concept IDs.
+Concepts can be connected: the dashboard is `PART_OF` the account area. Other relations
+include `BROADER`, for a more general concept, and `REPLACED_BY`, for its successor. To
+prefer one name of the same concept over another, use the status and not a relation.
 
-<PipelineDiagram
-  channelLabel="PART_OF"
-  stages={[
-    { label: "Dashboard", sub: "ui-dashboard" },
-    { label: "Account area", sub: "ui-account" },
-  ]}
-/>
+<span id="relation-and-term-validity" />
 
-The store checks that both concepts exist and that the relation type is
-known. Other [relation labels](https://github.com/neokapi/neokapi/blob/main/core/graph/labels.go)
-include `BROADER` for a more general concept and `REPLACED_BY` for a
-successor. To mark one name as preferred within a concept, set its term status.
+A term or a relation can be limited to a period or to tags, for example a name that
+applies in one market until a certain date. The start date is included, and the end date
+is not.
 
-### Relation and term validity {#relation-and-term-validity}
+## Where terms are kept {#cli-usage}
 
-A term or relation can apply to a time interval or a set of tags. Use a scope to
-find which names applied to a market on a given date. An interval
-includes its start and excludes its end. A record without validity
-restrictions applies to every scope. A query without a scope skips this
-filter. The application defines what tags such as `market` mean.
+<span id="resource-location" /><span id="storage-backends" />
 
-## Pipeline integration {#pipeline-integration}
+In a project, `kapi terms` uses the terms store of the project. Outside one, it uses
+`terms.db` in the current directory, or a store you choose with `--name`. See
+[Where translations & terms live](/kapi/recipes/memory-and-terms-storage).
 
-- **Discover candidates.** [`term-extract`](/reference/tools/term-extract)
-  suggests terms from source text. Check each candidate in context before
-  adding it to a concept.
-- **Check the source.** A forbidden word can fail a source check even when
-  you work in one language. An advisory word rule reports the use without
-  failing the check.
-- **Check a translation.** [`term-check`](/reference/tools/term-check)
-  finds terms in the source and looks for their expected equivalents in the
-  corresponding target. “Ouvrez le panneau” lacks the approved French name
-  for “Open the dashboard”. A finding identifies the missing term. A
-  reviewer still needs to assess the sentence as a whole.
+<span id="import--export" />
 
-A flow can also supply [word rules](/reference/serialization/voice-profile#term-rules)
-through `term_rules`. You can link a rule to a stored concept with
-`concept_id`. Use the terms store to share a definition across languages
-or to record several accepted names for a concept.
-
-## Terminology and content memory {#terminology-and-content-memory}
-
-[Content memory](/framework/content-memory) can suggest how someone
-translated “Open the dashboard” before. The terms store contains the name to use
-for the dashboard today. Check reused translations against current terms,
-especially after a name changes.
-
-## Storage backends {#storage-backends}
-
-A **terms store** holds the concepts, their terms and their relations.
-Use `terms.NewInMemoryStore` for the lifetime of a Go process or
-`terms.NewSQLiteStore` to persist records between runs.
-
-## Working with terms in kapi {#cli-usage}
-
-### Choosing a store {#resource-location}
-
-Inside a project, `kapi terms` uses the project's store by default.
-Outside a project it uses a local `terms.db`. A named store persists under
-your configuration directory and can serve several working directories.
-The [storage guide](/kapi/recipes/memory-and-terms-storage) explains how to
-select one. The [worked example](/kapi/recipes/terminology-checks) uses a
-separate named store so you can try a change without editing a project.
-
-### Import and export {#import--export}
-
-Use a [terms bundle](/reference/serialization/terms) to exchange concepts
-and relations together. Import the bundle into a store before running a
-check. A CSV file is useful for bringing in reviewed pairs from a spreadsheet.
-The [import reference](/reference/commands/terms-import) covers the available
-formats. A plain JSON export omits relations.
-
-## Go library {#go-library}
-
-### Choosing an interface {#interface}
-
-The [`terms.Terminology` interface](https://github.com/neokapi/neokapi/blob/main/terms/terms.go)
-covers concept and relation storage, lookup and search. Use `Lookup` for a
-term, `LookupAll` for terms within a sentence and `Search` to browse terms
-and definitions. The [`terms.Store` interface](https://github.com/neokapi/neokapi/blob/main/terms/store.go)
-adds operations for persistence backends that distinguish streams.
-
-### Concepts and matches {#key-types}
-
-The [`termtypes` package](https://github.com/neokapi/neokapi/tree/main/terms/termtypes)
-defines `Concept`, `Term` and `ConceptRelation`. A `terms.TermMatch` connects
-a matched source term to its concept and position in the source. Read the
-target terms from that concept and select the statuses your application needs.
-
-### Look up an approved translation {#example}
-
-Save this program as `/tmp/dashboard.go`. Run `go run /tmp/dashboard.go`
-from the root of the neokapi checkout. It prints `dashboard → tableau de bord`.
-The example selects only terms with the exact status `approved`.
-
-```go
-package main
-
-import (
-	"context"
-	"errors"
-	"fmt"
-	"log"
-
-	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/terms"
-	"github.com/neokapi/neokapi/terms/termtypes"
-)
-
-func main() {
-	store := terms.NewInMemoryStore()
-	err := lookup(context.Background(), store)
-	if err := errors.Join(err, store.Close()); err != nil {
-		log.Fatal(err)
-	}
-}
-
-func lookup(ctx context.Context, store terms.Terminology) error {
-	concept := termtypes.Concept{
-		ID:         "ui-dashboard",
-		Domain:     "ui",
-		Definition: "Page showing account activity",
-		Terms: []termtypes.Term{
-			{Locale: "en", Text: "dashboard", Status: model.TermApproved},
-			{Locale: "fr", Text: "tableau de bord", Status: model.TermApproved},
-		},
-	}
-	if err := store.AddConcept(ctx, concept); err != nil {
-		return err
-	}
-
-	opts := terms.LookupOptions{SourceLocale: "en", TargetLocale: "fr"}
-	matches, err := store.LookupAll(ctx, "Open the dashboard", opts)
-	if err != nil {
-		return err
-	}
-	for _, match := range matches {
-		for _, target := range match.Concept.TargetTerms(opts.TargetLocale) {
-			if target.Status == model.TermApproved {
-				fmt.Printf("%s → %s\n", match.Term.Text, target.Text)
-			}
-		}
-	}
-	return nil
-}
+```bash
+kapi terms import products.csv -s en -t fr --header  # from a spreadsheet
+kapi terms lookup "dashboard" -s en -t fr
+kapi terms export -o acme.terms.json                 # with the relations
 ```
 
-`AddConcept` writes the complete concept. When you add another locale to
-an existing concept, read it with `GetConcept` first, check the error and
-whether the concept exists, then preserve the existing terms in your update.
+A CSV file holds pairs. A [terms bundle](/reference/serialization/terms) (`.terms.json`)
+also holds the definitions and the relations. The
+[import reference](/reference/commands/terms-import) lists every format.
+
+## Terms or content memory {#terminology-and-content-memory}
+
+The [content memory](/framework/content-memory) shows how somebody translated “Open the
+dashboard” before. The terms store holds the word to use today. If they differ, the term
+is right, and kapi does not reuse the old translation.
 
 ## Related {#related}
 
-- [Check a translation against an approved term](/kapi/recipes/terminology-checks)
-- [Prepare content for translation](/framework/content-preparation)
-- [Configure rule-based checks](/framework/checks/rule-checks)
+- [Keep terms consistent](/kapi/recipes/terminology-checks): a worked example.
+- [Voice profiles](/framework/checks/voice): how a text should sound.
+- <span id="go-library" /><span id="interface" /><span id="key-types" /><span id="example" />[Content memory, terms and voice from Go](/framework/stores-from-go#terms): the Go packages.
+- [Terms](/contribute/architecture/context/terms): the design.
