@@ -46,6 +46,8 @@ type Server struct {
 	requests []Request
 	failures map[string]Failure
 	now      func() time.Time
+	tax      bool
+	buyer    Buyer
 }
 
 // Failure is an answer that Stripe gives instead of the requested change.
@@ -94,6 +96,7 @@ var prefixes = map[string]string{
 	"payment_intents":               "pi_",
 	"setup_intents":                 "seti_",
 	"subscription_schedules":        "sub_sched_",
+	"tax_ids":                       "txi_",
 }
 
 // Create adds an object of a kind, such as "subscriptions", and returns its id.
@@ -266,7 +269,7 @@ func withoutPortalProducts(o Object) {
 
 // requestOnly has the fields that Stripe takes in a request and leaves out of
 // the object it returns. Get and All return them.
-var requestOnly = []string{"line_items", "subscription_data", "flow_data"}
+var requestOnly = []string{"line_items", "subscription_data", "flow_data", "customer_update", "invoice_creation"}
 
 func answered(o Object) Object {
 	out := maps.Clone(o)
@@ -301,6 +304,9 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 		return s.preview(form)
 	case method == http.MethodPost && path == "subscription_schedules":
 		return s.createSchedule(form)
+	case strings.HasPrefix(path, "customers/") && strings.Contains(path, "/tax_ids"):
+		customer, id, _ := strings.Cut(strings.TrimPrefix(path, "customers/"), "/tax_ids")
+		return s.changeTaxNumbers(method, customer, strings.TrimPrefix(id, "/"), form)
 	case prefixes[path] != "" && method == http.MethodGet:
 		return s.list(path, form)
 	case prefixes[path] != "":
@@ -338,6 +344,8 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 		return s.changeSubscription(o, form)
 	case method == http.MethodPost && kind == "subscription_schedules":
 		return s.changeSchedule(o, form)
+	case method == http.MethodPost && kind == "customers":
+		return s.changeCustomer(o, form)
 	case method == http.MethodPost:
 		delete(form, "expand")
 		merge(o, form)
@@ -401,6 +409,9 @@ func (s *Server) post(kind string, form Object) (Object, *Failure) {
 	case "webhook_endpoints":
 		o["secret"] = "whsec_created"
 	case "checkout/sessions":
+		if f := s.checkSession(form); f != nil {
+			return nil, f
+		}
 		o["status"] = "open"
 		o["payment_status"] = "unpaid"
 		o["object"] = "checkout.session"
@@ -432,6 +443,9 @@ func (s *Server) checkPortalFlow(form Object) *Failure {
 	sub := s.objects[confirm["subscription"].(string)]
 	if sub == nil {
 		return missing(confirm["subscription"].(string))
+	}
+	if s.tax && !enabled(sub) {
+		return invalid("the subscription has no automatic_tax, so the change would have no VAT")
 	}
 	want := confirm["items"].([]any)[0].(Object)
 	have := sub["items"].(Object)["data"].([]any)[0].(Object)
@@ -534,7 +548,9 @@ func decode(form url.Values) Object {
 			at[last] = list
 			continue
 		}
-		if len(path) > 1 && path[len(path)-2] == "metadata" {
+		// These are text also when they are written with digits, such as a postal
+		// code.
+		if last == "name" || last == "value" || len(path) > 1 && slices.Contains([]string{"metadata", "address"}, path[len(path)-2]) {
 			at[last] = values[0]
 			continue
 		}

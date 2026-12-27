@@ -42,16 +42,22 @@ func newStripeWorkspace(t *testing.T) *stripeWorkspace {
 	account.AddPrice("price_pro", "pro", 2500)
 	account.AddPrice("price_team", "team", 2000)
 	account.AddPrice("price_credits", "", 500)
-	srv.StripeClient = billing.NewStripeClient("sk_test_1", billing.WithStripeAPI(account.URL))
-	srv.WebhookHandler = billing.NewWebhookHandler(srv.BillingStore, stripeTestSecret)
-	srv.WebhookHandler.SetSubscriptionReader(srv.StripeClient)
-	srv.WebhookHandler.SetCardSetter(srv.StripeClient)
-	srv.WebhookHandler.SetPlanSyncer(srv.planSyncer())
 	srv.Config.StripeProPriceID = "price_pro"
 	srv.Config.StripeTeamPriceID = "price_team"
 	srv.Config.StripeCreditPriceID = "price_credits"
 	srv.Config.StripePublishableKey = "pk_test_1"
-	return &stripeWorkspace{Server: srv, stripe: account, token: token, slug: slug, id: wsID}
+	w := &stripeWorkspace{Server: srv, stripe: account, token: token, slug: slug, id: wsID}
+	w.useStripe()
+	return w
+}
+
+// useStripe gives the server a new client of the Stripe account.
+func (w *stripeWorkspace) useStripe(opts ...billing.StripeOption) {
+	w.StripeClient = billing.NewStripeClient("sk_test_1", append(opts, billing.WithStripeAPI(w.stripe.URL))...)
+	w.WebhookHandler = billing.NewWebhookHandler(w.BillingStore, stripeTestSecret)
+	w.WebhookHandler.SetSubscriptionReader(w.StripeClient)
+	w.WebhookHandler.SetCardSetter(w.StripeClient)
+	w.WebhookHandler.SetPlanSyncer(w.planSyncer())
 }
 
 func (w *stripeWorkspace) call(t *testing.T, method, path, body string) *httptest.ResponseRecorder {

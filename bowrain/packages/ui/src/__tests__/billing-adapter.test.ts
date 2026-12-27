@@ -257,6 +257,39 @@ describe("the paid plan in the page", () => {
     expect(sent(invoices).url).toBe("http://server/api/v1/acme/billing/invoices");
   });
 
+  it("saves the company on the invoices", async () => {
+    const save = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", save);
+    await adapter().billingSaveDetails("acme", {
+      name: "Fjord AS",
+      address: {
+        line1: "Bryggen 2",
+        line2: "",
+        postalCode: "5003",
+        city: "Bergen",
+        state: "",
+        country: "NO",
+      },
+      taxNumber: "987654321MVA",
+    });
+    expect(sent(save as unknown as ReturnType<typeof mockFetch>)).toEqual({
+      url: "http://server/api/v1/acme/billing/details",
+      method: "PUT",
+      body: {
+        name: "Fjord AS",
+        address: {
+          line1: "Bryggen 2",
+          line2: "",
+          postal_code: "5003",
+          city: "Bergen",
+          state: "",
+          country: "NO",
+        },
+        tax_number: "987654321MVA",
+      },
+    });
+  });
+
   it("changes the plan with the amount and the time of the preview", async () => {
     const preview = mockFetch({
       plan: "team",

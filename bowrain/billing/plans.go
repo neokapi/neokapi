@@ -155,6 +155,10 @@ var PerSeatPlans = map[Plan]bool{
 	PlanTeam: true,
 }
 
+// MinSeats is the smallest number of seats to buy for a plan with a price per
+// seat. The server, the Billing page and the customer portal use it.
+const MinSeats = 1
+
 // SelfServePlans are the plans a workspace owner can subscribe to from the app.
 // Free is the downgrade target rather than a purchase, and Enterprise is sold
 // by hand, so neither is self-serve.
@@ -184,8 +188,11 @@ type PlanInfo struct {
 	// bounded region. 0 on Free; -1 = unlimited. Every other member is free.
 	MaxCustodians int  `json:"max_custodians"`
 	PerSeat       bool `json:"per_seat"` // the Stripe quantity is the custodian count
-	Purchasable   bool `json:"purchasable"`
-	Current       bool `json:"current"`
+	// MinSeats is the smallest number of seats to buy, on a plan with a price per
+	// seat.
+	MinSeats    int  `json:"min_seats,omitempty"`
+	Purchasable bool `json:"purchasable"`
+	Current     bool `json:"current"`
 	// Price is the price per month in Stripe, for one custodian on a plan with a
 	// price per seat. It is nil for a plan that is not purchasable, and when the
 	// price could not be read.
@@ -196,7 +203,7 @@ type PlanInfo struct {
 // decided by the caller, which knows whether the plan's Stripe price is
 // configured in this deployment.
 func DescribePlan(plan Plan, purchasable, current bool) PlanInfo {
-	return PlanInfo{
+	info := PlanInfo{
 		ID:             plan,
 		Name:           PlanDisplayNames[plan],
 		MonthlyCredits: CreditsForPlan(plan),
@@ -207,6 +214,10 @@ func DescribePlan(plan Plan, purchasable, current bool) PlanInfo {
 		Purchasable:    purchasable,
 		Current:        current,
 	}
+	if info.PerSeat {
+		info.MinSeats = MinSeats
+	}
+	return info
 }
 
 // planOrder defines the hierarchy from lowest to highest tier.

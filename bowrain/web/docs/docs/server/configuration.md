@@ -189,7 +189,8 @@ explained in [A GitHub App of your own](/server/your-own-github-app).
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` | _(empty)_ | Both. Error reports to Sentry |
 | `POSTHOG_API_KEY`, `POSTHOG_HOST` | _(empty)_ | Both. Usage figures to PostHog |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `STRIPE_TEAM_PRICE_ID`, `STRIPE_CREDIT_PRICE_ID` | _(empty)_ | Billing with Stripe. Your own server needs none of them |
-| `BOWRAIN_STRIPE_PUBLISHABLE_KEY` | _(empty)_ | The publishable key of the same Stripe account, which starts with `pk_`. With it, the owner pays and changes the plan inside the app, in a form of Stripe. Without it, the app opens Stripe's own pages |
+| `STRIPE_PUBLISHABLE_KEY` | _(empty)_ | The publishable key of the same Stripe account, which starts with `pk_`. With it, the owner pays and changes the plan inside the app, in a form of Stripe. Without it, the app opens Stripe's own pages. Set it for the `bowrain-web` container too: its Content-Security-Policy then has the hosts of the form |
+| `STRIPE_TAX` | `false` | `true` adds VAT to your prices with Stripe Tax. First turn on Stripe Tax in your Stripe account, and add your address and the countries you are registered in |
 
 ## Rate limits {#rate-limiting}
 

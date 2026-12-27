@@ -82,6 +82,51 @@ describe("the paid plan of a workspace", () => {
     expect(account.card).toBeUndefined();
   });
 
+  it("has the VAT of the next payment and the company on the invoices", () => {
+    const got = billingAccountFromServer({
+      subscription: {
+        plan: "team",
+        status: "active",
+        seats: 3,
+        amount: 6000,
+        currency: "usd",
+        period_end: "2027-02-01T00:00:00Z",
+        next_payment: { at: "2027-02-01T00:00:00Z", amount: 7500, tax: 1500 },
+      },
+      billing_details: {
+        name: "Fjord AS",
+        address: {
+          line1: "Bryggen 2",
+          line2: "",
+          postal_code: "5003",
+          city: "Bergen",
+          state: "",
+          country: "NO",
+        },
+        tax_number: "987654321MVA",
+        address_needed: false,
+      },
+    });
+    expect(got.subscription?.nextPayment).toEqual({
+      at: "2027-02-01T00:00:00Z",
+      amount: 7500,
+      tax: 1500,
+    });
+    expect(got.details).toEqual({
+      name: "Fjord AS",
+      address: {
+        line1: "Bryggen 2",
+        line2: "",
+        postalCode: "5003",
+        city: "Bergen",
+        state: "",
+        country: "NO",
+      },
+      taxNumber: "987654321MVA",
+      addressNeeded: false,
+    });
+  });
+
   it("is empty for a workspace that pays for nothing", () => {
     expect(billingAccountFromServer({ subscription: null, card: null, custodians: 1 })).toEqual({
       subscription: undefined,
@@ -101,6 +146,15 @@ describe("a change of the plan", () => {
       proration_date: 1800093600,
       due_now: 1984,
     });
+  });
+
+  it("has its VAT and the credit it uses", () => {
+    const tax = { known: true, due: 496, monthly: 1500 };
+    expect(planChangePreviewFromServer({ ...preview, credit_used: 200, tax })).toMatchObject({
+      creditUsed: 200,
+      tax,
+    });
+    expect(planChangePreviewFromServer({ ...preview, tax: null }).tax).toBeUndefined();
   });
 
   it("gives the secret for the confirmation of the bank", () => {
@@ -137,7 +191,9 @@ describe("an invoice", () => {
 
 describe("the client", () => {
   function recording(body: unknown) {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(body));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      body === undefined ? new Response(null, { status: 204 }) : Response.json(body),
+    );
     const client = createBowrainClient({
       baseUrl: "https://bowrain.example",
       getAccessToken: () => "token",
@@ -164,6 +220,38 @@ describe("the client", () => {
     const invoices = recording({ invoices: [] });
     expect(await invoices.client.billingInvoices("acme")).toEqual([]);
     expect(invoices.request()).toMatchObject({ url: at("invoices"), method: "GET" });
+  });
+
+  it("saves the company on the invoices", async () => {
+    const save = recording(undefined);
+    await save.client.saveBillingDetails("acme", {
+      name: "Fjord AS",
+      address: {
+        line1: "Bryggen 2",
+        line2: "",
+        postalCode: "5003",
+        city: "Bergen",
+        state: "",
+        country: "NO",
+      },
+      taxNumber: "987654321MVA",
+    });
+    expect(save.request()).toEqual({
+      url: at("details"),
+      method: "PUT",
+      body: {
+        name: "Fjord AS",
+        address: {
+          line1: "Bryggen 2",
+          line2: "",
+          postal_code: "5003",
+          city: "Bergen",
+          state: "",
+          country: "NO",
+        },
+        tax_number: "987654321MVA",
+      },
+    });
   });
 
   it("previews a change and makes it", async () => {

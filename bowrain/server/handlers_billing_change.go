@@ -21,6 +21,7 @@ import (
 
 // Error codes that the Billing page handles.
 const (
+	codeAddressNeeded   = "address_needed"
 	codeCardDeclined    = "card_declined"
 	codePreviewOutdated = "preview_outdated"
 )
@@ -87,6 +88,9 @@ func billingErr(c *echo.Context, err error) error {
 	}
 	if errors.Is(err, billing.ErrPreviewOutdated) {
 		return apiErr(c, http.StatusConflict, codePreviewOutdated)
+	}
+	if errors.Is(err, billing.ErrAddressNeeded) {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: codeAddressNeeded, Message: "The VAT cannot be calculated without the company's address. Save the billing details first."})
 	}
 	if errors.Is(err, billing.ErrNoStripeSubscription) {
 		err = errNoPaidPlan
@@ -185,8 +189,8 @@ func planSeats(plan billing.Plan, wanted int) (int, error) {
 	if !billing.PerSeatPlans[plan] {
 		return 1, nil
 	}
-	if wanted < 1 {
-		return 0, refusal.New("seats must be 1 or more")
+	if wanted < billing.MinSeats {
+		return 0, refusal.Newf("seats must be %d or more", billing.MinSeats)
 	}
 	if limit := billing.GetLimit(plan, billing.LimitMaxCustodians); limit >= 0 && wanted > limit {
 		return 0, refusal.Newf("seats (%d) is more than the %d custodians the plan includes. Contact sales", wanted, limit)
@@ -207,34 +211,24 @@ func (s *Server) HandlePreviewPlanChange(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
-	sub, err := s.paidSubscription(ctx, wsID)
-	if errors.Is(err, errNoPaidPlan) {
-		return s.previewFirstPayment(c, req, priceID)
-	}
-	if err != nil {
+	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
+	if err != nil && !noSuch(err) {
 		return serverErr(c, err)
 	}
-	preview, err := s.StripeClient.PreviewChange(ctx, billing.ChangeRequest{
-		SubscriptionID: sub.StripeSubscriptionID, Plan: req.Plan, PriceID: priceID, Seats: req.Seats,
-	})
+	if err != nil || sub == nil {
+		sub = &billing.Subscription{}
+	}
+	change := billing.ChangeRequest{SubscriptionID: sub.StripeSubscriptionID, Plan: req.Plan, PriceID: priceID, Seats: req.Seats}
+	var preview billing.ChangePreview
+	if change.SubscriptionID == "" {
+		preview, err = s.StripeClient.PreviewFirstPayment(ctx, sub.StripeCustomerID, change)
+	} else {
+		preview, err = s.StripeClient.PreviewChange(ctx, change)
+	}
 	if err != nil {
 		return billingErr(c, err)
 	}
 	return c.JSON(http.StatusOK, preview)
-}
-
-// previewFirstPayment writes the preview for a workspace without a paid plan: the
-// first month is due at once.
-func (s *Server) previewFirstPayment(c *echo.Context, req planChange, priceID string) error {
-	price, err := s.StripeClient.Price(c.Request().Context(), priceID)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	amount := price.Amount * int64(req.Seats)
-	return c.JSON(http.StatusOK, billing.ChangePreview{
-		Plan: req.Plan, Seats: req.Seats, AtOnce: true, StartsAt: time.Now().UTC(),
-		DueNow: amount, Amount: amount, Currency: price.Currency,
-	})
 }
 
 // HandleChangePlan changes the plan or the seats of the workspace's subscription
@@ -302,6 +296,43 @@ func (s *Server) HandlePayInvoice(c *echo.Context) error {
 		return billingErr(c, err)
 	}
 	return c.JSON(http.StatusOK, outcome)
+}
+
+// HandleSaveBillingDetails replaces the name, the address and the tax number of
+// the company on the workspace's invoices.
+// PUT /api/v1/:ws/billing/details
+func (s *Server) HandleSaveBillingDetails(c *echo.Context) error {
+	if err := s.billingReady(c); err != nil {
+		return err
+	}
+	if !s.StripeClient.AddsTax() {
+		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "this server adds no VAT"})
+	}
+	var details billing.BillingDetails
+	if err := c.Bind(&details); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+	}
+	ctx := c.Request().Context()
+	wsID, _ := c.Get("workspace_id").(string)
+	unlock, err := s.BillingStore.LockBilling(ctx, wsID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	defer unlock()
+	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
+	if err != nil && !noSuch(err) {
+		return serverErr(c, err)
+	}
+	if err != nil || sub == nil {
+		sub = &billing.Subscription{}
+	}
+	_, err = withStripeCustomer(s, c, wsID, sub.StripeCustomerID, func(customerID string) (struct{}, error) {
+		return struct{}{}, s.StripeClient.SaveDetails(ctx, customerID, sub.StripeSubscriptionID, details)
+	})
+	if err != nil {
+		return refusedOr(c, http.StatusBadRequest, err)
+	}
+	return c.NoContent(http.StatusNoContent)
 }
 
 // HandleOpenPayment creates the payment form for a plan, a credit pack or a new

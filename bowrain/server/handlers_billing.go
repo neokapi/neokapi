@@ -241,7 +241,8 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // UI shows no upgrade buttons rather than buttons that 503.
 //
 // publishable_key is for the payment form in the Billing page. It is empty on a
-// server without one, and the page then opens Stripe's own pages.
+// server without one, and the page then opens Stripe's own pages. With adds_vat,
+// the prices are without VAT and Stripe adds it.
 // GET /api/v1/:ws/billing/plans
 func (s *Server) HandleListPlans(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -280,6 +281,7 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 		"plans":           plans,
 		"credit_pack":     pack,
 		"publishable_key": publishableKey,
+		"adds_vat":        s.StripeClient.AddsTax(),
 	})
 }
 
@@ -365,7 +367,8 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 
-	// A per-seat plan is billed by the number of custodians, and at least 1.
+	// A per-seat plan is billed by the number of custodians, and at least
+	// billing.MinSeats.
 	seats := 1
 	if billing.PerSeatPlans[plan] {
 		var err error
@@ -392,7 +395,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		CancelURL:   req.CancelURL,
 	})
 	if err != nil {
-		return refusedOr(c, http.StatusConflict, err)
+		return billingErr(c, err)
 	}
 
 	// Track checkout started event.
@@ -457,25 +460,21 @@ func withStripeCustomer[T any](s *Server, c *echo.Context, wsID, customerID stri
 // checkoutSeats returns the number of seats to bill for a per-seat plan. A seat
 // is a custodian, and every other member is free, as is an owner, also one with
 // a role for a part of the content. Without a request it is the
-// number of custodians in the workspace, and at least 1. A request may be for
-// more, up to the custodians the plan includes.
+// number of custodians in the workspace, and at least billing.MinSeats. A request
+// may be for more, up to the custodians the plan includes.
 func (s *Server) checkoutSeats(ctx context.Context, wsID string, plan billing.Plan, requested int) (int, error) {
 	now, err := s.custodyIn(ctx, wsID)
 	if err != nil {
 		return 0, fmt.Errorf("count the workspace's custodians: %w", err)
 	}
-	inUse := max(len(now.billed()), 1)
-	seats := requested
-	if seats == 0 {
-		seats = inUse
+	inUse := len(now.billed())
+	if requested == 0 {
+		requested = max(inUse, billing.MinSeats)
 	}
-	if seats < inUse {
-		return 0, refusal.Newf("seats (%d) is fewer than the workspace's current custodians (%d)", seats, inUse)
+	if requested < inUse {
+		return 0, refusal.Newf("seats (%d) is fewer than the workspace's current custodians (%d)", requested, inUse)
 	}
-	if limit := billing.GetLimit(plan, billing.LimitMaxCustodians); limit >= 0 && seats > limit {
-		return 0, refusal.Newf("seats (%d) is more than the %d custodians the plan includes. Contact sales", seats, limit)
-	}
-	return seats, nil
+	return planSeats(plan, requested)
 }
 
 // HandleCreatePortal creates a Stripe Customer Portal session and returns the URL.

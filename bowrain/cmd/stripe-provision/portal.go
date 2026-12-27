@@ -36,6 +36,8 @@ type portalSettings struct {
 // and to which others can change.
 type portalProduct struct {
 	Price string
+	// MinQuantity is the fewest seats a customer can set.
+	MinQuantity int64
 	// MaxQuantity is the most seats a customer can set, or 0 for a quantity that
 	// a customer cannot change.
 	MaxQuantity int64
@@ -56,8 +58,11 @@ func wantedPortal(proProduct, proPrice, teamProduct, teamPrice string) portalSet
 		Proration:           string(stripe.BillingPortalConfigurationFeaturesSubscriptionUpdateProrationBehaviorAlwaysInvoice),
 		ScheduleAtPeriodEnd: []string{string(stripe.BillingPortalConfigurationFeaturesSubscriptionUpdateScheduleAtPeriodEndConditionTypeDecreasingItemAmount)},
 		Products: map[string]portalProduct{
-			proProduct:  {Price: proPrice},
-			teamProduct: {Price: teamPrice, MaxQuantity: int64(billing.GetLimit(billing.PlanTeam, billing.LimitMaxCustodians))},
+			proProduct: {Price: proPrice},
+			teamProduct: {
+				Price: teamPrice, MinQuantity: billing.MinSeats,
+				MaxQuantity: int64(billing.GetLimit(billing.PlanTeam, billing.LimitMaxCustodians)),
+			},
 		},
 	}
 }
@@ -95,7 +100,7 @@ func portalOf(f *stripe.BillingPortalConfigurationFeatures) portalSettings {
 			product.Price = p.Prices[0]
 		}
 		if q := p.AdjustableQuantity; q != nil && q.Enabled {
-			product.MaxQuantity = q.Maximum
+			product.MinQuantity, product.MaxQuantity = q.Minimum, q.Maximum
 		}
 		s.Products[p.Product] = product
 	}
@@ -140,7 +145,7 @@ func (s portalSettings) params() *stripe.BillingPortalConfigurationUpdateParams 
 			Enabled: new(p.MaxQuantity > 0),
 		}
 		if p.MaxQuantity > 0 {
-			quantity.Minimum = stripe.Int64(1)
+			quantity.Minimum = new(p.MinQuantity)
 			quantity.Maximum = new(p.MaxQuantity)
 		}
 		update.Products = append(update.Products, &stripe.BillingPortalConfigurationUpdateFeaturesSubscriptionUpdateProductParams{

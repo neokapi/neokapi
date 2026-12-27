@@ -34,6 +34,8 @@ type StripeSubscription struct {
 	// ScheduleID is the subscription schedule with a change for the end of the
 	// period, if there is one.
 	ScheduleID string
+	// Taxed is true when Stripe adds VAT to the invoices.
+	Taxed bool
 }
 
 // Finished reports whether the subscription has ended for good. Stripe never
@@ -98,6 +100,9 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 	}
 	if sub.Customer != nil {
 		s.CustomerID = sub.Customer.ID
+	}
+	if sub.AutomaticTax != nil {
+		s.Taxed = sub.AutomaticTax.Enabled
 	}
 	if sub.Schedule != nil {
 		s.ScheduleID = sub.Schedule.ID

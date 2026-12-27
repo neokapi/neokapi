@@ -1,5 +1,6 @@
 import type {
   BillingAccount,
+  BillingDetails,
   BillingInvoice,
   PaidSubscription,
   PlanChangePreview,
@@ -55,6 +56,26 @@ export const plans: BillingPlansResponse = {
   publishable_key: "pk_test_story",
 };
 
+/** The plans of a server that adds VAT to its prices. */
+export const plansWithVat: BillingPlansResponse = { ...plans, adds_vat: true };
+
+/** The rate of the examples. The server reads the amounts from Stripe. */
+const VAT_PERCENT = 25;
+
+export const norwegian: BillingDetails = {
+  name: "Fjord AS",
+  address: {
+    line1: "Bryggen 2",
+    line2: "",
+    postalCode: "5003",
+    city: "Bergen",
+    state: "",
+    country: "NO",
+  },
+  taxNumber: "987654321MVA",
+  addressNeeded: false,
+};
+
 export const card = { brand: "visa", last4: "4242", expMonth: 4, expYear: 2030 };
 
 export const invoices: BillingInvoice[] = [
@@ -106,21 +127,36 @@ export function account(subscription?: PaidSubscription, custodians = 1): Billin
   return { subscription, card: subscription && card, custodians };
 }
 
-/** What the server returns for a change of a workspace that pays for `from`. */
-export function previewOf(from?: PaidSubscription): BillingActions["preview"] {
+/**
+ * What the server returns for a change of a workspace that pays for `from`. With
+ * VAT it is `true` for a customer who pays it, `false` for one who pays none, and
+ * `"unknown"` before the first payment.
+ */
+export function previewOf(
+  from?: PaidSubscription,
+  vat?: boolean | "unknown",
+): BillingActions["preview"] {
+  const vatOf = (amount: number) => (vat === true ? Math.round((amount * VAT_PERCENT) / 100) : 0);
   return async (choice): Promise<PlanChangePreview> => {
     const amount = choice.plan === "team" ? 2000 * choice.seats : 2500;
     const atOnce =
       !from || (choice.plan === from.plan ? choice.seats > from.seats : choice.plan === "team");
     const now = from ? Math.round((amount - from.amount) / 2) : amount;
+    const due = atOnce ? Math.max(now, 0) : 0;
+    const credit = atOnce ? Math.max(-now, 0) : 0;
     return {
       ...choice,
       atOnce,
       startsAt: atOnce ? "2027-01-16T09:00:00Z" : PERIOD_END,
-      dueNow: atOnce ? Math.max(now, 0) : 0,
-      credit: atOnce ? Math.max(-now, 0) : 0,
+      dueNow: due + vatOf(due),
+      creditUsed: 0,
+      credit: credit + vatOf(credit),
       amount,
       currency: "usd",
+      tax:
+        vat === undefined
+          ? undefined
+          : { known: vat !== "unknown", due: vatOf(due), monthly: vatOf(amount) },
       prorationDate: 1_800_000_000,
     };
   };

@@ -2219,6 +2219,8 @@ export interface BillingPlanInfo {
    */
   max_custodians: number;
   per_seat: boolean;
+  /** The smallest number of seats to buy, on a plan with a price per seat. */
+  min_seats?: number;
   purchasable: boolean;
   current: boolean;
   /**
@@ -2245,6 +2247,8 @@ export interface BillingPlansResponse {
   };
   /** The key of the payment form. Without it, payments are made on Stripe's pages. */
   publishable_key?: string;
+  /** The prices are without VAT, and VAT is added to them. */
+  adds_vat?: boolean;
 }
 
 /** Credit ledger entry (immutable transaction record) */

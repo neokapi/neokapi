@@ -1,6 +1,7 @@
 import type {
   BillingAccount,
   BillingInvoice,
+  CompanyDetails,
   ContextCard,
   ContextDecision,
   ContextDecisionResult,
@@ -21,6 +22,7 @@ import type {
 import {
   ROUTES as BOWRAIN_ROUTES,
   billingAccountFromServer,
+  billingDetailsToServer,
   billingInvoiceFromServer,
   feedQueryString,
   lensFromServer,
@@ -3388,6 +3390,13 @@ export class RestApiAdapter implements ApiAdapter {
       `${this.billingEp(workspaceSlug)}/invoices`,
     );
     return (invoices ?? []).map(billingInvoiceFromServer);
+  }
+
+  async billingSaveDetails(workspaceSlug: string, details: CompanyDetails): Promise<void> {
+    await this.fetchJSON(`${this.billingEp(workspaceSlug)}/details`, {
+      method: "PUT",
+      body: JSON.stringify(billingDetailsToServer(details)),
+    });
   }
 
   private postBilling<T>(workspaceSlug: string, path: string, body: object = {}): Promise<T> {

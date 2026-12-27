@@ -47,6 +47,11 @@ func IsStripePriceID(v string) bool {
 	return strings.HasPrefix(v, pricePrefix)
 }
 
+// IsSwitch reports whether v turns a setting on or off.
+func IsSwitch(v string) bool {
+	return v == "true" || v == "false"
+}
+
 // IsPlaceholder reports whether v is the placeholder value Terraform seeds the
 // Stripe SSM parameters with. Callers use it to distinguish "an operator has not
 // provisioned Stripe yet" (expected before epic 005's provisioning step, worth a

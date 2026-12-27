@@ -4,7 +4,9 @@ import { t } from "@neokapi/i18n-react/runtime";
 import {
   BILLING_REFUSALS,
   type BillingAccount,
+  type BillingDetails,
   type BillingInvoice,
+  type CompanyDetails,
   type PaidPlan,
   type PaidSubscription,
   type PaymentCard,
@@ -33,7 +35,9 @@ import {
 import type { BillingOverview, BillingPlan, BillingPlansResponse } from "../../types/api";
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { ApiError } from "../../errors/ApiError";
-import { formatCredits, formatDay, formatMoney } from "./format";
+import { BillingDetailsDialog } from "./BillingDetailsDialog";
+import { countryName } from "./countries";
+import { formatCredits, formatDay, formatMoney, monthText } from "./format";
 import { InvoiceTable } from "./InvoiceTable";
 import { PaymentPanel, type PaymentFormProps } from "./PaymentPanel";
 import { PlanChange } from "./PlanChange";
@@ -52,6 +56,8 @@ export interface BillingActions {
   pay: () => Promise<PaymentOutcome>;
   openForm: (request: PaymentFormRequest) => Promise<PaymentForm>;
   finishForm: (id: string) => Promise<PaymentOutcome>;
+  /** Replaces the company on the invoices, or fails with what is not correct. */
+  saveDetails: (details: CompanyDetails) => Promise<void>;
   /** Opens the confirmation of the card's bank, and fails when it is refused. */
   confirmWithBank: (clientSecret: string) => Promise<void>;
   /**
@@ -127,6 +133,7 @@ export function BillingView({
   const [failure, setFailure] = useState<Failure | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [payment, setPayment] = useState<PaymentFormRequest | null>(null);
   const [previewKey, setPreviewKey] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
@@ -138,6 +145,7 @@ export function BillingView({
   const owner = mode === "page" || mode === "stripe" || mode === "browser";
   const settled = !sub || (!sub.cancelAt && !sub.scheduled && !sub.waiting && !unpaid(sub));
   const sold = (plans?.plans ?? []).filter((p) => p.purchasable);
+  const addsVat = plans?.adds_vat ?? false;
 
   // The focus follows what happened: to the result, or back to the button that
   // opened the payment form.
@@ -176,13 +184,13 @@ export function BillingView({
           complete ? done : t("The payment is not complete yet. Look again in a few minutes"),
         );
       } catch (error) {
-        const outdated =
-          error instanceof ApiError && error.code === BILLING_REFUSALS.previewOutdated;
-        setFailure(
-          outdated
-            ? { title: t("The amount has changed. Look at it again"), error: null }
-            : { title, error },
-        );
+        if (isRefusal(error, "previewOutdated")) {
+          setFailure({ title: t("The amount has changed. Look at it again"), error: null });
+        } else if (isRefusal(error, "addressNeeded")) {
+          setEditing(true);
+        } else {
+          setFailure({ title, error });
+        }
         setPreviewKey((n) => n + 1);
         // The page shows what the server has, also after a failure.
         await actions.refresh().catch(() => {});
@@ -199,7 +207,8 @@ export function BillingView({
     try {
       await open();
     } catch (error) {
-      setFailure({ title: t("The page did not open"), error });
+      if (isRefusal(error, "addressNeeded")) setEditing(true);
+      else setFailure({ title: t("The page did not open"), error });
     } finally {
       setBusy(false);
     }
@@ -248,6 +257,14 @@ export function BillingView({
   const keep = () =>
     void run(t("The change was not undone"), t("Your plan stays as it is"), actions.keep);
   const pay = () => void run(t("The payment did not go through"), t("Paid"), actions.pay);
+
+  const detailsSaved = () => {
+    setEditing(false);
+    setPreviewKey((n) => n + 1);
+    void run(t("The page could not be read again"), t("Your billing details are saved"), () =>
+      Promise.resolve({ status: "done" }),
+    );
+  };
 
   const panel = (kind: PaymentFormRequest["kind"]) =>
     payment?.kind === kind &&
@@ -364,6 +381,7 @@ export function BillingView({
               {sub ? (
                 <PaidFacts
                   sub={sub}
+                  addsVat={addsVat}
                   custodians={account.custodians}
                   perSeat={plans?.plans.find((p) => p.id === sub.plan)?.per_seat ?? false}
                   busy={busy}
@@ -398,6 +416,28 @@ export function BillingView({
                   {account.card ? <CardText card={account.card} /> : t("None")}
                 </Fact>
               )}
+              {account?.details && (
+                <Fact
+                  label={t("Billing details")}
+                  action={
+                    mode !== "browser" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        aria-label={
+                          account.details.addressNeeded ? undefined : t("Edit billing details")
+                        }
+                        onClick={() => setEditing(true)}
+                      >
+                        {account.details.addressNeeded ? t("Add address") : t("Edit")}
+                      </Button>
+                    )
+                  }
+                >
+                  <DetailsText details={account.details} />
+                </Fact>
+              )}
               {mode === "member" && (
                 <Fact label={t("Changes")}>{t("The workspace owner manages the plan")}</Fact>
               )}
@@ -423,11 +463,13 @@ export function BillingView({
               key={`${sub?.plan}/${sub?.seats}`}
               plans={sold}
               current={sub}
+              addsVat={addsVat}
               custodians={account.custodians}
               wanted={sub ? undefined : wanted}
               previewKey={previewKey}
               onPreview={inPage ? actions.preview : undefined}
               onConfirm={confirmChange}
+              onAddAddress={() => setEditing(true)}
               busy={busy || payment?.kind === "plan"}
             />
             {panel("plan")}
@@ -478,7 +520,7 @@ export function BillingView({
                     </Button>
                   }
                 >
-                  {packText(pack)}
+                  {packText(pack, addsVat)}
                 </Fact>
               )}
             </dl>
@@ -494,7 +536,7 @@ export function BillingView({
           </SectionHeading>
           <Card>
             <CardContent>
-              <InvoiceTable invoices={invoices} />
+              <InvoiceTable invoices={invoices} addsVat={addsVat} />
             </CardContent>
           </Card>
         </section>
@@ -502,6 +544,16 @@ export function BillingView({
 
       {children}
 
+      {editing && (
+        <BillingDetailsDialog
+          details={account?.details}
+          onSave={async (details) => {
+            await actions.saveDetails(details);
+            detailsSaved();
+          }}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {sub && (
         <CancelDialog
           open={cancelling}
@@ -515,6 +567,10 @@ export function BillingView({
       )}
     </>
   );
+}
+
+function isRefusal(error: unknown, reason: keyof typeof BILLING_REFUSALS): boolean {
+  return error instanceof ApiError && error.code === BILLING_REFUSALS[reason];
 }
 
 /** Whether the workspace has, or had, a subscription that Stripe's page shows. */
@@ -556,6 +612,7 @@ function Fact({
 
 function PaidFacts({
   sub,
+  addsVat,
   custodians,
   perSeat,
   busy,
@@ -563,6 +620,7 @@ function PaidFacts({
   onPay,
 }: {
   sub: PaidSubscription;
+  addsVat: boolean;
   custodians: number;
   perSeat: boolean;
   busy: boolean;
@@ -579,7 +637,7 @@ function PaidFacts({
     <>
       <Fact label={t("Price")}>
         <span className="tabular-nums">
-          {t("{amount} a month", { amount: formatMoney(sub.amount, sub.currency, true) })}
+          {monthText(formatMoney(sub.amount, sub.currency, true), addsVat)}
         </span>
       </Fact>
       {perSeat && (
@@ -590,7 +648,12 @@ function PaidFacts({
       {sub.nextPayment && (
         <Fact label={t("Next payment")}>
           <span className="tabular-nums">
-            {`${formatDay(sub.nextPayment.at)} · ${money(sub.nextPayment.amount)}`}
+            {[
+              formatDay(sub.nextPayment.at),
+              sub.nextPayment.tax
+                ? t("{amount} incl. VAT", { amount: money(sub.nextPayment.amount) })
+                : money(sub.nextPayment.amount),
+            ].join(" · ")}
           </span>
         </Fact>
       )}
@@ -601,7 +664,7 @@ function PaidFacts({
       )}
       {sub.scheduled && (
         <Fact label={t("Changes on {day}", { day: formatDay(sub.scheduled.at) })} action={undo}>
-          {changeText(sub.scheduled, money)}
+          {changeText(sub.scheduled, money, addsVat)}
         </Fact>
       )}
       {sub.waiting && (
@@ -618,7 +681,7 @@ function PaidFacts({
             )
           }
         >
-          {changeText(sub.waiting, money)}
+          {changeText(sub.waiting, money, addsVat)}
         </Fact>
       )}
     </>
@@ -628,11 +691,12 @@ function PaidFacts({
 function changeText(
   change: { plan: BillingPlan; seats: number; amount: number },
   money: (amount: number) => string,
+  addsVat: boolean,
 ): string {
   return [
     planNames[change.plan],
     change.plan === "team" && seatText(change.seats),
-    t("{amount} a month", { amount: money(change.amount) }),
+    monthText(money(change.amount), addsVat),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -640,6 +704,34 @@ function changeText(
 
 function seatText(count: number): string {
   return t("{count, plural, one {# seat} other {# seats}}", { count });
+}
+
+/** The company on the invoices, one fact on a line. */
+function DetailsText({ details }: { details: BillingDetails }) {
+  const { address } = details;
+  const place = [
+    address.line1,
+    address.line2,
+    [address.postalCode, address.city].filter(Boolean).join(" "),
+    address.state,
+    address.country && countryName(address.country),
+  ].filter(Boolean);
+  return (
+    <span className="block" data-testid="billing-details">
+      <span className="block">{details.name}</span>
+      {place.length > 0 && <span className="block text-muted-foreground">{place.join(", ")}</span>}
+      {details.taxNumber && (
+        <span className="block text-muted-foreground tabular-nums">
+          {t("Tax number {number}", { number: details.taxNumber })}
+        </span>
+      )}
+      {details.addressNeeded && (
+        <span className="block text-warning-ink">
+          {t("The address is missing or not complete. The VAT depends on it.")}
+        </span>
+      )}
+    </span>
+  );
 }
 
 function CardText({ card }: { card: PaymentCard }) {
@@ -739,11 +831,11 @@ function CancelDialog({
   );
 }
 
-function packText(pack: BillingPlansResponse["credit_pack"]): string {
+function packText(pack: BillingPlansResponse["credit_pack"], addsVat: boolean): string {
   const credits = t("{credits} credits", { credits: formatCredits(pack.credits) });
-  return pack.price
-    ? `${credits} · ${formatMoney(pack.price.amount, pack.price.currency, true)}`
-    : credits;
+  if (!pack.price) return credits;
+  const amount = formatMoney(pack.price.amount, pack.price.currency, true);
+  return `${credits} · ${addsVat ? t("{amount} excl. VAT", { amount }) : amount}`;
 }
 
 function paymentTitle(request: PaymentFormRequest): string {
@@ -761,14 +853,14 @@ function paymentSummary(
   request: PaymentFormRequest,
   plans: BillingPlansResponse,
 ): string | undefined {
-  if (request.kind === "credit_pack") return packText(plans.credit_pack);
+  if (request.kind === "credit_pack") return packText(plans.credit_pack, plans.adds_vat ?? false);
   if (request.kind === "card") return undefined;
   const info = plans.plans.find((p) => p.id === request.plan);
   if (!info?.price) return undefined;
   const { amount, currency } = info.price;
   return [
     info.per_seat && seatText(request.seats),
-    t("{amount} a month", { amount: formatMoney(amount * request.seats, currency) }),
+    monthText(formatMoney(amount * request.seats, currency), plans.adds_vat ?? false),
   ]
     .filter(Boolean)
     .join(" · ");

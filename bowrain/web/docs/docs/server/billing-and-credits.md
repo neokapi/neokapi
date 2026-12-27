@@ -33,6 +33,8 @@ this table in the same change.
 | SSO / SAML | no | no | no | Yes |
 | Bring your own AI key | Yes | Yes | Yes | Yes |
 
+The prices are without [VAT](#vat).
+
 Free is free forever. The owner subscribes to Pro and Team in the app. Enterprise is arranged
 directly and adds dedicated support, custom agreements and SLA terms.
 
@@ -170,6 +172,7 @@ browser**.
 | Move from Team to Pro, or reduce the seats | Select the plan or the seats, and confirm | At the end of the period you paid for |
 | Undo a change that has not started | **Undo change** | At once |
 | Change the card | **Change card** | At once |
+| Change the company, its address or tax number | **Edit**, beside **Billing details** | On the next invoice |
 | Cancel | **Cancel plan** | At the end of the period you paid for |
 | Stay on the plan after you cancelled it | **Keep Pro** or **Keep Team** | At once |
 
@@ -185,6 +188,21 @@ Bowrain shows only the type of the card, its last four digits and the month it e
 On a server without this form, the page opens Stripe's own pages for these steps.
 
 **Invoices** lists the newest invoices, each with its date, amount, status and PDF.
+
+### VAT {#vat}
+
+The prices on this page and in the app are without VAT. For customers in Norway, VAT is added
+to each payment. Customers in other countries pay no Norwegian VAT.
+
+**Your company's details.** When you subscribe or buy a credit pack, the payment form has
+fields for the address of your company, its name and its tax number. In Norway the tax number
+is the organisation number followed by `MVA`. Later you change them under **Billing**: select
+**Edit** beside **Billing details**. If the address is missing, the page shows **Add address**,
+and you add it before you change the plan.
+
+**Where you see the VAT.** Before you confirm a change, the page shows the amount, the VAT and
+the total, for today and for each month. The next payment and the totals under **Invoices**
+include VAT. The PDF of an invoice has the VAT on a row of its own, with your company's details.
 
 ### If a payment fails {#if-a-payment-fails}
 

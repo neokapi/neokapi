@@ -44,6 +44,7 @@ import {
 } from "./languages.ts";
 import {
   billingAccountFromServer,
+  billingDetailsToServer,
   billingInvoiceFromServer,
   paymentFormFromServer,
   paymentFormToServer,
@@ -51,6 +52,7 @@ import {
   planChangePreviewFromServer,
   planChangeToServer,
   type BillingAccount,
+  type CompanyDetails,
   type BillingInvoice,
   type PaymentForm,
   type PaymentFormRequest,
@@ -577,6 +579,11 @@ export interface BowrainClient {
   billingAccount(workspace: string): Promise<BillingAccount>;
   /** The newest invoices of the workspace. */
   billingInvoices(workspace: string): Promise<BillingInvoice[]>;
+  /**
+   * Replaces the company on the invoices. It is rejected, with the reason, when the
+   * address or the tax number is not correct.
+   */
+  saveBillingDetails(workspace: string, details: CompanyDetails): Promise<void>;
   /** What a plan with its seats costs, and when it starts. Nothing changes. */
   previewPlanChange(workspace: string, choice: PlanChoice): Promise<PlanChangePreview>;
   /** Makes the change that a preview showed. */
@@ -828,6 +835,13 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     async billingInvoices(ws) {
       const body = await get<{ invoices?: ServerBillingInvoice[] }>(ROUTES.billing(ws, "invoices"));
       return (body.invoices ?? []).map(billingInvoiceFromServer);
+    },
+
+    async saveBillingDetails(ws, details) {
+      await send(ROUTES.billing(ws, "details"), {
+        method: "PUT",
+        body: JSON.stringify(billingDetailsToServer(details)),
+      });
     },
 
     async previewPlanChange(ws, { plan, seats }) {

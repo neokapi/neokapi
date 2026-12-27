@@ -1083,7 +1083,11 @@ func NewServer(cfg Config) *Server {
 
 	// Initialize Stripe client (Bowrain AD-018).
 	if cfg.StripeSecretKey != "" {
-		s.StripeClient = billing.NewStripeClient(cfg.StripeSecretKey)
+		var opts []billing.StripeOption
+		if cfg.StripeTax {
+			opts = append(opts, billing.WithTax())
+		}
+		s.StripeClient = billing.NewStripeClient(cfg.StripeSecretKey, opts...)
 		if s.BillingStore != nil {
 			// The Billing page applies its changes through it too, so it is there
 			// without a webhook secret, and then rejects every event.
@@ -1603,6 +1607,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.POST("/cancel", s.HandleCancelPlan, aiLimit)
 		billingGroup.POST("/keep", s.HandleKeepPlan, aiLimit)
 		billingGroup.POST("/pay", s.HandlePayInvoice, aiLimit)
+		billingGroup.PUT("/details", s.HandleSaveBillingDetails, aiLimit)
 	}
 
 	// Stripe webhook (no auth, signature-verified) (Bowrain AD-018).

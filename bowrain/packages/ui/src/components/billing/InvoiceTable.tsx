@@ -14,6 +14,8 @@ import { formatDay, formatMoney } from "./format";
 
 export interface InvoiceTableProps {
   invoices: BillingInvoice[];
+  /** The amounts have VAT in them. */
+  addsVat?: boolean;
 }
 
 function StatusCell({ status }: { status: BillingInvoice["status"] }) {
@@ -28,14 +30,16 @@ function StatusCell({ status }: { status: BillingInvoice["status"] }) {
 }
 
 /** The invoices of a workspace, from the newest, each with its PDF. */
-export function InvoiceTable({ invoices }: InvoiceTableProps) {
+export function InvoiceTable({ invoices, addsVat = false }: InvoiceTableProps) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>{t("Date")}</TableHead>
           <TableHead className="hidden sm:table-cell">{t("Number")}</TableHead>
-          <TableHead className="text-right">{t("Amount")}</TableHead>
+          <TableHead className="text-right whitespace-normal">
+            {addsVat ? t("Total incl. VAT") : t("Amount")}
+          </TableHead>
           <TableHead>{t("Status")}</TableHead>
           <TableHead className="text-right">
             <span className="sr-only">{t("Download")}</span>

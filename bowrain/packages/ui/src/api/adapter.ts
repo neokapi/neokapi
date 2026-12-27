@@ -1,6 +1,7 @@
 import type {
   BillingAccount,
   BillingInvoice,
+  CompanyDetails,
   ContextCard,
   ContextDecision,
   ContextDecisionResult,
@@ -1512,6 +1513,8 @@ export interface ApiAdapter {
   billingGetAccount(workspaceSlug: string): Promise<BillingAccount>;
   /** The newest invoices. */
   billingGetInvoices(workspaceSlug: string): Promise<BillingInvoice[]>;
+  /** Replaces the company on the invoices, or fails with what is not correct. */
+  billingSaveDetails(workspaceSlug: string, details: CompanyDetails): Promise<void>;
   /** What a plan with its seats costs, and when it starts. Nothing changes. */
   billingPreviewChange(workspaceSlug: string, choice: PlanChoice): Promise<PlanChangePreview>;
   /** Makes the change that a preview showed. */

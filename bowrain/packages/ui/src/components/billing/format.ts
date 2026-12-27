@@ -1,3 +1,4 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import { uiLocaleTag } from "@neokapi/ui-primitives";
 
 /**
@@ -33,4 +34,9 @@ export function formatCredits(value: number): string {
     notation: "compact",
     maximumFractionDigits: 1,
   }).format(value);
+}
+
+/** A formatted price per month. A server that adds VAT has prices without it. */
+export function monthText(amount: string, addsVat: boolean): string {
+  return addsVat ? t("{amount} a month excl. VAT", { amount }) : t("{amount} a month", { amount });
 }

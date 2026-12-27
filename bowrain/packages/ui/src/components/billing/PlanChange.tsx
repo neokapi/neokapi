@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import type {
-  PaidPlan,
-  PaidSubscription,
-  PlanChangePreview,
-  PlanChoice,
+import {
+  BILLING_REFUSALS,
+  type PaidPlan,
+  type PaidSubscription,
+  type PlanChangePreview,
+  type PlanChangeTax,
+  type PlanChoice,
 } from "@neokapi/bowrain-client";
 import { Button, Card, CardContent, SettingsRow, Skeleton, cn } from "@neokapi/ui-primitives";
 import type { BillingPlanInfo } from "../../types/api";
+import { ApiError } from "../../errors/ApiError";
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { formatCredits, formatDay, formatMoney } from "./format";
 import { SeatsField } from "./SeatsField";
@@ -17,6 +20,8 @@ export interface PlanChangeProps {
   plans: BillingPlanInfo[];
   /** The plan the workspace pays for. Absent without one. */
   current?: PaidSubscription;
+  /** The prices are without VAT, and VAT is added to them. */
+  addsVat?: boolean;
   /** The members who take a paid seat now. */
   custodians: number;
   /** The plan that is selected first. */
@@ -26,6 +31,8 @@ export interface PlanChangeProps {
   /** A number that changes when a preview must be read again. */
   previewKey?: number;
   onConfirm: (choice: PlanChoice, preview?: PlanChangePreview) => void;
+  /** Opens the form for the address, which the VAT depends on. */
+  onAddAddress?: () => void;
   busy?: boolean;
 }
 
@@ -43,18 +50,22 @@ function isPaid(plan: BillingPlanInfo): plan is BillingPlanInfo & { id: PaidPlan
 export function PlanChange({
   plans,
   current,
+  addsVat = false,
   custodians,
   wanted,
   onPreview,
   previewKey = 0,
   onConfirm,
+  onAddAddress,
   busy = false,
 }: PlanChangeProps) {
   const sold = plans.filter(isPaid);
   const currentPlan = sold.find((p) => p.id === current?.plan)?.id;
   const [plan, setPlan] = useState<PaidPlan | undefined>(wanted ?? currentPlan);
   const [seats, setSeats] = useState(
-    current?.plan === "team" ? current.seats : Math.max(custodians, 1),
+    current?.plan === "team"
+      ? current.seats
+      : Math.max(custodians, sold.find((p) => p.per_seat)?.min_seats ?? 1),
   );
   const ids = { group: useId(), seats: useId(), note: useId() };
 
@@ -68,7 +79,8 @@ export function PlanChange({
   const max = info && info.max_custodians > 0 ? info.max_custodians : undefined;
   // A workspace buys a seat for each custodian it has. On the plan it can then
   // have fewer: see the note below.
-  const min = current?.plan === info?.id ? 1 : Math.max(custodians, 1);
+  const least = info?.min_seats ?? 1;
+  const min = current?.plan === info?.id ? least : Math.max(custodians, least);
 
   return (
     <Card>
@@ -80,6 +92,7 @@ export function PlanChange({
               key={p.id}
               name={ids.group}
               info={p}
+              addsVat={addsVat}
               checked={p.id === plan}
               current={p.id === currentPlan}
               onSelect={() => setPlan(p.id)}
@@ -109,6 +122,7 @@ export function PlanChange({
                 t("{count, plural, one {# custodian now} other {# custodians now}}", {
                   count: custodians,
                 }),
+                least > 1 && t("at least {min}", "the fewest seats of a plan", { min: least }),
                 max !== undefined && t("up to {max}", "the most seats of a plan", { max }),
               ]
                 .filter(Boolean)
@@ -129,6 +143,7 @@ export function PlanChange({
             first={current === undefined}
             read={onPreview}
             onConfirm={(preview) => onConfirm(choice, preview)}
+            onAddAddress={onAddAddress}
             busy={busy}
           />
         )}
@@ -147,12 +162,14 @@ export function PlanChange({
 function PlanOption({
   name,
   info,
+  addsVat,
   checked,
   current,
   onSelect,
 }: {
   name: string;
   info: BillingPlanInfo;
+  addsVat: boolean;
   checked: boolean;
   current: boolean;
   onSelect: () => void;
@@ -192,6 +209,9 @@ function PlanOption({
           <span className="text-muted-foreground">
             {info.per_seat ? t("a month for each custodian") : t("a month")}
           </span>
+          {addsVat && (
+            <span className="block text-[11px] text-muted-foreground">{t("excl. VAT")}</span>
+          )}
         </span>
       )}
       <span className="text-[11px] text-muted-foreground">{facts.join(" · ")}</span>
@@ -205,12 +225,14 @@ function Effect({
   first,
   read,
   onConfirm,
+  onAddAddress,
   busy,
 }: {
   choice: PlanChoice;
   first: boolean;
   read: (choice: PlanChoice) => Promise<PlanChangePreview>;
   onConfirm: (preview: PlanChangePreview) => void;
+  onAddAddress?: () => void;
   busy: boolean;
 }) {
   const [preview, setPreview] = useState<PlanChangePreview | null>(null);
@@ -234,6 +256,21 @@ function Effect({
     };
   }, [attempt]);
 
+  if (failed instanceof ApiError && failed.code === BILLING_REFUSALS.addressNeeded) {
+    return (
+      <div
+        className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4"
+        data-testid="address-needed"
+      >
+        <p role="status" className="text-sm">
+          {t("Add your address to see the price with VAT.")}
+        </p>
+        <Button disabled={busy} onClick={onAddAddress}>
+          {t("Add address")}
+        </Button>
+      </div>
+    );
+  }
   if (failed !== null) {
     return (
       <ErrorNotice
@@ -255,32 +292,127 @@ function Effect({
     );
   }
   const money = (amount: number) => formatMoney(amount, preview.currency);
+  const vat = preview.tax?.known ? preview.tax : undefined;
+  const dueToday = preview.dueNow + preview.creditUsed > 0;
+  const plusVat = (amount: number) =>
+    preview.tax && !vat ? t("{amount} + VAT", { amount: money(amount) }) : money(amount);
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 border-t border-border pt-4">
-      <dl
-        className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm"
-        aria-live="polite"
-        data-testid="plan-change-effect"
-      >
-        <dt className="text-muted-foreground">{t("Due today")}</dt>
-        <dd className="font-medium tabular-nums">{money(preview.dueNow)}</dd>
-        {preview.credit > 0 && (
-          <>
-            <dt className="text-muted-foreground">{t("Credit for the next payments")}</dt>
-            <dd className="tabular-nums">{money(preview.credit)}</dd>
-          </>
+      <div className="space-y-3 text-sm" aria-live="polite" data-testid="plan-change-effect">
+        {vat && <AmountsWithVat preview={preview} vat={vat} dueToday={dueToday} money={money} />}
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
+          {!(vat && dueToday) && (
+            <>
+              <dt className="text-muted-foreground">{t("Due today")}</dt>
+              <dd className="font-medium tabular-nums">{plusVat(preview.dueNow)}</dd>
+            </>
+          )}
+          {preview.credit > 0 && (
+            <>
+              <dt className="text-muted-foreground">{t("Credit for the next payments")}</dt>
+              <dd className="tabular-nums">
+                {vat?.monthly
+                  ? t("{amount} incl. VAT", { amount: money(preview.credit) })
+                  : money(preview.credit)}
+              </dd>
+            </>
+          )}
+          {!vat && (
+            <>
+              <dt className="text-muted-foreground">{t("New monthly amount")}</dt>
+              <dd className="tabular-nums">{plusVat(preview.amount)}</dd>
+            </>
+          )}
+          <dt className="text-muted-foreground">{t("Starts")}</dt>
+          <dd>
+            {preview.atOnce
+              ? t("Now", "a change that starts at once")
+              : formatDay(preview.startsAt)}
+          </dd>
+        </dl>
+        {preview.tax && !vat && (
+          <p className="text-[11px] text-muted-foreground">
+            {t("The payment form shows the VAT for your address.")}
+          </p>
         )}
-        <dt className="text-muted-foreground">{t("New monthly amount")}</dt>
-        <dd className="tabular-nums">{money(preview.amount)}</dd>
-        <dt className="text-muted-foreground">{t("Starts")}</dt>
-        <dd>
-          {preview.atOnce ? t("Now", "a change that starts at once") : formatDay(preview.startsAt)}
-        </dd>
-      </dl>
+      </div>
       <Button disabled={busy} onClick={() => onConfirm(preview)}>
         {confirmLabel(preview, first, money)}
       </Button>
     </div>
+  );
+}
+
+/**
+ * What is due each month, and today when something is: the amount, its VAT and the
+ * total.
+ */
+function AmountsWithVat({
+  preview,
+  vat,
+  dueToday,
+  money,
+}: {
+  preview: PlanChangePreview;
+  vat: PlanChangeTax;
+  dueToday: boolean;
+  money: (amount: number) => string;
+}) {
+  const { dueNow, creditUsed, amount } = preview;
+  const today = (value: number) => (dueToday ? money(value) : undefined);
+  return (
+    <table className="tabular-nums">
+      <thead>
+        <tr className="text-muted-foreground">
+          <td />
+          {dueToday && (
+            <th scope="col" className="pb-1.5 pl-6 text-right font-normal">
+              {t("Due today")}
+            </th>
+          )}
+          <th scope="col" className="pb-1.5 pl-6 text-right font-normal">
+            {t("Each month")}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <AmountRow
+          label={t("Amount")}
+          today={today(dueNow + creditUsed - vat.due)}
+          monthly={money(amount)}
+        />
+        <AmountRow label={t("VAT")} today={today(vat.due)} monthly={money(vat.monthly)} />
+        {creditUsed > 0 && <AmountRow label={t("Your credit")} today={today(-creditUsed)} />}
+        <AmountRow
+          label={t("Total")}
+          today={today(dueNow)}
+          monthly={money(amount + vat.monthly)}
+          total
+        />
+      </tbody>
+    </table>
+  );
+}
+
+function AmountRow({
+  label,
+  today,
+  monthly,
+  total = false,
+}: {
+  label: string;
+  today?: string;
+  monthly?: string;
+  total?: boolean;
+}) {
+  return (
+    <tr className={total ? "font-medium" : "font-normal"}>
+      <th scope="row" className="py-0.5 text-left text-muted-foreground [font-weight:inherit]">
+        {label}
+      </th>
+      {today !== undefined && <td className="py-0.5 pl-6 text-right">{today}</td>}
+      <td className="py-0.5 pl-6 text-right">{monthly}</td>
+    </tr>
   );
 }
 
@@ -289,6 +421,7 @@ function confirmLabel(
   first: boolean,
   money: (amount: number) => string,
 ): string {
+  if (first && preview.tax && !preview.tax.known) return t("Continue to payment");
   if (first) return t("Subscribe for {amount}", { amount: money(preview.dueNow) });
   if (!preview.atOnce) return t("Change on {day}", { day: formatDay(preview.startsAt) });
   if (preview.dueNow > 0) return t("Change and pay {amount}", { amount: money(preview.dueNow) });

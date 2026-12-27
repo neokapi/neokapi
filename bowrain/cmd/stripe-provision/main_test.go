@@ -74,11 +74,33 @@ func TestProvision_SetsThePortal(t *testing.T) {
 		stripetest.Object{
 			"product": product[teamLookupKey], "prices": []any{price[teamLookupKey]},
 			"adjustable_quantity": stripetest.Object{
-				"enabled": true, "minimum": int64(1),
+				"enabled": true, "minimum": int64(billing.MinSeats),
 				"maximum": int64(billing.GetLimit(billing.PlanTeam, billing.LimitMaxCustodians)),
 			},
 		},
 	}, update["products"])
+}
+
+// The prices are without VAT, and the products have the code for their VAT.
+func TestProvision_Tax(t *testing.T) {
+	srv, sc := testAccount(t)
+	savedPortal(srv)
+	product := srv.Create("products", stripetest.Object{"active": true, "metadata": stripetest.Object{"bowrain_type": "pro"}})
+	other := srv.Create("products", stripetest.Object{"active": true, "tax_code": "txcd_10000000", "metadata": stripetest.Object{"bowrain_type": "team"}})
+	for key, behavior := range map[string]string{proLookupKey: "unspecified", teamLookupKey: "inclusive"} {
+		srv.Create("prices", stripetest.Object{"id": key, "lookup_key": key, "active": true, "tax_behavior": behavior})
+	}
+
+	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
+
+	assert.Equal(t, taxCode, srv.Get(product)["tax_code"])
+	assert.Equal(t, "txcd_10000000", srv.Get(other)["tax_code"], "the operator can set another code")
+	behaviors := map[any]any{}
+	for _, p := range srv.All("prices") {
+		behaviors[p["lookup_key"]] = p["tax_behavior"]
+	}
+	assert.Equal(t, map[any]any{proLookupKey: "exclusive", teamLookupKey: "inclusive", creditPackLookupKey: "exclusive"}, behaviors)
+	assert.Equal(t, taxCode, srv.All("products")[2]["tax_code"])
 }
 
 // A second run sends no request that changes something.

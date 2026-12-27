@@ -244,6 +244,7 @@ export function SettingsBillingRoute() {
         // Stripe replaces the text in braces with the id of the form.
         api.billingOpenPayment(ws, request, `${page}?payment={CHECKOUT_SESSION_ID}`),
       finishForm: (id) => api.billingFinishPayment(ws, id),
+      saveDetails: (details) => api.billingSaveDetails(ws, details),
       confirmWithBank: async (clientSecret) => {
         const { confirmPayment } = await import("@neokapi/ui/components/billing/stripe.ts");
         await confirmPayment(publishableKey, clientSecret);

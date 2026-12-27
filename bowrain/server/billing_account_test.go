@@ -77,9 +77,13 @@ func (w *stripeWorkspace) buy(t *testing.T, plan string, seats int, card stripet
 
 // halfPeriod moves the period of a subscription, so that half of it is over.
 func (w *stripeWorkspace) halfPeriod(id string) {
+	w.startPeriod(id, time.Now().AddDate(0, 0, -15))
+}
+
+// startPeriod moves the period of a subscription to a month from start.
+func (w *stripeWorkspace) startPeriod(id string, start time.Time) {
 	items := w.stripe.Get(id)["items"].(stripetest.Object)
 	item := items["data"].([]any)[0].(stripetest.Object)
-	start := time.Now().AddDate(0, 0, -15)
 	item["current_period_start"], item["current_period_end"] = start.Unix(), start.AddDate(0, 1, 0).Unix()
 	w.stripe.Update(id, stripetest.Object{"items": items})
 }
@@ -153,19 +157,19 @@ func TestBillingAccount_FirstPaymentWithoutThePage(t *testing.T) {
 // the preview showed.
 func TestBillingAccount_MoreSeats(t *testing.T) {
 	w := newStripeWorkspace(t)
-	sub := w.buy(t, "team", 1, stripetest.CardWorks)
+	sub := w.buy(t, "team", 2, stripetest.CardWorks)
 
-	preview := w.preview(t, "team", 3)
+	preview := w.preview(t, "team", 4)
 	assert.True(t, preview.AtOnce)
-	assert.Equal(t, int64(6000), preview.Amount)
+	assert.Equal(t, int64(8000), preview.Amount)
 	assert.InDelta(t, 2000, preview.DueNow, 200, "half of the period for two seats")
 	assert.Zero(t, preview.Credit)
-	assert.Equal(t, 1, w.account(t).Subscription.Seats, "a preview changes nothing")
+	assert.Equal(t, 2, w.account(t).Subscription.Seats, "a preview changes nothing")
 
 	assert.Equal(t, billing.PaymentDone, read[billing.PaymentOutcome](t, w.change(t, preview)).Status)
 
-	assert.Equal(t, 3, w.subscription(t).SeatCount)
-	assert.Equal(t, 3, w.account(t).Subscription.Seats)
+	assert.Equal(t, 4, w.subscription(t).SeatCount)
+	assert.Equal(t, 4, w.account(t).Subscription.Seats)
 	assert.Equal(t, preview.DueNow, w.invoices(t)[0].Total)
 	assert.Equal(t, "paid", w.invoices(t)[0].Status)
 	update := lastRequest(t, w.stripe, "/v1/subscriptions/"+sub)
@@ -189,8 +193,8 @@ func lastRequest(t *testing.T, account *stripetest.Server, path string) stripete
 // A change is made for the amount the owner confirmed, and for no other one.
 func TestBillingAccount_OutdatedPreview(t *testing.T) {
 	w := newStripeWorkspace(t)
-	w.buy(t, "team", 1, stripetest.CardWorks)
-	preview := w.preview(t, "team", 2)
+	w.buy(t, "team", 2, stripetest.CardWorks)
+	preview := w.preview(t, "team", 3)
 
 	for name, edit := range map[string]func(*billing.ChangePreview){
 		"another amount": func(p *billing.ChangePreview) { p.DueNow-- },
@@ -201,20 +205,34 @@ func TestBillingAccount_OutdatedPreview(t *testing.T) {
 		outdated := preview
 		edit(&outdated)
 		w.rejected(t, w.change(t, outdated), http.StatusConflict, `"error":"preview_outdated"`)
-		assert.Equal(t, 1, w.account(t).Subscription.Seats, name)
+		assert.Equal(t, 2, w.account(t).Subscription.Seats, name)
 	}
+	assert.Len(t, w.invoices(t), 1)
+}
+
+// The paid period can end between the preview and the confirmation. The amounts
+// are then for a period that is over, and the owner gets a new preview.
+func TestBillingAccount_PreviewFromThePeriodBefore(t *testing.T) {
+	w := newStripeWorkspace(t)
+	sub := w.buy(t, "team", 2, stripetest.CardWorks)
+	preview := w.preview(t, "team", 3)
+	w.startPeriod(sub, time.Now().Add(time.Minute))
+
+	w.rejected(t, w.change(t, preview), http.StatusConflict, `"error":"preview_outdated"`)
+
+	assert.Equal(t, 2, w.account(t).Subscription.Seats)
 	assert.Len(t, w.invoices(t), 1)
 }
 
 // Two confirmations of the same change, such as a double click, are paid once.
 func TestBillingAccount_TheSameChangeTwice(t *testing.T) {
 	w := newStripeWorkspace(t)
-	w.buy(t, "team", 1, stripetest.CardWorks)
-	preview := w.preview(t, "team", 2)
+	w.buy(t, "team", 2, stripetest.CardWorks)
+	preview := w.preview(t, "team", 3)
 
 	recs := make([]*httptest.ResponseRecorder, 2)
 	var wg sync.WaitGroup
-	body := fmt.Sprintf(`{"plan":"team","seats":2,"proration_date":%d,"due_now":%d}`, preview.ProrationDate, preview.DueNow)
+	body := fmt.Sprintf(`{"plan":"team","seats":3,"proration_date":%d,"due_now":%d}`, preview.ProrationDate, preview.DueNow)
 	for i := range recs {
 		wg.Go(func() {
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/"+w.slug+"/billing/change", strings.NewReader(body))
@@ -253,16 +271,16 @@ func TestBillingAccount_ConfirmationOfTheBank(t *testing.T) {
 	start := func(t *testing.T) (*stripeWorkspace, billing.PaymentOutcome) {
 		t.Helper()
 		w := newStripeWorkspace(t)
-		w.buy(t, "team", 1, stripetest.CardConfirm)
-		outcome := read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 2)))
+		w.buy(t, "team", 2, stripetest.CardConfirm)
+		outcome := read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 3)))
 		assert.Equal(t, billing.PaymentConfirm, outcome.Status)
 		assert.NotEmpty(t, outcome.ClientSecret)
 		account := w.account(t)
-		assert.Equal(t, 1, account.Subscription.Seats)
+		assert.Equal(t, 2, account.Subscription.Seats)
 		require.NotNil(t, account.Subscription.Waiting)
-		assert.Equal(t, 2, account.Subscription.Waiting.Seats)
+		assert.Equal(t, 3, account.Subscription.Waiting.Seats)
 		assert.Equal(t, billing.PlanTeam, account.Subscription.Waiting.Plan)
-		assert.Equal(t, int64(4000), account.Subscription.Waiting.Amount)
+		assert.Equal(t, int64(6000), account.Subscription.Waiting.Amount)
 		assert.Nil(t, account.Subscription.OpenInvoice)
 		return w, outcome
 	}
@@ -271,17 +289,17 @@ func TestBillingAccount_ConfirmationOfTheBank(t *testing.T) {
 		w.stripe.Confirm(outcome.ClientSecret, true)
 		account := w.account(t)
 		assert.Nil(t, account.Subscription.Waiting)
-		assert.Equal(t, 2, account.Subscription.Seats)
-		assert.Equal(t, 2, w.subscription(t).SeatCount, "reading the account updates the workspace")
+		assert.Equal(t, 3, account.Subscription.Seats)
+		assert.Equal(t, 3, w.subscription(t).SeatCount, "reading the account updates the workspace")
 	})
 	t.Run("refused and undone", func(t *testing.T) {
 		w, outcome := start(t)
 		w.stripe.Confirm(outcome.ClientSecret, false)
-		w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team","seats":3}`), http.StatusConflict, "waits for its payment")
+		w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team","seats":4}`), http.StatusConflict, "waits for its payment")
 		read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "keep", ""))
 		account := w.account(t)
 		assert.Nil(t, account.Subscription.Waiting)
-		assert.Equal(t, 1, account.Subscription.Seats)
+		assert.Equal(t, 2, account.Subscription.Seats)
 	})
 	t.Run("paid later", func(t *testing.T) {
 		w, outcome := start(t)
@@ -298,7 +316,7 @@ func TestBillingAccount_Decrease(t *testing.T) {
 		seats  int
 		amount int64
 	}{
-		"fewer seats":    {"team", 1, 2000},
+		"fewer seats":    {"team", 2, 4000},
 		"a smaller plan": {"pro", 1, 2500},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -345,27 +363,28 @@ func TestBillingAccount_Decrease(t *testing.T) {
 	}
 }
 
-// Team with one seat costs less than Pro and includes more, so it starts at once.
-// The unused part of Pro lowers the next payment.
+// Team includes more than Pro, so it starts at once, also when it costs less. The
+// unused part of Pro then lowers the next payment.
 func TestBillingAccount_ProToTeam(t *testing.T) {
 	w := newStripeWorkspace(t)
+	w.stripe.AddPrice("price_pro", "pro", 5000)
 	w.buy(t, "pro", 1, stripetest.CardWorks)
 
-	preview := w.preview(t, "team", 1)
+	preview := w.preview(t, "team", 2)
 	assert.True(t, preview.AtOnce)
 	assert.Zero(t, preview.DueNow)
-	assert.InDelta(t, 250, preview.Credit, 30)
-	assert.Equal(t, int64(2000), preview.Amount)
+	assert.InDelta(t, 500, preview.Credit, 60)
+	assert.Equal(t, int64(4000), preview.Amount)
 	read[billing.PaymentOutcome](t, w.change(t, preview))
 
 	assert.Equal(t, billing.PlanTeam, w.subscription(t).Plan)
-	assert.Equal(t, 2000-preview.Credit, w.account(t).Subscription.NextPayment.Amount)
+	assert.Equal(t, 4000-preview.Credit, w.account(t).Subscription.NextPayment.Amount)
 }
 
 func TestBillingAccount_CancelAndKeep(t *testing.T) {
 	w := newStripeWorkspace(t)
 	sub := w.buy(t, "team", 3, stripetest.CardWorks)
-	read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 1)))
+	read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 2)))
 
 	read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "cancel", ""))
 	account := w.account(t)
@@ -425,7 +444,7 @@ func TestBillingAccount_FailedPayment(t *testing.T) {
 func TestBillingAccount_NewCard(t *testing.T) {
 	w := newStripeWorkspace(t)
 	sub := w.buy(t, "team", 3, stripetest.CardWorks)
-	read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 1)))
+	read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 2)))
 
 	forms := make([]billing.PaymentForm, 2)
 	for i, last4 := range []string{"4444", "8431"} {
@@ -440,7 +459,7 @@ func TestBillingAccount_NewCard(t *testing.T) {
 
 	w.stripe.Renew(sub, stripetest.CardWorks)
 	assert.Equal(t, "8431", w.account(t).Card.Last4)
-	assert.Equal(t, 1, w.account(t).Subscription.Seats)
+	assert.Equal(t, 2, w.account(t).Subscription.Seats)
 }
 
 // The event for a card whose bank declines the open invoice is processed: it
@@ -489,16 +508,16 @@ func TestBillingAccount_RejectedRequests(t *testing.T) {
 	w := newStripeWorkspace(t)
 	for _, route := range []string{"preview", "change"} {
 		w.rejected(t, w.call(t, http.MethodPost, route, `{"plan":"enterprise","seats":1}`), http.StatusBadRequest, "unknown plan")
-		w.rejected(t, w.call(t, http.MethodPost, route, `{"plan":"team","seats":0}`), http.StatusBadRequest, "1 or more")
+		w.rejected(t, w.call(t, http.MethodPost, route, `{"plan":"team","seats":0}`), http.StatusBadRequest, fmt.Sprintf("%d or more", billing.MinSeats))
 		w.rejected(t, w.call(t, http.MethodPost, route, `{"plan":"team","seats":6}`), http.StatusBadRequest, "more than the 5 custodians")
 	}
-	w.rejected(t, w.call(t, http.MethodPost, "change", `{"plan":"team","seats":1}`), http.StatusConflict, "no paid plan")
+	w.rejected(t, w.call(t, http.MethodPost, "change", `{"plan":"team","seats":2}`), http.StatusConflict, "no paid plan")
 	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"gift","return_url":"https://app.test/"}`), http.StatusBadRequest, "unknown kind")
 	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"card"}`), http.StatusBadRequest, "return_url")
 	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"plan","plan":"team","seats":6,"return_url":"https://app.test/"}`),
 		http.StatusBadRequest, "more than the 5 custodians")
 	w.Config.StripeTeamPriceID = ""
-	w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team","seats":1}`), http.StatusServiceUnavailable, "not purchasable")
+	w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team","seats":2}`), http.StatusServiceUnavailable, "not purchasable")
 }
 
 // The page applies a payment on a server without a webhook secret too, and such

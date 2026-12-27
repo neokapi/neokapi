@@ -17,6 +17,7 @@ import (
 // StripeClient wraps the Stripe SDK for billing operations.
 type StripeClient struct {
 	sc     *stripe.Client
+	tax    bool
 	prices prices
 }
 
@@ -25,6 +26,7 @@ type StripeOption func(*stripeOptions)
 
 type stripeOptions struct {
 	apiURL string
+	tax    bool
 }
 
 // WithStripeAPI sends the requests to the server at url instead of Stripe. The
@@ -46,7 +48,7 @@ func NewStripeClient(secretKey string, opts ...StripeOption) *StripeClient {
 			MaxNetworkRetries: stripe.Int64(0),
 		})))
 	}
-	return &StripeClient{sc: stripe.NewClient(secretKey, clientOpts...)}
+	return &StripeClient{sc: stripe.NewClient(secretKey, clientOpts...), tax: o.tax}
 }
 
 // CreateCustomer creates a Stripe customer for a workspace.
@@ -155,6 +157,7 @@ func inForm(returnURL string) sessionPlace {
 func (c *StripeClient) createSession(ctx context.Context, params *stripe.CheckoutSessionCreateParams, customerID string, metadata map[string]string, place sessionPlace) (*stripe.CheckoutSession, error) {
 	params.Customer = stripe.String(customerID)
 	params.Metadata = metadata
+	c.taxSession(params)
 	place(params)
 
 	sess, err := c.sc.V1CheckoutSessions.Create(ctx, params)

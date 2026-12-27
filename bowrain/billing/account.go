@@ -18,6 +18,9 @@ type Account struct {
 	Subscription *AccountSubscription `json:"subscription"`
 	// Card pays the next invoice. It is nil when Stripe has none.
 	Card *PaymentCard `json:"card"`
+	// BillingDetails is nil on a server that adds no VAT, and for a workspace
+	// that Stripe does not have.
+	BillingDetails *BillingDetails `json:"billing_details"`
 	// Custodians is the number of members who take a paid seat.
 	Custodians int `json:"custodians"`
 }
@@ -27,7 +30,7 @@ type AccountSubscription struct {
 	Plan   Plan   `json:"plan"`
 	Status string `json:"status"`
 	Seats  int    `json:"seats"`
-	// Amount is the price per month for all seats.
+	// Amount is the price per month for all seats, without VAT.
 	Amount   int64  `json:"amount"`
 	Currency string `json:"currency"`
 	// PeriodEnd is the end of the paid period, when the next payment is due.
@@ -47,8 +50,10 @@ type AccountSubscription struct {
 
 // NextPayment is the payment at the end of the paid period.
 type NextPayment struct {
-	At     time.Time `json:"at"`
-	Amount int64     `json:"amount"`
+	At time.Time `json:"at"`
+	// Amount is the total with its VAT, and Tax is that VAT.
+	Amount int64 `json:"amount"`
+	Tax    int64 `json:"tax"`
 }
 
 // PlannedChange is a change with a date.
@@ -141,8 +146,8 @@ func priceOf(p *stripe.Price) Price {
 func (c *StripeClient) AccountOf(ctx context.Context, customerID, currentID string) (Account, StripeSubscription, error) {
 	sub, err := c.currentWithDetails(ctx, customerID, currentID)
 	if errors.Is(err, ErrNoStripeSubscription) {
-		card, err := c.customerCard(ctx, customerID)
-		return Account{Card: card}, StripeSubscription{}, err
+		account, err := c.customerAccount(ctx, customerID)
+		return account, StripeSubscription{}, err
 	}
 	if err != nil {
 		return Account{}, StripeSubscription{}, err
@@ -160,6 +165,9 @@ func (c *StripeClient) AccountOf(ctx context.Context, customerID, currentID stri
 	}
 	if account.Card == nil && sub.Customer != nil && sub.Customer.InvoiceSettings != nil {
 		account.Card = cardOf(sub.Customer.InvoiceSettings.DefaultPaymentMethod)
+	}
+	if c.tax && sub.Customer != nil {
+		account.BillingDetails = detailsOf(sub.Customer)
 	}
 	out := account.Subscription
 	if len(sub.Items.Data) > 0 && sub.Items.Data[0].Price != nil {
@@ -218,6 +226,8 @@ func (c *StripeClient) subscriptionWithDetails(ctx context.Context, id string) (
 	params := &stripe.SubscriptionRetrieveParams{}
 	params.AddExpand("default_payment_method")
 	params.AddExpand("customer.invoice_settings.default_payment_method")
+	params.AddExpand("customer.tax")
+	params.AddExpand("customer.tax_ids")
 	params.AddExpand("latest_invoice")
 	params.AddExpand("schedule")
 	sub, err := c.sc.V1Subscriptions.Retrieve(ctx, id, params)
@@ -230,21 +240,23 @@ func (c *StripeClient) subscriptionWithDetails(ctx context.Context, id string) (
 	return sub, nil
 }
 
-// customerCard returns the default payment method of a customer, or nil.
-func (c *StripeClient) customerCard(ctx context.Context, customerID string) (*PaymentCard, error) {
-	params := &stripe.CustomerRetrieveParams{}
-	params.AddExpand("invoice_settings.default_payment_method")
-	cust, err := c.sc.V1Customers.Retrieve(ctx, customerID, params)
-	if missingInStripe(err) {
-		return nil, nil
+// customerAccount returns the account of a customer without a paid plan.
+func (c *StripeClient) customerAccount(ctx context.Context, customerID string) (Account, error) {
+	cust, err := c.customerWithDetails(ctx, customerID)
+	if errors.Is(err, ErrNoStripeCustomer) {
+		return Account{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read stripe customer: %w", err)
+		return Account{}, err
 	}
-	if cust.InvoiceSettings == nil {
-		return nil, nil
+	var account Account
+	if cust.InvoiceSettings != nil {
+		account.Card = cardOf(cust.InvoiceSettings.DefaultPaymentMethod)
 	}
-	return cardOf(cust.InvoiceSettings.DefaultPaymentMethod), nil
+	if c.tax {
+		account.BillingDetails = detailsOf(cust)
+	}
+	return account, nil
 }
 
 func cardOf(pm *stripe.PaymentMethod) *PaymentCard {
@@ -300,10 +312,10 @@ func (c *StripeClient) nextPayment(ctx context.Context, sub StripeSubscription) 
 	} else {
 		params.Subscription = stripe.String(sub.ID)
 	}
-	inv, err := c.sc.V1Invoices.CreatePreview(ctx, params)
+	inv, err := c.previewInvoice(ctx, params, sub.Taxed)
 	if err != nil {
 		slog.WarnContext(ctx, "cannot preview the next invoice", "subscription", sub.ID, "error", err)
 		return nil
 	}
-	return &NextPayment{At: sub.PeriodEnd, Amount: inv.AmountDue}
+	return &NextPayment{At: sub.PeriodEnd, Amount: inv.AmountDue, Tax: taxOf(inv)}
 }

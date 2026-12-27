@@ -29,6 +29,9 @@
 //   - The meter's event_name is `ai_token_usage`, matching billing.UsageHooks
 //     exactly. A meter created under any other name silently drops every event
 //     (meter events are fire-and-forget).
+//   - The prices are without VAT (`tax_behavior=exclusive`), and the products have
+//     the tax code of business software. Stripe Tax needs both when the server
+//     runs with STRIPE_TAX=true.
 //   - The webhook subscribes to exactly the events the handler dispatches. A
 //     missing customer.subscription.created means a new Team subscription is never
 //     reconciled from its price metadata.
@@ -64,6 +67,9 @@ const (
 	creditPackPriceCents = 500
 
 	meterEventName = "ai_token_usage"
+
+	// taxCode is Stripe's code for software as a service for a business.
+	taxCode = "txcd_10103001"
 )
 
 // webhookEvents is exactly what billing.WebhookHandler.dispatch handles. A type
@@ -187,16 +193,21 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 	} else {
 		fmt.Println("STRIPE_WEBHOOK_SECRET=  (endpoint already existed: Stripe only reveals the signing secret at creation; read it from the dashboard, or delete and re-create the endpoint)")
 	}
-	fmt.Println("BOWRAIN_STRIPE_PUBLISHABLE_KEY=  (the publishable key, pk_…: in the dashboard under Developers > API keys)")
+	fmt.Println("STRIPE_PUBLISHABLE_KEY=  (the publishable key, pk_…: in the dashboard under Developers > API keys)")
+	fmt.Println("STRIPE_TAX=  (true adds VAT to the prices, after the steps for Stripe Tax below; otherwise false)")
 
 	if env != "" {
 		printSSM(env, proPrice, teamPrice, packPrice, webhookSecret)
 	}
 
-	fmt.Println("\nStep to do in the Stripe Dashboard:")
+	fmt.Println("\nSteps to do in the Stripe Dashboard:")
 	fmt.Println("  - Billing > Automatic collection: turn on smart retries, and cancel the")
 	fmt.Println("    subscription after the last retry. A workspace with a failed payment")
 	fmt.Println("    keeps its plan until Stripe cancels the subscription.")
+	fmt.Println("  - For VAT, Tax > Settings: enter the head office address of your company.")
+	fmt.Println("  - For VAT, Tax > Registrations: add the registration in your company's country,")
+	fmt.Println("    such as Norway. Stripe adds VAT only for the customers in a country with a")
+	fmt.Println("    registration. Set STRIPE_TAX=true after both steps.")
 	if portalErr != nil {
 		return fmt.Errorf("%w. Open %s, press Save, and run this command again", portalErr, portalPage(live))
 	}
@@ -215,12 +226,13 @@ func ensureProduct(ctx context.Context, sc *stripe.Client, name, kind string) (s
 		}
 		if p.Metadata["bowrain_type"] == kind {
 			fmt.Printf("product  %-20s exists  %s\n", kind, p.ID)
-			return p.ID, nil
+			return p.ID, ensureTaxCode(ctx, sc, p)
 		}
 	}
 
 	p, err := sc.V1Products.Create(ctx, &stripe.ProductCreateParams{
 		Name:     stripe.String(name),
+		TaxCode:  stripe.String(taxCode),
 		Metadata: map[string]string{"bowrain_type": kind},
 	})
 	if err != nil {
@@ -228,6 +240,22 @@ func ensureProduct(ctx context.Context, sc *stripe.Client, name, kind string) (s
 	}
 	fmt.Printf("product  %-20s created %s\n", kind, p.ID)
 	return p.ID, nil
+}
+
+// ensureTaxCode sets the tax code of a product without one. Another code can be a
+// decision of the operator, so it is only reported.
+func ensureTaxCode(ctx context.Context, sc *stripe.Client, p *stripe.Product) error {
+	if p.TaxCode != nil && p.TaxCode.ID != "" {
+		if p.TaxCode.ID != taxCode {
+			fmt.Printf("  WARNING: the tax code is %s, expected %s\n", p.TaxCode.ID, taxCode)
+		}
+		return nil
+	}
+	fmt.Printf("  repairing: setting the tax code %s\n", taxCode)
+	if _, err := sc.V1Products.Update(ctx, p.ID, &stripe.ProductUpdateParams{TaxCode: stripe.String(taxCode)}); err != nil {
+		return fmt.Errorf("set the tax code of product %s: %w", p.ID, err)
+	}
+	return nil
 }
 
 type priceSpec struct {
@@ -240,11 +268,11 @@ type priceSpec struct {
 
 // ensurePrice finds the price with the spec's lookup_key, or creates it.
 //
-// An existing price is returned as-is and never mutated: Stripe prices are
-// immutable in amount, and silently creating a second one because the amount
-// changed would leave existing subscribers on the old price with no signal. If
-// the amount ever needs to change, that is a deliberate migration — create the
-// new price, move subscribers, and retire the old lookup_key.
+// The amount of an existing price stays: Stripe prices are immutable in amount,
+// and silently creating a second one because the amount changed would leave
+// existing subscribers on the old price with no signal. If the amount ever needs
+// to change, that is a deliberate migration: create the new price, move
+// subscribers, and retire the old lookup_key.
 func ensurePrice(ctx context.Context, sc *stripe.Client, spec priceSpec) (string, error) {
 	for p, err := range sc.V1Prices.List(ctx, &stripe.PriceListParams{
 		LookupKeys: []*string{stripe.String(spec.lookupKey)},
@@ -262,7 +290,7 @@ func ensurePrice(ctx context.Context, sc *stripe.Client, spec priceSpec) (string
 			fmt.Printf("  WARNING: price is %s, expected %s. Stripe prices are immutable; migrate deliberately if this is wrong\n",
 				formatAmount(p.UnitAmount), formatAmount(spec.cents))
 		}
-		return p.ID, nil
+		return p.ID, ensureWithoutTax(ctx, sc, p)
 	}
 
 	params := &stripe.PriceCreateParams{
@@ -271,6 +299,8 @@ func ensurePrice(ctx context.Context, sc *stripe.Client, spec priceSpec) (string
 		Currency:   stripe.String(string(stripe.CurrencyUSD)),
 		UnitAmount: &spec.cents,
 		Metadata:   spec.metadata,
+		// VAT is added to the price.
+		TaxBehavior: stripe.String(string(stripe.PriceTaxBehaviorExclusive)),
 	}
 	if spec.recurring {
 		// `licensed` (the default) bills the quantity set on the subscription — for
@@ -288,6 +318,23 @@ func ensurePrice(ctx context.Context, sc *stripe.Client, spec priceSpec) (string
 	}
 	fmt.Printf("price    %-20s created %s (%s)\n", spec.lookupKey, p.ID, formatAmount(spec.cents))
 	return p.ID, nil
+}
+
+// ensureWithoutTax makes an existing price one without VAT. Stripe sets this once
+// for a price, so a price with VAT in it is only reported.
+func ensureWithoutTax(ctx context.Context, sc *stripe.Client, p *stripe.Price) error {
+	switch p.TaxBehavior {
+	case stripe.PriceTaxBehaviorExclusive:
+		return nil
+	case stripe.PriceTaxBehaviorInclusive:
+		fmt.Println("  WARNING: the price has tax_behavior=inclusive, expected exclusive. Stripe cannot change it; create another price")
+		return nil
+	}
+	fmt.Println("  repairing: setting tax_behavior=exclusive")
+	if _, err := sc.V1Prices.Update(ctx, p.ID, &stripe.PriceUpdateParams{TaxBehavior: stripe.String(string(stripe.PriceTaxBehaviorExclusive))}); err != nil {
+		return fmt.Errorf("set the tax behavior of price %s: %w", p.ID, err)
+	}
+	return nil
 }
 
 // ensureMeter creates the AI-token meter if it does not exist.

@@ -9,8 +9,18 @@ import {
 } from "../../components/billing/BillingView";
 import { BillingUnavailable } from "../../components/billing/BillingUnavailable";
 import type { PaymentFormProps } from "../../components/billing/PaymentPanel";
-import { NetworkError } from "../../errors";
-import { PERIOD_END, account, invoices, overview, paid, plans, previewOf } from "./billingFixtures";
+import { ApiError, NetworkError } from "../../errors";
+import {
+  PERIOD_END,
+  account,
+  invoices,
+  norwegian,
+  overview,
+  paid,
+  plans,
+  plansWithVat,
+  previewOf,
+} from "./billingFixtures";
 
 /** The form in place of Stripe's, which a story cannot load. */
 function FormOfStripe({ onReady, onPaid }: PaymentFormProps) {
@@ -43,6 +53,7 @@ const actions: BillingActions = {
   pay: fn(done),
   openForm: fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
   finishForm: fn(done),
+  saveDetails: fn(async () => {}),
   confirmWithBank: fn(async () => {}),
   refresh: fn(async () => true),
   openStripe: fn(async () => {}),
@@ -174,6 +185,139 @@ export const PaymentFormOpen: Story = {
     await userEvent.click(canvas.getByRole("radio", { name: /Team/ }));
     await userEvent.click(await canvas.findByRole("button", { name: "Subscribe for $20.00" }));
     await canvas.findByRole("region", { name: "Subscribe to Team" });
+  },
+};
+
+/** The page of a workspace on a server that adds VAT. */
+function payingWithVat(
+  subscription: ReturnType<typeof paid>,
+  details = norwegian,
+  vat = true,
+): Partial<BillingViewProps> {
+  const page = paying(subscription, 2);
+  return {
+    ...page,
+    plans: plansWithVat,
+    account: { ...account(subscription, 2), details },
+    actions: { ...actions, preview: previewOf(subscription, vat) },
+  };
+}
+
+const teamWithVat = paid("team", {
+  seats: 3,
+  nextPayment: { at: PERIOD_END, amount: 7500, tax: 1500 },
+});
+
+/** A company in Norway pays VAT: the amounts today and each month have it on a row. */
+export const WithVat: Story = {
+  args: payingWithVat(teamWithVat),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "One seat more" }));
+    await canvas.findByRole("button", { name: "Change and pay $12.50" });
+  },
+};
+
+/** Fewer seats: nothing is due today. */
+export const WithVatAndFewerSeats: Story = {
+  args: payingWithVat(teamWithVat),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "One seat less" }));
+    await canvas.findByRole("button", { name: "Change on February 1, 2027" });
+  },
+};
+
+/** An earlier credit pays a part of the change. */
+export const WithVatAndACredit: Story = {
+  args: {
+    ...payingWithVat(teamWithVat),
+    actions: {
+      ...actions,
+      preview: async (choice) => {
+        const preview = await previewOf(teamWithVat, true)(choice);
+        return { ...preview, creditUsed: 312, dueNow: preview.dueNow - 312 };
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "One seat more" }));
+    await canvas.findByRole("button", { name: "Change and pay $9.38" });
+  },
+};
+
+/** A company in a country where the server's company adds no VAT. */
+export const AbroadWithoutVat: Story = {
+  args: payingWithVat(
+    paid("team", { seats: 3 }),
+    {
+      ...norwegian,
+      name: "Fluss GmbH",
+      address: {
+        ...norwegian.address,
+        line1: "Am Kai 3",
+        postalCode: "20457",
+        city: "Hamburg",
+        country: "DE",
+      },
+      taxNumber: "DE123456789",
+    },
+    false,
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "One seat more" }));
+    await canvas.findByRole("button", { name: "Change and pay $10.00" });
+  },
+};
+
+/** Before the first payment the address, and so the VAT, is not known. */
+export const FirstPaymentWithVat: Story = {
+  args: {
+    overview: overview("free"),
+    account: account(undefined, 1),
+    invoices: [],
+    plans: plansWithVat,
+    actions: { ...actions, preview: previewOf(undefined, "unknown") },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("radio", { name: /Team/ }));
+    await canvas.findByRole("button", { name: "Continue to payment" });
+  },
+};
+
+const withoutAddress: Partial<BillingViewProps> = {
+  ...payingWithVat(paid("team", { seats: 3 }), {
+    ...norwegian,
+    name: "fjord",
+    address: { line1: "", line2: "", postalCode: "", city: "", state: "", country: "" },
+    taxNumber: "",
+    addressNeeded: true,
+  }),
+  actions: {
+    ...actions,
+    preview: async () => {
+      throw new ApiError({
+        status: 409,
+        message: "the address is needed",
+        code: "address_needed",
+        bodyText: "",
+      });
+    },
+  },
+};
+
+/** A subscription without an address: a change needs it first. */
+export const AddressMissing: Story = {
+  args: withoutAddress,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "One seat more" }));
+    await canvas.findByTestId("address-needed");
+  },
+};
+
+/** The form for the company on the invoices. */
+export const BillingDetailsForm: Story = {
+  args: payingWithVat(teamWithVat),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit billing details" }));
   },
 };
 

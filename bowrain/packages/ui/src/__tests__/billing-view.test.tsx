@@ -13,9 +13,11 @@ import {
   PERIOD_END,
   account,
   invoices,
+  norwegian,
   overview,
   paid,
   plans,
+  plansWithVat,
   previewOf,
 } from "../stories/billing/billingFixtures";
 
@@ -30,6 +32,7 @@ function actionsWith(more: Partial<BillingActions> = {}) {
     pay: vi.fn(done),
     openForm: vi.fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
     finishForm: vi.fn(done),
+    saveDetails: vi.fn(async () => {}),
     confirmWithBank: vi.fn(async () => {}),
     refresh: vi.fn(async () => true),
     openStripe: vi.fn(async () => {}),
@@ -157,6 +160,15 @@ describe("a change of the plan", () => {
     expect(screen.getByRole("button", { name: "One seat less" })).toBeDisabled();
   });
 
+  it("starts with the smallest number of seats that the server sells", async () => {
+    const fromTwo = plans.plans.map((p) => (p.per_seat ? { ...p, min_seats: 2 } : p));
+    const { user, actions } = show({ plans: { ...plans, plans: fromTwo } });
+    await user.click(screen.getByRole("radio", { name: /Team/ }));
+    expect(screen.getByRole("button", { name: "One seat less" })).toBeDisabled();
+    expect(screen.getByText(/at least 2/)).toBeInTheDocument();
+    await waitFor(() => expect(actions.preview).toHaveBeenCalledWith({ plan: "team", seats: 2 }));
+  });
+
   it("opens the confirmation of the bank, and waits for the payment after it", async () => {
     const actions = actionsWith({
       preview: vi.fn(previewOf(team())),
@@ -231,6 +243,177 @@ describe("a change of the plan", () => {
     await user.click(await screen.findByRole("button", { name: /Change and pay/ }));
     expect(await screen.findByText(/The payment is not complete yet/)).toBeInTheDocument();
     expect(screen.queryByText("You are on Team")).toBeNull();
+  });
+});
+
+describe("VAT", () => {
+  const team = () =>
+    paid("team", { seats: 3, nextPayment: { at: PERIOD_END, amount: 7500, tax: 1500 } });
+
+  function withVat(vat = true, details = norwegian) {
+    const page = paying(team(), 2);
+    return {
+      props: { ...page, plans: plansWithVat, account: { ...page.account, details }, invoices },
+      actions: actionsWith({ preview: vi.fn(previewOf(team(), vat)) }),
+    };
+  }
+  const rows = () =>
+    within(screen.getByTestId("plan-change-effect"))
+      .getAllByRole("row")
+      .map((row) =>
+        within(row)
+          .getAllByRole("cell")
+          .map((cell) => cell.textContent),
+      );
+
+  it("is on a row of its own, today and each month", async () => {
+    const { props, actions } = withVat();
+    const { user } = show(props, actions);
+    expect(screen.getByText("$60 a month excl. VAT")).toBeInTheDocument();
+    expect(screen.getByText("February 1, 2027 · $75.00 incl. VAT")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Total incl. VAT" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    expect(
+      await screen.findByRole("button", { name: "Change and pay $12.50" }),
+    ).toBeInTheDocument();
+    const effect = screen.getByTestId("plan-change-effect");
+    expect(effect).toHaveTextContent("Amount$10.00$80.00");
+    expect(effect).toHaveTextContent("VAT$2.50$20.00");
+    expect(effect).toHaveTextContent("Total$12.50$100.00");
+    expect(rows()).toHaveLength(4);
+  });
+
+  it("has a row for a credit that pays a part", async () => {
+    const { props } = withVat();
+    const { user } = show(
+      props,
+      actionsWith({
+        preview: vi.fn(async (choice) => {
+          const preview = await previewOf(team(), true)(choice);
+          return { ...preview, creditUsed: 250, dueNow: 1000 };
+        }),
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    await screen.findByRole("button", { name: "Change and pay $10.00" });
+    const effect = screen.getByTestId("plan-change-effect");
+    expect(effect).toHaveTextContent("Amount$10.00$80.00");
+    expect(effect).toHaveTextContent("VAT$2.50$20.00");
+    expect(effect).toHaveTextContent("Your credit-$2.50");
+    expect(effect).toHaveTextContent("Total$10.00$100.00");
+  });
+
+  it("has only the monthly amount for a change that starts later", async () => {
+    const { props, actions } = withVat();
+    const { user } = show(props, actions);
+    await user.click(screen.getByRole("button", { name: "One seat less" }));
+    await screen.findByRole("button", { name: "Change on February 1, 2027" });
+    const effect = screen.getByTestId("plan-change-effect");
+    expect(effect).toHaveTextContent("Amount$40.00VAT$10.00Total$50.00");
+    expect(effect).toHaveTextContent("Due today$0.00");
+  });
+
+  it("is zero for a customer abroad", async () => {
+    const { props, actions } = withVat(false);
+    const { user } = show(props, actions);
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    await screen.findByRole("button", { name: "Change and pay $10.00" });
+    expect(screen.getByTestId("plan-change-effect")).toHaveTextContent("VAT$0.00$0.00");
+  });
+
+  it("is in the payment form when the address is not known", async () => {
+    const { user } = show(
+      { plans: plansWithVat },
+      actionsWith({ preview: vi.fn(previewOf(undefined, "unknown")) }),
+    );
+    await user.click(screen.getByRole("radio", { name: /Team/ }));
+    await user.click(await screen.findByRole("button", { name: "Continue to payment" }));
+    expect(screen.getByText("1 seat · $20.00 a month excl. VAT")).toBeInTheDocument();
+  });
+
+  it("is nowhere on a server that adds none", async () => {
+    const { user } = show(
+      { ...paying(paid("team", { seats: 3 }), 2), invoices },
+      actionsWith({ preview: vi.fn(previewOf(paid("team", { seats: 3 }))) }),
+    );
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    await screen.findByRole("button", { name: "Change and pay $10.00" });
+    expect(screen.queryByText(/VAT|Billing details/)).toBeNull();
+  });
+});
+
+describe("the billing details", () => {
+  const team = () => paid("team", { seats: 3 });
+  const page = (details = norwegian) => {
+    const props = paying(team(), 2);
+    return { ...props, plans: plansWithVat, account: { ...props.account, details } };
+  };
+  const unknown = {
+    ...norwegian,
+    address: { ...norwegian.address, line1: "", postalCode: "", city: "", country: "" },
+    addressNeeded: true,
+  };
+  const addressNeeded = refusal(409, { error: "address_needed", message: "add the address" });
+
+  it("are shown, and changed in a form", async () => {
+    const { user, actions } = show(page());
+    expect(screen.getByTestId("billing-details")).toHaveTextContent(
+      "Fjord ASBryggen 2, 5003 Bergen, NorwayTax number 987654321MVA",
+    );
+    await user.click(screen.getByRole("button", { name: "Edit billing details" }));
+    const form = within(screen.getByRole("dialog", { name: "Billing details" }));
+    await user.clear(form.getByLabelText("Company name"));
+    await user.type(form.getByLabelText("Company name"), " Fluss GmbH ");
+    await user.selectOptions(form.getByLabelText("Country"), "Germany");
+    await user.click(form.getByRole("button", { name: "Save" }));
+
+    expect(actions.saveDetails).toHaveBeenCalledWith({
+      name: "Fluss GmbH",
+      address: { ...norwegian.address, country: "DE" },
+      taxNumber: "987654321MVA",
+    });
+    expect(await screen.findByText("Your billing details are saved")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(actions.refresh).toHaveBeenCalled();
+  });
+
+  it("stay in the form with the reason when they are not correct", async () => {
+    const saveDetails = vi.fn(async () => {
+      throw refusal(400, { error: "the tax number is not correct" });
+    });
+    const { user } = show(page(), actionsWith({ saveDetails }));
+    await user.click(screen.getByRole("button", { name: "Edit billing details" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/The tax number is not correct/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Company name")).toHaveValue("Fjord AS");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("are needed for the price of a change, which is then read again", async () => {
+    const preview = vi.fn(previewOf(team(), true)).mockRejectedValueOnce(addressNeeded);
+    const { user } = show(page(unknown), actionsWith({ preview }));
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    const needed = within(await screen.findByTestId("address-needed"));
+    await user.click(needed.getByRole("button", { name: "Add address" }));
+
+    const form = within(screen.getByRole("dialog"));
+    await user.selectOptions(form.getByLabelText("Country"), "Norway");
+    await user.type(form.getByLabelText("Address"), "Bryggen 2");
+    await user.click(form.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByRole("button", { name: "Change and pay $12.50" }),
+    ).toBeInTheDocument();
+  });
+
+  it("are opened when the change itself needs the address", async () => {
+    const change = vi.fn(async () => {
+      throw addressNeeded;
+    });
+    const { user } = show(page(), actionsWith({ change, preview: vi.fn(previewOf(team(), true)) }));
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    await user.click(await screen.findByRole("button", { name: "Change and pay $12.50" }));
+    expect(await screen.findByRole("dialog", { name: "Billing details" })).toBeInTheDocument();
   });
 });
 

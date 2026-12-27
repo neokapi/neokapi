@@ -12,7 +12,10 @@ export type PlanId = "free" | PaidPlan | "enterprise";
 /** The payment at the end of the paid period. */
 export interface NextPayment {
   at: string;
+  /** The total, with its VAT. */
   amount: number;
+  /** The VAT in the total. Absent without one. */
+  tax?: number;
 }
 
 /** A change that starts at the end of the paid period. */
@@ -67,6 +70,68 @@ export interface BillingAccount {
   card?: PaymentCard;
   /** The members who take a paid seat now. */
   custodians: number;
+  /**
+   * The company on the invoices. Absent on a server that adds no VAT, and for a
+   * workspace that has bought nothing.
+   */
+  details?: BillingDetails;
+}
+
+/** The company on the invoices of a workspace. */
+export interface CompanyDetails {
+  name: string;
+  address: BillingAddress;
+  /** The number for VAT, or "". */
+  taxNumber: string;
+}
+
+export interface BillingDetails extends CompanyDetails {
+  /** The VAT cannot be calculated for the address. */
+  addressNeeded: boolean;
+}
+
+export interface BillingAddress {
+  line1: string;
+  line2: string;
+  postalCode: string;
+  city: string;
+  state: string;
+  /** An ISO 3166 code of two letters, or "". */
+  country: string;
+}
+
+export interface ServerBillingDetails {
+  name: string;
+  address: {
+    line1: string;
+    line2: string;
+    postal_code: string;
+    city: string;
+    state: string;
+    country: string;
+  };
+  tax_number: string;
+  address_needed: boolean;
+}
+
+export function billingDetailsFromServer(body: ServerBillingDetails): BillingDetails {
+  const { postal_code: postalCode, ...address } = body.address;
+  return {
+    name: body.name,
+    address: { ...address, postalCode },
+    taxNumber: body.tax_number,
+    addressNeeded: body.address_needed,
+  };
+}
+
+/** The body that saves the details. */
+export function billingDetailsToServer(details: CompanyDetails) {
+  const { postalCode: postal_code, ...address } = details.address;
+  return {
+    name: details.name,
+    address: { ...address, postal_code },
+    tax_number: details.taxNumber,
+  };
 }
 
 export interface ServerBillingAccount {
@@ -85,6 +150,7 @@ export interface ServerBillingAccount {
   } | null;
   card?: { brand: string; last4?: string; exp_month?: number; exp_year?: number } | null;
   custodians?: number;
+  billing_details?: ServerBillingDetails | null;
 }
 
 export function billingAccountFromServer(body: ServerBillingAccount): BillingAccount {
@@ -99,7 +165,13 @@ export function billingAccountFromServer(body: ServerBillingAccount): BillingAcc
           amount: sub.amount,
           currency: sub.currency,
           periodEnd: sub.period_end,
-          nextPayment: sub.next_payment ?? undefined,
+          nextPayment: sub.next_payment
+            ? {
+                at: sub.next_payment.at,
+                amount: sub.next_payment.amount,
+                tax: sub.next_payment.tax || undefined,
+              }
+            : undefined,
           cancelAt: sub.cancel_at ?? undefined,
           scheduled: sub.scheduled ?? undefined,
           waiting: sub.waiting
@@ -117,6 +189,7 @@ export function billingAccountFromServer(body: ServerBillingAccount): BillingAcc
       ? { brand: card.brand, last4: card.last4, expMonth: card.exp_month, expYear: card.exp_year }
       : undefined,
     custodians: body.custodians ?? 0,
+    details: body.billing_details ? billingDetailsFromServer(body.billing_details) : undefined,
   };
 }
 
@@ -131,24 +204,43 @@ export interface PlanChangePreview extends PlanChoice {
   /** The change starts when it is confirmed and paid. Another one starts at `startsAt`. */
   atOnce: boolean;
   startsAt: string;
-  /** The amount to pay for the change to start. */
+  /** The amount to pay for the change to start, with its VAT. */
   dueNow: number;
-  /** An amount already paid that lowers the next payments. */
+  /** The part of the change that a credit from before pays. */
+  creditUsed: number;
+  /** An amount already paid that lowers the next payments, with its VAT. */
   credit: number;
-  /** The price per month after the change, for all seats. */
+  /** The price per month after the change, for all seats and without VAT. */
   amount: number;
   currency: string;
+  /** Absent on a server that adds no VAT. */
+  tax?: PlanChangeTax;
   /** The time the amounts are for. The change needs it to cost the same. */
   prorationDate: number;
+}
+
+/** The VAT for a change of the plan. */
+export interface PlanChangeTax {
+  /**
+   * False before the first payment of a workspace without an address. The payment
+   * form then shows the VAT, and the amounts of the preview are without it.
+   */
+  known: boolean;
+  /** The VAT of the change that starts now. */
+  due: number;
+  /** The VAT per month after the change. */
+  monthly: number;
 }
 
 export interface ServerPlanChangePreview extends PlanChoice {
   at_once: boolean;
   starts_at: string;
   due_now: number;
+  credit_used?: number;
   credit: number;
   amount: number;
   currency: string;
+  tax?: PlanChangeTax | null;
   proration_date: number;
 }
 
@@ -159,9 +251,11 @@ export function planChangePreviewFromServer(body: ServerPlanChangePreview): Plan
     atOnce: body.at_once,
     startsAt: body.starts_at,
     dueNow: body.due_now,
+    creditUsed: body.credit_used ?? 0,
     credit: body.credit,
     amount: body.amount,
     currency: body.currency,
+    tax: body.tax ?? undefined,
     prorationDate: body.proration_date,
   };
 }
@@ -264,4 +358,6 @@ export const BILLING_REFUSALS = {
   cardDeclined: "card_declined",
   /** The amount changed after the preview, or the preview is too old. */
   previewOutdated: "preview_outdated",
+  /** The VAT cannot be calculated without the address of the company. */
+  addressNeeded: "address_needed",
 } as const;

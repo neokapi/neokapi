@@ -90,6 +90,12 @@ and the owner can undo them until then. The page reads prices, the card and the
 invoices from the provider when it opens, and the server stores none of them.
 Card data goes from the browser to the provider.
 
+Prices are without VAT. A deployment can add VAT, and the setting then applies
+to every purchase, change and preview, or to none of them. The provider
+calculates the VAT from the address of the customer, and the server shows those
+amounts. A change is rejected while the address is missing, and the page then
+opens the form for it.
+
 ## Implementation pages {#implementation-pages}
 
 - [Request authority, audit and accounting](/developer/workspace-access)
