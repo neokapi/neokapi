@@ -280,6 +280,9 @@ const config: Config = {
             from: "/kapi/desktop/recipes/review-your-assistants-suggestions",
             to: "/kapi/context-decisions",
           },
+          { from: "/kapi/recipes/estimate-cost", to: "/kapi/recipes/translate-content" },
+          { from: "/kapi/recipes/prepare-content", to: "/kapi/recipes/translate-content" },
+          { from: "/kapi/recipes/resumable-workspace", to: "/kapi/bilingual-workflow" },
           {
             from: "/kapi/recipes/keep-source-on-brand",
             to: "/kapi/recipes/brand-guide-in-10-minutes",

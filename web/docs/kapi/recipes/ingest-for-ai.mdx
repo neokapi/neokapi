@@ -5,6 +5,8 @@ description: "Turn Word, PDF, JSON, HTML and Markdown files into a stream of pla
 keywords: [kapi inspect, --jsonl, --stats, RAG, index, blocks, tokens, chunk, ref, rev, docx, pdf, MCP, read_blocks]
 ---
 
+import { StatsWidget } from "@site/src/components/Lab";
+
 # Feed content to your AI
 
 An index or an AI model needs the text of a document without its markup. kapi reads
@@ -20,7 +22,10 @@ kapi inspect --stats --json report.docx docs/*.md | jq '.total.words'
 ```
 
 `--stats` counts blocks, words and characters, and groups them by role, such as
-heading, paragraph and table cell. Use it to estimate the tokens.
+heading, paragraph and table cell. Use it to estimate the tokens. Try it here with a
+sample or a file of your own. The file stays in your browser.
+
+<StatsWidget />
 
 ## Stream the text {#stream}
 

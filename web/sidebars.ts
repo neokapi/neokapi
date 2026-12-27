@@ -93,23 +93,16 @@ const sidebars: SidebarsConfig = {
       items: [
         { type: "doc", id: "kapi/get-started/add-languages", label: "Add languages" },
         { type: "doc", id: "kapi/recipes/choose-a-translation-provider", label: "Choose a model" },
-        { type: "doc", id: "kapi/recipes/prepare-content", label: "What gets translated" },
         { type: "doc", id: "kapi/recipes/translate-content", label: "Translate" },
         { type: "doc", id: "kapi/recipes/review-and-approve", label: "Review and approve" },
-        { type: "doc", id: "kapi/recipes/pseudo-translate", label: "Preview before you ship" },
         {
           type: "doc",
           id: "kapi/recipes/pre-translate-from-memory",
           label: "Reuse past translations",
         },
-        { type: "doc", id: "kapi/recipes/estimate-cost", label: "Estimate the cost" },
+        { type: "doc", id: "kapi/bilingual-workflow", label: "Send files to a translator" },
+        { type: "doc", id: "kapi/recipes/pseudo-translate", label: "Test the layout" },
         { type: "doc", id: "kapi/recipes/translate-media", label: "Translate audio and video" },
-        { type: "doc", id: "kapi/bilingual-workflow", label: "Hand off to translators" },
-        {
-          type: "doc",
-          id: "kapi/recipes/resumable-workspace",
-          label: "Pause and resume a big run",
-        },
       ],
     },
     {

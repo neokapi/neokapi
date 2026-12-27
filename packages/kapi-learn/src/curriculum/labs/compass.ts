@@ -14,11 +14,11 @@ const DOCS = {
   review: { label: "Review and approve", href: "/kapi/recipes/review-and-approve" },
   gates: { label: "Ship gates and CI", href: "/kapi/recipes/ship-gates-and-ci" },
   memory: {
-    label: "Reuse what you've translated",
+    label: "Reuse past translations",
     href: "/kapi/recipes/pre-translate-from-memory",
   },
   provider: { label: "Choose a model", href: "/kapi/recipes/choose-a-translation-provider" },
-  bilingual: { label: "Hand off to translators", href: "/kapi/bilingual-workflow" },
+  bilingual: { label: "Send files to a translator", href: "/kapi/bilingual-workflow" },
   sharing: { label: "Sharing context", href: "/kapi/context-portability" },
 };
 

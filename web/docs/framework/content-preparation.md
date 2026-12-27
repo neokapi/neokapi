@@ -112,6 +112,6 @@ memory and terms store.
 
 ## Related {#related}
 
-- [Prepare content for translation](/kapi/recipes/prepare-content): the commands and the flow YAML, step by step.
+- [Translate](/kapi/recipes/translate-content): what kapi does with a text before and after the model.
 - [Segmentation](/framework/segmentation) and [Terminology](/framework/terminology): the two annotation stages in full.
 - [Checks](/framework/checks): the check stage and its gates.
