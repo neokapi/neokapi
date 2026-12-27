@@ -32,6 +32,7 @@ import {
 import type { Run } from "@neokapi/kapi-format";
 import {
   MutationObserver,
+  onlineManager,
   useMutationState,
   useQuery,
   useQueryClient,
@@ -303,9 +304,13 @@ export async function readStanding(c: BowrainClient, v: DecisionVars): Promise<S
   };
 }
 
-/** Whether a failed send should be tried again: only when the server was not reached. */
+/**
+ * Whether a failed send should be tried again: only when the server was not
+ * reached, or failed itself. Without a connection the attempts do not count,
+ * because a decision waits until it can be sent.
+ */
 export function shouldRetry(failureCount: number, error: unknown): boolean {
-  return isNetworkError(error) && failureCount < 5;
+  return isNetworkError(error) && (failureCount < 5 || !onlineManager.isOnline());
 }
 
 function addNotice(qc: QueryClient, notice: DecisionNotice): void {
