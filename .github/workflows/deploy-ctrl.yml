@@ -82,6 +82,12 @@ jobs:
       id-token: write
       contents: read
     environment: ${{ inputs.environment || 'prod' }}
+    # One deploy per environment at a time. Two at once would each delete the
+    # files the other has just uploaded (`aws s3 sync --delete`). A deploy that
+    # arrives while one runs waits, and GitHub keeps only the newest waiting one.
+    concurrency:
+      group: deploy-ctrl-${{ inputs.environment || 'prod' }}
+      cancel-in-progress: false
     steps:
       - name: Download ctrl assets
         uses: actions/download-artifact@v8
