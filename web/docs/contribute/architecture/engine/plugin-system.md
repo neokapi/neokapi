@@ -116,7 +116,11 @@ identity (`plugin`, `version`, `binary`, `license`, `author`, `homepage`,
 The required fields are `manifest_version`, `plugin`, `version` and `binary`.
 `capabilities.features` optionally lists behaviour that an earlier release of
 the plugin lacks. kapi uses the list to report what an older plugin leaves
-undone, and ignores an unknown entry. The `daemon` block is present only for
+undone, and ignores an unknown entry. An entry of `segmenters` states in
+`side_effects` whether the engine sends the text of a project to a model, a
+service or another program. If it states nothing, kapi treats the engine as one
+that does, and applies the project's redaction rules
+([Redaction](../context/redaction.md)). The `daemon` block is present only for
 plugins that declare formats, segmenters, comment languages or source connectors
 (Mode C). `manifest.SupportedVersions` lists the manifest-document revisions
 that a kapi binary accepts. The full schema is embedded at

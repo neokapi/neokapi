@@ -38,6 +38,7 @@ func init() {
 		Label:       "Rule-based (hybrid SRX/UAX-29)",
 		Description: "Faithful sentence segmentation: ICU UAX-29 boundaries refined by Okapi SRX exceptions where ICU is available, pure-Go SRX rules otherwise. No configuration required.",
 		Order:       0,
+		SideEffects: segment.NoSideEffects,
 		Schema:      schema.FromStruct(&Params{}, schema.ToolMeta{ID: "segment-engine-srx"}),
 		New: func(base segment.BaseConfig, params map[string]any) (segment.Segmenter, error) {
 			p := &Params{}

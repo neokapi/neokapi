@@ -93,14 +93,41 @@ type EngineDescriptor struct {
 
 	// SideEffects returns what the engine does outside kapi with params, such
 	// as sending the text to a model. The segmentation tool's contract holds
-	// them, so a project's redaction rules cover the engine. Nil means none.
+	// them, so a project's redaction rules cover the engine. An engine that
+	// keeps the text on the user's machine sets NoSideEffects. Nil counts as
+	// sending the text out (SideEffectsWith).
 	SideEffects func(params map[string]any) []schema.SideEffect
+
+	// Handles are the config keys under which a host puts live values for the
+	// engine, such as a provider it has built. A live value cannot be encoded
+	// as JSON, so the segmentation tool takes each one out of the config before
+	// it decodes its own settings, and gives it to New in params.
+	Handles []string
+
+	// Requires is what the host must supply for the engine, such as
+	// schema.RequiresCredentials. The segmentation tool's contract holds it, so
+	// the host resolves a key for the engine as it does for a tool.
+	Requires []string
 
 	// New builds the Segmenter from the shared base options and the engine's
 	// parameters. params is the subset of the unified config map relevant to this
 	// engine; built-in engines decode it into their own config, plugin engines
 	// forward it to the daemon. params is never nil (callers pass an empty map).
 	New func(base BaseConfig, params map[string]any) (Segmenter, error)
+}
+
+// NoSideEffects is EngineDescriptor.SideEffects for an engine that keeps the
+// text on the user's machine and calls no model.
+func NoSideEffects(map[string]any) []schema.SideEffect { return nil }
+
+// SideEffectsWith returns the side effects of the engine with params. An engine
+// that states none, such as one from a plugin whose manifest has no
+// side_effects, counts as sending the text to a service.
+func (d EngineDescriptor) SideEffectsWith(params map[string]any) []schema.SideEffect {
+	if d.SideEffects == nil {
+		return []schema.SideEffect{schema.SideEffectRemoteSourceEgress}
+	}
+	return d.SideEffects(params)
 }
 
 var (

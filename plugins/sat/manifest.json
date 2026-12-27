@@ -17,7 +17,8 @@
         "display_name": "ML model (SaT)",
         "description": "wtpsplit Segment-any-Text ML model. Best for noisy, unpunctuated, or mixed-script multilingual text.",
         "order": 20,
-        "schema": "segment/sat/schema.json"
+        "schema": "segment/sat/schema.json",
+        "side_effects": []
       }
     ]
   },

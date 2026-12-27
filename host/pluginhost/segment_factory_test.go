@@ -14,6 +14,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/plugin/manifest"
+	"github.com/neokapi/neokapi/core/schema"
 	"github.com/neokapi/neokapi/core/segment"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -103,6 +104,32 @@ func TestRegisterModeCSegmenters_RegistersEngineWithSchema(t *testing.T) {
 
 	// Idempotent: re-registering the same plugin does not add it again.
 	assert.False(t, RegisterModeCSegmenters(host, pool), "re-scan adds nothing new")
+}
+
+// An engine counts as sending text to a service unless its manifest states
+// otherwise.
+func TestSegmenterSideEffects(t *testing.T) {
+	const call, sends, runs = schema.SideEffectAPICall, schema.SideEffectRemoteSourceEgress, schema.SideEffectProcessExec
+	for name, tc := range map[string]struct {
+		states []string
+		want   []schema.SideEffect
+	}{
+		"no statement":           {nil, []schema.SideEffect{sends}},
+		"nothing":                {[]string{}, nil},
+		"a service":              {[]string{"remote-source-egress"}, []schema.SideEffect{sends}},
+		"a model":                {[]string{"api-call"}, []schema.SideEffect{call, sends}},
+		"a model on the machine": {[]string{"api-call", "local-model"}, []schema.SideEffect{call}},
+		"only local-model":       {[]string{"local-model"}, []schema.SideEffect{call}},
+		"a model on the machine and a service": {
+			[]string{"local-model", "remote-source-egress"}, []schema.SideEffect{call, sends},
+		},
+		"a program": {[]string{"process-exec"}, []schema.SideEffect{runs}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			desc := segment.EngineDescriptor{SideEffects: segmenterSideEffects(manifest.Segmenter{SideEffects: tc.states})}
+			assert.Equal(t, tc.want, desc.SideEffectsWith(nil))
+		})
+	}
 }
 
 func TestRegisterModeCSegmenters_SegmentOverDaemon(t *testing.T) {

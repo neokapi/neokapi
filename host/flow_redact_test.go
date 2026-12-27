@@ -3,6 +3,7 @@
 package host
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -19,8 +20,11 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/schema"
+	"github.com/neokapi/neokapi/core/segment"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/tools"
+	"github.com/neokapi/neokapi/host/credentials"
 )
 
 // The project's redaction rules apply in every flow, whichever way the flow is
@@ -516,6 +520,116 @@ func TestProjectFlow_SegmentationWithACloudModelNeedsARedactStep(t *testing.T) {
 			}
 			require.NoError(t, err)
 			cleanup()
+		})
+	}
+}
+
+// The segmentation step takes the key and the default model of a tool that
+// calls one. Without a key it stops before it asks the model.
+func TestToolRun_SegmentationWithAModelNeedsAKey(t *testing.T) {
+	isolateKapiEnv(t)
+	onlyDemoProvider(t)
+	sent := exchangesSent(t)
+	a := &App{SourceLang: "en"}
+	require.NoError(t, a.Init())
+	build := func(config map[string]any) error {
+		_, err := a.ToolReg.NewToolWithConfig(registry.ToolID("segmentation"), config, "")
+		return err
+	}
+	_, missing := errors.AsType[*credentials.MissingCredentialError](build(map[string]any{"engine": "llm"}))
+	assert.True(t, missing, "the model has no key")
+	require.NoError(t, build(nil), "the rules need no key")
+	require.NoError(t, build(map[string]any{"engine": "llm", "provider": "demo"}))
+	assert.Empty(t, sent())
+}
+
+// A call to the model that fails is an error of the run.
+func TestToolRun_SegmentationWithAFailedCallFails(t *testing.T) {
+	isolateKapiEnv(t)
+	onlyDemoProvider(t)
+	config := map[string]any{"engine": "llm", "provider": "ollama", "base_url": "http://127.0.0.1:1"}
+	recipe := redactProject(t, "")
+	a := &App{SourceLang: "en"}
+	a.InitRegistries()
+	err := a.RunToolOnFiles(t.Context(), ToolRunConfig{
+		ToolName:   "segmentation",
+		Project:    recipe,
+		Files:      []string{filepath.Join(filepath.Dir(recipe), "docs", "page.json")},
+		ToolConfig: config,
+		NewTool: func() (tool.Tool, error) {
+			return a.ToolReg.NewToolWithConfig(registry.ToolID("segmentation"), config, "")
+		},
+	})
+	require.ErrorContains(t, err, "llm segmentation")
+}
+
+// readingEngine is a segmentation engine that records the text it reads.
+type readingEngine struct{ read *[]string }
+
+func (readingEngine) Layer() string { return segment.LayerSentence }
+
+func (e readingEngine) Segment(_ context.Context, runs []model.Run, _ model.LocaleID) ([]model.Span, error) {
+	*e.read = append(*e.read, model.RunsText(runs))
+	return nil, nil
+}
+
+// An engine that states no side effects, such as one of a plugin whose
+// manifest has none, counts as sending text out: it reads the redacted blocks,
+// and a project flow needs a redact step ahead of it. An engine that states
+// that it has none reads the blocks as they are.
+func TestSegmentation_AnEngineWithoutAStatementCountsAsSendingTextOut(t *testing.T) {
+	for name, tc := range map[string]struct {
+		effects func(map[string]any) []schema.SideEffect
+		redacts bool
+	}{
+		"no statement": {nil, true},
+		"a service": {func(map[string]any) []schema.SideEffect {
+			return []schema.SideEffect{schema.SideEffectRemoteSourceEgress}
+		}, true},
+		"on the machine": {segment.NoSideEffects, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			isolateKapiEnv(t)
+			onlyDemoProvider(t)
+			var read []string
+			live := segment.SnapshotEnginesForTest()
+			t.Cleanup(func() { segment.ReplaceEnginesForTest(live) })
+			segment.Register(segment.EngineDescriptor{
+				Name:        "reading",
+				SideEffects: tc.effects,
+				New: func(segment.BaseConfig, map[string]any) (segment.Segmenter, error) {
+					return readingEngine{&read}, nil
+				},
+			})
+			recipe := redactProject(t, redactionYAML)
+			config := map[string]any{"engine": "reading"}
+
+			a := redactApp(t, recipe)
+			_, cleanup, err := a.BuildProjectFlowTools(t.Context(), "seg",
+				&flow.StepsSpec{Steps: []flow.FlowStep{{Tool: "segmentation", Config: config}}}, a.ProjectContext, recipe,
+				filepath.Join(filepath.Dir(recipe), "docs", "page.json"), "en", "fr")
+			if cleanup != nil {
+				cleanup()
+			}
+			if tc.redacts {
+				require.ErrorContains(t, err, "has no redact step")
+			} else {
+				require.NoError(t, err)
+			}
+
+			a = &App{SourceLang: "en"}
+			a.InitRegistries()
+			require.NoError(t, a.RunToolOnFiles(t.Context(), ToolRunConfig{
+				ToolName:   "segmentation",
+				Project:    recipe,
+				Files:      []string{filepath.Join(filepath.Dir(recipe), "docs", "page.json")},
+				ToolConfig: config,
+				NewTool: func() (tool.Tool, error) {
+					return a.ToolReg.NewToolWithConfig(registry.ToolID("segmentation"), config, "")
+				},
+			}))
+			require.Len(t, read, 1)
+			assert.Equal(t, tc.redacts, !strings.Contains(read[0], redactedName), read[0])
 		})
 	}
 }

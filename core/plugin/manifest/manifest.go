@@ -553,7 +553,29 @@ type Segmenter struct {
 	// Schema is the path (relative to the plugin dir) to the engine's parameter
 	// JSON Schema, if any.
 	Schema string `json:"schema,omitempty"`
+
+	// SideEffects is what the engine does with the text outside its own
+	// process, in the Segmenter… values below. An empty list states that the
+	// text stays in the engine. Without the field, kapi treats the engine as
+	// one that sends the text to a service, and applies a project's redaction
+	// rules to it.
+	SideEffects []string `json:"side_effects,omitzero"`
 }
+
+// The values of Segmenter.SideEffects.
+const (
+	// SegmenterCallsModel: the engine calls a model or another API. The text
+	// leaves the user's machine, unless SegmenterLocalModel is stated too.
+	SegmenterCallsModel = "api-call"
+	// SegmenterLocalModel: the model the engine calls is on the user's machine.
+	SegmenterLocalModel = "local-model"
+	// SegmenterSendsSource: the engine sends the text to a service.
+	SegmenterSendsSource = "remote-source-egress"
+	// SegmenterRunsProgram: the engine gives the text to another program.
+	SegmenterRunsProgram = "process-exec"
+)
+
+var segmenterSideEffects = []string{SegmenterCallsModel, SegmenterLocalModel, SegmenterSendsSource, SegmenterRunsProgram}
 
 // CommentLanguage describes one language whose comments the plugin locates
 // (Mode C). The host registers a comment provider for Extensions and sends each
@@ -896,6 +918,11 @@ func (m *Manifest) Validate() error {
 	for i, s := range m.Capabilities.Segmenters {
 		if s.Name == "" {
 			return fmt.Errorf("capabilities.segmenters[%d]: name is required", i)
+		}
+		for _, e := range s.SideEffects {
+			if !slices.Contains(segmenterSideEffects, e) {
+				return fmt.Errorf("capabilities.segmenters[%d]: unknown side effect %q (want any of %q)", i, e, segmenterSideEffects)
+			}
 		}
 	}
 	for i, c := range m.Capabilities.Comments {

@@ -3,7 +3,9 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"unicode"
 
@@ -60,31 +62,37 @@ func init() {
 		Description: "Semantic chunking via an AI provider: produces meaning-based chunks rather than sentence boundaries.",
 		Order:       30,
 		Schema:      schema.FromStruct(&LLMParams{}, schema.ToolMeta{ID: "segment-engine-llm"}),
+		Requires:    []string{schema.RequiresCredentials},
 		SideEffects: func(params map[string]any) []schema.SideEffect {
 			return ResolveAIEgressContract(params, registry.ToolInfo{
 				SideEffects: []schema.SideEffect{schema.SideEffectAPICall, schema.SideEffectRemoteSourceEgress},
 			}).SideEffects
 		},
+		Handles: []string{ProviderKey, ObserverKey},
 		New: func(base segment.BaseConfig, params map[string]any) (segment.Segmenter, error) {
+			// The tool keeps params, so the handles come out of a copy.
+			params = maps.Clone(params)
+			injected := TakeInjected(params)
 			p := &LLMParams{}
 			if err := schema.ApplyConfig(params, p); err != nil {
 				return nil, fmt.Errorf("segment llm config: %w", err)
 			}
-			return newLLMSegmenter(base, p)
+			return newLLMSegmenter(base, p, injected)
 		},
 	})
 }
 
 // newLLMSegmenter builds the LLM engine from the shared base options and LLM
 // [LLMParams]. The provider id defaults to the same default as translate
-// (anthropic) when Provider is empty. Credential resolution (keychain → APIKey)
-// is the integrator's responsibility; this constructor only consumes the
-// resolved APIKey / Provider / Model / BaseURL fields.
-func newLLMSegmenter(base segment.BaseConfig, p *LLMParams) (segment.Segmenter, error) {
+// (anthropic) when Provider is empty and the host injected none. Credential
+// resolution (keychain → APIKey) is the integrator's responsibility; this
+// constructor only consumes the resolved APIKey / Provider / Model / BaseURL
+// fields.
+func newLLMSegmenter(base segment.BaseConfig, p *LLMParams, injected Injected) (segment.Segmenter, error) {
 	if p == nil {
 		p = &LLMParams{}
 	}
-	prov, err := ProviderFromConfig(p.Provider, aiprovider.Config{
+	prov, err := providerFor(injected, p.Provider, aiprovider.Config{
 		APIKey:  p.APIKey,
 		BaseURL: p.BaseURL,
 		Model:   p.Model,
@@ -133,9 +141,9 @@ type chunkResult struct {
 }
 
 // Segment splits runs into LLM-derived semantic chunks and returns run-anchored
-// spans. On any failure — provider error, malformed JSON, or chunks that cannot
-// be aligned to the source — it degrades gracefully to nil (whole-block, no
-// segmentation) rather than returning an error or invalid spans.
+// spans. A failed call to the model is an error. An answer that cannot be used
+// (malformed JSON, or chunks that cannot be aligned to the source) gives nil,
+// which leaves the block whole.
 func (s *llmSegmenter) Segment(ctx context.Context, runs []model.Run, loc model.LocaleID) ([]model.Span, error) {
 	fl := segment.Flatten(runs, s.mask)
 	txt := fl.Text()
@@ -156,9 +164,11 @@ func (s *llmSegmenter) Segment(ctx context.Context, runs []model.Run, loc model.
 
 	ctx = prompt.WithID(ctx, prompt.IDSegment)
 	resp, err := s.provider.ChatStructured(ctx, aiprovider.MessagesFromTurns(turns), chunkSchema())
-	if err != nil || resp == nil {
-		// Provider failed: leave the block whole.
-		return nil, nil
+	if err != nil {
+		return nil, fmt.Errorf("llm segmentation: %w", err)
+	}
+	if resp == nil {
+		return nil, errors.New("llm segmentation: the model gave no answer")
 	}
 
 	var result chunkResult

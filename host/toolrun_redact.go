@@ -112,9 +112,10 @@ func (a *App) toolContractKnown(toolName string) bool {
 
 // toolSendsBlocksOut reports whether a run of the tool with config hands
 // blocks to something outside kapi: its contract, refined for the config,
-// carries an API call (a provider) or process-exec (a program kapi runs, such
-// as external-command's). toolRunPolicyFor asks only about a tool whose
-// contract the registry holds (toolContractKnown).
+// carries an API call (a provider), remote source egress (a service) or
+// process-exec (a program kapi runs, such as external-command's).
+// toolRunPolicyFor asks only about a tool whose contract the registry holds
+// (toolContractKnown).
 //
 // The registry fills in the configured default provider only for a tool
 // whose contract, resolved for the same config, requires credentials, so the
@@ -125,6 +126,7 @@ func (a *App) toolSendsBlocksOut(toolName string, config map[string]any) bool {
 	}
 	info := a.ToolReg.ResolveToolInfo(registry.ToolID(toolName), config)
 	return info != nil && (slices.Contains(info.SideEffects, schema.SideEffectAPICall) ||
+		slices.Contains(info.SideEffects, schema.SideEffectRemoteSourceEgress) ||
 		slices.Contains(info.SideEffects, schema.SideEffectProcessExec))
 }
 

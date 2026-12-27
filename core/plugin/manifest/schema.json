@@ -279,7 +279,12 @@
               "display_name": { "type": "string" },
               "description": { "type": "string" },
               "order": { "type": "integer" },
-              "schema": { "type": "string" }
+              "schema": { "type": "string" },
+              "side_effects": {
+                "type": "array",
+                "description": "What the engine does with the text outside its own process. An empty list states that the text stays in the engine. Without the field, kapi treats the engine as one that sends the text to a service. remote-source-egress: the engine sends the text to a service. api-call: the engine calls a model or another API; this counts as remote-source-egress too, unless local-model is also in the list. local-model: the model is on the user's machine. process-exec: the engine gives the text to another program.",
+                "items": { "type": "string", "enum": ["api-call", "local-model", "remote-source-egress", "process-exec"] }
+              }
             }
           }
         },

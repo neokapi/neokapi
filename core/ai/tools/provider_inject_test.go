@@ -35,6 +35,7 @@ var injectedProviderTools = []struct {
 	{name: "term-extract"},
 	{name: "media-refine"},
 	{name: "entity-extract"},
+	{name: "segmentation", config: map[string]any{"engine": "llm"}},
 }
 
 func TestInjectedProviderIsTheOneTheToolCalls(t *testing.T) {
@@ -103,6 +104,7 @@ func TestGrantedProviderNeverReachesALocalBackend(t *testing.T) {
 	}{
 		{name: "check in rules mode", tool: "qa", config: map[string]any{"mode": "rules"}},
 		{name: "entity extract on the local model", tool: "entity-extract", config: map[string]any{"engine": "ner"}},
+		{name: "segmentation with rules", tool: "segmentation", config: map[string]any{"engine": "srx"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

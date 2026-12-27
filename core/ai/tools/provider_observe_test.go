@@ -1,10 +1,12 @@
 package tools_test
 
 import (
+	"context"
 	"maps"
 	"testing"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
@@ -78,6 +80,34 @@ func TestObserverWrapsTheGrantedProvider(t *testing.T) {
 	assert.Len(t, *seen, 1)
 }
 
+// The segmentation tool builds its engine at the first block, so the provider
+// and the observer have to last until then.
+func TestSegmentationRunCallsTheGrantedProviderThroughTheObserver(t *testing.T) {
+	granted := aiprovider.NewMockProvider()
+	calls := 0
+	granted.ChatStructuredFunc = func(context.Context, []aiprovider.Message, aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
+		calls++
+		return &aiprovider.ChatResponse{Content: `{"chunks": ["One. ", "Two."]}`}, nil
+	}
+	observe, seen := observerReturning()
+	built, err := aiToolRegistry().NewToolWithConfig("segmentation", map[string]any{
+		"engine":            "llm",
+		aitools.ProviderKey: granted,
+		aitools.ObserverKey: observe,
+	}, "")
+	require.NoError(t, err)
+
+	in, out := make(chan *model.Part, 2), make(chan *model.Part, 2)
+	for _, id := range []string{"a", "b"} {
+		in <- &model.Part{Type: model.PartBlock, Resource: model.NewBlock(id, "One. Two.")}
+	}
+	close(in)
+	require.NoError(t, built.Process(t.Context(), in, out))
+	assert.Equal(t, 2, calls, "one call for each block")
+	require.Len(t, *seen, 1)
+	assert.Same(t, granted, (*seen)[0])
+}
+
 // With no observer the tool calls the provider directly, which is what every
 // host that meters nothing gets.
 func TestNoObserverLeavesTheProviderAlone(t *testing.T) {
@@ -102,6 +132,7 @@ func TestObserverNeverReachesALocalBackend(t *testing.T) {
 	}{
 		{name: "check in rules mode", tool: "qa", config: map[string]any{"mode": "rules"}},
 		{name: "entity extract on the local model", tool: "entity-extract", config: map[string]any{"engine": "ner"}},
+		{name: "segmentation with rules", tool: "segmentation", config: map[string]any{"engine": "srx"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

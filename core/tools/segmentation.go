@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -183,17 +184,21 @@ func segmentationGroup() registry.ToolGroupDef {
 	}
 }
 
-// resolveSegmentationContract adds the side effects of the engine that config
-// selects. An inline rules list replaces the engine, so it adds none.
+// resolveSegmentationContract adds the side effects and the requirements of the
+// engine that config selects. An inline rules list replaces the engine, so it
+// adds none.
 func resolveSegmentationContract(config map[string]any, base registry.ToolInfo) registry.ToolInfo {
 	cfg := &SegmentationConfig{}
 	if err := schema.ApplyConfig(config, cfg); err == nil && len(cfg.Rules) > 0 {
 		return base
 	}
 	engine, _ := config["engine"].(string)
-	if desc, ok := segment.Lookup(engine); ok && desc.SideEffects != nil {
-		base.SideEffects = slices.Concat(base.SideEffects, desc.SideEffects(config))
+	desc, ok := segment.Lookup(engine)
+	if !ok {
+		return base
 	}
+	base.Requires = slices.Concat(base.Requires, desc.Requires)
+	base.SideEffects = slices.Concat(base.SideEffects, desc.SideEffectsWith(config))
 	return base
 }
 
@@ -215,14 +220,32 @@ func RegisterSegmentation(reg *registry.ToolRegistry) {
 
 // NewSegmentationFromConfig creates a segmentation tool from a config map. The
 // engine-specific keys ride along in the same map and are decoded into the
-// chosen engine's own config when the segmenter is built.
+// chosen engine's own config when the segmenter is built. The live values a
+// host put in the map ([segment.EngineDescriptor].Handles) are removed from it
+// and reach only the engine that takes them.
 func NewSegmentationFromConfig(config map[string]any, targetLang string) (tool.Tool, error) {
+	handles := map[string]any{}
+	for _, desc := range segment.Descriptors() {
+		for _, key := range desc.Handles {
+			if v, ok := config[key]; ok {
+				handles[key] = v
+				delete(config, key)
+			}
+		}
+	}
 	cfg := &SegmentationConfig{}
 	cfg.Reset()
 	if err := schema.ApplyConfig(config, cfg); err != nil {
 		return nil, fmt.Errorf("segmentation config: %w", err)
 	}
-	cfg.EngineParams = config
+	cfg.EngineParams = maps.Clone(config)
+	if desc, ok := segment.Lookup(cfg.Engine); ok {
+		for _, key := range desc.Handles {
+			if v, ok := handles[key]; ok {
+				cfg.EngineParams[key] = v
+			}
+		}
+	}
 	if targetLang != "" {
 		cfg.TargetLocale = model.LocaleID(targetLang)
 	}
