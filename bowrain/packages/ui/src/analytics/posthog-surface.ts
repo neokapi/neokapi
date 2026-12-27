@@ -34,7 +34,7 @@ export interface PostHogSurfaceOptions {
    * workspace, an id or a branch.
    */
   pagePattern?: (path: string) => string;
-  /** Extra posthog.init config merged over `{ api_host }` (autocapture, session_recording, …). */
+  /** Extra posthog.init config merged over `{ api_host }` (autocapture, capture_performance, …). */
   init?: Record<string, unknown>;
 }
 
@@ -55,103 +55,25 @@ export function initPostHogSurface(client: PostHogClient, opts: PostHogSurfaceOp
   client.init(opts.key, {
     api_host: opts.host ?? "https://eu.i.posthog.com",
     ...opts.init,
-    ...pagesOnlyConfig(opts.init?.session_recording, opts.pagePattern),
+    ...pagesOnlyConfig(opts.pagePattern),
+    // No Bowrain app records a session, whatever the app or the analytics
+    // project asks for: a recording contains the names and the texts on a page.
+    disable_session_recording: true,
   });
   client.register({ surface: opts.surface, environment: opts.environment });
   return true;
 }
 
-/** What a recording says of a request, beside its path: how it went, and when. */
-const TOLD_OF_A_REQUEST = [
-  "entryType",
-  "initiatorType",
-  "method",
-  "status",
-  "isInitial",
-  "timeOrigin",
-  "timestamp",
-  "startTime",
-  "endTime",
-  "duration",
-];
-
-const names = (prefix: string, list: string) => list.split(" ").map((name) => prefix + name);
-
-/**
- * The attributes that a page is drawn from. Their values are words of the code
- * or measures, and never words of a document or a name. An attribute that is
- * missing here is left out of a recording, which then looks plainer and says
- * nothing more.
- */
-const DRAWN = new Set([
-  ...names(
-    "",
-    "class style role type dir hidden disabled checked selected open multiple contenteditable " +
-      "colspan rowspan span rows cols size width height start reversed",
-  ),
-  ...names("aria-", "expanded selected checked pressed current disabled invalid hidden"),
-  ...names(
-    "data-",
-    "sensitive slot state side size variant orientation align align-trigger position spacing " +
-      "inset active checked selected highlighted disabled pressed open closed empty placeholder " +
-      "collapsible sidebar icon chips kind tone emphasis level role lane both pane page theme " +
-      "inline-code passage-place passage-side not-typeset stays writing editing characters " +
-      "scroll-box",
-  ),
-  // The parts of a drawing.
-  ...names(
-    "",
-    "xmlns viewBox preserveAspectRatio d x y x1 x2 y1 y2 cx cy r rx ry dx dy points transform fill " +
-      "fill-opacity fill-rule clip-rule stroke stroke-width stroke-opacity stroke-linecap " +
-      "stroke-linejoin stroke-dasharray stroke-dashoffset opacity text-anchor dominant-baseline " +
-      "offset stop-color stop-opacity",
-  ),
-  // What the library writes itself: where a part is, and how far it is scrolled.
-  ...names(
-    "rr_",
-    "width height left top position transform display scrollLeft scrollTop maskedSelect mediaState",
-  ),
-]);
-
-/** A picture in a style, by its address. The address is quoted where it holds a bracket. */
-const PICTURE = /url\((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^)]*)\)/g;
-
-/** The words that a page shows from an attribute, which keep their length. */
-const SHOWN = new Set(["placeholder", "alt", "label", "value"]);
-
-/**
- * What a recording holds of an attribute. The library masks the text of a part
- * marked `data-sensitive` and leaves its attributes as they are. Any of them
- * can hold the same words: a label, the address of a picture, the name of a
- * file, an id. So of a marked part only what draws it stays.
- */
-function attributeInRecording(name: string, value: string, element?: Element): string {
-  // A document's own page, whole, in a frame that the library cannot look into.
-  if (name === "srcdoc") return "";
-  const drawn = DRAWN.has(name);
-  if (drawn && !value.includes("url(")) return value;
-  if (element?.closest("[data-sensitive]")) {
-    if (drawn) return value.replace(PICTURE, "none");
-    return SHOWN.has(name) ? value.replace(/\S/g, "*") : "";
-  }
-  return name === "href" && element?.tagName === "A" ? pagesOnly(value) : value;
-}
-
 /** The properties of an event that hold no address of a page, or its pattern already. */
-const NO_ADDRESS = ["$snapshot_data", "$lib_custom_api_host", "path_pattern", "route"];
+const NO_ADDRESS = ["$lib_custom_api_host", "path_pattern", "route"];
 
 /**
  * Cuts every address the library sends to its page (`pagesOnly`), and to the
- * pattern of the page where the surface has patterns: in an event
- * and in the properties of a person it sets, and in a session's recording. An
- * event leaves out the title of the page, which names a file or a project. The
- * page itself is recorded as it is, except for the addresses of its links and
- * the attributes of a part marked `data-sensitive`.
+ * pattern of the page where the surface has patterns: in an event and in the
+ * properties of a person it sets. An event leaves out the title of the page,
+ * which names a file or a project.
  */
-function pagesOnlyConfig(
-  recording: unknown,
-  pagePattern?: (path: string) => string,
-): Record<string, unknown> {
+function pagesOnlyConfig(pagePattern?: (path: string) => string): Record<string, unknown> {
   const page = (text: string) =>
     pagePattern
       ? pagePatterns(pagesOnly(text), window.location.origin, pagePattern)
@@ -162,21 +84,5 @@ function pagesOnlyConfig(
     // The request for a person's feature flags holds the first address and the
     // referrer, and never passes before_send. No Bowrain app reads a flag.
     advanced_disable_feature_flags: true,
-    session_recording: {
-      ...(recording as Record<string, unknown> | undefined),
-      // `false` here wins over a setting of the analytics project.
-      recordHeaders: false,
-      recordBody: false,
-      // The library asks this for the address of a page as well. It takes the
-      // place of the library's own scrubbing of bodies, so what a request holds
-      // is left out unless it is named above.
-      maskCapturedNetworkRequestFn: (request: { name: string } & Record<string, unknown>) => ({
-        name: pagesOnly(request.name),
-        ...Object.fromEntries(
-          TOLD_OF_A_REQUEST.filter((what) => what in request).map((what) => [what, request[what]]),
-        ),
-      }),
-      maskAttributeFn: attributeInRecording,
-    },
   };
 }

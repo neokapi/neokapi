@@ -29,18 +29,9 @@ const WEB_APP_INIT = {
   logs: { beforeSend: expect.any(Function) as unknown },
   // No event holds the part of an address after `#` (passageLinkPrivacy.test.ts).
   disable_capture_url_hashes: true,
-  // Session replay, privacy-first (all inputs masked).
+  // No session is recorded (noRecording.test.ts).
   disable_session_recording: true,
-  session_recording: {
-    maskAllInputs: true,
-    maskTextSelector: "[data-sensitive]",
-    // No request's headers or body, whatever the analytics project says.
-    recordHeaders: false,
-    recordBody: false,
-    maskCapturedNetworkRequestFn: expect.any(Function) as unknown,
-    maskAttributeFn: expect.any(Function) as unknown,
-  },
-  // Every address is cut to its path (posthogAddresses.test.ts).
+  // Every address is replaced by the pattern of its page (posthogAddresses.test.ts).
   before_send: expect.any(Function) as unknown,
   advanced_disable_feature_flags: true,
   // Core Web Vitals ($web_vitals).
@@ -69,9 +60,8 @@ describe("posthog integration", () => {
   });
 
   // Loading the module, which is what the app entry does, starts nothing.
-  // `posthog.init` is the call that stores an identifier, arms autocapture and
-  // starts session replay (usageAnswer.test.ts reads the requests and the
-  // storage).
+  // `posthog.init` is the call that stores an identifier and arms autocapture
+  // (usageAnswer.test.ts reads the requests and the storage).
   it("initializes nothing on import, even with a key configured", async () => {
     vi.stubEnv("VITE_POSTHOG_KEY", "phc_test_key");
     const posthog = (await import("posthog-js")).default;
