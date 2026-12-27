@@ -41,6 +41,10 @@ it is used.
 You change a role, or remove somebody, in the same list. Only an owner can
 change an owner or make one, and a workspace always keeps at least one.
 
+When you remove somebody, their roles in the projects go too. If you invite them again,
+you give those roles again. Their [teams](/server/permissions#finer-control) stay the
+same, so the roles and deny rules of a team apply again when they come back.
+
 ## Give somebody a role in one project {#project-level-members}
 
 A role in a project is more exact than the one in the workspace. Pick the project, open
@@ -72,8 +76,8 @@ brand. To make somebody one, give them a role in the project that has **Manage v
 **Manage terminology**, and limit it to that part.
 
 - [Your plan](/server/billing-and-credits#custodians) sets how many people can be
-  custodians, and Bowrain rejects one more. Somebody who looks after several parts counts
-  once.
+  custodians, on Team together with the number of seats you pay for. Bowrain rejects one
+  more. Somebody who looks after several parts counts once.
 - The workspace owner can always decide, and uses no seat. A part that nobody else looks
   after is left to the owner.
 - On a plan without custodian seats, custodians keep their role but cannot use it until

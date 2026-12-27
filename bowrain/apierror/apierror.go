@@ -241,6 +241,12 @@ func MessageFor(code string, details map[string]any) string {
 				limit, detailOr(details, "current", limit))
 		}
 		return "This workspace has reached its plan's custodian limit."
+	case "custodian_seats_reached":
+		if paid, ok := details["paid"]; ok {
+			return fmt.Sprintf("This workspace pays for %v custodian seat(s), and this change needs %v. The workspace owner can add a seat under Billing. Members who are not custodians are free.",
+				paid, detailOr(details, "current", paid))
+		}
+		return "This workspace has no free custodian seat. The workspace owner can add one under Billing."
 	case "upgrade_required":
 		if p, ok := details["minimum_plan"]; ok {
 			return fmt.Sprintf("This workspace's plan does not include this feature; it requires the %v plan or higher.", p)

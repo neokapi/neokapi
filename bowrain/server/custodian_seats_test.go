@@ -1,15 +1,22 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -440,4 +447,288 @@ func TestCustodianSeatGuard_CountsAnOwnerWithABoundedRole(t *testing.T) {
 	rec = grant(add("member@example.com", platauth.RoleMember))
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "custodian_limit_reached")
+}
+
+// On a plan with a price per seat, the seats the workspace pays for limit the
+// custodians, below the number the plan includes.
+func TestPaidSeatsLimitTheCustodians(t *testing.T) {
+	srv, owner, wsSlug, wsID, pid := newProjectMembersTestServer(t)
+	ctx := t.Context()
+	setPlan(t, srv, wsID, billing.PlanTeam)
+	sub := &billing.Subscription{WorkspaceID: wsID, Plan: billing.PlanTeam, Status: "active", StripeSubscriptionID: "sub_1", SeatCount: 2}
+	srv.BillingStore = &mockBillingStore{sub: sub}
+	admin := roleIDNamed(t, srv, wsID, "project-admin")
+	reviewer := roleIDNamed(t, srv, wsID, "reviewer")
+
+	add := func(email string, role platauth.Role) string {
+		u := &platauth.User{Email: email, Name: email}
+		require.NoError(t, srv.AuthStore.CreateUser(ctx, u))
+		require.NoError(t, srv.AuthStore.AddMember(ctx, wsID, u.ID, role))
+		return u.ID
+	}
+	members := "/api/v1/" + wsSlug + "/" + pid + "/members"
+	grant := func(userID, roleID, brand string) *httptest.ResponseRecorder {
+		return membersRequest(t, srv, http.MethodPost, members, owner, map[string]any{
+			"user_id": userID, "role_id": roleID, "coordinates": map[string]string{"brand": brand},
+		})
+	}
+	one, two, three := add("one@example.com", platauth.RoleMember), add("two@example.com", platauth.RoleMember), add("three@example.com", platauth.RoleMember)
+
+	require.Equal(t, http.StatusCreated, grant(one, admin, "acme").Code)
+	rec := grant(add("second-owner@example.com", platauth.RoleOwner), admin, "acme")
+	require.Equal(t, http.StatusCreated, rec.Code, "an owner takes no paid seat: %s", rec.Body)
+	require.Equal(t, http.StatusCreated, grant(two, admin, "acme").Code)
+
+	rec = grant(three, admin, "acme")
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "custodian_seats_reached")
+	assert.Contains(t, rec.Body.String(), `"paid":2`)
+	assert.Contains(t, rec.Body.String(), `"current":3`)
+	assert.Contains(t, rec.Body.String(), "pays for 2 custodian seat(s), and this change needs 3")
+	stored, err := srv.AuthStore.ListProjectMembers(ctx, pid)
+	require.NoError(t, err)
+	for _, m := range stored {
+		assert.NotEqual(t, three, m.UserID, "a refused grant must not be written")
+	}
+	rec = grant(three, reviewer, "acme")
+	require.Equal(t, http.StatusCreated, rec.Code, "a reviewer of a region is free: %s", rec.Body)
+
+	t.Run("an edit of a role makes custodians too", func(t *testing.T) {
+		edit := func(permissions ...string) *httptest.ResponseRecorder {
+			return membersRequest(t, srv, http.MethodPut, "/api/v1/"+wsSlug+"/roles/"+reviewer, owner, map[string]any{"permissions": permissions})
+		}
+		rec := edit("view_content", "review", "manage_terms")
+		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "custodian_seats_reached")
+		rt, err := srv.AuthStore.GetRoleTemplate(ctx, wsID, reviewer)
+		require.NoError(t, err)
+		assert.Zero(t, rt.Permissions&platauth.PermManageTerms, "a refused edit must not be written")
+		rec = edit("view_content", "review")
+		assert.Equal(t, http.StatusOK, rec.Code, "an edit that makes no custodian: %s", rec.Body)
+	})
+
+	t.Run("fewer seats than custodians", func(t *testing.T) {
+		sub.SeatCount = 1
+		t.Cleanup(func() { sub.SeatCount = 2 })
+		rec := membersRequest(t, srv, http.MethodPut, members+"/"+two, owner, map[string]any{
+			"role_id": admin, "coordinates": map[string]string{"brand": "acme", "channel": "support"},
+		})
+		assert.Equal(t, http.StatusOK, rec.Code, "a custodian can still be changed: %s", rec.Body)
+		assert.Equal(t, http.StatusForbidden, grant(add("four@example.com", platauth.RoleMember), admin, "acme").Code)
+	})
+
+	t.Run("one more seat", func(t *testing.T) {
+		sub.SeatCount = 3
+		t.Cleanup(func() { sub.SeatCount = 2 })
+		rec := grant(add("five@example.com", platauth.RoleMember), admin, "acme")
+		assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	})
+}
+
+// seatsFixture is a workspace on Team that pays for seats, with a project.
+type seatsFixture struct {
+	t                    *testing.T
+	srv                  *Server
+	owner, slug, ws, pid string
+	custodian            string // a role that makes its holder a custodian
+	sub                  *billing.Subscription
+}
+
+func newSeatsFixture(t *testing.T, seats int) *seatsFixture {
+	t.Helper()
+	srv, owner, slug, ws, pid := newProjectMembersTestServer(t)
+	setPlan(t, srv, ws, billing.PlanTeam)
+	sub := &billing.Subscription{WorkspaceID: ws, Plan: billing.PlanTeam, Status: "active", StripeSubscriptionID: "sub_1", SeatCount: seats}
+	srv.BillingStore = &mockBillingStore{sub: sub}
+	return &seatsFixture{t, srv, owner, slug, ws, pid, roleIDNamed(t, srv, ws, "project-admin"), sub}
+}
+
+func (f *seatsFixture) person(email string, role platauth.Role) string {
+	f.t.Helper()
+	u := &platauth.User{Email: email, Name: email}
+	require.NoError(f.t, f.srv.AuthStore.CreateUser(f.t.Context(), u))
+	require.NoError(f.t, f.srv.AuthStore.AddMember(f.t.Context(), f.ws, u.ID, role))
+	return u.ID
+}
+
+func (f *seatsFixture) appoint(userID string) *httptest.ResponseRecorder {
+	return membersRequest(f.t, f.srv, http.MethodPost, "/api/v1/"+f.slug+"/"+f.pid+"/members", f.owner, map[string]any{
+		"user_id": userID, "role_id": f.custodian, "coordinates": map[string]string{"brand": "acme"},
+	})
+}
+
+// A seat is free again when its custodian leaves the workspace.
+func TestPaidSeats_AfterACustodianLeaves(t *testing.T) {
+	f := newSeatsFixture(t, 1)
+	first, second := f.person("first@example.com", platauth.RoleMember), f.person("second@example.com", platauth.RoleMember)
+	require.Equal(t, http.StatusCreated, f.appoint(first).Code)
+	require.Equal(t, http.StatusForbidden, f.appoint(second).Code)
+
+	rec := membersRequest(t, f.srv, http.MethodDelete, "/api/v1/"+f.slug+"/members/"+first, f.owner, nil)
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	rec = f.appoint(second)
+	assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+}
+
+// No seat is paid for an owner, so an owner with a bounded role takes one when
+// they become a member.
+func TestPaidSeats_AnOwnerWhoBecomesAMember(t *testing.T) {
+	f := newSeatsFixture(t, 1)
+	require.Equal(t, http.StatusCreated, f.appoint(f.person("member@example.com", platauth.RoleMember)).Code)
+	custodian, plain := f.person("custodian-owner@example.com", platauth.RoleOwner), f.person("plain-owner@example.com", platauth.RoleOwner)
+	require.Equal(t, http.StatusCreated, f.appoint(custodian).Code)
+
+	change := func(userID string) *httptest.ResponseRecorder {
+		return membersRequest(t, f.srv, http.MethodPut, "/api/v1/"+f.slug+"/members/"+userID+"/role", f.owner, map[string]string{"role": "member"})
+	}
+	rec := change(custodian)
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "custodian_seats_reached")
+	m, err := f.srv.AuthStore.GetMembership(t.Context(), f.ws, custodian)
+	require.NoError(t, err)
+	assert.Equal(t, platauth.RoleOwner, m.Role, "a refused change must not be written")
+
+	rec = change(plain)
+	assert.Equal(t, http.StatusOK, rec.Code, "an owner without a bounded role: %s", rec.Body)
+	f.sub.SeatCount = 2
+	rec = change(custodian)
+	assert.Equal(t, http.StatusOK, rec.Code, "with a seat for them: %s", rec.Body)
+}
+
+// The custodians of an archived project take no seat, and take one again when
+// the project is restored.
+func TestPaidSeats_RestoringAProject(t *testing.T) {
+	f := newSeatsFixture(t, 1)
+	first, second := f.person("first@example.com", platauth.RoleMember), f.person("second@example.com", platauth.RoleMember)
+	require.Equal(t, http.StatusCreated, f.appoint(first).Code)
+	archived := f.pid
+	require.NoError(t, f.srv.ContentStore.ArchiveProject(t.Context(), archived))
+
+	p := &platstore.Project{Name: "Second", WorkspaceID: f.ws, DefaultSourceLanguage: "en"}
+	require.NoError(t, f.srv.ContentStore.CreateProject(t.Context(), p))
+	f.pid = p.ID
+	rec := f.appoint(second)
+	require.Equal(t, http.StatusCreated, rec.Code, "the seat is free: %s", rec.Body)
+
+	restore := func() *httptest.ResponseRecorder {
+		return membersRequest(t, f.srv, http.MethodPost, "/api/v1/"+f.slug+"/"+archived+"/restore", f.owner, nil)
+	}
+	rec = restore()
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "custodian_seats_reached")
+	left, err := f.srv.ContentStore.ListArchivedProjects(t.Context(), f.ws)
+	require.NoError(t, err)
+	require.Len(t, left, 1, "a refused restore must not be written")
+
+	f.sub.SeatCount = 2
+	rec = restore()
+	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+}
+
+// Requests at the same time cannot all take the last seat.
+func TestPaidSeats_ConcurrentRequestsForTheLastSeat(t *testing.T) {
+	f := newSeatsFixture(t, 1)
+	people := make([]string, 8)
+	for i := range people {
+		people[i] = f.person(fmt.Sprintf("person-%d@example.com", i), platauth.RoleMember)
+	}
+	codes := make([]int, len(people))
+	var wg sync.WaitGroup
+	for i, id := range people {
+		wg.Go(func() { codes[i] = f.appoint(id).Code })
+	}
+	wg.Wait()
+	slices.Sort(codes)
+	assert.Equal(t, http.StatusCreated, codes[0])
+	for _, code := range codes[1:] {
+		assert.Equal(t, http.StatusForbidden, code)
+	}
+}
+
+// The lock on a workspace's custody covers two server instances on one
+// database, and leaves another workspace alone.
+func TestLockCustody_CoversTwoInstances(t *testing.T) {
+	db := newSeatsFixture(t, 1).srv.advisoryDB()
+	require.NotNil(t, db)
+	one, two := &Server{lockDB: db}, &Server{lockDB: db}
+
+	unlock, err := one.lockCustody(t.Context(), "ws-1")
+	require.NoError(t, err)
+	other, err := two.lockCustody(t.Context(), "ws-2")
+	require.NoError(t, err)
+	other()
+
+	short, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	_, err = two.lockCustody(short, "ws-1")
+	require.Error(t, err, "the first instance has the lock")
+
+	unlock()
+	unlock, err = two.lockCustody(t.Context(), "ws-1")
+	require.NoError(t, err)
+	unlock()
+}
+
+// Changes in many workspaces at once leave database connections for the work
+// that each does under its lock.
+func TestLockCustody_LeavesConnectionsForTheChange(t *testing.T) {
+	source := newSeatsFixture(t, 1).srv.advisoryDB()
+	before := source.Stats().MaxOpenConnections
+	source.SetMaxOpenConns(custodyConns + 1)
+	t.Cleanup(func() { source.SetMaxOpenConns(before) })
+	srv := &Server{lockDB: source}
+
+	errs := make([]error, 12)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Go(func() {
+			unlock, err := srv.lockCustody(t.Context(), fmt.Sprintf("ws-%d", i))
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			defer unlock()
+			var one int
+			errs[i] = source.QueryRowContext(t.Context(), `SELECT 1`).Scan(&one)
+		})
+	}
+	wg.Wait()
+	require.NoError(t, errors.Join(errs...))
+}
+
+// A plan without a Stripe subscription has no paid seats: only its own limit
+// applies.
+func TestPaidSeats_OnlyForASubscription(t *testing.T) {
+	t.Parallel()
+	broken := errors.New("connection reset")
+	for name, tc := range map[string]struct {
+		plan    billing.Plan
+		store   billing.BillingStore
+		seats   int
+		bounded bool
+		err     error
+	}{
+		"team, bought":               {billing.PlanTeam, &mockBillingStore{sub: &billing.Subscription{StripeSubscriptionID: "sub_1", SeatCount: 3}}, 3, true, nil},
+		"team, no quantity recorded": {billing.PlanTeam, &mockBillingStore{sub: &billing.Subscription{StripeSubscriptionID: "sub_1"}}, 1, true, nil},
+		"team, given":                {billing.PlanTeam, &mockBillingStore{sub: &billing.Subscription{SeatCount: 1}}, 0, false, nil},
+		"team, no subscription":      {billing.PlanTeam, &mockBillingStore{}, 0, false, nil},
+		"team, no billing":           {billing.PlanTeam, nil, 0, false, nil},
+		"team, unreadable":           {billing.PlanTeam, &unreadableBilling{err: broken}, 0, false, broken},
+		"pro, bought":                {billing.PlanPro, &mockBillingStore{sub: &billing.Subscription{StripeSubscriptionID: "sub_1", SeatCount: 1}}, 0, false, nil},
+	} {
+		seats, bounded, err := (&Server{BillingStore: tc.store}).paidSeats(t.Context(), "ws-1", string(tc.plan))
+		require.ErrorIs(t, err, tc.err, name)
+		assert.Equal(t, tc.seats, seats, name)
+		assert.Equal(t, tc.bounded, bounded, name)
+	}
+}
+
+// unreadableBilling is a billing store whose subscriptions cannot be read.
+type unreadableBilling struct {
+	mockBillingStore
+	err error
+}
+
+func (u *unreadableBilling) GetSubscription(context.Context, string) (*billing.Subscription, error) {
+	return nil, u.err
 }

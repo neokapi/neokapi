@@ -376,15 +376,23 @@ func (s *PostgresAuthStore) AddMember(ctx context.Context, workspaceID, userID s
 }
 
 // RemoveMember removes a membership whose role is one of may, and never the
-// last owner's. Both conditions are part of the statement, so they hold against
-// a concurrent change to the member's role.
+// last owner's, together with the member's roles in the workspace's projects.
+// The conditions are part of the statement, so they hold against a concurrent
+// change to the member's role.
 func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string, may []platauth.Role) error {
 	res, err := s.audited(ctx).ExecContext(ctx,
-		`WITH owners AS (`+lockOwners+`)
+		`WITH owners AS (`+lockOwners+`),
+		 leaving AS (
+			SELECT user_id FROM workspace_members
+			WHERE workspace_id=$1 AND user_id=$2
+			  AND role = ANY($3)
+			  AND (role <> 'owner' OR (SELECT count(*) FROM owners) > 1)
+			FOR UPDATE),
+		 roles AS (
+			DELETE FROM project_members
+			WHERE workspace_id=$1 AND user_id IN (SELECT user_id FROM leaving))
 		 DELETE FROM workspace_members
-		 WHERE workspace_id=$1 AND user_id=$2
-		   AND role = ANY($3)
-		   AND (role <> 'owner' OR (SELECT count(*) FROM owners) > 1)`,
+		 WHERE workspace_id=$1 AND user_id IN (SELECT user_id FROM leaving)`,
 		workspaceID, userID, may)
 	if err != nil {
 		return fmt.Errorf("remove member: %w", err)

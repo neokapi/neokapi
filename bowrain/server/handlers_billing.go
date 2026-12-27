@@ -400,20 +400,11 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 // number of custodians in the workspace, and at least 1. A request may be for
 // more, up to the custodians the plan includes.
 func (s *Server) checkoutSeats(ctx context.Context, wsID string, plan billing.Plan, requested int) (int, error) {
-	custodians, err := s.custodians(ctx, wsID)
+	now, err := s.custodyIn(ctx, wsID)
 	if err != nil {
 		return 0, fmt.Errorf("count the workspace's custodians: %w", err)
 	}
-	members, err := s.AuthStore.ListMembers(ctx, wsID)
-	if err != nil {
-		return 0, fmt.Errorf("list the workspace's owners: %w", err)
-	}
-	for _, m := range members {
-		if m != nil && m.Role == platauth.RoleOwner {
-			delete(custodians, m.UserID)
-		}
-	}
-	inUse := max(len(custodians), 1)
+	inUse := max(len(now.billed()), 1)
 	seats := requested
 	if seats == 0 {
 		seats = inUse

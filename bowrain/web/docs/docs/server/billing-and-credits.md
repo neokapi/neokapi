@@ -56,8 +56,11 @@ content, such as a brand or a product. All other members are free, reviewers inc
 - The seat **comes from the permission**. A member is a custodian when their role has
   `manage_voice` or `manage_terms` and is limited to a part of the content.
 - A person takes **one seat**, also with several parts or in several projects.
-- Bowrain **rejects a grant** that would exceed the plan's custodian allowance
-  when it is made, and reports the count and the limit.
+- Bowrain **rejects a grant** that would make more custodians than your plan includes,
+  or on Team more than the [seats you pay for](#per-seat-pricing-on-team). The message
+  has both numbers. The same applies when you edit a role so that it makes custodians, or
+  restore an archived project that has some. On Team it also applies to an owner with such
+  a role who becomes a member.
 - When a plan includes no custodian seats, as after a lapsed trial, existing
   custodian grants are suspended. The voice profile, terms and rules stay as
   they are, and the grants return with the next plan that has seats. Each request that
@@ -80,6 +83,15 @@ credits.
 At checkout you pay for the custodians the workspace has at that time, and for at
 least one. Team includes up to five custodians. Larger teams use the Enterprise
 plan.
+
+To add a custodian later, first add a seat:
+
+1. Open the workspace settings and choose **Billing**. You need to be the owner.
+2. Choose **Manage Subscription** and raise the quantity of your subscription.
+3. Give the person the role for their part of the content.
+
+When you reduce the seats, the custodians you have keep their permissions. Bowrain
+rejects the next new one until the seats cover all of them.
 
 ## AI credits {#ai-credits}
 
