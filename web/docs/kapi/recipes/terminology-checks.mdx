@@ -33,8 +33,9 @@ see where each one comes from.
 
 ## Import a list {#import-a-list}
 
-A CSV file for one language has these columns. **The order counts.** kapi does not
-read the names in the first line:
+Put the names of the columns in the first line of the CSV file. The columns can then be
+in any order. The [command reference](/reference/commands/terms-import) lists every
+name. For a list in one language:
 
 ```csv title="terms.csv"
 term,definition,domain,status
@@ -43,7 +44,7 @@ team space,,,forbidden
 ```
 
 ```bash
-kapi terms import terms.csv -s en --monolingual --header
+kapi terms import terms.csv -s en --monolingual
 ```
 
 For a list with translations, use `source,target,domain,definition,status`:
@@ -54,7 +55,7 @@ dashboard,tableau de bord,ui,Page that shows the activity of the account,approve
 ```
 
 ```bash
-kapi terms import terms-fr.csv -s en -t fr --header
+kapi terms import terms-fr.csv -s en -t fr
 ```
 
 - **A term without a status is imported as `approved`.** Review the list first.

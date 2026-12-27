@@ -632,6 +632,12 @@ independently of plugin discovery. See
   schema does not define (`content:`, `coordinates:`) is rejected by name. The
   error points to the key for that purpose. The key is not captured as an
   unknown extension.
+- A rule under `ship_gates` or `established_gates` has the keys `when` and
+  `gate`, and its `when:` has the keys `locales` and `collections`
+  (`ShipGateRule.UnmarshalYAML`). Any other key is an error with the line, the
+  key and the keys there are, also where an alias or a merge key brings it in.
+- A gate key under `defaults:` and `translate_after` at the top level are errors
+  that give the right place for the key.
 - `places` builds the project's gazetteer (`place.New`). Each id is a slug
   that no built-in place uses. Each place sets exactly one of `within:` and
   `of:`, and every id listed there is a place. The `within:` and `of:` links

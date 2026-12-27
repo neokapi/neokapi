@@ -373,6 +373,12 @@ A top-level key `kapi.yaml` no longer has, a server key of an earlier release
 among them, fails the load with the key that replaced it. Kept as an unknown
 extension, it would leave a connected project running as a local one.
 
+An unknown key in a gate rule or its `when:` selector fails the load too, as does
+a gate key under `defaults:` or `translate_after` at the top level. Ignored, such
+a key would change which content a gate applies to, or leave the project without
+the gate. The check is on the file: the governance document that a push sends
+contains no gates, and a server still reads a stored document with an unknown key.
+
 The project settings in `kapi.yaml` are sent with its governance document: the
 server's `converge:` policy, `defaults.translate_after`,
 `defaults.frozen_languages` and the project manifest's term rules

@@ -158,6 +158,8 @@ type Terminology interface {
 Import and export are standalone functions rather than interface methods:
 `ImportJSON`/`ExportJSON`, `ImportCSV`/`ExportCSV`, and `ImportTBX`/`ExportTBX`
 (the ISO TBX interchange format, with `TBXImportOptions`/`TBXExportOptions`).
+`ParseCSV` finds the columns by the names in the first row (`csvHeader`), and
+reads them by position when the row does not have the names of the term columns.
 The framework provides two backends: in-memory (CLI batch) and SQLite (persistent). A backend
 with wider isolation can be supplied behind the same interface.
 
