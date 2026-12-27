@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,10 @@ const PlainWordingID = "plain-wording"
 // check` reports it under [FamilyWording], as `wording.thing-as-person`.
 const CategoryThingAsPerson = "thing-as-person"
 
+// CategoryProjectVerb is a thing with a verb from the project's own list
+// ([WordingOptions.Verbs]), reported as `wording.project-verb`.
+const CategoryProjectVerb = "project-verb"
+
 // WordingRule states the plain-wording rule in one paragraph, for the places
 // that give a writer the rules before the text exists.
 const WordingRule = "Things do not act like people. Only people and agents say, name, know, think, understand, decide, ask, " +
@@ -37,6 +42,24 @@ type WordingOptions struct {
 	// Things are words the checker treats as things in addition to its own
 	// list, such as the names of a project's products.
 	Things []string
+	// Verbs are verbs the project does not use for a thing, in their base
+	// form, each with the verbs to use instead.
+	Verbs map[string][]string
+}
+
+// WordingRuleWith is [WordingRule] with the project's own verbs.
+func WordingRuleWith(verbs map[string][]string) string {
+	if len(verbs) == 0 {
+		return WordingRule
+	}
+	var own []string
+	for _, verb := range slices.Sorted(maps.Keys(verbs)) {
+		if instead := verbs[verb]; len(instead) > 0 {
+			verb += " (use " + orList(instead) + ")"
+		}
+		own = append(own, verb)
+	}
+	return WordingRule + " In this project, do not use these verbs for a thing either: " + strings.Join(own, ", ") + "."
 }
 
 // personVerb is one verb that fits only a person, in the forms it can take
@@ -52,6 +75,8 @@ type personVerb struct {
 	// follows after "with": two programs share a cache, but only a person
 	// shares a file with a colleague.
 	withPerson bool
+	// project reports a verb of the project's own list.
+	project bool
 }
 
 var personVerbs = []personVerb{
@@ -96,14 +121,33 @@ type verbUse struct {
 }
 
 // verbForms maps each form of each verb to its use.
-var verbForms = func() map[string]verbUse {
+var verbForms = formsOf(personVerbs)
+
+func formsOf(verbs []personVerb) map[string]verbUse {
 	m := map[string]verbUse{}
-	for i := range personVerbs {
-		v := &personVerbs[i]
+	for i := range verbs {
+		v := &verbs[i]
 		m[v.base], m[v.third], m[v.past] = verbUse{v, formBase}, verbUse{v, formThird}, verbUse{v, formPast}
 	}
 	return m
-}()
+}
+
+// projectVerbForms are the built-in verbs with the project's own. A verb of the
+// project replaces a built-in one.
+func projectVerbForms(verbs map[string][]string) map[string]verbUse {
+	if len(verbs) == 0 {
+		return verbForms
+	}
+	own := make([]personVerb, 0, len(verbs))
+	for base, instead := range verbs {
+		own = append(own, personVerb{
+			base: base, third: conjugate(base, formThird), past: conjugate(base, formPast), instead: instead, project: true,
+		})
+	}
+	m := maps.Clone(verbForms)
+	maps.Copy(m, formsOf(own))
+	return m
+}
 
 func wordSet(words string) map[string]bool {
 	m := map[string]bool{}
@@ -274,7 +318,10 @@ func singular(w string) string {
 
 // wordingLists are the word lists of one checker: the built-in ones with the
 // project's own.
-type wordingLists struct{ people, things map[string]bool }
+type wordingLists struct {
+	people, things map[string]bool
+	verbs          map[string]verbUse
+}
 
 func newWordingLists(o WordingOptions) wordingLists {
 	set := func(words []string) map[string]bool {
@@ -284,7 +331,7 @@ func newWordingLists(o WordingOptions) wordingLists {
 		}
 		return m
 	}
-	return wordingLists{people: set(o.People), things: set(o.Things)}
+	return wordingLists{people: set(o.People), things: set(o.Things), verbs: projectVerbForms(o.Verbs)}
 }
 
 func (l wordingLists) person(w string) bool {
@@ -327,7 +374,7 @@ func (l wordingLists) personVerbUses(tokens []wordToken) []personVerbUse {
 		if t.kind != tokenWord {
 			continue
 		}
-		use, ok := verbForms[t.text]
+		use, ok := l.verbs[t.text]
 		if !ok {
 			continue
 		}
@@ -536,10 +583,29 @@ func (u verbUse) instead() string {
 	for i, w := range u.verb.instead {
 		words[i] = strconv.Quote(conjugate(w, u.form))
 	}
-	if len(words) == 1 {
-		return words[0]
+	return orList(words)
+}
+
+// orList joins words as in "a, b or c".
+func orList(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
 	}
 	return strings.Join(words[:len(words)-1], ", ") + " or " + words[len(words)-1]
+}
+
+// finding returns the category, the message and the suggestion for the phrase
+// with the verb.
+func (u verbUse) finding(phrase string) (category, message, suggestion string) {
+	if !u.verb.project {
+		return CategoryThingAsPerson, fmt.Sprintf("%q describes a thing as a person", phrase),
+			"Use the verb for what happens, such as " + u.instead()
+	}
+	message = fmt.Sprintf("%q: this project does not use %q for a thing", phrase, u.verb.base)
+	if len(u.verb.instead) == 0 {
+		return CategoryProjectVerb, message, "Use the verb for what happens"
+	}
+	return CategoryProjectVerb, message, "Use " + u.instead()
 }
 
 // conjugate puts a verb of the suggestion lists in a form.
@@ -550,25 +616,52 @@ func conjugate(verb string, form verbForm) string {
 	}
 	switch form {
 	case formThird:
-		if first == "have" {
-			return "has" + rest
-		}
-		return first + "s" + rest
+		return thirdPerson(first) + rest
 	case formPast:
-		if past, ok := irregularPast[first]; ok {
-			return past + rest
-		}
-		if strings.HasSuffix(first, "e") {
-			return first + "d" + rest
-		}
-		return first + "ed" + rest
+		return pastParticiple(first) + rest
 	}
 	return verb
 }
 
+func thirdPerson(verb string) string {
+	switch {
+	case verb == "have":
+		return "has"
+	case verb == "be":
+		return "is"
+	case endsInConsonantY(verb):
+		return verb[:len(verb)-1] + "ies"
+	}
+	for _, end := range []string{"s", "x", "z", "ch", "sh", "o"} {
+		if strings.HasSuffix(verb, end) {
+			return verb + "es"
+		}
+	}
+	return verb + "s"
+}
+
+func pastParticiple(verb string) string {
+	if past, ok := irregularPast[verb]; ok {
+		return past
+	}
+	switch {
+	case endsInConsonantY(verb):
+		return verb[:len(verb)-1] + "ied"
+	case strings.HasSuffix(verb, "e"):
+		return verb + "d"
+	}
+	return verb + "ed"
+}
+
+func endsInConsonantY(verb string) bool {
+	return len(verb) > 1 && verb[len(verb)-1] == 'y' && !strings.ContainsRune("aeiou", rune(verb[len(verb)-2]))
+}
+
 var irregularPast = map[string]string{
-	"show": "shown", "set": "set", "have": "held", "read": "read", "control": "controlled", "keep": "kept", "give": "given",
-	"drop": "dropped", "find": "found", "send": "sent",
+	"show": "shown", "set": "set", "have": "had", "read": "read", "control": "controlled", "keep": "kept", "give": "given",
+	"drop": "dropped", "find": "found", "send": "sent", "be": "been", "hold": "held", "sit": "sat", "stand": "stood",
+	"see": "seen", "choose": "chosen", "take": "taken", "bring": "brought", "get": "got", "go": "gone", "come": "come",
+	"write": "written", "make": "made", "speak": "spoken", "tell": "told", "let": "let", "put": "put", "lose": "lost",
 }
 
 // NewPlainWordingTool creates the checker that finds things described as
@@ -591,11 +684,12 @@ func NewPlainWordingTool(o WordingOptions) *tool.BaseTool {
 			// A code span stands in the text as one mark, so the phrase is
 			// read from the runs.
 			phrase := strings.Join(strings.Fields(view.Range(use.from, use.to).TextIn(v.SourceRuns())), " ")
+			category, message, suggestion := use.verb.finding(phrase)
 			findings = append(findings, Finding{
-				Category:     CategoryThingAsPerson,
+				Category:     category,
 				Fails:        o.Fails,
-				Message:      fmt.Sprintf("%q describes a thing as a person", phrase),
-				Suggestion:   "Use the verb for what happens, such as " + use.verb.instead(),
+				Message:      message,
+				Suggestion:   suggestion,
 				OriginalText: word,
 				Position:     view.Range(use.start, use.end),
 			})

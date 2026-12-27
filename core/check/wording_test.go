@@ -172,6 +172,42 @@ func TestPlainWordingSettings(t *testing.T) {
 	assert.True(t, failing[0].Fails)
 }
 
+func TestPlainWordingUsesTheProjectsOwnVerbs(t *testing.T) {
+	t.Parallel()
+	own := WordingOptions{Verbs: map[string][]string{"hold": {"contain", "have"}, "carry": {"include"}, "sit": {"be"}, "travel": nil}}
+
+	for text, want := range map[string][2]string{
+		"The file holds the terms.":          {`"The file holds": this project does not use "hold" for a thing`, `Use "contains" or "has"`},
+		"The files hold the terms.":          {`"The files hold": this project does not use "hold" for a thing`, `Use "contain" or "have"`},
+		"The terms are held by the server.":  {`"held by the server": this project does not use "hold" for a thing`, `Use "contained" or "had"`},
+		"Each block carries an id.":          {`"Each block carries": this project does not use "carry" for a thing`, `Use "includes"`},
+		"The page sits in the root.":         {`"The page sits": this project does not use "sit" for a thing`, `Use "is"`},
+		"The rule travels with the project.": {`"The rule travels": this project does not use "travel" for a thing`, "Use the verb for what happens"},
+	} {
+		got := wordingFindings(t, own, CanaryBlock(text))
+		require.Len(t, got, 1, text)
+		assert.Equal(t, CategoryProjectVerb, got[0].Category, text)
+		assert.Equal(t, want, [2]string{got[0].Message, got[0].Suggestion}, text)
+		assert.Empty(t, wordingFindings(t, WordingOptions{}, CanaryBlock(text)), "only the project avoids the verb: %s", text)
+	}
+	for _, text := range []string{
+		"The reviewer holds the lock.",
+		"You carry the change over by hand.",
+		"The hold on the page is released.",
+		"The file contains the terms.",
+	} {
+		assert.Empty(t, wordingFindings(t, own, CanaryBlock(text)), text)
+	}
+	assert.Equal(t, []string{"says"}, flagged(t, own, "The file says so."), "the built-in verbs still apply")
+}
+
+func TestWordingRuleWithTheProjectsVerbs(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, WordingRule, WordingRuleWith(nil))
+	assert.Equal(t, WordingRule+" In this project, do not use these verbs for a thing either: hold (use contain or have), travel.",
+		WordingRuleWith(map[string][]string{"travel": nil, "hold": {"contain", "have"}}))
+}
+
 func TestPlainWordingSuggestsFittingVerbs(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{

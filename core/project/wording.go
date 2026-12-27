@@ -22,12 +22,16 @@ type WordingDefaults struct {
 	// Things are words the check treats as things in addition to its own
 	// list, such as the names of the project's products.
 	Things []string `yaml:"things,omitempty" json:"things,omitempty"`
+	// Verbs are verbs this project does not use for a thing, in addition to
+	// the built-in ones. The key is the verb as in "to hold", and the value
+	// lists the verbs to use instead.
+	Verbs map[string][]string `yaml:"verbs,omitempty" json:"verbs,omitempty"`
 }
 
 // UnmarshalYAML rejects a key the mapping does not have, and an entry that is
 // not one word.
 func (d *WordingDefaults) UnmarshalYAML(node *yaml.Node) error {
-	if err := knownKeys(node, "defaults.wording", "off", "fails", "people", "things"); err != nil {
+	if err := knownKeys(node, "defaults.wording", "off", "fails", "people", "things", "verbs"); err != nil {
 		return err
 	}
 	type alias WordingDefaults
@@ -43,6 +47,11 @@ func (d *WordingDefaults) UnmarshalYAML(node *yaml.Node) error {
 			if len(strings.Fields(w)) != 1 {
 				return fmt.Errorf("line %d: defaults.wording.%s[%d]: %q is not one word", node.Line, list.field, i, w)
 			}
+		}
+	}
+	for verb := range a.Verbs {
+		if len(strings.Fields(verb)) != 1 || strings.ToLower(verb) != verb {
+			return fmt.Errorf("line %d: defaults.wording.verbs: %q is not one verb in lower case, such as hold", node.Line, verb)
 		}
 	}
 	*d = WordingDefaults(a)

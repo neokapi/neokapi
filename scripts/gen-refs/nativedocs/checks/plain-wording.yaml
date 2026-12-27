@@ -10,6 +10,10 @@ rules:
     severity: minor
     reports: A thing with a verb that fits only a person, such as "the file says" or "a rule named by the project". The finding quotes the subject with its verb, and suggests verbs that fit.
     fix: Use the verb for what happens. A file sets or contains a value, a page shows it, a program returns or rejects something.
+  - id: wording.project-verb
+    severity: minor
+    reports: A thing with a verb that your project does not use for things, from `defaults.wording.verbs`. The finding quotes the subject with its verb, and suggests the verbs you listed.
+    fix: Use one of the verbs in the suggestion.
 overview: |
   The **Plain Wording** check finds sentences in which a thing acts like a
   person. AI models write such sentences often, and they hide what happens:
@@ -43,6 +47,8 @@ parameters:
     description: Words that mean a person in your content, although the check lists them as things. A restaurant adds `server`.
   defaults.wording.things:
     description: Words to treat as things in addition to the built-in list, such as the names of your products.
+  defaults.wording.verbs:
+    description: Verbs your project does not use for a thing, each with the verbs to use instead. With `hold` set to `[contain, have]`, "The file holds the terms" is reported.
 limitations:
   - Reads English only. In a project with another source language the check is skipped, and the report gives the reason.
   - Reads word lists rather than grammar. It misses a sentence whose subject it does not have on its list, and it leaves a sentence alone when a person stands in the same clause.

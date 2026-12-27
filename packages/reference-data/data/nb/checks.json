@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T09:18:54Z",
+  "generatedAt": "2026-12-27T09:58:24Z",
   "kind": "check",
   "entries": [
     {
@@ -76,6 +76,12 @@
           "severity": "minor",
           "reports": "A thing with a verb that fits only a person, such as \"the file says\" or \"a rule named by the project\". The finding quotes the subject with its verb, and suggests verbs that fit.",
           "fix": "Use the verb for what happens. A file sets or contains a value, a page shows it, a program returns or rejects something."
+        },
+        {
+          "id": "wording.project-verb",
+          "severity": "minor",
+          "reports": "A thing with a verb that your project does not use for things, from `defaults.wording.verbs`. The finding quotes the subject with its verb, and suggests the verbs you listed.",
+          "fix": "Use one of the verbs in the suggestion."
         }
       ],
       "doc": {
@@ -92,6 +98,9 @@
           },
           "defaults.wording.things": {
             "description": "Words to treat as things in addition to the built-in list, such as the names of your products."
+          },
+          "defaults.wording.verbs": {
+            "description": "Verbs your project does not use for a thing, each with the verbs to use instead. With `hold` set to `[contain, have]`, \"The file holds the terms\" is reported."
           }
         },
         "limitations": [
