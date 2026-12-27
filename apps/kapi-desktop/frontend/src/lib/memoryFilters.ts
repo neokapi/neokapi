@@ -61,7 +61,7 @@ export function memoryFilterFields(facets: MemoryFacets | null | undefined): Fil
     fields.push({
       key: "project",
       label: t("Project"),
-      hint: t("entries held by one project"),
+      hint: t("entries of one project"),
       values: facets.projects.map((p) => ({
         value: p.project_id,
         label: `${p.project_id || t("No project")} · ${p.count}`,
@@ -72,7 +72,7 @@ export function memoryFilterFields(facets: MemoryFacets | null | undefined): Fil
     fields.push({
       key: "entity",
       label: t("Entity"),
-      hint: t("entries that hold a kind of name"),
+      hint: t("entries that contain a kind of name"),
       values: facets.entity_types.map((e) => ({ value: e.type, label: `${e.type} · ${e.count}` })),
     });
   }

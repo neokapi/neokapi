@@ -15,12 +15,12 @@ func TestWriteUnwritten_ListsEachTranslationOnALine(t *testing.T) {
 	var out bytes.Buffer
 	connector.WriteUnwritten(&out, []connector.UnwrittenEdition{
 		{File: "site/fr.json", Block: "body", Language: "fr", Reason: "unsupported: the block is marked as code"},
-		{File: "site/nb.json", Block: "title", Language: "nb", Reason: "the file still holds the edition as it was"},
+		{File: "site/nb.json", Block: "title", Language: "nb", Reason: "the file still has the edition as it was"},
 	})
 
 	assert.Equal(t, "2 translations were not written. Every other translation was written, and the next pull tries these again:\n"+
 		"  site/fr.json (fr), block body: unsupported: the block is marked as code\n"+
-		"  site/nb.json (nb), block title: the file still holds the edition as it was\n", out.String())
+		"  site/nb.json (nb), block title: the file still has the edition as it was\n", out.String())
 }
 
 func TestWriteUnwritten_WritesNothingForNone(t *testing.T) {
@@ -34,7 +34,7 @@ func TestWriteUnwritten_WritesNothingForNone(t *testing.T) {
 func TestWriteHeld_CountsTheOnesThatWaitForANewTranslation(t *testing.T) {
 	stale := connector.UnwrittenEdition{File: "site/nb.json", Block: "done", Language: "nb", Rule: connector.HeldStale, Reason: "from an earlier source"}
 	unsound := connector.UnwrittenEdition{File: "site/nb.json", Block: "saved", Language: "nb", Rule: "placeholders", Reason: "missing {path}"}
-	const counted = "2 translations were held back because the server made them from an earlier source. The file keeps what it held until a pull brings a new translation."
+	const counted = "2 translations were not written because the server made them from an earlier source. The file keeps its text until a pull brings a new translation."
 
 	var out bytes.Buffer
 	connector.WriteHeld(&out, []connector.UnwrittenEdition{stale, stale}, false)
@@ -47,26 +47,26 @@ func TestWriteHeld_CountsTheOnesThatWaitForANewTranslation(t *testing.T) {
 	out.Reset()
 	connector.WriteHeld(&out, []connector.UnwrittenEdition{stale, unsound}, false)
 	text := out.String()
-	assert.Contains(t, text, "1 translation was held back: each is unsound against its source")
+	assert.Contains(t, text, "1 translation was not written: each is unsound against its source")
 	assert.Contains(t, text, "  site/nb.json (nb), block saved: placeholders: missing {path}\n")
-	assert.Contains(t, text, "1 translation was held back because the server made it from an earlier source.")
+	assert.Contains(t, text, "1 translation was not written because the server made it from an earlier source.")
 	assert.NotContains(t, text, "block done")
 
 	out.Reset()
 	rejected := connector.UnwrittenEdition{File: "site/nb.json", Block: "send", Language: "nb", Rule: connector.HeldRejected, Reason: "rejected"}
 	connector.WriteHeld(&out, []connector.UnwrittenEdition{rejected, stale}, false)
-	assert.Equal(t, "1 translation was held back because the server made it from an earlier source. The file keeps what it held until a pull brings a new translation. Add --all to list each one.\n"+
-		"1 translation was held back because a reviewer rejected it. The file keeps what it held until a pull brings a new translation. Add --all to list each one.\n", out.String())
+	assert.Equal(t, "1 translation was not written because the server made it from an earlier source. The file keeps its text until a pull brings a new translation. Add --all to list each one.\n"+
+		"1 translation was not written because a reviewer rejected it. The file keeps its text until a pull brings a new translation. Add --all to list each one.\n", out.String())
 
 	out.Reset()
 	approved := connector.UnwrittenEdition{File: "site/nb.json", Block: "done", Language: "nb", Rule: connector.HeldApproved, Reason: "approved"}
 	connector.WriteHeld(&out, []connector.UnwrittenEdition{approved, approved}, false)
-	assert.Equal(t, "2 translations were held back because the file holds approved wording in place of them. It stays until somebody approves another or the source changes. Add --all to list each one.\n", out.String())
+	assert.Equal(t, "2 translations were not written because the file has approved wording in place of them. It stays until somebody approves another or the source changes. Add --all to list each one.\n", out.String())
 
 	out.Reset()
 	unsent := connector.UnwrittenEdition{File: "site/nb.json", Block: "done", Language: "nb", Rule: connector.HeldUnsent, Reason: "unsent"}
 	connector.WriteHeld(&out, []connector.UnwrittenEdition{unsent}, false)
-	assert.Equal(t, "1 translation was held back because the file holds wording the server never had in place of it. It stays until somebody enters it on the server or removes it from the file. Add --all to list each one.\n", out.String())
+	assert.Equal(t, "1 translation was not written because the file has wording the server never had in place of it. It stays until somebody enters it on the server or removes it from the file. Add --all to list each one.\n", out.String())
 
 	out.Reset()
 	connector.WriteHeld(&out, nil, true)

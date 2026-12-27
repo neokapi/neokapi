@@ -73,7 +73,7 @@ features:
     description: |
       An ICU argument embedded in a value, such as {name}, is protected as
       an inline code. A plural, select or selectordinal is read as a
-      structure whose branches hold their own text, with # and any
+      structure whose branches have their own text, with # and any
       argument inside a branch as inline codes. The keyword, the branch
       keys and the layout are written as they were read, so an edit to one
       branch changes that branch alone.

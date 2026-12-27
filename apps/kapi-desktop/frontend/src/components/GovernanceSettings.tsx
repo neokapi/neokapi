@@ -89,10 +89,10 @@ export function GovernanceSettings({
 
   return (
     <>
-      {/* Where content sits: the project's own point, and the channel map. */}
+      {/* Where content is placed: the project's own point, and the channel map. */}
       <section>
         <SectionHeading className="mb-3" icon={<Compass size={14} />}>
-          {t("Where content sits")}
+          {t("Where content is placed")}
         </SectionHeading>
         <div>
           <SettingsRow label={t("Default point")}>
@@ -100,7 +100,7 @@ export function GovernanceSettings({
               value={defaults.coordinates ?? {}}
               axes={governance.axes}
               allowNewAxis
-              emptyText={t("Every collection sits at the project's own point.")}
+              emptyText={t("Every collection is at the project's own point.")}
               note={t(
                 "{count, plural, one {{axes} comes from a collection's channel.} other {{axes} come from a collection's channel.}}",
                 {
@@ -153,10 +153,10 @@ export function GovernanceSettings({
               onValueChange={(v) => updateDefaults({ flow: v === NONE ? undefined : v })}
             >
               <SelectTrigger aria-label={t("Default flow")}>
-                <SelectValue placeholder={t("Chosen per run")} />
+                <SelectValue placeholder={t("Set per run")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={NONE}>{t("Chosen per run")}</SelectItem>
+                <SelectItem value={NONE}>{t("Set per run")}</SelectItem>
                 {flows.map((f) => (
                   <SelectItem key={f} value={f}>
                     {f}

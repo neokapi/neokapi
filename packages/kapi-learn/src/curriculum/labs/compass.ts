@@ -33,7 +33,7 @@ export const compassAxis: Lab = {
   title: "One more axis",
   tagline: "The same content, the same point, and three languages added.",
   summary:
-    "Compass ships in English at four North Sea terminals, and its operators read Norwegian, German and Dutch. Its kapi.yaml adds one line to the one in the first series. This lab reads it, reads the context in, and looks at where every language stands before the loop has run.",
+    "Compass ships in English at four North Sea terminals, and its operators read Norwegian, German and Dutch. Its kapi.yaml adds one line to the one in the first series. This lab reads it, reads the context in, and looks at the status of every language before the loop has run.",
   sample: "compass",
   concepts: ["target languages", "lifecycle ladder", "ship gate", "ship states", "review record"],
   docs: [DOCS.addLanguages, DOCS.loop, DOCS.gates],
@@ -43,7 +43,7 @@ export const compassAxis: Lab = {
       id: "recipe",
       title: "One line makes it multilingual",
       narration:
-        "Compass is the product whose interface strings the monolingual sample governs. Its kapi.yaml adds target_languages and two gates. The point, the voice and the vocabulary are the ones already in force; the catalogs sit where the site loads them from, so the loop writes straight into the deployed tree.",
+        "Compass is the product whose interface strings the monolingual sample governs. Its kapi.yaml adds target_languages and two gates. The point, the voice and the vocabulary are the ones already in force; the catalogs are in the folder the site loads them from, so the loop writes straight into the deployed tree.",
       command: "cat kapi.yaml",
       expect: ["target_languages: [nb, de, nl]", "ship_gate:"],
       notice: ["target_languages", "ship_gate", "established_gate"],
@@ -61,7 +61,7 @@ export const compassAxis: Lab = {
       id: "status",
       title: "Both axes on one screen",
       narration:
-        "The source gained a Tide window panel last week, four strings, and no language carries it. That is ordinary work rather than a failure, and it is enough to hold every language behind the ship gate.",
+        "The source gained a Tide window panel last week, four strings, and no language has it yet. That is ordinary work rather than a failure, and it is enough for the ship gate to block every language.",
       command: "kapi status",
       expect: ["nb/compass-app", "blocked"],
       notice: ["blocked"],
@@ -70,7 +70,7 @@ export const compassAxis: Lab = {
       id: "point",
       title: "The point did not move",
       narration:
-        "Ask the source catalog where it sits and the answer is the one the monolingual sample gives for the same strings: the northsea profile, the app channel, the voice in force. The voice governs the translations too, which is what keeps vessel from becoming ship on the way into another language.",
+        "Look up the point of the source catalog. The result is the same as in the monolingual sample, for the same strings: the northsea profile, the app channel, the voice in force. The voice governs the translations too, which is what keeps vessel from becoming ship on the way into another language.",
       command: "kapi context site/locales/en-GB.json | head -6",
       expect: ["northsea"],
     },
@@ -116,7 +116,7 @@ export const compassConverge: Lab = {
   title: "Recycle first, draft the rest",
   tagline: "One command brings every language up to date, and sends a provider only what is left.",
   summary:
-    "kapi up runs the loop: it reuses the wording the project has established, drafts the remainder with the configured provider, checks what it produced, and holds back for review what a machine cannot decide. This lab runs it on Compass with the built-in demo provider and reads what shipped and what waits for review.",
+    "kapi up runs the loop: it reuses the wording the project has established, drafts the remainder with the configured provider, checks what it produced, and leaves for review what a machine cannot decide. This lab runs it on Compass with the built-in demo provider and reads what shipped and what waits for review.",
   sample: "compass",
   setup: ["kapi store import ./context --yes"],
   concepts: [
@@ -141,9 +141,9 @@ export const compassConverge: Lab = {
     },
     {
       id: "status",
-      title: "Two offered, one held",
+      title: "Two offered, one blocked",
       narration:
-        "Two languages are offered on translated work. Dutch is held until somebody looks at the unit that failed. Its drafts are safe in the store; what the gate withholds is delivery.",
+        "Two languages are offered on translated work. Dutch is blocked until somebody looks at the unit that failed. Its drafts are safe in the store; what the gate withholds is delivery.",
       command: "kapi status",
       expect: ["2 of 3 ready to ship"],
     },
@@ -167,7 +167,7 @@ export const compassConverge: Lab = {
       id: "drafts",
       title: "The stub marks its output",
       narration:
-        "The materialized Norwegian catalog carries the recycled wording and, for the four new strings, the stub's marked drafts. Nobody mistakes them for a translation.",
+        "The materialized Norwegian catalog contains the recycled wording and, for the four new strings, the stub's marked drafts. Nobody mistakes them for a translation.",
       command: "grep -n '⟦' site/locales/nb.json",
       expect: ["⟦nb⟧"],
       look: { file: "site/locales/nb.json", view: "raw" },
@@ -184,7 +184,7 @@ export const compassConverge: Lab = {
       id: "bar",
       title: "The pre-release bar",
       narration:
-        "kapi check --ship shows what holds Dutch back: a failing check and no approval yet. Exit 3 in CI, until a review clears it. An ordinary build never runs this.",
+        "kapi check --ship shows what blocks Dutch: a failing check and no approval yet. Exit 3 in CI, until a review clears it. An ordinary build never runs this.",
       command: "kapi check --ship --gate voice",
       exit: 3,
       expect: ["nl/compass-app", "approved coverage 0%"],
@@ -215,7 +215,7 @@ export const compassReview: Lab = {
       id: "queue",
       title: "The review queue",
       narration:
-        "The queue lists each unit's document, block and language, which is what a decision refers to. Dutch holds twenty units a person wrote and eighteen the stub drafted.",
+        "The queue lists each unit's document, block and language, which is what a decision refers to. Dutch has twenty units a person wrote and eighteen the stub drafted.",
       command: "kapi status --review --lang nl | head -14",
       expect: ["awaiting review", "nl.json:nav.berths"],
     },
@@ -238,7 +238,7 @@ export const compassReview: Lab = {
       id: "apply",
       title: "On the record",
       narration:
-        "Each approval lands in the record as it is made, attributable, and bound to the wording that stood when it landed.",
+        "Each approval lands in the record as it is made, attributable, and bound to the wording at that moment.",
       command: "kapi apply dutch.json",
       expect: ["20 applied"],
     },
@@ -308,10 +308,10 @@ export const compassHandoff: Lab = {
   id: "compass-handoff",
   series: "add-languages",
   position: 4,
-  title: "Hand off, and carry work in one file",
+  title: "Hand off, and move work in one file",
   tagline: "A bilingual file for a translator, and a parcel for another machine.",
   summary:
-    "Not every translation happens inside the loop. kapi extract writes a bilingual file per source and language, pre-filled from the content memory, for a translator or the tool they work in, and kapi merge takes it back. A .kpz carries the whole working state between machines without a server. This lab does both.",
+    "Not every translation happens inside the loop. kapi extract writes a bilingual file per source and language, pre-filled from the content memory, for a translator or the tool they work in, and kapi merge takes it back. A .kpz file contains the whole working state, to move it between machines without a server. This lab does both.",
   sample: "compass",
   setup: ["kapi store import ./context --yes", "kapi up"],
   concepts: ["extract", "bilingual exchange file", "merge", ".kpz parcel"],
@@ -337,7 +337,7 @@ export const compassHandoff: Lab = {
       id: "xliff",
       title: "Inside the file",
       narration:
-        "Each unit carries its source and target, and the revision of each, which kapi merge checks the returned file against.",
+        "Each unit has its source and target, and the revision of each, which kapi merge checks the returned file against.",
       command: "head -24 out/site-locales-en-GB.json.en-GB-to-de.xliff",
       expect: ["<xliff", "srcLang"],
       look: { file: "out/site-locales-en-GB.json.en-GB-to-de.xliff", view: "raw" },
@@ -352,7 +352,7 @@ export const compassHandoff: Lab = {
     },
     {
       id: "pack",
-      title: "One file carries the project",
+      title: "The project in one file",
       narration:
         "A .kpz is the whole working state: kapi.yaml, the blocks, every locale's overlays, the memory and the terms. It moves between machines or people without a server.",
       command: "kapi pack -o compass.kpz",

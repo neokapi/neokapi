@@ -35,7 +35,7 @@ description: |
     - ID = KBF block ID (verbatim),
     - every other edition (translations, tone and channel editions)
       is filed on the block under its edition key,
-    - Annotations[KBFAnnotation] carries the structured Source []Run
+    - Annotations[KBFAnnotation] contains the structured Source []Run
       so the writer can reassemble the original document.
 
 features:
@@ -75,7 +75,7 @@ features:
   - id: multi_block_document
     name: Multiple blocks in one document → one Block per KBF block
     description: |
-      A KBF document may carry many Blocks. Each becomes a separate
+      A KBF document may contain many Blocks. Each becomes a separate
       translatable Block in document order. Block IDs come from KBF
       block IDs verbatim.
     examples:
@@ -190,12 +190,12 @@ features:
   - id: peer_editions
     name: Every edition of a block reads under its own key
     description: |
-      A block in schema 2.0 holds its content as editions keyed by edition
+      A block in schema 2.0 stores its content as editions keyed by edition
       key: the source under the empty key, and every translation, tone and
       channel edition under its own (`nb`, `en;channel=short`). The source
       is the block's text, and every other edition is filed on the block
       under its key with its status, provenance and derivation. A block in
-      schema 1.0, whose `source` sat beside a `targets` map keyed by
+      schema 1.0, whose `source` was beside a `targets` map keyed by
       language, reads the same way.
     spec_refs:
       - "KBF wire schema (neokapi/core/kbf/README.md)"

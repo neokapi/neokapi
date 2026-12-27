@@ -52,7 +52,7 @@ function LicenseTexts() {
 
   if (!texts) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (texts.length === 0) {
-    return <p className="text-sm">This build of the app does not hold the license texts.</p>;
+    return <p className="text-sm">This build of the app does not contain the license texts.</p>;
   }
   return (
     <pre

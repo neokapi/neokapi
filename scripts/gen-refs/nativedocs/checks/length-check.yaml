@@ -5,11 +5,11 @@
 # the context store, the recipe's channels and content items, and CLI flags.
 # The rule ids are held to the ones core/check.SourceChecks reports.
 displayName: Length Check
-description: Hold each block to the hard limits of the slot it fills and to the guidance of the surface it renders on, in the source and in each translation.
+description: Check each block against the hard limits of the slot it fills and the guidance of the surface it renders on, in the source and in each translation.
 rules:
   - id: length.max-chars-exceeded
     severity: major
-    reports: The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding gives the count and the limit, and for guidance the surface and the slot kind.
+    reports: The block's text has more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding gives the count and the limit, and for guidance the surface and the slot kind.
     fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
   - id: length.max-lines-exceeded
     severity: major
@@ -17,20 +17,20 @@ rules:
     fix: Shorten the text or join its lines, or raise the limit when the slot has more room.
   - id: length.max-words-exceeded
     severity: major
-    reports: The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding gives the limit and the count.
+    reports: The block's text has more words than `--max-words` allows, or than a speech surface's guidance gives. The finding gives the limit and the count.
     fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
   - id: length.max-seconds-exceeded
     severity: major
     reports: The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding gives the estimate and the limit.
     fix: Shorten the text, or raise the guidance when the slot has more time.
 overview: |
-  The **Length Check** holds every translatable block to two kinds of limit.
+  The **Length Check** compares every translatable block with two kinds of limit.
 
   A **hard limit** comes from the slot itself, and a text over it fails:
 
   - a limit the format records on the block, such as an XLIFF 1.2 `maxwidth`
     counted in characters or a design tool's maximum length;
-  - for a format that cannot carry a limit, an exact `max_chars` or
+  - for a format that cannot record a limit, an exact `max_chars` or
     `max_lines` on a content item's `constraints:`;
   - `--max-chars` and `--max-words` on the command line.
 
@@ -38,27 +38,27 @@ overview: |
   the resulting character limit for every block.
 
   **Guidance** comes from the surface profile set on the file's channel
-  (`surface:`), which the project's context store holds, for the block's slot
+  (`surface:`), which is in the project's context store, for the block's slot
   kind. The kind is the one the content item selects (`kind: button`),
   else the one the format records, else the one in the block's key, when
   the surface declares it. A text over the guidance reports and does
   not fail, unless the surface marks that slot `fails: true` without
   `advisory: true`.
 
-  The source is held to the limits as written. Each translation is held to
-  the same limits, with every character limit, hard or guidance, raised by
-  the allowance the context store holds for its language
+  The limits apply to the source as written. The same limits apply to each
+  translation, with every character limit, hard or guidance, raised by
+  the allowance in the context store for its language
   (`kapi context surface allowance nb 15%`).
 
   Characters are counted as runes, so a limit means the same thing whatever
   script the content is in. Lines are counted as line breaks plus one. A word is
   counted the way the rest of the engine counts words.
 
-  A code comment fills no slot, so it is held to `--max-chars` and
-  `--max-words` alone.
+  A code comment fills no slot, so only `--max-chars` and
+  `--max-words` apply to it.
 parameters:
   --max-chars:
-    description: Maximum characters a block may hold, overriding the declared limit.
+    description: Maximum characters in a block, overriding the declared limit.
     help: |
       Reports a block whose text is longer than this many characters. It
       replaces the limit `kapi.yaml` or the format sets, and a translation still
@@ -66,9 +66,9 @@ parameters:
       `0`, which is the default.
     values: "integer ≥ 0 (default `0`, off)"
   --max-words:
-    description: Maximum words a source block may hold.
+    description: Maximum words in a source block.
     help: |
-      Reports a block whose source holds more than this many words. Left off by
+      Reports a block whose source has more than this many words. Left off by
       `0`, which is the default.
     values: "integer ≥ 0 (default `0`, off)"
 limitations:
@@ -77,6 +77,6 @@ limitations:
   - The `--max-words` flag applies to the source only.
   - A placeholder counts for nothing, so the rendered text can run longer than the count.
 processingNotes:
-  - Runs when a content item sets a hard limit, the point's surface gives guidance, a block carries a format limit, or a flag sets one.
+  - Runs when a content item sets a hard limit, the point's surface gives guidance, a block has a format limit, or a flag sets one.
   - Runs over translatable blocks; content a reader surfaces as structure or code is never measured.
   - A negative limit is an error rather than a silently disabled check.

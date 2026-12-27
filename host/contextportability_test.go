@@ -252,7 +252,7 @@ func TestContextFile_RefusesAnotherProjectsFile(t *testing.T) {
 	other := contextOpsProject(t, "ctxfile-other")
 	b := newPortableApp(t, other)
 	_, err = b.ImportContextFile(context.Background(), recipeOf(other), out)
-	require.ErrorContains(t, err, "holds the context of project portable")
+	require.ErrorContains(t, err, "contains the context of project portable")
 }
 
 // TestContextFile_RefusesAPackageOfAnotherKind: a project package is not a

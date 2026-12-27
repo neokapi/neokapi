@@ -217,7 +217,7 @@ func (d *Documents) Rebase(ctx context.Context, svc *change.Service, key, op str
 
 	out := DocRebase{Contested: contested}
 	if len(ops) > 0 {
-		res, err := svc.Apply(ctx, change.Set{Note: "Rebase the write " + op + " onto the document as it stands", Ops: ops}, actor)
+		res, err := svc.Apply(ctx, change.Set{Note: "Rebase the write " + op + " onto the document as it is now", Ops: ops}, actor)
 		if err != nil {
 			return DocRebase{}, err
 		}

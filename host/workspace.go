@@ -174,7 +174,7 @@ func LoadWorkspace(path string) (*kpz.Package, error) {
 		sanitized, removed := kpz.SanitizeRecipe(pkg.Recipe)
 		pkg.Recipe = sanitized
 		for _, r := range removed {
-			fmt.Fprintf(os.Stderr, "Warning: %s: ignoring %s carried by the package\n", termtext.Path(filepath.Base(path)), termtext.Path(r))
+			fmt.Fprintf(os.Stderr, "Warning: %s: ignoring %s in the package\n", termtext.Path(filepath.Base(path)), termtext.Path(r))
 		}
 	}
 	return pkg, nil

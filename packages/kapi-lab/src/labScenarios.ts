@@ -78,7 +78,7 @@ export const LAB_SCENARIOS: LabScenario[] = [
       },
       {
         prose:
-          "What redact did: each block's after-text carries placeholders, and a redaction.secret annotation records what was vaulted. The model downstream only receives the placeholders.",
+          "What redact did: each block's after-text contains placeholders, and a redaction.secret annotation records what was vaulted. The model downstream only receives the placeholders.",
         select: "tool-0",
         mode: "inspect",
       },
@@ -153,7 +153,7 @@ export const LAB_SCENARIOS: LabScenario[] = [
       { prose: "Run the flow.", run: true, select: null },
       {
         prose:
-          "Open the segmentation step: each block now carries sentence spans, a stand-off overlay anchored to the runs. The text itself was never cut apart.",
+          "Open the segmentation step: each block now has sentence spans, a stand-off overlay anchored to the runs. The text itself was never cut apart.",
         select: "tool-0",
         mode: "inspect",
       },

@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-27T01:10:01Z",
+  "generatedAt": "2026-12-27T11:25:38Z",
   "tools": [
     {
       "name": "apply_edits",
-      "description": "Apply a kapi.change/v1 change set: the one write verb. Each content operation addresses one edition of one block with at, the ref read_blocks reports, and carries if_match, the rev you read. Several operations may change one block, each with the rev you read. set_content replaces the text (keep the \u003cx id=\"…\"/\u003e placeholders; with if_match \"absent\" and an edition it creates that translation, which is how a translation's file is written), replace_text changes part of it by find (placeholder text, as read_blocks shows it), by start and end, or by range, set_attribute changes an inline code's attribute such as a link's href (code, name, value), mark wraps text in a new code such as fmt:bold, and remove_edition drops a translation. A plural or select branch is the operation's path. In a JSON, YAML or ARB catalog, insert_block adds a key (doc, name, after or before, and its text per language in editions) and delete_block removes one with its translations (at, and if_match mapping the catalog's own language to the rev you read). describe_format lists the operations a format supports. A rejected change set writes nothing: an edition that moved since you read it is rejected as stale with its current revision and text, an edit that drops, invents or unbalances an inline code or flattens a plural is rejected as guard, an edit that introduces a failing term or voice finding is rejected as gate_failed with the findings (rewrite the wording in them and resend; only a person can override), and every other operation reports not_applied. Each rejection carries a code and the field at fault: re-read, fix the operation and resend. Status partial means some of it landed: a write interrupted after some documents were written (docs lists them), or a store operation rejected after the content was written, which carries its error. Re-read the documents before you send more. mode preview computes and checks the change set and returns a diff per document without writing. A source edit lists the translations it made stale under invalidates. Every operation is recorded as yours, the calling agent's, in this server's session. Writing a term, a content-memory pair or a field of kapi.yaml and deciding a review are a person's: those operations are rejected as not_permitted. Record a term rule as a suggestion with context_note, with from and to for wording you changed. Each document's findings are what the commit check found on the edit; run check_file after a native write, or for what the commit check does not run.",
+      "description": "Apply a kapi.change/v1 change set: the one write verb. Each content operation addresses one edition of one block with at, the ref read_blocks reports, and has if_match, the rev you read. Several operations may change one block, each with the rev you read. set_content replaces the text (keep the \u003cx id=\"…\"/\u003e placeholders; with if_match \"absent\" and an edition it creates that translation, which is how a translation's file is written), replace_text changes part of it by find (placeholder text, as read_blocks shows it), by start and end, or by range, set_attribute changes an inline code's attribute such as a link's href (code, name, value), mark wraps text in a new code such as fmt:bold, and remove_edition drops a translation. A plural or select branch is the operation's path. In a JSON, YAML or ARB catalog, insert_block adds a key (doc, name, after or before, and its text per language in editions) and delete_block removes one with its translations (at, and if_match mapping the catalog's own language to the rev you read). describe_format lists the operations a format supports. A rejected change set writes nothing: an edition that moved since you read it is rejected as stale with its current revision and text, an edit that drops, invents or unbalances an inline code or flattens a plural is rejected as guard, an edit that introduces a failing term or voice finding is rejected as gate_failed with the findings (rewrite the wording in them and resend; only a person can override), and every other operation reports not_applied. Each rejection has a code and the field at fault: re-read, fix the operation and resend. Status partial means some of it landed: a write interrupted after some documents were written (docs lists them), or a store operation rejected after the content was written, which includes its error. Re-read the documents before you send more. mode preview computes and checks the change set and returns a diff per document without writing. A source edit lists the translations it made stale under invalidates. Every operation is recorded as yours, the calling agent's, in this server's session. Writing a term, a content-memory pair or a field of kapi.yaml and deciding a review are a person's: those operations are rejected as not_permitted. Record a term rule as a suggestion with context_note, with from and to for wording you changed. Each document's findings are what the commit check found on the edit; run check_file after a native write, or for what the commit check does not run.",
       "surface": "writing",
       "params": [
         {
@@ -357,7 +357,7 @@
           "name": "scope",
           "type": "string",
           "required": false,
-          "description": "term_rule: the product in kapi.yaml the rule holds under (default: everywhere)"
+          "description": "term_rule: the product in kapi.yaml the rule applies to (default: everywhere)"
         },
         {
           "name": "term",
@@ -412,7 +412,7 @@
           "name": "periods",
           "type": "integer",
           "required": false,
-          "description": "time: how many periods the strip holds (default 14 days or 12 weeks, at most 92)"
+          "description": "time: how many periods the strip shows (default 14 days or 12 weeks, at most 92)"
         },
         {
           "name": "project",
@@ -510,7 +510,7 @@
     },
     {
       "name": "context_note",
-      "description": "Record what you noticed about the writing in this project, as soon as you notice it, including wording your own text does not contain: a product, feature or plan name as written, the spelling variety, or a word chosen over a common alternative. For a name or word, pass `term` with the form found in the files and `instead_of` with the form to avoid: the split form of a one-word name, the other spelling, or the other word. kapi adds the spacing, hyphen and case variants. Say anything else, such as the spelling variety, in `text`. Give `path` and `quote` from a file that was there before you started. Leave alone, with no note, a word spelled more than one way in the files, an interface label, and wording taken from your task. When the person changes your wording, pass `from` (what you wrote), `to` (what they wrote) and `path`, and set `suggest` to also suggest the rule it implies. To take back a note of your own recorded wrongly, pass its id in `withdraw`. Every note is a suggestion: checks report it, none fails on it, and it holds only where you saw it until a person decides about it in review.",
+      "description": "Record what you noticed about the writing in this project, as soon as you notice it, including wording your own text does not contain: a product, feature or plan name as written, the spelling variety, or a word chosen over a common alternative. For a name or word, pass `term` with the form found in the files and `instead_of` with the form to avoid: the split form of a one-word name, the other spelling, or the other word. kapi adds the spacing, hyphen and case variants. Say anything else, such as the spelling variety, in `text`. Give `path` and `quote` from a file that was there before you started. Leave alone, with no note, a word spelled more than one way in the files, an interface label, and wording taken from your task. When the person changes your wording, pass `from` (what you wrote), `to` (what they wrote) and `path`, and set `suggest` to also suggest the rule it implies. To take back a note of your own recorded wrongly, pass its id in `withdraw`. Every note is a suggestion: checks report it, none fails on it, and it applies only where you saw it until a person decides about it in review.",
       "surface": "writing",
       "params": [
         {
@@ -547,7 +547,7 @@
           "name": "point",
           "type": "object",
           "required": false,
-          "description": "narrows where the note holds, axis to value, within the point the file it was seen in sits at, such as market set to no; it may narrow and never widen"
+          "description": "narrows where the note applies, axis to value, within the point of the file it was seen in, such as market set to no; it may narrow and never widen"
         },
         {
           "name": "project",
@@ -589,13 +589,13 @@
           "name": "valid_from",
           "type": "string",
           "required": false,
-          "description": "the note holds from this date (2006-01-02) or RFC3339 instant on"
+          "description": "the note applies from this date (2006-01-02) or RFC3339 instant on"
         },
         {
           "name": "valid_to",
           "type": "string",
           "required": false,
-          "description": "the note holds until this date (2006-01-02) or RFC3339 instant, not including it"
+          "description": "the note applies until this date (2006-01-02) or RFC3339 instant, not including it"
         },
         {
           "name": "why",
@@ -663,7 +663,7 @@
           "name": "file",
           "type": "string",
           "required": false,
-          "description": "the project-relative file that holds the block, when two files hold its content key"
+          "description": "the project-relative file that contains the block, when two files contain its content key"
         },
         {
           "name": "local",
@@ -1252,7 +1252,7 @@
     },
     {
       "name": "pseudo_translate",
-      "description": "Pseudo-translate a file to test how the UI holds expanded text",
+      "description": "Pseudo-translate a file to test whether the UI has room for expanded text",
       "surface": "all-tools",
       "params": [
         {
@@ -1542,7 +1542,7 @@
     },
     {
       "name": "read_blocks",
-      "description": "Read a document's blocks, a page at a time: the read leg of apply_edits. Each block carries ref (doc, block and edition) to copy into an operation's at, rev to send as its if_match, and text with inline codes as \u003cx id=\"…\"/\u003e placeholders, which an edit keeps. codes lists each code by the id its placeholder shows, with its type and attributes; structures lists each plural or select with the path that reaches a branch and the branch's text; editions lists the block's translations with their revision, text and status; ops lists the operations the block accepts. A page holds up to limit blocks: pass next back as cursor for the following page. A cursor from a document that changed since is rejected as stale; read it again from the start. Reads the document as apply_edits writes it, through the format and configuration the project binds.",
+      "description": "Read a document's blocks, a page at a time: the read leg of apply_edits. Each block has ref (doc, block and edition) to copy into an operation's at, rev to send as its if_match, and text with inline codes as \u003cx id=\"…\"/\u003e placeholders, which an edit keeps. codes lists each code by the id its placeholder shows, with its type and attributes; structures lists each plural or select with the path that reaches a branch and the branch's text; editions lists the block's translations with their revision, text and status; ops lists the operations the block accepts. A page contains up to limit blocks: pass next back as cursor for the following page. A cursor from a document that changed since is rejected as stale; read it again from the start. Reads the document as apply_edits writes it, through the format and configuration the project binds.",
       "surface": "writing",
       "params": [
         {
@@ -1567,13 +1567,13 @@
           "name": "editions",
           "type": "array",
           "required": false,
-          "description": "translations kept in files of their own to show beside each block, such as fr or de; the editions the document holds itself are always shown"
+          "description": "translations kept in files of their own to show beside each block, such as fr or de; the editions in the document itself are always shown"
         },
         {
           "name": "limit",
           "type": "integer",
           "required": false,
-          "description": "the most blocks a page holds (default 100, at most 1000)"
+          "description": "the most blocks on a page (default 100, at most 1000)"
         },
         {
           "name": "project",
@@ -1799,7 +1799,7 @@
     },
     {
       "name": "review_block",
-      "description": "Read one block's review picture: ref and rev, the reference and revision of the edition under review, and the block itself, under block: source and target text, ladder status, the last recorded decision (with identity), and the context the decision is made in: the point governing the file (voice guidance, term rules, coordinates), the blocks before and after it as run sequences, the prior approved version and what is approved for the same words, the check findings with their run anchors, and the AI pre-review score. Address it with the ref a review_queue row carries, or a ref read_blocks reports with the translation's edition. A block in the project's source language is read from its source file and returns its authoring rung with no target half. To record a pre-review, send apply_edits a decide operation with at set to ref, if_match set to rev, outcome prereview, a score from 0 to 100 and your reasons: it is bound to the wording you read, a later edit drops it, and it never approves the block.",
+      "description": "Read one block's review picture: ref and rev, the reference and revision of the edition under review, and the block itself, under block: source and target text, ladder status, the last recorded decision (with identity), and the context the decision is made in: the point governing the file (voice guidance, term rules, coordinates), the blocks before and after it as run sequences, the prior approved version and what is approved for the same words, the check findings with their run anchors, and the AI pre-review score. Address it with the ref of a review_queue row, or a ref read_blocks reports with the translation's edition. A block in the project's source language is read from its source file and returns its authoring rung with no target half. To record a pre-review, send apply_edits a decide operation with at set to ref, if_match set to rev, outcome prereview, a score from 0 to 100 and your reasons: it is bound to the wording you read, a later edit drops it, and it never approves the block.",
       "surface": "review",
       "params": [
         {
@@ -1818,7 +1818,7 @@
     },
     {
       "name": "review_queue",
-      "description": "List the review queue: every block awaiting a person, each with ref, the reference review_block reads it by ({doc, block, edition}: the source document, the block key and the translation's language; no edition for a source block). One queue holds every language, the project's source language among them: a translated block not yet approved is one row, and a source block held below the project's translate_after level is another, marked `is_source`. The result also carries `languages`, the pending count per language. Filter with language, locale and/or collection. Read-only, derived from the content files and the project state store; blocks annotated by an AI pre-review carry their score. Lean by design: call review_block for a block's context (the point governing it, its neighbourhood, its prior version, its findings).",
+      "description": "List the review queue: every block awaiting a person, each with ref, the reference review_block reads it by ({doc, block, edition}: the source document, the block key and the translation's language; no edition for a source block). One queue covers every language, the project's source language among them: a translated block not yet approved is one row, and a source block below the project's translate_after level is another, marked `is_source`. The result also includes `languages`, the pending count per language. Filter with language, locale and/or collection. Read-only, derived from the content files and the project state store; blocks annotated by an AI pre-review include their score. Lean by design: call review_block for a block's context (the point governing it, its neighbourhood, its prior version, its findings).",
       "surface": "review",
       "params": [
         {
@@ -2289,7 +2289,7 @@
           "name": "level",
           "type": "string",
           "required": false,
-          "description": "What a block's source must reach before its translations are produced: written (its checks pass) or established (a person reviewed it); none holds nothing"
+          "description": "What a block's source must reach before its translations are produced: written (its checks pass) or established (a person reviewed it); none sets no condition"
         },
         {
           "name": "project",
@@ -2332,7 +2332,7 @@
     },
     {
       "name": "up",
-      "description": "Bring a kapi project up to date against its ship gates: re-extract drifted sources, run the default flow (content memory reuse then AI translate) over every target language, concurrently per language, loop until every gated locale is shippable or waits for review, and run the project's bound checks each pass. In a project connected to a Bowrain server the run happens there (push, converge on the org's keys and shared content memory, pull the results); pass local to run the loop on this machine instead. Never fails on pending target work: blocks waiting for review are reported, not thrown. Returns the structured result (per-locale standing, locales waiting for review, materialized files). For a server run the result also carries run (id, state, passes, stage), watch (complete is false when the watch on the run ended before the run did, and the result then holds what had landed) and unwritten (each translation the pull could not write into its file, with file, block, language and reason; every other translation was written). Use up_plan first to see the pending work and token estimate.",
+      "description": "Bring a kapi project up to date against its ship gates: re-extract drifted sources, run the default flow (content memory reuse then AI translate) over every target language, concurrently per language, loop until every gated locale is shippable or waits for review, and run the project's bound checks each pass. In a project connected to a Bowrain server the run happens there (push, converge on the org's keys and shared content memory, pull the results); pass local to run the loop on this machine instead. Never fails on pending target work: blocks waiting for review are reported, not thrown. Returns the structured result (per-locale status, locales waiting for review, materialized files). For a server run the result also includes run (id, state, passes, stage), watch (complete is false when the watch on the run ended before the run did, and the result then contains what had landed) and unwritten (each translation the pull could not write into its file, with file, block, language and reason; every other translation was written). Use up_plan first to see the pending work and token estimate.",
       "surface": "translation",
       "params": [
         {

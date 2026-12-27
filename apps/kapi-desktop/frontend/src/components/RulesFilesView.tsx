@@ -77,7 +77,7 @@ export function RulesFilesView({ tabID, rulesFiles: given }: RulesFilesViewProps
           <EmptyState
             icon={<FileText size={20} className="mx-auto" />}
             title="No rules files"
-            description="The project's context holds no rules yet, so kapi writes no file."
+            description="The project's context has no rules yet, so kapi writes no file."
           />
         </div>
       ) : (

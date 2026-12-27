@@ -71,7 +71,7 @@ func resolveRedaction(cmd Command, ctx *project.ProjectContext, rootDir, relPath
 		// leaves on a block, and extract runs none, so the file would hold the
 		// names while recording that it withholds them.
 		at := ctx.Project.RedactionForPath(relPath).At
-		return nil, fmt.Errorf("extract: the redaction policy at %s detects entities, which needs an entity-extract step that an extraction does not run, so the file would hold the values the policy withholds. Set %s.detectors to [rules]", at, at)
+		return nil, fmt.Errorf("extract: the redaction policy at %s detects entities, which needs an entity-extract step that an extraction does not run, so the file would contain the values the policy withholds. Set %s.detectors to [rules]", at, at)
 	}
 	if eff.Rules == "" {
 		return nil, fmt.Errorf("extract: redaction is enabled for %s but no rules file is set. Set rules: on the redaction policy that covers it in kapi.yaml (defaults.redaction, or its collection's or item's redaction:) or pass --redact-rules", relPath)
@@ -356,7 +356,7 @@ func (a *App) RunExtract(cmd Command) error {
 			if pe, raw, ok := prior.reuse(layout, key, outPath); ok {
 				held, err := reusedHolds(cmd.Context(), layout, pctx, src, redactionSpecs[src.Relative], pe.ef.Batch, format, raw)
 				if err == nil && held {
-					err = errors.New("it holds a value a redaction rule withholds. Run kapi merge with the file, or kapi extract --force to write it again")
+					err = errors.New("it contains a value a redaction rule withholds. Run kapi merge with the file, or kapi extract --force to write it again")
 				}
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "extract: %s → %s: %s: %s\n", termtext.Path(src.Relative), termtext.Path(string(tgt)), termtext.Path(outName), termtext.Error(err))
@@ -383,7 +383,7 @@ func (a *App) RunExtract(cmd Command) error {
 
 			revisions, err := interchangeRevisions(cmd.Context(), svc, filepath.ToSlash(src.Relative), tgt)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "extract: %s → %s: read the revisions its blocks carry: %s\n", termtext.Path(src.Relative), termtext.Path(string(tgt)), termtext.Error(err))
+				fmt.Fprintf(os.Stderr, "extract: %s → %s: read the revisions of its blocks: %s\n", termtext.Path(src.Relative), termtext.Path(string(tgt)), termtext.Error(err))
 				failures++
 				continue
 			}
@@ -1289,7 +1289,7 @@ func (a *App) RunExtractKpz(cmd Command) error {
 			outPath := filepath.Join(absOut, outName)
 			revisions, err := interchangeRevisions(cmd.Context(), svc, filepath.ToSlash(src.Relative), tgt)
 			if err != nil {
-				return fmt.Errorf("extract: %s → %s: read the revisions its blocks carry: %w", src.Relative, tgt, err)
+				return fmt.Errorf("extract: %s → %s: read the revisions of its blocks: %w", src.Relative, tgt, err)
 			}
 			if err := a.extractOneKpz(cmd.Context(), kpzInterchangeTask{
 				ctx: pctx, source: src, targetLocale: tgt, outputPath: outPath, outRoot: kpzOutRoot, tm: mem, tb: tb, revisions: revisions,

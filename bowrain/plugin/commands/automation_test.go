@@ -194,10 +194,10 @@ func TestRunFlowAction_ReportsChecksThatReadNothingWithoutGating(t *testing.T) {
 }
 
 // noCheckStepCause is the line a run_flow action reports for the built-in
-// pseudo-translate flow, which holds no check step.
-const noCheckStepCause = `flow "pseudo-translate" holds no check step: content in scope was not checked (content_not_checked)`
+// pseudo-translate flow, which has no check step.
+const noCheckStepCause = `flow "pseudo-translate" has no check step: content in scope was not checked (content_not_checked)`
 
-// A flow that holds no check step cannot report a finding, so a gate over it
+// A flow that has no check step cannot report a finding, so a gate over it
 // has nothing to pass. With fail_on_error the push stops with the cause and the
 // exit code `kapi check` uses when a check did not run.
 func TestRunFlowAction_PrePushGateStopsOnAFlowWithNoCheckStep(t *testing.T) {
@@ -251,7 +251,7 @@ func TestRunFlowAction_PrePushGatePassesClean(t *testing.T) {
 	require.NoError(t, runLocalAutomations(cmd, proj, project.HookPrePush))
 	assert.Contains(t, stdout.String(), "No findings.")
 	assert.NotContains(t, stdout.String(), "did not run")
-	assert.NotContains(t, stdout.String(), "holds no check step")
+	assert.NotContains(t, stdout.String(), "has no check step")
 
 	runCmd := cli.NewRunCmd(a)
 	runCmd.SetContext(t.Context())

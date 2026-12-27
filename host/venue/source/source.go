@@ -195,7 +195,7 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	// A claim token is sent only to the server and project it was recorded
 	// with. One the cache records no server for is not sent anywhere.
 	if cache.ClaimToken != "" && (cache.ServerURL == "" || cache.ProjectID == "") {
-		fmt.Fprintln(os.Stderr, "kapi: the sync state holds a claim token but records no server and project it was issued for, so kapi does not send it")
+		fmt.Fprintln(os.Stderr, "kapi: the sync state contains a claim token but records no server and project it was issued for, so kapi does not send it")
 		cache.ClaimToken = ""
 	}
 
@@ -1581,13 +1581,13 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		// A pull at a release tag wrote the target files from the tag. The
 		// live translations are written again only from a read of the whole
 		// feed. The position stands: the feed is read to where it already is.
-		fmt.Fprintf(os.Stderr, "pull: the target files hold the translations of %s; reading every translation again to write the live ones\n", pinnedWhat(at))
+		fmt.Fprintf(os.Stderr, "pull: the target files contain the translations of %s; reading every translation again to write the live ones\n", pinnedWhat(at))
 		cursor = 0
 	} else if file := c.pulledProjection(locales); cursor > 0 && file != "" && lastKnownOf() == nil {
 		// A projection is written whole, from the last known translations
 		// and what the pull is sent. Without the first, only a read of the
 		// whole feed holds every translation of the file.
-		fmt.Fprintf(os.Stderr, "pull: %s is written whole, and this checkout does not hold its earlier translations; reading every translation again to write it\n", termtext.Path(file))
+		fmt.Fprintf(os.Stderr, "pull: %s is written whole, and this checkout does not have its earlier translations; reading every translation again to write it\n", termtext.Path(file))
 		cursor = 0
 	}
 	from := cursor
@@ -1728,7 +1728,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	if offline != nil {
 		lk, err := readLastKnown(lastKnown, c.lastKnownOwnerOf(lastKnownAt))
 		if err != nil {
-			slog.WarnContext(ctx, "the last known translations could not be read; the files keep what they hold", "path", lastKnown, "error", err)
+			slog.WarnContext(ctx, "the last known translations could not be read; the files stay as they are", "path", lastKnown, "error", err)
 		}
 		if lk == nil {
 			return &venueconn.PullResult{
@@ -2033,7 +2033,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	})
 	filesWritten += followed
 	for _, err := range followErrs {
-		slog.WarnContext(ctx, "a translation could not follow its source; the file keeps what it holds", "error", err)
+		slog.WarnContext(ctx, "a translation could not follow its source; the file stays as it is", "error", err)
 	}
 	if note := services.uncheckedNote(); note != "" {
 		fmt.Fprintf(os.Stderr, "pull: %s\n", note)
@@ -2056,9 +2056,9 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// translations of the tag, for a rebuild of it that cannot reach the
 	// server.
 	if fixed && offline == nil {
-		pinnedAt, level, reason := opts.At, venueconn.LevelPinned, "the translations release tag "+opts.At+" holds"
+		pinnedAt, level, reason := opts.At, venueconn.LevelPinned, "the translations of release tag "+opts.At
 		if bundled {
-			pinnedAt, level, reason = bundleLastKnown+bun.Digest, venueconn.LevelBundle, "the translations bundle "+bun.Digest+" holds"
+			pinnedAt, level, reason = bundleLastKnown+bun.Digest, venueconn.LevelBundle, "the translations of bundle "+bun.Digest
 		}
 		if filesWritten > 0 {
 			if c.cache.PinnedAt == nil {
@@ -2787,7 +2787,7 @@ func reportUnaddressedBlocks(ids []string) {
 	if len(ids) > shown {
 		named += fmt.Sprintf(" and %d more", len(ids)-shown)
 	}
-	fmt.Fprintf(os.Stderr, "pull: skipping %d block(s) the server sent without a writable item name (%s); no file can hold them, so the cursor moves past them\n",
+	fmt.Fprintf(os.Stderr, "pull: skipping %d block(s) the server sent without a writable item name (%s); no file can contain them, so the cursor moves past them\n",
 		len(ids), named)
 }
 

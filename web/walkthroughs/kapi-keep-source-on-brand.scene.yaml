@@ -70,7 +70,7 @@ steps:
   - comment: Check the source against the voice profile
   - command: kapi check product-page.md --profile-file voice.yaml
     narration: >-
-      The voice file carries the tone rules, and beside them the terms:
+      The voice file contains the tone rules, and beside them the terms:
       forbidden, preferred and competitor names. The check returns a score and
       one located finding per off-brand term.
     offline: false

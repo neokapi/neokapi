@@ -122,7 +122,7 @@ func projectionDrift(ctx context.Context, db *projectdb.DB, root string) (bool, 
 		return true, "kapi has read no content from this project yet, so term use counts are empty. The guidance in this answer does not depend on them"
 	}
 	if db.BlockStoreStale(ctx) {
-		return true, "the content kapi holds was read by a different version of kapi. `kapi up` reads it again"
+		return true, "the content in kapi's store was read by a different version of kapi. `kapi up` reads it again"
 	}
 
 	var changed, removed int

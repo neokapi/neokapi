@@ -181,7 +181,7 @@ func commentEnd(src []byte, i int) (int, error) {
 	}
 	at += from
 	if at+2 >= len(src) || src[at+2] != '>' {
-		return 0, unlocated("the comment at byte %d holds `--`, which the XML specification allows only in its closing `-->`", i)
+		return 0, unlocated("the comment at byte %d contains `--`, which the XML specification allows only in its closing `-->`", i)
 	}
 	return at + 3, nil
 }
@@ -229,7 +229,7 @@ func declarationEnd(src []byte, i int) (int, error) {
 		case c == '"' || c == '\'':
 			quote = c
 		case subset && bytes.HasPrefix(src[j:], []byte(markup.Open)):
-			return 0, unlocated("the declaration at byte %d holds a comment, which the XML parser reports as part of the declaration", i)
+			return 0, unlocated("the declaration at byte %d contains a comment, which the XML parser reports as part of the declaration", i)
 		case c == '[':
 			subset = true
 		case c == ']':

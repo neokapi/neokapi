@@ -251,7 +251,7 @@ func (a *App) mergeReturned(ctx context.Context, task mergeTask, rf *returnedFil
 		}
 		if !ok {
 			note(mergeOutcome{Block: u.ID, Status: mergeStale, Error: &change.Error{Code: change.CodeNotFound, Field: "at/block",
-				Message: fmt.Sprintf("%s holds no block %s", rf.doc, u.ID)}})
+				Message: fmt.Sprintf("%s has no block %s", rf.doc, u.ID)}})
 			continue
 		}
 		rev, _ := unitRevisionOf(u)
@@ -263,7 +263,7 @@ func (a *App) mergeReturned(ctx context.Context, task mergeTask, rf *returnedFil
 		var why string
 		switch {
 		case carried && !sameSource(u, cur.block, rf.plainSource, rev.Basis != ""):
-			why = fmt.Sprintf("block %s no longer holds the source the extracted entry carries", cur.ref)
+			why = fmt.Sprintf("block %s no longer has the source of the extracted entry", cur.ref)
 		case rev.Basis == "" && !carried && !unchangedFile:
 			why = fmt.Sprintf("the source of block %s changed since the entry was extracted", cur.ref)
 		}
@@ -273,7 +273,7 @@ func (a *App) mergeReturned(ctx context.Context, task mergeTask, rf *returnedFil
 		}
 		if flattensStructure(cur.block.SourceRuns(), target.Runs) {
 			note(mergeOutcome{Block: u.ID, Status: mergeRefused, Error: &change.Error{Code: change.CodeGuard, Subcode: change.SubcodeStructureLost,
-				Message: "the message holds a plural or select, and the file carries one branch of it, so its translation would flatten the message; " + warnStructures}})
+				Message: "the message has a plural or select, and the file contains one branch of it, so its translation would flatten the message; " + warnStructures}})
 			continue
 		}
 		if e := codesChanged(cur.block.SourceRuns(), target.Runs); e != nil {

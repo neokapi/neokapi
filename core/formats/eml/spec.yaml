@@ -16,7 +16,7 @@ features:
         block_texts: ["Café", "Review ready."]
   - id: opaque_bodies
     name: Preserve attachments and HTML
-    description: The subject remains editable when the body holds an attachment or HTML.
+    description: The subject remains editable when the body contains an attachment or HTML.
     spec_refs: ["RFC 2046 §5.1", "RFC 2183 §2.2"]
     native_refs: [eml.TestCorpus]
     examples:

@@ -149,7 +149,7 @@ func TestWritebackRefusesALineBreakInsideAMessage(t *testing.T) {
 					}
 				})
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), "holds a line break")
+				assert.Contains(t, err.Error(), "contains a line break")
 			})
 		})
 	}

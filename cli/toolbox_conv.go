@@ -21,7 +21,7 @@ func newConvCmd(a *App) *cobra.Command {
 		GroupID: "advanced",
 		Long: `Convert the content of each file into another format, driven by the structural
 role layer rather than the source bytes. Headings, lists, tables and inline
-formatting are carried across, so a Word .docx, a DocLang document and a Docling
+formatting are converted too, so a Word .docx, a DocLang document and a Docling
 JSON all project to clean Markdown or HTML, and source or translated content
 re-expresses as DocLang.
 

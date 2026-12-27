@@ -9,7 +9,7 @@ overview: |
   **inspection** face of that model: it walks the container's entries and, for
   each one neokapi recognises (JSON, Markdown, HTML, XML, `.po`, YAML, …), parses
   it through that format's own reader and surfaces its content as a child layer,
-  so `kapi inspect` and analysis tools can see inside the archive. Binary assets,
+  so `kapi inspect` and analysis tools can read what is inside the archive. Binary assets,
   nested containers, and unrecognised entries are listed as opaque data members.
 
   **There is no archive writer.** Translating the content inside a container

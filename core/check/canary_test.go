@@ -307,8 +307,8 @@ func TestDecide_NoContent(t *testing.T) {
 
 	r = BuildReport(Target{Kind: "file", NoContent: []NoContentFile{empty, unread, titled}}, nil)
 	assert.Equal(t, CauseNothingToCheck, r.DidNotRunCause)
-	assert.Equal(t, []string{"a.md is empty", "b.pptx holds no text kapi can read",
-		"c.docx holds no text kapi can read, only properties such as its title"}, r.DidNotRun)
+	assert.Equal(t, []string{"a.md is empty", "b.pptx contains no text kapi can read",
+		"c.docx contains no text kapi can read, only properties such as its title"}, r.DidNotRun)
 	assert.Equal(t, "kapi found no text it can read", r.DidNotRunSummary())
 
 	r = BuildReport(Target{Kind: "file", Blocks: 1, NoContent: []NoContentFile{unread}}, nil)

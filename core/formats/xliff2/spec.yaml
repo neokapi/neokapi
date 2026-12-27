@@ -63,7 +63,7 @@ config:
     description: |
       When a target fails validation, drop just that target instead of
       rejecting the file. Useful for partially-corrupted XLIFF 2 files
-      that still carry usable source content.
+      that still contain usable source content.
     okapi_param: discardInvalidTargets
 
   # ── Output settings ───────────────────────────────────────────────
@@ -228,7 +228,7 @@ features:
   - id: ignorable_segments_preserved
     name: Ignorable segments do not block extraction
     description: |
-      `<ignorable>` siblings inside a unit carry non-translatable
+      `<ignorable>` siblings inside a unit contain non-translatable
       filler (whitespace, punctuation between segments). The reader
       emits the surrounding translatable `<segment>` blocks normally
       and folds the ignorable content into skeleton on roundtrip.
@@ -330,7 +330,7 @@ features:
       The Metadata module's `<mda:metadata>` inside a unit is read as one
       Block property per `<mda:meta>`, keyed `mda:<category>:<type>` by
       the enclosing `<mda:metaGroup category>`, and a unit written from
-      the content model carries those properties back as its metadata.
+      the content model includes those properties as its metadata.
       kapi extract records the revisions a returned unit is merged
       against this way (category `kapi`, types `if-match` and `basis`).
     spec_refs:
@@ -361,7 +361,7 @@ features:
       - xliff2.TestUnitMetadata_SurvivesASkeletonRoundTrip
 
   - id: segment_state
-    name: Segment state attribute carried on Block
+    name: Segment state attribute stored on Block
     description: |
       The `state` attribute on `<segment>` (`initial`, `translated`,
       `reviewed`, `final`) is captured as a Block property. Downstream

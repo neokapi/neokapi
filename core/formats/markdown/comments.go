@@ -326,7 +326,7 @@ func (w *mdCommentWalk) rawHTML(n *ast.RawHTML) error {
 
 func (w *mdCommentWalk) add(start, end, closeLen int) error {
 	if bytes.Contains(w.src[start:end], []byte("--!>")) {
-		return commentsUnlocated("the comment at byte %d holds `--!>`, which the Markdown parser and an HTML parser close in different places", start)
+		return commentsUnlocated("the comment at byte %d contains `--!>`, which the Markdown parser and an HTML parser close in different places", start)
 	}
 	w.comments = append(w.comments, mdComment{start: start, end: end, close: closeLen})
 	return nil

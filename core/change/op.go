@@ -100,7 +100,7 @@ type Body interface {
 // one is set.
 type Content struct {
 	Text *string     `json:"text,omitempty" jsonschema:"the content with inline codes as the <x id=\"…\"/> placeholders a read shows"`
-	Runs []model.Run `json:"runs,omitzero" jsonschema:"the content as runs; a code carries type and attributes and never data"`
+	Runs []model.Run `json:"runs,omitzero" jsonschema:"the content as runs; a code has a type and attributes and never data"`
 }
 
 // SetContent replaces an edition's content, or with IfMatch absent creates
@@ -174,7 +174,7 @@ type Selection struct {
 	// names, which matches only that code at that point. A find that names a
 	// code replaces the runs it matched, codes included, with Text read as
 	// placeholder text too.
-	Find *string `json:"find,omitempty" jsonschema:"the text to match, in placeholder form: inline codes have zero width unless a <x id=\"…\"/> token stands for one"`
+	Find *string `json:"find,omitempty" jsonschema:"the text to match, in placeholder form: inline codes have zero width unless a <x id=\"…\"/> token represents one"`
 	// Occurrence chooses one match of Find, counting from 1; 0 requires
 	// exactly one match.
 	Occurrence int `json:"occurrence,omitempty" jsonschema:"which match of find, counting from 1; omitted requires exactly one match"`
@@ -292,7 +292,7 @@ type Term struct {
 	Locale         string `json:"locale,omitempty" jsonschema:"the term's language; omitted is the project's source language"`
 	Status         string `json:"status,omitempty" jsonschema:"preferred, admitted, deprecated or forbidden"`
 	Replacement    string `json:"replacement,omitempty" jsonschema:"the wording to use instead of a discouraged term"`
-	Replaces       string `json:"replaces,omitempty" jsonschema:"a term the project already holds, or the id of its concept; the new term joins that concept"`
+	Replaces       string `json:"replaces,omitempty" jsonschema:"a term the project already has, or the id of its concept; the new term joins that concept"`
 	DoNotTranslate *bool  `json:"do_not_translate,omitempty" jsonschema:"true keeps the term verbatim in every language, false clears that"`
 	Advisory       bool   `json:"advisory,omitempty" jsonschema:"a use of a discouraged term reports without failing a check"`
 	Competitor     bool   `json:"competitor,omitempty" jsonschema:"the term is a competitor's name"`

@@ -267,7 +267,7 @@ export default function KeyedTable({
   if (rows.length === 0) {
     return (
       <p className={cn("p-6 text-center text-muted-foreground", className)}>
-        This file holds no units.
+        This file has no units.
       </p>
     );
   }

@@ -666,7 +666,7 @@ func TestContextLedger_DecisionOnAnUnknownOperation_SQLite(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, rec.Code)
 	var refusal ErrorResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refusal))
-	assert.Contains(t, refusal.Error, "which the project's context does not hold")
+	assert.Contains(t, refusal.Error, "which the project's context does not contain")
 
 	// Recorded through the server's own ledger, by a member who governs
 	// every point, the keep is refused the same way.

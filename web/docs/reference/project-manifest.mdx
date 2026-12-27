@@ -651,10 +651,10 @@ key:
 | In `kapi.yaml` | Error |
 | -------------- | ----- |
 | an id that a built-in place uses | `places.no-03: no-03 is a built-in place (Oslo, Norway); a declared place takes an id of its own` |
-| both `within:` and `of:` | `places.oslo: a place sits within places or is made of places, never both` |
-| neither | `` places.grunerlokka: a place needs the places it sits within (`within:`) or is made of (`of:`) `` |
+| both `within:` and `of:` | `places.oslo: a place is within places or is made of places, never both` |
+| neither | `` places.grunerlokka: a place needs the places it is within (`within:`) or is made of (`of:`) `` |
 | an id that is not a place | `` places.oslo.within: "no-3" is not a place. Did you mean no-31 (Østfold, Norway), no-32 (Akershus, Norway), no-33 (Buskerud, Norway)? Look a place up with `kapi context places no-3` `` |
-| a cycle through `within:` | `places.grunerlokka: the place sits within itself through grunerlokka › grunerlokka-north › grunerlokka` |
+| a cycle through `within:` | `places.grunerlokka: the place is within itself through grunerlokka › grunerlokka-north › grunerlokka` |
 | an unknown type | `places.oslo.type: "city" is not a type a declared place takes. Use one of subdivision, territory, metro, locality, district, neighbourhood, postal-area, area` |
 | a malformed reference | `places.oslo.refs: "wikidata:585" does not follow the wikidata scheme (write it as wikidata:Q585)` |
 | a centroid off the globe | `places.oslo.centroid: [159.91, 10.75] is not on the globe: latitude runs from -90 to 90 and longitude from -180 to 180` |

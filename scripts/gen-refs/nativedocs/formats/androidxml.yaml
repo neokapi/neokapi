@@ -30,7 +30,7 @@ parameters:
     description: Skip entries marked translatable="false".
     help: |
       When enabled (the default), `<string>`/`<string-array>`/`<plurals>`
-      entries carrying `translatable="false"` are passed through untouched
+      entries with `translatable="false"` are passed through untouched
       and not extracted.
     values: "`true` / `false` (default `true`)"
   skip_resource_references:

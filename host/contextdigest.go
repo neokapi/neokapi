@@ -217,7 +217,7 @@ func (a *App) digestProject(ctx context.Context, ws *workspace.Workspace, req Co
 			proj, lerr := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
 			return req.Key, proj, lerr
 		}
-		return "", nil, fmt.Errorf("this workspace holds no project %q", req.Key)
+		return "", nil, fmt.Errorf("this workspace has no project %q", req.Key)
 	}
 	for _, dir := range reg.Checkouts {
 		recipe := filepath.Join(dir, project.RecipeFileName)

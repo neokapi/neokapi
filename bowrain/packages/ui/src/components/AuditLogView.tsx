@@ -86,7 +86,7 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "language.fell_behind": "Languages have new work",
   "work.drafted": "Drafted translations",
   "work.check_failed": "Translations failed a check",
-  "work.held": "Held translations back",
+  "work.held": "Blocked translations",
   "work.needs_person": "Translations need a person",
   "work.tried_again": "Asked to try translations again",
   "work.rechecked": "Asked to check translations again",

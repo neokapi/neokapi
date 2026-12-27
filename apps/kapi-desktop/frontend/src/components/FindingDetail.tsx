@@ -114,7 +114,7 @@ export function FindingDetail({
             size="xs"
             className="h-auto px-0 text-muted-foreground hover:text-foreground"
             onClick={onOpenContext}
-            title={t("See the rules that hold here")}
+            title={t("See the rules that apply here")}
             data-testid="finding-point"
           >
             <Compass aria-hidden />

@@ -13,9 +13,9 @@ func newContextAtlasCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "atlas",
 		Short: "Print the project's context records by axis and over time",
-		Long: `Read all of this project's context in one pass. The result holds each
+		Long: `Read all of this project's context in one pass. The result contains each
 rule, note, content-memory pair and term at its point on the project's axes,
-with the statuses it has held over time. It also holds each event, with the
+with the statuses it has had over time. It also contains each event, with the
 time it was recorded and, for a window, the time the window opens or closes.
 Content cells count the project's units by collection, language and state.
 

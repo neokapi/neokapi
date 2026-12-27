@@ -105,7 +105,7 @@ func (c *Connector) unsentHere(itemName, locale, file string, offline bool) unse
 
 // hold is why the file keeps w.
 func (w fileWording) hold() *gateHold {
-	return &gateHold{Rule: gateUnsent, Detail: fmt.Sprintf("the file holds %s, which the server never had, and the server has %s",
+	return &gateHold{Rule: gateUnsent, Detail: fmt.Sprintf("the file has %s, which the server never had, and the server has %s",
 		termtext.Quoted(w.text, holdQuoteLimit), termtext.Quoted(w.sent, holdQuoteLimit))}
 }
 

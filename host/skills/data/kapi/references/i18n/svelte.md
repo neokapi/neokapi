@@ -62,7 +62,7 @@ astro-i18next.
 
 **Warn the user explicitly before touching this:** svelte-i18n is dormant:
 last release v4.0.1 in early 2024, single inactive maintainer, 60+ open issues
-(Svelte 5/runes-era reports sit unanswered). It still works, but adopting it
+(Svelte 5/runes-era reports are unanswered). It still works, but adopting it
 in 2026 is betting on abandonware; Paraglide is the migration target.
 
 - Its one enduring technical advantage is full ICU MessageFormat at runtime
@@ -84,7 +84,7 @@ in 2026 is betting on abandonware; Paraglide is the migration target.
 
 ## Astro
 
-- **Built-in i18n routing** (Astro 4+, carried into 5): `i18n: { locales,
+- **Built-in i18n routing** (Astro 4+, also in 5): `i18n: { locales,
   defaultLocale, routing, fallback }` plus `astro:i18n` helpers
   (`getRelativeLocaleUrl` etc.). It handles **URLs, fallbacks, and detection
   only, with no message-catalog system**, so pair it with one:

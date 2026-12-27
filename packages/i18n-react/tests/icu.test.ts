@@ -5,14 +5,14 @@ import { formatICU, resolveICU } from "../src/runtime/icu.ts";
 // plural form chosen by the language's rules, as finished text.
 describe("formatICU", () => {
   const holes =
-    "{count, plural, one {# target left out of {locale}: it does not carry its source's placeholders} other {# targets left out of {locale}: they do not carry their source's placeholders}}";
+    "{count, plural, one {# target left out of {locale}: it does not have its source's placeholders} other {# targets left out of {locale}: they do not have their source's placeholders}}";
 
   it("picks the form by count and fills nested arguments", () => {
     expect(formatICU(holes, { count: 1, locale: "nb" })).toBe(
-      "1 target left out of nb: it does not carry its source's placeholders",
+      "1 target left out of nb: it does not have its source's placeholders",
     );
     expect(formatICU(holes, { count: 0, locale: "nb" })).toBe(
-      "0 targets left out of nb: they do not carry their source's placeholders",
+      "0 targets left out of nb: they do not have their source's placeholders",
     );
   });
 

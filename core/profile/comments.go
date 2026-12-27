@@ -46,7 +46,7 @@ type WordLimit int
 // UnmarshalYAML reads the limit.
 func (w *WordLimit) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.MappingNode {
-		return fmt.Errorf("line %d: sentence_words is one number: the most words a sentence may hold (write "+
+		return fmt.Errorf("line %d: sentence_words is one number: the most words a sentence may have (write "+
 			"`sentence_words: 50`); `fails: true` beside it makes a sentence over the limit fail a check", n.Line)
 	}
 	var v int

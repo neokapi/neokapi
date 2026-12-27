@@ -114,7 +114,7 @@ func (d Description) supports(op Op) *Error {
 			// A format kapi writes back, whose translations kapi keeps
 			// in files of their own.
 			return &Error{Code: CodeUnsupported, Capability: string(op.Kind),
-				Message: fmt.Sprintf("kapi removes a translation from its file only by taking out the block that holds it, and the %s writer takes no block out of a file; give the translation new content with set_content instead", d.Format)}
+				Message: fmt.Sprintf("kapi removes a translation from its file only by taking out the block that contains it, and the %s writer takes no block out of a file; give the translation new content with set_content instead", d.Format)}
 		}
 		return &Error{Code: CodeUnsupported, Capability: string(op.Kind),
 			Message: fmt.Sprintf("the %s format does not support %s; describe the format to see what it supports", d.Format, op.Kind)}

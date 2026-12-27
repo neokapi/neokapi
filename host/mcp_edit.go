@@ -42,9 +42,9 @@ const mcpProjectArg = "the project this call acts on: its kapi.yaml, its root di
 type readBlocksInput struct {
 	Doc      string   `json:"doc" jsonschema:"the document: a path inside the project, relative to its root or absolute, or outside a project a path under the server's working directory; container!entry is an archive member; the file of a translation reads that edition of its source"`
 	Blocks   []string `json:"blocks,omitempty" jsonschema:"only these blocks, by the block key a read reports; empty reads every block"`
-	Editions []string `json:"editions,omitempty" jsonschema:"translations kept in files of their own to show beside each block, such as fr or de; the editions the document holds itself are always shown"`
+	Editions []string `json:"editions,omitempty" jsonschema:"translations kept in files of their own to show beside each block, such as fr or de; the editions in the document itself are always shown"`
 	Cursor   string   `json:"cursor,omitempty" jsonschema:"continue a read: the next value of the page before"`
-	Limit    int      `json:"limit,omitempty" jsonschema:"the most blocks a page holds (default 100, at most 1000)"`
+	Limit    int      `json:"limit,omitempty" jsonschema:"the most blocks on a page (default 100, at most 1000)"`
 	Project  string   `json:"project,omitempty"`
 }
 
@@ -68,7 +68,7 @@ var readBlocksOutputSchema = json.RawMessage(`{"type":"object","properties":{` +
 	`"ref":{"type":"object","description":"the reference to copy into an operation's at"},` +
 	`"rev":{"type":"string","description":"the revision to send as if_match"},` +
 	`"text":{"type":"string","description":"the content, inline codes as <x id=\"…\"/> placeholders"},` +
-	`"codes":{"type":"object","description":"each inline code by the id its placeholder shows: kind, type, attributes, the attributes set_attribute can change, and equiv and disp, labels naming what the code stands for; an edit keeps a code by its placeholder, never by its label"},` +
+	`"codes":{"type":"object","description":"each inline code by the id its placeholder shows: kind, type, attributes, the attributes set_attribute can change, and equiv and disp, labels for the meaning of the code; an edit keeps a code by its placeholder, never by its label"},` +
 	`"structures":{"type":"array","description":"each plural or select, with the path that reaches it and the text of each branch"},` +
 	`"editions":{"type":"object","description":"the block's other editions by key: rev, text, status, basis and stale, each one's plurals and selects as structures, and its codes where they differ from the block's"},` +
 	`"ops":{"type":"array","items":{"type":"string"},"description":"the operations the block accepts"}}}},` +
@@ -106,12 +106,12 @@ func registerEditMCPTools(server *mcp.Server, a *App) {
 		Name:         "read_blocks",
 		InputSchema:  readSchema,
 		OutputSchema: readBlocksOutputSchema,
-		Description: "Read a document's blocks, a page at a time: the read leg of apply_edits. Each block carries ref " +
+		Description: "Read a document's blocks, a page at a time: the read leg of apply_edits. Each block has ref " +
 			"(doc, block and edition) to copy into an operation's at, rev to send as its if_match, and text with inline " +
 			"codes as <x id=\"…\"/> placeholders, which an edit keeps. codes lists each code by the id its placeholder shows, " +
 			"with its type and attributes; structures lists each plural or select with the path that reaches a branch and " +
 			"the branch's text; editions lists the block's translations with their revision, text and status; ops lists the " +
-			"operations the block accepts. A page holds up to limit blocks: pass next back as cursor for the following page. " +
+			"operations the block accepts. A page contains up to limit blocks: pass next back as cursor for the following page. " +
 			"A cursor from a document that changed since is rejected as stale; read it again from the start. Reads the " +
 			"document as apply_edits writes it, through the format and configuration the project binds.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in readBlocksInput) (*mcp.CallToolResult, any, error) {
@@ -124,7 +124,7 @@ func registerEditMCPTools(server *mcp.Server, a *App) {
 		InputSchema:  applyEditsInputSchema(),
 		OutputSchema: json.RawMessage(changeschema.ResultSchema()), // generated, and frozen with the request's
 		Description: "Apply a kapi.change/v1 change set: the one write verb. Each content operation addresses one edition " +
-			"of one block with at, the ref read_blocks reports, and carries if_match, the rev you read. Several operations " +
+			"of one block with at, the ref read_blocks reports, and has if_match, the rev you read. Several operations " +
 			"may change one block, each with the rev you read. set_content replaces the text (keep the <x id=\"…\"/> " +
 			"placeholders; with if_match \"absent\" and an edition it creates that translation, which is how a translation's " +
 			"file is written), replace_text changes part of it by find (placeholder text, as read_blocks shows it), by start " +
@@ -138,10 +138,10 @@ func registerEditMCPTools(server *mcp.Server, a *App) {
 			"that moved since you read it is rejected as stale with its current revision and text, an edit that drops, " +
 			"invents or unbalances an inline code or flattens a plural is rejected as guard, an edit that introduces a " +
 			"failing term or voice finding is rejected as gate_failed with the findings (rewrite the wording in them and " +
-			"resend; only a person can override), and every other operation reports not_applied. Each rejection carries a " +
+			"resend; only a person can override), and every other operation reports not_applied. Each rejection has a " +
 			"code and the field at fault: re-read, fix the operation and resend. Status partial means some of it landed: a " +
 			"write interrupted after some documents were written (docs lists them), or a store operation rejected after the " +
-			"content was written, which carries its error. Re-read the documents before you send more. mode preview computes " +
+			"content was written, which includes its error. Re-read the documents before you send more. mode preview computes " +
 			"and checks the change set and returns a diff per document without writing. " +
 			"A source edit lists the translations it made stale under invalidates. Every operation is recorded as yours, " +
 			"the calling agent's, in this server's session. Writing a term, a content-memory pair or a field of kapi.yaml and " +
@@ -261,7 +261,7 @@ func (a *App) applyEditsMCP(ctx context.Context, actor change.Actor, args json.R
 // returns the rest, the change set, as JSON.
 func splitProjectArg(args json.RawMessage) (string, []byte, *change.Error) {
 	if len(bytes.TrimSpace(args)) == 0 {
-		return "", nil, &change.Error{Code: change.CodeInvalid, Message: "the call carries no change set; send the envelope with its ops"}
+		return "", nil, &change.Error{Code: change.CodeInvalid, Message: "the call has no change set; send the envelope with its ops"}
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(args, &fields); err != nil {

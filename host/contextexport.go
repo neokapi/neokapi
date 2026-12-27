@@ -84,7 +84,7 @@ func (a *App) ExportProjectContext(ctx context.Context, projectPath, out string)
 }
 
 // ErrNoContext reports a project whose context holds nothing to export yet.
-var ErrNoContext = errors.New("this project's context holds nothing to export yet")
+var ErrNoContext = errors.New("this project's context contains nothing to export yet")
 
 // ProjectContextPackage packs the project's context, with its whole history,
 // as a context package (kpz.KindContext): the layout a context backend keeps,
@@ -166,7 +166,7 @@ type ContextFileImport struct {
 // FormatText renders the import for a reader.
 func (r ContextFileImport) FormatText(w io.Writer) error {
 	if r.Merged == 0 {
-		_, err := fmt.Fprintf(w, "%s holds nothing this project does not already hold.\n", DisplayName(r.Path))
+		_, err := fmt.Fprintf(w, "%s contains nothing this project does not already have.\n", DisplayName(r.Path))
 		return err
 	}
 	_, err := fmt.Fprintf(w, "Merged %s from %s.\n",
@@ -201,7 +201,7 @@ func (a *App) ImportContextPackage(ctx context.Context, projectPath string, pkg 
 	case pkg.Kind != kpz.KindContext:
 		return res, fmt.Errorf("%s is a %s package; `kapi store import` reads a context file, which `kapi store export` writes", name, pkg.Kind)
 	case len(pkg.Layout) == 0:
-		return res, fmt.Errorf("%s holds no context operations. A context file from an earlier kapi carried the stores rather than their history; export it again with this version", name)
+		return res, fmt.Errorf("%s contains no context operations. A context file from an earlier kapi contained the stores rather than their history; export it again with this version", name)
 	}
 	layout, err := project.LayoutFor(projectPath)
 	if err != nil {
@@ -216,7 +216,7 @@ func (a *App) ImportContextPackage(ctx context.Context, projectPath string, pkg 
 		objs = append(objs, workspace.Object{Name: l.Path, Data: l.Data})
 	}
 	if other := layoutProject(objs); other != "" && other != string(w.Key()) {
-		return res, fmt.Errorf("%s holds the context of project %s, and this project is %s. Import it in a checkout of that project", name, other, w.Key())
+		return res, fmt.Errorf("%s contains the context of project %s, and this project is %s. Import it in a checkout of that project", name, other, w.Key())
 	}
 	mem, err := workspace.NewMemoryRemote(name, objs...)
 	if err != nil {

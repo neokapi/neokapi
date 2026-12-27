@@ -133,7 +133,7 @@ export function MapView({
                   "map info: grid",
                 )
               : t(
-                  "Shapes come from Natural Earth. A place is filled by the records within it and hatched where a record at a wider place holds.",
+                  "Shapes come from Natural Earth. A place is filled by the records within it and hatched where a record at a wider place applies.",
                   "map info: shapes",
                 )
           }

@@ -50,11 +50,11 @@ export const northseaProject: Lab = {
       id: "recipe",
       title: "The project manifest",
       narration:
-        "Three collections select files by pattern and bind each to a point: northsea/docs, northsea/app and northsea/landing. The API reference and the changelog sit inside the documentation collection and take a point of their own, because a published record reads differently from a procedure.",
+        "Three collections select files by pattern and bind each to a point: northsea/docs, northsea/app and northsea/landing. The API reference and the changelog are inside the documentation collection and have a point of their own, because a published record reads differently from a procedure.",
       command: "cat kapi.yaml",
       expect: ["collections:", "northsea/reference"],
       notice: ["channel:"],
-      note: "A point is where content sits in the project: a product and a channel. What governs content is bound at the point, so two files at the same point are held to the same voice.",
+      note: "A point is the place of content in the project: a product and a channel. What governs content is bound at the point, so the same voice applies to two files at the same point.",
     },
     {
       id: "ls",
@@ -76,7 +76,7 @@ export const northseaProject: Lab = {
       id: "inspect",
       title: "Every block has an address",
       narration:
-        "kapi inspect prints the blocks the reader found. Each carries a ref, the document and the block's place in it, and a rev, the revision of its text. Every later step, from a check finding to an edit, refers to content this way.",
+        "kapi inspect prints the blocks the reader found. Each has a ref, the document and the block's place in it, and a rev, the revision of its text. Every later step, from a check finding to an edit, refers to content this way.",
       command: "kapi inspect docs/berths.md | head -40",
       expect: ['"doc": "docs/berths.md"', '"rev":'],
       look: { file: "docs/berths.md", view: "blocks" },
@@ -85,7 +85,7 @@ export const northseaProject: Lab = {
       id: "keyed",
       title: "Keyed formats",
       narration:
-        "In a catalog the key is the block's name: nav.plan, plan.title. The same model holds a Markdown paragraph and a JSON string, so one check, one edit and one translation step serve both.",
+        "In a catalog the key is the block's name: nav.plan, plan.title. The same model represents a Markdown paragraph and a JSON string, so one check, one edit and one translation step serve both.",
       command: "kapi inspect app/strings.en.json | head -24",
       expect: ['"block": "nav.plan"'],
       look: { file: "app/strings.en.json", view: "blocks" },
@@ -97,7 +97,7 @@ export const northseaProject: Lab = {
         "The reader for each format parses into this model, and its writer puts the content back around the text that changed, byte for byte. The list is the engine's own: what it reads, what it writes, and how faithfully.",
       command: "kapi formats",
       expect: ["markdown", "openxml"],
-      note: "The format reference pages carry the evidence behind each row.",
+      note: "The format reference pages contain the evidence behind each row.",
     },
   ],
   tryNext: [
@@ -133,7 +133,7 @@ export const northseaContext: Lab = {
       id: "voice",
       title: "The house voice",
       narration:
-        "A voice profile holds tone, style and constraints. A channel below it bends the register per surface: instructional in the documentation, warmer on the landing page. The vocabulary stays in force everywhere.",
+        "A voice profile contains tone, style and constraints. A channel below it bends the register per surface: instructional in the documentation, warmer on the landing page. The vocabulary stays in force everywhere.",
       command: "head -32 context/voice.yaml",
       expect: ["tone:", "constraints:"],
     },
@@ -175,7 +175,7 @@ export const northseaContext: Lab = {
       id: "search",
       title: "What do we call this",
       narration:
-        "The second question. Northsea renamed a place alongside from mooring to berth, and the answer carries both halves: the word to use, the retired word that only reports, and the one field on the wire that keeps the old spelling because it is part of a published contract.",
+        "The second question. Northsea renamed a place alongside from mooring to berth, and the answer has both halves: the word to use, the retired word that only reports, and the one field on the wire that keeps the old spelling because it is part of a published contract.",
       command: "kapi context search mooring",
       expect: ["deprecated", "mooring_id"],
       notice: ["deprecated", "admitted"],
@@ -184,7 +184,7 @@ export const northseaContext: Lab = {
       id: "search-berth",
       title: "Where a word lands",
       narration:
-        "Ask for the preferred word to see where it is used: a count, and every block that carries it, as of the last extraction.",
+        "Ask for the preferred word to see where it is used: a count, and every block that contains it, as of the last extraction.",
       command: "kapi context search berth | head -8",
       expect: ["used", "block(s)"],
     },
@@ -222,7 +222,7 @@ export const northseaChecks: Lab = {
       id: "gate",
       title: "Run the gate",
       narration:
-        "Run the configured checks the way you run tests. One finding fails: a forbidden word on the landing page. Four report: a retired word the documentation still carries, which the terms mark deprecated rather than forbidden. Exit code 3 is the gate: at least one finding fails.",
+        "Run the configured checks the way you run tests. One finding fails: a forbidden word on the landing page. Four report: a retired word the documentation still contains, which the terms mark deprecated rather than forbidden. Exit code 3 is the gate: at least one finding fails.",
       command: "kapi check",
       exit: 3,
       expect: ["FAILS", "REPORTS", "seamless", "mooring"],
@@ -233,7 +233,7 @@ export const northseaChecks: Lab = {
       id: "json",
       title: "The shape CI reads",
       narration:
-        "The same run in machine shape. Each finding carries its rule, whether it fails, the file and block it sits at, and the replacement, which is what a pull-request check and an assistant both read.",
+        "The same run in machine shape. Each finding has its rule, whether it fails, its file and block, and the replacement, which is what a pull-request check and an assistant both read.",
       command:
         "kapi check --json --jq '.findings[] | {rule, fails, file: .location.file, suggestion}'",
       exit: 3,
@@ -302,9 +302,9 @@ export const northseaChecks: Lab = {
     },
     {
       id: "status",
-      title: "Where the project stands",
+      title: "The status of the project",
       narration:
-        "One line for the source axis. A monolingual project has no per-language standing to report.",
+        "One line for the source axis. A monolingual project has no per-language status to report.",
       command: "kapi status",
       expect: ["source"],
     },

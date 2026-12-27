@@ -591,7 +591,7 @@ export function ReviewPlanSteps({
               {plan.policy.settle === "held" && (
                 <p>
                   {t(
-                    "{count, plural, one {Held until the context is decided: # decision is still open.} other {Held until the context is decided: # decisions are still open.}}",
+                    "{count, plural, one {The approval waits until the context is decided: # decision is still open.} other {The approval waits until the context is decided: # decisions are still open.}}",
                     { count: plan.policy.contextOpen },
                   )}
                 </p>
@@ -627,7 +627,7 @@ export function ReviewPlanSteps({
           className="text-muted-foreground text-sm"
         >
           {t(
-            "{count, plural, one {# {language} translation is held until the context is decided.} other {# {language} translations are held until the context is decided.}}",
+            "{count, plural, one {# {language} translation waits until the context is decided.} other {# {language} translations wait until the context is decided.}}",
             { count: l.held, language: getDisplayName(l.locale) },
           )}
         </p>

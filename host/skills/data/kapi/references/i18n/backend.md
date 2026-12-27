@@ -43,7 +43,7 @@ everything works, nothing is automatic.
   kapi pseudo-translate active.en.json --target-lang qps
   kapi translate translate.fr.json --target-lang fr -o active.fr.json
   ```
-- **Footguns:** `goi18n extract` only sees `i18n.Message` struct literals, so
+- **Footguns:** `goi18n extract` only finds `i18n.Message` struct literals, so
   strings written another way are invisible, and there is no template
   extraction; per-request `i18n.Localizer` plumbing through `context` is on you.
 
@@ -79,7 +79,7 @@ improved its workflow.
 
 ## .NET (.resx / IStringLocalizer): T3, warn first
 
-**Warn the user: .NET has no extraction (X=3, so the T3 stands), and
+**Warn the user: .NET has no extraction (X=3, so the T3 applies), and
 `string.Format` has NO plural engine.** "1 item(s)" is the default failure
 mode of a stock .NET app.
 

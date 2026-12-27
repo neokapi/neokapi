@@ -137,7 +137,7 @@ func RenderVoiceBrief(p *VoiceProfile) string {
 	b.WriteString("\n")
 
 	briefList(&b, "Avoid:", brief.Avoid)
-	briefList(&b, "Every document carries:", brief.Requires)
+	briefList(&b, "Every document contains:", brief.Requires)
 	if brief.Comments != "" {
 		fmt.Fprintf(&b, "\nCode comments: %s\n", brief.Comments)
 	}

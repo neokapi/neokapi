@@ -20,7 +20,7 @@ parameters:
     help: |
       A marker placed before the pseudo-translated text. The default shade
       marker makes the segment boundary visible so untranslated, concatenated,
-      or clipped strings stand out.
+      or clipped strings are easy to find.
     values: "string (default `▒ `)"
   suffix:
     description: Characters appended to each translated segment.

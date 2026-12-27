@@ -113,7 +113,7 @@ the operation is rejected as stale, with the current content, and an edit that
 would drop, invent or unbalance an inline code is rejected as guard. When any
 operation is rejected, nothing is written.
 
-"doc" is the path of the document as given. A document holds one edition, in the
+"doc" is the path of the document as given. A document has one edition, in the
 language of its file or directory name (locales/nb.json, or docs/de/guide.md
 beside docs/en/guide.md), else in the source language; --out FILE writes the
 one edition a change set adds to a document, a translation of it, to FILE. With no project nothing checks an edit

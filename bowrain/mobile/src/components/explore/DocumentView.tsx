@@ -197,7 +197,7 @@ function Reading({
         }}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          <Text className="text-muted-foreground px-5 text-base">The file holds no text.</Text>
+          <Text className="text-muted-foreground px-5 text-base">The file contains no text.</Text>
         }
         ListFooterComponent={
           read.readingAfter ? (

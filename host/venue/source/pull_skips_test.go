@@ -113,7 +113,7 @@ func TestPullSkips_ReportsOneLinePerCollectionAndReason(t *testing.T) {
 	assert.Len(t, got, 4)
 	assert.Equal(t,
 		"pull: skipped 2 item(s) of collection app in 2 language(s): no file in this checkout matches their pattern, as for files this checkout did not generate; the server keeps them\n"+
-			"pull: skipped 1 item(s) of collection docs in 1 language(s): the server still holds them, and other files under their pattern are here, so their source files are gone from this checkout\n",
+			"pull: skipped 1 item(s) of collection docs in 1 language(s): the server still has them, and other files under their pattern are here, so their source files are gone from this checkout\n",
 		out.String())
 }
 

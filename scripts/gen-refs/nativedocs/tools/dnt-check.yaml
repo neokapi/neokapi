@@ -5,7 +5,7 @@ overview: |
   The **Do-Not-Translate Check** tool guards terms that must reach the target
   unchanged: product names, trademarks, code identifiers. For each configured
   term that appears in the source as a whole word, it verifies the term is
-  present verbatim in the target; when it is missing, the block carries a
+  present verbatim in the target; when it is missing, the block gets a
   finding that fails the check (the "the AI translated your product name" case). It is
   read-only: it annotates findings and never rewrites content.
 

@@ -526,7 +526,7 @@ function goneSentence(at: PassageAddress, refusal: ChangeError): string {
     case "doc":
       return t("{doc} is no longer in the project.", { doc });
     case "block":
-      return t("{doc} no longer holds this text.", { doc });
+      return t("{doc} no longer contains this text.", { doc });
     case "edition":
       return t("{doc} is not written in this language.", { doc });
     default:

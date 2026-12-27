@@ -509,7 +509,7 @@ func TestPull_ReportsAKeptTranslationItCanNoLongerTry(t *testing.T) {
 			assert.Equal(t, "help/fr.json", u.File)
 			assert.Equal(t, "topic", u.Block)
 			assert.Contains(t, u.Reason, "would be dropped", "with the reason it was refused for")
-			assert.Contains(t, u.Reason, "cannot be tried again and is no longer held")
+			assert.Contains(t, u.Reason, "cannot be tried again and is no longer in the list")
 			assert.Empty(t, p.kept())
 
 			res, err = p.conn.Pull(ctx, venueconn.PullOptions{})

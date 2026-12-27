@@ -12,12 +12,12 @@ overview: |
   and keeps the sequence number and timecode as block properties so the
   writer can reconstruct the cue. Sequence numbers, timecodes, and the
   blank-line separators are non-translatable structure: they are
-  carried in the skeleton and round-trip unchanged. Multi-line cues
+  kept in the skeleton and round-trip unchanged. Multi-line cues
   preserve their internal line breaks in the block text, so a wrapped
   caption stays wrapped.
 limitations:
   - Timecodes are preserved verbatim, not adjusted; retiming for a longer or shorter translation is out of scope.
-  - SubRip styling tags inside cue text (for example `<i>…</i>` or `{\an8}`) are carried as part of the block text rather than parsed into inline codes.
+  - SubRip styling tags inside cue text (for example `<i>…</i>` or `{\an8}`) are kept as part of the block text rather than parsed into inline codes.
 processingNotes:
   - One translatable block per cue; the sequence number and timecode ride along as block properties (`sequence`, `timecode`).
   - With a skeleton store active, sequence numbers, timecodes, and separators are stored as skeleton text for byte-exact round-trips, including the original LF / CRLF line endings.

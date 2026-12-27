@@ -364,7 +364,7 @@ func (r *applyRun) route(ctx context.Context) error {
 					op.At.Edition = *info.Edition
 				case op.At.Edition.Canonical() != info.Edition.Canonical():
 					r.refuse(i, &Error{Code: CodeInvalid, Field: "at/edition",
-						Message: fmt.Sprintf("%s holds edition %s of %s; address edition %s through %s", raw, keyText(*info.Edition), info.Doc, keyText(op.At.Edition), info.Doc)})
+						Message: fmt.Sprintf("%s contains edition %s of %s; address edition %s through %s", raw, keyText(*info.Edition), info.Doc, keyText(op.At.Edition), info.Doc)})
 					continue
 				}
 				op.At.Doc = info.Doc
@@ -405,11 +405,11 @@ func (r *applyRun) plan(ctx context.Context, p *docPlan) {
 		case PlaceNone:
 			why := place.Why
 			if why == "" {
-				why = fmt.Sprintf("the document holds one edition, and outside a project there is no file for another. To write it, copy %s to the file the translation goes in and edit the copy, "+
+				why = fmt.Sprintf("the document has one edition, and outside a project there is no file for another. To write it, copy %s to the file the translation goes in and edit the copy, "+
 					"or work in a project whose kapi.yaml has a target file for it", p.info.Doc)
 			}
 			r.refuse(i, &Error{Code: CodeUnsupported, Capability: "edition",
-				Message: fmt.Sprintf("edition %s of %s has nowhere to live: %s", keyText(op.At.Edition), p.info.Doc, why)})
+				Message: fmt.Sprintf("edition %s of %s has no file: %s", keyText(op.At.Edition), p.info.Doc, why)})
 			continue
 		case PlaceOwnFile:
 			if !slices.ContainsFunc(p.want.Editions, func(k model.EditionKey) bool { return k.Canonical() == op.At.Edition.Canonical() }) {
@@ -635,12 +635,12 @@ func (r *applyRun) reachesFile(p *docPlan, st Staged) {
 		}
 		// What the file holds of the edition, as the read before the change
 		// found it: nothing, or the content the change was to replace.
-		holds := "the file holds no such edition"
+		holds := "the file contains no such edition"
 		switch {
 		case ch.Before != nil && ch.After == nil:
-			holds = "the file still holds the edition"
+			holds = "the file still has the edition"
 		case ch.Before != nil:
-			holds = "the file still holds the edition as it was before the change"
+			holds = "the file still has the edition as it was before the change"
 		}
 		for _, i := range p.changeOps[ci] {
 			if r.res.Ops[i].Status == OpRefused {

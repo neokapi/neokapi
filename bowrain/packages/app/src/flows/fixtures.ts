@@ -32,7 +32,7 @@ export const sampleTools: ToolInfo[] = [
   {
     name: "term-check",
     display_name: "Term check",
-    description: "Hold the wording to the terms store.",
+    description: "Check the wording against the terms store.",
     category: "validate",
   },
   {

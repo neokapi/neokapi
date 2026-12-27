@@ -178,7 +178,7 @@ func indexObjects(ctx context.Context, root string) (*gitObjects, error) {
 		}
 	}
 	if len(unmerged) > 0 {
-		return nil, fmt.Errorf("the index holds unmerged paths, and no single version of them to check: %s. Resolve the conflict and stage the result",
+		return nil, fmt.Errorf("the index contains unmerged paths, and no single version of them to check: %s. Resolve the conflict and stage the result",
 			strings.Join(unmerged, ", "))
 	}
 	return objects, nil

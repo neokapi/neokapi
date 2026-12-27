@@ -244,7 +244,7 @@ func TestSubmittedPoint_Narrows(t *testing.T) {
 		point   map[string]string
 		wantErr string
 	}{
-		{"widening is refused", "norway/a.md", map[string]string{"market": "nordics"}, "a note may narrow where it holds, never widen it"},
+		{"widening is refused", "norway/a.md", map[string]string{"market": "nordics"}, "a note may narrow where it applies, never widen it"},
 		{"another country is refused", "nordic/a.md", map[string]string{"market": "de"}, "--widen-to market"},
 		{"a value off a closed axis", "plain/a.md", map[string]string{"audience": "children"}, `"children" is not one of its values`},
 		{"an unknown geo value", "plain/a.md", map[string]string{"market": "atlantis"}, "is not a place. A place is world"},

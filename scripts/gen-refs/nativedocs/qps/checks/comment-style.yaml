@@ -5,15 +5,15 @@
 # A check, not a registry tool: the voice profile at a comment's point configures it.
 # The rule ids are held to the ones core/check.SourceChecks reports.
 displayName: Ćöḿḿéñť Šťýĺé
-description: Ĥöĺḋ ťĥé ćöḿḿéñťš îñ šöüŕćé ḟîĺéš ťö ťĥé šéñťéñćé àñḋ ćöḿḿéñť ŵöŕḋ ĺîḿîťš à ṽöîćé ṕŕöḟîĺé šéťš ḟöŕ ťĥéḿ.
+description: Ćĥéćḱ ťĥé ćöḿḿéñťš îñ šöüŕćé ḟîĺéš àĝàîñšť ťĥé šéñťéñćé àñḋ ćöḿḿéñť ŵöŕḋ ĺîḿîťš à ṽöîćé ṕŕöḟîĺé šéťš ḟöŕ ťĥéḿ.
 rules:
   - id: comment.sentence-length
     severity: minor
-    reports: A sentence in a comment holds more words than the limit under `style.comments` in the voice profile. Over the minor limit the finding is minor; over the major limit it is major. The finding points at the sentence inside its comment and quotes it.
+    reports: A sentence in a comment has more words than the limit under `style.comments` in the voice profile. Over the minor limit the finding is minor; over the major limit it is major. The finding points at the sentence inside its comment and quotes it.
     fix: Split the sentence, or cut the words it does not need.
   - id: comment.length
     severity: major
-    reports: A comment holds more words than the limit for what it documents. The doc comment of a package or module, a declaration's doc comment and every other comment each have a limit of their own.
+    reports: A comment has more words than the limit for what it documents. The doc comment of a package or module, a declaration's doc comment and every other comment each have a limit of their own.
     fix: Shorten the comment, or move what it explains to the documentation it belongs in.
   - id: comment.density
     severity: major
@@ -21,8 +21,8 @@ rules:
     fix: Cut the comments the change adds to what the code needs, or raise the ratio in the voice profile.
 overview: |
   Ťĥé **Ćöḿḿéñť Šťýĺé** ćĥéćḱ ŕéàḋš ťĥé ćöḿḿéñťš à ćöḿḿéñť ĺàýéŕ ĺöćàťéš àñḋ
-  ĥöĺḋš ťĥéḿ ťö ťĥé ĺîḿîťš üñḋéŕ `style.comments` îñ ťĥé ṽöîćé ṕŕöḟîĺé àť ťĥé
-  ṕöîñť ťĥé ćöḿḿéñťš šîť àť. À ṕŕöḟîĺé ŵîťĥöüť ťĥàť šéćťîöñ šéťš ñö ĺîḿîťš,
+  ćöḿṕàŕéš ťĥéḿ ŵîťĥ ťĥé ĺîḿîťš üñḋéŕ `style.comments` îñ ťĥé ṽöîćé ṕŕöḟîĺé àť
+  ťĥé ṕöîñť öḟ ťĥé ćöḿḿéñťš. À ṕŕöḟîĺé ŵîťĥöüť ťĥàť šéćťîöñ šéťš ñö ĺîḿîťš,
   àñḋ ťĥé ćĥéćḱ ŕéṕöŕťš îťš àñàĺýžéŕš àš ñöť ŕéq̇üéšťéḋ.
 
   - `comment.sentence-length`: à šéñťéñćé öṽéŕ ťĥé ḿîñöŕ ŵöŕḋ ĺîḿîť îš à ḿîñöŕ
@@ -33,8 +33,8 @@ overview: |
     ćöḿḿéñť àñḋ éṽéŕý öťĥéŕ ćöḿḿéñť éàćĥ ĥàṽé à ĺîḿîť öḟ ťĥéîŕ öŵñ.
   - `comment.density`: îñ à ćĥéćḱ šćöṕéḋ ťö à ḋîḟḟ, à ćĥàñĝé ťĥàť àḋḋš àť ĺéàšť
     ťĥé ḿîñîḿüḿ ñüḿḃéŕ öḟ ćöḿḿéñť ĺîñéš ťö à ḟîĺé, àñḋ ḿöŕé ćöḿḿéñť ĺîñéš ḟöŕ
-    éàćĥ ćöḋé ĺîñé ťĥàñ ťĥé ŕàťîö àĺĺöŵš, îš à ḿàĵöŕ ḟîñḋîñĝ. À ĺîñé ĥöĺḋîñĝ à
-    ćöḿḿéñť àñḋ ñöťĥîñĝ éĺšé îš à ćöḿḿéñť ĺîñé, à ĺîñé ĥöĺḋîñĝ àñýťĥîñĝ öüťšîḋé
+    éàćĥ ćöḋé ĺîñé ťĥàñ ťĥé ŕàťîö àĺĺöŵš, îš à ḿàĵöŕ ḟîñḋîñĝ. À ĺîñé ŵîťĥ à
+    ćöḿḿéñť àñḋ ñöťĥîñĝ éĺšé îš à ćöḿḿéñť ĺîñé, à ĺîñé ŵîťĥ àñýťĥîñĝ öüťšîḋé
     à ćöḿḿéñť îš à ćöḋé ĺîñé, àñḋ ťĥé ṕàćḱàĝé ḋöć ćöḿḿéñť, à ḋîŕéćťîṽé àñḋ à
     ḃĺàñḱ ĺîñé ćöüñť àš ñéîťĥéŕ.
 
@@ -43,13 +43,13 @@ overview: |
   šéñťéñćé ḃŕéàḱ éñḋš à šéñťéñćé àť éṽéŕý ĺîñé ḃŕéàḱ. À ḃĺàñḱ ĺîñé, à ĺîñé öḟ
   ćöḋé, àñḋ à ḋîṽîḋéŕ ĺîñé šüćĥ àš `── Section ──` éñḋ à šéñťéñćé, àñḋ à
   ḋîṽîḋéŕ'š ťîťĺé îš à šéñťéñćé öḟ îťš öŵñ. À ĥéàḋîñĝ, à ĺîšť îťéḿ àñḋ à
-  ḋöćüḿéñťàťîöñ ťàĝ šüćĥ àš `@param` éàćĥ šťàŕť öñé. À ŵöŕḋ ĥöĺḋš à ĺéťťéŕ öŕ à
-  ḋîĝîť, šö à ćöḋé šṕàñ, à ŕéḟéŕéñćé, à ĺîñḱ öŕ à ḋàšĥ šťàñḋîñĝ àĺöñé îš ñéṽéŕ
+  ḋöćüḿéñťàťîöñ ťàĝ šüćĥ àš `@param` éàćĥ šťàŕť öñé. À ŵöŕḋ ćöñťàîñš à ĺéťťéŕ öŕ à
+  ḋîĝîť, šö à ćöḋé šṕàñ, à ŕéḟéŕéñćé, à ĺîñḱ öŕ à ḋàšĥ öñ îťš öŵñ îš ñéṽéŕ
   ćöüñťéḋ.
 limitations:
-  - Ŕéàḋš ćöḿḿéñťš öñĺý; ťĥé ḃĺöćḱš à ḟöŕḿàť ŕéàḋéŕ éẋťŕàćťš àŕé ñéṽéŕ ĥéĺḋ ťö ćöḿḿéñť ĺîḿîťš.
+  - Ŕéàḋš ćöḿḿéñťš öñĺý; ćöḿḿéñť ĺîḿîťš ñéṽéŕ àṕṕĺý ťö ťĥé ḃĺöćḱš à ḟöŕḿàť ŕéàḋéŕ éẋťŕàćťš.
   - "Ñééḋš ťĥé ÜÀẊ 29 šéñťéñćé ḃŕéàḱ, ŵĥîćĥ à ḃüîĺḋ ŵîťĥöüť ÎĆÜ ĺàćḱš. Ťĥé šéñťéñćé ćĥéćḱ ťĥéñ ḋîḋ ñöť ŕüñ, àñḋ ťĥé ŕüñ îš ñöť à ṕàšš."
-  - "Ćöüñťš ŵöŕḋš ḃý ŵĥîťéšṕàćé, šö à ĺàñĝüàĝé ŵŕîťťéñ ŵîťĥöüť šṕàćéš ḃéťŵééñ ŵöŕḋš îš ĥéĺḋ ťö ťĥé ĺîḿîťš àš öñé ĺöñĝ ŵöŕḋ ṕéŕ šťŕéťćĥ."
+  - "Ćöüñťš ŵöŕḋš ḃý ŵĥîťéšṕàćé, šö îñ à ĺàñĝüàĝé ŵŕîťťéñ ŵîťĥöüť šṕàćéš ḃéťŵééñ ŵöŕḋš éàćĥ šťŕéťćĥ ćöüñťš àš öñé ĺöñĝ ŵöŕḋ."
 processingNotes:
   - "Éàćĥ àñàĺýžéŕ ćàťćĥéš ćàñàŕîéš ḃüîĺť ḟŕöḿ ťĥé ĺîḿîťš îñ ḟöŕćé ḃéšîḋé éṽéŕý ḟîĺé. Ťĥé ŵŕàṕṕéḋ šéñťéñćé ćàñàŕý îš öñé šéñťéñćé öṽéŕ ťĥŕéé ĺîñéš, šö à ćĥéćḱ ťĥàť éñḋš à šéñťéñćé àť à ĺîñé ḃŕéàḱ ḿîššéš îť."
   - "Îñ à ćĥéćḱ šćöṕéḋ ťö à ḋîḟḟ, ťĥé ĺîḿîťš àṕṕĺý ťö ťĥé ćöḿḿéñťš ťĥé ćĥàñĝé ťöüćĥéḋ."

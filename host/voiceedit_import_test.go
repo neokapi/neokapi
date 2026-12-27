@@ -116,7 +116,7 @@ func TestVoiceEdit_SurvivesTheNextImport(t *testing.T) {
 	assert.Equal(t, ".kapi/voice.yaml", edited.AuthoredIn, "the edit names the file it leaves as it was")
 	var out bytes.Buffer
 	require.NoError(t, edited.FormatText(&out))
-	assert.Contains(t, out.String(), ".kapi/voice.yaml still holds the profile as it was")
+	assert.Contains(t, out.String(), ".kapi/voice.yaml still contains the profile as it was")
 	writes := voiceWrites(t, main)
 
 	// The same checkout, again: its file has not changed since it read it.

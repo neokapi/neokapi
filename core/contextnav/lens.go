@@ -625,7 +625,7 @@ func termsLens(ctx context.Context, src Sources, scope *lensScope, req LensReque
 	}
 	ans.Measures = append(ans.Measures, "Term uses are as of the last extraction.")
 	if len(tallies) == 0 {
-		ans.Notes = append(ans.Notes, "No block in this view uses a term the terms store holds.")
+		ans.Notes = append(ans.Notes, "No block in this view uses a term from the terms store.")
 	}
 	return nil
 }
@@ -796,7 +796,7 @@ func voicesLens(ctx context.Context, src Sources, scope *lensScope, ans *LensSum
 		}
 	}
 	if total := sumBlocks(scope.files); governed < total {
-		ans.Notes = append(ans.Notes, fmt.Sprintf("%d of %d blocks sit where no voice is bound.", total-governed, total))
+		ans.Notes = append(ans.Notes, fmt.Sprintf("%d of %d blocks are at a point with no voice.", total-governed, total))
 	}
 	if len(byVoice) == 0 {
 		ans.Notes = append(ans.Notes, "No voice profile governs the content in this view.")

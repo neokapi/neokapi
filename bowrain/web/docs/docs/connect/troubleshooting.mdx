@@ -3,7 +3,7 @@ title: When a push or pull stops
 sidebar_label: When a push or pull stops
 sidebar_position: 8
 description: What kapi prints when a push or pull stops or leaves something out, why, and what you do next.
-keywords: [kapi, push, pull, conflict, rejected, held back, not written, approvals not accepted, replace settings, kapi.yaml changed]
+keywords: [kapi, push, pull, conflict, rejected, not written, approvals not accepted, replace settings, kapi.yaml changed]
 ---
 
 import { KapiLink } from "@neokapi/docs-shared";
@@ -17,11 +17,11 @@ sign-in are under [Troubleshooting](/server/troubleshooting).
 | --- | --- |
 | `push … was not applied` or `The server is still applying push …` | [Is the push stored?](#when-a-push-is-finished) |
 | `kapi.yaml was changed here and on the server` or `the settings in kapi.yaml were changed on the server` | [`kapi.yaml` changed on both sides](#when-kapi-yaml-changed-on-both-sides) |
-| `The server holds other project settings than kapi.yaml` | [The server has other settings](#replace-the-servers-settings) |
+| `The server has other project settings than kapi.yaml` | [The server has other settings](#replace-the-servers-settings) |
 | `You and … both changed the term …` | [You and a colleague changed the same thing](#both-changed) |
 | `… changes to the project's rules wait for approval` | [Rules that wait for approval](#rules-that-wait-for-approval) |
 | `… approvals not accepted for …` | [Which decisions count](#which-decisions-count) |
-| `… translations were held back` or `… translations were not written` | [Translations that are not written](#translations-that-are-not-written) |
+| `… translations were not written` | [Translations that are not written](#translations-that-are-not-written) |
 | `Left out … translations in your files` | [Translations a push leaves out](#translations-a-push-leaves-out) |
 | `Retired … files whose source is gone` or `Kept … files on the server` | [Files you deleted or moved](#files-you-deleted-or-moved) |
 | `Wrote the last known translations` or `Wrote no translations` | [When the server cannot be reached](/connect/ci#when-the-server-does-not-answer) |
@@ -43,7 +43,7 @@ You changed `kapi.yaml`, and somebody else's change to it reached the server
 first. The push sends nothing and prints what the server has:
 
 ```text
-kapi.yaml was changed here and on the server, and your kapi.yaml does not hold the server's change yet: on the server defaults.target_languages has "fr". Run `kapi pull` for a change made in Bowrain, or edit kapi.yaml, then push again
+kapi.yaml was changed here and on the server, and your kapi.yaml does not have the server's change yet: on the server defaults.target_languages has "fr". Run `kapi pull` for a change made in Bowrain, or edit kapi.yaml, then push again
 ```
 
 1. Bring that change into your `kapi.yaml`. `kapi pull` writes a change made in
@@ -64,7 +64,7 @@ the full history, or from a project somebody set up elsewhere. The push then
 sends your content, leaves the server's settings and prints:
 
 ```text
-The server holds other project settings than kapi.yaml (write 0vjz6xxqzy). It keeps its own, and nothing in kapi.yaml was sent.
+The server has other project settings than kapi.yaml (write 0vjz6xxqzy). It keeps its own, and nothing in kapi.yaml was sent.
   `kapi push --replace-settings` sends yours in their place. Add --dry-run to see what differs first.
 ```
 
@@ -213,10 +213,10 @@ The output has the file, the text and the reason.
 
 | Reported as | Why | What happens |
 | --- | --- | --- |
-| Held back | It lost or added a placeholder, a tag, a link or a plural | Your file keeps the text it had. In a new file that is the source. Fix the translation in Bowrain |
-| Held back | It was made from an earlier source, or a reviewer rejected it | Your file keeps the text it had until Bowrain has a new translation |
-| Held back | Your file has a translation that somebody approved | Yours stays until somebody approves or edits the one in Bowrain, or the source changes |
-| Held back | Your file has a translation that Bowrain never had | Yours stays. Enter it in Bowrain to keep it, or remove it from the file and pull again to take Bowrain's |
+| Not written | It lost or added a placeholder, a tag, a link or a plural | Your file keeps the text it had. In a new file that is the source. Fix the translation in Bowrain |
+| Not written | It was made from an earlier source, or a reviewer rejected it | Your file keeps the text it had until Bowrain has a new translation |
+| Not written | Your file has a translation that somebody approved | Yours stays until somebody approves or edits the one in Bowrain, or the source changes |
+| Not written | Your file has a translation that Bowrain never had | Yours stays. Enter it in Bowrain to keep it, or remove it from the file and pull again to take Bowrain's |
 | Not written | The file has no place for it, or `kapi.yaml` keeps that text out of translation | Every other translation is written |
 | Skipped | Its source file is not in this checkout | It is left out until the file is here |
 

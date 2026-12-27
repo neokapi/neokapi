@@ -22,8 +22,8 @@ describe("the languages on Home", () => {
   it("marks a language that is held back", () => {
     render(<HomeLanguages report={REPORT} onOpen={vi.fn()} />);
     const rows = document.querySelectorAll("[data-slot='home-language']");
-    expect(rows[0]).toHaveTextContent("Held back");
-    expect(rows[1]).not.toHaveTextContent("Held back");
+    expect(rows[0]).toHaveTextContent("Not shipping yet");
+    expect(rows[1]).not.toHaveTextContent("Not shipping yet");
   });
 
   it("draws nothing before the read answers, and says why it failed", () => {

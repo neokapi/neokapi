@@ -263,16 +263,16 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		}
 	}
 	if o.Totals.OutdatedFiles > 0 {
-		fmt.Fprintf(w, "\n  %d translated file(s) hold a text the source no longer has, or hold its texts in another order. "+
+		fmt.Fprintf(w, "\n  %d translated file(s) contain a text the source no longer has, or contain its texts in another order. "+
 			"The run writes them from the source again.\n", o.Totals.OutdatedFiles)
 	}
 	if o.Totals.Unanswered > 0 {
-		fmt.Fprintf(w, "\n  %d block(s) unanswered: they hold a target the project's content memory does not "+
+		fmt.Fprintf(w, "\n  %d block(s) unanswered: they have a target the project's content memory does not "+
 			"account for, so the pass drafts them (priced above) and the draft replaces what is on disk.\n",
 			o.Totals.Unanswered)
 	}
 	if o.Totals.Drafts > 0 {
-		fmt.Fprintf(w, "\n  %d block(s) served from stored AI translations: the project store already holds a translation "+
+		fmt.Fprintf(w, "\n  %d block(s) served from stored AI translations: the project store already contains a translation "+
 			"of their current source, made under the configuration and governing context this run would use, "+
 			"so the pass reuses it and calls no provider for them.\n", o.Totals.Drafts)
 	}

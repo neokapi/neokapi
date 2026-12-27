@@ -22,7 +22,7 @@ description: |
   MessageFormat pattern. Plain-text patterns extract as a single
   translatable Block; patterns with simple placeholders (`{0}`,
   `{name}`, `{name, type}`, `{name, type, style}`) extract as a single
-  Block whose source carries inline placeholder runs around the
+  Block whose source has inline placeholder runs around the
   literal text. Plural / select / selectordinal pickers split into one
   Block per branch body so each form can be translated independently;
   the picker scaffolding (`{count, plural, …}`, `{gender, select,
@@ -449,7 +449,7 @@ features:
     description: |
       ICU MessageFormat reserves `'` for syntactic escaping. `''`
       becomes a literal apostrophe; `'{...}'` (or `'#'` inside a
-      plural body) carries a literal sequence whose `{`, `}`, or `#`
+      plural body) contains a literal sequence whose `{`, `}`, or `#`
       characters are NOT interpreted as picker syntax. Both forms
       decode in the extracted source text — the writer re-encodes them
       on the way out so round-trip is preserved.
@@ -457,7 +457,7 @@ features:
       An apostrophe opens a quoted passage only when the character
       immediately after it is one ICU treats as syntax — `{`, `}`, `#`
       or `|`. Everywhere else an apostrophe is the apostrophe of
-      ordinary prose and stands for itself, so "Don't move {vessel}"
+      ordinary prose and is read as itself, so "Don't move {vessel}"
       leaves `{vessel}` an argument rather than swallowing it into a
       literal that runs to the end of the message. This is ICU's own
       DOUBLE_OPTIONAL mode, which upstream Okapi inherits by parsing

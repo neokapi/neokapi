@@ -402,7 +402,7 @@ func withoutRow(changes []contextop.VoiceChange) []contextop.VoiceChange {
 func (q VoiceQuestion) ask() string {
 	switch {
 	case q.Name == "":
-		return "Accept this change to a voice this project does not hold?"
+		return "Accept this change to a voice this project does not have?"
 	case q.Removes:
 		return "Remove the voice " + quoted(q.Name) + "?"
 	case q.Creates && !q.Missing:
@@ -426,9 +426,9 @@ func (q VoiceQuestion) Sentence() string {
 	what := "Edit the voice " + quoted(q.Name)
 	switch {
 	case q.Missing && q.Name == "":
-		what = "Edit a voice this project does not hold"
+		what = "Edit a voice this project does not have"
 	case q.Missing:
-		what += ", which this project does not hold"
+		what += ", which this project does not have"
 	}
 	// Accepting an edit of a voice the project lacks adds the voice, and its
 	// changes are then every field of it.
@@ -444,9 +444,9 @@ func (q VoiceQuestion) consequence() string {
 	case q.Refused != "":
 		return q.Refused
 	case q.Removes:
-		return "If you accept it: the project no longer holds this voice."
+		return "If you accept it: the project no longer has this voice."
 	case q.Creates:
-		return "If you accept it: the project holds this voice, and content follows it where kapi.yaml binds it."
+		return "If you accept it: the project has this voice, and content follows it where kapi.yaml binds it."
 	}
 	return "If you accept it: the voice reads as shown here, and drafts and checks that use it follow."
 }

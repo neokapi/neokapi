@@ -347,7 +347,7 @@ export default function ContextGraphLens({
             )}
             <ul className="kl-graph__legend" aria-label="Legend">
               <li className="kl-legend--content">content and its editions</li>
-              <li className="kl-legend--point">the point the content sits at</li>
+              <li className="kl-legend--point">the point of the content</li>
               <li className="kl-legend--voice">voice profile</li>
               <li className="kl-legend--terms">terms: preferred, deprecated, forbidden</li>
               <li className="kl-legend--memory">content memory</li>

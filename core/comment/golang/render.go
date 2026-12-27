@@ -87,7 +87,7 @@ func (Provider) Render(name string, src []byte, c layer.Comment, text string, op
 	if strings.TrimLeft(indent, " \t") != "" {
 		if len(lines) > 1 {
 			return nil, &layer.Refusal{Reason: layer.RefusedText,
-				Detail: "the comment follows code on its line and holds one line of text; a second line would be a comment of its own"}
+				Detail: "the comment follows code on its line and has one line of text; a second line would be a comment of its own"}
 		}
 		return []byte(marked(lines[0])), nil
 	}

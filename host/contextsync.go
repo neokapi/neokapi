@@ -553,7 +553,7 @@ func syncError(err error, verb string, queued int) error {
 			"%w\nNothing changed here at the %s. %s to be shared; run `kapi context sync` again when the backend is reachable",
 			err, verb, pluralUnit(queued, "operation waits", "operations wait")))
 	case errors.Is(err, workspace.ErrObjectExists):
-		return fmt.Errorf("%w\nThe backend holds a file this machine was about to write with other bytes. "+
+		return fmt.Errorf("%w\nThe backend has a file this machine was about to write with other bytes. "+
 			"That happens when two machines share one kapi data directory; give each machine its own", err)
 	}
 	return err

@@ -33,7 +33,7 @@ func TestCloseReportsASaveItCouldNotMakeWhileTheSyncLockIsHeld(t *testing.T) {
 	case err := <-got:
 		require.ErrorIs(t, err, filelock.ErrStillHeld)
 		assert.Contains(t, err.Error(), "could not save the checkout's sync state")
-		assert.Contains(t, err.Error(), "held its lock for more than 100ms")
+		assert.Contains(t, err.Error(), "kept it locked for more than 100ms")
 	case <-time.After(10 * time.Second):
 		t.Fatal("Close kept waiting for the held sync lock")
 	}

@@ -178,7 +178,7 @@ func (p *ContextImportPlan) expectShown(rel, digest string) error {
 		return nil
 	}
 	if shown, ok := p.digests[rel]; !ok || shown != digest {
-		return fmt.Errorf("%s changed after it was listed; run the import again to see what it holds now", rel)
+		return fmt.Errorf("%s changed after it was listed; run the import again to see what it contains now", rel)
 	}
 	return nil
 }

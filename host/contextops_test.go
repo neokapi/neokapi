@@ -316,7 +316,7 @@ func TestResettingBeforeASessionRestoresTheCheckExactly(t *testing.T) {
 		Actor: person, Project: recipeOf(root), Before: "s-nightly",
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "already stands as it did before s-nightly (reset #"+reset.Reset.Short+")")
+	assert.Contains(t, err.Error(), "is already as it was before s-nightly (reset #"+reset.Reset.Short+")")
 	relogged, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root)})
 	require.NoError(t, err)
 	assert.Len(t, relogged.Operations, len(logged.Operations), "no second reset is recorded")
@@ -794,6 +794,6 @@ func TestContextWidenOptions(t *testing.T) {
 	assert.Empty(t, ContextWidenOptions(optypes.SubjectTerm, contextop.Scope{Level: contextop.LevelWorkspace}),
 		"a rule answering workspace-wide has nowhere further to go")
 	assert.Equal(t, []string{"channel", "product"}, ContextWidenOptions(optypes.SubjectNote, scoped),
-		"a note holds within its project, so only its axes widen")
+		"a note applies within its project, so only its axes widen")
 	assert.Empty(t, ContextWidenOptions(optypes.SubjectNote, contextop.Scope{Level: contextop.LevelProject}))
 }

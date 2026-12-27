@@ -209,7 +209,7 @@ func TestStalenessGate_ThreeOutcomes(t *testing.T) {
 		assert.True(t, gate.Pass)
 		require.Len(t, gate.Findings, 1)
 		assert.False(t, gate.Findings[0].Fails)
-		assert.Contains(t, gate.Findings[0].Message, "1 targets carry no governing-context stamp")
+		assert.Contains(t, gate.Findings[0].Message, "1 targets have no governing-context stamp")
 	})
 
 	t.Run("a project with nothing produced is not judged at all", func(t *testing.T) {

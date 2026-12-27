@@ -68,7 +68,7 @@ features:
     name: String-element extraction
     description: |
       Each translatable <string name="…"> element becomes one Block in
-      document order, the @name carried on Block.Name.
+      document order, the @name stored in Block.Name.
     spec_refs:
       - "Android Developers — String resources: <string> (https://developer.android.com/guide/topics/resources/string-resource#String)"
     native_refs:

@@ -139,8 +139,8 @@ axes:
 	for _, id := range []string{"road", "two", "broken", "large"} {
 		assert.Nil(t, atlasPlace(t, atlas, id).Geometry, id)
 	}
-	assert.Contains(t, atlas.Notes, "places.road.shape: places/road.geojson holds a LineString, not a polygon, so the place has no outline.")
-	assert.Contains(t, atlas.Notes, "places.two.shape: places/two.geojson holds 2 features; a place's shape is one polygon feature, so the place has no outline.")
+	assert.Contains(t, atlas.Notes, "places.road.shape: places/road.geojson contains a LineString, not a polygon, so the place has no outline.")
+	assert.Contains(t, atlas.Notes, "places.two.shape: places/two.geojson contains 2 features; a place's shape is one polygon feature, so the place has no outline.")
 	assert.Contains(t, atlas.Notes, "places.broken.shape: places/broken.geojson is not GeoJSON, so the place has no outline.")
 	assert.Contains(t, atlas.Notes, "places.large.shape: places/large.geojson is larger than 1 MiB, so the place has no outline.")
 
@@ -175,10 +175,10 @@ func TestPolygonGeometry(t *testing.T) {
 		{"polygon", `{"type":"Polygon","coordinates":[[[0,0],[1,0],[0,1],[0,0]]]}`, `{"type":"Polygon","coordinates":[[[0,0],[1,0],[0,1],[0,0]]]}`, ""},
 		{"multipolygon", `{"type":"MultiPolygon","coordinates":[]}`, `{"type":"MultiPolygon","coordinates":[]}`, ""},
 		{"feature", `{"type":"Feature","geometry":{"type":"Polygon","coordinates":[]},"properties":{}}`, `{"type":"Polygon","coordinates":[]}`, ""},
-		{"feature without geometry", `{"type":"Feature","geometry":null}`, "", "holds a feature with no geometry"},
-		{"point", `{"type":"Point","coordinates":[0,0]}`, "", "holds a Point, not a polygon"},
-		{"polygon without coordinates", `{"type":"Polygon"}`, "", "holds a Polygon with no coordinates"},
-		{"empty collection", `{"type":"FeatureCollection","features":[]}`, "", "holds 0 features; a place's shape is one polygon feature"},
+		{"feature without geometry", `{"type":"Feature","geometry":null}`, "", "contains a feature with no geometry"},
+		{"point", `{"type":"Point","coordinates":[0,0]}`, "", "contains a Point, not a polygon"},
+		{"polygon without coordinates", `{"type":"Polygon"}`, "", "contains a Polygon with no coordinates"},
+		{"empty collection", `{"type":"FeatureCollection","features":[]}`, "", "contains 0 features; a place's shape is one polygon feature"},
 		{"not geojson", `[1,2]`, "", "is not GeoJSON"},
 		{"no type", `{}`, "", "is not GeoJSON"},
 	}

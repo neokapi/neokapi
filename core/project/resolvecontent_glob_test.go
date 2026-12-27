@@ -155,14 +155,14 @@ func TestResolveContent_BracesPastTheCapFailNamingTheCollection(t *testing.T) {
 	assert.Nil(t, files)
 	assert.Contains(t, err.Error(), `"Store"`)
 	assert.Contains(t, err.Error(), hugeBracePattern)
-	assert.Contains(t, err.Error(), "its braces stand for more than 4096 patterns")
+	assert.Contains(t, err.Error(), "its braces expand to more than 4096 patterns")
 	require.ErrorIs(t, err, path.ErrBadPattern)
 
 	items := []IteratedItem{{Collection: &proj.Collections[1], Item: proj.Collections[1].Content[0]}}
 	_, err = ExpandItems(proj, dir, items, GlobOptions{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `"Store"`)
-	assert.Contains(t, err.Error(), "its braces stand for more than 4096 patterns")
+	assert.Contains(t, err.Error(), "its braces expand to more than 4096 patterns")
 }
 
 // ExpandGlobs refuses a pattern past the cap as malformed.

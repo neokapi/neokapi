@@ -44,9 +44,9 @@ export function SlugReservationsRoute() {
   return (
     <PageContainer width="wide" className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Active workspace slug rename reservations. Each entry holds a slug for the configured grace
-        period (30 days) so it can&apos;t be reused for impersonation. Release a slug to free it for
-        immediate reuse.
+        Active workspace slug rename reservations. Each entry reserves a slug for the configured
+        grace period (30 days) so it can&apos;t be reused for impersonation. Release a slug to free
+        it for immediate reuse.
       </p>
 
       {released && (

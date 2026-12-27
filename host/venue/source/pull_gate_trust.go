@@ -80,7 +80,7 @@ func (g *pullGateFor) find(b *model.Block) (match string, own bool) {
 func (g *pullGateFor) admit(match string, b *model.Block, target []model.Run) ([]model.Run, *gateHold) {
 	local := b.SourceRuns()
 	if served, ok := g.served[match]; ok && runsKey(served) != runsKey(local) {
-		return nil, &gateHold{Rule: gateSource, Detail: "the server made this translation from a source other than the one this checkout holds"}
+		return nil, &gateHold{Rule: gateSource, Detail: "the server made this translation from a source other than the one in this checkout"}
 	}
 	if g.record != nil {
 		if hold := g.record(match, b); hold != nil {
@@ -313,7 +313,7 @@ func textMarkupDelta(src, tgt string) string {
 	if len(held) == 0 {
 		return ""
 	}
-	return "the translation's text holds markup its source's text does not: " + strings.Join(held, ", ")
+	return "the translation's text contains markup its source's text does not: " + strings.Join(held, ", ")
 }
 
 // markupOpenings are the spans of text that open like markup: from each "<"

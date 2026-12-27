@@ -285,7 +285,7 @@ func (d linkDoubt) findings(other otherText, file string) []check.Finding {
 		}
 		message := fmt.Sprintf("Translation (%s) links to %s, the address of the same words %s. The original links to %s", d.locale, is.Address, where, own.Address)
 		if own.Picture {
-			message = fmt.Sprintf("Translation (%s) shows the picture %s, which stands beside the same words %s. The original shows %s", d.locale, is.Address, where, own.Address)
+			message = fmt.Sprintf("Translation (%s) shows the picture %s, which is next to the same words %s. The original shows %s", d.locale, is.Address, where, own.Address)
 		}
 		out = append(out, check.Finding{
 			Category: categoryWrongAddress, Message: message, Suggestion: own.Address, OriginalText: is.Address,

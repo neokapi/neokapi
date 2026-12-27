@@ -98,7 +98,7 @@ func TestFileHome_ALayoutThatPairsTheBlocks(t *testing.T) {
 		{"a text the file has no place for writes the file again", known, map[string]string{"Wear a vest.": "Weste tragen."},
 			"Weste tragen.\n\nBoot festmachen.\n\nListe unterschreiben.\n", ""},
 		{"a file that cannot be written again refuses it", fixed, map[string]string{"Wear a vest.": "Weste tragen."},
-			before, "holds no block that pairs with"},
+			before, "contains no block that pairs with"},
 		{"a guessed pair refuses the change", guessed, map[string]string{"Moor the boat.": "Boot vertäuen."},
 			before, filepath.ToSlash("de/guide.md")},
 		{"a text that might be the one of a guess refuses it", guessed, map[string]string{"Sign the list.": "Bitte unterschreiben."},

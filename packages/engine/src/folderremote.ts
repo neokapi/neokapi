@@ -83,7 +83,7 @@ async function readFile(file: FolderFile): Promise<Uint8Array> {
 const sameBytes = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((v, i) => v === b[i]);
 
-/** An error the engine reads as "the remote already holds that object with other bytes". */
+/** An error the engine reads as "the remote already has that object with other bytes". */
 function objectExists(name: string): Error {
   const e = new Error(`${name} is already in the folder with other bytes`);
   e.name = "ObjectExists";

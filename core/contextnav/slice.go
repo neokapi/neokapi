@@ -352,11 +352,11 @@ func mapSlice(ctx context.Context, src Sources, cat blockstore.Catalog, req MapR
 		ans.Measures = append(ans.Measures, "settled counts the translatable blocks of files with nothing stale, awaiting review or over a limit.")
 	}
 	if len(rows) == 0 {
-		ans.Notes = append(ans.Notes, capitalize(src.venue())+" holds no extracted content yet.")
+		ans.Notes = append(ans.Notes, capitalize(src.venue())+" has no extracted content yet.")
 	} else if len(files) == 0 {
 		ans.Notes = append(ans.Notes, "No file matches every filter.")
 	} else if group != GroupCollection && group != GroupFile && len(distinct[group]) == 0 {
-		ans.Notes = append(ans.Notes, fmt.Sprintf("No file in this slice sits on the %s axis.", group))
+		ans.Notes = append(ans.Notes, fmt.Sprintf("No file in this slice is on the %s axis.", group))
 	}
 	return nil
 }

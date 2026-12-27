@@ -22,7 +22,7 @@ func TestCheckFileMCP_AFileWithNoContentDidNotRun(t *testing.T) {
 	assert.Equal(t, check.VerdictDidNotRun, report.Verdict)
 	assert.Equal(t, check.CauseNothingToCheck, report.DidNotRunCause)
 	assert.Equal(t, []check.NoContentFile{{Path: "pictures.docx", Properties: true}}, report.Target.NoContent)
-	assert.Equal(t, []string{"pictures.docx holds no text kapi can read, only properties such as its title"}, report.DidNotRun)
+	assert.Equal(t, []string{"pictures.docx contains no text kapi can read, only properties such as its title"}, report.DidNotRun)
 
 	_, report, err = app.checkFileMCP(t.Context(), checkFileInput{File: "a.txt"})
 	require.NoError(t, err)

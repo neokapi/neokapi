@@ -64,8 +64,8 @@ features:
     name: Tables → cell grid
     description: |
       A table becomes a Group of row Groups; each non-empty grid cell becomes a
-      cell Block. column/row-header cells carry the table-header role; the rest
-      carry table-cell. Cells are ordered by (row, column) offset.
+      cell Block. column/row-header cells have the table-header role; the rest
+      have table-cell. Cells are ordered by (row, column) offset.
     spec_refs:
       - "docling-core TableItem / TableData / TableCell"
     examples:

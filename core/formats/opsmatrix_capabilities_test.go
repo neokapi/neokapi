@@ -123,7 +123,7 @@ func capabilityMatrix() []capFixture {
 				{name: "a link inside a link", block: "We use the", mark: &capMark{find: "ingredients", typ: "link:hyperlink", attrs: map[string]string{"href": "https://x.example/"}},
 					refused: change.CodeUnsupported, reason: "inside another link"},
 				{name: "the document title holds no markup", block: "Fresh ingredients", mark: &capMark{find: "Fresh", typ: "fmt:bold"},
-					refused: change.CodeUnsupported, reason: "holds no markup"},
+					refused: change.CodeUnsupported, reason: "cannot contain markup"},
 				// A paragraph wrapped over lines, with a quote and a bare
 				// ampersand: a change to its codes keeps the line breaks,
 				// the indentation and the characters as the document
@@ -134,7 +134,7 @@ func capabilityMatrix() []capFixture {
 				{name: "bold in a wrapped paragraph", block: "Order the", mark: &capMark{find: "Friday", typ: "fmt:bold"},
 					from: `before Friday,`, to: `before <strong>Friday</strong>,`},
 				{name: "a link inside a link the markup holds", block: "Big title", mark: &capMark{find: "Big", typ: "link:hyperlink", attrs: map[string]string{"href": "https://x.example/"}},
-					refused: change.CodeUnsupported, reason: "sits inside an <a> element"},
+					refused: change.CodeUnsupported, reason: "is inside an <a> element"},
 				// A link target that runs code where the page is read is
 				// refused, however it is written or added. A link the
 				// document already holds is read, kept and replaced.

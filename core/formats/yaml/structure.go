@@ -193,7 +193,7 @@ func (d *yamlDoc) find(i int, path string) (*yamlEntry, error) {
 		return nil, err
 	}
 	if e.val.Kind != yamlv3.ScalarNode {
-		return nil, format.StructureErrorf(i, format.StructureUnsupported, "%s holds no text value, so no block is there", path)
+		return nil, format.StructureErrorf(i, format.StructureUnsupported, "%s has no text value, so no block is there", path)
 	}
 	if _, ok := d.ownLine(e.key); !ok {
 		return nil, format.StructureErrorf(i, format.StructureUnsupported, "the key %s shares its line with something before it, such as a sequence item's dash", path)
@@ -513,7 +513,7 @@ func (d *yamlDoc) top(i int, path string, anchor *yamlEntry) (*yamlMapping, erro
 		return nil, nil
 	case 1:
 	default:
-		return nil, format.StructureErrorf(i, format.StructureUnsupported, "the file holds %d documents; name the key the new one goes beside", len(d.roots))
+		return nil, format.StructureErrorf(i, format.StructureUnsupported, "the file contains %d documents; name the key the new one goes beside", len(d.roots))
 	}
 	root := d.roots[0]
 	if (root.Kind == yamlv3.ScalarNode && root.Value == "") || (root.Kind == yamlv3.DocumentNode && len(root.Content) == 0) {

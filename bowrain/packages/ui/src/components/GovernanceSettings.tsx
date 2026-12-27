@@ -221,7 +221,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
             {overrides && (
               <SettingsRow
                 label="Workspace role overrides"
-                help="The permissions a workspace role carries; blank keeps the built-in default."
+                help="The permissions of a workspace role; blank keeps the built-in default."
               >
                 <ul className="flex flex-col gap-2">
                   {roles.map((role) => (

@@ -54,7 +54,7 @@ func AdoptPluginDir(src, target string) error {
 			}
 		}
 		if rerr := os.Remove(dest); rerr != nil {
-			return fmt.Errorf("adopt %s: %s holds no plugin kapi can load and is not empty, so the earlier install stays: %w", src, dest, rerr)
+			return fmt.Errorf("adopt %s: %s contains no plugin kapi can load and is not empty, so the earlier install stays: %w", src, dest, rerr)
 		}
 	}
 	if err := checkPath(src); err != nil {
@@ -65,7 +65,7 @@ func AdoptPluginDir(src, target string) error {
 			return err
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
-			return fmt.Errorf("%s is a link; an installed plugin holds none", path)
+			return fmt.Errorf("%s is a link; an installed plugin has none", path)
 		}
 		if !d.IsDir() && !d.Type().IsRegular() {
 			return fmt.Errorf("%s is not a regular file", path)
@@ -169,7 +169,7 @@ func copyPluginTree(from, to *os.Root) error {
 			return err
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
-			return fmt.Errorf("%s is a link; an installed plugin holds none", rel)
+			return fmt.Errorf("%s is a link; an installed plugin has none", rel)
 		}
 		if d.IsDir() {
 			return to.Mkdir(rel, 0o755)

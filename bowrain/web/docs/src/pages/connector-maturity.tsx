@@ -127,7 +127,7 @@ export default function ConnectorMaturity() {
             {translate({
               id: "connectorMaturity.intro",
               message:
-                "A connector moves content between a workspace and the system that holds it. Each row shows an operation and the test that runs it against a fixture endpoint. Check a failed or unverified operation before your team relies on it.",
+                "A connector moves content between a workspace and the system that stores it. Each row shows an operation and the test that runs it against a fixture endpoint. Check a failed or unverified operation before your team relies on it.",
             })}
           </p>
           <p className={styles.date}>

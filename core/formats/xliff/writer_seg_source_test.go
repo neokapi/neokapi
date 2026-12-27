@@ -155,7 +155,7 @@ func TestWriter_ASegSourceEditThatChangesTheSegmentsIsRefused(t *testing.T) {
 			edit: func(runs []model.Run) ([]model.Run, []model.Span) {
 				return runs[:1], []model.Span{{ID: "s1", Range: at(0, 1)}}
 			},
-			reason: "not divided into the segments the file holds for it",
+			reason: "not divided into the segments the file has for it",
 		},
 		{
 			name: "a segment added",
@@ -166,7 +166,7 @@ func TestWriter_ASegSourceEditThatChangesTheSegmentsIsRefused(t *testing.T) {
 					{Props: ignorable, Range: at(3, 4)}, {ID: "s3", Range: at(4, 5)},
 				}
 			},
-			reason: "not divided into the segments the file holds for it",
+			reason: "not divided into the segments the file has for it",
 		},
 		{
 			name: "a run added under the spans as read",
@@ -273,6 +273,6 @@ func TestWriter_ASourceThatDiffersFromItsSegSourceIsRefusedEdited(t *testing.T) 
 	refusal, ok := format.AsBlockRefusal(err)
 	require.True(t, ok, "the error names the unit: %v", err)
 	assert.Equal(t, "1", refusal.BlockID)
-	assert.Contains(t, err.Error(), "the file holds more for it than the content it was read as")
+	assert.Contains(t, err.Error(), "the file has more for it than the content it was read as")
 	assert.Empty(t, out, "nothing is written")
 }

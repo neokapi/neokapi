@@ -194,7 +194,7 @@ of rows that each lead to one place. It contains:
 - **Needs you**, a row for each project where suggestions wait
 - **What changed**, the newest sessions of the log across the projects
 - **Projects**, at the side
-- **Holds in every project**, under the projects, shown only while the
+- **Applies in every project**, under the projects, shown only while the
   workspace has a rule
 - **Get started**, which comes first on an empty workspace
 
@@ -229,7 +229,7 @@ counts, and only Assistants and Sharing show the second.
 Open opens the first checkout that still exists. The row's menu contains the
 other checkouts, Copy path and Remove. The tooltip on the name shows the
 first checkout's path. A project whose checkouts are all gone is marked, and
-opens on its context alone. **Holds in every project** lists the rules applied to
+opens on its context alone. **Applies in every project** lists the rules applied to
 the workspace (`WorkspaceRules`). Each rule shows the project it was decided
 in and how it came into force. These rules are stored in the workspace's own
 rule table, which every project on this machine reads.
@@ -668,7 +668,7 @@ questions in the same order:
 | --- | --- |
 | A name | "Which spelling should the project use?": each form with the blocks and files of the project's source that use it, most used first, and **Other…** for a form the person types |
 | A word, a note or a content-memory pair | "Keep this as a rule?", with no options |
-| A disagreement | "Which one holds?" (or "Which spelling should the project use?" for two names): one option per side, each with who suggested it, its blocks and files, and the effect of keeping it |
+| A disagreement | "Which one applies?" (or "Which spelling should the project use?" for two names): one option per side, each with who suggested it, its blocks and files, and the effect of keeping it |
 
 Below the options, a line states the effect of keeping the selected one:
 the blocks a check would then report, and where the rule applies ("If you keep

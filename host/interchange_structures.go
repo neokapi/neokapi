@@ -45,6 +45,6 @@ func writeHeldWarning(w io.Writer, source string, labels []string) {
 	if len(labels) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "Warning: extract: %s: left out %d message(s) holding a plural or select (%s): "+
-		"an XLIFF or PO entry carries one branch of each; %s\n", source, len(labels), strings.Join(labels, ", "), warnStructures)
+	fmt.Fprintf(w, "Warning: extract: %s: left out %d message(s) with a plural or select (%s): "+
+		"an XLIFF or PO entry contains one branch of each; %s\n", source, len(labels), strings.Join(labels, ", "), warnStructures)
 }

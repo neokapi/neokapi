@@ -96,8 +96,8 @@ export function ContextScanReview(props: ContextScanReviewProps) {
       <div data-testid="context-scan-review" className="space-y-2">
         <h2 className="text-sm font-semibold">Nothing to review</h2>
         <p className="text-xs text-muted-foreground">
-          The scan finished but proposed no voice. That usually means the sources held too little
-          readable text. Add pasted text, pages, or files and scan again.
+          The scan finished but proposed no voice. That usually means the sources contained too
+          little readable text. Add pasted text, pages, or files and scan again.
         </p>
       </div>
     );
@@ -413,7 +413,7 @@ function ContextScanReviewEditor({
         {createsFirstProject && (
           <p data-testid="context-scan-first-project" className="text-sm text-muted-foreground">
             This workspace has no project yet. Approving creates its first project, named for the
-            workspace, to hold the profile and the terms.
+            workspace, and puts the profile and the terms in it.
           </p>
         )}
 

@@ -43,11 +43,11 @@ describe("CoordinatesEditor", () => {
         value={{}}
         onChange={vi.fn()}
         axes={axes}
-        emptyText="Every collection sits at the project's own point."
+        emptyText="Every collection is at the project's own point."
         note="product comes from a collection's channel."
       />,
     );
-    expect(screen.getByText("Every collection sits at the project's own point.")).toBeTruthy();
+    expect(screen.getByText("Every collection is at the project's own point.")).toBeTruthy();
     expect(screen.getByText("product comes from a collection's channel.")).toBeTruthy();
     expect(screen.queryAllByTestId("coordinate-row")).toHaveLength(0);
   });

@@ -37,11 +37,11 @@ func (o ResolveOutput) FormatText(w io.Writer) error {
 	case o.Refused != "":
 		fmt.Fprintf(w, "The rebase of %s was rejected, and nothing was settled: %s\n", o.Doc, o.Refused)
 	case o.Action == "discard":
-		fmt.Fprintf(w, "Discarded the version of %s that did not land; the document stands as it was.\n", o.Doc)
+		fmt.Fprintf(w, "Discarded the version of %s that did not land; the document stays as it was.\n", o.Doc)
 	case len(o.Contested) == 0:
-		fmt.Fprintf(w, "Rebased the version of %s that did not land: %d change(s) carried over, nothing left to decide.\n", o.Doc, o.Carried)
+		fmt.Fprintf(w, "Rebased the version of %s that did not land: %d change(s) applied, nothing left to decide.\n", o.Doc, o.Carried)
 	default:
-		fmt.Fprintf(w, "Rebased the version of %s that did not land: %d change(s) carried over; %s changed in both, left to decide.\n",
+		fmt.Fprintf(w, "Rebased the version of %s that did not land: %d change(s) applied; %s changed in both, left to decide.\n",
 			o.Doc, o.Carried, strings.Join(o.Contested, ", "))
 		fmt.Fprintf(w, "Next: %s\n", o.Next)
 	}

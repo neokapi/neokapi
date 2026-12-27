@@ -166,7 +166,7 @@ func (a *App) kpzSeed(ctx context.Context, c *kpzCache, key string) (workhome.Se
 	// A skeleton names each block and keeps none of its source text, so a
 	// document the KPZ carries as a skeleton alone has nothing to edit.
 	return workhome.Seeded{}, false, &change.Error{Code: change.CodeUnsupported, Capability: "source",
-		Message: fmt.Sprintf("%s carries %s as a skeleton without its text; extract it again with --with-source to edit it", filepath.Base(c.meta.KpzPath), src.Name)}
+		Message: fmt.Sprintf("%s contains %s as a skeleton without its text; extract it again with --with-source to edit it", filepath.Base(c.meta.KpzPath), src.Name)}
 }
 
 // syncKpzEdits brings the cache's copy of every source document edited

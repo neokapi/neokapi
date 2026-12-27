@@ -53,7 +53,7 @@ func (o TermsExpandOutput) FormatText(w io.Writer) error {
 	case o.Written:
 		fmt.Fprintf(w, "\n%d term(s) expanded in %s. Review the diff before committing.\n", o.Changed, o.Target)
 	default:
-		fmt.Fprintf(w, "\n%s already carries these forms.\n", o.Target)
+		fmt.Fprintf(w, "\n%s already has these forms.\n", o.Target)
 	}
 	return nil
 }

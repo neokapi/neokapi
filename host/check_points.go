@@ -470,7 +470,7 @@ func (o checkRunOptions) voiceConflicts(blocks []*model.Block, file string) []ch
 		out = append(out, check.Diagnostic{
 			Rule:     RulePointsVoiceConflict,
 			Check:    "voice",
-			Message:  fmt.Sprintf("The block sits at points that bind different voice profiles: %s. It is checked under each.", strings.Join(at, ", ")),
+			Message:  fmt.Sprintf("The block is at points that bind different voice profiles: %s. It is checked under each.", strings.Join(at, ", ")),
 			Location: check.Location{File: DisplayName(file), Block: blockKey(b)},
 			Metadata: map[string]string{"points": strings.Join(points, ",")},
 		})

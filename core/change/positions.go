@@ -220,7 +220,7 @@ func notInText(seq []model.Run, find string, p parsedFind, path model.RunPath, f
 	e := &Error{Code: CodeNotFound, Field: field + "/find", Message: notInSequence(find, path, seq),
 		Searched: &Searched{Path: path, Text: model.RunsEditText(seq)}}
 	if k, ok := unknownToken(p, seq); ok {
-		e.Message = fmt.Sprintf("%q contains %s, a code %s does not hold", find, k, searchedName(path))
+		e.Message = fmt.Sprintf("%q contains %s, a code %s does not have", find, k, searchedName(path))
 		return e
 	}
 	var branches []string

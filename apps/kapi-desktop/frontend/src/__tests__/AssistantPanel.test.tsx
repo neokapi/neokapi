@@ -190,7 +190,7 @@ describe("rules files", () => {
     const none = document.querySelector<HTMLElement>("[data-slot='rules-files-none']")!;
     expect(within(none).getByText("No rules files")).toBeInTheDocument();
     expect(
-      within(none).getByText("The project's context holds no rules yet, so kapi writes no file."),
+      within(none).getByText("The project's context has no rules yet, so kapi writes no file."),
     ).toBeInTheDocument();
   });
 });

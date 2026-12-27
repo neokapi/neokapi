@@ -119,7 +119,7 @@ export function PlacePane({ scope, wider, chips, rows, onDrill, onHighlight }: P
                   >
                     <span className="truncate">
                       {id === WORLD
-                        ? t("Held everywhere", "map pane: records at the world")
+                        ? t("Applies everywhere", "map pane: records at the world")
                         : placeName(atlas, id)}
                     </span>
                     <span className="font-mono text-xs tabular-nums">
@@ -191,7 +191,7 @@ export function PlacePane({ scope, wider, chips, rows, onDrill, onHighlight }: P
             <span className="flex-1" />
             <span className="w-10 text-right">{t("Here", "map pane column: records within")}</span>
             <span className="w-10 text-right">
-              {t("Held", "map pane column: records held through a wider place")}
+              {t("Wider", "map pane column: records that apply through a wider place")}
             </span>
             {onDrill && <span className="w-6" />}
           </div>

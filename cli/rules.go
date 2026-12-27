@@ -161,7 +161,7 @@ of the project, where it applies. The id at the end of a line is what
 kapi rules keep, drop and narrow take.
 
 With more than 50 rules, the groups share 50 lines and the last line counts
-the rules left out. --all lists every rule; --json always carries every rule.`,
+the rules left out. --all lists every rule; --json always includes every rule.`,
 		Example: "  kapi rules list\n  kapi rules list --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -235,10 +235,10 @@ func newRulesNarrowCmd(a *App) *cobra.Command {
 		Use:   "narrow <id> --to <collection|folder>",
 		Short: "Limit a kept rule to one collection, given by name or by a folder",
 		Long: `Limit a kept rule to one collection. Give the collection, or a folder: a
-folder stands for the collection its files belong to, and the rule then holds
-in that whole collection. The rule holds at the profile, channel and coordinates
-the collection sits at, and in every collection that shares them. A folder
-whose files sit at the project's own point has no coordinate to set it
+folder means the collection its files belong to, and the rule then applies
+in that whole collection. The rule applies at the profile, channel and coordinates
+the collection is at, and in every collection that shares them. A folder
+whose files are at the project's own point has no coordinate to set it
 apart, and kapi rejects it.`,
 		Example: "  kapi rules narrow 0n794e2gk7 --to docs\n  kapi rules narrow 0n794e2gk7 --to web/src",
 		Args:    cobra.ExactArgs(1),

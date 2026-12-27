@@ -6,8 +6,8 @@ overview: |
   The **Apple String Catalog** format reads `.xcstrings` files, the default
   string-resource container for iOS, macOS, and other Apple-platform projects
   since Xcode 15. Unlike legacy `.strings`/`.stringsdict`, a single catalog
-  holds the source language and every translation in one JSON document,
-  carrying per-locale state (`new`, `translated`, `needs_review`),
+  contains the source language and every translation in one JSON document,
+  with per-locale state (`new`, `translated`, `needs_review`),
   developer comments, and plural / device / substitution variations.
 
   Each string becomes one block. The source is the string in the source
@@ -38,7 +38,7 @@ parameters:
       that is already in the catalog keeps its state.
     values: "String (default `translated`)"
 processingNotes:
-  - One file holds the source language and all translations, and each block has the string in every language.
+  - One file contains the source language and all translations, and each block has the string in every language.
   - Each plural category (CLDR), device (iphone/ipad/mac/…) and form of a substitution is a block of its own. A language that lacks the form gets it when it is translated.
   - Xcode builds a string either by plural category or by device. If a language varies a string by device and the source varies it by plural category, kapi rejects that translation and reports the string.
   - The state of each translation stays as it is. A catalog's `needs_review` or `translated` is not an approval in kapi.

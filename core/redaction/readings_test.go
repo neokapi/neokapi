@@ -101,7 +101,7 @@ func TestEgress_RefusesATextThatStillHoldsAValue(t *testing.T) {
 	_, err := NewEgress(p, entry).Redact(context.Background(), []string{block})
 	var held *HeldError
 	require.ErrorAs(t, err, &held)
-	assert.Equal(t, "docs/page.json, text 4: the request still holds a value a redaction rule withholds, so kapi did not send it", err.Error())
+	assert.Equal(t, "docs/page.json, text 4: the request still contains a value a redaction rule withholds, so kapi did not send it", err.Error())
 
 	var left LeftOut
 	assert.True(t, left.Take(err))

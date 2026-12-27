@@ -48,8 +48,8 @@ the voice profiles, the wording already approved, and the record of who approved
 it.
 
 Name a .kpz written by "kapi store export" to merge it instead, the way
-"kapi context sync" merges what others shared: everything it carries that this
-project does not hold, with its history.
+"kapi context sync" merges what others shared: everything in it that this
+project does not have, with its history.
 
 This is the one command that opens those files. Everything else reads from the
 store, so what you read here is in force for every checkout of this project on
@@ -61,13 +61,13 @@ With no path it reads the project's own ".kapi" directory. Name a path to read
 another checkout's directory instead, when you are bringing an existing
 project's context across.
 
-It lists the files it would read and what each carries (term concepts,
+It lists the files it would read and what each contains (term concepts,
 content-memory entries, voice profiles and their word rules, approvals from
 the decision record) and prompts you before reading. With no terminal attached it
 reads nothing unless --yes is given.
 
-Running it twice changes nothing. Everything is matched by the identity the file
-carries, so a second read finds the content of the file already in the store.
+Running it twice changes nothing. Everything is matched by its identity in the
+file, so a second read finds the content of the file already in the store.
 A file whose bytes have not moved since this checkout read it is skipped;
 --force reads it anyway.`,
 		Example: "  kapi store import\n" +
@@ -130,11 +130,11 @@ it applied to the whole workspace, and write them again from the history of
 every change.
 
 Every change to a project's context is recorded in that history with what it
-wrote, so the store holds nothing the history does not. Rebuilding gives the
+wrote, so the store contains nothing the history does not. Rebuilding gives the
 same store the changes left behind. Use it when the store is damaged, or after
 changes from another machine were merged in.
 
-With --checkpoint it keeps a copy of the store as it stands afterwards, so the
+With --checkpoint it keeps a copy of the store as it is afterwards, so the
 next rebuild starts there and replays only the changes after it.`,
 		Example: "  kapi store rebuild\n" +
 			"  kapi store rebuild --checkpoint",
@@ -165,13 +165,13 @@ func newStoreExportCmd(a *App) *cobra.Command {
 term, voice profile and approved wording, with the history that produced them,
 and a checkpoint so reading it back is fast.
 
-It is the backup, and the way to carry a project's context to a machine that
+It is the backup, and the way to copy a project's context to a machine that
 cannot reach the place it is shared. "kapi store import <file>.kpz" merges it
 the way "kapi context sync" merges what others shared, so reading one file
-twice, or into a machine that already holds part of it, changes nothing more.
+twice, or into a machine that already has part of it, changes nothing more.
 
 Withheld originals are never in it: they stay on this machine. The rules you
-applied to every project are in it, and hold on the machine that reads it.`,
+applied to every project are in it, and apply on the machine that reads it.`,
 		Example: "  kapi store export -o context.kpz\n" +
 			"  kapi store export -o backups/acme-context.kpz --json",
 		Args: cobra.NoArgs,
@@ -198,11 +198,11 @@ func newStoreLocalesCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "locales",
 		Short: "Report the locale each stored row is filed under",
-		Long: `Report the locale spelling every stored row carries, and whether it
+		Long: `Report the locale spelling every stored row has, and whether it
 is the one lookups use.
 
 A row filed under a spelling no lookup uses is never matched. The term, the
-approved wording or the overlay it holds reads as absent, which looks exactly
+approved wording or the overlay in it reads as absent, which looks exactly
 like content nobody has worked on yet.
 
 kapi files every row under the spelling lookups use as it writes it. A

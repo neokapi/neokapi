@@ -158,7 +158,7 @@ func formatRecordLine(r RecordAbsorbResult) string {
 		line += fmt.Sprintf("; %d pair(s) whose source was rewritten since the translation was written", r.Superseded)
 	}
 	if r.Guessed > 0 {
-		line += fmt.Sprintf("; %d translation(s) not added, because their files hold more or fewer texts than the sources "+
+		line += fmt.Sprintf("; %d translation(s) not added, because their files contain more or fewer texts than the sources "+
 			"and no record shows which belong together", r.Guessed)
 	}
 	return line + formatContestedSources(r.ContestedSources)
@@ -1356,7 +1356,7 @@ func (a *App) approvalPoint(proj *project.KapiProject, cache map[[2]string]strin
 	}
 	gov, err := proj.ResolveGovernanceFor(a.GovernancePointFor(rf.Collection, rf.Relative))
 	if err != nil {
-		return "", fmt.Errorf("resolve the point %s sits at: %w", rf.Relative, err)
+		return "", fmt.Errorf("resolve the point of %s: %w", rf.Relative, err)
 	}
 	p := memory.NewPoint(gov.Profile, gov.Channel, rf.Collection)
 	cache[channel] = p

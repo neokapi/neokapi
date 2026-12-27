@@ -28,7 +28,7 @@ func TestMergeServerLs_SaysWhyNoPluginServesTheProject(t *testing.T) {
 	a.MergeServerLs(cmd, recipe, proj, out, nil)
 
 	assert.False(t, out.HasSync)
-	assert.Contains(t, stderr.String(), "no per-file sync standing")
+	assert.Contains(t, stderr.String(), "no per-file sync status")
 	assert.Contains(t, stderr.String(), "is not installed")
 	assert.Contains(t, stderr.String(), "kapi plugin install bowrain")
 

@@ -75,7 +75,7 @@ func newFormatsExplainCmd(a *App) *cobra.Command {
 		Short: "Show which format reads a file, and why",
 		Long: `Resolve each file the way a run does and report the decision: the format
 that reads it, the engine the format belongs to (native, or a plugin such as
-okapi-bridge), the rule that chose the engine, the engines consulted in order
+okapi-bridge), the rule that selected the engine, the engines consulted in order
 and every format registered for the file's extension.
 
 The kapi.yaml in scope supplies its declared plugins, its engine preference

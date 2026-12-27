@@ -150,7 +150,7 @@ config:
     description: |
       Per-element rule map. Each key is an element name (or a regex
       surrounded by single quotes) and each value is a rule object
-      carrying `rule_types` (TEXTUNIT / INLINE / EXCLUDE / INCLUDE /
+      with `rule_types` (TEXTUNIT / INLINE / EXCLUDE / INCLUDE /
       GROUP / PRESERVE_WHITESPACE / ATTRIBUTES_ONLY), optional
       `conditions` (`[attr, op, value]` tuple where op is EQUALS /
       NOT_EQUALS / MATCHES), `id_attributes`, and
@@ -163,7 +163,7 @@ config:
     default: {}
     description: |
       Per-attribute rule map. Each key is an attribute name (or a
-      regex) and each value carries `rule_types` (ATTRIBUTE_TRANS /
+      regex) and each value has `rule_types` (ATTRIBUTE_TRANS /
       ATTRIBUTE_WRITABLE / ATTRIBUTE_ID / ATTRIBUTE_PRESERVE_WHITESPACE)
       plus optional `all_elements_except` / `only_these_elements` to scope
       which elements the rule applies to. Mirrors the bridge
@@ -184,7 +184,7 @@ features:
   - id: text_content_extraction
     name: Element text content extraction
     description: |
-      Each element carrying translatable character data yields one
+      Each element with translatable character data yields one
       Block whose source text is the inner text. Without explicit
       element rules, every text node reachable from the root is
       extracted, with one Block per leaf text-bearing element.
@@ -520,7 +520,7 @@ features:
   - id: cdata_section
     name: CDATA section text extracted
     description: |
-      CDATA sections (`<![CDATA[…]]>`) carry character data that the
+      CDATA sections (`<![CDATA[…]]>`) contain character data that the
       parser exposes verbatim — markup-looking content inside the
       CDATA is treated as plain text. The reader extracts the inner
       text as part of the surrounding Block.
@@ -567,7 +567,7 @@ features:
       `<!-- ... -->` comments are part of the document skeleton —
       they don't yield Blocks. Surrounding elements still extract
       normally. Mirrors W3C XML 1.0 §2.5: comments may appear
-      anywhere in the document and never carry character data.
+      anywhere in the document and never contain character data.
     spec_refs:
       - "W3C XML 1.0 §2.5 Comments (https://www.w3.org/TR/REC-xml/#sec-comments)"
     examples:

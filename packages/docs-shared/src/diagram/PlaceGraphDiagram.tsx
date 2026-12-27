@@ -217,7 +217,7 @@ export function PlaceGraphDiagram({
             <g transform={`translate(${PAD}, ${legendY})`}>
               <line x1={0} y1={10} x2={26} y2={10} className="kdx-channel" />
               <text x={34} y={14} fontSize={10} className="kdx-note">
-                sits within
+                is within
               </text>
               <rect x={108} y={2} width={26} height={16} rx={5} className="kdx-loop" />
               <text x={142} y={14} fontSize={10} className="kdx-note">

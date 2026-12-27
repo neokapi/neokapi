@@ -159,7 +159,7 @@ func Explain(ctx context.Context, src Sources, req ExplainRequest) (*ExplainAnsw
 		if collection != "" {
 			ans.Point = src.placementOf(collection).Point()
 		}
-		why := capitalize(src.venue()) + " holds the point each collection was recorded at and no governance document to trace the layers from. The next push from a checkout of the project carries one."
+		why := capitalize(src.venue()) + " has the point each collection was recorded at and no governance document to trace the layers from. The next push from a checkout of the project includes one."
 		ans.Aspects = []Aspect{
 			{Aspect: AspectVoice, Status: AspectUnavailable, Note: why},
 			{Aspect: AspectTerms, Status: AspectUnavailable, Note: why},
@@ -249,7 +249,7 @@ func spanRulesAspect(trace *project.GovernanceTrace) Aspect {
 	if voice == "" {
 		a.Note = "No voice profile is bound at this point, so no span rule applies."
 	} else {
-		a.Note = "Span rules are the keep_span constraints of the voice profile " + voice + ", if it holds any."
+		a.Note = "Span rules are the keep_span constraints of the voice profile " + voice + ", if it has any."
 	}
 	return a
 }

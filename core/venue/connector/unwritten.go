@@ -75,9 +75,9 @@ const (
 // translation was held back" or "3 translations were held back".
 func HeldCount(n int) string {
 	if n == 1 {
-		return "1 translation was held back"
+		return "1 translation was not written"
 	}
-	return fmt.Sprintf("%d translations were held back", n)
+	return fmt.Sprintf("%d translations were not written", n)
 }
 
 // WriteHeld reports the translations the pull gate held back
@@ -104,14 +104,14 @@ func WriteHeld(w io.Writer, held []UnwrittenEdition, all bool) {
 		}
 	}
 	if len(unsound) > 0 {
-		fmt.Fprintf(w, "%s: each is unsound against its source, so its block keeps what the file held (its source, in a file no pull wrote before):\n", HeldCount(len(unsound)))
+		fmt.Fprintf(w, "%s: each is unsound against its source, so its block keeps the text already in the file (its source, in a file no pull wrote before):\n", HeldCount(len(unsound)))
 		writeHeldLines(w, unsound)
 	}
-	const waits = "The file keeps what it held until a pull brings a new translation."
+	const waits = "The file keeps its text until a pull brings a new translation."
 	writeWaiting(w, stale, "the server made %s from an earlier source. "+waits, all)
 	writeWaiting(w, rejected, "a reviewer rejected %s. "+waits, all)
-	writeWaiting(w, approved, "the file holds approved wording in place of %s. It stays until somebody approves another or the source changes.", all)
-	writeWaiting(w, unsent, "the file holds wording the server never had in place of %s. It stays until somebody enters it on the server or removes it from the file.", all)
+	writeWaiting(w, approved, "the file has approved wording in place of %s. It stays until somebody approves another or the source changes.", all)
+	writeWaiting(w, unsent, "the file has wording the server never had in place of %s. It stays until somebody enters it on the server or removes it from the file.", all)
 }
 
 // writeWaiting reports the held translations a record holds back. because says

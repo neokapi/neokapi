@@ -280,5 +280,5 @@ func TestRulesListFindAndNarrow(t *testing.T) {
 	// The docs collection sits at the project's own point, which no scope
 	// tells apart from the rest of the project.
 	_, err := runRules(t, a, nil, "rules", "narrow", word, "--to", "docs", "-p", recipe)
-	require.ErrorContains(t, err, "sits at the project's own point")
+	require.ErrorContains(t, err, "is at the project's own point")
 }

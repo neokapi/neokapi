@@ -244,7 +244,7 @@ function DevPseudoControls() {
             </select>
             <p className="mt-1 text-[10px] text-muted-foreground">
               Wobbly cycles italic (right slant) → sans (upright) → script (flowy) per letter so
-              adjacent characters sit at different angles and weights.
+              adjacent characters have different angles and weights.
             </p>
           </div>
 

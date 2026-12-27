@@ -234,7 +234,7 @@ func (a *App) ConnectAssistant(tabID, hostName string) (*host.ConnectResult, err
 		return nil, err
 	}
 	if root == "" {
-		return nil, errors.New("this tab holds the project's context and no checkout of it; open the project's folder to connect an assistant")
+		return nil, errors.New("this tab has the project's context and no checkout of it; open the project's folder to connect an assistant")
 	}
 	h, err := host.ParseConnectHost(hostName)
 	if err != nil {

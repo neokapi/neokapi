@@ -118,7 +118,7 @@ const PASSING_WITH_WARNINGS: CheckRunResult = {
     {
       code: "voice.unknown_key",
       message:
-        'unknown key "vocab" (line 9) is ignored when the profile loads; check its spelling and the section it sits under',
+        'unknown key "vocab" (line 9) is ignored when the profile loads; check its spelling and the section it is under',
       source: ".kapi/voice.yaml",
       key: "channels.docs.vocabulary",
     },

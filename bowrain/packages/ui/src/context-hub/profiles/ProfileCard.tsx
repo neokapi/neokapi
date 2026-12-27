@@ -63,7 +63,7 @@ export function ProfileCard({ profile, conceptCount, onSelect, className }: Prof
           </h3>
           {profile.is_default && (
             <p className="text-xs text-muted-foreground">
-              Where content that declares no coordinates sits.
+              The point of content that declares no coordinates.
             </p>
           )}
           {unbound && <p className="text-xs text-muted-foreground">Bound to no point.</p>}

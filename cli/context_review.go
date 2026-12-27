@@ -53,7 +53,7 @@ what is waiting, with the id each decision takes:
   --widen-to <where> with --keep: apply it more widely: project, workspace,
                      or a part of where it was seen, such as mode
   --valid-from <when>, --valid-to <when>
-                     with --keep: the rule holds from, and until, a date
+                     with --keep: the rule applies from, and until, a date
                      (2006-01-02) or an instant
 
 --session narrows the review to what one assistant session suggested, and
@@ -150,8 +150,8 @@ never in the project. --peek leaves it where it is.`,
 	cmd.Flags().String("widen-to", "", "with --keep: apply it more widely: \"project\", \"workspace\", or a part of where it was seen")
 	cmd.Flags().String("use", "", "with one --keep or --choose: change the form writers should use instead")
 	cmd.Flags().Bool("advisory", false, "with --keep: make the rule report without failing a check (--advisory=false makes it fail)")
-	cmd.Flags().String("valid-from", "", "with --keep: the rule holds from this date (2006-01-02) or instant on")
-	cmd.Flags().String("valid-to", "", "with --keep: the rule holds until this date (2006-01-02) or instant, not including it")
+	cmd.Flags().String("valid-from", "", "with --keep: the rule applies from this date (2006-01-02) or instant on")
+	cmd.Flags().String("valid-to", "", "with --keep: the rule applies until this date (2006-01-02) or instant, not including it")
 	cmd.Flags().String("session", "", "only what one assistant session suggested")
 	cmd.Flags().String("note", "", "why")
 	cmd.Flags().Bool("peek", false, "leave the \"since you last looked\" marker where it is")

@@ -74,13 +74,13 @@ func readLayout(span []byte, indent string, m BlockMarker, prefix *string) (*Lay
 		l, err = parseLayout(span, indent, m, false, prefix)
 	}
 	if errors.Is(err, errNoText) {
-		return nil, refuse(RefusedLayout, "the comment holds no text")
+		return nil, refuse(RefusedLayout, "the comment contains no text")
 	}
 	return l, err
 }
 
 // errNoText is a comment read as holding no text.
-var errNoText = errors.New("the comment holds no text")
+var errNoText = errors.New("the comment contains no text")
 
 // parseLayout reads a layout as ParseLayout does. With drawn set, asterisks
 // directly after an opener that ends in one are read as part of the opener.
@@ -105,7 +105,7 @@ func parseLayout(span []byte, indent string, m BlockMarker, drawn bool, prefix *
 	if strings.Contains(body, "\r") {
 		crlf := strings.Count(body, "\r\n")
 		if crlf != strings.Count(body, "\r") || crlf != strings.Count(body, "\n") {
-			return nil, refuse(RefusedLayout, "the comment's lines do not all end the same way, or it holds a carriage return that ends no line")
+			return nil, refuse(RefusedLayout, "the comment's lines do not all end the same way, or it contains a carriage return that ends no line")
 		}
 		l.eol = "\r\n"
 		body = strings.ReplaceAll(body, "\r\n", "\n")
@@ -236,13 +236,13 @@ func (l *Layout) Prefix() string { return l.prefix }
 func (l *Layout) Render(lines []string) ([]byte, error) {
 	for i, line := range lines {
 		if !l.marker.Nested && strings.Contains(line, l.marker.Close) {
-			return nil, refuse(RefusedTerminator, "line %d of the text holds %q, which ends the comment there and turns the rest of the text into code; write it another way", i+1, l.marker.Close)
+			return nil, refuse(RefusedTerminator, "line %d of the text contains %q, which ends the comment there and turns the rest of the text into code; write it another way", i+1, l.marker.Close)
 		}
 	}
 	var span string
 	if l.single {
 		if len(lines) != 1 {
-			return nil, refuse(RefusedText, "the comment holds one line of text between its delimiters, and a second line would change its layout")
+			return nil, refuse(RefusedText, "the comment has one line of text between its delimiters, and a second line would change its layout")
 		}
 		span = l.open + l.padOpen + lines[0] + l.padClose + l.marker.Close
 	} else {
@@ -264,7 +264,7 @@ func (l *Layout) Render(lines []string) ([]byte, error) {
 			// an empty line, and never as the text.
 			full := l.prefix + line
 			if strings.TrimSpace(full[len(decoration(full)):]) == "" {
-				return nil, refuse(RefusedText, "line %d of the text holds only asterisks and white space, which this comment's layout reads as an empty line", len(lines)-len(rest)+i+1)
+				return nil, refuse(RefusedText, "line %d of the text contains only asterisks and white space, which this comment's layout reads as an empty line", len(lines)-len(rest)+i+1)
 			}
 			out = append(out, full)
 		}

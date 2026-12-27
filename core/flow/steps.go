@@ -95,7 +95,7 @@ func CheckSequential(steps []FlowStep) error {
 				names = append(names, "a step with no tool")
 			}
 		}
-		return fmt.Errorf("step[%d] holds a parallel: list (%s), and flow steps run in order, one after another: list those tools as ordered steps",
+		return fmt.Errorf("step[%d] has a parallel: list (%s), and flow steps run in order, one after another: list those tools as ordered steps",
 			i, strings.Join(names, ", "))
 	}
 	return nil

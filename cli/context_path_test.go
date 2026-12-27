@@ -200,7 +200,7 @@ func TestContextPath_UnclaimedPathSaysSo(t *testing.T) {
 
 	got := runContext(t, &App{}, "README.md", "--explain")
 
-	assert.Contains(t, got, "This location sits at the project's default point: no profile applies to it.")
+	assert.Contains(t, got, "This location is at the project's default point: no profile applies to it.")
 }
 
 // TestContextPath_NoAddressShowsHelp: `kapi context` on its own is not a

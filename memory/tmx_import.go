@@ -163,7 +163,7 @@ func (c *ImportCounts) Add(o ImportCounts) {
 
 // ErrNoUsablePair reports a bilingual TMX import that would store nothing:
 // the file holds translation units, and the source rule kept none of them.
-var ErrNoUsablePair = errors.New("no translation unit holds a usable source and target")
+var ErrNoUsablePair = errors.New("no translation unit has a usable source and target")
 
 // declaredSource is the language a unit declares as its source: its own
 // srclang, else the file's, canonicalized; "" for none or "*all*".

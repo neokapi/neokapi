@@ -51,7 +51,7 @@ func (e *targetLanguageError) Unwrap() error { return e.unread }
 // Reason is the error without the name of the file.
 func (e *targetLanguageError) Reason() string {
 	if e.unread != nil {
-		return fmt.Sprintf("can't be read for the language it holds, so %s gets no %s translation there: %s",
+		return fmt.Sprintf("can't be read for its language, so %s gets no %s translation there: %s",
 			e.source, e.asked, termtext.Error(e.unread))
 	}
 	if len(e.sharedBy) > 0 {
@@ -59,10 +59,10 @@ func (e *targetLanguageError) Reason() string {
 		if len(e.holds) > 0 {
 			has = e.holds
 		}
-		return fmt.Sprintf("is the %s target of %s, and one file holds one language, which is %s here. Put {lang} in the target in %s, so that each language has a file",
+		return fmt.Sprintf("is the %s target of %s, and one file contains one language, which is %s here. Put {lang} in the target in %s, so that each language has a file",
 			languageList(e.sharedBy, "and"), e.source, languageList(has, "and"), project.RecipeFileName)
 	}
-	return fmt.Sprintf("holds translations into %s, so %s gets no %s translation there. Write %s in %s if that is the language you mean, or change the language in the file",
+	return fmt.Sprintf("contains translations into %s, so %s gets no %s translation there. Write %s in %s if that is the language you mean, or change the language in the file",
 		languageList(e.holds, "and"), e.source, e.asked, languageList(e.holds, "or"), project.RecipeFileName)
 }
 
@@ -223,7 +223,7 @@ func (a *App) twoSpellings(ctx context.Context, proj *project.KapiProject, root 
 					}
 					source := filepath.ToSlash(rf.Relative)
 					out = append(out, check.Warning{Code: check.WarningTwoSpellings, Source: source,
-						Message: fmt.Sprintf("%s holds %s and %s, two tags for one language, and kapi writes %s. Write %s in %s if that is the one your app reads",
+						Message: fmt.Sprintf("%s contains %s and %s, two tags for one language, and kapi writes %s. Write %s in %s if that is the one your app reads",
 							relSlash(root, u.TargetPath), loc, termtext.Plain(string(other), localeNameLimit), loc, termtext.Plain(string(other), localeNameLimit), project.RecipeFileName)})
 				}
 			}

@@ -231,7 +231,7 @@ func editionEdits(edits []change.StructuralEdit, je *joinedEdition, ix *blockInd
 func (je *joinedEdition) noPlace(e change.StructuralEdit) *editionRefusal {
 	return &editionRefusal{edit: e, err: &change.Error{Code: change.CodeUnsupported, Capability: string(change.KindInsertBlock),
 		Field: "editions/" + keyText(je.key),
-		Message: fmt.Sprintf("%s holds no block that pairs with %s, so edition %s of the new block %s has no place there; add the block without that edition, or beside a block %s holds",
+		Message: fmt.Sprintf("%s contains no block that pairs with %s, so edition %s of the new block %s has no place there; add the block without that edition, or beside a block in %s",
 			je.file.Ref, e.Anchor, keyText(je.key), e.Key, je.file.Ref)}}
 }
 

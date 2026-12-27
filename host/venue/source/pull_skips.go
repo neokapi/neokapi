@@ -112,7 +112,7 @@ func (s *pullSkips) report(w io.Writer) []venueconn.SkippedItem {
 		if g.collection != "" {
 			where = "collection " + termtext.Plain(g.collection, 0)
 		}
-		why := "the server still holds them, and other files under their pattern are here, so their source files are gone from this checkout"
+		why := "the server still has them, and other files under their pattern are here, so their source files are gone from this checkout"
 		if g.reason == venueconn.SkipNoMatch {
 			why = "no file in this checkout matches their pattern, as for files this checkout did not generate; the server keeps them"
 		}

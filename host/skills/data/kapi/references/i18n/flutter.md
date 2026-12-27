@@ -79,7 +79,7 @@ three are catalog-first: add the key + text, run codegen, reference it.
   (watch mode available; no build_runner).
 - **Recommended config:** **`dart run slang analyze` in CI** (the buy). It
   finds both **missing and unused** translations, the best drift tooling in
-  the Flutter ecosystem, and the reason slang holds T2 despite being
+  the Flutter ecosystem, and the reason slang is T2 despite being
   third-party.
 - **kapi:** no preset; the JSON catalogs are read natively:
   ```bash

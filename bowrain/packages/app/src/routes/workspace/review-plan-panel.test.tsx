@@ -166,8 +166,8 @@ describe("the review plan", () => {
       "German, by rule",
       "Read 1 of 1 page: one in ten from each channel",
       "1 translation clears every check.",
-      "Held until the context is decided: 1 decision is still open.",
-      "1 German translation is held until the context is decided.",
+      "The approval waits until the context is decided: 1 decision is still open.",
+      "1 German translation waits until the context is decided.",
     ])
       expect(panel).toHaveTextContent(sentence);
   });
@@ -181,8 +181,8 @@ describe("the review plan", () => {
       "1,200 findings in the source \u00b7 1,200 translations fail a check",
       "Read 1,200 of 1,200 pages: one in ten from each channel",
       "1,200 translations clear every check.",
-      "Held until the context is decided: 1,200 decisions are still open.",
-      "1,200 German translations are held until the context is decided.",
+      "The approval waits until the context is decided: 1,200 decisions are still open.",
+      "1,200 German translations wait until the context is decided.",
     ])
       expect(panel).toHaveTextContent(sentence);
   });

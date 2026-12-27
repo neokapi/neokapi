@@ -203,7 +203,7 @@ func defaultPointVoice(ctx context.Context, app *host.App, proj *bproject.Projec
 	return &PushVoiceResult{
 		Name:   profile.Name,
 		Action: "skipped",
-		Reason: "no named collection carries it; give a collection in kapi.yaml a name: to push the voice that governs it",
+		Reason: "no named collection has it; give a collection in kapi.yaml a name: to push the voice that governs it",
 	}, nil
 }
 

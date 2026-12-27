@@ -84,7 +84,7 @@ const PASSING_WITH_WARNINGS: CheckRunResult = {
     {
       code: "voice.unknown_key",
       message:
-        'unknown key "preffered_terms" (line 7) is ignored when the profile loads; check its spelling and the section it sits under',
+        'unknown key "preffered_terms" (line 7) is ignored when the profile loads; check its spelling and the section it is under',
       source: ".kapi/voice.yaml",
       key: "vocabulary.preffered_terms",
     },
@@ -391,7 +391,7 @@ describe("ChecksPanel", () => {
       screen.queryByRole("button", { name: /Apply the fix to this text/i }),
     ).not.toBeInTheDocument();
     expect(document.querySelector("[data-slot='stale-prompt-note']")).toHaveTextContent(
-      /formatting now sits among them/,
+      /there is now formatting among them/,
     );
     expect(changes.sets).toHaveLength(1);
   });
@@ -417,13 +417,15 @@ describe("ChecksPanel", () => {
     renderPanel({
       result: {
         ...NOTHING_TO_CHECK,
-        did_not_run: ["deck.pptx holds no text kapi can read, only properties such as its title"],
+        did_not_run: [
+          "deck.pptx contains no text kapi can read, only properties such as its title",
+        ],
         no_content: [{ path: "deck.pptx", properties: true }],
       },
     });
     expect(screen.getByText("kapi found no text it can read.")).toBeInTheDocument();
     expect(screen.queryByText("There was nothing in scope to check.")).not.toBeInTheDocument();
-    expect(screen.getByText(/deck\.pptx holds no text kapi can read/)).toBeInTheDocument();
+    expect(screen.getByText(/deck\.pptx contains no text kapi can read/)).toBeInTheDocument();
   });
 
   it("keeps the plain sentence for an empty file", () => {

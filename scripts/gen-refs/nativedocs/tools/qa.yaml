@@ -17,7 +17,7 @@ overview: |
     provider needs a credential. `--provider` and `--model` apply only in this
     mode.
 
-  The tool reads a file that holds both languages, such as XLIFF, or a source
+  The tool reads a file that contains both languages, such as XLIFF, or a source
   file with its translation passed as `--target <file>`. Findings print on
   standard output as a table, or as a JSON report with `--json`. The run writes
   no file unless `-o` or `--output-dir` is set. Each finding is marked as
@@ -87,7 +87,7 @@ parameters:
   check_target_same_as_source:
     description: Report a target identical to its source.
     help: |
-      Reports a finding when the target equals the source and holds words.
+      Reports a finding when the target equals the source and contains words.
       Placeholders, web addresses and e-mail addresses are not words. Text in a
       Markdown code span is. Number-only blocks are governed by
       `target_same_as_source_with_numbers`.
@@ -130,7 +130,7 @@ parameters:
     help: |
       Fails a block when a non-deletable inline code is missing from the target,
       or a non-cloneable inline code is duplicated in it, according to the
-      per-code constraints carried on the source runs.
+      per-code constraints on the source runs.
     values: "`true` / `false` (default `true`)"
   check_code_difference:
     description: Verify that the target has the same inline codes as the source.
@@ -138,9 +138,9 @@ parameters:
       Reports findings when inline codes are missing from or extra in the target
       compared with the source, counted by code type.
       The forms of a plural are compared one by one, because each language has
-      forms of its own. A form that stands for one number only in the target
+      forms of its own. A form that is used for one number only in the target
       language, such as `one` in German, may leave that number out. In French
-      `one` stands for 0 and 1, so the number has to be there.
+      `one` is used for 0 and 1, so the number has to be there.
     values: "`true` / `false` (default `true`)"
   strict_code_order:
     description: Report codes that appear in a different order.

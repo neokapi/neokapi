@@ -197,7 +197,7 @@ export function ChannelMap({ tabID, onUpdate, channels: injected }: ChannelMapPr
       {rows.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {t(
-            "No channels yet. A collection sits at the project's own point until you give it a channel.",
+            "No channels yet. A collection is at the project's own point until you give it a channel.",
           )}
         </p>
       ) : (
@@ -214,7 +214,7 @@ export function ChannelMap({ tabID, onUpdate, channels: injected }: ChannelMapPr
       <AddChannel onAdd={(p, c) => void declare(p, c)} />
       <p className="text-[10px] text-muted-foreground">
         {t(
-          "A channel is a surface of a product. Give a collection a channel to set where its content sits.",
+          "A channel is a surface of a product. Give a collection a channel to set the point of its content.",
         )}
       </p>
     </div>

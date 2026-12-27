@@ -20,7 +20,7 @@ const MaxFingerprintFiles = 4096
 
 // ErrTooManyFiles is why a plugin with no install record and more than
 // MaxFingerprintFiles files has no fingerprint.
-var ErrTooManyFiles = fmt.Errorf("its directory holds more than %d files", MaxFingerprintFiles)
+var ErrTooManyFiles = fmt.Errorf("its directory contains more than %d files", MaxFingerprintFiles)
 
 // ErrNoFingerprint is why a plugin with no manifest, or a directory kapi
 // cannot read, has no fingerprint.

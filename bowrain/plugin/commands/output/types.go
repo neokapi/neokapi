@@ -477,7 +477,7 @@ func (o PushOutput) FormatRecipeGovernance(w io.Writer) {
 			workspace.ShortOpID(g.Write))
 		g.formatReplaced(w, "They replace")
 	case "behind":
-		fmt.Fprintf(w, "The server holds other project settings than kapi.yaml (write %s). It keeps its own, and nothing in kapi.yaml was sent.\n",
+		fmt.Fprintf(w, "The server has other project settings than kapi.yaml (write %s). It keeps its own, and nothing in kapi.yaml was sent.\n",
 			workspace.ShortOpID(g.Head))
 		if g.MissingCommit != "" {
 			fmt.Fprintf(w, "  The server's come from commit %.12s, which this clone does not have. Fetch the full history (fetch-depth: 0 for actions/checkout) and push again.\n", g.MissingCommit)
@@ -672,9 +672,9 @@ func (o PushOutput) FormatGovernance(w io.Writer) {
 		fmt.Fprintf(w, "%d %s sent for review\n", p.Count, noun)
 	}
 	for _, r := range o.RejectionsRepeated {
-		says := "rejections in %s (%s) also hold back other texts with the same words"
+		says := "rejections in %s (%s) also apply to other texts with the same words"
 		if r.Count == 1 {
-			says = "rejection in %s (%s) also holds back another text with the same words"
+			says = "rejection in %s (%s) also applies to another text with the same words"
 		}
 		fmt.Fprintf(w, "%d "+says+"\n", r.Count, r.ItemName, r.Variant)
 	}
@@ -719,7 +719,7 @@ func (o PushOutput) formatLoopStatus(w io.Writer) {
 	case "manual":
 		fmt.Fprintln(w, "The server waits. Run 'kapi up', or start a run in the web app, to translate what you pushed")
 	case ConvergePreview:
-		fmt.Fprintln(w, "Preview: content memory fills what it holds and checks run. Nothing is drafted with AI")
+		fmt.Fprintln(w, "Preview: content memory fills the texts it contains and checks run. Nothing is drafted with AI")
 	}
 	if o.ProjectURL != "" {
 		fmt.Fprintf(w, "Project: %s\n", o.ProjectURL)

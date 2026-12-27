@@ -290,7 +290,7 @@ func (l *Ledger) Subject(ctx context.Context, id string) (Record, error) {
 	}
 	resolved, ok := bearer(index(all), r)
 	if !ok {
-		return Record{}, fmt.Errorf("contextop: operation %s acts on nothing that carries a subject", id)
+		return Record{}, fmt.Errorf("contextop: operation %s acts on nothing that has a subject", id)
 	}
 	return resolved, nil
 }

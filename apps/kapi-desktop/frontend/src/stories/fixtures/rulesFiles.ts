@@ -9,7 +9,7 @@ const OWNED =
 const ROOT_SECTION = `${OWNED}
 ## Writing rules
 
-These rules hold for every file in this project.
+These rules apply to every file in this project.
 
 Voice: Fernwell help center. Plain, warm, second person (you).
 

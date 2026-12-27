@@ -472,7 +472,7 @@ func (l *LeftOut) All() []*HeldError {
 const maxPlacesNamed = 5
 
 func (e *HeldError) Error() string {
-	why := "the request still holds a value a redaction rule withholds, so kapi did not send it"
+	why := "the request still contains a value a redaction rule withholds, so kapi did not send it"
 	switch e.Hold {
 	case HoldUnplaced:
 		why = "entity-extract named a value kapi cannot find in the text, so kapi did not send it"

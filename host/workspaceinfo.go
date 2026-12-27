@@ -308,7 +308,7 @@ func (o ArchiveInfoOutput) FormatText(w io.Writer) error {
 	}
 	fmt.Fprintln(w)
 
-	output.Title(w, "This snapshot holds:")
+	output.Title(w, "This snapshot contains:")
 	t := output.NewTable(w).Accent(0).Headers("PART", "PRESENT", "ITEMS", "WHAT IT IS")
 	for _, p := range o.Parts {
 		t.Row(p.Name, presentLabel(p.Present), countLabel(p.Count), p.Note)

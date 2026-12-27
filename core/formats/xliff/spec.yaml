@@ -45,7 +45,7 @@ config:
     type: boolean
     default: true
     description: |
-      Carry XLIFF extension elements from non-XLIFF namespaces through
+      Copy XLIFF extension elements from non-XLIFF namespaces
       to the parsed model. Default on — most XLIFF in the wild includes
       tool-specific extensions (SDL, MQ, …) the consumer wants
       preserved on round-trip.
@@ -232,7 +232,7 @@ features:
   - id: resname_as_block_name
     name: resname overrides block name
     description: |
-      When a `<trans-unit>` carries a `resname` attribute, the Block's
+      When a `<trans-unit>` has a `resname` attribute, the Block's
       name is set to that value (and `resname` is also recorded under
       the block's properties). Without `resname`, the block name
       defaults to the trans-unit `id`.
@@ -422,9 +422,9 @@ features:
     name: bpt/ept/ph inline codes with native data
     description: |
       Legacy paired codes — `<bpt id="…">…</bpt>` opening, matching
-      `<ept id="…">…</ept>` closing — wrap text and carry the native
+      `<ept id="…">…</ept>` closing — wrap text and have the native
       markup as inner data on the PcOpen/PcClose runs. Standalone
-      `<ph id="…">…</ph>` carries placeholder native data on a Ph run.
+      `<ph id="…">…</ph>` has placeholder native data on a Ph run.
       The visible text between codes is preserved; native data on
       the codes is not joined into the block text.
     spec_refs:
@@ -456,8 +456,8 @@ features:
     description: |
       A `<trans-unit>` with `<seg-source>` containing
       `<mrk mtype="seg" mid="…">…</mrk>` segments yields a Block whose
-      Source carries one Segment per mrk. The corresponding
-      `<target>` may carry the same mrk segmentation aligning to the
+      Source has one Segment per mrk. The corresponding
+      `<target>` may have the same mrk segmentation aligning to the
       source segments. The content between segments is read as an
       ignorable span, so the block text of a 2-segment unit reads as its
       `<source>` does, space included.
@@ -494,7 +494,7 @@ features:
       With `ignore_input_segmentation: true`, the reader is expected to
       discard `<seg-source>` segmentation and surface the trans-unit's
       `<source>` as a single segment. The current assertion vocabulary
-      (block_count, block_texts) only sees concatenated block text, so
+      (block_count, block_texts) only covers concatenated block text, so
       the divergence between with-flag and without-flag isn't visible
       here — both modes yield one block with the joined text. This
       example pins the config-wiring path (the flag is accepted by
@@ -529,8 +529,8 @@ features:
     description: |
       `<note>` elements inside a `<trans-unit>` are surfaced as
       annotations on the resulting Block (a NoteAnnotation under the
-      "note" key, with `from` / `priority` / `annotates` carried
-      through). The note text doesn't enter the source text — the
+      "note" key, with `from` / `priority` / `annotates`
+      preserved). The note text doesn't enter the source text — the
       block text remains the source content alone.
     spec_refs:
       - "XLIFF 1.2 §3.2.6 note element"
@@ -563,7 +563,7 @@ features:
     description: |
       `<alt-trans>` elements (content-memory matches, MT suggestions, …) inside a
       trans-unit are surfaced as AltTranslation annotations on the
-      Block. They carry `match-quality` and `origin`, plus the
+      Block. They have `match-quality` and `origin`, plus the
       alternative source/target text. The trans-unit's primary source
       remains the block source — the alt-trans content does not enter
       the block text.

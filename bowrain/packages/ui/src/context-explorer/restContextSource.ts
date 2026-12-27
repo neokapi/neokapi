@@ -155,7 +155,7 @@ export function createRestContextSource(api: ApiAdapter, workspaceSlug: string):
       const notes: string[] = [];
       if (!profile) {
         notes.push(
-          "no content has been pushed to this point, so the workspace holds no profile for it",
+          "no content has been pushed to this point, so the workspace has no profile for it",
         );
       }
 

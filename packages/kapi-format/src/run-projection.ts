@@ -129,7 +129,7 @@ export function projectRuns<R extends RunLike, T>(
     if (kind === null) {
       // Handle unknown run kinds and malformed payloads through the required
       // fallback so their content is visibly marked as unsupported.
-      const why = "the run carries no discriminator this build knows";
+      const why = "the run has no discriminator this build supports";
       reporter("unknown", why);
       out.push(spec.fallback("unknown", why));
       continue;

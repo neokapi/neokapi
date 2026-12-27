@@ -499,7 +499,7 @@ export default function ReviewPlanScreen() {
                   className="text-muted-foreground px-5 pt-2 text-sm"
                 >
                   {t(
-                    "{count, plural, one {{count, number} {language} translation is held until the context is decided.} other {{count, number} {language} translations are held until the context is decided.}}",
+                    "{count, plural, one {{count, number} {language} translation waits until the context is decided.} other {{count, number} {language} translations wait until the context is decided.}}",
                     { count: l.held, language: lang(l.locale) },
                   )}
                 </Text>

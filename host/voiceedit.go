@@ -65,7 +65,7 @@ func (r VoiceEdit) FormatText(w io.Writer) error {
 	if r.AuthoredIn == "" {
 		return nil
 	}
-	_, err := fmt.Fprintf(w, "%s still holds the profile as it was. The store keeps your edit, and `kapi store import` reads the file again only after its contents change.\n", r.AuthoredIn)
+	_, err := fmt.Fprintf(w, "%s still contains the profile as it was. The store keeps your edit, and `kapi store import` reads the file again only after its contents change.\n", r.AuthoredIn)
 	return err
 }
 
@@ -109,7 +109,7 @@ func (a *App) EditVoiceProfile(ctx context.Context, cmd Command, req VoiceEditRe
 	if name := strings.TrimSpace(req.Profile); name != "" {
 		prof, err = lookupProfileIn(ctx, store, name)
 		if err != nil {
-			return res, fmt.Errorf("voice: this project's store holds no profile %q. `kapi voice profiles` lists the ones it holds", name)
+			return res, fmt.Errorf("voice: this project's store contains no profile %q. `kapi voice profiles` lists the ones in it", name)
 		}
 	} else if prof, err = a.boundVoiceProfileForWrite(ctx, store, recipePath, root); err != nil {
 		return res, err

@@ -82,7 +82,7 @@ func (a *App) surfaceWriter(ctx context.Context, root string) (*projector.Surfac
 	}
 	s := w.Surfaces()
 	if s == nil {
-		return nil, errors.New("this project's store holds no surface profiles")
+		return nil, errors.New("this project's store contains no surface profiles")
 	}
 	return s, nil
 }
@@ -362,7 +362,7 @@ func OpenInEditor(ctx context.Context, cmd Command, path string) error {
 // SurfaceTemplate is the commented document `kapi context surface new` writes. It
 // holds no numbers: a project writes the numbers its own design holds.
 const SurfaceTemplate = `# A surface profile: one rendering environment and the typical length of
-# each slot kind on it. Fill in the numbers your design holds, then
+# each slot kind on it. Fill in the numbers that fit your design, then
 # ` + "`kapi context surface import <this file>`" + `. Bind the profile to a channel with
 # ` + "`surface: <id>`" + `.
 id: phone

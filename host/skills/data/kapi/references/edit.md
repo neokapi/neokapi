@@ -45,7 +45,7 @@ Three fields anchor an edit:
 Markdown code block (`role` is `code`), keeps its text. `structures` lists each
 plural or select with the path to each of its branches. Inside a project,
 `editions` lists each translation with its own `rev`; a bilingual file lists
-the translation it holds, and a PO catalog lists it once you name its language
+the translation it contains, and a PO catalog lists it once you name its language
 (`kapi inspect fr.po --target-lang fr`). An operation on a translation names its
 language in `at.edition`.
 
@@ -53,7 +53,7 @@ Everything else in `text` is text, and kapi encodes it for the file's format.
 In HTML a `<` or `&` you type is written as a character reference. Markdown,
 MDX and AsciiDoc keep some of their own syntax in `text`: a backslash escape, a
 bracket that opens no link, an MDX `{expression}`, an AsciiDoc `+++`
-passthrough. Syntax the block already holds stays as you keep it, and syntax
+passthrough. Syntax the block already contains stays as you keep it, and syntax
 you add (a tag, a link, an expression, an `import` line, a macro) is escaped so
 it reads as the characters you typed.
 
@@ -161,19 +161,19 @@ kapi never sends content to a model to rewrite it; you write the new text and
 
 ## 3. What refuses an edit
 
-`apply` writes a change set only when every operation in it holds. When one is
-refused, nothing in the change set is written, the refused operation carries an
+`apply` writes a change set only when every operation in it is accepted. When one is
+refused, nothing in the change set is written, the refused operation has an
 `error` with a `code`, and every other operation reports `not_applied`:
 
 - **`stale`**: the block changed after you read it, so the `if_match` you sent
-  no longer holds. The result's `current` is the re-read: resend against its
+  no longer matches. The result's `current` is the re-read: resend against its
   `rev`. The difference is another editor's change; keep it, and tell the
   user.
-  Without `current`, another block holds the text you read, because a text was
+  Without `current`, another block has the text you read, because a text was
   added or removed above it. The message names that block. Run `kapi inspect`
   again and send the change there.
 - **`guard`**: your edited `text` drops, invents, duplicates or unbalances an
-  `<x id="…"/>` token (`codes_changed`), or replaces a block holding a plural or
+  `<x id="…"/>` token (`codes_changed`), or replaces a block containing a plural or
   select with flat text (`structure_lost`). Edit a branch with `path` instead.
 - **`not_found`**: the `ref` names no document or block, or a `find` matches
   nothing; the refusal quotes the text it searched, and a `find` that lies in
@@ -185,29 +185,29 @@ refused, nothing in the change set is written, the refused operation carries an
   Markdown code block, which `inspect` lists with no `ops`. A block of a file
   in another encoding than UTF-8 shows `�` in its text and lists no
   `replace_text`. An edit that would write `�` over the bytes you cannot see,
-  a `replace_text` or a `set_content` whose text still holds `�`, is refused
+  a `replace_text` or a `set_content` whose text still contains `�`, is refused
   with capability `encoding`. Send the block's whole text with `set_content`,
   every character stated, or ask the user to convert the file to UTF-8. A Word
-  file that holds tracked changes takes no edit (capability `tracked_changes`),
+  file that contains tracked changes takes no edit (capability `tracked_changes`),
   because the edit would accept all of them. Ask the user to accept or reject
   them in Word first.
 
 A refusal exits **3**, distinct from an operational error: fix the operation
 and resend, against the `current` of a `stale` one. A
-change set that does not decode, or mixes what one change set cannot hold
+change set that does not decode, or mixes what one change set cannot contain
 (code comments with documents), exits **2**; over MCP, and from `kapi apply
 --json`, it is answered with a refused result whose own `error` is `invalid`,
 with the JSON `pointer` of the field to fix where one is at fault, and whose
 `ops` list is empty. Resending a change set that
-landed writes nothing: its revisions no longer hold, so it is refused `stale`
+landed writes nothing: its revisions no longer match, so it is refused `stale`
 with each block's current text, which already reads as you wrote it. An
-operation reports `unchanged` when its `if_match` still holds and the block
+operation reports `unchanged` when its `if_match` still matches and the block
 already says what it sends.
 
 ### Refused for its wording or its sender
 
-Before an edit is written, kapi holds the edited text to the voice and terms in
-force where the file sits, with the deterministic rules `kapi check` runs. Each
+Before an edit is written, kapi checks the edited text against the voice and terms in
+force where the file is, with the deterministic rules `kapi check` runs. Each
 document of the result lists what that check found on the edit under
 `findings`, an empty list when it found nothing. An edit is refused as
 `gate_failed` only for a failing finding it introduces; a term finding names
@@ -273,7 +273,7 @@ also build it from the finding you are fixing.
   example output are not blocks `inspect` lists, so a reference to one is
   `not_found`; a comment in a generated file is refused.
 - For a `/* */` comment, leave out `/*`, `*/` and the ` * ` that opens each
-  line. kapi writes the text back in the comment's own layout. Text holding
+  line. kapi writes the text back in the comment's own layout. Text containing
   `*/` is refused, because the comment would end there: reword it.
 - A TypeScript, TSX or JavaScript comment is written when the sourcecode plugin
   is installed, the project configures oxfmt or prettier, and the user trusts
@@ -287,7 +287,7 @@ also build it from the finding you are fixing.
   prompt or running `kapi trust allow` yourself.
   Keep JSDoc tags such as `@param` and every `{@link}`: dropping one refuses
   the edit.
-- The result carries the findings of a check scoped to what was written. A
+- The result includes the findings of a check scoped to what was written. A
   failing one exits 3 although the comment was written: send another edit for
   it. Then check the whole change
   (`kapi check --diff-against <base>` or `--staged`) before you report done.
@@ -320,7 +320,7 @@ they apply:
   written yet is created). The key goes in the object its key path names
   (`nav.checkout` goes in `nav`), after the key `after` names or before the
   one `before` names, and last in that object with neither; an object missing
-  on the path is created. A key the catalog already holds is refused as
+  on the path is created. A key the catalog already has is refused as
   `stale` with that block as `current`.
 - `delete_block` names the block in `at`, with no edition, and the revision
   of the catalog's own language in `if_match`. A translation's revision you
@@ -328,7 +328,7 @@ they apply:
 - Send both to the source catalog: one sent to a translation's file is
   `invalid`, and so is a content operation on a block the same change set adds
   or removes. Put a new key's text in `editions`.
-- A new key's text is held to the voice and terms like any edit, and the
+- A new key's text is checked against the voice and terms like any edit, and the
   change is recorded like any other.
 
 ## Write a translation
@@ -336,7 +336,7 @@ they apply:
 In a project, the file of a translation `kapi.yaml` keeps (`de/guide.md` for
 `docs/guide.md`) is an edition of its source: write it through the source
 document, with the language as the edition. A block the translation does not
-hold yet takes `if_match: "absent"`, and the change set creates the file. Keep
+have yet takes `if_match: "absent"`, and the change set creates the file. Keep
 every `<x id="…"/>` token of the source block, and record what it was made
 from in `basis`, the source block's `rev`:
 
@@ -375,7 +375,7 @@ create new content, author in a generative format (see [create.md](create.md)).
 
 ## Mixed change sets
 
-A content edit and the term that justifies it can travel in **one change set**.
+A content edit and the term that justifies it can go in **one change set**.
 The content lands first, the term after it, and when any operation is refused
 neither is written:
 
@@ -387,7 +387,7 @@ neither is written:
 ]}
 ```
 
-A term operation can also carry `"do_not_translate": true` to keep a name
+A term operation can also have `"do_not_translate": true` to keep a name
 verbatim in every language, or `false` to clear that. One that omits it leaves
 the flag as it is.
 

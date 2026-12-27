@@ -11,5 +11,5 @@ edit.
 
 Before you change content inside a file, read `references/edit.md`.
 
-`kapi-files --help` lists its commands. This skill's `references` folder holds
+`kapi-files --help` lists its commands. This skill's `references` folder contains
 the other topics; read the one you need.

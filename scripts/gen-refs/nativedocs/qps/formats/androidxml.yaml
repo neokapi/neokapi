@@ -30,7 +30,7 @@ parameters:
     description: Šḱîṕ éñťŕîéš ḿàŕḱéḋ ťŕàñšĺàťàḃĺé="ḟàĺšé".
     help: |
       Ŵĥéñ éñàḃĺéḋ (ťĥé ḋéḟàüĺť), `<string>`/`<string-array>`/`<plurals>`
-      éñťŕîéš ćàŕŕýîñĝ `translatable="false"` àŕé ṕàššéḋ ťĥŕöüĝĥ üñťöüćĥéḋ
+      éñťŕîéš ŵîťĥ `translatable="false"` àŕé ṕàššéḋ ťĥŕöüĝĥ üñťöüćĥéḋ
       àñḋ ñöť éẋťŕàćťéḋ.
     values: "`true` / `false` (ḋéḟàüĺť `true`)"
   skip_resource_references:

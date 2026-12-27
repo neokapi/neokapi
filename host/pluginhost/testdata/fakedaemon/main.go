@@ -324,7 +324,7 @@ func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*
 	// FAKE_DAEMON_IGNORES_AT makes the daemon one older than the field, which
 	// pulls the live translations.
 	if at := req.GetAt(); at != "" && resp.Level == "" {
-		resp.Level, resp.LevelReason = "pinned", "the translations release tag "+at+" holds"
+		resp.Level, resp.LevelReason = "pinned", "the translations of release tag "+at
 		if os.Getenv("FAKE_DAEMON_IGNORES_AT") != "" {
 			resp.Level, resp.LevelReason = "live", ""
 		}

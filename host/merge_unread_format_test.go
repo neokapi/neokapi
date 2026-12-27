@@ -94,9 +94,9 @@ func TestMergeFromProjectStoreExplainsAnEmptyMerge(t *testing.T) {
 	}{
 		{name: "a checkout that pulls", server: true, want: output.MergeNotePulled},
 		{name: "a local checkout with an empty store",
-			want: "The project store holds no translation for nb, de. kapi up drafts them into the store, and kapi merge -i merges a file a translator returned."},
+			want: "The project store contains no translation for nb, de. kapi up drafts them into the store, and kapi merge -i merges a file a translator returned."},
 		{name: "a local checkout whose targets are current", stored: true,
-			want: "Compared 1 target file(s) for nb with the project store. Each already holds the stored translation."},
+			want: "Compared 1 target file(s) for nb with the project store. Each already contains the stored translation."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, recipe, dir := newMultiLocaleProject(t)
@@ -129,7 +129,7 @@ func TestEmptyMergeNoteNamesASourceOnlyProject(t *testing.T) {
 	assert.Equal(t, "Every collection is source-only (it has no target:), so there is no target file to write.",
 		emptyMergeNote(materializeScope{SourceOnly: 2}, false))
 	assert.Contains(t, emptyMergeNote(materializeScope{WithoutEngine: 1}, false), "without the engine")
-	assert.Equal(t, "The project store holds translations for nb, but none of the 3 file(s) kapi.yaml declares.",
+	assert.Equal(t, "The project store contains translations for nb, but none of the 3 file(s) kapi.yaml declares.",
 		emptyMergeNote(materializeScope{Files: 3, Held: []model.LocaleID{"nb"}}, false))
 }
 

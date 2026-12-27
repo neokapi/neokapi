@@ -311,7 +311,7 @@ func ImportTMXFile(ctx context.Context, tm memory.Store, imp TMXImport) (memory.
 	if imp.Note != nil && rule.Explicit == "" {
 		for _, src := range slices.Sorted(maps.Keys(counts.Sources)) {
 			if src != rule.Store && rule.Store != "" && sameLanguage(src, rule.Store) {
-				fmt.Fprintf(imp.Note, "note: %d unit(s) of %s hold %s text and no %s text; they were imported as %s, which a lookup in %s does not match.\n",
+				fmt.Fprintf(imp.Note, "note: %d unit(s) of %s contain %s text and no %s text; they were imported as %s, which a lookup in %s does not match.\n",
 					counts.Sources[src], file, src, rule.Store, src, rule.Store)
 			}
 		}
@@ -339,25 +339,25 @@ func SkipSummary(c memory.ImportCounts, rule memory.SourceRule) string {
 	}
 	var parts []string
 	if c.NoSource > 0 {
-		parts = append(parts, fmt.Sprintf("%d unit(s) hold no %s text", c.NoSource, src))
+		parts = append(parts, fmt.Sprintf("%d unit(s) contain no %s text", c.NoSource, src))
 	}
 	if c.SameLanguage > 0 {
 		parts = append(parts, fmt.Sprintf("%d unit(s) would pair %s with itself", c.SameLanguage, rule.Target))
 	}
 	if c.Empty > 0 {
-		parts = append(parts, fmt.Sprintf("%d unit(s) hold no text", c.Empty))
+		parts = append(parts, fmt.Sprintf("%d unit(s) contain no text", c.Empty))
 	}
 	if c.NoTarget > 0 {
 		if rule.Target != "" {
-			parts = append(parts, fmt.Sprintf("%d unit(s) hold no %s translation", c.NoTarget, rule.Target))
+			parts = append(parts, fmt.Sprintf("%d unit(s) contain no %s translation", c.NoTarget, rule.Target))
 		} else {
-			parts = append(parts, fmt.Sprintf("%d unit(s) hold no translation", c.NoTarget))
+			parts = append(parts, fmt.Sprintf("%d unit(s) contain no translation", c.NoTarget))
 		}
 	}
 	if len(parts) == 0 {
-		return "the file holds no translation units"
+		return "the file contains no translation units"
 	}
-	return strings.Join(parts, "; ") + ". Pass --source-locale with the language the units hold"
+	return strings.Join(parts, "; ") + ". Pass --source-locale with the language of the units"
 }
 
 // sameLanguage reports whether a and b name one language, whatever their

@@ -154,7 +154,7 @@ func (b *Block) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	if b.Editions != nil || b.Unlabelled != nil {
-		return fmt.Errorf("kbf: block %q carries both editions and the schema 1 source and targets", b.ID)
+		return fmt.Errorf("kbf: block %q has both editions and the schema 1 source and targets", b.ID)
 	}
 	var source []Run
 	if raw.Source != nil {

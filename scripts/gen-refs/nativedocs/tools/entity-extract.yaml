@@ -6,8 +6,8 @@ overview: |
   language model and records two kinds of stand-off annotation: named entities
   (people, organizations, products, locations, and also dates, times,
   currencies, and measurements) and terminology candidates (domain-specific
-  terms that would benefit from a terms entry). Each entity carries a
-  suggested do-not-translate flag; each term candidate carries a category and a
+  terms that would benefit from a terms entry). Each entity has a
+  suggested do-not-translate flag; each term candidate has a category and a
   translatability classification (do-not-translate, consistent, or free). It is
   read-only: it writes annotations only and never changes the source or target.
 

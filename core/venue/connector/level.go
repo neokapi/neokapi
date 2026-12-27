@@ -19,7 +19,7 @@ func WriteLevel(w io.Writer, level, reason string) {
 	case LevelLastKnown:
 		fmt.Fprintf(w, "Wrote the last known translations: %s\n", reason)
 	case LevelSource:
-		fmt.Fprintf(w, "Wrote no translations; every file keeps what it held: %s\n", reason)
+		fmt.Fprintf(w, "Wrote no translations; every file stays as it is: %s\n", reason)
 	}
 }
 

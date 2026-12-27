@@ -49,7 +49,7 @@ func manifestChecks() []registryEntry {
 		},
 		{
 			ID:       "manifest.no-unknown-fields",
-			Title:    "manifest.json carries no keys outside the published schema",
+			Title:    "manifest.json has no keys outside the published schema",
 			Mode:     ModeAny,
 			Required: true,
 			Why:      "the schema forbids extra properties; a misspelled key is silently ignored instead of taking effect.",

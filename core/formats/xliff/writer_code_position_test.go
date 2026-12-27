@@ -322,7 +322,7 @@ func TestWriter_CodesTheFileCannotHoldAreRefused(t *testing.T) {
 			edit: func(r []model.Run) []model.Run {
 				return append(slices.Clone(r), model.PhR(model.PlaceholderRun{ID: "9"}))
 			},
-			reason: "an inline code the file does not hold for it",
+			reason: "an inline code the file does not have for it",
 		},
 		{
 			// [text, x 5, text, ph 6]: x 5 says clone="no".

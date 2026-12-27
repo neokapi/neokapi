@@ -273,7 +273,7 @@ export async function buildContextGraph(
     id: "point",
     kind: "point",
     label: pointLabel,
-    sub: sourceFile ? `where ${sourceFile} sits` : "where the content sits",
+    sub: sourceFile ? `where ${sourceFile} sits` : "where the content is",
     detail: [
       ["profile", p?.profile ?? "(default)"],
       ["channel", p?.channel ?? "(default)"],

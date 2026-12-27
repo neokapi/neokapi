@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://neokapi.dev/schemas/sourcecode.json",
   "title": "Source code (tree-sitter)",
-  "description": "Prose held in source files, located by syntax rather than by pattern. Read-only: this format has no writer, and a program is never written back.",
+  "description": "Prose in source files, located by syntax rather than by pattern. Read-only: this format has no writer, and a program is never written back.",
   "type": "object",
   "properties": {
     "language": {
@@ -17,13 +17,13 @@
         "type": "string"
       },
       "title": "Node paths",
-      "description": "The calls whose arguments hold prose, e.g. [\"desc\", \"caveats\"] for a Homebrew cask. The analogue of the JSON and YAML readers' key paths: a recipe already says which keys of a config file hold sentences, and says the same thing here about a call. Empty extracts every string the grammar exposes, which is how you find out what a file holds before narrowing it.",
+      "description": "The calls whose arguments contain prose, e.g. [\"desc\", \"caveats\"] for a Homebrew cask. The analogue of the JSON and YAML readers' key paths, which select the keys of a config file that contain sentences: these patterns select calls. Empty extracts every string the grammar exposes, which is how you find out what a file contains before narrowing it.",
       "default": []
     },
     "comments": {
       "type": "boolean",
       "title": "Include comments",
-      "description": "Read the file's comments as well as its strings, each comment one block named for what it documents, without its markers and with the directives tools read set aside. Off by default: a comment is written for the next person reading the code, and holding it to the register of published prose is a separate decision from holding a product string to it.",
+      "description": "Read the file's comments as well as its strings, each comment one block named for what it documents, without its markers and with the directives tools read set aside. Off by default: a comment is written for the next person reading the code, and checking it against the register of published prose is a separate decision from checking a product string against it.",
       "default": false
     }
   }

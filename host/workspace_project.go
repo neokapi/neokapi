@@ -61,7 +61,7 @@ func (a *App) RunPack(cmd Command) error {
 		sanitized, removed := kpz.SanitizeRecipe(recipe)
 		pkg.Recipe = sanitized
 		for _, r := range removed {
-			fmt.Fprintf(os.Stderr, "Note: pack: %s stays behind, because a package travels inert\n", termtext.Path(r))
+			fmt.Fprintf(os.Stderr, "Note: pack: %s was left out, because a package contains nothing that runs or that points outside the project\n", termtext.Path(r))
 		}
 	} else {
 		fmt.Fprintf(os.Stderr, "Warning: pack: load %s: %s (packing content only)\n", termtext.Path(projectPath), termtext.Error(lerr))
@@ -356,7 +356,7 @@ func (a *App) reconstituteProject(cmd Command, snapshotPath string, pkg *kpz.Pac
 	base := filepath.Base(snapshotPath)
 	if pkg.Recipe == nil {
 		return project.Layout{}, fmt.Errorf(
-			"unpack: no project here and %s carries no kapi.yaml to reconstitute one from. Run this inside a project, or name one with --project",
+			"unpack: no project here and %s contains no kapi.yaml to reconstitute one from. Run this inside a project, or name one with --project",
 			base)
 	}
 
@@ -374,7 +374,7 @@ func (a *App) reconstituteProject(cmd Command, snapshotPath string, pkg *kpz.Pac
 	}
 	if !ok {
 		return project.Layout{}, fmt.Errorf(
-			"unpack: no project here, and the kapi.yaml %s carries was not adopted, so there is nowhere to unpack into",
+			"unpack: no project here, and the kapi.yaml in %s was not adopted, so there is nowhere to unpack into",
 			base)
 	}
 
@@ -406,12 +406,12 @@ func (a *App) confirmAdoptRecipe(cmd Command, snapshotPath string) (bool, error)
 	}
 	w := cmd.ErrOrStderr()
 	if !isTTY() {
-		fmt.Fprintf(w, "Note: %s carries its own project manifest; this directory has none.\n"+
+		fmt.Fprintf(w, "Note: %s contains its own project manifest; this directory has none.\n"+
 			"      Not adopting it. Re-run with --yes to use the packaged one as %s.\n",
 			filepath.Base(snapshotPath), project.RecipeFileName)
 		return false, nil
 	}
-	fmt.Fprintf(w, "\n%s carries its own project manifest, and this directory has none.\n"+
+	fmt.Fprintf(w, "\n%s contains its own project manifest, and this directory has none.\n"+
 		"Adopting it means later `kapi run` invocations here execute the flows it declares.\n",
 		filepath.Base(snapshotPath))
 	return Confirm(cmd.Context(), cmd.InOrStdin(), w, fmt.Sprintf("Use it as %s? [Y/n] ", project.RecipeFileName))

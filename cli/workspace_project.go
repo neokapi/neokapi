@@ -23,7 +23,7 @@ machine and "kapi unpack" it to resume work there.
 
 --dry-run writes nothing and reports what a snapshot would capture: the
 project's languages, how many files it tracks, and each part with whether it
-is present and how many items it holds, plus what the snapshot deliberately
+is present and how many items it contains, plus what the snapshot deliberately
 leaves out (regenerable caches, credentials, sync tokens). "kapi unpack
 --list" reports an archive in the same words, so comparing the two is the
 round-trip check.`,
@@ -34,7 +34,7 @@ round-trip check.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if dry, _ := cmd.Flags().GetBool("dry-run"); dry {
 				if len(args) == 1 {
-					return WithExitCode(ExitUsage, errors.New("--dry-run reports the project; to see what a .kpz holds, run kapi unpack --list <file.kpz>"))
+					return WithExitCode(ExitUsage, errors.New("--dry-run reports the project; to see what is in a .kpz, run kapi unpack --list <file.kpz>"))
 				}
 				return a.RunProjectInfo(cmd)
 			}
@@ -65,13 +65,13 @@ func NewUnpackCmd(a *App) *cobra.Command {
 		Long: `Rehydrate a project's working state from a .kpz snapshot into the local
 state directory.
 
---list writes nothing and reports what the archive holds. A project snapshot
+--list writes nothing and reports what the archive contains. A project snapshot
 is reported as the parts "kapi pack --dry-run" lists, in the same words, so
 comparing the two is the round-trip check. A workspace .kpz (the ad-hoc parcel
 with a working cache) instead reports its documents, locales, and whether the
-cache holds work not yet packed back.`,
+cache contains work not yet packed back.`,
 		Example: `  kapi unpack snapshot.kpz
-  kapi unpack --list handoff.kpz   # what the archive holds`,
+  kapi unpack --list handoff.kpz   # what the archive contains`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if list, _ := cmd.Flags().GetBool("list"); list {
@@ -84,7 +84,7 @@ cache holds work not yet packed back.`,
 		},
 	}
 	AddProjectFlag(cmd)
-	cmd.Flags().Bool("list", false, "write nothing; report what the archive holds")
+	cmd.Flags().Bool("list", false, "write nothing; report what the archive contains")
 	output.AddFlags(cmd.Flags())
 	return cmd
 }

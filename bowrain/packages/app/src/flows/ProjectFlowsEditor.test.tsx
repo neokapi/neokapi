@@ -122,7 +122,7 @@ describe("ProjectFlowsEditor editing", () => {
     const group = await screen.findByTestId("parallel-group");
     expect(within(group).getAllByTestId("step-row")).toHaveLength(2);
     expect(within(group).getByTestId("parallel-group-error")).toHaveTextContent(
-      "step[1] holds a parallel: list (qa, term-check), and flow steps run in order, one after another: list those tools as ordered steps",
+      "step[1] has a parallel: list (qa, term-check), and flow steps run in order, one after another: list those tools as ordered steps",
     );
     expect(within(group).queryByTestId("add-branch")).not.toBeInTheDocument();
     expect(screen.queryByTestId("add-parallel-group")).not.toBeInTheDocument();

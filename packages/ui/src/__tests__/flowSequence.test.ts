@@ -9,7 +9,7 @@ import {
 // The refusal mirrors core/flow.CheckSequential word for word, so a flow the
 // editor shows as invalid fails `kapi run` with the same text.
 const refusal = (index: number, tools: string) =>
-  `step[${index}] holds a parallel: list (${tools}), and flow steps run in order, one after another: list those tools as ordered steps`;
+  `step[${index}] has a parallel: list (${tools}), and flow steps run in order, one after another: list those tools as ordered steps`;
 
 describe("parallelStepError", () => {
   it.each<[string, SequenceStep, number, string | null]>([

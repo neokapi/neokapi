@@ -163,11 +163,11 @@ describe("an engine in a Worker", () => {
   it("stays as it was when the workspace cannot be taken over", async () => {
     storageFor = (b) =>
       b.whenHeld === "take"
-        ? { kind: "memory", reason: "failed", detail: "the pool's files are held elsewhere" }
+        ? { kind: "memory", reason: "failed", detail: "the pool's files are open elsewhere" }
         : { kind: "memory", reason: "another-tab" };
     const rt = await boot();
     rt.vol.writeFile("/scratch.txt", enc.encode("in memory"));
-    await expect(rt.takeOver()).rejects.toThrow(/held elsewhere/);
+    await expect(rt.takeOver()).rejects.toThrow(/open elsewhere/);
     expect(FakeWorker.all[1].terminated).toBe(true);
     expect(FakeWorker.all[0].terminated).toBe(false);
     expect(rt.storage).toEqual({ kind: "memory", reason: "another-tab" });

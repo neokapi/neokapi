@@ -69,9 +69,9 @@ describe("PageHeader", () => {
 
 describe("SectionHeading", () => {
   it("renders its children as an h2", () => {
-    render(<SectionHeading>Where content sits</SectionHeading>);
+    render(<SectionHeading>Where content is placed</SectionHeading>);
     const h2 = screen.getByRole("heading", { level: 2 });
-    expect(h2.textContent).toContain("Where content sits");
+    expect(h2.textContent).toContain("Where content is placed");
   });
 
   it("renders a trailing count", () => {

@@ -97,7 +97,7 @@ describe("projectRuns", () => {
     const runs = [{ text: "a " }, { footnote: { id: "9" } }, { text: " b" }] as unknown as Run[];
 
     expect(projectRunsText(runs, READING)).toBe("a ⟨unknown⟩ b");
-    expect(seen).toEqual(["unknown: the run carries no discriminator this build knows"]);
+    expect(seen).toEqual(["unknown: the run has no discriminator this build supports"]);
   });
 
   it("throws by default, so a projection that cannot render is fixed, not shipped", () => {

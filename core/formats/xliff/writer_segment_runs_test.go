@@ -200,7 +200,7 @@ func TestWriter_SegmentsThatLeaveOutTheSpaceBetweenAreRefused(t *testing.T) {
 		b.SetTargetSegmentation("fr", spansAt(runs, 3, 9))
 	})
 	requireRefused(t, out, err)
-	assert.Contains(t, err.Error(), "not divided into the segments the file holds for it")
+	assert.Contains(t, err.Error(), "not divided into the segments the file has for it")
 }
 
 // TestWriter_AnySegmentedTargetEditReadsBackOrIsRefused edits the target of a

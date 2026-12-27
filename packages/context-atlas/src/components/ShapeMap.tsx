@@ -413,7 +413,7 @@ export function ShapeMap({ scope, initialFocus }: ShapeMapProps) {
                 <rect width="12" height="12" fill={LAND} />
                 <rect width="12" height="12" fill={`url(#${hatchId})`} />
               </svg>
-              {t("Held through a wider place", "map legend: hatch")}
+              {t("Applies through a wider place", "map legend: hatch")}
             </li>
             <li className="flex items-center gap-1.5">
               <span aria-hidden className="inline-block size-3 rounded-full border border-border" />

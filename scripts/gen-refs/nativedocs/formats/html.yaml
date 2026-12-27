@@ -8,7 +8,7 @@ overview: |
   surrounding markup. Inline elements (such as `b`, `i`, `a`) become inline
   codes within a block, so formatting and links survive translation.
 
-  The reader ships with sensible defaults for which elements hold content,
+  The reader ships with sensible defaults for which elements contain content,
   which are inline, and which attributes (such as `alt` and `title`) are
   extracted. The `elements` and `attributes` maps let you override or extend
   those rules per element and per attribute, mirroring the okf_html bridge
@@ -37,7 +37,7 @@ parameters:
       are read), `EXCLUDE` and `INCLUDE` (leave out, or take back in, the
       element's text and attributes), `PRESERVE_WHITESPACE`, and
       `ATTRIBUTES_ONLY`. `conditions` is an `[attribute, operator, value]`
-      test, or a list of tests that must all hold, and limits every type but
+      test, or a list of tests that must all be true, and limits every type but
       `INLINE`. The operator is `EQUALS` or `NOT_EQUALS`, which ignore case,
       or `MATCHES`, a regular expression; the value may be a list.
 
@@ -85,7 +85,7 @@ parameters:
 limitations:
   - The `elements` and `attributes` maps replace built-in rules one name at a time; they do not replace the whole rule set.
   - The bodies of `script`, `style` and `noscript` are raw text, and no rule extracts them.
-  - Inside an element that cannot hold blocks, such as `p` or `h1`, an element HTML reads as inline stays an inline code even when a rule makes it a `TEXTUNIT`.
+  - Inside an element that cannot contain blocks, such as `p` or `h1`, an element HTML reads as inline stays an inline code even when a rule makes it a `TEXTUNIT`.
 processingNotes:
   - Inline elements become inline codes within blocks; block-level elements form the surrounding structure.
   - Translatable attributes (such as `alt` and `title`) are extracted as their own blocks.

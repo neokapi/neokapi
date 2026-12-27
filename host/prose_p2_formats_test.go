@@ -252,7 +252,7 @@ func (p unlocatedProvider) Locate(string, []byte) (*comment.File, error) {
 func TestDiffCheckFormatCommentAnalyzersMatchAWholeFileCheck(t *testing.T) {
 	unplaced := map[string]string{
 		"tmx":     "has no position in the file",
-		"doclang": "keeps no record of where its content sits",
+		"doclang": "keeps no record of where its content is in the file",
 	}
 	type analyzer struct {
 		ID       string

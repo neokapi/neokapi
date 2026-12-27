@@ -22,7 +22,7 @@ description: |
   `<translation>` content. Translation state is encoded via the
   `type` attribute on `<translation>` (none = approved, `unfinished` =
   pending review, `obsolete` = unused). Plural messages
-  (`numerus="yes"`) carry one `<numerusform>` per locale plural form.
+  (`numerus="yes"`) have one `<numerusform>` per locale plural form.
   Inline non-XML bytes appear as `<byte value="hex-or-dec"/>`.
 
 config:
@@ -56,7 +56,7 @@ config:
       code_finder_rules / mergeAdjacentCodes /
       moveLeadingAndTrailingCodesToSkeleton parameters. The native
       reader does not yet honor any of them; documented here so
-      drift detection sees the grouping the bridge advertises.
+      drift detection finds the grouping the bridge advertises.
     okapi_param: inlineCodes
 
 features:
@@ -161,7 +161,7 @@ features:
   - id: context_grouping
     name: <context> emits GroupStart/End around its messages
     description: |
-      Each `<context>` element produces a GroupStart part (carrying
+      Each `<context>` element produces a GroupStart part (with
       the context name from the `<name>` child) before its messages
       and a matching GroupEnd after. Messages within a context are
       otherwise extracted normally; the group is informational
@@ -224,7 +224,7 @@ features:
 
   # ── Message id ──────────────────────────────────────────────────
   - id: message_id
-    name: message id attribute carried through as Block ID
+    name: message id attribute preserved as Block ID
     description: |
       A `<message id="...">` attribute supplies the Block ID. When
       absent, the reader auto-generates `tu1`, `tu2`, … per message
@@ -327,7 +327,7 @@ features:
 
   # ── Numerus / plural forms ──────────────────────────────────────
   - id: numerus_forms
-    name: <message numerus="yes"> carries plural forms
+    name: <message numerus="yes"> has plural forms
     description: |
       A `<message numerus="yes">` packages one source against per-form
       translations under `<numerusform>` children of `<translation>`.
@@ -464,13 +464,13 @@ features:
   - id: ts_root_attributes
     name: TS element version / language / sourcelanguage attributes
     description: |
-      The `<TS>` root element carries `version`, `language` (target
+      The `<TS>` root element has `version`, `language` (target
       locale for translation content), and `sourcelanguage`. These
       surface on the layer-level Data part the reader emits before
       the first context group and drive target-locale assignment for
       each Block's translation. Specs at the Block level can't
       observe layer attributes directly; this feature pins the
-      contract that the document-level metadata travels through and
+      contract that the document-level metadata is preserved and
       points at the structural native test for verification.
     spec_refs:
       - "Qt Linguist TS File Format (https://doc.qt.io/qt-6/linguist-ts-file-format.html) — TS root version, language, sourcelanguage attributes"

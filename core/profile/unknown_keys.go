@@ -138,8 +138,8 @@ func walkKeys(node *yaml.Node, t reflect.Type, path string, found *[]ProfileProb
 				*found = append(*found, ProfileProblem{
 					Code:  CodeUnknownKey,
 					Field: joinKey(path, key.Value),
-					Message: fmt.Sprintf("key %q (line %d) is ignored: word rules are terms, and a voice holds none. "+
-						"Record these rules as terms bound where this content sits", key.Value, key.Line),
+					Message: fmt.Sprintf("key %q (line %d) is ignored: word rules are terms, and a voice contains none. "+
+						"Record these rules as terms bound at the point of this content", key.Value, key.Line),
 					Warning: true,
 				})
 			case !open:
@@ -147,7 +147,7 @@ func walkKeys(node *yaml.Node, t reflect.Type, path string, found *[]ProfileProb
 					Code:  CodeUnknownKey,
 					Field: joinKey(path, key.Value),
 					Message: fmt.Sprintf("unknown key %q (line %d) is ignored when the profile loads; "+
-						"check its spelling and the section it sits under", key.Value, key.Line),
+						"check its spelling and the section it is under", key.Value, key.Line),
 					Warning: true,
 				})
 			}

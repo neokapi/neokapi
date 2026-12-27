@@ -24,7 +24,10 @@ const config: WalkthroughEmbedConfig = {
       command: "kapi terms import terms.json",
       narration: "Import the committed terms bundle into a terms store.",
     },
-    { command: "kapi terms stats", narration: "Count the concepts and terms the store now holds." },
+    {
+      command: "kapi terms stats",
+      narration: "Count the concepts and terms the store now contains.",
+    },
     {
       command: "kapi terms lookup password -s en -t fr",
       narration: "Look up a single term and its approved translation.",

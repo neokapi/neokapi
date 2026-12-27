@@ -56,7 +56,7 @@ func (e leftAsItIs) Error() string { return string(e) }
 // mayHold is the reason for a file nothing can be read back from while the
 // gate holds back the translations of blocks.
 func mayHold(blocks []string) leftAsItIs {
-	return leftAsItIs("its texts cannot be read back, and it may hold an earlier translation of " + blockList(blocks) + ", which the pull holds back")
+	return leftAsItIs("its texts cannot be read back, and it may contain an earlier translation of " + blockList(blocks) + ", which the pull does not write")
 }
 
 // leave refuses every translation this pull brought for file, which stays as
@@ -226,7 +226,7 @@ func (c *Connector) pullProjection(ctx context.Context, p projection) (bool, err
 				return false, err
 			}
 			if lost := c.lostProjected(ctx, p, texts, made.Bytes()); len(lost) > 0 {
-				return false, leftAsItIs("what it holds for " + blockList(lost) + " cannot be written again as it is")
+				return false, leftAsItIs("its text for " + blockList(lost) + " cannot be written again as it is")
 			}
 		}
 		if bytes.Equal(made.Bytes(), file) {

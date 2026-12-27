@@ -63,7 +63,7 @@ export function ExecTrustDialog({ request, onAllow, onCancel }: ExecTrustDialogP
             />
             <Group
               slot="exec-trust-inline"
-              label={t("Runs code given inline, so kapi cannot see which files it uses")}
+              label={t("Runs code given inline, so kapi cannot detect which files it uses")}
               items={request.inline}
             />
             <Group

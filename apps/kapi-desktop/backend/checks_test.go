@@ -585,7 +585,7 @@ func TestRunChecksNamesFilesWithNoContent(t *testing.T) {
 	require.NoError(t, err)
 	want := []check.NoContentFile{{Path: "locales/en.json"}}
 	assert.Equal(t, want, res.NoContent)
-	assert.Equal(t, []string{"locales/en.json holds no text kapi can read"}, res.DidNotRun)
+	assert.Equal(t, []string{"locales/en.json contains no text kapi can read"}, res.DidNotRun)
 
 	failed := &CheckRunResult{Verdict: "failed", NoContent: want,
 		Files: []CheckFileResult{{Path: src, Findings: []DesktopFinding{{Category: "vocabulary", Fails: true}}}}}

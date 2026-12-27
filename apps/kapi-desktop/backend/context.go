@@ -405,7 +405,7 @@ func (a *App) ContextLives(tabID, collection, relPath string, limit int) (*Conte
 		return nil, serr
 	}
 	if !status.HasData {
-		out.Notes = append(out.Notes, "this project has not been extracted yet, so it holds no content to place")
+		out.Notes = append(out.Notes, "this project has not been extracted yet, so it has no content to place")
 	}
 	coverage := map[string]*ContextCoverageDTO{}
 	for _, cs := range status.Collections {

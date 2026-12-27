@@ -258,7 +258,7 @@ export function ProjectStanding({
           <CardContent className="p-4">
             <h2 className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
               <Compass size={12} />
-              {t("Where content sits")}
+              {t("Where content is placed")}
             </h2>
             <LabelledCoordinates
               entries={Object.entries(shared)}
@@ -288,7 +288,7 @@ export function ProjectStanding({
                     <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                       {p.collections.length > 0
                         ? p.collections.join(", ")
-                        : t("no collection sits here")}
+                        : t("no collection here")}
                     </span>
                     {p.fallback && (
                       <Badge

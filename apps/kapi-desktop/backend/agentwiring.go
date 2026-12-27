@@ -145,7 +145,7 @@ func (a *App) ConnectAgentHost(tabID, hostName string) (*host.AgentWiringResult,
 		return nil, err
 	}
 	if root == "" {
-		return nil, errors.New("this tab holds the project's context and no checkout of it; open the project's folder to connect an assistant")
+		return nil, errors.New("this tab has the project's context and no checkout of it; open the project's folder to connect an assistant")
 	}
 	// The assistant's server entry starts kapi on the recipe, so connecting
 	// one is what writes the recipe of a folder opened without it.
@@ -216,7 +216,7 @@ func (a *App) WriteRulesFiles(tabID string) (*host.RulesFilesResult, error) {
 		return nil, err
 	}
 	if root == "" {
-		return nil, errors.New("this tab holds the project's context and no checkout of it; open the project's folder to write its rules files")
+		return nil, errors.New("this tab has the project's context and no checkout of it; open the project's folder to write its rules files")
 	}
 	if err := a.ensureRecipe(op); err != nil {
 		return nil, err
@@ -364,11 +364,11 @@ func connectClaudeDesktop(recipe string, tools []string) (*host.AgentWiringResul
 			mode = info.Mode().Perm()
 		}
 		if jerr := json.Unmarshal(raw, &doc); jerr != nil {
-			return nil, fmt.Errorf("%s holds JSON kapi could not read, so it was left alone: %w", path, jerr)
+			return nil, fmt.Errorf("%s contains JSON kapi could not read, so it was left alone: %w", path, jerr)
 		}
 		if held, ok := doc[claudeDesktopServersKey]; ok {
 			if jerr := json.Unmarshal(held, &servers); jerr != nil {
-				return nil, fmt.Errorf("%s holds a %s that is not an object, so it was left alone: %w", path, claudeDesktopServersKey, jerr)
+				return nil, fmt.Errorf("%s contains a %s that is not an object, so it was left alone: %w", path, claudeDesktopServersKey, jerr)
 			}
 		}
 		file.Action = host.AgentWiringUpdated

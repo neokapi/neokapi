@@ -23,8 +23,8 @@ import (
 // TestRetireRefusedVerdicts_KeepsWhatATokenCouldNotCarry) feeds a checkout
 // this same report and finds its record unchanged byte for byte.
 const tokenRefusalReport = `{"refusals":[
-	{"locale":"en","kind":"approval","reason":"an API token carries no approvals: a person approves with their own sign-in","count":1},
-	{"locale":"nb","kind":"approval","reason":"an API token carries no approvals: a person approves with their own sign-in","count":1}
+	{"locale":"en","kind":"approval","reason":"an API token cannot record approvals: a person approves with their own sign-in","count":1},
+	{"locale":"nb","kind":"approval","reason":"an API token cannot record approvals: a person approves with their own sign-in","count":1}
 ]}`
 
 // A push made with an API token carries no approval, whatever the token's

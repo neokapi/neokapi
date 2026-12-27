@@ -24,7 +24,7 @@ file the change service cannot write without changing other bytes is not
 written; its fixes are listed as not fixed.
 
 Some findings have no automatic fix: a finding about tone or style, a rule
-with no replacement, words inside a code span, and words that hold a link, a
+with no replacement, words inside a code span, and words that contain a link, a
 formatting span or a placeholder, which the replacement would delete. kapi
 fix lists them as needing a rewrite. A finding that only reports stays as it
 is. A fix the change service rejects, such as one over words another fix also
@@ -33,7 +33,7 @@ changes, is listed with the reason, and the file's other fixes land.
 With no file arguments inside a project, kapi fix checks the project's declared
 content; naming files narrows it to those. After writing, it checks the files
 it wrote again and prints how many failing findings remain. The voice,
-profile and terms flags select what the check holds the content to, as they
+profile and terms flags select what the content is checked against, as they
 do for 'kapi check'. kapi fix takes no --ship: the project gate mode of 'kapi
 check' computes no fixes, so run 'kapi check --ship' after kapi fix.
 

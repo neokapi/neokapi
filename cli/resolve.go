@@ -12,19 +12,19 @@ func NewResolveCmd(a *App) *cobra.Command {
 		Use:     "resolve [flags] DOC",
 		Short:   "Rebase or discard a version of a .kpz document that did not land",
 		GroupID: "advanced",
-		Long: `Settle a version of a document a .kpz carries that was written from an older
-version than the one the document holds now, and so did not land. It happens
-when the .kpz on disk is replaced while its working cache holds edits nobody
+		Long: `Settle a version of a document in a .kpz that was written from an older
+version than the document's current one, and so did not land. It happens
+when the .kpz on disk is replaced while its working cache contains edits nobody
 packed, and when two machines' edits to one document meet. kapi status lists
 each such version as a conflict with its write and the command that settles it.
 
---rebase WRITE carries the version's changes over onto the document as it
-stands, block by block, through the same checks kapi apply runs: a block the
+--rebase WRITE applies the version's changes to the document as it is now,
+block by block, through the same checks kapi apply runs: a block the
 version added is added, one it removed is removed, and one whose text it
 changed takes the change. A block the document changed too is left for you,
 and kapi status lists it; a set_content to it through kapi apply settles it,
 also when it keeps the current wording. --discard WRITE drops the version and
-keeps the document as it stands, and after a rebase it keeps the current
+keeps the document as it is, and after a rebase it keeps the current
 wording of every block left.
 
 DOC is the document as kapi status prints it (work.kpz!guide.md). Quote it
@@ -43,8 +43,8 @@ rebase's changes were rejected, and nothing was settled.`,
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&rebase, "rebase", "", "carry the version WRITE over onto the document as it stands")
-	f.StringVar(&discard, "discard", "", "drop the version WRITE and keep the document as it stands")
+	f.StringVar(&rebase, "rebase", "", "apply the changes of the version WRITE to the document as it is now")
+	f.StringVar(&discard, "discard", "", "drop the version WRITE and keep the document as it is")
 	AddProjectFlag(cmd)
 	return cmd
 }

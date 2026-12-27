@@ -110,7 +110,7 @@ describe("FlowDiagramView", () => {
     expect(screen.getByText("Quality Check")).toBeInTheDocument();
     expect(screen.getByText("Word Count")).toBeInTheDocument();
     const refusal =
-      "step[1] holds a parallel: list (qa, word-count), and flow steps run in order, one after another: list those tools as ordered steps";
+      "step[1] has a parallel: list (qa, word-count), and flow steps run in order, one after another: list those tools as ordered steps";
     expect(screen.getByTestId("flow-sequence-error")).toHaveTextContent(refusal);
     expect(screen.getByTestId("parallel-group-error")).toHaveTextContent(refusal);
     expect(screen.queryByTestId("list-in-order")).not.toBeInTheDocument();

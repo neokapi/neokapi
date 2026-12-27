@@ -67,7 +67,7 @@ type BlockLimit struct {
 // to nothing.
 func (n *nav) limitsOf(b *blockstore.Block, collection string, ans *NeighboursAnswer) error {
 	if n.src.Constraints == nil {
-		n.note("%s does not resolve limits here: it holds no governance for this project.", capitalize(n.src.venue()))
+		n.note("%s does not resolve limits here: it has no governance for this project.", capitalize(n.src.venue()))
 		return nil
 	}
 	if string(b.Type) == comment.BlockType {

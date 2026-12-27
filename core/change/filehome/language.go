@@ -107,7 +107,7 @@ func (st *staged) languageOf(je *joinedEdition) (spelled model.LocaleID, refused
 		return "", &change.Error{Code: change.CodeUnsupported, Capability: "edition", Field: "at/edition", Message: st.label(je.file.Path) + " " + other.Reason()}
 	}
 	if err != nil {
-		return "", &change.Error{Code: change.CodeUnsupported, Capability: "edition", Field: "at/edition", Message: st.label(je.file.Path) + " can't be read for the language it holds, so nothing is written over it: " + err.Error()}
+		return "", &change.Error{Code: change.CodeUnsupported, Capability: "edition", Field: "at/edition", Message: st.label(je.file.Path) + " can't be read for its language, so nothing is written over it: " + err.Error()}
 	}
 	return spelled, nil
 }

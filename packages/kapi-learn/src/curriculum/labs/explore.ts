@@ -77,7 +77,7 @@ export const flowWorkspace: Lab = {
       id: "project",
       title: "The kapi.yaml behind the canvas",
       narration:
-        "Every flow on the canvas serializes to kapi.yaml, and the project panel shows the defaults form beside the live source. Bindings choose where content enters and where results go, which is the whole difference between an ad-hoc run and a project.",
+        "Every flow on the canvas serializes to kapi.yaml, and the project panel shows the defaults form beside the live source. Bindings set where content enters and where results go, which is the whole difference between an ad-hoc run and a project.",
       hint: "scenario: project",
       stage: { scenario: "project" },
     },
@@ -85,7 +85,7 @@ export const flowWorkspace: Lab = {
       id: "scripting",
       title: "A script as a step",
       narration:
-        "The script step runs your code over every part in the pipeline, with the same part model the built-in tools see. Edit the code in the panel, run, and read the log.",
+        "The script step runs your code over every part in the pipeline, with the same part model the built-in tools receive. Edit the code in the panel, run, and read the log.",
       hint: "scenario: scripting",
       stage: { scenario: "scripting" },
     },
@@ -216,7 +216,7 @@ export const conversion: Lab = {
       id: "docx-doclang",
       title: "The same handbook as DocLang",
       narration:
-        "DocLang is the engine's own structural XML: every heading carries its level, inline marks are elements, and the table is rows of cells. It is the shape the other writers are reading from.",
+        "DocLang is the engine's own structural XML: every heading has its level, inline marks are elements, and the table is rows of cells. It is the shape the other writers are reading from.",
       hint: "handbook.docx → DocLang",
       stage: { files: OFFICE, sample: HANDBOOK, target: "doclang" },
     },
@@ -240,7 +240,7 @@ export const conversion: Lab = {
       id: "pptx-markdown",
       title: "A slide deck to Markdown",
       narration:
-        "Each slide's title is a heading and its text follows. The fee table on the fourth slide is a table with a header row, and the speaker notes sit under the slide they were written for. The layouts and master behind the slides stay in the template.",
+        "Each slide's title is a heading and its text follows. The fee table on the fourth slide is a table with a header row, and the speaker notes are under the slide they were written for. The layouts and master behind the slides stay in the template.",
       hint: "kickoff.pptx → Markdown",
       stage: { files: OFFICE, sample: DECK, target: "markdown" },
     },
@@ -248,7 +248,7 @@ export const conversion: Lab = {
       id: "md-asciidoc",
       title: "Markdown to AsciiDoc",
       narration:
-        "Text formats cross too. A Markdown article with a table and a code block, re-expressed as AsciiDoc: the table survives because the model holds it as a table, not as pipes and dashes.",
+        "Text formats cross too. A Markdown article with a table and a code block, re-expressed as AsciiDoc: the table survives because the model stores it as a table, not as pipes and dashes.",
       hint: "article.md → AsciiDoc",
       stage: { files: OFFICE, sample: "article-md", target: "asciidoc" },
     },
@@ -274,7 +274,7 @@ export const structure: Lab = {
   title: "Structure and layout",
   tagline: "Reading order, outline and geometry, recovered from a PDF.",
   summary:
-    "A PDF carries positioned text and little else. The engine's PDF reader, bridged to PDFium in WebAssembly, recovers the text with its geometry, and the structure tier infers the outline and the reading order. This playground opens three PDFs in the shared viewer: Layout places each block on the page, Structure shows the outline, Blocks lists the content. Upload a PDF of your own to read it the same way.",
+    "A PDF contains positioned text and little else. The engine's PDF reader, bridged to PDFium in WebAssembly, recovers the text with its geometry, and the structure tier infers the outline and the reading order. This playground opens three PDFs in the shared viewer: Layout places each block on the page, Structure shows the outline, Blocks lists the content. Upload a PDF of your own to read it the same way.",
   sample: "engine",
   kind: "playground",
   explorer: "pdf",
@@ -285,7 +285,7 @@ export const structure: Lab = {
   minutes: 4,
   chapters: [],
   tryNext: [
-    "Open the Layout tab on the report and compare the block positions with the page: headings, body text and table cells sit where the PDF drew them.",
+    "Open the Layout tab on the report and compare the block positions with the page: headings, body text and table cells are where the PDF drew them.",
     "Switch to the invoice and check the Blocks order against the page. Columns are where reading order goes wrong.",
     "Open Structure on any file for the outline the engine inferred, then compare it with the document's own headings.",
     "Upload a PDF of your own and read its Layout tab.",
@@ -338,7 +338,7 @@ export const media: Lab = {
       id: "image",
       title: "An image, translated",
       narration:
-        "Recorded results, no model: an invoice's lines recognised and translated, drawn over the image at their boxes. Toggle the language to see the translation sit where the source was.",
+        "Recorded results, no model: an invoice's lines recognised and translated, drawn over the image at their boxes. Toggle the language to see the translation where the source was.",
       hint: "recorded: image",
       stage: { chapter: 0 },
     },
@@ -354,7 +354,7 @@ export const media: Lab = {
       id: "video-cues",
       title: "Video: speech and frames",
       narration:
-        "A video carries both: the speech track as cues, and the on-screen text as boxes with a time. Both are translated, and both are drawn at their moment.",
+        "A video has both: the speech track as cues, and the on-screen text as boxes with a time. Both are translated, and both are drawn at their moment.",
       hint: "recorded: video",
       stage: { chapter: 2 },
     },
@@ -385,7 +385,7 @@ export const kbfAnatomy: Lab = {
   title: "Bundle anatomy",
   tagline: "One content bundle, read part by part, then round-tripped through the engine.",
   summary:
-    "The content bundle is the interchange document of the toolchain: one deterministic JSON file that carries a document's blocks as runs, its editions per language, and the provenance of every string, so extraction, translation, checking and write-back can be separate steps. The first chapters read one realistic bundle part by part; the last ones edit a bundle and watch the engine canonicalize, preview and validate it.",
+    "The content bundle is the interchange document of the toolchain: one deterministic JSON file that contains a document's blocks as runs, its editions per language, and the provenance of every string, so extraction, translation, checking and write-back can be separate steps. The first chapters read one realistic bundle part by part; the last ones edit a bundle and watch the engine canonicalize, preview and validate it.",
   sample: "engine",
   kind: "explorer",
   explorer: "kbf-anatomy",
@@ -405,7 +405,7 @@ export const kbfAnatomy: Lab = {
     {
       id: "document",
       title: "The document",
-      narration: "One source file, with its format and its path. A bundle may carry several.",
+      narration: "One source file, with its format and its path. A bundle may contain several.",
       hint: "part: document",
       stage: { term: "document" },
     },
@@ -428,7 +428,7 @@ export const kbfAnatomy: Lab = {
       id: "runs",
       title: "Runs: text and codes",
       narration:
-        "An edition's content is a sequence of runs: text, paired codes for inline markup, placeholders for variables. The markup never sits inside the text.",
+        "An edition's content is a sequence of runs: text, paired codes for inline markup, placeholders for variables. The markup is never inside the text.",
       hint: "part: run-text, run-pc, run-ph",
       stage: { term: "run-pc" },
     },
@@ -436,7 +436,7 @@ export const kbfAnatomy: Lab = {
       id: "plural",
       title: "A plural",
       narration:
-        "A plural is one run whose branches each hold their own runs, so a translation cannot drop a category unnoticed.",
+        "A plural is one run whose branches each have their own runs, so a translation cannot drop a category unnoticed.",
       hint: "part: run-plural",
       stage: { term: "run-plural" },
     },

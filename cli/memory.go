@@ -86,15 +86,15 @@ overrides.
 
 Each unit is imported as a source and a target. Its source language is
 --source-locale when given; otherwise the store's source language when the
-unit holds it, else the language the unit or the file declares (srclang) when
-the unit holds that. A unit with none of these, with no translation, or whose
+unit contains it, else the language the unit or the file declares (srclang) when
+the unit contains that. A unit with none of these, with no translation, or whose
 source would equal the target is skipped, and the summary counts each reason.
 An import that keeps no unit fails. Region tags are never folded: an en-US
 unit is stored as en-US, and a lookup in en-GB does not match it.
 
 Use --all-pairs to emit entries for every (src, tgt) language pair present in
 each TU. Multilingual TMX files need this (e.g. EUR-Lex Euramis exports, where
-a single TU may carry every official EU language). Combine with --locales to
+a single TU may contain every official EU language). Combine with --locales to
 restrict the pair set (e.g. --all-pairs --locales en-GB,fr,de).
 
 The importer auto-detects UTF-8/UTF-16 from the BOM, so Euramis exports work
@@ -181,8 +181,8 @@ segment came from.
 
 Each unit is imported as a source and a target. Its source language is
 --source-locale when given; otherwise the store's source language when the
-unit holds it, else the language the unit or the file declares (srclang) when
-the unit holds that. A unit with none of these, with no translation, or whose
+unit contains it, else the language the unit or the file declares (srclang) when
+the unit contains that. A unit with none of these, with no translation, or whose
 source would equal the target is skipped, and the summary counts each reason.
 An import that keeps no unit fails. Region tags are never folded: an en-US
 unit is stored as en-US, and a lookup in en-GB does not match it. A file
@@ -642,7 +642,7 @@ func memoryStoreSourceLocale(a *App, cmd *cobra.Command, named string) (model.Lo
 
 // tmxSourceLocaleUsage is the -s help of the TMX imports, which choose the
 // source language per unit.
-const tmxSourceLocaleUsage = "source locale; without it each unit is read in the store's source language when it holds it, else in the language it declares, and skipped otherwise"
+const tmxSourceLocaleUsage = "source locale; without it each unit is read in the store's source language when it contains that language, else in the language it declares, and skipped otherwise"
 
 // memoryImportOutput is the summary of a content-memory import: what was
 // imported and, by reason, what was skipped.

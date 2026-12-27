@@ -104,18 +104,18 @@ it in a run.`,
 func newContextMapCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "map [point]",
-		Short: "Show how the project's content sits on its points",
+		Short: "Show the project's content by point",
 		Long: `Show the project's content laid out on its points (product and channel): how
-many blocks sit at each, and how their decisions stand. Name a point to lay
+many blocks are at each, and the state of their decisions. Name a point to lay
 that point out by file, or by kind with --by kind. The project default point
 is written as an empty string ("").
 
-Without a point, --by groups the project's files by any axis they sit on:
+Without a point, --by groups the project's files by any axis they are on:
 product, channel, a declared axis such as brand, mode or market, or collection
 or file. --where keeps the files within a value, written axis=value and
 repeatable. On a geo or range axis a value keeps the values inside it, so
 --where market=nordics keeps content at no. --where market= with no value
-keeps the files that sit on no market. The answer lists every axis the slice
+keeps the files that are on no market. The answer lists every axis the slice
 can be grouped by next.
 
 --lens summarises one kind of node instead, within the same --where filters:
@@ -196,7 +196,7 @@ never as zero. The text output shows the largest tiles; --json lists every tile.
 	cmd.Flags().StringArray("where", nil, "keep the files within axis=value, or on no value of it with axis= (repeatable)")
 	cmd.Flags().String("lens", "", "summarise one kind of node instead of places: terms, voices, people or time")
 	cmd.Flags().String("period", "", "with --lens time: day (default) or week")
-	cmd.Flags().Int("periods", 0, "with --lens time: how many periods the strip holds (default 14 days or 12 weeks)")
+	cmd.Flags().Int("periods", 0, "with --lens time: how many periods the strip shows (default 14 days or 12 weeks)")
 	cmd.Flags().Int("limit", 0, "with --lens: the most tiles listed (default 60)")
 	AddProjectFlag(cmd)
 	return cmd
@@ -217,7 +217,7 @@ Name one change:
   --voice <profile>=<voice>               bind another voice to a profile
                                           (defaults=<voice> for defaults.voice,
                                           pack:<name> for a starter pack)
-  --term-rule <term>=<replacement>        add a term rule, held under --scope
+  --term-rule <term>=<replacement>        add a term rule, with --scope
                                           (a profile, default everywhere) for
                                           --locale (default every target language)
 
@@ -246,7 +246,7 @@ The text output is a summary. --json lists every collection and language.`,
 	cmd.Flags().String("move", "", "move a collection: <collection>=<profile/channel>")
 	cmd.Flags().String("voice", "", "bind a voice: <profile>=<voice>, or defaults=<voice>")
 	cmd.Flags().String("term-rule", "", "add a term rule: <term>=<replacement>")
-	cmd.Flags().String("scope", "", "with --term-rule: the profile the rule holds under")
+	cmd.Flags().String("scope", "", "with --term-rule: the profile the rule applies to")
 	cmd.Flags().String("locale", "", "with --term-rule: the target language of the replacement")
 	AddProjectFlag(cmd)
 	return cmd

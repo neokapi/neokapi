@@ -217,7 +217,7 @@ func (c *Connector) SettleOpenPush(ctx context.Context) (*venueconn.OpenPush, er
 		out.State = venueconn.IngestQueued
 		return out, nil
 	case st.Total == 0:
-		c.closeFailed("the server holds no record of it")
+		c.closeFailed("the server has no record of it")
 	default:
 		c.closeFailed(st.Reason)
 	}

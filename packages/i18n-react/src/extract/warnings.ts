@@ -82,7 +82,7 @@ export function formatWarning(w: Warning): string {
       );
     case "slot-fact-invalid":
       return (
-        `[neokapi] ${loc}: ${w.tag} holds a value the extractor cannot ` +
+        `[neokapi] ${loc}: ${w.tag} has a value the extractor cannot ` +
         `record. data-i18n-kind takes a slug (button, notification-title) ` +
         `and data-i18n-max-chars a positive whole number.\n` +
         `  ↳ ${w.snippet}`

@@ -8,7 +8,7 @@
     "geometry": {
       "type": "boolean",
       "title": "Geometry",
-      "description": "Emit one block per positioned text rectangle, each carrying a bounding box (for the visual layout view), instead of one plain-text block per page.",
+      "description": "Emit one block per positioned text rectangle, each with a bounding box (for the visual layout view), instead of one plain-text block per page.",
       "default": false
     },
     "glyphs": {

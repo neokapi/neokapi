@@ -464,7 +464,7 @@ func observedSubject(req ContextObserveRequest) (optypes.Subject, error) {
 	}
 	for _, form := range req.InsteadOf {
 		if describesTerm(term, form) {
-			return optypes.Subject{}, fmt.Errorf("%q holds the term %q with more words: give the form writers write in its place, "+
+			return optypes.Subject{}, fmt.Errorf("%q contains the term %q with more words: give the form writers write in its place, "+
 				"such as a split, hyphenated or differently spelled form, or describe what you saw in text", form, term)
 		}
 	}
@@ -539,7 +539,7 @@ func (s *contextOpsSession) observedInFiles(ctx context.Context, subject optypes
 		if !read || seen {
 			continue
 		}
-		return fmt.Errorf("%s holds neither %q nor a form it avoids, so the observation was not seen there: "+
+		return fmt.Errorf("%s contains neither %q nor a form it avoids, so the observation was not seen there: "+
 			"name the file you saw it in, or record what you know in text", e.Path, subject.Term.Replacement)
 	}
 	return nil
@@ -680,7 +680,7 @@ func (s *contextOpsSession) entriesContradict(ctx context.Context, rule profile.
 		if len(others) > named {
 			list += fmt.Sprintf(" and %d more", len(others)-named)
 		}
-		return fmt.Errorf("%s holds %q at %s as well as at %s, so a rule against it would report %s, which the change left as it was: "+
+		return fmt.Errorf("%s contains %q at %s as well as at %s, so a rule against it would report %s, which the change left as it was: "+
 			"record the %s without the rule (it keeps the entry it was made at), and write in a note which entries the wording belongs to",
 			e.Path, rule.Term, list, e.Unit, list, what)
 	}
@@ -1167,17 +1167,17 @@ func widenScope(target contextop.Record, to string) (contextop.Scope, error) {
 	switch to {
 	case WidenToWorkspace:
 		if scope.Level == contextop.LevelWorkspace {
-			return contextop.Scope{}, errors.New("this rule already holds across the workspace")
+			return contextop.Scope{}, errors.New("this rule already applies across the workspace")
 		}
 		// The workspace's rule store holds term rules, and a note in prose
 		// states none, so a note holds within its project at the widest.
 		if target.Subject.Kind == optypes.SubjectNote {
-			return contextop.Scope{}, fmt.Errorf("a note holds within its project: widen it with --widen-to %s or past one of its axes instead", WidenToProject)
+			return contextop.Scope{}, fmt.Errorf("a note applies within its project: widen it with --widen-to %s or past one of its axes instead", WidenToProject)
 		}
 		// Every project applies a workspace rule in the language it is
 		// written in.
 		if language := target.Subject.Language(); language != "" {
-			return contextop.Scope{}, fmt.Errorf("this rule is about a word in %s, and a workspace rule holds in the language each project is written in: widen it with --widen-to %s instead", language, WidenToProject)
+			return contextop.Scope{}, fmt.Errorf("this rule is about a word in %s, and a workspace rule applies in the language each project is written in: widen it with --widen-to %s instead", language, WidenToProject)
 		}
 		scope.Level = contextop.LevelWorkspace
 		scope.AllProfiles = false
@@ -1185,18 +1185,18 @@ func widenScope(target contextop.Record, to string) (contextop.Scope, error) {
 		return scope, nil
 	case WidenToProject:
 		if scope.Level == contextop.LevelWorkspace {
-			return contextop.Scope{}, errors.New("this rule holds across the workspace, which includes the project")
+			return contextop.Scope{}, errors.New("this rule applies across the workspace, which includes the project")
 		}
 		narrowed := withoutProfileAxes(scope.Coordinates)
 		if scope.AllProfiles || (target.Basis.Profile == "" && len(narrowed) == len(scope.Coordinates)) {
-			return contextop.Scope{}, errors.New("this rule already holds across the project: it was settled under no profile")
+			return contextop.Scope{}, errors.New("this rule already applies across the project: it was settled under no profile")
 		}
 		scope.AllProfiles = true
 		scope.Coordinates = narrowed
 		return scope, nil
 	}
 	if _, ok := scope.Coordinates[to]; !ok {
-		return contextop.Scope{}, fmt.Errorf("this rule sits at no %q, so there is nothing to widen past (its point is %s)", to, scope.Describe())
+		return contextop.Scope{}, fmt.Errorf("this rule is at no %q, so there is nothing to widen past (its point is %s)", to, scope.Describe())
 	}
 	widened := make(map[string]string, len(scope.Coordinates))
 	for axis, value := range scope.Coordinates {
@@ -1501,7 +1501,7 @@ func (a *App) contextOpsFor(ctx context.Context, key workspace.ProjectKey) (*con
 		if recipe := a.draftRecipePath(key); recipe != "" {
 			return a.contextOpsAt(ctx, recipe)
 		}
-		return nil, fmt.Errorf("this workspace holds no project %q", key)
+		return nil, fmt.Errorf("this workspace has no project %q", key)
 	}
 	if recipe := registeredCheckout(reg); recipe != "" {
 		return a.contextOpsAt(ctx, recipe)
@@ -1548,7 +1548,7 @@ func (a *App) contextOpsAt(ctx context.Context, recipePath string) (*contextOpsS
 	}
 	identity, _ := recipeIdentity(resolved)
 	if identity == "" {
-		return nil, fmt.Errorf("kapi.yaml at %s carries neither an id nor a name, so its context has nowhere to live", DisplayName(resolved))
+		return nil, fmt.Errorf("kapi.yaml at %s has neither an id nor a name, so its context cannot be stored", DisplayName(resolved))
 	}
 	proj, err := project.LoadWithOptions(resolved, project.LoadOptions{SkipRequiresCheck: true})
 	if err != nil {

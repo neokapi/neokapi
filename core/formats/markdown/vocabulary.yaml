@@ -95,7 +95,7 @@ constructs:
       evidence: [markdown.TestRead_Image]
       notes: >-
         The reader emits the canonical media:image type with the src/alt/title
-        carried as format-neutral Attrs; the ![]() markup is preserved in Data
+        stored as format-neutral Attrs; the ![]() markup is preserved in Data
         for byte-exact round-trip.
     write:
       status: lossless
@@ -131,5 +131,5 @@ constructs:
       status: lossless
       evidence: ["core/formats.TestConvert_KeepsTheSidesOfTableColumns", "core/formats.TestConvert_SidesOfATable"]
       notes: >-
-        The delimiter row of a table from another format. A column whose texts do
-        not all stand on one side has none.
+        The delimiter row of a table from another format. A column whose texts are
+        not all on one side has none.

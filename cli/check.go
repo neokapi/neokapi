@@ -55,7 +55,7 @@ Bilingual checks (do-not-translate, placeholder integrity) are an
 opt-in: pass --target <file> --target-lang <lang> to check a translated target
 against its source.
 
-Each finding carries a stable rule id (<check>.<category>) and a block location,
+Each finding has a stable rule id (<check>.<category>) and a block location,
 so an assistant can fix the exact block and track rules across iterations. Output
 is a human table by default; --output-format json|yaml emits the kapi.check/v2
 Report. Configuration warnings, such as an unknown key in a voice profile, follow
@@ -66,7 +66,7 @@ A report longer than 50 lines prints as a summary: the verdict and counts, the
 findings counted by rule and by file, the first 50 findings in full with the
 failing ones first, and each repeated warning on one line with the number of
 files it applies to. --all prints every finding and warning. --json and
---output-format yaml always carry the complete report.
+--output-format yaml always print the complete report.
 
 Positional paths accept glob patterns and directories, expanded by kapi itself.
 Quote the pattern and ` + "`**`" + ` recurses identically in every shell. Inside a .kapi

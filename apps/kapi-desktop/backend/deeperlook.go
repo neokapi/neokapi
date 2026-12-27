@@ -68,7 +68,7 @@ func (a *App) DeeperLook(tabID string) (*DeeperLookDTO, error) {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
 	if op.contextOnly || op.Path == "" {
-		return nil, errors.New("this tab holds no files to read: open the project's folder")
+		return nil, errors.New("this tab has no files to read: open the project's folder")
 	}
 	// The refusal comes before anything is written: a folder without a
 	// recipe gets one only for a run that will ask a model.

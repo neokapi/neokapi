@@ -48,7 +48,7 @@ lists each file it wrote. When the context cannot be read, pull prints why and
 goes on with the context this machine read last. --dry-run, --at and --bundle
 read no context.
 
-Pull also reports the collections the server holds and how it governs them. It
+Pull also reports the collections on the server and how it governs them. It
 does not apply them: for a collection this project declares, kapi.yaml is the
 authority, so a divergence is reported and resolved in git rather than pulled
 down over the local governance.
@@ -60,21 +60,21 @@ tries them again on every later pull of their language. --fail-on-unwritten
 makes a pull that could not write one exit 1.
 
 Before a translation is written, pull checks it against its source: it must
-carry the source's inline codes, the argument of its plural or select, its
+have the source's inline codes, the argument of its plural or select, its
 placeholders, and its tags, links and template actions, and an ICU message
-must still parse. A translation may open a plural on an argument its source
-holds as a plain placeholder, and a plural may write only the forms its
-language uses, plus other. A translation that fails is held back: it is not
-written, its block keeps what the file held (the source, in a file no pull
-wrote before), and pull lists it with the rule and the reason under "held"
-in --json. A held translation never makes pull exit non-zero,
+must still parse. A translation may open a plural on an argument that is a
+plain placeholder in its source, and a plural may write only the forms its
+language uses, plus other. A translation that fails is not written: its block
+keeps the text already in the file (the source, in a file no pull wrote
+before), and pull lists it with the rule and the reason under "held" in
+--json. Such a translation never makes pull exit non-zero,
 --fail-on-unwritten included.
 
-Pull also holds back a translation the server made from an earlier source and
-has not made again, so a file never gets the translation of a sentence that no
-longer stands there, and a translation a reviewer rejected. The file keeps what
-it held, and the pull that brings a new translation writes it. Pull counts
-these; --all lists them, and --json carries each one with the rule "stale" or
+Pull also leaves out a translation the server made from an earlier source and
+has not made again, so a file never gets the translation of a sentence that is
+no longer there, and a translation a reviewer rejected. The file keeps its
+text, and the pull that brings a new translation writes it. Pull counts
+these; --all lists them, and --json includes each one with the rule "stale" or
 "rejected". A translation with no recorded source is written.
 
 A translation somebody approved stays in its file when the server has only a
@@ -88,12 +88,12 @@ to get the server's.
 
 When the server cannot be reached, or returns a 5xx error, pull writes
 the translations of the last pull that reached it, through the same checks.
-With none recorded it writes nothing and every file keeps what it held. Pull
+With none recorded it writes nothing and every file stays as it is. Pull
 shows which it wrote ("level" in --json: live, last-known or source) and exits
 0; --fail-on-unwritten makes a pull that wrote none exit 1. --last-known sets
 the file for the last known translations, for a build to cache.
 
---bundle pulls the translations a published bundle holds, and reads nothing
+--bundle pulls the translations in a published bundle, and reads nothing
 from the server: a build reads them from the delivery host, and needs no
 credentials for a public project. "latest" reads the stream's latest
 publication under the project's delivery root, set in KAPI_BUNDLE_BASE
@@ -219,13 +219,13 @@ func runPull(cmd *cobra.Command, args []string) error {
 func init() {
 	addProjectFlag(pullCmd)
 	pullCmd.Flags().StringSliceVar(&pullLocales, "locale", nil, "languages to download (e.g. fr,de)")
-	pullCmd.Flags().BoolVar(&pullAll, "all", false, "list each translation held back because its source changed, a reviewer rejected it, or the file has an approved one or one the server never had, and each one filled in; by default text output counts them, and --json is always complete")
+	pullCmd.Flags().BoolVar(&pullAll, "all", false, "list each translation not written because its source changed, a reviewer rejected it, or the file has an approved one or one the server never had, and each one filled in; by default text output counts them, and --json is always complete")
 	pullCmd.Flags().BoolVar(&pullForce, "force", false, "Re-download everything, even unchanged content")
 	pullCmd.Flags().BoolVar(&pullDryRun, "dry-run", false, "Show what would change without writing files")
 	pullCmd.Flags().StringVar(&pullStream, "stream", "", "Source stream (default: auto-detect from git/CI)")
 	pullCmd.Flags().BoolVar(&pullFailUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, or when the server could not be reached and no last known translations were recorded")
 	pullCmd.Flags().StringVar(&pullLastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
-	pullCmd.Flags().StringVar(&pullAt, "at", "", "release tag to pull the translations of, as they stood when it was made (default: the live translations)")
+	pullCmd.Flags().StringVar(&pullAt, "at", "", "release tag to pull the translations of, as they were when it was made (default: the live translations)")
 	pullCmd.Flags().StringVar(&pullBundle, "bundle", "", "published bundle to pull the translations of, read without the server: latest (under $KAPI_BUNDLE_BASE), the project's delivery root URL, or the URL or path of a bundle pointer or manifest")
 	pullCmd.Flags().StringArrayVar(&pullCollections, "collection", nil, "write only the files of this collection of kapi.yaml (repeatable); the checkout's position in the stream stays where it was")
 	pullCmd.Flags().BoolVar(&pullConceptsOnly, "concepts", false, "Sync only the workspace terminology (concepts + relations) into the local terms; no content transport, no automations")

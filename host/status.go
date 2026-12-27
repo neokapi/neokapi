@@ -267,7 +267,7 @@ func (o StatusOutput) FormatText(w io.Writer) error {
 		units := strings.Join(c.Blocks, ", ")
 		switch {
 		case c.Kind == ConflictDocument && !c.Rebased:
-			fmt.Fprintf(w, "Conflict: %s holds another version, written from an earlier one, that did not land (write %s). Next: %s\n",
+			fmt.Fprintf(w, "Conflict: %s contains another version, written from an earlier one, that did not land (write %s). Next: %s\n",
 				c.Doc, workspace.ShortOpID(c.Edit), c.Next)
 			continue
 		case c.Kind == ConflictDocument:
@@ -276,11 +276,11 @@ func (o StatusOutput) FormatText(w io.Writer) error {
 			continue
 		}
 		if c.File != "" {
-			fmt.Fprintf(w, "Conflict: the workspace keeps an edit to %s of the %s translation of %s that %s does not hold; kapi merge writes it into the file.\n",
+			fmt.Fprintf(w, "Conflict: the workspace keeps an edit to %s of the %s translation of %s that %s does not contain; kapi merge writes it into the file.\n",
 				units, c.Locale, c.Doc, c.File)
 			continue
 		}
-		fmt.Fprintf(w, "Conflict: the %s draft of %s holds another edit to %s; edit %s did not land, and a new edit to %s settles it.\n",
+		fmt.Fprintf(w, "Conflict: the %s draft of %s contains another edit to %s; edit %s did not land, and a new edit to %s settles it.\n",
 			c.Locale, c.Doc, units, workspace.ShortOpID(c.Edit), units)
 	}
 	folded := output.Summarized(o.limit, len(o.Warnings))
@@ -423,7 +423,7 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		decisions.write(w, o.limit)
 	}
 	if outdated > 0 {
-		fmt.Fprintf(w, "\n%d translated file(s) hold a text the source no longer has, or hold its texts in another order. "+
+		fmt.Fprintf(w, "\n%d translated file(s) contain a text the source no longer has, or contain its texts in another order. "+
 			"They do not ship. `kapi up` writes them from the source again.\n", outdated)
 	}
 	if len(unpaired) > 0 {
@@ -435,7 +435,7 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 	// holds, so the grading reads the unit as settled, and what stands between
 	// it and the gate is a reviewer's refusal.
 	if rejected > 0 {
-		fmt.Fprintf(w, "\n%d block(s) were turned down in review and still hold the rejected wording. "+
+		fmt.Fprintf(w, "\n%d block(s) were turned down in review and still have the rejected wording. "+
 			"They do not ship. `kapi up` drafts them again, with the reasons and note in the AI prompt.\n", rejected)
 	}
 	if leftForPerson > 0 {
@@ -454,11 +454,11 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 			"but their targets could not be read to check. They do not ship.\n", termsNotChecked)
 	}
 	if len(ungoverned) > 0 {
-		fmt.Fprintf(w, "\nNo terms govern %s: neither the terms bound where its content sits nor the "+
+		fmt.Fprintf(w, "\nNo terms govern %s: neither the terms bound at its content's point nor the "+
 			"term_rules in kapi.yaml have a rule for it, so terminology is not a bar to shipping there.\n", strings.Join(ungoverned, ", "))
 	}
 	if unknown > 0 {
-		fmt.Fprintf(w, "\n%d block(s) hold a decision recorded before its source basis; they count as current "+
+		fmt.Fprintf(w, "\n%d block(s) have a decision recorded before its source basis; they count as current "+
 			"until the block is decided again.\n", unknown)
 	}
 }
@@ -533,7 +533,7 @@ func writeUnpairedFiles(w io.Writer, files []string) {
 	if len(files) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "%d translated file(s) hold more or fewer texts than their source, and no record shows which text each translation belongs to. "+
+	fmt.Fprintf(w, "%d translated file(s) contain more or fewer texts than their source, and no record shows which text each translation belongs to. "+
 		"A run without a provider leaves them as they are:\n", len(files))
 	for _, f := range files {
 		fmt.Fprintf(w, "  %s\n", termtext.Path(f))
@@ -752,7 +752,7 @@ func writeGovernanceLine(w io.Writer, g *StatusGovernance) {
 	div, compared := g.Divergence()
 	if !compared {
 		if g.ObservedAt == "" {
-			fmt.Fprintln(w, "never observed; a push or pull records what the venue holds")
+			fmt.Fprintln(w, "never observed; a push or pull records the governance on the server")
 			return
 		}
 		if g.answered {

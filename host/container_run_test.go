@@ -168,7 +168,7 @@ func TestRunToolOnFiles_TrackedChanges(t *testing.T) {
 	for _, in := range []string{doc, archive} {
 		before, err := os.ReadFile(in)
 		require.NoError(t, err)
-		require.ErrorContains(t, run(t, in, in), "the file holds tracked changes")
+		require.ErrorContains(t, run(t, in, in), "the file contains tracked changes")
 		after, err := os.ReadFile(in)
 		require.NoError(t, err)
 		assert.Equal(t, before, after)

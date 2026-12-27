@@ -682,9 +682,9 @@ func (a *App) NarrowRule(ctx context.Context, req RulesNarrowRequest) (RulesNarr
 	case target.Status != optypes.StatusEstablished:
 		return RulesNarrowResult{}, fmt.Errorf("operation %s is %s; keep it before narrowing it", contextop.ShortID(target.ID), target.Status)
 	case target.Subject.Kind == optypes.SubjectMemory:
-		return RulesNarrowResult{}, errors.New("a content-memory pair holds across the project and cannot be narrowed")
+		return RulesNarrowResult{}, errors.New("a content-memory pair applies across the project and cannot be narrowed")
 	case target.Scope.Level == contextop.LevelWorkspace:
-		return RulesNarrowResult{}, errors.New("this rule holds across the workspace, in the workspace's rule store, which holds no collections: drop it and keep it in this project to narrow it")
+		return RulesNarrowResult{}, errors.New("this rule applies across the workspace, in the workspace's rule store, which has no collections: drop it and keep it in this project to narrow it")
 	}
 
 	point, err := a.narrowPoint(ctx, st, to)
@@ -706,16 +706,16 @@ func (a *App) NarrowRule(ctx context.Context, req RulesNarrowRequest) (RulesNarr
 		case !ok:
 			merged[axis] = value
 		case held != value && !st.space.Contains(axis, held, value):
-			return RulesNarrowResult{}, fmt.Errorf("this rule does not hold at %s: it holds at %s=%s, and %s sits at %s=%s", to, axis, held, to, axis, value)
+			return RulesNarrowResult{}, fmt.Errorf("this rule does not apply at %s: it applies at %s=%s, and %s is at %s=%s", to, axis, held, to, axis, value)
 		default:
 			merged[axis] = value
 		}
 	}
 	if maps.Equal(merged, narrowed.Coordinates) && !narrowed.AllProfiles {
 		if maps.Equal(coordinates, st.places.Root) {
-			return RulesNarrowResult{}, fmt.Errorf("%s sits at the project's own point: it has no profile, channel or coordinate of its own, and a rule holds at a set of coordinates, so there is nothing to set it apart from the rest of the project. Give it a profile or coordinates in kapi.yaml, or narrow to a collection that has them", to)
+			return RulesNarrowResult{}, fmt.Errorf("%s is at the project's own point: it has no profile, channel or coordinate of its own, and a rule applies at a set of coordinates, so there is nothing to set it apart from the rest of the project. Give it a profile or coordinates in kapi.yaml, or narrow to a collection that has them", to)
 		}
-		return RulesNarrowResult{}, fmt.Errorf("this rule already holds only where %s sits", to)
+		return RulesNarrowResult{}, fmt.Errorf("this rule already applies only at the point of %s", to)
 	}
 	narrowed.Coordinates = merged
 	narrowed.AllProfiles = false
@@ -802,7 +802,7 @@ func (a *App) narrowPoint(_ context.Context, st *rulesState, to string) (project
 			continue
 		}
 		if !maps.Equal(at, coordinates) {
-			return project.GovernancePoint{}, fmt.Errorf("the files in %s sit at more than one point: narrow the rule to one of the collections there", to)
+			return project.GovernancePoint{}, fmt.Errorf("the files in %s are at more than one point: narrow the rule to one of the collections there", to)
 		}
 	}
 	if at == nil {

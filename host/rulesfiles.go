@@ -124,7 +124,7 @@ func (r *RulesFilesResult) Changed() []RulesFile {
 // the section an earlier kapi wrote, when there is one.
 func (r *RulesFilesResult) FormatText(w io.Writer) error {
 	if r == nil || len(r.Files) == 0 {
-		_, err := fmt.Fprintln(w, "No rules files: the project's context holds no rules yet.")
+		_, err := fmt.Fprintln(w, "No rules files: the project's context has no rules yet.")
 		return err
 	}
 	for _, f := range r.Files {
@@ -171,7 +171,7 @@ func (r *RulesFilesResult) sectionNotice() string {
 			agentrules.RootFile + " and " + agentrules.FolderDir + "/" + agentrules.FolderPrefix +
 			"*.md, and the root AGENTS.md and CLAUDE.md load them with the line " + agentrules.ImportLine + "."
 	case len(r.Legacy) > 0:
-		return "warning: " + strings.Join(r.Legacy, ", ") + " still hold the rules section an earlier kapi wrote, " +
+		return "warning: " + strings.Join(r.Legacy, ", ") + " still contain the rules section an earlier kapi wrote, " +
 			"which kapi no longer updates. The rules now live in " + agentrules.RootFile +
 			". Run `kapi context sync --files-only` to remove the old section and add the line " +
 			agentrules.ImportLine + " to AGENTS.md and CLAUDE.md."
@@ -1011,7 +1011,7 @@ func renderRootFile(plan rulesPlan, paths map[string]string) string {
 	var b strings.Builder
 	b.WriteString(agentrules.OwnedLine + "\n")
 	b.WriteString("## Writing rules\n\n")
-	b.WriteString("These rules hold for every file in this project. Follow them as you write; you do not need to ask " +
+	b.WriteString("These rules apply to every file in this project. Follow them as you write; you do not need to ask " +
 		"kapi first. kapi writes this file from the project's context and replaces it when the context changes, " +
 		"so change the context rather than this file.\n")
 	body := renderSectionBody(plan.root, "<path>")
@@ -1067,7 +1067,7 @@ func renderFolderFile(f rulesFolder) string {
 	b.WriteString("---\npaths:\n  - " + strconv.Quote(folderGlob(f.Dir)) + "\n---\n")
 	b.WriteString(agentrules.OwnedLine + "\n")
 	fmt.Fprintf(&b, "## Writing rules for %s/\n\n", f.Dir)
-	fmt.Fprintf(&b, "These rules hold for the files in %s/, beside the project's rules in %s. "+
+	fmt.Fprintf(&b, "These rules apply to the files in %s/, beside the project's rules in %s. "+
 		"Where the two differ, follow this file. kapi writes this file from the project's context and replaces it "+
 		"when the context changes, so change the context rather than this file.\n", f.Dir, agentrules.RootFile)
 	sample := termtext.ShellArg(f.Dir) + "/<file>"
@@ -1167,7 +1167,7 @@ func renderSectionBody(s rulesSection, sample string) string {
 		showLocale := slices.ContainsFunc(s.Rules, func(r ContextRule) bool { return r.Locale != s.Rules[0].Locale })
 		for i, r := range s.Rules {
 			if i == rulesFileRules {
-				fmt.Fprintf(&b, "- %d more rules hold here: `kapi context %s` lists them all.\n", len(s.Rules)-i, sample)
+				fmt.Fprintf(&b, "- %d more rules apply here: `kapi context %s` lists them all.\n", len(s.Rules)-i, sample)
 				break
 			}
 			b.WriteString(ruleLine(r, showLocale) + "\n")
@@ -1187,17 +1187,17 @@ func renderSectionBody(s rulesSection, sample string) string {
 		b.WriteString("\nNotes a person kept:\n")
 		for i, n := range s.Notes {
 			if i == rulesFileNotes {
-				fmt.Fprintf(&b, "- %d more notes hold here: `kapi context %s` lists them all.\n", len(s.Notes)-i, sample)
+				fmt.Fprintf(&b, "- %d more notes apply here: `kapi context %s` lists them all.\n", len(s.Notes)-i, sample)
 				break
 			}
 			b.WriteString("- " + n.Text + "\n")
 		}
 	}
 	if len(s.Unheld) > 0 {
-		b.WriteString("\nThe project's notes that do not hold for these files:\n")
+		b.WriteString("\nThe project's notes that do not apply to these files:\n")
 		for i, n := range s.Unheld {
 			if i == rulesFileNotes {
-				fmt.Fprintf(&b, "- %d more of the project's notes do not hold here: `kapi context %s` lists the notes that do.\n", len(s.Unheld)-i, sample)
+				fmt.Fprintf(&b, "- %d more of the project's notes do not apply here: `kapi context %s` lists the notes that do.\n", len(s.Unheld)-i, sample)
 				break
 			}
 			b.WriteString("- " + n.Text + "\n")

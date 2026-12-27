@@ -726,7 +726,7 @@ func ProjectContextKey(ctx context.Context, serverURL, token, workspace, project
 		return ProjectIdentity{WorkspaceSlug: slug, ContextKey: result.ContextKey}, nil
 	}
 	if last == nil {
-		last = fmt.Errorf("no workspace this account belongs to holds project %s", projectID)
+		last = fmt.Errorf("no workspace this account belongs to has project %s", projectID)
 	}
 	return ProjectIdentity{}, last
 }

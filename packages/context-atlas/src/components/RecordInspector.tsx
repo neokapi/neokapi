@@ -131,7 +131,7 @@ export function RecordInspector({
       {/* The chips above are the point; the scope line says only what they
           cannot, a rule held across the workspace. */}
       {r.scope?.startsWith("workspace") && (
-        <p className="text-[11px] text-muted-foreground">Holds in every project</p>
+        <p className="text-[11px] text-muted-foreground">Applies in every project</p>
       )}
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">

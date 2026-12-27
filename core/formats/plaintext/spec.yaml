@@ -204,7 +204,7 @@ features:
     name: Unicode content is preserved
     description: |
       Multi-byte UTF-8 sequences (CJK, accented Latin, emoji) flow
-      through the line-based extractor unchanged. Block texts carry
+      through the line-based extractor unchanged. Block texts contain
       the decoded characters verbatim — the reader does no
       normalization or escape handling beyond what UTF-8 decoding
       already implies.

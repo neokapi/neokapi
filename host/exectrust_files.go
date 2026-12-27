@@ -271,7 +271,7 @@ func formatExecCoverage(surface execSurface, key string) string {
 		fmt.Fprintf(&b, "Named and not checked (directories): %s\n", plainJoin(surface.NotChecked))
 	}
 	for _, s := range surface.Inline {
-		fmt.Fprintf(&b, "Runs code given inline, so kapi cannot see which files it uses: %s\n", s)
+		fmt.Fprintf(&b, "Runs code given inline, so kapi cannot detect which files it uses: %s\n", s)
 	}
 	if added := addedExecSites(key, surface.Sites); len(added) > 0 {
 		fmt.Fprintf(&b, "Added since the last answer: %s\n", plainJoin(added))

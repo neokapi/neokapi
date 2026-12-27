@@ -91,7 +91,7 @@ func (r *applyRun) planInsert(p *docPlan, i int, body *InsertBlock) bool {
 			Message: fmt.Sprintf("a %s document has a key for each block; give the new block one in name", p.info.Format)})
 		return false
 	case name == anchor:
-		r.refuse(i, &Error{Code: CodeInvalid, Field: "name", Message: fmt.Sprintf("the new block %s cannot sit beside itself", name)})
+		r.refuse(i, &Error{Code: CodeInvalid, Field: "name", Message: fmt.Sprintf("the new block %s cannot be placed beside itself", name)})
 		return false
 	}
 	runs, err := p.buildInsert(body)
@@ -113,12 +113,12 @@ func (r *applyRun) planInsert(p *docPlan, i int, body *InsertBlock) bool {
 			p.wantEdition(k)
 		case PlaceInDocument:
 			r.refuse(i, &Error{Code: CodeUnsupported, Capability: string(KindInsertBlock), Field: "editions/" + keyText(k),
-				Message: fmt.Sprintf("%s holds edition %s in the document, and insert_block writes a new block's own edition and the editions kept in files of their own", p.info.Doc, keyText(k))})
+				Message: fmt.Sprintf("%s has edition %s in the document, and insert_block writes a new block's own edition and the editions kept in files of their own", p.info.Doc, keyText(k))})
 			return false
 		default:
 			why := place.Why
 			if why == "" {
-				why = "the document holds one edition, and outside a project there is no file for another"
+				why = "the document has one edition, and outside a project there is no file for another"
 			}
 			r.refuse(i, &Error{Code: CodeUnsupported, Capability: "edition", Field: "editions/" + keyText(k),
 				Message: fmt.Sprintf("edition %s of %s has nowhere to live: %s", keyText(k), p.info.Doc, why)})
@@ -300,14 +300,14 @@ func (p *docPlan) find(i int, key, field string) (located, bool) {
 			cands = append(cands, CandidateOf(l.block))
 		}
 		p.refuse(i, &Error{Code: CodeAmbiguous, Field: field, Candidates: cands,
-			Message: fmt.Sprintf("%s holds more than one block keyed %q", p.info.Doc, key)})
+			Message: fmt.Sprintf("%s contains more than one block keyed %q", p.info.Doc, key)})
 	default:
 		var cands []Candidate
 		if c := p.structCands[key]; c != nil {
 			cands = c.list()
 		}
 		p.refuse(i, &Error{Code: CodeNotFound, Field: field, Candidates: cands,
-			Message: fmt.Sprintf("%s holds no block keyed %q", p.info.Doc, key)})
+			Message: fmt.Sprintf("%s contains no block keyed %q", p.info.Doc, key)})
 	}
 	return located{}, false
 }
@@ -390,7 +390,7 @@ func (p *docPlan) deletePrecondition(b *model.Block, body *DeleteBlock) (*Error,
 		ed, held := b.Edition(k)
 		if !held {
 			return &Error{Code: CodeStale, Field: "if_match/" + keyText(k),
-				Message: fmt.Sprintf("block %s holds no edition %s", key, keyText(k))}, &Current{Rev: model.AbsentRevision}
+				Message: fmt.Sprintf("block %s has no edition %s", key, keyText(k))}, &Current{Rev: model.AbsentRevision}
 		}
 		if rev := model.EditionRevision(b, k); want != rev {
 			return &Error{Code: CodeStale, Field: "if_match/" + keyTextOf(b, k),
@@ -413,7 +413,7 @@ func (p *docPlan) structureInsert(i int, body *InsertBlock) (StructuralEdit, boo
 			b := p.located[name][at].block
 			ed, _ := b.Edition(model.EditionKey{})
 			p.refuse(i, &Error{Code: CodeStale, Field: "name",
-				Message: fmt.Sprintf("%s already holds a block keyed %s; change it with set_content", p.info.Doc, name)})
+				Message: fmt.Sprintf("%s already contains a block keyed %s; change it with set_content", p.info.Doc, name)})
 			p.results[i].Current = currentOf(model.EditionRevision(b, model.EditionKey{}), ed.Runs)
 			return StructuralEdit{}, false
 		}

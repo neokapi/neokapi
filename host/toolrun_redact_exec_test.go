@@ -63,7 +63,7 @@ func TestToolRun_ExternalCommandThatDropsAPlaceholderFailsTheRun(t *testing.T) {
 	assert.Equal(t, "1 block(s): the program's output changed its redaction placeholders, so kapi left each such block as it was", err.Error())
 	assert.Contains(t, stdout, "external-command.redaction-placeholder")
 	assert.Contains(t, stdout, "page.json:greeting")
-	assert.Contains(t, stdout, "rewrite.sh dropped the redaction placeholder [REDACTED:Person] that the source holds; the block is unchanged")
+	assert.Contains(t, stdout, "rewrite.sh dropped the redaction placeholder [REDACTED:Person] that the source has; the block is unchanged")
 	assert.NotContains(t, stdout, redactedName, "the report names the placeholder, never the value")
 
 	out, rerr := os.ReadFile(page)
@@ -138,7 +138,7 @@ func TestToolRun_ExternalCommandOverAPackageFailsOnADroppedPlaceholder(t *testin
 	})
 	require.Error(t, err)
 	assert.Equal(t, ExitGate, ExitCode(nil, err))
-	assert.Contains(t, stdout, "rewrite.sh dropped the redaction placeholder [REDACTED:Person] that the source holds; the block is unchanged")
+	assert.Contains(t, stdout, "rewrite.sh dropped the redaction placeholder [REDACTED:Person] that the source has; the block is unchanged")
 
 	// The same package and a program that keeps the placeholder: a clean
 	// report, as a run over a file prints.
@@ -271,7 +271,7 @@ func TestFlowRun_ExternalCommandThatDropsAPlaceholderReportsTheFinding(t *testin
 	assert.Equal(t, "external-command.redaction-placeholder", f.Rule)
 	assert.True(t, f.Fails)
 	assert.Equal(t, "greeting", f.Location.Block)
-	assert.Equal(t, "rewrite.sh dropped the redaction placeholder [REDACTED:Person] that the source holds; the block is unchanged", f.Message)
+	assert.Equal(t, "rewrite.sh dropped the redaction placeholder [REDACTED:Person] that the source has; the block is unchanged", f.Message)
 	assert.Contains(t, stdout, "external-command.redaction-placeholder")
 
 	out, rerr := os.ReadFile(filepath.Join(filepath.Dir(recipe), "out", "page.json"))
@@ -449,7 +449,7 @@ func TestUp_AProgramThatDropsAPlaceholderFailsTheRun(t *testing.T) {
 
 	var text strings.Builder
 	require.NoError(t, out.FormatText(&text))
-	assert.Contains(t, text.String(), "rewrite.sh dropped the redaction placeholder [REDACTED:Person] that the source holds; the block is unchanged")
+	assert.Contains(t, text.String(), "rewrite.sh dropped the redaction placeholder [REDACTED:Person] that the source has; the block is unchanged")
 	assert.Contains(t, text.String(), "Not up to date: 1 block(s) left unchanged because a program's output changed a redaction placeholder.")
 	assert.NotContains(t, text.String(), "Up to date.")
 }

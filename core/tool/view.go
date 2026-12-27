@@ -339,7 +339,7 @@ func (v *blockView) setRuns(key model.EditionKey, runs []model.Run, more ...chan
 // source.
 func sourceLanguageTarget(b *model.Block, key model.EditionKey) error {
 	text, _ := key.MarshalText()
-	return fmt.Errorf("block %q: a target in %s, the block's source language, would replace the source; the block holds no target in that language", b.ID, text)
+	return fmt.Errorf("block %q: a target in %s, the block's source language, would replace the source; the block has no target in that language", b.ID, text)
 }
 
 // provenance is the operation that records how the tool produced an edition.

@@ -49,7 +49,7 @@ description: |
   (.ods), presentations (.odp), and graphics (.odg). One filter
   handles all four because they share a common ZIP container with
   a top-level `mimetype` entry, a `content.xml` payload, and an
-  optional `styles.xml` carrying master-page content. The reader
+  optional `styles.xml` with master-page content. The reader
   auto-detects the variant from the mimetype entry; the variant
   surfaces on the root Layer's `docType` property for downstream
   routing.
@@ -305,7 +305,7 @@ features:
     description: |
       Reading any ODF document emits a LayerStart Part before any
       Block and a LayerEnd Part after the last one. The root Layer
-      carries the `odf` format id and the variant on the
+      has the `odf` format id and the variant on the
       `docType` property (`odt` / `ods` / `odp` / `unknown` for ODG).
       Verifies the document scaffolding mirrors Okapi's
       StartDocument / EndDocument event pair.

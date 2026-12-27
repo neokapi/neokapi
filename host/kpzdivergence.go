@@ -94,7 +94,7 @@ func (a *App) recordKpzRewrites(ctx context.Context, c *kpzCache, kpzPath string
 		}
 		if _, err := l.p.CommitDocument(ctx, workhome.DocCommit{Key: h.Key, Path: h.Path, Expect: seq, Base: opened.Op,
 			Format: h.Format, Data: data, Before: opened.After, After: rev, Actor: kpzRewriter, Origin: "kpz",
-			Note: filepath.Base(kpzPath) + " carries another version of " + h.Key}); err != nil {
+			Note: filepath.Base(kpzPath) + " contains another version of " + h.Key}); err != nil {
 			return n, err
 		}
 		n++

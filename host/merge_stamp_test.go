@@ -118,7 +118,7 @@ func TestMergeFromProjectStore_ListsADraftAnEarlierKapiWrote(t *testing.T) {
 	var text bytes.Buffer
 	require.NoError(t, res.FormatText(&text))
 	assert.Equal(t, "\nMerge complete. wrote=1 file(s) stale=2 from the project store.\n"+
-		"  src/en.json (fr): 1 block(s) hold a draft an earlier kapi wrote; a translating pass drafts them again.\n", text.String())
+		"  src/en.json (fr): 1 block(s) have a draft an earlier kapi wrote; a translating pass drafts them again.\n", text.String())
 }
 
 // The merge's write to the content memory leaves a stale translation out: the
@@ -411,7 +411,7 @@ func TestUp_AProducerlessFlowNotesAStaleDraft(t *testing.T) {
 	}
 	var text bytes.Buffer
 	require.NoError(t, out.FormatText(&text))
-	assert.Contains(t, text.String(), "Note: 2 block(s) hold a stale draft (an earlier source, or an earlier kapi) and were not written.")
+	assert.Contains(t, text.String(), "Note: 2 block(s) have a stale draft (an earlier source, or an earlier kapi) and were not written.")
 }
 
 // putFarewellDrafts stores an nb and a de draft of the loop project's
@@ -478,9 +478,9 @@ func TestUp_ListsADraftAnEarlierKapiWrote(t *testing.T) {
 	var text bytes.Buffer
 	require.NoError(t, out.FormatText(&text))
 	var want strings.Builder
-	want.WriteString("Note: 2 block(s) hold a stale draft (an earlier source, or an earlier kapi) and were not written.\n")
+	want.WriteString("Note: 2 block(s) have a stale draft (an earlier source, or an earlier kapi) and were not written.\n")
 	for _, lc := range out.Locales {
-		want.WriteString("  src/en.json (" + lc.Locale + "): 1 block(s) hold a draft an earlier kapi wrote; a translating pass drafts them again.\n")
+		want.WriteString("  src/en.json (" + lc.Locale + "): 1 block(s) have a draft an earlier kapi wrote; a translating pass drafts them again.\n")
 	}
 	assert.Contains(t, text.String(), want.String())
 }

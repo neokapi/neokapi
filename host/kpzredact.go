@@ -263,7 +263,7 @@ func newPackageVault(path, id string) error {
 		return err
 	}
 	if _, err := os.Stat(path); err == nil {
-		return fmt.Errorf("%s already holds the values an earlier extract withheld. Merge that package and remove the vault, or extract to another name", path)
+		return fmt.Errorf("%s already contains the values an earlier extract withheld. Merge that package and remove the vault, or extract to another name", path)
 	}
 	v, err := redaction.OpenFileVault(path)
 	if err != nil {
@@ -338,7 +338,7 @@ func (a *App) redactSourceForKpz(ctx context.Context, in redactedSourceInput) (*
 	if held, err := rs.finds(ctx, []string{in.doc}, nil); err != nil {
 		return nil, err
 	} else if held {
-		return nil, errors.New("the path of a file holds a value a redaction rule withholds, and a package carries the path. kapi wrote no package")
+		return nil, errors.New("the path of a file contains a value a redaction rule withholds, and a package includes the path. kapi wrote no package")
 	}
 	var tokens []string
 	for _, rv := range v.All() {
@@ -378,7 +378,7 @@ func (a *App) redactSourceForKpz(ctx context.Context, in redactedSourceInput) (*
 		}
 	}
 	if held {
-		return nil, fmt.Errorf("%s holds a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, or in a field kapi does not read). kapi wrote no package", in.doc)
+		return nil, fmt.Errorf("%s contains a withheld value where kapi cannot replace it (in the markup, in a translation beside its text, or in a field kapi does not read). kapi wrote no package", in.doc)
 	}
 	return rs, nil
 }
@@ -537,7 +537,7 @@ func errUnrestoredPlaceholder(doc, blockID, prefix string) error {
 type unrestoredPlaceholderError struct{ doc, block, prefix string }
 
 func (e *unrestoredPlaceholderError) Error() string {
-	return fmt.Sprintf("merge: %s, block %s: the translation holds a placeholder no value in the vault matches (%q…), so a translator changed it. kapi merge wrote no file for it. Put the placeholder back as the package holds it and merge again", e.doc, e.block, e.prefix)
+	return fmt.Sprintf("merge: %s, block %s: the translation contains a placeholder no value in the vault matches (%q…), so a translator changed it. kapi merge wrote no file for it. Put the placeholder back as it is in the package and merge again", e.doc, e.block, e.prefix)
 }
 
 // packageVaultHere reports whether the vault that restores the redacted
@@ -589,7 +589,7 @@ func newPlaceholderCheckTool(doc string, locale model.LocaleID, vault redaction.
 	prefixes := docPlaceholderPrefixes(vault, doc)
 	t := &tool.BaseTool{
 		ToolName:        "check-redaction-placeholders",
-		ToolDescription: "Stops at a translation that holds a placeholder the vault cannot restore",
+		ToolDescription: "Stops at a translation that contains a placeholder the vault cannot restore",
 	}
 	t.Annotate = func(v tool.BlockView) error {
 		if p, ok := heldPlaceholder(v.TargetRuns(locale), prefixes); ok {

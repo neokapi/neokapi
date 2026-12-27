@@ -56,7 +56,7 @@ locale-shaped accents and length padding so truncation, concatenation, and
 hardcoded-string bugs surface before any real translation is bought. Runs
 entirely offline, with no AI provider or keys required.
 
-Use it as the pre-flight check; when the UI holds up, 'kapi translate' (ad
+Use it as the pre-flight check; once the UI passes, 'kapi translate' (ad
 hoc) or 'kapi up' (project) produce the real translations.`,
 		Example: `  kapi pseudo-translate messages.json
   kapi pseudo-translate src/locales/en.json -o src/locales/qps.json`,

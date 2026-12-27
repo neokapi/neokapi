@@ -48,7 +48,7 @@ export default function CheckReferencePage({ id }: Props) {
         <section>
           <h2 className={styles.sectionHeading}>Rules</h2>
           <p>
-            A finding carries one of these rule ids. The family is <code>{entry.ruleFamily}</code>,
+            A finding has one of these rule ids. The family is <code>{entry.ruleFamily}</code>,
             which differs from the check id the code registers.
           </p>
           <table className={styles.paramTable}>

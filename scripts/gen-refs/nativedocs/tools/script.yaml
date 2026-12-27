@@ -14,7 +14,7 @@ overview: |
   script neither emits nor skips, the part passes through with any in-place
   text edits applied. The script is provided inline or read from a `.js` file.
 
-  **This tool runs code the project chooses, so it is gated.** It is exec-class:
+  **This tool runs code from the project, so it is gated.** It is exec-class:
   the project supplies the script, `file` reads a path the project gives, and a
   project is bound by entering a directory. kapi therefore prompts once per project,
   before anything else happens with it, and stores the answer. An unattended run
@@ -43,7 +43,7 @@ parameters:
     help: |
       Path to a `.js` file to load and run, used when `source` is `file`.
       Required in that mode. In a project, a relative path is read from the
-      project root, the directory that holds `kapi.yaml`, wherever kapi was
+      project root, the directory that contains `kapi.yaml`, wherever kapi was
       started; with `kapi exec script` it is read from the current directory.
     values: "file path"
     dependsOn:

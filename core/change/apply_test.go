@@ -900,5 +900,5 @@ func TestApplyBlock_AStaleRefusalSaysTheChangeIsAnothersToKeep(t *testing.T) {
 	now := sourceRev(b)
 	err := requireRefused(t, apply(t, b, agent, replace("", read, find("order", "buy")))[0], change.CodeStale)
 	assert.Equal(t, "edition en changed after you read it at "+read+"; it is now "+now+
-		". Its current text holds a change you have not seen: keep it, and resend against "+now, err.Message)
+		". Its current text contains a change you have not seen: keep it, and resend against "+now, err.Message)
 }

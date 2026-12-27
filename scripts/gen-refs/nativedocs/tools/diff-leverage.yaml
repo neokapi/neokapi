@@ -3,7 +3,7 @@
 description: Reuse translations from a previous document version for unchanged source blocks.
 overview: |
   The **Diff Leverage** tool compares each block's source against the same
-  block in a previous version of the document and carries forward the previous
+  block in a previous version of the document and reuses the previous
   translation when the source is unchanged. It avoids re-translating content
   that has not changed between versions, and tags each block with its diff
   status: `new`, `unchanged`, `modified`, or `leveraged`. A target language is
@@ -20,7 +20,7 @@ parameters:
       count as unchanged. When disabled, the comparison ignores case.
     values: "`true` / `false` (default `true`)"
   fuzzy_match:
-    description: Carry forward translations for closely similar sources.
+    description: Reuse translations for closely similar sources.
     help: |
       When enabled, a changed source that is sufficiently similar to the
       previous version (above an internal similarity threshold) still reuses the
@@ -35,7 +35,7 @@ processingNotes:
   - Each block is tagged with a diff-status property; leveraged fuzzy matches also record a similarity score.
 examples:
   - title: Reuse exact matches only
-    description: Carry forward translations where the source is identical.
+    description: Reuse translations where the source is identical.
     config: |
       case_sensitive: true
   - title: Allow fuzzy leverage

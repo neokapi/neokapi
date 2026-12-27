@@ -48,7 +48,7 @@ func (p *KapiProject) validateFlowsDir() error {
 	}
 	first, _, _ := strings.Cut(filepath.ToSlash(filepath.Clean(p.FlowsDir)), "/")
 	if first == StateDirName {
-		return fmt.Errorf("flows_dir: %q sits under %s/, which is reserved for project context. Keep flow files in a separate directory, such as flows/", p.FlowsDir, StateDirName)
+		return fmt.Errorf("flows_dir: %q is under %s/, which is reserved for project context. Keep flow files in a separate directory, such as flows/", p.FlowsDir, StateDirName)
 	}
 	return nil
 }

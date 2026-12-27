@@ -5,11 +5,11 @@
 # the context store, the recipe's channels and content items, and CLI flags.
 # The rule ids are held to the ones core/check.SourceChecks reports.
 displayName: Ĺéñĝťĥ Ćĥéćḱ
-description: "Ĥöĺḋ éàćĥ ḃĺöćḱ ťö ťĥé ĥàŕḋ ĺîḿîťš öḟ ťĥé šĺöť îť ḟîĺĺš àñḋ ťö ťĥé ĝüîḋàñćé öḟ ťĥé šüŕḟàćé îť ŕéñḋéŕš öñ, îñ ťĥé šöüŕćé àñḋ îñ éàćĥ ťŕàñšĺàťîöñ."
+description: "Ćĥéćḱ éàćĥ ḃĺöćḱ àĝàîñšť ťĥé ĥàŕḋ ĺîḿîťš öḟ ťĥé šĺöť îť ḟîĺĺš àñḋ ťĥé ĝüîḋàñćé öḟ ťĥé šüŕḟàćé îť ŕéñḋéŕš öñ, îñ ťĥé šöüŕćé àñḋ îñ éàćĥ ťŕàñšĺàťîöñ."
 rules:
   - id: length.max-chars-exceeded
     severity: major
-    reports: The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding gives the count and the limit, and for guidance the surface and the slot kind.
+    reports: The block's text has more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding gives the count and the limit, and for guidance the surface and the slot kind.
     fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
   - id: length.max-lines-exceeded
     severity: major
@@ -17,20 +17,20 @@ rules:
     fix: Shorten the text or join its lines, or raise the limit when the slot has more room.
   - id: length.max-words-exceeded
     severity: major
-    reports: The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding gives the limit and the count.
+    reports: The block's text has more words than `--max-words` allows, or than a speech surface's guidance gives. The finding gives the limit and the count.
     fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
   - id: length.max-seconds-exceeded
     severity: major
     reports: The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding gives the estimate and the limit.
     fix: Shorten the text, or raise the guidance when the slot has more time.
 overview: |
-  Ťĥé **Ĺéñĝťĥ Ćĥéćḱ** ĥöĺḋš éṽéŕý ťŕàñšĺàťàḃĺé ḃĺöćḱ ťö ťŵö ḱîñḋš öḟ ĺîḿîť.
+  Ťĥé **Ĺéñĝťĥ Ćĥéćḱ** ćöḿṕàŕéš éṽéŕý ťŕàñšĺàťàḃĺé ḃĺöćḱ ŵîťĥ ťŵö ḱîñḋš öḟ ĺîḿîť.
 
   À **ĥàŕḋ ĺîḿîť** ćöḿéš ḟŕöḿ ťĥé šĺöť îťšéĺḟ, àñḋ à ťéẋť öṽéŕ îť ḟàîĺš:
 
   - à ĺîḿîť ťĥé ḟöŕḿàť ŕéćöŕḋš öñ ťĥé ḃĺöćḱ, šüćĥ àš àñ ẊĹÎḞḞ 1.2 `maxwidth`
     ćöüñťéḋ îñ ćĥàŕàćťéŕš öŕ à ḋéšîĝñ ťööĺ'š ḿàẋîḿüḿ ĺéñĝťĥ;
-  - ḟöŕ à ḟöŕḿàť ťĥàť ćàññöť ćàŕŕý à ĺîḿîť, àñ éẋàćť `max_chars` öŕ
+  - ḟöŕ à ḟöŕḿàť ťĥàť ćàññöť ŕéćöŕḋ à ĺîḿîť, àñ éẋàćť `max_chars` öŕ
     `max_lines` öñ à ćöñťéñť îťéḿ'š `constraints:`;
   - `--max-chars` àñḋ `--max-words` öñ ťĥé ćöḿḿàñḋ ĺîñé.
 
@@ -38,27 +38,27 @@ overview: |
   ťĥé ŕéšüĺťîñĝ ćĥàŕàćťéŕ ĺîḿîť ḟöŕ éṽéŕý ḃĺöćḱ.
 
   **Ĝüîḋàñćé** ćöḿéš ḟŕöḿ ťĥé šüŕḟàćé ṕŕöḟîĺé šéť öñ ťĥé ḟîĺé'š ćĥàññéĺ
-  (`surface:`), ŵĥîćĥ ťĥé ṕŕöĵéćť'š ćöñťéẋť šťöŕé ĥöĺḋš, ḟöŕ ťĥé ḃĺöćḱ'š šĺöť
+  (`surface:`), ŵĥîćĥ îš îñ ťĥé ṕŕöĵéćť'š ćöñťéẋť šťöŕé, ḟöŕ ťĥé ḃĺöćḱ'š šĺöť
   ḱîñḋ. Ťĥé ḱîñḋ îš ťĥé öñé ťĥé ćöñťéñť îťéḿ šéĺéćťš (`kind: button`),
   éĺšé ťĥé öñé ťĥé ḟöŕḿàť ŕéćöŕḋš, éĺšé ťĥé öñé îñ ťĥé ḃĺöćḱ'š ḱéý, ŵĥéñ
   ťĥé šüŕḟàćé ḋéćĺàŕéš îť. À ťéẋť öṽéŕ ťĥé ĝüîḋàñćé ŕéṕöŕťš àñḋ ḋöéš
   ñöť ḟàîĺ, üñĺéšš ťĥé šüŕḟàćé ḿàŕḱš ťĥàť šĺöť `fails: true` ŵîťĥöüť
   `advisory: true`.
 
-  Ťĥé šöüŕćé îš ĥéĺḋ ťö ťĥé ĺîḿîťš àš ŵŕîťťéñ. Éàćĥ ťŕàñšĺàťîöñ îš ĥéĺḋ ťö
-  ťĥé šàḿé ĺîḿîťš, ŵîťĥ éṽéŕý ćĥàŕàćťéŕ ĺîḿîť, ĥàŕḋ öŕ ĝüîḋàñćé, ŕàîšéḋ ḃý
-  ťĥé àĺĺöŵàñćé ťĥé ćöñťéẋť šťöŕé ĥöĺḋš ḟöŕ îťš ĺàñĝüàĝé
+  Ťĥé ĺîḿîťš àṕṕĺý ťö ťĥé šöüŕćé àš ŵŕîťťéñ. Ťĥé šàḿé ĺîḿîťš àṕṕĺý ťö éàćĥ
+  ťŕàñšĺàťîöñ, ŵîťĥ éṽéŕý ćĥàŕàćťéŕ ĺîḿîť, ĥàŕḋ öŕ ĝüîḋàñćé, ŕàîšéḋ ḃý
+  ťĥé àĺĺöŵàñćé îñ ťĥé ćöñťéẋť šťöŕé ḟöŕ îťš ĺàñĝüàĝé
   (`kapi context surface allowance nb 15%`).
 
   Ćĥàŕàćťéŕš àŕé ćöüñťéḋ àš ŕüñéš, šö à ĺîḿîť ḿéàñš ťĥé šàḿé ťĥîñĝ ŵĥàťéṽéŕ
   šćŕîṕť ťĥé ćöñťéñť îš îñ. Ĺîñéš àŕé ćöüñťéḋ àš ĺîñé ḃŕéàḱš ṕĺüš öñé. À ŵöŕḋ îš
   ćöüñťéḋ ťĥé ŵàý ťĥé ŕéšť öḟ ťĥé éñĝîñé ćöüñťš ŵöŕḋš.
 
-  À ćöḋé ćöḿḿéñť ḟîĺĺš ñö šĺöť, šö îť îš ĥéĺḋ ťö `--max-chars` àñḋ
-  `--max-words` àĺöñé.
+  À ćöḋé ćöḿḿéñť ḟîĺĺš ñö šĺöť, šö öñĺý `--max-chars` àñḋ
+  `--max-words` àṕṕĺý ťö îť.
 parameters:
   --max-chars:
-    description: "Ḿàẋîḿüḿ ćĥàŕàćťéŕš à ḃĺöćḱ ḿàý ĥöĺḋ, öṽéŕŕîḋîñĝ ťĥé ḋéćĺàŕéḋ ĺîḿîť."
+    description: "Ḿàẋîḿüḿ ćĥàŕàćťéŕš îñ à ḃĺöćḱ, öṽéŕŕîḋîñĝ ťĥé ḋéćĺàŕéḋ ĺîḿîť."
     help: |
       Ŕéṕöŕťš à ḃĺöćḱ ŵĥöšé ťéẋť îš ĺöñĝéŕ ťĥàñ ťĥîš ḿàñý ćĥàŕàćťéŕš. Îť
       ŕéṕĺàćéš ťĥé ĺîḿîť `kapi.yaml` öŕ ťĥé ḟöŕḿàť šéťš, àñḋ à ťŕàñšĺàťîöñ šťîĺĺ
@@ -66,9 +66,9 @@ parameters:
       `0`, ŵĥîćĥ îš ťĥé ḋéḟàüĺť.
     values: "îñťéĝéŕ ≥ 0 (ḋéḟàüĺť `0`, öḟḟ)"
   --max-words:
-    description: Ḿàẋîḿüḿ ŵöŕḋš à šöüŕćé ḃĺöćḱ ḿàý ĥöĺḋ.
+    description: Ḿàẋîḿüḿ ŵöŕḋš îñ à šöüŕćé ḃĺöćḱ.
     help: |
-      Ŕéṕöŕťš à ḃĺöćḱ ŵĥöšé šöüŕćé ĥöĺḋš ḿöŕé ťĥàñ ťĥîš ḿàñý ŵöŕḋš. Ĺéḟť öḟḟ ḃý
+      Ŕéṕöŕťš à ḃĺöćḱ ŵĥöšé šöüŕćé ĥàš ḿöŕé ťĥàñ ťĥîš ḿàñý ŵöŕḋš. Ĺéḟť öḟḟ ḃý
       `0`, ŵĥîćĥ îš ťĥé ḋéḟàüĺť.
     values: "îñťéĝéŕ ≥ 0 (ḋéḟàüĺť `0`, öḟḟ)"
 limitations:
@@ -77,6 +77,6 @@ limitations:
   - Ťĥé `--max-words` ḟĺàĝ àṕṕĺîéš ťö ťĥé šöüŕćé öñĺý.
   - "À ṕĺàćéĥöĺḋéŕ ćöüñťš ḟöŕ ñöťĥîñĝ, šö ťĥé ŕéñḋéŕéḋ ťéẋť ćàñ ŕüñ ĺöñĝéŕ ťĥàñ ťĥé ćöüñť."
 processingNotes:
-  - "Ŕüñš ŵĥéñ à ćöñťéñť îťéḿ šéťš à ĥàŕḋ ĺîḿîť, ťĥé ṕöîñť'š šüŕḟàćé ĝîṽéš ĝüîḋàñćé, à ḃĺöćḱ ćàŕŕîéš à ḟöŕḿàť ĺîḿîť, öŕ à ḟĺàĝ šéťš öñé."
+  - "Ŕüñš ŵĥéñ à ćöñťéñť îťéḿ šéťš à ĥàŕḋ ĺîḿîť, ťĥé ṕöîñť'š šüŕḟàćé ĝîṽéš ĝüîḋàñćé, à ḃĺöćḱ ĥàš à ḟöŕḿàť ĺîḿîť, öŕ à ḟĺàĝ šéťš öñé."
   - Ŕüñš öṽéŕ ťŕàñšĺàťàḃĺé ḃĺöćḱš; ćöñťéñť à ŕéàḋéŕ šüŕḟàćéš àš šťŕüćťüŕé öŕ ćöḋé îš ñéṽéŕ ḿéàšüŕéḋ.
   - À ñéĝàťîṽé ĺîḿîť îš àñ éŕŕöŕ ŕàťĥéŕ ťĥàñ à šîĺéñťĺý ḋîšàḃĺéḋ ćĥéćḱ.

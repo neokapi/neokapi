@@ -156,8 +156,8 @@ func (a *App) commentSet(set change.Set, root string, comments *commentDocs) (bo
 		return false, errors.New("apply: this change set edits code comments and documents; " +
 			"a comment is rewritten through its language's comment layer and a document through its format, so send each in a change set of its own")
 	case len(other) > 0:
-		return false, fmt.Errorf("apply: this change set edits code comments and also holds a %s operation; "+
-			"a change set that rewrites comments holds only their set_content operations, so send the %s operation in a change set of its own", other[0], other[0])
+		return false, fmt.Errorf("apply: this change set edits code comments and also contains a %s operation; "+
+			"a change set that rewrites comments contains only their set_content operations, so send the %s operation in a change set of its own", other[0], other[0])
 	}
 	return true, nil
 }
@@ -268,7 +268,7 @@ func (a *App) applyCommentSet(ctx context.Context, cmd Command, set change.Set, 
 			continue
 		case op.IfMatch == "absent":
 			refuse(i, &change.Error{Code: change.CodeUnsupported, Capability: "comment.create", Field: "if_match",
-				Message: "an edit rewrites a comment the file holds; it never adds one"})
+				Message: "an edit rewrites a comment in the file; it never adds one"})
 			continue
 		}
 		path := docPath(root, op.At.Doc)

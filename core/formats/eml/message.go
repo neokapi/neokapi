@@ -164,13 +164,13 @@ func (p *messageParser) entity(ctx context.Context, start, end int, path string,
 			case err != nil:
 				p.note("encoding.eml-subject-charset", subject.start, "The subject is left unchanged: "+err.Error()+".")
 			case !utf8.ValidString(value):
-				p.note("encoding.eml-subject-8bit", subject.start, "The subject is left unchanged: it holds 8-bit text in no declared charset.")
+				p.note("encoding.eml-subject-8bit", subject.start, "The subject is left unchanged: it contains 8-bit text in no declared charset.")
 			default:
 				p.fields = append(p.fields, field{span: subject, name: "subject", text: value, headers: h})
 			}
 		}
 		if dkim, ok := h.fields["Dkim-Signature"]; ok {
-			p.note("structure.eml-dkim-signature", dkim.start, "The message carries a DKIM signature. An edited subject or body no longer matches it.")
+			p.note("structure.eml-dkim-signature", dkim.start, "The message has a DKIM signature. An edited subject or body no longer matches it.")
 		}
 	}
 	typ, params, err := parseType(h.values.Get("Content-Type"), "text/plain")
@@ -324,7 +324,7 @@ func decodeBody(raw []byte, transfer, charset string) (string, string, error) {
 	}
 	if !utf8.Valid(decoded) {
 		if charset == "" {
-			return "", "it holds 8-bit text in no declared charset", nil
+			return "", "it contains 8-bit text in no declared charset", nil
 		}
 		return "", fmt.Sprintf("it is not valid %s text", charset), nil
 	}

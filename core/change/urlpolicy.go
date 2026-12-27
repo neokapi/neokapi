@@ -153,7 +153,7 @@ func (u unsafeURL) String() string {
 		if media == "" {
 			media = "no media type"
 		}
-		return "data: URL holding " + media
+		return "data: URL containing " + media
 	}
 	return u.scheme + ": URL"
 }
@@ -206,7 +206,7 @@ func unsafeURLScheme(url string) (unsafeURL, bool) {
 func attrRunsCode(name, value string, others map[string]string, nameField, valueField string) *Error {
 	if attrScript(name) {
 		return &Error{Code: CodeInvalid, Field: nameField,
-			Message: fmt.Sprintf("the %s attribute holds script or a document that runs where the document is read, so no operation writes it", name)}
+			Message: fmt.Sprintf("the %s attribute contains script or a document that runs where the document is read, so no operation writes it", name)}
 	}
 	if list, ok := urlAttrs[strings.ToLower(localAttrName(name))]; ok {
 		if err := checkURLValue(name, value, list, valueField); err != nil {

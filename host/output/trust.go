@@ -145,7 +145,7 @@ func (o TrustShowOutput) FormatText(w io.Writer) error {
 	if len(o.Sites) == 0 {
 		fmt.Fprintf(w, "%s runs no commands; there is nothing to decide.\n", termtext.Path(o.Path))
 	} else {
-		fmt.Fprintf(w, "%s runs commands chosen by kapi.yaml:\n\n", termtext.Path(o.Path))
+		fmt.Fprintf(w, "%s runs commands set in kapi.yaml:\n\n", termtext.Path(o.Path))
 		writeTrustSites(w, o.Sites)
 		fmt.Fprintln(w)
 	}

@@ -52,7 +52,7 @@ func (w *Writer) WriteAttr(seq []model.Run, at int, name, value string) ([]model
 		return nil, errors.New("the run is not an inline code")
 	}
 	if strings.ContainsRune(value, 0) {
-		return nil, errors.New("an HTML attribute value cannot hold a NUL character")
+		return nil, errors.New("an HTML attribute value cannot contain a NUL character")
 	}
 	tag, ok := format.ParseStartTag(data)
 	if !ok || tag.End != len(data) {
@@ -159,27 +159,27 @@ func (w *Writer) SynthesizeCode(site format.CodeSite) (open, closing model.Run, 
 		return open, closing, fmt.Errorf("the writer has no element for %s", site.Type)
 	}
 	if b := site.Block; b != nil && (b.IsReferent || attrBlockTypes[b.Type] || b.Type == "textarea") {
-		return open, closing, errors.New("the block's text is an attribute value or a text-only element, which holds no markup")
+		return open, closing, errors.New("the block's text is an attribute value or a text-only element, which cannot contain markup")
 	}
 	var data, end string
 	var attrs map[string]string
 	switch site.Type {
 	case "link:hyperlink":
 		if slices.ContainsFunc(site.Enclosing, interactiveCode) {
-			return open, closing, errors.New("a link cannot sit inside another link or a button")
+			return open, closing, errors.New("a link cannot be inside another link or a button")
 		}
 		if b := site.Block; b != nil && b.Properties[PropInteractiveAncestor] != "" {
-			return open, closing, fmt.Errorf("a link cannot sit inside another link or a button, and this block sits inside an <%s> element", b.Properties[PropInteractiveAncestor])
+			return open, closing, fmt.Errorf("a link cannot be inside another link or a button, and this block is inside an <%s> element", b.Properties[PropInteractiveAncestor])
 		}
 		if slices.ContainsFunc(site.Inner, interactiveCode) {
-			return open, closing, errors.New("a link cannot hold another link or a button")
+			return open, closing, errors.New("a link cannot contain another link or a button")
 		}
 		href, ok := site.Attrs[model.AttrHref]
 		if !ok {
 			return open, closing, errors.New("a new link needs an href")
 		}
 		if strings.ContainsRune(href, 0) {
-			return open, closing, errors.New("an HTML attribute value cannot hold a NUL character")
+			return open, closing, errors.New("an HTML attribute value cannot contain a NUL character")
 		}
 		data, end = `<a href="`+html.EscapeString(href)+`">`, "</a>"
 		attrs = tagAttrsFor(site.Type, data)

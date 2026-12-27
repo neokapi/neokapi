@@ -16,7 +16,7 @@ overview: |
   `ID`, so Blocks produced by the PO reader (which set the context property)
   and Blocks produced by the JSON reader with full key paths (which set the
   Block name) both compile to MO without extra configuration. Untranslated
-  entries are dropped, since a runtime catalog is expected to carry only
+  entries are dropped, since a runtime catalog is expected to contain only
   translations, and the required empty-`msgid` metadata header entry is always
   written.
 

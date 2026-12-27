@@ -64,7 +64,7 @@ Inside a project, the file of a translation `kapi.yaml` keeps is an edition of
 its source document. Read the source's blocks, write the translation of each one,
 and send them to `kapi apply` (MCP: `apply_edits`) at the source document with
 the language as the edition: one `set_content` per block, with `if_match:
-"absent"` for a block the translation does not hold yet and the source block's
+"absent"` for a block the translation does not have yet and the source block's
 `<x id="…"/>` tokens kept. The change set creates the translation's file, and
 each block is checked against the voice and terms as it is written. See
 [edit.md](edit.md), "Write a translation", for the operation.
@@ -97,7 +97,7 @@ kapi check --ship --json                   # in a project: voice + terminology +
 kapi check ./locales/en.json --target ./locales/fr.json --target-lang fr --termstore <store>   # one-off, no project: name the terms store
 ```
 
-Each entry of the extract (an XLIFF `<unit>` or `<trans-unit>`, a PO message) carries the revision of its
+Each entry of the extract (an XLIFF `<unit>` or `<trans-unit>`, a PO message) has the revision of its
 translation and of its source (`<mda:meta type="if-match">` and `type="basis"` in XLIFF,
 `#. kapi-if-match:` and `#. kapi-basis:` in PO). Leave them as they are: merge checks the
 file against them. Leave each entry's `<source>` (or `msgid`) as it is too: an entry whose
@@ -167,8 +167,8 @@ translated files. Drift is never an error: a behind locale is *pending*, and wor
 a machine can't finish *waits for review* (reported, exit 0), so neither blocks you.
 The summary's `produced` counts the translation units this run wrote, each
 counted once when it is written: a unit filled, and a unit redrafted after its
-source changed. `waiting for review` counts the drafts held back, apart from
-it. The result record carries both as `produced` and `waiting_for_review`. A run
+source changed. `waiting for review` counts the drafts not written because they need review
+first, apart from it. The result record has both as `produced` and `waiting_for_review`. A run
 over a project with nothing new reports `produced 0`, whatever waits for
 review, and a run that fails part-way says on stderr how many units it wrote
 before it failed. A server run (kapi-bowrain)
@@ -177,7 +177,7 @@ credentials, `kapi translate --provider demo` (or `provider: demo` on a flow's
 translate step) drafts offline with illustrative output.
 
 Every flow run (`up`, `translate`, `pseudo-translate`, `run`, `exec`) writes a
-file only while it still holds what it held when the run began: a file someone
+file only while its content is still the same as when the run began: a file someone
 saved meanwhile keeps their bytes, and the run reports it as changed while the
 run worked (run again). In a project each file a run writes is recorded in the
 block history as the flow's edit, with the source each translation was made
@@ -202,13 +202,13 @@ kapi apply change.json              # apply exactly what was printed
 An empty `ops` list means there is nothing to apply, and `kapi apply` of it
 changes nothing. Every file left out of the change set is named on stderr. A run writes a
 target file whole from its source, and `kapi apply` edits the file as it
-stands, so a target file the two would write differently (an entry only the
-target holds, or a key the source gained that `kapi apply` cannot add there,
+is, so a target file the two would write differently (an entry only the
+target has, or a key the source gained that `kapi apply` cannot add there,
 or adds in another place) is left out, and `kapi up` writes it. So are a file `kapi.yaml` does not keep there (an `-o` path), a
-conversion, an archive, and every file of a locale `kapi up` would hold back at
+conversion, an archive, and every file of a locale `kapi up` would block at
 its ship gate. In a project, `kapi translate`, `pseudo-translate` and `run` without
 `-o` write no file, so they print nothing: use `kapi up --print-ops`. A printing
-run reads the content memory as it stands (a pass that writes first takes the
+run reads the content memory as it is (a pass that writes first takes the
 committed translations into it), and `kapi apply` records the change as yours,
 not as the tool's draft: it does not keep the `origin` the printed operations
 state, and prints a one-line `note:` saying so. Use
@@ -220,7 +220,7 @@ In a server-connected project (`kapi.yaml` has a `server:` block), `kapi up` run
 the Bowrain server by default and streams progress back; `kapi up --local`
 runs the loop on this machine and pushes the results. The server run outlives
 the stream that watches it, so with `--json` the first record is `run_started`
-carrying the run's `id`, and the result record carries `run` (`id`, `state`,
+with the run's `id`, and the result record has `run` (`id`, `state`,
 `passes`) beside `watch`. A `watch.complete` of false means the stream ended
 before the run did and the run may still be going: read `run.state`, and ask
 `kapi status` about `run.id` rather than reporting a failed run.
@@ -240,7 +240,7 @@ kapi inspect src/en.json --jsonl  # each block's editions, with the revision a d
 kapi apply <<<'{"ops":[{"op":"decide","at":{"doc":"src/en.json","block":"save.label","edition":"nb"},"if_match":"r:74dbfac2ed1c9d6e","outcome":"establish"}]}'
 ```
 
-One queue holds every language. A row carries `language` and, when the language
+One queue covers every language. A row has `language` and, when the language
 is the project's source, `is_source: true` with a `status` on the authoring
 ladder (`written`/`established`); `languages` in the JSON counts the pending
 blocks per language. A row's `ref` is the block a decision names: copy it into
@@ -251,7 +251,7 @@ block, and an operation that puts the two together is refused as `ambiguous`.
 to the revision it names, and one whose translation changed since it was read is
 refused as `stale`.
 
-Over MCP, each `review_queue` row carries the `ref` a decision names, and
+Over MCP, each `review_queue` row has the `ref` a decision names, and
 `review_block` reads it with the `rev` of the edition under review, and the
 block's text, status and review context under `block`. An
 assistant pre-reviews with `apply_edits`: a `decide` operation at that `ref`,
@@ -260,7 +260,7 @@ assistant pre-reviews with `apply_edits`: a `decide` operation at that `ref`,
 assistant's `establish` or `reject` is refused as `not_permitted`.
 
 The decision lands in the project store and counts the edition as approved,
-so the next `kapi up` sees it shipped. `kapi check --ship` is the opt-in release
+so the next `kapi up` can ship it. `kapi check --ship` is the opt-in release
 bar: it runs the project's voice, terminology and rule-based gates plus the
 `ship_gate` / `source_gate` coverage gates and exits non-zero only when you ask
 for it; ordinary target drift never blocks.
@@ -279,7 +279,7 @@ kapi terms expand --dry-run                                              # propo
 
 `occurrences` reads the project's block cache, so the project must have been
 extracted (`kapi up` or `kapi extract`); a concept id is searched under every
-term it carries, in every language.
+term it has, in every language.
 
 A term's `forms` are the shapes it takes in its own language, such as the
 Norwegian plural `varsler` for `varsel`. A rendering that changes the word is
@@ -309,8 +309,8 @@ Use the approved (preferred) term; avoid deprecated/forbidden ones. A bound
 terms store also feeds the translation step, and so does a `term_rules:` list in
 the translate step's config (one term, its replacement, `advisory: true` for a
 rule that only reports), the same
-shape as every word rule, including the `terms:` a voice file carries. The ship
-gate holds your translation to the same list, and a miss fails it unless the
+shape as every word rule, including the `terms:` a voice file contains. The ship
+gate checks your translation against the same list, and a miss fails it unless the
 rule is advisory.
 
 ## Publish (format round-trip)

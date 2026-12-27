@@ -121,7 +121,7 @@ export function RulesHere({
       {reader.rules.length === 0 ? (
         <div data-slot="reader-rules-empty">
           <EmptyState
-            title={t("No rules hold here yet.")}
+            title={t("No rules apply here yet.")}
             action={
               opens(nav, { kind: "rules" }) && (
                 <Button size="sm" variant="outline" onClick={() => nav.navigate({ kind: "rules" })}>

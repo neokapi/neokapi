@@ -301,7 +301,7 @@ func (a *App) resolveProjectRoot(cmd Command) (recipePath, root string, err erro
 const (
 	landedTerms  = "the project's terms store"
 	landedMemory = "the project's content memory"
-	landedNote   = "the project's operation log, which every context answer where the note holds reads"
+	landedNote   = "the project's operation log, which every context answer where the note applies reads"
 )
 
 // applyTermEntryTo upserts a term into the terms store the projector writes.

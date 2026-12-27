@@ -93,7 +93,7 @@ it case-insensitive; `\1`…`\9` and `&` are backreferences; repeat `-e` for
 several substitutions. Default output is stdout and the file stays as it is;
 `-i` edits in place, `-i.bak` keeps a backup. `--target LOCALE` edits the
 translation a bilingual or multilingual file (XLIFF, PO, Qt Linguist, an Xcode
-string catalog) holds. An archive is edited all or nothing: when one member's
+string catalog) contains. An archive is edited all or nothing: when one member's
 edit is refused, no member is written.
 
 **`ksed` writes through `kapi apply`'s contract.** Each substitution that

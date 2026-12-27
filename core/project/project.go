@@ -487,7 +487,7 @@ func (b *VoiceBinding) validate(field string) error {
 		return nil
 	}
 	if b.namedFile != "" {
-		then := "then bind the profile it holds by name, `voice: {profile: <id>}` with the id `kapi voice profiles` lists"
+		then := "then bind the profile in it by name, `voice: {profile: <id>}` with the id `kapi voice profiles` lists"
 		if field == DefaultVoiceField {
 			then = "which binds the voice it brings here by name"
 		}
@@ -539,7 +539,7 @@ var retiredDefaultsKeys = map[string]struct{ binds, then string }{
 	},
 	"memory_source": {
 		"kapi.yaml binds no content-memory file",
-		"and the project's content memory holds it with nothing bound",
+		"and the project's content memory contains it with nothing bound",
 	},
 }
 
@@ -1524,7 +1524,7 @@ func refuseExisting(path string) error {
 
 // ErrRecipeExists is what Save returns for a project that was not read from
 // path when path already holds a recipe.
-var ErrRecipeExists = errors.New("already holds a kapi.yaml this project was not read from")
+var ErrRecipeExists = errors.New("already contains a kapi.yaml this project was not read from")
 
 // save writes proj to path under the file's lock. A project read from path
 // is written only while the file still holds what was read. Any other
@@ -1889,7 +1889,7 @@ func (p *KapiProject) validateLocales() error {
 			return nil
 		}
 		if strings.IndexFunc(string(id), func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
-			return fmt.Errorf("%s: invalid locale %q: it holds a control or non-printing character", field, string(id))
+			return fmt.Errorf("%s: invalid locale %q: it contains a control or non-printing character", field, string(id))
 		}
 		if _, err := locale.Canonical(string(id)); err != nil {
 			return fmt.Errorf("%s: %w", field, err)

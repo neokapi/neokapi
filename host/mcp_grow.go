@@ -48,7 +48,7 @@ func registerContextGrowthMCPTools(server *mcp.Server, a *App) {
 			"When the person changes your wording, pass `from` (what you wrote), `to` (what they wrote) and " +
 			"`path`, and set `suggest` to also suggest the rule it implies. " +
 			"To take back a note of your own recorded wrongly, pass its id in `withdraw`. " +
-			"Every note is a suggestion: checks report it, none fails on it, and it holds only where you saw it " +
+			"Every note is a suggestion: checks report it, none fails on it, and it applies only where you saw it " +
 			"until a person decides about it in review.",
 	}, a.handleContextNote)
 
@@ -171,9 +171,9 @@ type contextNoteInput struct {
 	Quote     string            `json:"quote,omitempty" jsonschema:"the wording you saw, quoted from the file"`
 	Withdraw  string            `json:"withdraw,omitempty" jsonschema:"the id of a note this session recorded wrongly, to take it back"`
 	Why       string            `json:"why,omitempty" jsonschema:"what the person said about the change, or what was wrong with the note withdrawn"`
-	Point     map[string]string `json:"point,omitempty" jsonschema:"narrows where the note holds, axis to value, within the point the file it was seen in sits at, such as market set to no; it may narrow and never widen"`
-	ValidFrom string            `json:"valid_from,omitempty" jsonschema:"the note holds from this date (2006-01-02) or RFC3339 instant on"`
-	ValidTo   string            `json:"valid_to,omitempty" jsonschema:"the note holds until this date (2006-01-02) or RFC3339 instant, not including it"`
+	Point     map[string]string `json:"point,omitempty" jsonschema:"narrows where the note applies, axis to value, within the point of the file it was seen in, such as market set to no; it may narrow and never widen"`
+	ValidFrom string            `json:"valid_from,omitempty" jsonschema:"the note applies from this date (2006-01-02) or RFC3339 instant on"`
+	ValidTo   string            `json:"valid_to,omitempty" jsonschema:"the note applies until this date (2006-01-02) or RFC3339 instant, not including it"`
 	Project   string            `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
@@ -438,14 +438,14 @@ func (a *App) handleContextSessionSummary(ctx context.Context, req *mcp.CallTool
 func chosenSession(l LatestSession) string {
 	which := "the latest in the project's log with a check run"
 	if !l.Checked {
-		which = "the latest in the project's log (no session holds a check run)"
+		which = "the latest in the project's log (no session has a check run)"
 	}
 	return fmt.Sprintf("Session %s, %s, last recorded %s.", l.Session, which, l.Last.UTC().Format(time.RFC3339))
 }
 
 // noSessionReport answers a call with no `session` in a project whose log holds
 // no session's operations.
-const noSessionReport = "The project's log holds no session's operations yet: the edit hook records one " +
+const noSessionReport = "The project's log contains no session's operations yet: the edit hook records one " +
 	"each time it checks a file an assistant edited, and the Stop hook each time it runs the project's " +
 	"checks at the end of an assistant turn."
 
@@ -556,6 +556,6 @@ func requireEvidence(tool string, evidence []optypes.Evidence) error {
 		return nil
 	}
 	return fmt.Errorf(
-		"%s needs evidence: pass `path`, the project-relative file you saw this in, and `quote`, the wording as it stands there",
+		"%s needs evidence: pass `path`, the project-relative file you saw this in, and `quote`, the wording as it is there",
 		tool)
 }

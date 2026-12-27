@@ -34,7 +34,7 @@ export function WorkspaceRules({ rules: given }: WorkspaceRulesProps) {
   return (
     <section data-slot="workspace-rules" aria-labelledby="workspace-rules-heading">
       <div id="workspace-rules-heading">
-        <SectionHeading>Holds in every project</SectionHeading>
+        <SectionHeading>Applies in every project</SectionHeading>
       </div>
       <div className="mt-2">
         {failed || !rules ? (

@@ -81,7 +81,7 @@ func (r RecipeImpact) ResolveChange(ctx context.Context, change Change, document
 		}
 		fp, shadowed, err := r.Resolve(ctx, proj, point, rc, locale, extra)
 		if isAfter && change.Kind == ChangeVoice && r.VoiceNotHeld != nil && r.VoiceNotHeld(err) {
-			return "", fmt.Errorf("voice %q is not in the project's voice store (`kapi voice profiles` lists what it holds)", change.Voice)
+			return "", fmt.Errorf("voice %q is not in the project's voice store (`kapi voice profiles` lists what is in it)", change.Voice)
 		}
 		if err != nil {
 			return "", err

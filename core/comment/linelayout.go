@@ -49,7 +49,7 @@ func ParseLineLayout(src []byte, c Comment, m Markers) (*LineLayout, error) {
 	if strings.Contains(span, "\r") {
 		crlf := strings.Count(span, "\r\n")
 		if crlf != strings.Count(span, "\r") || crlf != strings.Count(span, "\n") {
-			return nil, refuse(RefusedLayout, "the comment's lines do not all end the same way, or it holds a carriage return that ends no line")
+			return nil, refuse(RefusedLayout, "the comment's lines do not all end the same way, or it contains a carriage return that ends no line")
 		}
 		l.eol = "\r\n"
 		span = strings.ReplaceAll(span, "\r\n", "\n")
@@ -86,7 +86,7 @@ func ParseLineLayout(src []byte, c Comment, m Markers) (*LineLayout, error) {
 		l.prefix = sharedPrefix(l.prefix, body)
 	}
 	if !prefixed {
-		return nil, refuse(RefusedLayout, "the comment holds no text")
+		return nil, refuse(RefusedLayout, "the comment contains no text")
 	}
 	blankSeen := false
 	for _, body := range bodies {
@@ -134,7 +134,7 @@ func (l *LineLayout) Text() string {
 // or run onto the next line of the file is refused.
 func (l *LineLayout) Render(lines []string) ([]byte, error) {
 	if l.after && len(lines) != 1 {
-		return nil, refuse(RefusedText, "the comment follows code on its line and holds one line of text; a second line would be a comment of its own")
+		return nil, refuse(RefusedText, "the comment follows code on its line and has one line of text; a second line would be a comment of its own")
 	}
 	out := make([]string, len(lines))
 	for i, line := range lines {
@@ -144,10 +144,10 @@ func (l *LineLayout) Render(lines []string) ([]byte, error) {
 		}
 		body := l.prefix + line
 		if !l.holdsText(body) {
-			return nil, refuse(RefusedText, "line %d of the text holds only what the comment's markers are written with, which this comment's layout reads as an empty line", i+1)
+			return nil, refuse(RefusedText, "line %d of the text contains only what the comment's markers are written with, which this comment's layout reads as an empty line", i+1)
 		}
 		if s := l.markers.Splice; s != "" && strings.HasSuffix(strings.TrimRight(line, " \t\f\v"), s) {
-			return nil, refuse(RefusedText, "line %d of the text ends in %q, which carries the comment onto the next line of the file", i+1, s)
+			return nil, refuse(RefusedText, "line %d of the text ends in %q, which continues the comment on the next line of the file", i+1, s)
 		}
 		out[i] = l.marker + body
 	}

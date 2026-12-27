@@ -381,7 +381,7 @@ function AbbreviationsEditorInner({
               />
               <Input
                 value={long}
-                placeholder={t("what it stands for")}
+                placeholder={t("what it means")}
                 onChange={(e) => onChange({ ...abbreviations, [short]: e.target.value })}
                 aria-label={t("Expansion")}
               />

@@ -32,7 +32,7 @@ export function parallelStepError(step: SequenceStep, index: number): string | n
   if (branches.length === 0) return null;
   const tools = branches.map((b) => b.tool || b.label || t("a step with no tool")).join(", ");
   return t(
-    "step[{index}] holds a parallel: list ({tools}), and flow steps run in order, one after another: list those tools as ordered steps",
+    "step[{index}] has a parallel: list ({tools}), and flow steps run in order, one after another: list those tools as ordered steps",
     { index, tools },
   );
 }

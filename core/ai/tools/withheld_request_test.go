@@ -209,7 +209,7 @@ func TestAITranslate_LeavesOutATextWhoseRequestHoldsAValue(t *testing.T) {
 			}
 			left := translate.LeftOut()
 			require.Len(t, left, 1)
-			assert.Equal(t, "docs/guide.md, text 3: the request still holds a value a redaction rule withholds, so kapi did not send it", left[0].Error())
+			assert.Equal(t, "docs/guide.md, text 3: the request still contains a value a redaction rule withholds, so kapi did not send it", left[0].Error())
 			assert.Empty(t, translate.FailedDrafts())
 			var drafted []bool
 			for _, part := range parts {

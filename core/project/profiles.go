@@ -231,8 +231,8 @@ func (c *Channel) UnmarshalYAML(node *yaml.Node) error {
 	}
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		if k := node.Content[i]; k.Value == "constraints" {
-			return fmt.Errorf("line %d: a channel holds no constraints. Name the surface it renders on (`surface: <id>`) and its `modality:`; "+
-				"the surface profile in the context store (`kapi context surface`) holds the guidance per slot kind, and a format or a content item holds a hard limit", k.Line)
+			return fmt.Errorf("line %d: a channel cannot have constraints. Name the surface it renders on (`surface: <id>`) and its `modality:`; "+
+				"the surface profile in the context store (`kapi context surface`) contains the guidance per slot kind, and a format or a content item sets a hard limit", k.Line)
 		}
 	}
 	type channelAlias Channel

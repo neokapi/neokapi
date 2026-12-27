@@ -112,8 +112,8 @@ export function placeLabel(scope: MapScope, id: string, c: PlaceCount | undefine
   });
   if (!c || c.held.weight === 0) return own;
   return t(
-    "{own}; {count} more hold here through {places}",
-    "map place held through a wider place",
+    "{own}; {count} more apply here through {places}",
+    "map place that records apply to through a wider place",
     {
       own,
       count: formatCount(c.held.weight),

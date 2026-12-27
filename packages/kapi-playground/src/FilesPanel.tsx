@@ -197,7 +197,7 @@ export default function FilesPanel({
     setUploadStatus("");
     try {
       await runtime.takeOver();
-      setUploadStatus("This tab now holds the workspace kept in this browser.");
+      setUploadStatus("This tab now uses the workspace kept in this browser.");
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -347,7 +347,7 @@ export default function FilesPanel({
             className="kapi-pg-btn kapi-pg-btn--sm"
             disabled={workspaceBusy}
             onClick={() => void takeOver()}
-            title="Open the workspace kept in this browser here; the other tab carries on in memory"
+            title="Open the workspace kept in this browser here; the other tab continues in memory"
           >
             <ArrowRightLeft size={16} aria-hidden="true" />
             <span>Use the workspace here</span>

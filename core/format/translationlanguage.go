@@ -242,5 +242,5 @@ func (e *OtherLanguageError) Reason() string {
 	for i, l := range e.Holds {
 		holds[i] = string(l)
 	}
-	return "holds translations into " + strings.Join(holds, ", ") + ", and one file holds one language, so no translation into " + string(e.Asked) + " is written there"
+	return "contains translations into " + strings.Join(holds, ", ") + ", and one file contains one language, so no translation into " + string(e.Asked) + " is written there"
 }

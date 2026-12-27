@@ -25,7 +25,7 @@ const BlobPrefix = "sha256:"
 const MaxBlobSize = 64 << 20
 
 // ErrBlobTooLarge reports a blob over MaxBlobSize.
-var ErrBlobTooLarge = fmt.Errorf("workspace: a blob holds at most %d bytes", MaxBlobSize)
+var ErrBlobTooLarge = fmt.Errorf("workspace: a blob can have at most %d bytes", MaxBlobSize)
 
 // BlobAddress is the address bytes are stored under.
 func BlobAddress(data []byte) string {
@@ -109,7 +109,7 @@ func (b *LocalBackend) Blob(ctx context.Context, digest string) ([]byte, error) 
 		return nil, fmt.Errorf("workspace: read blob %s: %w", digest, err)
 	}
 	if BlobAddress(data) != digest {
-		return nil, fmt.Errorf("workspace: blob %s does not hold the bytes its address stands for", digest)
+		return nil, fmt.Errorf("workspace: blob %s does not contain the bytes its address was made from", digest)
 	}
 	return data, nil
 }

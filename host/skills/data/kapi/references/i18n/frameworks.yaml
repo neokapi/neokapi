@@ -475,7 +475,7 @@ frameworks:
         - "s: `kapi up` + CI locale-parity check (the platform ships no merge/fuzzy/unused tooling)"
         - "r: ICU4J MessageFormat from day one (never ChoiceFormat)"
     watch: { repo: https://unicode-org.github.io/icu/, latest_verified: "ResourceBundle frozen; ICU4J healthy (MF2 still tech preview)", verified: 2026-07-10 }
-    notes: "No extraction exists (X=3), so the T3 warning stands even with tooling. Typed Messages facade recommended."
+    notes: "No extraction exists (X=3), so the T3 warning applies even with tooling. Typed Messages facade recommended."
 
   - id: dotnet
     ecosystem: dotnet
@@ -495,7 +495,7 @@ frameworks:
         - "s: ResXManager/TMS + `kapi up` over .resx"
         - "r: an ICU MessageFormat library, because string.Format has no plural engine"
     watch: { repo: https://learn.microsoft.com/dotnet/core/extensions/localization, latest_verified: ".NET 10; resx unchanged", verified: 2026-07-10 }
-    notes: "No extraction (X=3), so the T3 warning stands. Typed resx only for desktop (WPF/WinForms/MAUI)."
+    notes: "No extraction (X=3), so the T3 warning applies. Typed resx only for desktop (WPF/WinForms/MAUI)."
 
   - id: fluent
     ecosystem: gettext

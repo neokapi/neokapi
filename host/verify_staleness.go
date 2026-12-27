@@ -86,7 +86,7 @@ func (a *App) verifyStaleness(cmd Command, proj *project.KapiProject, root strin
 	if scan.unstamped > 0 {
 		gate.Findings = append(gate.Findings, verifyFinding{
 			Gate:       gateStaleness,
-			Message:    fmt.Sprintf("%d targets carry no governing-context stamp, produced before the stamp existed or written by hand", scan.unstamped),
+			Message:    fmt.Sprintf("%d targets have no governing-context stamp, produced before the stamp existed or written by hand", scan.unstamped),
 			Suggestion: "they are reported, never failed; the next `kapi up` stamps what it reproduces",
 		})
 	}

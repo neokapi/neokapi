@@ -46,7 +46,7 @@ reached it; --json gives all of it as data.
 
 Rules grow out of ordinary work. An assistant notes what it sees and what you
 change, and each note arrives as a suggestion: checks report it and none fails
-on it until you keep it. suggest files what kapi can see in the files the same
+on it until you keep it. suggest files what kapi finds in the files the same
 way. Decide about suggestions with review, lay out the whole context with
 atlas, look up the places a geo axis takes with places, share the context with
 the rest of the team with sync, and go back to an earlier state with reset.`,

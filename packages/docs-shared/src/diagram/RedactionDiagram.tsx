@@ -106,7 +106,7 @@ export function RedactionDiagram({
   translated,
   redactLabel = "redact",
   restoreLabel = "translate, then unredact",
-  notes = ["", "what the model / translator sees", "originals restored locally"],
+  notes = ["", "what the model / translator receives", "originals restored locally"],
   caption,
 }: RedactionDiagramProps): React.ReactElement {
   const tokens = tokenize(original, redact);

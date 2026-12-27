@@ -336,7 +336,7 @@ export const KBF_SAMPLES: KbfSample[] = [
   {
     id: "plural",
     label: "Plural",
-    blurb: "A structured plural run: each CLDR form holds its own Run[].",
+    blurb: "A structured plural run: each CLDR form has its own Run[].",
     file: fileWith([shoppingCart]),
   },
   {

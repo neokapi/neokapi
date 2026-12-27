@@ -366,7 +366,7 @@ A refused change set writes nothing, and reports so:
      "at": {"doc": "docs/guide.html", "block": "p"}},
     {"i": 1, "op": "set_attribute", "status": "refused", "at": {"doc": "docs/guide.html", "block": "p"},
      "error": {"code": "stale", "field": "if_match",
-               "message": "edition en changed after you read it at r:3f9a1c0e7b2d4a55; it is now r:0d71f30c75e4a087. Its current text holds a change you have not seen: keep it, and resend against r:0d71f30c75e4a087"},
+               "message": "edition en changed after you read it at r:3f9a1c0e7b2d4a55; it is now r:0d71f30c75e4a087. Its current text contains a change you have not seen: keep it, and resend against r:0d71f30c75e4a087"},
      "current": {"rev": "r:0d71f30c75e4a087",
                  "text": "Read the <x id=\"1\"/>store guide<x id=\"/1\"/> before you <x id=\"2\"/>order<x id=\"/2\"/>."}}
   ]

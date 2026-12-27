@@ -5,7 +5,7 @@ description: Use when writing or editing prose that ships from this repository (
 
 # kapi
 
-kapi holds this project's voice, terms and rules; a person decides with
+kapi stores this project's voice, terms and rules; a person decides with
 `kapi rules` what becomes a rule. Keep four habits.
 
 ## 1. Follow the rules files

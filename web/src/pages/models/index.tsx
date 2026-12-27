@@ -161,7 +161,7 @@ export default function Models(): ReactElement {
   return (
     <Layout
       title="AI Models"
-      description="The models kapi ships support for — provider, output and context ceilings, and where each sits in its neokapi lifecycle (introduced, superseded, scheduled retirement)."
+      description="The models kapi ships support for — provider, output and context ceilings, and the state of each in its neokapi lifecycle (introduced, superseded, scheduled retirement)."
     >
       <main className="container margin-vert--lg" style={{ maxWidth: 960 }}>
         <h1>AI Models</h1>

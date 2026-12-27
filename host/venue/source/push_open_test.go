@@ -146,7 +146,7 @@ func TestPush_ThatOutlastsTheWaitIsAskedAboutLater(t *testing.T) {
 		"it is still being applied":            {later: applying, state: venueconn.IngestQueued},
 		"it was refused":                       {later: refused, state: venueconn.IngestFailed, reason: "Another push changed kapi.yaml. Push again."},
 		"the server cannot be asked":           {later: nil, state: venueconn.IngestUnknown},
-		"the server lost its record of a push": {later: unlisted, state: venueconn.IngestFailed, reason: "the server holds no record of it"},
+		"the server lost its record of a push": {later: unlisted, state: venueconn.IngestFailed, reason: "the server has no record of it"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := newAnsweringServer(t, "p-later", applying)

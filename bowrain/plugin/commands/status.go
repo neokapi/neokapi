@@ -31,7 +31,7 @@ import (
 // delta), not a second differently-shaped status.
 var serverStatusCmd = &cobra.Command{
 	Use:    "server-status",
-	Short:  "Emit the server sync + loop-run standing as JSON (plumbing for kapi status)",
+	Short:  "Emit the server sync + loop-run status as JSON (plumbing for kapi status)",
 	Hidden: true,
 	RunE:   runServerStatus,
 }

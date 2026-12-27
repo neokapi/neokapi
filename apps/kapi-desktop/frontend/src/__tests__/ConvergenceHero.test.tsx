@@ -110,7 +110,7 @@ describe("ConvergenceHero", () => {
     const counts = document.querySelector('[data-slot="hero-counts"]') as HTMLElement;
     expect(counts).toHaveTextContent("21blocks to translate");
     expect(counts).toHaveTextContent("2waiting for review");
-    expect(counts).toHaveTextContent("1language held back");
+    expect(counts).toHaveTextContent("1language not shipping yet");
 
     await userEvent.click(within(counts).getByRole("button", { name: /waiting for review/ }));
     expect(onOpenReview).toHaveBeenCalledTimes(1);
@@ -135,7 +135,9 @@ describe("ConvergenceHero", () => {
       />,
     );
     const counts = document.querySelector('[data-slot="hero-counts"]') as HTMLElement;
-    await userEvent.click(within(counts).getByRole("button", { name: /language held back/ }));
+    await userEvent.click(
+      within(counts).getByRole("button", { name: /language not shipping yet/ }),
+    );
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("70% translated; the ship gate needs 100%");
     expect(dialog).toHaveTextContent("2 failing a check");

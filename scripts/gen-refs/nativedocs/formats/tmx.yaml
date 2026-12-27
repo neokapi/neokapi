@@ -5,9 +5,9 @@
 description: Read and write TMX bilingual exchange files, one block per translation unit.
 overview: |
   TMX is the XML interchange format for content memories, the portable form
-  in which bilingual segment pairs move between tools. A TMX document holds
+  in which bilingual segment pairs move between tools. A TMX document has
   a header declaring the source language (`srclang`) and a body of `<tu>`
-  translation units; each unit carries one `<tuv>` translation-unit variant
+  translation units; each unit has one `<tuv>` translation-unit variant
   per language, with optional unit- and header-level `<note>` and `<prop>`
   metadata.
 
@@ -57,7 +57,7 @@ parameters:
     help: |
       A list of regular expressions; each match within a translatable
       block is protected as an inline code rather than translated. Used to
-      shield placeholders or markup carried inside memory segments. Only takes
+      shield placeholders or markup inside memory segments. Only takes
       effect when `use_code_finder` is enabled; invalid patterns are skipped.
     values: "Array of regular-expression strings"
     examples:

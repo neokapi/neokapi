@@ -236,7 +236,7 @@ ship_gate: { translated: 0 }
 	assert.Equal(t, []string{"terms"}, scopeCoverage(t, status, "app", "fr").NotGoverned)
 	var text bytes.Buffer
 	require.NoError(t, status.FormatText(&text))
-	assert.Contains(t, text.String(), "No terms govern fr: neither the terms bound where its content sits nor the term_rules "+
+	assert.Contains(t, text.String(), "No terms govern fr: neither the terms bound at its content's point nor the term_rules "+
 		"in kapi.yaml have a rule for it, so terminology is not a bar to shipping there.")
 }
 

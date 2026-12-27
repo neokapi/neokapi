@@ -38,7 +38,7 @@ description: |
   span, br, img) as Spans, and pulls translatable attribute values
   (title, alt, value, label, placeholder) as referent Blocks. META
   elements with translatable name/http-equiv values become Blocks;
-  META elements carrying language or charset metadata become Data
+  META elements with language or charset metadata become Data
   parts. The reader uses Go's golang.org/x/net/html parser, which
   handles malformed HTML gracefully.
 
@@ -60,7 +60,7 @@ config:
     description: |
       Per-element extraction rules — overrides the built-in element
       vocabulary (which elements are block boundaries, which are
-      inline, which carry translatable attributes). Mirrors Okapi's
+      inline, which have translatable attributes). Mirrors Okapi's
       element-rule parameter (also exposed by the bridge composite
       schema as the `elements` map).
     okapi_param: elements
@@ -83,7 +83,7 @@ features:
     description: |
       Translatable text from block elements (p, h1-h6, li, td, title,
       etc.) is emitted as one Block per element in document order.
-      Container-only elements (html, body, table, tr, ul) carry no
+      Container-only elements (html, body, table, tr, ul) have no
       text themselves; their textual descendants reach the output via
       the inner block elements.
     spec_refs:
@@ -124,7 +124,7 @@ features:
     description: |
       Inline elements (b, strong, i, em, u, span, etc.) inside a
       block are NOT split into separate blocks; they become paired
-      pcOpen/pcClose runs inside the surrounding block, carrying a
+      pcOpen/pcClose runs inside the surrounding block, with a
       semantic type (fmt:bold, fmt:italic, …) that survives
       translation.
     spec_refs:
@@ -211,7 +211,7 @@ features:
       The <a> element is treated as inline: its text becomes part of
       the surrounding block, and the open/close tags become paired
       pcOpen/pcClose runs with semantic type link:hyperlink. The
-      href attribute is carried verbatim in the run's data field so
+      href attribute is stored verbatim in the run's data field so
       writers can reconstruct the original markup.
     spec_refs:
       - "HTML Living Standard §4.5.1 The a element"
@@ -280,7 +280,7 @@ features:
     name: META language and charset emitted as Data parts
     description: |
       META elements whose http-equiv is Content-Language or
-      Content-Type, or that carry a charset attribute, emit a Data
+      Content-Type, or that have a charset attribute, emit a Data
       part with `language` / `encoding` properties rather than a
       translatable Block. lang and xml:lang attributes on any element
       take the same path.
@@ -315,9 +315,9 @@ features:
   - id: attribute_extraction
     name: Translatable attributes as referent Blocks
     description: |
-      Attributes carrying user-visible text — title, alt, value,
+      Attributes with user-visible text — title, alt, value,
       label, placeholder — emit a referent Block whose source text is
-      the attribute value and whose Type carries the attribute name.
+      the attribute value and whose Type contains the attribute name.
       The host element still contributes its own block when it has
       text content.
     spec_refs:
@@ -436,7 +436,7 @@ features:
   - id: translate_attribute
     name: HTML5 translate=no/yes attribute
     description: |
-      An element carrying translate="no" is excluded from extraction;
+      An element with translate="no" is excluded from extraction;
       its content is preserved in the surrounding block as a
       placeholder so writers round-trip it verbatim. translate="yes"
       on a descendant re-enables extraction within an excluded
@@ -490,7 +490,7 @@ features:
     description: |
       Named entities (&amp;, &lt;, &gt;, &nbsp;) and numeric character
       references (&#x0033;, &#x20000;) decode to their actual Unicode
-      characters before extraction. Block text carries the decoded
+      characters before extraction. Block text contains the decoded
       character — including supplementary-plane code points expressed
       via single hex references or surrogate pairs.
     spec_refs:

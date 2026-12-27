@@ -100,7 +100,7 @@ features:
     name: Nested object string values
     description: |
       String values inside nested objects are extracted recursively.
-      Each value becomes its own Block; container keys carry no
+      Each value becomes its own Block; container keys have no
       translatable text themselves.
     spec_refs:
       - "RFC 8259 §4 Objects (https://www.rfc-editor.org/rfc/rfc8259)"
@@ -196,7 +196,7 @@ features:
     name: Decode \\uXXXX escapes
     description: |
       JSON's `\uXXXX` escape sequences decode to their actual
-      character before extraction. The block text carries the decoded
+      character before extraction. The block text contains the decoded
       character, not the escape sequence.
     spec_refs:
       - "RFC 8259 §7 Strings (https://www.rfc-editor.org/rfc/rfc8259)"

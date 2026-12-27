@@ -355,7 +355,7 @@ export async function runCompile(args: string[]) {
       // yet, and the difference is only actionable if the keys are sayable.
       console.warn(
         formatICU(
-          "  {count, plural, one {# target left out of {locale}: it does not carry its source's placeholders} other {# targets left out of {locale}: they do not carry their source's placeholders}}",
+          "  {count, plural, one {# target left out of {locale}: it does not have its source's placeholders} other {# targets left out of {locale}: they do not have their source's placeholders}}",
           { count: holes.length, locale },
         ),
       );
@@ -472,7 +472,7 @@ Usage:
 
 Options:
   --locale <lang>   Emit a dictionary for this locale (repeat for multiple).
-                    If omitted, every language a block holds an edition in
+                    If omitted, every language a block has an edition in
                     is emitted.
   --out <dir>       Output directory (default: public/translations)
   --review          Also emit review.json, a read-only in-context review

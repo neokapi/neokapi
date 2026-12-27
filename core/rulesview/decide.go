@@ -40,7 +40,7 @@ const (
 const (
 	questionWhichForm = "Which spelling should the project use?"
 	questionKeep      = "Keep this as a rule?"
-	questionWhichSide = "Which one holds?"
+	questionWhichSide = "Which one applies?"
 )
 
 // Decision is one question.
@@ -393,14 +393,14 @@ func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope,
 	case optypes.SubjectNote, optypes.SubjectNone:
 		return "If you keep it: it is stated to writers and assistants where it applies. No check reads it." + where, Reported{}
 	case optypes.SubjectMemory:
-		return "If you keep it: the content memory holds this wording." + where, Reported{}
+		return "If you keep it: the content memory contains this wording." + where, Reported{}
 	}
 	rule, _ := subject.Rule()
 	avoided := slices.DeleteFunc(append([]string{rule.Term}, rule.Forms...), func(f string) bool {
 		return strings.TrimSpace(f) == "" || f == rule.Replacement
 	})
 	if len(avoided) == 0 {
-		return "If you keep it: the project's terms hold this word. No check reports it." + where, Reported{}
+		return "If you keep it: the project's terms contain this word. No check reports it." + where, Reported{}
 	}
 	if language := subject.Language(); language != "" {
 		return "If you keep it: checks of text in " + string(language) + " report " + quotedAlternatives(avoided) + "." + where, Reported{}

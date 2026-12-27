@@ -176,7 +176,7 @@ var registry = func() map[string]KindRule {
 }()
 
 // ErrUnknownKind is what RuleOf wraps for a kind the registry does not list.
-var ErrUnknownKind = errors.New("the operation kind is not one the log holds")
+var ErrUnknownKind = errors.New("the operation kind is not one the log can contain")
 
 // RuleOf returns the registry entry of an operation kind. A kind it does not
 // list is refused with ErrUnknownKind.
@@ -242,14 +242,14 @@ func (e *UnreadableError) Error() string {
 	id := workspace.ShortOpID(e.ID)
 	switch {
 	case e.Target != "":
-		return fmt.Sprintf("operation %s (%s) acts on operation %s, which the project's context does not hold",
+		return fmt.Sprintf("operation %s (%s) acts on operation %s, which the project's context does not contain",
 			id, e.Kind, workspace.ShortOpID(e.Target))
 	case e.Declared != "" || e.Held != "":
 		held := string(e.Held)
 		if held == "" {
 			held = "unreadable"
 		}
-		return fmt.Sprintf("operation %s (%s) declares a %s subject, and the operation it acts on holds a %s subject",
+		return fmt.Sprintf("operation %s (%s) declares a %s subject, and the operation it acts on has a %s subject",
 			id, e.Kind, e.Declared, held)
 	}
 	return fmt.Sprintf("operation %s (%s): %s", id, e.Kind, e.Why)
@@ -398,7 +398,7 @@ func NeedOf(op workspace.Op, byID map[string]workspace.Op) (Need, error) {
 		return need, nil
 	}
 	if r.NoSubject == NeedRefused {
-		return NeedRefused, &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "it carries no subject"}
+		return NeedRefused, &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "it has no subject"}
 	}
 	return r.NoSubject, nil
 }

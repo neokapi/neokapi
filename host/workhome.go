@@ -884,7 +884,7 @@ func documentStatusConflict(doc string, dv workhome.DocDivergence) StatusConflic
 	c := StatusConflict{Kind: ConflictDocument, Doc: doc, Edit: dv.Op, Blocks: []string{}, Rebased: dv.Rebased()}
 	quoted := termtext.ShellArg(doc)
 	if !dv.Rebased() {
-		c.Next = fmt.Sprintf("kapi resolve %s --rebase %s (or --discard %s to keep the document as it stands)", quoted, dv.Op, dv.Op)
+		c.Next = fmt.Sprintf("kapi resolve %s --rebase %s (or --discard %s to keep the document as it is)", quoted, dv.Op, dv.Op)
 		return c
 	}
 	for _, b := range dv.Contested {

@@ -92,7 +92,7 @@ export function EntryPlacement({ entry, resolvePoint, onOpenUnit }: EntryPlaceme
       {label && (
         <SimpleTooltip
           content={
-            stored ? t("This answer was approved at this point") : t("Where this block sits")
+            stored ? t("This answer was approved at this point") : t("The point of this block")
           }
         >
           <span

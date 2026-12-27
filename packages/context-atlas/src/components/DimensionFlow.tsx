@@ -578,7 +578,7 @@ function FlowLegend({
         {lens === "attention"
           ? t("Share waiting for a person at the snapshot.", "flow legend")
           : t(
-              "Change in that share from the window's start; beyond 50 pp the colour holds.",
+              "Change in that share from the window's start; beyond 50 pp the colour stays the same.",
               "flow legend",
             )}
       </span>

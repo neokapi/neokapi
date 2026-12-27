@@ -200,7 +200,7 @@ func parseContainer(zr *zip.Reader, cfg *Config) (*containerInfo, error) {
 	// reader would leave out unsaid. A package may have no core properties.
 	for _, part := range append([]string{info.mainDocumentPart}, info.translatableParts...) {
 		if part != info.corePropsPart && zipFileByName(zr, part) == nil {
-			return nil, fmt.Errorf("openxml: the package refers to the part %s and does not hold it", part)
+			return nil, fmt.Errorf("openxml: the package refers to the part %s and does not contain it", part)
 		}
 	}
 	return info, nil

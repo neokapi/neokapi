@@ -316,7 +316,7 @@ func TestStatus_ListsAKeptDraftConflict(t *testing.T) {
 
 	var text strings.Builder
 	require.NoError(t, StatusOutput{Conflicts: conflicts}.FormatText(&text))
-	assert.Contains(t, text.String(), "Conflict: the nl draft of src/en.json holds another edit to title")
+	assert.Contains(t, text.String(), "Conflict: the nl draft of src/en.json contains another edit to title")
 }
 
 // TestMerge_MaterializeDeliversTheKeptEdition: kapi merge writes a parked

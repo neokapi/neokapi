@@ -100,7 +100,7 @@ func ReadContextObjectFrames(r io.Reader, limit int64, fn func(name string, data
 		}
 		m := binary.BigEndian.Uint64(size[:])
 		if m > uint64(limit) {
-			return fmt.Errorf("context objects: %s holds %d bytes, over the %d an object may", name, m, limit)
+			return fmt.Errorf("context objects: %s has %d bytes, over the %d an object may", name, m, limit)
 		}
 		data := make([]byte, m)
 		if _, err := io.ReadFull(br, data); err != nil {

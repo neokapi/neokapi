@@ -188,7 +188,7 @@ describe("LinearFlowEditor", () => {
 // CheckSequential), so the editor creates none and shows a loaded one as
 // invalid, with the same refusal.
 const GROUP_REFUSAL =
-  "step[1] holds a parallel: list (qa, translate), and flow steps run in order, one after another: list those tools as ordered steps";
+  "step[1] has a parallel: list (qa, translate), and flow steps run in order, one after another: list those tools as ordered steps";
 
 describe("LinearFlowEditor and parallel groups", () => {
   const grouped: FlowSpec = {

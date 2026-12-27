@@ -19,7 +19,7 @@ format: asciidoc
 mime_type: text/asciidoc
 description: |
   AsciiDoc filter. Headings, paragraphs, list items, block titles, admonition
-  text, and table cells are extracted as translatable blocks carrying normalized
+  text, and table cells are extracted as translatable blocks with normalized
   structural roles (heading/paragraph/list-item/caption/table-cell); inline
   markup (*bold*, _italic_, `mono`, ^super^/~sub~, links, attribute references,
   cross references) is linearized into canonical inline-code runs. Verbatim
@@ -125,7 +125,7 @@ features:
     description: |
       The reader recovers the document's logical structure into the canonical
       core/model roles and reading-order groups (Structure & Geometry axis): a
-      heading carries RoleHeading + level, list items RoleListItem inside a list
+      heading has RoleHeading + level, list items RoleListItem inside a list
       group, and table cells RoleTableCell / RoleTableHeader inside table /
       table-row groups. The block-event dump (expected.blocks) makes the typed
       role + group contract executable rather than prose.

@@ -65,7 +65,7 @@ func TestWriter_AWholeTranslationForTwoSegmentsIsRefused(t *testing.T) {
 	refusal, ok := format.AsBlockRefusal(err)
 	require.True(t, ok, "the error names the unit: %v", err)
 	assert.Equal(t, format.BlockRefusal{BlockID: "1", Locale: "fr", Reason: refusal.Reason}, refusal)
-	assert.Contains(t, err.Error(), "it is not divided into the segments the file holds for it")
+	assert.Contains(t, err.Error(), "it is not divided into the segments the file has for it")
 	assert.Empty(t, out, "nothing is written")
 }
 
@@ -112,7 +112,7 @@ func TestWriter_AWholeTranslationForTwoUntranslatedSegmentsIsRefused(t *testing.
 	refusal, ok := format.AsBlockRefusal(err)
 	require.True(t, ok, "the error names the unit: %v", err)
 	assert.Equal(t, "1", refusal.BlockID)
-	assert.Contains(t, err.Error(), "it is not divided into the segments the file holds for it")
+	assert.Contains(t, err.Error(), "it is not divided into the segments the file has for it")
 	assert.Empty(t, out, "nothing is written")
 
 	// With no translation given, the unit is written as it was read. Okapi's

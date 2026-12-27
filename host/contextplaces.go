@@ -107,7 +107,7 @@ func (m ContextPlaces) FormatText(w io.Writer) error {
 	case len(m.Places) == 0 && m.Query != "":
 		fmt.Fprintf(&b, "No place matches %q.\n", m.Query)
 	case len(m.Places) == 0:
-		fmt.Fprintf(&b, "No place sits directly within %s.\n", m.Within)
+		fmt.Fprintf(&b, "No place is directly within %s.\n", m.Within)
 	}
 	idWidth, nameWidth, typeWidth := 0, 0, 0
 	for _, p := range m.Places {

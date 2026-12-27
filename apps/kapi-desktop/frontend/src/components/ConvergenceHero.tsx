@@ -248,7 +248,7 @@ export function ConvergenceHero({
       id: "held-back",
       value: heldBack.length,
       label: t(
-        "{count, plural, one {language held back} other {languages held back}}",
+        "{count, plural, one {language not shipping yet} other {languages not shipping yet}}",
         "a count on the project home: collection languages that do not ship yet",
         { count: heldBack.length },
       ),
@@ -913,7 +913,7 @@ export function HeldBackDialog({
         data-slot="held-back-dialog"
       >
         <DialogHeader>
-          <DialogTitle>{t("Held back from shipping")}</DialogTitle>
+          <DialogTitle>{t("Not shipping yet")}</DialogTitle>
           <DialogDescription>
             {t("The next run translates and checks what it can. The rest waits for a person.")}
           </DialogDescription>
@@ -926,7 +926,7 @@ export function HeldBackDialog({
                   {t("Language")}
                 </TableHead>
                 <TableHead className="h-auto py-1.5 pl-2 text-muted-foreground">
-                  {t("Held back by")}
+                  {t("Reason")}
                 </TableHead>
               </TableRow>
             </TableHeader>

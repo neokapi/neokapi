@@ -270,7 +270,7 @@ describe("ChecksPanel: the finding in its document", () => {
       units: d.units.filter((u) => u.ref.block !== "b1"),
     }));
     renderPanel({ passages: memoryPassages(without, result) });
-    expect(await screen.findByText("start.md no longer holds this text.")).toBeInTheDocument();
+    expect(await screen.findByText("start.md no longer contains this text.")).toBeInTheDocument();
   });
 
   it("opens the document at the finding's block, from the button and with o", async () => {

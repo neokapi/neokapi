@@ -36,7 +36,7 @@ var pushCmd = &cobra.Command{
 
 Only changed blocks are sent. Runs the pre-push automations in kapi.yaml, if any.
 
-One push is one transaction on the server. Beside the content it carries:
+One push is one transaction on the server. Beside the content it includes:
 
   - the translations the project's files already have, for the texts the server
     has no translation of. It never replaces one the server has;
@@ -47,7 +47,7 @@ One push is one transaction on the server. Beside the content it carries:
     directly. Governed edits (a term set to forbidden or preferred, a
     REPLACED_BY relation, a concept delete) become one change-set for review;
   - the project's context, when the project is claimed into a workspace: the
-    rules, notes and decisions recorded here that the server does not hold
+    rules, notes and decisions recorded here that the server does not have
     yet. Push first reads what other members shared, and sends nothing when
     it cannot read it.
 
@@ -62,12 +62,12 @@ changed voice lands as a new version with server-side edits archived rather
 than overwritten. A collection that is no longer in kapi.yaml is reported, never
 deleted.
 
-The project settings in kapi.yaml go along when this checkout has taken what
-the server holds. Otherwise the push leaves the server's and prints a note.
+The project settings in kapi.yaml go along when this checkout has taken those
+of the server. Otherwise the push leaves the server's and prints a note.
 --replace-settings sends yours in their place.
 
 --preview pushes the content alone into an overlay stream over main: no
-translations, structure, terminology, context or decisions travel with it. The server
+translations, structure, terminology, context or decisions go with it. The server
 recycles translations from content memory and checks them. Drafting with
 AI is off unless the pull request opts in with the bowrain:draft label, or
 a member turns it on through the stream API. Set the overlay with --stream,

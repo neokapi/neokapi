@@ -22,8 +22,8 @@ export default function Commands() {
         <p>
           Every command in the kapi CLI, generated from the binary so the flags and synopses match
           the version you have installed. Select a command to read its description, flags, and
-          examples. Commands that run entirely in the browser carry a <strong>Run</strong> button
-          that executes them against a small sample file. AI and MT commands carry a{" "}
+          examples. Commands that run entirely in the browser have a <strong>Run</strong> button
+          that executes them against a small sample file. AI and MT commands have a{" "}
           <strong>Demo</strong> badge and run against a built-in stub, so their output is
           illustrative rather than from a real model. Commands that need network access, an API key,
           or local system access point to a walkthrough instead. Each command has a shareable link.

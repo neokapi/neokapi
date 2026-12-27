@@ -74,7 +74,7 @@ export function HomeLanguages({ report, error, onOpen }: HomeLanguagesProps) {
               </button>
               {heldBack && (
                 <Badge variant="warning" className="text-[11px] font-normal">
-                  {t("Held back")}
+                  {t("Not shipping yet")}
                 </Badge>
               )}
             </span>

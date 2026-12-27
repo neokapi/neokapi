@@ -458,7 +458,7 @@ func patternFault(p string) string {
 		return "it is malformed (an unclosed [ or {)"
 	}
 	if _, ok := ExpandBraces(p, MaxBraceAlternatives); !ok {
-		return fmt.Sprintf("its braces stand for more than %d patterns", MaxBraceAlternatives)
+		return fmt.Sprintf("its braces expand to more than %d patterns", MaxBraceAlternatives)
 	}
 	return ""
 }

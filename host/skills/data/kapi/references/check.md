@@ -1,6 +1,6 @@
 # Check what you changed
 
-`kapi check` holds content to the context in force at its own location: the
+`kapi check` checks content against the context in force at its own location: the
 voice profile bound there, the terms bound there, and the rule-based checks the
 project declares. Run it on what you changed, read the report, repair, run it
 again.
@@ -54,27 +54,27 @@ fails; `summary.failing` counts them. Fix every failing finding. A finding with
 nobody has marked `fails: true`, or `suggested: true` for a rule nobody has
 confirmed yet. Weigh those
 and fix what the context supports. The `score` is reported and decides nothing.
-For the failing findings that carry a `fix`, run `kapi fix --json` on the same
+For the failing findings that have a `fix`, run `kapi fix --json` on the same
 files: it applies each replacement through the change service and lists the
 findings left for you to rewrite.
 
 Every word rule is a term, and every word-rule finding has rule id
 `terms.vocabulary` (`Forbidden term "x" found`, `Competitor term "x" found`,
-`Retired term "x" found`) wherever the rule is held. `metadata.from` names a
+`Retired term "x" found`) wherever the rule is stored. `metadata.from` names a
 source other than the project's terms: a bound pack (`pack technical-docs`), a
-rule established across the workspace, or `a rename held elsewhere in the
+rule established across the workspace, or `a rename that applies elsewhere in the
 project`: the new name in a file where the rules file says to keep the old one.
 Put the old name back there. The voice's pattern rules are
 `voice.style` and its siblings, and a translation's term findings come from the
 `terms.target` analyzer.
 
-A finding whose rule names a replacement carries `fix`: a `replace_text`
+A finding whose rule names a replacement has `fix`: a `replace_text`
 operation that puts the replacement in place of the flagged words, naming the
 revision the check read. Send the ones you mean to apply in a change set's
 `ops`, to `apply_edits` or `kapi apply -`, rather than retyping the edit. A fix
 names its words by their place in the text the check read, so put the fixes for
 one block in one operation with their `edits` together: a second operation on
-the same block sees the text the first one left. A fix whose block changed since
+the same block works on the text the first one left. A fix whose block changed since
 the check is refused as `stale` with the current text; check again and use the
 new finding's fix. Read the sentence around the flagged words first: when the
 replacement needs the words around it to change too, an article or an
@@ -82,7 +82,7 @@ agreement, write that edit yourself.
 
 A finding with no `fix` is one to edit by hand: its words have an inline code
 among them (a link, bold, a placeholder) that a plain-text replacement would
-delete, or it sits in the file of a translation. Read the block, write the
+delete, or it is in the file of a translation. Read the block, write the
 edit with the codes kept, and send it as your own `replace_text`.
 
 A `links.wrong-address` finding is about a translation whose link or picture is
@@ -110,15 +110,15 @@ report a result, so the verdict can be read again later:
 position the terms, voice rules and decisions were read at),
 `evaluation.tool.version`, and `evaluation.analyzers`, which says which
 analyzers covered the content and which did not. `kapi check --ship --json`
-carries the same object at the top level of its gate output, once for the whole
+has the same object at the top level of its gate output, once for the whole
 run, so a gate result quoted from a CI log can be read against the same facts.
 
-`evaluation.context.stale` means the blocks kapi holds were read from files that
+`evaluation.context.stale` means the blocks kapi has stored were read from files that
 have since changed, so anything counted over content is out of date. Run
 `kapi up` to read the files again, then check again. Report the finding as
 measured against files as they were if you cannot. When `stale_reason` says
 kapi has read no content from the project yet, nothing is out of date: only the
-term use counts are empty, and the verdict stands without running anything.
+term use counts are empty, and the verdict is valid without running anything.
 
 A missing `evaluation.context` means the check ran on files outside any project:
 no voice profile, terms or recorded decisions applied. Run the check from inside
@@ -156,7 +156,7 @@ configuration changes.
 
 A file the check found and could not parse is a failing `structure.unreadable`
 finding whose message names the file and the parse error. Fix the file, or
-report it; the rest of the report still holds.
+report it; the rest of the report is still valid.
 
 Fix the named configuration when it is in scope, or report it.
 

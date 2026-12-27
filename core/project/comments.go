@@ -184,7 +184,7 @@ func validateDirectives(field string, directives, inherited []string) error {
 		case unicode.IsSpace(first):
 			return fmt.Errorf("%s: directive %q starts with whitespace, and a comment line is matched after its leading whitespace", at, d)
 		case strings.ContainsAny(d, "\r\n"):
-			return fmt.Errorf("%s: directive %q holds a line break, and a directive marks one line", at, d)
+			return fmt.Errorf("%s: directive %q contains a line break, and a directive marks one line", at, d)
 		case slices.Contains(directives[:i], d):
 			return fmt.Errorf("%s: directive %q is declared twice", at, d)
 		case slices.Contains(inherited, d):

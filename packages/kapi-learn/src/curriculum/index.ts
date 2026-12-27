@@ -40,7 +40,7 @@ export const SERIES: readonly Series[] = [
     title: "Add languages",
     tagline: "The loop produces, review promotes, the gate releases.",
     description:
-      "The same content with three languages added. Watch kapi up recycle what the project established and draft the rest, read where every language stands, approve a batch of translations as a change set, and see the manifest a deployed page's language picker follows.",
+      "The same content with three languages added. Watch kapi up recycle what the project established and draft the rest, read the status of every language, approve a batch of translations as a change set, and see the manifest a deployed page's language picker follows.",
     sample: "compass",
   },
   {
@@ -48,7 +48,7 @@ export const SERIES: readonly Series[] = [
     title: "The context engine",
     tagline: "The project's rules and decisions, drawn as they grow.",
     description:
-      "One lab that draws the context graph above the terminal: the content and the point it sits at, the voice and terms in force there, the content memory and the record of decisions. Read the context in, converge, review, and watch what each command adds.",
+      "One lab that draws the context graph above the terminal: the content and its point, the voice and terms in force there, the content memory and the record of decisions. Read the context in, converge, review, and watch what each command adds.",
     sample: "compass",
   },
   {

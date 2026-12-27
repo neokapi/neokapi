@@ -137,7 +137,7 @@ func TestStoreImportChoosesTheSourcePerUnit(t *testing.T) {
 	// An en-US unit is stored as en-US, and the note says what happened
 	// without offering a flag that would not change it.
 	out = p.run("memory", "import", p.write("us.tmx", tmx("en-US", "en-US", "Color")), "-t", "fr")
-	assert.Contains(t, out, "1 unit(s) of us.tmx hold en-US text and no en-GB text; they were imported as en-US")
+	assert.Contains(t, out, "1 unit(s) of us.tmx contain en-US text and no en-GB text; they were imported as en-US")
 	assert.NotContains(t, out, "--source-locale")
 	assert.Equal(t, 1, p.total("memory", "lookup", "Color", "-s", "en-US", "-t", "fr"))
 
@@ -145,7 +145,7 @@ func TestStoreImportChoosesTheSourcePerUnit(t *testing.T) {
 	// prints no note claiming an import.
 	out, err := p.try("memory", "import", p.write("us2.tmx", tmx("en-US", "en-US", "Gray")), "-s", "en-GB", "-t", "fr")
 	require.Error(t, err, "an import that keeps no unit fails:\n%s", out)
-	assert.Contains(t, out, "1 unit(s) hold no en-GB text")
+	assert.Contains(t, out, "1 unit(s) contain no en-GB text")
 	assert.NotContains(t, out, "were imported")
 	assert.Zero(t, p.total("memory", "lookup", "Gray", "-s", "en-US", "-t", "fr"), "nothing was stored")
 }

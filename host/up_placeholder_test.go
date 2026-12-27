@@ -68,7 +68,7 @@ func TestExecuteUp_PrintsThePlaceholderFindingsBeforeItFails(t *testing.T) {
 	assert.Equal(t, ExitGate, ExitCode(nil, err))
 	out := stdout.String()
 	assert.Contains(t, out, "external-command.redaction-placeholder")
-	assert.Contains(t, out, "rewrite.sh dropped the redaction placeholder [REDACTED:Person] that the source holds; the block is unchanged")
+	assert.Contains(t, out, "rewrite.sh dropped the redaction placeholder [REDACTED:Person] that the source has; the block is unchanged")
 	assert.Contains(t, out, "Not up to date: 1 block(s) left unchanged because a program's output changed a redaction placeholder.")
 	assert.NotContains(t, out, "Up to date.")
 }

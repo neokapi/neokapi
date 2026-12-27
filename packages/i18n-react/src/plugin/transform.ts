@@ -124,9 +124,9 @@ function renderOps(buf: Buffer, ops: readonly TransformOp[], filename: string): 
     if (parent) {
       if (!opServes(parent.op, op.offset, end)) {
         throw new Error(
-          `[neokapi] transform op ${rangeText(op)} in ${filename} sits inside ` +
+          `[neokapi] transform op ${rangeText(op)} in ${filename} is inside ` +
             `${rangeText(parent.op)}, which splices none of it — the ` +
-            `translation it carries would never reach the output`,
+            `translation in it would never reach the output`,
         );
       }
       parent.children.push(node);

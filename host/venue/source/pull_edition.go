@@ -210,7 +210,7 @@ func (c *Connector) approvedHere(ctx context.Context, itemName, locale string) a
 		if read := state.ReadTarget(b, key.Locale, source); !ok || !u.Established(read) || u.SourceStale(read) {
 			return nil
 		}
-		return &gateHold{Rule: gateApproved, Detail: fmt.Sprintf("the file holds %s, which somebody approved, and the server has %s, which a machine made",
+		return &gateHold{Rule: gateApproved, Detail: fmt.Sprintf("the file has %s, which somebody approved, and the server has %s, which a machine made",
 			termtext.Quoted(model.RunsText(now.Runs), holdQuoteLimit), termtext.Quoted(model.RunsText(sent.Runs), holdQuoteLimit))}
 	}
 }
@@ -332,7 +332,7 @@ func (s *pullServices) uncheckedNote() string {
 		return ""
 	}
 	return "the voice profile was not available, so the translations were written without the commit check and no finding was recorded for them; " +
-		"the pull's gate still held each one to its source (" + s.unchecked + ")"
+		"the pull still checked each one against its source (" + s.unchecked + ")"
 }
 
 // withNote is reason with note after it, when there is one.

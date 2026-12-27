@@ -43,7 +43,7 @@ export const CONTENT_LESSONS: ContentLesson[] = [
     id: "anatomy",
     label: "Anatomy: layers, blocks, runs",
     description:
-      "A reader turns the file into the content model: nested Layers and Groups holding Blocks whose text is a flat sequence of Runs. Open a Block to read its runs: an HTML <strong> becomes a paired inline code; a JSON {name} stays literal text. That is format-awareness.",
+      "A reader turns the file into the content model: nested Layers and Groups that contain Blocks whose text is a flat sequence of Runs. Open a Block to read its runs: an HTML <strong> becomes a paired inline code; a JSON {name} stays literal text. That is format-awareness.",
     sampleId: "page-html",
     spec: { tab: "blocks" },
   },
@@ -67,7 +67,7 @@ export const CONTENT_LESSONS: ContentLesson[] = [
     id: "bilingual",
     label: "Source ↔ target",
     description:
-      "A target is a first-class, variant-keyed record on the Block rather than a second copy of the file. This string catalog carries a French entry for every string: the reader gives each one a Block with the English source and the French edition on it, the Preview's source↔target toggle swaps between them, and each Block lists its editions.",
+      "A target is a first-class, variant-keyed record on the Block rather than a second copy of the file. This string catalog has a French entry for every string: the reader gives each one a Block with the English source and the French edition on it, the Preview's source↔target toggle swaps between them, and each Block lists its editions.",
     sampleId: "greeting-xcstrings",
     spec: { tab: "preview" },
   },
@@ -75,7 +75,7 @@ export const CONTENT_LESSONS: ContentLesson[] = [
     id: "structure",
     label: "Document structure",
     description:
-      "Beyond text, a Block carries its semantic role and reading order (heading, paragraph, list-item, table-cell…). The Structure tab outlines the document logically, the same model whatever format stored it.",
+      "Beyond text, a Block has its semantic role and reading order (heading, paragraph, list-item, table-cell…). The Structure tab outlines the document logically, the same model whatever format stored it.",
     sampleId: "report-doclang",
     spec: { tab: "structure" },
   },

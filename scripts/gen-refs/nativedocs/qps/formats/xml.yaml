@@ -28,7 +28,7 @@ parameters:
     description: Àťťŕîḃüťé ñàḿéš ťĥàť àŕé ťŕàñšĺàťàḃĺé àćŕöšš àĺĺ éĺéḿéñťš.
     help: |
       À ĺîšť öḟ àťťŕîḃüťé ñàḿéš ŵĥöšé ṽàĺüéš àŕé éẋťŕàćťéḋ àš ťŕàñšĺàťàḃĺé,
-      öñ àñý éĺéḿéñť ťĥàť ćàŕŕîéš ťĥéḿ.
+      öñ àñý éĺéḿéñť ťĥàť ĥàš ťĥéḿ.
     values: Àŕŕàý öḟ àťťŕîḃüťé ñàḿéš (ḋéḟàüĺť éḿṕťý)
     examples:
       - "`[title, alt]` éẋťŕàćťš `title` àñḋ `alt` àťťŕîḃüťé ṽàĺüéš"
@@ -88,7 +88,7 @@ parameters:
     description: Àḋṽàñćéḋ éĺéḿéñť-šṕéćîḟîć ŕüĺéš.
     help: |
       À ḿàṕ öḟ éĺéḿéñť ñàḿé (öŕ à šîñĝĺé-q̇üöťéḋ ŕéĝéẋ ṕàťťéŕñ) ťö à ŕüĺé
-      öḃĵéćť. À ŕüĺé ḿàý ćàŕŕý `rule_types` (`TEXTUNIT`, `INLINE`, `EXCLUDE`,
+      öḃĵéćť. À ŕüĺé ḿàý ĥàṽé `rule_types` (`TEXTUNIT`, `INLINE`, `EXCLUDE`,
       `INCLUDE`, `PRESERVE_WHITESPACE`, …), àñ àťťŕîḃüťé `conditions` ťŕîṕĺéť,
       `id_attributes`, àñḋ à `translatable_attributes` ḿàṕ. Ćöñḋîťîöñš ĺéť à ŕüĺé
       ḟîŕé öñĺý ŵĥéñ àñ àťťŕîḃüťé ḿàťćĥéš, ḿîŕŕöŕîñĝ ÎŤŠ-šťýĺé šéĺéćťöŕš.
@@ -99,7 +99,7 @@ parameters:
     description: Àḋṽàñćéḋ àťťŕîḃüťé-šṕéćîḟîć ŕüĺéš.
     help: |
       À ḿàṕ öḟ àťťŕîḃüťé ñàḿé (öŕ à šîñĝĺé-q̇üöťéḋ ŕéĝéẋ ṕàťťéŕñ) ťö à ŕüĺé
-      öḃĵéćť. À ŕüĺé ḿàý ćàŕŕý `rule_types` (šüćĥ àš `ATTRIBUTE_TRANS`,
+      öḃĵéćť. À ŕüĺé ḿàý ĥàṽé `rule_types` (šüćĥ àš `ATTRIBUTE_TRANS`,
       `ATTRIBUTE_ID`, `ATTRIBUTE_WRITABLE`) àñḋ àñ éĺéḿéñť šćöṕé ṽîà
       `only_these_elements` öŕ `all_elements_except`.
     values: "Ḿàṕ öḟ àťťŕîḃüťé ñàḿé → ŕüĺé öḃĵéćť (ḋéḟàüĺť éḿṕťý)"

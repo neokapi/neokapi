@@ -14,7 +14,7 @@ YAML (`--profile-file`), or the local store (`--profile`). List options with
 
 **Inside a project, the profile is part of the context; don't pass a flag.** When
 the project binds a voice profile (`defaults.voice` in `kapi.yaml`, or a profile
-the store holds under a profile's own name), run `kapi voice check
+the store has under a profile's own name), run `kapi voice check
 <file>` and `kapi context <file>` with **no**
 `--profile`/`--profile-file`/`--pack`: kapi resolves the project's voice. Pass a
 flag only for a one-off outside a project, or to override the bound profile. See
@@ -45,7 +45,7 @@ Fill in `voice.yaml` from whatever signal is available:
 Keep it concrete: 2–4 personality adjectives, a handful of words to avoid with
 replacements, and 2–3 before/after examples beat a long abstract description.
 
-Word rules are terms, and a voice profile holds none. Write them in the same
+Word rules are terms, and a voice profile contains none. Write them in the same
 file under a top-level `terms:` list; importing the file moves them into the
 project's terms:
 
@@ -61,7 +61,7 @@ terms:
   - replacement: sign in      # a preferred form: rejects nothing
 ```
 
-A word rule fails the check unless it carries `advisory: true`, which makes it
+A word rule fails the check unless it has `advisory: true`, which makes it
 only report. A rule whose `replacement` is a capitalised product name
 (`term: QuickCast`, `replacement: Quickcast`) matches case-sensitively, so a
 lower-case slug is left alone; set `case_sensitive` to override. Phrasing to
@@ -112,7 +112,7 @@ Inside a project, the rules are in `.kapi/rules.md`, which `AGENTS.md` and
 `.claude/rules/kapi-<folder>.md`. For the full answer, name the file you are
 about to edit: `kapi context <file>` answers for that file's own content. Before writing a comment, in a Go file or
 any other, ask `kapi context <file> --comments`: it answers for the point
-the comments sit at and lists the comment limits in force there under "Code
+of the comments and lists the comment limits in force there under "Code
 comments"; keep each sentence and each comment within them.
 
 ## 2. Check a draft
@@ -126,7 +126,7 @@ echo "$DRAFT" | kapi voice check --pack marketing-blog --input-text - --json
 Returns `passed`, `failing` (the count of failing findings), a 0–100 `score`
 and `findings` (each with `fails`, `original_text`, `position`, `suggestion`). The rule-based check is deterministic and offline; add
 `--ai` for an LLM tone/style/clarity pass (needs a saved credential).
-`kapi voice check` applies the voice's patterns and the terms its file carries
+`kapi voice check` applies the voice's patterns and the terms its file contains
 (a pack's, or a file's `terms:`); the project's own terms are checked by
 `kapi check <file>`, which reports every word rule as `terms.vocabulary`
 (`Forbidden term "x" found`, `Competitor term "x" found`, `Retired term "x"
@@ -137,7 +137,7 @@ found`) and the voice's patterns as `voice.style` and its siblings.
 Rewrite the off-voice text on-brand **yourself**, route the change through kapi's
 write verb, then re-check. kapi does not send content to a model to rewrite it:
 `kapi voice rewrite` only substitutes the forbidden and competitor terms a voice
-file carries with their approved replacements, deterministically and offline; it won't fix tone, style,
+file contains with their approved replacements, deterministically and offline; it won't fix tone, style,
 or phrasing. For those, rewrite the text yourself in the voice the rules file
 states, or ask for the full answer when it does not cover the file:
 
@@ -181,7 +181,7 @@ kapi apply change.json
 kapi context note --from utilize --to use --seen-in blog-post.md --suggest
 ```
 
-`kapi context log` carries the suggestion, and `kapi check` reports it without
+`kapi context log` lists the suggestion, and `kapi check` reports it without
 failing until a person keeps it. A person who has decided writes the rule
 directly with a `term` operation in their own `kapi apply` change set:
 
@@ -197,7 +197,7 @@ a kapi project. A change set has no `voice` operation; word rules are terms.
 ### Offline term substitution
 
 `kapi voice rewrite` swaps the forbidden and competitor terms a voice file
-carries (a pack's terms, a file's `terms:`) for their approved replacements:
+contains (a pack's terms, a file's `terms:`) for their approved replacements:
 deterministic, offline, no model. It reads text from
 `--input-text` or stdin and prints the rewrite, reporting each `change`:
 
@@ -214,7 +214,7 @@ unchanged `rewritten`: empty means there was nothing to fix, entries mean
 violations were found and left for you. Rewrite those yourself and verify with
 `kapi voice check`.
 
-It only changes the terms the voice file carries; it won't fix tone, style, or
+It only changes the terms the voice file contains; it won't fix tone, style, or
 phrasing. For those, rewrite the text yourself in the project's voice
 and apply through `kapi apply`.
 

@@ -29,7 +29,7 @@ Write plain JSX; a bundler plugin extracts it at build time. See the
 - **Leave translatable JSX text exactly as written.** The plugin extracts plain
   text nodes (`<h1>Your notes</h1>`, `<p>Welcome back, {name}.</p>`) at build
   time. Do **not** wrap JSX text in `t()`; that's the whole point.
-- **Use `t("…")` only for strings the plugin can't see as JSX**: text held in
+- **Use `t("…")` only for strings the plugin can't read as JSX**: text in
   variables/data arrays, `alert()`/toast messages, and translatable attributes
   (`placeholder`, `aria-label`, `title`, `alt`). The English source is the key.
   **Don't eyeball which strings these are; the linter finds them (step 4).**
@@ -60,7 +60,7 @@ running app; add them as config and don't block translation on them.
        "compile": "neokapi-i18n compile i18n/ --out public/translations"
    } }
    ```
-4. **Run the linter to find the strings the extractor can't see.**
+4. **Run the linter to find the strings the extractor can't find.**
    `@neokapi/i18n-react-lint` (oxlint or ESLint 8.57+/9/10) flags exactly the
    escape-hatch cases: user-facing strings in data arrays (`{ title: 'Q3 plan' }`
    rendered as `{title}`), translatable attributes, bare `{'literal'}` JSX
@@ -74,7 +74,7 @@ running app; add them as config and don't block translation on them.
    npx oxlint --fix          # autofixes bare {'literal'} JSX; reports the rest
    ```
    After this pass every user-facing string is either plain JSX (auto-extracted)
-   or `t()`-wrapped. Keep the linter on in CI; it holds the W=0 grade.
+   or `t()`-wrapped. Keep the linter on in CI; the W=0 grade depends on it.
 5. Translate the extracted KBF with the `kapi` CLI:
    ```bash
    npm run extract                                   # JSX + t() calls → source KBF in i18n/

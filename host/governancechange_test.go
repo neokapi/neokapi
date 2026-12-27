@@ -131,6 +131,6 @@ func TestGovernanceConflictError(t *testing.T) {
 	err := &GovernanceConflictError{Commit: "0123456789abcdef0123", NotTaken: []GovernanceChange{
 		{Field: "a", Value: "1"}, {Field: "b", Added: []string{`"fr"`, `"it"`}}, {Field: "c", Added: []string{`"x"`}, Removed: []string{`"y"`}}, {Field: "d", Value: "4"},
 	}}
-	assert.EqualError(t, err, "kapi.yaml was changed here and on the server, and your kapi.yaml does not hold the server's change yet: "+
+	assert.EqualError(t, err, "kapi.yaml was changed here and on the server, and your kapi.yaml does not have the server's change yet: "+
 		"on the server a is 1, b has \"fr\", \"it\", c has \"x\" and no longer has \"y\", and 1 more. It comes from commit 0123456789ab: merge that commit, then push again")
 }

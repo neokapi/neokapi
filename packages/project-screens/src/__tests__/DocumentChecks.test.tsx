@@ -204,7 +204,7 @@ describe("what stands beside a document", () => {
 
   it("offers no way to the rules where the host opens none", async () => {
     await open({ ...READER_CLEAN, rules: [], rules_total: 0 }, { canNavigate: () => false });
-    expect(screen.getByText("No rules hold here yet.")).toBeInTheDocument();
+    expect(screen.getByText("No rules apply here yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open Context" })).toBeNull();
   });
 

@@ -116,7 +116,7 @@ constructs:
       status: lossless
       evidence: [openxml.TestRoundTrip_Docx]
       notes: >-
-        The writer authors `<w:br/>` canonically when the Ph carries no Data
+        The writer authors `<w:br/>` canonically when the Ph has no Data
         (writer.go ~L3149-3152), else replays the captured `<w:br .../>`;
         the round-trip suite proves breaks survive.
 

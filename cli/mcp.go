@@ -40,7 +40,7 @@ func NewMCPCmd(a *App, implName string) *cobra.Command {
                 a pre-review
   all           every set
 
-Two flags add what no set holds, for debugging:
+Two flags add tools that are in no set, for debugging:
 
   --all-tools   every CLI-visible registry tool (pipeline steps, format
                 internals, one-off transforms)

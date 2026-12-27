@@ -736,7 +736,7 @@ func (a *App) adHocVoice(ctx context.Context, cmd Command, src *ContextPointSour
 		src.VoiceSource = "pack:" + req.Profile
 		return "no kapi.yaml declares this profile: it was read from the built-in pack, so no terms or governance window applies"
 	}
-	src.ProfileErr = fmt.Errorf("no profile named %q is declared by the project's kapi.yaml, held in the local voice store, or shipped as a pack", req.Profile)
+	src.ProfileErr = fmt.Errorf("no profile named %q is declared by the project's kapi.yaml, stored in the local voice store, or shipped as a pack", req.Profile)
 	return ""
 }
 
@@ -959,7 +959,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 	if e := src.EditionOf; e != nil {
 		res.Attention = append(res.Attention, fmt.Sprintf(
 			"this file is the %s edition of %s: write it with apply_edits (or `kapi apply`) at {\"doc\": %q, \"edition\": %q}, "+
-				"with if_match \"absent\" for a block it does not hold yet", e.Edition, e.Source, e.Source, e.Edition))
+				"with if_match \"absent\" for a block it does not have yet", e.Edition, e.Source, e.Source, e.Edition))
 	}
 	// Then the coverage, for a thin answer. A caller that reads no further has
 	// still been told the two things that matter here: how much stands behind
@@ -988,7 +988,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 	// elsewhere leaves correct here, so the note says that much and no more.
 	if src.Governance != nil && !res.Point.Default && req.Path != "" && res.Point.Profile != "" {
 		res.Attention = append(res.Attention, fmt.Sprintf(
-			"this file sits under the `%s` profile: the rules below are the ones that hold for it, and a rule held elsewhere in the project does not apply here", res.Point.Profile))
+			"this file is under the `%s` profile: the rules below are the ones that apply to it, and a rule from elsewhere in the project does not apply here", res.Point.Profile))
 	}
 	res.Elsewhere = src.Elsewhere
 	// The wording check reads a file's own content in the source language, so
@@ -1432,7 +1432,7 @@ func (r *ContextAnswer) suggestedLines() []string {
 func (r *ContextAnswer) where() string {
 	if r.Scope == ScopeProfile {
 		if r.Point.Profile != "" {
-			return fmt.Sprintf("Profile `%s`, addressed by name: no point in a project stands behind it.", r.Point.Profile)
+			return fmt.Sprintf("Profile `%s`, addressed by name: it has no point in a project.", r.Point.Profile)
 		}
 		return "No point resolved."
 	}
@@ -1440,7 +1440,7 @@ func (r *ContextAnswer) where() string {
 		if r.Point.Path == "" {
 			return "No point resolved."
 		}
-		return "This location sits at the project's default point: no profile applies to it."
+		return "This location is at the project's default point: no profile applies to it."
 	}
 	if r.Point.Ref == "" {
 		// No recipe resolved a point, so there is no coordinate to state.

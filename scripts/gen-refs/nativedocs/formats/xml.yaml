@@ -28,7 +28,7 @@ parameters:
     description: Attribute names that are translatable across all elements.
     help: |
       A list of attribute names whose values are extracted as translatable,
-      on any element that carries them.
+      on any element that has them.
     values: Array of attribute names (default empty)
     examples:
       - "`[title, alt]` extracts `title` and `alt` attribute values"
@@ -88,7 +88,7 @@ parameters:
     description: Advanced element-specific rules.
     help: |
       A map of element name (or a single-quoted regex pattern) to a rule
-      object. A rule may carry `rule_types` (`TEXTUNIT`, `INLINE`, `EXCLUDE`,
+      object. A rule may have `rule_types` (`TEXTUNIT`, `INLINE`, `EXCLUDE`,
       `INCLUDE`, `PRESERVE_WHITESPACE`, …), an attribute `conditions` triplet,
       `id_attributes`, and a `translatable_attributes` map. Conditions let a rule
       fire only when an attribute matches, mirroring ITS-style selectors.
@@ -99,7 +99,7 @@ parameters:
     description: Advanced attribute-specific rules.
     help: |
       A map of attribute name (or a single-quoted regex pattern) to a rule
-      object. A rule may carry `rule_types` (such as `ATTRIBUTE_TRANS`,
+      object. A rule may have `rule_types` (such as `ATTRIBUTE_TRANS`,
       `ATTRIBUTE_ID`, `ATTRIBUTE_WRITABLE`) and an element scope via
       `only_these_elements` or `all_elements_except`.
     values: "Map of attribute name → rule object (default empty)"

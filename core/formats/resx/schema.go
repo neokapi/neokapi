@@ -39,7 +39,7 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Type:        "boolean",
 				Title:       "Skip name-reference entries",
 				Default:     true,
-				Description: "Exclude designer name-reference entries (those whose name starts with \">\", e.g. \">>control.Name\") from extraction. These carry WinForms field names, not UI strings.",
+				Description: "Exclude designer name-reference entries (those whose name starts with \">\", e.g. \">>control.Name\") from extraction. These contain WinForms field names, not UI strings.",
 			}),
 		},
 	}
