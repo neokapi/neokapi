@@ -63,9 +63,8 @@ narration:
     hold: 19
     text: >-
       kapi status reads the standing on two axes. The content line counts what
-      is waiting to move in each direction. The governance line says whether the
-      terms and decisions this project observed are still the ones the server
-      holds, which is the half that goes wrong quietly.
+      is waiting to move in each direction. The governance line shows whether the
+      terms and decisions in this project are still the ones on the server.
 
   - id: up
     kind: terminal

@@ -44,7 +44,7 @@ narration:
     highlight: { selector: '[data-slot="review-verdict"]' }
     text: >-
       A translation opens in its document, with the text it was made from under
-      it. The line beside the document's name says whether it passes the checks,
+      it. The line beside the document's name shows whether it passes the checks,
       the terms and the voice, before anyone presses approve.
 
   - id: approve

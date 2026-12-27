@@ -517,8 +517,8 @@ where two files have the same text. The new draft waits for review.
 
 ### The public list of ready languages {#ship-verdicts}
 
-A website can ask which languages are ready to show. The route needs no sign-in,
-and is off until you turn it on: send `{"properties": {"ship_feed_public": "true"}}` to
+A website can fetch the list of languages that are ready to show. The route needs no
+sign-in, and is off until you turn it on: send `{"properties": {"ship_feed_public": "true"}}` to
 `PUT …/:id`. A personal workspace can't publish it.
 
 ```
