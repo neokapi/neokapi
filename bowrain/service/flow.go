@@ -64,6 +64,12 @@ type FlowService struct {
 	// provider gets.
 	aiProvider AIProviderResolver
 
+	// tools and stepProviders are the limits of a step: the tools it may use,
+	// each with the limits of its settings, and the AI providers it may choose
+	// for itself (flow_limits.go).
+	tools         map[registry.ToolID]toolLimits
+	stepProviders []aiprovider.ProviderID
+
 	// accountant meters what a run spends on the granted provider. Nil meters
 	// nothing, which is what an instance with no quota store and no billing
 	// gets.
@@ -90,6 +96,8 @@ func NewFlowService(s store.ContentStore, formatReg *registry.FormatRegistry, to
 		store:         s,
 		formatReg:     formatReg,
 		toolReg:       toolReg,
+		tools:         serverTools,
+		stepProviders: stepProviders,
 		admission:     flowAdmissionFromEnv(),
 		admissionWait: flowAdmissionWaitFromEnv(),
 	}

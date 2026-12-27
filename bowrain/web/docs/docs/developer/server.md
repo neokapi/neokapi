@@ -436,6 +436,10 @@ is absent once the connector is bound to another project.
 | `DELETE …/:id/flows/:flowId` | Delete a flow of the project |
 | `…/:id/automations` | The [automation rules](/server/automation) |
 
+A flow on the server can use a limited set of [tools and settings](/server/automation#flows).
+For a tool or a setting outside it, `POST` and `PUT` return `400`, and
+[`ExecuteFlow`](#grpc-api) returns `INVALID_ARGUMENT`.
+
 ### Save a record you read {#saving-a-record-against-its-revision}
 
 A flow, a market (`PUT …/markets/:mid`) and a content-memory entry

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -124,15 +125,34 @@ func NewSearchReplaceTool(cfg *SearchReplaceConfig) *tool.BaseTool {
 		if applyTarget && !conf.TargetLocale.IsEmpty() {
 			targets = []model.LocaleID{conf.TargetLocale}
 		}
+		room := replacementRoom(v, targets)
 		passes := make([]textPass, len(compiled))
 		for i, pair := range compiled {
-			passes[i] = pair.pass(replaceAll)
+			passes[i] = pair.pass(replaceAll, &room)
 		}
 		plan, skipped := textPlan(v, applySource, targets, passes...)
+		if room < 0 {
+			return tool.EditPlan{}, errors.New("search-replace: the replacements make the text of one block too long")
+		}
 		reportSkipped(v, "search-replace", skipped)
 		return plan, nil
 	}
 	return t
+}
+
+// replacementRoom is the number of bytes the pairs may use for a block: far
+// more than any real replacement needs, and little enough to hold in memory. A
+// pattern can match between any two characters, and a replacement can repeat
+// what it matched, so a few pairs could otherwise write without end.
+func replacementRoom(v tool.BlockView, targets []model.LocaleID) int {
+	room := 16 << 20
+	room += 64 * len(model.RunsText(v.SourceRuns()))
+	for _, loc := range targets {
+		if v.HasTarget(loc) {
+			room += 64 * len(model.RunsText(v.TargetRuns(loc)))
+		}
+	}
+	return room
 }
 
 // compiledPair is a search/replace pair with its regex compiled once.
@@ -193,10 +213,10 @@ func buildEffectivePairs(conf *SearchReplaceConfig) []ReplacePair {
 // pass is the pair's pass: it replaces every match in an edition when all is
 // set, and otherwise the first in reading order. Matches do not overlap, and a
 // regular expression's replacement expands its groups ($1, ${name}) as
-// regexp.Expand does.
-func (p compiledPair) pass(all bool) textPass {
+// regexp.Expand does. The bytes it writes are taken from room.
+func (p compiledPair) pass(all bool, room *int) textPass {
 	return textPass{first: !all, matches: func(ts textSeq) []textMatch {
-		return replaceMatches(ts, p.re, p.search, p.replace)
+		return replaceMatches(ts, p.re, p.search, p.replace, room)
 	}}
 }
 
@@ -211,11 +231,29 @@ func (p compiledPair) pass(all bool) textPass {
 // match is cut where the code sits, the replacement goes in the first piece and
 // the other pieces are deleted. A match whose replacement only adds words is one
 // edit, because the whole match says which codes they go into.
-func replaceMatches(ts textSeq, re *regexp.Regexp, search, replace string) []textMatch {
+//
+// The bytes of each match and each replacement are taken from room, and nothing
+// is replaced once it is used up: room is negative then, and the caller reports
+// it.
+func replaceMatches(ts textSeq, re *regexp.Regexp, search, replace string, room *int) []textMatch {
+	if *room < 0 {
+		return nil
+	}
 	text := string(ts.text)
 	var matches [][]int
+	groups := 0
 	if re != nil {
-		matches = re.FindAllStringSubmatchIndex(text, -1)
+		groups = strings.Count(replace, "$")
+		// A match takes room as well: the place of each group.
+		perMatch := 16*(re.NumSubexp()+1) + 24
+		most := *room / perMatch
+		if found := re.FindAllStringSubmatchIndex(text, most+1); len(found) <= most {
+			matches = found
+			*room -= len(found) * perMatch
+		} else {
+			*room = -1
+			return nil
+		}
 	} else {
 		matches = literalMatches(text, search, true)
 	}
@@ -232,6 +270,10 @@ func replaceMatches(ts textSeq, re *regexp.Regexp, search, replace string) []tex
 	}
 	ci := 0
 	for _, m := range matches {
+		// A group holds at most the whole match.
+		if *room -= len(replace) + groups*(m[1]-m[0]); *room < 0 {
+			return nil
+		}
 		replacement := replace
 		if re != nil {
 			replacement = string(re.ExpandString(nil, replace, text, m))
