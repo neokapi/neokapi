@@ -42,7 +42,7 @@ Every translatable JSX site gets rewritten to a `__t(hash, fallback, params)` ca
 <h1>{__t("aB3", "Welcome")}</h1>
 ```
 
-The runtime is ~2 kB gzipped; it holds the active dict and a subscriber set. When `loadTranslations(locale, url)` resolves, every subscribed component re-renders.
+The runtime is about 5 kB gzipped; it holds the active dict and a subscriber set. When `loadTranslations(locale, url)` resolves, every subscribed component re-renders.
 
 ### When runtime mode fits {#when-runtime-mode-fits}
 
@@ -187,7 +187,7 @@ if (import.meta.env.DEV) {
 }
 ```
 
-The pseudo module has its own subpath (`@neokapi/i18n-react/runtime/pseudo`), so you import it only when you want it, and the main runtime stays ~2 kB. It is built on `setStringTransform`, a post-lookup hook that the main runtime also exports for custom transforms such as debug markers or letter-spacing audits.
+The pseudo module has its own subpath (`@neokapi/i18n-react/runtime/pseudo`), so you import it only when you want it, and the main runtime stays at about 5 kB. It is built on `setStringTransform`, a post-lookup hook that the main runtime also exports for custom transforms such as debug markers or letter-spacing audits.
 
 A custom transform takes the message text and a context. The context carries `markers`, one entry per inline element that marks the text inside it: `"no"` for a span holding a command, a key or an identifier, `"yes"` where the source claimed it back. `protectionMask(text, markers)`, exported from the runtime, turns those markers into a per-character array so a transform can rewrite the prose and leave the rest:
 
@@ -314,7 +314,7 @@ A single build uses one mode, and you choose the mode per deploy.
 |                         | runtime                     | inline                                       |
 | ----------------------- | --------------------------- | -------------------------------------------- |
 | Number of builds        | 1                           | 1 per locale                                 |
-| Runtime bundle cost     | ~2 kB                       | 0, or ~2 kB if you use ICU / plurals         |
+| Runtime bundle cost     | about 5 kB (gzip) | 0, or about 5 kB if you use plurals or values in `t()` |
 | Dict fetch at runtime   | yes (per locale)            | no                                           |
 | Missing translation     | fallback to source text     | warn or error at build                       |
 | Hot-swap locale in-page | yes                         | full page reload / swap bundle               |
