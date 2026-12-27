@@ -666,14 +666,14 @@ count differently:
 
 - An **approval** approves nothing (`state.UnitState.ApprovesUnknown`), and the
   text waits for review.
-- A **rejection** applies to the translation that is there until somebody writes
+- A **rejection** blocks the translation that is there until somebody writes
   another one or decides again.
 
 The write that ends such a rejection also gives it its name. On the server, a
 write that replaces the translation stores the revision of the replaced one on
 the ledger row, in the same transaction (`markWritten`). The rejected wording is
 then rejected again if it comes back, and a pass does not keep a draft that
-repeats it. Where the rejection applied to no translation, because the text had
+repeats it. Where the rejection blocked no translation, because the text had
 none or was written since, the row gets the revision of an absent translation.
 The ship state, a delivery and the document page all call
 `platstore.RejectsTranslation`. It also reads the draft mark of the row, for a

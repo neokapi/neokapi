@@ -317,8 +317,8 @@ plugins/                 # installed plugins
 
 `kapi.yaml` here contains global defaults: output format, log level, plugin
 directory, UI language, update channel, telemetry opt-in, default provider.
-This is the *global* config file. It is separate from `kapi.yaml`,
-which is a `kapi.yaml` at a project root ([the project model](../context/project-model.md)). CLI
+This is the *global* config file. It is separate from the project manifest, the
+`kapi.yaml` at a project root ([the project model](../context/project-model.md)). CLI
 flags override configuration values. `KAPI_`-prefixed environment variables
 override the file. `KAPI_PLUGINS_DIR` sets an alternative plugin root.
 
