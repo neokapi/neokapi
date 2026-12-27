@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/state"
+	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/core/workhome"
 )
 
@@ -165,7 +166,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 				t.Basis = ""
 			}
 			e.Transitions = append(e.Transitions, editTransition(t, keep))
-			if writesTranslation(t) && r.translates(doc, t.Block) {
+			if writesTranslation(t) && !leavesOriginal(rec.Origin, t) && r.translates(doc, t.Block) {
 				written = append(written, unitOf(t.Ref))
 			}
 		}
@@ -295,6 +296,17 @@ func writesTranslation(t change.Transition) bool {
 		return false
 	}
 	return t.Role == change.RoleDerived && t.AfterRev != model.AbsentRevision && t.AfterRev != t.BeforeRev
+}
+
+// leavesOriginal reports whether a flow wrote the original text into the file of
+// a translation, which it does for a block it has no translation for. No step of
+// the flow left a stamp on such a text (unmadeByFlow).
+func leavesOriginal(origin string, t change.Transition) bool {
+	if t.Block == nil || !flowWrote(origin) {
+		return false
+	}
+	ed, ok := t.Block.Edition(t.Ref.Edition)
+	return ok && ed.Origin == (model.Origin{}) && coretools.TargetKeepsSource(t.Block.SourceRuns(), ed.Runs)
 }
 
 // editsInside reports whether t changed part of a translation: its words, a

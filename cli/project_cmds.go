@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/neokapi/neokapi/core/termtext"
+	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/skills"
 )
 
@@ -43,7 +44,9 @@ skipping dependency, vendored and build directories, and writes a collection
 for each kind of content it recognises: documents grouped by directory
 (docs/**/*.md), a file at the root on its own (README.md), and i18n catalogs
 where a framework preset's layout or a file named for the source language
-marks them. Each collection carries a comment with what it matched. The
+marks them. A folder that holds translations of these documents, such as
+help/fr/ beside help/, goes under exclude: in kapi.yaml, so kapi does not read
+it as originals. Each collection carries a comment with what it matched. The
 result is the same every time for the same tree, and there are no prompts.
 
 Run it again on a project that already has a kapi.yaml and it leaves your
@@ -226,6 +229,10 @@ func printUncovered(cmd *cobra.Command, proposals []ProposedCollection) {
 	w := cmd.OutOrStdout()
 	fmt.Fprintln(w, "\nContent kapi can read that no collection covers yet:")
 	printProposalTable(w, proposals)
+	if left := host.RenderExcludes(proposals); left != "" {
+		fmt.Fprintln(w, "\nTo leave the translations out, add these lines under defaults: in kapi.yaml:")
+		fmt.Fprint(w, left)
+	}
 	fmt.Fprintln(w, "\nTo read it, add these lines under collections: in kapi.yaml:")
 	fmt.Fprint(w, RenderCollections(proposals))
 	fmt.Fprintln(w, "\nor run:")
@@ -251,6 +258,9 @@ func printProposalTable(w io.Writer, proposals []ProposedCollection) {
 			n = "1 file"
 		}
 		fmt.Fprintf(w, "    %-*s  %s, %s\n", width, p.Path, p.Format, n)
+	}
+	if left := host.ProposedExcludes(proposals); len(left) > 0 {
+		fmt.Fprintf(w, "  left out, as translations of these files:\n    %s\n", strings.Join(left, "\n    "))
 	}
 }
 

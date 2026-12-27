@@ -49,8 +49,12 @@ on a source ladder:
   caption="The target ladder. The lower rungs follow from content. The top rung is a decision. User surfaces show established as approved."
 />
 
-The lower rungs follow from content. An absent target is below the ladder. A
-present target is at least *translated*. Present source is *written*. A person
+The lower rungs follow from content. An absent target is below the ladder, and
+so is the original text that a written file contains where a run had no
+translation. The original text counts as a translation when a decision or a
+tool's stamp is recorded for it, when a term keeps it, when the target is a
+variety of the source language, or when one file holds every language. Any other present target is at least
+*translated*. Present source is *written*. A person
 reviewing *this exact translation* and accepting it is an action, and kapi has
 to store it. One rung records this. Its stored value is `established`. User
 surfaces show it as **approved**, because *established* is also the status of

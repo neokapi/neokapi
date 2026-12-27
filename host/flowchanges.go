@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/neokapi/neokapi/core/change"
@@ -56,7 +57,12 @@ func flowActor(flowName string) change.Actor {
 }
 
 // flowOrigin is the origin a flow's record names.
-func flowOrigin(flowName string) string { return "flow:" + flowName }
+func flowOrigin(flowName string) string { return flowOriginPrefix + flowName }
+
+const flowOriginPrefix = "flow:"
+
+// flowWrote reports whether an origin is that of a flow's record.
+func flowWrote(origin string) bool { return strings.HasPrefix(origin, flowOriginPrefix) }
 
 // flowHome is the file home a flow run commits the documents it writes
 // through: the home of the project at root ("" outside one), which prepares
