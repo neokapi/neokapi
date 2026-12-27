@@ -47,8 +47,7 @@ export const LOG_IN = digestItem({
 export const LOGIN_CONFLICT: DigestConflict = {
   sides: [SIGN_IN, LOG_IN],
   by_evidence: false,
-  reason:
-    "These rules say different things about the same word. Choose one, and the others are set aside.",
+  reason: "These rules differ on the same word. Choose one, and the others are set aside.",
 };
 
 export const QUICKCAST = digestItem({

@@ -488,7 +488,7 @@ export class DigestUsage {
         }
         if (!("line" in $$source)) {
             /**
-             * Line says it in a sentence: `docs/ says "studio" 41 times and
+             * Line says it in a sentence: `docs/ uses "studio" 41 times and
              * "business" twice`.
              * @member
              * @type {string}

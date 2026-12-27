@@ -119,7 +119,7 @@ type DigestGroup struct {
 // DigestDrift is content moving away from an established rule.
 type DigestDrift struct {
 	Rule screentypes.DigestItem `json:"rule"`
-	// Line says what moved: `docs/ says "Quick cast" 3 times and "Quickcast"
+	// Line says what moved: `docs/ uses "Quick cast" 3 times and "Quickcast"
 	// 11 times`.
 	Line string `json:"line"`
 	// Rejected is how many times the content now writes a rejected form, and

@@ -199,7 +199,7 @@ may contain a name. This happens when the recognizer fails, or when the model
 returns nothing for the text. The run also prints how many texts that was:
 
 ```text
-warning: entity-extract did not look for names in 2 texts: the model gave no answer for them
+warning: entity-extract did not look for names in 2 texts: the model returned no result for them
 ```
 
 A check that calls a model (`kapi voice check --ai`, a quality check, a review)

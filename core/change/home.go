@@ -160,7 +160,7 @@ var ErrStop = errors.New("change: stop reading")
 
 // ErrRefused is what an Editor's End returns when an operation of the pass
 // was refused. The results say which and why.
-var ErrRefused = errors.New("change: an operation was refused")
+var ErrRefused = errors.New("change: an operation was rejected")
 
 // StageRefusal is what a home's Stage may return in place of ErrRefused: the
 // refusal, with the files the stage read and the digest it read each at, so

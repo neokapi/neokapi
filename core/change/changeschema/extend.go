@@ -139,7 +139,7 @@ func (w *extendWalk) required(at string, frozen, current any) {
 	case Writer:
 		for _, name := range sortedKeys(cr) {
 			if !fr[name] {
-				w.fail(at, "property %q became required: a sender that omits it is refused", name)
+				w.fail(at, "property %q became required: a request that omits it is rejected", name)
 			}
 		}
 	case Reader:

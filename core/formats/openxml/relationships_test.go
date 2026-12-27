@@ -206,7 +206,7 @@ func TestAPartThePackageLacksIsAnError(t *testing.T) {
 	}
 	t.Run("no main part named", func(t *testing.T) {
 		pkg := withPart(t, word, "_rels/.rels", relsOf(relTypeCoreProps, "docProps/core.xml"))
-		assert.ErrorContains(t, readError(t, pkg, "a.docx"), "names no main part")
+		assert.ErrorContains(t, readError(t, pkg, "a.docx"), "has no main part in _rels/.rels")
 	})
 }
 

@@ -283,7 +283,7 @@ func TestRelinkComparesTheWorkspace(t *testing.T) {
 		plan, err := PlanRelink(later, root, RelinkOptions{})
 		require.NoError(t, err)
 		assert.True(t, withheld(plan))
-		assert.Contains(t, plan.WithheldWhy[0], "one of them names no workspace")
+		assert.Contains(t, plan.WithheldWhy[0], "one of them has no workspace")
 		asked, err := PlanRelink(later, root, RelinkOptions{SameProject: true})
 		require.NoError(t, err)
 		assert.False(t, withheld(asked), "--same-project takes it")

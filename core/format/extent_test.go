@@ -167,7 +167,7 @@ func TestAlignSkeleton_RefusesWhatItCannotPlace(t *testing.T) {
 			reason:  "ambiguous",
 		},
 		{name: "original bytes with no ref after them", src: "x", entries: []SkeletonEntry{original("x", "x")}, reason: "no ref"},
-		{name: "an entry type alignment does not know", src: "x", entries: []SkeletonEntry{{Type: 99, Data: []byte("x")}}, reason: "does not know"},
+		{name: "an entry type alignment does not know", src: "x", entries: []SkeletonEntry{{Type: 99, Data: []byte("x")}}, reason: "does not support"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

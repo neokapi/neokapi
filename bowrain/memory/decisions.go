@@ -39,7 +39,7 @@ func (tm *PostgresStore) insertDecision(ctx context.Context, r storage.Runner, e
 		return false, fw.ErrEntryIDRequired
 	}
 	if d.Action != fw.DecisionApproved && d.Action != fw.DecisionRejected {
-		return false, fmt.Errorf("decision action %q: want %q or %q", d.Action, fw.DecisionApproved, fw.DecisionRejected)
+		return false, fmt.Errorf("decision action %q: expected %q or %q", d.Action, fw.DecisionApproved, fw.DecisionRejected)
 	}
 	if d.DecidedAt.IsZero() {
 		return false, errors.New("decision without a time")

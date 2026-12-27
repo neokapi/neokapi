@@ -39,7 +39,7 @@ func (p *Projector) CommitWorkspace(ctx context.Context, c workhome.Commit) (str
 		return "", errNoSubsystem
 	}
 	if c.Doc == "" || c.Edition == "" {
-		return "", errors.New("projector: a write to the workspace home names its document and edition")
+		return "", errors.New("projector: a write to the workspace home needs its document and edition")
 	}
 	if len(c.Blocks) == 0 {
 		return "", errors.New("projector: a write to the workspace home with no block records nothing")
@@ -326,7 +326,7 @@ func (p *Projector) CommitDocument(ctx context.Context, c workhome.DocCommit) (s
 		return "", errNoSubsystem
 	}
 	if c.Key == "" {
-		return "", errors.New("projector: a write to a whole document names its document")
+		return "", errors.New("projector: a write to a whole document needs its document")
 	}
 	address, err := p.log.PutBlob(ctx, c.Data)
 	if err != nil {

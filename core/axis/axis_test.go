@@ -136,7 +136,7 @@ func TestSpace_Check(t *testing.T) {
 		{"name not a slug", map[string]axis.Spec{"Market": {}}, `axis name "Market" is not a slug`},
 		{"unknown kind", map[string]axis.Spec{"m": {Kind: "map"}}, `axes.m.kind: "map" is not an axis kind`},
 		{"geo with values", map[string]axis.Spec{"m": {Kind: axis.KindGeo, Values: []string{"no"}}}, "takes no declared values"},
-		{"geo with labels", map[string]axis.Spec{"m": {Kind: axis.KindGeo, Labels: map[string]string{"no": "Norge"}}}, "axes.m.labels: a geo axis takes no labels; name a place under `places:`"},
+		{"geo with labels", map[string]axis.Spec{"m": {Kind: axis.KindGeo, Labels: map[string]string{"no": "Norge"}}}, "axes.m.labels: a geo axis takes no labels; label a place under `places:`"},
 		{"range with values", map[string]axis.Spec{"a": {Kind: axis.KindRange, Values: []string{"13-17"}}}, "takes no declared values"},
 		{"value not a slug", map[string]axis.Spec{"a": {Values: []string{"New Customers"}}}, "is not a slug"},
 		{"value twice", map[string]axis.Spec{"a": {Values: []string{"x", "x"}}}, "declared twice"},

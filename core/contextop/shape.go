@@ -21,9 +21,9 @@ var (
 
 var (
 	errNotObject     = errors.New("its payload is not a JSON object")
-	errNamedTwice    = errors.New("its payload names one field twice")
+	errNamedTwice    = errors.New("its payload has one field twice")
 	errActorSpelled  = errors.New("its payload spells the actor field another way")
-	errNamesRecorder = errors.New("only the venue says who recorded an operation that another member decided")
+	errNamesRecorder = errors.New("only the venue records who made an operation that another member decided")
 )
 
 // checkShape refuses a context operation whose payload is not one object that

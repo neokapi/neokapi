@@ -256,7 +256,7 @@ func setCollectionField(proj *KapiProject, path, rest string, raw json.RawMessag
 	// might.
 	dot := strings.LastIndex(rest, ".")
 	if dot <= 0 || dot == len(rest)-1 {
-		return false, fmt.Errorf(`kapi.yaml: %q is not a settable collection field (want "collections.<name>.channel")`, path)
+		return false, fmt.Errorf(`kapi.yaml: %q is not a settable collection field (expected "collections.<name>.channel")`, path)
 	}
 	name, field := rest[:dot], rest[dot+1:]
 	if field != "channel" {
@@ -290,7 +290,7 @@ func setCollectionField(proj *KapiProject, path, rest string, raw json.RawMessag
 		return false, fmt.Errorf("kapi.yaml: %s must be `product/channel`, got %q: a channel is a surface OF a product, and the binding reads as one", path, v)
 	}
 	if strings.Contains(channel, "/") {
-		return false, fmt.Errorf("kapi.yaml: %s has too many parts (want `product/channel`), got %q", path, v)
+		return false, fmt.Errorf("kapi.yaml: %s has too many parts (expected `product/channel`), got %q", path, v)
 	}
 	if !slugPattern.MatchString(profile) || !slugPattern.MatchString(channel) {
 		return false, fmt.Errorf("kapi.yaml: %s must be %s on both sides of the slash, got %q", path, slugRule, v)

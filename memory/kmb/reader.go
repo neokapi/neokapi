@@ -35,10 +35,10 @@ func Decode(r io.Reader) (*File, error) {
 
 func checkEnvelope(f *File) error {
 	if f.Kind == "" {
-		return fmt.Errorf("kmb: missing kind (want %q)", Kind)
+		return fmt.Errorf("kmb: missing kind (expected %q)", Kind)
 	}
 	if f.Kind != Kind {
-		return fmt.Errorf("kmb: unexpected kind %q (want %q)", f.Kind, Kind)
+		return fmt.Errorf("kmb: unexpected kind %q (expected %q)", f.Kind, Kind)
 	}
 	_, err := schemaversion.Check("kmb", f.SchemaVersion, SchemaVersion)
 	return err

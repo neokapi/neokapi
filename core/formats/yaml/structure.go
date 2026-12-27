@@ -489,7 +489,7 @@ func (d *yamlDoc) place(i int, path string, anchor *yamlEntry) (*yamlMapping, []
 	for _, k := range keys {
 		if k == "" || strings.HasPrefix(k, "[") {
 			return nil, nil, format.StructureErrorf(i, format.StructureUnsupported,
-				"%s names an item of a sequence or an empty key; a block is added only as a key of a mapping", path)
+				"%s is an item of a sequence or an empty key; a block is added only as a key of a mapping", path)
 		}
 	}
 	if m != nil {

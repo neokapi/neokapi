@@ -778,7 +778,7 @@ func (s *Sync) fetchAdmitted(ctx context.Context, db *storage.DB) (func(id strin
 		return nil, nil
 	}
 	if _, ok := s.applier.(JudgedKinds); !ok {
-		return nil, errors.New("workspace: a pull from a governing remote needs to know which operation kinds it judges")
+		return nil, errors.New("workspace: a pull from a governing remote needs the operation kinds it judges")
 	}
 	seen, err := s.seenNames(ctx, db, RemoteJudgedDir)
 	if err != nil {
@@ -1255,7 +1255,7 @@ func (s *Sync) firstPull(ctx context.Context, db *storage.DB, names []string, se
 		// loaded, and the pull replays everything instead.
 		for _, ref := range blobs {
 			if err := s.fetchBlob(ctx, ref); err != nil {
-				return fmt.Errorf("workspace: checkpoint %s names blob %s: %w", ShortOpID(through), ref, err)
+				return fmt.Errorf("workspace: checkpoint %s refers to blob %s: %w", ShortOpID(through), ref, err)
 			}
 		}
 		var ops []Op
@@ -1375,7 +1375,7 @@ func (s *Sync) fetchBlobs(ctx context.Context, ops []Op) error {
 			current = firstMissing(missing, current)
 		}
 		n := byName[current]
-		return fmt.Errorf("workspace: %s %s names blob %s: %w", n.op.Kind, ShortOpID(n.op.ID), n.ref, err)
+		return fmt.Errorf("workspace: %s %s refers to blob %s: %w", n.op.Kind, ShortOpID(n.op.ID), n.ref, err)
 	}
 	return nil
 }
@@ -1413,7 +1413,7 @@ func (s *Sync) fetchBlob(ctx context.Context, ref string) error {
 // what its address names.
 func (s *Sync) keepBlob(ctx context.Context, ref string, data []byte) error {
 	if BlobAddress(data) != ref {
-		return fmt.Errorf("workspace: blob %s on the remote does not hold the bytes its name says", ref)
+		return fmt.Errorf("workspace: blob %s on the remote does not hold the bytes its name stands for", ref)
 	}
 	_, err := s.w.PutBlob(ctx, data)
 	return err
@@ -1543,7 +1543,7 @@ func (s *Sync) stage(ctx context.Context, db *storage.DB, writer string) (*Stage
 			}
 			data, err := s.w.Blob(ctx, ref)
 			if err != nil {
-				return nil, fmt.Errorf("workspace: %s %s names blob %s: %w", op.Kind, ShortOpID(op.ID), ref, err)
+				return nil, fmt.Errorf("workspace: %s %s refers to blob %s: %w", op.Kind, ShortOpID(op.ID), ref, err)
 			}
 			st.Objects = append(st.Objects, Object{Name: name, Data: data})
 			onRemote[name] = true
@@ -1658,7 +1658,7 @@ func (s *Sync) maybeCheckpoint(ctx context.Context, db *storage.DB, names []stri
 			}
 			part, err := s.w.Blob(ctx, ref)
 			if err != nil {
-				return fmt.Errorf("workspace: checkpoint %s names blob %s: %w", ShortOpID(through), ref, err)
+				return fmt.Errorf("workspace: checkpoint %s refers to blob %s: %w", ShortOpID(through), ref, err)
 			}
 			objs = append(objs, Object{Name: name, Data: part})
 		}

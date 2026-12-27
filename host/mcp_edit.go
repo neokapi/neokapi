@@ -125,7 +125,7 @@ func registerEditMCPTools(server *mcp.Server, a *App) {
 		OutputSchema: json.RawMessage(changeschema.ResultSchema()), // generated, and frozen with the request's
 		Description: "Apply a kapi.change/v1 change set: the one write verb. Each content operation addresses one edition " +
 			"of one block with at, the ref read_blocks reports, and carries if_match, the rev you read. Several operations " +
-			"may name one block, each with the rev you read. set_content replaces the text (keep the <x id=\"…\"/> " +
+			"may change one block, each with the rev you read. set_content replaces the text (keep the <x id=\"…\"/> " +
 			"placeholders; with if_match \"absent\" and an edition it creates that translation, which is how a translation's " +
 			"file is written), replace_text changes part of it by find (placeholder text, as read_blocks shows it), by start " +
 			"and end, or by range, set_attribute changes an inline code's attribute such as a link's href (code, name, value), " +

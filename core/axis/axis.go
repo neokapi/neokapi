@@ -182,7 +182,7 @@ func (s Space) checkAxis(prefix, name string) error {
 		return fmt.Errorf("%s.unit: only a range axis takes a unit (this axis is %s)", where, kind)
 	}
 	if len(spec.Labels) > 0 && kind == KindGeo {
-		return fmt.Errorf("%s.labels: a geo axis takes no labels; name a place under `places:` (its `name:` and `names:`)", where)
+		return fmt.Errorf("%s.labels: a geo axis takes no labels; label a place under `places:` (its `name:` and `names:`)", where)
 	}
 	for _, v := range sortedKeys(spec.Labels) {
 		if err := s.Validate(name, v); err != nil {

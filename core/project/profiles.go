@@ -194,7 +194,7 @@ func ParseValidityBound(s string) (*time.Time, error) {
 			return &t, nil
 		}
 	}
-	return nil, fmt.Errorf("%q is not a date (want YYYY-MM-DD or an RFC3339 instant)", s)
+	return nil, fmt.Errorf("%q is not a date (expected YYYY-MM-DD or an RFC3339 instant)", s)
 }
 
 // Channel is one surface a product ships on. The short form is the slug
@@ -352,11 +352,11 @@ func (p *KapiProject) ResolveChannel(ref string) (ChannelRef, error) {
 			ref, ref, p.declaredChannels())
 	}
 	if strings.Contains(channel, "/") {
-		return ChannelRef{}, fmt.Errorf("channel %q has too many parts (want `profile/channel`)", ref)
+		return ChannelRef{}, fmt.Errorf("channel %q has too many parts (expected `profile/channel`)", ref)
 	}
 	prof, ok := p.Profiles[profile]
 	if !ok {
-		return ChannelRef{}, fmt.Errorf("channel %q names profile %q, which profiles: does not declare (declared: %s)",
+		return ChannelRef{}, fmt.Errorf("channel %q uses profile %q, which is not declared under profiles: (declared: %s)",
 			ref, profile, p.declaredProfiles())
 	}
 	if !declaresChannel(prof.Channels, channel) {
@@ -1071,7 +1071,7 @@ func (p *KapiProject) validateProfiles() error {
 			return fmt.Errorf("profiles: name %q is not a slug (%s)", name, slugRule)
 		}
 		if prof.Concept != "" && !conceptPattern.MatchString(prof.Concept) {
-			return fmt.Errorf("profiles.%s: invalid concept reference %q (want a concept id, e.g. term:9a1c0f42b7)", name, prof.Concept)
+			return fmt.Errorf("profiles.%s: invalid concept reference %q (expected a concept id, e.g. term:9a1c0f42b7)", name, prof.Concept)
 		}
 		seen := make(map[string]bool, len(prof.Channels))
 		for i, ch := range prof.Channels {
@@ -1083,7 +1083,7 @@ func (p *KapiProject) validateProfiles() error {
 			case seen[ch.ID]:
 				return fmt.Errorf("profiles.%s: channel %q is declared twice", name, ch.ID)
 			case ch.Concept != "" && !conceptPattern.MatchString(ch.Concept):
-				return fmt.Errorf("profiles.%s: channel %q has an invalid concept reference %q (want a concept id, e.g. term:9a1c0f42b7)",
+				return fmt.Errorf("profiles.%s: channel %q has an invalid concept reference %q (expected a concept id, e.g. term:9a1c0f42b7)",
 					name, ch.ID, ch.Concept)
 			}
 			seen[ch.ID] = true
@@ -1109,7 +1109,7 @@ func validateTermStoreName(field, name string) error {
 	if name == "" || !namesFile(name) {
 		return nil
 	}
-	return fmt.Errorf("%s: %q names a file, and kapi.yaml binds a terms store by name. "+
+	return fmt.Errorf("%s: %q is a file, and kapi.yaml binds a terms store by name. "+
 		"Name a store `kapi terms` keeps (the name `--termstore` takes), or read the file into "+
 		"the project's own terms with `%s` and leave termstore unset",
 		field, name, importCommandFor(name))

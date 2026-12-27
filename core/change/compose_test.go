@@ -112,7 +112,7 @@ func TestApplyBlock_AnOverlapWithAnEarlierOperationIsRefused(t *testing.T) {
 				return []change.Op{replace("", rev, span(3, 10, "use")), replace("", rev, span(3, 10, "employ"))}
 			},
 			field: "edits/0",
-			names: "operation 1 names a position in text operation 0 changed",
+			names: "operation 1 has a position in text operation 0 changed",
 		},
 		{
 			name: "a replacement across the end of another",
@@ -120,7 +120,7 @@ func TestApplyBlock_AnOverlapWithAnEarlierOperationIsRefused(t *testing.T) {
 				return []change.Op{replace("", rev, span(3, 10, "use")), replace("", rev, span(8, 13, "x"))}
 			},
 			field: "edits/0",
-			names: "operation 1 names a position in text operation 0 changed",
+			names: "operation 1 has a position in text operation 0 changed",
 		},
 		{
 			name: "an insertion inside replaced text",
@@ -128,7 +128,7 @@ func TestApplyBlock_AnOverlapWithAnEarlierOperationIsRefused(t *testing.T) {
 				return []change.Op{replace("", rev, span(3, 10, "use")), replace("", rev, span(5, 5, "x"))}
 			},
 			field: "edits/0",
-			names: "operation 1 names a position in text operation 0 changed",
+			names: "operation 1 has a position in text operation 0 changed",
 		},
 		{
 			name: "a replacement around an insertion",
@@ -136,7 +136,7 @@ func TestApplyBlock_AnOverlapWithAnEarlierOperationIsRefused(t *testing.T) {
 				return []change.Op{replace("", rev, span(5, 5, "x")), replace("", rev, span(3, 10, "use"))}
 			},
 			field: "edits/0",
-			names: "operation 1 names a position in text operation 0 changed",
+			names: "operation 1 has a position in text operation 0 changed",
 		},
 		{
 			name: "a position after a set_content of the whole edition",
@@ -144,7 +144,7 @@ func TestApplyBlock_AnOverlapWithAnEarlierOperationIsRefused(t *testing.T) {
 				return []change.Op{setText("", rev, "We use it."), replace("", rev, span(3, 10, "use"))}
 			},
 			field: "edits/0",
-			names: "operation 1 names a position in text operation 0 replaced whole",
+			names: "operation 1 has a position in text operation 0 replaced whole",
 		},
 		{
 			name: "a mark over words an earlier operation changed",
@@ -156,7 +156,7 @@ func TestApplyBlock_AnOverlapWithAnEarlierOperationIsRefused(t *testing.T) {
 				}
 			},
 			field: "range",
-			names: "operation 1 names a position in text operation 0 changed",
+			names: "operation 1 has a position in text operation 0 changed",
 		},
 	}
 	for _, tc := range tests {
@@ -285,7 +285,7 @@ func TestApplyBlock_APathIntoContentReplacedWholeIsRefused(t *testing.T) {
 			err := requireRefused(t, res[1], change.CodeGuard)
 			assert.Equal(t, change.SubcodeOverlap, err.Subcode)
 			assert.Equal(t, tc.field, err.Field)
-			assert.Contains(t, err.Message, "operation 1 names a path into content operation 0 replaced whole")
+			assert.Contains(t, err.Message, "operation 1 has a path into content operation 0 replaced whole")
 			assert.Equal(t, change.OpNotApplied, res[0].Status)
 			assert.Equal(t, before, shape(b.SourceRuns()), "nothing lands")
 		})
@@ -326,7 +326,7 @@ func TestService_TwoFixesOfOneBlockCompose(t *testing.T) {
 	require.Equal(t, change.SetRefused, res.Status)
 	require.NotNil(t, res.Ops[2].Error)
 	assert.Equal(t, change.SubcodeOverlap, res.Ops[2].Error.Subcode)
-	assert.Contains(t, res.Ops[2].Error.Message, "operation 2 names a position in text operation 0 changed")
+	assert.Contains(t, res.Ops[2].Error.Message, "operation 2 has a position in text operation 0 changed")
 	assert.Equal(t, "We use it and use them.", readBlock(t, svc, "a", "one").Text)
 }
 

@@ -91,7 +91,7 @@ func TestApplyBlock_FindNamesCodesByToken(t *testing.T) {
 		err := requireRefused(t, apply(t, b, person, replace("", sourceRev(b),
 			find(`shop guide before you <x id="2"/>order`, `shop handbook before you <x id="2"/>order`)))[0], change.CodeGuard)
 		assert.Equal(t, change.SubcodeCodesChanged, err.Subcode)
-		assert.Contains(t, err.Message, `the find passes over <x id="/1"/> without naming it`)
+		assert.Contains(t, err.Message, `the find passes over <x id="/1"/> without the token for it`)
 		assert.Equal(t, `<x id="/1"/>`, err.Expected)
 		assert.Equal(t, "Read the <1>shop guide</1> before you <2>order</2>.", shape(b.SourceRuns()))
 	})

@@ -21,11 +21,11 @@ func TestParseEditionKey(t *testing.T) {
 		{in: "nb_NO", want: model.EditionKey{Locale: "nb-NO"}},
 		{in: "en;channel=short", want: model.EditionKey{Locale: "en", Channel: "short"}},
 		{in: "fr;channel=web;tone=formal", want: model.EditionKey{Locale: "fr", Tone: "formal", Channel: "web"}},
-		{in: ";tone=formal", wantErr: "names no language"},
+		{in: ";tone=formal", wantErr: "has no language"},
 		{in: "xx-YY", wantErr: "invalid locale"},
 		{in: "fr;tone", wantErr: "not name=value"},
 		{in: "fr;tone=", wantErr: "not name=value"},
-		{in: "fr;tone=a;tone=b", wantErr: "tone twice"},
+		{in: "fr;tone=a;tone=b", wantErr: "it has two tones"},
 		{in: "fr;product=app", wantErr: "dimension this build does not read"},
 	}
 	for _, tc := range tests {

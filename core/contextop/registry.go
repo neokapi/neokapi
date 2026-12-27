@@ -289,7 +289,7 @@ func aboutOf(op workspace.Op, byID map[string]workspace.Op) (about, error) {
 	if target == "" {
 		if own == (about{}) {
 			if r, err := RuleOf(op.Kind); err == nil && r.Targets {
-				return about{}, &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "it names neither the operation it acts on nor a subject"}
+				return about{}, &UnreadableError{ID: op.ID, Kind: op.Kind, Why: "it has neither the operation it acts on nor a subject"}
 			}
 		}
 		return own, nil
@@ -360,7 +360,7 @@ func aboutFields(op workspace.Op) (about, string, error) {
 		return about{subject: body.Subject.Kind}, body.Target, nil
 	case ItemConcept, ItemVoiceRule:
 		if body.Target != "" || body.Subject.Kind != optypes.SubjectNone {
-			return unreadable(fmt.Sprintf("it reviews a %s and names another subject", item.Kind))
+			return unreadable(fmt.Sprintf("it reviews a %s and has another subject", item.Kind))
 		}
 		return about{item: item.Kind}, "", nil
 	default:

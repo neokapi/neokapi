@@ -260,7 +260,7 @@ var recipeKeys = []string{"allowance", "kind", "max_chars", "max_lines"}
 // than loading with the key ignored.
 func (c *Constraint) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.MappingNode {
-		return fmt.Errorf("constraints: want a mapping, got a %s", nodeKind(node))
+		return fmt.Errorf("constraints: expected a mapping, got a %s", nodeKind(node))
 	}
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		key := node.Content[i].Value
@@ -272,9 +272,9 @@ func (c *Constraint) UnmarshalYAML(node *yaml.Node) error {
 		case "modality":
 			return fmt.Errorf("line %d: constraints.modality: modality is a channel coordinate, so write it on the channel (`modality: %s`)", line, node.Content[i+1].Value)
 		case "surface":
-			return fmt.Errorf("line %d: constraints.surface: a channel names its surface with `surface: <id>`", line)
+			return fmt.Errorf("line %d: constraints.surface: set the surface of a channel with `surface: <id>`", line)
 		}
-		return fmt.Errorf("line %d: constraints: unknown key %q (want one of %s)", line, key, strings.Join(recipeKeys, ", "))
+		return fmt.Errorf("line %d: constraints: unknown key %q (expected one of %s)", line, key, strings.Join(recipeKeys, ", "))
 	}
 	type plain Constraint
 	var p plain
@@ -343,7 +343,7 @@ func (c Constraint) validate(field string) error {
 	}
 	for _, lang := range slices.Sorted(maps.Keys(c.Allowance)) {
 		if lang != AnyLanguage && !languagePattern.MatchString(lang) {
-			return fmt.Errorf("%s.allowance: %q is not a language tag (want `nb`, `pt-BR` or `*`)", field, lang)
+			return fmt.Errorf("%s.allowance: %q is not a language tag (expected `nb`, `pt-BR` or `*`)", field, lang)
 		}
 		if p := c.Allowance[lang]; float64(p) <= -100 {
 			return fmt.Errorf("%s.allowance.%s: %s leaves no room for any text", field, lang, p)
@@ -1033,7 +1033,7 @@ func ParsePercent(s string) (Percent, error) {
 	t = strings.TrimPrefix(strings.TrimSpace(t), "+")
 	f, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-		return 0, fmt.Errorf("%q is not a percentage (want 15%%, +15%% or 15)", s)
+		return 0, fmt.Errorf("%q is not a percentage (expected 15%%, +15%% or 15)", s)
 	}
 	return Percent(f), nil
 }
@@ -1053,7 +1053,7 @@ func (p Percent) signed() string {
 // UnmarshalYAML accepts a percentage string or a bare number.
 func (p *Percent) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.ScalarNode {
-		return fmt.Errorf("allowance: want a percentage such as 15%%, got a %s", nodeKind(node))
+		return fmt.Errorf("allowance: expected a percentage such as 15%%, got a %s", nodeKind(node))
 	}
 	v, err := ParsePercent(node.Value)
 	if err != nil {
@@ -1075,7 +1075,7 @@ func (p *Percent) UnmarshalJSON(data []byte) error {
 	}
 	var s string
 	if err := json.Unmarshal(data, &s); err != nil {
-		return errors.New("allowance: want a number or a percentage string")
+		return errors.New("allowance: expected a number or a percentage string")
 	}
 	v, err := ParsePercent(s)
 	if err != nil {

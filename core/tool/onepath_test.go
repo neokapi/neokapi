@@ -101,7 +101,7 @@ func TestView_ARefusedWriteFailsTheHandler(t *testing.T) {
 	err := dispatch(t, bt, b)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `tool "broken"`)
-	assert.Contains(t, err.Error(), "refused")
+	assert.Contains(t, err.Error(), "set_content on fr rejected")
 	assert.False(t, b.HasTarget("fr"), "nothing is written")
 
 	err = tool.WriteAs(context.Background(), b, "broken", func(v tool.VariantView) error {

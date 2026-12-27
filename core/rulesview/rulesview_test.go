@@ -97,7 +97,7 @@ func TestQuestions(t *testing.T) {
 			records: []contextop.Record{sideA, sideB},
 			want: []Decision{{
 				Kind: DecisionDisagreement, Question: "Which one holds?",
-				Reason: "These rules say different things about the same word. Choose one, and the others are set aside.",
+				Reason: "These rules differ on the same word. Choose one, and the others are set aside.",
 				Options: []Option{
 					{ID: "sa", Short: contextop.ShortID("sa"), Sentence: "Write sign in, not log in.", Subject: sideA.Subject, Scope: docs, RecordedBy: claude},
 					{ID: "sb", Short: contextop.ShortID("sb"), Sentence: "Write sign on, not log in.", Subject: sideB.Subject, Scope: docs, RecordedBy: sideB.Actor},

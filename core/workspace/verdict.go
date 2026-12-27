@@ -105,7 +105,7 @@ const (
 // named, as recorded at at. The caller assigns its id.
 func GateVerdict(key ProjectKey, at time.Time, demoted []string) (Op, error) {
 	if len(demoted) == 0 {
-		return Op{}, errors.New("workspace: a verdict names the operations it demotes")
+		return Op{}, errors.New("workspace: a verdict needs the operations it demotes")
 	}
 	return GateVerdictOf(key, at, demoted, nil)
 }
@@ -135,18 +135,18 @@ func VerdictReinstates(op Op) []string { return verdictPayload(op).Reinstated }
 // caller assigns its id.
 func GateVerdictOn(key ProjectKey, at time.Time, v Verdict) (Op, error) {
 	if v.Empty() {
-		return Op{}, errors.New("workspace: a verdict names the operations it is about")
+		return Op{}, errors.New("workspace: a verdict needs the operations it is about")
 	}
 	sorted := func(ids []string) []string { return slices.Compact(slices.Sorted(slices.Values(ids))) }
 	body := gateVerdictPayload{Demoted: sorted(v.Demoted), Reinstated: sorted(v.Reinstated), Review: sorted(v.Review), Alone: sorted(v.Alone)}
 	for _, id := range body.Review {
 		if !slices.Contains(body.Demoted, id) {
-			return Op{}, fmt.Errorf("workspace: a verdict names %s as waiting for review without demoting it", id)
+			return Op{}, fmt.Errorf("workspace: a verdict lists %s as waiting for review without demoting it", id)
 		}
 	}
 	for _, id := range body.Alone {
 		if slices.Contains(body.Demoted, id) || v.By == "" {
-			return Op{}, fmt.Errorf("workspace: a verdict names %s as decided alone, and it demotes it or names nobody", id)
+			return Op{}, fmt.Errorf("workspace: a verdict lists %s as decided alone, and it demotes it or has no person", id)
 		}
 	}
 	if len(body.Reinstated) > 0 {
@@ -216,7 +216,7 @@ func WaitingBy(ops []Op) map[string]string {
 // approved them at at. The caller assigns its id.
 func GateApproval(key ProjectKey, at time.Time, reinstated []string, approvedBy string) (Op, error) {
 	if len(reinstated) == 0 || approvedBy == "" {
-		return Op{}, errors.New("workspace: an approval names the operations it puts in force and who approved them")
+		return Op{}, errors.New("workspace: an approval needs the operations it puts in force and who approved them")
 	}
 	ids := slices.Clone(reinstated)
 	slices.Sort(ids)

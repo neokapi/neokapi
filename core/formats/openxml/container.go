@@ -178,7 +178,7 @@ func parseContainer(zr *zip.Reader, cfg *Config) (*containerInfo, error) {
 	// Find main document part
 	info.mainDocumentPart = info.related("", relTypeMainDoc)
 	if info.mainDocumentPart == "" {
-		return nil, errors.New("openxml: the package names no main part in _rels/.rels")
+		return nil, errors.New("openxml: the package has no main part in _rels/.rels")
 	}
 	info.corePropsPart = info.related("", relTypeCoreProps)
 	if info.corePropsPart == "" {
@@ -200,7 +200,7 @@ func parseContainer(zr *zip.Reader, cfg *Config) (*containerInfo, error) {
 	// reader would leave out unsaid. A package may have no core properties.
 	for _, part := range append([]string{info.mainDocumentPart}, info.translatableParts...) {
 		if part != info.corePropsPart && zipFileByName(zr, part) == nil {
-			return nil, fmt.Errorf("openxml: the package names the part %s and does not hold it", part)
+			return nil, fmt.Errorf("openxml: the package refers to the part %s and does not hold it", part)
 		}
 	}
 	return info, nil

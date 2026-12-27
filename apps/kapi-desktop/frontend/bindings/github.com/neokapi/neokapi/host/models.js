@@ -4984,7 +4984,7 @@ export class DigestDrift {
         }
         if (!("line" in $$source)) {
             /**
-             * Line says what moved: `docs/ says "Quick cast" 3 times and "Quickcast"
+             * Line says what moved: `docs/ uses "Quick cast" 3 times and "Quickcast"
              * 11 times`.
              * @member
              * @type {string}

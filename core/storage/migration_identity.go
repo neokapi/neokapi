@@ -143,7 +143,7 @@ func CheckLedger(ledger string, migrations []Migration, applied []AppliedMigrati
 		}
 	}
 	if len(problems) > 0 {
-		return nil, fmt.Errorf("refusing to migrate %q: %s", ledger, strings.Join(problems, "; "))
+		return nil, fmt.Errorf("did not migrate %q: %s", ledger, strings.Join(problems, "; "))
 	}
 	return adopt, nil
 }
@@ -164,7 +164,7 @@ type NewerDatabaseError struct {
 }
 
 func (e *NewerDatabaseError) Error() string {
-	msg := fmt.Sprintf("refusing to open %q: the database is at version %d and this build knows versions up to %d: %s",
+	msg := fmt.Sprintf("did not open %q: the database is at version %d and this build supports versions up to %d: %s",
 		e.Ledger, e.Database, e.Known, ErrNewerDatabase)
 	if e.Remedy != "" {
 		msg += "; " + e.Remedy

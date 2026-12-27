@@ -52,7 +52,7 @@ func (o OverlayOrigin) Validate() error {
 	switch o.Kind {
 	case OriginPreview:
 		if o.Ref != "" {
-			return fmt.Errorf("a named preview's origin takes no reference, and this one names %q", o.Ref)
+			return fmt.Errorf("a named preview's origin takes no reference, and this one has %q", o.Ref)
 		}
 	case OriginGitHubPullRequest:
 		if !gitHubPullRequestRef.MatchString(o.Ref) {
@@ -63,7 +63,7 @@ func (o OverlayOrigin) Validate() error {
 			return fmt.Errorf("a GitLab merge request's origin is group/project!<iid>, and this one is %q", o.Ref)
 		}
 	case "":
-		return errors.New("a preview push names its overlay's origin, and this one names none: the client predates overlay origins, so update kapi and kapi-bowrain")
+		return errors.New("a preview push needs its overlay's origin, and this one has none: the client predates overlay origins, so update kapi and kapi-bowrain")
 	default:
 		return fmt.Errorf("overlay origin %q is not one of %s, %s, %s", o.Kind, OriginPreview, OriginGitHubPullRequest, OriginGitLabMergeRequest)
 	}

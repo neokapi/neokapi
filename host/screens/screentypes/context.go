@@ -137,7 +137,7 @@ type DigestUsage struct {
 	// Within is the part of the project counted, as a path prefix; empty for
 	// the whole project.
 	Within string `json:"within,omitempty"`
-	// Line says it in a sentence: `docs/ says "studio" 41 times and
+	// Line says it in a sentence: `docs/ uses "studio" 41 times and
 	// "business" twice`.
 	Line string `json:"line"`
 }

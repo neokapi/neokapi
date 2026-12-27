@@ -110,7 +110,7 @@ func resolveTextCodes(parsed, ref, restorable []model.Run, report bool) ([]model
 			out[i] = back
 			continue
 		}
-		msg := fmt.Sprintf("the text names %s, a code this edition does not hold", k)
+		msg := fmt.Sprintf("the text contains %s, a code this edition does not hold", k)
 		if report {
 			out[i] = r
 			findings = append(findings, Finding{Rule: "guard." + string(SubcodeCodesChanged), Message: msg + "; it is kept with no native form", Fails: true})
@@ -223,7 +223,7 @@ func (rc *reconciler) seq(runs []model.Run) ([]model.Run, *Error) {
 			if rc.report {
 				out[i] = r
 				rc.findings = append(rc.findings, Finding{Rule: "guard." + string(SubcodeCodesChanged),
-					Message: fmt.Sprintf("the content names %s, a %s the reference does not hold; it is kept with no native form", k, kind), Fails: true})
+					Message: fmt.Sprintf("the content contains %s, a %s the reference does not hold; it is kept with no native form", k, kind), Fails: true})
 				continue
 			}
 			return nil, &Error{Code: CodeUnsupported, Capability: "synthesize:" + codeKindName(r), Field: "runs",
@@ -306,7 +306,7 @@ func fillCode(r, held model.Run) (model.Run, *Error) {
 		k, _ := keyOf(r)
 		return &Error{Code: CodeUnsupported, Capability: "set_attribute", Field: "runs",
 			Expected: fmt.Sprint(want), Found: fmt.Sprint(got),
-			Message: fmt.Sprintf("%s has %s %v; the payload says %v. Change an attribute with set_attribute", k, field, want, got)}
+			Message: fmt.Sprintf("%s has %s %v; the payload has %v. Change an attribute with set_attribute", k, field, want, got)}
 	}
 	check := func(field, got, want string) *Error {
 		if got != "" && got != want {

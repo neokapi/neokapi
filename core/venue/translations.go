@@ -48,7 +48,7 @@ func ProtoToTranslation(p *pb.SyncTranslation) (FileTranslation, error) {
 		return t, fmt.Errorf("decode the language of a translation in %s: %w", t.Item, err)
 	}
 	if t.Item == "" || t.Unit == "" || t.Key.Locale == "" {
-		return t, fmt.Errorf("a translation in %q names no text or no language", t.Item)
+		return t, fmt.Errorf("a translation in %q has no text or no language", t.Item)
 	}
 	t.Edition = segmentsToEdition(p.GetContent())
 	return t, nil

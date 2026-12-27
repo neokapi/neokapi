@@ -2611,7 +2611,7 @@
                 "usage": "max parallel files (0 = auto)"
               },
               "context": {
-                "usage": "What the model is told about a block besides the block itself (none, key, neighbours)"
+                "usage": "What the model receives about a block besides the block itself (none, key, neighbours)"
               },
               "context-window": {
                 "usage": "Blocks either side to send as reference (with context: neighbours)"

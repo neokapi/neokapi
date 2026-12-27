@@ -152,7 +152,7 @@ func (ix *seqIndex) resolveSpan(sel Selection, path model.RunPath, field string)
 		}
 		start, end = ix.ownOffset(sel.Range.Start), ix.ownOffset(sel.Range.End)
 	default:
-		return 0, 0, nil, &Error{Code: CodeInvalid, Field: field, Message: "names its text by exactly one of find, start and end, or range"}
+		return 0, 0, nil, &Error{Code: CodeInvalid, Field: field, Message: "takes exactly one of find, start and end, or range"}
 	}
 	if err != nil {
 		return 0, 0, nil, err
@@ -220,7 +220,7 @@ func notInText(seq []model.Run, find string, p parsedFind, path model.RunPath, f
 	e := &Error{Code: CodeNotFound, Field: field + "/find", Message: notInSequence(find, path, seq),
 		Searched: &Searched{Path: path, Text: model.RunsEditText(seq)}}
 	if k, ok := unknownToken(p, seq); ok {
-		e.Message = fmt.Sprintf("%q names %s, a code %s does not hold", find, k, searchedName(path))
+		e.Message = fmt.Sprintf("%q contains %s, a code %s does not hold", find, k, searchedName(path))
 		return e
 	}
 	var branches []string

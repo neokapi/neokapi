@@ -174,7 +174,7 @@ func (c *Config) ApplyMap(values map[string]any) error {
 				case "target":
 					c.TargetColumn = n
 				default:
-					return fmt.Errorf("columns: unknown role %q (want key, source, target)", role)
+					return fmt.Errorf("columns: unknown role %q (expected key, source, target)", role)
 				}
 			}
 		case "comment_columns":

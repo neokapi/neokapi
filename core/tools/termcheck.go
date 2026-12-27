@@ -74,7 +74,7 @@ func (c *TermCheckConfig) Validate() error {
 			return fmt.Errorf("term-check: term rule %d has no term", i)
 		}
 		if rule.Replacement == "" && !rule.DoNotTranslate {
-			return fmt.Errorf("term-check: term rule %d (%q) has no replacement: a rule here says what to use INSTEAD, so both halves are required", i, rule.Term)
+			return fmt.Errorf("term-check: term rule %d (%q) has no replacement: a rule here needs both the term and its replacement", i, rule.Term)
 		}
 	}
 	return nil
@@ -648,7 +648,7 @@ func TermCheckCanaries(cfg *TermCheckConfig) ([]check.Canary, string) {
 		}
 	}
 	if len(canaries) == 0 {
-		return nil, "no term rule names a required translation or a do-not-translate term"
+		return nil, "no term rule has a required translation or a do-not-translate term"
 	}
 	return canaries, ""
 }

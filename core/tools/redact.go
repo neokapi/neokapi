@@ -86,12 +86,12 @@ func (c *RedactConfig) Validate() error {
 		switch d {
 		case DetectRules, DetectEntities:
 		default:
-			return fmt.Errorf("redact: unknown detector %q (want %q or %q)", d, DetectRules, DetectEntities)
+			return fmt.Errorf("redact: unknown detector %q (expected %q or %q)", d, DetectRules, DetectEntities)
 		}
 	}
 	for _, et := range c.EntityTypes {
 		if _, ok := redaction.NormalizeEntityCategory(et); !ok {
-			return fmt.Errorf("redact: unknown entity category %q (want one of: %s)", et, strings.Join(redaction.EntityCategories, ", "))
+			return fmt.Errorf("redact: unknown entity category %q (expected one of: %s)", et, strings.Join(redaction.EntityCategories, ", "))
 		}
 	}
 	return nil

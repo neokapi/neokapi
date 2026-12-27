@@ -86,8 +86,8 @@ func (t *AIEntityExtractTool) NotRead() []string {
 
 // What can go wrong with an extractor, as NotRead writes it.
 const (
-	unansweredByModel  = "the model gave no answer"
-	unansweredByFinder = "the recognizer gave no answer"
+	unansweredByModel  = "the model returned no result"
+	unansweredByFinder = "the recognizer returned no result"
 	failedFinder       = "the recognizer failed"
 	partlyRead         = "the recognizer did not read the whole text"
 )

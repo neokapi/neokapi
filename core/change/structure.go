@@ -49,11 +49,11 @@ func (r *applyRun) planStructural(p *docPlan, i int) {
 	case *DeleteBlock:
 		key := op.At.Block
 		if !op.At.Edition.IsZero() {
-			r.refuse(i, &Error{Code: CodeInvalid, Field: "at/edition", Message: "delete_block removes a block with every edition; it names no edition"})
+			r.refuse(i, &Error{Code: CodeInvalid, Field: "at/edition", Message: "delete_block removes a block with every edition, so it takes no edition"})
 			return
 		}
 		if key == "" {
-			r.refuse(i, &Error{Code: CodeInvalid, Field: "at/block", Message: "delete_block names no block"})
+			r.refuse(i, &Error{Code: CodeInvalid, Field: "at/block", Message: "delete_block needs a block"})
 			return
 		}
 		p.deletes[key] = i
@@ -88,7 +88,7 @@ func (r *applyRun) planInsert(p *docPlan, i int, body *InsertBlock) bool {
 	switch {
 	case name == "":
 		r.refuse(i, &Error{Code: CodeInvalid, Field: "name",
-			Message: fmt.Sprintf("a %s document names each block by its key; give the new block one in name", p.info.Format)})
+			Message: fmt.Sprintf("a %s document has a key for each block; give the new block one in name", p.info.Format)})
 		return false
 	case name == anchor:
 		r.refuse(i, &Error{Code: CodeInvalid, Field: "name", Message: fmt.Sprintf("the new block %s cannot sit beside itself", name)})
@@ -169,7 +169,7 @@ func (p *docPlan) buildInsert(body *InsertBlock) (map[model.EditionKey][]model.R
 		}
 		if _, dup := out[at.Canonical()]; dup {
 			return nil, &Error{Code: CodeInvalid, Field: "editions/" + keyText(k),
-				Message: fmt.Sprintf("editions names edition %s twice", editionLabel(nb, k))}
+				Message: fmt.Sprintf("editions has edition %s twice", editionLabel(nb, k))}
 		}
 		out[at.Canonical()] = ed.Runs
 	}
@@ -375,7 +375,7 @@ func (p *docPlan) deletePrecondition(b *model.Block, body *DeleteBlock) (*Error,
 		ek := b.EditionKeyOf(k)
 		if _, dup := named[ek]; dup {
 			return &Error{Code: CodeInvalid, Field: "if_match/" + text,
-				Message: fmt.Sprintf("if_match names edition %s twice", editionLabel(b, ek))}, nil
+				Message: fmt.Sprintf("if_match has edition %s twice", editionLabel(b, ek))}, nil
 		}
 		named[ek] = body.IfMatch[text]
 	}
@@ -383,7 +383,7 @@ func (p *docPlan) deletePrecondition(b *model.Block, body *DeleteBlock) (*Error,
 	own := b.EditionKeyOf(model.EditionKey{})
 	if _, ok := named[own]; !ok {
 		return &Error{Code: CodeInvalid, Field: "if_match/" + keyTextOf(b, own),
-			Message: fmt.Sprintf("if_match names no revision of block %s's own edition %s; read the block and send the revision it reports", key, editionLabel(b, own))}, nil
+			Message: fmt.Sprintf("if_match has no revision for block %s's own edition %s; read the block and send the revision it reports", key, editionLabel(b, own))}, nil
 	}
 	for _, k := range slices.SortedFunc(maps.Keys(named), compareKeys) {
 		want := named[k]

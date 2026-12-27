@@ -246,7 +246,7 @@ func (w *Writer) regionBlocks(refs []string) []*model.Block {
 
 // The reasons patchRegion refuses an edit of a Word paragraph.
 var (
-	errEditNotPlaced         = errors.New("kapi cannot tell which text of the file this paragraph is; change it in Word")
+	errEditNotPlaced         = errors.New("kapi cannot find this paragraph in the file; change it in Word")
 	errEditMovesCodes        = errors.New("the edit adds, moves or removes formatting, or an object such as a picture or a line break; edit only the words beside it, or change this paragraph in Word")
 	errEditBesideTranslation = errors.New("a drawing or a field holds this change and a translation; write the change first, then translate")
 	errEditHasNoRoom         = errors.New("kapi cannot add text at this place of the paragraph; add it in Word")

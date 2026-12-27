@@ -242,7 +242,7 @@ func validateTerms(add func(field, msg string), base string, terms []TermRule) {
 	for i, t := range terms {
 		f := fmt.Sprintf("%s[%d]", base, i)
 		if strings.TrimSpace(t.Term) == "" && strings.TrimSpace(t.Replacement) == "" {
-			add(f+".term", "the rule names neither a term to avoid nor a replacement to use")
+			add(f+".term", "the rule has neither a term to avoid nor a replacement to use")
 		}
 	}
 }

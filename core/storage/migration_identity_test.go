@@ -213,7 +213,7 @@ func TestMigrate_RefusesADatabaseANewerReleaseMigrated(t *testing.T) {
 
 		err := storage.Migrate(db, "t_migrations", code)
 		require.ErrorIs(t, err, storage.ErrNewerDatabase)
-		assert.Contains(t, err.Error(), "the database is at version 4 and this build knows versions up to 3")
+		assert.Contains(t, err.Error(), "the database is at version 4 and this build supports versions up to 3")
 		assert.Contains(t, err.Error(), "update kapi to a release at least as new as the one that wrote "+db.Path())
 	})
 }
@@ -239,5 +239,5 @@ func TestCheck_RefusesANewerLedgerWithoutMigrating(t *testing.T) {
 	require.NoError(t, err)
 	err = storage.Check(t.Context(), db, "t_migrations", code)
 	require.ErrorIs(t, err, storage.ErrNewerDatabase)
-	assert.Contains(t, err.Error(), "the database is at version 2 and this build knows versions up to 1")
+	assert.Contains(t, err.Error(), "the database is at version 2 and this build supports versions up to 1")
 }

@@ -477,7 +477,7 @@ func (e *HeldError) Error() string {
 	case HoldUnplaced:
 		why = "entity-extract named a value kapi cannot find in the text, so kapi did not send it"
 	case HoldUnread:
-		why = "entity-extract did not look at the text, so nothing says what to withhold, and kapi did not send it"
+		why = "entity-extract did not look at the text, so what to withhold is not known, and kapi did not send it"
 	}
 	if len(e.Places) == 0 {
 		return why

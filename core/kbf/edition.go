@@ -211,7 +211,7 @@ func ReadKey(text string) (model.EditionKey, error) {
 	}
 	language, dims := model.SplitEditionKey(text)
 	if strings.TrimSpace(language) == "" {
-		return model.EditionKey{}, fmt.Errorf("kbf: edition key %q names no language", text)
+		return model.EditionKey{}, fmt.Errorf("kbf: edition key %q has no language", text)
 	}
 	tone, channel, err := model.EditionKeyDimensions(dims)
 	if err != nil {

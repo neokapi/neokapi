@@ -61,7 +61,7 @@ var (
 // name when a block follows it, or when what follows it is no edition.
 func ParseRef(s string) (Ref, error) {
 	if s == "" {
-		return Ref{}, errorf(CodeInvalid, "a reference names a document: doc#block@edition")
+		return Ref{}, errorf(CodeInvalid, "a reference needs a document: doc#block@edition")
 	}
 	doc, block, hasBlock := strings.Cut(s, "#")
 	if !hasBlock {
@@ -76,7 +76,7 @@ func ParseRef(s string) (Ref, error) {
 	if key, edition, ok := strings.CutLast(block, "@"); ok {
 		k, err := model.ParseEditionKey(edition)
 		if err != nil || edition == "" {
-			return Ref{}, errorf(CodeInvalid, "%q names no edition after its @; write an @ inside a block key as %%40", s)
+			return Ref{}, errorf(CodeInvalid, "%q has no edition after its @; write an @ inside a block key as %%40", s)
 		}
 		block, r.Edition = key, k
 	}

@@ -95,7 +95,7 @@ func (a *GitHubApp) SetAPIBase(u string) error {
 		return fmt.Errorf("github api url %q: %w", u, err)
 	}
 	if (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return fmt.Errorf("github api url %q: want an absolute http(s) URL such as https://<host>/api/v3", u)
+		return fmt.Errorf("github api url %q: expected an absolute http(s) URL such as https://<host>/api/v3", u)
 	}
 	a.baseURL = strings.TrimSuffix(u, "/")
 	return nil

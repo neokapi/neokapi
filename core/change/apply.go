@@ -244,7 +244,7 @@ func (w *workset) precondition(op Op) (*Error, *Current) {
 	case "", AnyRevision:
 	case model.AbsentRevision:
 		if op.Kind != KindSetContent {
-			return &Error{Code: CodeInvalid, Field: "if_match", Message: fmt.Sprintf("%s changes an edition that exists; absent names one that does not", op.Kind)}, nil
+			return &Error{Code: CodeInvalid, Field: "if_match", Message: fmt.Sprintf("%s changes an edition that exists; absent is for one that does not", op.Kind)}, nil
 		}
 		if st.startPresent {
 			return &Error{Code: CodeStale, Field: "if_match",
@@ -261,7 +261,7 @@ func (w *workset) precondition(op Op) (*Error, *Current) {
 	if w.role(st) == RoleAuthoritative {
 		if op.Basis != "" {
 			return &Error{Code: CodeInvalid, Field: "basis",
-				Message: "basis names the authoritative edition a derived edition was made from; the authoritative edition has none"}, nil
+				Message: "basis is the authoritative edition a derived edition was made from; the authoritative edition has none"}, nil
 		}
 		return nil, nil
 	}

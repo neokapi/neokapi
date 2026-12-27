@@ -246,7 +246,7 @@ func mapSlice(ctx context.Context, src Sources, cat blockstore.Catalog, req MapR
 	for _, f := range req.Where {
 		f.Axis = normalizeGroup(f.Axis)
 		if f.Axis == "" {
-			return badRequest("contextnav: a filter names an axis")
+			return badRequest("contextnav: a filter needs an axis")
 		}
 		if !axisName.MatchString(f.Axis) {
 			return badRequest("contextnav: %q is not an axis name", f.Axis)

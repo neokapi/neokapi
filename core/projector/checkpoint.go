@@ -303,7 +303,7 @@ func (p *Projector) loadTables(ctx context.Context, pkg *kpz.Package) error {
 			continue
 		}
 		if !projectionTable(t.Table) {
-			return fmt.Errorf("projector: a checkpoint names %q, which is not a projection table", t.Table)
+			return fmt.Errorf("projector: a checkpoint has %q, which is not a projection table", t.Table)
 		}
 		if err := loadRows(ctx, raw, t.Table, t.Data); err != nil {
 			return fmt.Errorf("projector: load %s: %w", t.Table, err)
@@ -311,7 +311,7 @@ func (p *Projector) loadTables(ctx context.Context, pkg *kpz.Package) error {
 	}
 	for _, part := range pkg.Checkpoint.Parts {
 		if !projectionTable(part.Table) {
-			return fmt.Errorf("projector: a checkpoint names %q, which is not a projection table", part.Table)
+			return fmt.Errorf("projector: a checkpoint has %q, which is not a projection table", part.Table)
 		}
 		data, err := p.log.Blob(ctx, part.Blob)
 		if err != nil {

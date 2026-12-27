@@ -179,7 +179,7 @@ func PlanRelink(l Layout, from string, opts RelinkOptions) (StateTransfer, error
 	}
 	keepSecrets := out.Unverified && !opts.SameProject
 	if keepSecrets {
-		out.WithheldWhy = append(out.WithheldWhy, "kapi's record cannot say this state belongs to this project, so the vault and the sync state stay; pass --same-project if it does")
+		out.WithheldWhy = append(out.WithheldWhy, "kapi's record does not show that this state belongs to this project, so the vault and the sync state stay; pass --same-project if it does")
 	}
 	keepSync, why := syncWithheld(l, root, opts)
 	if keepSync && !keepSecrets {

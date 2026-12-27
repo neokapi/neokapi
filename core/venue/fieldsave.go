@@ -447,7 +447,7 @@ type taken struct {
 func mergeFields(changes []FieldChange, of func(FieldChange) (field, bool)) (FieldMerge, error) {
 	var out FieldMerge
 	if len(changes) == 0 {
-		return out, fmt.Errorf("%w: it names no field", ErrFieldChange)
+		return out, fmt.Errorf("%w: it has no field", ErrFieldChange)
 	}
 	for _, c := range changes {
 		f, ok := of(c)

@@ -236,14 +236,14 @@ func TestBuildDigest_EstablishedOnEvidenceAndDrift(t *testing.T) {
 	require.Len(t, d.Drift, 1)
 	assert.Equal(t, 5, d.Drift[0].Rejected)
 	assert.Equal(t, 2, d.Drift[0].Before)
-	assert.Equal(t, `docs/ says "studio" 38 times and "business" 5 times`, d.Drift[0].Line)
+	assert.Equal(t, `docs/ uses "studio" 38 times and "business" 5 times`, d.Drift[0].Line)
 	assert.Equal(t, DigestThemeWords, d.Established[0].Theme)
 }
 
 func TestDigestUsageLine(t *testing.T) {
 	u := digestUsage("studio", []string{"business"}, 41, 2, "docs/")
-	assert.Equal(t, `docs/ says "studio" 41 times and "business" twice`, u.Line)
-	assert.Equal(t, `The project says "Quickcast" once`, digestUsage("Quickcast", []string{"Quick cast"}, 1, 0, "").Line)
+	assert.Equal(t, `docs/ uses "studio" 41 times and "business" twice`, u.Line)
+	assert.Equal(t, `The project uses "Quickcast" once`, digestUsage("Quickcast", []string{"Quick cast"}, 1, 0, "").Line)
 }
 
 // TestContextStandings_WhatWaitsInEveryProject: one project holds a suggestion

@@ -191,7 +191,7 @@ func decodeOp(raw json.RawMessage, ptr string) (Op, *Error) {
 	}
 	var kind Kind
 	if json.Unmarshal(kindRaw, &kind) != nil {
-		return Op{}, invalidAt(ptr+"/op", "must be a string naming the operation")
+		return Op{}, invalidAt(ptr+"/op", "must be a string with the operation")
 	}
 	spec, ok := specOf(kind)
 	if !ok || !spec.public {
@@ -254,7 +254,7 @@ func decodeOp(raw json.RawMessage, ptr string) (Op, *Error) {
 			return Op{}, err
 		}
 		if doc == "" {
-			return Op{}, invalidAt(ptr+"/doc", "names no document")
+			return Op{}, invalidAt(ptr+"/doc", "a document is required")
 		}
 		op.At = Ref{Doc: doc}
 	}
@@ -323,12 +323,12 @@ func validateBody(op Op, ptr string) *Error {
 	switch b := op.Body.(type) {
 	case *SetContent:
 		if b.Origin != nil && b.Origin.Tool == "" {
-			return invalidAt(ptr+"/origin/tool", "names no tool")
+			return invalidAt(ptr+"/origin/tool", "a tool is required")
 		}
 		return validateContent(b.Content, ptr)
 	case *ReplaceText:
 		if b.Origin != nil && b.Origin.Tool == "" {
-			return invalidAt(ptr+"/origin/tool", "names no tool")
+			return invalidAt(ptr+"/origin/tool", "a tool is required")
 		}
 		if len(b.Edits) == 0 {
 			return invalidAt(ptr+"/edits", "has no edits")
@@ -340,21 +340,21 @@ func validateBody(op Op, ptr string) *Error {
 		}
 	case *SetAttribute:
 		if b.Code == "" {
-			return invalidAt(ptr+"/code", "names no code")
+			return invalidAt(ptr+"/code", "a code is required")
 		}
 		if b.Name == "" {
-			return invalidAt(ptr+"/name", "names no attribute")
+			return invalidAt(ptr+"/name", "an attribute is required")
 		}
 	case *Mark:
 		if err := validateSelection(b.Range, ptr+"/range"); err != nil {
 			return err
 		}
 		if b.Type == "" {
-			return invalidAt(ptr+"/type", "names no type")
+			return invalidAt(ptr+"/type", "a type is required")
 		}
 	case *Annotate:
 		if b.Type == "" {
-			return invalidAt(ptr+"/type", "names no annotation type")
+			return invalidAt(ptr+"/type", "an annotation type is required")
 		}
 		if b.Anchor != nil {
 			switch b.Anchor.Kind {
@@ -365,10 +365,10 @@ func validateBody(op Op, ptr string) *Error {
 		}
 	case *Unannotate:
 		if b.Type == "" {
-			return invalidAt(ptr+"/type", "names no annotation type")
+			return invalidAt(ptr+"/type", "an annotation type is required")
 		}
 		if b.ID == "" && !b.All {
-			return invalidAt(ptr+"/id", "names no annotation")
+			return invalidAt(ptr+"/id", "an annotation id is required")
 		}
 	case *InsertBlock:
 		if b.After != "" && b.Before != "" {
@@ -388,14 +388,14 @@ func validateBody(op Op, ptr string) *Error {
 				return err
 			}
 			if _, dup := canon[keyText(key)]; dup {
-				return invalidAt(at, "names edition %s a second time", keyText(key))
+				return invalidAt(at, "has edition %s a second time", keyText(key))
 			}
 			canon[keyText(key)] = b.Editions[k]
 		}
 		b.Editions = canon
 	case *DeleteBlock:
 		if len(b.IfMatch) == 0 {
-			return invalidAt(ptr+"/if_match", "names no edition revision")
+			return invalidAt(ptr+"/if_match", "at least one edition revision is required")
 		}
 		canon := make(map[string]string, len(b.IfMatch))
 		for _, k := range sortedKeys(b.IfMatch) {
@@ -408,14 +408,14 @@ func validateBody(op Op, ptr string) *Error {
 				return invalidAt(at, "%q is not a revision (r: and 16 hex digits)", b.IfMatch[k])
 			}
 			if _, dup := canon[keyText(key)]; dup {
-				return invalidAt(at, "names edition %s a second time", keyText(key))
+				return invalidAt(at, "has edition %s a second time", keyText(key))
 			}
 			canon[keyText(key)] = b.IfMatch[k]
 		}
 		b.IfMatch = canon
 	case *Native:
 		if b.Name == "" {
-			return invalidAt(ptr+"/name", "names no operation")
+			return invalidAt(ptr+"/name", "an operation name is required")
 		}
 	case *Decide:
 		switch b.Outcome {
@@ -431,7 +431,7 @@ func validateBody(op Op, ptr string) *Error {
 			return invalidAt(ptr+"/action", "action %q; one of upsert, delete", b.Action)
 		}
 		if b.Term == "" {
-			return invalidAt(ptr+"/term", "names no term")
+			return invalidAt(ptr+"/term", "a term is required")
 		}
 	case *Memory:
 		if b.Action != "add" && b.Action != "delete" {
@@ -440,13 +440,13 @@ func validateBody(op Op, ptr string) *Error {
 		for side, m := range map[string]*MemoryText{"from": &b.From, "to": &b.To} {
 			key, err := model.ParseEditionKey(m.Edition)
 			if err != nil || key.IsZero() {
-				return invalidAt(ptr+"/"+side+"/edition", "names no edition: %q", m.Edition)
+				return invalidAt(ptr+"/"+side+"/edition", "%q is not an edition key with a language", m.Edition)
 			}
 			m.Edition = keyText(key)
 		}
 	case *Recipe:
 		if b.Path == "" {
-			return invalidAt(ptr+"/path", "names no field of kapi.yaml")
+			return invalidAt(ptr+"/path", "a field of kapi.yaml is required")
 		}
 	}
 	return nil
@@ -480,7 +480,7 @@ func validateSelection(s Selection, ptr string) *Error {
 		forms++
 	}
 	if forms != 1 {
-		return invalidAt(ptr, "names its text by exactly one of find, start and end, or range")
+		return invalidAt(ptr, "takes exactly one of find, start and end, or range")
 	}
 	if s.Occurrence < 0 {
 		return invalidAt(ptr+"/occurrence", "counts from 1")
@@ -504,10 +504,10 @@ func decodeRef(raw json.RawMessage, ptr string) (Ref, *Error) {
 		return Ref{}, err
 	}
 	if w.Doc == "" {
-		return Ref{}, invalidAt(ptr+"/doc", "names no document")
+		return Ref{}, invalidAt(ptr+"/doc", "a document is required")
 	}
 	if w.Block == "" {
-		return Ref{}, invalidAt(ptr+"/block", "names no block")
+		return Ref{}, invalidAt(ptr+"/block", "a block is required")
 	}
 	k, err := model.ParseEditionKey(w.Edition)
 	if err != nil {
@@ -529,7 +529,7 @@ func checkPathStepJSON(raw json.RawMessage, ptr string) *Error {
 	if len(raw) > 0 && raw[0] != '{' {
 		var i int
 		if err := json.Unmarshal(raw, &i); err != nil {
-			return invalidAt(ptr, "a path step is a run index or an object naming a plural form or a select case")
+			return invalidAt(ptr, "a path step is a run index or an object with a plural form or a select case")
 		}
 		return nil
 	}
@@ -538,7 +538,7 @@ func checkPathStepJSON(raw json.RawMessage, ptr string) *Error {
 		return err
 	}
 	if len(obj) != 1 {
-		return invalidAt(ptr, "a path step names exactly one of plural and select; this one has %d fields", len(obj))
+		return invalidAt(ptr, "a path step takes exactly one of plural and select; this one has %d fields", len(obj))
 	}
 	for _, k := range sortedKeys(obj) {
 		var name string
@@ -552,7 +552,7 @@ func checkPathStepJSON(raw json.RawMessage, ptr string) *Error {
 			}
 		case "select":
 			if name == "" {
-				return invalidAt(ptr+"/select", "names no select case")
+				return invalidAt(ptr+"/select", "a select case is required")
 			}
 		default:
 			return invalidAt(ptr+"/"+escapePointer(k), "unknown field %q; a path step takes plural or select", k)

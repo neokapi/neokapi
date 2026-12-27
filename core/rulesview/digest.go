@@ -163,7 +163,7 @@ type Usage struct {
 	// Within is the part of the project counted, as a path prefix; empty for
 	// the whole project.
 	Within string `json:"within,omitempty"`
-	// Line says it in a sentence: `docs/ says "studio" 41 times and
+	// Line says it in a sentence: `docs/ uses "studio" 41 times and
 	// "business" twice`.
 	Line string `json:"line"`
 }
@@ -203,7 +203,7 @@ type Group struct {
 // Drift is content moving away from an established rule.
 type Drift struct {
 	Rule Item `json:"rule"`
-	// Line says what moved: `docs/ says "Quick cast" 3 times and "Quickcast"
+	// Line says what moved: `docs/ uses "Quick cast" 3 times and "Quickcast"
 	// 11 times`.
 	Line string `json:"line"`
 	// Rejected is how many times the content now writes a rejected form, and
@@ -479,7 +479,7 @@ func NewUsage(preferred string, rejected []string, preferredCount, rejectedCount
 	if within != "" {
 		where = within
 	}
-	line := fmt.Sprintf("%s says %q %s", where, preferred, Times(preferredCount))
+	line := fmt.Sprintf("%s uses %q %s", where, preferred, Times(preferredCount))
 	if rejectedCount > 0 {
 		quoted := make([]string, len(rejected))
 		for i, f := range rejected {
@@ -546,7 +546,7 @@ func conflict(r contextop.Record, byID map[string]contextop.Record, taken map[st
 		c.Sides = append(c.Sides, side(other))
 	}
 	if len(c.Sides) > 1 {
-		c.Reason = "These rules say different things about the same word. Choose one, and the others are set aside."
+		c.Reason = "These rules differ on the same word. Choose one, and the others are set aside."
 	} else {
 		c.Reason = contestedByEvidenceReason(r, byID)
 		c.ByEvidence = true
@@ -586,7 +586,7 @@ func contestedByEvidenceReason(r contextop.Record, byID map[string]contextop.Rec
 			return "Its author withdrew it after a person backed it."
 		}
 	}
-	return "The evidence no longer agrees on this rule."
+	return "The evidence no longer supports this rule."
 }
 
 // Establishment reads when a rule came into force and on what, from the

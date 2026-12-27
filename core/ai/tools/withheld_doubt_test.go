@@ -30,7 +30,7 @@ import (
 // In redaction a doubt withholds. Each case is a text an extractor did not look
 // at, or did not say all about, and the name in it goes in no request.
 func TestAITranslate_WithholdsInDoubt(t *testing.T) {
-	const notRead = "entity-extract did not look at the text, so nothing says what to withhold, and kapi did not send it"
+	const notRead = "entity-extract did not look at the text, so what to withhold is not known, and kapi did not send it"
 	type block struct {
 		id   string
 		runs []model.Run
@@ -90,7 +90,7 @@ func TestAITranslate_WithholdsInDoubt(t *testing.T) {
 		"the recognizer answers for one text less": {
 			blocks: plain("Ask Ada Lovelace.", "Go on."), recognizer: answering([]ner.Response{{}}, nil),
 			left: []string{"text 1: " + notRead, "text 2: " + notRead}, batchOnly: true,
-			says: "entity-extract did not look for names in 2 texts: the recognizer gave no answer for them",
+			says: "entity-extract did not look for names in 2 texts: the recognizer returned no result for them",
 		},
 		"the model leaves the text out": {
 			blocks: plain("Go on.", "Ask Ada Lovelace."),
@@ -98,7 +98,7 @@ func TestAITranslate_WithholdsInDoubt(t *testing.T) {
 				return without(asked, "tu2")
 			},
 			left: []string{"text 2: " + notRead},
-			says: "entity-extract did not look for names in 1 text: the model gave no answer for it",
+			says: "entity-extract did not look for names in 1 text: the model returned no result for it",
 		},
 		"the model leaves the text out once": {
 			blocks: plain("Go on.", "Ask Ada Lovelace."),
@@ -116,7 +116,7 @@ func TestAITranslate_WithholdsInDoubt(t *testing.T) {
 				return append(kept, extractionBlock{BlockID: "tu9"})
 			},
 			left: []string{"text 2: " + notRead},
-			says: "entity-extract did not look for names in 1 text: the model gave no answer for it",
+			says: "entity-extract did not look for names in 1 text: the model returned no result for it",
 		},
 		"two texts have one id": {
 			blocks: []block{{"tu1", plain("Ask Ada Lovelace.")[0].runs}, {"tu1", plain("Go on.")[0].runs}},

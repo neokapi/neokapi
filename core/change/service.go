@@ -316,7 +316,7 @@ func (r *applyRun) route(ctx context.Context) error {
 			continue
 		}
 		if op.At.Doc == "" {
-			r.refuse(i, &Error{Code: CodeInvalid, Field: "at/doc", Message: fmt.Sprintf("%s names no document", op.Kind)})
+			r.refuse(i, &Error{Code: CodeInvalid, Field: "at/doc", Message: fmt.Sprintf("%s has no document", op.Kind)})
 			continue
 		}
 		if _, ok := byRaw[op.At.Doc]; !ok {
@@ -406,7 +406,7 @@ func (r *applyRun) plan(ctx context.Context, p *docPlan) {
 			why := place.Why
 			if why == "" {
 				why = fmt.Sprintf("the document holds one edition, and outside a project there is no file for another. To write it, copy %s to the file the translation goes in and edit the copy, "+
-					"or work in a project whose kapi.yaml names a target file for it", p.info.Doc)
+					"or work in a project whose kapi.yaml has a target file for it", p.info.Doc)
 			}
 			r.refuse(i, &Error{Code: CodeUnsupported, Capability: "edition",
 				Message: fmt.Sprintf("edition %s of %s has nowhere to live: %s", keyText(op.At.Edition), p.info.Doc, why)})

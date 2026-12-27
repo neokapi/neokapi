@@ -31,7 +31,7 @@ func watchPool(what string) func() {
 			buf := make([]byte, 4<<20)
 			n := runtime.Stack(buf, true)
 			panic(fmt.Sprintf("storage_oneconn: %s waited %s for the pool's only connection. "+
-				"A goroutine holds a transaction or open rows on this pool and asked it for a second session.\n\n%s",
+				"A goroutine holds a transaction or open rows on this pool and requested a second session from it.\n\n%s",
 				what, poolWait, buf[:n]))
 		}
 	}()
