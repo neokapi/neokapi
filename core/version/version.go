@@ -44,12 +44,26 @@ func IsPrerelease() bool {
 // IsDevBuild reports whether this binary was built from a working tree rather
 // than from a released tag: an unstamped build ("dev", "unknown", ""), a
 // `git describe` string that is ahead of its tag or dirty
-// ("v1.2.0-rc9-238-gb1a3033dc-dirty"), or anything that isn't a semver version
-// at all. Such a build corresponds to no published release, so the CLI must
-// never compare it against one or offer to update it.
+// ("v1.2.0-rc9-238-gb1a3033dc-dirty"), a 0.0.0 placeholder
+// ("0.0.0-dispatch.41", from a release workflow run that publishes nothing), or
+// anything that isn't a semver version at all. A release, a release candidate
+// and a published snapshot are not development builds.
+//
+// Such a build corresponds to no published release, so the CLI must never
+// compare it against one or offer to update it, and it opens no workspace that
+// is a person's own (core/dataroot.CheckBuild).
 func IsDevBuild() bool {
 	tag, dev := releaseTag(Version)
-	return dev || !isSemver(tag)
+	return dev || !isSemver(tag) || isPlaceholder(tag)
+}
+
+// isPlaceholder reports whether v is version 0.0.0, which no release has.
+func isPlaceholder(v string) bool {
+	core := strings.TrimPrefix(v, "v")
+	if i := strings.IndexAny(core, "-+"); i >= 0 {
+		core = core[:i]
+	}
+	return core == "0.0.0"
 }
 
 // releaseTag strips the decorations `git describe --tags --always --dirty`

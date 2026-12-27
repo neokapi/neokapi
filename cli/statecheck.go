@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
+	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/output"
 )
@@ -24,7 +26,14 @@ import (
 // no project is resolved here, so a command such as `kapi version` reads and
 // writes nothing of the project's. A command that resolves no project, or
 // whose project does not resolve, is left to say so itself.
+//
+// It stops a development build before a command starts on a project, when the
+// build would open a person's own workspace (dataroot.CheckBuild). Its error
+// is the only one it returns.
 func CheckCommandState(cmd *cobra.Command) error {
+	if err := checkBuildForCommand(cmd); err != nil {
+		return err
+	}
 	shown := stateNoticesShown(cmd)
 	errOut := cmd.ErrOrStderr()
 	project.StateNotice = func(msg string) bool {
@@ -44,6 +53,22 @@ func CheckCommandState(cmd *cobra.Command) error {
 	// The one-time lines about this checkout's state: state kept for another
 	// folder at this location, and state an earlier kapi left inside it.
 	project.NoticeState(project.LayoutAt(filepath.Dir(path)))
+	return nil
+}
+
+// checkBuildForCommand is dataroot.CheckBuild for a command that concerns a
+// project and resolves one. Any other command goes on, and stops when it opens
+// the workspace, if it does.
+func checkBuildForCommand(cmd *cobra.Command) error {
+	if dataroot.CheckBuild() == nil {
+		return nil
+	}
+	if uses, _ := ProjectDeclaration(cmd); !uses {
+		return nil
+	}
+	if _, err := ResolveProjectPath(cmd); errors.Is(err, dataroot.ErrDevBuild) {
+		return err
+	}
 	return nil
 }
 

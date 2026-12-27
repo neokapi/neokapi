@@ -1,12 +1,14 @@
 package host
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/plugin/manifest"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/pluginhost"
@@ -180,14 +182,13 @@ func isPrerelease(version string) bool { return strings.Contains(version, "-") }
 // CheckServerPlugin refuses a plugin command that works with the project's
 // server, when the project the arguments name connects to one and the plugin
 // does not read the recipe's server block. The plugin would report that the
-// recipe names no server. Commands that use no project (PluginHint.ServerVerbs
-// leaves them out) and requests for help pass.
+// recipe names no server. It also stops a development build that would send the
+// plugin to a person's own workspace (dataroot.CheckBuild). Commands that use
+// no project (PluginHint.ServerVerbs leaves them out) and requests for help
+// pass.
 func (a *App) CheckServerPlugin(route *pluginhost.CommandRoute, args []string) error {
 	hint, ok := PluginHintFor(route.Plugin.Name())
 	if !ok || !slices.Contains(hint.ServerVerbs, route.Command.Name) {
-		return nil
-	}
-	if _, reads := readsRecipeKey(route.Plugin.Manifest, hint.RecipeKey); reads {
 		return nil
 	}
 	flag, help := scanProjectFlag(args)
@@ -195,6 +196,14 @@ func (a *App) CheckServerPlugin(route *pluginhost.CommandRoute, args []string) e
 		return nil
 	}
 	path, err := project.ResolveRecipePath(flag)
+	if errors.Is(err, dataroot.ErrDevBuild) {
+		// The plugin opens the workspace in its own process, which can be a
+		// published build. kapi stops here for a development build of its own.
+		return err
+	}
+	if _, reads := readsRecipeKey(route.Plugin.Manifest, hint.RecipeKey); reads {
+		return nil
+	}
 	if err != nil || path == "" {
 		return nil // the plugin reports a project it cannot find
 	}

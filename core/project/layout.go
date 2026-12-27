@@ -355,6 +355,9 @@ func EnsureLayout(layout Layout) error {
 		local = dir
 		NoticeState(layout)
 	}
+	if err := dataroot.AdmitBuild(local); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Join(local, WorkDirName, CacheDirName), 0o755); err != nil {
 		return fmt.Errorf("project: create %s: %w", WorkDirName, err)
 	}

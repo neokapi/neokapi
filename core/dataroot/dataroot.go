@@ -25,6 +25,9 @@ import (
 // in-repo invocation keeps out of the developer's own data.
 const EnvDir = "KAPI_DATA_DIR"
 
+// envXDGDataHome is the base directory variable Dir honours on every platform.
+const envXDGDataHome = "XDG_DATA_HOME"
+
 // dataDirName is the directory kapi owns under whichever root the platform
 // gives it.
 const dataDirName = "kapi"
@@ -51,6 +54,9 @@ const dataDirName = "kapi"
 // Outside a test binary the directory is named, not created; a caller that
 // writes there creates it. A test binary's root is created, private to its
 // user, when it is first resolved.
+//
+// A caller that opens or writes saved data under it calls AdmitBuild first,
+// which stops a development build at a person's own workspace.
 func Dir() string {
 	if dir := os.Getenv(EnvDir); dir != "" {
 		return dir
@@ -265,7 +271,7 @@ func dataDir(getenv func(string) string, goos string) string {
 	if dir := getenv(EnvDir); dir != "" {
 		return dir
 	}
-	if dir := getenv("XDG_DATA_HOME"); dir != "" {
+	if dir := getenv(envXDGDataHome); dir != "" {
 		return filepath.Join(dir, dataDirName)
 	}
 	home := homeDir(getenv, goos)

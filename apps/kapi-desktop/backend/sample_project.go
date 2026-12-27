@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
@@ -19,6 +20,9 @@ func (a *App) CreateSampleProject(name string) (*TabInfo, error) {
 	displayName, ok := sample.DisplayName[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown sample project %q", name)
+	}
+	if err := dataroot.CheckBuild(); err != nil {
+		return nil, err
 	}
 
 	home, err := userHomeDir()

@@ -25,8 +25,12 @@ the workflows export as `KAPI_SERVER_TOKEN`, beside `KAPI_SERVER_URL`.
 
 `make import-dogfood-context` pulls the context into the isolated store used by
 the prose checks, and `make l10n-context-import` pulls it for the convergence
-loop. `make l10n-context-push` shares what a local run recorded. The isolated
-store has no sign-in, so a local run of the prose checks needs
+loop. The loop's make targets run `bin/kapi`, a development build, in a data
+root of their own (`.kapi-iso/loop-data/`), so a local run uses the context it
+pulled and leaves your workspace alone. `make l10n-context-push` shares what a
+local run recorded there.
+
+The isolated store has no sign-in, so a local run of the prose checks needs
 `KAPI_SERVER_TOKEN` and `KAPI_SERVER_URL` exported; the *Reference data*
 workflow sets both, the token from the `BOWRAIN_AUTH_TOKEN` secret, which Dependabot pull requests read from
 the Dependabot secret of the same name.

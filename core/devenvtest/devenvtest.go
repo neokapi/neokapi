@@ -19,6 +19,7 @@ package devenvtest
 
 import (
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -92,6 +93,29 @@ func AnotherDataRoot(t testing.TB) string {
 	dataRoots.Store(dir, true)
 	t.Cleanup(func() { dataRoots.Delete(dir) })
 	return dir
+}
+
+// PersonsWorkspace gives the calling test a throwaway home whose default data
+// root contains a workspace a published kapi made, and returns that data root. A
+// test binary has no version, so it is a development build there and stops
+// (dataroot.CheckBuild).
+func PersonsWorkspace(t testing.TB) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("LOCALAPPDATA", "")
+	t.Setenv(dataroot.EnvAllowDevBuild, "")
+	root := dataroot.DefaultDir()
+	t.Setenv(EnvDataDir, root)
+	dir := filepath.Join(root, dataroot.WorkspacesDirName, "default")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "workspace.db"), []byte("a person's context"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
 }
 
 // EnvDataDir names the data root variable DataRoot sets (dataroot.EnvDir).

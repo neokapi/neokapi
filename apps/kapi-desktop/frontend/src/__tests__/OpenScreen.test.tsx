@@ -64,6 +64,20 @@ describe("OpenScreen", () => {
     expect(screen.queryAllByTestId("open-recent-folder")).toHaveLength(0);
   });
 
+  it("shows why the workspace could not be read in place of the recent folders", () => {
+    render(
+      <OpenScreen
+        {...props()}
+        workspace={null}
+        workspaceError={new Error("set KAPI_DATA_DIR to another directory")}
+      />,
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Your workspace could not be read");
+    expect(alert).toHaveTextContent("set KAPI_DATA_DIR to another directory");
+    expect(screen.queryByText("Recent folders appear here.")).not.toBeInTheDocument();
+  });
+
   it("lists the folders the workspace has seen and opens one", async () => {
     const p = props();
     p.workspace = workspaceOf(

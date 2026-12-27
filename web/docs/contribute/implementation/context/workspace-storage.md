@@ -1037,6 +1037,29 @@ tests finish. A released binary is not a test binary. For this reason, every
 in-repo surface that launches one sets `$KAPI_DATA_DIR` as part of the
 isolation contract.
 
+A development build does not open the data of a published one at the platform's
+default place (the
+[rule](/contribute/architecture/context/context-store-and-graph#where-the-workspace-lives)).
+`core/dataroot/devbuild.go` contains the rule, and `version.IsDevBuild`
+determines which builds it applies to: no version, `dev`, `git describe` output
+with commits after the tag or `-dirty`, a bare commit id, and the version
+`0.0.0` that a release workflow uses when it publishes nothing. Releases,
+release candidates and published snapshots are not development builds.
+
+- The mark is the file `development-build` in the data root. The data is a
+  `workspaces/`, `checkouts/` or `drafts/` directory. Installed plugins and
+  lock files do not count as data.
+- `dataroot.AdmitBuild(path)` runs before a store is opened or a state
+  directory is created: in `LocalBackend.open`, `project.EnsureLayout` and
+  `dataroot.EnsureCheckoutDir`. It also sets and removes the mark.
+- `dataroot.CheckBuild()` runs the same test and writes nothing. Project
+  resolution calls it, so a command stops before it starts on a project.
+- `KAPI_ALLOW_DEV_BUILD=1` (or `true`, `yes`) allows a development build. The
+  processes that kapi starts inherit it. It leaves the data without a mark.
+- A kapi older than this rule does not remove the mark. A workspace that a
+  development build created and only such a kapi used afterwards stays open to
+  development builds.
+
 ## Related {#related}
 
 - [The context store and graph](/contribute/architecture/context/context-store-and-graph):
