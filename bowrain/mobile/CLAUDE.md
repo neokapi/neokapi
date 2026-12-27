@@ -51,7 +51,7 @@ reads. Read that note before changing a screen.
   model is `@neokapi/kapi-format`. `scripts/check-ts-license-boundary.sh`
   fails on any crossing.
 - **Expo changes every SDK.** Check the `expo` version in `package.json` and
-  read the matching docs (`https://docs.expo.dev/versions/v58.0.0/`,
+  read the matching docs (`https://docs.expo.dev/versions/v59.0.0/`,
   `https://docs.expo.dev/llms.txt`) rather than recalling an API. The Expo
   plugin for Claude Code (`.claude/settings.json`) brings Expo's skills and MCP
   server.
