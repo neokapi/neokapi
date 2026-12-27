@@ -66,7 +66,7 @@ func NewUnpackCmd(a *App) *cobra.Command {
 state directory.
 
 --list writes nothing and reports what the archive holds. A project snapshot
-is reported as the parts "kapi pack --dry-run" names, in the same words, so
+is reported as the parts "kapi pack --dry-run" lists, in the same words, so
 comparing the two is the round-trip check. A workspace .kpz (the ad-hoc parcel
 with a working cache) instead reports its documents, locales, and whether the
 cache holds work not yet packed back.`,

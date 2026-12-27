@@ -203,7 +203,7 @@ competitor terms with their approved replacements. This is the deterministic,
 offline path: it changes only the terms the profile defines and reports each
 change; it does not call a model.
 
-A rule that names no replacement, and a match on an inflected form of a term,
+A rule with no replacement, and a match on an inflected form of a term,
 are left in place and reported under "skipped" with the term, its list and
 severity, and the reason. The exit code stays 0. Rewrite those by hand and
 verify with 'kapi voice check'.
@@ -429,7 +429,7 @@ project's store.
 The profile is written to a temporary file, your editor opens it, and what you
 save is checked the way 'kapi voice validate' checks a file. A profile that
 reads cleanly goes into the store as one recorded change, which 'kapi context
-log' shows beside everything else the project has learned. The temporary file
+log' shows beside everything else recorded in the project. The temporary file
 goes; the store holds the result.
 
 The document states the profile entire, so a section you delete is gone from the

@@ -30,8 +30,8 @@ With no -o, the result is written to standard output. With no FILE, or "-",
 standard input is read.
 
 Converting to a binary format (.docx, .idml, …) writes a binary document, so
-when standard output is a terminal that is refused rather than streamed at it.
-Pass -o FILE, redirect stdout, or ask for it explicitly with "-o -". Redirected
+kconv does not write one to a terminal. When standard output is a terminal,
+pass -o FILE, redirect stdout, or ask for it explicitly with "-o -". Redirected
 or piped output is never touched.
 
 Several files convert in one run. Give -o a directory (a trailing slash, or a
@@ -44,8 +44,8 @@ A conversion to the input's own format (.docx to .docx, .json to .json) writes
 the document back through that format's writer and its skeleton, for every
 format kapi can write. A conversion to another format rebuilds the document
 from the content model; a document converted to json or yaml becomes a list of
-its blocks. A format kapi reads and cannot write (docling) is refused as a
-target, and a format it writes and cannot read (mo) is refused as an input.`,
+its blocks. A format kapi reads and cannot write (docling) is rejected as a
+target, and a format it writes and cannot read (mo) is rejected as an input.`,
 		Example: `  kconv report.docx --to md
   kconv report.dclg.xml -o report.html
   kconv scan.docling.JSON --to html

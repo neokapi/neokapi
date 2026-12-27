@@ -33,62 +33,62 @@ input. 'kapi apply --schema' prints its JSON Schema, and 'kapi apply --schema
 OP' the schema of operation OP alone (set_content, replace_text, set_attribute,
 and so on).
 
-Each content operation names what it changes in "at" ({"doc", "block",
-"edition"}, the "ref" kapi inspect prints for a block) and the revision it read
-in "if_match" (the block's "rev"). set_content gives an edition new content, in
+In each content operation, "at" is the content to change ({"doc", "block",
+"edition"}, the "ref" kapi inspect prints for a block) and "if_match" is the
+revision you read (the block's "rev"). set_content gives an edition new content, in
 the placeholder text a read shows or as runs, and with "if_match": "absent"
 creates an edition. replace_text changes text inside an edition by find, by
 code-point offsets or by run positions, and keeps the inline codes and plurals
-around it. Offsets and run positions name the edition as it was read, even
+around it. Offsets and run positions refer to the edition as it was read, even
 after an earlier operation of the change set changed it; a find matches the
 text as the earlier operations left it. A change set with no operation changes
-nothing. An operation whose edition moved since it was read is refused as
-stale with the current content. An edit that would drop, invent or unbalance an
-inline code, or flatten a plural or select, is refused as guard. When any
-operation is refused, nothing in the change set is written. An operation on the
-translation a bilingual file (XLIFF, PO) holds names its language as the
-edition, and a PO catalog is read in the one language the change set names.
+nothing. When the edition changed since it was read, the operation is rejected
+as stale, with the current content. An edit that would drop, invent or
+unbalance an inline code, or flatten a plural or select, is rejected as guard.
+When any operation is rejected, nothing in the change set is written. To change
+the translation in a bilingual file (XLIFF, PO), give its language as the
+edition; a PO catalog is read in the one language used in the change set.
 
 decide records a review decision on the revision a person read. term, memory
 and recipe write a term, a content-memory pair or a field of kapi.yaml into the
 project, after the content they refer to. kapi apply records every change as
-the person or agent the environment names (see 'kapi help growing-context').
-That holds for a change set a run printed with --print-ops too: the "origin"
-its operations state (the tool that produced a translation) is not kept, and
-kapi apply says so in one line.
-A decision other than prereview, a term, a content-memory pair and a field of kapi.yaml
-are a person's: run from an agent's shell they are refused.
+made by the person or agent set in the environment (see 'kapi help
+growing-context'). That holds for a change set a run printed with --print-ops
+too: the "origin" in its operations (the tool that produced a translation) is
+not kept, and kapi apply prints one line about it.
+Only a person may send a decision other than prereview, a term, a content-memory
+pair or a field of kapi.yaml: from an agent's shell they are rejected.
 
 A code comment is a block of its source file, keyed as 'kapi check' and 'kapi
 inspect' report it (func/Parse), in Go and in the languages a comment plugin
 reads. set_content rewrites it with its new prose in "text", without comment
 markers, and "if_match" is the comment's "rev" from kapi inspect. Every byte
 outside the comment stays as it is, the result must parse, and the language's
-formatter must agree; what was written is checked again and its findings are
-reported, and a failing one exits 3 unless --gate report is given. Running that
-formatter runs code the project controls, so kapi asks once per project, in a
-terminal, and records the answer. A change set edits code comments or
+formatter must leave it unchanged; what was written is checked again and its
+findings are reported, and a failing one exits 3 unless --gate report is given.
+Running that formatter runs code the project controls, so kapi prompts you once
+per project, in a terminal, and records the answer. A change set edits code comments or
 documents, never both.
 
-Inside a project a document is named by its project-relative path. A file
-outside the project is named by its absolute path, as kapi inspect names it, and
+Inside a project, "doc" is the project-relative path of the document. For a
+file outside the project it is the absolute path, as kapi inspect prints it, and
 a change set that edits one edits nothing in the project. Outside a project a
-document holds one edition, in the language its file or directory names
+document holds one edition, in the language of its file or directory name
 (locales/nb.json, or docs/de/guide.md beside docs/en/guide.md), which a read
 prints in each ref, else English; --out FILE writes the one
 edition a change set adds to it, a translation, to FILE.
 
 --dry-run computes and checks the change set, writes nothing, and prints a diff
-per document. --gate report lands a change whose findings would otherwise
-refuse it, for a person who has read them. --json prints the result
+per document. --gate report lands a change that would otherwise be rejected for
+its findings, for a person who has read them. --json prints the result
 (kapi.change-result/v1), also for a change set that does not decode, whose
 result carries the error. --print-ops prints the change set as decoded, with
 its defaults filled in, and applies nothing.
 
 Exit status: 0 when the change set applied or previewed; 2 when it does not
-decode or contradicts itself; 3 when an operation was refused, and nothing was
+decode or contradicts itself; 3 when an operation was rejected, and nothing was
 written, when the change landed in part, or when the check of a written code
-comment failed; 5 when a backend did not answer.`,
+comment failed; 5 when a backend did not respond.`,
 		Example: `  kapi inspect docs/guide.md --jsonl | write-the-edits | kapi apply
   kapi apply change.json
   kapi apply change.json --dry-run
@@ -126,12 +126,12 @@ comment failed; 5 when a backend did not answer.`,
 	}
 	f := cmd.Flags()
 	f.BoolVar(&dryRun, "dry-run", false, "compute and check the change set, print a diff per document, and write nothing")
-	f.StringVar(&gate, "gate", "", "what a failing finding the change introduces does: enforce (refuse it, the default) or report (land it with its findings; a person's choice)")
+	f.StringVar(&gate, "gate", "", "what a failing finding the change introduces does: enforce (reject it, the default) or report (land it with its findings; a person's choice)")
 	f.BoolVar(&asJSON, "json", false, "print the result as JSON (kapi.change-result/v1)")
-	f.BoolVar(&schema, "schema", false, "print the JSON Schema of a change set, or of the one operation named (kapi apply --schema set_attribute), and exit")
+	f.BoolVar(&schema, "schema", false, "print the JSON Schema of a change set, or of one operation (kapi apply --schema set_attribute), and exit")
 	f.BoolVar(&printOps, "print-ops", false, "print the change set as decoded, with its defaults filled in, and apply nothing")
-	f.StringVar(&out, "out", "", "outside a project, the file to write the one edition the change set adds to a document (a translation of it); inside one, the target in kapi.yaml names it")
-	f.StringVarP(&a.FormatFlag, "format", "f", "", "format of every document the change set names (default: what kapi.yaml binds, else auto-detect)")
+	f.StringVar(&out, "out", "", "outside a project, the file to write the one edition the change set adds to a document (a translation of it); inside one, the target in kapi.yaml sets the file")
+	f.StringVarP(&a.FormatFlag, "format", "f", "", "format of every document in the change set (default: what kapi.yaml binds, else auto-detect)")
 	a.AddEngineFlag(f)
 	a.AddEncodingFlag(f, "", "charset the input is read in and the output written in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)")
 	inPlaceFlag = RegisterInPlace(f, "keep a copy of each file the change set replaces, with the SUFFIX given (--in-place=.bak)")

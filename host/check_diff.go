@@ -73,7 +73,7 @@ func oneDiffSource(named ...string) error {
 		return nil
 	}
 	last := len(named) - 1
-	return fmt.Errorf("%s and %s each name a diff; pass one", strings.Join(named[:last], ", "), named[last])
+	return fmt.Errorf("%s and %s each give a diff; pass one", strings.Join(named[:last], ", "), named[last])
 }
 
 // diffSourceFromFlags reads the diff named by --diff-file, --diff-against,

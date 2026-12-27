@@ -78,7 +78,7 @@ func newTermsImportCmd(a *App) *cobra.Command {
 An import adds to the terms store and removes nothing. A CSV row adds its
 translation to the concept with the same source term, so a list for each
 language can be imported in turn. A term the store has already is changed where
-the file says something else about it. A term you take out of a file stays in the
+the file has something else about it. A term you take out of a file stays in the
 store: give it another status there to retire it.`,
 		Example: "  kapi terms import terms.csv -s en -t fr --header\n  kapi terms import vocab.csv -s en --monolingual --header\n  kapi terms import terms.tbx --format tbx\n  kapi terms import house-style.csv -s en --monolingual --advisory\n  kapi terms import seeds/terms.json",
 		Args:    cobra.ExactArgs(1),

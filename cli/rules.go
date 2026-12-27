@@ -26,7 +26,7 @@ func NewRulesCmd(a *App) *cobra.Command {
 measures and patterns. An assistant suggests a rule when it finds one in your
 files. Checks report a suggestion, and none fails on it until you keep it.
 
-With suggestions waiting, kapi rules asks about each one in turn: which form
+With suggestions waiting, kapi rules prompts for each one in turn: which form
 the project should use, or whether to keep it. Before you answer, it shows what
 keeping it does: how many blocks a check then reports, and where the rule
 applies.
@@ -76,7 +76,7 @@ kapi context review records the same decisions for an assistant.`,
 				return decideRulesByFlag(cmd, a, decide, later)
 			}
 			if use != "" || cmd.Flags().Changed("advisory") {
-				return errors.New("--use and --advisory change what --keep or --choose names: name it with --keep or --choose")
+				return errors.New("--use and --advisory change a kept rule: give it with --keep or --choose")
 			}
 			view, err := a.DecideRules(cmd.Context(), host.RulesRequest{Project: projectPath})
 			if err != nil {
@@ -109,7 +109,7 @@ kapi context review records the same decisions for an assistant.`,
 
 // addRulesDecideFlags adds the flags a keep takes.
 func addRulesDecideFlags(cmd *cobra.Command) {
-	cmd.Flags().String("use", "", "with one --keep or --choose: the form the rule says to write")
+	cmd.Flags().String("use", "", "with one --keep or --choose: the form writers should use")
 	cmd.Flags().Bool("advisory", false, "with a keep: the rule reports without failing a check (--advisory=false makes it fail)")
 	cmd.Flags().String("note", "", "why")
 }
@@ -155,7 +155,7 @@ func newRulesListCmd(a *App) *cobra.Command {
 		Use:   "list",
 		Short: "List the rules in force and the suggestions waiting",
 		Long: `List every rule the project keeps, one line each, grouped as names, words,
-tone and suggested. Each line says where the rule comes from (the terms store,
+tone and suggested. Each line shows where the rule comes from (the terms store,
 the voice profile, or who kept it and when) and, for a rule narrowed to part
 of the project, where it applies. The id at the end of a line is what
 kapi rules keep, drop and narrow take.
@@ -185,7 +185,7 @@ func newRulesKeepCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "keep <id>",
 		Short: "Keep a suggestion as a rule",
-		Long: `Keep the suggestion an id names as a rule, the same as answering k in
+		Long: `Keep the suggestion with this id as a rule, the same as pressing k in
 kapi rules. --use picks the form a name is kept as.`,
 		Example: "  kapi rules keep 0n794e2gk7\n  kapi rules keep 0n794e2gk7 --use \"Sign in\"",
 		Args:    cobra.ExactArgs(1),
@@ -210,7 +210,7 @@ func newRulesDropCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "drop <id>",
 		Short: "Set a suggestion or a kept rule aside",
-		Long: `Set aside the suggestion or rule an id names, the same as answering n in
+		Long: `Set aside the suggestion or rule with this id, the same as pressing n in
 kapi rules. A kept rule stops applying at once and is taken back out of the
 terms store. The decision is recorded beside the one it replaces, so the log
 keeps both.`,
@@ -233,13 +233,13 @@ keeps both.`,
 func newRulesNarrowCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "narrow <id> --to <collection|folder>",
-		Short: "Limit a kept rule to one collection, named directly or by a folder",
-		Long: `Limit a kept rule to one collection. Name the collection, or a folder: a
-folder names the collection its files belong to, and the rule then holds in
-that whole collection. The rule holds at the profile, channel and coordinates
+		Short: "Limit a kept rule to one collection, given by name or by a folder",
+		Long: `Limit a kept rule to one collection. Give the collection, or a folder: a
+folder stands for the collection its files belong to, and the rule then holds
+in that whole collection. The rule holds at the profile, channel and coordinates
 the collection sits at, and in every collection that shares them. A folder
-whose files sit at the project's own point has no coordinate to tell it
-apart, and kapi says so.`,
+whose files sit at the project's own point has no coordinate to set it
+apart, and kapi rejects it.`,
 		Example: "  kapi rules narrow 0n794e2gk7 --to docs\n  kapi rules narrow 0n794e2gk7 --to web/src",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

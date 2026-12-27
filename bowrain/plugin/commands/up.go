@@ -61,7 +61,7 @@ workspace's voice profiles by name; kapi.yaml states whether one is bound).
             server stays up to date.
 
   --redraft keep or redraft the project's AI translations made with an older
-            prompt before the run starts. It decides for the whole project
+            prompt before the run starts. It applies to the whole project
             and needs the manage-project permission. Without it the
             project's "When the AI prompt changes" setting applies.
 

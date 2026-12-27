@@ -168,7 +168,7 @@ func (s *llmSegmenter) Segment(ctx context.Context, runs []model.Run, loc model.
 		return nil, fmt.Errorf("llm segmentation: %w", err)
 	}
 	if resp == nil {
-		return nil, errors.New("llm segmentation: the model gave no answer")
+		return nil, errors.New("llm segmentation: the model returned no result")
 	}
 
 	var result chunkResult

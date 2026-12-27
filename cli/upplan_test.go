@@ -305,7 +305,7 @@ func TestUpPlan_ProducedUnitsTheCorpusCannotFillAreWorkWhenAPassRuns(t *testing.
 	assert.Contains(t, plan, "the pass drafts them")
 	run, err := runUp(t, processOnlyApp(t), recipe)
 	require.NoError(t, err, run)
-	assert.Contains(t, run, "plan: 1 block(s) missing · drafting 2 block(s) the content memory does not answer")
+	assert.Contains(t, run, "plan: 1 block(s) missing · drafting 2 block(s) with no match in the content memory")
 	_, _, ai := runCounts(t, run)
 	assert.Equal(t, 3, ai, "the pass drafted the new unit and the two the corpus cannot fill: %s", run)
 }

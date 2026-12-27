@@ -104,7 +104,7 @@ func RedactFileAtIngest(
 		return err
 	}
 	if vaultPath == "" {
-		return errors.New("redaction is enabled but no vault path was given: refusing to redact without somewhere to keep the originals")
+		return errors.New("redaction is enabled but no vault path was given: kapi does not redact without a place to keep the originals")
 	}
 	if err := ensureVaultDir(vaultPath); err != nil {
 		return err

@@ -86,7 +86,7 @@ func TestFormatPlanLine_PricesTheRedraft(t *testing.T) {
 			name: "produced units the content memory does not answer are named and priced",
 			plan: UpPlanOutput{FlowDrafts: true, Totals: UpPlanScope{Unanswered: 3, AIRemaining: 3, TokenEstimate: 12}},
 			contains: []string{
-				"drafting 3 block(s) the content memory does not answer",
+				"drafting 3 block(s) with no match in the content memory",
 				"3 AI", "≈12 tokens",
 			},
 			absent: []string{"missing", "stale"},
@@ -96,7 +96,7 @@ func TestFormatPlanLine_PricesTheRedraft(t *testing.T) {
 			plan: UpPlanOutput{Totals: UpPlanScope{Stale: 2, Unanswered: 1, MemoryExact: 1, OutOfReach: 2}},
 			contains: []string{
 				"2 stale block(s): their source reads differently now than when the translation was made",
-				"1 block(s) the content memory does not answer",
+				"1 block(s) with no match in the content memory",
 				"1 recycled", "2 left as they are: this run drafts nothing",
 			},
 			absent: []string{"drafting"},
@@ -104,8 +104,8 @@ func TestFormatPlanLine_PricesTheRedraft(t *testing.T) {
 		{
 			name:     "nothing to do says so",
 			plan:     UpPlanOutput{},
-			contains: []string{"every block has a committed target the content memory answers"},
-			absent:   []string{"stale", "does not answer"},
+			contains: []string{"every block has a committed target with a match in the content memory"},
+			absent:   []string{"stale", "no match in"},
 		},
 	}
 	for _, tc := range tests {

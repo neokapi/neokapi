@@ -40,7 +40,7 @@ One push is one transaction on the server. Beside the content it carries:
 
   - the translations the project's files already have, for the texts the server
     has no translation of. It never replaces one the server has;
-  - the declared structure: the collections kapi.yaml names, the point each
+  - the declared structure: the collections in kapi.yaml, the point each
     occupies in the project's context space, and the voice governing it;
   - terminology edits, when the project is claimed into a workspace. Ordinary
     edits (definitions, notes, proposed terms, non-governed relations) apply
@@ -51,26 +51,26 @@ One push is one transaction on the server. Beside the content it carries:
     yet. Push first reads what other members shared, and sends nothing when
     it cannot read it.
 
-The server applies all of it or none of it. A refused terminology edit or
+The server applies all of it or none of it. A rejected terminology edit or
 ledger operation leaves the content where it was, and the push report lists
 each part. The command ends once the server has applied the push, and fails
-with the reason when the server refuses it. After 15 minutes it stops waiting
-and says so: 'kapi status' then shows what became of the push.
+with the reason when the server rejects it. After 15 minutes it stops waiting
+and prints a note: 'kapi status' then shows what became of the push.
 
 Collections are created on first push, unchanged content is a no-op, and a
 changed voice lands as a new version with server-side edits archived rather
-than overwritten. A collection kapi.yaml no longer names is reported, never
+than overwritten. A collection that is no longer in kapi.yaml is reported, never
 deleted.
 
 The project settings in kapi.yaml go along when this checkout has taken what
-the server holds. Otherwise the push leaves the server's and says so.
+the server holds. Otherwise the push leaves the server's and prints a note.
 --replace-settings sends yours in their place.
 
 --preview pushes the content alone into an overlay stream over main: no
 translations, structure, terminology, context or decisions travel with it. The server
 recycles translations from content memory and checks them. Drafting with
 AI is off unless the pull request opts in with the bowrain:draft label, or
-a member turns it on through the stream API. Name the overlay with --stream,
+a member turns it on through the stream API. Set the overlay with --stream,
 or with --pr for a GitHub pull request (its overlay is pr/<n>). In a pull or
 merge request's CI job the overlay is named after the request.`,
 	RunE: runPush,
@@ -106,7 +106,7 @@ func runPush(cmd *cobra.Command, args []string) error {
 		return pluginhost.ErrPreviewCarriesNoSettings
 	}
 	if pushPR != "" && !pushPreview {
-		return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
+		return errors.New("--pr is for a --preview push, and this push is not a preview")
 	}
 	if pushPreview {
 		t, err := overlay.Resolve(cmd.Context(), proj.Root, pushStream, pushPR)
@@ -333,8 +333,8 @@ func init() {
 	pushCmd.Flags().BoolVar(&pushForce, "force", false, "Re-upload everything, even unchanged blocks")
 	pushCmd.Flags().BoolVar(&pushDryRun, "dry-run", false, "Show what would be uploaded without sending")
 	pushCmd.Flags().StringVar(&pushStream, "stream", "", "Target stream (default: auto-detect from git/CI)")
-	pushCmd.Flags().BoolVar(&pushPreview, "preview", false, "Push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: name it with --stream or --pr (default: the pull or merge request of the CI job)")
+	pushCmd.Flags().BoolVar(&pushPreview, "preview", false, "Push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: set it with --stream or --pr (default: the pull or merge request of the CI job)")
 	pushCmd.Flags().StringVar(&pushPR, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
-	pushCmd.Flags().BoolVar(&pushReplaceSettings, "replace-settings", false, "Send the languages, rules and other project settings in kapi.yaml in place of the server's, also when this checkout never took those; --dry-run names what they replace")
+	pushCmd.Flags().BoolVar(&pushReplaceSettings, "replace-settings", false, "Send the languages, rules and other project settings in kapi.yaml in place of the server's, also when this checkout never took those; --dry-run lists what they replace")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pushCmd) })
 }

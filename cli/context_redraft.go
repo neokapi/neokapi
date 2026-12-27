@@ -20,13 +20,13 @@ its prior version in the prompt. Reviewers' notes on earlier drafts go in
 too.
 
 The draft is made by the project's own flow, in one pass over the block's
-file: the content memory and the drafts kapi keeps do not answer it, and no
+file: the content memory and the drafts kapi keeps are not used for it, and no
 other block of the file is sent to a provider. It lands where kapi up puts a
 draft, waiting for review, and the edit is recorded with the origin
 flow:redraft.
 
-Name the block by a decision, as kapi context neighbours lists it, which
-names the language too, or by its content key with --locale. --file picks
+Give the block as a decision, as kapi context neighbours lists it, which
+includes the language, or as its content key with --locale. --file picks
 the file when two files hold the same content key.`,
 		Example: "  kapi context redraft 'decision:app/en.json|berth|nb'\n" +
 			"  kapi context redraft block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --locale nb\n" +
@@ -49,7 +49,7 @@ the file when two files hold the same content key.`,
 			return output.Print(cmd, res)
 		},
 	}
-	cmd.Flags().StringP("locale", "l", "", "the language to draft the block into (a decision names its own)")
+	cmd.Flags().StringP("locale", "l", "", "the language to draft the block into (a decision includes its own)")
 	cmd.Flags().String("file", "", "the project-relative file that holds the block, when two files hold its content key")
 	cmd.Flags().Bool("local", false, "draft on this machine even when kapi.yaml declares a server")
 	AddProjectFlag(cmd)

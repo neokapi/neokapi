@@ -130,7 +130,7 @@ that one axis at a time to a value inside it, such as --point market=no, and
 				return output.Print(cmd, res)
 			}
 			if text == "" && term == "" {
-				return errors.New("say what you noticed, name the form the project uses with --term, or give --from and --to for a change")
+				return errors.New("describe what you noticed, give the form the project uses with --term, or give --from and --to for a change")
 			}
 			if suggest || advisory {
 				return errors.New("--suggest and --advisory go with a change (--from and --to); a note about a term is a suggestion already")
@@ -177,7 +177,7 @@ context, newest first.
 
 Each line carries an id, when it happened, who did it, what it was about and
 where it stands: suggested and waiting for a person, established and in force,
-contested by another rule it names, or withdrawn, dropped or reset.
+contested by another rule, or withdrawn, dropped or reset.
 
 "--session this" is an assistant reading back what its own run recorded, which
 is how it ends a task report. Narrow the list with --status to see what is
@@ -186,7 +186,7 @@ id to see that rule or fact and every decision about it, the history Kapi
 Desktop's Explore shows for it.
 
 Text output lists the 50 most recent operations and counts the rest, unless
---limit names a number. --all lists every operation; --json always carries
+you set --limit. --all lists every operation; --json always carries
 every operation.`,
 		Example: "  kapi context log --session this\n" +
 			"  kapi context log --status suggested\n" +
@@ -258,13 +258,13 @@ func newContextResetCmd(a *App) *cobra.Command {
 assistant's session started, before a date or a moment, or before one entry in
 "kapi context log".
 
-Everything recorded from that point on is set aside: it stops answering, and
+Everything recorded from that point on is set aside: it no longer applies, and
 the project's terms, approved wording and voice are rebuilt as they stood.
 Nothing is erased. What was set aside stays in the log, and the reset is
 recorded too, so a later reset to before it brings everything back.
 
 To change your mind about one rule, decide again in "kapi context review"
-instead. --dry-run says what a reset would set aside without doing it.`,
+instead. --dry-run lists what a reset would set aside without doing it.`,
 		Example: "  kapi context reset --before s0ab4e399\n" +
 			"  kapi context reset --before 2026-10-01 --dry-run\n" +
 			"  kapi context reset --before 0n794e2gk7 --note \"back to before the import\"",
@@ -293,7 +293,7 @@ instead. --dry-run says what a reset would set aside without doing it.`,
 	}
 	cmd.Flags().String("before", "", "the point to go back to: an agent session, a date (2006-01-02) or instant, or an id from kapi context log")
 	_ = cmd.MarkFlagRequired("before")
-	cmd.Flags().Bool("dry-run", false, "say what the reset would set aside without recording it")
+	cmd.Flags().Bool("dry-run", false, "list what the reset would set aside without recording it")
 	cmd.Flags().String("note", "", "why")
 	AddProjectFlag(cmd)
 	return cmd
@@ -333,7 +333,7 @@ func pointFrom(values []string) (map[string]string, error) {
 			return nil, fmt.Errorf("--point takes axis=value, such as --point market=no, not %q", v)
 		}
 		if held, twice := out[name]; twice && held != value {
-			return nil, fmt.Errorf("--point names %s twice (%s and %s): a note holds at one value per axis", name, held, value)
+			return nil, fmt.Errorf("--point sets %s twice (%s and %s): a note holds at one value per axis", name, held, value)
 		}
 		out[name] = value
 	}

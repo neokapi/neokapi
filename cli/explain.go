@@ -27,12 +27,12 @@ With no path, ` + v + ` prints the project: the files kapi reads, the blocks in
 them, the rules in force, the findings kapi check reports, and the
 suggestions waiting for you in kapi rules. The first run on a project with
 no rules files the patterns in its files as suggestions. Inside a project,
-kapi with no command prints the same. The last line names the next step: the
+kapi with no command prints the same. The last line shows the next step: the
 first of deciding the suggestions, fixing what fails, connecting an assistant
 and sharing the rules that is left, or kapi check once all are done.
 
-With a path, ` + v + ` prints the file's blocks in order, each one named the way
-kapi check and kapi inspect name it. A finding is marked with carets under the
+With a path, ` + v + ` prints the file's blocks in order, with the same names
+as in kapi check and kapi inspect. A finding is marked with carets under the
 words it is about, and the rules that hold in the file follow the blocks. A
 file the project does not read as content is shown too, without rules.
 

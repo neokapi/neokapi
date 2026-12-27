@@ -19,7 +19,7 @@ func NewConnectCmd(a *App) *cobra.Command {
 		Short:   connectShort,
 		GroupID: "work",
 		Long: `Put an assistant on this project. The assistant reads the project's rules
-through AGENTS.md and CLAUDE.md as it starts, asks 'kapi context <path>' before
+through AGENTS.md and CLAUDE.md as it starts, runs 'kapi context <path>' before
 it writes a file, and runs 'kapi check' on each file it edited.
 
 kapi connect writes what each assistant needs and lists every file as

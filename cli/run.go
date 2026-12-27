@@ -28,7 +28,7 @@ Built-in flows:
   translate-qa    Translate + quality check using AI/LLM
 
 Custom flows are defined inline in kapi.yaml under flows:, or one
-YAML file per flow in the directory kapi.yaml names with flows_dir:. A
+YAML file per flow in the directory set with flows_dir: in kapi.yaml. A
 project's flow runs in place of a built-in flow of the same name.
 
 Use -p to name the kapi.yaml to run a flow from:

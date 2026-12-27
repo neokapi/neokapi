@@ -43,18 +43,18 @@ By default the edited document is written to standard output (like sed) and the
 file stays as it is; use -i to edit files in place, optionally keeping a backup
 (-i.bak). Edits apply to the source text unless --target LOCALE selects the
 translation a bilingual file holds. An archive is edited all or nothing: when
-the edit of one member is refused, no member is written.
+the edit of one member is rejected, no member is written.
 
 Inside a kapi project (the one found from the working directory, or the one
-KAPI_PROJECT names), a file of the project is read and written as kapi apply
-reads it: named by its project-relative path, with the format kapi.yaml binds,
+set in KAPI_PROJECT), a file of the project is read and written as kapi apply
+reads it: by its project-relative path, with the format kapi.yaml binds,
 and a translation's file as that translation of its source. Any other file is
-read with the format detection finds, and a file no format claims is read as
-plain text.
+read with the format detection finds, and a file that matches no format is read
+as plain text.
 
 Editing a binary document (.docx, .idml, .epub, …) writes a binary document, so
-when standard output is a terminal that is refused rather than streamed at it.
-Use -i, redirect stdout, or pass --force. Redirected or piped output is never
+ksed does not write one to a terminal. When standard output is a terminal,
+use -i, redirect stdout, or pass --force. Redirected or piped output is never
 touched.
 
 Directory arguments are walked with -R. It is spelled -R rather than -r because
