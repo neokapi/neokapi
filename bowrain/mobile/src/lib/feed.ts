@@ -111,17 +111,17 @@ export function entriesOf(data: InfiniteData<FeedPage> | undefined): FeedEntry[]
   return out;
 }
 
-/** The kind's label: Push, Run, Review. */
+/** The kind's label: Push, AI drafts, Review. */
 export function kindLabel(kind: string): string {
   return feedKindLabel(kind);
 }
 
-/** A run's outcome or a change set's step, worded; an unknown one as sent. */
+/** How a run ended or where a change stands, worded; an unknown one as sent. */
 export function stateLabel(state: string): string {
   return feedStateLabel(state);
 }
 
-/** One count with its unit: "40 blocks", "6 term rules", "90%". */
+/** One count with its unit: "40 texts", "6 term rules", "90%". */
 export function countLabel(c: FeedCount, uiLanguage: string): string {
   if (c.key === "percent") return t("{count, number}%", { count: c.n });
   return unitLabel(c.key, c.n, uiLanguage);
@@ -207,17 +207,17 @@ export function authorByline(e: FeedEntry): string | undefined {
 }
 
 /**
- * Who proposed what the entry's actor approved: "Proposed by Ana and Bo". For
+ * Who suggested what the entry's actor approved: "Suggested by Ana and Bo". For
  * their own work, that nobody else could approve it.
  */
 export function proposedByline(e: FeedEntry, uiLanguage: string): string | undefined {
   if (e.approved_alone) return t("Approved alone, as the only reviewer");
   const by = e.proposed_by ?? [];
-  if (by.length === 1 && by[0].viewer) return t("Proposed by you");
-  return proposedByNames(
-    by.flatMap((m) => m.name ?? []),
-    uiLanguage,
-  );
+  if (by.length === 1 && by[0].viewer) return t("Suggested by you");
+  const names = by.flatMap((m) => m.name ?? []);
+  return names.length > 0
+    ? t("Suggested by {names}", { names: listOf(names, uiLanguage) })
+    : undefined;
 }
 
 /** Who proposed a change that waits for review, by name; undefined for nobody known. */
@@ -243,6 +243,9 @@ export function isViewer(e: FeedEntry): boolean {
 // ("You pushed …") and "other" for anyone else. English selects on it only
 // where its verb agrees with the subject ("You are …", "Ana is …"); a
 // language whose verbs agree everywhere selects on it in every sentence.
+//
+// The feed of Bowrain web has the same words
+// (bowrain/packages/ui/src/project-feed/labels.ts): change them in both.
 
 /** Who a sentence is about: the reader or anyone else. */
 type Who = "you" | "other";
@@ -286,7 +289,7 @@ function sentenceIn(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
     case "context_change":
       return contextSentence(e, s, uiLanguage);
     case "change_set":
-      return changeSetSentence(e.state, s, e.name || t("a change set"));
+      return changeSetSentence(e.state, s, e.name);
     case "coverage_milestone": {
       const language = e.locales?.[0] ? languageLabel(e.locales[0], uiLanguage) : "";
       return t("{language} reached {percent}%", { language, percent: c.percent ?? 0 });
@@ -298,8 +301,8 @@ function sentenceIn(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
 
 function runSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
   const c = e.counts ?? {};
-  if (e.state === "failed") return tx("{actor} could not finish a run", { ...s });
-  if (e.state === "canceled") return tx("{actor} canceled a run", { ...s });
+  if (e.state === "failed") return tx("{actor} could not finish drafting", { ...s });
+  if (e.state === "canceled") return tx("{actor} stopped drafting", { ...s });
   const count = c.produced ?? 0;
   const langs = e.locales?.length ?? c.locales ?? 0;
   const language = langs === 1 && e.locales ? languageLabel(e.locales[0], uiLanguage) : undefined;
@@ -510,31 +513,36 @@ function contextSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNod
     case "attest":
       return tx("{actor} reviewed {items}", { ...s, items });
     case "propose":
-      return tx("{actor} proposed {items}", { ...s, items });
+      return tx("{actor} suggested {items}", { ...s, items });
     default:
       return tx("{actor} added {items}", { ...s, items });
   }
 }
 
-/** What happened to a change set, by its state; an unknown state reads as submitted. */
-function changeSetSentence(state: string | undefined, s: Subject, name: string): ReactNode {
+/** What somebody did with a suggested change, by the change's name where it has one. */
+function changeSetSentence(
+  state: string | undefined,
+  s: Subject,
+  name: string | undefined,
+): ReactNode {
+  const change = name ? t("“{name}”", { name }) : t("a change");
   switch (state) {
-    case "created":
-      return tx("{actor} opened {name}", { ...s, name });
     case "approved":
-      return tx("{actor} approved {name}", { ...s, name });
+      return tx("{actor} approved {change}", { ...s, change });
     case "rejected":
-      return tx("{actor} rejected {name}", { ...s, name });
+      return tx("{actor} rejected {change}", { ...s, change });
     case "merged":
-      return tx("{actor} merged {name}", { ...s, name });
+      return tx("{actor} put {change} into effect", { ...s, change });
     case "abandoned":
-      return tx("{actor} abandoned {name}", { ...s, name });
+      return tx("{actor} withdrew {change}", { ...s, change });
     case "superseded":
-      return tx("{actor} replaced {name}", { ...s, name });
+      return tx("{actor} replaced {change}", { ...s, change });
     case "returned":
-      return tx("{name} waits for approval again", { name });
+      return name
+        ? tx("“{name}” waits for approval again", { name })
+        : t("A change waits for approval again");
     default:
-      return tx("{actor} submitted {name} for review", { ...s, name });
+      return tx("{actor} suggested {change}", { ...s, change });
   }
 }
 
@@ -544,7 +552,7 @@ function stoppedSentence(reason: string, s: Subject): ReactNode | undefined {
     case "needs_credits":
       return tx("{actor} stopped because the workspace is out of AI credits", { ...s });
     case "needs_ai_key":
-      return tx("{actor} stopped because the workspace's AI provider refused the request", {
+      return tx("{actor} stopped because the workspace's AI provider rejected the request", {
         ...s,
       });
     case "rate_limited":
@@ -632,7 +640,7 @@ function subjectOf(e: FeedEntry, actor: ReactNode | undefined): Subject {
 
 /**
  * What happened, as one sentence with its subject in it: "Ana pushed 40
- * blocks to main", "You proposed 6 term rules". With no actor given, the
+ * texts to main", "You suggested 6 term rules". With no actor given, the
  * sentence names them as `actorName` does and is a string, for an
  * accessibility label; a node given as the actor, such as the name in bold,
  * is drawn inside the sentence.
@@ -643,33 +651,23 @@ export function entrySentence(e: FeedEntry, uiLanguage: string, actor?: ReactNod
   return sentenceIn(e, subjectOf(e, actor), uiLanguage);
 }
 
-/** The sentence of a folded card: "Ana ran 3 times". */
+/**
+ * The sentence of a folded card. Several pushes are counted; several runs or
+ * context changes read as one that did all of it: "Ana drafted 9 translations".
+ */
 export function foldedSentence(card: FeedCard, uiLanguage: string): string;
 export function foldedSentence(card: FeedCard, uiLanguage: string, actor: ReactNode): ReactNode;
 export function foldedSentence(card: FeedCard, uiLanguage: string, actor?: ReactNode): ReactNode {
-  const lead = card.entries[0];
-  const s = subjectOf(lead, actor);
+  const entry = cardEntry(card);
+  const s = subjectOf(entry, actor);
   const count = card.entries.length;
-  if (count >= 2) {
-    switch (lead.kind) {
-      case "push":
-        return tx(
-          "{actor} pushed {count, plural, one {{count, number} time} other {{count, number} times}}, {texts, plural, one {{texts, number} text} other {{texts, number} texts}}",
-          { ...s, count, texts: cardEntry(card).counts.blocks ?? 0 },
-        );
-      case "convergence_activity":
-        return tx(
-          "{count, plural, one {{actor} ran {count, number} time} other {{actor} ran {count, number} times}}",
-          { ...s, count },
-        );
-      case "context_change":
-        return tx(
-          "{count, plural, one {{actor} made {count, number} context change} other {{actor} made {count, number} context changes}}",
-          { ...s, count },
-        );
-    }
+  if (entry.kind === "push" && count >= 2) {
+    return tx(
+      "{actor} pushed {count, plural, one {{count, number} time} other {{count, number} times}}, {texts, plural, one {{texts, number} text} other {{texts, number} texts}}",
+      { ...s, count, texts: entry.counts.blocks ?? 0 },
+    );
   }
-  return sentenceIn(lead, s, uiLanguage);
+  return sentenceIn(entry, s, uiLanguage);
 }
 
 /** The name a card shows for its actor: "You" for the reader's own entries. */
@@ -708,7 +706,7 @@ function objectOf(e: FeedEntry, uiLanguage: string): string | undefined {
   }
 }
 
-/** The row's primary line: "Push · main", "Run · converged", "nb · 90%". */
+/** The row's primary line: "Push · main", "AI drafts · finished", "nb · 90%". */
 export function entryTitle(e: FeedEntry, uiLanguage: string): string {
   if (e.kind === "coverage_milestone" && e.locales?.[0]) {
     const pct = e.counts.percent;
