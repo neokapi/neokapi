@@ -87,7 +87,8 @@ reads. Read that note before changing a screen.
   (`Grouped.tsx`), the offline line and the feed cards.
 - `src/lib/`: the session (`auth.tsx`, `callback.ts`), the query client and
   the server responses it keeps on the device (`queryClient.ts`), the check
-  that the server can be reached (`reachability.ts`), the decision
+  that the server can be reached (`reachability.ts`), the cards loaded
+  ahead (`loadAhead.ts`), the decision
   queue (`decisions.ts`) and its own record on the device
   (`decisionStore.ts`), and what the device keeps for the person: appearance,
   the last project opened, and the profile.

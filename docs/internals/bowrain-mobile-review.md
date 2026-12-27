@@ -477,6 +477,31 @@ draft from a decision's page. Decisions on translations go through the queue
 above and work offline. A suggestions session is dealt by the server, so it
 starts once there is a connection.
 
+### Cards ahead
+
+While there is a connection, the app loads what the person reviews next
+(`src/lib/loadAhead.ts`), so a session goes on without one, also in a deck
+that was never opened. Each time the review inbox is read, and at most every
+two minutes, it loads:
+
+| | Wi-Fi | Mobile data |
+| --- | --- | --- |
+| Languages with work, the last opened project first | 3 | 1 |
+| Collections of each | 3 | 1 |
+| Cards with their documents and details, first language | 20 | 10 |
+| The same, each other language | 10 | none |
+
+Each deck comes with its first 50 cards. The requests run three at a time, 3
+seconds after the inbox was read, so the open screen loads first, and stop
+without a connection and in the background. A document that is on the phone for
+less than a day is not loaded again, and one the server refused is not asked
+for again. The documents of decided cards leave the phone. An open deck reads
+its next page while 20 cards are left.
+
+The platform reports mobile data to the app, and not iOS's Low Data Mode or
+Android's Data Saver. The screens and the loading ahead share one definition of
+each read (`src/lib/deckRead.ts`).
+
 ### A Wi-Fi without internet
 
 On a plane or in a hotel the phone reports a connection, and requests hang,
