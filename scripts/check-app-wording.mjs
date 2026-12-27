@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+//
+// Guard: the texts of the apps, the command help and the sites' own pages pass
+// kapi's plain-wording check ("the file says" describes a thing as a person).
+//
+// `make check-docs-prose` runs `kapi check` over the documentation under the
+// project's voice, which it pulls from Bowrain. The texts this guard reads are
+// in no file of that kind: the apps and the landing page hold theirs in TSX and
+// the extractor writes them to catalogs git ignores, and the pages under
+// `src/` of the two documentation sites hold theirs in <Translate>. The l10n
+// job has the catalogs on disk and no sign-in, so this guard needs neither the
+// voice nor the terms.
+//
+// It copies the texts into a throwaway project whose manifest takes
+// `defaults.wording` from the root kapi.yaml, and runs `kapi check` there. The
+// setting stays in one place, and a finding fails here exactly when it fails in
+// this repository's own project. Each run also checks one planted sentence that
+// has to fail, so a run whose setting or reader is broken cannot pass.
+//
+// Usage:
+//     node scripts/check-app-wording.mjs --kapi bin/kapi --dir DIR --surface DIR...
+//
+// Run it through `make check-app-wording` after `make l10n-extract`.
+
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// The documentation sites, whose pages mark their texts with <Translate> and
+// translate(). bowrain/web/docs is outside the pnpm workspace, so both are read
+// with the Docusaurus installed for web/.
+const SITES = ["web", "bowrain/web/docs"];
+
+const { values } = parseArgs({
+  options: {
+    kapi: { type: "string", default: "bin/kapi" },
+    dir: { type: "string" },
+    surface: { type: "string", multiple: true, default: [] },
+  },
+});
+if (!values.dir || values.surface.length === 0) {
+  console.error("usage: check-app-wording.mjs --kapi BIN --dir DIR --surface DIR...");
+  process.exit(2);
+}
+const kapi = resolve(ROOT, values.kapi);
+const work = resolve(ROOT, values.dir);
+
+function fail(message) {
+  console.error(`check-app-wording: ${message}`);
+  process.exit(1);
+}
+
+function filesUnder(dir, matches) {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && matches(e.name))
+    .map((e) => join(e.parentPath, e.name));
+}
+
+async function siteTexts() {
+  const require = createRequire(join(ROOT, "web/package.json"));
+  const core = createRequire(require.resolve("@docusaurus/core/package.json"));
+  const { extractAllSourceCodeFileTranslations, getBabelOptions } = core("@docusaurus/babel");
+  const texts = {};
+  for (const site of SITES) {
+    const files = filesUnder(join(ROOT, site, "src"), (n) => /\.[jt]sx?$/.test(n));
+    const found = await extractAllSourceCodeFileTranslations(files, getBabelOptions({ isServer: true }));
+    let count = 0;
+    for (const { sourceCodeFilePath, translations } of found) {
+      for (const [id, { message }] of Object.entries(translations)) {
+        texts[`${relative(ROOT, sourceCodeFilePath)}#${id}`] = message;
+        count++;
+      }
+    }
+    if (count === 0) fail(`no text found in ${site}/src`);
+  }
+  return texts;
+}
+
+rmSync(work, { recursive: true, force: true });
+mkdirSync(work, { recursive: true });
+
+for (const surface of values.surface) {
+  const catalogs = join(ROOT, surface, "i18n");
+  if (!existsSync(catalogs) || filesUnder(catalogs, (n) => n.endsWith(".kbf.json")).length === 0) {
+    fail(`${surface}/i18n holds no catalog. Run \`make l10n-extract\` first.`);
+  }
+  cpSync(catalogs, join(work, "apps", surface), { recursive: true });
+}
+mkdirSync(join(work, "cli"), { recursive: true });
+cpSync(join(ROOT, "host/i18n/commands.json"), join(work, "cli/commands.json"));
+cpSync(join(ROOT, "core/i18n/builtins/metadata.json"), join(work, "cli/metadata.json"));
+writeFileSync(join(work, "sites.json"), JSON.stringify(await siteTexts(), null, 2));
+const PLANTED = "planted.json";
+writeFileSync(join(work, PLANTED), JSON.stringify({ planted: "The file says which language it is in." }));
+
+// The manifest is written as JSON, which is YAML too. The two command
+// inventories are read the way the root manifest declares them.
+const yaml = createRequire(import.meta.url)("js-yaml");
+const root = yaml.load(readFileSync(join(ROOT, "kapi.yaml"), "utf8"));
+const formatOf = (collection, path) => {
+  const item = root.collections.find((c) => c.name === collection)?.content.find((i) => i.path === path);
+  if (!item) fail(`kapi.yaml has no ${path} in ${collection}`);
+  return item.format;
+};
+if (!root.defaults.wording?.fails) fail("kapi.yaml has no `defaults.wording.fails: true`");
+writeFileSync(
+  join(work, "kapi.yaml"),
+  JSON.stringify(
+    {
+      version: root.version,
+      name: "app-wording",
+      defaults: { source_language: "en", target_languages: [], wording: root.defaults.wording },
+      collections: [
+        {
+          name: "texts",
+          source_only: true,
+          content: [
+            { path: "apps/**/*.kbf.json" },
+            { path: "cli/commands.json", format: formatOf("neokapi-cli", "commands.json") },
+            { path: "cli/metadata.json", format: formatOf("neokapi-engine", "builtins/metadata.json") },
+            { path: "sites.json", format: { name: "json", config: { use_key_as_name: true } } },
+            { path: PLANTED },
+          ],
+        },
+      ],
+    },
+    null,
+    2,
+  ),
+);
+
+const run = spawnSync(kapi, ["check", "-p", join(work, "kapi.yaml"), "--json"], {
+  cwd: work,
+  encoding: "utf8",
+  maxBuffer: 1 << 28,
+});
+if (run.error) fail(`${kapi}: ${run.error.message}`);
+// 0 passed and 3 found something. Any other code means that the check did not run.
+if (run.status !== 0 && run.status !== 3) fail(`kapi check stopped with ${run.status}\n${run.stderr}${run.stdout}`);
+const report = JSON.parse(run.stdout);
+const isPlanted = (f) => f.location.file === PLANTED;
+if (!report.findings.some((f) => isPlanted(f) && f.fails)) fail("the planted sentence was not found");
+const failing = report.findings.filter((f) => f.fails && !isPlanted(f));
+for (const { message, suggestion, location } of failing) {
+  // The block of an app's text and the key of a site's are the place in the
+  // source file.
+  const place = ["sites.json", "cli/commands.json", "cli/metadata.json"].includes(location.file)
+    ? location.block
+    : `${location.file.replace(/^apps\//, "")}: ${location.block}`;
+  console.error(`${place}\n    ${message}. ${suggestion}.`);
+}
+const texts = report.target.blocks - 1;
+if (failing.length > 0) fail(`${failing.length} findings in ${texts} texts`);
+console.log(`check-app-wording: ${texts} texts passed`);

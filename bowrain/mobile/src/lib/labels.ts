@@ -843,14 +843,14 @@ export function keptBeforeText(lapsed?: { by?: string; why: string }): string | 
         : t("Kept by a member who can no longer decide about this term.");
     case "token":
       return lapsed.by
-        ? t("Kept by {name} with an API token that can't decide about this term.", {
+        ? t("Kept by {name} with an API token that no longer works for this term.", {
             name: lapsed.by,
           })
-        : t("Kept with an API token that can't decide about this term.");
+        : t("Kept with an API token that no longer works for this term.");
     case "terms":
       return lapsed.by
-        ? t("Kept by {name}, but the terms say to write this word.", { name: lapsed.by })
-        : t("Kept before, but the terms say to write this word.");
+        ? t("Kept by {name}, but this word is now the one to use.", { name: lapsed.by })
+        : t("Kept before, but this word is now the one to use.");
     default:
       return undefined;
   }

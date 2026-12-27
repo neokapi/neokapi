@@ -414,10 +414,10 @@ describe("ContextCard", () => {
       "Kept by a member who can no longer decide about this term.",
     );
     expect(keptBeforeText({ why: "token" })).toBe(
-      "Kept with an API token that can't decide about this term.",
+      "Kept with an API token that no longer works for this term.",
     );
     expect(keptBeforeText({ by: "Ada", why: "terms" })).toBe(
-      "Kept by Ada, but the terms say to write this word.",
+      "Kept by Ada, but this word is now the one to use.",
     );
     expect(keptBeforeText({ by: "Ada", why: "dates" })).toBeUndefined();
     expect(keptBeforeText()).toBeUndefined();
