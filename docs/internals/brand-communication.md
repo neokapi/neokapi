@@ -22,8 +22,8 @@ content engineer, not a prospect.
 
 ## Verbs
 
-Only people and agents say, name, know, decide, ask, answer, refuse, want,
-learn or remember. For a file, a rule, a page, a command or a server, use the
+Only people and agents say, name, know, think, understand, decide, ask, answer,
+refuse, want, learn or remember, or share something with others. For a file, a rule, a page, a command or a server, use the
 verb for what happens, or make the reader the subject.
 
 | Don't write | Write |

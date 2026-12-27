@@ -23,8 +23,8 @@ const CategoryThingAsPerson = "thing-as-person"
 
 // WordingRule states the plain-wording rule in one paragraph, for the places
 // that give a writer the rules before the text exists.
-const WordingRule = "Things do not act like people. Only people and agents say, name, know, decide, ask, answer, refuse, " +
-	"want, learn or remember. For a file, a rule, a page or a program, use the verb for what happens: " +
+const WordingRule = "Things do not act like people. Only people and agents say, name, know, think, understand, decide, ask, " +
+	"answer, refuse, want, learn or remember, or share something with others. For a file, a rule, a page or a program, use the verb for what happens: " +
 	"\"the file sets the language\", not \"the file says which language it is in\"."
 
 // WordingOptions are a project's settings for the plain-wording checker.
@@ -48,6 +48,10 @@ type personVerb struct {
 	// noun reports that a form is also a noun ("file names", "the answers"),
 	// so the checker needs an object after it.
 	noun bool
+	// withPerson reports that the verb fits a thing too, unless a person
+	// follows after "with": two programs share a cache, but only a person
+	// shares a file with a colleague.
+	withPerson bool
 }
 
 var personVerbs = []personVerb{
@@ -62,6 +66,20 @@ var personVerbs = []personVerb{
 	{base: "want", third: "wants", past: "wanted", instead: []string{"need", "require", "expect"}, noun: true},
 	{base: "learn", third: "learns", past: "learned", instead: []string{"read", "receive", "detect"}},
 	{base: "remember", third: "remembers", past: "remembered", instead: []string{"store", "keep"}},
+	{base: "forget", third: "forgets", past: "forgotten", instead: []string{"delete", "drop"}},
+	{base: "think", third: "thinks", past: "thought", instead: []string{"treat it as", "expect"}},
+	{base: "believe", third: "believes", past: "believed", instead: []string{"treat it as", "expect"}},
+	{base: "understand", third: "understands", past: "understood", instead: []string{"support", "read", "accept"}},
+	{base: "guess", third: "guesses", past: "guessed", instead: []string{"estimate", "detect"}, noun: true},
+	{base: "notice", third: "notices", past: "noticed", instead: []string{"detect", "find"}, noun: true},
+	{base: "judge", third: "judges", past: "judged", instead: []string{"check", "compare", "rate"}, noun: true},
+	{base: "insist", third: "insists", past: "insisted", instead: []string{"require"}},
+	{base: "complain", third: "complains", past: "complained", instead: []string{"report an error", "fail"}},
+	{base: "promise", third: "promises", past: "promised", instead: []string{"guarantee", "provide"}, noun: true},
+	{base: "owe", third: "owes", past: "owed", instead: []string{"need", "require"}},
+	{base: "speak", third: "speaks", past: "spoken", instead: []string{"use", "support"}},
+	{base: "talk", third: "talks", past: "talked", instead: []string{"connect", "send requests"}},
+	{base: "share", third: "shares", past: "shared", instead: []string{"send", "store", "provide"}, withPerson: true},
 }
 
 type verbForm int
@@ -314,7 +332,7 @@ func (l wordingLists) personVerbUses(tokens []wordToken) []personVerbUse {
 			continue
 		}
 		if use.form == formPast {
-			if last, ok := l.passiveByThing(tokens, i); ok {
+			if last, ok := l.passiveByThing(tokens, i); ok && !use.verb.withPerson {
 				out = append(out, personVerbUse{use, t.start, t.end, t.start, tokens[last].end})
 			}
 			continue
@@ -330,6 +348,9 @@ func (l wordingLists) personVerbUses(tokens []wordToken) []personVerbUse {
 		}
 		subject, plural, ok := l.thingSubject(tokens[:at])
 		if !ok {
+			subject, ok = l.thingBeforeInsertion(tokens[:at])
+		}
+		if !ok {
 			continue
 		}
 		// "the file names" needs a third person, "the files name" a plural and
@@ -337,7 +358,7 @@ func (l wordingLists) personVerbUses(tokens []wordToken) []personVerbUse {
 		if use.form == formBase && !plural && !aux || use.form == formThird && (plural || aux) {
 			continue
 		}
-		if use.verb.noun && !objectFollows(tokens, i) {
+		if use.verb.noun && !objectFollows(tokens, i) || use.verb.withPerson && !l.withPersonFollows(tokens, i) {
 			continue
 		}
 		out = append(out, personVerbUse{use, t.start, t.end, tokens[subject].start, t.end})
@@ -423,6 +444,31 @@ func (l wordingLists) thingSubject(tokens []wordToken) (from int, plural, ok boo
 	return start, plural, true
 }
 
+// maxInsertion is the longest insertion between commas, in words, that
+// thingBeforeInsertion steps over.
+const maxInsertion = 8
+
+// thingBeforeInsertion reports a singular thing whose verb follows an insertion
+// between commas, as in "the server, built for teams, shares", and the token it
+// opens with. A plural is left out: "in the files, for example, name the
+// language" tells the reader what to do.
+func (l wordingLists) thingBeforeInsertion(tokens []wordToken) (from int, ok bool) {
+	comma := func(t wordToken) bool { return t.kind == tokenBreak && t.text == "," }
+	end := len(tokens) - 1
+	if end < 0 || !comma(tokens[end]) {
+		return 0, false
+	}
+	open := end - 1
+	for open >= 0 && tokens[open].kind != tokenBreak {
+		open--
+	}
+	if open < 1 || !comma(tokens[open]) || end-open-1 > maxInsertion || tokens[open-1].text == "it" {
+		return 0, false
+	}
+	from, plural, ok := l.thingSubject(tokens[:open])
+	return from, ok && !plural
+}
+
 // passiveByThing reports "named by the file" at tokens[i], and the token the
 // thing ends with.
 func (l wordingLists) passiveByThing(tokens []wordToken, i int) (last int, ok bool) {
@@ -467,6 +513,23 @@ func objectFollows(tokens []wordToken, i int) bool {
 	return n.kind == tokenCode || n.kind == tokenOpaque || n.kind == tokenWord && (objectWords[n.text] || n.text == "for" && tokens[i].text != "names" && tokens[i].text != "answers")
 }
 
+// withPersonFollows reports whether the clause after the verb at tokens[i] has
+// a person after "with": "shares the terms with your team".
+func (l wordingLists) withPersonFollows(tokens []wordToken, i int) bool {
+	with := false
+	for _, t := range tokens[i+1:] {
+		if t.kind == tokenBreak && t.text != "," || t.kind == tokenWord && clauseWords[t.text] && t.text != "and" && t.text != "or" {
+			return false
+		}
+		// "the cells that share an edge with cell i" has a variable, not a person.
+		if with && t.kind == tokenWord && t.text != "i" && l.person(t.text) {
+			return true
+		}
+		with = with || t.kind == tokenWord && t.text == "with"
+	}
+	return false
+}
+
 // instead renders the fitting verbs in the form of the one they replace.
 func (u verbUse) instead() string {
 	words := make([]string, len(u.verb.instead))
@@ -505,6 +568,7 @@ func conjugate(verb string, form verbForm) string {
 
 var irregularPast = map[string]string{
 	"show": "shown", "set": "set", "have": "held", "read": "read", "control": "controlled", "keep": "kept", "give": "given",
+	"drop": "dropped", "find": "found", "send": "sent",
 }
 
 // NewPlainWordingTool creates the checker that finds things described as

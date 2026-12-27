@@ -46,7 +46,7 @@ wrongly reported as unchecked only makes the question clearer. A step that
 is skipped without a report would look checked.
 
 Each of these outputs also states that kapi checks the listed files and does
-not check what those files run or read. kapi does not guess what `npm run`,
+not check what those files run or read. It gives no estimate of what `npm run`,
 `make`, `python -m` or a `PATH` lookup will execute. To have a script
 checked, put its path in `kapi.yaml` (`command: ./tools/run.sh`).
 

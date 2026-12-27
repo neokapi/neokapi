@@ -19,9 +19,13 @@ overview: |
   | `The file says which language it is in.` | `The file sets the language.` |
   | `Each finding names its place.` | `Each finding shows its place.` |
   | `The server refuses the request.` | `The server rejects the request.` |
+  | `The app shares the terms with your team.` | `Your team uses the same terms in the app.` |
 
-  The check looks for the verbs say, tell, name, know, decide, ask, answer,
-  refuse, want, learn and remember. It reports one of them when its subject is a
+  The check looks for the verbs say, tell, name, know, think, believe,
+  understand, guess, notice, decide, judge, ask, answer, refuse, insist, want,
+  complain, promise, owe, speak, talk, learn, remember and forget. It also looks
+  for *share* when a person follows, as in "share with your team"; two programs
+  can share a cache. It reports one of them when its subject is a
   word for a part of software or a document, such as *file*, *rule*, *page* or
   *server*, or an inline code span. The same sentence about a person, a team or
   an agent is not reported.

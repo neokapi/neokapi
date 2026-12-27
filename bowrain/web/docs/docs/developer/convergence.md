@@ -192,7 +192,7 @@ more wait, it returns their number (`check_pending_blocks` in the dashboard's la
 stats) and hands the stream to the pass in `bowrain/server/shipjudge.go`. The pass
 stores each page of verdicts as it goes, and gives the next stream a turn after 30
 seconds. An advisory lock keeps one server on a stream at a time. When that server
-stops, the next read or push starts the pass again, and it judges what is left.
+stops, the next read or push starts the pass again, and it continues with what is left.
 
 **The numbers of the voice.** A row keeps the voice score, and what the findings took
 from each dimension. `GET /:id/voice/:ref/summary` adds them up by language and voice,
