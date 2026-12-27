@@ -164,19 +164,28 @@ func (s *Server) termScanBlocked(ctx context.Context, wsID, wsSlug string) (stri
 	if s.PlatformConfig == nil || s.PlatformConfig.AIProvider() == "" {
 		return scanNoAI, time.Time{}
 	}
-	if s.QuotaStore != nil && wsID != "" {
-		remaining, err := s.QuotaStore.CheckQuota(ctx, wsID)
-		if err != nil {
-			// The worker checks the limit again before it spends anything.
-			slog.WarnContext(ctx, "term scan: AI limit check failed", "workspace", wsID, "error", err)
-		} else if remaining <= 0 {
-			return scanWaitingQuota, jobs.QuotaResetsAt(time.Now())
-		}
+	if s.aiLimitSpent(ctx, wsID) {
+		return scanWaitingQuota, jobs.QuotaResetsAt(time.Now())
 	}
 	if s.insufficientPlatformCredits(ctx, wsID, "platform") {
 		return scanWaitingCredits, time.Time{}
 	}
 	return "", time.Time{}
+}
+
+// aiLimitSpent reports whether the workspace used its monthly AI limit. A
+// check that fails reports false: the worker checks the limit again before it
+// spends anything.
+func (s *Server) aiLimitSpent(ctx context.Context, wsID string) bool {
+	if s.QuotaStore == nil || wsID == "" {
+		return false
+	}
+	remaining, err := s.QuotaStore.CheckQuota(ctx, wsID)
+	if err != nil {
+		slog.WarnContext(ctx, "term scan: AI limit check failed", "workspace", wsID, "error", err)
+		return false
+	}
+	return remaining <= 0
 }
 
 // sourceConcepts counts the concepts that apply in the project with a term

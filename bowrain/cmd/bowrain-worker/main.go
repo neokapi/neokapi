@@ -715,9 +715,9 @@ func runWorker(dbURL string) error {
 		// A workspace that saved its own provider key extracts on it.
 		ProviderStore: providerStore,
 		PseudoAI:      pseudoAI,
-		// Extraction spends the platform key, so it is metered like every
-		// other AI path: the abuse cap sees each call and the credit ledger
-		// takes one deduction per job. Nil hooks (no STRIPE_SECRET_KEY)
+		// Extraction is metered like every other AI path: the abuse cap sees
+		// each call, and the credit ledger takes one deduction per job on the
+		// platform key. Nil hooks (no STRIPE_SECRET_KEY)
 		// degrade to unbilled extractions, as they do for translation.
 		BillingHooks: translationDeps.BillingHooks,
 		QuotaStore:   pgQS,
@@ -762,9 +762,11 @@ func runWorker(dbURL string) error {
 	}
 
 	// Brand-scan worker (AI brand onboarding, epic 016). Scans run on the
-	// platform provider only and deduct credits via the same billing hooks as
-	// translation, so the wiring mirrors translationDeps: nil hooks (no
-	// STRIPE_SECRET_KEY) degrade cleanly to unmetered scans.
+	// platform provider only. Jobs that propose terms run on the workspace's
+	// own provider when it has one. Work on the platform provider deducts
+	// credits via the same billing hooks as translation, so the wiring mirrors
+	// translationDeps: nil hooks (no STRIPE_SECRET_KEY) degrade cleanly to
+	// unmetered scans.
 	pgBSS, err := jobs.NewContextScanJobStore(pgdb)
 	if err != nil {
 		return fmt.Errorf("open PostgreSQL brand-scan job store: %w", err)
@@ -786,6 +788,10 @@ func runWorker(dbURL string) error {
 		ContentStore:  cs,
 		TermsResolver: translationDeps.TermsResolver,
 		TermProposals: termProposals,
+		// A workspace that saved its own provider key gets its terms proposed
+		// on it.
+		ProviderStore: providerStore,
+		PseudoAI:      pseudoAI,
 		// A completed project scan is announced, so the server proposes
 		// target terms for it. Nil without Redis, as it is for translation.
 		EventBus: translationDeps.EventBus,

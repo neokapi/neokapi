@@ -159,17 +159,43 @@ eas build --platform ios --profile production --auto-submit
 The packages the Expo SDK pins (`react`, `react-native`, Reanimated, the
 `expo-*` packages and the rest of its `bundledNativeModules.json` set) move
 together with an SDK update. Dependabot opens a pull request for `expo` alone
-and never for the others (`.github/dependabot.yml`). To finish that pull
-request, run, from `bowrain/mobile/` on its branch:
+and never for the others (`.github/dependabot.yml`).
+
+Check first that the SDK is released. A beta has an ordinary version number,
+so Dependabot proposes it like a release:
+
+```bash
+npm view expo dist-tags    # `latest` is the released SDK, `next` is the beta
+```
+
+When the pull request has a newer SDK than `latest`, leave it open until that
+SDK is released.
+
+To finish the pull request, run, from `bowrain/mobile/` on its branch:
 
 ```bash
 vp exec expo install --fix
+vp exec expo install --check
 ```
 
-It moves every pinned package to the version the new SDK expects; then run
-`vp install` at the repository root and commit. The update changes the runtime
-version, so it needs a new native build, and it ends over-the-air updates for
-the build people have installed. Merge it when that build is ready to ship.
+The first command moves the pinned packages to the versions the new SDK
+expects. It ends with an error because it cannot write to `app.config.ts`, and
+it can leave `jest-expo` where it was. The second command lists what is left:
+set that version in `package.json`, and leave `typescript` at the version this
+repository uses. Then run `vp install` at the repository root, and look for a
+second copy of React Native's own packages:
+
+```bash
+grep -oE "^  '@react-native/[a-z-]+@[0-9.]+" pnpm-lock.yaml | sort -u
+```
+
+They all belong to the same minor version as `react-native`. When
+`metro-config` and the packages it brings are older, run
+`vp exec pnpm update -r --depth Infinity --no-save @react-native/metro-config`.
+
+The update changes the runtime version, so it needs a new native build, and it
+ends over-the-air updates for the build people have installed. Merge it when
+that build is ready to ship.
 
 Updates published after the change reach people once they install the new
 build from TestFlight or the App Store.

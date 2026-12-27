@@ -71,8 +71,9 @@ function ScanWaiting({
 }
 
 /**
- * What the job proposing target terms is doing, or why it waits, in a
- * sentence, or nothing while no job runs and nothing holds one back. The
+ * What the job proposing target terms is doing, why it waits, or why the last
+ * one stopped on the workspace's own AI provider. It shows nothing while no job
+ * runs and nothing holds one back. The
  * server starts the job when a term scan completes, a target language is
  * added or a push lands.
  */
@@ -98,9 +99,17 @@ function ProposalsState({
       return <p>Term proposals wait for AI credits: this workspace has none left.</p>;
     case "no_ai":
       return <p>Term proposals wait for an AI provider: this server has none set up.</p>;
-    default:
-      return null;
   }
+  if (status === "failed" && context.proposals?.error) {
+    return (
+      <div data-testid="plan-proposals-error">
+        <p className="text-warning-ink">Term proposals stopped.</p>
+        <p>{context.proposals.error}</p>
+        <p>Term proposals start again with the next push.</p>
+      </div>
+    );
+  }
+  return null;
 }
 
 export interface ReviewPlanPanelProps {

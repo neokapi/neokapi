@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -128,11 +129,13 @@ func termExamples(ctx context.Context, cs platstore.ContentStore, project *plats
 }
 
 // executeTermProposals runs a term-proposal job: it reads the project's
-// concepts, gathers examples and asks the platform AI for each target term
-// and its other forms, in batches per language. Each batch is recorded before
-// the AI is asked (termproposal.Store.Ask), so a store that cannot keep the
-// answers costs nothing, and is billed like a scan phase, gated on a fresh
-// lease check, before its answers are filed.
+// concepts, gathers examples and asks the AI for each target term and its
+// other forms, in batches per language. The AI is the provider the workspace
+// saved for its own key, or the platform's (termProposalProvider). Each batch
+// is recorded before the AI is asked (termproposal.Store.Ask), so a store that
+// cannot keep the answers costs nothing. Its usage is recorded, and billed like
+// a scan phase when the platform's provider answered, gated on a fresh lease
+// check, before its answers are filed.
 func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob, epoch int64, req *ContextScanRequest) error {
 	project, err := deps.scanProjectRow(ctx, job.WorkspaceID, req.Project)
 	if err != nil {
@@ -181,15 +184,11 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 			slog.WarnContext(ctx, "term-proposal example walk failed", "job_id", job.ID, "error", err)
 		}
 
-		platform := activePlatform(ctx, "", deps.Platform, deps.PlatformResolver)
-		if platform == nil {
-			return errors.New("platform provider not configured")
-		}
-		prov, provKind, err := platform.Build("")
+		ai, err := termProposalProvider(ctx, deps, job)
 		if err != nil {
-			return fmt.Errorf("build platform provider: %w", err)
+			return err
 		}
-		usageModel := cmp.Or(platform.Model, provKind)
+		own := ai.Source == ProviderSourceBYO
 
 		setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressTerms, "proposing-terms")
 		byLocale := map[model.LocaleID][]termProposalTarget{}
@@ -225,8 +224,11 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 				if err := deps.TermProposals.Ask(ctx, job.WorkspaceID, job.ID, questions); err != nil {
 					return err
 				}
-				meter := &usageMeter{LLMProvider: prov}
+				meter := &usageMeter{LLMProvider: ai.LLM}
 				answers, perr := askForTerms(ctx, meter, concepts, source, loc, questions, ex)
+				if own {
+					perr = ownProviderFailure(perr)
+				}
 				summary.Asked += len(questions)
 				usage := meter.total()
 				tokens := usage.TotalTokens()
@@ -238,8 +240,13 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 					if !owner {
 						return errLeaseLost
 					}
-					recordContextScanUsage(ctx, deps, job, usageModel, usage, tokens)
-					if deps.BillingHooks != nil && job.WorkspaceID != "" {
+					// The usage on the workspace's own key counts for the AI
+					// limit, unless the provider costs nothing, and takes no
+					// credits.
+					if !own || ai.Metered() {
+						recordContextScanUsage(ctx, deps, job, ai.Model, usage, tokens)
+					}
+					if !own && deps.BillingHooks != nil && job.WorkspaceID != "" {
 						deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, tokens, "context_scan", fmt.Sprintf("%s:terms:%s:%d", job.ID, loc, summary.Asked))
 					}
 					if terr := deps.Store.AddContextScanTokens(ctx, job.ID, epoch, tokens); terr != nil {
@@ -280,6 +287,39 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 	emitContextScanLog(deps, job.ID, "info",
 		fmt.Sprintf("Proposed %d target terms for %d concept and language pairs, %d tokens", summary.Proposed, summary.Asked, totalTokens), nil)
 	return nil
+}
+
+// termProposalProvider returns the provider a term-proposal job runs on: the
+// one the workspace saved for its own key, or the platform's. A saved provider
+// that cannot be used ends the job (ownWorkspaceProvider). A job on the
+// platform's provider ends when the workspace has no credits: the server starts
+// a job for a workspace with its own key and no credits, and the key can be
+// removed before the job runs.
+func termProposalProvider(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob) (workspaceProvider, error) {
+	own, ok, err := ownWorkspaceProvider(ctx, deps.ProviderStore, deps.PseudoAI, job.WorkspaceID)
+	if err != nil || ok {
+		own.Model = cmp.Or(own.Model, string(own.Provider))
+		return own, err
+	}
+	platform := activePlatform(ctx, "", deps.Platform, deps.PlatformResolver)
+	if platform == nil {
+		return workspaceProvider{}, errors.New("platform provider not configured")
+	}
+	prov, provKind, err := platform.Build("")
+	if err != nil {
+		return workspaceProvider{}, fmt.Errorf("build platform provider: %w", err)
+	}
+	if deps.BillingHooks != nil && deps.BillingHooks.Store != nil && job.WorkspaceID != "" {
+		if remaining, err := deps.BillingHooks.Store.CheckCredits(ctx, job.WorkspaceID); err == nil && remaining <= 0 {
+			return workspaceProvider{}, service.ErrOutOfCredits
+		}
+	}
+	return workspaceProvider{
+		LLM:      prov,
+		Source:   ProviderSourcePlatform,
+		Provider: aiprovider.ProviderID(platform.Provider),
+		Model:    cmp.Or(platform.Model, provKind),
+	}, nil
 }
 
 // askForTerms asks p for the term each question's concept takes in target, and

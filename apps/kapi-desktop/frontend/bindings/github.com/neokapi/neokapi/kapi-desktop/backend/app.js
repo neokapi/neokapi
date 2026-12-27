@@ -2316,6 +2316,9 @@ export function OpenMemoryDialog() {
  * there, held in memory until a person changes something it holds (see
  * ensureRecipe). A folder the workspace knows as a project whose recipe has
  * since gone is refused, as is a folder that is gone.
+ * 
+ * A development build opens no project over a person's own workspace
+ * (dataroot.CheckBuild): the tab would show the project without its context.
  * @param {string} path
  * @returns {$CancellablePromise<$models.TabInfo | null>}
  */

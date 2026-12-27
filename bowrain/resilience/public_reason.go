@@ -20,6 +20,9 @@ const (
 	// ReasonWorkspaceAI is told when the AI provider the workspace configured
 	// refused the work (FailureWorkspaceAI).
 	ReasonWorkspaceAI = "The AI provider configured for this workspace rejected the request. Check its key, quota and model in the workspace's AI settings."
+	// ReasonWorkspaceAIUnfit is told when the AI provider the workspace
+	// configured cannot do the work (FailureWorkspaceAIUnfit).
+	ReasonWorkspaceAIUnfit = "The AI provider configured for this workspace cannot be used for this work. The model must return structured answers (JSON). Select another model or provider in the workspace's AI settings."
 	// ReasonNeedsCredits is told when the workspace ran out of credits during
 	// the work (FailureNeedsCredits).
 	ReasonNeedsCredits = "This workspace is out of credits. What was drafted is kept, and the rest continues when credits are added."
@@ -46,6 +49,8 @@ func PublicReason(class FailureClass, msg string) string {
 		return ReasonAIError
 	case FailureWorkspaceAI:
 		return ReasonWorkspaceAI
+	case FailureWorkspaceAIUnfit:
+		return ReasonWorkspaceAIUnfit
 	case FailureNeedsCredits:
 		return ReasonNeedsCredits
 	case FailureUsageLimit:

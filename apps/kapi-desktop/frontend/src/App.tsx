@@ -319,6 +319,7 @@ function AppInner() {
             {screen === "open" && (
               <OpenScreen
                 workspace={workspace}
+                workspaceError={workspaceError}
                 onChooseFolder={() => void tm.openProject()}
                 onOpenPath={(path) => void tm.openRecent(path)}
                 onTrySample={() => tm.createSampleProject("kapimart")}

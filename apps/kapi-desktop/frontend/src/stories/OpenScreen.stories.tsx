@@ -44,6 +44,16 @@ export const RecentFolders: Story = {
   args: { workspace: workspaceOf(SEVERAL_ROWS) },
 };
 
+/** The workspace could not be opened, here by a development build. */
+export const WorkspaceNotRead: Story = {
+  args: {
+    workspace: null,
+    workspaceError: new Error(
+      "this is a development build of kapi (dev), and it stopped before it opened your kapi workspace in /fakehome/.local/share/kapi. To give this build a workspace of its own, set KAPI_DATA_DIR to another directory. To open your workspace with this build, set KAPI_ALLOW_DEV_BUILD=1.",
+    ),
+  },
+};
+
 const LONG_ROW: WorkspaceProject = {
   key: "prj_long",
   name: "customer-facing-documentation-and-release-notes-for-the-enterprise-edition",

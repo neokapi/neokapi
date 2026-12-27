@@ -210,7 +210,7 @@ func TestTelemetryReporterOptedOutAttemptsNoHTTP(t *testing.T) {
 		Duration: 5 * time.Millisecond,
 	}
 	NewTelemetryReporter(&App{}, builtins)(report)
-	StartTelemetryFlush(&App{})
+	StartTelemetryFlush(&App{}, lookup["stats"])
 
 	time.Sleep(50 * time.Millisecond)
 	assert.Empty(t, bodies(), "KAPI_TELEMETRY=0 must suppress every HTTP call")
@@ -285,6 +285,26 @@ func TestTelemetryReporterEmitsFirstRunThenCommandRun(t *testing.T) {
 	require.Eventually(t, func() bool { return len(events()) == 3 }, 2*time.Second, 10*time.Millisecond)
 	assert.Equal(t, 1, countString(events(), "cli_first_run"))
 	assert.Equal(t, 2, countString(events(), "cli_command_run"))
+}
+
+// `kapi telemetry off` deletes the events that wait in the folder, so it does
+// not send them on its way in. Any other command does.
+func TestTurningTelemetryOffSendsNothing(t *testing.T) {
+	srv, bodies := telemetryTestServer(t)
+	setupReporterEnv(t, srv.URL)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root, lookup, builtins := telemetryTestTree()
+	NewTelemetryReporter(&App{}, builtins)(CommandReport{Root: root, Executed: lookup["stats"], ExitCode: ExitOK})
+	require.DirExists(t, telemetry.SpoolDir())
+
+	telemetryCmd := NewTelemetryCmd(&App{})
+	off, _, err := telemetryCmd.Find([]string{"off"})
+	require.NoError(t, err)
+	<-StartTelemetryFlush(&App{}, off)
+	assert.Empty(t, bodies(), "turning telemetry off sent the waiting events")
+
+	<-StartTelemetryFlush(&App{}, lookup["stats"])
+	assert.NotEmpty(t, bodies())
 }
 
 func TestTelemetryReporterSkipsExcludedCommands(t *testing.T) {

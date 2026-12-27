@@ -72,6 +72,15 @@ func TestIsProviderQuota(t *testing.T) {
 	}
 }
 
+// A provider the workspace configured that cannot do the work keeps its class
+// through a wrap, and gives a reason with what to change.
+func TestWorkspaceAIUnfitClass(t *testing.T) {
+	err := fmt.Errorf("extract terms: %w", fmt.Errorf("%w: %w", ErrWorkspaceAIUnfit,
+		&aiprovider.APIError{Provider: "openai", Status: 400, Body: "response_format is not supported"}))
+	assert.Equal(t, FailureWorkspaceAIUnfit, ClassifyFailure(err, false))
+	assert.Equal(t, ReasonWorkspaceAIUnfit, PublicReason(FailureWorkspaceAIUnfit, err.Error()))
+}
+
 // The workspace's own usage limit is its budget, told in its own words.
 func TestUsageLimitClass(t *testing.T) {
 	err := fmt.Errorf("workspace acme: %w", ErrUsageLimit)

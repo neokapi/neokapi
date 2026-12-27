@@ -503,13 +503,13 @@ func (s *Server) attestConceptAfterWrite(c *echo.Context, src deckSource, rv dec
 // enqueueTermProposals starts a job that proposes target terms for the
 // project's concepts, the ones ask names. It reports false with no error when
 // the platform has no job queue or no store to keep the proposals in, or the
-// workspace has no credits left, which leaves the concepts waiting for a later
-// run.
+// workspace has neither an AI key of its own nor credits, which leaves the
+// concepts waiting for a later run.
 func (s *Server) enqueueTermProposals(ctx context.Context, wsID, wsSlug string, project *platstore.Project, ask jobs.TermProposalRequest) (string, bool, error) {
 	if s.ContextScanStore == nil || s.ContextScanQueue == nil || s.TermProposals == nil || len(project.TargetLanguages) == 0 {
 		return "", false, nil
 	}
-	if s.insufficientPlatformCredits(ctx, wsID, "platform") {
+	if s.termProposalsNeedCredits(ctx, wsID) {
 		return "", false, nil
 	}
 	raw, err := json.Marshal(jobs.ContextScanRequest{
@@ -594,7 +594,7 @@ func (s *Server) HandleProposeTermTranslations(c *echo.Context) error {
 	if out.Waiting == 0 {
 		return c.JSON(http.StatusOK, out)
 	}
-	if s.insufficientPlatformCredits(ctx, wsID, "platform") {
+	if s.termProposalsNeedCredits(ctx, wsID) {
 		return c.JSON(http.StatusPaymentRequired, errInsufficientCredits)
 	}
 	jobID, started, err := s.enqueueTermProposals(ctx, wsID, c.Param("ws"), project, jobs.TermProposalRequest{Again: true})

@@ -54,12 +54,24 @@ func TestIsDevBuild(t *testing.T) {
 		{"v1.2.0-rc9", false},
 		{"1.2.0-rc.1+build.5", false},
 
+		// A published snapshot is a prerelease of its own.
+		{"1.6.0-snapshot.20261227", false},
+		{"v1.6.0-snapshot.20261227+64b8d9742", false},
+
+		// The placeholders of a build with no version of its own: a release
+		// workflow run that publishes nothing, and an unstamped package.
+		{"0.0.0", true},
+		{"0.0.0-dev", true},
+		{"0.0.0-dispatch.41", true},
+		{"v0.0.0-dispatch.41", true},
+
 		// Unstamped builds.
 		{"", true},
 		{"dev", true},
 		{"unknown", true},
 
 		// git describe: ahead of the tag, dirty, or both.
+		{"v1.5.1-20-g64b8d9742", true},
 		{"v1.2.0-rc9-238-gb1a3033dc", true},
 		{"v1.2.0-rc9-238-gb1a3033dc-dirty", true},
 		{"v1.2.0-dirty", true},

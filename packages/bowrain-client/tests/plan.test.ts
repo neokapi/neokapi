@@ -218,6 +218,25 @@ describe("planFromServer", () => {
     expect(running.context.proposalsWaiting).toBeUndefined();
     expect(running.steps[0]?.proposals).toBe("processing");
 
+    const failed = planFromServer({
+      ...server,
+      context: {
+        ...server.context,
+        proposals: {
+          id: "job-2",
+          status: "failed",
+          progress: 0,
+          created_at: "2026-11-20T00:00:00Z",
+          updated_at: "2026-11-20T00:01:00Z",
+          error: "The key was rejected.",
+        },
+      },
+    });
+    expect(failed.context.proposals).toMatchObject({
+      status: "failed",
+      error: "The key was rejected.",
+    });
+
     const waiting = planFromServer({
       ...server,
       context: {

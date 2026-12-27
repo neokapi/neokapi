@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -366,6 +367,9 @@ func (o checkOverLimits) FileOverLimits(ctx context.Context) ([]contextnav.FileO
 	_ = dir.Close()
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
+	}
+	if err := dataroot.AdmitBuild(o.path); err != nil {
+		return nil, err
 	}
 	db, err := storage.Open(o.path)
 	if err != nil {

@@ -254,7 +254,7 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 			emitExtractionLog(deps, job.StepID, "error",
 				"Extraction failed after retries: "+err.Error(),
 				map[string]string{"item": job.ItemName})
-			publishExtractionJobFailed(deps.EventBus, job, err.Error())
+			publishExtractionJobFailed(deps.EventBus, job, err)
 			return err
 		}
 		// A workspace over its AI usage limit runs nothing now. The file is
@@ -277,7 +277,7 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 			map[string]string{"item": job.ItemName})
 		// The permanent branch has ruled out retry, so this failure is the only
 		// one this job will ever have: publishing here is publishing once.
-		publishExtractionJobFailed(deps.EventBus, job, err.Error())
+		publishExtractionJobFailed(deps.EventBus, job, err)
 		return err
 	}
 
@@ -451,6 +451,9 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 		parts := storedBlocksToParts(chunk)
 		outParts, err := runToolOnParts(ctx, extractTool, parts)
 		if err != nil {
+			if resolved.Source == ProviderSourceBYO {
+				err = ownProviderFailure(err)
+			}
 			return fmt.Errorf("extract chunk %d-%d: %w", i, end, err)
 		}
 
@@ -639,8 +642,9 @@ func resolveExtractionProvider(ctx context.Context, deps *ExtractionWorkerDeps, 
 	modelName := extractionModelName(job, proj)
 
 	if providerConfigID == "" || providerConfigID == "platform" {
-		if resolved, ok, err := workspaceExtractionProvider(ctx, deps, job); err != nil || ok {
-			return resolved, err
+		own, ok, err := ownWorkspaceProvider(ctx, deps.ProviderStore, deps.PseudoAI, job.WorkspaceID)
+		if err != nil || ok {
+			return own.ResolvedProvider, err
 		}
 		// Extraction is not translation: it stays on the platform default model
 		// (a workspace's chosen translation model must not silently raise

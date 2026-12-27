@@ -468,18 +468,24 @@ not been asked for it before.
   wording to suggest, so such a reader decides nothing about it.
 - A rejection and a suggestion are published as `context.recorded` events that
   name who made them.
-- The job is the platform's, on behalf of the project. It records no person;
+- The job runs on the AI provider the workspace saved, the one its drafting
+  uses, and then takes no credits. Without one it runs on the platform's
+  provider and takes credits. It never moves from the workspace's provider to
+  the platform's.
+- It works on behalf of the project. It records no person;
   its proposals carry the identity `tool/term-proposal`, and the reviewer who
   keeps one is the person the keep is credited to.
 - It is recorded in the project property `review_term_proposal_job`. A job
   never starts while the last one is queued or processing.
-- It never starts with no platform AI provider, with the workspace over its
-  monthly AI limit, or with no AI credits left. The plan counts the waiting
+- It never starts with the workspace over its monthly AI limit. In a workspace
+  with no provider of its own it also never starts with no platform AI
+  provider or with no AI credits left. The plan counts the waiting
   pairs in `context.proposable`, carries the job in `context.proposals`, and
   says why none starts in `context.proposals_waiting` (`waiting_quota` with
   `quota_resets_at`, `waiting_credits`, `no_ai`). The context step carries the
   same as `steps[].proposals`: `queued` or `processing` while the job runs,
-  or the reason it waits.
+  or the reason it waits. When the last job failed on the workspace's provider,
+  `context.proposals.error` is the reason, and the web plan shows it.
 
 A keep writes the term with its forms, both as the card showed them or as the
 reviewer left them. A term in the reviewer's own wording is kept with the

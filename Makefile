@@ -1312,11 +1312,16 @@ build-kapi-desktop: kapi-desktop-frontend-build ## Build the Kapi Desktop app
 # $KAPI_PLUGINS_DIR left over from something else, …), so what dev mode can
 # exercise varies by developer and by day. .dev-plugins/ starts empty
 # (gitignored); place a plugin's install directory in it to test against.
-KAPI_DESKTOP_DEV_PLUGINS_ENV := KAPI_PLUGINS_DIR_ONLY=1 KAPI_PLUGINS_DIR=$(CURDIR)/$(KAPI_DESKTOP_DIR)/.dev-plugins
+#
+# The workspace is one of its own too, in .dev-data/ (gitignored), because a
+# development build does not open yours. Export KAPI_DATA_DIR to use another
+# directory, or KAPI_ALLOW_DEV_BUILD=1 to work in your own workspace.
+KAPI_DESKTOP_DEV_ENV := KAPI_PLUGINS_DIR_ONLY=1 KAPI_PLUGINS_DIR=$(CURDIR)/$(KAPI_DESKTOP_DIR)/.dev-plugins \
+	$(if $(KAPI_DATA_DIR)$(KAPI_ALLOW_DEV_BUILD),,KAPI_DATA_DIR=$(CURDIR)/$(KAPI_DESKTOP_DIR)/.dev-data)
 
-kapi-desktop-dev: kapi-desktop-frontend-deps ## Run Kapi Desktop in dev mode (hot reload)
+kapi-desktop-dev: kapi-desktop-frontend-deps ## Run Kapi Desktop in dev mode (hot reload), with a workspace of its own
 	@mkdir -p $(KAPI_DESKTOP_DIR)/.dev-plugins
-	cd $(KAPI_DESKTOP_DIR) && $(KAPI_DESKTOP_DEV_PLUGINS_ENV) wails3 dev
+	cd $(KAPI_DESKTOP_DIR) && $(KAPI_DESKTOP_DEV_ENV) wails3 dev
 
 regen-kapimart-sample: build ## Regenerate the KapiMart sample's history (targets, content memory, unit-state ledger)
 	@./apps/kapi-desktop/backend/sample/gen/regenerate.sh
@@ -1531,7 +1536,11 @@ L10N_OWNED_LANGS := $(L10N_LANGS) $(L10N_FROZEN_LANGS)
 # that a developer, a fresh clone and the derived-artifact gate all depend on.
 # Discovering no plugins is what keeps the venue local; the nightly
 # (converge-content.yml) is where the server venue runs, deliberately.
-KAPI_LOOP_ENV := KAPI_PLUGINS_DIR_ONLY=1
+#
+# bin/kapi is a development build, which does not open your workspace, so the
+# loop has a data root of its own. l10n-context-import fills it from Bowrain.
+KAPI_LOOP_DATA_DIR ?= $(or $(KAPI_DATA_DIR),$(KAPI_ISO_DIR)/loop-data/kapi)
+KAPI_LOOP_ENV := KAPI_PLUGINS_DIR_ONLY=1 KAPI_DATA_DIR=$(KAPI_LOOP_DATA_DIR)
 
 KAPI_DESKTOP_FRONTEND := $(KAPI_DESKTOP_DIR)/frontend
 BOWRAIN_APP_DIR       := bowrain/packages/app
@@ -1965,16 +1974,16 @@ app-qps: kapi-desktop-qps bowrain-app-qps bowrain-ctrl-qps bowrain-mobile-qps ##
 # pulls what that project holds that the store does not, which is what lets a fresh clone
 # converge, check and export. A second run pulls nothing, so every stage may
 # declare it.
-l10n-context-import: bin/kapi ## Pull the repository's context from Bowrain into the workspace store the loop reads
+l10n-context-import: bin/kapi ## Pull the repository's context from Bowrain into the workspace store of the loop
 	$(KAPI_LOOP_ENV) ./bin/kapi context sync --no-push
 
-l10n-context-push: bin/kapi ## Sync the context this machine recorded with the Bowrain project
+l10n-context-push: bin/kapi ## Sync the context the loop recorded with the Bowrain project
 	$(KAPI_LOOP_ENV) ./bin/kapi context sync
 
 l10n-review-export: bin/kapi l10n-context-import ## Emit disposable TMX/CSV review views of the project store → l10n/review/
 	@mkdir -p l10n/review
-	./bin/kapi memory export --format tmx -o l10n/review/tm-all.tmx
-	./bin/kapi terms export --format csv -s en -t nb -o l10n/review/terms-en-nb.csv
+	$(KAPI_LOOP_ENV) ./bin/kapi memory export --format tmx -o l10n/review/tm-all.tmx
+	$(KAPI_LOOP_ENV) ./bin/kapi terms export --format csv -s en -t nb -o l10n/review/terms-en-nb.csv
 	@echo "Review views written to l10n/review/ (gitignored, read-only: wording is decided in the ledger, not in an exported view)"
 
 # Stage 2: converge.

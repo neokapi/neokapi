@@ -37,6 +37,11 @@ const (
 	// FailureWorkspaceAI is the workspace's own AI provider failing, for a
 	// workspace that brought its own key. Its account is the customer's.
 	FailureWorkspaceAI FailureClass = "workspace_ai"
+	// FailureWorkspaceAIUnfit is work that the workspace's own AI provider
+	// cannot do (ErrWorkspaceAIUnfit): its model returns no structured
+	// answers, or the provider cannot be used on this server. Another key or a
+	// later attempt changes nothing; another model or provider does.
+	FailureWorkspaceAIUnfit FailureClass = "workspace_ai_unfit"
 	// FailureNeedsCredits is a job stopped because its workspace ran out of
 	// credits for the platform's AI account (ErrNeedsCredits). What it
 	// drafted before stays; the run holds the rest until the workspace has
@@ -56,6 +61,11 @@ var ErrNeedsCredits = errors.New("the workspace is out of credits")
 // ErrUsageLimit refuses AI work on a workspace that has used its monthly AI
 // usage limit. ClassifyFailure gives it FailureUsageLimit.
 var ErrUsageLimit = errors.New("the workspace has used its AI usage limit")
+
+// ErrWorkspaceAIUnfit marks a failure as one of FailureWorkspaceAIUnfit. The
+// caller marks it: a provider's error does not show what the work needs of the
+// provider.
+var ErrWorkspaceAIUnfit = errors.New("the workspace's AI provider cannot be used for this work")
 
 // ProviderError marks an error as one an AI provider call returned. The guard
 // every Bowrain provider sits behind (resilience/aiguard) wraps each failed
@@ -107,6 +117,9 @@ func ClassifyFailure(err error, platform bool) FailureClass {
 	}
 	if errors.Is(err, ErrUsageLimit) {
 		return FailureUsageLimit
+	}
+	if errors.Is(err, ErrWorkspaceAIUnfit) {
+		return FailureWorkspaceAIUnfit
 	}
 	if err == nil || errors.Is(err, context.Canceled) || !fromProvider(err) {
 		return FailureOwn

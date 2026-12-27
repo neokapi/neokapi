@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/storage"
 )
 
@@ -247,12 +248,16 @@ func (b *LocalBackend) Forget(_ context.Context, key ProjectKey) error {
 }
 
 // open creates dir and opens path inside it, falling back to a read-only handle
-// where the directory refuses to be written.
+// where the directory refuses to be written. A development build opens no
+// workspace that is a person's own (dataroot.AdmitBuild).
 //
 // The caller holds b.mu.
 func (b *LocalBackend) open(_ context.Context, dir, path string) (*storage.DB, error) {
 	if segment, product, found := CloudSyncedDir(b.root); found {
 		return nil, errCloudSynced(b.root, segment, product)
+	}
+	if err := dataroot.AdmitBuild(b.root); err != nil {
+		return nil, err
 	}
 	mkErr := os.MkdirAll(dir, 0o755)
 	if mkErr == nil {

@@ -1,5 +1,12 @@
 name: Docs — kapi
 
+# The title of a run has its channel, because pages-deploy.yml sees neither the
+# input of a dispatch nor the ref it built: a run started from main with
+# `ref: docs/stable` arrives there with `main` as its branch.
+run-name: >-
+  ${{ github.event_name == 'pull_request' && github.event.pull_request.title
+  || ((inputs.ref || github.ref_name) == 'docs/stable' && 'Docs — kapi (stable)' || 'Docs — kapi (next)') }}
+
 # Two channels, one site.
 #
 #   PRODUCTION  built from the `docs/stable` branch and deployed at the site

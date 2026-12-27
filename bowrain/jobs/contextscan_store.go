@@ -36,6 +36,9 @@ type ContextScanJobStore interface {
 	// owner's completed (already billed) run. Returns owner=false when the
 	// lease was lost, in which case nothing was written.
 	FailContextScanJob(ctx context.Context, id string, epoch int64, errMsg string) (owner bool, err error)
+	// SetContextScanErrorClass records the class of the failure that ends the
+	// job, before the write that ends it, while the caller holds the lease.
+	SetContextScanErrorClass(ctx context.Context, id string, epoch int64, class string) error
 	// AddContextScanTokens records usage after each billed phase while the
 	// caller holds the lease, including usage before a later phase fails.
 	AddContextScanTokens(ctx context.Context, id string, epoch int64, tokens int) error
@@ -88,7 +91,7 @@ type ContextScanJobStore interface {
 //
 // Baseline is version 3 — above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; the next migration is version 5.
+// repaired. Retired numbers are never reused; the next migration is version 6.
 var ContextScanMigrations = []storage.Migration{
 	{
 		Version:     3,
@@ -150,6 +153,14 @@ var ContextScanMigrations = []storage.Migration{
 				ON context_scan_jobs(workspace_id, created_at DESC);
 		`,
 	},
+	{
+		Version:     5,
+		Description: "the class of a scan job's failure",
+		SQL: `
+			ALTER TABLE context_scan_jobs
+				ADD COLUMN IF NOT EXISTS error_class TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }
 
 // contextScanJobStore implements ContextScanJobStore using PostgreSQL.
@@ -167,7 +178,7 @@ func NewContextScanJobStore(db *storage.PgDB) (ContextScanJobStore, error) {
 }
 
 const contextScanJobColumns = `id, workspace_id, workspace_slug, status, progress, message,
-	request, result, error, attempts, claim_epoch, tokens_used, created_at, updated_at`
+	request, result, error, error_class, attempts, claim_epoch, tokens_used, created_at, updated_at`
 
 func (s *contextScanJobStore) CreateContextScanJob(ctx context.Context, job *ContextScanJob) error {
 	now := time.Now().UTC()
@@ -212,7 +223,7 @@ func (s *contextScanJobStore) GetContextScanJob(ctx context.Context, id string) 
 	var request, result []byte
 	err := row.Scan(
 		&j.ID, &j.WorkspaceID, &j.WorkspaceSlug, &status, &j.Progress, &j.Message,
-		&request, &result, &j.Error, &j.Attempts, &j.ClaimEpoch, &j.TokensUsed,
+		&request, &result, &j.Error, &j.ErrorClass, &j.Attempts, &j.ClaimEpoch, &j.TokensUsed,
 		&j.CreatedAt, &j.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("scan brand-scan job: %w", err)
@@ -244,7 +255,7 @@ func (s *contextScanJobStore) ListContextScanJobs(ctx context.Context, workspace
 		var request, result []byte
 		if err := rows.Scan(
 			&j.ID, &j.WorkspaceID, &j.WorkspaceSlug, &status, &j.Progress, &j.Message,
-			&request, &result, &j.Error, &j.Attempts, &j.ClaimEpoch, &j.TokensUsed,
+			&request, &result, &j.Error, &j.ErrorClass, &j.Attempts, &j.ClaimEpoch, &j.TokensUsed,
 			&j.CreatedAt, &j.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan brand-scan job: %w", err)
 		}
@@ -292,6 +303,17 @@ func (s *contextScanJobStore) FailContextScanJob(ctx context.Context, id string,
 	return n == 1, nil
 }
 
+func (s *contextScanJobStore) SetContextScanErrorClass(ctx context.Context, id string, epoch int64, class string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE context_scan_jobs SET error_class = $1
+		 WHERE id = $2 AND status = 'processing' AND claim_epoch = $3`,
+		class, id, epoch)
+	if err != nil {
+		return fmt.Errorf("set the failure class of a brand-scan job: %w", err)
+	}
+	return nil
+}
+
 func (s *contextScanJobStore) AddContextScanTokens(ctx context.Context, id string, epoch int64, tokens int) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE context_scan_jobs
@@ -311,7 +333,7 @@ func (s *contextScanJobStore) CompleteContextScanJob(ctx context.Context, id str
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE context_scan_jobs
 		 SET status = 'completed', progress = 100, message = 'done',
-		     result = $1, tokens_used = GREATEST(tokens_used, $2), error = '', updated_at = NOW()
+		     result = $1, tokens_used = GREATEST(tokens_used, $2), error = '', error_class = '', updated_at = NOW()
 		 WHERE id = $3 AND status = 'processing' AND claim_epoch = $4`,
 		nullableJSON(result), tokensUsed, id, epoch)
 	if err != nil {
@@ -333,7 +355,7 @@ func (s *contextScanJobStore) ClaimContextScanJob(ctx context.Context, id string
 	var epoch int64
 	err := s.db.QueryRowContext(ctx,
 		`UPDATE context_scan_jobs
-		 SET status = 'processing', claim_epoch = claim_epoch + 1, updated_at = NOW()
+		 SET status = 'processing', claim_epoch = claim_epoch + 1, error_class = '', updated_at = NOW()
 		 WHERE id = $1 AND status = 'queued'
 		 RETURNING claim_epoch`, id).Scan(&epoch)
 	if errors.Is(err, sql.ErrNoRows) {

@@ -8,7 +8,6 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
-  lazyRouteComponent,
   Outlet,
   parseSearchWith,
   redirect,
@@ -46,6 +45,7 @@ import { passagePage, passageRouteOptions, passageSearch, signIn } from "../pass
 import type { PlatformAdapter } from "../platform";
 import { RootLayout } from "./root-layout";
 import { AuthLayout } from "./auth-layout";
+import { lazyRoute } from "./lazy-route";
 import { resolveActiveWorkspace } from "./active-workspace";
 import { WorkspaceLayout } from "./workspace-layout";
 import { inProject, projectSearch, type ProjectSearch } from "./project-scope";
@@ -283,7 +283,7 @@ const githubSetupRoute = createRoute({
     code: searchSetupState(search.code),
     state: searchSetupState(search.state),
   }),
-  component: lazyRouteComponent(() => import("./github-setup"), "GithubSetupRoute"),
+  component: lazyRoute(() => import("./github-setup"), "GithubSetupRoute"),
 });
 
 const welcomeRoute = createRoute({
@@ -492,7 +492,7 @@ const activityEntryRoute = createRoute({
   loader: loadProject,
   pendingComponent: TablePageSkeleton,
   component: byProject(
-    lazyRouteComponent(() => import("./workspace/project-feed-entry"), "ProjectFeedEntryRoute"),
+    lazyRoute(() => import("./workspace/project-feed-entry"), "ProjectFeedEntryRoute"),
     chooseProject(() => t("Activity")),
   ),
 });
@@ -505,7 +505,7 @@ const activityLedToRoute = createRoute({
     show: FEED_LED_SHOWS.find((s) => s === search.show),
   }),
   pendingComponent: TablePageSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/feed-led-to"), "FeedLedToRoute"),
+  component: lazyRoute(() => import("./workspace/feed-led-to"), "FeedLedToRoute"),
 });
 
 // One run of the drafting: how far it is, and what it waits for.
@@ -516,7 +516,7 @@ const runRoute = createRoute({
   loader: loadProject,
   pendingComponent: TablePageSkeleton,
   component: byProject(
-    lazyRouteComponent(() => import("./workspace/run"), "RunRoute"),
+    lazyRoute(() => import("./workspace/run"), "RunRoute"),
     chooseProject(() => t("Drafting")),
   ),
 });
@@ -543,7 +543,7 @@ const reviewRoute = createRoute({
   loaderDeps: projectDeps,
   loader: loadProject,
   pendingComponent: ExplorerSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/review"), "ReviewRoute"),
+  component: lazyRoute(() => import("./workspace/review"), "ReviewRoute"),
 });
 
 // ── Content ──────────────────────────────────────────────────────────────────
@@ -557,8 +557,8 @@ const documentsRoute = createRoute({
   loader: loadProject,
   pendingComponent: TablePageSkeleton,
   component: byProject(
-    lazyRouteComponent(() => import("./workspace/documents"), "DocumentsRoute"),
-    lazyRouteComponent(() => import("./workspace/documents-projects"), "DocumentsOfProjects"),
+    lazyRoute(() => import("./workspace/documents"), "DocumentsRoute"),
+    lazyRoute(() => import("./workspace/documents-projects"), "DocumentsOfProjects"),
   ),
 });
 
@@ -604,7 +604,7 @@ const passageRoute = createRoute({
   path: "p/$projectId/s/$stream/at/$",
   params: requireSplat,
   pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/document"), "DocumentRoute"),
+  component: lazyRoute(() => import("./workspace/document"), "DocumentRoute"),
   ...passageRouteOptions,
 });
 
@@ -612,7 +612,7 @@ const translateRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "p/$projectId/s/$stream/translate/$",
   params: requireSplat,
-  component: lazyRouteComponent(() => import("./workspace/translate"), "TranslateRoute"),
+  component: lazyRoute(() => import("./workspace/translate"), "TranslateRoute"),
   pendingComponent: EditorSkeleton,
   loader: async ({ context: { queryClient, api, activeWorkspace }, params }) => {
     await queryClient.ensureQueryData(
@@ -632,7 +632,7 @@ const preProcessRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "p/$projectId/s/$stream/pre-process/$",
   params: requireSplat,
-  component: lazyRouteComponent(() => import("./workspace/pre-process"), "PreProcessRoute"),
+  component: lazyRoute(() => import("./workspace/pre-process"), "PreProcessRoute"),
   pendingComponent: EditorSkeleton,
   loader: async ({ context: { queryClient, api, activeWorkspace }, params }) => {
     await queryClient.ensureQueryData(
@@ -711,7 +711,7 @@ const contextExplorerRoute = createRoute({
   getParentRoute: () => contextRoute,
   path: "explorer",
   pendingComponent: ExplorerSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/context-explorer"), "ExplorerRoute"),
+  component: lazyRoute(() => import("./workspace/context-explorer"), "ExplorerRoute"),
   validateSearch: explorerSearch,
 });
 
@@ -727,7 +727,7 @@ const contextPinnedRoute = createRoute({
   loader: loadProject,
   pendingComponent: TablePageSkeleton,
   component: byProject(
-    lazyRouteComponent(() => import("./workspace/project-pinned"), "ProjectPinnedRoute"),
+    lazyRoute(() => import("./workspace/project-pinned"), "ProjectPinnedRoute"),
     chooseProject(() => t("Pinned")),
   ),
 });
@@ -740,7 +740,7 @@ const contextTermsRoute = createRoute({
   getParentRoute: () => contextRoute,
   path: "terms",
   pendingComponent: ExplorerSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/context-concepts"), "ConceptsRoute"),
+  component: lazyRoute(() => import("./workspace/context-concepts"), "ConceptsRoute"),
 });
 
 const contextTermRoute = createRoute({
@@ -756,7 +756,7 @@ const contextRulesRoute = createRoute({
   loader: loadProject,
   pendingComponent: DashboardSkeleton,
   component: byProject(
-    lazyRouteComponent(() => import("./workspace/project-rules"), "KeptRulesRoute"),
+    lazyRoute(() => import("./workspace/project-rules"), "KeptRulesRoute"),
     chooseProject(() => t("Rules")),
   ),
 });
@@ -765,7 +765,7 @@ const contextMemoryRoute = createRoute({
   getParentRoute: () => contextRoute,
   path: "memory",
   pendingComponent: ExplorerSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/memory"), "MemoryRoute"),
+  component: lazyRoute(() => import("./workspace/memory"), "MemoryRoute"),
 });
 
 // Context scan (AI brand onboarding — epic 016): paste/link/upload/repo intake,
@@ -774,17 +774,14 @@ const contextScanRoute = createRoute({
   getParentRoute: () => contextRoute,
   path: "scan",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/context-scan"), "ContextScanRoute"),
+  component: lazyRoute(() => import("./workspace/context-scan"), "ContextScanRoute"),
 });
 
 const contextScanJobRoute = createRoute({
   getParentRoute: () => contextRoute,
   path: "scan/$jobId",
   pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/context-scan-job"),
-    "ContextScanJobRoute",
-  ),
+  component: lazyRoute(() => import("./workspace/context-scan-job"), "ContextScanJobRoute"),
 });
 
 const contextVoiceRoute = createRoute({
@@ -797,7 +794,7 @@ const contextVoiceIndexRoute = createRoute({
   getParentRoute: () => contextVoiceRoute,
   path: "/",
   pendingComponent: VoiceProfilesSkeleton,
-  component: lazyRouteComponent(
+  component: lazyRoute(
     () => import("./workspace/context-voice-profiles"),
     "ContextVoiceProfilesRoute",
   ),
@@ -807,7 +804,7 @@ const contextVoiceEditorRoute = createRoute({
   getParentRoute: () => contextVoiceRoute,
   path: "$profileId",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/context-editor"), "ContextEditorRoute"),
+  component: lazyRoute(() => import("./workspace/context-editor"), "ContextEditorRoute"),
 });
 
 // Where each voice applies: the points content sits at, each with the voice,
@@ -816,7 +813,7 @@ const contextVoiceAppliesRoute = createRoute({
   getParentRoute: () => contextVoiceRoute,
   path: "applies",
   pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(
+  component: lazyRoute(
     () => import("./workspace/context-governance-profiles"),
     "ContextGovernanceProfilesRoute",
   ),
@@ -826,7 +823,7 @@ const contextVoiceAppliesDetailRoute = createRoute({
   getParentRoute: () => contextVoiceRoute,
   path: "applies/$slug",
   pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(
+  component: lazyRoute(
     () => import("./workspace/context-profile-detail"),
     "ContextProfileDetailRoute",
   ),
@@ -837,10 +834,7 @@ const contextVoiceComplianceRoute = createRoute({
   getParentRoute: () => contextVoiceRoute,
   path: "compliance",
   pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/context-compliance"),
-    "ContextComplianceRoute",
-  ),
+  component: lazyRoute(() => import("./workspace/context-compliance"), "ContextComplianceRoute"),
 });
 
 // ── Settings ─────────────────────────────────────────────────────────────────
@@ -859,7 +853,7 @@ const settingsIndexRoute = createRoute({
   pendingComponent: SettingsSkeleton,
   component: byProject(
     ProjectSettingsRoute,
-    lazyRouteComponent(() => import("./workspace/settings-general"), "WorkspaceGeneralRoute"),
+    lazyRoute(() => import("./workspace/settings-general"), "WorkspaceGeneralRoute"),
   ),
 });
 
@@ -867,10 +861,7 @@ const settingsArchivedRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "archived",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/archived-projects"),
-    "ArchivedProjectsRoute",
-  ),
+  component: lazyRoute(() => import("./workspace/archived-projects"), "ArchivedProjectsRoute"),
 });
 
 const settingsPeopleRoute = createRoute({
@@ -880,8 +871,8 @@ const settingsPeopleRoute = createRoute({
   loader: loadProject,
   pendingComponent: SettingsSkeleton,
   component: byProject(
-    lazyRouteComponent(() => import("./workspace/settings-people"), "ProjectPeopleRoute"),
-    lazyRouteComponent(() => import("./workspace/settings-people"), "WorkspacePeopleRoute"),
+    lazyRoute(() => import("./workspace/settings-people"), "ProjectPeopleRoute"),
+    lazyRoute(() => import("./workspace/settings-people"), "WorkspacePeopleRoute"),
   ),
 });
 
@@ -889,21 +880,21 @@ const settingsRolesRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "people/roles",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/settings-people"), "RolesRoute"),
+  component: lazyRoute(() => import("./workspace/settings-people"), "RolesRoute"),
 });
 
 const settingsGovernanceRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "people/governance",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/settings-people"), "GovernanceRoute"),
+  component: lazyRoute(() => import("./workspace/settings-people"), "GovernanceRoute"),
 });
 
 const settingsAuditLogRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "people/audit-log",
   pendingComponent: TablePageSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/audit-log"), "AuditLogRoute"),
+  component: lazyRoute(() => import("./workspace/audit-log"), "AuditLogRoute"),
 });
 
 const settingsConnectionsRoute = createRoute({
@@ -913,11 +904,8 @@ const settingsConnectionsRoute = createRoute({
   loader: loadProject,
   pendingComponent: SettingsSkeleton,
   component: byProject(
-    lazyRouteComponent(() => import("./workspace/settings-connections"), "ProjectConnectionsRoute"),
-    lazyRouteComponent(
-      () => import("./workspace/settings-connections"),
-      "WorkspaceConnectionsRoute",
-    ),
+    lazyRoute(() => import("./workspace/settings-connections"), "ProjectConnectionsRoute"),
+    lazyRoute(() => import("./workspace/settings-connections"), "WorkspaceConnectionsRoute"),
   ),
 });
 
@@ -925,10 +913,7 @@ const settingsAssistantRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "connections/assistant",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/settings-connections"),
-    "AssistantGuideRoute",
-  ),
+  component: lazyRoute(() => import("./workspace/settings-connections"), "AssistantGuideRoute"),
 });
 
 const settingsBillingRoute = createRoute({
@@ -942,10 +927,7 @@ const settingsBillingRoute = createRoute({
     payment: typeof search.payment === "string" ? search.payment : undefined,
   }),
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/settings-billing"),
-    "SettingsBillingRoute",
-  ),
+  component: lazyRoute(() => import("./workspace/settings-billing"), "SettingsBillingRoute"),
 });
 
 const settingsAutomationsRoute = createRoute({
@@ -955,7 +937,7 @@ const settingsAutomationsRoute = createRoute({
   loader: loadProject,
   pendingComponent: TablePageSkeleton,
   component: byProject(
-    lazyRouteComponent(() => import("./workspace/automations"), "AutomationsRoute"),
+    lazyRoute(() => import("./workspace/automations"), "AutomationsRoute"),
     chooseProject(() => t("Automations"), { inSettings: true }),
   ),
 });
@@ -966,7 +948,7 @@ const userSettingsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "user-settings",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/user-settings"), "UserSettingsRoute"),
+  component: lazyRoute(() => import("./workspace/user-settings"), "UserSettingsRoute"),
 });
 
 // ── Addresses released software links to ──────────────────────────────────────
@@ -1133,7 +1115,7 @@ const voiceScoresLinkRoute = createRoute({
 const pricingRoute = createRoute({
   getParentRoute: () => authLayout,
   path: "pricing",
-  component: lazyRouteComponent(() => import("./pricing"), "PricingRoute"),
+  component: lazyRoute(() => import("./pricing"), "PricingRoute"),
 });
 
 // ---------------------------------------------------------------------------

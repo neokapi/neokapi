@@ -108,14 +108,8 @@ func Resolve(cfg *config.AppConfig) Status {
 	if compiledOut {
 		return Status{Reason: ReasonBuildTag}
 	}
-	if cfg != nil && configOff(cfg.GetString(KeyEnabled)) {
-		return Status{Reason: ReasonConfigOff}
-	}
-	if v := os.Getenv(EnvOptOut); v == "0" || strings.EqualFold(v, "false") {
-		return Status{Reason: ReasonEnvOptOut}
-	}
-	if v := os.Getenv(EnvDoNotTrack); v != "" && v != "0" {
-		return Status{Reason: ReasonDoNotTrack}
+	if reason := turnedOff(cfg); reason != "" {
+		return Status{Reason: reason}
 	}
 	if v := os.Getenv(EnvCI); v != "" && v != "0" && !strings.EqualFold(v, "false") {
 		return Status{Reason: ReasonCI}
@@ -124,6 +118,21 @@ func Resolve(cfg *config.AppConfig) Status {
 		return Status{Reason: ReasonNoKey}
 	}
 	return Status{Enabled: true, Reason: ReasonEnabled}
+}
+
+// turnedOff returns the reason for the first switch with which a person turned
+// telemetry off, and "" when none is set. cfg may be nil.
+func turnedOff(cfg *config.AppConfig) string {
+	if cfg != nil && configOff(cfg.GetString(KeyEnabled)) {
+		return ReasonConfigOff
+	}
+	if v := os.Getenv(EnvOptOut); v == "0" || strings.EqualFold(v, "false") {
+		return ReasonEnvOptOut
+	}
+	if v := os.Getenv(EnvDoNotTrack); v != "" && v != "0" {
+		return ReasonDoNotTrack
+	}
+	return ""
 }
 
 // configOff reports whether a persisted telemetry.enabled value means "off".

@@ -23,15 +23,13 @@ func (c *Client) Capture(string, map[string]any) {}
 // Close is a no-op in notelemetry builds.
 func (c *Client) Close() {}
 
-// SpoolDir is empty in notelemetry builds: nothing is recorded.
-func SpoolDir() string { return "" }
-
-// StartFlush sends nothing in notelemetry builds; the channel is closed.
-func StartFlush(*config.AppConfig) <-chan struct{} {
+// StartFlush sends nothing in notelemetry builds; the channel is closed. It
+// deletes the events another build stored when a person turned telemetry off.
+func StartFlush(cfg *config.AppConfig) <-chan struct{} {
+	if discardsStored(cfg) {
+		DiscardSpool()
+	}
 	done := make(chan struct{})
 	close(done)
 	return done
 }
-
-// DiscardSpool is a no-op in notelemetry builds.
-func DiscardSpool() {}

@@ -36,7 +36,9 @@ Each workflow resolves the channel from the ref it builds and takes a
 `workflow_dispatch` input named `ref`. Dispatching from `main` with
 `ref: docs/stable` checks out that branch and publishes production, so the
 workflow definitions live on `main` alone and a `docs/stable` cut from an older
-tag still deploys with the current steps.
+tag still deploys with the current steps. A push to `docs/stable` is different:
+GitHub runs the copy of the workflow on that branch, so a change to a workflow
+applies to such a push only after a release has moved the branch.
 
 Two safeguards keep the channels apart:
 
@@ -49,12 +51,22 @@ Two safeguards keep the channels apart:
   `docs/next` outright. A page or an asset that leaves a site is deleted from
   the bucket by the next deploy of that channel.
 
+`deploy-landing.yml` uploads before it deletes: first the scripts, styles and
+pictures, then the pages, then it invalidates the CDN and waits until that has
+completed. Only then does it delete the files that are no longer in the build.
+A page is therefore whole at every moment of the deployment. When a step fails,
+the job stops and deletes nothing more, so the site works, and the next
+deployment deletes what is left over.
+
 One deployment of a channel runs at a time. The concurrency group in
 `docs-kapi.yml` and `deploy-landing.yml` comes from the channel that is built,
 so a push to `docs/stable` and a dispatch with `ref: docs/stable` wait for each
 other. The two channels write to different places and can run together. GitHub
 keeps one waiting run per group: a newer one replaces it, and it builds the same
 branch in its newer state.
+
+The publish step for kapi, `pages-deploy.yml`, has one group for the stable
+channel too. It takes the channel from the title of the run that built the site.
 
 ### The two channel-root files on the apex
 

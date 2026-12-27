@@ -101,11 +101,15 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      # Static SPA deploy: sync the built bundle to the private S3 origin, then
-      # invalidate CloudFront. Fingerprinted assets (/assets/*) are immutable and
-      # long-cached; the shell (index.html) and update manifest (version.json)
-      # must always revalidate so clients pick up new asset hashes. The final
-      # CloudFront invalidation purges the edge so the new release is live at once.
+      # Static SPA deploy to the private S3 origin. Fingerprinted assets
+      # (/assets/*) are immutable and long-cached; the shell (index.html) and
+      # update manifest (version.json) must always revalidate so clients pick up
+      # new asset hashes.
+      #
+      # The order keeps the app whole while the deployment runs: the new shell
+      # goes up after its assets, and the old assets are deleted when the CDN
+      # serves the new shell. When a step fails, the job stops there and deletes
+      # nothing more, and the next deployment deletes what is left over.
       # Rollback = re-run this workflow from an older commit.
       - name: Sync to S3 and invalidate CloudFront
         env:
@@ -113,14 +117,28 @@ jobs:
           DISTRIBUTION_ID: ${{ vars.SPA_CTRL_DISTRIBUTION_ID }}
         run: |
           set -euo pipefail
-          aws s3 sync dist "s3://$BUCKET" --delete \
-            --cache-control "public,max-age=31536000,immutable" \
-            --exclude "index.html" --exclude "version.json"
+          # Uploads the assets. With --delete it also deletes the ones that the
+          # build does not have. The excluded files have their own uploads
+          # below, and are never deleted.
+          sync_assets() {
+            aws s3 sync dist "s3://$BUCKET" \
+              --cache-control "public,max-age=31536000,immutable" \
+              --exclude "index.html" --exclude "version.json" "$@"
+          }
+
+          sync_assets
           aws s3 cp dist/index.html "s3://$BUCKET/index.html" \
             --cache-control "no-cache" --content-type "text/html; charset=utf-8"
           if [ -f dist/version.json ]; then
             aws s3 cp dist/version.json "s3://$BUCKET/version.json" \
               --cache-control "no-cache" --content-type "application/json"
           fi
-          aws cloudfront create-invalidation \
-            --distribution-id "$DISTRIBUTION_ID" --paths "/*" > /dev/null
+
+          invalidation="$(aws cloudfront create-invalidation \
+            --distribution-id "$DISTRIBUTION_ID" --paths "/*" \
+            --query Invalidation.Id --output text)"
+          # Up to ten minutes; a run that waits longer fails before it deletes.
+          aws cloudfront wait invalidation-completed \
+            --distribution-id "$DISTRIBUTION_ID" --id "$invalidation"
+
+          sync_assets --delete

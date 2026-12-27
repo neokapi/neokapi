@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rootpath"
 )
@@ -80,6 +81,9 @@ func (a *App) resolveMCPCallProject(ctx context.Context, explicit string) (strin
 		// under a directory a person chose (mcp_roots.go).
 		if rerr := MCPReachable(ctx, "project", filepath.Dir(recipe)); rerr != nil {
 			return "", &MCPProjectError{Path: explicit, Reason: "lies outside the directories this server may reach; name a project under the directory the server was started in or a root the client declares", Err: rerr}
+		}
+		if err := dataroot.CheckBuild(); err != nil {
+			return "", err
 		}
 		return recipe, nil
 	}

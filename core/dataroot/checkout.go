@@ -119,7 +119,7 @@ func CheckoutDir(root string) string {
 			// The same directory, typed another way on a volume that does not
 			// tell spellings apart: one checkout, one state directory.
 			dir = same
-		} else if followable(id) {
+		} else if followable(id) && CheckBuild() == nil {
 			followRename(dir, path, id)
 		}
 	}
@@ -175,6 +175,9 @@ func followRename(dir, path, id string) {
 // identity when it created this one: a directory now at the location is not
 // the one whose state they hold, and they are kept for a person to relink.
 func EnsureCheckoutDir(root string) (dir string, earlier []Checkout, err error) {
+	if err := AdmitBuild(CheckoutsDir()); err != nil {
+		return "", nil, err
+	}
 	path := NormalizePath(root)
 	id, err := identity(path)
 	if err != nil {
@@ -403,6 +406,9 @@ var recordMu sync.Mutex
 // vault and the sync state in place, and a lost notice is shown once more.
 // The record's other fields are the same in every writer.
 func updateRecord(dir string, change func(*CheckoutRecord) bool) error {
+	if err := AdmitBuild(dir); err != nil {
+		return err
+	}
 	recordMu.Lock()
 	defer recordMu.Unlock()
 	rec, err := ReadRecord(dir)

@@ -22,7 +22,7 @@ own sign-in provider, and has no credit limits and no plans. See
 
 ## Does my own AI key use credits? {#do-bring-your-own-key-runs-consume-credits}
 
-Drafting and checks with your own key use none. A
+Drafting, checks, and proposing terms with your own key use none. A
 [context scan](/server/context-scan#credits-and-quota) does, because it runs on Bowrain's
 AI.
 

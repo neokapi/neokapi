@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -36,7 +37,7 @@ func DraftStateDir(root string) string {
 		abs = root
 	}
 	key := workspace.KeyForCheckout(NormalizeCheckoutPath(abs))
-	return filepath.Join(DataDir(), "drafts", workspace.FileNameFor(key))
+	return filepath.Join(DataDir(), dataroot.DraftsDirName, workspace.FileNameFor(key))
 }
 
 // BindDraftProject declares the folder at root a draft: the next ProjectDB for

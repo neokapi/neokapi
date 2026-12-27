@@ -228,6 +228,13 @@ the kapi process environment:
   own state directory rather than a directory the developer exported. A test
   binary honours the variable only beneath `os.TempDir()`.
 
+A development build (no version, `dev`, or commits after the release tag) stops
+before it opens a workspace that a published kapi has used at the default place.
+`KAPI_ALLOW_DEV_BUILD=1` lets it open that workspace for one run. Only the
+person whose workspace it is sets it: an agent sets `KAPI_DATA_DIR` instead.
+The stop covers the workspace alone, so the configuration, the caches and the
+sign-in still need the variables above.
+
 Already wired: the Makefile's shared `$(KAPI_ISO_ENV)` prefix, `kapi/e2e`'s
 `isoEnv` in `TestMain`, and `harness/` (sandboxes in `os.tmpdir()` via
 `kapiIsolationEnv()`). Follow the contract when adding a new invocation.
