@@ -126,6 +126,12 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
       "A custodian governs a brand, product or channel. Every other member is free: add them without a custodian's region, or upgrade for another custodian.",
     ),
   }),
+  custodian_seats_reached: (obj) => ({
+    title: custodianSeatsTitle(obj),
+    hint: t(
+      "The workspace owner can add a seat: open Billing in the workspace settings and choose Manage Subscription. Every member who is not a custodian is free.",
+    ),
+  }),
   upgrade_required: (obj) => ({
     title: t("This feature is not included in the workspace's current plan"),
     hint:
@@ -198,7 +204,16 @@ function custodianLimitTitle(obj: Record<string, unknown>): string {
   const counts = limitCounts(obj);
   if (!counts) return t("This workspace has reached its plan's custodian limit");
   return t(
-    "{limit, plural, one {This workspace's plan allows # custodian and already has {current}} other {This workspace's plan allows # custodians and already has {current}}}",
+    "{limit, plural, one {This workspace's plan allows # custodian, and this would make {current}} other {This workspace's plan allows # custodians, and this would make {current}}}",
+    counts,
+  );
+}
+
+function custodianSeatsTitle(obj: Record<string, unknown>): string {
+  const counts = limitCounts({ limit: obj.paid, current: obj.current });
+  if (!counts) return t("This workspace has no free custodian seat");
+  return t(
+    "{limit, plural, one {This workspace pays for # custodian seat, and this change needs {current}} other {This workspace pays for # custodian seats, and this change needs {current}}}",
     counts,
   );
 }

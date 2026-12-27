@@ -425,6 +425,10 @@ type Server struct {
 	// settling holds the projects a settle pass runs for on this instance.
 	settling sync.Map // map[string]struct{}
 
+	// custodyLocks has a lock per workspace for a change of its custodians, and
+	// the places for the database connections of those locks.
+	custodyLocks sync.Map // map[string]chan struct{}, and custodyConnsKey{}
+
 	// planSnapshots keeps the review plan's snapshots fresh; nil when the
 	// content store keeps none, and the plan then counts on each request.
 	planSnapshots *planSnapshotRefresher

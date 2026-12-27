@@ -73,6 +73,21 @@ describe("parseAppError(ApiError) — the central code → copy map", () => {
     expect(parsed.reference).toBeUndefined();
   });
 
+  it("custodian_limit_reached has the number the change would make", () => {
+    const parsed = parseAppError(
+      apiErrorFromResponse(403, '{"current":2,"error":"custodian_limit_reached","limit":1}'),
+    );
+    expect(parsed.title).toBe("This workspace's plan allows 1 custodian, and this would make 2");
+  });
+
+  it("custodian_seats_reached has the paid seats and how to add one", () => {
+    const parsed = parseAppError(
+      apiErrorFromResponse(403, '{"current":3,"error":"custodian_seats_reached","paid":2}'),
+    );
+    expect(parsed.title).toBe("This workspace pays for 2 custodian seats, and this change needs 3");
+    expect(parsed.hint).toMatch(/choose Manage Subscription/);
+  });
+
   it("upgrade_required names the minimum plan", () => {
     const parsed = parseAppError(
       apiErrorFromResponse(

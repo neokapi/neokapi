@@ -402,6 +402,11 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	if err := s.requireMemberToChange(c, may, w.ID, c.Param("uid")); err != nil {
 		return err
 	}
+	release, err := s.guardOwnerCustody(c, c.Param("uid"), role)
+	if err != nil {
+		return err
+	}
+	defer release()
 	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRoleChanged,
 		WorkspaceID:  w.ID,

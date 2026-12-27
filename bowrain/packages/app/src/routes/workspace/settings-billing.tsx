@@ -276,6 +276,11 @@ export function SettingsBillingRoute() {
   // plan — the server sets purchasability, so no button here can 503.
   const upgradeable = (plans?.plans ?? []).filter((p) => p.purchasable && !p.current);
   const creditPack = plans?.credit_pack;
+  // The seats limit the custodians only on a plan that is bought per seat, so a
+  // plan that was given shows no number.
+  const paysPerSeat =
+    overview.stripeCustomerId !== undefined &&
+    (plans?.plans ?? []).some((p) => p.current && p.per_seat);
 
   // Per-operation credit SPEND for the window, summed by the server. Rows are
   // whatever the deployment actually charged, so a newly-added operation shows
@@ -335,9 +340,11 @@ export function SettingsBillingRoute() {
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <SubscriptionBadge plan={subscription.plan} status={subscription.status} />
-              {subscription.seatCount > 1 && (
+              {paysPerSeat && (
                 <span className="text-sm text-muted-foreground">
-                  {subscription.seatCount} custodian seats
+                  {t("{count, plural, one {# custodian seat} other {# custodian seats}}", {
+                    count: subscription.seatCount,
+                  })}
                 </span>
               )}
             </div>

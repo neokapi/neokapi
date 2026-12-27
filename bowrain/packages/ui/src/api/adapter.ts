@@ -1485,7 +1485,7 @@ export interface ApiAdapter {
    * Start a subscription checkout. The client names a PLAN, never a price: the
    * server resolves the price, so a client can neither invent one nor pick a
    * cheaper one. `seats` applies to per-seat plans and defaults to the
-   * workspace's current member count.
+   * number of custodians in the workspace.
    */
   billingCreateCheckout(
     workspaceSlug: string,

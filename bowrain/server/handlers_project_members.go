@@ -165,11 +165,12 @@ func (s *Server) HandleAddProjectMember(c *echo.Context) error {
 	if err := s.requireGrantWithinCaller(c, projectID, give); err != nil {
 		return err
 	}
-	// Members are free and uncapped; custody is not. This is the only place a
-	// plan meters people.
-	if err := s.guardCustodianSeat(c, projectID, req.RoleID, coords, req.UserID); err != nil {
+	// Members are free and uncapped; custody is not.
+	release, err := s.guardCustodianSeat(c, req.RoleID, coords, req.UserID)
+	if err != nil {
 		return err
 	}
+	defer release()
 
 	pm := &platauth.ProjectMembership{
 		ProjectID:   projectID,
@@ -241,9 +242,11 @@ func (s *Server) HandleUpdateProjectMember(c *echo.Context) error {
 	if err := own.judge(give); err != nil {
 		return s.refuseGrant(c, err)
 	}
-	if err := s.guardCustodianSeat(c, projectID, req.RoleID, coords, userID); err != nil {
+	release, err := s.guardCustodianSeat(c, req.RoleID, coords, userID)
+	if err != nil {
 		return err
 	}
+	defer release()
 
 	pm := &platauth.ProjectMembership{
 		ProjectID:   projectID,

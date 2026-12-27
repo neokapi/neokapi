@@ -108,7 +108,8 @@ type AuthStore interface {
 	AddMember(ctx context.Context, workspaceID, userID string, role platauth.Role) error
 	// RemoveMember and UpdateRole take may, the roles whose holders the caller
 	// may change: a member who has another one is left alone (ErrOwnerOnly,
-	// ErrRoleBeyond). Only an owner has owner among them.
+	// ErrRoleBeyond). Only an owner has owner among them. RemoveMember also
+	// removes the member's roles in the workspace's projects.
 	RemoveMember(ctx context.Context, workspaceID, userID string, may []platauth.Role) error
 	UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, may []platauth.Role) error
 	ListMembers(ctx context.Context, workspaceID string) ([]*platauth.Membership, error)
