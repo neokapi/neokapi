@@ -31,7 +31,7 @@ To see the answer for one of your own files, run
 | `<p>Run <code>kapi up</code> first.</p>` | yes | the sentence; `kapi up` stays as it is |
 | `<code>kapi up</code>` alone | no | |
 | `<h1 translate="no">Acme</h1>` | no | |
-| `<p>{status.label}</p>` | [no](#dynamic-label-expressions) | |
+| `<p>{status.label}</p>` | [no](#strings-in-js-data-structures) | |
 | `` <p>{`${count} files`}</p> `` | [no](#template-literal-in-a-ternary-branch) | |
 
 ## Sentences with links and icons {#inline-children-one-block-paired-markers}

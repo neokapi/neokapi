@@ -1,7 +1,7 @@
 ---
 sidebar_position: 0
 title: Architecture
-slug: index
+slug: /contribute/architecture
 description: "How neokapi is built and why, by area: foundations, the engine, context, surfaces, multilingual content, assurance and the server protocol."
 keywords: [architecture decisions, neokapi, framework design, content model, context, plugin system, framework architecture]
 ---
@@ -146,7 +146,7 @@ beside the page they belong to:
 A decision lists its notes to the right of its text, under the table of
 contents, and again in its last section. A note shows its decision and the
 other notes there. The
-[list of all notes](/contribute/implementation/index) shows which decisions each
+[list of all notes](/contribute/implementation) shows which decisions each
 one implements.
 
 ## Keep the pages current {#maintain-the-map}
@@ -164,7 +164,7 @@ in `web/docusaurus.config.ts`. In a new note, set its decision in the front
 matter (`architecture:`) and link it in the first line. This also places the
 note beside that decision. The decision lists it in the closing **Implementation
 notes** section, or states `None.` there when it has none. Link the note from
-the [list of all notes](/contribute/implementation/index) too.
+the [list of all notes](/contribute/implementation) too.
 
 A page describes what exists. When a part of a decision is not built, say so at
 that point in a `:::note[Not built yet]` with a link to its issue, and add the
