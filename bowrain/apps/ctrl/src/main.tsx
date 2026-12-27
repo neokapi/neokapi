@@ -2,9 +2,9 @@ import "./app.css";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 import { QueryClient } from "@tanstack/react-query";
-import { loadTranslations } from "@neokapi/i18n-react/runtime";
 import { router } from "./routes";
 import { capturePageview } from "./analytics";
+import { applyStoredLocale } from "./i18n";
 
 // Nothing starts analytics here: the router's `requireAuth` does, once an admin
 // session is confirmed. Until then `capturePageview` is inert, so an anonymous
@@ -27,14 +27,9 @@ const queryClient = new QueryClient({
   },
 });
 
-// Activate the persisted UI locale (same key the shared Bowrain app writes)
-// before first render so no store subscription is needed. Untranslated or
-// missing catalogs fall back to the English source — never a blocker.
+// The locale is active before the first render, so no store subscription is needed.
 async function bootstrap() {
-  const locale = localStorage.getItem("bowrain.ui-locale");
-  if (locale && locale !== "en") {
-    await loadTranslations(locale, `/translations/${locale}.json`).catch(() => {});
-  }
+  await applyStoredLocale();
   createRoot(document.getElementById("root")!).render(
     <RouterProvider router={router} context={{ queryClient }} />,
   );

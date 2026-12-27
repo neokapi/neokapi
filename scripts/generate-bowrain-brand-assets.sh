@@ -23,6 +23,8 @@
 #     mark.png (256, transparent — inline navbar/UI mark, src/components/Logo.tsx)
 #   web app (bowrain/apps/web/public/):
 #     favicon.ico  apple-touch-icon.png (180, tile)  icon-192.png  icon-512.png
+#   admin site (bowrain/apps/ctrl/public/):
+#     favicon.ico
 #   desktop app (bowrain/apps/bowrain/):
 #     build/appicon.png (1024, macOS squircle)  build/darwin/icons.icns
 #     build/windows/icon.ico  frontend/public/favicon.ico
@@ -133,6 +135,10 @@ make_favicon "$MASTER" "$WEB/favicon.ico"
 resize "$TILE" 180 "$WEB/apple-touch-icon.png"
 resize "$TILE" 192 "$WEB/icon-192.png"
 resize "$TILE" 512 "$WEB/icon-512.png"
+
+# --- Admin site ------------------------------------------------------------
+echo "  admin site icon"
+make_favicon "$MASTER" "$REPO_ROOT/bowrain/apps/ctrl/public/favicon.ico"
 
 # --- Desktop app -----------------------------------------------------------
 echo "  desktop app icons"

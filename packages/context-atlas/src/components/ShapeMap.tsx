@@ -389,7 +389,10 @@ export function ShapeMap({ scope, initialFocus }: ShapeMapProps) {
             {!shapes.ready && (
               <text x={16} y={28} fill="var(--muted-foreground)" fontSize={12}>
                 {shapes.failed
-                  ? t("The shapes could not be loaded", "map: shapes failed to load")
+                  ? t(
+                      "The shapes could not be loaded. Reload the page to try again.",
+                      "map: shapes failed to load",
+                    )
                   : t("Loading shapes", "map: shapes loading")}
               </text>
             )}

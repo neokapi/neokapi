@@ -217,7 +217,7 @@ export function GeoView({ tiles, axis, onOpen }: SliceViewProps) {
           </svg>
           {shapes.failed && (
             <p className="mt-1 text-xs text-muted-foreground">
-              {t("The map shapes did not load.")}
+              {t("The map shapes did not load. Reload the page to try again.")}
             </p>
           )}
         </div>
