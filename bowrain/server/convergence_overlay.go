@@ -26,7 +26,7 @@ const StallDraftingOff convergence.StallReason = "drafting_off"
 // errStallDraftingOff parks an overlay's view on the work recycling left.
 var errStallDraftingOff = &stallError{
 	reason:  StallDraftingOff,
-	message: "this overlay drafts nothing with AI. Content memory recycled what it holds; the rest is translated once the change reaches main, or once a member turns drafting on",
+	message: "this overlay drafts nothing with AI. Content memory recycled the translations it has; the rest is translated once the change reaches main, or once a member turns drafting on",
 	hold:    true,
 }
 

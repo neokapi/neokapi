@@ -456,8 +456,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// a client names, decider included, reaches an overlay through a push.
 	// Main's translations stand under an overlay, so a preview brings none.
 	if manifest.Preview && (len(decisions) > 0 || len(writes) > 0 || len(translations) > 0) {
-		markJobFailed(ctx, deps, job.ID, "a preview push carries content only")
-		return fmt.Errorf("preview push to %q carries decisions, writes or translations", stream)
+		markJobFailed(ctx, deps, job.ID, "a preview push contains content only")
+		return fmt.Errorf("preview push to %q contains decisions, writes or translations", stream)
 	}
 
 	// The platform is authoritative for review governance. The workspace
@@ -633,7 +633,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	}
 	if parts.Ledger != nil {
 		emitLog(deps, job.StepID, "info",
-			fmt.Sprintf("Stored %d context ledger object(s) carrying %d new operation(s)",
+			fmt.Sprintf("Stored %d context ledger object(s) with %d new operation(s)",
 				parts.Ledger.Objects, parts.Ledger.Operations), nil)
 	}
 	if !parts.Terms.Empty() {

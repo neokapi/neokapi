@@ -136,7 +136,7 @@ func TestQualityGateFailText(t *testing.T) {
 		{"checks", "1", "", "", "Quality gate failed: checks (French)", "1 block in French fails the checks."},
 		{"checks", "2", "", "", "Quality gate failed: checks (French)", "2 blocks in French fail the checks."},
 		{"rejected", "1", "", "", "Quality gate failed: rejected (French)", "1 block in French was rejected and has no new translation yet."},
-		{"stale", "2", "", "", "Quality gate failed: stale (French)", "2 blocks in French hold a decision on source that has changed."},
+		{"stale", "2", "", "", "Quality gate failed: stale (French)", "2 blocks in French have a decision on source that has changed."},
 		{"checks", "4", "", "true", "Quality gate failed: checks (French)", "4 blocks in French have no checks result."},
 	}
 	for _, tt := range tests {

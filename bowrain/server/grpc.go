@@ -512,7 +512,7 @@ func (g *GRPCServer) Subscribe(req *pb.SubscribeRequest, stream pb.NeokapiServic
 	<-held.Done()
 	switch cause := context.Cause(held); {
 	case errors.Is(cause, errAccessEnded), errors.Is(cause, errSignInExpired):
-		return status.Error(codes.Unauthenticated, "the sign-in no longer stands")
+		return status.Error(codes.Unauthenticated, "the sign-in is no longer valid")
 	case errors.Is(cause, errAccessUnread):
 		return status.Error(codes.Unavailable, "your permissions could not be read; try again")
 	}

@@ -188,6 +188,6 @@ func (s *MCPServer) handleGetFlowStatus(ctx context.Context, req *mcp.CallToolRe
 	// Flows run to completion inside run_flow, so there is no job to poll.
 	return nil, getFlowStatusOutput{
 		Status:  "not_applicable",
-		Message: "Flows run to completion inside run_flow; its result carries the outcome.",
+		Message: "Flows run to completion inside run_flow; its result includes the outcome.",
 	}, nil
 }

@@ -23,7 +23,7 @@ func (s *MCPServer) registerPhase1Tools() {
 	// list_profiles: list available voice profiles in a workspace.
 	addTool(s, &mcp.Tool{
 		Name:        "list_profiles",
-		Description: "Context discovery: list the profiles this workspace holds: the named bundles of coordinates content is written under (audience, surface, register, market). Start here when you do not yet know which profile governs the content at hand.",
+		Description: "Context discovery: list the profiles in this workspace: the named bundles of coordinates content is written under (audience, surface, register, market). Start here when you do not yet know which profile governs the content at hand.",
 	}, s.handleListProfiles)
 
 	// get_voice_guide: formatted voice guide for LLM consumption.

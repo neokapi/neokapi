@@ -304,7 +304,7 @@ func (r Report) body(heading bool) string {
 	t := r.totals()
 	switch {
 	case t.New+t.Changed+t.Removed == 0 && len(r.NotRead) == 0 && !r.Truncated:
-		b.WriteString("This pull request changes no content the project holds.\n")
+		b.WriteString("This pull request changes no content of the project.\n")
 	case t.New+t.Changed+t.Removed == 0:
 		b.WriteString("This pull request changes no content Bowrain could read.\n")
 	default:
@@ -427,7 +427,7 @@ func (r Report) writeTexts(b *strings.Builder) {
 		b.WriteString("\nThe project's terms could not be read, so no word is marked. The next push tries again.\n")
 	}
 	if any(func(t Text) bool { return t.URL != "" || t.FileURL != "" }) {
-		b.WriteString("\nA link opens what the project holds now.\n")
+		b.WriteString("\nA link opens the project's current content.\n")
 	}
 }
 

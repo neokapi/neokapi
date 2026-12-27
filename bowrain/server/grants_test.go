@@ -124,7 +124,7 @@ const (
 	noPermissions = "cannot grant permissions beyond your own"
 	noLanguages   = "cannot grant languages beyond your own"
 	noRegion      = "cannot grant custody outside your own"
-	holdsMore     = "this member holds more than you do in the project"
+	holdsMore     = "this member has permissions in the project that you do not have"
 	leftWithMore  = "without this membership the person has their workspace role, which allows more here than you hold"
 )
 
@@ -413,7 +413,7 @@ func TestGroups_StayWithinWhatTheCallerHolds(t *testing.T) {
 		}
 		rec := g.do(t, tc.method, at(strong, strongBinding), admin, tc.body)
 		assert.Equal(t, http.StatusForbidden, rec.Code, tc.name)
-		assert.Contains(t, rec.Body.String(), "the team holds more than you do", tc.name)
+		assert.Contains(t, rec.Body.String(), "the team has permissions in one of its projects that you do not have", tc.name)
 		rec = g.do(t, tc.method, at(plain, plainBinding), admin, tc.body)
 		assert.Equal(t, http.StatusNoContent, rec.Code, "%s: %s", tc.name, rec.Body.String())
 	}
@@ -537,8 +537,8 @@ func TestGroups_AWorkspaceRuleThatEndsCountsInEachProject(t *testing.T) {
 // workspace what the role holds there, with the workspace's override of it.
 func TestWorkspaceRoles_StayWithinWhatTheCallerHolds(t *testing.T) {
 	const (
-		cannotGive   = "holds more in the workspace than you do, so you cannot give it"
-		cannotChange = "this member holds more in the workspace than you do, so you cannot change or remove them"
+		cannotGive   = "has workspace permissions that you do not have, so you cannot give it"
+		cannotChange = "this member has workspace permissions that you do not have, so you cannot change or remove them"
 	)
 	limited := func(g *grantWorkspace, t *testing.T) string { return g.tokenOf(t, g.ownerID, `["admin:nb"]`) }
 	region := func(g *grantWorkspace, t *testing.T) string { return g.tokenOf(t, g.ownerID, `["admin@brand=acme"]`) }

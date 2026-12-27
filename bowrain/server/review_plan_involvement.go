@@ -476,7 +476,7 @@ func (s *Server) HandlePutReviewInvolvementOverrides(c *echo.Context) error {
 // them in a stable order: fewer axes first, then by point.
 func validateOverrides(in []involvementOverride, axes map[string][]string) ([]involvementOverride, error) {
 	if len(in) > involvementOverrideLimit {
-		return nil, fmt.Errorf("a project holds at most %d overrides", involvementOverrideLimit)
+		return nil, fmt.Errorf("a project can have at most %d overrides", involvementOverrideLimit)
 	}
 	out := make([]involvementOverride, 0, len(in))
 	seen := map[string]bool{}
@@ -495,7 +495,7 @@ func validateOverrides(in []involvementOverride, axes map[string][]string) ([]in
 				return nil, fmt.Errorf("the project declares no axis %q", axis)
 			}
 			if !slices.Contains(values, v) {
-				return nil, fmt.Errorf("no collection sits at %s=%s", axis, v)
+				return nil, fmt.Errorf("no collection is at %s=%s", axis, v)
 			}
 			if _, exists := coords[axis]; exists {
 				return nil, fmt.Errorf("override repeats axis %q", axis)

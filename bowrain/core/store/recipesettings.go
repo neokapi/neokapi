@@ -235,7 +235,7 @@ func ApplyRecipeSettings(p *Project, s venue.ProjectSettings) []SettingChange {
 // not know passes and is ignored.
 func CheckGovernanceWrite(document []byte, settings map[string]string) error {
 	if len(document) > MaxGovernanceDocument {
-		return fmt.Errorf("the governance document is %d bytes, more than the %d a project's governance may hold", len(document), MaxGovernanceDocument)
+		return fmt.Errorf("the governance document is %d bytes, more than the limit of %d", len(document), MaxGovernanceDocument)
 	}
 	if _, err := project.DecodeGovernance(document); err != nil {
 		return err
@@ -244,7 +244,7 @@ func CheckGovernanceWrite(document []byte, settings map[string]string) error {
 		switch key {
 		case venue.SettingConvergePolicy, venue.SettingTranslateAfter, venue.SettingTermRules, venue.SettingFrozenLanguages, venue.SettingTargetLanguages:
 			if !settingKnown(key, settings[key]) {
-				return fmt.Errorf("kapi.yaml setting %s holds %q, which its schema does not allow", key, settings[key])
+				return fmt.Errorf("kapi.yaml setting %s has the value %q, which its schema does not allow", key, settings[key])
 			}
 		}
 	}

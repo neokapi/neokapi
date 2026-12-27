@@ -49,7 +49,7 @@ func (d *streamDecisions) prepareSource(ctx context.Context, body *change.Decide
 	row := d.rows.find(ctx, target.Doc.Doc, target.Ref.Block)
 	if row == nil {
 		return &change.Error{Code: change.CodeNotFound, Field: "at/block",
-			Message: fmt.Sprintf("%s holds no block keyed %q", target.Doc.Doc, target.Ref.Block)}
+			Message: fmt.Sprintf("%s contains no block keyed %q", target.Doc.Doc, target.Ref.Block)}
 	}
 	if !allowsLanguage(d.c, platauth.PermReview, source) {
 		return &change.Error{Code: change.CodeNotPermitted,
@@ -93,7 +93,7 @@ func (d *streamDecisions) applySource(ctx context.Context, set *change.Set, targ
 	row := d.rows.find(ctx, target.Doc.Doc, target.Ref.Block)
 	if row == nil {
 		return "", &change.Error{Code: change.CodeNotFound, Field: "at/block",
-			Message: fmt.Sprintf("%s holds no block keyed %q", target.Doc.Doc, target.Ref.Block)}
+			Message: fmt.Sprintf("%s contains no block keyed %q", target.Doc.Doc, target.Ref.Block)}
 	}
 	reviews, ok := d.s.ContentStore.(platstore.BlockReviewStore)
 	if !ok {

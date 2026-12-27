@@ -155,10 +155,10 @@ func TestCheckAddressLogin(t *testing.T) {
 	}{
 		{"forge", map[string]string{"repo": "https://github.com/acme/site.git"}, ""},
 		{"forge", map[string]string{"repo": "git@github.com:acme/site.git"}, ""},
-		{"forge", map[string]string{"repo": "https://ada:s3cret@github.com/acme/site.git"}, "'repo' holds a user name or a password. Leave them out of the address and fill in 'token'"},
-		{"forge", map[string]string{"repo": "https://s3cret@github.com/acme/site.git"}, "'repo' holds a user name or a password. Leave them out of the address and fill in 'token'"},
-		{"forge", map[string]string{"repo": "https://s3cret@github.com/acme/site.git", "auth": "app"}, "'repo' holds a user name or a password. Leave them out of the address"},
-		{"wordpress", map[string]string{"url": "https://ada:s3cret@blog.example.com"}, "'url' holds a user name or a password. Leave them out of the address and fill in 'username' and 'password'"},
+		{"forge", map[string]string{"repo": "https://ada:s3cret@github.com/acme/site.git"}, "'repo' contains a user name or a password. Leave them out of the address and fill in 'token'"},
+		{"forge", map[string]string{"repo": "https://s3cret@github.com/acme/site.git"}, "'repo' contains a user name or a password. Leave them out of the address and fill in 'token'"},
+		{"forge", map[string]string{"repo": "https://s3cret@github.com/acme/site.git", "auth": "app"}, "'repo' contains a user name or a password. Leave them out of the address"},
+		{"wordpress", map[string]string{"url": "https://ada:s3cret@blog.example.com"}, "'url' contains a user name or a password. Leave them out of the address and fill in 'username' and 'password'"},
 		{"wordpress", map[string]string{"url": "https://blog.example.com", "username": "ada@example.com", "password": "s3cret"}, ""},
 	} {
 		err := bstore.CheckAddressLogin(tc.connectorType, tc.config)

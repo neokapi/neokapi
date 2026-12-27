@@ -139,7 +139,7 @@ func TestReport_Comment(t *testing.T) {
 | <code>Welcome back</code> | New | <code>b.json</code> | all languages |
 | <code>OK</code> | New | <code>b.json</code> |  |
 
-A link opens what the project holds now.
+A link opens the project's current content.
 `)
 	assert.Contains(t, body, "<code>src/App.tsx</code>")
 	assert.Contains(t, body, "kapi push")

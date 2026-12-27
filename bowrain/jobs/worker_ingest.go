@@ -41,7 +41,7 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 		return err
 	}
 	if connectorID == "" || job.ProjectID == "" {
-		err := fmt.Errorf("forge ingest: job %s carries no connector/project", job.ID)
+		err := fmt.Errorf("forge ingest: job %s has no connector/project", job.ID)
 		_, _ = deps.JobStore.FailJob(ctx, job.ID, epoch, err.Error())
 		return err
 	}

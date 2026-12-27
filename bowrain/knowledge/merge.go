@@ -24,8 +24,8 @@ var ErrMergeConflict = errors.New("knowledge: change-set has stale-draft conflic
 
 // The reasons a creation or a deletion conflicts.
 const (
-	createHeld            = "the workspace already holds a concept under this id, with other content; pull it, then propose the change to it"
-	relationHeld          = "the workspace already holds a relation under this id, with other content; pull it, then propose the change to it"
+	createHeld            = "the workspace already has a concept under this id, with other content; pull it, then propose the change to it"
+	relationHeld          = "the workspace already has a relation under this id, with other content; pull it, then propose the change to it"
 	relationChanged       = "the relation changed after this edit of it was proposed; pull it, then propose the change again"
 	relationGone          = "the relation was removed after this edit of it was proposed; pull, then propose it again"
 	deleteChanged         = "the concept changed after its deletion was proposed; review the change, then propose the deletion again"

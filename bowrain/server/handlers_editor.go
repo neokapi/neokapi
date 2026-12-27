@@ -1779,7 +1779,7 @@ func (s *Server) addNamedMemoryEntry(c *echo.Context, tm memory.Store, entry mem
 	}
 	return c.JSON(http.StatusConflict, ChangedResponse{
 		Code:    "memory_entry_exists",
-		Error:   "a content-memory entry with this id holds other text; the stored entry is attached",
+		Error:   "a content-memory entry with this id has other text; the stored entry is attached",
 		Current: info[0],
 	})
 }

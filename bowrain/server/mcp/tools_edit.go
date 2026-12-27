@@ -43,7 +43,7 @@ type readBlocksInput struct {
 	Doc       string   `json:"doc" jsonschema:"the item to read, by its path"`
 	Blocks    []string `json:"blocks,omitempty" jsonschema:"read only these blocks, by key; omitted reads every block"`
 	Cursor    string   `json:"cursor,omitempty" jsonschema:"the next value of the page before, to continue a read"`
-	Limit     int      `json:"limit,omitempty" jsonschema:"the most blocks a page holds (default 100, at most 1000)"`
+	Limit     int      `json:"limit,omitempty" jsonschema:"the most blocks on a page (default 100, at most 1000)"`
 }
 
 type describeFormatInput struct {
@@ -78,7 +78,7 @@ func (s *MCPServer) registerEditTools() {
 	}
 	addTool(s, &mcp.Tool{
 		Name: "read_blocks",
-		Description: "Read an item's blocks in a stream, a page at a time: the read leg of apply_edits. Each block carries " +
+		Description: "Read an item's blocks in a stream, a page at a time: the read leg of apply_edits. Each block has " +
 			"ref (doc, block and edition) to copy into an operation's at, rev to send as its if_match, and text with " +
 			"inline codes as <x id=\"…\"/> placeholders, which an edit keeps. editions lists the block's translations " +
 			"with their revision, text and status; ops lists the operations the block accepts. Pass next back as " +
@@ -93,18 +93,18 @@ func (s *MCPServer) registerEditTools() {
 		InputSchema: applyEditsInputSchema(),
 		Description: "Apply a kapi.change/v1 change set to a stream: the one write verb. Give the project (project_id) " +
 			"and the stream; each operation's at.doc is an item's path. Each content operation addresses one edition " +
-			"of one block with at, the ref read_blocks reports, and carries if_match, the rev you read. set_content " +
+			"of one block with at, the ref read_blocks reports, and has if_match, the rev you read. set_content " +
 			"replaces the text (keep the <x id=\"…\"/> placeholders; with if_match \"absent\" and an edition it creates " +
 			"that translation), replace_text changes part of it by find, by start and end, or by range, remove_edition " +
 			"drops a translation, and annotate and unannotate add and remove a note or an entity. A rejected change set " +
 			"writes nothing: an edition that moved since you read it is rejected as stale with its current revision and " +
 			"text, an edit that drops, invents or unbalances an inline code is rejected as guard, an edit that brings in " +
 			"a failing finding is rejected as gate_failed with the findings, and every other operation reports " +
-			"not_applied. Each rejection carries a code and the field at fault: re-read, fix the operation and resend. " +
+			"not_applied. Each rejection has a code and the field at fault: re-read, fix the operation and resend. " +
 			"mode preview checks the change set and writes nothing. Every operation is recorded as yours, the calling " +
 			"agent's, acting for the signed-in user. A review decision is a person's: decide records only a pre-review, " +
 			"outcome prereview with a score from 0 to 100 and its reasons, which the review queue shows beside the " +
-			"translation while it stands at the revision you read.",
+			"translation while its revision is the one you read.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		res, err := s.applyEdits(ctx, req)
 		if err != nil {
@@ -197,7 +197,7 @@ func (s *MCPServer) applyEdits(ctx context.Context, req *mcp.CallToolRequest) (*
 // and returns the rest, the change set, as JSON.
 func splitStreamArgs(args json.RawMessage) (project, stream string, body []byte, cerr *change.Error) {
 	if len(bytes.TrimSpace(args)) == 0 {
-		return "", "", nil, &change.Error{Code: change.CodeInvalid, Message: "the call carries no change set; send the envelope with its ops"}
+		return "", "", nil, &change.Error{Code: change.CodeInvalid, Message: "the call has no change set; send the envelope with its ops"}
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(args, &fields); err != nil {

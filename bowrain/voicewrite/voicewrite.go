@@ -489,7 +489,7 @@ func ProfileSlug(name string) string { return coreprofile.Slug(name) }
 // ErrNoProject is a voice write in a workspace that holds no project with a
 // log to record it: the rows are what the logs fold to, so the write would
 // take no effect.
-var ErrNoProject = errors.New("the workspace holds no project with a log to record the voice write in; create a project in the workspace first")
+var ErrNoProject = errors.New("the workspace has no project with a log to record the voice write in; create a project in the workspace first")
 
 // ErrNoLogForSuggestion is a voice write that would stand as a suggestion in
 // a workspace whose voice rows are not kept from its projects' logs.

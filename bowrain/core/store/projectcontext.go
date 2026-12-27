@@ -44,7 +44,7 @@ func ValidateContextKey(key string) error {
 	case len(key) > maxContextKey:
 		return fmt.Errorf("context key: longer than %d characters", maxContextKey)
 	case strings.TrimSpace(key) != key || strings.ContainsAny(key, "\x00\n\r\t"):
-		return errors.New("context key: carries whitespace or control characters")
+		return errors.New("context key: contains whitespace or control characters")
 	case workspace.IsCheckoutKey(workspace.ProjectKey(key)):
 		return fmt.Errorf("context key: %q is derived from one checkout; give kapi.yaml an id: first", key)
 	case strings.HasPrefix(key, coreproj.IDPrefix):

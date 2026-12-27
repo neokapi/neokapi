@@ -51,7 +51,7 @@ func (r contextUsesRequest) wordings() ([]string, error) {
 		case utf8.RuneCountInString(f) > usesMaxFormLen:
 			return nil, fmt.Errorf("a wording has at most %d characters", usesMaxFormLen)
 		case strings.ContainsRune(f, 0):
-			return nil, errors.New("a wording is text, and holds no null character")
+			return nil, errors.New("a wording is text and cannot contain a null character")
 		}
 		if out = append(out, f); len(out) > usesMaxForms {
 			return nil, fmt.Errorf("a request takes at most %d wordings", usesMaxForms)

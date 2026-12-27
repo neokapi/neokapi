@@ -1026,7 +1026,7 @@ func (m LedgerMember) governs(kind optypes.SubjectKind, point map[string]string)
 		return fmt.Errorf("deciding this needs the %s permission", need)
 	}
 	if !m.Reach.Reaches(point) {
-		return fmt.Errorf("this suggestion holds at %s, outside the coordinates you hold (%s)",
+		return fmt.Errorf("this suggestion applies at %s, outside the coordinates you hold (%s)",
 			describePoint(point), describeReach(m.Reach))
 	}
 	return nil

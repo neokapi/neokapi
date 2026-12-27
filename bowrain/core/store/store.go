@@ -119,7 +119,7 @@ var ErrTagExists = refusal.New("the stream has a tag of that name already")
 // ErrNoTagSnapshot reports a tag that holds no copy of its stream's
 // translations: a tag of a kind other than release, or one made before release
 // tags held a copy.
-var ErrNoTagSnapshot = errors.New("the tag holds no snapshot of the translations")
+var ErrNoTagSnapshot = errors.New("the tag has no snapshot of the translations")
 
 // CollectionStore manages collections (project-scoped, optionally stream-scoped).
 type CollectionStore interface {

@@ -105,7 +105,7 @@ func TestDenyRules_WhatIsLeftOnceARuleIsGone(t *testing.T) {
 				assert.Len(t, after, len(before))
 			}
 			if tc.want == http.StatusForbidden {
-				assert.Contains(t, rec.Body.String(), "without this rule somebody it binds holds more than you do")
+				assert.Contains(t, rec.Body.String(), "without this rule somebody it binds has permissions that you do not have")
 			}
 		})
 	}
@@ -176,7 +176,7 @@ func TestDenyRules_WhoMakesOne(t *testing.T) {
 			g.join(t, standing{person: "vera", workspace: platauth.RoleAdmin})
 			g.rule(t, platauth.DenySubjectUser, "user-admin", "", platauth.PermManageTerms)
 			return onSubject("user", "u-vera")(t, g)
-		}, "admin", "holds more in the workspace than you do"},
+		}, "admin", "has workspace permissions that you do not have"},
 		{"the owner added to a team with a rule", func(t *testing.T, g *grantWorkspace) (string, string, string) {
 			team := g.team(t)
 			g.rule(t, platauth.DenySubjectGroup, team, "", platauth.PermManageTerms)
@@ -235,12 +235,12 @@ func TestRoleTemplates_AChangeLiesWithinTheCaller(t *testing.T) {
 		refuse  string
 		becomes platauth.Permission
 	}{
-		{"taking what the caller does not hold", view | terms, "workspace", false, `{"permissions":["view_content"]}`, "this role holds more than you do", 0},
+		{"taking what the caller does not hold", view | terms, "workspace", false, `{"permissions":["view_content"]}`, "this role has permissions that you do not have", 0},
 		{"giving what the caller does not hold", view, "workspace", false, `{"permissions":["view_content","manage_terms"]}`, "cannot grant permissions beyond your own", 0},
 		{"names only", view | terms, "workspace", false, `{"display_name":"Wording"}`, "", view | terms},
 		{"names, with the permissions as they are", view | terms, "workspace", false, `{"display_name":"Wording","permissions":["manage_terms","view_content"]}`, "", view | terms},
 		{"giving it where the caller holds less", view, "project", true, `{"permissions":["view_content","manage_terms"]}`, "this role is used in a project where you hold less than that", 0},
-		{"taking it where the caller holds less", view | terms, "project", true, `{"permissions":["view_content"]}`, "this role holds more than you do", 0},
+		{"taking it where the caller holds less", view | terms, "project", true, `{"permissions":["view_content"]}`, "this role has permissions that you do not have", 0},
 		{"a role that project does not use", view, "project", false, `{"permissions":["view_content","manage_terms"]}`, "", view | terms},
 		{"within the caller everywhere", view, "", true, `{"permissions":["view_content","manage_terms"]}`, "", view | terms},
 	} {

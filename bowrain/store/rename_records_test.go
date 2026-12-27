@@ -176,7 +176,7 @@ func TestRenameOntoAFileWithContentChangesNothing(t *testing.T) {
 	var itemID string
 	require.NoError(t, s.db.QueryRowContext(ctx, `SELECT id FROM items WHERE project_id=$1 AND name='a.json'`, pid).Scan(&itemID))
 	err := s.ApplyPush(ctx, func(tx platstore.PushApplier) error { return tx.RenameItem(ctx, pid, "main", itemID, "b.json") })
-	require.ErrorContains(t, err, "still holds content there")
+	require.ErrorContains(t, err, "still has content there")
 	writers, err := s.EditionWriters(ctx, pid, "main", []string{"a.json", "b.json"})
 	require.NoError(t, err)
 	require.Len(t, writers, 2)

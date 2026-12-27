@@ -25,9 +25,9 @@ const (
 	codeOwnerOnly    = "owner_only"
 	codeLastOwner    = "last_owner"
 	ownerOnlyMessage = "only an owner can make someone an owner or change an owner's membership"
-	ownerRoleMessage = "only an owner can change what the owner's role holds"
+	ownerRoleMessage = "only an owner can change what the owner's role allows"
 
-	memberHoldsMoreMessage = "this member holds more in the workspace than you do, so you cannot change or remove them"
+	memberHoldsMoreMessage = "this member has workspace permissions that you do not have, so you cannot change or remove them"
 )
 
 // rolesWithinCaller are the workspace roles the caller may give, and whose
@@ -81,7 +81,7 @@ func (s *Server) requireRoleToChange(c *echo.Context, may []platauth.Role, role 
 	if slices.Contains(may, role) {
 		return nil
 	}
-	return s.refuseRole(c, role, "the role "+string(role)+" holds more in the workspace than you do, so you cannot change it", ownerRoleMessage)
+	return s.refuseRole(c, role, "the role "+string(role)+" has workspace permissions that you do not have, so you cannot change it", ownerRoleMessage)
 }
 
 // requireRoleToGive refuses to give a workspace role that is not among may. A
@@ -91,7 +91,7 @@ func (s *Server) requireRoleToGive(c *echo.Context, may []platauth.Role, role pl
 	if !platauth.ValidRoles[role] || slices.Contains(may, role) {
 		return nil
 	}
-	return s.refuseRole(c, role, "the role "+string(role)+" holds more in the workspace than you do, so you cannot give it", ownerOnlyMessage)
+	return s.refuseRole(c, role, "the role "+string(role)+" has workspace permissions that you do not have, so you cannot give it", ownerOnlyMessage)
 }
 
 // requireMemberToChange refuses a change to the member userID when their role

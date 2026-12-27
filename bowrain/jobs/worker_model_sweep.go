@@ -35,7 +35,7 @@ func processModelSweepJob(ctx context.Context, deps *WorkerDeps, job *Translatio
 		return err
 	}
 	if job.ProjectID == "" || job.TargetLocale == "" {
-		err := fmt.Errorf("model sweep: job %s carries no project/locale", job.ID)
+		err := fmt.Errorf("model sweep: job %s has no project/locale", job.ID)
 		_, _ = deps.JobStore.FailJob(ctx, job.ID, epoch, err.Error())
 		return err
 	}

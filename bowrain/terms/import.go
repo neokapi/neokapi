@@ -218,7 +218,7 @@ func importRow(ctx context.Context, st Store, row fw.ImportRow, given, fp string
 		}
 
 		if !holdsTerm(stored, key) {
-			return importRefused, fmt.Sprintf("the id %s that %q gives is held by a concept with other terms; give this row an id of its own in a concept_id column", id, row.SourceTerm), nil
+			return importRefused, fmt.Sprintf("the id %s given for %q belongs to a concept with other terms; give this row an id of its own in a concept_id column", id, row.SourceTerm), nil
 		}
 		current := importFingerprint(stored)
 		if current == fp {

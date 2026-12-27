@@ -97,7 +97,7 @@ func (r OverlayReport) CheckOutput() forge.CheckRunOutput {
 	var b strings.Builder
 	open := "Left for main"
 	if r.DraftingBy != "" {
-		fmt.Fprintf(&b, "Drafting is on, turned on by %s. Content memory filled what it holds for the files this pull request changes, and the rest is drafted.\n\n", r.DraftingBy)
+		fmt.Fprintf(&b, "Drafting is on, turned on by %s. Content memory filled the translations it has for the files this pull request changes, and the rest is drafted.\n\n", r.DraftingBy)
 		open = "Left to draft"
 	} else {
 		if r.DraftingRefusedBy != "" {
@@ -108,7 +108,7 @@ func (r OverlayReport) CheckOutput() forge.CheckRunOutput {
 		if r.DraftingSuspended != "" {
 			fmt.Fprintf(&b, "Drafting is suspended: %s. Remove and add the `%s` label again to draft the new content.\n\n", r.DraftingSuspended, DraftLabel)
 		}
-		b.WriteString("Content memory filled what it holds for the files this pull request changes. ")
+		b.WriteString("Content memory filled the translations it has for the files this pull request changes. ")
 		b.WriteString("Nothing is drafted with AI here: the rest is translated once the change reaches main.")
 		if r.DraftingRefusedBy == "" {
 			fmt.Fprintf(&b, " A member who manages the project can add the `%s` label to draft it here.", DraftLabel)

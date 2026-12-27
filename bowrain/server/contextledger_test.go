@@ -361,7 +361,7 @@ func TestContextLedger_KeyRefusals_SQLite(t *testing.T) {
 	var refusal ErrorResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refusal))
 	assert.Equal(t, contextKeyMismatchCode, refusal.Code)
-	assert.Equal(t, "this project's context belongs to project key site, and the push carries project key other", refusal.Error)
+	assert.Equal(t, "this project's context belongs to project key site, and the push has project key other", refusal.Error)
 	names, err := cs.ListContextObjects(ctx, bound, workspace.RemoteLogDir)
 	require.NoError(t, err)
 	assert.Len(t, names, 1, "a refused push writes nothing")
@@ -377,7 +377,7 @@ func TestContextLedger_KeyRefusals_SQLite(t *testing.T) {
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refusal))
 	assert.Equal(t, contextCheckoutKeyCode, refusal.Code)
-	assert.Equal(t, "the push carries project key "+string(checkout.key)+
+	assert.Equal(t, "the push has project key "+string(checkout.key)+
 		", which belongs to one checkout because kapi.yaml states neither id: nor name:", refusal.Error)
 	assert.Equal(t, "Name the project in kapi.yaml, then push again.", refusal.Message)
 	assert.Contains(t, refusal.Error, string(checkout.key))
@@ -498,7 +498,7 @@ func TestContextLedger_Postgres(t *testing.T) {
 		require.Equal(t, http.StatusConflict, rec.Code)
 		var refusal ErrorResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refusal))
-		assert.Equal(t, "this project's context belongs to project key site, and the push carries project key other", refusal.Error)
+		assert.Equal(t, "this project's context belongs to project key site, and the push has project key other", refusal.Error)
 
 		checkout := newDesktop(t, workspace.KeyForCheckout("/fakehome/src/site"))
 		checkout.observe(t, "use", "utilise")

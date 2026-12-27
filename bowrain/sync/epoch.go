@@ -26,7 +26,7 @@ type ContentModelConflict struct {
 
 func (e *ContentModelConflict) Error() string {
 	return fmt.Sprintf(
-		"this stream holds content from a newer kapi (content model %d); this one writes %d. "+
+		"this stream has content from a newer kapi (content model %d); this one writes %d. "+
 			"Upgrade kapi, or push --force to overwrite it with what this version can read",
 		e.Recorded, e.Stated)
 }

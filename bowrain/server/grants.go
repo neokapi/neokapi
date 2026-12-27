@@ -187,7 +187,7 @@ func (r *callerStands) judgeRole(present, next platauth.Permission, projects []s
 			return fmt.Errorf("resolve what the caller holds: %w", err)
 		}
 		if own.judge(platauth.ResolvedPermission{Permissions: present}) != nil {
-			return &roleBeyond{"this role holds more than you do, so you cannot change its permissions"}
+			return &roleBeyond{"this role has permissions that you do not have, so you cannot change them"}
 		}
 		err = own.judge(platauth.ResolvedPermission{Permissions: next})
 		if err != nil && id != "" {
@@ -370,7 +370,7 @@ func (s *Server) refuseStanding(c *echo.Context, err *standingBeyond, without st
 // person who leaves it, so what is left to the person counts there too.
 func (s *Server) requireGroupWithinCaller(c *echo.Context, groupID, bindingID string) (*taking, error) {
 	ctx := c.Request().Context()
-	const refusal = "the team holds more than you do in one of its projects, so you cannot change it"
+	const refusal = "the team has permissions in one of its projects that you do not have, so you cannot change it"
 	bindings, err := s.AuthStore.ListGroupRoleBindings(ctx, groupID)
 	if _, damaged := errors.AsType[*platauth.ScopeUnreadableError](err); damaged {
 		reach, err := s.callerGrantsIn(c)

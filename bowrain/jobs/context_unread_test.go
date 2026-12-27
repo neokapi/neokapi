@@ -314,7 +314,7 @@ func TestJob_DraftsWithoutAVoiceTheWorkspaceNoLongerHolds(t *testing.T) {
 
 	ran, err := f.deps.JobStore.GetJob(t.Context(), job.ID)
 	require.NoError(t, err)
-	assert.Equal(t, []string{`the voice profile "bp-prior" bound at the workspace is not held in this workspace; bind a voice profile the workspace holds at the workspace`}, ran.LeftOut)
+	assert.Equal(t, []string{`the voice profile "bp-prior" bound at the workspace is not in this workspace; bind a voice profile of this workspace at the workspace`}, ran.LeftOut)
 	stored, err := f.cs.GetBlocks(t.Context(), store.BlockQuery{ProjectID: f.projectID, Stream: "main", ItemName: priorItem})
 	require.NoError(t, err)
 	require.Len(t, stored, 1)

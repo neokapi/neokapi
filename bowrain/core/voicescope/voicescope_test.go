@@ -243,22 +243,22 @@ func TestLeftOut(t *testing.T) {
 	}{
 		"the workspace": {
 			stores: &fakeScopeStore{project: &store.Project{WorkspaceID: "ws1"}}, wd: fakeWorkspaceDefault{id: "deleted"},
-			why:    `the voice profile "deleted" bound at the workspace is not held in this workspace`,
-			remedy: "bind a voice profile the workspace holds at the workspace",
+			why:    `the voice profile "deleted" bound at the workspace is not in this workspace`,
+			remedy: "bind a voice profile of this workspace at the workspace",
 		},
 		"the project": {
 			stores: &fakeScopeStore{project: &store.Project{Properties: deleted}},
-			why:    `the voice profile "deleted" bound at the project is not held in this workspace`,
-			remedy: "bind a voice profile the workspace holds at the project",
+			why:    `the voice profile "deleted" bound at the project is not in this workspace`,
+			remedy: "bind a voice profile of this workspace at the project",
 		},
 		"the stream": {
 			stores: &fakeScopeStore{project: &store.Project{}, stream: &store.Stream{Properties: deleted}},
-			why:    `the voice profile "deleted" bound at the stream is not held in this workspace`,
-			remedy: "bind a voice profile the workspace holds at the stream",
+			why:    `the voice profile "deleted" bound at the stream is not in this workspace`,
+			remedy: "bind a voice profile of this workspace at the stream",
 		},
 		"the collection": {
 			stores: &fakeScopeStore{project: &store.Project{}, collection: &store.Collection{ConnectorConfig: deleted}},
-			why:    `the voice profile "deleted" bound at the collection "docs" is not held in this workspace`,
+			why:    `the voice profile "deleted" bound at the collection "docs" is not in this workspace`,
 			remedy: "the next push from the project's kapi.yaml binds the collection again",
 		},
 	} {

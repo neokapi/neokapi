@@ -234,7 +234,7 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 			return nil, fmt.Errorf("read concept %s: %w", u.ConceptID, err)
 		}
 		if !ok {
-			return nil, fmt.Errorf("edit concept %s: the workspace holds no such concept", u.ConceptID)
+			return nil, fmt.Errorf("edit concept %s: the workspace has no such concept", u.ConceptID)
 		}
 		if err := ap.update(ctx, existing, base, u); err != nil {
 			return nil, err

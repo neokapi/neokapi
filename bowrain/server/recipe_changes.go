@@ -144,7 +144,7 @@ func (s *Server) channelRefFor(ctx context.Context, projectID, collection, axis,
 		channel = value
 	}
 	if product == "" {
-		return "", refusal.Newf("collection %q sits at no product, and a channel is a surface OF a product: approve the product for it first", collection)
+		return "", refusal.Newf("collection %q has no product, and a channel is a surface OF a product: approve the product for it first", collection)
 	}
 	if channel == "" {
 		// A product with no channel is a coherent point — the collection sits

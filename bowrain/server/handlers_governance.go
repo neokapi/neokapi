@@ -213,7 +213,7 @@ func (s *Server) HandleAddGroupMember(c *echo.Context) error {
 	case errors.Is(err, auth.ErrOwnerOnly):
 		return s.refuseOwnerOnly(c, "a deny rule binds this team, and only an owner can bind an owner to one")
 	case errors.Is(err, auth.ErrRoleBeyond):
-		return s.refuseChange(c, "a deny rule binds this team, and this member holds more in the workspace than you do, so you cannot add them")
+		return s.refuseChange(c, "a deny rule binds this team, and this member has workspace permissions that you do not have, so you cannot add them")
 	case err != nil:
 		return serverErr(c, err)
 	}
@@ -431,7 +431,7 @@ func (s *Server) HandleCreateDenyRule(c *echo.Context) error {
 	case errors.Is(err, auth.ErrOwnerOnly):
 		return s.refuseOwnerOnly(c, "only an owner can make a deny rule that binds an owner")
 	case errors.Is(err, auth.ErrRoleBeyond):
-		return s.refuseChange(c, "this rule binds somebody who holds more in the workspace than you do, so you cannot make it")
+		return s.refuseChange(c, "this rule binds somebody who has workspace permissions that you do not have, so you cannot make it")
 	case err != nil:
 		return serverErr(c, err)
 	}
@@ -455,7 +455,7 @@ func (s *Server) HandleDeleteDenyRule(c *echo.Context) error {
 	}
 	err = s.AuthStore.DeleteDenyRule(c.Request().Context(), wsID, rid, after)
 	if _, beyond := errors.AsType[*standingBeyond](err); beyond {
-		return s.refuseChange(c, "without this rule somebody it binds holds more than you do: ask a workspace owner")
+		return s.refuseChange(c, "without this rule somebody it binds has permissions that you do not have: ask a workspace owner")
 	}
 	if err != nil {
 		return notFoundOr(c, err, "deny rule")

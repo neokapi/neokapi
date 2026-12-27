@@ -25,11 +25,11 @@ import (
 func (d *streamDecisions) prepareAdvice(ctx context.Context, body *change.Decide, target *change.DecisionTarget) *change.Error {
 	if body.Score == nil {
 		return &change.Error{Code: change.CodeInvalid, Field: "score",
-			Message: "a pre-review carries the score it gives, from 0 to 100"}
+			Message: "a pre-review includes the score it gives, from 0 to 100"}
 	}
 	if d.rows.find(ctx, target.Doc.Doc, target.Ref.Block) == nil {
 		return &change.Error{Code: change.CodeNotFound, Field: "at/block",
-			Message: fmt.Sprintf("%s holds no block keyed %q", target.Doc.Doc, target.Ref.Block)}
+			Message: fmt.Sprintf("%s contains no block keyed %q", target.Doc.Doc, target.Ref.Block)}
 	}
 	if target.Rev == model.AbsentRevision {
 		return &change.Error{Code: change.CodeNotFound, Field: "at",
@@ -44,7 +44,7 @@ func (d *streamDecisions) recordAdvice(ctx context.Context, actor change.Actor, 
 	row := d.rows.find(ctx, target.Doc.Doc, target.Ref.Block)
 	if row == nil {
 		return "", &change.Error{Code: change.CodeNotFound, Field: "at/block",
-			Message: fmt.Sprintf("%s holds no block keyed %q", target.Doc.Doc, target.Ref.Block)}
+			Message: fmt.Sprintf("%s contains no block keyed %q", target.Doc.Doc, target.Ref.Block)}
 	}
 	r := store.PreReview{
 		BlockID:  row.Block.ID,

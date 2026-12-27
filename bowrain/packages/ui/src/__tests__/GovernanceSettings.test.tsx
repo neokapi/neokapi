@@ -123,7 +123,9 @@ describe("GovernanceSettings (workspace policy)", () => {
         deleteGroup: vi.fn(async () => {
           throw apiErrorFromResponse(
             403,
-            JSON.stringify({ error: "the team holds more than you do in one of its projects" }),
+            JSON.stringify({
+              error: "the team has permissions in one of its projects that you do not have",
+            }),
           );
         }),
       } as unknown as Partial<ApiAdapter>),
@@ -132,7 +134,9 @@ describe("GovernanceSettings (workspace policy)", () => {
     await userEvent.click(within(team).getByRole("button", { name: "Delete" }));
     const notice = await screen.findByRole("alert");
     expect(notice).toHaveTextContent("Couldn't delete the team");
-    expect(notice).toHaveTextContent("The team holds more than you do in one of its projects");
+    expect(notice).toHaveTextContent(
+      "The team has permissions in one of its projects that you do not have",
+    );
   });
 
   it("adds a deny rule from the subject, id and permissions", async () => {

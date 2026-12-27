@@ -185,7 +185,7 @@ func (e *PushContentError) Error() string {
 	case e.Object != "":
 		return fmt.Sprintf("object %s needs the %s permission", e.Object, platauth.PermManageTerms)
 	case e.Unknown:
-		return fmt.Sprintf("operation %s has the kind %q, which is not one a project's context holds", workspace.ShortOpID(e.Op), e.OpKind)
+		return fmt.Sprintf("operation %s has the kind %q, which a project's context cannot contain", workspace.ShortOpID(e.Op), e.OpKind)
 	case e.System:
 		return fmt.Sprintf("operation %s (%s) is one only the server records", workspace.ShortOpID(e.Op), e.OpKind)
 	}

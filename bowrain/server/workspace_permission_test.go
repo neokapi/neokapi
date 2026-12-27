@@ -173,7 +173,7 @@ func TestTokens_StayWithinTheirMinterAndOwner(t *testing.T) {
 		} {
 			rec := pw.do(t, http.MethodPost, tokens, readOnly, body)
 			assert.Equal(t, http.StatusForbidden, rec.Code, body)
-			assert.JSONEq(t, `{"error":"a token can carry only scopes the credential minting it holds","code":"scope_beyond_minter"}`,
+			assert.JSONEq(t, `{"error":"a token can have only scopes that the credential creating it has","code":"scope_beyond_minter"}`,
 				rec.Body.String(), body)
 		}
 		assert.Equal(t, before, pw.fingerprint(t), "no token was stored")

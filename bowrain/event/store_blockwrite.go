@@ -15,7 +15,7 @@ var _ store.BlockWriteStore = (*EventEmittingStore)(nil)
 func (s *EventEmittingStore) ItemBlocks(ctx context.Context, projectID, stream, itemName string, keys []string) ([]*venue.StoredBlock, error) {
 	ws, ok := s.inner.(store.BlockWriteStore)
 	if !ok {
-		return nil, fmt.Errorf("content store %T keeps no held block writes", s.inner)
+		return nil, fmt.Errorf("content store %T does not support locked block writes", s.inner)
 	}
 	return ws.ItemBlocks(ctx, projectID, stream, itemName, keys)
 }
@@ -26,7 +26,7 @@ func (s *EventEmittingStore) ItemBlocks(ctx context.Context, projectID, stream, 
 func (s *EventEmittingStore) BeginBlockWrite(ctx context.Context, projectID, stream string) (store.BlockWrite, error) {
 	ws, ok := s.inner.(store.BlockWriteStore)
 	if !ok {
-		return nil, fmt.Errorf("content store %T keeps no held block writes", s.inner)
+		return nil, fmt.Errorf("content store %T does not support locked block writes", s.inner)
 	}
 	// The write's own batch: the write stages its block.updated events there
 	// as it commits, and the write's transaction records them.

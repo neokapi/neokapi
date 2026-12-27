@@ -136,7 +136,7 @@ export function applyMockChanges(store: MockChangeStore, set: ContentChangeSet):
   set.ops.forEach((op, i) => {
     const block = blockOf(op);
     if (!block) {
-      refuse(i, { error: { code: "not_found", message: "the item holds no such block" } });
+      refuse(i, { error: { code: "not_found", message: "the item contains no such block" } });
       return;
     }
     if ((op.op === "set_content" || op.op === "decide") && op.at.edition) {

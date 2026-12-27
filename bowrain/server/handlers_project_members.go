@@ -330,7 +330,7 @@ func (s *Server) memberUnchanged(c *echo.Context, err error) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
 	}
 	if _, ok := errors.AsType[*beyondCaller](err); ok {
-		return s.refuseChange(c, "this member holds more than you do in the project, so you cannot change or remove them")
+		return s.refuseChange(c, "this member has permissions in the project that you do not have, so you cannot change or remove them")
 	}
 	return notFoundOr(c, err, "project member")
 }

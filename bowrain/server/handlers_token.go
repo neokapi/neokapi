@@ -222,7 +222,7 @@ func (s *Server) requireMintableScopes(c *echo.Context, scopesJSON string) error
 	}
 	refuse := func() error {
 		_ = c.JSON(http.StatusForbidden, ErrorResponse{
-			Error: "a token can carry only scopes the credential minting it holds", Code: codeScopeBeyondMinter,
+			Error: "a token can have only scopes that the credential creating it has", Code: codeScopeBeyondMinter,
 		})
 		return errAnswered
 	}
