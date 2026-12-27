@@ -787,8 +787,8 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 	tally := convergence.NewCoverageTally()
 	docs := a.documentIndexOrEmpty(ctx, root)
 	rf := a.newReviewFeedbackIndex(proj, root)
-	// A plan creates no store. In a checkout without one it cannot tell whether a
-	// term or a record keeps the original text, so it counts what the files hold.
+	// A plan creates no store. A checkout without one has no terms and no record
+	// to read, and there the original text counts as a translation.
 	var identical *identicalTargetRule
 	if !existingStoresOnly(ctx) || projectStoreExists(root) {
 		identical = &identicalTargetRule{terms: a.newUnitTermRulesIn(ctx, proj, root), reviewed: reviewed, root: root, docs: docs}

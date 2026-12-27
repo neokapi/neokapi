@@ -115,8 +115,8 @@ func (d *identicalTargets) record() *reviewedDocument {
 //
 // The same text counts as a translation when the project's terms keep it, when
 // a decision or the write of a translation is recorded for it, and in a variety
-// of the source language, which keeps most of its texts. A nil rule cannot
-// tell, and the text counts as a translation.
+// of the source language, which keeps most of its texts. With a nil rule every
+// such text counts as a translation.
 func (d *identicalTargets) holdsOriginal(b *model.Block, source model.LocaleID) bool {
 	target := model.LocaleID(d.locale)
 	if d.rule == nil || !coretools.TargetKeepsSource(b.SourceRuns(), b.TargetRuns(target)) || sameBaseLanguage(source, target) {
