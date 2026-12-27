@@ -91,9 +91,9 @@ once in every language. Terms you never translate are protected, so they stay th
 every translation. [Review rules](/server/review-rules) has both settings in the diagram.
 
 A run ends when only a person's work is left. That is normal: an ordinary build passes
-while a language is behind, and
-[`kapi check --ship`](/connect/ci#check-the-words-your-team-decided-on) tells your
-release pipeline whether a language is ready.
+while a language is behind. In your release pipeline,
+[`kapi check --ship`](/connect/ci#check-the-words-your-team-decided-on) fails until each
+language is ready.
 
 ## Follow a run {#follow-a-run}
 
