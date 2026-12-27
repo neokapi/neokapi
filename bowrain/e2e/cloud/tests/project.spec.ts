@@ -85,13 +85,24 @@ test.describe("Project & Translation", () => {
     const project = await api.createProject(wsSlug, "Browser Test", "en", ["fr"]);
     await api.uploadFile(wsSlug, project.id, "strings.json", SAMPLE_JSON);
 
-    // Navigate to the project's translate view.
     await authenticatedPage.goto(`/${wsSlug}`);
     await expect(authenticatedPage.getByTestId("nav-home")).toBeVisible({ timeout: 15_000 });
     await authenticatedPage.getByTestId("nav-home").click();
-    // The project has a card of its own. The latest run names it too.
-    await expect(authenticatedPage.getByRole("heading", { name: "Browser Test" })).toBeVisible({
-      timeout: 15_000,
-    });
+
+    // Home lists the projects of the workspace, a row each.
+    await expect(
+      authenticatedPage.getByRole("heading", { name: "Projects", exact: true }),
+    ).toBeVisible();
+    const row = authenticatedPage
+      .getByRole("listitem")
+      .filter({ has: authenticatedPage.getByTestId(`project-card-${project.id}`) });
+    await expect(row).toContainText("1 language");
+
+    // The row opens the project, with its name as the title of the page.
+    await row.getByRole("link", { name: "Browser Test" }).click();
+    await authenticatedPage.waitForURL((url) => url.searchParams.get("project") === project.id);
+    await expect(
+      authenticatedPage.getByRole("heading", { name: "Browser Test", level: 1 }),
+    ).toBeVisible();
   });
 });
