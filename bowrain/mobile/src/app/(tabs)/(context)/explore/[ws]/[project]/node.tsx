@@ -46,6 +46,7 @@ import { clearHeldLink } from "../../../../../../lib/exploreLink";
 import { usePullRefresh } from "../../../../../../lib/pullRefresh";
 import { useRecentProject } from "../../../../../../lib/recentProject";
 import { routeValue } from "../../../../../../lib/routeParams";
+import { useNoteShown } from "../../../../../../lib/shownData";
 
 /** A place's files, laid out as a map. */
 function PlaceMap({ ws, project, point }: { ws: string; project: string; point: string }) {
@@ -151,6 +152,7 @@ export default function NodeScreen() {
   const node = parsed ? refString(parsed) : "";
   const scope = { workspace: ws, project };
   const answer = useNode(scope, node);
+  useNoteShown(answer.dataUpdatedAt);
   const recent = useRecentProject();
   const projectNameOf = useProjectName();
   const pull = usePullRefresh(() =>
@@ -218,9 +220,7 @@ export default function NodeScreen() {
       >
         <Trail steps={steps} />
         {!parsed ? (
-          <Text className="text-muted-foreground px-5 text-base">
-            Could not load this. Check your connection.
-          </Text>
+          <Text className="text-muted-foreground px-5 text-base">This link has no page.</Text>
         ) : answer.data && subject ? (
           kind === "block" ? (
             <BlockPage

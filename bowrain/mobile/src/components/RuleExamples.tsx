@@ -7,6 +7,7 @@ import { Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../lib/auth";
+import { useReadState } from "../lib/readState";
 
 export function RuleExamples({ card, ws, project }: { card: Card; ws: string; project: string }) {
   const { client } = useAuth();
@@ -19,10 +20,12 @@ export function RuleExamples({ card, ws, project }: { card: Card; ws: string; pr
     enabled: profile !== "",
     staleTime: 5 * 60 * 1000,
   });
-  if (!profile || q.isError) return null;
+  // Examples help to judge the rule. The card stands without them.
+  const read = useReadState(q);
+  if (!profile || read === "failed" || read === "away") return null;
 
   let body;
-  if (q.isPending) {
+  if (!q.data) {
     body = <Text className="text-muted-foreground text-sm">Looking through your content…</Text>;
   } else if (q.data.examples.length === 0) {
     body = (

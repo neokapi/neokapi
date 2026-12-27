@@ -15,16 +15,14 @@ import { CountsNotice, EmptyState, SkeletonCards } from "../../../../components/
 import { useAuth } from "../../../../lib/auth";
 import {
   anyWaiting,
-  countsNotice,
-  hasAnswered,
-  inboxCounts,
-  inboxFailed,
   projectKey,
   summarize,
+  useInboxCounts,
   useReviewHome,
 } from "../../../../lib/home";
 import { usePullRefresh } from "../../../../lib/pullRefresh";
 import { useHeldLayout } from "../../../../lib/heldLayout";
+import { useReadState } from "../../../../lib/readState";
 import { routeValue } from "../../../../lib/routeParams";
 
 // The screen waits for a workspace: a parameter that is a route group's name
@@ -66,14 +64,16 @@ function ProjectList({ ws }: { ws: string }) {
   // The projects with work waiting come first, and the inbox says which those
   // are and how tall each card is. The list waits for the inbox's first
   // answer, so no card moves when it arrives after the projects. A failed
-  // attempt counts as an answer.
-  const settling = projects.isPending || !hasAnswered(inbox);
+  // attempt counts as an answer, and so does having no connection.
+  const read = useReadState(projects);
+  const { counts, settled, notice } = useInboxCounts(inbox);
+  const settling = read === "loading" || !settled;
 
   // The order shown first holds while the screen is on view: an inbox that
   // answers after a failed attempt fills the cards in place and re-sorts them
   // on the next visit or pull.
   const layout = useHeldLayout(
-    !settling,
+    !settling && read === "ready",
     sorted.map((p) => p.id),
     false,
   );
@@ -87,9 +87,7 @@ function ProjectList({ ws }: { ws: string }) {
     (p: Project) => router.push({ pathname: "/[ws]/[project]", params: { ws, project: p.id } }),
     [ws],
   );
-  const counts = inboxCounts(inbox);
   const unknown = counts === "unknown";
-  const notice = countsNotice(counts, inboxFailed(inbox));
   const renderItem = useCallback(
     ({ item }: { item: Project }) => (
       <ProjectCard
@@ -117,7 +115,7 @@ function ProjectList({ ws }: { ws: string }) {
         ListEmptyComponent={
           settling ? (
             <SkeletonCards testID="projects-loading" />
-          ) : projects.isSuccess ? (
+          ) : read === "ready" ? (
             <EmptyState icon="folder-open-outline" title="This workspace has no projects." />
           ) : (
             <QueryState query={projects} />

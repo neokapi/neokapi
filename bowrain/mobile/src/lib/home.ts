@@ -14,9 +14,11 @@ import {
   type ReviewInboxProject,
   type SourceInboxEntry,
 } from "@neokapi/bowrain-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 
 import { useAuth } from "./auth";
+import { useOnline } from "./online";
+import { useReadState } from "./readState";
 import type { RecentProject } from "./recentProject";
 
 /** The query key the Review tab and the Home tab share. */
@@ -37,13 +39,13 @@ export function useReviewHome() {
 
 /**
  * What waits for the person everywhere, the number Home's workspaces add up
- * to, or 0 while the count is not known. It reads the inbox the screens asked
- * for and makes no request.
+ * to, or 0 while the count is not known. A count that could not be refreshed
+ * stands. It reads the inbox the screens asked for and makes no request.
  */
 export function useWaitingCount(): number {
   const { client } = useAuth();
   const inbox = useQuery({ ...inboxQuery(client), enabled: false });
-  return inboxCounts(inbox) === "known" ? waitingTotal(summarize(inbox.data).total) : 0;
+  return waitingTotal(summarize(inbox.data).total);
 }
 
 /** The number on the Review tab: none when nothing waits, and "99+" past 99. */
@@ -92,6 +94,26 @@ export function countsNotice(counts: InboxCounts, failed: boolean): "failed" | "
   if (counts === "stale") return "stale";
   if (counts === "unknown" && failed) return "failed";
   return null;
+}
+
+/** What a list may show of the inbox's counts. */
+export interface ShownCounts {
+  counts: InboxCounts;
+  /** The inbox has given its first answer, or cannot without a connection. */
+  settled: boolean;
+  /** The notice under the list. Offline there is none: the offline line covers it. */
+  notice: "failed" | "stale" | null;
+}
+
+export function useInboxCounts(inbox: UseQueryResult<ReviewHome | null>): ShownCounts {
+  const online = useOnline();
+  const away = useReadState(inbox) === "away";
+  const counts = away ? "unknown" : inboxCounts(inbox);
+  return {
+    counts,
+    settled: counts !== "loading",
+    notice: online ? countsNotice(counts, inboxFailed(inbox)) : null,
+  };
 }
 
 /** What waits in one project, one workspace, or everywhere. */

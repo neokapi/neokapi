@@ -43,6 +43,7 @@ import type { SliceFilter } from "../../lib/slice";
 import { QueryState } from "../List";
 import { useToneColors, type ToneColors } from "./ExploreMap";
 import { Chip, KindIcon } from "./parts";
+import { useReadState } from "../../lib/readState";
 
 const MIN_SHARE = 0.04;
 const TINTS = [0, 0.12, 0.25, 0.4, 0.55];
@@ -488,8 +489,10 @@ export function LensView({
 }) {
   const [period, setPeriod] = useState<"day" | "week">("day");
   const query = useLens(scope, lens, filters, period);
+  const read = useReadState(query);
   const answer = query.data;
-  if (!answer) return <QueryState query={query} />;
+  // Offline, a period that is not on the phone cannot take the place of this one.
+  if (!answer || read === "away") return <QueryState query={query} />;
   const settling = query.isPlaceholderData;
   const open = (tile: LensTile) => {
     if (tile.ref.kind === "period") {

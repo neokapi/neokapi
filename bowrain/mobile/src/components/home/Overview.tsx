@@ -16,16 +16,14 @@ import { UnreadableDecisions, UnsavedDecisions } from "../DecisionStorage";
 import { useAuth } from "../../lib/auth";
 import {
   anyWaiting,
-  countsNotice,
-  hasAnswered,
   homeStep,
-  inboxCounts,
-  inboxFailed,
   summarize,
+  useInboxCounts,
   useReviewHome,
   type HomeStep,
 } from "../../lib/home";
 import { usePullRefresh } from "../../lib/pullRefresh";
+import { useReadState } from "../../lib/readState";
 import { useHeldLayout } from "../../lib/heldLayout";
 import { useRecentProject } from "../../lib/recentProject";
 import { openContext, openDeck, openSetup, openStep } from "../../lib/reviewNav";
@@ -79,7 +77,7 @@ export function Overview({ header }: { header?: ReactElement }) {
   const next = useMemo(() => homeStep(inbox.data, recent), [inbox.data, recent]);
   const showWorkspace = (workspaces.data?.length ?? 0) > 1;
 
-  const counts = inboxCounts(inbox);
+  const { counts, settled, notice } = useInboxCounts(inbox);
   const unknown = counts === "unknown";
   const renderItem = useCallback(
     ({ item }: { item: Workspace }) => (
@@ -104,25 +102,26 @@ export function Overview({ header }: { header?: ReactElement }) {
         onMore={() => router.navigate("/review")}
       />
     );
-  } else if (inbox.isSuccess && inbox.data && !anyWaiting(summary.total)) {
+  } else if (inbox.data && !anyWaiting(summary.total)) {
     hero = <CaughtUpCard />;
   }
 
   // The next step sits above the workspaces, and its height depends on what
   // the inbox says, as do the counts on every workspace card. The cards wait
   // for the inbox's first answer, so the next step never arrives above them
-  // and pushes them down. A failed attempt counts as an answer.
-  const settling = workspaces.isPending || !hasAnswered(inbox);
+  // and pushes them down. A failed attempt counts as an answer, and so does
+  // having no connection to ask over.
+  const read = useReadState(workspaces);
+  const settling = read === "loading" || !settled;
   const hasWorkspaces = !settling && (workspaces.data?.length ?? 0) > 0;
 
   // When the first paint had no next step (the inbox failed), one that a
   // later attempt brings waits for the next visit or pull rather than
   // arriving above the workspaces.
-  const layout = useHeldLayout(!settling, [], hero !== null);
+  const layout = useHeldLayout(!settling && read === "ready", [], hero !== null);
   const pull = usePullRefresh(() =>
     Promise.all([workspaces.refetch(), refetchInbox()]).finally(layout.release),
   );
-  const notice = countsNotice(counts, inboxFailed(inbox));
 
   return (
     <View collapsable={false} className="bg-background flex-1">
@@ -147,7 +146,7 @@ export function Overview({ header }: { header?: ReactElement }) {
         ListEmptyComponent={
           settling ? (
             <SkeletonCards testID="workspaces-loading" />
-          ) : workspaces.isSuccess ? (
+          ) : read === "ready" ? (
             <EmptyState icon="business-outline" title="You are not a member of any workspace." />
           ) : (
             <QueryState query={workspaces} />

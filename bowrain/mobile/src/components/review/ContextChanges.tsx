@@ -16,7 +16,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
@@ -40,6 +39,8 @@ import {
 } from "../../lib/contextDeck";
 import { openContext } from "../../lib/reviewNav";
 import { ContextChangeCard } from "./ContextChangeCard";
+import { useReadState } from "../../lib/readState";
+import { QueryState } from "../List";
 
 /** How many cards a project's pager loads; the session works through the rest. */
 export const PAGER_LIMIT = 20;
@@ -77,6 +78,7 @@ export const ProjectChanges = memo(function ProjectChanges({
     queryFn: ({ signal }) =>
       client.with({ signal }).contextDeck(entry.workspace, entry.project, { limit: PAGER_LIMIT }),
   });
+  const read = useReadState(deck);
   const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -183,19 +185,10 @@ export const ProjectChanges = memo(function ProjectChanges({
         </Pressable>
       ) : null}
 
-      {deck.isPending ? (
-        <ActivityIndicator className="py-6" />
-      ) : deck.isError ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void deck.refetch()}
-          className="mx-4 items-center gap-1 py-4"
-        >
-          <Text className="text-muted-foreground text-sm">
-            Could not load this. Check your connection.
-          </Text>
-          <Text className="text-primary text-sm font-semibold">Try again</Text>
-        </Pressable>
+      {read !== "ready" ? (
+        <View className="px-4">
+          <QueryState query={deck} size="inline" />
+        </View>
       ) : cards.length === 0 ? (
         <Text testID="changes-done" className="text-muted-foreground px-4 text-sm">
           You have decided every change shown here. Pull to refresh for more.

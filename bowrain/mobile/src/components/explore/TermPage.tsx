@@ -4,7 +4,7 @@
 // terms often used with it, and the blocks it is in.
 import type { NeighboursAnswer, ProjectScope, RelationSubject } from "@neokapi/bowrain-client";
 import { bars, shelfOf } from "@neokapi/context-explorer/explore/model.ts";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { pointName, useConceptUses } from "../../lib/explore";
@@ -12,6 +12,7 @@ import { languageLabel } from "../../lib/feed";
 import { PagedShelf } from "./NodeShelves";
 import { KindIcon } from "./parts";
 import { PinButton } from "./PinButton";
+import { QueryState } from "../List";
 
 function SectionHeader({ title, count }: { title: string; count?: number }) {
   return (
@@ -92,14 +93,10 @@ function BreaksTheTerm({
   return (
     <View className="gap-2.5 py-3" testID="explore-shelf-breaks">
       <SectionHeader title="Breaks the term" count={uses.data ? breaks.length : undefined} />
-      {uses.isPending ? (
-        <View className="h-16 justify-center">
-          <ActivityIndicator />
+      {!uses.data ? (
+        <View className="px-5">
+          <QueryState query={uses} size="inline" />
         </View>
-      ) : uses.isError ? (
-        <Text className="text-muted-foreground px-5 text-base">
-          Could not load this. Check your connection.
-        </Text>
       ) : breaks.length === 0 ? (
         <Text className="text-muted-foreground px-5 text-base">
           No use reaches for a discouraged spelling

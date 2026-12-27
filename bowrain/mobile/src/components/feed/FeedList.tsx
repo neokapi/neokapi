@@ -7,14 +7,15 @@ import { foldFeed, groupFeedByDay, type FeedEntry, type FeedPage } from "@neokap
 import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useCallback, useMemo, type ReactElement } from "react";
-import { ActivityIndicator, SectionList, Text, View } from "react-native";
+import { SectionList, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { dayLabel, deckLocaleOf, entriesOf } from "../../lib/feed";
 import { usePullRefresh } from "../../lib/pullRefresh";
-import { QueryState } from "../List";
+import { MoreRows, QueryState } from "../List";
 import { FeedCardItem } from "./FeedCard";
 import { openTouched } from "./TouchedLink";
+import { useReadState } from "../../lib/readState";
 
 export function FeedList({
   ws,
@@ -36,6 +37,7 @@ export function FeedList({
   testID?: string;
 }) {
   const pull = usePullRefresh(reload);
+  useReadState(feed);
 
   const sections = useMemo(
     () =>
@@ -102,22 +104,15 @@ export function FeedList({
       renderItem={({ item }) => (
         <FeedCardItem card={item} onOpen={open} onOpenLanguage={openLanguage} />
       )}
-      ListFooterComponent={
-        feed.isFetchingNextPage ? (
-          <View className="items-center p-4">
-            <ActivityIndicator />
-          </View>
-        ) : undefined
-      }
+      ListFooterComponent={<MoreRows query={feed} />}
       ListEmptyComponent={
         <QueryState
           query={feed}
           empty={
-            feed.isSuccess &&
-            (empty ??
-              t(
-                "Nothing has happened in this project yet. Pushes, runs, reviews and context changes appear here.",
-              ))
+            empty ??
+            t(
+              "Nothing has happened in this project yet. Pushes, runs, reviews and context changes appear here.",
+            )
           }
         />
       }

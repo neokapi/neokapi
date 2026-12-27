@@ -15,7 +15,6 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactElement } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -47,6 +46,7 @@ import { defaultGroup, isSlice, tapTile, type SliceFilter } from "../../lib/slic
 import { usePullRefresh } from "../../lib/pullRefresh";
 import type { RecentProject } from "../../lib/recentProject";
 import { tileTone } from "@neokapi/context-explorer/explore/model.ts";
+import { useReadState } from "../../lib/readState";
 
 /** The lenses: what the map is drawn by. */
 const LENSES = ["places", "terms", "voices", "people", "time"] as const;
@@ -110,16 +110,8 @@ function TermSearch({ recent }: { recent: RecentProject }) {
         />
       </View>
       {searching ? (
-        found.isPending ? (
-          <View className="items-center p-3">
-            <ActivityIndicator />
-          </View>
-        ) : (found.data ?? []).length === 0 ? (
-          <Text className="text-muted-foreground px-2 py-3 text-base">
-            {found.isError
-              ? t("Could not load this. Check your connection.")
-              : t("No term matches")}
-          </Text>
+        (found.data ?? []).length === 0 ? (
+          <QueryState query={found} size="inline" empty={t("No term matches")} />
         ) : (
           <View className="bg-card overflow-hidden rounded-xl">
             {(found.data ?? []).slice(0, 8).map((c, i) => (
@@ -214,6 +206,7 @@ export function ProjectMap({
   const pull = usePullRefresh(() =>
     qc.invalidateQueries({ queryKey: ["explore-map", recent.ws, recent.project] }),
   );
+  const read = useReadState(map);
   const data = map.data;
   const slice = isSlice(data) ? data : undefined;
   // The first answer names the axes; the map opens on the coarsest that
@@ -278,7 +271,7 @@ export function ProjectMap({
           width={mapWidth}
           onOpenPeriod={(tile) => openPeriod(recent.ws, recent.project, tile, filters, slice?.axes)}
         />
-      ) : data ? (
+      ) : data && read !== "away" ? (
         <>
           {tiles.length === 0 ? (
             <Text className="text-muted-foreground px-5 text-base">

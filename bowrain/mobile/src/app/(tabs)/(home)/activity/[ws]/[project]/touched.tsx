@@ -9,12 +9,12 @@ import type { FeedTouchedItem, NodeKind } from "@neokapi/bowrain-client";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
+import { FlatList, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { PinButton } from "../../../../../../components/explore/PinButton";
 import { Chip, KindIcon } from "../../../../../../components/explore/parts";
-import { QueryState } from "../../../../../../components/List";
+import { MoreRows, QueryState } from "../../../../../../components/List";
 import { useAuth } from "../../../../../../lib/auth";
 import { openText } from "../../../../../../lib/documents";
 import { itemTitle, openNode } from "../../../../../../lib/explore";
@@ -22,6 +22,7 @@ import { cachedEntry, entryTitle, languageLabel } from "../../../../../../lib/fe
 import { kindLabel } from "../../../../../../lib/labels";
 import { usePullRefresh } from "../../../../../../lib/pullRefresh";
 import { routeValue } from "../../../../../../lib/routeParams";
+import { useReadState } from "../../../../../../lib/readState";
 
 const PAGE = 50;
 
@@ -115,6 +116,7 @@ export default function Touched() {
     qc.invalidateQueries({ queryKey: touchedKey(ws, project, entryId) }),
   );
   const entry = cachedEntry(qc, ws, project, entryId);
+  const read = useReadState(touched);
   const items = useMemo(() => (touched.data?.pages ?? []).flatMap((p) => p.items), [touched.data]);
   const total = touched.data?.pages[0]?.total ?? 0;
   const floor = touched.data?.pages[0]?.floor;
@@ -140,52 +142,45 @@ export default function Touched() {
           if (touched.hasNextPage && !touched.isFetchingNextPage) void touched.fetchNextPage();
         }}
         ListHeaderComponent={
-          <View className="gap-3 pt-2">
-            <Text className="text-foreground px-5 text-lg font-semibold">
-              {floor
-                ? t(
-                    "{count, plural, one {At least {count} thing} other {At least {count} things}}",
-                    { count: total },
-                  )
-                : t("{count, plural, one {{count} thing} other {{count} things}}", {
-                    count: total,
-                  })}
-            </Text>
-            {kinds.length > 1 ? (
-              <View className="flex-row flex-wrap gap-2 px-4">
-                <Chip
-                  testID="touched-filter-all"
-                  label="All"
-                  selected={kind === null}
-                  onPress={() => setKind(null)}
-                />
-                {kinds.map((k) => (
+          read !== "ready" ? undefined : (
+            <View className="gap-3 pt-2">
+              <Text className="text-foreground px-5 text-lg font-semibold">
+                {floor
+                  ? t(
+                      "{count, plural, one {At least {count} thing} other {At least {count} things}}",
+                      { count: total },
+                    )
+                  : t("{count, plural, one {{count} thing} other {{count} things}}", {
+                      count: total,
+                    })}
+              </Text>
+              {kinds.length > 1 ? (
+                <View className="flex-row flex-wrap gap-2 px-4">
                   <Chip
-                    key={k}
-                    testID={`touched-filter-${k}`}
-                    label={kindLabel(k)}
-                    selected={kind === k}
-                    onPress={() => setKind(k)}
+                    testID="touched-filter-all"
+                    label="All"
+                    selected={kind === null}
+                    onPress={() => setKind(null)}
                   />
-                ))}
-              </View>
-            ) : null}
-          </View>
+                  {kinds.map((k) => (
+                    <Chip
+                      key={k}
+                      testID={`touched-filter-${k}`}
+                      label={kindLabel(k)}
+                      selected={kind === k}
+                      onPress={() => setKind(k)}
+                    />
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          )
         }
         renderItem={({ item }) => <TouchedRow item={item} ws={ws} project={project} />}
         ListEmptyComponent={
-          <QueryState
-            query={touched}
-            empty={touched.isSuccess && t("Nothing to list for this entry")}
-          />
+          <QueryState query={touched} empty={t("Nothing to list for this entry")} />
         }
-        ListFooterComponent={
-          touched.isFetchingNextPage ? (
-            <View className="items-center p-4">
-              <ActivityIndicator />
-            </View>
-          ) : undefined
-        }
+        ListFooterComponent={<MoreRows query={touched} />}
       />
     </View>
   );

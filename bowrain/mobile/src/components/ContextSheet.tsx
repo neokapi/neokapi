@@ -16,7 +16,7 @@ import type {
 import type { Run } from "@neokapi/kapi-format";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 
 import { markBusy } from "../lib/busy";
@@ -24,6 +24,8 @@ import { fileName, humanize, placeName } from "../lib/where";
 import { InContextView, type LoadContainer } from "./InContextView";
 import { RunText } from "./RunText";
 import { SafeAreaView } from "./SafeArea";
+import { useReadState } from "../lib/readState";
+import { QueryState } from "./List";
 
 /** The query key of one block's review context in one language. */
 export function reviewContextKey(scope: ProjectScope, blockId: string, locale: string) {
@@ -241,6 +243,7 @@ function DetailsBody({
     queryFn: ({ signal }) => load(card, signal),
     staleTime: 5 * 60_000,
   });
+  const read = useReadState(ctx);
   const point = ctx.data?.point;
   const hood = ctx.data?.neighbourhood;
   const match = ctx.data?.history?.match;
@@ -283,17 +286,8 @@ function DetailsBody({
         </Section>
       ) : null}
 
-      {ctx.isPending ? (
-        <ActivityIndicator />
-      ) : ctx.isError ? (
-        <View className="items-start gap-2">
-          <Text className="text-muted-foreground text-sm">
-            Could not load this. Check your connection.
-          </Text>
-          <Pressable accessibilityRole="button" onPress={() => void ctx.refetch()}>
-            <Text className="text-primary text-sm">Try again</Text>
-          </Pressable>
-        </View>
+      {read !== "ready" ? (
+        <QueryState query={ctx} size="inline" />
       ) : (
         <>
           {before.length + after.length > 0 ? (

@@ -13,6 +13,8 @@ export interface Profile {
   name: string;
   /** The name the person set themselves, if any. */
   ownName?: string;
+  /** Whether the server's answer is on the phone, so `ownName` can be trusted. */
+  loaded: boolean;
   email?: string;
 }
 
@@ -23,7 +25,12 @@ export function profileOf(
   const email = user?.email || session?.email || undefined;
   const name =
     user?.shown_name || user?.name || session?.name || (email ? email.split("@")[0] : "");
-  const profile: Profile = { key: user?.id || session?.userId || email || name, name, email };
+  const profile: Profile = {
+    key: user?.id || session?.userId || email || name,
+    name,
+    email,
+    loaded: user !== undefined,
+  };
   if (user?.name) profile.ownName = user.name;
   return profile;
 }

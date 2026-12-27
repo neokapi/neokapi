@@ -20,6 +20,8 @@ import { ageLabel } from "../../lib/feed";
 import { PagedShelf } from "./NodeShelves";
 import { KindIcon } from "./parts";
 import { PinButton } from "./PinButton";
+import { useOnline } from "../../lib/online";
+import { MoreRows } from "../List";
 
 function SectionHeader({ title, count }: { title: string; count?: number }) {
   return (
@@ -117,6 +119,7 @@ function ListedShelf({
   const pages = useShelfPages(scope, node, shelf.relation, first, shelf.total);
   const items = [...shelf.items, ...(pages.data?.pages ?? []).flatMap((p) => p.items)];
   const hasMore = items.length < shelf.total && !shelf.floor;
+  const online = useOnline();
   return (
     <View className="gap-2.5 py-3" testID={`explore-shelf-${shelf.relation}`}>
       <SectionHeader title={title} count={shelf.total} />
@@ -132,6 +135,8 @@ function ListedShelf({
       {hasMore ? (
         pages.isFetching ? (
           <ActivityIndicator />
+        ) : !online ? (
+          <MoreRows query={pages} />
         ) : (
           <Pressable
             testID={`explore-more-${shelf.relation}`}

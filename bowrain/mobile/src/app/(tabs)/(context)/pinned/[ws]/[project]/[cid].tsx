@@ -35,6 +35,9 @@ import { languageLabel } from "../../../../../../lib/feed";
 import { pinnedKey, usePinned, usePinnedChanges } from "../../../../../../lib/pinned";
 import { usePullRefresh } from "../../../../../../lib/pullRefresh";
 import { routeValue } from "../../../../../../lib/routeParams";
+import { useOnline } from "../../../../../../lib/online";
+import { OnlineOnly } from "../../../../../../components/OnlineOnly";
+import { useNoteShown } from "../../../../../../lib/shownData";
 
 /** What each item is called: the node's own answer, read once per item. */
 function useItemTitles(scope: ProjectScope, items: PinnedItem[]) {
@@ -95,7 +98,9 @@ export default function PinnedCollectionScreen() {
   const cid = routeValue(params.cid) ?? "";
   const scope = { workspace: ws, project };
   const pinned = usePinned(scope);
+  useNoteShown(pinned.dataUpdatedAt);
   const changes = usePinnedChanges(scope);
+  const online = useOnline();
   const col = pinned.data?.find((c) => c.id === cid);
   const items = col?.items ?? [];
   const titles = useItemTitles(scope, items);
@@ -137,7 +142,7 @@ export default function PinnedCollectionScreen() {
     );
   const saveName = () => {
     const n = (renaming ?? "").trim();
-    if (!n) return;
+    if (!n || !online) return;
     changes.rename.mutate({ id: cid, name: n }, { onSuccess: () => setRenaming(null) });
   };
 
@@ -152,10 +157,7 @@ export default function PinnedCollectionScreen() {
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         {!col ? (
-          <QueryState
-            query={pinned}
-            empty={pinned.isSuccess && t("This collection is no longer there")}
-          />
+          <QueryState query={pinned} empty={t("This collection is no longer there")} />
         ) : (
           <>
             <View className="gap-2 px-5">
@@ -174,8 +176,9 @@ export default function PinnedCollectionScreen() {
                   <Pressable
                     testID="pinned-rename-save"
                     accessibilityRole="button"
+                    disabled={!online}
                     onPress={saveName}
-                    className="bg-primary min-h-11 justify-center rounded-full px-4 active:opacity-80"
+                    className={`bg-primary min-h-11 justify-center rounded-full px-4 active:opacity-80 ${online ? "" : "opacity-40"}`}
                   >
                     <Text className="text-primary-foreground text-base font-semibold">Save</Text>
                   </Pressable>
@@ -197,50 +200,52 @@ export default function PinnedCollectionScreen() {
                   .join(" · ")}
               </Text>
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerClassName="gap-2 px-4"
-            >
-              <Action
-                testID="pinned-batch"
-                icon="albums-outline"
-                label="Start a review batch"
-                disabled={!batchable}
-                hint={
-                  batchable
-                    ? t("Lists your languages with what waits for review among these blocks")
-                    : t("Pin a block or a term first: a review batch is made of blocks")
-                }
-                onPress={() => setBatchOpen((v) => !v)}
-              />
-              <Action
-                testID="pinned-preview"
-                icon="analytics-outline"
-                label="Preview a change"
-                disabled={!hasTerm}
-                hint={hasTerm ? undefined : t("Pin a term to preview a change to it")}
-                onPress={() =>
-                  router.push({
-                    pathname: "/pinned/[ws]/[project]/preview",
-                    params: { ws, project, cid },
-                  })
-                }
-              />
-              <Action testID="pinned-share" icon="share-outline" label="Share" onPress={share} />
-              <Action
-                testID="pinned-rename"
-                icon="create-outline"
-                label="Rename"
-                onPress={() => setRenaming(col.name)}
-              />
-              <Action
-                testID="pinned-delete"
-                icon="trash-outline"
-                label="Delete"
-                onPress={confirmDelete}
-              />
-            </ScrollView>
+            <OnlineOnly className="mx-4 min-h-11">
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerClassName="gap-2 px-4"
+              >
+                <Action
+                  testID="pinned-batch"
+                  icon="albums-outline"
+                  label="Start a review batch"
+                  disabled={!batchable}
+                  hint={
+                    batchable
+                      ? t("Lists your languages with what waits for review among these blocks")
+                      : t("Pin a block or a term first: a review batch is made of blocks")
+                  }
+                  onPress={() => setBatchOpen((v) => !v)}
+                />
+                <Action
+                  testID="pinned-preview"
+                  icon="analytics-outline"
+                  label="Preview a change"
+                  disabled={!hasTerm}
+                  hint={hasTerm ? undefined : t("Pin a term to preview a change to it")}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/pinned/[ws]/[project]/preview",
+                      params: { ws, project, cid },
+                    })
+                  }
+                />
+                <Action testID="pinned-share" icon="share-outline" label="Share" onPress={share} />
+                <Action
+                  testID="pinned-rename"
+                  icon="create-outline"
+                  label="Rename"
+                  onPress={() => setRenaming(col.name)}
+                />
+                <Action
+                  testID="pinned-delete"
+                  icon="trash-outline"
+                  label="Delete"
+                  onPress={confirmDelete}
+                />
+              </ScrollView>
+            </OnlineOnly>
             {batchOpen && batchable ? (
               <View
                 testID="pinned-batch-languages"
@@ -347,8 +352,10 @@ export default function PinnedCollectionScreen() {
                       testID={`pinned-unpin-${i}`}
                       accessibilityRole="button"
                       accessibilityLabel="Unpin"
+                      accessibilityState={{ disabled: !online }}
+                      disabled={!online}
                       onPress={() => changes.unpin.mutate({ id: cid, ref: it.ref })}
-                      className="size-14 items-center justify-center active:opacity-70"
+                      className={`size-14 items-center justify-center active:opacity-70 ${online ? "" : "opacity-40"}`}
                     >
                       <Ionicons name="close-circle-outline" size={22} color={muted} />
                     </Pressable>

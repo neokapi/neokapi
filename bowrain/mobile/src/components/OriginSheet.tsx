@@ -18,6 +18,9 @@ import { patternListLabel } from "../lib/labels";
 import { Avatar } from "./feed/Avatar";
 import { RegexText } from "./RegexText";
 import { SafeAreaView } from "./SafeArea";
+import { useOnline } from "../lib/online";
+import { useReadState } from "../lib/readState";
+import { MoreRows, QueryState } from "./List";
 
 export interface OriginSheetProps {
   /** The card the sheet was opened from; null closes the sheet. */
@@ -82,6 +85,8 @@ export function OriginSheetBody({
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor,
   });
+  const online = useOnline();
+  const read = useReadState(items);
   const first = items.data?.pages[0];
   const siblings = (items.data?.pages ?? []).flatMap((p) => p.cards);
 
@@ -243,15 +248,8 @@ export function OriginSheetBody({
         ListHeaderComponent={header}
         contentContainerClassName="gap-2 px-5 pb-8"
         ListEmptyComponent={
-          items.isPending ? (
-            <ActivityIndicator />
-          ) : items.isError ? (
-            <Pressable accessibilityRole="button" onPress={() => void items.refetch()}>
-              <Text className="text-muted-foreground">
-                Could not load this. Check your connection.
-              </Text>
-              <Text className="text-primary">Try again</Text>
-            </Pressable>
+          read !== "ready" ? (
+            <QueryState query={items} size="inline" />
           ) : (
             <Text className="text-muted-foreground text-sm">
               Nothing it brought in is a card in this project.
@@ -259,7 +257,9 @@ export function OriginSheetBody({
           )
         }
         ListFooterComponent={
-          items.hasNextPage ? (
+          items.hasNextPage && !online ? (
+            <MoreRows query={items} />
+          ) : items.hasNextPage ? (
             <Pressable
               testID="origin-more"
               accessibilityRole="button"

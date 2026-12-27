@@ -25,6 +25,8 @@ import { languageLabel } from "../../lib/feed";
 import { NodeShelves } from "./NodeShelves";
 import { statusLabel } from "./WhyRows";
 import { KindIcon } from "./parts";
+import { OnlineOnly } from "../OnlineOnly";
+import { QueryState } from "../List";
 
 function useDecision(scope: ProjectScope, decision: string) {
   const { client } = useAuth();
@@ -133,21 +135,23 @@ function StaleCard({ scope, ctx }: { scope: ProjectScope; ctx: DecisionContextAn
           >
             <Text className="text-corrective-foreground text-base font-semibold">Send back</Text>
           </Pressable>
-          <Pressable
-            testID="decision-redraft"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: queued || redraft.isPending }}
-            disabled={queued || redraft.isPending}
-            onPress={() => redraft.mutate()}
-            className={`bg-primary min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-80 ${
-              queued ? "opacity-60" : ""
-            }`}
-          >
-            {redraft.isPending ? <ActivityIndicator color="white" /> : null}
-            <Text className="text-primary-foreground text-base font-semibold">
-              {queued ? t("Re-draft queued") : t("Re-draft")}
-            </Text>
-          </Pressable>
+          <OnlineOnly className="min-h-11 flex-1 rounded-full">
+            <Pressable
+              testID="decision-redraft"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: queued || redraft.isPending }}
+              disabled={queued || redraft.isPending}
+              onPress={() => redraft.mutate()}
+              className={`bg-primary min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-80 ${
+                queued ? "opacity-60" : ""
+              }`}
+            >
+              {redraft.isPending ? <ActivityIndicator color="white" /> : null}
+              <Text className="text-primary-foreground text-base font-semibold">
+                {queued ? t("Re-draft queued") : t("Re-draft")}
+              </Text>
+            </Pressable>
+          </OnlineOnly>
         </View>
       ) : null}
       {queued ? (
@@ -181,13 +185,9 @@ export function DecisionPage({
     <View className="gap-1">
       {ctx.data ? (
         <StaleCard scope={scope} ctx={ctx.data} />
-      ) : ctx.isError ? (
-        <Text className="text-muted-foreground px-5 text-base">
-          Could not load this. Check your connection.
-        </Text>
       ) : (
-        <View className="h-32 justify-center">
-          <ActivityIndicator />
+        <View className="px-5">
+          <QueryState query={ctx} size="inline" />
         </View>
       )}
       <NodeShelves

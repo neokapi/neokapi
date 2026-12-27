@@ -5,12 +5,14 @@
 // which is as fine as governance resolves today.
 import type { RelationSubject } from "@neokapi/bowrain-client";
 import { router, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { activeLocale } from "@neokapi/i18n-react/runtime";
 
 import { whyRows, WhyRowList } from "../../../components/explore/WhyRows";
 import { openNode, useExplainOf, useNode } from "../../../lib/explore";
 import { routeValue } from "../../../lib/routeParams";
+import { QueryState } from "../../../components/List";
+import { useReadState } from "../../../lib/readState";
 
 export default function WhySheet() {
   const params = useLocalSearchParams<{
@@ -27,7 +29,10 @@ export default function WhySheet() {
   const explain = useExplainOf(scope, block ? { block } : { path: path ?? "" });
   const node = useNode(scope, block ? `block:${block}` : "");
   const rows = whyRows(explain.data, node.data, activeLocale());
-  const loading = explain.isPending || (Boolean(block) && node.isPending);
+  // The block's own page adds rows. Without it the rest is still shown.
+  const read = useReadState(explain);
+  const nodeRead = useReadState(node);
+  const waits = read === "ready" && Boolean(block) && nodeRead === "loading";
 
   // The sheet closes first, so the page opens in the Context tab rather
   // than under the sheet.
@@ -50,14 +55,10 @@ export default function WhySheet() {
       <Text accessibilityRole="header" className="text-foreground px-6 text-xl font-semibold">
         Why this?
       </Text>
-      {loading ? (
-        <View className="h-24 justify-center">
-          <ActivityIndicator />
+      {read !== "ready" || waits ? (
+        <View className="min-h-24 justify-center">
+          <QueryState query={waits ? node : explain} />
         </View>
-      ) : explain.isError ? (
-        <Text className="text-muted-foreground px-6 text-base">
-          Could not load this. Check your connection.
-        </Text>
       ) : (
         <WhyRowList rows={rows} onOpen={open} />
       )}

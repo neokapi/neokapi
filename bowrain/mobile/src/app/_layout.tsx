@@ -9,7 +9,7 @@ import "../lib/translations";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type ReactElement, type ReactNode } from "react";
 import { NeokapiProvider, t } from "@neokapi/i18n-react/runtime";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -18,6 +18,7 @@ import { useCSSVariable } from "uniwind";
 
 import { loadAppearance } from "../lib/appearance";
 import { AuthProvider, useAuth } from "../lib/auth";
+import { OfflineFrame } from "../components/OfflineLine";
 import { QueryProvider } from "../components/QueryProvider";
 import { wireAppSignals } from "../lib/queryClient";
 import { loadRecentProject } from "../lib/recentProject";
@@ -60,6 +61,16 @@ function useNavigationTheme() {
   }, [scheme, background, card, foreground, border, primary]);
 }
 
+/** Signed-out screens, and the tabs, whose stacks frame their own screens. */
+const FRAMELESS = new Set(["index", "(tabs)", "sign-in", "server"]);
+/** The review deck shows the offline line in its own header. */
+const DECK = "[ws]/[project]/[locale]";
+
+function screenLayout({ route, children }: { route: { name: string }; children: ReactElement }) {
+  if (FRAMELESS.has(route.name)) return children;
+  return <OfflineFrame line={route.name !== DECK}>{children}</OfflineFrame>;
+}
+
 function Screens() {
   // The transparent iOS header keeps a dark title in dark mode unless it is
   // given the foreground colour.
@@ -73,6 +84,7 @@ function Screens() {
   useRenderRoute();
   return (
     <Stack
+      screenLayout={screenLayout}
       screenOptions={{
         headerBackButtonDisplayMode: "minimal",
         headerTitleStyle: { color: String(foreground) },

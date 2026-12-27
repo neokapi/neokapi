@@ -3,6 +3,7 @@
 import { Stack } from "expo-router";
 import { t } from "@neokapi/i18n-react/runtime";
 
+import { offlineLayout } from "../../../components/OfflineLine";
 import { tabRoot, useStackOptions } from "../../../components/stackOptions";
 
 // A deep link to a project lands on top of the workspace list.
@@ -10,7 +11,7 @@ export const unstable_settings = { anchor: "workspaces" };
 
 export default function HomeLayout() {
   return (
-    <Stack screenOptions={useStackOptions()}>
+    <Stack screenOptions={useStackOptions()} screenLayout={offlineLayout}>
       <Stack.Screen name="workspaces" options={{ ...tabRoot, title: t("Home") }} />
       <Stack.Screen name="[ws]/index" options={{ title: t("Projects") }} />
       <Stack.Screen name="[ws]/[project]/index" options={{ title: t("Project") }} />
