@@ -218,23 +218,21 @@ jobs:
           GOARCH: ${{ matrix.target.goarch }}
         run: |
           mkdir -p out
+          builder="$(scripts/pull-pinned-image.sh almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342)"
           docker run --rm \
             -v "$PWD:/src:ro" -v "$PWD/out:/out" -v "$(go env GOROOT):/usr/local/go:ro" \
             -e BUILD_LDFLAGS -e GOARCH -e GOFLAGS -e CGO_ENABLED=1 \
-            public.ecr.aws/docker/library/almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342 \
-            bash /src/scripts/build-linux-cli.sh
+            "$builder" bash /src/scripts/build-linux-cli.sh
 
       - name: Check Linux runtime compatibility
         if: matrix.target.goos == 'linux'
         run: |
           scripts/check-linux-glibc.sh --self-test
           scripts/check-linux-glibc.sh out/kapi
-          docker run --rm --network none -v "$PWD/out:/out:ro" \
-            public.ecr.aws/docker/library/debian:bookworm@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 \
-            /out/kapi version
-          docker run --rm --network none -v "$PWD/out:/out:ro" \
-            public.ecr.aws/docker/library/rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4 \
-            /out/kapi version
+          debian="$(scripts/pull-pinned-image.sh debian:bookworm@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75)"
+          docker run --rm --network none -v "$PWD/out:/out:ro" "$debian" /out/kapi version
+          rocky="$(scripts/pull-pinned-image.sh rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4)"
+          docker run --rm --network none -v "$PWD/out:/out:ro" "$rocky" /out/kapi version
 
       # The embedded gettext catalogs are build output (the repository carries
       # the translated JSON they are compiled from), and core/i18n / host/i18n

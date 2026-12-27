@@ -37,8 +37,12 @@ on:
       - "scripts/pseudo-docs-i18n.sh"
       - ".github/workflows/deploy-landing.yml"
 
+# One deployment per channel at a time. Two at once would each delete the files
+# the other has just uploaded (`aws s3 sync --delete`). The group has the
+# channel, by the rule of the `resolve` job, so a push to docs/stable and a run
+# started with `ref: docs/stable` are in one group.
 concurrency:
-  group: deploy-landing-${{ inputs.ref || github.ref }}
+  group: deploy-landing-${{ (inputs.ref || github.ref_name) == 'docs/stable' && 'stable' || 'next' }}
   cancel-in-progress: false
 
 permissions:

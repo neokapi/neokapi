@@ -81,11 +81,12 @@ on:
       - "scripts/pseudo-docs-i18n.sh"
       - ".github/workflows/docs-kapi.yml"
 
-# Cancel superseded PR runs; never cancel a push to main. Grouped by the ref
-# being BUILT, so a production run dispatched from main with `ref: docs/stable`
-# does not queue behind a main push.
+# Cancel superseded PR runs; never cancel a deployment. Outside a pull request
+# the group has the channel, by the rule of the `resolve` job, so each channel
+# has one deployment at a time: a push to docs/stable and a run started with
+# `ref: docs/stable` are in one group, and neither waits for a push to main.
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || ((inputs.ref || github.ref_name) == 'docs/stable' && 'stable' || 'next') }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

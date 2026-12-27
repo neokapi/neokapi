@@ -11,8 +11,11 @@ name: Mirror images
 # workflow for the new moby/buildkit version, compare its platform digests with
 # Docker Hub's, and change every pin in one pull request.
 #
-# A dispatch copies the one image it names. Run it for a new tag before a
-# workflow starts to use that tag.
+# The images release.yml builds and tests the Linux command line in are copied
+# by the digests that workflow has, so each digest is written once, there.
+#
+# A dispatch copies one image. Run it for a new tag before a workflow starts to
+# use that tag. A tag with a digest (`8@sha256:...`) copies exactly that image.
 
 on:
   schedule:
@@ -56,5 +59,13 @@ jobs:
             bash scripts/mirror-image.sh "$SOURCE" "$TAG"
             exit 0
           fi
+          failed=0
           # The PostgreSQL service of the CI test jobs.
-          bash scripts/mirror-image.sh library/postgres 16-alpine
+          bash scripts/mirror-image.sh library/postgres 16-alpine || failed=1
+          # The pinned images of the Linux release build.
+          pins="$(sed -nE 's/.*pull-pinned-image\.sh ([a-z0-9]+):([^ )"]+@sha256:[0-9a-f]{64}).*/\1 \2/p' .github/workflows/release.yml)"
+          [ -n "$pins" ] || { echo "::error::no pinned image found in release.yml"; exit 1; }
+          while read -r name pin; do
+            bash scripts/mirror-image.sh "library/$name" "$pin" </dev/null || failed=1
+          done <<< "$pins"
+          exit "$failed"

@@ -28,7 +28,7 @@ From GitHub's documentation ("Triggering a workflow from a workflow", and
 | the catalog workflow (job `catalogs`) | a catalog commit to a same-repo pull request's branch, from its auto-fix script | the bot commit's runs wait for approval |
 | `go-updates.yml` | `bot/go-updates` through `scripts/auto-pr.sh` | runs wait for approval |
 | `dependabot-pnpm-relock.yml` | a relock commit to the Dependabot branch | the bot commit's runs wait for approval |
-| `release-docs.yml` (stable) | fast-forwards `docs/stable` | no CI expected; the job dispatches the docs deploys itself |
+| `release-docs.yml` (stable) | moves `docs/stable` to the release tag through `scripts/move-docs-stable.py` | no CI expected; the job dispatches the docs deploys itself |
 
 `pages-deploy.yml`, `release.yml`, `release-bowrain.yml` and
 `_publish-plugin-formula.yml` push to other repositories (the Pages

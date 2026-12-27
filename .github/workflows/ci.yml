@@ -154,8 +154,11 @@ jobs:
           check_paths migrations '^bowrain/[a-z_]+/migrations(_sql)?\.go$' '^bowrain/migrations/' '^bowrain/storage/migration_ledger\.json$' '^bowrain/.*\.sql$'
           check_paths kapi '^kapi/'
           check_paths bowrain_plugin '^bowrain/plugin/'
-          # bowrain: anything under bowrain/ except frontend app dirs, packages/, bowrain/core/, bowrain/plugin/, docker/, and deploy/
-          if grep -E '^bowrain/' <<< "$CHANGED" | grep -vE '^bowrain/(apps/(web|bowrain/frontend|keycloak-theme|ctrl)|packages/|emails/|core/|plugin/|docker/|deploy/)' >/dev/null; then
+          # bowrain: anything under bowrain/ except frontend app dirs, packages/, bowrain/core/, bowrain/plugin/, docker/, and deploy/.
+          # The Keycloak realms are under docker/ and count: bowrain/auth has a
+          # test that reads them.
+          if grep -E '^bowrain/' <<< "$CHANGED" | grep -vE '^bowrain/(apps/(web|bowrain/frontend|keycloak-theme|ctrl)|packages/|emails/|core/|plugin/|docker/|deploy/)' >/dev/null ||
+            grep -qE '^bowrain/docker/keycloak/' <<< "$CHANGED"; then
             echo "bowrain=true" >> "$GITHUB_OUTPUT"
           else
             echo "bowrain=false" >> "$GITHUB_OUTPUT"
