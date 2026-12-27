@@ -130,8 +130,8 @@ for every state but `withheld`, so a picker that reads only `shippable` offers a
 not-gated locale. `state` distinguishes a cleared gate from no gate.
 
 An entry has `not_governed` when a dimension has no rules for that
-language. `terms` means that none of the terms bound where the language's
-content is, under the project defaults or on a profile, has a term for it. The
+language. `terms` means that the terms that apply to the content, from the
+project defaults or a profile, have no term in this language. The
 picker ignores the field; it shows a build step or a person that no terms
 apply to the language.
 
