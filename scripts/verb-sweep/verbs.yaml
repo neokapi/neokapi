@@ -1,0 +1,81 @@
+# The verbs that sweep.py found with a thing as their subject, as judged.
+#
+# things: fits a file, a page or a program. A few are nouns that the parser took
+#         for verbs; they stay here so that they are not reported again.
+# people: fits only a person. Each is on the list in core/check/wording.go too.
+# open:   a question of style that is not settled yet.
+#
+# "share" fits a thing, except with a person after "with" ("shares the terms with
+# the team"), which the check looks for.
+
+things: >-
+  abort absorb accept access account accumulate acknowledge act activate adapt add address
+  adjust admit adopt advance advertise affect aggregate agree akershus alert align allow alter
+  amount anchor annotate announce appear append apply approve array arrive assemble assert
+  assess assign associate assume attach attribute author authorize avoid await back bake balance
+  batch be become begin behave belong bind blank block boot border borrow bound branch break
+  brew bring buffer build bump bundle burn burst bypass byte cache calculate calibrate call
+  cancel canonicalize cap capture catalog catch cause center certify chain change char charge
+  check cite claim clash classify clear click climb close code codedo codelimit codestoppe
+  collapse collect collide colorize colour combine come command commit communicate compare
+  compile complete compose compute concept concern configure confine confirm conflict connect
+  consider consist constitute constrain constraint construct consult consume contain content
+  contest context continue contradict contribute control convert coordinate copy corrupt cost
+  count cover crash create crop cross csv cursor customfield cut damage dash data dataset
+  deadlock deal declare decline decode decompress decorate default defeat defer define deflate
+  degrade delete delimit deliver demonstrate demote deny depend deploy derive descend describe
+  detect determine develop dial die diff differ digest direct disable disagree disambiguate
+  disappear discard disclose discover discriminate dispatch displace display distinguish
+  distribute diverge divide do document double download draft draw drift drill drive drop
+  duplicate echo edit editor elapse embed emit empty enable encode end enforce ensure enter
+  enumerate equal erase escape establish estimate evaluate evict evolve exceed exchange exclude
+  execute exempt exercise exist exit expand expect expire explain export expose express extend
+  extract fact fail fall fan favour feature feed fetch file fill filter find finding finish fire
+  fit fix flag flatten flood flow fold follow font forbid force forecast forge form format
+  forward frame freeze gain garble gate gather generate get give glob go govern grade grant grid
+  group grow guarantee guard guide gzippe halve hand handle hang happen hardcode harvest hash
+  have head header help hide highlight hit hook host hyperlink id identify ignore illustrate
+  imitate implement imply import impose improve include increase indent index indicate infer
+  ingest inherit initiate inject inline insert inspect instal install instruct integrate intend
+  interact interchange interface interleave interpret introduce invalidate invite invoke isolate
+  issue iterate join json justify kapi keep key keyword kill label lack lag land lane launch lay
+  layer layout lead leak leave let lie lift limit link list listen live load locate lock log
+  look loop loosen lose lower maintain make manage manifest map mapping mark marker markup match
+  materialize matter mean measure meet membership memoize mention merge metadata migrate mint
+  mirror misplace miss mix mode model modify mount move narrate narrow need negotiate nest nod
+  normalise normalize note notify object observe occupy occur occurrence offer omit open operate
+  opt order orphan outcome outdate outermost outlive outrank overlap overlay override overrun
+  overwrite own oxfmt pack paint pair panic paragraph parallelize parse participate partition
+  pass paste pause pay perform permit persist phrase pick pile pin pinpoint pixel place plan
+  play plug plugin point poll pollute populate pose post predate predict prefer prefix prepare
+  prepende prescribe present preserve prevent preview price print prioritize probe proceed
+  process produce profile progress project promote prompt propagate propose prose protect prove
+  provide prune publish pull push put qualify query queue quote race raise range rank re reach
+  react read reapplie rebase rebuild receive reclassify recognise recognize recommend recompute
+  reconcile reconnect reconstruct record recover recycle redact redirect redrafte reduce refer
+  reference refine reflect refresh regenerate register rehydrate reimagine reject relate
+  relativize relay release rely remain remount remove rename render renew reopen reorder repack
+  repaint repeat replace replay reply report represent reproduce request require reserve reset
+  resist resolve resource respect respond rest restart restore restrict result resume retain
+  retarget retire retrieve retry return reuse revalidate reverse revert review reviewer revise
+  revoke rewind reword rewrite rewrote rid ride rise root rotate rout route row rule run satisfy
+  saturate save scaffold scale scan schedule schema scope score script scroll search section
+  seed seem segment select send sentence separate serialize serve server set settle setup shadow
+  shape share shell ship shorten shorthand show shrink shut sign signal simplify size skip slip
+  slug sniff solve sort sound source space span specify spell spend spin split spread stack stag
+  stage stamp start starve stat state status stay stdout steer step stop store stray stream
+  strip structure style subscribe substitute subtract succeed suggest suit sum summarise
+  summarize supply support surface survive suspend sweep swipe switch sync synthesize table
+  tagline take target teach tear tend test testify text throw tick tie tighten token tokenize
+  tolerate touch trace track train transfer transform translate translates trap traverse treat
+  trigger trim trip truncate try turn type unattende uncover underline undo unpack unprocesse
+  unsave unwrap update upgrade upload use validate vanish variable vary vault verify view visit
+  wait walk warm warn watch welcome widen win window withdraw withhold word wording work wrap
+  write wtpsplit yield
+
+people: >-
+  say tell name know think believe understand guess notice decide judge ask answer refuse insist
+  want complain promise owe speak talk learn remember forget
+
+open: >-
+  see choose travel sit stand hold carry

@@ -1894,6 +1894,11 @@ check-app-wording: bin/kapi ## Gate: app texts, command help and the sites' own 
 		--surface $(KAPI_DESKTOP_FRONTEND) --surface $(BOWRAIN_APP_DIR) --surface bowrain/apps/ctrl \
 		--surface $(EMAILS_DIR) --surface $(LANDING_DIR) --surface bowrain/mobile
 
+# Not a gate: the sweep reports verbs that nobody has judged yet, for a person to
+# judge before a release (RELEASE.md). It needs uv, which downloads the parser.
+verb-sweep: ## List verbs with a thing as their subject that scripts/verb-sweep/verbs.yaml does not hold (after l10n-extract; ARGS="--show VERB")
+	@uv run --quiet --script scripts/verb-sweep/sweep.py $(ARGS)
+
 # Every extract surface as "<dir><TAB><flags>", one per line: the fixture guard
 # reads this rather than re-deriving globs, so the thing it checks is the thing
 # stage 1 runs. Single-quoted because the flag strings carry double quotes.
@@ -3545,7 +3550,7 @@ help: ## Show this help
         kapi-i18n-generate kapi-cli-i18n-generate i18n-react-build i18n-catalogs \
         l10n l10n-build l10n-extract l10n-converge l10n-pseudo l10n-compile \
         l10n-verify l10n-derived-paths l10n-loop-owned-paths l10n-owned-paths l10n-loop-locale-paths \
-        l10n-extract-globs check-app-wording l10n-extract-warnings-check l10n-extract-warnings-baseline l10n-review-export \
+        l10n-extract-globs check-app-wording verb-sweep l10n-extract-warnings-check l10n-extract-warnings-baseline l10n-review-export \
         l10n-context-import \
         l10n-collapse-check l10n-report l10n-content-pairs l10n-content-check \
         l10n-orphans l10n-orphans-report l10n-stale-report \
