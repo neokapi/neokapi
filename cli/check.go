@@ -41,7 +41,9 @@ suggested rule reports. The check fails when at least one finding fails. The
 score is reported beside the findings and never decides the verdict.
 
 The default checkset is source-side and needs no translation: text hygiene
-(empty, doubled spaces/words, stray whitespace), length limits (the hard
+(empty, doubled spaces/words, stray whitespace), plain wording in English
+content (a file or a program described as a person, such as "the file says",
+which reports; see defaults.wording in kapi.yaml), length limits (the hard
 limits a content item or a format sets, which fail, the guidance of the surface
 bound at each file's point, which reports, or --max-chars/--max-words),
 forbidden/required patterns (--forbid/--require), and brand terms and voice

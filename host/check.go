@@ -1128,6 +1128,8 @@ type checkRunOptions struct {
 	// entries are the block entries of the file's context file
 	// (project.BlockEntries), each reported when it matches no block.
 	entries []project.BlockEntry
+	// wording is the project's settings for the plain-wording check.
+	wording project.WordingDefaults
 	// coordinates are the coordinates of the file's own point.
 	coordinates map[string]string
 	// change is the change a diff-scoped check reads the file for, with the
@@ -1215,6 +1217,27 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		return probeTool(ctx, hygiene, check.HygieneCanaries(), "")
 	}); err != nil {
 		return nil, fmt.Errorf("hygiene check %s: %w", DisplayName(file), err)
+	}
+
+	// Wording: on for English content unless the project turns it off.
+	switch {
+	case opts.wording.Off:
+		opts.execution.skipped(check.FamilyWording, file, "The project turns the wording check off.")
+	case !writtenInEnglish(opts.source(a)):
+		opts.execution.skipped(check.FamilyWording, file, "The wording check reads English content only.")
+	default:
+		start = time.Now()
+		before := len(diags)
+		wording := check.NewPlainWordingTool(check.WordingOptions{Fails: opts.wording.Fails, People: opts.wording.People, Things: opts.wording.Things})
+		if err := a.runFamily(ctx, blocks, wording); err != nil {
+			return nil, fmt.Errorf("wording check %s: %w", DisplayName(file), err)
+		}
+		diags = append(diags, mapBlockDeltas(blocks, seen, check.FamilyWording, file)...)
+		if err := opts.execution.probed(check.FamilyWording, file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
+			return probeTool(ctx, wording, check.WordingCanaries(), "")
+		}); err != nil {
+			return nil, fmt.Errorf("wording check %s: %w", DisplayName(file), err)
+		}
 	}
 
 	// Length: when the run sets a limit, the point binds a constraint, or a
@@ -1461,6 +1484,19 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 
 	opts.stampPoints(diags, blocks)
 	return diags, nil
+}
+
+// writtenInEnglish reports whether content in locale is English.
+func writtenInEnglish(locale string) bool { return baseLanguage(locale) == "en" }
+
+// wordingRuleFor returns the plain-wording rule for a writer of proj's content
+// in sourceLanguage, or nothing where the wording check does not run. proj is
+// nil outside a project.
+func wordingRuleFor(proj *project.KapiProject, sourceLanguage model.LocaleID) string {
+	if proj != nil && proj.Defaults.Wording.Off || !writtenInEnglish(ResolveSourceLocale("", sourceLanguage)) {
+		return ""
+	}
+	return check.WordingRule
 }
 
 // documentText joins a file's translatable blocks into the one text a

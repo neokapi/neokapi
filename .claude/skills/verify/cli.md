@@ -23,7 +23,7 @@ workspace. Use the sandbox script, from the checkout root:
 ```bash
 S=.claude/skills/verify/scripts/kapi-sandbox.sh
 $S init                              # fresh sandbox, a copy of samples/compass
-$S run store import ./context -p .   # read the sample's terms, voice and memory in
+$S run store import ./context -p . --yes   # read the sample's terms, voice and memory in
 $S run status -p . --jq .project     # "compass": the sandbox, not the repo
 ```
 

@@ -1,0 +1,48 @@
+# Native reference doc for the `plain-wording` source-side check.
+# Source: core/check/wording.go (NewPlainWordingTool, personVerbs, thingNouns)
+# and core/project/wording.go (defaults.wording).
+# A check, not a registry tool: it has no schema and no flag of its own.
+# The rule ids are held to the ones core/check.SourceChecks reports.
+displayName: Plain Wording
+description: Report a file, a rule, a page or a program that is described as a person in English text.
+rules:
+  - id: wording.thing-as-person
+    severity: minor
+    reports: A thing with a verb that fits only a person, such as "the file says" or "a rule named by the project". The finding quotes the subject with its verb, and suggests verbs that fit.
+    fix: Use the verb for what happens. A file sets or contains a value, a page shows it, a program returns or rejects something.
+overview: |
+  The **Plain Wording** check finds sentences in which a thing acts like a
+  person. AI models write such sentences often, and they hide what happens:
+
+  | Reported | Plain |
+  | --- | --- |
+  | The file says which language it is in. | The file sets the language. |
+  | Each finding names its place. | Each finding shows its place. |
+  | The server refuses the request. | The server rejects the request. |
+
+  The check looks for the verbs say, tell, name, know, decide, ask, answer,
+  refuse, want, learn and remember. It reports one of them when its subject is a
+  word for a part of software or a document, such as *file*, *rule*, *page* or
+  *server*, or an inline code span. The same sentence about a person, a team or
+  an agent is not reported.
+
+  The check runs in every project whose source language is English. Its findings
+  report and never fail a check, until you set `fails: true`. The same rule stands
+  in the writing rules that kapi gives an assistant, so most sentences are right
+  before they are checked.
+parameters:
+  defaults.wording.off:
+    description: Set to `true` to turn the check off for the project. The rule then also leaves the writing rules for assistants.
+  defaults.wording.fails:
+    description: Set to `true` to make each finding fail a check.
+  defaults.wording.people:
+    description: Words that mean a person in your content, although the check lists them as things. A restaurant adds `server`.
+  defaults.wording.things:
+    description: Words to treat as things in addition to the built-in list, such as the names of your products.
+limitations:
+  - Reads English only. In a project with another source language the check is skipped, and the report gives the reason.
+  - Reads word lists rather than grammar. It misses a sentence whose subject it does not have on its list, and it leaves a sentence alone when a person stands in the same clause.
+  - Does not read translations, or the comments in source code.
+processingNotes:
+  - The suggestion is a hint. `kapi fix` does not apply it, because the right verb depends on what happens.
+  - A finding weighs as much as any other finding that only reports, which is 1 point of the score.

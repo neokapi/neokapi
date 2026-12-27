@@ -132,7 +132,7 @@ Release a mooring earlier than the plan allows.
 `)
 	write("docs/api/reference.md", `# API reference
 
-The mooring_id field names the place alongside, and every mooring keeps it.
+The mooring_id field holds the place alongside, and every mooring keeps it.
 `)
 
 	recipe = filepath.Join(real, project.RecipeFileName)

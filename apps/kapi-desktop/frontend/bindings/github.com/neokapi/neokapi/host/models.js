@@ -1632,6 +1632,15 @@ export class ContextAnswer {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Wording is the rule the built-in wording check holds English content to,
+             * empty where that check does not run.
+             * @member
+             * @type {string | undefined}
+             */
+            this["wording"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Limits are what the recipe binds at this point: the surface with its
              * guidance per slot kind, the modality, the allowance, and a content
              * item's slot kind and hard limits. nil when it binds none. A block in a
@@ -1695,10 +1704,10 @@ export class ContextAnswer {
         const $$createField11_0 = $$createType35;
         const $$createField12_0 = $$createType37;
         const $$createField14_0 = $$createType39;
-        const $$createField16_0 = $$createType41;
-        const $$createField17_0 = $$createType0;
+        const $$createField17_0 = $$createType41;
         const $$createField18_0 = $$createType0;
-        const $$createField19_0 = $$createType43;
+        const $$createField19_0 = $$createType0;
+        const $$createField20_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("constraints" in $$parsedSource) {
             $$parsedSource["constraints"] = $$createField0_0($$parsedSource["constraints"]);
@@ -1734,16 +1743,16 @@ export class ContextAnswer {
             $$parsedSource["elsewhere"] = $$createField14_0($$parsedSource["elsewhere"]);
         }
         if ("limits" in $$parsedSource) {
-            $$parsedSource["limits"] = $$createField16_0($$parsedSource["limits"]);
+            $$parsedSource["limits"] = $$createField17_0($$parsedSource["limits"]);
         }
         if ("attention" in $$parsedSource) {
-            $$parsedSource["attention"] = $$createField17_0($$parsedSource["attention"]);
+            $$parsedSource["attention"] = $$createField18_0($$parsedSource["attention"]);
         }
         if ("notes" in $$parsedSource) {
-            $$parsedSource["notes"] = $$createField18_0($$parsedSource["notes"]);
+            $$parsedSource["notes"] = $$createField19_0($$parsedSource["notes"]);
         }
         if ("notice" in $$parsedSource) {
-            $$parsedSource["notice"] = $$createField19_0($$parsedSource["notice"]);
+            $$parsedSource["notice"] = $$createField20_0($$parsedSource["notice"]);
         }
         return new ContextAnswer(/** @type {Partial<ContextAnswer>} */($$parsedSource));
     }

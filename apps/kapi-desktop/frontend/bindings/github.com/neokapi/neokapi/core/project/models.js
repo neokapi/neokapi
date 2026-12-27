@@ -991,6 +991,14 @@ export class Defaults {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Wording configures the check that finds things described as people.
+             * @member
+             * @type {WordingDefaults | undefined}
+             */
+            this["wording"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Voice binds a voice profile as standing project context. When set,
              * project-scoped commands (voice check/rewrite/guide and project
              * translation flows) honor it with no profile flag. nil means no bound
@@ -1079,10 +1087,11 @@ export class Defaults {
         const $$createField17_0 = $$createType17;
         const $$createField18_0 = $$createType6;
         const $$createField19_0 = $$createType18;
-        const $$createField20_0 = $$createType20;
-        const $$createField21_0 = $$createType4;
-        const $$createField23_0 = $$createType22;
-        const $$createField24_0 = $$createType24;
+        const $$createField20_0 = $$createType19;
+        const $$createField21_0 = $$createType21;
+        const $$createField22_0 = $$createType4;
+        const $$createField24_0 = $$createType23;
+        const $$createField25_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target_languages" in $$parsedSource) {
             $$parsedSource["target_languages"] = $$createField1_0($$parsedSource["target_languages"]);
@@ -1114,17 +1123,20 @@ export class Defaults {
         if ("comments" in $$parsedSource) {
             $$parsedSource["comments"] = $$createField19_0($$parsedSource["comments"]);
         }
+        if ("wording" in $$parsedSource) {
+            $$parsedSource["wording"] = $$createField20_0($$parsedSource["wording"]);
+        }
         if ("voice" in $$parsedSource) {
-            $$parsedSource["voice"] = $$createField20_0($$parsedSource["voice"]);
+            $$parsedSource["voice"] = $$createField21_0($$parsedSource["voice"]);
         }
         if ("coordinates" in $$parsedSource) {
-            $$parsedSource["coordinates"] = $$createField21_0($$parsedSource["coordinates"]);
+            $$parsedSource["coordinates"] = $$createField22_0($$parsedSource["coordinates"]);
         }
         if ("tools" in $$parsedSource) {
-            $$parsedSource["tools"] = $$createField23_0($$parsedSource["tools"]);
+            $$parsedSource["tools"] = $$createField24_0($$parsedSource["tools"]);
         }
         if ("locales" in $$parsedSource) {
-            $$parsedSource["locales"] = $$createField24_0($$parsedSource["locales"]);
+            $$parsedSource["locales"] = $$createField25_0($$parsedSource["locales"]);
         }
         return new Defaults(/** @type {Partial<Defaults>} */($$parsedSource));
     }
@@ -1244,7 +1256,7 @@ export class FormatDefaults {
      * @returns {FormatDefaults}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType21;
+        const $$createField1_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("config" in $$parsedSource) {
             $$parsedSource["config"] = $$createField1_0($$parsedSource["config"]);
@@ -1302,7 +1314,7 @@ export class FormatSpec {
      * @returns {FormatSpec}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType21;
+        const $$createField2_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("config" in $$parsedSource) {
             $$parsedSource["config"] = $$createField2_0($$parsedSource["config"]);
@@ -1348,7 +1360,7 @@ export class GateRef {
      * @returns {GateRef}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType25;
+        const $$createField1_0 = $$createType26;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Inline" in $$parsedSource) {
             $$parsedSource["Inline"] = $$createField1_0($$parsedSource["Inline"]);
@@ -1585,21 +1597,21 @@ export class KapiProject {
      * @returns {KapiProject}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType28;
-        const $$createField4_0 = $$createType29;
-        const $$createField5_0 = $$createType31;
-        const $$createField7_0 = $$createType34;
-        const $$createField9_0 = $$createType36;
-        const $$createField10_0 = $$createType38;
-        const $$createField11_0 = $$createType40;
-        const $$createField12_0 = $$createType43;
-        const $$createField13_0 = $$createType25;
-        const $$createField14_0 = $$createType45;
-        const $$createField15_0 = $$createType46;
-        const $$createField16_0 = $$createType25;
-        const $$createField17_0 = $$createType45;
-        const $$createField18_0 = $$createType25;
-        const $$createField19_0 = $$createType47;
+        const $$createField3_0 = $$createType29;
+        const $$createField4_0 = $$createType30;
+        const $$createField5_0 = $$createType32;
+        const $$createField7_0 = $$createType35;
+        const $$createField9_0 = $$createType37;
+        const $$createField10_0 = $$createType39;
+        const $$createField11_0 = $$createType41;
+        const $$createField12_0 = $$createType44;
+        const $$createField13_0 = $$createType26;
+        const $$createField14_0 = $$createType46;
+        const $$createField15_0 = $$createType47;
+        const $$createField16_0 = $$createType26;
+        const $$createField17_0 = $$createType46;
+        const $$createField18_0 = $$createType26;
+        const $$createField19_0 = $$createType48;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plugins" in $$parsedSource) {
             $$parsedSource["plugins"] = $$createField3_0($$parsedSource["plugins"]);
@@ -1679,7 +1691,7 @@ export class LocaleDefaults {
      * @returns {LocaleDefaults}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType22;
+        const $$createField0_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tools" in $$parsedSource) {
             $$parsedSource["tools"] = $$createField0_0($$parsedSource["tools"]);
@@ -1894,7 +1906,7 @@ export class PluginStatus {
      * @returns {PluginStatus}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType49;
+        const $$createField1_0 = $$createType50;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("issues" in $$parsedSource) {
             $$parsedSource["issues"] = $$createField1_0($$parsedSource["issues"]);
@@ -1997,8 +2009,8 @@ export class Profile {
      * @returns {Profile}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType51;
-        const $$createField1_0 = $$createType20;
+        const $$createField0_0 = $$createType52;
+        const $$createField1_0 = $$createType21;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("channels" in $$parsedSource) {
             $$parsedSource["channels"] = $$createField0_0($$parsedSource["channels"]);
@@ -2160,8 +2172,8 @@ export class ShipGateRule {
      * @returns {ShipGateRule}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType53;
-        const $$createField1_0 = $$createType54;
+        const $$createField0_0 = $$createType54;
+        const $$createField1_0 = $$createType55;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("when" in $$parsedSource) {
             $$parsedSource["when"] = $$createField0_0($$parsedSource["when"]);
@@ -2292,6 +2304,75 @@ export class VoiceBinding {
     }
 }
 
+/**
+ * WordingDefaults is `defaults.wording`: the project's settings for the check
+ * that finds things described as people ("the file says"). The check runs in
+ * every project whose content is written in English, and what it finds is
+ * reported only.
+ */
+export class WordingDefaults {
+    /**
+     * Creates a new WordingDefaults instance.
+     * @param {Partial<WordingDefaults>} [$$source = {}] - The source object to create the WordingDefaults.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * Off turns the check off.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["off"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Fails makes what the check finds fail a check.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["fails"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * People are words that mean a person in this project, although the check
+             * lists them as things.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["people"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Things are words the check treats as things in addition to its own
+             * list, such as the names of the project's products.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["things"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new WordingDefaults instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {WordingDefaults}
+     */
+    static createFrom($$source = {}) {
+        const $$createField2_0 = $$createType0;
+        const $$createField3_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("people" in $$parsedSource) {
+            $$parsedSource["people"] = $$createField2_0($$parsedSource["people"]);
+        }
+        if ("things" in $$parsedSource) {
+            $$parsedSource["things"] = $$createField3_0($$parsedSource["things"]);
+        }
+        return new WordingDefaults(/** @type {Partial<WordingDefaults>} */($$parsedSource));
+    }
+}
+
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = $Create.Array($Create.Any);
@@ -2312,49 +2393,50 @@ const $$createType15 = MemoryDefaults.createFrom;
 const $$createType16 = SegmentationDefaults.createFrom;
 const $$createType17 = AnnotationDefaults.createFrom;
 const $$createType18 = CommentDefaults.createFrom;
-const $$createType19 = VoiceBinding.createFrom;
-const $$createType20 = $Create.Nullable($$createType19);
-const $$createType21 = $Create.Map($Create.Any, $Create.Any);
-const $$createType22 = $Create.Map($Create.Any, $$createType21);
-const $$createType23 = LocaleDefaults.createFrom;
-const $$createType24 = $Create.Map($Create.Any, $$createType23);
-var $$createType25 = /** @type {(...args: any[]) => any} */(function $$initCreateType25(...args) {
-    if ($$createType25 === $$initCreateType25) {
-        $$createType25 = $$createType26;
+const $$createType19 = WordingDefaults.createFrom;
+const $$createType20 = VoiceBinding.createFrom;
+const $$createType21 = $Create.Nullable($$createType20);
+const $$createType22 = $Create.Map($Create.Any, $Create.Any);
+const $$createType23 = $Create.Map($Create.Any, $$createType22);
+const $$createType24 = LocaleDefaults.createFrom;
+const $$createType25 = $Create.Map($Create.Any, $$createType24);
+var $$createType26 = /** @type {(...args: any[]) => any} */(function $$initCreateType26(...args) {
+    if ($$createType26 === $$initCreateType26) {
+        $$createType26 = $$createType27;
     }
-    return $$createType25(...args);
+    return $$createType26(...args);
 });
-const $$createType26 = $Create.Map($Create.Any, $Create.Any);
-const $$createType27 = PluginSpec.createFrom;
-const $$createType28 = $Create.Map($Create.Any, $$createType27);
-const $$createType29 = Defaults.createFrom;
-const $$createType30 = Collection.createFrom;
-const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = flow$0.StepsSpec.createFrom;
-const $$createType33 = $Create.Nullable($$createType32);
-const $$createType34 = $Create.Map($Create.Any, $$createType33);
-const $$createType35 = Profile.createFrom;
-const $$createType36 = $Create.Map($Create.Any, $$createType35);
-const $$createType37 = place$0.Place.createFrom;
-const $$createType38 = $Create.Map($Create.Any, $$createType37);
-const $$createType39 = axis$0.Spec.createFrom;
-const $$createType40 = $Create.Map($Create.Any, $$createType39);
-const $$createType41 = ContextFile.createFrom;
-const $$createType42 = $Create.Nullable($$createType41);
-const $$createType43 = $Create.Map($Create.Any, $$createType42);
-const $$createType44 = ShipGateRule.createFrom;
-const $$createType45 = $Create.Array($$createType44);
-const $$createType46 = $Create.Map($Create.Any, $$createType25);
-var $$createType47 = /** @type {(...args: any[]) => any} */(function $$initCreateType47(...args) {
-    if ($$createType47 === $$initCreateType47) {
-        $$createType47 = $$createType4;
+const $$createType27 = $Create.Map($Create.Any, $Create.Any);
+const $$createType28 = PluginSpec.createFrom;
+const $$createType29 = $Create.Map($Create.Any, $$createType28);
+const $$createType30 = Defaults.createFrom;
+const $$createType31 = Collection.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = flow$0.StepsSpec.createFrom;
+const $$createType34 = $Create.Nullable($$createType33);
+const $$createType35 = $Create.Map($Create.Any, $$createType34);
+const $$createType36 = Profile.createFrom;
+const $$createType37 = $Create.Map($Create.Any, $$createType36);
+const $$createType38 = place$0.Place.createFrom;
+const $$createType39 = $Create.Map($Create.Any, $$createType38);
+const $$createType40 = axis$0.Spec.createFrom;
+const $$createType41 = $Create.Map($Create.Any, $$createType40);
+const $$createType42 = ContextFile.createFrom;
+const $$createType43 = $Create.Nullable($$createType42);
+const $$createType44 = $Create.Map($Create.Any, $$createType43);
+const $$createType45 = ShipGateRule.createFrom;
+const $$createType46 = $Create.Array($$createType45);
+const $$createType47 = $Create.Map($Create.Any, $$createType26);
+var $$createType48 = /** @type {(...args: any[]) => any} */(function $$initCreateType48(...args) {
+    if ($$createType48 === $$initCreateType48) {
+        $$createType48 = $$createType4;
     }
-    return $$createType47(...args);
+    return $$createType48(...args);
 });
-const $$createType48 = PluginIssue.createFrom;
-const $$createType49 = $Create.Array($$createType48);
-const $$createType50 = Channel.createFrom;
-const $$createType51 = $Create.Array($$createType50);
-const $$createType52 = gate$0.Selector.createFrom;
-const $$createType53 = $Create.Nullable($$createType52);
-const $$createType54 = GateRef.createFrom;
+const $$createType49 = PluginIssue.createFrom;
+const $$createType50 = $Create.Array($$createType49);
+const $$createType51 = Channel.createFrom;
+const $$createType52 = $Create.Array($$createType51);
+const $$createType53 = gate$0.Selector.createFrom;
+const $$createType54 = $Create.Nullable($$createType53);
+const $$createType55 = GateRef.createFrom;

@@ -52,6 +52,8 @@ type fileGovernance struct {
 	comments atPoint
 	placed   []placedAt
 	entries  []project.BlockEntry
+	// wording is the project's `defaults.wording`.
+	wording project.WordingDefaults
 }
 
 // placedAt is the governance at one point a content item's selectors place
@@ -156,6 +158,12 @@ func (a *App) governFile(ctx context.Context, voice *checkVoice, vocab *checkTer
 	root := ""
 	switch {
 	case vocab != nil && vocab.proj != nil:
+		g.wording = vocab.proj.Defaults.Wording
+	case voice != nil && voice.proj != nil:
+		g.wording = voice.proj.Defaults.Wording
+	}
+	switch {
+	case vocab != nil && vocab.proj != nil:
 		proj, root = vocab.proj, vocab.root
 	case voice != nil && voice.proj != nil && voice.fixed == nil:
 		proj, root = voice.proj, voice.root
@@ -198,6 +206,7 @@ func (o checkRunOptions) govern(g fileGovernance) checkRunOptions {
 	}
 	o.placed = g.placed
 	o.entries = g.entries
+	o.wording = g.wording
 	o.coordinates = g.content.coordinates
 	return o
 }

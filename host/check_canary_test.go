@@ -113,5 +113,5 @@ func TestCheckCanary_EveryCompletedAnalyzerCarriesOne(t *testing.T) {
 		assert.Equal(t, check.CanaryCaught, run.Canary.Status, run.ID)
 		assert.Positive(t, run.Canary.Probes, run.ID)
 	}
-	assert.Equal(t, 6, completed, "hygiene, length, pattern, terms, voice.rules and reader.validation")
+	assert.Equal(t, 7, completed, "hygiene, wording, length, pattern, terms, voice.rules and reader.validation")
 }
