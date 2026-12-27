@@ -107,7 +107,7 @@ Bowrain there as a confidential client:
 | --- | --- |
 | Flow | Authorization code |
 | Scopes | `openid profile email` |
-| Address after sign-out | The address of your server, and `bowrain://auth/signed-out` for the desktop and phone apps |
+| Address after sign-out | `https://bowrain.example.com/`, with the slash at the end, and `bowrain://auth/signed-out` for the desktop and phone apps |
 | Redirect addresses | The three below |
 
 - The web app: `https://bowrain.example.com/api/v1/auth/callback`
@@ -120,11 +120,36 @@ address, so nobody can sign in with an address that is not verified.
 ### Keycloak {#keycloak-recommended}
 
 The `ghcr.io/neokapi/bowrain-keycloak` image is Keycloak with Bowrain's sign-in
-page and its clients. Give it
-[its own settings](/server/configuration#keycloak-image) before the first start,
-then add your redirect addresses to the `bowrain` client in its admin console. For
-its database and address, follow
+page and its clients. For its database and address, follow
 [Keycloak's own guide](https://www.keycloak.org/server/configuration-production).
+
+1. Before the first start, give it
+   [its own settings](/server/configuration#keycloak-image), with your mail server.
+   Everybody who registers gets an email to confirm their address.
+2. In its admin console, open the `bowrain` client of the `bowrain` realm. Add your
+   three redirect addresses under **Valid redirect URIs**.
+3. Add `https://bowrain.example.com/`, with the slash, under **Valid post logout
+   redirect URIs**. Without it, sign-out stops at `Invalid redirect uri`, and the
+   browser stays signed in at Keycloak.
+
+#### A Keycloak that already runs {#keycloak-already-running}
+
+Keycloak reads Bowrain's realm only once, when it creates it. A realm made with
+Bowrain 1.5.0 or earlier doesn't send the email that confirms an address, and
+whoever registers there gets `email address is not verified`. Turn the email on
+once. In the folder of your Keycloak's compose file, with your own service name and
+admin account:
+
+```bash
+docker compose exec keycloak /opt/keycloak/bin/kcadm.sh \
+  create authentication/register-required-action \
+  --no-config --server http://localhost:8080 --realm master --user admin \
+  -r bowrain -s providerId=VERIFY_EMAIL -s 'name=Verify Email'
+```
+
+Enter the admin's password when `Enter password:` appears. The message
+`A Required Action Provider with given alias already exists` means that the email is
+on already. People who registered before get theirs at their next sign-in.
 
 ## TLS and your own proxy {#reverse-proxy}
 

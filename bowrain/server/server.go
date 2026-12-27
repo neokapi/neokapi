@@ -1625,13 +1625,13 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		mountAdmin = true
 	case s.Config.AllowInsecureAdminAuth && s.Config.JWTSecret != "":
 		slog.Warn("admin API mounted with INSECURE user-JWT auth (no admin-role check); " +
-			"set ADMIN_OIDC_ISSUER_URL to enable AdminGuard. Do NOT use in production.")
+			"set BOWRAIN_ADMIN_OIDC_ISSUER_URL to enable AdminGuard. Do NOT use in production.")
 		adminMiddleware = AuthMiddleware(s.Config.JWTSecret, s.AuthStore)
 		mountAdmin = true
 	default:
 		if s.Config.JWTSecret != "" {
 			slog.Info("admin API disabled: no admin OIDC verifier configured " +
-				"(set ADMIN_OIDC_ISSUER_URL, or AllowInsecureAdminAuth for local dev)")
+				"(set BOWRAIN_ADMIN_OIDC_ISSUER_URL, or AllowInsecureAdminAuth for local dev)")
 		}
 	}
 	// Admin BFF auth (Bowrain AD-018): the ctrl SPA runs the admin-realm OIDC
