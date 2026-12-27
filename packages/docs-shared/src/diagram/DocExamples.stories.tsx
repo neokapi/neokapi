@@ -32,19 +32,18 @@ export const Redaction: Story = {
   ),
 };
 
-// framework/content-preparation.md
-export const ContentPreparation: Story = {
-  name: "Content-preparation pass — framework/content-preparation",
+// framework/flows.md
+export const FlowOfAProject: Story = {
+  name: "A flow of a project — framework/flows",
   render: () => (
     <PipelineDiagram
       channelLabel=""
       stages={[
-        { label: "source", role: "io" },
-        { label: "settle", sub: "transformers" },
-        { label: "segment", sub: "sentence overlay", role: "annotate" },
-        { label: "recognize", sub: "terms · entities", role: "annotate" },
-        { label: "check", sub: "findings", role: "qa" },
-        { label: "translate", sub: "Memory · AI · MT", role: "translate" },
+        { label: "your files", role: "io" },
+        { label: "recycle", sub: "approved translations", role: "translate" },
+        { label: "translate", sub: "the rest", role: "translate" },
+        { label: "qa", sub: "findings", role: "qa" },
+        { label: "the project", role: "io" },
       ]}
     />
   ),
