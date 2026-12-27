@@ -211,13 +211,13 @@ func TestGRPCFlowExecutionReportsToolFailure(t *testing.T) {
 	}{
 		{
 			name: "tool returns an error",
-			tool: &failingTool{name: "boom", err: errors.New("upstream refused the batch")},
-			want: "boom",
+			tool: &failingTool{name: "case-transform", err: errors.New("upstream refused the batch")},
+			want: "case-transform",
 		},
 		{
 			name: "tool panics",
-			tool: &failingTool{name: "kaboom", panicWith: "nil map write"},
-			want: "kaboom",
+			tool: &failingTool{name: "tag-protect", panicWith: "nil map write"},
+			want: "tag-protect",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -225,6 +225,7 @@ func TestGRPCFlowExecutionReportsToolFailure(t *testing.T) {
 			ctx := t.Context()
 			panicked := contained("grpc flow tool")
 
+			// It takes the place of a tool the server's flows may use.
 			srv.ToolRegistry.Register(registry.ToolID(tc.tool.name), func() tool.Tool { return tc.tool })
 
 			proj, err := client.CreateProject(ctx, &pb.CreateProjectRequest{

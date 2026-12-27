@@ -88,6 +88,27 @@ func TestToolSchemaEndpointAgreesWithInfo(t *testing.T) {
 	}
 }
 
+// The flow editor offers the tools of /info, so a tool the server does not run
+// is on neither route.
+func TestToolsOutsideTheServerLimitsAreNotOffered(t *testing.T) {
+	srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
+	require.True(t, srv.ToolRegistry.Has("external-command"))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/info", nil)
+	rec := httptest.NewRecorder()
+	srv.GetEcho().ServeHTTP(rec, req)
+	var info InfoResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &info))
+	names := make([]string, 0, len(info.Tools))
+	for _, tool := range info.Tools {
+		names = append(names, string(tool.Name))
+	}
+	assert.Contains(t, names, "translate")
+	assert.NotContains(t, names, "external-command")
+	assert.NotContains(t, names, "script")
+	assert.Equal(t, http.StatusNotFound, getToolSchema(t, srv, "external-command").Code)
+}
+
 func TestToolSchemaEndpointIsPublicInServerMode(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.JWTSecret = "test-secret"

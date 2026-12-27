@@ -51,6 +51,7 @@ func frOf(t *testing.T, cs store.ContentStore, source string) (string, model.Tar
 func TestAFlowRunStoresAToolsClaimedVerdictAtTranslated(t *testing.T) {
 	fs, cs, _ := newFlowRunFixture(t)
 	fs.toolReg.Register("claims-verdict", verdictTool("Bonjour", model.TargetStatusEstablished))
+	fs.allowDoubleTool("claims-verdict")
 	_, err := fs.RunFlow(context.Background(), FlowRun{Definition: verdictFlow(), ProjectID: "p1", Items: []string{"a.json"}, TargetLocales: []string{"fr"}})
 	require.NoError(t, err)
 	text, status := frOf(t, cs, "Hello there.")
@@ -76,6 +77,7 @@ func TestAFlowRunNeverReplacesAnApprovedTranslation(t *testing.T) {
 	seedFrench(t, cs, "Bonjour", model.TargetStatusEstablished)
 
 	fs.toolReg.Register("claims-verdict", verdictTool("Salut", model.TargetStatusTranslated))
+	fs.allowDoubleTool("claims-verdict")
 	res, err := fs.RunFlow(ctx, FlowRun{Definition: verdictFlow(), ProjectID: "p1", Items: []string{"a.json"}, TargetLocales: []string{"fr"}})
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.Kept)
@@ -93,6 +95,7 @@ func TestAFlowRunCannotRaiseATranslationItLeavesAlone(t *testing.T) {
 
 	// The same wording, claimed approved.
 	fs.toolReg.Register("claims-verdict", verdictTool("Bonjour", model.TargetStatusEstablished))
+	fs.allowDoubleTool("claims-verdict")
 	_, err := fs.RunFlow(context.Background(), FlowRun{Definition: verdictFlow(), ProjectID: "p1", Items: []string{"a.json"}, TargetLocales: []string{"fr"}})
 	require.NoError(t, err)
 
@@ -106,6 +109,7 @@ func TestAFlowRunsDraftIsDirectedByThePersonWhoStartedIt(t *testing.T) {
 	// A person starts the run.
 	ctx := bstore.WithChangeContext(context.Background(), bstore.ChangeContext{Actor: "u-runner"})
 	fs.toolReg.Register("claims-verdict", verdictTool("Bonjour", model.TargetStatusTranslated))
+	fs.allowDoubleTool("claims-verdict")
 	_, err := fs.RunFlow(ctx, FlowRun{Definition: verdictFlow(), ProjectID: "p1", Items: []string{"a.json"}, TargetLocales: []string{"fr"}, Actor: "u-runner"})
 	require.NoError(t, err)
 

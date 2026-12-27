@@ -205,6 +205,45 @@ func TestHandleCreateFlowDefinition_Invalid(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
+// A flow with a step the server does not run is refused when it is saved, on
+// create and on update, and nothing of it is stored.
+func TestHandleFlowDefinition_OutsideTheLimits(t *testing.T) {
+	srv, projectID := setupTestServerWithFlowStore(t)
+	base := "/api/v1/demo/" + projectID + "/flows"
+
+	rec := flowReq(t, srv, http.MethodPost, base, sampleFlowBody, projectID, "")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var saved bstore.StoredFlow
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &saved))
+
+	cases := []struct{ name, tool, config, want string }{
+		{"a tool", "external-command", `{"command":"true"}`, "cannot run on the server"},
+		{"a file", "redact", `{"rules_path":"rules.yaml"}`, "is a file"},
+		{"an address", "translate", `{"base_url":"https://example.com"}`, "has no setting"},
+		{"a provider", "translate", `{"provider":"ollama"}`, "cannot use the provider"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `{"id":"limits","name":"F","base_revision":"` + saved.Revision + `","edges":[],"nodes":[{"id":"n","type":"tool","name":"` +
+				tc.tool + `","position":{"x":0,"y":0},"config":` + tc.config + `}]}`
+
+			rec := flowReq(t, srv, http.MethodPost, base, body, projectID, "")
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Contains(t, rec.Body.String(), tc.want)
+			rec = flowReq(t, srv, http.MethodGet, base+"/limits", "", projectID, "limits")
+			assert.Equal(t, http.StatusNotFound, rec.Code, "a refused flow is not stored")
+
+			rec = flowReq(t, srv, http.MethodPut, base+"/"+saved.ID, body, projectID, saved.ID)
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Contains(t, rec.Body.String(), tc.want)
+			rec = flowReq(t, srv, http.MethodGet, base+"/"+saved.ID, "", projectID, saved.ID)
+			var now bstore.StoredFlow
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &now))
+			assert.Equal(t, saved.Revision, now.Revision, "a refused save changes nothing")
+		})
+	}
+}
+
 // withName returns sampleFlowBody renamed and, when base is set, carrying the
 // revision the edit was based on.
 func withName(t *testing.T, name, base string) string {
