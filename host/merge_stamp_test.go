@@ -15,6 +15,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/flow"
+	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
@@ -367,6 +368,8 @@ func TestUp_AProducerlessFlowNotesAStaleDraft(t *testing.T) {
 	proj, err := project.Load(recipe)
 	require.NoError(t, err)
 	proj.Defaults.Materialize = project.MaterializeOnConverge
+	// The farewell stays without a translation, and the gate allows for it.
+	proj.ShipGate = gate.Gate{"translated": {Pct: 50}}
 	proj.Flows["translate"] = &flow.StepsSpec{Steps: []flow.FlowStep{{Tool: "recycle"}}}
 	require.NoError(t, project.Save(recipe, proj))
 

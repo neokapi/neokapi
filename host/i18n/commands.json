@@ -1933,7 +1933,7 @@
                 "usage": "map glob pattern to format (e.g. '*.docx=okf_openxml:test')"
               },
               "memory": {
-                "usage": "named memory or path to a .db (defaults to the project content memory)"
+                "usage": "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)"
               },
               "no-query-threshold": {
                 "usage": "Skip content-memory query if existing candidate scores at or above this value (101 = always query)"

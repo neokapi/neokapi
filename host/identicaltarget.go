@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -95,11 +96,43 @@ func (d *identicalTargets) settles(b *model.Block) bool {
 	if slices.Contains(r.protected(d.sourcePath, d.locale), b.SourceText()) {
 		return true
 	}
+	e, _, applies := d.record().grade(b)
+	return approvesTarget(e, applies)
+}
+
+// record is the project's record of the document.
+func (d *identicalTargets) record() *reviewedDocument {
 	if d.recorded == nil {
+		r := d.rule
 		d.recorded = r.reviewed.document(r.docs.Scope(r.root, d.sourcePath), d.blocks, d.locale)
 	}
-	e, _, applies := d.recorded.grade(b)
-	return approvesTarget(e, applies)
+	return d.recorded
+}
+
+// holdsOriginal reports whether the block's translation is the original text
+// that a written file holds where there is no translation (`kapi up
+// --recycle-only`, `kapi merge`). Coverage counts such a unit as untranslated.
+//
+// The same text counts as a translation when the project's terms keep it, when
+// a decision or the write of a translation is recorded for it, and in a variety
+// of the source language, which keeps most of its texts. A nil rule cannot
+// tell, and the text counts as a translation.
+func (d *identicalTargets) holdsOriginal(b *model.Block, source model.LocaleID) bool {
+	target := model.LocaleID(d.locale)
+	if d.rule == nil || !coretools.TargetKeepsSource(b.SourceRuns(), b.TargetRuns(target)) || sameBaseLanguage(source, target) {
+		return false
+	}
+	if e, ok := d.record().lookup(b); ok && !e.unmade && e.blessesTarget(d.record().reading(b)) {
+		return false
+	}
+	return !d.settles(b)
+}
+
+// sameBaseLanguage reports whether two locales are varieties of one language,
+// as en and en-GB are.
+func sameBaseLanguage(a, b model.LocaleID) bool {
+	x, y := locale.Fallbacks(a), locale.Fallbacks(b)
+	return len(x) > 0 && len(y) > 0 && x[len(x)-1] == y[len(y)-1]
 }
 
 // suppresses reports whether a check finding is answered by the project's record,

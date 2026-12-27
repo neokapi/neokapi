@@ -1833,22 +1833,30 @@ func (a *App) buildToolByName(toolName string, config map[string]any, cmd ...Com
 // a store per file. The grant itself is grantMemory, so a corpus reaches a tool
 // the same way whether it came from a flow step, a direct build, or a command
 // run over twenty files. The returned cleanup is always safe to call.
-func (a *App) MemoryGrantFor(toolName string, cmd Command) (func(map[string]any) map[string]any, func()) {
+//
+// A tool that requires a content memory writes the file back as it was without
+// one, so a run that has none is an error (ErrNoContentMemory), as is a content
+// memory that does not open. A tool that merely accepts one runs without it.
+func (a *App) MemoryGrantFor(toolName string, cmd Command) (func(map[string]any) map[string]any, func(), error) {
 	noop := func() {}
 	identity := func(c map[string]any) map[string]any { return c }
+	required := ToolRequires(a.ToolReg.Schema(registry.ToolID(toolName)), schema.RequiresMemory)
 
-	// Asked once, with an empty config, purely to resolve the store. A failure
-	// here is not fatal: a tool that merely accepts a corpus should still run,
-	// and one that requires it is a no-op rather than an error without it.
+	// Asked once, with an empty config, purely to resolve the store.
 	probe, cleanup, err := a.grantMemory(toolName, map[string]any{}, cmd)
-	if err != nil || probe == nil {
-		if cleanup != nil {
-			cleanup()
-		}
-		return identity, noop
-	}
 	if cleanup == nil {
 		cleanup = noop
+	}
+	if err != nil {
+		cleanup()
+		if required {
+			return nil, noop, fmt.Errorf("%s: %w", toolName, err)
+		}
+		return identity, noop, nil
+	}
+	if required && probe[corememory.ConfigKey] == nil {
+		cleanup()
+		return nil, noop, fmt.Errorf("%s: %w", toolName, ErrNoContentMemory)
 	}
 
 	granted := make(map[string]any, len(probe))
@@ -1867,8 +1875,12 @@ func (a *App) MemoryGrantFor(toolName string, cmd Command) (func(map[string]any)
 			}
 		}
 		return next
-	}, cleanup
+	}, cleanup, nil
 }
+
+// ErrNoContentMemory is the error of a command whose tool only reuses
+// translations, in a place that has none to reuse.
+var ErrNoContentMemory = errors.New("there is no content memory here, so nothing was written. Import translations with `kapi memory import <file>`, which keeps them in ./memory.db outside a project, or pass --memory <name or file>")
 
 // grantMemory puts a content memory in a tool's config when the tool asked for
 // one, and returns the config unchanged when it did not.
@@ -2018,7 +2030,9 @@ func (a *App) openTerms(cmd ...Command) (sqlterms.Store, func(), error) {
 // wins: a named resource (no path separators) resolves via KAPI_HOME, an
 // explicit file path is opened directly. When no flag is given but a project is
 // in scope, the project's own store is used, so `kapi recycle fr.json` leverages
-// the same content memory `kapi extract`/`kapi merge` use, with no flag.
+// the same content memory `kapi extract`/`kapi merge` use, with no flag. Outside
+// a project it is ./memory.db, the file `kapi memory import` writes there, when
+// that file exists.
 //
 // Returns (nil, noop, nil) when no content memory is in scope. This mirrors
 // openTerms and shares the project resolution with the `kapi memory`
@@ -2036,15 +2050,23 @@ func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 	var memoryPath string
 	switch {
 	case memoryValue == "":
-		// No flag: the project's own store.
-		root, err := a.projectRootFor(cmd)
+		// No flag: the project's own store, or the one of the folder.
+		sel, err := a.ResolveMemoryStore(cmd)
 		if err != nil {
 			return nil, nil, err
 		}
-		if root == "" {
-			return nil, noop, nil
+		if !sel.InProject() {
+			held, err := storage.Exists(sel.Path)
+			if err != nil {
+				return nil, nil, fmt.Errorf("open content memory %q: %w", sel.Path, err)
+			}
+			if !held {
+				return nil, noop, nil
+			}
+			memoryPath = sel.Path
+			break
 		}
-		db, err := a.ProjectDB(CmdContext(cmd), root)
+		db, err := a.ProjectDB(CmdContext(cmd), sel.Root)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -2062,6 +2084,16 @@ func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 		memoryPath, err = resolveNamedResource("memory", memoryValue)
 		if err != nil {
 			return nil, nil, fmt.Errorf("resolve content memory %q: %w", memoryValue, err)
+		}
+	}
+	if memoryValue != "" {
+		held, err := storage.Exists(memoryPath)
+		if err != nil {
+			return nil, nil, fmt.Errorf("open content memory %q: %w", memoryPath, err)
+		}
+		if !held {
+			// Opening it would create an empty one, and the run would reuse nothing.
+			return nil, nil, missingContentMemory(memoryValue)
 		}
 	}
 
@@ -2417,6 +2449,15 @@ func missingTermsStore(given string) error {
 		return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --file %s`", given, termtext.ShellArg(given))
 	}
 	return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --name %s`, or list the named stores with `kapi terms list`", given, termtext.ShellArg(given))
+}
+
+// missingContentMemory is the error for a content memory that does not exist,
+// named as the caller gave it, with the command that creates it.
+func missingContentMemory(given string) error {
+	if strings.ContainsAny(given, "/\\") || strings.HasSuffix(given, ".db") {
+		return fmt.Errorf("content memory %q does not exist; import translations into it with `kapi memory import <file> --file %s`", given, termtext.ShellArg(given))
+	}
+	return fmt.Errorf("content memory %q does not exist; import translations into it with `kapi memory import <file> --name %s`, or list the named ones with `kapi memory list`", given, termtext.ShellArg(given))
 }
 
 // governedTermsPath returns the file behind the terms store a resolved

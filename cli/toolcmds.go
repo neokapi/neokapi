@@ -199,7 +199,10 @@ func newToolCommand(a *App, entry registry.CLIToolEntry) *cobra.Command {
 			// shared across every input file. The grant is host.grantMemory, so
 			// the CLI, a flow step and a direct build all hand a corpus over the
 			// same way.
-			grantCorpus, corpusCleanup := a.MemoryGrantFor(toolName, cmd)
+			grantCorpus, corpusCleanup, err := a.MemoryGrantFor(toolName, cmd)
+			if err != nil {
+				return err
+			}
 			defer corpusCleanup()
 
 			// First-run onboarding: when this tool needs provider credentials
@@ -400,7 +403,7 @@ func newToolCommand(a *App, entry registry.CLIToolEntry) *cobra.Command {
 				cmd.Flags().String("termstore", "", "named terms or path to a terms store (defaults to the project terms store)")
 				cmd.Flags().String(host.TermRulesFlag, "", host.TermRulesFlagUsage)
 			case schema.RequiresMemory:
-				cmd.Flags().String("memory", "", "named memory or path to a .db (defaults to the project content memory)")
+				cmd.Flags().String("memory", "", "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)")
 			}
 		}
 	}

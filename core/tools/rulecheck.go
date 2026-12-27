@@ -366,15 +366,11 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	// textToTranslate) keeps its target as it is, so that target is not reported,
 	// and neither is one that is only a number unless
 	// TargetSameAsSourceWithNumbers asks for it.
-	if conf.CheckTargetSameAsSource && tgtShape != "" && srcShape != "" &&
-		sameAsSource(conf, srcShape, tgtShape, v.SourceRuns(), v.TargetRuns(conf.TargetLocale)) {
-		text := textToTranslate(textOutsideCode(v.SourceRuns()))
-		if containsWordChar(text) && (conf.TargetSameAsSourceWithNumbers || !isNumberOnly(text)) {
-			findings = append(findings, check.Finding{
-				Category: TargetSameAsSourceCategory,
-				Message:  "Target is identical to source",
-			})
-		}
+	if conf.CheckTargetSameAsSource && keepsSourceText(conf, srcShape, tgtShape, v.SourceRuns(), v.TargetRuns(conf.TargetLocale)) {
+		findings = append(findings, check.Finding{
+			Category: TargetSameAsSourceCategory,
+			Message:  "Target is identical to source",
+		})
 	}
 
 	// Check: corrupted characters (mojibake, replacement chars, control chars).
@@ -383,6 +379,22 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 	}
 
 	return findings
+}
+
+// keepsSourceText reports whether a target is its source, in a text that has
+// something to translate.
+func keepsSourceText(conf *RuleCheckConfig, srcShape, tgtShape string, sourceRuns, targetRuns []model.Run) bool {
+	if tgtShape == "" || srcShape == "" || !sameAsSource(conf, srcShape, tgtShape, sourceRuns, targetRuns) {
+		return false
+	}
+	text := textToTranslate(textOutsideCode(sourceRuns))
+	return containsWordChar(text) && (conf.TargetSameAsSourceWithNumbers || !isNumberOnly(text))
+}
+
+// TargetKeepsSource is the `target-same-as-source` rule with its default
+// settings, for a caller that asks about one pair and runs no other check.
+func TargetKeepsSource(source, target []model.Run) bool {
+	return keepsSourceText(NewRuleCheckConfig(""), check.HygieneText(source), check.HygieneText(target), source, target)
 }
 
 // textOutsideCode is the text of runs with each code span as a space. A code

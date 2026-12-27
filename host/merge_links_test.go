@@ -21,13 +21,16 @@ import (
 // was made, write the stored translation again with kapi merge, and read the
 // bytes of the file it wrote.
 
-// linkedDocProject is a project of one page of doc's format.
+// linkedDocProject is a project of one page of doc's format. The Word document
+// has a sentence nobody translated, and the gate allows for it.
 func linkedDocProject(t *testing.T, doc linkedDoc, files map[string]string) (*App, *EnvCommand, string, string) {
 	t.Helper()
 	devenvtest.DataRoot(t)
-	return recipeFormatProject(t, files, []project.Collection{{Name: "pages", Content: []project.ContentItem{{
+	a, cmd, recipe, dir := recipeFormatProject(t, files, []project.Collection{{Name: "pages", Content: []project.ContentItem{{
 		Path: "en/*" + doc.ext, Target: "{lang}/*" + doc.ext, Format: &project.FormatSpec{Name: string(doc.format)},
 	}}}}, nil)
+	gateAt(t, recipe, 50)
+	return a, cmd, recipe, dir
 }
 
 // mergeStored runs kapi merge over the project's stored translations, as a

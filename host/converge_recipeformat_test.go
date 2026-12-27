@@ -89,6 +89,15 @@ func recipeFormatProject(t *testing.T, sources map[string]string, colls []projec
 	return a, cmd, recipe, dir
 }
 
+// gateAt sets the share of translated texts the project's ship gate asks for.
+func gateAt(t *testing.T, recipe string, translated int) {
+	t.Helper()
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	proj.ShipGate = gate.Gate{"translated": {Pct: translated}}
+	require.NoError(t, project.Save(recipe, proj))
+}
+
 // seedMemory puts source → nb pairs in the project content memory, which is all
 // the leverage a `recycle`-only flow has.
 func seedMemory(t *testing.T, a *App, recipe string, pairs map[string]string) {
@@ -283,6 +292,9 @@ A format in neokapi is a paired reader and writer for a document type.
 			"markdown": {Config: fmCfg},
 			"mdx":      {Config: fmCfg},
 		})
+	// The body has no translation, so the file is delivered under a gate that
+	// allows for that.
+	gateAt(t, recipe, 10)
 
 	// Only the title has a committed answer — the shape the issue found on six
 	// framework pages. The H1 shares the title's text, so it is the one body
