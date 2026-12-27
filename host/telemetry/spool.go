@@ -19,7 +19,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/host/config"
 )
 
@@ -63,21 +62,6 @@ type spooledEvent struct {
 	DistinctID string         `json:"distinct_id"`
 	Timestamp  string         `json:"timestamp"`
 	Properties map[string]any `json:"properties"`
-}
-
-// SpoolDir is the directory that holds the events not yet sent:
-// $XDG_CACHE_HOME/kapi/telemetry, or ~/.cache/kapi/telemetry. It is empty
-// when neither can be found, and then nothing is recorded.
-func SpoolDir() string {
-	base := os.Getenv("XDG_CACHE_HOME")
-	if base == "" {
-		home, err := dataroot.UserHomeDir()
-		if err != nil || home == "" {
-			return ""
-		}
-		base = filepath.Join(home, ".cache")
-	}
-	return filepath.Join(base, "kapi", "telemetry")
 }
 
 // openSpool opens dir, the spool, as an os.Root: every read, write, rename
@@ -206,12 +190,14 @@ func pruneSpool(r *os.Root, now time.Time) {
 // StartFlush sends the spool in the background when telemetry is enabled,
 // and returns a channel closed when the send has finished. Nothing waits on
 // it at exit: whatever is not sent when the process ends stays in the spool
-// for a later command. When telemetry is disabled it deletes the spool, so
-// opting out also discards what was recorded before.
+// for a later command. When telemetry is disabled it sends nothing, and it
+// deletes the spool where discardsStored reports so.
 func StartFlush(cfg *config.AppConfig) <-chan struct{} {
 	done := make(chan struct{})
 	if !Resolve(cfg).Enabled {
-		DiscardSpool()
+		if discardsStored(cfg) {
+			DiscardSpool()
+		}
 		close(done)
 		return done
 	}
@@ -245,23 +231,6 @@ func spoolHasWork(r *os.Root) bool {
 		}
 	}
 	return false
-}
-
-// DiscardSpool deletes every recorded event that has not been sent.
-func DiscardSpool() {
-	dir := SpoolDir()
-	if dir == "" {
-		return
-	}
-	parent, err := os.OpenRoot(filepath.Dir(dir))
-	if err != nil {
-		return
-	}
-	defer parent.Close()
-	if _, err := parent.Lstat(filepath.Base(dir)); err != nil {
-		return
-	}
-	_ = parent.RemoveAll(filepath.Base(dir))
 }
 
 // flushSpool claims the spool's events, sends them in batches, deletes what

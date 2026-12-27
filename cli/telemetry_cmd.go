@@ -114,11 +114,26 @@ func newTelemetryOffCmd(a *App) *cobra.Command {
 }
 
 // StartTelemetryFlush sends the events earlier commands recorded, in the
-// background, when telemetry is enabled, and deletes them when it is not.
+// background, when telemetry is enabled. When a person turned telemetry off it
+// deletes them (telemetry.StartFlush).
 // The command never waits for it: what is unsent at exit stays recorded for
 // the next command.
-func StartTelemetryFlush(a *App) {
-	telemetry.StartFlush(telemetryConfig(a))
+//
+// `kapi telemetry off` starts no send: it deletes the events itself, and a
+// send beside it could deliver them first. The returned channel is closed when
+// the send has finished.
+func StartTelemetryFlush(a *App, cmd *cobra.Command) <-chan struct{} {
+	if turnsTelemetryOff(cmd) {
+		done := make(chan struct{})
+		close(done)
+		return done
+	}
+	return telemetry.StartFlush(telemetryConfig(a))
+}
+
+// turnsTelemetryOff reports whether cmd is `kapi telemetry off`.
+func turnsTelemetryOff(cmd *cobra.Command) bool {
+	return cmd != nil && cmd.Name() == "off" && cmd.HasParent() && cmd.Parent().Name() == "telemetry"
 }
 
 // telemetryConfig returns the loaded app config, falling back to a fresh
