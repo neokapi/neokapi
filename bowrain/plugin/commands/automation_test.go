@@ -337,7 +337,7 @@ func TestRunFlowAction_RejectsBadConfig(t *testing.T) {
 		config map[string]string
 		want   string
 	}{
-		{"no flow", map[string]string{}, "names no flow"},
+		{"no flow", map[string]string{}, "has no flow"},
 		{"bad fail_on_error", map[string]string{"flow": "guard", "fail_on_error": "maybe"}, `fail_on_error "maybe" is not a boolean`},
 	}
 	for _, tc := range tests {

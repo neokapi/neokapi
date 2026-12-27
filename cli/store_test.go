@@ -161,7 +161,7 @@ func TestContextLocales_ReportsAndRebuilds(t *testing.T) {
 	a.AssumeYes = true
 	runStore(t, a, "import", "-p", recipe, "--json")
 	assert.Contains(t, runStore(t, a, "locales", "-p", recipe),
-		"Every row is keyed by the locale its lookups ask for.")
+		"Every row is keyed by the locale its lookups use.")
 
 	// A term row as a store that predates canonical locales held it.
 	db, err := a.ProjectDB(t.Context(), root)
@@ -189,5 +189,5 @@ VALUES ('c-widget', 'dings', 'dings', 'NB-no', 'approved', '', '', '', 0, NULL, 
 
 	runStore(t, a, "rebuild", "-p", recipe)
 	assert.Contains(t, runStore(t, a, "locales", "-p", recipe),
-		"Every row is keyed by the locale its lookups ask for.")
+		"Every row is keyed by the locale its lookups use.")
 }

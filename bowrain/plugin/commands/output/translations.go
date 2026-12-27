@@ -34,7 +34,7 @@ func WriteTranslations(w io.Writer, t *connector.PushedTranslations, dryRun bool
 		if n == 1 {
 			holds = "it holds more or fewer texts than its original"
 		}
-		fmt.Fprintf(w, "%s translations in %s, because %s and nothing says which belong together: %s\n",
+		fmt.Fprintf(w, "%s translations in %s, because %s and no record shows which belong together: %s\n",
 			left, countFiles(n), holds, nameSome(t.UnpairedFiles, n))
 	}
 	if n := len(t.UnreadableFiles); n > 0 {

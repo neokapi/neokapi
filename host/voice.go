@@ -166,7 +166,7 @@ terms:
 examples:
   - before: We utilize cutting-edge technology to facilitate outcomes.
     after: We help you ship faster.
-    explanation: Cut the jargon; speak to the reader.
+    explanation: Cut the jargon; address the reader.
     category: tone           # tone | style | vocabulary
 `
 

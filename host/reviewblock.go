@@ -52,7 +52,7 @@ func (a *App) ReviewBlockAt(ctx context.Context, recipe string, at change.Ref) (
 	}
 	if edition.Tone != "" || edition.Channel != "" {
 		return nil, &change.Error{Code: change.CodeUnsupported, Field: "at/edition", Capability: "review",
-			Message: "the review queue holds a block's translations by language; " + at.EditionText() + " names a tone or a channel"}
+			Message: "the review queue holds a block's translations by language; " + at.EditionText() + " has a tone or a channel"}
 	}
 
 	svc, err := a.ChangeService(ctx, ChangeServiceOptions{Project: recipe, Origin: "review", SourceLocale: model.LocaleID(sourceLang)})

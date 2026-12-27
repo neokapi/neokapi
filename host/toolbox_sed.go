@@ -465,7 +465,7 @@ func (r *sedRun) apply(ctx context.Context, e sedEdit, mode change.Mode) error {
 			return fmt.Errorf("block%s: %w", at, op.Error)
 		}
 	}
-	return fmt.Errorf("the edit of %s was refused", e.doc)
+	return fmt.Errorf("the edit of %s was rejected", e.doc)
 }
 
 // compile reads doc through svc and returns the operations the program makes

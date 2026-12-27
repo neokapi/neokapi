@@ -31,8 +31,8 @@ func (s *contextOpsSession) evidenceInProject(evidence []optypes.Evidence) ([]op
 // errOutsideEvidence refuses evidence in a file outside the project, and says
 // what to give instead.
 func errOutsideEvidence(path string) error {
-	return fmt.Errorf("%s is outside this project. A note names a file by its path in the project: "+
-		"name a file there, or leave the file out and say in the text where you saw it", path)
+	return fmt.Errorf("%s is outside this project. A note takes the path of a file in the project: "+
+		"give a file there, or leave the file out and write in the text where you saw it", path)
 }
 
 // setEvidenceInProject is evidenceInProject for a change set applied in the
@@ -50,7 +50,7 @@ func setEvidenceInProject(recipe string, set change.Set) (change.Set, error) {
 		rel, ok := evidencePath(filepath.Dir(recipe), e.Path)
 		if !ok {
 			return set, &change.Error{Code: change.CodeInvalid, Pointer: fmt.Sprintf("/evidence/%d/path", i),
-				Message: e.Path + " is outside this project. Evidence names a file by its path in the project"}
+				Message: e.Path + " is outside this project. Evidence takes the path of a file in the project"}
 		}
 		set.Evidence[i].Path = rel
 	}

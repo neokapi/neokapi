@@ -146,7 +146,7 @@ const (
 	ContextWidenNoProjection = "no projection of its content is built on this machine"
 	// ContextWidenNoPattern: the rule names no wording to look for, so no unit
 	// can match it.
-	ContextWidenNoPattern = "the rule names no wording to look for"
+	ContextWidenNoPattern = "the rule has no wording to look for"
 )
 
 // maxContextWidenUnits bounds the units a preview lists. The counts in

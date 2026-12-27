@@ -282,7 +282,7 @@ func newPackageVault(path, id string) error {
 // since the package would carry it.
 func (a *App) redactSourceForKpz(ctx context.Context, in redactedSourceInput) (*redactedSource, error) {
 	if in.formatID == "" {
-		return nil, fmt.Errorf("%s: kapi cannot tell the file's format, so it cannot withhold the values the redaction policy names", in.doc)
+		return nil, fmt.Errorf("%s: kapi cannot detect the file's format, so it cannot withhold the values in the redaction policy", in.doc)
 	}
 	tmp, err := os.MkdirTemp("", "kapi-redact-")
 	if err != nil {
@@ -307,7 +307,7 @@ func (a *App) redactSourceForKpz(ctx context.Context, in redactedSourceInput) (*
 		},
 	})
 	if err := runner.RunFile(ctx, "redact", []tool.Tool{rt, newShowTokensTool()}, in.path, out, ""); err != nil {
-		return nil, fmt.Errorf("%s: withhold the values the redaction policy names: %w", in.doc, err)
+		return nil, fmt.Errorf("%s: withhold the values in the redaction policy: %w", in.doc, err)
 	}
 	data, err := os.ReadFile(out)
 	if err != nil {
@@ -467,7 +467,7 @@ func packageVault(pkgName, path, wantID, regenerate string) (*redaction.FileVaul
 		if got == "" {
 			got = "none"
 		}
-		return nil, fmt.Errorf("merge: %s is redacted and names vault %s. The vault at %s is vault %s. kapi merge wrote no file. %s", pkgName, wantID, path, got, regenerate)
+		return nil, fmt.Errorf("merge: %s is redacted with vault %s. The vault at %s is vault %s. kapi merge wrote no file. %s", pkgName, wantID, path, got, regenerate)
 	}
 	return v, nil
 }

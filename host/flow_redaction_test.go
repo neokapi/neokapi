@@ -61,7 +61,7 @@ func TestFlowRun_ATypedInstructionIsNotSentUnderAnEntitiesPolicy(t *testing.T) {
 				assert.Equal(t, tc.typed, strings.Contains(saw(), "Keep to the tone of "))
 				return
 			}
-			require.ErrorContains(t, err, "nothing looks for names in --instruction, so kapi did not send it")
+			require.ErrorContains(t, err, "no step looks for names in --instruction, so kapi did not send it")
 			assert.NotContains(t, err.Error(), "Ada")
 			assert.Empty(t, saw(), "the provider read nothing")
 		})

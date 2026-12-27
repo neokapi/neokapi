@@ -168,7 +168,7 @@ export const northseaContext: Lab = {
       narration:
         "Three directories away, the landing page has another point and a warmer register. The same voice, the same terms. The explanation shows how kapi found the answer: the point, the profile that bound the voice, the revision that was read.",
       command: "kapi context landing/index.html --explain",
-      expect: ["northsea/landing", "How this was answered"],
+      expect: ["northsea/landing", "How kapi reached this answer"],
       notice: ["northsea/landing"],
     },
     {

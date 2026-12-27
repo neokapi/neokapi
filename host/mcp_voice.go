@@ -51,7 +51,7 @@ func registerVoiceMCPTools(server *mcp.Server, a *App) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "voice_rewrite",
 		Description: "Rewrite text to comply with a voice profile by substituting forbidden/competitor terms " +
-			"(deterministic, offline). A rule that names no replacement, and a match on an inflected form of " +
+			"(deterministic, offline). A rule with no replacement, and a match on an inflected form of " +
 			"a term, are left in place and listed under skipped with the term, its list, severity and reason; " +
 			"rewrite those by hand and verify with voice_check.",
 	}, voiceRewriteMCP)

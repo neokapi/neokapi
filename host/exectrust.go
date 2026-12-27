@@ -293,8 +293,8 @@ func printExecTrustPrompt(w io.Writer, recipePath string, surface execSurface) {
 	fmt.Fprint(w, "\n"+formatExecCoverage(surface, execTrustKey(recipePath)))
 	fmt.Fprintln(w, "They run with your privileges and your environment, including any provider")
 	fmt.Fprintln(w, "API keys kapi can read. Approve only if you trust the source of this project.")
-	fmt.Fprintf(w, "The answer is remembered in %s and is asked again if the project changes what it runs\n", ExecTrustPath())
-	fmt.Fprintln(w, "or a checked file changes.")
+	fmt.Fprintf(w, "Your answer is stored in %s. kapi prompts you again when the commands\n", ExecTrustPath())
+	fmt.Fprintln(w, "of the project or a checked file change.")
 	fmt.Fprintln(w, "kapi trust list shows the recorded answers and kapi trust revoke withdraws one.")
 	fmt.Fprintln(w)
 }

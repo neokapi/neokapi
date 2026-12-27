@@ -411,7 +411,7 @@ func (a *App) applyReturned(ctx context.Context, svc *change.Service, task merge
 			}
 		}
 		if !refused {
-			return nil, fmt.Errorf("merge: %s: the change set was refused with no operation refused", filepath.Base(rf.input))
+			return nil, fmt.Errorf("merge: %s: the change set was rejected with no operation rejected", filepath.Base(rf.input))
 		}
 		ops, units = keepOps, keepUnits
 	}

@@ -124,7 +124,7 @@ func TestContextAnswerTextIsTaskShaped(t *testing.T) {
 	res.Explain()
 	buf.Reset()
 	require.NoError(t, res.FormatText(&buf))
-	assert.Contains(t, buf.String(), "## How this was answered")
+	assert.Contains(t, buf.String(), "## How kapi reached this answer")
 	assert.Contains(t, buf.String(), "workspace revision 3")
 	assert.Contains(t, buf.String(), "- project scope: concept relations")
 }

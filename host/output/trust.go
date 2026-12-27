@@ -154,12 +154,12 @@ func (o TrustShowOutput) FormatText(w io.Writer) error {
 	case TrustShowAllowed:
 		fmt.Fprintf(w, "Decision: %s (recorded %s)\n", s.Success.Render("allowed"), o.Recorded.RecordedAt)
 	case TrustShowDeclined:
-		fmt.Fprintf(w, "Decision: %s (recorded %s); kapi trust revoke %s answers again\n", s.Error.Render("declined"), o.Recorded.RecordedAt, termtext.ShellArg(o.Path))
+		fmt.Fprintf(w, "Decision: %s (recorded %s); kapi trust revoke %s withdraws it\n", s.Error.Render("declined"), o.Recorded.RecordedAt, termtext.ShellArg(o.Path))
 	case TrustShowChanged:
-		fmt.Fprintf(w, "Decision: %s; kapi.yaml changed what it runs since the %s recorded %s, so the next run asks again\n",
+		fmt.Fprintf(w, "Decision: %s; kapi.yaml changed what it runs since the %s recorded %s, so the next run prompts you again\n",
 			s.Warn.Render("changed"), o.Recorded.Decision, o.Recorded.RecordedAt)
 	case TrustShowUndecided:
-		fmt.Fprintf(w, "Decision: %s; the next run asks, or kapi trust allow -p %s approves it now\n", s.Warn.Render("undecided"), termtext.ShellArg(o.Path))
+		fmt.Fprintf(w, "Decision: %s; the next run prompts you, or approve it now with kapi trust allow -p %s\n", s.Warn.Render("undecided"), termtext.ShellArg(o.Path))
 	}
 	if o.EnvGranted {
 		fmt.Fprintln(w, "KAPI_TRUST_EXEC grants trust to this process; the record is not consulted.")
@@ -183,7 +183,7 @@ func (o TrustRevokeOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "No decision recorded for %s.\n", termtext.Path(o.Path))
 		return nil
 	}
-	fmt.Fprintf(w, "Withdrew the %s recorded for %s; the next run asks again.\n", o.Decision, termtext.Path(o.Path))
+	fmt.Fprintf(w, "Withdrew the %s recorded for %s; the next run prompts you again.\n", o.Decision, termtext.Path(o.Path))
 	return nil
 }
 

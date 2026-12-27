@@ -584,7 +584,7 @@ func (b *atlasBuilder) content(ctx context.Context) error {
 		return fmt.Errorf("resolve content: %w", err)
 	}
 	if len(units) == 0 {
-		b.note("Content cells: the project names no target language, so there is no translated content to count.")
+		b.note("Content cells: the project has no target language, so there is no translated content to count.")
 		return nil
 	}
 	unread := a.newUnreadSet()

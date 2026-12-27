@@ -134,7 +134,7 @@ func printStateTransfer(w io.Writer, o output.StateTransferOutput) {
 		fmt.Fprintf(w, "  %s  (%d bytes)\n", f.Source, f.Size)
 	}
 	if o.Unverified {
-		fmt.Fprintf(w, "kapi's record cannot say this state belongs to this project; it was recorded for %s.\n", o.Project)
+		fmt.Fprintf(w, "kapi's record does not show that this state belongs to this project; it was recorded for %s.\n", o.Project)
 	}
 	for _, f := range o.Withheld {
 		fmt.Fprintf(w, "  stays: %s  (%d bytes)\n", f.Source, f.Size)

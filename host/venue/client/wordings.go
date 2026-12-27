@@ -44,7 +44,7 @@ func (c *Client) NeverHad(ctx context.Context, language string, asked []venue.As
 		}
 		for _, i := range at {
 			if i < 0 || i >= to-from {
-				return nil, false, fmt.Errorf("the server answered for a wording it was not asked about (%d of %d)", i, to-from)
+				return nil, false, fmt.Errorf("the response has a wording that was not in the request (%d of %d)", i, to-from)
 			}
 			never[from+i] = true
 		}

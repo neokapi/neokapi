@@ -136,7 +136,7 @@ func (o InitOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Workspace: %s\n", o.Workspace)
 	}
 	if o.ClaimEmail != "" {
-		fmt.Fprintf(w, "The server was asked to send a claim link to %s\n", o.ClaimEmail)
+		fmt.Fprintf(w, "kapi requested a claim link by email to %s\n", o.ClaimEmail)
 	}
 	if o.ClaimURL != "" {
 		fmt.Fprintf(w, "Claim URL: %s\n", o.ClaimURL)
@@ -278,7 +278,7 @@ func (o PullOutput) FormatText(w io.Writer) error {
 		}
 		fmt.Fprintf(w, "The server governs these collections differently from this project's kapi.yaml: %s\n",
 			strings.Join(listed, "; "))
-		fmt.Fprintln(w, "kapi.yaml still decides locally. Reconcile them there rather than by pulling.")
+		fmt.Fprintln(w, "kapi.yaml still applies locally. Reconcile them there rather than by pulling.")
 	}
 	return nil
 }
@@ -616,7 +616,7 @@ func IngestLine(ingest, pushID string) string {
 	case connector.IngestQueued:
 		return fmt.Sprintf("The server is still applying push %s, and kapi has stopped waiting for it. `kapi status` shows what became of it", pushID)
 	case connector.IngestUnknown:
-		return fmt.Sprintf("The server took push %s and could not be asked whether it has been applied. `kapi status` asks again", pushID)
+		return fmt.Sprintf("The server took push %s, and kapi could not check whether it has been applied. Run `kapi status` to check again", pushID)
 	}
 	return ""
 }
@@ -1111,7 +1111,7 @@ func (o StreamDiffOutput) FormatText(w io.Writer) error {
 	total := o.Added + o.Modified + o.Removed
 	stream, parent := termtext.Plain(o.Stream, 0), termtext.Plain(o.Parent, 0)
 	if total == 0 {
-		fmt.Fprintf(w, "%s says the same as %s.\n", stream, parent)
+		fmt.Fprintf(w, "%s has the same content as %s.\n", stream, parent)
 		return nil
 	}
 	fmt.Fprintf(w, "%s compared with %s: %s\n", stream, parent, differences(stream, parent, o.Added, o.Modified, o.Removed))

@@ -136,7 +136,7 @@ func TestARedirectOffTheServerIsRefused(t *testing.T) {
 	require.NoError(t, err)
 	_, err = r.List(t.Context(), workspace.RemoteLogDir)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "refused a redirect to "+target)
+	assert.Contains(t, err.Error(), "stopped a redirect to "+target)
 	assert.Zero(t, hits.Load(), "the redirect target received nothing")
 }
 

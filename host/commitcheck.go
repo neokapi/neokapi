@@ -251,7 +251,7 @@ func (c *commitCheck) plan(in commitProject, changes []change.EditionChange) ([]
 // it. A member of an archive (container!entry) sits where its container sits.
 func commitDocFile(root, doc string) (string, error) {
 	if doc == "" {
-		return "", errors.New("a changed edition names no document")
+		return "", errors.New("a changed edition has no document")
 	}
 	path, _, _ := strings.Cut(doc, "!")
 	switch {

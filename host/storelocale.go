@@ -64,7 +64,7 @@ func StoreLocaleDriftWarning(drift []projectdb.LocaleDrift, layout project.Layou
 	}
 
 	var b strings.Builder
-	b.WriteString("warning: this project holds rows keyed by a locale spelling no lookup asks for. They are never matched.")
+	b.WriteString("warning: this project holds rows keyed by a locale spelling no lookup uses. They are never matched.")
 	if len(authored) > 0 {
 		fmt.Fprintf(&b, " In the context store (%s): run `kapi store rebuild`, which writes the stores again from the operation log under the canonical spelling.",
 			strings.Join(authored, "; "))
@@ -99,10 +99,10 @@ func (r StoreLocales) Clean() bool { return len(r.Drift) == 0 }
 // FormatText renders the report for a reader.
 func (r StoreLocales) FormatText(w io.Writer) error {
 	if r.Clean() {
-		_, err := fmt.Fprintln(w, "Every row is keyed by the locale its lookups ask for.")
+		_, err := fmt.Fprintln(w, "Every row is keyed by the locale its lookups use.")
 		return err
 	}
-	if _, err := fmt.Fprintln(w, "Rows keyed by a locale spelling no lookup asks for:"); err != nil {
+	if _, err := fmt.Fprintln(w, "Rows keyed by a locale spelling no lookup uses:"); err != nil {
 		return err
 	}
 	for _, d := range r.Drift {

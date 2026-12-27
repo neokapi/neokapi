@@ -106,7 +106,7 @@ func (s *contextOpsSession) narrowScope(scope contextop.Scope, point map[string]
 	for _, raw := range names {
 		name, value := strings.TrimSpace(raw), strings.TrimSpace(point[raw])
 		if name == "" || value == "" {
-			return scope, errors.New("a point names an axis and a value, such as market=no")
+			return scope, errors.New("a point is an axis and a value, such as market=no")
 		}
 		if name == project.ProductAxis || name == project.ChannelAxis {
 			return scope, fmt.Errorf("%s=%s: the %s comes from the file the evidence was seen in, so name a file that sits there as the evidence (--seen-in, or path)",

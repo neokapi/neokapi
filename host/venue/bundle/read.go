@@ -91,7 +91,7 @@ func (r *Reader) Open(ctx context.Context, ref string) (*Bundle, error) {
 			return nil, fmt.Errorf("read %s: %w", redact(u), err)
 		}
 		if !ValidDigest(p.Manifest) {
-			return nil, fmt.Errorf("%s names no manifest digest", redact(u))
+			return nil, fmt.Errorf("%s has no manifest digest", redact(u))
 		}
 		rel := p.ManifestURL
 		if rel == "" {
@@ -143,7 +143,7 @@ func (r *Reader) manifestFrom(u *url.URL, body []byte, digest string, root *url.
 	}
 	for _, e := range m.Entries {
 		if !ValidDigest(e.Object) {
-			return nil, fmt.Errorf("the manifest at %s names an object %q that is not a digest", redact(u), e.Object)
+			return nil, fmt.Errorf("the manifest at %s has an object %q that is not a digest", redact(u), e.Object)
 		}
 	}
 	return &Bundle{Manifest: m, Digest: digest, manifestURL: u, root: root, reader: r}, nil

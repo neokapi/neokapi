@@ -62,7 +62,7 @@ func (e *targetLanguageError) Reason() string {
 		return fmt.Sprintf("is the %s target of %s, and one file holds one language, which is %s here. Put {lang} in the target in %s, so that each language has a file",
 			languageList(e.sharedBy, "and"), e.source, languageList(has, "and"), project.RecipeFileName)
 	}
-	return fmt.Sprintf("holds translations into %s, so %s gets no %s translation there. Write %s in %s if that is the language you mean, or change the language the file names",
+	return fmt.Sprintf("holds translations into %s, so %s gets no %s translation there. Write %s in %s if that is the language you mean, or change the language in the file",
 		languageList(e.holds, "and"), e.source, e.asked, languageList(e.holds, "or"), project.RecipeFileName)
 }
 
@@ -223,7 +223,7 @@ func (a *App) twoSpellings(ctx context.Context, proj *project.KapiProject, root 
 					}
 					source := filepath.ToSlash(rf.Relative)
 					out = append(out, check.Warning{Code: check.WarningTwoSpellings, Source: source,
-						Message: fmt.Sprintf("%s holds %s and %s, two names for one language, and kapi writes %s. Write %s in %s if that is the one your app reads",
+						Message: fmt.Sprintf("%s holds %s and %s, two tags for one language, and kapi writes %s. Write %s in %s if that is the one your app reads",
 							relSlash(root, u.TargetPath), loc, termtext.Plain(string(other), localeNameLimit), loc, termtext.Plain(string(other), localeNameLimit), project.RecipeFileName)})
 				}
 			}
@@ -361,10 +361,10 @@ func dropUndetermined(blocks []*model.Block) (held bool) {
 // because nobody named their language, and fix what to write to name it, in a
 // file of the format name.
 func languageUnnamed(file, name string) (message, fix string) {
-	message = file + " names no language for its translations, so they were not checked"
-	fix = "name it in the file"
+	message = file + " has no language for its translations, so they were not checked"
+	fix = "set it in the file"
 	if line, ok := languageLines[preset.ParseFormatRef(name).RegistryName()]; ok {
-		fix = "name it in the file, as " + line + " does"
+		fix = "set it in the file, as " + line + " does"
 	}
 	return message, fix + ", or make the file a target in " + project.RecipeFileName
 }

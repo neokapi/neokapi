@@ -310,7 +310,7 @@ func decodeCallOptions(raw []byte, actor bool) (ChangeCallOptions, *change.Error
 		return opts, nil
 	}
 	if !actor {
-		return opts, &change.Error{Code: change.CodeInvalid, Pointer: "/actor", Message: "only an apply names an actor; a read and a description change nothing"}
+		return opts, &change.Error{Code: change.CodeInvalid, Pointer: "/actor", Message: "only an apply takes an actor; a read and a description change nothing"}
 	}
 	switch opts.Actor.Kind {
 	case change.ActorPerson, change.ActorAgent, change.ActorTool:

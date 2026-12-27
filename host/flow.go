@@ -3304,7 +3304,7 @@ func reportFailedDrafts(cmd Command, tools []tool.Tool) {
 			continue
 		}
 		for _, f := range r.FailedDrafts() {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was refused (%s)\n", f.Label(), f.Reason)
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was rejected (%s)\n", f.Label(), f.Reason)
 		}
 	}
 }

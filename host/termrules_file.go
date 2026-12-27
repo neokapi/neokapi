@@ -39,7 +39,7 @@ func LoadTermRulesFile(path string) ([]coreprofile.TermRule, error) {
 		doc.TermRules = list
 	}
 	if len(doc.TermRules) == 0 {
-		return nil, fmt.Errorf("read term rules %s: the file names no rule under `term_rules:`", path)
+		return nil, fmt.Errorf("read term rules %s: the file has no rule under `term_rules:`", path)
 	}
 	for i, r := range doc.TermRules {
 		if r.Term == "" {

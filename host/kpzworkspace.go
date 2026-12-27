@@ -387,7 +387,7 @@ func (a *App) MergeFromKpz(ctx context.Context, kpzPath, outOverride string) err
 	if layout == "" {
 		layout = recipeOut(c.meta.Recipe)
 		if !kpz.IsLocalOutTemplate(layout) {
-			return fmt.Errorf("merge: the workspace's recorded output layout %q names a destination outside the merge directory. Pass `-o <dir>` to choose one deliberately", layout)
+			return fmt.Errorf("merge: the workspace's recorded output layout %q has a destination outside the merge directory. Pass `-o <dir>` to choose one deliberately", layout)
 		}
 	}
 	if sl := recipeSourceLang(c.meta.Recipe); sl != "" {

@@ -713,7 +713,7 @@ func (a *App) NarrowRule(ctx context.Context, req RulesNarrowRequest) (RulesNarr
 	}
 	if maps.Equal(merged, narrowed.Coordinates) && !narrowed.AllProfiles {
 		if maps.Equal(coordinates, st.places.Root) {
-			return RulesNarrowResult{}, fmt.Errorf("%s sits at the project's own point: it has no profile, channel or coordinate of its own, and a rule holds at a set of coordinates, so nothing tells it apart from the rest of the project. Give it a profile or coordinates in kapi.yaml, or narrow to a collection that has them", to)
+			return RulesNarrowResult{}, fmt.Errorf("%s sits at the project's own point: it has no profile, channel or coordinate of its own, and a rule holds at a set of coordinates, so there is nothing to set it apart from the rest of the project. Give it a profile or coordinates in kapi.yaml, or narrow to a collection that has them", to)
 		}
 		return RulesNarrowResult{}, fmt.Errorf("this rule already holds only where %s sits", to)
 	}

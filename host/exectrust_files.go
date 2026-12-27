@@ -72,14 +72,14 @@ func execSurfaceOf(recipePath string, proj *project.KapiProject) (execSurface, e
 	dirs := map[string]bool{}
 	for i, site := range sites {
 		if keys := site.KapiOwnedKeys(); len(keys) > 0 {
-			return execSurface{}, fmt.Errorf("%s %s sets %s, which kapi sets itself: a project's command runs in the project root and learns where kapi started from %s. Remove %s from kapi.yaml",
+			return execSurface{}, fmt.Errorf("%s %s sets %s, which kapi sets itself: a project's command runs in the project root, and %s is the directory kapi started in. Remove %s from kapi.yaml",
 				site.Where, site.Name, strings.Join(keys, " and "), envInvokeDir, strings.Join(keys, " and "))
 		}
 		named := map[string]string{}
 		for _, p := range site.NamedPaths() {
 			rel, state, err := hashNamedFile(root, p)
 			if err != nil {
-				return execSurface{}, fmt.Errorf("%s %s names %s: %w", site.Where, site.Name, termtext.Plain(p, fileNameLimit), err)
+				return execSurface{}, fmt.Errorf("%s %s has the path %s: %w", site.Where, site.Name, termtext.Plain(p, fileNameLimit), err)
 			}
 			if rel == "" {
 				continue
@@ -140,7 +140,7 @@ func hashNamedFile(root, p string) (rel, state string, err error) {
 	var escape *rootpath.EscapeError
 	switch {
 	case errors.As(err, &escape):
-		return "", "", errors.New("a link that leads out of the project, which kapi refuses rather than reads: name the file itself")
+		return "", "", errors.New("a link that leads out of the project, which kapi does not read: give the path of the file itself")
 	case errors.Is(err, rootpath.ErrNotRegular):
 		if info, serr := rootpath.Stat(root, abs); serr == nil && info.IsDir() {
 			return rel, fileDirectory, nil
@@ -265,7 +265,7 @@ func formatExecCoverage(surface execSurface, key string) string {
 	if names := sortedKeys(surface.Files); len(names) > 0 {
 		fmt.Fprintf(&b, "Checked, by content: %s\n", plainJoin(names))
 	} else {
-		fmt.Fprintln(&b, "Checked, by content: no file; the commands name none in the project")
+		fmt.Fprintln(&b, "Checked, by content: no file; the commands contain no file of the project")
 	}
 	if len(surface.NotChecked) > 0 {
 		fmt.Fprintf(&b, "Named and not checked (directories): %s\n", plainJoin(surface.NotChecked))
@@ -274,10 +274,10 @@ func formatExecCoverage(surface execSurface, key string) string {
 		fmt.Fprintf(&b, "Runs code given inline, so kapi cannot see which files it uses: %s\n", s)
 	}
 	if added := addedExecSites(key, surface.Sites); len(added) > 0 {
-		fmt.Fprintf(&b, "Added since it was answered: %s\n", plainJoin(added))
+		fmt.Fprintf(&b, "Added since the last answer: %s\n", plainJoin(added))
 	}
 	if changed := changedExecFiles(key, surface.Files); len(changed) > 0 {
-		fmt.Fprintf(&b, "Changed since it was answered: %s\n", plainJoin(changed))
+		fmt.Fprintf(&b, "Changed since the last answer: %s\n", plainJoin(changed))
 	}
 	fmt.Fprintln(&b, execCheckLimit)
 	return b.String()
@@ -326,7 +326,7 @@ func (a *App) recipeCommandConfig(toolName string, config map[string]any) (map[s
 	}
 	for _, key := range []string{"working_dir", "invoke_dir"} {
 		if _, set := config[key]; set {
-			return nil, fmt.Errorf("the %s step sets %s, which kapi sets itself: a project's command runs in the project root and learns where kapi started from %s. Remove %s from kapi.yaml",
+			return nil, fmt.Errorf("the %s step sets %s, which kapi sets itself: a project's command runs in the project root, and %s is the directory kapi started in. Remove %s from kapi.yaml",
 				toolName, key, envInvokeDir, key)
 		}
 	}

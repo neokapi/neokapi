@@ -214,7 +214,7 @@ func envTokenServer() (string, error) {
 	}
 	switch {
 	case env != "" && configured != "" && env != configured:
-		return "", fmt.Errorf("%w: %s names %s but the per-machine server.url is %s: set one server, so the token goes only to the server it was made for",
+		return "", fmt.Errorf("%w: %s is %s but the per-machine server.url is %s: set one server, so the token goes only to the server it was made for",
 			ErrServerURLConflict, ServerURLEnvVar, env, configured)
 	case env != "":
 		return env, nil

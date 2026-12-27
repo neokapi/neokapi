@@ -16,7 +16,7 @@
       "recorded_at": "2026-10-01T08:00:00Z",
       "digest": "9c2e",
       "status": "changed",
-      "detail": "the recipe changed what it runs; the next run asks again"
+      "detail": "the recipe changed what it runs; the next run prompts you again"
     },
     {
       "path": "/work/web/vite.config.ts",

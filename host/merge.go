@@ -247,7 +247,7 @@ func (a *App) RunMerge(cmd Command) error {
 	// merge exits 3, as a refused change set does, so a command chained after
 	// it does not go on with a file half in the source language.
 	if totals.Refused > 0 {
-		return WithExitCode(ExitGate, fmt.Errorf("merge: %d block(s) refused; fix each target the lines above name and merge again", totals.Refused))
+		return WithExitCode(ExitGate, fmt.Errorf("merge: %d block(s) refused; fix each target listed above and merge again", totals.Refused))
 	}
 	return nil
 }
@@ -312,7 +312,7 @@ func emptyMergeNote(sc materializeScope, pulls bool) string {
 	case sc.Files == 0 && sc.WithoutEngine > 0:
 		return fmt.Sprintf("%d file(s) with a target were last read without the engine their content needs, so none has a translation yet. Install the engine and run kapi up.", sc.WithoutEngine)
 	case sc.Files == 0:
-		return "Every collection is source-only (it names no target:), so there is no target file to write."
+		return "Every collection is source-only (it has no target:), so there is no target file to write."
 	case len(sc.Held) == 0 && pulls:
 		return output.MergeNotePulled
 	case len(sc.Held) == 0:
@@ -970,14 +970,14 @@ func readReturnedXLIFF(ctx context.Context, root, path string, targets []model.L
 	}
 	srcRel := xliff2.FilePropertyFromLayer(layer, xliff2.FileNoteCategoryKapi, xliff2.FileNoteIDSourceFile)
 	if srcRel == "" {
-		return nil, fmt.Errorf("merge: %s names no source file. Was it produced by kapi extract?", path)
+		return nil, fmt.Errorf("merge: %s has no source file. Was it produced by kapi extract?", path)
 	}
 	locale := model.LocaleID("")
 	if layer != nil {
 		locale = model.LocaleID(strings.TrimSpace(layer.Properties["target-language"]))
 	}
 	if locale == "" {
-		return nil, fmt.Errorf("merge: %s names no target language (trgLang)", path)
+		return nil, fmt.Errorf("merge: %s has no target language (trgLang)", path)
 	}
 	if format.SameLanguage(doc.TargetLocale, locale) {
 		locale = doc.TargetLocale
@@ -1004,7 +1004,7 @@ func readReturnedPO(root, path string) (*returnedFile, error) {
 		return nil, fmt.Errorf("merge: %s has no kapi-source-file comment. Was it produced by kapi extract?", path)
 	}
 	if po.Language == "" {
-		return nil, fmt.Errorf("merge: %s names no language in its header", path)
+		return nil, fmt.Errorf("merge: %s has no language in its header", path)
 	}
 	locale := model.LocaleID(po.Language)
 	rf := &returnedFile{input: path, doc: po.SourceFile, locale: locale, batch: po.BatchID, sourceHash: po.SourceHash, plainSource: true}
@@ -1066,7 +1066,7 @@ func settlePOLanguage(task mergeTask, rf *returnedFile) error {
 		for i, t := range targets {
 			names[i] = string(t)
 		}
-		return fmt.Errorf("merge: %s names %q as its language, which is none of the project's target languages (%s), and no extraction this project holds wrote it",
+		return fmt.Errorf("merge: %s has the language %q, which is none of the project's target languages (%s), and no extraction this project holds wrote it",
 			filepath.Base(rf.input), rf.locale, strings.Join(names, ", "))
 	}
 	if settled != rf.locale {

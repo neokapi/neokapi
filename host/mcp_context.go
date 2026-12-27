@@ -42,12 +42,12 @@ func init() { RegisterMCPToolFactory(registerContextMCPTools) }
 func registerContextMCPTools(server *mcp.Server, a *App) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "context_search",
-		Description: "Ask what this project says about one word or phrase: what it is called here, whether " +
-			"it is discouraged and what to say instead, and wording the project has already approved. " +
+		Description: "Look up one word or phrase in this project's context: what it is called here, whether " +
+			"it is discouraged and what to write instead, and wording the project has already approved. " +
 			"For everything that applies to a file, call context_read instead. " +
 			"An empty answer means nothing is recorded about the word; if the files always write it one " +
 			"way, record that with context_note, and leave it alone, with no note, if they write it more than one way. " +
-			"`attention` says what a person must act on, such as " +
+			"`attention` lists what a person must act on, such as " +
 			"context files nobody has imported.",
 	}, a.handleContextSearch)
 
@@ -126,8 +126,8 @@ func registerContextResources(server *mcp.Server, a *App) {
 		"avoid, and what has been suggested but not yet established. The rules files kapi writes, which " +
 		"AGENTS.md and CLAUDE.md load, state the same rules, so read it for a file no rules file covers or " +
 		"for the full answer. " +
-		"An answer with nothing recorded says so. Returns markdown; append `?format=json` for the " +
-		"structured answer, which also names the point, the project and the revision that answered."
+		"When nothing is recorded, the answer states that. Returns markdown; append `?format=json` for the " +
+		"structured answer, which also has the point, the project and the revision it was read from."
 
 	server.AddResourceTemplate(&mcp.ResourceTemplate{
 		Name:        "context-at-location",
@@ -265,7 +265,7 @@ func contextParamsFromQuery(query string) (bool, string, error) {
 	case "json":
 		return true, project, nil
 	default:
-		return false, "", fmt.Errorf("unknown context rendering %q (want `markdown` or `json`)", format)
+		return false, "", fmt.Errorf("unknown context rendering %q (expected `markdown` or `json`)", format)
 	}
 }
 

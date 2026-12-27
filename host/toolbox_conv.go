@@ -296,7 +296,7 @@ func prepareOutputDir(out string, inputs int) (string, error) {
 	if !isDir {
 		if inputs > 1 {
 			return "", fmt.Errorf(
-				"-o %s names one output file but %d inputs were given. Pass a directory instead (e.g. `-o %s/`) to write one file per input, or omit -o to write to stdout",
+				"-o %s is one output file, but %d inputs were given. Pass a directory instead (e.g. `-o %s/`) to write one file per input, or omit -o to write to stdout",
 				out, inputs, format.TrimExt(out))
 		}
 		return "", nil

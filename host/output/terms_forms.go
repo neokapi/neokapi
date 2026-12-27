@@ -35,7 +35,7 @@ type TermsExpandOutput struct {
 // answer.
 func (o TermsExpandOutput) FormatText(w io.Writer) error {
 	if len(o.Terms) == 0 {
-		fmt.Fprintln(w, "No terms to expand. Terms that already declare forms are skipped; --overwrite asks about them again.")
+		fmt.Fprintln(w, "No terms to expand. Terms that already declare forms are skipped; --overwrite includes them.")
 		return nil
 	}
 	for _, e := range o.Terms {

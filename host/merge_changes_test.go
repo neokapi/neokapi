@@ -283,7 +283,7 @@ func TestMergeReturned_ASourceOnlyDocumentIsRefused(t *testing.T) {
 	}}
 	stats, _, err := a.mergeReturned(context.Background(), task, rf)
 	require.Error(t, err, "a merge that lands nothing because the source has no translation file fails")
-	assert.Contains(t, err.Error(), "names no target")
+	assert.Contains(t, err.Error(), "has no target")
 	assert.Equal(t, 1, stats.Refused)
 }
 

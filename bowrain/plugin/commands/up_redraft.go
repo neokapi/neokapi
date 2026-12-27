@@ -44,7 +44,7 @@ func applyProjectRedraftPolicy(cmd *cobra.Command, proj *project.Project) {
 	props, err := projectSettingsReader(cmd.Context(), proj)
 	if err != nil {
 		if !app.Quiet {
-			fmt.Fprintf(cmd.ErrOrStderr(), "Note: could not read the project's %s setting (%v), so AI translations made with an older prompt are asked about at a terminal and kept otherwise.\n",
+			fmt.Fprintf(cmd.ErrOrStderr(), "Note: could not read the project's %s setting (%v), so kapi prompts you about AI translations made with an older prompt at a terminal and keeps them otherwise.\n",
 				venue.PropertyRedraftOnContractChange, err)
 		}
 		return

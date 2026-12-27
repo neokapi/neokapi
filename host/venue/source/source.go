@@ -211,7 +211,7 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	if cache.ServerURL != "" &&
 		(config.NormalizeServerURL(cache.ServerURL) != serverURL || cache.ProjectID != projectID) {
 		if cache.ClaimToken != "" {
-			fmt.Fprintf(os.Stderr, "kapi: the sync state's claim token was issued for %s, not for the server and project kapi.yaml names, so kapi does not send it\n", cache.ServerURL)
+			fmt.Fprintf(os.Stderr, "kapi: the sync state's claim token was issued for %s, not for the server and project in kapi.yaml, so kapi does not send it\n", cache.ServerURL)
 		}
 		cache = bproject.NewEmptySyncCache()
 		cache.ServerURL = serverURL
@@ -315,7 +315,7 @@ func NewBundleConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	serverURL := config.NormalizeServerURL(recipe.Server.ServerURL())
 	projectID := recipe.Server.ProjectID()
 	if serverURL == "" || projectID == "" {
-		return nil, fmt.Errorf("the `%s:` block of kapi.yaml names no server and project", schema.VenueKey)
+		return nil, fmt.Errorf("the `%s:` block of kapi.yaml has no server and project", schema.VenueKey)
 	}
 	cache := LoadSyncCache(project.Layout)
 	cacheRead := cache.Clone()
@@ -1485,7 +1485,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			slog.WarnContext(ctx, "a change to kapi.yaml from the server could not be applied",
 				"path", r.Path, "error", r.Err)
 		case r.Conflict != "":
-			slog.WarnContext(ctx, "kapi.yaml already says something else here; left as it is",
+			slog.WarnContext(ctx, "kapi.yaml already has another value here; left as it is",
 				"path", r.Path, "recipe", r.Conflict)
 		case r.Applied:
 			slog.InfoContext(ctx, "kapi.yaml updated from the server; review it with git diff", "path", r.Path, "value", r.Value)
@@ -1927,7 +1927,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 				// a failure that holds the cursor, so the pull retries once
 				// the format can be read.
 				writeErrs = append(writeErrs, fmt.Errorf(
-					"%s (%s): no format is registered for this file. kapi.yaml names none and no plugin claims its extension, so its translations cannot be written",
+					"%s (%s): no format is registered for this file. kapi.yaml sets none and no plugin reads its extension, so its translations cannot be written",
 					itemName, loc))
 				continue
 			}
@@ -2243,7 +2243,7 @@ func warnUnsettled(ctx context.Context, docs []host.ResolvedDocument, local map[
 	for _, d := range docs {
 		for _, b := range d.Blocks {
 			if b.Unsettled {
-				slog.WarnContext(ctx, "the decisions on this text were dropped, because the document has more or fewer texts with the same words than before and nothing says which one was decided; decide it again with `kapi status --review`",
+				slog.WarnContext(ctx, "the decisions on this text were dropped, because the document has more or fewer texts with the same words than before and no record shows which one was decided; decide it again with `kapi status --review`",
 					"file", filepath.ToSlash(d.Path), "block", local[b.Block])
 			}
 		}

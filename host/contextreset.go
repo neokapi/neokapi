@@ -245,7 +245,7 @@ func (s *contextOpsSession) resetPoint(ctx context.Context, held []contextop.Rec
 	r, err := s.ledger.Get(ctx, before)
 	if err != nil {
 		if errors.Is(err, contextop.ErrNotFound) {
-			return "", fmt.Errorf("%q names no session, date or operation in this project's context", before)
+			return "", fmt.Errorf("%q matches no session, date or operation in this project's context", before)
 		}
 		return "", err
 	}

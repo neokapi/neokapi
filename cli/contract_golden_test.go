@@ -138,7 +138,7 @@ func TestCLIJSONContract(t *testing.T) {
 				Record: "/home/me/.config/kapi/trust.json",
 				Entries: []output.TrustListEntry{
 					{Path: "/work/app/kapi.yaml", Kind: "recipe", Decision: "allow", RecordedAt: "2026-10-09T08:00:00Z", Digest: "3a1f", Status: output.TrustStatusCurrent},
-					{Path: "/work/old/kapi.yaml", Kind: "recipe", Decision: "deny", RecordedAt: "2026-10-01T08:00:00Z", Digest: "9c2e", Status: output.TrustStatusChanged, Detail: "the recipe changed what it runs; the next run asks again"},
+					{Path: "/work/old/kapi.yaml", Kind: "recipe", Decision: "deny", RecordedAt: "2026-10-01T08:00:00Z", Digest: "9c2e", Status: output.TrustStatusChanged, Detail: "the recipe changed what it runs; the next run prompts you again"},
 					{Path: "/work/web/vite.config.ts", Kind: "formatter", Decision: "allow", RecordedAt: "2026-10-02T08:00:00Z", Digest: "77b0", Status: output.TrustStatusUnverified, Detail: "a formatter decision; its digest covers the formatter's executable and configuration, which kapi apply checks at the edit"},
 				},
 			},

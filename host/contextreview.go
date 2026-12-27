@@ -125,22 +125,22 @@ func landedSuffix(op ContextOperation) string {
 func (a *App) DecideContextReview(ctx context.Context, req ContextReviewRequest) (ContextReviewResult, error) {
 	out := ContextReviewResult{Kept: []ContextOperation{}, Widened: []ContextOperation{}, Dropped: []ContextOperation{}}
 	if req.Empty() {
-		return out, errors.New("review names something to decide: --keep, --drop or --choose")
+		return out, errors.New("nothing to decide: pass --keep, --drop or --choose")
 	}
 	if req.WidenTo != "" && len(req.Keep) == 0 {
-		return out, errors.New("--widen-to applies what --keep names more widely: name it with --keep")
+		return out, errors.New("--widen-to applies a kept suggestion more widely: give it with --keep")
 	}
 	if (req.ValidFrom != "" || req.ValidTo != "") && len(req.Keep) == 0 {
-		return out, errors.New("--valid-from and --valid-to set the lifetime of what --keep names: name it with --keep")
+		return out, errors.New("--valid-from and --valid-to set the lifetime of a kept suggestion: give it with --keep")
 	}
 	// --use edits one rule as it is kept: the one --keep names, or the side
 	// --choose keeps.
 	oneRule := (len(req.Keep) == 1 && req.Choose == "") || (len(req.Keep) == 0 && req.Choose != "")
 	if req.Replacement != "" && !oneRule {
-		return out, errors.New("--use changes one rule as it is kept: name one --keep or one --choose")
+		return out, errors.New("--use changes one rule as it is kept: give one --keep or one --choose")
 	}
 	if req.Revision != "" && len(req.Keep) != 1 {
-		return out, errors.New("a revision belongs to the one suggestion a keep names")
+		return out, errors.New("a revision needs exactly one suggestion in keep")
 	}
 	// One round of decisions writes the rules files once, at its end.
 	release := a.holdRulesFiles()

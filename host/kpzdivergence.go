@@ -330,7 +330,7 @@ type DocumentRebase struct {
 // ErrNotKpzDocument is what RebaseKeptDocument and DiscardKeptDocument return
 // for a reference that names no document of a KPZ: in the project, or, with no
 // project, by the KPZ's absolute path.
-var ErrNotKpzDocument = errors.New("the reference names no document of a .kpz in the project")
+var ErrNotKpzDocument = errors.New("the reference is not a document of a .kpz in the project")
 
 // projectKpzDocuments is the workspace home of the KPZ a reference into the
 // project at recipe names, the key of the document it names, and the KPZ
@@ -402,7 +402,7 @@ func refusalLine(res *change.Result) string {
 			return o.Error.Message
 		}
 	}
-	return "the change set was refused"
+	return "the change set was rejected"
 }
 
 // KpzDocumentService is the change service that edits doc, a document of a

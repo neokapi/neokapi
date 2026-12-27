@@ -32,7 +32,7 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		return contextnav.Sources{}, done, err
 	}
 	if recipe == "" {
-		return contextnav.Sources{}, done, errors.New("navigation answers inside a project: run it in one, or name one with --project")
+		return contextnav.Sources{}, done, errors.New("navigation needs a project: run it inside one, or give one with --project")
 	}
 	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
 	if err != nil {

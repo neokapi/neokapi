@@ -34,7 +34,7 @@ func TestProjectContextKeyFollowsNoRedirectOffTheServer(t *testing.T) {
 
 	_, err := ProjectContextKey(t.Context(), server.URL, "secret-token", "harbour", "rest01")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "refused a redirect")
+	assert.Contains(t, err.Error(), "stopped a redirect")
 	assert.Zero(t, reached.Load(), "the other host receives no request")
 	assert.Zero(t, withAuth.Load(), "and no Authorization header")
 }

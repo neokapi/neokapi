@@ -542,7 +542,7 @@ func TestExecOverARedactedPackage(t *testing.T) {
 		config, saw := echoProgram(t)
 		err := a.RunToolOnFiles(t.Context(), externalCommandRun(a, recipe, work, config))
 		require.Error(t, err)
-		assert.Equal(t, "kapi refused to run external-command: "+work+" is a redacted package, and its vault is not in this project. The project declares a redaction policy at collections[0].redaction. Run external-command on the project's files", err.Error())
+		assert.Equal(t, "kapi did not run external-command: "+work+" is a redacted package, and its vault is not in this project. The project declares a redaction policy at collections[0].redaction. Run external-command on the project's files", err.Error())
 		assert.NoFileExists(t, saw, "the program never runs")
 
 		// A tool that sends nothing out runs.

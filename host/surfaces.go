@@ -363,7 +363,7 @@ func OpenInEditor(ctx context.Context, cmd Command, path string) error {
 // holds no numbers: a project writes the numbers its own design holds.
 const SurfaceTemplate = `# A surface profile: one rendering environment and the typical length of
 # each slot kind on it. Fill in the numbers your design holds, then
-# ` + "`kapi context surface import <this file>`" + `. A channel names the profile by id with
+# ` + "`kapi context surface import <this file>`" + `. Bind the profile to a channel with
 # ` + "`surface: <id>`" + `.
 id: phone
 name: Phone app

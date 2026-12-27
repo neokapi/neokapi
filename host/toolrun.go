@@ -157,7 +157,7 @@ func (a *App) checkPackagePolicy(cfg ToolRunConfig, proj *project.KapiProject) e
 		if packageVaultHere(cfg.Project, r) {
 			return nil
 		}
-		return fmt.Errorf("kapi refused to run %s: %s is a redacted package, and its vault is not in this project. The project declares a redaction policy at %s. Run %s on the project's files", cfg.ToolName, DisplayName(pkgPath), declaredAt, cfg.ToolName)
+		return fmt.Errorf("kapi did not run %s: %s is a redacted package, and its vault is not in this project. The project declares a redaction policy at %s. Run %s on the project's files", cfg.ToolName, DisplayName(pkgPath), declaredAt, cfg.ToolName)
 	}
 	return fmt.Errorf("the project declares a redaction policy at %s, and %s would run over every file of %s under one policy. Run it on the project's files, so each file is redacted under its own policy", declaredAt, cfg.ToolName, DisplayName(pkgPath))
 }

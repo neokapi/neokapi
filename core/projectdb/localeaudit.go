@@ -59,7 +59,7 @@ type LocaleDrift struct {
 
 // String renders the drift the way a warning names it.
 func (d LocaleDrift) String() string {
-	return fmt.Sprintf("%s: %d row(s) under %q (lookups ask for %q)", d.Subsystem, d.Rows, d.Locale, d.Canonical)
+	return fmt.Sprintf("%s: %d row(s) under %q (lookups use %q)", d.Subsystem, d.Rows, d.Locale, d.Canonical)
 }
 
 // NonCanonicalLocales reports every locale spelling in the store that is not

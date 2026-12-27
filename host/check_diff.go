@@ -422,7 +422,7 @@ func (a *App) checkDiffFile(ctx context.Context, run diffCheckRun, f diffscope.F
 	}
 	switch {
 	case f.Binary:
-		return notRun("the diff reports a binary change, which names no lines")
+		return notRun("the diff reports a binary change, which has no lines")
 	case read.unlocated != nil:
 		return notRun(read.unlocated.Error())
 	}

@@ -117,7 +117,7 @@ func resolveNamedMCPProject(ctx context.Context, named string) (string, error) {
 		return "", &MCPProjectError{Path: named, Reason: "lies outside the directories this server may reach; name a project under the directory the server was started in or a root the client declares", Err: err}
 	}
 	if err != nil {
-		return "", &MCPProjectError{Path: named, Reason: "names no file or directory", Err: err}
+		return "", &MCPProjectError{Path: named, Reason: "is not a file or directory", Err: err}
 	}
 	if info.IsDir() {
 		if recipe := filepath.Join(named, project.RecipeFileName); mcpFileExists(ctx, recipe) {
