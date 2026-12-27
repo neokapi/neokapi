@@ -545,6 +545,6 @@ for the edit loop and its release checks.
 
 ## Related {#related}
 
-- [Ship gates &amp; CI](/kapi/recipes/ship-gates-and-ci): gate a pull request on a project's bound checks with GitHub Actions.
+- [Ship gates](/kapi/recipes/ship-gates-and-ci): set the bar for a release, and stop a pull request that does not meet it.
 - [Rule-based checks](/framework/checks/rule-checks): the full rule-based family.
 - [Check reference](/reference/checks): every rule id and its fix.

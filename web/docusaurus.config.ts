@@ -284,6 +284,14 @@ const config: Config = {
           { from: "/kapi/recipes/prepare-content", to: "/kapi/recipes/translate-content" },
           { from: "/kapi/recipes/resumable-workspace", to: "/kapi/bilingual-workflow" },
           {
+            from: "/kapi/desktop/recipes/share-context-with-your-team",
+            to: "/kapi/context-portability",
+          },
+          {
+            from: "/kapi/recipes/machine-ship-strategy",
+            to: "/kapi/recipes/ship-gates-and-ci",
+          },
+          {
             from: "/kapi/recipes/keep-source-on-brand",
             to: "/kapi/recipes/brand-guide-in-10-minutes",
           },

@@ -109,17 +109,11 @@ const sidebars: SidebarsConfig = {
       type: "category",
       label: "Work as a team and release",
       items: [
-        { type: "doc", id: "kapi/working-as-a-team", label: "Working as a team" },
+        { type: "doc", id: "kapi/working-as-a-team", label: "Work as a team" },
         { type: "doc", id: "kapi/context-portability", label: "Share your rules" },
-        {
-          type: "doc",
-          id: "kapi/desktop/recipes/share-context-with-your-team",
-          label: "Share from Kapi Desktop",
-        },
         { type: "doc", id: "kapi/convergence", label: "The kapi loop" },
         { type: "doc", id: "kapi/recipes/ship-gates-and-ci", label: "Ship gates" },
-        { type: "doc", id: "kapi/recipes/machine-ship-strategy", label: "Gates per market" },
-        { type: "doc", id: "kapi/convergence-in-ci", label: "The kapi loop in CI" },
+        { type: "doc", id: "kapi/convergence-in-ci", label: "kapi in CI" },
       ],
     },
     {

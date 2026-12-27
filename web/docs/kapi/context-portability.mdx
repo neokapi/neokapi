@@ -1,281 +1,152 @@
 ---
 sidebar_position: 4
-title: Sharing context
-description: "Share a project's context with the team through a server with kapi context sync, store it in one file, and read context files in."
-keywords: [kapi, context, sync, share, backend, server, store import, store export, backup, migration, terms, voice profile, content memory, kpz]
+title: Share your rules
+description: "Give everyone who works on a project, and their agents, the same rules, terms, voice profile and approved wording: sync them through a server, keep them in one file, or read them from files in the repository."
+keywords: [kapi, share, sync, rules, context, server, kapi context sync, store import, store export, backup, terms, voice profile, content memory, kpz, team]
 ---
 
-import { RoundTripDiagram } from "@neokapi/docs-shared";
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+import { ThemedImage } from "@neokapi/docs-shared";
 
-# Sharing context
+# Share your rules
 
-A project's context is its rules and suggestions, its terms, voice profiles
-and content memory, and the record of who approved what. It is stored in your
-[workspace](/kapi/project-store) on this machine, shared by every clone and
-worktree of the project. Once you share it, a rule one person keeps applies on
-every machine that syncs the project. The context is shared through a server
-the project connects to. In Kapi Desktop, **Sharing**, a tab of **Settings**,
-shows where the context is kept and runs the sync. On the
-command line, `kapi context sync` shares the context with the rest of the
-team.
+Your rules, terms, voice profile and approved wording are kept on your machine.
+Every clone and worktree of the project there reads the same ones. Connect the
+project to a server, and the rest of your team and their agents get them too.
 
-For a project on a server, `kapi pull`, `kapi push` and `kapi up` read and
-send the context beside the content. You need `kapi context sync` when you
-want to exchange the context alone.
+## Sync with your team {#sharing-context-through-a-backend}
 
-| Command | Use it to |
-| --- | --- |
-| `kapi pull`, `kapi push`, `kapi up` | exchange the content and the context together |
-| `kapi context sync` | read in what the rest of the team recorded, and share what you recorded |
-| `kapi context sync --no-push` | read in what the rest of the team recorded and share nothing, as a check or a fresh checkout does |
-| `kapi context sync --no-push --no-files` | read in what the rest of the team recorded for a check, and leave the project's rules files as they are |
-| `kapi context sync --status` | show where the context is kept and whether there is anything to sync |
-| `kapi context sync --merged <range>` | in CI after a merge: read in what others shared, count what the merge wrote as confirmation from a person, and share the result |
-| `kapi context sync --files-only` | rewrite the project's rules files (`.kapi/rules.md`, `.claude/rules/`) from the context on this machine, add the line that loads them to `AGENTS.md` and `CLAUDE.md`, and nothing else |
-| `kapi store export -o <file>.kpz` | back the context up, or copy it to a machine that cannot connect to the server |
-| `kapi store import <file>.kpz` | merge such a file, the way a sync does |
-| `kapi store import [dir]` | read terms, voice profiles and approvals stored as files into the project |
+[Connect the project](/kapi/working-as-a-team#connect-a-project) once, and commit
+`kapi.yaml`. From then on `kapi pull`, `kapi push` and `kapi up` exchange the rules
+together with the content. To exchange only the rules:
 
-<RoundTripDiagram
-  ariaLabel="Context shared between two machines' workspaces through a server, or through one file"
-  caption="kapi context sync shares the context through the server kapi.yaml connects to. Export and import copy the same context in one file."
-  forward={[
-    { label: "your workspace", sub: "rules · terms · voice · memory", role: "annotate" },
-    { label: "kapi context sync" },
-    { label: "server", sub: "the project's shared copy", role: "io" },
-  ]}
-  back={[
-    { label: "a teammate's workspace", sub: "the same context", role: "annotate" },
-    { label: "kapi context sync" },
-    { label: "server", sub: "what every machine shared", role: "io" },
-  ]}
-  forwardIndex={2}
-  backIndex={2}
-  hub={{ label: "one file", sub: "context.kpz" }}
-  forwardLabel="export"
-  backLabel="import"
+<Tabs groupId="surface" queryString>
+<TabItem value="desktop" label="Kapi Desktop" default>
+
+Open **Settings** and select **Sharing**. **Current** marks where the project keeps
+its rules. When a server keeps them, click **Sync now**.
+
+<ThemedImage
+  alt="The Sharing tab with two places to keep the rules. On this Mac has the Current badge"
+  sources={{
+    light: "/img/desktop/light/share.png",
+    dark: "/img/desktop/dark/share.png",
+  }}
 />
+
+</TabItem>
+<TabItem value="agent" label="Your agent">
+
+```text
+Get the latest rules of our team with kapi.
+```
+
+Your agent runs `kapi context sync`. What it recorded reaches your team as a
+suggestion, and [a person decides](/kapi/context-decisions) on it.
+
+</TabItem>
+<TabItem value="cli" label="Command line">
+
+```bash
+kapi context sync            # get the team's rules, then send yours
+kapi context sync --status   # how many wait to be sent or fetched, without connecting
+```
+
+</TabItem>
+</Tabs>
+
+A sync gets what others shared, sends what you recorded, and rewrites the
+[rules files](/kapi/context#rules-files) your agents read. You can sync as often as
+you want: a second sync changes nothing.
+
+When the server cannot be reached, nothing changes on your machine and the command
+exits with status 5. What you recorded waits for the next sync.
 
 ## What is shared {#what-is-shared}
 
-Everything the project records about how its content is written: every
-suggestion and its evidence, the decisions people made about them, the terms,
-the voice profiles, the approved wording in the content memory, and the record
-of who approved which translation. Each is shared with its history, so two
-machines that recorded different things both keep what they recorded.
+| | Shared |
+| --- | --- |
+| Rules and suggestions, with what each is based on and who decided | Yes |
+| Terms, voice profiles and approved wording | Yes |
+| Who approved which translation | Yes |
+| Translations that wait for review and are not yet written to files | Yes |
+| The originals of [redacted values](/framework/redaction) | Never. No option sends or exports them |
+| Your sign-in and the keys of your model | Never |
 
-The drafts of a language whose files `materialize: on-converge` withholds are
-shared too, because the workspace stores them until a delivery writes them. Two
-machines that edit one such draft each keep their edit when they changed
-different blocks. When both changed the same block, the edit made first is
-kept and `kapi status` lists the other as a conflict. Kapi Desktop shows each
-conflict on the project's **Home** with both wordings: keep the current wording,
-take the other one, or write a new one. Editing that block again from the
-command line or through an agent settles it the same way.
+A rule you applied to every project is shared with the project where you did so. It
+then applies to every project on each machine that syncs that project.
 
-Two people can change one term or one voice. Changes to different parts all stay,
-and for a change to the same part
+When two people change different parts of one term or voice profile, both changes
+stay. When they change the same part,
 [one of them chooses](/kapi/context-decisions#both-changed).
 
-Content files are shared through git.
+## Keep the rules in one file {#carrying-context-in-one-file}
 
-## What stays on this machine {#what-stays-on-this-machine}
-
-Redaction replaces sensitive values with placeholders before content is sent
-to a model or a service, and stores the originals in a vault on the machine
-that read them (the checkout's `vault/`). The vault is never shared and never
-exported, and no flag changes that. When a project moves to another machine,
-the placeholders move with it and the originals stay behind. The drafts of a
-language pending review are shared with their withheld values replaced. Only
-the machine that withheld the values can show them in full.
-
-Rules you widened to every project are shared with the project where you
-widened them. A machine that pulls the project, or reads its export, stores
-them in its own workspace and applies them to every project there. The derived stores and
-caches under the checkout's `work/` are rebuilt from your content files.
-
-## Sharing context through a server {#sharing-context-through-a-backend}
-
-The `server:` block of `kapi.yaml` sets where the project's context is kept,
-and every checkout reads it:
-
-| In `kapi.yaml` | Keeps the context | Access |
-| --- | --- | --- |
-| no `server:` block | in your workspace on this machine | yours |
-| a `server:` block | in the project that the block connects to | whoever the server lets into that project |
-
-A project keeps its context on this machine until `kapi.yaml` connects it to a
-server. `kapi init --server` connects it: it writes the `server:` block, and
-the next sync sends the context this machine holds to the server.
-[Working as a team](/kapi/working-as-a-team) lists the steps. Credentials never
-go in `kapi.yaml`: each person signs in with their own account. Commit
-`kapi.yaml`, so every checkout connects to the same project. `kapi pull`,
-`kapi push` and `kapi up` then exchange the context with the content. To
-exchange the context alone, run:
+Use a file as a backup, or for a machine that cannot reach the server:
 
 ```bash
-kapi context sync
+kapi store export -o rules.kpz   # write the rules and their history
+kapi store import rules.kpz      # add them on the other machine
 ```
 
-A sync first reads what others shared and merges it here, then shares what
-this machine recorded, and then rewrites the project's
-[rules files](/kapi/context#rules-files) so the next agent session reads the
-team's decisions. The pull and the push each report the operations they
-moved, and end with how far apart this machine and the server are:
+An import adds what the project does not have yet and removes nothing. A file belongs
+to one project, and kapi does not import it into another.
+
+## Read rules from files in the repository {#reading-context-in}
+
+A repository can hold rules as files under `.kapi/`, for example terms in
+`.kapi/terms.json` and a voice profile in `.kapi/voice.yaml`. They have no effect
+until you read them in. In a new clone, kapi shows this notice while the project has
+no rules:
 
 ```
-Context: 2 to push, 0 to pull (as of 2026-09-26 10:03).
+note: this project has context files (.kapi/terms.json) that are not imported into its store yet. Nothing in them applies until `kapi store import` imports them
 ```
 
-Running it twice changes nothing, and two people who sync at once both
-succeed. In a project that keeps its context on this machine,
-`kapi context sync` has nothing to sync with: it stops and prints the command
-that connects the project to a server.
-
-`kapi context sync --status` shows where the context is kept and how far
-apart this machine and the server were at the last sync, without connecting
-to it. `kapi status`, `kapi context <path>` and the context an assistant reads
-end with the same `Context:` line, so you can see when there is something to
-sync.
-
-Keeping a rule, or importing a voice or terms, also writes to the project's
-stores, and those writes are shared with the context. When the count includes
-them, the line shows how many of the operations `kapi context log` lists, as in
-`Context: 9 to push (2 in kapi context log, 7 store writes)`. Before the first
-sync nothing has been read from the server, so the line reports the number to
-pull as unknown.
-
-When kapi cannot connect to the server, nothing changes here and the command
-exits with status 5:
-
-```
-Error: workspace: the context backend could not be reached: ...
-Nothing changed here at the pull. 1 operation waits to be shared; run `kapi context sync` again when the backend is reachable
-```
-
-A `kapi.yaml` with a `context:` block fails to load. Remove the block: the
-`server:` block determines where the context is kept.
-
-### From the browser {#from-the-browser}
-
-The playground and the labs can keep a project's context in a folder on your
-computer. In a browser that can open one (Chrome and Edge),
-**Sync context with a folder** in the files panel reads from the folder you
-choose and writes what the page recorded. A page that syncs with the same
-folder later reads the same context.
-
-## Reading context in {#reading-context-in}
-
-A checkout can store context as files: terms, voice profiles, content memory
-and approvals under `.kapi/`. Read them into the project with:
+Read them in:
 
 ```bash
-kapi store import
+kapi store import                       # the files of this project
+kapi store import ../old-project/.kapi  # the files of another project
 ```
 
-```
-kapi would read these into the project store from .kapi:
-  .kapi/terms.json  1 term concept
-What you read is in force for every checkout of this project on this machine. Read only context you trust.
-Read these into the project store? [y/N] y
-Read .kapi into the project store:
-  1 concept
-```
-
-kapi lists each file and what it contains (term concepts, content-memory
-entries, voice profiles and their word rules, approvals) before it reads
-anything. With no terminal attached, as in CI, it reads nothing unless you pass
+kapi lists what each file contains and waits for your answer. What you read in
+applies to every checkout of the project on this machine, and to your team after the
+next sync, so read only files you trust. An agent cannot do this step. In CI, add
 `--yes`.
 
-What it reads applies to every checkout of this project on this machine, and
-to everyone else after the next `kapi context sync`. Only a person can read
-context in. kapi rejects the command from an assistant and prints the command
-for you to run:
+Later changes to your rules are not written back to these files, and kapi reads a file
+again only when its content changes.
 
-```
-Error: agent claude-code/s4980103f5148 may not import context: reading a
-checkout's context files puts them in force for everyone working in this
-project, which a person decides: ask the person working here to run
-`kapi store import`: rejected by the context policy
-```
+## Commands {#which-one-to-use}
 
-With no path it reads the project's own `.kapi/` directory. Pass a directory to
-read another checkout's context instead, when you bring an existing project's
-context across:
+| Command | Use it to |
+| --- | --- |
+| `kapi context sync` | Get the team's rules and send yours |
+| `kapi context sync --no-push` | Get the team's rules and send nothing, for a check or a new checkout |
+| `kapi context sync --no-push --no-files` | The same, and leave the rules files as they are |
+| `kapi context sync --status` | See where the rules are kept, and what waits |
+| `kapi context sync --merged <range>` | [Count a merged change as confirmation](/kapi/convergence-in-ci#settle-suggestions-after-a-merge) of a suggestion |
+| `kapi context sync --files-only` | Write the rules files again from the rules on this machine |
+| `kapi store import --force` | Read every file again, also those that have not changed |
 
-```bash
-kapi store import ../old-project/.kapi
-```
+`kapi status` ends with a `Context:` line, such as `Context: 2 to push, 0 to pull`. The
+number to push can be higher than the number of entries in `kapi context log`, because
+a new rule is also written to the terms store or the voice profile.
 
-Each file read is recorded with its digest, so `kapi context log` shows which
-files the context came from and when. kapi skips a file whose bytes have not
-changed since this checkout read it. It also skips a file holding the bytes
-the project last read from that path in another checkout, such as a second
-clone or a git worktree. `--force` reads it anyway.
+A `kapi.yaml` with a `context:` block fails to load. Remove the block.
 
-The project store keeps what you change after an import. When you change a
-voice profile with `kapi voice edit`, `.kapi/voice.yaml` keeps its old
-content, and the next import reads the file again only once its content
-changes. To keep the file in step, make the same change in the file.
+### In a browser {#from-the-browser}
 
-## Meeting a project whose context is still in files {#meeting-a-project-whose-context-is-still-in-files}
+The playground and the labs can keep a project's rules in a folder on your computer.
+In Chrome or Edge, click **Sync context with a folder** in the files panel and choose
+the folder.
 
-When a checkout contains context files and its project has no context yet,
-commands that open the project print a notice to standard error:
+## Next {#next}
 
-```
-note: this project has context files (.kapi/memory/memory.json, .kapi/terms.json) that are not imported into its store yet. Nothing in them applies until `kapi store import` imports them
-```
-
-`kapi check` lists the same line as a configuration warning, which never changes
-the score, the gate or the verdict. Kapi Desktop shows it on **Home** with **All
-projects** picked, and in the project's **Settings** under **Files**. An
-assistant that reads the project's context gets the notice too, so it can show
-you what to run. kapi prints the notice only while the project has no context.
-
-## Storing context in one file {#carrying-context-in-one-file}
-
-```bash
-kapi store export -o context.kpz
-```
-
-```
-Wrote 3 context operations to context.kpz (8.2 KiB).
-```
-
-The file contains the project's whole context with its history, and a
-checkpoint so reading it back is fast. Use it as a backup, and to copy a
-project's context to a machine that cannot connect to the server.
-
-```bash
-kapi store import context.kpz
-```
-
-Import merges the file the way a sync merges the server's copy: everything in
-it that this project lacks is added, and reading the same file twice changes
-nothing more. A file contains one project's context. Importing it into a
-checkout of another project fails, and the error shows both project names.
-
-## Which one to use {#which-one-to-use}
-
-- Working with other people, or on more than one machine: connect the project
-  to a server that keeps its context, and run `kapi context sync`.
-- A backup before a risky change, or a machine that cannot connect to the server:
-  `kapi store export`, then `kapi store import` the file.
-- Bringing an old project in, or a clone that contains context files:
-  `kapi store import` the directory.
-
-## Related {#related}
-
-- [Context](/kapi/context): what the context contains, and where each part of it
-  applies.
-- [The project store](/kapi/project-store): where the context is stored on this
-  machine, and how to rebuild it.
-- [The kapi loop in CI](/kapi/convergence-in-ci#pull-context-before-push-after):
-  syncing context around a CI job.
-- [Redaction](/framework/redaction): what the vault stores and why it stays on
-  one machine.
-- [`kapi context sync`](/reference/commands/context-sync),
-  [`kapi store export`](/reference/commands/store-export) and
-  [`kapi store import`](/reference/commands/store-import): each command's flags
-  and output.
+- [Work as a team](/kapi/working-as-a-team): connect a project, and what the team
+  shares besides the rules.
+- [kapi in CI](/kapi/convergence-in-ci#pull-context-before-push-after): give a job the
+  rules of the project.
+- [The project store](/kapi/project-store): where the rules are on your machine.

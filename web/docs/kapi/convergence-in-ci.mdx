@@ -1,96 +1,26 @@
 ---
-title: The kapi loop in CI
-description: "Run the kapi loop in the CI you already use. Catch up on a schedule and deliver a pull request, gate merges on content quality, and report the translation cost of a change on its PR, on GitHub, GitLab, or any container-based runner."
-keywords: [kapi, kapi loop, update loop, CI, CD, continuous translation, GitHub Actions, GitLab CI, pipeline, ship gate, kapi up, container image, multilingual publishing]
+title: kapi in CI
+description: "Translate what changed and open a pull request on a schedule, stop a pull request that does not meet your bar, and show what a change costs to translate. For GitHub Actions, GitLab CI and any runner that takes a container."
+keywords: [kapi, CI, continuous translation, GitHub Actions, GitLab CI, pipeline, ship gate, kapi up, kapi check, container image, schedule, runner, cache]
 ---
 
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
-import { PhaseFlow } from "@neokapi/docs-shared";
 
-# The kapi loop in CI
+# kapi in CI
 
-Run [the kapi loop](/kapi/convergence) in CI, and every language stays caught
-up with the source without anyone starting a run. A scheduled job translates
-what changed and opens a pull request, and a merge check blocks a change that
-breaks your content rules, as a failing test would.
+Your pipeline can do these jobs. Each one works without the others:
 
-The check covers the source language too. The ship gate includes the source
-gates (voice, terminology) beside translation coverage and the rule-based
-checks.
+| Job | Command | When it fails |
+| --- | --- | --- |
+| [Translate what changed](#catch-up-on-a-schedule-deliver-a-pull-request) and open a pull request | `kapi up` | The run broke. Text that waits for a person is not a failure |
+| [Stop a pull request](#gate-merges-on-content-quality) that does not meet your bar | `kapi check --ship` | A gate is not met (`3`) or could not run (`4`) |
+| [Show the cost](#report-the-cost-of-a-change-on-its-pull-request) of a change | `kapi up --plan` | An error |
 
-<PhaseFlow
-  nodes={[
-    { label: "change", sub: "a merge or a schedule tick", role: "io" },
-    {
-      label: "catch up",
-      sub: "kapi up: memory first, then AI, then checks",
-      role: "translate",
-      loop: ["each pass re-derives", "coverage and repeats"],
-    },
-    { label: "deliver", sub: "a pull request with the run report", role: "io", edge: "caught up / waiting for review" },
-    { label: "gate", sub: "kapi check --ship on merge requests", role: "qa", edge: "exit 3 blocks the merge" },
-  ]}
-  caption="CI catches up and delivers. Only the gate determines what blocks a merge."
-/>
+Only the first job calls a model, so only that one needs a key. An ordinary build never
+fails because a language is behind.
 
-Inside a pass, for every language behind its gate, the default flow runs these
-steps in order:
-
-1. **Reuse.** Exact content-memory matches fill first, at no cost. For an
-   edited source, the approved translation of its earlier wording is added to
-   the prompt as reference.
-2. **Translate.** The configured AI provider fills what remains, with the
-   project's terminology and voice as context.
-3. **Check.** Deterministic checks run over what was produced: placeholder
-   integrity, inline tags, do-not-translate terms.
-
-A block with a failing finding still counts as *translated*, and the finding
-keeps its locale from shipping until it is fixed. Work that needs a person's
-judgement **waits for** [review](/kapi/recipes/review-and-approve). An approval
-is recorded in the project store, and the next run reads it.
-
-Three commands divide the work:
-
-| Command | Role | Exit behavior |
-|---|---|---|
-| `kapi status` | **Observe**: per-locale coverage and gate standing | Always `0`: behind is pending work |
-| `kapi up` | **Produce**: runs the kapi loop | `0` when the run caught everything up and when it left work waiting for review; non-zero only when the run broke |
-| `kapi check --ship` | **Enforce**: the release bar | `0` pass, `3` gate unmet, `4` the check did not run, `1` operational error |
-
-An ordinary build never fails because a target language is behind. You opt in
-to enforcement with the gate. Add it to merge-request pipelines, and a quality
-regression cannot merge, while day-to-day drift goes to review and the build
-stays green.
-
-## Source first: settle before you fan out {#source-first-settle-before-you-fan-out}
-
-The loop is [source-first](/kapi/convergence#source-first). It settles the
-source and holds back each block until its source reaches `translate_after`,
-then translates. A term left unresolved or a sentence left off-brand in the source is
-paid for once per language and again on the fix. In CI this shows up two ways. `kapi check --ship`
-runs the project's `source_gate` alongside the target ship gates, so a merge whose
-**source** is off-brand or below its terminology bar fails the gate the same way a
-target-coverage regression does. And when the loop runs source first, source below the project's
-`defaults.translate_after` level **holds** (reported as `source_not_ready`,
-routed to a source review), and kapi spends nothing on machine-translating
-content that is about to change. See [Source first](/kapi/convergence#source-first)
-for the model.
-
-## The surfaces {#the-surfaces}
-
-| CI | Install | Run |
-|---|---|---|
-| GitHub Actions | [`setup-kapi`](https://github.com/neokapi/setup-kapi) (CLI + plugins, cached) | [`kapi-action`](https://github.com/neokapi/kapi-action), or the one-line [reusable workflows](https://github.com/neokapi/kapi-workflows) |
-| GitLab CI | none needed (the components run on the image) | [`kapi-components`](https://gitlab.com/neokapi/kapi-components) from the CI/CD Catalog |
-| Anything container-based | `ghcr.io/neokapi/kapi` (cosign-signed, with the server-sync plugin preinstalled) | The CLI directly; the exit codes above are the contract |
-
-## Catch up on a schedule, deliver a pull request {#catch-up-on-a-schedule-deliver-a-pull-request}
-
-The produced translations are delivered as a branch and a pull request with
-the run report: outcome, passes, languages waiting for review. A run that leaves
-work **waiting for review** (work that needs a person's decision) still delivers
-what it did catch up; the languages waiting for review are the review queue.
+## Translate what changed {#catch-up-on-a-schedule-deliver-a-pull-request}
 
 <Tabs groupId="ci" queryString>
 <TabItem value="github" label="GitHub Actions" default>
@@ -112,13 +42,14 @@ jobs:
       anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-The reusable workflow composes `setup-kapi`, `kapi-action`, and a delivery
-step that opens the pull request. Used directly, the action only reports:
-`has-changes` and `changed-files` feed a delivery step you own (plain git,
-`git-auto-commit-action`, `create-pull-request`), so the token, the authorship
-and the review policy are stated in your workflow. On GitHub, pushes made
-with the workflow's own `GITHUB_TOKEN` trigger no workflows, so give the delivery step a fine-grained PAT or a GitHub App token
-when CI or deploys should react to delivered translations.
+The pull request lists the languages that still wait for a person. GitHub starts no
+other workflow for a pull request made with the token of a workflow. When your checks
+must run on it, pass a token of your own as the `deliver-token` secret.
+
+To write the delivery step yourself, use
+[`setup-kapi`](https://github.com/neokapi/setup-kapi) and
+[`kapi-action`](https://github.com/neokapi/kapi-action). The action gives you
+`has-changes` and `changed-files`.
 
 </TabItem>
 <TabItem value="gitlab" label="GitLab CI">
@@ -133,30 +64,29 @@ include:
       deliver: mr
 ```
 
-The component's job runs on scheduled and web-triggered pipelines and on
-pushes to the default branch by default. Without a `deliver` input it only
-reports what changed, for a delivery job of your own; `deliver: mr` opens the
-merge request through the API (`GITLAB_API_TOKEN`, api scope). The job exposes
-`KAPI_OUTCOME`, `KAPI_PASSES`, `KAPI_PARKED_LOCALES` and `KAPI_HAS_CHANGES` to
-downstream jobs via dotenv, and lists the changed paths in the
-`kapi-changed-files.txt` artifact.
+Set `ANTHROPIC_API_KEY` and `GITLAB_API_TOKEN` (scope `api`) as CI/CD variables. Without
+`deliver: mr`, the job only reports what changed.
 
-The pipeline's `stages:` list must declare the stage set in the `stage` input,
-or GitLab fails to create the pipeline. The job writes its report files
-(`kapi.env`, `kapi-up.ndjson` and `kapi-changed-files.txt`) into the checkout,
-so list them in `.gitignore`; otherwise the job counts them as changes and a
-delivery commits them.
+- The `stages:` list must contain the stage you set, or GitLab creates no pipeline.
+- Add `kapi.env`, `kapi-up.ndjson` and `kapi-changed-files.txt` to `.gitignore`. The job
+  writes them, and would otherwise commit them.
+
+</TabItem>
+<TabItem value="other" label="Other">
+
+The image `ghcr.io/neokapi/kapi` contains `kapi`. Run the command in it, and commit the
+result as you do for other generated files:
+
+```bash
+kapi up --materialize
+```
 
 </TabItem>
 </Tabs>
 
-## Gate merges on content quality {#gate-merges-on-content-quality}
+## Stop a pull request {#gate-merges-on-content-quality}
 
-`kapi check --ship` runs the project's bound quality gates (voice, terminology,
-rule-based checks, staleness) plus its ship/source coverage gates, and exits `3`
-when any gate is unmet. Machine-produced translations fail quietly: a dropped
-placeholder, a competitor's term, wording that drifts off the approved
-vocabulary. The gate makes the pipeline find them before a reader does.
+First [set your bar](/kapi/recipes/ship-gates-and-ci).
 
 <Tabs groupId="ci" queryString>
 <TabItem value="github" label="GitHub Actions" default>
@@ -175,9 +105,7 @@ jobs:
       pull-requests: write
 ```
 
-An unmet gate fails the job with a distinct "gate unmet" annotation and posts
-one sticky report comment that re-runs update in place. A gate that did not run
-(exit `4`) fails the job with a "did not run" annotation that states the cause.
+The result is one comment on the pull request. A new run replaces it.
 
 </TabItem>
 <TabItem value="gitlab" label="GitLab CI">
@@ -187,90 +115,75 @@ include:
   - component: gitlab.com/neokapi/kapi-components/check@0.2.0
 ```
 
-The job runs on merge-request pipelines and on pushes to the default branch,
-fails on exit `3`, and posts one threaded MR note with the failing gates and
-findings; the full `--json` report is kept as a job artifact. Exit `4`, a gate
-that did not run, fails the job too, and the report states the cause. To leave
-pushes to the default branch ungated, set the `rules` input to merge-request
-pipelines alone.
+The job runs for each merge request and for each push to the default branch. With
+`GITLAB_API_TOKEN` set, the result is one note on the merge request.
+
+</TabItem>
+<TabItem value="other" label="Other">
+
+```bash
+kapi check --ship
+```
 
 </TabItem>
 </Tabs>
 
-The [Ship gates & CI](/kapi/recipes/ship-gates-and-ci) recipe walks the
-gate end to end, including the import step that lets an `established`
-threshold pass on a runner.
+## Give the runner your rules {#pull-context-before-push-after}
 
-## Settle suggestions after a merge {#settle-suggestions-after-a-merge}
+A runner starts empty. Your rules, terms and approvals are on your machine or on a server,
+so a check without them passes text that breaks a rule. Read them in before you check or
+translate:
 
-A suggestion becomes a rule once a person's work confirms it, and a change
-merged to the default branch is such a signal: a person reviewed and merged it
-([how a suggestion becomes a rule](/kapi/suggestions#how-a-suggestion-becomes-a-rule)).
-`kapi context sync --merged <range>` reads the change a range of commits made,
-counts it as evidence for every suggestion whose preferred wording it added or
-whose avoided wording it removed, and makes each suggestion the evidence
-supports a rule when nothing contradicts it. A change counts only in the files
-where the suggestion applies, so a merge never applies a rule more widely than
-where it was found. It records the pull request and the merger, read from the
-last commit when you pass neither `--pr` nor `--merger`. The same
-range records the same evidence, so a rerun changes nothing.
+| Your rules are | Do this |
+| --- | --- |
+| On a [server](/kapi/context-portability#sharing-context-through-a-backend) | Pass a server token. `gate.yml` and `kapi-action` then read the rules before a check |
+| In files under `.kapi/` in the repository | Run `kapi store import --yes` |
+| In [one file](/kapi/context-portability#carrying-context-in-one-file) | Run `kapi store import rules.kpz` |
 
-The same command syncs the context, so the rules the merge settled are shared
-with the rest of the team at once. A project with no shared context settles the
-merge on the machine that runs it. On a developer machine, run it after
-pulling the default branch:
+With your own steps:
 
-```bash
-git pull
-kapi context sync --merged ORIG_HEAD..HEAD
+```yaml
+steps:
+  - uses: actions/checkout@v7
+  - uses: neokapi/setup-kapi@v1
+    with:
+      auth-token: ${{ secrets.SERVER_TOKEN }}
+  - run: kapi context sync --no-push # get the rules of the team
+  - run: kapi check --ship
 ```
 
-On a runner, run it after a push to the default branch. With a `git` backend
-the job needs the full history and permission to push the context ref:
+For a job that translates, run `kapi context sync` after `kapi up` to share what it
+recorded. The exit code is `5` when the server cannot be reached, and nothing changes, so
+the job can try again.
 
-```yaml title=".github/workflows/settle.yml"
-name: Settle context
-on:
-  push:
-    branches: [main]
+A pull request from a fork gets no secrets, so it cannot read rules from a server. Without
+the rules, kapi also cannot tell that an original changed after its translation was made.
 
-permissions:
-  contents: write          # push the context ref
+:::note[Works with Bowrain]
+A project on Bowrain runs `kapi up` on the server, so the job needs a Bowrain token and no
+model key. See [Continuous integration](https://bowrain.cloud/docs/connect/ci) in the
+Bowrain documentation.
+:::
 
-jobs:
-  settle:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - uses: neokapi/setup-kapi@v1
-      - run: >-
-          kapi context sync
-          --merged "${{ github.event.before }}..${{ github.sha }}"
-          --merger "${{ github.actor }}"
-```
+## Show the cost of a change {#report-the-cost-of-a-change-on-its-pull-request}
 
-A project with no backend stores what the merge settled in the runner's
-workspace, so keep the kapi data directory between runs (`KAPI_DATA_DIR` and a
-cache step) or the evidence is lost with the runner.
-
-## Report the cost of a change on its pull request {#report-the-cost-of-a-change-on-its-pull-request}
-
-`kapi up --plan` dry-runs the loop: pending blocks, content-memory leverage, and a
-token estimate, with no writes, no provider calls, no keys. Posted on the pull request
-that created the work, it shows what the change costs in translation before
-anyone merges:
+A comment on the pull request shows how much text needs translation, how much kapi can
+reuse and the tokens for the rest. Nothing is translated:
 
 <Tabs groupId="ci" queryString>
 <TabItem value="github" label="GitHub Actions" default>
 
 ```yaml
-- uses: neokapi/kapi-action@v1
-  with:
-    plan: "true"
-    pr-comment: "true"
+steps:
+  - uses: actions/checkout@v7
+  - uses: neokapi/setup-kapi@v1
+  - uses: neokapi/kapi-action@v1
+    with:
+      plan: "true"
+      pr-comment: "true"
 ```
+
+The job needs `permissions: pull-requests: write`.
 
 </TabItem>
 <TabItem value="gitlab" label="GitLab CI">
@@ -285,128 +198,72 @@ include:
         - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
 
-As in the catch-up job, the pipeline's `stages:` list must declare the `kapi`
-stage.
+</TabItem>
+<TabItem value="other" label="Other">
+
+```bash
+kapi up --plan --json
+```
 
 </TabItem>
 </Tabs>
 
-> This change leaves **42 block(s)** of pending translation work: 30
-> recoverable from content memory, 12 for AI (~450 tokens estimated).
+## Count a merge as a decision {#settle-suggestions-after-a-merge}
 
-## Credentials and state on a runner {#credentials-and-state-on-a-runner}
+A person reviewed and merged a change, so the change confirms the wording in it. After a
+push to the default branch, this job
+[turns the suggestions that it confirms into rules](/kapi/suggestions#how-a-suggestion-becomes-a-rule)
+and shares them with the team:
 
-- **A producing job uses an API key**: set a provider key (for example
-  `ANTHROPIC_API_KEY`) as a CI secret. A subscription sign-in is bound to your
-  user and its usage window; see
-  [Let kapi run Claude](/kapi/get-started/use-with-claude#let-kapi-run-claude).
-  In a server-connected project (a `kapi.yaml` that declares a server) the server
-  stores the keys instead, and the job authenticates with a server token.
-- **A gate-only job needs no keys at all**: `check --ship` and `up --plan`
-  read the working tree.
-- **Progress lines can be left out of the log.** On a pipe, kapi writes a
-  progress line to stderr once a command has run for about a second, and
-  another every few seconds after that. Set `KAPI_NO_PROGRESS` to any
-  non-empty value to leave them out; warnings and errors still reach stderr.
-  `--quiet` leaves out the warnings as well.
-- **A runner starts with an empty context store**, because a project's terms,
-  voice profiles, content memory and approvals are stored in a workspace on
-  one machine. Sync the project's context before the job and again
-  after it; see [below](#pull-context-before-push-after).
-  A job never commits the checkout's state; kapi stores it outside the
-  checkout, in the directory `kapi state path` prints.
-- **The parse cache is the part to keep between runs**: kapi rebuilds it on a
-  fresh runner, and keys each entry by the file's content, its path within the
-  project, the parse configuration, `kapi.yaml` and the kapi build, so a restored
-  entry changes no result. Set `KAPI_PARSE_CACHE_DIR` to a fixed directory and
-  cache that directory:
+```yaml title=".github/workflows/settle.yml"
+name: Settle suggestions
+on:
+  push:
+    branches: [main]
 
-  ```yaml
-  env:
-    KAPI_PARSE_CACHE_DIR: ${{ runner.temp }}/kapi-parse
-  steps:
-    - uses: actions/checkout@v5
-    - uses: actions/cache@v6
-      with:
-        path: ${{ runner.temp }}/kapi-parse
-        key: kapi-parse-${{ runner.os }}-${{ hashFiles('kapi.yaml', 'src/locales/en/**') }}
-        restore-keys: kapi-parse-${{ runner.os }}-
-  ```
-
-  `setup-kapi`'s `parse-cache` input does the same, from the release that
-  supports it; the released `setup-kapi` caches a directory inside the
-  checkout, which this kapi neither reads nor writes. The directory must be an
-  absolute path outside the repository that contains the project, and on
-  Linux and macOS a directory you own that no other user can access; kapi
-  creates it that way when it is missing, and a restored cache keeps that mode.
-  Leave the directory for kapi or the cache step to create: kapi rejects one
-  made beforehand with a wider mode. On Windows kapi checks only that it is a directory and not a link,
-  because access there is set by access control lists, which kapi does not
-  read. `kapi state path --json` shows where the parse cache resolved, as
-  `parse_cache`.
-
-  A restored parse cache is as reliable as the repository's own CI cache: kapi
-  reads an entry in it as the parse of the file the entry is keyed to, so
-  whoever can write that cache controls what kapi reads. In GitHub Actions a run
-  restores only caches saved on its own branch, on the default branch, or, for
-  a pull request, on its base branch, so a pull request, including one from a
-  fork, cannot write a cache the default branch restores. kapi recomputes the
-  key of every entry from the file and the run, and discards an entry that
-  does not decode or does not match what it recorded. If you do not want to
-  rely on the CI cache, leave `KAPI_PARSE_CACHE_DIR` unset, and each run
-  parses from the files.
-
-  **Cache the parse cache and nothing else from the state directory.** The
-  state directory also contains the sync state with its claim token and the
-  redaction vault, and a cache shared with other runs would include both.
-  `work/store.db` is derived from this checkout's working tree, and a restored
-  copy changes what a run reports: on a fixture project it turned a failing
-  `check --ship` into a passing one and a locale's coverage from 0% to 100%.
-  The extraction batches, the vault and the sync state belong to the checkout
-  that wrote them. Server-connected projects skip the cache entirely; the
-  project's context is stored on the server.
-
-:::note[Works with Bowrain]
-Everything on this page runs the loop inside your own CI. A project whose `kapi.yaml` declares a `server:` block runs the same loop on a Bowrain server instead: `kapi up` pushes, the server catches every locale up against the workspace's shared memory and terminology, and the run streams back. Review happens in the Bowrain web app. See the [Bowrain documentation](https://bowrain.cloud/docs/).
-:::
-
-## Sync context around a job {#pull-context-before-push-after}
-
-A project whose context a server keeps
-([Sharing context](/kapi/context-portability#sharing-context-through-a-backend))
-copies its context to a runner with `kapi context sync --no-push` before the
-job, which reads the shared context and shares nothing, and shares what the job
-recorded with `kapi context sync` after it. The runner signs in to the server
-with a token that `setup-kapi` takes as `auth-token`:
-
-```yaml
-steps:
-  - uses: actions/checkout@v5
-  - uses: neokapi/setup-kapi@v1
-    with:
-      auth-token: ${{ secrets.SERVER_TOKEN }}
-  - run: kapi context sync --no-push
-  - run: kapi up
-  - run: kapi context sync
-  - run: kapi check --ship
+jobs:
+  settle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: neokapi/setup-kapi@v1
+        with:
+          auth-token: ${{ secrets.SERVER_TOKEN }}
+      - run: >-
+          kapi context sync
+          --merged "${{ github.event.before }}..${{ github.sha }}"
+          --merger "${{ github.actor }}"
 ```
 
-A runner that skips the sync has the translations in the checkout and no
-record of the source each was made from, so a source edited since a
-translation was made is not graded stale there. `kapi up` and `kapi status`
-print one line about it that suggests `kapi context sync`.
+A rule applies only where the suggestion was found. A second run for the same commits
+changes nothing. Without a server, run it on your machine after you pull:
 
-A job with no token cannot read the shared context, as in a pull request from
-a fork, so leave sharing to a job that runs in the repository. A sync that
-cannot connect to the server exits with status 5 and changes nothing, so a job
-can retry it.
+```bash
+git pull
+kapi context sync --merged ORIG_HEAD..HEAD
+```
 
-A job whose gates depend on terms or a voice stored in the repository runs
-`kapi store import` before the gate, which reads them into the project's store.
+## Keys and caches {#credentials-and-state-on-a-runner}
+
+- **Use an API key for the model**, stored as a secret. A Claude subscription belongs to a
+  person, so do not use it on a runner. See
+  [Let kapi run Claude](/kapi/get-started/use-with-claude#let-kapi-run-claude).
+- **Keep only the parse cache between runs.** `setup-kapi` does it for you. Elsewhere, set
+  `KAPI_PARSE_CACHE_DIR` to an absolute path outside the checkout and cache that
+  directory. Let kapi create it, because kapi rejects a directory that other users can
+  open. [The rules for this directory](/reference/cli-contract#state-kapi-keeps-for-a-checkout)
+- **Cache nothing else from the directory that `kapi state path` prints.** It contains the
+  original values of redacted text and a token of the sync. A restored project
+  store can also turn a failed check into a pass.
+- **Trust the cache as you trust your repository.** Who can write the parse cache controls
+  what kapi reads. On GitHub, a pull request cannot write the cache of the default branch.
+- **For a shorter log**, set `KAPI_NO_PROGRESS=1`. Warnings and errors stay.
 
 ## Next {#next}
 
-- [The kapi loop](/kapi/convergence): the loop and the derived-state model behind `status`, `up`, and the gates.
-- [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): the enforcement recipe, end to end.
-- [See the cost first](/kapi/recipes/translate-content#estimate): sizing a job with `kapi inspect --stats` and `kapi up --plan` before commissioning it.
-- [Review and approve](/kapi/recipes/review-and-approve): the person's half of a run that waits for review.
+- [Ship gates](/kapi/recipes/ship-gates-and-ci): a different bar for each market.
+- [Check changes in git](/kapi/recipes/check-changes-in-git): check only the lines that
+  changed.
+- [Review and approve](/kapi/recipes/review-and-approve): the texts that wait for a person.

@@ -10,7 +10,7 @@ import type { Lab } from "../types.ts";
 const DOCS = {
   context: { label: "Context", href: "/kapi/context" },
   growing: { label: "Growing context", href: "/kapi/context-decisions" },
-  sharing: { label: "Sharing context", href: "/kapi/context-portability" },
+  sharing: { label: "Share your rules", href: "/kapi/context-portability" },
   store: {
     label: "The context store and graph",
     href: "/contribute/architecture/context/context-store-and-graph",
