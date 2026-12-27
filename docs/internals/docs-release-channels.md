@@ -65,6 +65,9 @@ other. The two channels write to different places and can run together. GitHub
 keeps one waiting run per group: a newer one replaces it, and it builds the same
 branch in its newer state.
 
+The publish step for kapi, `pages-deploy.yml`, has one group for the stable
+channel too. It takes the channel from the title of the run that built the site.
+
 ### The two channel-root files on the apex
 
 The apex CloudFront router (`modules/apex-site` in `bowrain-infra`) appends
