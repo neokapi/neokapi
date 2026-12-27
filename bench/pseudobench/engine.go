@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -38,22 +39,42 @@ type Engine interface {
 	ProcessBatch(ctx context.Context, files []TestFile, inputDir, outputDir, traceFile string) (*RunResult, []FileResult, error)
 }
 
-// benchCWD is a stable empty directory used as the working directory for
-// every spawned process. Every fixture and output path the engines pass is
-// absolute, so the cwd never carries meaning. Pinning it outside the repo
-// keeps a kapi invocation from binding the repo's dogfood kapi.yaml via the
-// upward project walk (belt-and-suspenders with the KAPI_NO_PROJECT=1 that
-// nativeOnlyEnv already set).
-func benchCWD() string {
-	d := filepath.Join(os.TempDir(), "kapi-bench-cwd")
-	_ = os.MkdirAll(d, 0o755)
-	return d
+// scratchDir is the temporary folder of one benchmark run. It is the home, the
+// configuration, the data and the working directory of every kapi process, and
+// runBenchmarks removes it when the run ends.
+type scratchDir string
+
+// newScratchDir makes the folder with the subfolders that must exist before a
+// kapi process starts.
+func newScratchDir() (scratchDir, error) {
+	root, err := os.MkdirTemp("", "pseudobench-home-*")
+	if err != nil {
+		return "", fmt.Errorf("make the scratch folder: %w", err)
+	}
+	s := scratchDir(root)
+	for _, dir := range []string{s.cwd(), s.plugins()} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", errors.Join(fmt.Errorf("make the scratch folder: %w", err), s.remove())
+		}
+	}
+	return s, nil
 }
 
-// runProcess executes a command and collects resource usage metrics.
-func runProcess(ctx context.Context, env []string, name string, args ...string) (*RunResult, error) {
+func (s scratchDir) remove() error { return os.RemoveAll(string(s)) }
+
+// cwd is the empty working directory of every kapi process. Every fixture and
+// output path the engines pass is absolute, so the working directory has no
+// effect on the result. Outside the repository, the upward search for a project
+// finds no kapi.yaml. KAPI_NO_PROJECT=1 in nativeOnlyEnv also turns it off.
+func (s scratchDir) cwd() string { return filepath.Join(string(s), "cwd") }
+
+// plugins is the empty folder that kapi looks for plugins in.
+func (s scratchDir) plugins() string { return filepath.Join(string(s), "plugins") }
+
+// runProcess executes a command in dir and collects resource usage metrics.
+func runProcess(ctx context.Context, dir string, env []string, name string, args ...string) (*RunResult, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = benchCWD()
+	cmd.Dir = dir
 	cmd.Stdout = nil
 	var stderrBuf strings.Builder
 	cmd.Stderr = &stderrBuf
@@ -103,10 +124,11 @@ func runProcess(ctx context.Context, env []string, name string, args ...string) 
 	return result, nil
 }
 
-// runProcessWithOutput executes a command, captures stdout, and collects resource usage metrics.
-func runProcessWithOutput(ctx context.Context, env []string, name string, args ...string) ([]byte, *RunResult, error) {
+// runProcessWithOutput executes a command in dir, captures stdout, and collects
+// resource usage metrics.
+func runProcessWithOutput(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, *RunResult, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = benchCWD()
+	cmd.Dir = dir
 	var stdoutBuf strings.Builder
 	cmd.Stdout = &stdoutBuf
 	var stderrBuf strings.Builder
@@ -169,6 +191,7 @@ func parseBlockCount(stdout []byte) int64 {
 type KapiNativeEngine struct {
 	BinaryPath string
 	VersionStr string
+	Scratch    scratchDir
 }
 
 func (e *KapiNativeEngine) Name() string    { return "kapi-native" }
@@ -177,18 +200,17 @@ func (e *KapiNativeEngine) Version() string { return e.VersionStr }
 // nativeOnlyEnv suppresses plugin discovery and isolates the run from the
 // developer's config, caches, and the repo's dogfood project. This is the full
 // dogfooding contract (CLAUDE.md, Makefile $(KAPI_ISO_ENV)). KAPI_PLUGINS_DIR
-// points at an empty scratch dir and KAPI_PLUGINS_DIR_ONLY pins discovery to
+// points at an empty folder and KAPI_PLUGINS_DIR_ONLY pins discovery to
 // exactly that dir, so neither the user's XDG root nor the absolute system
 // roots the host also walks can leak a Homebrew plugin into the "kapi-native"
 // numbers. Without _ONLY, XDG_DATA_HOME alone leaves the system roots live.
-func nativeOnlyEnv() []string {
-	scratch := filepath.Join(os.TempDir(), "kapi-native-no-plugins")
-	_ = os.MkdirAll(scratch, 0o755)
+func nativeOnlyEnv(dir scratchDir) []string {
+	scratch := string(dir)
 	return []string{
 		"KAPI_NO_PROJECT=1",
 		"KAPI_TELEMETRY=0",
 		"KAPI_PLUGINS_DIR_ONLY=1",
-		"KAPI_PLUGINS_DIR=" + scratch,
+		"KAPI_PLUGINS_DIR=" + dir.plugins(),
 		"KAPI_CONFIG_DIR=" + filepath.Join(scratch, "config"),
 		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(scratch, "config", "kapi-server"),
 		"KAPI_DATA_DIR=" + filepath.Join(scratch, "kapi"),
@@ -199,7 +221,7 @@ func nativeOnlyEnv() []string {
 }
 
 func (e *KapiNativeEngine) ProcessBatch(ctx context.Context, files []TestFile, inputDir, outputDir, traceFile string) (*RunResult, []FileResult, error) {
-	return runKapiBatch(ctx, e.BinaryPath, files, inputDir, outputDir, traceFile, nativeOnlyEnv())
+	return runKapiBatch(ctx, e.BinaryPath, files, inputDir, outputDir, traceFile, e.Scratch)
 }
 
 // runKapiBatch runs one kapi batch over the fixtures. It runs
@@ -210,7 +232,7 @@ func (e *KapiNativeEngine) ProcessBatch(ctx context.Context, files []TestFile, i
 // fixture is marked as failed so the timing for that engine isn't
 // silently misreported as success. --fail-on-unknown ensures kapi
 // itself fails the run on any format-detection skip.
-func runKapiBatch(ctx context.Context, binPath string, files []TestFile, inputDir, outputDir, traceFile string, env []string) (*RunResult, []FileResult, error) {
+func runKapiBatch(ctx context.Context, binPath string, files []TestFile, inputDir, outputDir, traceFile string, scratch scratchDir) (*RunResult, []FileResult, error) {
 	args := []string{"pseudo-translate"}
 	fileResults := make([]FileResult, len(files))
 	inputs := make([]string, len(files))
@@ -235,7 +257,7 @@ func runKapiBatch(ctx context.Context, binPath string, files []TestFile, inputDi
 		args = append(args, "--trace", traceFile)
 	}
 
-	result, err := runProcess(ctx, env, binPath, args...)
+	result, err := runProcess(ctx, scratch.cwd(), nativeOnlyEnv(scratch), binPath, args...)
 	if err != nil {
 		if result == nil {
 			// The process could not be started or produced no timing at all.
@@ -389,7 +411,7 @@ func (e *KapiNativeEngine) ProcessFile(ctx context.Context, file TestFile, input
 	args := []string{"--output-format", "json", "pseudo-translate",
 		inputPathFor(file, inputDir), "--target-lang", "qps",
 		"--json", "-o", filepath.Join(outputDir, "{name}_{lang}{ext}")}
-	stdout, result, err := runProcessWithOutput(ctx, nativeOnlyEnv(), e.BinaryPath, args...)
+	stdout, result, err := runProcessWithOutput(ctx, e.Scratch.cwd(), nativeOnlyEnv(e.Scratch), e.BinaryPath, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -414,11 +436,17 @@ func sumDirSize(dir string) int64 {
 	return total
 }
 
-// runCommand runs a kapi or bridge binary without the developer's plugins and
-// configuration (nativeOnlyEnv) and returns stdout as a string.
+// runCommand runs a command and returns stdout as a string.
 func runCommand(name string, args ...string) (string, error) {
-	cmd := exec.CommandContext(context.Background(), name, args...)
-	cmd.Env = append(os.Environ(), nativeOnlyEnv()...)
+	out, err := exec.CommandContext(context.Background(), name, args...).Output()
+	return string(out), err
+}
+
+// runKapi runs a kapi or bridge binary without the developer's plugins and
+// configuration (nativeOnlyEnv) and returns stdout as a string.
+func runKapi(scratch scratchDir, binPath string, args ...string) (string, error) {
+	cmd := exec.CommandContext(context.Background(), binPath, args...)
+	cmd.Env = append(os.Environ(), nativeOnlyEnv(scratch)...)
 	out, err := cmd.Output()
 	return string(out), err
 }
@@ -428,9 +456,9 @@ func runCommand(name string, args ...string) (string, error) {
 // bridge prints a bare version string ("0.0.0-dev"), kapi prints JSON
 // when given --json. Never invoke the binary with no args. The bridge
 // launcher treats that as "start gRPC daemon" and blocks forever.
-func detectVersion(binPath string) string {
+func detectVersion(scratch scratchDir, binPath string) string {
 	// kapi-style first: `binary version --json` → {"version": "..."}
-	if out, err := runCommand(binPath, "version", "--json"); err == nil {
+	if out, err := runKapi(scratch, binPath, "version", "--json"); err == nil {
 		for _, line := range strings.Split(out, "\n") {
 			line = strings.TrimSpace(line)
 			if strings.Contains(line, `"version"`) {
@@ -454,7 +482,7 @@ func detectVersion(binPath string) string {
 	}
 
 	// Last resort: `binary version` with no flag.
-	if out, err := runCommand(binPath, "version"); err == nil {
+	if out, err := runKapi(scratch, binPath, "version"); err == nil {
 		for _, line := range strings.Split(out, "\n") {
 			clean := strings.TrimSpace(stripANSI(line))
 			if clean != "" && !strings.HasPrefix(clean, "[") {

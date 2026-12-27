@@ -24,8 +24,14 @@ func (e *NoSuccessfulFilesError) Error() string {
 }
 
 // runBenchmarks executes the mixed experiment for all engines.
-func runBenchmarks(cfg *Config) (*Report, error) {
-	engines := buildEngines(cfg)
+func runBenchmarks(cfg *Config) (report *Report, err error) {
+	scratch, err := newScratchDir()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, scratch.remove()) }()
+
+	engines := buildEngines(cfg, scratch)
 	if len(engines) == 0 {
 		return nil, errors.New("no engines available")
 	}
@@ -261,12 +267,13 @@ func runFileTrace(ctx context.Context, fp FileProcessor, cfg *Config) []FileTimi
 // buildEngines returns the engines the configuration names. The bench runs
 // the native kapi engine; the bridge-comparison engines live with the parity
 // suite in the okapi-bridge repository.
-func buildEngines(cfg *Config) []Engine {
+func buildEngines(cfg *Config, scratch scratchDir) []Engine {
 	var engines []Engine
 	if cfg.KapiBin != "" {
 		engines = append(engines, &KapiNativeEngine{
 			BinaryPath: cfg.KapiBin,
-			VersionStr: detectVersion(cfg.KapiBin),
+			VersionStr: detectVersion(scratch, cfg.KapiBin),
+			Scratch:    scratch,
 		})
 	}
 	return engines
