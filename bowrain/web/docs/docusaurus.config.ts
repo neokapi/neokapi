@@ -241,6 +241,7 @@ const config: Config = {
           { from: "/server/installation", to: "/server/overview" },
           { from: "/server/walkthroughs", to: "/quickstart" },
           { from: "/server/publish-on-brand", to: "/quickstart" },
+          { from: "/developer/release", to: "/developer/local-development" },
           { from: "/architecture-decisions/index", to: "/developer/server" },
           { from: "/architecture-decisions/001-vision-and-modules", to: "/developer/server" },
           {
