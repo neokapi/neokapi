@@ -324,3 +324,17 @@ func TestEventEmittingStoreMerge_NamesTheParentItRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, tags, 1)
 }
+
+// The store fills in the name of the signed-in member for an event that has no
+// actor_name. An agent without a name has an empty one, which stays.
+func TestEventEmittingStore_LeavesAnAgentWithoutANameAlone(t *testing.T) {
+	es, _ := newTestEventStore(t)
+	ctx := platev.WithActor(t.Context(), "u-ada", "Ada")
+
+	agent := es.enrich(ctx, platev.Event{Data: platev.ContextChange{ActorKind: platev.ContextActorAgent}.Data()})
+	assert.Empty(t, agent.Data["actor_name"])
+	assert.Equal(t, "u-ada", agent.Actor)
+
+	person := es.enrich(ctx, platev.Event{Data: platev.ContextChange{ActorKind: platev.ContextActorPerson}.Data()})
+	assert.Equal(t, "Ada", person.Data["actor_name"])
+}

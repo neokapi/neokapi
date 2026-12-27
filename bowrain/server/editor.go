@@ -480,6 +480,7 @@ type TermCandidateInfoResponse struct {
 
 // TranslateRequest holds parameters for translation operations.
 type TranslateRequest struct {
+	Item             string `json:"item,omitempty"`
 	TargetLocale     string `json:"target_locale"`
 	Provider         string `json:"provider,omitempty"`
 	APIKey           string `json:"api_key,omitempty"`
@@ -491,9 +492,18 @@ type TranslateRequest struct {
 
 // TranslationStatsResponse holds statistics about a translation operation.
 type TranslationStatsResponse struct {
-	TotalBlocks      int `json:"total_blocks"`
+	// TotalBlocks counts the document's translatable texts, and WordCount
+	// their source words.
+	TotalBlocks int `json:"total_blocks"`
+	// TranslatedBlocks counts the texts that have a translation afterwards:
+	// FilledBlocks and KeptBlocks together.
 	TranslatedBlocks int `json:"translated_blocks"`
-	WordCount        int `json:"word_count"`
+	// FilledBlocks counts the texts the action gave a translation.
+	FilledBlocks int `json:"filled_blocks"`
+	// KeptBlocks counts the texts the action left alone because they had a
+	// translation.
+	KeptBlocks int `json:"kept_blocks"`
+	WordCount  int `json:"word_count"`
 }
 
 // WordCountResponse holds word and character counts.
@@ -940,40 +950,27 @@ func editorQueryBlocks(ctx context.Context, cs store.ContentStore, query store.B
 	return blocks, nil
 }
 
-// editorPseudoTranslate pseudo-translates all blocks for an item and commits
-// the drafts through commit.
+// editorPseudoTranslate pseudo-translates the texts of an item that have no
+// translation in targetLocale and commits the drafts through commit.
 func editorPseudoTranslate(ctx context.Context, cs store.ContentStore, commit commitDrafts, projectID, stream, itemName, targetLocale string) (*TranslationStatsResponse, error) {
-	proj, err := cs.GetProject(ctx, projectID)
+	action, err := beginBulkAction(ctx, cs, projectID, stream, itemName, targetLocale)
 	if err != nil {
 		return nil, err
 	}
-	storedBlocks, err := cs.GetBlocks(ctx, store.BlockQuery{
-		ProjectID: projectID,
-		Stream:    stream,
-		ItemName:  itemName,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	// The state each block was read in, before the tool changes it in place.
-	pass := beginToolPass(storedBlocks, proj.DefaultSourceLanguage)
-	parts := storedBlocksToParts(storedBlocks)
 
 	pseudoTool := libtools.NewPseudoTranslateTool(&libtools.PseudoConfig{
 		TargetLocale: model.LocaleID(targetLocale),
 	})
-
-	outParts, err := tool.RunOnParts(ctx, pseudoTool, parts)
+	outParts, err := tool.RunOnParts(ctx, pseudoTool, action.parts())
 	if err != nil {
 		return nil, fmt.Errorf("pseudo-translate: %w", err)
 	}
 
-	if _, err := pass.commit(ctx, commit, "pseudo-translate", partsToBlocks(outParts)); err != nil {
+	stats, err := action.commit(ctx, commit, "pseudo-translate", outParts)
+	if err != nil {
 		return nil, fmt.Errorf("store blocks: %w", err)
 	}
-
-	return editorComputeStats(outParts, targetLocale), nil
+	return stats, nil
 }
 
 // editorVoiceContext bundles the optional stores the synchronous editor
@@ -1088,7 +1085,9 @@ func editorMemory(ctx context.Context, voiceCtx editorVoiceContext, workspaceSlu
 	return tm
 }
 
-// editorAITranslate translates blocks using an AI provider.
+// editorAITranslate translates the texts of an item that have no translation in
+// the requested language, using an AI provider. When every text has one, no
+// provider is called.
 //
 // Provider resolution mirrors the worker (Epic 004): a saved provider_config_id
 // resolves from the per-workspace Postgres ProviderStore, scoped to the caller's
@@ -1117,23 +1116,13 @@ func editorAITranslate(
 	voiceCtx editorVoiceContext,
 	pseudoAI jobs.PseudoAIAccess,
 ) (*TranslationStatsResponse, error) {
-	proj, err := cs.GetProject(ctx, projectID)
+	action, err := beginBulkAction(ctx, cs, projectID, stream, itemName, req.TargetLocale)
 	if err != nil {
 		return nil, err
 	}
-
-	storedBlocks, err := cs.GetBlocks(ctx, store.BlockQuery{
-		ProjectID: projectID,
-		Stream:    stream,
-		ItemName:  itemName,
-	})
-	if err != nil {
-		return nil, err
+	if len(action.open) == 0 {
+		return action.commit(ctx, commit, "ai-translate", nil)
 	}
-
-	// The state each block was read in, before the tool changes it in place.
-	pass := beginToolPass(storedBlocks, proj.DefaultSourceLanguage)
-	parts := storedBlocksToParts(storedBlocks)
 
 	// A saved provider_config_id is a bring-your-own key; an inline api_key is
 	// too. Everything else is the platform path (metered in credits).
@@ -1191,13 +1180,13 @@ func editorAITranslate(
 		}
 	}
 
-	cfg, err := editorTranslateConfig(ctx, cs, voiceCtx, proj, projectID, stream, itemName, workspaceID, workspaceSlug, req, storedBlocks)
+	cfg, err := editorTranslateConfig(ctx, cs, voiceCtx, action.proj, projectID, stream, itemName, workspaceID, workspaceSlug, req, action.blocks)
 	if err != nil {
 		return nil, err
 	}
 	translateTool := tools.NewAITranslateTool(prov, cfg)
 
-	outParts, err := tool.RunOnParts(ctx, translateTool, parts)
+	outParts, err := tool.RunOnParts(ctx, translateTool, action.parts())
 	if err != nil {
 		return nil, fmt.Errorf("AI translate: %w", err)
 	}
@@ -1231,38 +1220,27 @@ func editorAITranslate(
 		billingHooks.DeductTokens(ctx, workspaceID, usage.TotalTokens(), "ai_translation", refID)
 	}
 
-	if _, err := pass.commit(ctx, commit, "ai-translate", partsToBlocks(outParts)); err != nil {
+	stats, err := action.commit(ctx, commit, "ai-translate", outParts)
+	if err != nil {
 		return nil, fmt.Errorf("store blocks: %w", err)
 	}
-
-	return editorComputeStats(outParts, req.TargetLocale), nil
+	return stats, nil
 }
 
-// editorMemoryTranslate leverages content memory to translate blocks and
-// commits the drafts through commit.
+// editorMemoryTranslate recycles approved wording from the content memory into
+// the texts of an item that have no translation in targetLocale, and commits
+// the drafts through commit.
 func editorMemoryTranslate(ctx context.Context, cs store.ContentStore, commit commitDrafts, wsStores *workspaceStores, ws, projectID, stream, itemName, targetLocale string) (*TranslationStatsResponse, error) {
-	proj, err := cs.GetProject(ctx, projectID)
+	action, err := beginBulkAction(ctx, cs, projectID, stream, itemName, targetLocale)
 	if err != nil {
 		return nil, err
 	}
-
-	storedBlocks, err := cs.GetBlocks(ctx, store.BlockQuery{
-		ProjectID: projectID,
-		Stream:    stream,
-		ItemName:  itemName,
-	})
-	if err != nil {
-		return nil, err
-	}
+	proj := action.proj
 
 	tm, err := wsStores.getMemory(ctx, ws)
 	if err != nil {
 		return nil, fmt.Errorf("init content memory: %w", err)
 	}
-
-	// The state each block was read in, before the tool changes it in place.
-	pass := beginToolPass(storedBlocks, proj.DefaultSourceLanguage)
-	parts := storedBlocksToParts(storedBlocks)
 
 	// The rules a translate job recycles under, so a match that breaks one is
 	// left untranslated here as it is there. Terms that could not be read stop
@@ -1279,16 +1257,16 @@ func editorMemoryTranslate(ctx context.Context, cs store.ContentStore, commit co
 	//nolint:contextcheck // the recycle tool threads its operation context through the tool VariantView, not this constructor
 	memoryTool := leverage.NewTool(tm, proj.DefaultSourceLanguage, model.LocaleID(targetLocale), rules)
 
-	outParts, err := tool.RunOnParts(ctx, memoryTool, parts)
+	outParts, err := tool.RunOnParts(ctx, memoryTool, action.parts())
 	if err != nil {
 		return nil, fmt.Errorf("content memory translate: %w", err)
 	}
 
-	if _, err := pass.commit(ctx, commit, "memory-translate", partsToBlocks(outParts)); err != nil {
+	stats, err := action.commit(ctx, commit, "memory-translate", outParts)
+	if err != nil {
 		return nil, fmt.Errorf("store blocks: %w", err)
 	}
-
-	return editorComputeStats(outParts, targetLocale), nil
+	return stats, nil
 }
 
 // TermEnforceResultResponse represents a terminology violation in a block,
@@ -1870,25 +1848,6 @@ func partsToBlocks(parts []*model.Part) []*model.Block {
 		}
 	}
 	return blocks
-}
-
-func editorComputeStats(parts []*model.Part, targetLocale string) *TranslationStatsResponse {
-	stats := &TranslationStatsResponse{}
-	for _, pt := range parts {
-		if pt.Type != model.PartBlock {
-			continue
-		}
-		block, ok := pt.Resource.(*model.Block)
-		if !ok || !block.Translatable {
-			continue
-		}
-		stats.TotalBlocks++
-		stats.WordCount += model.CountWords(block.SourceText())
-		if block.TargetText(model.LocaleID(targetLocale)) != "" {
-			stats.TranslatedBlocks++
-		}
-	}
-	return stats
 }
 
 func editorCreateProvider(provType, apiKey, modelName string) (aiprovider.LLMProvider, error) {

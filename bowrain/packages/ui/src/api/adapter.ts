@@ -736,7 +736,11 @@ export interface ApiAdapter {
     targetLocale: string,
     stream?: string,
   ): Promise<TranslationStats>;
-  aiTranslateFile(workspaceSlug: string, req: AITranslateFileRequest): Promise<TranslationStats>;
+  aiTranslateFile(
+    workspaceSlug: string,
+    req: AITranslateFileRequest,
+    stream?: string,
+  ): Promise<TranslationStats>;
   memoryTranslateFile(
     workspaceSlug: string,
     projectId: string,

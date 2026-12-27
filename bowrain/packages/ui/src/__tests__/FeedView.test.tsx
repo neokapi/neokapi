@@ -63,6 +63,14 @@ describe("FeedView", () => {
     expect(screen.getByText("Today")).toBeTruthy();
   });
 
+  it("shows an agent without a name beside the member it worked for", async () => {
+    const named = feedEveryKind.find((e) => e.id === "e-context")!;
+    renderFeed(shows([{ ...named, actor: { ...named.actor, name: "" } }]));
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    expect(card("e-context").textContent).toContain("Ada Lindqvist suggested 6 term rules");
+    expect(card("e-context").textContent).toContain("Co-authored by an agent");
+  });
+
   it("names the project of an entry where it shows several", async () => {
     renderFeed(shows(feedEveryKind));
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));

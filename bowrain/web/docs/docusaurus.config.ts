@@ -223,6 +223,11 @@ const config: Config = {
   ],
 
   plugins: [
+    // The index of the search in the menu (src/theme/SearchBar.tsx).
+    [
+      "@neokapi/docs-shared/search/plugin.mjs",
+      { internals: { paths: ["developer"], label: "Developers" } },
+    ],
     // This site publishes user-facing documentation only: getting started, the
     // product, the CLI, walkthroughs and developer setup. The engineering
     // architecture set that used to live at /architecture-decisions/* and
@@ -483,8 +488,10 @@ const config: Config = {
         },
         {
           href: "https://github.com/neokapi/neokapi",
-          label: "GitHub",
           position: "right",
+          // Icon only, as on the neokapi docs (.header-github-link in custom.css).
+          className: "header-github-link",
+          "aria-label": "GitHub repository",
         },
         {
           // Switch between the stable channel at /docs/ and the next channel

@@ -21,3 +21,7 @@ declare module "@docusaurus/useDocusaurusContext" {
   }
   export default function useDocusaurusContext(): { siteConfig: SiteConfig; i18n: I18nContext };
 }
+
+declare module "@docusaurus/useGlobalData" {
+  export function usePluginData(pluginName: string, pluginId?: string): unknown;
+}

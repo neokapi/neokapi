@@ -3,7 +3,7 @@ sidebar_position: 2
 title: How content stays up to date
 sidebar_label: Staying up to date
 description: What starts a run, what it does with your content, and how to choose when it spends AI credits.
-keywords: [run, up to date, run on push, source first, draft at once, wait, connectors, automation]
+keywords: [run, up to date, run on push, source first, draft at once, wait, add a language, new language, connectors, automation]
 ---
 
 import { GatedLoopDiagram, KapiLink } from "@neokapi/docs-shared";
@@ -40,6 +40,18 @@ If you change it in the app, the next `kapi pull` writes it into the file.
 A file you upload again unchanged, or a page the site did not change, starts none. A
 decision about a term or the voice marks the translations it reaches, and the next run
 checks them again.
+
+## Add a language {#add-a-language}
+
+1. Pick the project and open **General** in **Settings**.
+2. Under **Name and languages**, press **Edit project**.
+3. Choose the language under **Translations** and save.
+
+A project that drafts at once starts on the new language right away. In a project that
+waits, the next run translates it.
+
+In a project with a `kapi.yaml` you can also add the language there and push. It takes
+effect when you [may manage the project](/connect/kapi-yaml#settings-a-push-carries).
 
 ## What a run does {#source-first}
 

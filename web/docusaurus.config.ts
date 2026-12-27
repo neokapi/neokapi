@@ -264,6 +264,11 @@ const config: Config = {
   themes: ["@docusaurus/theme-mermaid"],
 
   plugins: [
+    // The index of the search in the menu (src/theme/SearchBar.tsx).
+    [
+      "@neokapi/docs-shared/search/plugin.mjs",
+      { internals: { paths: ["contribute"], label: "Contributors" } },
+    ],
     // Redirects for pages merged or moved by the desktop-first docs revamp:
     // the Projects concept page absorbs "Projects vs ad-hoc" + "Modes &
     // bindings", and "Use with Claude" absorbs the skills + MCP pages.
