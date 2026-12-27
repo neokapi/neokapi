@@ -39,6 +39,7 @@ import { authSessionOptions, endProviderSession } from "./authSession";
 import { readCallback } from "./callback";
 import { authRedirectPath, defaultServerUrl, signedOutRedirectUri } from "./config";
 import { createPkce } from "./pkce";
+import { serverReach } from "./reachability";
 import { loadServerChoice } from "./serverChoice";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -141,7 +142,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (refreshing.current) return refreshing.current;
       const current = sessionRef.current;
       if (!current?.refreshToken) return Promise.resolve(null);
-      const run = createBowrainClient({ baseUrl: current.serverUrl, getAccessToken: () => null })
+      const run = createBowrainClient({
+        baseUrl: current.serverUrl,
+        fetch: serverReach.fetch,
+        getAccessToken: () => null,
+      })
         .refresh(current.refreshToken)
         .then(async (tokens) => {
           // The session ended, or another one started, while this one was
@@ -174,10 +179,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The client reads the tokens through the ref, so it is built once per server.
     return createBowrainClient({
       baseUrl: serverUrl ?? defaultServerUrl,
+      fetch: serverReach.fetch,
       getAccessToken: () => sessionRef.current?.accessToken ?? null,
       onUnauthorized: refresh,
     });
   }, [update, end, serverUrl]);
+
+  useEffect(() => serverReach.setServer(serverUrl), [serverUrl]);
 
   // A sign-in keeps its session when the server could not be asked who the
   // person is. The account is asked for again until it is known, because the
