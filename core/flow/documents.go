@@ -118,7 +118,7 @@ func (r *FileRunner) openDocument(ctx context.Context, flowName string, tools []
 	if err != nil {
 		return nil, err
 	}
-	w := &writtenDocument{before: before, edits: d.Edits(), spelled: spelled}
+	w := &writtenDocument{input: inputPath, before: before, edits: d.Edits(), spelled: spelled}
 	if r.cfg.Documents != nil {
 		d.Tools = make([]string, 0, len(tools))
 		for _, t := range tools {
@@ -155,6 +155,7 @@ func (r *FileRunner) checkLanguage(d Document) (spelled model.LocaleID, err erro
 // writtenDocument is one document on its way to the file home: the digest of
 // the destination the run began from, and the caller's follower.
 type writtenDocument struct {
+	input  string
 	before string
 	// spelled is how the file the run writes over names the language of the
 	// run, and empty when it does not (filehome.Home.CheckLanguage).

@@ -70,18 +70,20 @@ const nonBlockWindowPerBlock = 4
 
 // sequencedPart pairs a Part with a monotonic sequence number for ordering.
 // block records which window the Part was admitted on, since a dropped block
-// has no Part left to inspect.
+// has no Part left to inspect. left is the Part the handler dropped.
 type sequencedPart struct {
 	seq   uint64
 	part  *model.Part
+	left  *model.Part
 	err   error
 	block bool
 }
 
 // orderedPart is one slot in the bounded reassembly ring. A nil part with
-// ready set represents a dropped part and still advances the sequence.
+// ready set represents a dropped part, left, and still advances the sequence.
 type orderedPart struct {
 	part  *model.Part
+	left  *model.Part
 	ready bool
 	block bool
 }
@@ -128,9 +130,13 @@ func (p *ParallelBlockTool) Process(ctx context.Context, in <-chan *model.Part, 
 		workers.Go(func() {
 			for job := range jobs {
 				if ctx.Err() == nil {
+					block := job.part
 					job.part, job.err = recoverHandle(p.inner.Name(), func() (*model.Part, error) {
-						return baseTool.handleBlock(ctx, job.part)
+						return baseTool.handleBlock(ctx, block)
 					})
+					if job.part == nil {
+						job.left = block
+					}
 					select {
 					case results <- job:
 					case <-ctx.Done():
@@ -209,8 +215,12 @@ func (p *ParallelBlockTool) Process(ctx context.Context, in <-chan *model.Part, 
 			result, err := recoverHandle(p.inner.Name(), func() (*model.Part, error) {
 				return baseTool.dispatch(ctx, part)
 			})
+			var left *model.Part
+			if result == nil {
+				left = part
+			}
 			select {
-			case results <- sequencedPart{seq: seq, part: result, err: err}:
+			case results <- sequencedPart{seq: seq, part: result, left: left, err: err}:
 			case <-ctx.Done():
 				return
 			}
@@ -223,21 +233,27 @@ func (p *ParallelBlockTool) Process(ctx context.Context, in <-chan *model.Part, 
 	// while upstream is idle.
 	pending := make([]orderedPart, ringSize)
 	var nextSeq uint64
+	left := LeavingOut(ctx, p.inner.Name())
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case result, ok := <-results:
 			if !ok {
+				left.Before(nil)
 				return ctx.Err()
 			}
 			if result.err != nil {
 				return result.err
 			}
-			pending[result.seq%uint64(len(pending))] = orderedPart{part: result.part, ready: true, block: result.block}
+			pending[result.seq%uint64(len(pending))] = orderedPart{part: result.part, left: result.left, ready: true, block: result.block}
 			for pending[nextSeq%uint64(len(pending))].ready {
 				slot := &pending[nextSeq%uint64(len(pending))]
+				if slot.left != nil {
+					left.Add(slot.left)
+				}
 				if slot.part != nil {
+					left.Before(slot.part)
 					select {
 					case out <- slot.part:
 					case <-ctx.Done():

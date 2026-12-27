@@ -207,6 +207,11 @@ type FileRunnerConfig struct {
 	// is a home over the default lock directory.
 	Home *filehome.Home
 
+	// LeftOut, when set, is called for each document the run has written with
+	// texts that a step left out and the file keeps. path is the file the run
+	// read, or the name of the entry of an archive.
+	LeftOut func(path string, texts []LeftOutTexts)
+
 	// Documents, when set, follows each document the run writes: it sees
 	// every block as it enters the run and as it reaches the writer, and it
 	// commits the staged document. The kapi host records the run's changes
@@ -1303,7 +1308,9 @@ func partsFromSkeleton(skelBytes []byte) ([]*model.Part, error) {
 // and does NOT finalize the output. The caller owns those, so it can wrap the
 // run in atomic temp-file/rename (runPipelineToWriter) or write straight to an
 // in-memory/stream sink (RunStream). label names the destination for errors.
-func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools []tool.Tool, feed *partFeed, targetLang string, writer format.DataFormatWriter, sourcePath string, inputContent []byte, label string, doc *writtenDocument) error {
+// kept is set when writer writes over the layout of the input, so a part that a
+// step leaves out still goes to it (LeftOut).
+func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools []tool.Tool, feed *partFeed, targetLang string, writer format.DataFormatWriter, sourcePath string, inputContent []byte, label string, doc *writtenDocument, kept *LeftOut) error {
 	// A run that never reaches the feed (an unbuildable flow) still has to
 	// release what the feed owns; once the feed has run this is a no-op.
 	defer feed.Abort()
@@ -1372,7 +1379,7 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 	feedCtx, feedCancel := context.WithCancel(ctx)
 	defer feedCancel()
 
-	inCh, outCh, wait := executor.ExecuteWithChannels(ctx, f)
+	inCh, outCh, wait := executor.ExecuteWithChannels(kept.Context(ctx), f)
 
 	// Seed committed workflow state onto each block before the first tool sees
 	// it. Interposed here rather than inside each feeder because there are two
@@ -1446,12 +1453,14 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 	// The same relay shows each block to the caller following the document
 	// (DocumentRun.Leave) as the writer receives it, and gives a cell that repeats
 	// a text of its workbook that text in every language the tools left it in.
+	// A part that a step left out comes back first, so the rest of the relay
+	// treats it as any other part.
 	writerIn := outCh
-	if r.cfg.Recorder != nil || doc.following() || feed.cells {
+	if r.cfg.Recorder != nil || doc.following() || feed.cells || kept != nil {
 		tapCh := make(chan *model.Part, cap(outCh))
 		go func() {
 			defer close(tapCh)
-			for p := range shownCells(outCh, feed.cells) {
+			for p := range shownCells(kept.Restored(received(outCh)), feed.cells) {
 				if r.cfg.Recorder != nil && p != nil && p.Resource != nil {
 					key := PartKey(p)
 					r.cfg.Recorder.Record(TraceEnter, "writer", key, nil)
@@ -1495,6 +1504,9 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 	if writeErr != nil {
 		return fmt.Errorf("write %q: %w", label, writeErr)
 	}
+	if err := kept.Err(); err != nil {
+		return fmt.Errorf("write %q: %w", label, err)
+	}
 	return nil
 }
 
@@ -1519,6 +1531,10 @@ func (r *FileRunner) runPipelineToWriter(ctx context.Context, flowName string, t
 	defer feed.Abort()
 	label := filepath.Base(outputPath)
 	outputDir := filepath.Dir(outputPath)
+	var kept *LeftOut
+	if skeletonStore != nil || sourcePath != "" || inputContent != nil {
+		kept = &LeftOut{}
+	}
 
 	// Refuse a blocked destination BEFORE running the pipeline (#1449). A
 	// directory (or a device, or an unwritable directory) standing where the
@@ -1545,7 +1561,7 @@ func (r *FileRunner) runPipelineToWriter(ctx context.Context, flowName string, t
 		if err := writer.SetOutputWriter(bw); err != nil {
 			return fmt.Errorf("set output: %w", err)
 		}
-		if err := r.runExecuteWrite(ctx, flowName, tools, feed, targetLang, writer, sourcePath, inputContent, label, doc); err != nil {
+		if err := r.runExecuteWrite(ctx, flowName, tools, feed, targetLang, writer, sourcePath, inputContent, label, doc, kept); err != nil {
 			return err
 		}
 		// Close the writer first (lets writers that emit on Close, like KBF,
@@ -1580,7 +1596,15 @@ func (r *FileRunner) runPipelineToWriter(ctx context.Context, flowName string, t
 		}
 		return werr
 	}
+	r.reportLeftOut(doc.input, kept)
 	return nil
+}
+
+// reportLeftOut hands the texts in kept to the caller (FileRunnerConfig.LeftOut).
+func (r *FileRunner) reportLeftOut(path string, kept *LeftOut) {
+	if texts := kept.Texts(); len(texts) > 0 && r.cfg.LeftOut != nil {
+		r.cfg.LeftOut(path, texts)
+	}
 }
 
 // RunStream runs the full read → process → write pipeline from an in-memory /
@@ -1646,16 +1670,20 @@ func (r *FileRunner) RunStream(ctx context.Context, flowName string, tools []too
 	}
 
 	label := filepath.Base(srcURI)
+	var kept *LeftOut
+	if skeletonStore != nil || preReadContent != nil {
+		kept = &LeftOut{}
+	}
 	if streaming {
 		// Streaming inner format: feed the reader directly from the source
 		// stream; the entry is never buffered whole.
 		if err := r.openReader(ctx, reader, &budgetedSource{Reader: safeio.DefaultBudget().Reader(in)}, srcURI, targetLang); err != nil {
 			return err
 		}
-		if err := r.runExecuteWrite(ctx, flowName, tools, r.readerFeeder(ctx, reader, skeletonStore), targetLang, writer, "", preReadContent, label, nil); err != nil {
+		if err := r.runExecuteWrite(ctx, flowName, tools, r.readerFeeder(ctx, reader, skeletonStore), targetLang, writer, "", preReadContent, label, nil, kept); err != nil {
 			return err
 		}
-		return writer.Close()
+		return r.closeStream(writer, srcURI, kept)
 	}
 
 	// Buffered inner format.
@@ -1669,10 +1697,19 @@ func (r *FileRunner) RunStream(ctx context.Context, flowName string, tools []too
 	if err != nil {
 		return err
 	}
-	if err := r.runExecuteWrite(ctx, flowName, tools, sliceFeeder(parts), targetLang, writer, "", preReadContent, label, nil); err != nil {
+	if err := r.runExecuteWrite(ctx, flowName, tools, sliceFeeder(parts), targetLang, writer, "", preReadContent, label, nil, kept); err != nil {
 		return err
 	}
-	return writer.Close()
+	return r.closeStream(writer, srcURI, kept)
+}
+
+// closeStream ends what RunStream wrote.
+func (r *FileRunner) closeStream(writer format.DataFormatWriter, name string, kept *LeftOut) error {
+	if err := writer.Close(); err != nil {
+		return err
+	}
+	r.reportLeftOut(name, kept)
+	return nil
 }
 
 // openInput opens one input of the run (openBudgetedFile).

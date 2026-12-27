@@ -43,6 +43,7 @@ func (a *App) runContainer(ctx context.Context, cfg ToolRunConfig, inputPath, ou
 		SourceLocale:    model.LocaleID(a.SourceLocale()),
 		Encoding:        a.InputEncoding(),
 		ConfigureReader: a.containerConfigureReader(),
+		LeftOut:         warnKeptTexts(os.Stderr),
 		Edits: flow.Document{
 			InputPath: inputPath, OutputPath: outputPath, TargetLocale: model.LocaleID(cfg.TargetLang),
 		}.Edits(),

@@ -207,7 +207,7 @@ func (e *DefaultExecutor) processItemCollect(ctx context.Context, f *Flow, item 
 
 		g.Go(func() error {
 			defer close(out)
-			if err := runTool(ctx, t, session, in, out); err != nil {
+			if err := runTool(tool.AtStep(ctx, i), t, session, in, out); err != nil {
 				return fmt.Errorf("tool %s: %w", t.Name(), err)
 			}
 			return nil
@@ -468,7 +468,7 @@ func (e *DefaultExecutor) ExecuteWithChannels(ctx context.Context, f *Flow) (in 
 
 		g.Go(func() error {
 			defer close(outCh)
-			if err := runTool(ctx, t, session, inCh, outCh); err != nil {
+			if err := runTool(tool.AtStep(ctx, i), t, session, inCh, outCh); err != nil {
 				return fmt.Errorf("tool %s: %w", t.Name(), err)
 			}
 			return nil
