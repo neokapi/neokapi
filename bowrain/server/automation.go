@@ -432,9 +432,9 @@ func (s *Server) triggerAutoTranslate(ctx context.Context, projectID string, ite
 //
 // A workspace that has saved its own AI provider key runs these jobs on that
 // key: the job names the workspace's most recently updated provider config (see
-// workspaceProviderConfig), takes that config's model or the provider's default
-// model, and is never charged credits. Every other workspace runs on the
-// platform provider ("platform").
+// draftProvider), takes that config's model or the provider's default model, and
+// is never charged credits. Every other workspace runs on the platform provider
+// ("platform").
 //
 // On a zero-credit workspace it spawns no platform jobs and returns
 // errStallNeedsCredits, so the convergence orchestrator can label the run's

@@ -191,6 +191,7 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 
 	workspaceSlug := c.Param("ws")
 	requester, _ := c.Get("user_id").(string)
+	providerConfigID, model := s.draftProvider(ctx, proj.WorkspaceID, "")
 	job := &jobs.TranslationJob{
 		ID:               id.New(),
 		WorkspaceSlug:    workspaceSlug,
@@ -199,7 +200,8 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 		ItemName:         document,
 		Stream:           stream,
 		TargetLocale:     locale,
-		ProviderConfigID: "platform",
+		ProviderConfigID: providerConfigID,
+		Model:            model,
 		Status:           jobs.StatusQueued,
 		CreatedBy:        requester,
 		RedraftBlock:     blockID,

@@ -157,12 +157,18 @@ a time across the platform, main streams first and then the newest marks, so
 recovery does not arrive as one burst at the provider.
 
 A job that fails on the workspace's own provider key, or on the item itself,
-is not an outage and is handled as an ordinary failure. Term extraction and term
-proposals use the workspace's saved provider as drafting does
-(`ownWorkspaceProvider`), and a job on it never moves to the platform's provider. Such a
-failure is recorded as `workspace_ai`, or as `workspace_ai_unfit` when the provider
-or its model cannot do the work, for example because it returns no JSON. A failure to
-read the saved provider is tried again.
+is not an outage and is handled as an ordinary failure. Term extraction, the scan for
+terms after a push and term proposals use the workspace's saved provider as drafting
+does (`ownWorkspaceProvider`), and a job on it never moves to the platform's provider.
+Such a failure is recorded as `workspace_ai`, or as `workspace_ai_unfit` when the
+provider or its model cannot do the work, for example because it returns no JSON.
+
+A failure to read the saved provider is tried again after 20 seconds, up to the job's
+attempt limit, and then ends the job with the reason. When the server cannot read it
+while it creates a drafting job, the job gets the provider config `workspace`
+(`jobs.WorkspaceProviderConfig`). The worker reads the saved provider after the
+content-memory step and before the AI step (`settleProvider`). The job runs on the
+platform's provider only when the workspace saved none, and then needs credits.
 
 ## Needs a person {#needs-a-person}
 

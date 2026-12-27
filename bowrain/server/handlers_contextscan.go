@@ -198,6 +198,8 @@ func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 	// client sent is discarded: it would let a member name someone else as
 	// the scan's director.
 	req.RequestedBy, _ = c.Get("user_id").(string)
+	// A scan for terms is the server's to start (startProjectTermScan).
+	req.TermScan = false
 
 	// A project is read by the worker, so it is checked here: it must exist
 	// and belong to the workspace the request is scoped to.
@@ -684,13 +686,18 @@ func formatPoint(at map[string]string) string {
 }
 
 // enqueueContextScan files a context scan job and queues it, answering the
-// HTTP status for a refusal: 402 when the workspace has no spendable platform
-// credits (scans always run on the platform key, and deduction is post-hoc).
+// HTTP status for a refusal: 402 when the scan would run on the platform key
+// and the workspace has no spendable credits (deduction is post-hoc). Only a
+// scan for terms can run on the workspace's own key.
 func (s *Server) enqueueContextScan(ctx context.Context, wsID, wsSlug string, req jobs.ContextScanRequest) (*jobs.ContextScanJob, int, error) {
 	if s.ContextScanStore == nil || s.ContextScanQueue == nil {
 		return nil, http.StatusServiceUnavailable, errors.New("context scan system not configured")
 	}
-	if s.insufficientPlatformCredits(ctx, wsID, "platform") {
+	needsCredits := s.insufficientPlatformCredits(ctx, wsID, "platform")
+	if req.TermScan {
+		needsCredits = s.termWorkNeedsCredits(ctx, wsID)
+	}
+	if needsCredits {
 		return nil, http.StatusPaymentRequired, errors.New(errInsufficientCredits.Error)
 	}
 	requestJSON, err := json.Marshal(req)

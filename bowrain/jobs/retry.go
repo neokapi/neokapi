@@ -173,16 +173,17 @@ func isTransientError(err error) bool {
 	return panicked(err) || ContextUnread(err) != nil || resilience.IsUpstreamFailure(err)
 }
 
-// contextReadRetryDelay is how long a job whose governing context could not be
-// read waits before its next attempt. The usual cause is a database that does not
-// answer for a moment, which attempts made one straight after the other all meet.
+// contextReadRetryDelay is how long a job whose governing context, or whose
+// workspace's own AI provider, could not be read waits before its next attempt.
+// The usual cause is a database that does not answer for a moment, which attempts
+// made one straight after the other all meet.
 const contextReadRetryDelay = 20 * time.Second
 
 // retryDelay is how long a job that failed with err waits before it is
 // delivered again. An AI call has waited between its own tries already
 // (resilience), so its job is delivered at once.
 func retryDelay(err error) time.Duration {
-	if ContextUnread(err) != nil {
+	if _, ok := errors.AsType[*ProviderUnreadError](err); ok || ContextUnread(err) != nil {
 		return contextReadRetryDelay
 	}
 	return 0

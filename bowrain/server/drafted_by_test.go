@@ -43,6 +43,11 @@ func TestDraftedByMessage(t *testing.T) {
 			want: "Drafting with openai (gpt-6.1-terra)",
 		},
 		{
+			name: "a provider that could not be read",
+			s:    &Server{latestProviderConfig: unreadKey, PlatformConfig: platform},
+			want: "The AI provider configured for this workspace could not be read. It is read again before anything is drafted.",
+		},
+		{
 			name: "the platform provider",
 			s:    &Server{latestProviderConfig: saved(nil), PlatformConfig: platform},
 			want: "Drafting with bedrock (eu.anthropic.claude-sonnet-4-6)",

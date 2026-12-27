@@ -16,6 +16,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host/reviewdeck"
@@ -244,8 +245,8 @@ type planScanDTO struct {
 	Progress  int    `json:"progress"`
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
-	// Error is why a job that proposes terms failed, for a failure of the
-	// workspace's own AI provider, which somebody in the workspace can repair.
+	// Error is why the job failed, for a failure of the workspace's own AI
+	// provider, which somebody in the workspace can repair.
 	Error string `json:"error,omitempty"`
 }
 
@@ -458,8 +459,8 @@ func (s *Server) reviewPlanFrom(ctx context.Context, ws *platauth.Workspace, pro
 		out.Exceptions.ByRule.Source = []planRuleDTO{}
 	}
 	out.Context.Scan = s.planScan(ctx, proj, ws.ID)
-	s.planScanWaiting(ctx, ws.ID, ws.Slug, proj, &out.Context)
-	s.planProposals(ctx, ws.ID, ws.Slug, proj, &out.Context)
+	s.planScanWaiting(ctx, ws.ID, proj, &out.Context)
+	s.planProposals(ctx, ws.ID, proj, &out.Context)
 	out.Policy = planPolicyFrom(proj, pi, b.snap.ContextOpen, out.Context.Untranslated)
 	held := translationsHeldBy(out.Policy)
 	if held {
@@ -481,11 +482,20 @@ func (s *Server) planScan(ctx context.Context, proj *platstore.Project, wsID str
 	if err != nil || job == nil || job.WorkspaceID != wsID {
 		return nil
 	}
-	return &planScanDTO{
+	return planScanOf(job)
+}
+
+// planScanOf is the job as the plan reports it.
+func planScanOf(job *jobs.ContextScanJob) *planScanDTO {
+	out := &planScanDTO{
 		ID: job.ID, Status: string(job.Status), Progress: job.Progress,
 		CreatedAt: job.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt: job.UpdatedAt.UTC().Format(time.RFC3339),
 	}
+	if job.Status == jobs.ContextScanStatusFailed && job.ErrorClass != "" {
+		out.Error = resilience.PublicReason(resilience.FailureClass(job.ErrorClass), job.Error)
+	}
+	return out
 }
 
 // planPolicy answers whether a settle pass may run. The context is
@@ -944,11 +954,7 @@ func (s *Server) HandleStartReviewPlanScan(c *echo.Context) error {
 	if err != nil {
 		return serverErrStatus(c, max(status, http.StatusInternalServerError), err)
 	}
-	return c.JSON(http.StatusAccepted, reviewPlanScanResponse{Scan: planScanDTO{
-		ID: job.ID, Status: string(job.Status), Progress: job.Progress,
-		CreatedAt: job.CreatedAt.UTC().Format(time.RFC3339),
-		UpdatedAt: job.UpdatedAt.UTC().Format(time.RFC3339),
-	}})
+	return c.JSON(http.StatusAccepted, reviewPlanScanResponse{Scan: *planScanOf(job)})
 }
 
 // scanRunning reports a scan that has not finished.

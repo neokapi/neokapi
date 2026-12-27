@@ -88,11 +88,13 @@ yet added, changes without an entry, and logs that fail to verify.
 
 Bowrain sends a text to an AI provider only for an operation that uses AI, such as a draft,
 a quality check or a context scan. The voice and the terms that apply go with it. With your
-own key, drafting, checks and proposing terms run on your own account with that provider and
+own key, drafting, checks, and finding and proposing terms run on your own account with that
+provider and
 [use no Bowrain credits](/server/billing-and-credits#bring-your-own-ai-key). If that provider
 rejects the work, Bowrain does not send the text to its own provider. Bowrain still counts
 the amount, to protect against abuse. A
-[context scan](/server/context-scan#credits-and-quota) uses Bowrain's provider.
+[context scan](/server/context-scan#credits-and-quota) that somebody starts uses Bowrain's
+provider.
 
 ## Analytics {#analytics}
 

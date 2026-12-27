@@ -184,7 +184,7 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 			slog.WarnContext(ctx, "term-proposal example walk failed", "job_id", job.ID, "error", err)
 		}
 
-		ai, err := termProposalProvider(ctx, deps, job)
+		ai, err := termWorkProvider(ctx, deps, job)
 		if err != nil {
 			return err
 		}
@@ -233,24 +233,8 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 				usage := meter.total()
 				tokens := usage.TotalTokens()
 				if tokens > 0 {
-					owner, lerr := deps.Store.RenewLease(ctx, job.ID, epoch)
-					if lerr != nil {
-						return fmt.Errorf("renew lease: %w", lerr)
-					}
-					if !owner {
-						return errLeaseLost
-					}
-					// The usage on the workspace's own key counts for the AI
-					// limit, unless the provider costs nothing, and takes no
-					// credits.
-					if !own || ai.Metered() {
-						recordContextScanUsage(ctx, deps, job, ai.Model, usage, tokens)
-					}
-					if !own && deps.BillingHooks != nil && job.WorkspaceID != "" {
-						deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, tokens, "context_scan", fmt.Sprintf("%s:terms:%s:%d", job.ID, loc, summary.Asked))
-					}
-					if terr := deps.Store.AddContextScanTokens(ctx, job.ID, epoch, tokens); terr != nil {
-						slog.WarnContext(ctx, "term-proposal token bookkeeping failed", "job_id", job.ID, "error", terr)
+					if err := chargeContextScan(ctx, deps, job, epoch, ai, fmt.Sprintf("terms:%s:%d", loc, summary.Asked), usage, tokens); err != nil {
+						return err
 					}
 					totalTokens += tokens
 				}
@@ -289,37 +273,28 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 	return nil
 }
 
-// termProposalProvider returns the provider a term-proposal job runs on: the
-// one the workspace saved for its own key, or the platform's. A saved provider
-// that cannot be used ends the job (ownWorkspaceProvider). A job on the
-// platform's provider ends when the workspace has no credits: the server starts
-// a job for a workspace with its own key and no credits, and the key can be
-// removed before the job runs.
-func termProposalProvider(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob) (workspaceProvider, error) {
+// termWorkProvider returns the provider that term work runs on, which is a scan
+// for terms or a job that proposes them: the one the workspace saved for its own
+// key, or the platform's. A saved provider that cannot be used ends the job
+// (ownWorkspaceProvider). A job on the platform's provider ends when the
+// workspace has no credits: the server starts a job for a workspace with its own
+// key and no credits, and the key can be removed before the job runs.
+func termWorkProvider(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob) (workspaceProvider, error) {
 	own, ok, err := ownWorkspaceProvider(ctx, deps.ProviderStore, deps.PseudoAI, job.WorkspaceID)
 	if err != nil || ok {
 		own.Model = cmp.Or(own.Model, string(own.Provider))
 		return own, err
 	}
-	platform := activePlatform(ctx, "", deps.Platform, deps.PlatformResolver)
-	if platform == nil {
-		return workspaceProvider{}, errors.New("platform provider not configured")
-	}
-	prov, provKind, err := platform.Build("")
+	platform, err := contextScanPlatform(ctx, deps)
 	if err != nil {
-		return workspaceProvider{}, fmt.Errorf("build platform provider: %w", err)
+		return workspaceProvider{}, err
 	}
 	if deps.BillingHooks != nil && deps.BillingHooks.Store != nil && job.WorkspaceID != "" {
 		if remaining, err := deps.BillingHooks.Store.CheckCredits(ctx, job.WorkspaceID); err == nil && remaining <= 0 {
 			return workspaceProvider{}, service.ErrOutOfCredits
 		}
 	}
-	return workspaceProvider{
-		LLM:      prov,
-		Source:   ProviderSourcePlatform,
-		Provider: aiprovider.ProviderID(platform.Provider),
-		Model:    cmp.Or(platform.Model, provKind),
-	}, nil
+	return platform, nil
 }
 
 // askForTerms asks p for the term each question's concept takes in target, and
