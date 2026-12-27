@@ -7,6 +7,8 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/segment"
+	coretools "github.com/neokapi/neokapi/core/tools"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
@@ -21,7 +23,7 @@ func ExportCacheFingerprint(t *AITranslateTool, ctx context.Context, b *model.Bl
 // external tests can assert which one a config factory chose. Every tool
 // calls its provider through the redaction wrapper, which this looks past.
 // It answers nil for a tool that holds none (an MT engine, the deterministic
-// check, the local NER model).
+// check, the local NER model, a segmentation engine that follows rules).
 func ToolProvider(t any) aiprovider.LLMProvider {
 	var p aiprovider.LLMProvider
 	switch v := t.(type) {
@@ -41,6 +43,12 @@ func ToolProvider(t any) aiprovider.LLMProvider {
 		p = v.provider
 	case *AIEntityExtractTool:
 		p = v.llm
+	case *coretools.SegmentationTool:
+		cfg := v.Cfg.(*coretools.SegmentationConfig)
+		seg, err := segment.Build(cfg.Engine, segment.BaseConfig{}, cfg.EngineParams)
+		if llm, ok := seg.(*llmSegmenter); ok && err == nil {
+			p = llm.provider
+		}
 	default:
 		return nil
 	}

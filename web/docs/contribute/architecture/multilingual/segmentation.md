@@ -78,10 +78,18 @@ An engine registers an `EngineDescriptor` under a short name. The descriptor
 describes the engine completely. It contains an identity and an ordering for the
 engine selector, the engine's own parameter schema (or nil when it takes no
 parameters), and a builder. The builder receives the shared `BaseConfig` and
-the part of the config map that belongs to that engine. An engine that sends
-text to a model also returns that side effect for its settings. The tool's
-contract then includes it, so a project's redaction rules apply to the engine
-([Redaction](../context/redaction.md)).
+the part of the config map that belongs to that engine.
+
+The descriptor also states what the engine does outside kapi, for the settings
+it is given, and whether it needs a provider key. The tool's contract then
+includes both. A project's redaction rules therefore apply to an engine that
+sends text to a model ([Redaction](../context/redaction.md)), and kapi finds the
+key for it as for any other AI tool. An engine that states nothing counts as
+one that sends the text to a service. A plugin states it in its manifest, under
+`capabilities.segmenters[].side_effects`.
+
+If a call to the model fails, the run fails. If the chunks in the model's
+response do not match the text of the block, the block stays whole.
 
 This split keeps engine-specific code out of the umbrella `segmentation` tool.
 Shared settings live in `BaseConfig`: how inline codes are masked before

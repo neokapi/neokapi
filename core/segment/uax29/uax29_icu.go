@@ -32,6 +32,7 @@ func init() {
 		Label:       "Unicode baseline (UAX-29)",
 		Description: "Unicode default sentence boundaries (ICU UAX-29). A language-agnostic baseline with no exceptions.",
 		Order:       10,
+		SideEffects: segment.NoSideEffects,
 		New: func(base segment.BaseConfig, _ map[string]any) (segment.Segmenter, error) {
 			return New(base), nil
 		},

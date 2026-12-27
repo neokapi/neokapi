@@ -141,7 +141,7 @@ kapi exec segmentation src/locales/en.json
 # Use a custom SRX rule file
 kapi exec segmentation README.md --engine srx --rules-path .kapi/rules.srx
 
-# Semantic chunks via an LLM provider
+# Semantic chunks via an LLM provider, with its saved or environment key
 kapi exec segmentation docs/guide.md --engine llm --provider anthropic
 
 # ML segmentation with SaT (options supplied by the kapi-sat plugin)

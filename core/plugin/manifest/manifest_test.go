@@ -167,6 +167,42 @@ func TestParseAcceptsRelativeBinaryPath(t *testing.T) {
 	}
 }
 
+func TestSegmenterSideEffects(t *testing.T) {
+	parse := func(sideEffects string) (*manifest.Manifest, error) {
+		return manifest.Parse([]byte(`{
+			"manifest_version": "1", "plugin": "seg", "version": "1.0.0", "binary": "kapi-seg",
+			"capabilities": {"segmenters": [{"name": "seg"` + sideEffects + `}]},
+			"daemon": {}
+		}`))
+	}
+	for name, tc := range map[string]struct {
+		field string
+		want  []string
+	}{
+		"no statement":     {"", nil},
+		"stays on machine": {`, "side_effects": []`, []string{}},
+		"calls a service":  {`, "side_effects": ["remote-source-egress"]`, []string{manifest.SegmenterSendsSource}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, err := parse(tc.field)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, m.Capabilities.Segmenters[0].SideEffects)
+
+			// The host keeps parsed manifests in a cache, so the difference
+			// between no statement and an empty one survives a round trip.
+			raw, err := m.Marshal()
+			require.NoError(t, err)
+			again, err := manifest.Parse(raw)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, again.Capabilities.Segmenters[0].SideEffects)
+		})
+	}
+	_, err := parse(`, "side_effects": ["api-call", "local-model", "process-exec"]`)
+	require.NoError(t, err)
+	_, err = parse(`, "side_effects": ["remote_source_egress"]`)
+	require.ErrorContains(t, err, "remote_source_egress")
+}
+
 func TestSchemaJSONEmbedded(t *testing.T) {
 	raw := manifest.SchemaJSON()
 	require.NotEmpty(t, raw)

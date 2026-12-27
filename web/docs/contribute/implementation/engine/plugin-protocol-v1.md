@@ -132,6 +132,7 @@ conformance suite therefore checks each rule by name.
 | At least one capability section is populated                                                                | A plugin with no capabilities cannot be dispatched to.                                          |
 | `daemon` is present **exactly** when a `formats`, `tools`, `segmenters`, `comments`, or `source_connectors` is declared | The host reads the daemon's timeouts and handshake shape before it execs it.                     |
 | Every `comments[]` entry specifies a `language` matching `[a-z][a-z0-9]*`, its `extensions`, its comment `markers` (`line`, `block`), and a `canary` with `source` and `block` | The host reads every file with one of those extensions through the plugin, together with the canary, and reads single comment lines through the markers. |
+| Every `segmenters[].side_effects` value is `api-call`, `local-model`, `remote-source-egress` or `process-exec` | The host uses them to decide whether a project's redaction rules apply to the engine ([below](#segmenter-side-effects)). |
 | Every referenced JSON Schema resolves inside the plugin directory and parses                                | An unreadable schema degrades the validation of `kapi.yaml` to a structural-only check.                      |
 | Every non-bundled `models[].files[]` pins a 64-hex lowercase `sha256` and an `https` URL                     | The signed manifest is the only trust root for model bytes; the host rejects an unpinned one.     |
 | At most one model asset is `default`                                                                        | Otherwise "the default model" is ambiguous.                                                    |
@@ -141,6 +142,23 @@ conflicting entry from its dispatch table and reports the conflict. An
 ambiguous capability is not dispatched until one plugin is removed. A
 collision with a *built-in* is resolved in favour of the plugin, because
 installing a plugin for a format is an explicit request to use it.
+
+### Side effects of a segmentation engine {#segmenter-side-effects}
+
+A segmentation engine reads the text of a project. Its `side_effects` list
+states what the engine does with the text outside its own process:
+
+| Value                  | Meaning                                                                                       |
+| ---------------------- | --------------------------------------------------------------------------------------------- |
+| `remote-source-egress` | The engine sends the text to a service.                                                        |
+| `api-call`             | The engine calls a model or another API. This counts as `remote-source-egress` too, unless the list also has `local-model`. |
+| `local-model`          | The model that the engine calls is on the user's machine.                                      |
+| `process-exec`         | The engine gives the text to another program.                                                  |
+
+An empty list states that the text stays in the engine. If the manifest has no
+`side_effects`, kapi treats the engine as one that sends the text to a service.
+In a project with redaction rules, such an engine then reads placeholders, and a
+flow that uses it needs a `redact` step first.
 
 ### Discovery {#discovery}
 

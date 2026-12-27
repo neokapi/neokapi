@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -165,17 +166,22 @@ func TestLLMSegment_EmptyInput(t *testing.T) {
 	assert.False(t, called, "provider must not be called for empty input")
 }
 
-func TestLLMSegment_ProviderErrorDegradesToWholeBlock(t *testing.T) {
+func TestLLMSegment_AFailedCallIsAnError(t *testing.T) {
 	runs := []model.Run{text("One. Two.")}
 	p := aiprovider.NewMockProvider()
 	p.ChatStructuredFunc = func(_ context.Context, _ []aiprovider.Message, _ aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
 		return nil, assert.AnError
 	}
-	s := newSegmenter(p)
 
-	spans, err := s.Segment(context.Background(), runs, "en")
-	require.NoError(t, err)
+	spans, err := newSegmenter(p).Segment(context.Background(), runs, "en")
+	require.ErrorIs(t, err, assert.AnError)
 	assert.Nil(t, spans)
+
+	p.ChatStructuredFunc = func(_ context.Context, _ []aiprovider.Message, _ aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
+		return nil, nil
+	}
+	_, err = newSegmenter(p).Segment(context.Background(), runs, "en")
+	require.Error(t, err)
 }
 
 func TestLLMSegment_EngineRegistered(t *testing.T) {
@@ -191,11 +197,11 @@ func TestLLMSegment_FactoryRequiresProvider(t *testing.T) {
 	// A known provider with no credentials still constructs (validation of
 	// credentials happens at call time inside the provider); an unknown
 	// provider id is an error.
-	seg, err := newLLMSegmenter(segment.BaseConfig{}, &LLMParams{Provider: "definitely-not-a-provider"})
+	seg, err := newLLMSegmenter(segment.BaseConfig{}, &LLMParams{Provider: "definitely-not-a-provider"}, Injected{})
 	require.Error(t, err)
 	assert.Nil(t, seg)
 
-	seg, err = newLLMSegmenter(segment.BaseConfig{}, &LLMParams{Provider: string(aiprovider.Demo)})
+	seg, err = newLLMSegmenter(segment.BaseConfig{}, &LLMParams{Provider: string(aiprovider.Demo)}, Injected{})
 	require.NoError(t, err)
 	require.NotNil(t, seg)
 	assert.Equal(t, segment.LayerLLMChunk, seg.Layer())
@@ -222,6 +228,7 @@ func TestSegmentationContract_CountsTheModelOfTheEngine(t *testing.T) {
 			info := reg.ResolveToolInfo("segmentation", tc.config)
 			require.NotNil(t, info)
 			assert.ElementsMatch(t, tc.want, info.SideEffects)
+			assert.Equal(t, len(tc.want) > 0, slices.Contains(info.Requires, schema.RequiresCredentials), "a model needs a key")
 		})
 	}
 }

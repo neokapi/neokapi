@@ -42,6 +42,7 @@ func init() {
 		Label:       "Unicode baseline (Intl.Segmenter)",
 		Description: "Browser-native Unicode sentence boundaries via Intl.Segmenter: zero-download, no companion wasm.",
 		Order:       15,
+		SideEffects: segment.NoSideEffects,
 		New: func(base segment.BaseConfig, _ map[string]any) (segment.Segmenter, error) {
 			return &engine{lang: base.Language, mask: base.Mask}, nil
 		},

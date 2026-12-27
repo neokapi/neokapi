@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/plugin/manifest"
 	"github.com/neokapi/neokapi/core/schema"
@@ -58,6 +59,7 @@ func RegisterModeCSegmenters(host *Host, pool *DaemonPool) bool {
 			Description: s.Description,
 			Order:       order,
 			Schema:      loadSegmenterSchema(plugin, s),
+			SideEffects: segmenterSideEffects(s),
 			New: func(base segment.BaseConfig, params map[string]any) (segment.Segmenter, error) {
 				return newDaemonSegmenter(pool, pluginRef, engineName, base, params), nil
 			},
@@ -66,6 +68,28 @@ func RegisterModeCSegmenters(host *Host, pool *DaemonPool) bool {
 		}
 	}
 	return changed
+}
+
+// segmenterSideEffects returns the descriptor's side effects for a segmenter.
+// It is nil when the manifest states none, which counts as sending the text to
+// a service. A call to a model counts as one too, unless the manifest states
+// that the model is on the user's machine.
+func segmenterSideEffects(s manifest.Segmenter) func(map[string]any) []schema.SideEffect {
+	if s.SideEffects == nil {
+		return nil
+	}
+	states := func(v string) bool { return slices.Contains(s.SideEffects, v) }
+	var effects []schema.SideEffect
+	if states(manifest.SegmenterCallsModel) || states(manifest.SegmenterLocalModel) {
+		effects = append(effects, schema.SideEffectAPICall)
+	}
+	if states(manifest.SegmenterSendsSource) || states(manifest.SegmenterCallsModel) && !states(manifest.SegmenterLocalModel) {
+		effects = append(effects, schema.SideEffectRemoteSourceEgress)
+	}
+	if states(manifest.SegmenterRunsProgram) {
+		effects = append(effects, schema.SideEffectProcessExec)
+	}
+	return func(map[string]any) []schema.SideEffect { return effects }
 }
 
 // loadSegmenterSchema loads a segmenter's parameter schema from the JSON file the

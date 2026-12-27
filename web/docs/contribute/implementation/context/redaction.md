@@ -240,9 +240,12 @@ the file, resolved per file before any file is read.
 - The chain that each run builds must pass `CheckRedactionCoverage` and
   `CheckPlacement`.
 
-`segmentation` calls a model with the `llm` engine alone. Its contract takes the
-side effects of the engine from the engine's descriptor
-(`segment.EngineDescriptor.SideEffects`).
+The contract of `segmentation` takes the side effects of the selected engine
+from the engine's descriptor (`segment.EngineDescriptor.SideEffectsWith`). Of
+the built-in engines, only `llm` calls a model. An engine whose descriptor has
+no `SideEffects` counts as `remote-source-egress`, and an engine that keeps the
+text in the process sets `segment.NoSideEffects`. For an engine of a plugin, the
+host derives them from the `side_effects` of its manifest.
 
 `external-command` passes each block to a program, so its contract declares the
 `process-exec` side effect, and the policy treats it as a provider call. The

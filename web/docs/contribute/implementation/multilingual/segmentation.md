@@ -21,6 +21,20 @@ built-in engine or panic on a repeat scan.
 Building an engine that no linked package registered returns
 `ErrEngineUnavailable`, listing the names that are available.
 
+## Provider, key and side effects {#provider-key-and-side-effects}
+
+`EngineDescriptor.Requires` lists what the host has to supply. The `llm` engine
+requires credentials, so the host fills in the default provider and the key
+before it builds the tool, and stops with an error when it finds no key.
+
+`EngineDescriptor.Handles` lists the config keys under which a host puts live
+values, such as a provider it has built or an observer that counts calls. The
+tool removes them from the config before it decodes its own settings, and gives
+them only to the engine that lists them.
+
+`EngineDescriptor.SideEffects` states what the engine does outside kapi. The SaT
+manifest states an empty list, because the model runs in the plugin.
+
 ## The SaT plugin build {#sat-plugin-build}
 
 The plugin is a separate Go module, so its native dependencies never enter
