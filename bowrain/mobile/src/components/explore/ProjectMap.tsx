@@ -22,7 +22,7 @@ import { ExploreMap, MapLegend, tileName, toneOutline, useToneColors } from "./E
 import { LensView } from "./LensView";
 import { Chip, KindIcon } from "./parts";
 import { QueryState } from "../List";
-import { useColumnWidth, useOpenDetail } from "../Pane";
+import { useColumnWidth, useOpenDetail, useOpenParam } from "../Pane";
 import {
   AxisPicker,
   BandsView,
@@ -32,7 +32,14 @@ import {
   SLICE_MIN_SHARE,
   valueName,
 } from "./SliceViews";
-import { needsALook, openNode, tileRef, useExploreSlice, useTermSearch } from "../../lib/explore";
+import {
+  needsALook,
+  openNode,
+  refString,
+  tileRef,
+  useExploreSlice,
+  useTermSearch,
+} from "../../lib/explore";
 import { lensLabel } from "../../lib/labels";
 import { openPeriod } from "../../lib/lens";
 import { defaultGroup, isSlice, tapTile, type SliceFilter } from "../../lib/slice";
@@ -85,6 +92,7 @@ function TermSearch({ recent }: { recent: RecentProject }) {
   const found = useTermSearch(scope, q);
   const searching = q.trim().length >= 2;
   const openDetail = useOpenDetail();
+  const openRef = useOpenParam("ref");
   return (
     <View className="gap-1 px-4">
       <View className="bg-card border-border min-h-11 flex-row items-center gap-2 rounded-xl border px-3">
@@ -108,35 +116,32 @@ function TermSearch({ recent }: { recent: RecentProject }) {
           <QueryState query={found} size="inline" empty={t("No term matches")} />
         ) : (
           <View className="bg-card overflow-hidden rounded-xl">
-            {(found.data ?? []).slice(0, 8).map((c, i) => (
-              <Pressable
-                key={c.id}
-                testID={`explore-term-${c.id}`}
-                accessibilityRole="button"
-                onPress={() =>
-                  openDetail(() =>
-                    openNode(recent.ws, recent.project, {
-                      kind: "concept",
-                      id: c.id,
-                      label: conceptName(c),
-                    }),
-                  )
-                }
-                className={`min-h-11 flex-row items-center gap-2 px-3 py-2.5 active:opacity-70 ${
-                  i > 0 ? "border-border border-t" : ""
-                }`}
-              >
-                <KindIcon kind="concept" />
-                <Text className="text-foreground flex-1 text-base" numberOfLines={1}>
-                  {conceptName(c)}
-                </Text>
-                {c.domain ? (
-                  <Text className="text-muted-foreground text-sm" numberOfLines={1}>
-                    {c.domain}
+            {(found.data ?? []).slice(0, 8).map((c, i) => {
+              const ref = { kind: "concept", id: c.id, label: conceptName(c) } as const;
+              const open = refString(ref) === openRef;
+              return (
+                <Pressable
+                  key={c.id}
+                  testID={`explore-term-${c.id}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: open }}
+                  onPress={() => openDetail(() => openNode(recent.ws, recent.project, ref))}
+                  className={`min-h-11 flex-row items-center gap-2 px-3 py-2.5 active:opacity-70 ${
+                    i > 0 ? "border-border border-t" : ""
+                  } ${open ? "bg-primary/10" : ""}`}
+                >
+                  <KindIcon kind="concept" />
+                  <Text className="text-foreground flex-1 text-base" numberOfLines={1}>
+                    {conceptName(c)}
                   </Text>
-                ) : null}
-              </Pressable>
-            ))}
+                  {c.domain ? (
+                    <Text className="text-muted-foreground text-sm" numberOfLines={1}>
+                      {c.domain}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
           </View>
         )
       ) : null}

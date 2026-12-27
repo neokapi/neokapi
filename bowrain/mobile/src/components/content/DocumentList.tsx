@@ -16,16 +16,19 @@ import type { RecentProject } from "../../lib/recentProject";
 import { Chip } from "../explore/parts";
 import { EmptyState } from "../home/parts";
 import { MoreRows, QueryState } from "../List";
-import { useOpenDetail } from "../Pane";
+import { useOpenDetail, useOpenParam } from "../Pane";
 import { useReadState } from "../../lib/readState";
 
 const DocumentRow = memo(function DocumentRow({
   doc,
   base,
+  open,
   onOpen,
 }: {
   doc: ProjectDocument;
   base: string;
+  /** Its text is open beside the list. */
+  open: boolean;
   onOpen: (doc: ProjectDocument) => void;
 }) {
   const muted = String(useCSSVariable("--color-muted-foreground"));
@@ -35,8 +38,9 @@ const DocumentRow = memo(function DocumentRow({
       testID={`document-${doc.id}`}
       accessibilityRole="button"
       accessibilityLabel={[name, folder].filter(Boolean).join(", ")}
+      accessibilityState={{ selected: open }}
       onPress={() => onOpen(doc)}
-      className="bg-card border-border min-h-14 flex-row items-center gap-3 border-b px-4 py-3 active:opacity-70"
+      className={`border-border min-h-14 flex-row items-center gap-3 border-b px-4 py-3 active:opacity-70 ${open ? "bg-primary/10" : "bg-card"}`}
     >
       <Ionicons name="document-text-outline" size={20} color={muted} />
       <View className="min-w-0 flex-1 gap-0.5">
@@ -116,13 +120,16 @@ export function DocumentList({
   if (last && last.collections !== collections) setCollections(last.collections);
 
   const openDetail = useOpenDetail();
+  const openItem = useOpenParam("item");
   const open = useCallback(
     (doc: ProjectDocument) => openDetail(() => openDocument(ws, project, doc)),
     [openDetail, ws, project],
   );
   const renderItem = useCallback(
-    ({ item }: { item: ProjectDocument }) => <DocumentRow doc={item} base={base} onOpen={open} />,
-    [base, open],
+    ({ item }: { item: ProjectDocument }) => (
+      <DocumentRow doc={item} base={base} open={item.item === openItem} onOpen={open} />
+    ),
+    [base, open, openItem],
   );
   return (
     <FlatList

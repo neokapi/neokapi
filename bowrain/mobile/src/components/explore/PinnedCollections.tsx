@@ -11,7 +11,7 @@ import { useCSSVariable } from "uniwind";
 
 import { KindIcon } from "./parts";
 import { QueryState } from "../List";
-import { useOpenDetail } from "../Pane";
+import { useOpenDetail, useOpenParam } from "../Pane";
 import { pinnedKey, usePinned, usePinnedChanges } from "../../lib/pinned";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import type { RecentProject } from "../../lib/recentProject";
@@ -31,12 +31,14 @@ function kindsOf(c: PinnedCollection): { kind: ShelfKind; count: number }[] {
 function CollectionCard({ c, recent }: { c: PinnedCollection; recent: RecentProject }) {
   const muted = String(useCSSVariable("--color-muted-foreground"));
   const openDetail = useOpenDetail();
+  const open = useOpenParam("cid") === c.id;
   const kinds = kindsOf(c);
   const updated = c.updated_at ? new Date(c.updated_at).toLocaleDateString(activeLocale()) : "";
   return (
     <Pressable
       testID={`pinned-collection-${c.id}`}
       accessibilityRole="button"
+      accessibilityState={{ selected: open }}
       onPress={() =>
         openDetail(() =>
           router.push({
@@ -45,7 +47,7 @@ function CollectionCard({ c, recent }: { c: PinnedCollection; recent: RecentProj
           }),
         )
       }
-      className="bg-card border-border mx-4 min-h-20 gap-2 rounded-2xl border p-4 active:opacity-70"
+      className={`mx-4 min-h-20 gap-2 rounded-2xl border p-4 active:opacity-70 ${open ? "bg-primary/10 border-primary" : "bg-card border-border"}`}
     >
       <View className="flex-row items-center gap-2">
         <Text className="text-foreground flex-1 text-lg font-semibold" numberOfLines={2}>

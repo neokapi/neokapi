@@ -461,6 +461,7 @@ export default function DeckScreen() {
                 load={inContext.loadContainer}
                 onApprove={inContext.onApprove}
                 onFix={inContext.onFix}
+                fixing={fixing !== null}
                 decided={inContext.decided}
                 loadIndex={inContext.loadIndex}
                 loadConcept={inContext.loadConcept}
@@ -655,6 +656,25 @@ export default function DeckScreen() {
                 }}
               />
             ) : null}
+
+            <FixSheet
+              card={fixing?.card ?? null}
+              mode={fixing?.mode}
+              // Beside a document it covers the card alone, so the document stays readable.
+              column={document !== null}
+              loadFixes={(card, reason, ai, signal) =>
+                client.with({ signal }).fixCandidates(scope, card, { reason, ai })
+              }
+              onClose={closeSheet}
+              onFix={(card, runs, reasons) => {
+                record(card, "fix", { runs, reasons });
+                setFixing(null);
+              }}
+              onReject={(card, reasons, note) => {
+                record(card, "reject", { reasons, note: note || undefined });
+                setFixing(null);
+              }}
+            />
           </Pane>
         </View>
       </View>
@@ -669,23 +689,6 @@ export default function DeckScreen() {
         onClose={() => setDetails(null)}
         // The document stands beside the card in a wide window.
         inContext={document ? undefined : inContext}
-      />
-
-      <FixSheet
-        card={fixing?.card ?? null}
-        mode={fixing?.mode}
-        loadFixes={(card, reason, ai, signal) =>
-          client.with({ signal }).fixCandidates(scope, card, { reason, ai })
-        }
-        onClose={closeSheet}
-        onFix={(card, runs, reasons) => {
-          record(card, "fix", { runs, reasons });
-          setFixing(null);
-        }}
-        onReject={(card, reasons, note) => {
-          record(card, "reject", { reasons, note: note || undefined });
-          setFixing(null);
-        }}
       />
     </SafeAreaView>
   );

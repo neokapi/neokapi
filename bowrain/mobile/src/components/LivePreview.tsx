@@ -234,6 +234,8 @@ export interface LiveViewProps {
   /** The string the view opens at. */
   start: string;
   isDone: (u: ContainerUnit) => boolean;
+  /** A correction is open elsewhere: no string takes a decision. */
+  fixing?: boolean;
   onApprove: (u: ContainerUnit) => void;
   onFix: (u: ContainerUnit) => void;
   onClose: () => void;
@@ -246,6 +248,7 @@ export function LiveView({
   loadIndex,
   start,
   isDone,
+  fixing = false,
   onApprove,
   onFix,
   onClose,
@@ -470,10 +473,11 @@ export function LiveView({
               </View>
             </View>
             {waiting ? (
-              <View className="flex-row gap-2 pt-1 pl-4">
+              <View className={`flex-row gap-2 pt-1 pl-4 ${fixing ? "opacity-40" : ""}`}>
                 <Pressable
                   testID="live-approve"
                   accessibilityRole="button"
+                  disabled={fixing}
                   onPress={() => {
                     onApprove(unit);
                     if (at + 1 < units.length) setAt(at + 1);
@@ -485,6 +489,7 @@ export function LiveView({
                 <Pressable
                   testID="live-fix"
                   accessibilityRole="button"
+                  disabled={fixing}
                   onPress={() => onFix(unit)}
                   className="bg-muted rounded-lg px-4 py-2"
                 >

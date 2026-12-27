@@ -1,10 +1,11 @@
 // A column of the window. What a pane holds measures itself by the pane
 // (usePaneWidth), so a map, a table or a swipe has the same proportions in a
 // column of a wide window as on a phone.
-import { router } from "expo-router";
+import { router, useGlobalSearchParams } from "expo-router";
 import { createContext, use, useCallback, useMemo, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 
+import { routeValue } from "../lib/routeParams";
 import { isWide, READABLE } from "../lib/wide";
 
 /** The part a tab shows, and the way to change it (lib/parts.ts). */
@@ -22,6 +23,11 @@ interface PaneValue {
 }
 
 const PaneContext = createContext<PaneValue | null>(null);
+
+type RouteParams = Record<string, string | string[] | undefined>;
+
+/** The parameters of the route in the detail, for the list beside it. */
+const OpenContext = createContext<RouteParams | null>(null);
 
 export function Pane({
   width,
@@ -44,7 +50,12 @@ export function ListPane({
   children,
 }: PanePart & { width: number; children: ReactNode }) {
   const value = useMemo(() => ({ width, list: { part, setPart } }), [width, part, setPart]);
-  return <PaneContext value={value}>{children}</PaneContext>;
+  const open = useGlobalSearchParams();
+  return (
+    <PaneContext value={value}>
+      <OpenContext value={open}>{children}</OpenContext>
+    </PaneContext>
+  );
 }
 
 /** The width a screen has: its pane's, or the window's outside of one. */
@@ -66,6 +77,14 @@ export function useWide(): boolean {
 /** The list pane this is drawn in, or undefined outside of one. */
 export function useListPane() {
   return use(PaneContext)?.list;
+}
+
+/**
+ * A parameter of the route open beside this list, which its rows compare
+ * themselves with to mark the open one. Undefined where no detail is beside it.
+ */
+export function useOpenParam(name: string): string | undefined {
+  return routeValue(use(OpenContext)?.[name]);
 }
 
 /** Tells the list beside this detail which part to show, where there is one. */

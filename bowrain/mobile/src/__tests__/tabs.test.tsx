@@ -249,6 +249,57 @@ describe("a tab in a wide window", () => {
     expect(screen.queryByTestId("detail-back")).toBeNull();
   });
 
+  it("marks the row that is open beside the list", async () => {
+    mockAnswers.workspaces = [
+      { id: "w1", name: "Content team", slug: "content" },
+      { id: "w2", name: "Shop team", slug: "shop" },
+    ];
+    mockAnswers.documents = {
+      documents: ["docs/a.md", "docs/b & c.md"].map((item) => ({
+        id: item,
+        item,
+        path: item,
+        locales: ["nb"],
+      })),
+      base: "docs/",
+      total: 2,
+      collections: [],
+    };
+    mockAnswers.pinnedCollections = [
+      { id: "c1", name: "Launch", items: [] },
+      { id: "c2", name: "Legal", items: [] },
+    ];
+    setRecentProject({ ws: "content", project: "p1", name: "Website" });
+    const marked = (tab: string, ids: string[]) =>
+      ids.filter((id) => list(tab).getByTestId(id).props.accessibilityState?.selected);
+
+    const workspaces = ["workspace-content", "workspace-shop"];
+    await start("/workspaces");
+    await list("home").findByTestId("workspace-shop");
+    expect(marked("home", workspaces)).toEqual([]);
+    for (const id of workspaces) {
+      await fireEvent.press(list("home").getByTestId(id));
+      expect(marked("home", workspaces)).toEqual([id]);
+    }
+    // Deeper in the workspace its row is still the open one.
+    await fireEvent.press(await screen.findByTestId("project-p1"));
+    expect(marked("home", workspaces)).toEqual(["workspace-shop"]);
+
+    const documents = ["document-docs/a.md", "document-docs/b & c.md"];
+    await go(() => router.navigate("/content?part=documents"));
+    await list("content").findByTestId(documents[1]);
+    await fireEvent.press(list("content").getByTestId(documents[1]));
+    expect(marked("content", documents)).toEqual([documents[1]]);
+    await fireEvent.press(screen.getByTestId("detail-back"));
+    expect(marked("content", documents)).toEqual([]);
+
+    const collections = ["pinned-collection-c1", "pinned-collection-c2"];
+    await go(() => router.navigate("/context?part=pinned"));
+    await list("context").findByTestId(collections[0]);
+    await fireEvent.press(list("context").getByTestId(collections[0]));
+    expect(marked("context", collections)).toEqual([collections[0]]);
+  });
+
   it("keeps what is open when the window gets narrow, and when it is wide again", async () => {
     await start("/workspaces");
     await fireEvent.press(await list("home").findByTestId("workspace-content"));
