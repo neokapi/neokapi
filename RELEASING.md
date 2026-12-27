@@ -53,8 +53,15 @@ the floor — it must not `npm install -g npm@latest`, which breaks the bundled
 
 `publish-npm.yml` then builds the packages in dependency order and publishes the
 package of the tag, and no other. A version already on npm is skipped, so you can
-run a tag again. When a package needs a new version of another one, push the tag
-of that one first.
+run a tag again.
+
+When a package uses something new of another `@neokapi` package, give the other one
+a new version too, raise the version range in `dependencies`, and push the tag of
+the other one first. Tests in this repository can't find a missing version, because
+the packages use each other's source here. Before it publishes a package, the
+workflow therefore installs it in an empty project and runs it
+(`scripts/check-npm-package.mjs`). To test versions that are not on npm yet, pack
+them and give the script all the tarballs.
 
 A manual run (`workflow_dispatch`) publishes every package whose version in
 `package.json` is not on npm yet. Check the versions before you start one.

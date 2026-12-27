@@ -1,6 +1,6 @@
 {
   "name": "@neokapi/contract-types",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "description": "Shared TypeScript contract types for the neokapi engine: flow/tool IO-contract atoms, schema-language types, content-model types, the review model and the change contract (kapi.change/v1), generated from the Go sources of truth (core/schema, core/format/schema, core/model, core/review, core/change, neokapi.content.v1). Drift-gated against the Go definitions in CI.",
   "license": "Apache-2.0",

@@ -11,21 +11,11 @@ import { execFileSync } from "node:child_process";
 
 rmSync("dist", { recursive: true, force: true });
 
-const entryPoints = [
-  "src/index.ts",
-  "src/runtime.ts",
-  "src/memfs.ts",
-  "src/abi.ts",
-  "src/capabilities.ts",
-  "src/globals.ts",
-  "src/sqlite.ts",
-  "src/locks.ts",
-  "src/storage.ts",
-  "src/fetch.ts",
-  "src/local.ts",
-  "src/protocol.ts",
-  "src/worker.ts",
-];
+// Every source file is an entry point: bundle:false transpiles each in place, and
+// a file that is missing here would be missing in the published package.
+const entryPoints = readdirSync("src")
+  .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+  .map((name) => `src/${name}`);
 
 // Rewrites ./foo.ts → ./foo.js in relative imports so the emitted JS resolves at
 // runtime. esbuild with bundle:false preserves import specifiers as-is, so we

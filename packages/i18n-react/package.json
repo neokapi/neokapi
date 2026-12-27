@@ -125,7 +125,7 @@
     "check": "vp run typecheck && vp run lint && vp run fmt:check && vp run test"
   },
   "dependencies": {
-    "@neokapi/kapi-format": "^3.0.0",
+    "@neokapi/kapi-format": "^3.1.0",
     "@swc/core": "^1.16.32",
     "unplugin": "^3.8.0"
   },

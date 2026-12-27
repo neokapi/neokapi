@@ -27,12 +27,18 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  id-token: write # required: lets npm exchange the GitHub OIDC token
   contents: read
 
 jobs:
-  publish:
+  # Only the last job can publish, and it runs no code of a package: the build
+  # runs the dependencies of the workspace, and the test runs whatever versions
+  # npm has today.
+  pack:
     runs-on: ubuntu-latest
+    outputs:
+      count: ${{ steps.pack.outputs.count }}
+      sums: ${{ steps.pack.outputs.sums }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
 
@@ -45,29 +51,9 @@ jobs:
           cache: restore
           install: "false"
 
-      # setup-node with registry-url is applied last so npm's registry/OIDC
-      # config is the final node setup in effect for the publish step.
       - uses: actions/setup-node@v7
         with:
           node-version: "26"
-          registry-url: "https://registry.npmjs.org"
-
-      # Trusted publishing (OIDC) needs npm >= 11.5.1. The npm bundled with
-      # Node is newer, so this step only asserts the floor. A global
-      # `npm install -g npm@latest` can leave npm's bundled `sigstore` module
-      # unresolvable, and `npm publish --provenance` then fails with "Cannot
-      # find module 'sigstore'".
-      - name: Assert npm supports OIDC provenance (>= 11.5.1)
-        run: |
-          set -euo pipefail
-          ver="$(npm --version)"
-          min="11.5.1"
-          echo "npm $ver (floor $min)"
-          if [ "$(printf '%s\n%s\n' "$min" "$ver" | sort -V | head -n1)" != "$min" ]; then
-            echo "npm $ver < $min — OIDC trusted publishing requires >= $min" >&2
-            exit 1
-          fi
-          echo "npm $ver OK for OIDC trusted publishing"
 
       # On a tag push, verify the tag's version matches the package's
       # package.json so a release tag cannot drift from what ships.
@@ -109,25 +95,24 @@ jobs:
           pnpm --filter @neokapi/contract-types run build
           pnpm --filter @neokapi/engine run build
 
-      # Publish in dependency order (kapi-format before neokapi-i18n,
-      # contract-types before engine), skipping a version already on npm.
-      #
       # The packages split `exports` (TS src, for in-repo consumers) from
       # `publishConfig.exports` (built dist). Only `pnpm pack` applies that
-      # substitution, so a tarball from it is published with
-      # `npm publish <tarball>`, which keeps OIDC provenance; only the npm CLI
-      # implements the trusted-publishing token exchange (pnpm#9812).
+      # substitution. A version already on npm is skipped.
       #
       # The root .npmrc maps @neokapi to GitHub Packages, and a scope registry
-      # wins over `--registry`, so the existence check and the publish both pass
+      # wins over `--registry`, so each npm command passes
       # `--@neokapi:registry=...`.
-      - name: Publish @neokapi packages
+      - name: Pack @neokapi packages
+        id: pack
         env:
           # The package of the tag. Empty on a manual run, which publishes all.
           ONLY: ${{ steps.tag.outputs.package }}
         run: |
           set -euo pipefail
-          publish_pkg() {
+          out="$RUNNER_TEMP/npm"
+          mkdir -p "$out"
+          : > "$out/order.txt"
+          pack_pkg() {
             dir="$1"; name="$2"
             if [ -n "$ONLY" ] && [ "$dir" != "$ONLY" ]; then
               return
@@ -140,11 +125,110 @@ jobs:
             # pnpm names the tarball "<scope-stripped>-<name>-<version>.tgz"
             # (e.g. @neokapi/contract-types → neokapi-contract-types-0.1.0.tgz).
             tgz="${name#@}"; tgz="${tgz//\//-}-${ver}.tgz"
-            ( cd "$dir" && pnpm pack --pack-destination "$RUNNER_TEMP" )
-            npm publish "$RUNNER_TEMP/$tgz" --provenance --access public --@neokapi:registry=https://registry.npmjs.org/
+            ( cd "$dir" && pnpm pack --pack-destination "$out" )
+            test -f "$out/$tgz"
+            echo "$tgz" >> "$out/order.txt"
           }
-          publish_pkg packages/kapi-format     @neokapi/kapi-format
-          publish_pkg packages/i18n-react      @neokapi/i18n-react
-          publish_pkg packages/i18n-react-lint @neokapi/i18n-react-lint
-          publish_pkg packages/contract-types @neokapi/contract-types
-          publish_pkg packages/engine         @neokapi/engine
+          # In dependency order: kapi-format before i18n-react, contract-types
+          # before engine.
+          pack_pkg packages/kapi-format     @neokapi/kapi-format
+          pack_pkg packages/i18n-react      @neokapi/i18n-react
+          pack_pkg packages/i18n-react-lint @neokapi/i18n-react-lint
+          pack_pkg packages/contract-types  @neokapi/contract-types
+          pack_pkg packages/engine          @neokapi/engine
+          cat "$out/order.txt"
+          echo "count=$(wc -l < "$out/order.txt" | tr -d ' ')" >> "$GITHUB_OUTPUT"
+          # The files and their checksums, in the order to publish them.
+          {
+            echo "sums<<END_OF_SUMS"
+            ( cd "$out" && while IFS= read -r tgz; do sha256sum "$tgz"; done < order.txt )
+            echo "END_OF_SUMS"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        id: upload
+        if: steps.pack.outputs.count != '0'
+        with:
+          name: npm-packages
+          path: ${{ runner.temp }}/npm
+          retention-days: 7
+          if-no-files-found: error
+
+  # Install the packages in an empty project, with everything else from npm, and
+  # run them. In this repository they are linked from source.
+  test:
+    needs: pack
+    if: needs.pack.outputs.count != '0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact }}
+          path: ${{ runner.temp }}/npm
+      - name: Test the packages as a user installs them
+        run: |
+          set -euo pipefail
+          tarballs=()
+          while IFS= read -r tgz; do tarballs+=("$RUNNER_TEMP/npm/$tgz"); done < "$RUNNER_TEMP/npm/order.txt"
+          node scripts/check-npm-package.mjs "${tarballs[@]}"
+
+  publish:
+    needs: [pack, test]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # lets npm exchange the GitHub OIDC token
+    steps:
+      # registry-url sets npm up for the registry and for OIDC.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          registry-url: "https://registry.npmjs.org"
+
+      # Trusted publishing (OIDC) needs npm >= 11.5.1. The npm bundled with
+      # Node is newer, so this step only asserts the floor. A global
+      # `npm install -g npm@latest` can leave npm's bundled `sigstore` module
+      # unresolvable, and `npm publish --provenance` then fails with "Cannot
+      # find module 'sigstore'".
+      - name: Assert npm supports OIDC provenance (>= 11.5.1)
+        run: |
+          set -euo pipefail
+          ver="$(npm --version)"
+          min="11.5.1"
+          echo "npm $ver (floor $min)"
+          if [ "$(printf '%s\n%s\n' "$min" "$ver" | sort -V | head -n1)" != "$min" ]; then
+            echo "npm $ver < $min — OIDC trusted publishing requires >= $min" >&2
+            exit 1
+          fi
+          echo "npm $ver OK for OIDC trusted publishing"
+
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.artifact }}
+          path: ${{ runner.temp }}/npm
+
+      # A tarball is published with `npm publish <tarball>`, which keeps OIDC
+      # provenance; only the npm CLI implements the trusted-publishing token
+      # exchange (pnpm#9812).
+      #
+      # The list and the artifact id come from the pack job. The test job runs
+      # code from npm and could replace the artifact, but not an output of
+      # another job. Only files with the right checksum are copied to an empty
+      # directory, and npm runs there: it would read an .npmrc beside them.
+      - name: Publish @neokapi packages
+        env:
+          SUMS: ${{ needs.pack.outputs.sums }}
+        run: |
+          set -euo pipefail
+          ( cd "$RUNNER_TEMP/npm" && sha256sum --check --strict <<< "$SUMS" )
+          clean="$(mktemp -d)"
+          while read -r _ tgz; do
+            cp -- "$RUNNER_TEMP/npm/$tgz" "$clean/"
+          done <<< "$SUMS"
+          cd "$clean"
+          while read -r _ tgz; do
+            npm publish "./$tgz" --ignore-scripts --provenance --access public --@neokapi:registry=https://registry.npmjs.org/ < /dev/null
+          done <<< "$SUMS"
