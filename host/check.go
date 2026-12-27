@@ -1500,7 +1500,11 @@ func wordingRuleFor(proj *project.KapiProject, sourceLanguage model.LocaleID) st
 	if proj == nil {
 		return check.WordingRule
 	}
-	return check.WordingRuleWith(proj.Defaults.Wording.Verbs)
+	verbs := make(map[string][]string, len(proj.Defaults.Wording.Verbs))
+	for verb, instead := range proj.Defaults.Wording.Verbs {
+		verbs[neutraliseLine(verb)] = neutraliseAll(instead)
+	}
+	return check.WordingRuleWith(verbs)
 }
 
 // documentText joins a file's translatable blocks into the one text a

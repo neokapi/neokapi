@@ -2,6 +2,7 @@ package project
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -28,6 +29,13 @@ type WordingDefaults struct {
 	Verbs map[string][]string `yaml:"verbs,omitempty" json:"verbs,omitempty"`
 }
 
+// The verbs become part of the writing rules that agents load, so they are
+// letters only: a verb is one word, and what to use instead is up to three.
+var (
+	verbPattern    = regexp.MustCompile(`^[a-z]{1,30}$`)
+	insteadPattern = regexp.MustCompile(`^[a-z]{1,30}( [a-z]{1,30}){0,2}$`)
+)
+
 // UnmarshalYAML rejects a key the mapping does not have, and an entry that is
 // not one word.
 func (d *WordingDefaults) UnmarshalYAML(node *yaml.Node) error {
@@ -49,9 +57,14 @@ func (d *WordingDefaults) UnmarshalYAML(node *yaml.Node) error {
 			}
 		}
 	}
-	for verb := range a.Verbs {
-		if len(strings.Fields(verb)) != 1 || strings.ToLower(verb) != verb {
+	for verb, instead := range a.Verbs {
+		if !verbPattern.MatchString(verb) {
 			return fmt.Errorf("line %d: defaults.wording.verbs: %q is not one verb in lower case, such as hold", node.Line, verb)
+		}
+		for _, w := range instead {
+			if !insteadPattern.MatchString(w) {
+				return fmt.Errorf("line %d: defaults.wording.verbs.%s: %q is not a verb of at most three words, such as contain or belong to", node.Line, verb, w)
+			}
 		}
 	}
 	*d = WordingDefaults(a)

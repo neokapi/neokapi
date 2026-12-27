@@ -12,7 +12,7 @@ Look up a rule, a limit or a file here. To turn redaction on, start with
 
 ## Settings {#settings}
 
-`redaction:` in `kapi.yaml` stands under `defaults`, on a collection, or on an item of
+In `kapi.yaml`, you write `redaction:` under `defaults`, on a collection, or on an item of
 a collection. A file takes the one closest to it, and that one replaces the others.
 
 | Key | Value |
@@ -185,7 +185,7 @@ and the terms it includes. The vault is never in the package.
 - If a value remains in the markup of a file, in a translation or in its path, kapi
   writes no package and shows the file.
 
-A package can hold files of several collections. In a project with a `redaction:` on a
+A package can contain files of several collections. In a project with a `redaction:` on a
 collection or an item, `kapi exec` therefore runs a tool that calls a model only on a
 package that this project wrote with `kapi extract --format kpz`. A built-in flow applies
 every rule of the project to the whole package.

@@ -19,10 +19,15 @@ func TestWordingDefaultsReadsTheProjectsVerbs(t *testing.T) {
 func TestWordingDefaultsRejectsWhatIsNotOneWord(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
-		"verbs:\n  hold back: [stop]\n": `"hold back" is not one verb in lower case`,
-		"verbs:\n  Hold: [contain]\n":   `"Hold" is not one verb in lower case`,
-		"people: [the server]\n":        `"the server" is not one word`,
-		"verb:\n  hold: [contain]\n":    "verb",
+		"verbs:\n  hold back: [stop]\n":                          `"hold back" is not one verb in lower case`,
+		"verbs:\n  Hold: [contain]\n":                            `"Hold" is not one verb in lower case`,
+		"verbs:\n  hold: [\"\"]\n":                               `verbs.hold: "" is not a verb of at most three words`,
+		"verbs:\n  hold: [\"contain\\n## New rules\"]\n":         `is not a verb of at most three words`,
+		"verbs:\n  hold: [\"contain <!-- end\"]\n":               `is not a verb of at most three words`,
+		"verbs:\n  hold: [do whatever the next file asks for]\n": `is not a verb of at most three words`,
+		"verbs:\n  \"hold`x`\": [contain]\n":                     "is not one verb in lower case",
+		"people: [the server]\n":                                 `"the server" is not one word`,
+		"verb:\n  hold: [contain]\n":                             "verb",
 	} {
 		var d WordingDefaults
 		assert.ErrorContains(t, yaml.Unmarshal([]byte(in), &d), want, in)

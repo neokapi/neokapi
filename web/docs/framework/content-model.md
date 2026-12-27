@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 title: Content Model
-description: "The neokapi content model: documents as a stream of Parts (Layer, Block, Data, Media); a Block carries its content as peer editions, each a flat Run sequence, with stand-off Overlays, so tools and translations work independently of the source file format."
+description: "The neokapi content model: documents as a stream of Parts (Layer, Block, Data, Media); a Block stores its content as peer editions, each a flat Run sequence, with stand-off Overlays, so tools and translations work independently of the source file format."
 keywords: [content model, Part, Block, Run, Overlay, edition, Layer, multilingual content, format-independent]
 ---
 
@@ -19,8 +19,8 @@ and editors all work against one representation, whatever the format's quirks.
 The model covers the content inside a document: the blocks you read, check, edit
 and write back.
 
-**By analogy:** read it as a *streaming DOM* (Parts flow past instead of sitting
-in one tree), where each content node is a *record with editions* (the one
+**By analogy:** read it as a *streaming DOM* (Parts flow past instead of
+forming one tree), where each content node is a *record with editions* (the one
 the document is written in, and one per translation, tone or channel) and
 annotations are *margin notes* pinned to spans of an unchanged text.
 Part, Layer, Block, Run, Edition, Overlay and EditionKey are each defined once in
@@ -31,7 +31,7 @@ Pick a lesson and a sample (or drop in your own file) and watch the real `kapi`
 reader decompose it in your browser via WebAssembly. **Anatomy** shows the Layers,
 Groups, Blocks and **Runs**, so an HTML `<strong>` shows up as a paired inline
 code while a JSON `{name}` stays literal text. The other lessons show what a Block
-carries beside its text: **segmentation** boundaries, **terms &
+has beside its text: **segmentation** boundaries, **terms &
 findings** overlays, the **source ↔ target** editions, the document **structure**, and a
 **round-trip** that shows only the text changed.
 :::
@@ -42,7 +42,7 @@ findings** overlays, the **source ↔ target** editions, the document **structur
 
 A document flows through the [pipeline](/framework/pipeline) as a stream of
 **Parts**, the indivisible unit that is sent over the channels between stages.
-Each Part carries a type discriminator and a resource payload: a layer start or
+Each Part has a type discriminator and a resource payload: a layer start or
 end, a block, non-translatable structural data, or media. A reader emits Parts as it parses;
 tools transform the Parts they care about and relay the rest; a writer
 reconstructs the document from the stream.
@@ -81,7 +81,7 @@ The payload of a Part is one of a few resource types. Together they describe
 both the content you read, edit, or translate and the structure that surrounds it.
 
 <TypeDiagram
-  caption="A Block is the centre: each of its editions is a flat run sequence under its key, and its Overlays sit beside the runs."
+  caption="A Block is the centre: each of its editions is a flat run sequence under its key, and its Overlays are stored beside the runs."
   boxes={[
     {
       name: "Layer",
@@ -156,8 +156,8 @@ both the content you read, edit, or translate and the structure that surrounds i
   tone or channel. Each edition is a first-class `Edition` record with its
   status and provenance, keyed by an **EditionKey** (a language plus an optional
   tone and channel); a monolingual pass leaves the block with the one edition it
-  was read in. `Native` lists the editions the document itself holds: one for a
-  Markdown paragraph, two for a bilingual XLIFF entry. It carries a `Translatable` flag (a parse-time
+  was read in. `Native` lists the editions the document itself contains: one for a
+  Markdown paragraph, two for a bilingual XLIFF entry. The block has a `Translatable` flag (a parse-time
   classification marking content the reader extracted versus inert skeleton),
   opaque pass-through `Properties`, and the two stand-off
   carriers described in [Two ways to annotate a block](#two-ways-to-annotate-a-block):
@@ -177,7 +177,7 @@ both the content you read, edit, or translate and the structure that surrounds i
 - **Run** is one element of a block's inline content: a chunk of text, an opening
   or closing inline tag, a self-closing placeholder, or a structured plural/select
   construct (see below).
-- **Data** and **Media** carry non-translatable document structure and binary
+- **Data** and **Media** contain non-translatable document structure and binary
   content, which flow through so the writer can reconstruct the original
   byte-for-byte.
 
@@ -185,15 +185,15 @@ both the content you read, edit, or translate and the structure that surrounds i
 
 A block's content is its editions, each a `[]Run` under its key.
 Every typed interpretation _of_ that content is **stand-off**, kept separate
-from the runs, so the same content can carry segmentation, terminology, check
+from the runs, so the same content can have segmentation, terminology, check
 findings, notes, and analysis results at once without rewriting it. A block
-holds stand-off interpretations in two carriers, chosen by whether the
-interpretation has a position:
+has two carriers for stand-off interpretations. Which one is used depends on
+whether the interpretation has a position:
 
 - **Overlays** (`Block.Overlays`) are **positional**: each overlay anchors to run
-  ranges. An overlay has a `Type`, the `Edition` it sits on (the zero key for the
+  ranges. An overlay has a `Type`, the `Edition` it applies to (the zero key for the
   edition the block was read in), an optional `Layer` (segmentation granularity; `""` =
-  the primary sentence segmentation), and a list of `Spans`. A `Span` carries a
+  the primary sentence segmentation), and a list of `Spans`. A `Span` has a
   run `Range` (its position), an `ID`, optional `Props`, and a typed payload
   `Value`. Because spans anchor to runs, a source rewrite moves them. When a
   transformer rewrites the runs, the framework applier rebases surviving spans
@@ -261,7 +261,7 @@ edition of a block, source and target alike, is a flat
 | Plural / Select | `Plural` / `Select` | a structured ICU construct with per-form runs |
 
 Bold text becomes a `PcOpen` / text / `PcClose` triple; a `<br/>` or a variable
-becomes a single `Ph`. The original markup is carried in the run's `Data` field,
+becomes a single `Ph`. The original markup is stored in the run's `Data` field,
 so the writer can replay it verbatim:
 
 ```
@@ -283,7 +283,7 @@ Markdown `**`, and DOCX `<w:b/>` all reduce to a `PcOpen`/`PcClose` pair of the
 same semantic `Type`, the representation is format-independent.
 [Inline Formatting](/framework/inline-formatting) and
 [Vocabularies](/framework/vocabularies) cover how runs are classified and what
-metadata they carry.
+metadata they have.
 
 ## See it on a real file {#see-it-on-a-real-file}
 
@@ -315,13 +315,13 @@ differs only in the text that changed.
 
 ## Monolingual content: source only {#monolingual-content-source-only}
 
-A block can hold only the edition it was read in for the whole run, and the
+A block can have only the edition it was read in for the whole run, and the
 model works the same way when the source is the only locale in play. A voice or
 terminology pass takes this path: read a file, check the source content, edit it
 in place, and write the original back with only the edited text changed.
 
-Take a Markdown file with one off-brand sentence. The reader produces blocks that
-hold one edition, the one the document is written in:
+Take a Markdown file with one off-brand sentence. The reader produces blocks with
+one edition, the one the document is written in:
 
 ```
 Block "intro"

@@ -31,7 +31,7 @@ useful inside kapi: entity and concept cross-links, per-entry provenance,
 the term-source (`brand_vocabulary`) and competitor flags, and free-form properties.
 
 On the command line the native tier is spelled `bundle`, not `json`.
-`kapi terms export --format json` also produces JSON, but it carries **no
+`kapi terms export --format json` also produces JSON, but it contains **no
 relations at all** and has no `kind` marker, so a reader cannot identify it by
 sniffing. The two names keep the two outputs apart.
 
@@ -55,7 +55,7 @@ shares your project context**. Size does not decide it.
 
 A [content bundle](/reference/serialization/content-bundle) is one document's
 blocks and targets. A [project archive](/reference/serialization/project-archive)
-is a manifest plus one member per content type, so it additionally carries the
+is a manifest plus one member per content type, so it additionally contains the
 content memory, the terms, the skeletons, the source bytes, and a Merkle root
 hash over all of it.
 
@@ -65,7 +65,7 @@ hash over all of it.
   resumable run.
 
 Unpacking a `.kpz` can seed a fresh content memory, terms store and block
-store, and the regenerable caches rebuild faithfully. A bundle carries none of
+store, and the regenerable caches rebuild faithfully. A bundle contains none of
 that context, so it cannot seed them.
 
 ## Content bundle versus XLIFF {#content-bundle-versus-xliff}
@@ -85,11 +85,11 @@ tools and some CAT tools support only some of the modules.
 
 neokapi has two interchange formats, for **different recipients**. A
 task-scoped **bilingual `.kpz`** (the `kind: kapi-interchange` profile of the
-package) is the *native* one. It is lossless and holds inline codes, content
+package) is the *native* one. It is lossless and contains inline codes, content
 memory and term context in one file, for a translator or reviewer working in
 kapi or the neokapi review tool. **XLIFF** is the *industry-interop* tier.
 neokapi reads and writes it for third-party CAT tools and TMS platforms that
-cannot read `.kpz`. Both travel through `kapi extract` / `kapi merge` (see the
+cannot read `.kpz`. You write and read both with `kapi extract` / `kapi merge` (see the
 [bilingual workflow](/kapi/bilingual-workflow)); `--format` picks the carrier.
 KBF is also the internal content representation the pipeline operates on.
 
@@ -97,15 +97,15 @@ KBF is also the internal content representation the pipeline operates on.
 
 | KBF                              | XLIFF 2.2                                                                                   | Notes                                                                                                                 |
 | -------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `File` envelope                  | `<xliff>` root                                                                              | KBF carries `generator`/`project`/`vocabulary` metadata; XLIFF carries `version`/`srcLang`/`trgLang`.                 |
+| `File` envelope                  | `<xliff>` root                                                                              | KBF has `generator`/`project`/`vocabulary` metadata; XLIFF has `version`/`srcLang`/`trgLang`.                         |
 | `Document`                       | `<file>`                                                                                    | One source artifact's worth of content.                                                                               |
 | (no structural grouping)         | `<group>`                                                                                   | XLIFF can nest `<group>`s for hierarchy; KBF blocks are flat within a `Document`.                                     |
 | `Block`                          | `<unit>`                                                                                    | What translation tracking follows.                                                                                     |
 | source edition (`editions[""]`)  | `<segment><source>` content                                                                 | KBF has no structural segment; XLIFF wraps source/target in one or more structural `<segment>`s per `<unit>`.         |
-| `editions` map (key → `Edition`) | `<segment><target>`                                                                         | **KBF holds every edition in one file: many languages, and tone or channel editions of one; XLIFF is bilingual: one `trgLang` per document.** |
+| `editions` map (key → `Edition`) | `<segment><target>`                                                                         | **KBF stores every edition in one file: many languages, and tone or channel editions of one; XLIFF is bilingual: one `trgLang` per document.** |
 | edition `status`                 | `<segment state>`                                                                           | KBF records one state per edition (`draft` → `translated` → `established`, shown as *approved*); XLIFF one per segment (`initial` → `translated` → `reviewed` → `final`, + `subState`). |
 | `text` run                       | character data                                                                              |                                                                                                                       |
-| `ph` run                         | `<ph>` (standalone code)                                                                    | KBF carries the original token inline in `data`; XLIFF references native data via `<originalData>`/`dataRef`.         |
+| `ph` run                         | `<ph>` (standalone code)                                                                    | KBF stores the original token inline in `data`; XLIFF references native data via `<originalData>`/`dataRef`.          |
 | `pcOpen` / `pcClose`             | `<pc>` (or `<sc>` / `<ec>`)                                                                 | A paired code wrapping content. XLIFF distinguishes well-formed `<pc>` from overlapping `<sc>`/`<ec>` spans.          |
 | `RunConstraints` (per-run)       | `canCopy` / `canDelete` / `canReorder` / `canOverlap`                                       | Both formats encode per-code editing rules; XLIFF's are a standardized inline-code attribute set.                     |
 | `sub` run                        | `subFlows` / `subFlowsStart`/`subFlowsEnd` (referenced `<unit>` ids)                        | Embedded content extracted by a subfilter.                                                                            |
@@ -124,7 +124,7 @@ document hashes stably and diffs cleanly in git. XLIFF is XML, where equivalent
 documents can serialize many ways (attribute order, whitespace, namespace
 prefixes), which makes content hashing and line-diffing harder.
 
-**Inline model.** A KBF `Run` carries its original token inline (`data`), so a
+**Inline model.** A KBF `Run` stores its original token inline (`data`), so a
 block's runs are self-contained. XLIFF separates the displayed code from its
 native data (`<originalData>`/`<data>` referenced by `dataRef`,
 `dataRefStart`/`dataRefEnd`), which de-duplicates repeated codes and is robust,
@@ -148,12 +148,12 @@ them only if it implements the module.
 
 **Stand-off annotations.** KBF annotations live in a companion `.overlays.jsonl`
 JSON-Lines file, anchored to blocks by `block` / `run` / `range` / `form`
-anchors. They sit outside the `.kbf.json` content, so re-extracting source
+anchors. They are outside the `.kbf.json` content, so re-extracting source
 leaves them in place and a validator can detect orphaned anchors. XLIFF expresses
 annotations inline with `<mrk>`/`<sm>`/`<em>` and through the Metadata module,
 interleaved with the content.
 
-**Multi-target.** A single KBF file can hold translations for many locales, and
+**Multi-target.** A single KBF file can contain translations for many locales, and
 tone or channel editions of one language, in each block's `editions` map. XLIFF
 is bilingual by design: a document declares one `srcLang` and one `trgLang`.
 
@@ -169,9 +169,9 @@ in these areas:
 - **A translation workflow state machine.** XLIFF's per-segment `state`
   (`initial` → `translated` → `reviewed` → `final`) plus `subState` models the
   lifecycle of a translation through review, segment by segment. KBF records
-  one coarser `status` per edition and carries no review sub-states.
+  one coarser `status` per edition and has no review sub-states.
 - **Inline memory and MT match suggestions.** The **Translation Candidates**
-  module carries scored translation suggestions (`<mtc:matches>`) right next to
+  module contains scored translation suggestions (`<mtc:matches>`) right next to
   the block they apply to. KBF has no inline match-candidate representation;
   matches stay in the content memory.
 - **A rich, standardized module ecosystem.** XLIFF 2.2 Extended defines
@@ -193,7 +193,7 @@ in these areas:
 
 Use **KBF** when you are operating inside the kapi/neokapi pipeline: feeding
 blocks to an AI or MT step, exchanging content between tools, hashing or diffing
-extractions, or carrying several target locales in one artifact. Its JSON shape
+extractions, or storing several target locales in one artifact. Its JSON shape
 and deterministic serialization suit programmatic and AI-driven workflows.
 
 Use **XLIFF** when you need to interoperate with the wider translation industry

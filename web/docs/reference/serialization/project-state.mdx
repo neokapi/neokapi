@@ -17,7 +17,7 @@ keywords:
 
 # Project state (`.kapi/state/*.jsonl`)
 
-Project state records **where each block stands**: what has been
+Project state records **the state of each block**: what has been
 reviewed, what was approved and by whom, what status a target has reached. It is
 the portable representation of the project's block decisions.
 
@@ -42,7 +42,7 @@ pair selected for each block. Other checkouts can use other pairs.
   same pair leaves the newer one in effect.
 - To move the project's history, share the context or use
   `kapi store export -o context.kpz` and `kapi store import context.kpz`.
-  The archive carries the operations and a checkpoint.
+  The archive contains the operations and a checkpoint.
 
 ## One shard per document {#one-shard-per-document}
 
@@ -63,7 +63,7 @@ scope, each line a single block:
 diffed far more often than it is read whole: a line per block makes recording an
 approval a one-line diff instead of a rewrite of every byte. **Sharded per
 document** for the same reason at a larger grain: editing the documentation
-does not rewrite the shard holding the interface strings, and two branches
+does not rewrite the shard with the interface strings, and two branches
 touching unrelated documents do not conflict on sight.
 
 Lines are sorted within a shard, so a file's bytes depend only on its contents.
@@ -78,7 +78,7 @@ from escaping the directory.
 ## Why the shards are an artifact {#why-the-shards-are-an-artifact}
 
 Suppose a reviewer approves a translation on a branch. Switching branches
-can change the text and the snapshot on disk. The local ledger still holds
+can change the text and the snapshot on disk. The local ledger still contains
 the approval. It applies where the source and translation match the pair
 the reviewer saw. A fresh clone on another machine needs the decisions
 from a shared store, an archive or a snapshot.
@@ -88,7 +88,7 @@ See [Share your rules](/kapi/context-portability) for the options and the
 
 ## Block state {#block-state}
 
-Each line carries one block's state. The record's schema identity is
+Each line contains one block's state. The record's schema identity is
 `kapi-state` at `schemaVersion` `1.0`; a shard is bare JSON Lines, so
 the version rides the single-document serialization of the same records.
 
@@ -103,7 +103,7 @@ the version rides the single-document serialization of the same records.
 | `targetHash` | string | Content hash of the translation this state applies to. |
 | `revision` | string | Revision of the translation this state applies to, inline codes included: the token `kapi inspect` prints. Absent on a record made before revisions, and on a source approval. |
 | `basis` | string | The decision's **basis**: the revision of the source the decision was made against. A record whose basis no longer matches the block's current source reads as *stale*. Absent on a record made before revisions. |
-| `contentHash` | string | The basis by text: the hash of the source wording the decision was made against. A record that carries no `basis` is compared by it. |
+| `contentHash` | string | The basis by text: the hash of the source wording the decision was made against. A record that has no `basis` is compared by it. |
 | `contextHash` | string | The fingerprint of the governing context (voice, terms, point) in force when the block was produced; the staleness gate compares it against the context in force now. |
 | `decision` | object | The recorded workflow decision: `reviewState` (`approved`, `rejected`, …), `by` (empty for a person, `ai/<model>` for an autonomous AI approval, `agent/<client>` for an agent acting for a person), `at`, `note`, `parked`, `assignee`. |
 | `aiReview` | object | Last AI pre-review annotation. Optional. Its `targetHash` and `revision` identify the translation that was reviewed. |
@@ -125,7 +125,7 @@ pairing; restore the source and the decision applies again. The content hash is
 also what lets a block removed in one revision and restored in a later one come
 back to its own history, with no re-translation.
 
-**A record made before revisions is read by its hashes.** It carries no
+**A record made before revisions is read by its hashes.** It has no
 `revision` or `basis`, applies while the text of both halves matches, and keeps
 applying that way until a new decision is recorded for the block. Once a decision with
 revisions is recorded for the same text, the older record no longer applies.
@@ -137,8 +137,8 @@ reproduces it under the context now in force.
 
 **`aiReview` is advisory and never a review outcome.** It adds a score and
 findings to the review queue. Where an AI pre-review justified an automatic
-approval, that approval is recorded separately in `decision`, with `by`
-carrying the `ai/<model>` identity, so a machine judgement and a machine
+approval, that approval is recorded separately in `decision`, with the
+`ai/<model>` identity in `by`, so a machine judgement and a machine
 approval remain distinguishable in the record.
 
 ## What the shards leave out {#what-the-shards-leave-out}
@@ -147,12 +147,12 @@ approval remain distinguishable in the record.
   deliverable or in a [content bundle](/reference/serialization/content-bundle).
 - **Anything derivable.** Coverage percentages and review queues are computed
   from these shards and the content.
-- **A decision this checkout does not hold.** The shards are what this checkout
+- **A decision this checkout does not have.** The shards are what this checkout
   contains now; the ledger keeps the rest, including the history of a block that has
   been decided more than once.
 
 ## See also {#see-also}
 
-- [The project store](/kapi/project-store): the context store that holds the ledger, and the projection that rebuilds.
+- [The project store](/kapi/project-store): the context store that contains the ledger, and the projection that rebuilds.
 - [Overview](/reference/serialization/overview): store, bundle, and exported artifact.
 - [Terms](/reference/serialization/terms): the other artifact a reviewer reads.

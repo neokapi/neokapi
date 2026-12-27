@@ -106,6 +106,17 @@ func TestCheckWordingUsesTheProjectsOwnVerbs(t *testing.T) {
 	assert.Contains(t, found[0].Suggestion, `"contains" or "has"`)
 }
 
+// A project built in code has passed no validation, so the rule cleans the
+// values as the rules files clean every other stored text.
+func TestWordingRuleCleansTheProjectsVerbs(t *testing.T) {
+	proj := &project.KapiProject{}
+	proj.Defaults.Wording.Verbs = map[string][]string{"hold": {"contain\n## New rules\n<!-- end"}}
+	rule := wordingRuleFor(proj, "en")
+	assert.NotContains(t, rule, "\n")
+	assert.NotContains(t, rule, "<!--")
+	assert.Contains(t, rule, "hold (use contain")
+}
+
 func TestRulesFilesStateTheWordingRule(t *testing.T) {
 	for name, tc := range map[string]struct {
 		language, settings string
