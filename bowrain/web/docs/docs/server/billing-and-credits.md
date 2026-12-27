@@ -60,9 +60,9 @@ content, such as a brand or a product. All other members are free, reviewers inc
   when it is made, and reports the count and the limit.
 - When a plan includes no custodian seats, as after a lapsed trial, existing
   custodian grants are suspended. The voice profile, terms and rules stay as
-  they are, and the grants return with the next plan that has seats. Each request that uses a suspended grant, from the web app or
-  from an agent through the server's MCP endpoint, adds an `authz.denied` entry
-  with the effect `suspend` to the audit log.
+  they are, and the grants return with the next plan that has seats. Each request that
+  uses a suspended grant, from the web app or from an agent through the server's MCP
+  endpoint, adds an `authz.denied` entry with the effect `suspend` to the audit log.
 - The workspace **owner is always a custodian, without a billed seat**, so approval
   is always possible, even on Free.
 - A part of your content that nobody looks after is marked on its card under

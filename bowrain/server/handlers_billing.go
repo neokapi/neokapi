@@ -395,13 +395,23 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 }
 
 // checkoutSeats returns the number of seats to bill for a per-seat plan. A seat
-// is a custodian, and every other member is free. Without a request it is the
+// is a custodian, and every other member is free, as is an owner, also one with
+// a role for a part of the content. Without a request it is the
 // number of custodians in the workspace, and at least 1. A request may be for
 // more, up to the custodians the plan includes.
 func (s *Server) checkoutSeats(ctx context.Context, wsID string, plan billing.Plan, requested int) (int, error) {
 	custodians, err := s.custodians(ctx, wsID)
 	if err != nil {
 		return 0, fmt.Errorf("count the workspace's custodians: %w", err)
+	}
+	members, err := s.AuthStore.ListMembers(ctx, wsID)
+	if err != nil {
+		return 0, fmt.Errorf("list the workspace's owners: %w", err)
+	}
+	for _, m := range members {
+		if m != nil && m.Role == platauth.RoleOwner {
+			delete(custodians, m.UserID)
+		}
 	}
 	inUse := max(len(custodians), 1)
 	seats := requested

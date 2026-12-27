@@ -415,3 +415,29 @@ func TestCheckoutSeats_RefusesWithoutACount(t *testing.T) {
 	_, err := (&Server{}).checkoutSeats(t.Context(), "ws-1", billing.PlanTeam, 0)
 	assert.ErrorContains(t, err, "count the workspace's custodians")
 }
+
+// An owner with a role for a part of the content counts towards the limit, so
+// a later change from owner to member cannot bring the workspace over it.
+func TestCustodianSeatGuard_CountsAnOwnerWithABoundedRole(t *testing.T) {
+	srv, owner, wsSlug, wsID, pid := newProjectMembersTestServer(t)
+	ctx := t.Context()
+	setPlan(t, srv, wsID, billing.PlanPro)
+	admin := roleIDNamed(t, srv, wsID, "project-admin")
+
+	add := func(email string, role platauth.Role) string {
+		u := &platauth.User{Email: email, Name: email}
+		require.NoError(t, srv.AuthStore.CreateUser(ctx, u))
+		require.NoError(t, srv.AuthStore.AddMember(ctx, wsID, u.ID, role))
+		return u.ID
+	}
+	grant := func(userID string) *httptest.ResponseRecorder {
+		return membersRequest(t, srv, http.MethodPost, "/api/v1/"+wsSlug+"/"+pid+"/members", owner, map[string]any{
+			"user_id": userID, "role_id": admin, "coordinates": map[string]string{"brand": "acme"},
+		})
+	}
+	rec := grant(add("second-owner@example.com", platauth.RoleOwner))
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	rec = grant(add("member@example.com", platauth.RoleMember))
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "custodian_limit_reached")
+}

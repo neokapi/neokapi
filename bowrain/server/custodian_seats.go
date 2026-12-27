@@ -51,8 +51,9 @@ func custodialAuthoritySuspended(plan string) bool {
 // custodians returns the ids of the people with bounded custody anywhere in the
 // workspace. Each is one seat, whatever the number of regions or projects.
 //
-// An owner is left out: the owner's authority reaches the whole workspace and
-// takes no seat, also when a project gives the owner a bounded role.
+// An owner with a bounded role in a project is among them. The plan's limit
+// counts that person, so a later change from owner to member cannot bring the
+// workspace over the limit. checkoutSeats leaves owners out of the bill.
 //
 // A read that fails is an error: a count without an unreadable member would let
 // a grant pass the allowance, or bill too few seats. A role template that no
@@ -60,16 +61,6 @@ func custodialAuthoritySuspended(plan string) bool {
 func (s *Server) custodians(ctx context.Context, wsID string) (map[string]bool, error) {
 	if s.AuthStore == nil || s.Services == nil || s.Services.Project == nil {
 		return nil, errors.New("no project service")
-	}
-	members, err := s.AuthStore.ListMembers(ctx, wsID)
-	if err != nil {
-		return nil, fmt.Errorf("list members of the workspace: %w", err)
-	}
-	owners := map[string]bool{}
-	for _, m := range members {
-		if m != nil && m.Role == platauth.RoleOwner {
-			owners[m.UserID] = true
-		}
 	}
 	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
@@ -85,7 +76,7 @@ func (s *Server) custodians(ctx context.Context, wsID string) (map[string]bool, 
 			return nil, fmt.Errorf("list members of project %s: %w", p.ID, err)
 		}
 		for _, m := range members {
-			if m == nil || m.UserID == "" || owners[m.UserID] {
+			if m == nil || m.UserID == "" {
 				continue
 			}
 			rt, err := s.AuthStore.GetRoleTemplate(ctx, m.WorkspaceID, m.RoleID)
