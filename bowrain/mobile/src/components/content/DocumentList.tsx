@@ -16,6 +16,7 @@ import type { RecentProject } from "../../lib/recentProject";
 import { Chip } from "../explore/parts";
 import { EmptyState } from "../home/parts";
 import { MoreRows, QueryState } from "../List";
+import { useOpenDetail } from "../Pane";
 import { useReadState } from "../../lib/readState";
 
 const DocumentRow = memo(function DocumentRow({
@@ -114,7 +115,11 @@ export function DocumentList({
   const [collections, setCollections] = useState<DocumentCollection[]>([]);
   if (last && last.collections !== collections) setCollections(last.collections);
 
-  const open = useCallback((doc: ProjectDocument) => openDocument(ws, project, doc), [ws, project]);
+  const openDetail = useOpenDetail();
+  const open = useCallback(
+    (doc: ProjectDocument) => openDetail(() => openDocument(ws, project, doc)),
+    [openDetail, ws, project],
+  );
   const renderItem = useCallback(
     ({ item }: { item: ProjectDocument }) => <DocumentRow doc={item} base={base} onOpen={open} />,
     [base, open],

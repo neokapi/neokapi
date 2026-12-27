@@ -12,15 +12,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import {
-  Alert,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import {
@@ -31,6 +23,7 @@ import {
   ZoomOut,
 } from "../../../components/CoordinatesTreemap";
 import { QueryState } from "../../../components/List";
+import { useColumnWidth } from "../../../components/Pane";
 import { useAuth } from "../../../lib/auth";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { languageLabel } from "../../../lib/feed";
@@ -38,6 +31,7 @@ import { reviewCoordinatesKey, reviewPlanKey } from "../../../lib/plan";
 import { useLargeText } from "../../../lib/textScale";
 import { OnlineOnly } from "../../../components/OnlineOnly";
 import { useReadState } from "../../../lib/readState";
+import { readable } from "../../../lib/wide";
 
 /** A point's place as a person reads it: product / channel. */
 function placeOf(coords: Record<string, string> | undefined): string {
@@ -138,7 +132,7 @@ export default function CoordinatesScreen() {
   const scope = { workspace: ws, project };
   const [zoom, setZoom] = useState<string | null>(null);
   const [picked, setPicked] = useState<CoordinateCell | null>(null);
-  const window = useWindowDimensions();
+  const width = useColumnWidth();
   // At the largest text sizes the confirm label wraps over lines a pill
   // would clip, so the button takes rounded corners instead.
   const { large } = useLargeText();
@@ -183,7 +177,7 @@ export default function CoordinatesScreen() {
   // One product needs no zooming: its channels fill the map from the start.
   const only = products.length === 1 ? products[0] : null;
   const zoomed = only ?? (zoom !== null && products.includes(zoom) ? zoom : null);
-  const mapWidth = Math.max(0, window.width - 32);
+  const mapWidth = Math.max(0, width - 32);
   const mapHeight = Math.min(560, Math.round(mapWidth * 1.15));
   const removed = c.changes.filter((ch) => ch.kind === "point_removed");
 
@@ -193,7 +187,7 @@ export default function CoordinatesScreen() {
       <ScrollView
         testID="coordinates-screen"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="pt-2 pb-10"
+        contentContainerClassName={`pt-2 pb-10 ${readable}`}
         refreshControl={<RefreshControl {...pull} />}
       >
         <Text testID="coordinates-lead" className="text-foreground px-5 pb-2 text-sm leading-5">

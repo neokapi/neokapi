@@ -41,7 +41,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   userInterfaceStyle: "automatic",
   ios: {
     bundleIdentifier: "cloud.bowrain.app",
-    supportsTablet: false,
+    // An iPad turns and resizes the window freely (Expo then lists all four
+    // orientations for it). An iPhone stays in portrait (`orientation` above).
+    supportsTablet: true,
     associatedDomains: [`applinks:${webDomain}`, `webcredentials:${webDomain}`],
     infoPlist: {
       // The local stack is plain HTTP; production is HTTPS only.

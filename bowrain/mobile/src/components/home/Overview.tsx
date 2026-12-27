@@ -9,6 +9,7 @@ import { useCallback, useMemo, type ReactElement } from "react";
 import { FlatList, View } from "react-native";
 
 import { QueryState } from "../List";
+import { useOpenDetail } from "../Pane";
 import { WorkspaceCard } from "./HomeCards";
 import { CaughtUpCard, NextUpCard } from "./NextUpCard";
 import { CountsNotice, EmptyState, SectionHeader, SkeletonCards } from "./parts";
@@ -58,6 +59,7 @@ function openWorkspace(w: Workspace) {
 
 export function Overview({ header }: { header?: ReactElement }) {
   const { client } = useAuth();
+  const openDetail = useOpenDetail();
   const workspaces = useQuery({
     queryKey: ["workspaces"],
     queryFn: ({ signal }) => client.with({ signal }).workspaces(),
@@ -85,10 +87,10 @@ export function Overview({ header }: { header?: ReactElement }) {
         workspace={item}
         waiting={summary.byWorkspace.get(item.slug)}
         unknown={unknown}
-        onPress={openWorkspace}
+        onPress={(w) => openDetail(() => openWorkspace(w))}
       />
     ),
-    [summary, unknown],
+    [summary, unknown, openDetail],
   );
 
   // A server without the inbox route (data null) shows the workspaces alone.

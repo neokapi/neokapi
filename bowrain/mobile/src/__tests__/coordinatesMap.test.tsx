@@ -1,5 +1,6 @@
 import { coordinatesFromServer, type ReviewCoordinates } from "@neokapi/bowrain-client";
 import { withTestProviders } from "./testProviders";
+import { IPAD, PHONE, resizeTo } from "./window";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Alert } from "react-native";
 
@@ -115,6 +116,8 @@ describe("your content in context", () => {
 
   it("zooms into a product, opens a tile's collections, and zooms out", async () => {
     mockMap.mockResolvedValue(map(false));
+    // Wide enough for the small product to have its name above its tiles.
+    await resizeTo(IPAD);
     await render(withTestProviders(<CoordinatesScreen />));
     // Zoomed out, a tile zooms into its product rather than opening.
     await fireEvent.press(await screen.findByTestId("coordinates-tile-neokapi-docs"));
@@ -134,6 +137,7 @@ describe("your content in context", () => {
     expect(screen.getByTestId("coordinates-tile-bowrain-app")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("coordinates-product-bowrain"));
     expect(screen.queryByTestId("coordinates-tile-neokapi-docs")).toBeNull();
+    await resizeTo(PHONE);
   });
 
   it("confirms the changes after asking, and offers nothing when settled", async () => {

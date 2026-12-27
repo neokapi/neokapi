@@ -18,7 +18,9 @@ jest.mock("expo-router", () => ({
   router: { push: (...a: unknown[]) => mockPush(...a), dismissTo: jest.fn() },
   Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams,
+  useNavigation: () => mockNavigation,
 }));
+const mockNavigation = { setParams: jest.fn() };
 
 jest.mock("../lib/recentProject", () => ({
   useRecentProject: () => ({ ws: "ws", project: "p", name: "Lens lab" }),

@@ -22,6 +22,7 @@ import {
 import { openText } from "../../../lib/documents";
 import { ageLabel, languageLabel } from "../../../lib/feed";
 import { useOnline } from "../../../lib/online";
+import { readable } from "../../../lib/wide";
 
 /** Where a decision is, in the reader's words. */
 export function statusText(e: LoggedDecision, online: boolean): string {
@@ -86,7 +87,7 @@ export default function ReviewedScreen() {
       <FlatList
         data={entries}
         keyExtractor={(e) => e.vars.id}
-        contentContainerClassName="gap-3 px-4 py-4"
+        contentContainerClassName={`gap-3 px-4 py-4 ${readable}`}
         contentInsetAdjustmentBehavior="automatic"
         ListHeaderComponent={
           locale ? (

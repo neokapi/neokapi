@@ -16,6 +16,7 @@ import { MoreRows, QueryState } from "../List";
 import { FeedCardItem } from "./FeedCard";
 import { openTouched } from "./TouchedLink";
 import { useReadState } from "../../lib/readState";
+import { readable } from "../../lib/wide";
 
 export function FeedList({
   ws,
@@ -86,7 +87,7 @@ export function FeedList({
       sections={sections}
       keyExtractor={(card) => card.key}
       stickySectionHeadersEnabled={false}
-      contentContainerClassName="pb-8"
+      contentContainerClassName={`pb-8 ${readable}`}
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
       onEndReachedThreshold={0.5}

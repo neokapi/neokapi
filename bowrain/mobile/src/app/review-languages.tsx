@@ -11,6 +11,7 @@ import { QueryState } from "../components/List";
 import { EmptyState } from "../components/home/parts";
 import { useAuth } from "../lib/auth";
 import { useReadState } from "../lib/readState";
+import { readable } from "../lib/wide";
 
 export default function ReviewLanguagesPicker() {
   const { client } = useAuth();
@@ -40,7 +41,7 @@ export default function ReviewLanguagesPicker() {
       testID="follow-picker"
       className="bg-background flex-1"
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerClassName="gap-7 pt-4 pb-12"
+      contentContainerClassName={`gap-7 pt-4 pb-12 ${readable}`}
     >
       <Stack.Screen options={{ title: t("Languages you review") }} />
       {groups.length === 0 ? (

@@ -29,6 +29,7 @@ import { RunText, type RunMark } from "./RunText";
 import { TermSheet, type TermStop } from "./TermSheet";
 import { useReadState } from "../lib/readState";
 import { QueryState } from "./List";
+import { readable } from "../lib/wide";
 
 /** The query key of one block's container in one language. */
 export function reviewContainerKey(scope: ProjectScope, blockId: string, locale: string) {
@@ -203,6 +204,7 @@ export function InContextView({
           visible={live}
           animationType="slide"
           presentationStyle="fullScreen"
+          supportedOrientations={["portrait", "portrait-upside-down", "landscape"]}
           onRequestClose={() => setLive(false)}
         >
           <LiveView
@@ -221,7 +223,7 @@ export function InContextView({
         </Modal>
       ) : null}
 
-      <ScrollView ref={scroll} contentContainerClassName="pb-24">
+      <ScrollView ref={scroll} contentContainerClassName={`pb-24 ${readable}`}>
         {large ? header : null}
         <View
           className="gap-3 px-4 pt-4"

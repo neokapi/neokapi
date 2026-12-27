@@ -2,7 +2,7 @@
 // approves, left rejects, up puts the card at the end of the deck. While the
 // card moves it tilts with the drag and a stamp fades in for the direction;
 // crossing the commit distance gives a haptic tick, and a release past it
-// throws the card off the screen. The buttons below the card call the same
+// throws the card out of its pane. The buttons below the card call the same
 // actions through the ref, so the card leaves the same way whichever was used.
 import * as Haptics from "expo-haptics";
 import { useEffect, useImperativeHandle, type ReactNode, type Ref } from "react";
@@ -21,6 +21,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { t } from "@neokapi/i18n-react/runtime";
+
+import { usePaneWidth } from "./Pane";
 
 export type SwipeAction = "approve" | "reject" | "fix" | "later" | "context";
 
@@ -60,7 +62,7 @@ export interface SwipeCardProps {
   ref?: Ref<SwipeCardHandle>;
 }
 
-/** How far a card moves, as a share of the screen width, before a release commits it. */
+/** How far a card moves, as a share of its pane's width, before a release commits it. */
 const COMMIT_SHARE = 0.3;
 const SPRING = { damping: 18, stiffness: 180, mass: 0.9 } as const;
 const FLY_MS = 220;
@@ -79,7 +81,8 @@ export function SwipeCard({
   progress,
   ref,
 }: SwipeCardProps) {
-  const { width, height } = useWindowDimensions();
+  const { height } = useWindowDimensions();
+  const width = usePaneWidth();
   const reduceMotion = useReducedMotion();
   const offX = width * 1.5;
   const offY = height * 1.2;

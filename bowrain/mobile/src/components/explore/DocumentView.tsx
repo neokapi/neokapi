@@ -29,6 +29,7 @@ import { Chip } from "./parts";
 import { useOnline } from "../../lib/online";
 import { MoreRows, QueryState } from "../List";
 import { useNoteShown } from "../../lib/shownData";
+import { readable } from "../../lib/wide";
 
 /** A row counts as on screen when all of it is. */
 const VIEWABLE = { itemVisiblePercentThreshold: 100 };
@@ -165,7 +166,7 @@ function Reading({
         testID="explore-document"
         className="bg-background flex-1"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="pb-10"
+        contentContainerClassName={`pb-10 ${readable}`}
         data={rows}
         keyExtractor={(r) => r.id}
         renderItem={({ item: row }) =>

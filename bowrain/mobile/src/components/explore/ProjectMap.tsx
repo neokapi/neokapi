@@ -14,15 +14,7 @@ import type { Concept, MapTile } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactElement } from "react";
-import {
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
@@ -30,6 +22,7 @@ import { ExploreMap, MapLegend, tileName, toneOutline, useToneColors } from "./E
 import { LensView } from "./LensView";
 import { Chip, KindIcon } from "./parts";
 import { QueryState } from "../List";
+import { useColumnWidth, useOpenDetail } from "../Pane";
 import {
   AxisPicker,
   BandsView,
@@ -91,6 +84,7 @@ function TermSearch({ recent }: { recent: RecentProject }) {
   const scope = { workspace: recent.ws, project: recent.project };
   const found = useTermSearch(scope, q);
   const searching = q.trim().length >= 2;
+  const openDetail = useOpenDetail();
   return (
     <View className="gap-1 px-4">
       <View className="bg-card border-border min-h-11 flex-row items-center gap-2 rounded-xl border px-3">
@@ -120,11 +114,13 @@ function TermSearch({ recent }: { recent: RecentProject }) {
                 testID={`explore-term-${c.id}`}
                 accessibilityRole="button"
                 onPress={() =>
-                  openNode(recent.ws, recent.project, {
-                    kind: "concept",
-                    id: c.id,
-                    label: conceptName(c),
-                  })
+                  openDetail(() =>
+                    openNode(recent.ws, recent.project, {
+                      kind: "concept",
+                      id: c.id,
+                      label: conceptName(c),
+                    }),
+                  )
                 }
                 className={`min-h-11 flex-row items-center gap-2 px-3 py-2.5 active:opacity-70 ${
                   i > 0 ? "border-border border-t" : ""
@@ -197,7 +193,8 @@ export function ProjectMap({
   header?: ReactElement;
 }) {
   const qc = useQueryClient();
-  const { width } = useWindowDimensions();
+  const openDetail = useOpenDetail();
+  const width = useColumnWidth();
   const scope = { workspace: recent.ws, project: recent.project };
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [filters, setFilters] = useState<SliceFilter[]>([]);
@@ -231,7 +228,7 @@ export function ProjectMap({
       return;
     }
     const ref = a?.kind === "open" ? a.ref : a ? undefined : tileRef(tile);
-    if (ref) openNode(recent.ws, recent.project, ref);
+    if (ref) openDetail(() => openNode(recent.ws, recent.project, ref));
   };
   const draw = { tiles, width: mapWidth, height: mapHeight, nameOf, onOpen: open, isDisabled };
   const kind = slice?.axis?.kind ?? "category";
@@ -269,7 +266,9 @@ export function ProjectMap({
           lens={lens}
           filters={filters}
           width={mapWidth}
-          onOpenPeriod={(tile) => openPeriod(recent.ws, recent.project, tile, filters, slice?.axes)}
+          onOpenPeriod={(tile) =>
+            openDetail(() => openPeriod(recent.ws, recent.project, tile, filters, slice?.axes))
+          }
         />
       ) : data && read !== "away" ? (
         <>

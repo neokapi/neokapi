@@ -34,6 +34,7 @@ import {
   proposedByline,
   timeOf,
 } from "../../../../../../lib/feed";
+import { readable } from "../../../../../../lib/wide";
 
 const CARD = "bg-card border-border mx-4 rounded-3xl border p-4";
 
@@ -268,7 +269,7 @@ export default function FeedEntryDetail() {
     <ScrollView
       className="bg-background flex-1"
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerClassName="pt-2 pb-32"
+      contentContainerClassName={`pt-2 pb-32 ${readable}`}
     >
       <Stack.Screen options={{ title: entryTitle(entry, lang) }} />
 

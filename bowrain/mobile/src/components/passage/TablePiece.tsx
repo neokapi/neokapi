@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, type ComponentRef } from "react";
 import { Animated, ScrollView, useColorScheme, useWindowDimensions, View } from "react-native";
 
 import type { Cell, TablePiece as Piece } from "../../lib/passageRows";
+import { useColumnWidth } from "../Pane";
 import { DocumentText, type OpenMarks } from "./UnitText";
 
 /** The space beside a table, the size of its text, and what a cell's own edges take. */
@@ -78,7 +79,8 @@ export function openAt(piece: Piece, widths: readonly number[], room: number): n
 }
 
 export function useTableFrames(translated: boolean) {
-  const { width, fontScale } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
+  const width = useColumnWidth();
   const room = width - 2 * MARGIN;
   const frames = useRef(new Map<string, TableFrame>());
   // The widths belong to one size of screen and of text.
@@ -122,7 +124,7 @@ export function TablePiece({
   asked: string | undefined;
   onOpenMarks: OpenMarks;
 }) {
-  const { width } = useWindowDimensions();
+  const width = useColumnWidth();
   const room = width - 2 * MARGIN;
   const { widths } = frame;
   const stays = staying(piece, widths, room);

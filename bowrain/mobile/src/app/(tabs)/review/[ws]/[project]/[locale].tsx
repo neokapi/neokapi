@@ -17,6 +17,7 @@ import { useCSSVariable } from "uniwind";
 import { QueryState } from "../../../../../components/List";
 import { useAuth } from "../../../../../lib/auth";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
+import { readable } from "../../../../../lib/wide";
 import {
   collectionParam,
   collectionsKey,
@@ -175,6 +176,7 @@ export default function LanguageCollections() {
       <FlatList
         testID="collection-list"
         contentInsetAdjustmentBehavior="automatic"
+        contentContainerClassName={readable}
         data={data?.collections ?? []}
         keyExtractor={(c) => c.collection_id || "-"}
         renderItem={renderItem}

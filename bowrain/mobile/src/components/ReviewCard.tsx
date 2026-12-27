@@ -72,6 +72,7 @@ export function ReviewCard({
   onDetails,
   onWhy,
   reading = "both",
+  besideDocument = false,
 }: {
   card: DeckCard;
   sourceLanguage: string;
@@ -81,6 +82,8 @@ export function ReviewCard({
   where?: string[];
   /** Opens the details sheet; without it the footer is plain text. */
   onDetails?: () => void;
+  /** The document is drawn beside the card, so the sheet holds the details alone. */
+  besideDocument?: boolean;
   /** Opens the "Why this?" sheet: what governs the card's text. */
   onWhy?: () => void;
 }) {
@@ -122,7 +125,9 @@ export function ReviewCard({
       </View>
       {onDetails ? (
         <View className="flex-row items-center gap-1">
-          <Text className="text-primary text-sm font-semibold">In context</Text>
+          <Text className="text-primary text-sm font-semibold">
+            {besideDocument ? t("Details") : t("In context")}
+          </Text>
           <Ionicons name="chevron-forward" size={14} color={muted} />
         </View>
       ) : null}
@@ -251,7 +256,11 @@ export function ReviewCard({
         <Pressable
           testID="card-details"
           accessibilityRole="button"
-          accessibilityLabel={t("This text in context, in {file}", { file })}
+          accessibilityLabel={
+            besideDocument
+              ? t("Details of this text, in {file}", { file })
+              : t("This text in context, in {file}", { file })
+          }
           onPress={onDetails}
           className="border-border flex-row items-center gap-3 border-t px-5 py-3 active:opacity-60"
         >

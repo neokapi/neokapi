@@ -29,6 +29,7 @@ import { reviewPlanKey } from "../../../lib/plan";
 import { ageLabel, languageLabel } from "../../../lib/feed";
 import { contextPlacesAction, planStepLabel } from "../../../lib/labels";
 import { useReadState } from "../../../lib/readState";
+import { readable } from "../../../lib/wide";
 
 /**
  * The plan's step for a level. A server that sends no steps reads as the plan
@@ -453,7 +454,7 @@ export default function ReviewPlanScreen() {
         ref={scroll}
         testID="plan-list"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="pt-3 pb-10"
+        contentContainerClassName={`pt-3 pb-10 ${readable}`}
         refreshControl={<RefreshControl {...pull} />}
       >
         {PLAN_LEVELS.map((level, i) => {

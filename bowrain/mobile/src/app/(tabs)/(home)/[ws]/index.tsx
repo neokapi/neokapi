@@ -24,6 +24,7 @@ import { usePullRefresh } from "../../../../lib/pullRefresh";
 import { useHeldLayout } from "../../../../lib/heldLayout";
 import { useReadState } from "../../../../lib/readState";
 import { routeValue } from "../../../../lib/routeParams";
+import { readable } from "../../../../lib/wide";
 
 // The screen waits for a workspace: a parameter that is a route group's name
 // is no workspace, and leads back to the list.
@@ -106,7 +107,7 @@ function ProjectList({ ws }: { ws: string }) {
       <FlatList
         testID="project-list"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="pt-2 pb-8"
+        contentContainerClassName={`pt-2 pb-8 ${readable}`}
         data={settling ? [] : shown}
         keyExtractor={(p) => p.id}
         renderItem={renderItem}

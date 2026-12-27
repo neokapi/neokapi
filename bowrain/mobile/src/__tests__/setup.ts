@@ -76,6 +76,14 @@ jest.mock("react-native-webview", () => {
   return { WebView };
 });
 
+// A test runs in the window of a phone. The double React Native ships is 750
+// points wide, which is a window with two columns here; a test of that layout
+// sets the width it means (window.ts).
+{
+  const { Dimensions } = require("react-native");
+  Dimensions.set({ window: { ...Dimensions.get("window"), width: 390, height: 844 } });
+}
+
 // The app activates its dictionary before the first render, and a screen reads
 // the active locale to format dates and numbers. Tests start the same way: the
 // device above prefers English, so the source text is active.

@@ -10,14 +10,7 @@ import { trailOf } from "@neokapi/context-explorer/explore/model.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
-import {
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { kindLabel } from "../../../../../../lib/labels";
 
@@ -42,15 +35,17 @@ import {
   useNode,
   useProjectName,
 } from "../../../../../../lib/explore";
+import { useColumnWidth } from "../../../../../../components/Pane";
 import { clearHeldLink } from "../../../../../../lib/exploreLink";
 import { usePullRefresh } from "../../../../../../lib/pullRefresh";
 import { useRecentProject } from "../../../../../../lib/recentProject";
 import { routeValue } from "../../../../../../lib/routeParams";
 import { useNoteShown } from "../../../../../../lib/shownData";
+import { readable } from "../../../../../../lib/wide";
 
 /** A place's files, laid out as a map. */
 function PlaceMap({ ws, project, point }: { ws: string; project: string; point: string }) {
-  const { width } = useWindowDimensions();
+  const width = useColumnWidth();
   const map = useExploreMap({ workspace: ws, project }, point);
   const tiles = map.data?.tiles ?? [];
   const open = (tile: MapTile) => {
@@ -215,7 +210,7 @@ export default function NodeScreen() {
       <ScrollView
         testID="explore-node"
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerClassName="gap-2 pb-10"
+        contentContainerClassName={`gap-2 pb-10 ${readable}`}
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         <Trail steps={steps} />

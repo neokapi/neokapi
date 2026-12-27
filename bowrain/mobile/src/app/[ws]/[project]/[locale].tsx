@@ -1,6 +1,7 @@
 // The review deck for one language. It opens on cards: a stack swiped or
 // tapped to decide, one at a time, each showing the source, the translation
-// or both as the person chose (lib/reading.ts). Pages is the other view:
+// or both as the person chose (lib/reading.ts). A wide window has the text in
+// its document beside the card. Pages is the other view:
 // each component and each document with its waiting translations, reviewed
 // together in place (page.tsx). A decision waits on the device for a few seconds
 // under an Undo bar, then goes to the offline queue and is sent in order.
@@ -28,14 +29,16 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 import { SafeAreaView } from "../../../components/SafeArea";
 
 import { ActionBar } from "../../../components/ActionBar";
-import { ContextSheet } from "../../../components/ContextSheet";
+import { ContextSheet, type InContextActions } from "../../../components/ContextSheet";
+import { InContextView, reviewContainerKey } from "../../../components/InContextView";
+import { Pane } from "../../../components/Pane";
 import { PagesList } from "../../../components/PagesList";
 import { DecisionNotices } from "../../../components/DecisionNotices";
 import { DeskList } from "../../../components/DeskList";
@@ -77,6 +80,7 @@ import { cardId, deckView, mergePages } from "../../../lib/deckView";
 import { opensOnPages } from "../../../lib/pages";
 import { useReading } from "../../../lib/reading";
 import { whereParts } from "../../../lib/where";
+import { deckColumn, isWide, READABLE } from "../../../lib/wide";
 import { useReadState } from "../../../lib/readState";
 import { QueryState, ReadNotice } from "../../../components/List";
 import { useOfflineText } from "../../../components/OfflineLine";
@@ -86,6 +90,8 @@ const PAGE = 50;
 
 /** How many cards wait visibly behind the top one. */
 const STACK = 2;
+
+const NO_CARDS: DeckCard[] = [];
 
 const displayFont = Platform.select({ ios: "ui-serif", default: "serif" });
 
@@ -375,6 +381,38 @@ export default function DeckScreen() {
     setFixing(null);
   };
 
+  const inContext: InContextActions = {
+    loadContainer: (card, signal) =>
+      client.with({ signal }).reviewContainer(scope, card.blockId, card.locale),
+    onApprove: (card) => record(card, "approve"),
+    // The fix sheet opens over the deck, so the context sheet steps aside.
+    onFix: (card) => {
+      setDetails(null);
+      setFixing({ card, mode: "fix", flown: false });
+    },
+    decided: decidedBlocks,
+    loadIndex: (collectionId, signal) => client.with({ signal }).storyIndex(scope, collectionId),
+    loadConcept: (conceptId, signal) => client.with({ signal }).concept(scope.workspace, conceptId),
+  };
+
+  // A wide window shows the card's text in its document, beside the card.
+  const { width } = useWindowDimensions();
+  const column = deckColumn(width);
+  const document = isWide(width) && mode === "cards" && top ? top : null;
+  // The documents of the next cards are read ahead, so a decision brings the
+  // next one up at once.
+  const ahead = document ? behind : NO_CARDS;
+  useEffect(() => {
+    for (const card of ahead) {
+      void qc.prefetchQuery({
+        queryKey: reviewContainerKey(scope, card.blockId, card.locale),
+        queryFn: ({ signal }) =>
+          client.with({ signal }).reviewContainer(scope, card.blockId, card.locale),
+        staleTime: 60_000,
+      });
+    }
+  }, [ahead, qc, scope, client]);
+
   return (
     <SafeAreaView className="bg-background flex-1" edges={["bottom", "left", "right"]}>
       {/* The header takes the page colour, so the deck reads as one surface in both themes. */}
@@ -410,179 +448,216 @@ export default function DeckScreen() {
           headerShadowVisible: false,
         }}
       />
-      <View className="flex-row flex-wrap items-center justify-between gap-2 px-5 pt-2">
-        {!rule && !pinned && (hasPages || chosenView === "pages") ? (
-          <ViewSwitch value={mode} onChange={setView} />
-        ) : null}
-        {mode === "cards" ? (
-          <ReadingToggle value={reading} onChange={setReading} testIDPrefix="deck-reading" />
-        ) : null}
-        {mode === "cards" ? (
-          <CoAuthoredToggle value={coauthored} onChange={setCoAuthored} counts={coCounts} />
-        ) : null}
-      </View>
-      <DecisionNotices
-        scope={scope}
-        locale={locale}
-        loadStanding={(v, signal) => readStanding(client.with({ signal }), v)}
-        onSave={(card, runs, reasons) => record(card, "fix", { runs, reasons })}
-      />
-      {mode === "pages" && pages.data ? (
-        <View className="flex-1 px-5 pt-3">
-          {sample ? (
-            <Text testID="deck-sample" className="text-muted-foreground pb-3 text-sm leading-5">
-              A sample of the pages: one in ten from each channel, and every page with a failing
-              check.
-            </Text>
-          ) : null}
-          <PagesList pages={pages.data} onOpen={openPage} />
-        </View>
-      ) : null}
-      <View className={mode === "pages" && pages.data ? "hidden" : "flex-1"}>
-        <View className="gap-2 px-5 pt-2 pb-1">
-          <View className="flex-row items-center justify-between gap-3">
-            <Text
-              testID="deck-remaining"
-              className="text-foreground text-sm font-semibold"
-              accessibilityLabel={
-                counts
-                  ? t(
-                      "{count, plural, one {1 card here, {total} waiting} other {{count, number} cards here, {total} waiting}}",
-                      { count: view.swipe.length, total: counts.total },
-                    )
-                  : t("{count, plural, one {1 card} other {{count, number} cards}}", {
-                      count: view.swipe.length,
-                    })
-              }
-            >
-              {total > 0
-                ? t("{position} of {total}", {
-                    position: Math.min(reviewed.length + 1, total),
-                    total,
-                  })
-                : ""}
-            </Text>
-            <Text
-              testID="deck-sync"
-              numberOfLines={1}
-              className="text-muted-foreground shrink text-sm"
-            >
-              {!online
-                ? offline
-                : queued > 0
-                  ? t(
-                      "{count, plural, one {Sending 1 decision} other {Sending {count, number} decisions}}",
-                      { count: queued },
-                    )
-                  : ""}
-            </Text>
+      {/* The deck is the second column in both layouts, so the card, its place in
+          a swipe and an open sheet stay as they are while the window is resized. */}
+      <View className="flex-1 flex-row justify-center">
+        {document ? (
+          <View key="document" testID="deck-document" className="border-border flex-1 border-r">
+            <Pane width={width - column}>
+              <InContextView
+                key={cardId(document)}
+                card={document}
+                scope={scope}
+                load={inContext.loadContainer}
+                onApprove={inContext.onApprove}
+                onFix={inContext.onFix}
+                decided={inContext.decided}
+                loadIndex={inContext.loadIndex}
+                loadConcept={inContext.loadConcept}
+              />
+            </Pane>
           </View>
-          <View
-            className="bg-muted h-1 overflow-hidden rounded-full"
-            importantForAccessibility="no"
-          >
-            <View
-              testID="deck-progress"
-              className="from-prism-1 via-prism-3 to-prism-5 h-1 rounded-full bg-linear-to-r"
-              style={{ width: `${total > 0 ? (reviewed.length / total) * 100 : 0}%` }}
-            />
-          </View>
-        </View>
-
-        {unclassified > 0 ? (
-          <Text testID="deck-unclassified" className="text-muted-foreground px-4 pb-2 text-xs">
-            {t(
-              "{count, plural, one {1 more card is being sorted and joins the deck shortly.} other {{count, number} more cards are being sorted and join the deck shortly.}}",
-              { count: unclassified },
-            )}
-          </Text>
         ) : null}
-
-        {!ordered ? (
-          <Text className="text-muted-foreground px-4 pb-2 text-xs">
-            This server does not order the deck. Cards come in queue order.
-          </Text>
-        ) : null}
-
-        <View className="flex-1 px-5 pt-3 pb-6">
-          {read !== "ready" ? (
-            <QueryState query={deck} size="screen" />
-          ) : top ? (
-            <View className="flex-1">
-              {behind
-                .map((c, i) => (
-                  <StackedCard key={cardId(c)} depth={i + 1} progress={drag}>
-                    <ReviewCard
-                      card={c}
-                      sourceLanguage={sourceLanguage}
-                      where={whereOf(c)}
-                      reading={reading}
-                    />
-                  </StackedCard>
-                ))
-                .reverse()}
-              <SwipeCard
-                key={cardId(top)}
-                ref={swipeRef}
-                canApprove={!top.ownWork}
-                onAction={onAction}
-                progress={drag}
-                enterFrom={entering?.id === cardId(top) ? entering.from : null}
-              >
-                <ReviewCard
-                  card={top}
-                  sourceLanguage={sourceLanguage}
-                  where={whereOf(top)}
-                  reading={reading}
-                  onDetails={() => setDetails(top)}
-                  onWhy={() =>
-                    openWhy(
-                      ws,
-                      project,
-                      top.contentKey ? { block: top.contentKey } : { path: top.item },
-                    )
-                  }
-                />
-              </SwipeCard>
+        <View
+          key="deck"
+          testID="deck-column"
+          className={document ? "overflow-hidden" : "max-w-180 flex-1"}
+          style={document ? { width: column } : undefined}
+        >
+          <Pane width={document ? column : Math.min(width, READABLE)}>
+            <View className="flex-row flex-wrap items-center justify-between gap-2 px-5 pt-2">
+              {!rule && !pinned && (hasPages || chosenView === "pages") ? (
+                <ViewSwitch value={mode} onChange={setView} />
+              ) : null}
+              {mode === "cards" ? (
+                <ReadingToggle value={reading} onChange={setReading} testIDPrefix="deck-reading" />
+              ) : null}
+              {mode === "cards" ? (
+                <CoAuthoredToggle value={coauthored} onChange={setCoAuthored} counts={coCounts} />
+              ) : null}
             </View>
-          ) : more ? (
-            <ReadNotice
-              testID="deck-more-away"
-              state="away"
-              title={t("The next cards are not on this phone")}
-              size="screen"
-            />
-          ) : (
-            <EndState
+            <DecisionNotices
               scope={scope}
-              reviewed={reviewed.length}
-              desk={view.desk}
-              canUndo={canUndo}
-              onUndo={onUndo}
-              collectionName={collectionName}
-              coauthored={coauthored}
-              next={next}
-              onNext={openNext}
+              locale={locale}
+              loadStanding={(v, signal) => readStanding(client.with({ signal }), v)}
+              onSave={(card, runs, reasons) => record(card, "fix", { runs, reasons })}
             />
-          )}
+            {mode === "pages" && pages.data ? (
+              <View className="flex-1 px-5 pt-3">
+                {sample ? (
+                  <Text
+                    testID="deck-sample"
+                    className="text-muted-foreground pb-3 text-sm leading-5"
+                  >
+                    A sample of the pages: one in ten from each channel, and every page with a
+                    failing check.
+                  </Text>
+                ) : null}
+                <PagesList pages={pages.data} onOpen={openPage} />
+              </View>
+            ) : null}
+            <View className={mode === "pages" && pages.data ? "hidden" : "flex-1"}>
+              <View className="gap-2 px-5 pt-2 pb-1">
+                <View className="flex-row items-center justify-between gap-3">
+                  <Text
+                    testID="deck-remaining"
+                    className="text-foreground text-sm font-semibold"
+                    accessibilityLabel={
+                      counts
+                        ? t(
+                            "{count, plural, one {1 card here, {total} waiting} other {{count, number} cards here, {total} waiting}}",
+                            { count: view.swipe.length, total: counts.total },
+                          )
+                        : t("{count, plural, one {1 card} other {{count, number} cards}}", {
+                            count: view.swipe.length,
+                          })
+                    }
+                  >
+                    {total > 0
+                      ? t("{position} of {total}", {
+                          position: Math.min(reviewed.length + 1, total),
+                          total,
+                        })
+                      : ""}
+                  </Text>
+                  <Text
+                    testID="deck-sync"
+                    numberOfLines={1}
+                    className="text-muted-foreground shrink text-sm"
+                  >
+                    {!online
+                      ? offline
+                      : queued > 0
+                        ? t(
+                            "{count, plural, one {Sending 1 decision} other {Sending {count, number} decisions}}",
+                            { count: queued },
+                          )
+                        : ""}
+                  </Text>
+                </View>
+                <View
+                  className="bg-muted h-1 overflow-hidden rounded-full"
+                  importantForAccessibility="no"
+                >
+                  <View
+                    testID="deck-progress"
+                    className="from-prism-1 via-prism-3 to-prism-5 h-1 rounded-full bg-linear-to-r"
+                    style={{ width: `${total > 0 ? (reviewed.length / total) * 100 : 0}%` }}
+                  />
+                </View>
+              </View>
+
+              {unclassified > 0 ? (
+                <Text
+                  testID="deck-unclassified"
+                  className="text-muted-foreground px-4 pb-2 text-xs"
+                >
+                  {t(
+                    "{count, plural, one {1 more card is being sorted and joins the deck shortly.} other {{count, number} more cards are being sorted and join the deck shortly.}}",
+                    { count: unclassified },
+                  )}
+                </Text>
+              ) : null}
+
+              {!ordered ? (
+                <Text className="text-muted-foreground px-4 pb-2 text-xs">
+                  This server does not order the deck. Cards come in queue order.
+                </Text>
+              ) : null}
+
+              <View className="flex-1 px-5 pt-3 pb-6">
+                {read !== "ready" ? (
+                  <QueryState query={deck} size="screen" />
+                ) : top ? (
+                  <View className="flex-1">
+                    {behind
+                      .map((c, i) => (
+                        <StackedCard key={cardId(c)} depth={i + 1} progress={drag}>
+                          <ReviewCard
+                            card={c}
+                            sourceLanguage={sourceLanguage}
+                            where={whereOf(c)}
+                            reading={reading}
+                          />
+                        </StackedCard>
+                      ))
+                      .reverse()}
+                    <SwipeCard
+                      key={cardId(top)}
+                      ref={swipeRef}
+                      canApprove={!top.ownWork}
+                      onAction={onAction}
+                      progress={drag}
+                      enterFrom={entering?.id === cardId(top) ? entering.from : null}
+                    >
+                      <ReviewCard
+                        card={top}
+                        sourceLanguage={sourceLanguage}
+                        where={whereOf(top)}
+                        reading={reading}
+                        besideDocument={document !== null}
+                        onDetails={() => setDetails(top)}
+                        onWhy={() =>
+                          openWhy(
+                            ws,
+                            project,
+                            top.contentKey ? { block: top.contentKey } : { path: top.item },
+                          )
+                        }
+                      />
+                    </SwipeCard>
+                  </View>
+                ) : more ? (
+                  <ReadNotice
+                    testID="deck-more-away"
+                    state="away"
+                    title={t("The next cards are not on this phone")}
+                    size="screen"
+                  />
+                ) : (
+                  <EndState
+                    scope={scope}
+                    reviewed={reviewed.length}
+                    desk={view.desk}
+                    canUndo={canUndo}
+                    onUndo={onUndo}
+                    collectionName={collectionName}
+                    coauthored={coauthored}
+                    next={next}
+                    onNext={openNext}
+                  />
+                )}
+              </View>
+            </View>
+
+            {last?.phase === "held" ? (
+              <UndoSnackbar entry={last} online={online} onUndo={onUndo} />
+            ) : null}
+
+            {top && mode === "cards" ? (
+              <ActionBar
+                canApprove={!top.ownWork}
+                canUndo={canUndo}
+                onUndo={onUndo}
+                onAction={(a) => {
+                  if (swipeRef.current) swipeRef.current.swipe(a);
+                  else onAction(a);
+                }}
+              />
+            ) : null}
+          </Pane>
         </View>
       </View>
-
-      {last?.phase === "held" ? (
-        <UndoSnackbar entry={last} online={online} onUndo={onUndo} />
-      ) : null}
-
-      {top && mode === "cards" ? (
-        <ActionBar
-          canApprove={!top.ownWork}
-          canUndo={canUndo}
-          onUndo={onUndo}
-          onAction={(a) => {
-            if (swipeRef.current) swipeRef.current.swipe(a);
-            else onAction(a);
-          }}
-        />
-      ) : null}
 
       <ContextSheet
         card={details}
@@ -592,21 +667,8 @@ export default function DeckScreen() {
           client.with({ signal }).reviewContext(scope, card.blockId, card.locale)
         }
         onClose={() => setDetails(null)}
-        inContext={{
-          loadContainer: (card, signal) =>
-            client.with({ signal }).reviewContainer(scope, card.blockId, card.locale),
-          onApprove: (card) => record(card, "approve"),
-          // The fix sheet opens over the deck, so the context sheet steps aside.
-          onFix: (card) => {
-            setDetails(null);
-            setFixing({ card, mode: "fix", flown: false });
-          },
-          decided: decidedBlocks,
-          loadIndex: (collectionId, signal) =>
-            client.with({ signal }).storyIndex(scope, collectionId),
-          loadConcept: (conceptId, signal) =>
-            client.with({ signal }).concept(scope.workspace, conceptId),
-        }}
+        // The document stands beside the card in a wide window.
+        inContext={document ? undefined : inContext}
       />
 
       <FixSheet

@@ -23,6 +23,7 @@ import { kindLabel } from "../../../../../../lib/labels";
 import { usePullRefresh } from "../../../../../../lib/pullRefresh";
 import { routeValue } from "../../../../../../lib/routeParams";
 import { useReadState } from "../../../../../../lib/readState";
+import { readable } from "../../../../../../lib/wide";
 
 const PAGE = 50;
 
@@ -134,7 +135,7 @@ export default function Touched() {
         contentInsetAdjustmentBehavior="automatic"
         data={shown}
         keyExtractor={(it, i) => `${it.ref.kind}:${it.ref.id}:${i}`}
-        contentContainerClassName="gap-3 pb-10"
+        contentContainerClassName={`gap-3 pb-10 ${readable}`}
         refreshing={pull.refreshing}
         onRefresh={pull.onRefresh}
         onEndReachedThreshold={0.5}

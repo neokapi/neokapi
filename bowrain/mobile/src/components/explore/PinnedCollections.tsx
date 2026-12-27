@@ -11,6 +11,7 @@ import { useCSSVariable } from "uniwind";
 
 import { KindIcon } from "./parts";
 import { QueryState } from "../List";
+import { useOpenDetail } from "../Pane";
 import { pinnedKey, usePinned, usePinnedChanges } from "../../lib/pinned";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import type { RecentProject } from "../../lib/recentProject";
@@ -29,6 +30,7 @@ function kindsOf(c: PinnedCollection): { kind: ShelfKind; count: number }[] {
 
 function CollectionCard({ c, recent }: { c: PinnedCollection; recent: RecentProject }) {
   const muted = String(useCSSVariable("--color-muted-foreground"));
+  const openDetail = useOpenDetail();
   const kinds = kindsOf(c);
   const updated = c.updated_at ? new Date(c.updated_at).toLocaleDateString(activeLocale()) : "";
   return (
@@ -36,10 +38,12 @@ function CollectionCard({ c, recent }: { c: PinnedCollection; recent: RecentProj
       testID={`pinned-collection-${c.id}`}
       accessibilityRole="button"
       onPress={() =>
-        router.push({
-          pathname: "/pinned/[ws]/[project]/[cid]",
-          params: { ws: recent.ws, project: recent.project, cid: c.id },
-        })
+        openDetail(() =>
+          router.push({
+            pathname: "/pinned/[ws]/[project]/[cid]",
+            params: { ws: recent.ws, project: recent.project, cid: c.id },
+          }),
+        )
       }
       className="bg-card border-border mx-4 min-h-20 gap-2 rounded-2xl border p-4 active:opacity-70"
     >

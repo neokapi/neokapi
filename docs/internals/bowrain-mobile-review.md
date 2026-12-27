@@ -759,6 +759,30 @@ the action bar. Its route, `/:ws/:project/:locale`, and the Home routes keep
 their paths, so a link to a deck or a project opens the same screen as
 before, with the tabs beneath it.
 
+### A wide window
+
+A window of 700 points or more has two columns (`src/lib/wide.ts`). The width
+decides, never the device, so an iPad in a narrow split view has the phone's
+layout, and a layout changes while the window is resized.
+
+- The review deck has the card's text in its document on the left, and the card
+  with its decisions on the right. A decision made in the document moves the
+  deck on, as one on the card does. The sheet of a card holds the details alone.
+- Home, Content and Context have their first screen as a list on the left, and
+  the tab's stack on the right (`src/components/SplitLayout.tsx`). A row of the
+  list takes the place of what the detail shows. Home has the activity of the
+  project opened last beside the workspaces until something is opened.
+- Every other screen is one column of at most 720 points in the middle.
+
+The stack and the deck keep their place in the tree in both layouts, so an open
+document, a half-written correction and its reason stay while the window is
+resized or the device is turned. What a pane holds measures itself by the pane
+(`usePaneWidth`), not by the window. An iPad puts a stack's Back button in the
+row of its tab bar and leaves it out beside a list, so the detail draws its own.
+
+`supportsTablet` in `app.config.ts` is part of the native fingerprint: an update
+over the air reaches a build that has it only from a commit that has it too.
+
 Review is a tab of its own because the question a reviewer opens the app
 with is what is waiting for them, and Home answers it one project at a time.
 The server answers it in one request; the app neither sums nor sorts.
