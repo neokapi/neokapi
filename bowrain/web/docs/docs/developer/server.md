@@ -39,7 +39,7 @@ In the tables below, an address that starts with `…` starts with
 
 ### Sign in {#sign-in}
 
-Send an [API token](/server/members-and-roles#api-tokens) with each request, as
+Send an [API token](/server/permissions#api-tokens) with each request, as
 `Authorization: Bearer <token>`. The MCP endpoint takes the same token.
 
 - A token works in the workspace it was created in. Any other workspace returns

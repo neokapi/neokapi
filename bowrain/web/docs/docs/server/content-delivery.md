@@ -22,7 +22,7 @@ archived or deleted. The workspace itself can stay private, and so can its other
 projects.
 
 An owner or an admin of the workspace turns it on through the API, or somebody whose
-[role in the project](/server/members-and-roles#project-role-templates) allows them to
+[role in the project](/server/permissions#project-role-templates) allows them to
 manage it:
 
 ```bash
