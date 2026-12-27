@@ -222,7 +222,7 @@ func ExtractToBlockStore(
 	}
 	if stamper == nil {
 		return stats, errors.New("project: extract to block store: nil stamper: an unstamped store " +
-			"reads as drifted forever, so extraction refuses rather than write one")
+			"reads as drifted forever, so extraction stops rather than write one")
 	}
 
 	sess, err := store.Begin(ctx)
@@ -357,7 +357,7 @@ func ExtractToBlockStore(
 	if recorder, ok := stamper.(CoordinateRecorder); ok && pctx.Project != nil {
 		if cerr := recorder.RecordFileCoordinates(ctx, pctx.Project); cerr != nil {
 			stats.Warnings = append(stats.Warnings, fmt.Sprintf(
-				"could not record where each file sits: %v. The map resolves each file's point when asked, which is slower", cerr))
+				"could not record where each file sits: %v. The map resolves each file's point on request, which is slower", cerr))
 		}
 	}
 

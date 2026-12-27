@@ -152,7 +152,7 @@ func place(d *jsonobject.Doc, i int, path string) (*jsonobject.Object, []string,
 	for _, k := range keys {
 		if k == "" || strings.HasSuffix(k, "]") {
 			return nil, nil, format.StructureErrorf(i, format.StructureUnsupported,
-				"%s names a value in an array or an empty key; a block is added only as a member of an object", path)
+				"%s is a value in an array or an empty key; a block is added only as a member of an object", path)
 		}
 	}
 	if m := o.Member(keys[0]); m != nil {

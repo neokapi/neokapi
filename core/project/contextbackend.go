@@ -44,7 +44,7 @@ func (c *ContextBackend) Kind() string {
 func (c *ContextBackend) Shared() bool { return c.Kind() != ContextBackendLocal }
 
 // ErrContextBlock refuses a recipe that still carries a `context:` block.
-var ErrContextBlock = errors.New("context: is no longer a key of kapi.yaml. Remove the context: block; the server: block decides where the project's context is shared")
+var ErrContextBlock = errors.New("context: is no longer a key of kapi.yaml. Remove the context: block; the server: block sets where the project's context is shared")
 
 // ContextVenue is the Bowrain project a server backend shares a project's
 // context with, as the recipe's `server:` block names it.
@@ -106,7 +106,7 @@ func ReadContextVenue(recipePath string) (ContextVenue, error) {
 	}
 	if strings.TrimSpace(v.URL) == "" {
 		return ContextVenue{}, fmt.Errorf(
-			"the context is shared with the project `%s.url` names, and the `%s:` block in %s has no url",
+			"the context is shared with the project in `%s.url`, and the `%s:` block in %s has no url",
 			ContextBackendVenue, ContextBackendVenue, recipePath)
 	}
 	return v, nil

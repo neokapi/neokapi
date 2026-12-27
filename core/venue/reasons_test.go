@@ -34,7 +34,7 @@ func TestCheckDecisionInput(t *testing.T) {
 	err := CheckDecisionInput("", []string{"tone", "x"})
 	require.NotNil(t, err)
 	assert.Equal(t, "reasons", err.Field)
-	assert.Equal(t, `"x" is not a reason: want one of wrong_term, meaning, tone, placeholder, grammar, review_policy`, err.Message)
+	assert.Equal(t, `"x" is not a reason: expected one of wrong_term, meaning, tone, placeholder, grammar, review_policy`, err.Message)
 
 	long := strings.Repeat("é", MaxDecisionNote+1)
 	err = CheckDecisionInput(long, nil)

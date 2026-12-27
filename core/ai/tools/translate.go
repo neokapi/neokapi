@@ -602,7 +602,7 @@ type AITranslateConfig struct {
 	// translation depend on text that is not the block, so an edit to one string
 	// re-translates its neighbours. That is correct, and it is not free, which is
 	// why it is opt-in.
-	Context string `json:"context,omitempty" schema:"title=Context,description=What the model is told about a block besides the block itself,enum=none|key|neighbours,default=key,group=prompt"`
+	Context string `json:"context,omitempty" schema:"title=Context,description=What the model receives about a block besides the block itself,enum=none|key|neighbours,default=key,group=prompt"`
 
 	// ContextWindow is how many blocks either side to send when Context is
 	// `neighbours`.

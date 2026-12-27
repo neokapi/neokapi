@@ -196,7 +196,7 @@ func (p *Projector) RecordEdits(ctx context.Context, edits []Edit) ([]string, er
 func (p *Projector) recordEdits(ctx context.Context, edits []Edit, expect []workspace.Expect) ([]string, error) {
 	for _, e := range edits {
 		if e.Doc.Key == "" {
-			return nil, errors.New("projector: an edit names no document")
+			return nil, errors.New("projector: an edit has no document")
 		}
 		if len(e.Transitions) == 0 && !e.whole() {
 			return nil, errors.New("projector: an edit with no transitions records nothing")

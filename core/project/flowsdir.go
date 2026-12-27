@@ -154,7 +154,7 @@ func LoadDirFlow(dir, name string) (*DirFlow, error) {
 // root: a flows directory that resolves outside root is refused.
 func LoadDirFlowIn(root, dir, name string) (*DirFlow, error) {
 	if dir == "" {
-		return nil, fmt.Errorf("project: no flow %q: kapi.yaml names no flows_dir: %w", name, os.ErrNotExist)
+		return nil, fmt.Errorf("project: no flow %q: kapi.yaml has no flows_dir: %w", name, os.ErrNotExist)
 	}
 	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return nil, fmt.Errorf("project: flow name %q is not a file name: %w", name, os.ErrNotExist)
@@ -303,7 +303,7 @@ func checkDirFlowPaths(data []byte, path string) error {
 			where = fmt.Sprintf("step %d (%s)", i+1, step.Tool)
 		}
 		return fmt.Errorf(
-			"project: flow %s: %s names %s path. A flow's steps take no paths: a run takes its files from the collections in kapi.yaml, or from --input",
+			"project: flow %s: %s has %s path. A flow's steps take no paths: a run takes its files from the collections in kapi.yaml, or from --input",
 			path, where, key)
 	}
 	return nil

@@ -24,5 +24,5 @@ func SourceLanguage(formatName string, declared model.LocaleID, blocks []*model.
 	if len(blocks) == 0 {
 		return "", nil
 	}
-	return "", fmt.Errorf("%s writer: the file has to state its source language, and the content names none", formatName)
+	return "", fmt.Errorf("%s writer: the file needs its source language, and the content has none", formatName)
 }

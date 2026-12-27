@@ -24,7 +24,7 @@ func TestApplyEditsDescriptionNamesWhatAnAgentNeeds(t *testing.T) {
 	apply := desc["apply_edits"]
 	require.NotEmpty(t, apply)
 	for _, want := range []string{"set_content", "replace_text", "set_attribute", "mark", "remove_edition", "insert_block",
-		"gate_failed", "rewrite the wording in them", "only a person can override", "Several operations may name one block",
+		"gate_failed", "rewrite the wording in them", "only a person can override", "Several operations may change one block",
 		`if_match "absent"`, "run check_file after a native write"} {
 		assert.Contains(t, apply, want)
 	}

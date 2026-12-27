@@ -297,7 +297,7 @@ func (v *blockView) apply(ops ...change.Op) {
 	env := change.BlockEnv{Actor: change.Actor{Kind: change.ActorTool, Name: v.tool}, Guards: change.Report}
 	for _, r := range change.ApplyBlock(v.b, ops, env) {
 		if r.Status == change.OpRefused {
-			v.err = fmt.Errorf("block %q: %s %s refused: %w", v.b.ID, r.Op, editionText(r.At), r.Error)
+			v.err = fmt.Errorf("block %q: %s %s rejected: %w", v.b.ID, r.Op, editionText(r.At), r.Error)
 			return
 		}
 	}

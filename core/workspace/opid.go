@@ -139,7 +139,7 @@ type AmbiguousOpIDError struct {
 }
 
 func (e *AmbiguousOpIDError) Error() string {
-	return fmt.Sprintf("%q names %d operations (%s): type more of the id",
+	return fmt.Sprintf("%q matches %d operations (%s): type more of the id",
 		e.Prefix, len(e.Candidates), strings.Join(e.Candidates, ", "))
 }
 

@@ -465,8 +465,8 @@ func halvesPassedOver(ix *seqIndex, s *findSpan, repl []model.Run) *Error {
 		it = "them"
 	}
 	return &Error{Code: CodeGuard, Subcode: SubcodeCodesChanged, Expected: strings.Join(halves, " "),
-		Message: fmt.Sprintf("the find passes over %s without naming %s, and the replacement leaves %s out, which leaves a paired code unbalanced: "+
-			"name each code by its token in the find, and in the replacement where it belongs, or send a find of text alone",
+		Message: fmt.Sprintf("the find passes over %s without the token for %s, and the replacement leaves %s out, which leaves a paired code unbalanced: "+
+			"write each code as its token in the find, and in the replacement where it belongs, or send a find of text alone",
 			strings.Join(halves, ", "), it, it)}
 }
 

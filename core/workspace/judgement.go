@@ -46,7 +46,7 @@ func DecodeJudgement(data []byte) ([]string, error) {
 	}
 	for _, id := range body.Judged {
 		if !ValidOpID(id) {
-			return nil, fmt.Errorf("workspace: a judgement names %q, which is not an operation id", id)
+			return nil, fmt.Errorf("workspace: a judgement has %q, which is not an operation id", id)
 		}
 	}
 	return body.Judged, nil

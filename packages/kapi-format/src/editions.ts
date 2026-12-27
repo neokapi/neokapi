@@ -137,9 +137,9 @@ export function parseFile(input: unknown): File {
   if (value === null || typeof value !== "object") {
     throw new Error("kbf: decode: not a JSON object");
   }
-  if (!value.kind) throw new Error(`kbf: missing kind (want "${ReadableKinds[0]}")`);
+  if (!value.kind) throw new Error(`kbf: missing kind (expected "${ReadableKinds[0]}")`);
   if (!(ReadableKinds as readonly string[]).includes(value.kind)) {
-    throw new Error(`kbf: unexpected kind "${value.kind}" (want "${ReadableKinds[0]}")`);
+    throw new Error(`kbf: unexpected kind "${value.kind}" (expected "${ReadableKinds[0]}")`);
   }
   const major = majorOf(value.schemaVersion);
   if (major === null) throw new Error(`kbf: invalid schemaVersion "${value.schemaVersion}"`);

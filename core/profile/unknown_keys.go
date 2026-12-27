@@ -118,7 +118,7 @@ func walkKeys(node *yaml.Node, t reflect.Type, path string, found *[]ProfileProb
 				*found = append(*found, ProfileProblem{
 					Code:  CodeUnknownKey,
 					Field: joinKey(path, key.Value),
-					Message: fmt.Sprintf("key \"severity\" (line %d) is ignored: a pattern rule reports unless it says "+
+					Message: fmt.Sprintf("key \"severity\" (line %d) is ignored: a pattern rule reports unless it has "+
 						"`fails: true`, which makes it fail a check", key.Line),
 					Warning: true,
 				})
@@ -128,7 +128,7 @@ func walkKeys(node *yaml.Node, t reflect.Type, path string, found *[]ProfileProb
 				*found = append(*found, ProfileProblem{
 					Code:  CodeUnknownKey,
 					Field: joinKey(path, key.Value),
-					Message: fmt.Sprintf("key \"severity\" (line %d) is ignored: a rule fails a check unless it says "+
+					Message: fmt.Sprintf("key \"severity\" (line %d) is ignored: a rule fails a check unless it has "+
 						"`advisory: true`, which makes it report only", key.Line),
 					Warning: true,
 				})

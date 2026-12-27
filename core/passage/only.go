@@ -84,7 +84,7 @@ func (o *Only) validate(q Request) error {
 
 // noStanding is the refusal of a standing asked of a document's own edition.
 func noStanding() *change.Error {
-	return invalid("only/standing", "how a text stands is asked of a translation; name an edition")
+	return invalid("only/standing", "standing applies to a translation; give an edition")
 }
 
 // Keeps reports whether o keeps b, shown in edition. A nil Only keeps every

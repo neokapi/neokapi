@@ -200,7 +200,7 @@ func TestContextFilesValidateAgainstTheRecipe(t *testing.T) {
 		"negative":         {"ui/.kapictx.yaml", "max_lines: -1", "max_lines"},
 		"no matcher":       {"ui/strings.json.kapictx.yaml", "blocks:\n  - kind: tab", "blocks[0]: name the blocks"},
 		"says nothing":     {"ui/strings.json.kapictx.yaml", "blocks:\n  - keys: [a]", "state a fact"},
-		"plural channels":  {"ui/strings.json.kapictx.yaml", "blocks:\n  - keys: [a]\n    channels: [app/mobile]", "names one point"},
+		"plural channels":  {"ui/strings.json.kapictx.yaml", "blocks:\n  - keys: [a]\n    channels: [app/mobile]", "a context file has one point"},
 		"empty signal":     {"ui/strings.json.kapictx.yaml", "blocks:\n  - signals: {androidxml.product: \"\"}\n    kind: tab", "an empty glob"},
 	} {
 		t.Run(name, func(t *testing.T) {

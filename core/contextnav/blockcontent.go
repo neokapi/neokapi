@@ -109,7 +109,7 @@ func (n *nav) previousVersions(ctx context.Context, b *blockstore.Block, off int
 		return shelf, nil
 	}
 	if b.ID == "" {
-		shelf.Note = "The block has no structural key, so no version chain names it."
+		shelf.Note = "The block has no structural key, so it is in no version chain."
 		return shelf, nil
 	}
 	want := off + n.limit + versionLookahead
@@ -161,7 +161,7 @@ func (n *nav) previousVersions(ctx context.Context, b *blockstore.Block, off int
 	if len(versions) >= want {
 		shelf.Floor = true
 	}
-	shelf.Note = "Approved answers the content memory holds for this block, newest first."
+	shelf.Note = "Approved translations the content memory holds for this block, newest first."
 	return shelf, nil
 }
 

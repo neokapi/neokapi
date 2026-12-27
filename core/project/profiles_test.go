@@ -107,7 +107,7 @@ func TestKapiProject_ResolveChannel_Errors(t *testing.T) {
 		{
 			"an unknown profile names the declared profiles",
 			"acme/docs",
-			[]string{`names profile "acme"`, "bowrain, neokapi"},
+			[]string{`uses profile "acme"`, "bowrain, neokapi"},
 		},
 		{
 			"a profile that does not declare that channel says so",

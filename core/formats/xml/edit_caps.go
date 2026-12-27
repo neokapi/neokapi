@@ -65,7 +65,7 @@ func (w *Writer) WriteAttr(seq []model.Run, at int, name, value string) ([]model
 	case strings.ContainsRune(data[a.ValueStart:a.ValueEnd], inlineAttrRefOpen):
 		return nil, fmt.Errorf("the %s attribute is content of a block of its own; edit that block", name)
 	case !recorded:
-		return nil, fmt.Errorf("the reader reads the %s attribute as an instruction (an xml: or ITS attribute, or one a rule of the format's configuration or the document's ITS rules names), so a change to it would change what the next read extracts", name)
+		return nil, fmt.Errorf("the reader reads the %s attribute as an instruction (an xml: or ITS attribute, or one in a rule of the format's configuration or of the document's ITS rules), so a change to it would change what the next read extracts", name)
 	}
 	if err := xmlesc.CheckText(value); err != nil {
 		return nil, err

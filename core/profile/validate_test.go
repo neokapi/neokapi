@@ -114,7 +114,7 @@ func TestValidateProfile_EmptyTerms(t *testing.T) {
 		{Term: "Globex", Competitor: true},
 	})
 	fields := problemFields(ValidateProfile(p))
-	const empty = "the rule names neither a term to avoid nor a replacement to use"
+	const empty = "the rule has neither a term to avoid nor a replacement to use"
 	assert.Equal(t, empty, fields["terms[0].term"])
 	assert.Equal(t, empty, fields["terms[1].term"])
 	assert.NotContains(t, fields, "terms[2].term")

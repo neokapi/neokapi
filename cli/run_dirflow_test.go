@@ -93,7 +93,7 @@ steps:
 
 	out, err := runRunCmd(t, processOnlyApp(t), recipe, "guard", "--target-lang", "nb")
 	require.Error(t, err, out)
-	assert.Contains(t, err.Error(), "names an input path")
+	assert.Contains(t, err.Error(), "has an input path")
 	assert.Contains(t, err.Error(), "--input")
 }
 

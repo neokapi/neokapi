@@ -247,6 +247,6 @@ steps:
 
 	err := runProjectFlowCmd(t, a, "pseudo", recipe, "", "qps")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "names an input path")
+	assert.Contains(t, err.Error(), "has an input path")
 	assert.Contains(t, err.Error(), "--input")
 }

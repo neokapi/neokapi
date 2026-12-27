@@ -112,19 +112,19 @@ func (c Change) Validate() error {
 	switch c.Kind {
 	case ChangeMove:
 		if c.Collection == "" || c.To == "" {
-			return errors.New("a move names a collection and the point it moves to")
+			return errors.New("a move needs a collection and the point it moves to")
 		}
 	case ChangeVoice:
 		if c.Profile == "" || c.Voice == "" {
-			return errors.New("a voice change names a profile (or defaults) and a voice")
+			return errors.New("a voice change needs a profile (or defaults) and a voice")
 		}
 	case ChangeTermRule:
 		if c.Term == "" || c.Replacement == "" {
-			return errors.New("a term rule names a term and its replacement")
+			return errors.New("a term rule needs a term and its replacement")
 		}
 	case ChangeConstraint:
 		if c.Constraint == nil {
-			return errors.New("a constraint change names the constraint")
+			return errors.New("a constraint change needs the constraint")
 		}
 	default:
 		return fmt.Errorf("unknown change kind %q: use move, voice or term_rule", c.Kind)

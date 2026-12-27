@@ -72,7 +72,7 @@ func (c *Config) Schema() *schema.FormatSchema {
 						"rule_types takes INLINE, TEXTUNIT, GROUP, EXCLUDE, INCLUDE, PRESERVE_WHITESPACE and ATTRIBUTES_ONLY. " +
 						"conditions is an [attribute, operator, value] test, or a list of them that must all hold; " +
 						"the operator is EQUALS, NOT_EQUALS or MATCHES, and the value may be a list. " +
-						"id_attributes names the attributes that identify the element. " +
+						"id_attributes lists the attributes that identify the element. " +
 						"translatable_attributes, writable_localizable_attributes and read_only_localizable_attributes " +
 						"list attributes, or map each to the conditions under which it applies.",
 				},

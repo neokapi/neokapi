@@ -109,7 +109,7 @@ func (b *LocalBackend) Blob(ctx context.Context, digest string) ([]byte, error) 
 		return nil, fmt.Errorf("workspace: read blob %s: %w", digest, err)
 	}
 	if BlobAddress(data) != digest {
-		return nil, fmt.Errorf("workspace: blob %s does not hold the bytes its address names", digest)
+		return nil, fmt.Errorf("workspace: blob %s does not hold the bytes its address stands for", digest)
 	}
 	return data, nil
 }

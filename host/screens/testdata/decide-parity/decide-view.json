@@ -5,7 +5,7 @@
     {
       "kind": "disagreement",
       "question": "Which one holds?",
-      "reason": "These rules say different things about the same word. Choose one, and the others are set aside.",
+      "reason": "These rules differ on the same word. Choose one, and the others are set aside.",
       "sentence": "",
       "label": "utilise",
       "avoided": 1,

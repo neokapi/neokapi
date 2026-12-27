@@ -235,7 +235,7 @@ func (l DirLayout) Locate(_ context.Context, doc string) (Doc, error) {
 // leaves root, or names no file, is refused.
 func ResolvePath(root, doc string) (ref, path, entry string, err error) {
 	if doc == "" {
-		return "", "", "", &change.Error{Code: change.CodeInvalid, Field: "at/doc", Message: "the reference names no document"}
+		return "", "", "", &change.Error{Code: change.CodeInvalid, Field: "at/doc", Message: "the reference has no document"}
 	}
 	rel, entry := splitEntry(root, doc)
 	clean := filepath.Clean(filepath.FromSlash(rel))

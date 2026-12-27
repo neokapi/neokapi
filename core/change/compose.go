@@ -231,15 +231,15 @@ func (w *workset) movedSelection(st *edState, sel Selection, field string) (star
 // changed.
 func (w *workset) overlap(earlier int, field, did string) *Error {
 	return &Error{Code: CodeGuard, Subcode: SubcodeOverlap, Field: field,
-		Message: fmt.Sprintf("operation %d names a position in text operation %d %s; positions name the edition as the change set found it, "+
-			"so send the two changes as one operation, or name this text by find", w.index(w.at), w.index(earlier), did)}
+		Message: fmt.Sprintf("operation %d has a position in text operation %d %s; positions refer to the edition as the change set found it, "+
+			"so send the two changes as one operation, or select this text with find", w.index(w.at), w.index(earlier), did)}
 }
 
 // pathOverlap is the refusal of a path through content an earlier operation
 // replaced whole.
 func (w *workset) pathOverlap(earlier int, field string) *Error {
 	return &Error{Code: CodeGuard, Subcode: SubcodeOverlap, Field: field,
-		Message: fmt.Sprintf("operation %d names a path into content operation %d replaced whole; a path names the edition as the change set found it, "+
+		Message: fmt.Sprintf("operation %d has a path into content operation %d replaced whole; a path refers to the edition as the change set found it, "+
 			"so send the two changes as one operation", w.index(w.at), w.index(earlier))}
 }
 

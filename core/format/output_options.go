@@ -147,7 +147,7 @@ func (o *OutputOptions) setOption(key string, value any) error {
 	case "encoding":
 		o.Encoding = s
 	default:
-		return fmt.Errorf("output.%s: unknown output option (want bom, newline, or encoding)", key)
+		return fmt.Errorf("output.%s: unknown output option (expected bom, newline, or encoding)", key)
 	}
 	return nil
 }

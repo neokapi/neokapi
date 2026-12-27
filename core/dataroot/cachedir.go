@@ -33,12 +33,12 @@ func PrepareCacheDir(env, dir, checkout string) (string, error) {
 	// itself is seen by checkPrivateDir below rather than followed here.
 	resolved := filepath.Join(NormalizePath(filepath.Dir(dir)), filepath.Base(dir))
 	if UnderTest() && !within(NormalizePath(os.TempDir()), resolved) {
-		return "", fmt.Errorf("%s names %s, outside the temporary directory a test binary writes in", env, dir)
+		return "", fmt.Errorf("%s is %s, outside the temporary directory a test binary writes in", env, dir)
 	}
 	if checkout != "" {
 		tree := workTreeOf(NormalizePath(checkout))
 		if within(tree, resolved) {
-			return "", fmt.Errorf("%s names %s, inside the checkout %s; name a directory outside the checkout", env, dir, tree)
+			return "", fmt.Errorf("%s is %s, inside the checkout %s; set a directory outside the checkout", env, dir, tree)
 		}
 	}
 	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
@@ -50,7 +50,7 @@ func PrepareCacheDir(env, dir, checkout string) (string, error) {
 	// user owns, with no group or other access. One someone else prepared is
 	// refused, not repaired.
 	if err := checkPrivateDir(dir); err != nil {
-		return "", fmt.Errorf("%s is refused: %w", env, err)
+		return "", fmt.Errorf("%s cannot be used: %w", env, err)
 	}
 	return dir, nil
 }

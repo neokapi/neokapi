@@ -39,7 +39,7 @@ const STUDIO = digestItem({
     rejected: ["business"],
     rejected_count: 2,
     within: "docs/",
-    line: 'docs/ says "studio" 41 times and "business" twice',
+    line: 'docs/ uses "studio" 41 times and "business" twice',
   },
   established_at: ago(20),
   how: ["merged in #412", "your correction in docs/billing.md"],
@@ -77,7 +77,7 @@ const RECORDING = digestItem({
     rejected: ["take"],
     rejected_count: 6,
     within: "docs/",
-    line: 'docs/ says "recording" 11 times and "take" 6 times',
+    line: 'docs/ uses "recording" 11 times and "take" 6 times',
   },
 });
 
@@ -267,8 +267,7 @@ export const SAMPLE_DIGEST: ContextDigest = {
     {
       sides: [SAMPLE_LOG_IN, SAMPLE_SIGN_IN],
       by_evidence: false,
-      reason:
-        "These rules say different things about the same word. Choose one, and the others are set aside.",
+      reason: "These rules differ on the same word. Choose one, and the others are set aside.",
     },
   ],
   established: [],

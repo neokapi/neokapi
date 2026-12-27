@@ -33,12 +33,12 @@ export interface ChangeSet {
   /** apply (the default), or preview: compute and check, write nothing */
   mode?: ChangeMode;
   /**
-   * enforce (the default): a failing finding the change introduces refuses it;
-   * report: the change lands with its findings
+   * enforce (the default): a change that introduces a failing finding is
+   * rejected; report: the change lands with its findings
    */
   gate?: ChangeGate;
   /**
-   * refuse a derived-edition write, or a decision, whose authoritative edition
+   * reject a derived-edition write, or a decision, whose authoritative edition
    * moved since it was read
    */
   require_basis?: boolean;
@@ -47,9 +47,9 @@ export interface ChangeSet {
   /** where the wording behind the change was seen */
   evidence?: ChangeEvidence[];
   /**
-   * the operations, applied in order; a position names the content as read, and
-   * an empty list changes nothing. Several operations may name one block, each
-   * sending the rev you read, since every if_match is checked against the
+   * the operations, applied in order; a position refers to the content as read,
+   * and an empty list changes nothing. Several operations may change one block,
+   * each sending the rev you read, since every if_match is checked against the
    * content the change set began with
    */
   ops: ChangeOp[];
@@ -183,7 +183,7 @@ export interface ReplaceTextOp {
    */
   path?: RunPath;
   /**
-   * the replacements, each naming its text by find, by start and end, or by
+   * the replacements, each selecting its text by find, by start and end, or by
    * range
    *
    * @minItems 1
@@ -272,7 +272,7 @@ export interface AnnotateOp {
   if_match?: string;
   /** the annotation type, such as note, entity or term */
   type: string;
-  /** the annotation's id; omitted mints one and the result names it */
+  /** the annotation's id; omitted mints one and the result contains it */
   id?: string;
   /** where in the edition it applies; omitted is the whole block */
   anchor?: ChangeAnchor;
@@ -299,7 +299,7 @@ export interface InsertBlockOp {
   after?: string;
   /** the key of the block the new one precedes */
   before?: string;
-  /** the new block's key, where the format names blocks by key */
+  /** the new block's key, where the format has a key for each block */
   name?: string;
   /** the new block's content per edition key */
   editions: Record<string, EditionContent>;
@@ -346,7 +346,7 @@ export interface DecideOp {
   if_match: string;
   /**
    * the revision of the authoritative edition you read beside the edition you
-   * decide on; under require_basis a decision is refused when it moved
+   * decide on; under require_basis a decision is rejected when it moved
    *
    * @pattern ^r:[0-9a-f]{16}$
    */
@@ -522,7 +522,7 @@ export type TextEdit = {
   path?: RunPath;
   /**
    * the text to match, in placeholder form: inline codes have zero width unless
-   * a <x id="…"/> token names one
+   * a <x id="…"/> token stands for one
    */
   find?: string;
   /**
@@ -539,8 +539,8 @@ export type TextEdit = {
   /** a span between run positions */
   range?: RunRange;
   /**
-   * the replacement text; after a find that names a code by its token,
-   * placeholder text naming the codes it keeps
+   * the replacement text; after a find with a code token, placeholder text with
+   * the tokens of the codes it keeps
    */
   text: string;
 } & (
@@ -563,7 +563,7 @@ export type TextSelection = {
   path?: RunPath;
   /**
    * the text to match, in placeholder form: inline codes have zero width unless
-   * a <x id="…"/> token names one
+   * a <x id="…"/> token stands for one
    */
   find?: string;
   /**

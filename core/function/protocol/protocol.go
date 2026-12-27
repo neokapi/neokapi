@@ -331,10 +331,10 @@ func (s *Session) emitFindings(findings []*functionv1.Finding) (*functionv1.Host
 	}
 	for _, f := range findings {
 		if !s.delivered[f.GetBlockId()] {
-			return nil, fmt.Errorf("%w: a finding names block %q, which has not been delivered", ErrABI, f.GetBlockId())
+			return nil, fmt.Errorf("%w: a finding is on block %q, which has not been delivered", ErrABI, f.GetBlockId())
 		}
 		if f.GetLocale() != "" && f.GetLocale() != check.GetTargetLocale() {
-			return nil, fmt.Errorf("%w: a finding names locale %q, which is not under check", ErrABI, f.GetLocale())
+			return nil, fmt.Errorf("%w: a finding has locale %q, which is not under check", ErrABI, f.GetLocale())
 		}
 		// The caps count the whole invocation, so a sink that keeps what it
 		// receives holds at most MaxFindings findings of MaxFindingBytes.

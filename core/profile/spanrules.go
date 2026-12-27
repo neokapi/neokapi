@@ -46,7 +46,7 @@ func (s *SpanSelector) problem() string {
 	case s == nil:
 		return "keep_span requires a span with a role or a language"
 	case s.Role != "" && s.Language != "":
-		return "span names a role or a language, not both"
+		return "span takes a role or a language, not both"
 	case s.Role != "":
 		if !model.ValidSpanRole(s.Role) {
 			roles := make([]string, len(model.SpanRoles))

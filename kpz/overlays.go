@@ -64,7 +64,7 @@ func unmarshalOverlaySet(data []byte) ([]OverlayDoc, error) {
 		return nil, fmt.Errorf("decode overlay set: %w", err)
 	}
 	if set.Kind != OverlaySetKind {
-		return nil, fmt.Errorf("unexpected kind %q (want %q)", set.Kind, OverlaySetKind)
+		return nil, fmt.Errorf("unexpected kind %q (expected %q)", set.Kind, OverlaySetKind)
 	}
 	if _, err := schemaversion.Check("overlay set", set.SchemaVersion, OverlaySetVersion); err != nil {
 		return nil, err

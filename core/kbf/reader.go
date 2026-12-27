@@ -47,10 +47,10 @@ func Decode(r io.Reader) (*File, error) {
 // version of the shape it now holds.
 func checkEnvelope(f *File) error {
 	if f.Kind == "" {
-		return fmt.Errorf("kbf: missing kind (want %q)", Kind)
+		return fmt.Errorf("kbf: missing kind (expected %q)", Kind)
 	}
 	if !slices.Contains(ReadableKinds, f.Kind) {
-		return fmt.Errorf("kbf: unexpected kind %q (want %q)", f.Kind, Kind)
+		return fmt.Errorf("kbf: unexpected kind %q (expected %q)", f.Kind, Kind)
 	}
 	major, err := schemaversion.Check("kbf", f.SchemaVersion, SchemaVersionV1, SchemaVersion)
 	if err != nil {

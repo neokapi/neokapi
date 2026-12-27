@@ -21,7 +21,7 @@ func TestRecipeWithAContextBlockDoesNotLoad(t *testing.T) {
 
 			_, err := Load(path)
 			require.ErrorIs(t, err, ErrContextBlock)
-			assert.Contains(t, err.Error(), "Remove the context: block; the server: block decides")
+			assert.Contains(t, err.Error(), "Remove the context: block; the server: block sets")
 		})
 	}
 }

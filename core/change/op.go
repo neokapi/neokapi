@@ -157,7 +157,7 @@ type ReplaceText struct {
 	// set_content's path does; an edit's own path takes its place for that
 	// edit.
 	Path  model.RunPath `json:"path,omitempty" jsonschema:"a plural form or select case every edit is in, for example [1, {\"plural\": \"one\"}]; an edit's own path overrides it"`
-	Edits []TextEdit    `json:"edits" jsonschema:"the replacements, each naming its text by find, by start and end, or by range"`
+	Edits []TextEdit    `json:"edits" jsonschema:"the replacements, each selecting its text by find, by start and end, or by range"`
 	// Origin says how a tool produced the edited content, as SetContent's
 	// does.
 	Origin *ToolOrigin `json:"origin,omitempty" jsonschema:"how a tool produced the content; an edit a person or an agent sends is recorded as theirs, and this is not kept"`
@@ -174,7 +174,7 @@ type Selection struct {
 	// names, which matches only that code at that point. A find that names a
 	// code replaces the runs it matched, codes included, with Text read as
 	// placeholder text too.
-	Find *string `json:"find,omitempty" jsonschema:"the text to match, in placeholder form: inline codes have zero width unless a <x id=\"…\"/> token names one"`
+	Find *string `json:"find,omitempty" jsonschema:"the text to match, in placeholder form: inline codes have zero width unless a <x id=\"…\"/> token stands for one"`
 	// Occurrence chooses one match of Find, counting from 1; 0 requires
 	// exactly one match.
 	Occurrence int `json:"occurrence,omitempty" jsonschema:"which match of find, counting from 1; omitted requires exactly one match"`
@@ -191,7 +191,7 @@ type Selection struct {
 // TextEdit replaces the text a Selection names.
 type TextEdit struct {
 	Selection
-	Text string `json:"text" jsonschema:"the replacement text; after a find that names a code by its token, placeholder text naming the codes it keeps"`
+	Text string `json:"text" jsonschema:"the replacement text; after a find with a code token, placeholder text with the tokens of the codes it keeps"`
 }
 
 // Span is a half-open range between two run positions: a run index and a
@@ -222,7 +222,7 @@ type RemoveEdition struct{}
 // the same type and id.
 type Annotate struct {
 	Type   string          `json:"type" jsonschema:"the annotation type, such as note, entity or term"`
-	ID     string          `json:"id,omitempty" jsonschema:"the annotation's id; omitted mints one and the result names it"`
+	ID     string          `json:"id,omitempty" jsonschema:"the annotation's id; omitted mints one and the result contains it"`
 	Anchor *model.Anchor   `json:"anchor,omitempty" jsonschema:"where in the edition it applies; omitted is the whole block"`
 	Value  json.RawMessage `json:"value,omitempty" jsonschema:"the annotation's payload"`
 
@@ -250,7 +250,7 @@ type Unannotate struct {
 type InsertBlock struct {
 	After    string             `json:"after,omitempty" jsonschema:"the key of the block the new one follows"`
 	Before   string             `json:"before,omitempty" jsonschema:"the key of the block the new one precedes"`
-	Name     string             `json:"name,omitempty" jsonschema:"the new block's key, where the format names blocks by key"`
+	Name     string             `json:"name,omitempty" jsonschema:"the new block's key, where the format has a key for each block"`
 	Editions map[string]Content `json:"editions" jsonschema:"the new block's content per edition key"`
 }
 

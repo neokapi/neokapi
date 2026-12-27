@@ -856,7 +856,7 @@ func read(zr *zip.Reader) (*Package, error) {
 	case KindProject, KindInterchange, KindContext, KindCheckpoint, KindWorkspace:
 		// keep
 	default:
-		return nil, fmt.Errorf("kpz: unknown kind %q (want %q, %q, %q, %q or %q)",
+		return nil, fmt.Errorf("kpz: unknown kind %q (expected %q, %q, %q, %q or %q)",
 			manifest.Kind, KindProject, KindInterchange, KindContext, KindCheckpoint, KindWorkspace)
 	}
 	if _, err := schemaversion.Check("kpz", manifest.SchemaVersion, SchemaVersion); err != nil {
@@ -1020,7 +1020,7 @@ func read(zr *zip.Reader) (*Package, error) {
 	}
 
 	if got := rootHash(verify); got != manifest.RootHash {
-		return nil, fmt.Errorf("kpz: root hash mismatch (want %s, got %s)", manifest.RootHash, got)
+		return nil, fmt.Errorf("kpz: root hash mismatch (expected %s, got %s)", manifest.RootHash, got)
 	}
 	return pkg, nil
 }

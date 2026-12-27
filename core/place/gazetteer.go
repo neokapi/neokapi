@@ -99,7 +99,7 @@ func buildIndex() (*index, error) {
 		}
 		f := strings.Split(line, "\t")
 		if len(f) != 3 || f[0] == "" || f[1] == "" || f[2] == "" {
-			return nil, fmt.Errorf("subdivisions.tsv line %d: want id, parent and name", n)
+			return nil, fmt.Errorf("subdivisions.tsv line %d: expected id, parent and name", n)
 		}
 		if err := add(&Place{ID: f[0], Name: f[2], Type: TypeSubdivision, Within: []string{f[1]}}); err != nil {
 			return nil, err

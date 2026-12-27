@@ -416,7 +416,7 @@ func newLensScope(ctx context.Context, src Sources, cat blockstore.Catalog, wher
 	for _, f := range where {
 		f.Axis = normalizeGroup(f.Axis)
 		if f.Axis == "" {
-			return nil, badRequest("contextnav: a filter names an axis")
+			return nil, badRequest("contextnav: a filter needs an axis")
 		}
 		if !axisName.MatchString(f.Axis) {
 			return nil, badRequest("contextnav: %q is not an axis name", f.Axis)

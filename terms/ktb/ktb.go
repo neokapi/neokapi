@@ -141,10 +141,10 @@ func Unmarshal(data []byte) (*File, error) {
 		return nil, fmt.Errorf("ktb: decode: %w", err)
 	}
 	if f.Kind == "" {
-		return nil, fmt.Errorf("ktb: missing kind (want %q)", Kind)
+		return nil, fmt.Errorf("ktb: missing kind (expected %q)", Kind)
 	}
 	if f.Kind != Kind {
-		return nil, fmt.Errorf("ktb: unexpected kind %q (want %q)", f.Kind, Kind)
+		return nil, fmt.Errorf("ktb: unexpected kind %q (expected %q)", f.Kind, Kind)
 	}
 	if _, err := schemaversion.Check("ktb", f.SchemaVersion, SchemaVersion); err != nil {
 		return nil, err

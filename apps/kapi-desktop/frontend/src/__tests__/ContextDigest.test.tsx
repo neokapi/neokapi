@@ -328,7 +328,7 @@ describe("a suggestion", () => {
   it("gives the project's own words back beside a rule", () => {
     renderDigest(CONTEXT_DIGEST, { defaultSelected: `established:${studioRule().id}` });
     expect(slot("digest-usage")?.textContent).toBe(
-      'docs/ says "studio" 41 times and "business" twice',
+      'docs/ uses "studio" 41 times and "business" twice',
     );
   });
 });
@@ -339,7 +339,7 @@ describe("a disagreement", () => {
   it("lays its sides beside each other under the sentence that explains it", () => {
     renderDigest();
     expect(slot("digest-conflict-reason")).toHaveTextContent(
-      "These rules say different things about the same word.",
+      "These rules differ on the same word.",
     );
     expect(all("digest-conflict-reason")).toHaveLength(1);
     const cards = all("digest-side");
@@ -439,7 +439,7 @@ describe("a rule in force", () => {
   it("hides Apply more widely when the rule has nowhere wider to go, or nothing can widen", () => {
     renderDigest(CONTEXT_DIGEST, { defaultSelected: `drift:${CONTEXT_DIGEST.drift[0].rule.id}` });
     expect(all("widen-picker")).toHaveLength(1);
-    expect(slot("digest-drift-line")).toHaveTextContent('docs/ says "recording" 11 times');
+    expect(slot("digest-drift-line")).toHaveTextContent('docs/ uses "recording" 11 times');
   });
 
   it("hides Apply more widely without a handler", () => {

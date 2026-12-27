@@ -22,7 +22,7 @@ func TestNew_Refusals(t *testing.T) {
 		{"built-in id", map[string]place.Place{"no-03": within("no")}, "places.no-03: no-03 is a built-in place (Oslo, Norway); a declared place takes an id of its own"},
 		{"built-in country id", map[string]place.Place{"no": within("europe")}, "places.no: no is a built-in place (Norway)"},
 		{"both within and of", map[string]place.Place{"x": {Within: []string{"no"}, Of: []string{"se"}}}, "places.x: a place sits within places or is made of places, never both"},
-		{"neither within nor of", map[string]place.Place{"x": {Name: "X"}}, "places.x: a place names the places it sits within (`within:`) or is made of (`of:`)"},
+		{"neither within nor of", map[string]place.Place{"x": {Name: "X"}}, "places.x: a place needs the places it sits within (`within:`) or is made of (`of:`)"},
 		{"unknown within", map[string]place.Place{"x": within("atlantis")}, `places.x.within: "atlantis" is not a place.`},
 		{"unknown within teaches the lookup", map[string]place.Place{"x": within("atlantis")}, "kapi context places atlantis"},
 		{"upper-case within", map[string]place.Place{"x": within("NO-03")}, "Write it in lower case: no-03"},

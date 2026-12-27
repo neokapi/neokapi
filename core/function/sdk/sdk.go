@@ -187,7 +187,7 @@ func run(h host) int32 {
 
 func dispatch(h host, req *functionv1.InvokeRequest) (resp *functionv1.InvokeResponse) {
 	if req.GetAbiVersion() != functionv1.AbiVersion_ABI_VERSION_1 {
-		return &functionv1.InvokeResponse{Error: fmt.Sprintf("this function speaks ABI version 1, the host sent %d", req.GetAbiVersion())}
+		return &functionv1.InvokeResponse{Error: fmt.Sprintf("this function uses ABI version 1, the host sent %d", req.GetAbiVersion())}
 	}
 	ctx := &Context{Function: req.GetFunction(), Config: req.GetConfig(), h: h, inputs: req.GetInputs()}
 	defer func() {
@@ -208,7 +208,7 @@ func dispatch(h host, req *functionv1.InvokeRequest) (resp *functionv1.InvokeRes
 			first:        kind.Check.GetFirstBatch(),
 		})
 	default:
-		return &functionv1.InvokeResponse{Error: "the request names no kind this function handles"}
+		return &functionv1.InvokeResponse{Error: "the request has no kind this function handles"}
 	}
 	if ferr := ctx.flush(); err == nil {
 		err = ferr

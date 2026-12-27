@@ -123,7 +123,7 @@ func ParseContextFile(name string, data []byte) (*ContextFile, error) {
 	}
 	doc := root.Content[0]
 	if doc.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("%s: want a mapping of facts, such as `kind: label`", name)
+		return nil, fmt.Errorf("%s: expected a mapping of facts, such as `kind: label`", name)
 	}
 	folder := path.Base(name) == ContextFileName
 	if err := checkContextKeys(name, "", doc, contextFileKeys); err != nil {
@@ -135,14 +135,14 @@ func ParseContextFile(name string, data []byte) (*ContextFile, error) {
 		}
 		v := doc.Content[i+1]
 		if folder {
-			return nil, fmt.Errorf("%s: line %d: blocks: a folder's context file applies to whole files; state facts for blocks in `<file>%s` beside the file", name, doc.Content[i].Line, ContextFileSuffix)
+			return nil, fmt.Errorf("%s: line %d: blocks: a folder's context file applies to whole files; write facts for blocks in `<file>%s` beside the file", name, doc.Content[i].Line, ContextFileSuffix)
 		}
 		if v.Kind != yaml.SequenceNode {
-			return nil, fmt.Errorf("%s: line %d: blocks: want a list of entries, each with `keys:` or `signals:`", name, v.Line)
+			return nil, fmt.Errorf("%s: line %d: blocks: expected a list of entries, each with `keys:` or `signals:`", name, v.Line)
 		}
 		for j, e := range v.Content {
 			if e.Kind != yaml.MappingNode {
-				return nil, fmt.Errorf("%s: line %d: blocks[%d]: want a mapping", name, e.Line, j)
+				return nil, fmt.Errorf("%s: line %d: blocks[%d]: expected a mapping", name, e.Line, j)
 			}
 			if err := checkContextKeys(name, fmt.Sprintf("blocks[%d].", j), e, contextEntryKeys); err != nil {
 				return nil, err
@@ -168,13 +168,13 @@ func checkContextKeys(name, at string, node *yaml.Node, allowed []string) error 
 		line := node.Content[i].Line
 		switch {
 		case key == "channels":
-			return fmt.Errorf("%s: line %d: %schannels: a context file names one point with `channel: profile/channel`; add an entry for each further channel", name, line, at)
+			return fmt.Errorf("%s: line %d: %schannels: a context file has one point, set with `channel: profile/channel`; add an entry for each further channel", name, line, at)
 		case key == "constraints":
 			return fmt.Errorf("%s: line %d: %sconstraints: write the facts directly, such as `kind: label` and `max_chars: 24`", name, line, at)
 		case governanceKeys[key]:
 			return fmt.Errorf("%s: line %d: %s%s: a context file binds no governance; bind it at a point in %s and place the content there with `channel:` or `coordinates:`", name, line, at, key, RecipeFileName)
 		}
-		return fmt.Errorf("%s: line %d: %s%s: unknown key (want one of %s)", name, line, at, key, strings.Join(allowed, ", "))
+		return fmt.Errorf("%s: line %d: %s%s: unknown key (expected one of %s)", name, line, at, key, strings.Join(allowed, ", "))
 	}
 	return nil
 }
@@ -744,7 +744,7 @@ func (p *KapiProject) ValidateContextFile(name string, cf *ContextFile) error {
 				return fmt.Errorf("%schannel: %w", at, err)
 			}
 			if ref.Channel == "" {
-				return fmt.Errorf("%schannel: %q names no channel (want `profile/channel`)", at, channel)
+				return fmt.Errorf("%schannel: %q has no channel (expected `profile/channel`)", at, channel)
 			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(coords)) {
