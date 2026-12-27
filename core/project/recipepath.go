@@ -100,7 +100,7 @@ func (e *NotAProjectError) Error() string {
 }
 
 // namedRecipe is RecipeIn for a location a person named, which must hold a
-// recipe.
+// recipe, or a draft of one (HoldDraft).
 func namedRecipe(given, source string) (string, error) {
 	recipe := RecipeIn(given)
 	if info, err := os.Stat(recipe); err == nil && !info.IsDir() {
@@ -108,6 +108,9 @@ func namedRecipe(given, source string) (string, error) {
 			return "", &NotAProjectError{Given: given, Source: source, NotRecipe: true}
 		}
 		return recipe, nil
+	}
+	if IsDraft(recipe) {
+		return filepath.Abs(recipe)
 	}
 	info, err := os.Stat(given)
 	return "", &NotAProjectError{Given: given, Source: source, Dir: err == nil && info.IsDir()}

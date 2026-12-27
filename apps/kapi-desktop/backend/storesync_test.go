@@ -14,6 +14,7 @@ import (
 func TestSyncProjectStore_ExtractsOnlyWhenTheCacheHasDrifted(t *testing.T) {
 	app := NewApp()
 	tab, root := newCoverageProject(t, app)
+	app.getOpenProject(tab.ID).awaitFirstLook()
 	var events []string
 	InjectEventSink(app, func(name string, _ any) { events = append(events, name) })
 

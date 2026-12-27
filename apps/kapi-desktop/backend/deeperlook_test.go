@@ -84,15 +84,16 @@ func TestDeeperLook_FilesWhatTheMapShows(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, &DeeperLookModelDTO{Connected: true, Provider: "demo", Model: aiprovider.DemoModelName}, model)
 
+	app.getOpenProject(tabID).awaitFirstLook()
 	before, err := app.OverviewSummary(tabID)
 	require.NoError(t, err)
-	assert.Zero(t, before.Suggested)
+	assert.Equal(t, 1, before.Suggested, "opening the project found that its files address the reader as you")
 
 	got, err := app.DeeperLook(tabID)
 	require.NoError(t, err)
 	assert.Equal(t, "demo", got.Provider)
 	assert.Equal(t, aiprovider.DemoModelName, got.Model)
-	assert.Equal(t, 7, got.Filed, "two terms and five voice measures")
+	assert.Equal(t, 6, got.Filed, "two terms and the four voice measures the first look did not file")
 	assert.Equal(t, 5, got.Asked)
 	assert.Equal(t, 5, got.Blocks)
 	assert.Positive(t, got.Tokens)
@@ -101,12 +102,14 @@ func TestDeeperLook_FilesWhatTheMapShows(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 7, after.Suggested, "the new rows appear under Suggestions")
 	require.Len(t, after.Suggestions, 7)
+	by := map[string]int{}
 	for _, row := range after.Suggestions {
 		assert.Equal(t, "suggested", row.Group)
 		assert.Equal(t, "tool", string(row.Item.RecordedBy.Kind), row.Item.ID)
-		assert.Equal(t, aiprovider.DemoModelName, row.Item.RecordedBy.Name, "the queue names the model beside kapi")
+		by[row.Item.RecordedBy.Name]++
 		assert.Positive(t, row.Files, row.Item.ID)
 	}
+	assert.Equal(t, map[string]int{"kapi": 1, aiprovider.DemoModelName: 6}, by, "the queue names the model beside kapi")
 
 	again, err := app.DeeperLook(tabID)
 	require.NoError(t, err)

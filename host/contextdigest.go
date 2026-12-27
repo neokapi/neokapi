@@ -187,6 +187,8 @@ func (a *App) digestModel(ctx context.Context, req ContextDigestRequest) (rulesv
 	out := rulesview.BuildDigest(records, key, since, a.GovernanceInstant(), collectionFor, waiting)
 	if reg, ok, lerr := ws.Lookup(ctx, key); lerr == nil && ok {
 		out.ProjectName = workspaceRegistrationName(reg)
+	} else if proj != nil {
+		out.ProjectName = proj.Name
 	}
 	w, err := a.ProjectorFor(ctx, key)
 	if err != nil {
@@ -197,7 +199,7 @@ func (a *App) digestModel(ctx context.Context, req ContextDigestRequest) (rulesv
 }
 
 // digestProject resolves the project a digest is for, and loads its recipe
-// when a checkout of it is on this machine.
+// when a checkout or a draft of it is on this machine.
 func (a *App) digestProject(ctx context.Context, ws *workspace.Workspace, req ContextDigestRequest) (workspace.ProjectKey, *project.KapiProject, error) {
 	if req.Key == "" {
 		s, err := a.contextOps(ctx, req.Project)
@@ -211,6 +213,10 @@ func (a *App) digestProject(ctx context.Context, ws *workspace.Workspace, req Co
 		return "", nil, err
 	}
 	if !ok {
+		if recipe := a.draftRecipePath(req.Key); recipe != "" {
+			proj, lerr := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
+			return req.Key, proj, lerr
+		}
 		return "", nil, fmt.Errorf("this workspace holds no project %q", req.Key)
 	}
 	for _, dir := range reg.Checkouts {

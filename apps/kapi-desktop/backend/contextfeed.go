@@ -215,7 +215,8 @@ type ContextFeedGroup struct {
 	Clean  bool `json:"clean"`
 	Failed bool `json:"failed"`
 	// Quiet reports a group nothing has been added to for a while, which is
-	// when its summary is a count of finished work.
+	// when its summary is a count of finished work. A pass of kapi's own
+	// records everything as it ends, so its group is quiet at once.
 	Quiet   bool               `json:"quiet"`
 	Entries []ContextFeedEntry `json:"entries"`
 	// Runs are the session's latest check runs, newest first, at most
@@ -964,7 +965,7 @@ func groupContextFeed(records, checks []contextop.Record, subjects feedSubjects,
 			}
 		}
 		if parsed, err := time.Parse(time.RFC3339, group.Last); err == nil {
-			group.Quiet = now.Sub(parsed) >= host.ContextSessionQuietAfter
+			group.Quiet = group.Actor.Kind == string(optypes.ActorTool) || now.Sub(parsed) >= host.ContextSessionQuietAfter
 		}
 		out = append(out, *group)
 	}

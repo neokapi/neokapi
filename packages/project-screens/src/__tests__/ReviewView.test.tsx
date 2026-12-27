@@ -79,6 +79,12 @@ describe("the review queue", () => {
     expect(slot("review-empty")).toHaveTextContent("Nothing waits for you.");
   });
 
+  it("does not say that nothing waits while the first look runs", () => {
+    renderReview({ entries: [], selected: null, detail: undefined, looking: true });
+    expect(slot("review-empty")).toBeNull();
+    expect(slot("looking")).toHaveTextContent("Looking through your files");
+  });
+
   it("draws no filter for a kind the reader may not decide", () => {
     renderReview({
       counts: { ...QUEUE_COUNTS, kinds: QUEUE_COUNTS.kinds.filter((k) => k.kind !== "suggestion") },

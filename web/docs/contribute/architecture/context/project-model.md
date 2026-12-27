@@ -161,6 +161,14 @@ left out. Each collection has a comment that states what it matched. If the
 project already has a `kapi.yaml`, `kapi init` does not change the collections. It
 reports the content that no collection reads.
 
+A program can hold the `kapi.yaml` of a folder in memory before it writes the file
+(`project.HoldDraft`). While no file is at the path, every read of the project by
+that path returns the held one, and a file written there takes its place. Kapi
+Desktop opens a folder this way
+([Kapi Desktop](../surfaces/kapi-desktop.md#the-rail-and-the-overview)). A held
+`kapi.yaml` is never found by walking up from a folder, and the workspace does not
+register its project.
+
 ### `kapi.yaml` {#the-recipe}
 
 `kapi.yaml` is a YAML document parsed into a `KapiProject`:

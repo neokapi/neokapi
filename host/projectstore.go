@@ -503,7 +503,7 @@ func (a *App) contextStorePath(ctx context.Context, root string) string {
 // store has to open for a recipe that does not yet load.
 func recipeIdentity(recipePath string) (identity, name string) {
 	data, err := os.ReadFile(recipePath)
-	if err != nil {
+	if data, err = project.OrDraft(recipePath, data, err); err != nil {
 		return "", ""
 	}
 	var head struct {
@@ -527,7 +527,7 @@ func recipeIdentity(recipePath string) (identity, name string) {
 // is unreadable or names none.
 func recipeSourceLanguage(recipePath string) model.LocaleID {
 	data, err := os.ReadFile(recipePath)
-	if err != nil {
+	if data, err = project.OrDraft(recipePath, data, err); err != nil {
 		return ""
 	}
 	var head struct {

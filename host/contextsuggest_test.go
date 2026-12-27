@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/rulesview"
 )
 
 // suggestProject writes a project over docs/*.md and i18n/*.json with the
@@ -461,4 +463,32 @@ func TestSuggestFromFiles_EvidenceNamesEachFileOnce(t *testing.T) {
 	assert.Equal(t, []string{"i18n/en.json", "docs/a.md", "docs/b.md"}, paths,
 		"the quoted file first, then the other files that write an avoided form, then the rest, each once")
 	assert.Equal(t, "Check your e-mail for the code.", op.Evidence[0].Quote)
+}
+
+// The usage count of each spelling is the count over every block, although the
+// pass reads only the blocks that may write one of its forms.
+func TestSpellingFindings_CountEveryBlock(t *testing.T) {
+	c := suggestCorpus{language: "en"}
+	for i, text := range []string{
+		"Send an e-mail to the address.", "Your EMAIL is private.", "The email and the e-mail.",
+		"Emails are kept for a year.", "Open the website.", "The web site is down, and the Website too.",
+		"Nothing to report.", "(e-mail) or email, email", "A WEBSITE is a web site.",
+	} {
+		file := fmt.Sprintf("page-%d.md", i%3)
+		c.blocks = append(c.blocks, suggestBlock{file: file, key: strconv.Itoa(i), text: text, plain: text})
+	}
+	findings := spellingFindings(c)
+	require.Len(t, findings, 2)
+	for _, fd := range findings {
+		rule := fd.subject.Term
+		var preferred, rejected int
+		for _, b := range c.blocks {
+			preferred += countUses(b.plain, rulesview.FormMatcher([]string{rule.Replacement}, rule.MatchesCase()))
+			rejected += countUses(b.plain, rulesview.FormMatcher(append([]string{rule.Term}, rule.Forms...), rule.MatchesCase()))
+		}
+		require.NotNil(t, fd.usage, fd.key)
+		assert.Equal(t, preferred, fd.usage.Preferred, fd.key)
+		assert.Equal(t, rejected, fd.usage.Rejected, fd.key)
+		assert.Positive(t, rejected, fd.key)
+	}
 }

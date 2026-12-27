@@ -103,7 +103,9 @@ variants, with no model
 
 Suggestions also come from the files. `kapi context suggest`
 (`host.App.SuggestFromFiles`) records what it finds, such as a word spelled
-two ways, with no model. With `--ai`, `host.App.DeeperLook` sends the content
+two ways, with no model. The first `kapi explain` in a project, and opening the
+project in Kapi Desktop, run the same pass once (`host.App.FirstLook`). With
+`--ai`, `host.App.DeeperLook` sends the content
 to the connected model through `term-extract` and `voice-infer`. It records
 the model's proposals with a tool actor. They appear in the same review as an
 assistant's notes.

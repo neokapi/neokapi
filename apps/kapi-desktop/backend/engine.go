@@ -3,6 +3,8 @@ package backend
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
@@ -63,6 +65,13 @@ func (a *App) newProjectEngine(op *openProject) *host.App {
 // handles, so a Shutdown anywhere else would close a store still being handed
 // out. A desktop that never built an engine has nothing to release.
 func (a *App) shutdownEngine() {
+	// A first look files what it finds into those stores.
+	a.mu.RLock()
+	open := slices.Collect(maps.Values(a.projects))
+	a.mu.RUnlock()
+	for _, op := range open {
+		op.stopFirstLook()
+	}
 	a.engineMu.Lock()
 	engine := a.engine
 	a.engine = nil

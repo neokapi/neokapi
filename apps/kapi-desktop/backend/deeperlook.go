@@ -83,6 +83,9 @@ func (a *App) DeeperLook(tabID string) (*DeeperLookDTO, error) {
 		return nil, err
 	}
 
+	// What the first look files is not proposed a second time.
+	op.awaitFirstLook()
+
 	ctx, cancel := context.WithTimeout(context.Background(), deeperLookTimeout)
 	defer cancel()
 	// The calls the run makes are listed in the session's AI activity under

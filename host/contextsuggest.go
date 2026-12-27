@@ -254,7 +254,7 @@ func (a *App) SuggestFromFiles(ctx context.Context, req ContextSuggestRequest) (
 
 // suggestFromFiles runs the suggestions pass over the session's checkout. A
 // run that is not a dry run stamps the checkout (noteSuggestPass), whatever it
-// found.
+// found. Cancelling ctx while the files are read files nothing.
 func (s *contextOpsSession) suggestFromFiles(ctx context.Context, dry bool) (ContextSuggestResult, error) {
 	if !s.checkedOut() {
 		return ContextSuggestResult{}, fmt.Errorf("project %s has no checkout on this machine, so there are no files to read", s.key)
@@ -274,6 +274,9 @@ func (s *contextOpsSession) suggestFromFiles(ctx context.Context, dry bool) (Con
 	f := &suggestFiler{s: s, actor: SuggestActor, records: records, dry: dry, scopes: map[string]suggestPoint{}}
 
 	findings := spellingFindings(corpus)
+	if err := ctx.Err(); err != nil {
+		return out, err
+	}
 	if english(corpus.language) {
 		if !s.bindsVoice(corpus) {
 			found, err := packFindings(corpus)
@@ -286,6 +289,13 @@ func (s *contextOpsSession) suggestFromFiles(ctx context.Context, dry bool) (Con
 			findings = append(findings, found)
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return out, err
+	}
+	// The findings are filed and the pass is stamped together. A cancelled run
+	// that had filed some of them would leave a log a later first look takes
+	// for a settled one.
+	ctx = context.WithoutCancel(ctx)
 	for _, fd := range findings {
 		sug, err := f.file(ctx, fd)
 		if err != nil {
@@ -306,7 +316,7 @@ func (s *contextOpsSession) suggestFromFiles(ctx context.Context, dry bool) (Con
 // stamps each context file it read (workspace.ContextImportStamp). It begins
 // with a slash, so no project-relative file path is spelled the same way. The
 // pass writes it after each run, since a run that files nothing leaves
-// nothing in the context log. The first look at a project (lookFirstPass)
+// nothing in the context log. The first look at a project (FirstLook)
 // reads it, and writes it for a project whose log already holds rules.
 const suggestPassStampPath = "/kapi context suggest"
 
@@ -317,30 +327,35 @@ func (s *contextOpsSession) noteSuggestPass(ctx context.Context, c suggestCorpus
 	if len(c.blocks) == 0 {
 		return nil
 	}
-	return stampSuggestPass(ctx, s.ws, s.key, s.root)
+	return stampPass(ctx, s.ws, s.key, s.root, suggestPassStampPath)
 }
 
-// stampSuggestPass writes the stamp for the checkout at root. A workspace
-// opened for reading records nothing.
-func stampSuggestPass(ctx context.Context, ws *workspace.Workspace, key workspace.ProjectKey, root string) error {
+// stampPass writes the stamp of a pass, by its path, for the checkout at root.
+// A workspace opened for reading records nothing.
+func stampPass(ctx context.Context, ws *workspace.Workspace, key workspace.ProjectKey, root, path string) error {
 	if ws.Describe().ReadOnly {
 		return nil
 	}
 	return ws.NoteContextImports(ctx, workspace.ContextImportStamp{
 		Project:  key,
 		Checkout: normalizedCheckout(root),
-		Path:     suggestPassStampPath,
+		Path:     path,
 	})
 }
 
 // suggestPassSettled reports whether the checkout at root carries the stamp.
 func suggestPassSettled(ctx context.Context, ws *workspace.Workspace, key workspace.ProjectKey, root string) (bool, error) {
+	return passStamped(ctx, ws, key, root, suggestPassStampPath)
+}
+
+// passStamped reports whether the checkout at root carries a pass's stamp.
+func passStamped(ctx context.Context, ws *workspace.Workspace, key workspace.ProjectKey, root, path string) (bool, error) {
 	stamps, err := ws.ContextImports(ctx, key, normalizedCheckout(root))
 	if err != nil {
 		return false, err
 	}
 	return slices.ContainsFunc(stamps, func(st workspace.ContextImportStamp) bool {
-		return st.Path == suggestPassStampPath
+		return st.Path == path
 	}), nil
 }
 
@@ -417,7 +432,8 @@ func (s *contextOpsSession) suggestCorpus(ctx context.Context) (suggestCorpus, e
 		}
 	}
 	sort.Strings(c.files)
-	return c, nil
+	// A read that ctx cancelled counts as a file no reader opens.
+	return c, ctx.Err()
 }
 
 // bindsVoice reports whether the recipe binds a voice at any file the pass
@@ -677,7 +693,41 @@ func spellingFindings(c suggestCorpus) []suggestFinding {
 		}
 		out = append(out, spellingFinding(c, key, forms))
 	}
+	countSpellings(c, out)
 	return out
+}
+
+// countSpellings gives each finding the usage count a check makes of its rule,
+// so the queue shows how the files write it from the moment it is filed. The
+// blocks are read once for all of the findings.
+func countSpellings(c suggestCorpus, findings []suggestFinding) {
+	var wanted rulesview.Wanted
+	for _, fd := range findings {
+		rule := fd.subject.Term
+		wanted.Words = append(append(wanted.Words, rule.Replacement, rule.Term), rule.Forms...)
+	}
+	source := rulesview.NewSource(wanted)
+	for _, b := range c.blocks {
+		source.Add(rulesview.Block{Path: b.file, Key: b.key, Text: b.plain})
+	}
+	uses := func(forms []string, matchCase bool) (n int) {
+		re := rulesview.FormMatcher(forms, matchCase)
+		for b := range source.Holding(forms) {
+			n += countUses(b.Text, re)
+		}
+		return n
+	}
+	for i := range findings {
+		rule := findings[i].subject.Term
+		sig := &contextop.Signal{
+			Source:    contextop.SignalUsage,
+			Preferred: uses([]string{rule.Replacement}, rule.MatchesCase()),
+			Rejected:  uses(append([]string{rule.Term}, rule.Forms...), rule.MatchesCase()),
+		}
+		if sig.Preferred+sig.Rejected > 0 {
+			findings[i].usage = sig
+		}
+	}
 }
 
 // allPhrases reports a group whose every form is two words: a phrase written
@@ -801,19 +851,6 @@ func spellingFinding(c suggestCorpus, key string, forms map[string]*variantCount
 		}
 	}
 	fd.evidence = evidence
-
-	// The usage count a check makes of the rule, so the queue shows how the
-	// files write it from the moment it is filed.
-	preferred := rulesview.FormMatcher([]string{rule.Replacement}, rule.MatchesCase())
-	rejected := rulesview.FormMatcher(append([]string{rule.Term}, rule.Forms...), rule.MatchesCase())
-	sig := &contextop.Signal{Source: contextop.SignalUsage}
-	for _, b := range c.blocks {
-		sig.Preferred += countUses(b.plain, preferred)
-		sig.Rejected += countUses(b.plain, rejected)
-	}
-	if sig.Preferred+sig.Rejected > 0 {
-		fd.usage = sig
-	}
 	return fd
 }
 

@@ -72,6 +72,16 @@ describe("NeedsYou", () => {
     expect(screen.queryByText("Nothing waits for you")).toBeNull();
   });
 
+  it("does not say that nothing waits while the first look runs", () => {
+    const { unmount } = show({ counts: { kinds: [], languages: [] }, looking: true });
+    expect(screen.getByRole("status").textContent).toContain("Looking through your files");
+    expect(screen.queryByText("Nothing waits for you")).toBeNull();
+    unmount();
+    show({ counts: COUNTS, looking: true });
+    expect(rows().length).toBe(3);
+    expect(screen.queryByText("Looking through your files")).toBeNull();
+  });
+
   it("says that nothing waits, and tells it from counts that are not read yet", () => {
     const { unmount } = show({ counts: { kinds: [], languages: [] } });
     expect(screen.getByText("Nothing waits for you")).toBeTruthy();

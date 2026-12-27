@@ -19,16 +19,13 @@ import (
 
 // KeptRules lists the rules in force in the project a tab holds that the
 // operation log records a keeper for, in the order `kapi rules list` prints
-// them. A folder without a kapi.yaml has none.
+// them.
 func (a *App) KeptRules(tabID string) ([]screentypes.KeptRuleDTO, error) {
 	op, err := a.decideTab(tabID)
 	if err != nil {
 		return nil, err
 	}
 	out := []screentypes.KeptRuleDTO{}
-	if op.unsaved.Load() {
-		return out, nil
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), contextFeedTimeout)
 	defer cancel()
 	listing, err := a.hostEngine().ListRules(ctx, host.RulesRequest{Project: op.Path})

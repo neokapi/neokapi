@@ -33,6 +33,7 @@ import {
   useListNavigation,
 } from "@neokapi/ui-primitives";
 import { isPageKey, usePageKeys } from "./DecisionBar";
+import { LookingAtFiles } from "./NeedsYou";
 import {
   entryLine,
   queueKey,
@@ -105,6 +106,8 @@ export interface ReviewViewProps {
   /** Reads the next page. Absent on the last. */
   onMore?: () => void;
   loadingMore?: boolean;
+  /** The first look at the project runs, so an empty list is not the whole of it. */
+  looking?: boolean;
   /** An act on the whole list, beside the title. */
   actions?: ReactNode;
   /** What the last act did, in one line, or what the queue could not read. */
@@ -141,6 +144,7 @@ export function ReviewView({
   showProjects = false,
   onMore,
   loadingMore = false,
+  looking = false,
   actions,
   notice,
   later,
@@ -257,6 +261,10 @@ export function ReviewView({
         ) : entries === null || (entries.length === 0 && !detail && onMore) ? (
           <div className="p-6">
             <LoadingSpinner />
+          </div>
+        ) : entries.length === 0 && !detail && looking ? (
+          <div className="p-6">
+            <LookingAtFiles />
           </div>
         ) : entries.length === 0 && !detail ? (
           <PageContainer width="narrow" data-slot="review-empty">

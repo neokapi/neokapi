@@ -80,7 +80,7 @@ that takes the place of two, gets a name of its own.
 | --- | --- | --- |
 | Header | the project's name; when the store sync last found the block cache current with the files on disk ("Last read 2 minutes ago"), and the number of files in the cache, shown only when it differs from the files count; **Run on everything** | `OverviewSummary` |
 | Notices | plugins the project requires and does not have, a sample from an earlier kapi, and the conflicts `kapi status` lists | `GetKeptConflicts` for the conflicts |
-| First steps | the steps of a new project, with what each has left | `OverviewSummary` |
+| First steps | the steps of a new project, with what each has left | `OverviewSummary`, which reads what was done before from the context log and the stamps of the checkout (`host.App.ProjectStepsTaken`) |
 | **Needs you** | a row for each kind that waits in Review, and what stops the translations | `RulesDecideView` for the questions, `ReviewCounts` for the texts, the status report and the run plan for what stands still |
 | **What changed** | the newest sessions of the project | `ContextFeed` with the project's key |
 | Languages, with a target language | how much of each is translated and approved, over all of its collections | the status report |
@@ -88,6 +88,12 @@ that takes the place of two, gets a name of its own.
 
 `OverviewSummary` returns data the app already has, and reads no file that the
 store sync has not read.
+
+`backend/firstlook.go` runs the pass over the files of a project that opens, on an
+engine of its own. `OverviewSummary` and `RulesDecideView` carry `looking` while
+it runs, and `workspace:changed` tells the pages to read again when it ends.
+`RunChecks` and `RunFirstChecks` over the whole project wait for it, because the
+findings of a suggested rule exist only after it.
 
 `ReviewQueue` checks the texts of each row to mark the ones with findings, which
 takes seconds on a large project. `ReviewCounts` walks the same rows without
