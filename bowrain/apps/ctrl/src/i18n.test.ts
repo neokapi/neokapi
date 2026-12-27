@@ -25,6 +25,13 @@ describe("applyStoredLocale", () => {
     expect(__t("key", "Customers")).toBe("Kundeliste");
   });
 
+  it("ends after a short time when the file takes too long", async () => {
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    localStorage.setItem("bowrain.ui-locale", "nb");
+    await applyStoredLocale();
+    expect(__t("key", "Customers")).toBe("Customers");
+  });
+
   it("keeps the English texts when the file does not load", async () => {
     vi.stubGlobal("fetch", async () => new Response("<Error/>", { status: 403 }));
     localStorage.setItem("bowrain.ui-locale", "nb");

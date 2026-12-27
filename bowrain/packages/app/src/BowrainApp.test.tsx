@@ -38,4 +38,11 @@ describe("the first page of the app", () => {
     answer(response());
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument());
   });
+
+  it("is drawn in English when the texts take too long", async () => {
+    localStorage.setItem(UI_LOCALE_STORAGE_KEY, "nb");
+    render(<BowrainApp api={api} />);
+    const heading = await screen.findByRole("heading", { level: 1 }, { timeout: 3_000 });
+    expect(heading).toHaveTextContent("Simple, transparent pricing");
+  });
 });

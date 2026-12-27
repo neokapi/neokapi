@@ -26,6 +26,9 @@ export interface BowrainAppProps {
   history?: RouterHistory;
 }
 
+/** The longest time the first page is held back for the texts of its locale. */
+const TEXTS_LIMIT_MS = 2_000;
+
 function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
@@ -56,11 +59,15 @@ export function BowrainApp({ api, platform, queryClient, history }: BowrainAppPr
 
   // Activate the persisted UI locale on mount. English is the source locale, so
   // the first page is drawn at once. For another locale it is drawn when the
-  // catalog has loaded or failed to load. A route drawn earlier would stay in
-  // English, because the router does not draw it again.
+  // catalog has loaded or failed to load, or after a time limit. A route drawn
+  // before the catalog has loaded stays in English, because the router does not
+  // draw it again.
   const [textsReady, setTextsReady] = useState(() => getStoredUILocale() === "en");
   useEffect(() => {
-    void applyUILocale(getStoredUILocale()).finally(() => setTextsReady(true));
+    const ready = () => setTextsReady(true);
+    const limit = setTimeout(ready, TEXTS_LIMIT_MS);
+    void applyUILocale(getStoredUILocale()).finally(ready);
+    return () => clearTimeout(limit);
   }, []);
 
   // A page reload for a new build is held while a changed field is on the page.
