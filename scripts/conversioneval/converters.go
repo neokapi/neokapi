@@ -56,7 +56,7 @@ func available(ctx context.Context, kapiBin string) []Converter {
 			Note:    "prints the content kapi read into its model; the read half of a round trip",
 			Version: kapiVersion(ctx, kapiBin),
 			run: func(ctx context.Context, file, _ string) (string, error) {
-				return capture(ctx, kapiBin, []string{"kcat", file}, kapiIsolation())
+				return captureKapi(ctx, kapiBin, "kcat", file)
 			},
 		},
 		{
@@ -192,21 +192,32 @@ func capture(ctx context.Context, bin string, args, env []string) (string, error
 }
 
 // kapiVersion returns the first line `kapi version` prints, or "" when it
-// fails. The call is isolated like every other one: each kapi command, this
-// one included, reads the installed plugins and stores the list in the cache
-// directory.
+// fails.
 func kapiVersion(ctx context.Context, bin string) string {
-	s, err := capture(ctx, bin, []string{"version"}, kapiIsolation())
+	s, err := captureKapi(ctx, bin, "version")
 	if err != nil {
 		return ""
 	}
 	return firstLine(s)
 }
 
+// captureKapi runs one kapi command like capture does, isolated in a directory
+// that it removes afterwards. Every call goes through it, `kapi version` too:
+// each kapi command stores the list of installed plugins in the cache
+// directory.
+func captureKapi(ctx context.Context, bin string, args ...string) (string, error) {
+	dir, err := os.MkdirTemp("", "conveval-kapi-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	return capture(ctx, bin, args, kapiIsolation(dir))
+}
+
 // kapiIsolation keeps an in-repo kapi off the dogfood project and off the
-// developer's config, per the contract in CLAUDE.md.
-func kapiIsolation() []string {
-	dir, _ := os.MkdirTemp("", "conveval-kapi-")
+// developer's config, per the contract in CLAUDE.md. Everything kapi writes
+// goes under dir.
+func kapiIsolation(dir string) []string {
 	return []string{
 		"KAPI_NO_PROJECT=1",
 		"KAPI_HOME=" + filepath.Join(dir, "home"),
