@@ -145,8 +145,8 @@ Error: invalid project manifest /srv/site/kapi.yaml: collections[4]: collection 
 
 ## Keep a rule for Norway {#keep-a-rule-for-norway}
 
-In Norway, an address form asks for the county. Elsewhere it asks for a state or
-province. Record the rule and place it in Norway:
+In Norway, an address form has a field for the county. Elsewhere it has one
+for a state or province. Record the rule and place it in Norway:
 
 ```bash
 kapi context note --term County --instead-of "State / Province" \

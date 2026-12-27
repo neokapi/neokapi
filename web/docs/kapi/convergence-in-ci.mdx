@@ -157,7 +157,7 @@ recorded. The exit code is `5` when the server cannot be reached, and nothing ch
 the job can try again.
 
 A pull request from a fork gets no secrets, so it cannot read rules from a server. Without
-the rules, kapi also cannot tell that an original changed after its translation was made.
+the rules, kapi also cannot detect that an original changed after its translation was made.
 
 :::note[Works with Bowrain]
 A project on Bowrain runs `kapi up` on the server, so the job needs a Bowrain token and no
