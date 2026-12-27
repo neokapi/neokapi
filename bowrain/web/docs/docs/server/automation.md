@@ -97,8 +97,8 @@ the flow in a rule. Built-in flows can't be changed.
 - One flow can't start another. Put all steps in one flow.
 - A flow works on content from any [connector](/server/connectors).
 - A step that hides private text covers the steps after it in the same flow. It
-  doesn't cover drafts that a run makes, or that somebody asks for in the editor. See
-  [what the AI provider receives](/server/configuration#worker-environment-variables).
+  doesn't cover drafts that a run makes, or that somebody asks for on the Translate
+  page. See [what the AI provider receives](/server/configuration#worker-environment-variables).
 - A step works on the stored content. It can't start a program, run a script, use a
   file, or call an AI provider at an address of your own. For that, run the flow
   [with kapi](https://neokapi.github.io/framework/flows).

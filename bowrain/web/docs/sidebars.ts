@@ -48,7 +48,7 @@ const sidebars: SidebarsConfig = {
         "server/review",
         "server/review-on-your-phone",
         "server/documents",
-        "server/translation-editor",
+        "server/translate",
         "server/runs",
         "server/notifications",
         "server/desktop-app",
