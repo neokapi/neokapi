@@ -148,3 +148,12 @@ it("stays on Home when the server fails to renew the session", async () => {
   expect(auth.ended).toBeNull();
   expect(screen.getByText("the home page")).toBeTruthy();
 });
+
+it("opens the sign-in screen when a link opens the app signed out", async () => {
+  await SecureStore.deleteItemAsync("bowrain.session");
+  await renderRouter(routes, { initialUrl: "/ws/p/nb" });
+  jest.useRealTimers();
+  await settle();
+  expect(pathname()).toBe("/sign-in");
+  expect(screen.getByTestId("sign-in")).toBeTruthy();
+});
