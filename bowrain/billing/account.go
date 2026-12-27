@@ -18,11 +18,8 @@ type Account struct {
 	Subscription *AccountSubscription `json:"subscription"`
 	// Card pays the next invoice. It is nil when Stripe has none.
 	Card *PaymentCard `json:"card"`
-	// BillingDetails is nil on a server that adds no VAT, and for a workspace
-	// that Stripe does not have.
-	BillingDetails *BillingDetails `json:"billing_details"`
-	// Custodians is the number of members who take a paid seat.
-	Custodians int `json:"custodians"`
+	// Editors is the number of people who take a seat (principal.Editors).
+	Editors int `json:"editors"`
 }
 
 // AccountSubscription is the paid plan of a workspace, as Stripe has it now.
@@ -51,9 +48,8 @@ type AccountSubscription struct {
 // NextPayment is the payment at the end of the paid period.
 type NextPayment struct {
 	At time.Time `json:"at"`
-	// Amount is the total with its VAT, and Tax is that VAT.
+	// Amount is the total with its VAT.
 	Amount int64 `json:"amount"`
-	Tax    int64 `json:"tax"`
 }
 
 // PlannedChange is a change with a date.
@@ -166,9 +162,6 @@ func (c *StripeClient) AccountOf(ctx context.Context, customerID, currentID stri
 	if account.Card == nil && sub.Customer != nil && sub.Customer.InvoiceSettings != nil {
 		account.Card = cardOf(sub.Customer.InvoiceSettings.DefaultPaymentMethod)
 	}
-	if c.tax && sub.Customer != nil {
-		account.BillingDetails = detailsOf(sub.Customer)
-	}
 	out := account.Subscription
 	if len(sub.Items.Data) > 0 && sub.Items.Data[0].Price != nil {
 		price := priceOf(sub.Items.Data[0].Price)
@@ -226,8 +219,6 @@ func (c *StripeClient) subscriptionWithDetails(ctx context.Context, id string) (
 	params := &stripe.SubscriptionRetrieveParams{}
 	params.AddExpand("default_payment_method")
 	params.AddExpand("customer.invoice_settings.default_payment_method")
-	params.AddExpand("customer.tax")
-	params.AddExpand("customer.tax_ids")
 	params.AddExpand("latest_invoice")
 	params.AddExpand("schedule")
 	sub, err := c.sc.V1Subscriptions.Retrieve(ctx, id, params)
@@ -242,19 +233,18 @@ func (c *StripeClient) subscriptionWithDetails(ctx context.Context, id string) (
 
 // customerAccount returns the account of a customer without a paid plan.
 func (c *StripeClient) customerAccount(ctx context.Context, customerID string) (Account, error) {
-	cust, err := c.customerWithDetails(ctx, customerID)
-	if errors.Is(err, ErrNoStripeCustomer) {
+	params := &stripe.CustomerRetrieveParams{}
+	params.AddExpand("invoice_settings.default_payment_method")
+	cust, err := c.sc.V1Customers.Retrieve(ctx, customerID, params)
+	if missingInStripe(err) {
 		return Account{}, nil
 	}
 	if err != nil {
-		return Account{}, err
+		return Account{}, fmt.Errorf("read stripe customer: %w", err)
 	}
 	var account Account
-	if cust.InvoiceSettings != nil {
+	if !cust.Deleted && cust.InvoiceSettings != nil {
 		account.Card = cardOf(cust.InvoiceSettings.DefaultPaymentMethod)
-	}
-	if c.tax {
-		account.BillingDetails = detailsOf(cust)
 	}
 	return account, nil
 }
@@ -312,10 +302,10 @@ func (c *StripeClient) nextPayment(ctx context.Context, sub StripeSubscription) 
 	} else {
 		params.Subscription = stripe.String(sub.ID)
 	}
-	inv, err := c.previewInvoice(ctx, params, sub.Taxed)
+	inv, err := c.sc.V1Invoices.CreatePreview(ctx, params)
 	if err != nil {
 		slog.WarnContext(ctx, "cannot preview the next invoice", "subscription", sub.ID, "error", err)
 		return nil
 	}
-	return &NextPayment{At: sub.PeriodEnd, Amount: inv.AmountDue, Tax: taxOf(inv)}
+	return &NextPayment{At: sub.PeriodEnd, Amount: inv.AmountDue}
 }

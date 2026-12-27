@@ -13,7 +13,7 @@ import {
 import { updatePlan } from "../api";
 import { capture } from "../analytics";
 
-const PLANS = ["free", "pro", "team", "enterprise"] as const;
+const PLANS = ["free", "team", "enterprise"] as const;
 
 interface ChangePlanDialogProps {
   open: boolean;

@@ -103,7 +103,7 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 
 	// Set up the trial for new workspaces using the ctrl-managed new-workspace
 	// defaults (plan + trial length), so an admin can change them without a
-	// redeploy. Falls back to the product defaults (Pro, 14 days) when unset.
+	// redeploy. Falls back to the product defaults (Team, 14 days) when unset.
 	// The trial grants plan FEATURES only; its credits are the grant above.
 	var planSyncer billing.WorkspacePlanSyncer
 	if s.AuthStore != nil {
@@ -341,11 +341,10 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 		return err
 	}
 
-	// No seat cap. Members are free and uncapped on every plan: the people most
-	// worth having in the system notice what no rule caught (the country
-	// manager, the brand owner, the support lead), and a seat cap is a
-	// standing reason not to invite them. What a plan meters is custody, which
-	// is checked where a membership becomes custodial (HandleAddProjectMember).
+	// Members are free and uncapped on every plan: the people most worth having
+	// in the system notice what no rule caught (the country manager, the brand
+	// owner, the support lead). A plan has a number of editors, and of the
+	// workspace roles only an owner's and an admin's make somebody one.
 
 	role := platauth.Role(req.Role)
 	may, err := s.rolesWithinCaller(c)
@@ -355,6 +354,11 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	if err := s.requireRoleToGive(c, may, role); err != nil {
 		return err
 	}
+	release, err := s.guardMember(c, req.UserID, role)
+	if err != nil {
+		return err
+	}
+	defer release()
 	ctx, audit := s.stageAudit(ctx, c, auditEvent{
 		Type:         platev.EventMemberAdded,
 		WorkspaceID:  w.ID,
@@ -402,7 +406,7 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	if err := s.requireMemberToChange(c, may, w.ID, c.Param("uid")); err != nil {
 		return err
 	}
-	release, err := s.guardOwnerCustody(c, c.Param("uid"), role)
+	release, err := s.guardMember(c, c.Param("uid"), role)
 	if err != nil {
 		return err
 	}
@@ -558,7 +562,8 @@ func checkCreateKey(id, key string) error {
 // Any workspace member may create a project. Changing or deleting one needs
 // PermManageProject (HandleUpdateEditorProject, HandleDeleteEditorProject,
 // HandlePermanentlyDeleteProject), which a member holds only on a project
-// they made (addProjectCreatorMembership). A new project is empty, so an
+// they made, and there only with an editor's seat (addProjectCreatorMembership). A
+// new project is empty, so an
 // unwanted one costs only an archive; a project others' work hangs off is
 // not theirs to rename or remove.
 //

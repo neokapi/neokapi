@@ -1,4 +1,4 @@
-import { Check, Gift, Zap, Users, Building2 } from "lucide-react";
+import { Check, Gift, Users, Building2, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { CONTACT_EMAIL, SIGNUP_URL, signupUrl } from "../links";
 import { useReveal } from "../useReveal";
@@ -14,11 +14,11 @@ import plansCatalog from "../generated/plans.json";
 // to generated fields by plan ID. Dollar prices are configured in Stripe
 // (DECISIONS L4).
 
-type PlanId = "free" | "pro" | "team" | "enterprise";
+type PlanId = "free" | "team" | "enterprise";
 
 type PlanFacts = (typeof plansCatalog.plans)[number];
 
-/** Compact human credits: 200000 → "200K", 2_000_000 → "2M". */
+/** Compact human credits: 200000 → "200K", 3_000_000 → "3M". */
 function formatCredits(n: number): string {
   if (n >= 1_000_000) return `${n / 1_000_000}M`;
   if (n >= 1_000) return `${n / 1_000}K`;
@@ -26,7 +26,7 @@ function formatCredits(n: number): string {
 }
 
 type Marketing = {
-  icon: typeof Zap;
+  icon: LucideIcon;
   name: string;
   description: string;
   price: string;
@@ -50,7 +50,8 @@ const MARKETING: Record<PlanId, Marketing> = {
         credits: formatCredits(plansCatalog.trialGrantCredits),
       }),
       t("{markets} markets, {brands} brand", { markets: f.maxMarkets, brands: f.maxBrands }),
-      t("Unlimited members and unlimited checks"),
+      t("One editor, the owner. All other members are free"),
+      t("Unlimited checks"),
       t("All formats and workflow tools"),
       t("Content memory & terminology"),
       t("Shared editor with review"),
@@ -59,42 +60,27 @@ const MARKETING: Record<PlanId, Marketing> = {
       t("Community support"),
     ],
   },
-  pro: {
-    icon: Zap,
-    name: t("Pro"),
-    description: t("For a practitioner running several projects with connectors and the API."),
-    price: "$25",
-    priceNote: t("/month"),
-    cta: t("Start free trial"),
-    features: (f) => [
-      t("Everything in Free, plus:"),
-      t("{credits} AI credits / month", { credits: formatCredits(f.monthlyCredits) }),
-      t("Up to {markets} markets, {brands} brand", { markets: f.maxMarkets, brands: f.maxBrands }),
-      t("{custodians} custodian: someone who governs a brand, product or channel", {
-        custodians: f.maxCustodians,
-      }),
-      t("Git connector"),
-    ],
-  },
   team: {
     icon: Users,
     name: t("Team"),
-    description: t("For teams that need collaboration, shared review, and automation."),
+    description: t(
+      "For teams in which several people set the voice and the terms, with connectors and automation.",
+    ),
     price: "$20",
-    priceNote: t("/custodian/month"),
+    priceNote: t("a month for each editor, plus VAT where it applies"),
     cta: t("Start free trial"),
     featured: true,
     features: (f) => [
-      t("Everything in Pro, plus:"),
-      t("{credits} AI credits / month", { credits: formatCredits(f.monthlyCredits) }),
+      t("Everything in Free, plus:"),
+      t("{credits} AI credits a month for each editor, shared by the workspace", {
+        credits: formatCredits(f.monthlyCredits),
+      }),
       t("Up to {markets} markets across {brands} brands", {
         markets: f.maxMarkets,
         brands: f.maxBrands,
       }),
-      t("Up to {custodians} custodians. Every other member is free", {
-        custodians: f.maxCustodians,
-      }),
-      t("Custom connectors"),
+      t("Editors may change the voice or the terms. All other members are free"),
+      t("Git and custom connectors"),
       t("Priority support"),
     ],
   },
@@ -107,7 +93,7 @@ const MARKETING: Record<PlanId, Marketing> = {
     cta: t("Talk to us"),
     features: () => [
       t("Everything in Team, plus:"),
-      t("Unlimited markets, brands and custodians"),
+      t("Unlimited markets, brands and editors"),
       t("Unlimited AI credits"),
       t("SSO / SAML"),
       t("Audit trails"),
@@ -118,8 +104,8 @@ const MARKETING: Record<PlanId, Marketing> = {
 };
 
 /**
- * CTA target for a tier. A self-serve paid tier has `?plan=<id>` so the app
- * pre-selects it after signup; Free lands at the app
+ * CTA target for a tier. A self-serve paid tier has `?plan=<id>`, with which the
+ * app opens the billing page after signup; Free lands at the app
  * root (no param needed), Enterprise opens a mailto. The self-serve set is read
  * from the generated catalog, so retiring or adding a self-serve plan flows
  * through automatically.
@@ -133,7 +119,7 @@ function ctaHref(id: PlanId, facts: PlanFacts): string {
 type Tier = {
   id: PlanId;
   name: string;
-  icon: typeof Zap;
+  icon: LucideIcon;
   description: string;
   price: string;
   priceNote: string;
@@ -143,7 +129,7 @@ type Tier = {
   features: string[];
 };
 
-// Tier order follows the generated catalog (free → pro → team → enterprise).
+// Tier order follows the generated catalog (free → team → enterprise).
 const TIERS: Tier[] = plansCatalog.plans.map((facts): Tier => {
   const id = facts.id as PlanId;
   const m = MARKETING[id];
@@ -172,13 +158,13 @@ export function Plans() {
           <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>
           <p className="mt-4 leading-relaxed text-muted-foreground">
             Paid plans include a monthly allowance of AI credits, refreshed automatically; every new
-            workspace starts with a one-time grant of trial credits. Top-up packs are $5 for 200K
-            credits and never expire, and if you bring your own AI key, those runs use no credits at
-            all.
+            workspace starts with a one-time grant of trial credits. Top-up packs are $5 plus VAT
+            for 200K credits and never expire, and if you bring your own AI key, those runs use no
+            credits at all.
           </p>
         </div>
 
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-12 grid gap-6 lg:grid-cols-3">
           {TIERS.map((tier) => {
             const Icon = tier.icon;
             const hasNote = tier.priceNote !== "";

@@ -356,7 +356,7 @@ func TestSendSubscriptionChanged(t *testing.T) {
 
 	data := mailer.SubscriptionChangedData{
 		WorkspaceName: "Acme Corp",
-		PlanName:      "Pro",
+		PlanName:      "Team",
 		Status:        "Active",
 		BillingURL:    "https://app.bowrain.cloud/billing?ws=abc123",
 	}
@@ -369,7 +369,7 @@ func TestSendSubscriptionChanged(t *testing.T) {
 	assert.Contains(t, msg.Subject, "Acme Corp")
 	assert.Contains(t, msg.Subject, "subscription has been updated")
 	assert.Contains(t, msg.Body, "Acme Corp")
-	assert.Contains(t, msg.Body, "Pro")
+	assert.Contains(t, msg.Body, "Team")
 	assert.Contains(t, msg.Body, "Active")
 	assert.Contains(t, msg.Body, "View Billing")
 }
@@ -381,7 +381,7 @@ func TestRenderSubscriptionChangedHTMLEscaping(t *testing.T) {
 
 	data := mailer.SubscriptionChangedData{
 		WorkspaceName: `Acme & "Co" <Ltd>`,
-		PlanName:      "Pro",
+		PlanName:      "Team",
 		Status:        "Active",
 		BillingURL:    "https://example.com/billing?a=1&b=2",
 	}
@@ -590,7 +590,7 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 		},
 		"subscription-changed": func(l string) error {
 			return m.SendSubscriptionChanged(t.Context(), "to@example.com", l, mailer.SubscriptionChangedData{
-				WorkspaceName: "Acme", PlanName: "Pro", Status: "Active",
+				WorkspaceName: "Acme", PlanName: "Team", Status: "Active",
 				BillingURL: "https://example.com/billing",
 			})
 		},

@@ -40,7 +40,7 @@ export const sampleMetrics: PlatformMetrics = {
     {
       workspace_id: "ws_initech",
       workspace_name: "Initech",
-      plan: "pro",
+      plan: "team",
       credits_used: 210_000,
       credits_total: 500_000,
     },
@@ -93,7 +93,7 @@ export const sampleWorkspaces: AdminWorkspace[] = [
     name: "Initech",
     slug: "initech",
     owner_email: "peter@initech.example",
-    plan: "pro",
+    plan: "team",
     status: "past_due",
     credit_usage_percent: 42,
     credits_used: 210_000,
@@ -210,11 +210,11 @@ export const sampleUpsells: UpsellOpportunity[] = [
   {
     workspace_id: "ws_initech",
     workspace_name: "Initech",
-    current_plan: "pro",
+    current_plan: "team",
     signal: "feature_gate_hits",
     score: 58,
     detail: "Hit the SSO gate 14 times this week",
-    suggested_plan: "team",
+    suggested_plan: "enterprise",
     detected_at: "2026-07-03T16:20:00Z",
   },
 ];

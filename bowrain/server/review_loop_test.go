@@ -76,7 +76,7 @@ func newReviewLoopHarness(t *testing.T) (*Server, *stubForgeConnector, string, s
 	s.subscribeConvergenceConsumers()
 
 	ctx := context.Background()
-	ws := &platauth.Workspace{ID: "ws-rl", Name: "RL", Slug: "rl"}
+	ws := &platauth.Workspace{ID: "ws-rl", Name: "RL", Slug: "rl", Plan: "team"}
 	require.NoError(t, as.CreateWorkspace(ctx, ws))
 	owner := &platauth.User{ID: "owner-rl", Email: "owner@rl.test", Name: "Owner"}
 	require.NoError(t, as.CreateUser(ctx, owner))

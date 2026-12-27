@@ -371,7 +371,7 @@ func (m *Mailer) renderPaymentFailed(locale string, data PaymentFailedData) (str
 type SubscriptionChangedData struct {
 	// WorkspaceName is the human-readable workspace name.
 	WorkspaceName string
-	// PlanName is the new plan name (e.g. "Pro", "Team").
+	// PlanName is the new plan name (e.g. "Team", "Free").
 	PlanName string
 	// Status is the subscription status (e.g. "Active", "Trialing", "Canceled").
 	Status string

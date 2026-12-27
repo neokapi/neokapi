@@ -4,6 +4,7 @@ import {
   billingAccountFromServer,
   billingInvoiceFromServer,
   createBowrainClient,
+  editorSeatsFromServer,
   paymentOutcomeFromServer,
   planChangePreviewFromServer,
   planChangeToServer,
@@ -19,6 +20,8 @@ const preview = {
   starts_at: "2027-01-16T10:00:00Z",
   due_now: 1984,
   credit: 0,
+  credits_now: 1_500_000,
+  monthly_credits: 9_000_000,
   amount: 6000,
   currency: "usd",
   proration_date: 1800093600,
@@ -42,7 +45,7 @@ describe("the paid plan of a workspace", () => {
           open_invoice: null,
         },
         card: { brand: "visa", last4: "4242", exp_month: 4, exp_year: 2030 },
-        custodians: 2,
+        editors: 2,
       }),
     ).toEqual({
       subscription: {
@@ -56,23 +59,23 @@ describe("the paid plan of a workspace", () => {
         scheduled: { plan: "team", seats: 2, amount: 4000, at: "2027-02-01T00:00:00Z" },
       },
       card: { brand: "visa", last4: "4242", expMonth: 4, expYear: 2030 },
-      custodians: 2,
+      editors: 2,
     });
   });
 
   it("has the open invoice and a change that waits for its payment", () => {
     const account = billingAccountFromServer({
       subscription: {
-        plan: "pro",
+        plan: "team",
         status: "past_due",
         seats: 1,
-        amount: 2500,
+        amount: 2000,
         currency: "usd",
         waiting: { plan: "team", seats: 2, amount: 4000, expires_at: "2027-01-17T09:00:00Z" },
-        open_invoice: { amount: 2500 },
+        open_invoice: { amount: 2000 },
       },
     });
-    expect(account.subscription?.openInvoice).toEqual({ amount: 2500 });
+    expect(account.subscription?.openInvoice).toEqual({ amount: 2000 });
     expect(account.subscription?.waiting).toEqual({
       plan: "team",
       seats: 2,
@@ -82,56 +85,48 @@ describe("the paid plan of a workspace", () => {
     expect(account.card).toBeUndefined();
   });
 
-  it("has the VAT of the next payment and the company on the invoices", () => {
-    const got = billingAccountFromServer({
-      subscription: {
-        plan: "team",
-        status: "active",
-        seats: 3,
-        amount: 6000,
-        currency: "usd",
-        period_end: "2027-02-01T00:00:00Z",
-        next_payment: { at: "2027-02-01T00:00:00Z", amount: 7500, tax: 1500 },
-      },
-      billing_details: {
-        name: "Fjord AS",
-        address: {
-          line1: "Bryggen 2",
-          line2: "",
-          postal_code: "5003",
-          city: "Bergen",
-          state: "",
-          country: "NO",
-        },
-        tax_number: "987654321MVA",
-        address_needed: false,
-      },
-    });
-    expect(got.subscription?.nextPayment).toEqual({
-      at: "2027-02-01T00:00:00Z",
-      amount: 7500,
-      tax: 1500,
-    });
-    expect(got.details).toEqual({
-      name: "Fjord AS",
-      address: {
-        line1: "Bryggen 2",
-        line2: "",
-        postalCode: "5003",
-        city: "Bergen",
-        state: "",
-        country: "NO",
-      },
-      taxNumber: "987654321MVA",
-      addressNeeded: false,
-    });
-  });
-
   it("is empty for a workspace that pays for nothing", () => {
-    expect(billingAccountFromServer({ subscription: null, card: null, custodians: 1 })).toEqual({
+    expect(billingAccountFromServer({ subscription: null, card: null, editors: 1 })).toEqual({
       subscription: undefined,
       card: undefined,
-      custodians: 1,
+      editors: 1,
+    });
+  });
+});
+
+describe("the editors", () => {
+  it("have the role that makes each of them one", () => {
+    expect(
+      editorSeatsFromServer({
+        editors: [
+          { user_id: "u-1", name: "Mika", role: "owner", projects: [] },
+          {
+            user_id: "u-2",
+            name: "Tove",
+            projects: [
+              { project_id: "p-1", project_name: "Website", role: "Project Admin", team: "Brand" },
+            ],
+          },
+        ],
+        limit: -1,
+        paid_seats: 3,
+        trial: false,
+        roles: ["owner", "admin"],
+      }),
+    ).toEqual({
+      editors: [
+        { userId: "u-1", name: "Mika", role: "owner", projects: [] },
+        {
+          userId: "u-2",
+          name: "Tove",
+          projects: [
+            { projectId: "p-1", projectName: "Website", role: "Project Admin", team: "Brand" },
+          ],
+        },
+      ],
+      paidSeats: 3,
+      trial: false,
+      roles: ["owner", "admin"],
     });
   });
 });
@@ -148,13 +143,12 @@ describe("a change of the plan", () => {
     });
   });
 
-  it("has its VAT and the credit it uses", () => {
-    const tax = { known: true, due: 496, monthly: 1500 };
-    expect(planChangePreviewFromServer({ ...preview, credit_used: 200, tax })).toMatchObject({
+  it("has the credits it adds and the credit it uses", () => {
+    expect(planChangePreviewFromServer({ ...preview, credit_used: 200 })).toMatchObject({
       creditUsed: 200,
-      tax,
+      creditsNow: 1_500_000,
+      monthlyCredits: 9_000_000,
     });
-    expect(planChangePreviewFromServer({ ...preview, tax: null }).tax).toBeUndefined();
   });
 
   it("gives the secret for the confirmation of the bank", () => {
@@ -166,7 +160,7 @@ describe("a change of the plan", () => {
 });
 
 describe("an invoice", () => {
-  it("has its amount, its day and its PDF", () => {
+  it("has its amount, its day and its page", () => {
     expect(
       billingInvoiceFromServer({
         id: "in_1",
@@ -175,7 +169,7 @@ describe("an invoice", () => {
         total: 2500,
         currency: "usd",
         created: 1800093600,
-        invoice_pdf: "https://pay.stripe.com/invoice/in_1/pdf",
+        hosted_url: "https://invoice.stripe.com/i/in_1",
       }),
     ).toEqual({
       id: "in_1",
@@ -184,7 +178,7 @@ describe("an invoice", () => {
       total: 2500,
       currency: "usd",
       createdAt: "2027-01-16T10:00:00.000Z",
-      pdfUrl: "https://pay.stripe.com/invoice/in_1/pdf",
+      pageUrl: "https://invoice.stripe.com/i/in_1",
     });
   });
 });
@@ -213,8 +207,8 @@ describe("the client", () => {
   const at = (path: string) => `https://bowrain.example/api/v1/acme/billing/${path}`;
 
   it("reads the paid plan and the invoices", async () => {
-    const account = recording({ subscription: null, card: null, custodians: 0 });
-    expect(await account.client.billingAccount("acme")).toMatchObject({ custodians: 0 });
+    const account = recording({ subscription: null, card: null, editors: 1 });
+    expect(await account.client.billingAccount("acme")).toMatchObject({ editors: 1 });
     expect(account.request()).toMatchObject({ url: at("account"), method: "GET" });
 
     const invoices = recording({ invoices: [] });
@@ -222,35 +216,24 @@ describe("the client", () => {
     expect(invoices.request()).toMatchObject({ url: at("invoices"), method: "GET" });
   });
 
-  it("saves the company on the invoices", async () => {
-    const save = recording(undefined);
-    await save.client.saveBillingDetails("acme", {
-      name: "Fjord AS",
-      address: {
-        line1: "Bryggen 2",
-        line2: "",
-        postalCode: "5003",
-        city: "Bergen",
-        state: "",
-        country: "NO",
-      },
-      taxNumber: "987654321MVA",
+  it("reads the editors and the page for the card", async () => {
+    const seats = recording({ editors: [], limit: 1, paid_seats: null, trial: false, roles: [] });
+    expect(await seats.client.editorSeats("acme")).toEqual({
+      editors: [],
+      limit: 1,
+      trial: false,
+      roles: [],
     });
-    expect(save.request()).toEqual({
-      url: at("details"),
-      method: "PUT",
-      body: {
-        name: "Fjord AS",
-        address: {
-          line1: "Bryggen 2",
-          line2: "",
-          postal_code: "5003",
-          city: "Bergen",
-          state: "",
-          country: "NO",
-        },
-        tax_number: "987654321MVA",
-      },
+    expect(seats.request()).toMatchObject({ url: at("editors"), method: "GET" });
+
+    const card = recording({ url: "https://billing.stripe.com/p/1" });
+    expect(await card.client.cardPage("acme", "https://app.example/billing")).toBe(
+      "https://billing.stripe.com/p/1",
+    );
+    expect(card.request()).toEqual({
+      url: at("card"),
+      method: "POST",
+      body: { return_url: "https://app.example/billing" },
     });
   });
 

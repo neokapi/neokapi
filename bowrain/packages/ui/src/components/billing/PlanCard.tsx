@@ -33,7 +33,6 @@ export interface PlanCardProps {
 
 const planAccent: Record<BillingPlan, string> = {
   free: "ring-border",
-  pro: "ring-blue-500 dark:ring-blue-400",
   team: "ring-purple-500 dark:ring-purple-400",
   enterprise: "ring-amber-500 dark:ring-amber-400",
 };
@@ -64,7 +63,7 @@ export function PlanCard({
         <div
           className={cn(
             "absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-xs font-semibold text-white",
-            plan === "pro" ? "bg-info" : plan === "team" ? "bg-purple-500" : "bg-primary",
+            plan === "team" ? "bg-purple-500" : "bg-primary",
           )}
         >
           Recommended

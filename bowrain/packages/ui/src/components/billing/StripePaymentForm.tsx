@@ -1,116 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { t } from "@neokapi/i18n-react/runtime";
-import {
-  CheckoutForm,
-  CheckoutFormProvider,
-  useCheckoutForm,
-} from "@stripe/react-stripe-js/checkout";
-import type { StripeCheckoutFormConfirmEvent } from "@stripe/stripe-js";
-import { ErrorNotice } from "../../errors/ErrorNotice";
+import { useEffect, useRef } from "react";
 import type { PaymentFormProps } from "./PaymentPanel";
-import { appearanceOf, stripeFor } from "./stripe";
+import { mountPaymentPage } from "./stripe";
 
 /**
- * Stripe's payment form. The fields are in a frame of js.stripe.com, so the
- * card's data goes from the browser to Stripe.
+ * Stripe's payment page in a frame of checkout.stripe.com. The address, the VAT
+ * number and the card go from the browser to Stripe. The page has Stripe's own
+ * colours, which are light in both themes.
  */
 export default function StripePaymentForm({
   publishableKey,
   clientSecret,
-  ...on
-}: PaymentFormProps) {
-  const root = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  return (
-    <div ref={root}>
-      {mounted && root.current && (
-        <Provider
-          publishableKey={publishableKey}
-          clientSecret={clientSecret}
-          root={root.current}
-          {...on}
-        />
-      )}
-    </div>
-  );
-}
-
-function Provider({
-  publishableKey,
-  clientSecret,
-  root,
-  ...on
-}: PaymentFormProps & { root: HTMLElement }) {
-  // The provider reads its options once. Fields follows a later change of the theme.
-  const options = useMemo(
-    () => ({ clientSecret, appearance: appearanceOf(root) }),
-    [clientSecret, root],
-  );
-  const stripe = useMemo(() => stripeFor(publishableKey), [publishableKey]);
-  const { onLoadFailed } = on;
-  useEffect(() => {
-    let current = true;
-    stripe.catch((error: unknown) => {
-      if (current) onLoadFailed(error);
-    });
-    return () => {
-      current = false;
-    };
-  }, [stripe, onLoadFailed]);
-  return (
-    <CheckoutFormProvider stripe={stripe} options={options}>
-      <Fields root={root} {...on} />
-    </CheckoutFormProvider>
-  );
-}
-
-function Fields({
-  root,
   onReady,
-  onSubmitting,
   onPaid,
   onLoadFailed,
-}: Omit<PaymentFormProps, "publishableKey" | "clientSecret"> & { root: HTMLElement }) {
-  const state = useCheckoutForm();
-  const [failed, setFailed] = useState<unknown>(null);
-  const checkout = state.type === "success" ? state.checkout : undefined;
+}: PaymentFormProps) {
+  const place = useRef<HTMLDivElement>(null);
+  const on = useRef({ onReady, onPaid, onLoadFailed });
+  on.current = { onReady, onPaid, onLoadFailed };
 
   useEffect(() => {
-    if (state.type === "error") onLoadFailed(new Error(state.error.message));
-  }, [state, onLoadFailed]);
+    if (!place.current) return;
+    return mountPaymentPage(place.current, publishableKey, clientSecret, {
+      onReady: () => on.current.onReady(),
+      onPaid: () => on.current.onPaid(),
+      onLoadFailed: (error) => on.current.onLoadFailed(error),
+    });
+  }, [publishableKey, clientSecret]);
 
-  // A change between light and dark while the form is open.
-  const change = checkout?.changeAppearance;
-  useEffect(() => {
-    if (!change) return;
-    const observer = new MutationObserver(() => change(appearanceOf(root)));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, [change, root]);
-
-  if (!checkout) return null;
-
-  const confirm = async (event: StripeCheckoutFormConfirmEvent) => {
-    setFailed(null);
-    onSubmitting(true);
-    try {
-      const result = await checkout.confirm({ formConfirmEvent: event, redirect: "if_required" });
-      if (result.type === "success") onPaid();
-      // The form shows the message of a declined card or a wrong field itself.
-    } catch (error) {
-      setFailed(error);
-    } finally {
-      onSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <CheckoutForm onReady={onReady} onConfirm={(event) => void confirm(event)} />
-      {failed !== null && (
-        <ErrorNotice variant="inline" error={failed} title={t("The payment did not go through")} />
-      )}
-    </div>
-  );
+  return <div ref={place} className="overflow-hidden rounded-lg bg-white" />;
 }

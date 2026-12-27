@@ -27,7 +27,27 @@ type AuthService struct {
 	// tracker captures workspace/member/project lifecycle analytics events.
 	// Optional; nil disables capture (see Services.SetEventTracker).
 	tracker EventTracker
+
+	// admit checks a person before they join a workspace (SetAdmission).
+	admit Admission
 }
+
+// Admission checks that a person may join a workspace with a role. It returns
+// release, which AcceptInvite calls after the person joined.
+type Admission func(ctx context.Context, workspaceID, userID string, role platauth.Role) (release func(), err error)
+
+// SetAdmission sets the check that AcceptInvite makes before a person joins.
+func (s *AuthService) SetAdmission(admit Admission) { s.admit = admit }
+
+// NotAdmittedError is an error of the Admission check for an invitation.
+type NotAdmittedError struct {
+	WorkspaceID string
+	Err         error
+}
+
+func (e *NotAdmittedError) Error() string { return "join the workspace: " + e.Err.Error() }
+
+func (e *NotAdmittedError) Unwrap() error { return e.Err }
 
 // NewAuthService creates a new AuthService.
 func NewAuthService(store auth.AuthStore, jwtSecret string) *AuthService {
@@ -651,6 +671,14 @@ func (s *AuthService) AcceptInvite(ctx context.Context, code, userID string) (*A
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("read the membership: %w", err)
+	}
+
+	if s.admit != nil {
+		release, err := s.admit(ctx, inv.WorkspaceID, userID, inv.Role)
+		if err != nil {
+			return nil, &NotAdmittedError{WorkspaceID: inv.WorkspaceID, Err: err}
+		}
+		defer release()
 	}
 
 	if err := s.store.AddMember(ctx, inv.WorkspaceID, userID, inv.Role); err != nil {

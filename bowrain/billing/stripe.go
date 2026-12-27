@@ -17,7 +17,6 @@ import (
 // StripeClient wraps the Stripe SDK for billing operations.
 type StripeClient struct {
 	sc     *stripe.Client
-	tax    bool
 	prices prices
 }
 
@@ -26,7 +25,6 @@ type StripeOption func(*stripeOptions)
 
 type stripeOptions struct {
 	apiURL string
-	tax    bool
 }
 
 // WithStripeAPI sends the requests to the server at url instead of Stripe. The
@@ -48,7 +46,7 @@ func NewStripeClient(secretKey string, opts ...StripeOption) *StripeClient {
 			MaxNetworkRetries: stripe.Int64(0),
 		})))
 	}
-	return &StripeClient{sc: stripe.NewClient(secretKey, clientOpts...), tax: o.tax}
+	return &StripeClient{sc: stripe.NewClient(secretKey, clientOpts...)}
 }
 
 // CreateCustomer creates a Stripe customer for a workspace.
@@ -72,9 +70,9 @@ type CheckoutOptions struct {
 	// Quantity is the subscription quantity, for a per-seat plan (Team) this is
 	// the seat count Stripe multiplies the per-seat price by. Zero means 1.
 	Quantity int64
-	// TrialDays puts the Stripe subscription into a trial. Unused at launch: the
-	// 14-day Pro trial is local and card-free (billing.SetupTrial), because a
-	// Stripe trial requires collecting a card at signup. See AD-018.
+	// TrialDays puts the Stripe subscription into a trial. Nothing sets it: the
+	// trial of a new workspace is local and needs no card (billing.SetupTrial). See
+	// AD-018.
 	TrialDays int64
 }
 
@@ -137,27 +135,25 @@ func onStripePage(successURL, cancelURL string) sessionPlace {
 	}
 }
 
-// inForm is the payment form in Bowrain's own page. It takes cards only, whose
-// payments are complete at once: a change of the plan that waits for its payment
-// needs that, and the page then shows the result.
+// inForm is the payment form in Bowrain's own page. The person returns to
+// returnURL only from a payment method that has a page of its own, such as a bank.
 func inForm(returnURL string) sessionPlace {
 	return func(params *stripe.CheckoutSessionCreateParams) {
-		params.UIMode = stripe.String(string(stripe.CheckoutSessionUIModeForm))
+		params.UIMode = stripe.String(string(stripe.CheckoutSessionUIModeEmbeddedPage))
+		params.RedirectOnCompletion = stripe.String(string(stripe.CheckoutSessionRedirectOnCompletionIfRequired))
 		params.ReturnURL = stripe.String(returnURL)
-		params.AllowedPaymentMethodTypes = []*string{stripe.String("card")}
-		params.WalletOptions = &stripe.CheckoutSessionCreateWalletOptionsParams{
-			Link: &stripe.CheckoutSessionCreateWalletOptionsLinkParams{
-				Display: stripe.String(string(stripe.CheckoutSessionWalletOptionsLinkDisplayNever)),
-			},
-		}
 	}
 }
 
 // createSession creates every Checkout session.
+//
+// Stripe is the seller (Managed Payments): its form asks for the address and the
+// VAT number, adds the VAT to the price and sends the receipt. Stripe rejects a
+// session that sets any of that itself, or that limits the payment methods.
 func (c *StripeClient) createSession(ctx context.Context, params *stripe.CheckoutSessionCreateParams, customerID string, metadata map[string]string, place sessionPlace) (*stripe.CheckoutSession, error) {
 	params.Customer = stripe.String(customerID)
 	params.Metadata = metadata
-	c.taxSession(params)
+	params.ManagedPayments = &stripe.CheckoutSessionCreateManagedPaymentsParams{Enabled: new(true)}
 	place(params)
 
 	sess, err := c.sc.V1CheckoutSessions.Create(ctx, params)

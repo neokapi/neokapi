@@ -49,7 +49,7 @@ export function AddNoteDialog({ open, onOpenChange, workspaceId }: AddNoteDialog
             <textarea
               id="note-content"
               className="w-full min-h-[100px] rounded-md border bg-background px-3 py-2 text-sm resize-y"
-              placeholder="e.g. Customer called about upgrade options. Offered 2-week Pro trial."
+              placeholder="e.g. Customer called about upgrade options. Offered a Team trial of two weeks."
               value={content}
               onChange={(e) => setContent(e.target.value)}
             />

@@ -14,34 +14,28 @@ import { ChevronDown } from "lucide-react";
 // ---------------------------------------------------------------------------
 
 // Only capabilities the product has and gates. The numbers and flags mirror
-// billing/plans.go (PlanLimits, PlanFeatures, MonthlyCredits). Members, checks
+// billing/plans.go (PlanLimits, PlanFeatures, MonthlyAllowance). Members, checks
 // and projects are not on this page because no plan is priced on them.
 const freePlanFeatures: PlanFeature[] = [
   { label: "2 markets, 1 brand", included: true },
+  { label: "One editor, the owner", included: true },
   { label: "Unlimited members", included: true },
   { label: "Bring your own AI key (no credits used)", included: true },
   { label: "API access", included: true },
   { label: "Git connectors", included: false },
 ];
 
-const proPlanFeatures: PlanFeature[] = [
-  { label: "5 markets, 1 brand", included: true },
-  { label: "1 custodian", included: true },
-  { label: "Git connectors", included: true },
-  { label: "Custom connectors", included: false },
-];
-
 const teamPlanFeatures: PlanFeature[] = [
-  { label: "Everything in Pro", included: true },
+  { label: "Everything in Free", included: true },
   { label: "25 markets, 3 brands", included: true },
-  { label: "Up to 5 custodians", included: true },
-  { label: "Custom connectors", included: true },
+  { label: "As many editors as you pay for", included: true },
+  { label: "Git and custom connectors", included: true },
   { label: "SSO/SAML", included: false },
 ];
 
 const enterprisePlanFeatures: PlanFeature[] = [
   { label: "Everything in Team", included: true },
-  { label: "Unlimited markets, brands and custodians", included: true },
+  { label: "Unlimited markets, brands and editors", included: true },
   { label: "SSO/SAML", included: true },
   { label: "Dedicated support", included: true },
   { label: "Custom agreements", included: true },
@@ -51,70 +45,74 @@ const enterprisePlanFeatures: PlanFeature[] = [
 const comparisonFeatures: ComparisonFeature[] = [
   {
     label: "Monthly AI Credits",
-    values: { free: "200K one-time", pro: "2M", team: "8M", enterprise: "Unlimited" },
+    values: { free: "200K one-time", team: "3M for each editor", enterprise: "Unlimited" },
   },
   {
     label: "Members",
-    values: { free: "Unlimited", pro: "Unlimited", team: "Unlimited", enterprise: "Unlimited" },
+    values: { free: "Unlimited", team: "Unlimited", enterprise: "Unlimited" },
   },
   {
-    label: "Custodians",
-    values: { free: false, pro: "1", team: "Up to 5", enterprise: "Unlimited" },
+    label: "Editors",
+    values: { free: "The owner", team: "$20 a month each", enterprise: "Unlimited" },
   },
   {
     label: "Markets",
-    values: { free: "2", pro: "5", team: "25", enterprise: "Unlimited" },
+    values: { free: "2", team: "25", enterprise: "Unlimited" },
   },
   {
     label: "Brands",
-    values: { free: "1", pro: "1", team: "3", enterprise: "Unlimited" },
+    values: { free: "1", team: "3", enterprise: "Unlimited" },
   },
   {
     label: "Git Connectors",
-    values: { free: false, pro: true, team: true, enterprise: true },
+    values: { free: false, team: true, enterprise: true },
   },
   {
     label: "Custom Connectors",
-    values: { free: false, pro: false, team: true, enterprise: true },
+    values: { free: false, team: true, enterprise: true },
   },
   {
     label: "API Access",
-    values: { free: true, pro: true, team: true, enterprise: true },
+    values: { free: true, team: true, enterprise: true },
   },
   {
     label: "Bring your own AI key",
-    values: { free: true, pro: true, team: true, enterprise: true },
+    values: { free: true, team: true, enterprise: true },
   },
   {
     label: "SSO/SAML",
-    values: { free: false, pro: false, team: false, enterprise: true },
+    values: { free: false, team: false, enterprise: true },
   },
 ];
 
 const faqItems = [
   {
     q: "How do monthly credits work?",
-    a: "On the 1st of each month at 00:00 UTC, a paid plan's credit balance resets to its monthly allocation. One credit equals one AI token (input or output). AI translation and quality checks consume 1 credit per token.",
+    a: "On the 1st of each month at 00:00 UTC, the credit balance of a Team workspace resets to 3M credits for each editor. The whole workspace shares them. One credit equals one AI token (input or output). AI translation and quality checks consume 1 credit per token.",
   },
   {
     q: "How do credits work on the Free plan?",
-    a: "Every new workspace receives a one-time grant of 200K trial credits. They never expire, but they also don't renew. Once spent, you can upgrade to a paid plan with a monthly allowance, buy a credit pack, or bring your own AI key.",
+    a: "Every new workspace receives a one-time grant of 200K trial credits. They never expire, but they also don't renew. Once spent, you can upgrade to Team with a monthly allowance, buy a credit pack, or bring your own AI key.",
   },
   {
     q: "What happens when I run out of credits?",
-    a: "AI features pause. On a paid plan they resume at the next monthly reset; you can also buy a credit pack ($5 for 200K credits) at any time, and nothing is ever purchased automatically on your behalf.",
+    a: "AI features pause. On Team they resume at the next monthly reset; you can also buy a credit pack ($5 plus VAT for 200K credits) at any time, and nothing is ever purchased automatically on your behalf.",
   },
   {
     q: "Can I use my own AI provider key?",
     a: "Yes, on every plan including Free. Work that runs on your own key uses no credits at all: you pay your provider directly, and Bowrain's credit balance stays untouched.",
   },
   {
-    q: "Can I change plans at any time?",
-    a: "Yes. Upgrades take effect immediately. Downgrades apply at the end of your current billing period. You can manage your subscription from Workspace Settings > Billing.",
+    q: "What do you pay for on the Team plan?",
+    a: "You pay $20 a month for each editor, plus VAT where it applies. An editor is a person who may change the voice or the terms, for all of your content or a part of it: the owner, workspace admins, project admins, and everybody with a role that includes these permissions. All other members are free, translators and reviewers included.",
   },
   {
-    q: "What do you pay for on the Team plan?",
-    a: "You pay $20 a month for each custodian, and for at least one. A custodian is a member who may change the voice or the terms of a part of your content, such as a brand or a product. Every other member is free, and so is the owner. The whole workspace shares the credits. Team includes up to five custodians. If you need more, talk to us about Enterprise.",
+    q: "Can I add and remove editors at any time?",
+    a: "Yes, on the Billing page of your workspace. A new seat starts at once: you pay for the rest of the month, and get its credits for the same time. Fewer seats, or a cancelled plan, apply at the end of the month you have paid for.",
+  },
+  {
+    q: "Who do I buy from?",
+    a: "You buy from Link, a company of Stripe. Link adds the VAT and sends you the receipt, with the name “Sold through Link”.",
   },
   {
     q: "Do unused credits roll over?",
@@ -122,7 +120,7 @@ const faqItems = [
   },
   {
     q: "Is there a free trial?",
-    a: "Every new workspace starts with a 14-day Pro trial, no card required, plus the one-time 200K trial credits. When the trial ends, the workspace moves to the Free plan and keeps whatever trial credits remain, along with full access to the translation editor.",
+    a: "Every workspace that you create starts with a 14-day trial of Team, no card required, plus the one-time 200K trial credits. Your personal workspace starts on Free, with the same trial credits. When the trial ends, the workspace moves to the Free plan and keeps whatever trial credits remain, along with full access to the translation editor. The owner can then still change the voice and the terms.",
   },
 ];
 
@@ -161,7 +159,7 @@ export function PricingRoute() {
       </div>
 
       {/* Plan Cards */}
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-16">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 mb-16">
         <PlanCard
           plan="free"
           name="Free"
@@ -173,23 +171,13 @@ export function PricingRoute() {
           onSelect={() => (window.location.href = "/api/v1/auth/login")}
         />
         <PlanCard
-          plan="pro"
-          name="Pro"
-          price="$25"
-          period="mo"
-          description="For professionals and small teams"
-          credits="2M credits / month"
-          recommended
-          features={proPlanFeatures}
-          ctaLabel="Start with Pro"
-        />
-        <PlanCard
           plan="team"
           name="Team"
           price="$20"
-          period="custodian/mo"
-          description="For growing teams"
-          credits="8M credits / month"
+          period="editor/mo"
+          description="Plus VAT where it applies"
+          credits="3M credits / month for each editor"
+          recommended
           features={teamPlanFeatures}
           ctaLabel="Start with Team"
         />
@@ -209,7 +197,7 @@ export function PricingRoute() {
         <h2 className="text-xl font-semibold text-foreground mb-6 text-center">
           Compare all features
         </h2>
-        <PlanComparisonTable features={comparisonFeatures} recommendedPlan="pro" />
+        <PlanComparisonTable features={comparisonFeatures} />
       </div>
 
       {/* FAQ */}

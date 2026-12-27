@@ -33,6 +33,11 @@
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",
       "identity": "29b7b6b43e8788690a29f84a491bca21",
       "names": ["billing baseline (folds 1-7) + idempotent referenced deductions"]
+    },
+    "9": {
+      "description": "the credits of added seats once for each invoice",
+      "identity": "e3fd82c9dc3b343f3517566b6d9c2d19",
+      "names": ["the credits of added seats once for each invoice"]
     }
   },
   "context_scan_schema_migrations": {

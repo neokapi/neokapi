@@ -16,8 +16,8 @@ type LandingPlan struct {
 	MonthlyCredits int64  `json:"monthlyCredits"` // -1 = unlimited, 0 = no recurring allowance
 	MaxMarkets     int    `json:"maxMarkets"`     // -1 = unlimited
 	MaxBrands      int    `json:"maxBrands"`      // -1 = unlimited
-	MaxCustodians  int    `json:"maxCustodians"`  // 0 on Free, -1 = unlimited
-	PerSeat        bool   `json:"perSeat"`
+	MaxEditors     int    `json:"maxEditors"`     // 1 on Free, -1 = no limit
+	PerSeat        bool   `json:"perSeat"`        // the price and the credits are for each editor
 	SelfServe      bool   `json:"selfServe"`
 }
 
@@ -48,7 +48,7 @@ func BuildLandingPlanCatalog() LandingPlanCatalog {
 			MonthlyCredits: CreditsForPlan(p),
 			MaxMarkets:     GetLimit(p, LimitMaxMarkets),
 			MaxBrands:      GetLimit(p, LimitMaxBrands),
-			MaxCustodians:  GetLimit(p, LimitMaxCustodians),
+			MaxEditors:     GetLimit(p, LimitMaxEditors),
 			PerSeat:        PerSeatPlans[p],
 			SelfServe:      selfServe[p],
 		})

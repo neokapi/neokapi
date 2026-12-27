@@ -63,44 +63,52 @@ func TestProvision_SetsThePortal(t *testing.T) {
 
 	update := features["subscription_update"].(stripetest.Object)
 	assert.Equal(t, true, update["enabled"])
-	assert.Equal(t, []any{"price", "quantity"}, update["default_allowed_updates"])
+	assert.Equal(t, []any{"quantity"}, update["default_allowed_updates"])
 	assert.Equal(t, "always_invoice", update["proration_behavior"])
 	assert.Equal(t, stripetest.Object{"conditions": []any{stripetest.Object{"type": "decreasing_item_amount"}}}, update["schedule_at_period_end"])
 	assert.ElementsMatch(t, []any{
 		stripetest.Object{
-			"product": product[proLookupKey], "prices": []any{price[proLookupKey]},
-			"adjustable_quantity": stripetest.Object{"enabled": false},
-		},
-		stripetest.Object{
 			"product": product[teamLookupKey], "prices": []any{price[teamLookupKey]},
 			"adjustable_quantity": stripetest.Object{
-				"enabled": true, "minimum": int64(billing.MinSeats),
-				"maximum": int64(billing.GetLimit(billing.PlanTeam, billing.LimitMaxCustodians)),
+				"enabled": true, "minimum": int64(billing.MinSeats), "maximum": int64(billing.MaxSeats),
 			},
 		},
 	}, update["products"])
 }
 
-// The prices are without VAT, and the products have the code for their VAT.
+// Stripe sells only a product with a code for its VAT, and adds the VAT to a price
+// without it. Both are set on what an account has already.
 func TestProvision_Tax(t *testing.T) {
 	srv, sc := testAccount(t)
 	savedPortal(srv)
-	product := srv.Create("products", stripetest.Object{"active": true, "metadata": stripetest.Object{"bowrain_type": "pro"}})
-	other := srv.Create("products", stripetest.Object{"active": true, "tax_code": "txcd_10000000", "metadata": stripetest.Object{"bowrain_type": "team"}})
-	for key, behavior := range map[string]string{proLookupKey: "unspecified", teamLookupKey: "inclusive"} {
-		srv.Create("prices", stripetest.Object{"id": key, "lookup_key": key, "active": true, "tax_behavior": behavior})
-	}
+	team := srv.Create("products", stripetest.Object{"active": true, "metadata": stripetest.Object{"bowrain_type": "team"}})
+	pack := srv.Create("products", stripetest.Object{"active": true, "tax_code": "txcd_10000000", "metadata": stripetest.Object{"bowrain_type": "credit_pack"}})
+	srv.Create("prices", stripetest.Object{"id": "price_team", "lookup_key": teamLookupKey, "active": true, "tax_behavior": "unspecified"})
 
 	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
 
-	assert.Equal(t, taxCode, srv.Get(product)["tax_code"])
-	assert.Equal(t, "txcd_10000000", srv.Get(other)["tax_code"], "the operator can set another code")
+	assert.Equal(t, taxCode, srv.Get(team)["tax_code"])
+	assert.Equal(t, taxCode, srv.Get(pack)["tax_code"])
 	behaviors := map[any]any{}
 	for _, p := range srv.All("prices") {
 		behaviors[p["lookup_key"]] = p["tax_behavior"]
 	}
-	assert.Equal(t, map[any]any{proLookupKey: "exclusive", teamLookupKey: "inclusive", creditPackLookupKey: "exclusive"}, behaviors)
-	assert.Equal(t, taxCode, srv.All("products")[2]["tax_code"])
+	assert.Equal(t, map[any]any{teamLookupKey: "exclusive", creditPackLookupKey: "exclusive"}, behaviors)
+}
+
+// A price with the VAT in it stops the run: Stripe cannot change it, and the
+// server would sell at a price that is lower by the VAT.
+func TestProvision_StopsAtAPriceWithVAT(t *testing.T) {
+	srv, sc := testAccount(t)
+	savedPortal(srv)
+	srv.Create("prices", stripetest.Object{"id": "price_team", "lookup_key": teamLookupKey, "active": true, "tax_behavior": "inclusive"})
+
+	err := provision(t.Context(), sc, testWebhook, "", false)
+
+	require.ErrorContains(t, err, "price_team")
+	require.ErrorContains(t, err, "tax_behavior=inclusive")
+	assert.Equal(t, "inclusive", srv.Get("price_team")["tax_behavior"])
+	assert.Empty(t, srv.All("webhook_endpoints"), "nothing after it is set up")
 }
 
 // A second run sends no request that changes something.
@@ -129,7 +137,7 @@ func TestProvision_WithoutADefaultPortal(t *testing.T) {
 
 		require.ErrorIs(t, err, errNoDefaultPortal)
 		assert.Contains(t, err.Error(), page)
-		assert.Len(t, srv.All("prices"), 3)
+		assert.Len(t, srv.All("prices"), 2)
 		assert.Len(t, srv.All("webhook_endpoints"), 1)
 
 		savedPortal(srv)

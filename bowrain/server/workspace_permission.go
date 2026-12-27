@@ -19,17 +19,18 @@ import (
 // callerWorkspace resolves the request's principal on the workspace as the
 // access middleware resolves it: the workspace role with the workspace's
 // override of it, minus the deny rules that reach the caller, narrowed by an
-// API token's scopes. When it cannot answer it writes the response (403 for a
+// API token's scopes. What the plan suspends is among them, because these routes
+// are about what people have, and an admin keeps the right to take it away on a
+// plan where only the owner edits. When it cannot answer it writes the response (403 for a
 // token whose scopes do not parse, 503 for a failed read) and returns
 // errAnswered.
 func (s *Server) callerWorkspace(c *echo.Context) (principal.Principal, error) {
 	userID, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
 	role, _ := c.Get("workspace_role").(platauth.Role)
-	plan, _ := c.Get("workspace_plan").(string)
 	ctx := c.Request().Context()
 	p, err := s.resolvePrincipal(ctx, requestPrincipal(c, principal.Request{
-		UserID: userID, WorkspaceID: wsID, Role: role, Plan: plan,
+		UserID: userID, WorkspaceID: wsID, Role: role, Stored: true,
 	}))
 	switch {
 	case errors.Is(err, principal.ErrUnreadableScope):

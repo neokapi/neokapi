@@ -68,6 +68,10 @@ func (p Permission) CoordinateScoped() bool {
 // do.
 const CustodialPermissions = PermManageVoice | PermManageTerms
 
+// EditsRules reports whether the permissions include one to change the voice or
+// the terms, which makes a person an editor.
+func (p Permission) EditsRules() bool { return p&CustodialPermissions != 0 }
+
 // IsCustodian reports whether a grant is custody of a region rather than blanket
 // authority: at least one coordinate-scoped permission, held over something
 // narrower than the whole space.

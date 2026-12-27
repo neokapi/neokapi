@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
@@ -36,7 +37,7 @@ func (s *Server) mcpChangeService(ctx context.Context, userID, tokenID, projectI
 
 // userSender is a user as a change set's sender off a request: the
 // permissions the user holds on the project, resolved as a request to the
-// project's workspace resolves them (callerPrincipal) and narrowed by the API
+// project's workspace resolves them (resolveCaller) and narrowed by the API
 // token tokenID when the user signed in with one. Someone who is no member of
 // the workspace may do nothing.
 //
@@ -56,14 +57,25 @@ func (s *Server) userSender(ctx context.Context, userID, tokenID string, proj *s
 			sender.name = u.Email
 		}
 	}
-	p, err := s.callerPrincipal(ctx, caller{userID: userID, tokenID: tokenID, path: mcpPath}, proj.WorkspaceID, proj.ID)
+	who := caller{userID: userID, tokenID: tokenID, path: mcpPath}
+	p, err := s.resolveCaller(ctx, who, proj.WorkspaceID, proj.ID)
 	switch {
 	case scopeUnreadable(ctx, err):
 		return changeSender{}, refusal.New(scopeUnreadableMessage)
 	case err != nil && !errors.Is(err, principal.ErrNoMember):
 		return changeSender{}, fmt.Errorf("resolve the caller's permissions: %w", callerRefusal(ctx, err))
 	}
-	sender.allows = principalAllows(p)
+	allows := principalAllows(p)
+	sender.allows = allows
+	if p.Suspended != 0 {
+		var once sync.Once
+		sender.allows = func(perm platauth.Permission, locale string) bool {
+			if p.Suspended&perm != 0 {
+				once.Do(func() { s.recordCallerSuspended(ctx, who, proj.WorkspaceID, proj.ID, perm) })
+			}
+			return allows(perm, locale)
+		}
+	}
 	return sender, nil
 }
 

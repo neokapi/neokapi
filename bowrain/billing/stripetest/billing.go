@@ -65,25 +65,15 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 		return false
 	}
 	customer := str(sess["customer"])
-	if enabled(sess) {
-		s.saveBuyer(sess)
-	}
 	card := s.addCard(customer, brand, last4, result)
 	switch sess["mode"] {
-	case "setup":
-		sess["setup_intent"] = s.create("setup_intents", Object{
-			"object": "setup_intent", "status": "succeeded", "customer": customer, "payment_method": card,
-		})["id"]
-		sess["payment_status"] = "no_payment_required"
 	case "payment":
 		sess["payment_status"] = "paid"
-		amounts := s.taxed(customer, s.lineTotal(sess), enabled(sess))
+		amounts := withVAT(s.lineTotal(sess), s.vat)
 		sess["amount_total"] = amounts["total"]
-		if creation, _ := sess["invoice_creation"].(Object); creation["enabled"] == true {
-			inv := s.newInvoice(customer, amounts, whole(amounts["total"]), "manual")
-			inv["status"], inv["amount_paid"], inv["amount_remaining"] = "paid", inv["amount_due"], int64(0)
-			sess["invoice"] = inv["id"]
-		}
+		inv := s.newInvoice(customer, amounts, whole(amounts["total"]), "manual")
+		inv["status"], inv["amount_paid"], inv["amount_remaining"] = "paid", inv["amount_due"], int64(0)
+		sess["invoice"] = inv["id"]
 	case "subscription":
 		line := sess["line_items"].([]any)[0].(Object)
 		metadata := Object{}
@@ -93,15 +83,16 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 		now := s.now()
 		sub := s.create("subscriptions", Object{
 			"object": "subscription", "customer": customer, "status": "active", "metadata": metadata,
-			"default_payment_method": card,
-			"automatic_tax":          Object{"enabled": enabled(sess)},
+			"default_payment_method": card, "test_vat": s.vat,
+			"managed_payments": Object{"enabled": true},
+			"automatic_tax":    Object{"enabled": true, "liability": Object{"type": "stripe"}},
 			"items": Object{"object": "list", "data": []any{Object{
 				"id": "si_" + sessionID, "object": "subscription_item", "quantity": whole(line["quantity"]),
 				"price":                Object{"id": line["price"], "object": "price"},
 				"current_period_start": now.Unix(), "current_period_end": now.AddDate(0, 1, 0).Unix(),
 			}}},
 		})
-		inv := s.invoice(sub, s.lineTotal(sess), "subscription_create")
+		inv := s.invoice(sub, s.lineTotal(sess), "subscription_create", s.fullLines(sub))
 		s.paid(inv)
 		sess["subscription"], sess["payment_status"] = sub["id"], "paid"
 	}
@@ -145,10 +136,7 @@ func (s *Server) Renew(subscriptionID string, result CardResult) {
 		s.nextPhase(sub, sched, start)
 	}
 	item["current_period_start"], item["current_period_end"] = start.Unix(), start.AddDate(0, 1, 0).Unix()
-	if _, known := s.percentFor(str(sub["customer"])); enabled(sub) && !known {
-		sub["automatic_tax"] = Object{"enabled": false, "disabled_reason": "requires_location_inputs"}
-	}
-	inv := s.invoice(sub, s.monthly(sub), "subscription_cycle")
+	inv := s.invoice(sub, s.monthly(sub), "subscription_cycle", s.fullLines(sub))
 	if card := s.objects[s.cardOf(sub)]; card != nil {
 		card["test_result"] = string(result)
 	}
@@ -168,11 +156,6 @@ func (s *Server) nextPhase(sub, sched Object, start time.Time) {
 		item := firstItem(sub)
 		item["price"], item["quantity"] = Object{"id": want["price"], "object": "price"}, whole(want["quantity"])
 		sched["current_phase"] = Object{"start_date": phase["start_date"], "end_date": phase["end_date"]}
-		settings := sched["default_settings"].(Object)
-		sub["default_payment_method"], sub["automatic_tax"] = settings["default_payment_method"], settings["automatic_tax"]
-		if phase["automatic_tax"] != nil {
-			sub["automatic_tax"] = phase["automatic_tax"]
-		}
 		return
 	}
 	if len(phases) > 0 {
@@ -226,18 +209,36 @@ func (s *Server) cardOf(sub Object) string {
 
 // invoice creates an open invoice of a subscription for an amount without VAT, and
 // makes it the latest. A credit of the customer pays a part of it.
-func (s *Server) invoice(sub Object, amount int64, reason string) Object {
+func (s *Server) invoice(sub Object, amount int64, reason string, lines []any) Object {
 	customer := s.objects[str(sub["customer"])]
-	amounts := s.taxed(str(sub["customer"]), amount, enabled(sub))
+	amounts := withVAT(amount, vatOf(sub))
 	balance := whole(customer["balance"]) + whole(amounts["total"])
 	customer["balance"] = min(balance, 0)
 	inv := s.newInvoice(str(sub["customer"]), amounts, max(balance, 0), reason)
 	inv["parent"] = Object{"type": "subscription_details", "subscription_details": Object{"subscription": sub["id"], "metadata": sub["metadata"]}}
+	inv["lines"] = Object{"object": "list", "data": lines}
 	sub["latest_invoice"] = inv["id"]
 	return inv
 }
 
-// newInvoice creates an open invoice with the amounts of taxed.
+// line returns a line of an invoice of a subscription.
+func line(sub Object, amount, quantity, start, end int64, proration bool) Object {
+	return Object{
+		"object": "line_item", "amount": amount, "currency": "usd", "quantity": quantity,
+		"period": Object{"start": start, "end": end},
+		"parent": Object{"type": "subscription_item_details", "subscription_item_details": Object{
+			"subscription": sub["id"], "subscription_item": firstItem(sub)["id"], "proration": proration,
+		}},
+	}
+}
+
+// fullLines returns the line for a whole period of a subscription.
+func (s *Server) fullLines(sub Object) []any {
+	item := firstItem(sub)
+	return []any{line(sub, s.monthly(sub), whole(item["quantity"]), whole(item["current_period_start"]), whole(item["current_period_end"]), false)}
+}
+
+// newInvoice creates an open invoice with the amounts of withVAT.
 func (s *Server) newInvoice(customerID string, amounts Object, due int64, reason string) Object {
 	inv := s.create("invoices", Object{
 		"object": "invoice", "customer": customerID, "status": "open", "billing_reason": reason,
@@ -305,16 +306,16 @@ func (s *Server) paid(inv Object) {
 	}
 }
 
-// proration returns the amount without VAT of the invoice for a change of the first item.
-func (s *Server) proration(sub, want Object, at int64) int64 {
+// proration returns the amount without VAT of the invoice for a change of the
+// first item, and its two lines: the unused time from before, and the same time
+// after the change.
+func (s *Server) proration(sub, want Object, at int64) (int64, []any) {
 	item := firstItem(sub)
 	start, end := whole(item["current_period_start"]), whole(item["current_period_end"])
-	share := func(amount int64) int64 {
-		return (amount*(end-at) + (end-start)/2) / (end - start)
-	}
-	before := s.amount(item["price"]) * whole(item["quantity"])
-	after := s.amount(wantedPrice(item, want)) * wantedQuantity(item, want)
-	return share(after) - share(before)
+	before, after := whole(item["quantity"]), wantedQuantity(item, want)
+	unused := share(s.amount(item["price"])*before, end-at, end-start)
+	remaining := share(s.amount(wantedPrice(item, want))*after, end-at, end-start)
+	return remaining - unused, []any{line(sub, -unused, before, at, end, true), line(sub, remaining, after, at, end, true)}
 }
 
 // outsidePeriod returns the failure for a proration date that is not in the
@@ -343,23 +344,12 @@ func wantedQuantity(item, want Object) int64 {
 
 // preview serves invoices/create_preview.
 func (s *Server) preview(form Object) (Object, *Failure) {
-	if f := s.taxSetting(form); f != nil {
+	if f := managedOnly(form); f != nil {
 		return nil, f
 	}
 	sub := s.objects[str(form["subscription"])]
-	total := int64(0)
+	total, lines := int64(0), []any{}
 	switch details, _ := form["subscription_details"].(Object); {
-	case form["customer"] != nil:
-		// The first invoice of a new subscription.
-		customer := str(form["customer"])
-		if s.objects[customer] == nil {
-			return nil, &Failure{Status: http.StatusBadRequest, Type: "invalid_request_error", Code: "resource_missing", Param: "customer", Message: "No such customer: '" + customer + "'"}
-		}
-		if _, known := s.percentFor(customer); enabled(form) && !known {
-			return Object{"object": "invoice", "currency": "usd", "automatic_tax": Object{"enabled": true, "status": "requires_location_inputs"}}, nil
-		}
-		item := details["items"].([]any)[0].(Object)
-		return s.previewed(customer, s.amount(item["price"])*whole(item["quantity"]), enabled(form)), nil
 	case form["schedule"] != nil:
 		sched := s.objects[str(form["schedule"])]
 		if sched == nil {
@@ -380,39 +370,30 @@ func (s *Server) preview(form Object) (Object, *Failure) {
 		if details["proration_behavior"] != "always_invoice" {
 			return nil, invalid("only a preview with proration_behavior=always_invoice has an answer here")
 		}
-		if f := outsidePeriod(sub, whole(details["proration_date"])); f != nil {
+		at := whole(details["proration_date"])
+		if f := outsidePeriod(sub, at); f != nil {
 			return nil, f
 		}
-		total = s.proration(sub, details["items"].([]any)[0].(Object), whole(details["proration_date"]))
+		total, lines = s.proration(sub, details["items"].([]any)[0].(Object), at)
 	case sub["cancel_at_period_end"] == true:
 		return nil, &Failure{Status: http.StatusNotFound, Type: "invalid_request_error", Code: "invoice_upcoming_none", Message: "No upcoming invoices for customer"}
 	default:
 		total = s.monthly(sub)
 	}
-	if _, known := s.percentFor(str(sub["customer"])); enabled(form) && !known {
-		return nil, &locationInvalid
-	}
-	return s.previewed(str(sub["customer"]), total, enabled(form)), nil
-}
-
-// previewed returns the invoice of a preview, for an amount without VAT.
-func (s *Server) previewed(customerID string, amount int64, withTax bool) Object {
-	inv := s.taxed(customerID, amount, withTax)
-	balance := whole(s.objects[customerID]["balance"])
+	inv := withVAT(total, vatOf(sub))
+	balance := whole(s.objects[str(sub["customer"])]["balance"])
 	inv["object"], inv["currency"], inv["amount_due"] = "invoice", "usd", max(whole(inv["total"])+balance, 0)
-	return inv
+	inv["lines"] = Object{"object": "list", "data": lines}
+	return inv, nil
 }
 
 // changeSubscription serves POST subscriptions/{id}.
 func (s *Server) changeSubscription(sub, form Object) (Object, *Failure) {
 	form = maps.Clone(form)
-	if f := s.taxSubscription(sub, form); f != nil {
+	if f := managedOnly(form); f != nil {
 		return nil, f
 	}
 	items, hasItems := form["items"].([]any)
-	if hasItems && s.tax && !enabled(sub) {
-		return nil, invalid("the subscription has no automatic_tax, so the change would have no VAT")
-	}
 	at := whole(form["proration_date"])
 	behavior, payment := form["proration_behavior"], form["payment_behavior"]
 	for _, field := range []string{"items", "expand", "proration_date", "proration_behavior", "payment_behavior"} {
@@ -430,10 +411,10 @@ func (s *Server) changeSubscription(sub, form Object) (Object, *Failure) {
 		if f := outsidePeriod(sub, at); f != nil {
 			return nil, f
 		}
-		total := s.proration(sub, want, at)
+		total, lines := s.proration(sub, want, at)
 		change := Object{"id": item["id"], "object": "subscription_item", "price": Object{"id": wantedPrice(item, want), "object": "price"}, "quantity": wantedQuantity(item, want)}
 		sub["pending_update"] = Object{"expires_at": s.now().Add(23 * time.Hour).Unix(), "subscription_items": []any{change}}
-		inv := s.invoice(sub, total, "subscription_update")
+		inv := s.invoice(sub, total, "subscription_update", lines)
 		if f := s.attempt(sub, inv); f != nil && f.Code == "" {
 			sub["pending_update"] = nil
 			return nil, f
@@ -512,6 +493,9 @@ func (s *Server) createSchedule(form Object) (Object, *Failure) {
 // changeSchedule serves POST subscription_schedules/{id}.
 func (s *Server) changeSchedule(sched, form Object) (Object, *Failure) {
 	if settings, ok := form["default_settings"].(Object); ok {
+		if f := managedOnly(settings); f != nil {
+			return nil, f
+		}
 		maps.Copy(sched["default_settings"].(Object), settings)
 	}
 	phases, _ := form["phases"].([]any)
@@ -521,7 +505,7 @@ func (s *Server) changeSchedule(sched, form Object) (Object, *Failure) {
 	at := int64(0)
 	for _, p := range phases {
 		phase := p.(Object)
-		if f := s.taxSetting(phase); f != nil {
+		if f := managedOnly(phase); f != nil {
 			return nil, f
 		}
 		if phase["start_date"] == nil {
@@ -575,12 +559,6 @@ func (s *Server) expand(o any, path []string) {
 		}
 	case Object:
 		field := path[0]
-		switch field {
-		case "tax":
-			o[field] = s.taxOfCustomer(str(o["id"]))
-		case "tax_ids":
-			o[field] = Object{"object": "list", "data": s.taxNumbers(str(o["id"]))}
-		}
 		if id, ok := o[field].(string); ok && s.objects[id] != nil {
 			o[field] = s.withPrices(clone(s.objects[id]))
 		}

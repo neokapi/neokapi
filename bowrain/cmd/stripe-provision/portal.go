@@ -38,31 +38,26 @@ type portalProduct struct {
 	Price string
 	// MinQuantity is the fewest seats a customer can set.
 	MinQuantity int64
-	// MaxQuantity is the most seats a customer can set, or 0 for a quantity that
-	// a customer cannot change.
+	// MaxQuantity is the most seats a customer can set.
 	MaxQuantity int64
 }
 
-// wantedPortal returns the settings of the portal for the two plans.
+// wantedPortal returns the settings of the portal for the plan with a price.
 //
 // An increase is charged at once. A decrease takes effect at the end of the
 // period that is paid for. Bowrain has no state for a paused subscription that
 // the customer controls, so pausing is off.
-func wantedPortal(proProduct, proPrice, teamProduct, teamPrice string) portalSettings {
+func wantedPortal(teamProduct, teamPrice string) portalSettings {
 	return portalSettings{
 		CustomerUpdates:     []string{"address", "email", "name", "phone", "tax_id"},
 		Invoices:            true,
 		PaymentMethod:       true,
 		Cancel:              string(stripe.BillingPortalConfigurationFeaturesSubscriptionCancelModeAtPeriodEnd),
-		SubscriptionUpdates: []string{"price", "quantity"},
+		SubscriptionUpdates: []string{"quantity"},
 		Proration:           string(stripe.BillingPortalConfigurationFeaturesSubscriptionUpdateProrationBehaviorAlwaysInvoice),
 		ScheduleAtPeriodEnd: []string{string(stripe.BillingPortalConfigurationFeaturesSubscriptionUpdateScheduleAtPeriodEndConditionTypeDecreasingItemAmount)},
 		Products: map[string]portalProduct{
-			proProduct: {Price: proPrice},
-			teamProduct: {
-				Price: teamPrice, MinQuantity: billing.MinSeats,
-				MaxQuantity: int64(billing.GetLimit(billing.PlanTeam, billing.LimitMaxCustodians)),
-			},
+			teamProduct: {Price: teamPrice, MinQuantity: billing.MinSeats, MaxQuantity: billing.MaxSeats},
 		},
 	}
 }
@@ -142,11 +137,7 @@ func (s portalSettings) params() *stripe.BillingPortalConfigurationUpdateParams 
 	}
 	for id, p := range s.Products {
 		quantity := &stripe.BillingPortalConfigurationUpdateFeaturesSubscriptionUpdateProductAdjustableQuantityParams{
-			Enabled: new(p.MaxQuantity > 0),
-		}
-		if p.MaxQuantity > 0 {
-			quantity.Minimum = new(p.MinQuantity)
-			quantity.Maximum = new(p.MaxQuantity)
+			Enabled: new(true), Minimum: new(p.MinQuantity), Maximum: new(p.MaxQuantity),
 		}
 		update.Products = append(update.Products, &stripe.BillingPortalConfigurationUpdateFeaturesSubscriptionUpdateProductParams{
 			Product:            stripe.String(id),

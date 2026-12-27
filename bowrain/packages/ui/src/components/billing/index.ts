@@ -21,3 +21,5 @@ export { BillingUnavailable } from "./BillingUnavailable";
 export type { BillingViewProps, BillingActions, BillingMode } from "./BillingView";
 
 export type { PaymentFormProps } from "./PaymentPanel";
+
+export { editorSeatsKey, useSeatPrice } from "./seatPrice";

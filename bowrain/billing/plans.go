@@ -2,12 +2,13 @@
 // and feature gating for the Bowrain platform.
 package billing
 
+import "cmp"
+
 // Plan represents a subscription tier.
 type Plan string
 
 const (
 	PlanFree       Plan = "free"
-	PlanPro        Plan = "pro"
 	PlanTeam       Plan = "team"
 	PlanEnterprise Plan = "enterprise"
 )
@@ -15,7 +16,6 @@ const (
 // ValidPlans is the set of valid Plan values.
 var ValidPlans = map[Plan]bool{
 	PlanFree:       true,
-	PlanPro:        true,
 	PlanTeam:       true,
 	PlanEnterprise: true,
 }
@@ -42,12 +42,6 @@ var PlanFeatures = map[Plan]map[Feature]bool{
 		FeatureConnectorsCustom: false,
 		FeatureSSOSAML:          false,
 	},
-	PlanPro: {
-		FeatureConnectorsGit:    true,
-		FeatureConnectorsCustom: false,
-		FeatureAPIAccess:        true,
-		FeatureSSOSAML:          false,
-	},
 	PlanTeam: {
 		FeatureConnectorsGit:    true,
 		FeatureConnectorsCustom: true,
@@ -64,20 +58,20 @@ var PlanFeatures = map[Plan]map[Feature]bool{
 
 // PlanLimits defines numeric plan limits; -1 means unlimited.
 //
-// Custodians have grants to manage voice or terms within a region. Free includes
-// no custodians; SetupTrial grants Pro access for DefaultTrialDays. Markets and
-// brands limit the scope available to a workspace.
+// An editor is a person who may change the voice or the terms, in the workspace
+// or in any of its projects (principal.Editors). On Free that is the owner. Team
+// has a seat for each editor, and a workspace that buys it may have as many as it
+// pays for.
 //
-// Members, checks and coordinates are not metered. Viewer and contributor
-// accounts and machine tokens are uncapped. Markets and brands are plan limits,
-// not per-coordinate charges.
+// Every other member is free, and so are machine tokens. Markets and brands are
+// plan limits, not per-coordinate charges.
 //
 // Configure limits here; dollar prices are stored in Stripe (DECISIONS L4).
 // Named limits below let the compiler catch misspelled keys.
 const (
-	LimitMaxCustodians = "max-custodians"
-	LimitMaxMarkets    = "max-markets"
-	LimitMaxBrands     = "max-brands"
+	LimitMaxEditors = "max-editors"
+	LimitMaxMarkets = "max-markets"
+	LimitMaxBrands  = "max-brands"
 )
 
 // FreeProjectAbuseCap bounds how many projects a free workspace may hold.
@@ -105,39 +99,35 @@ func ProjectAbuseCap(plan Plan) int {
 }
 
 var PlanLimits = map[Plan]map[string]int{
-	PlanFree:       {"max-custodians": 0, "max-markets": 2, "max-brands": 1},
-	PlanPro:        {"max-custodians": 1, "max-markets": 5, "max-brands": 1},
-	PlanTeam:       {"max-custodians": 5, "max-markets": 25, "max-brands": 3},
-	PlanEnterprise: {"max-custodians": -1, "max-markets": -1, "max-brands": -1},
+	PlanFree:       {LimitMaxEditors: 1, LimitMaxMarkets: 2, LimitMaxBrands: 1},
+	PlanTeam:       {LimitMaxEditors: -1, LimitMaxMarkets: 25, LimitMaxBrands: 3},
+	PlanEnterprise: {LimitMaxEditors: -1, LimitMaxMarkets: -1, LimitMaxBrands: -1},
 }
 
-// Credit allowance tuning knobs. These are the ONLY places the numbers live —
-// every surface (allocation grants, /billing/plans payload, pricing copy)
-// derives from them. The current values are provisional: Pro/Team are the
-// former weekly allowances ×4, and the final numbers come from the cold-start
-// estimator data. Tune here, nowhere else.
+// OnlyOwnerEdits reports whether the owner is the only editor on a plan. The
+// rights of other people to change the voice and the terms are then stored and
+// have no effect.
+func OnlyOwnerEdits(plan Plan) bool { return GetLimit(plan, LimitMaxEditors) == 1 }
+
+// The credit allowances. Every surface (the allocations, the plans response, the
+// pricing pages) derives its numbers from them.
 const (
-	// ProMonthlyCredits is Pro's monthly plan allowance (4× the former 500K
-	// weekly allowance).
-	ProMonthlyCredits = 2_000_000
-	// TeamMonthlyCredits is Team's monthly plan allowance (4× the former 2M
-	// weekly allowance).
-	TeamMonthlyCredits = 8_000_000
+	// TeamCreditsPerEditor is the monthly allowance that each editor's seat adds
+	// on Team. The workspace shares the credits of all its seats.
+	TeamCreditsPerEditor = 3_000_000
 	// FreeTrialGrantCredits is the one-time, non-expiring credit grant every
-	// new workspace receives at creation (source='trial'). It replaces the
-	// Free tier's recurring allowance — Free's MonthlyCredits is 0 — so the
-	// platform's free-tier cost exposure is bounded to exactly one grant per
-	// workspace instead of an open-ended weekly drip.
+	// new workspace receives at creation (source='trial'). Free has no monthly
+	// allowance, so the cost of a free workspace is at most one grant.
 	FreeTrialGrantCredits = 200_000
 )
 
-// MonthlyCredits defines the monthly AI credit allocation per plan.
-// A value of -1 means unlimited (Enterprise); 0 means no recurring allowance
-// (Free — its credits are the one-time FreeTrialGrantCredits grant).
+// MonthlyCredits defines the monthly AI credit allowance per plan, for each seat
+// on a plan with a price per seat. A value of -1 means unlimited (Enterprise); 0
+// means no recurring allowance (Free, whose credits are the one-time
+// FreeTrialGrantCredits grant).
 var MonthlyCredits = map[Plan]int64{
 	PlanFree:       0,
-	PlanPro:        ProMonthlyCredits,
-	PlanTeam:       TeamMonthlyCredits,
+	PlanTeam:       TeamCreditsPerEditor,
 	PlanEnterprise: -1,
 }
 
@@ -149,8 +139,9 @@ var MonthlyCredits = map[Plan]int64{
 // grant (Epic 004; cascade order in credits.go).
 const CreditPackCredits = 200_000
 
-// PerSeatPlans are the plans priced per seat: the Stripe subscription quantity
-// is the seat count, so checkout must send it and seat changes re-price.
+// PerSeatPlans are the plans priced per seat: the quantity of the Stripe
+// subscription is the number of editors the workspace pays for, and each seat adds
+// the plan's monthly credits.
 var PerSeatPlans = map[Plan]bool{
 	PlanTeam: true,
 }
@@ -159,41 +150,44 @@ var PerSeatPlans = map[Plan]bool{
 // seat. The server, the Billing page and the customer portal use it.
 const MinSeats = 1
 
-// SelfServePlans are the plans a workspace owner can subscribe to from the app.
-// Free is the downgrade target rather than a purchase, and Enterprise is sold
-// by hand, so neither is self-serve.
-var SelfServePlans = []Plan{PlanPro, PlanTeam}
+// MaxSeats is the largest quantity of a price in Stripe. The plans set no limit
+// of their own.
+const MaxSeats = 999_999
+
+// SelfServePlans are the plans a workspace owner can buy in the app. Free has no
+// price, and Enterprise is sold by hand.
+var SelfServePlans = []Plan{PlanTeam}
 
 // PlanDisplayNames are the human-readable plan names shown in the UI.
 var PlanDisplayNames = map[Plan]string{
 	PlanFree:       "Free",
-	PlanPro:        "Pro",
 	PlanTeam:       "Team",
 	PlanEnterprise: "Enterprise",
 }
 
-// PlanInfo describes a plan to the client. It deliberately carries no dollar
-// amounts: prices live in Stripe (DECISIONS L4), and the client's only job is to
-// know which plans it may ask to check out.
+// PlanInfo describes a plan to the client. Its price comes from Stripe.
 type PlanInfo struct {
-	ID             Plan   `json:"id"`
-	Name           string `json:"name"`
-	MonthlyCredits int64  `json:"monthly_credits"` // -1 = unlimited, 0 = no recurring allowance
-	// MaxMarkets is the headline number: how much of the world this plan's
-	// custody covers. -1 = unlimited.
+	ID   Plan   `json:"id"`
+	Name string `json:"name"`
+	// MonthlyCredits is the monthly allowance, for each editor on a plan with a
+	// price per seat. -1 = unlimited, 0 = no recurring allowance.
+	MonthlyCredits int64 `json:"monthly_credits"`
+	// MaxMarkets is the headline number: how much of the world this plan
+	// covers. -1 = unlimited.
 	MaxMarkets int `json:"max_markets"`
 	// MaxBrands is the coarser boundary. -1 = unlimited.
 	MaxBrands int `json:"max_brands"`
-	// MaxCustodians is how many people may author what governs content over a
-	// bounded region. 0 on Free; -1 = unlimited. Every other member is free.
-	MaxCustodians int  `json:"max_custodians"`
-	PerSeat       bool `json:"per_seat"` // the Stripe quantity is the custodian count
+	// MaxEditors is how many people may change the voice and the terms. It is 1
+	// on Free, where that is the owner, and -1 when the plan sets no limit. Every
+	// other member is free.
+	MaxEditors int  `json:"max_editors"`
+	PerSeat    bool `json:"per_seat"` // the Stripe quantity is the number of editors
 	// MinSeats is the smallest number of seats to buy, on a plan with a price per
 	// seat.
 	MinSeats    int  `json:"min_seats,omitempty"`
 	Purchasable bool `json:"purchasable"`
 	Current     bool `json:"current"`
-	// Price is the price per month in Stripe, for one custodian on a plan with a
+	// Price is the price per month in Stripe, for one editor on a plan with a
 	// price per seat. It is nil for a plan that is not purchasable, and when the
 	// price could not be read.
 	Price *Price `json:"price"`
@@ -205,11 +199,11 @@ type PlanInfo struct {
 func DescribePlan(plan Plan, purchasable, current bool) PlanInfo {
 	info := PlanInfo{
 		ID:             plan,
-		Name:           PlanDisplayNames[plan],
+		Name:           cmp.Or(PlanDisplayNames[plan], string(plan)),
 		MonthlyCredits: CreditsForPlan(plan),
 		MaxMarkets:     GetLimit(plan, LimitMaxMarkets),
 		MaxBrands:      GetLimit(plan, LimitMaxBrands),
-		MaxCustodians:  GetLimit(plan, LimitMaxCustodians),
+		MaxEditors:     GetLimit(plan, LimitMaxEditors),
 		PerSeat:        PerSeatPlans[plan],
 		Purchasable:    purchasable,
 		Current:        current,
@@ -221,7 +215,7 @@ func DescribePlan(plan Plan, purchasable, current bool) PlanInfo {
 }
 
 // planOrder defines the hierarchy from lowest to highest tier.
-var planOrder = []Plan{PlanFree, PlanPro, PlanTeam, PlanEnterprise}
+var planOrder = []Plan{PlanFree, PlanTeam, PlanEnterprise}
 
 // HasFeature checks whether a plan grants access to a feature,
 // considering optional per-workspace overrides. Overrides take
@@ -253,14 +247,19 @@ func MinimumPlanFor(feature Feature) Plan {
 	return ""
 }
 
-// CreditsForPlan returns the monthly credit allocation for a plan.
-// Returns -1 for unlimited (Enterprise) and 0 for no recurring allowance
-// (Free and any unknown plan — the safe default is to grant nothing).
-func CreditsForPlan(plan Plan) int64 {
-	if c, ok := MonthlyCredits[plan]; ok {
-		return c
+// CreditsForPlan returns the monthly credit allowance of a plan, for one seat on a
+// plan with a price per seat. It returns -1 for unlimited (Enterprise) and 0 for
+// no recurring allowance, which Free and an unknown plan have.
+func CreditsForPlan(plan Plan) int64 { return MonthlyCredits[plan] }
+
+// MonthlyAllowance returns the monthly credit allowance of a workspace on a plan
+// with a number of seats. The workspace shares it.
+func MonthlyAllowance(plan Plan, seats int) int64 {
+	each := CreditsForPlan(plan)
+	if each <= 0 || !PerSeatPlans[plan] {
+		return each
 	}
-	return MonthlyCredits[PlanFree]
+	return each * int64(max(seats, MinSeats))
 }
 
 // GetLimit returns a numeric limit for a plan. Returns -1 if the limit

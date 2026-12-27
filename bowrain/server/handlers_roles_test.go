@@ -27,7 +27,7 @@ func newRolesTestServer(t *testing.T) (*Server, string, string) {
 	user := &platauth.User{Email: "admin@example.com", Name: "Admin"}
 	require.NoError(t, srv.AuthStore.CreateUser(ctx, user))
 
-	ws := &platauth.Workspace{Name: "Roles WS", Slug: "roles-ws"}
+	ws := &platauth.Workspace{Name: "Roles WS", Slug: "roles-ws", Plan: "team"}
 	require.NoError(t, srv.AuthStore.CreateWorkspace(ctx, ws))
 	require.NoError(t, srv.AuthStore.AddMember(ctx, ws.ID, user.ID, platauth.RoleOwner))
 	require.NoError(t, srv.AuthStore.SeedDefaultRoleTemplates(ctx, ws.ID))

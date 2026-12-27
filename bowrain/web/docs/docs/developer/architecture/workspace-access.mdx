@@ -83,18 +83,31 @@ When the current one has ended, a subscription that has started takes its place.
 
 The owner confirms a change of the plan with its price. The server makes the
 change for exactly the amount and the time it showed, and rejects a
-confirmation that no longer matches. More seats and the move to a higher plan
-start when their payment is complete, so an unpaid change leaves the plan as it
-is. A move to a lower plan and fewer seats start at the end of the paid period,
-and the owner can undo them until then. The page reads prices, the card and the
-invoices from the provider when it opens, and the server stores none of them.
-Card data goes from the browser to the provider.
+confirmation that no longer matches. More seats start when their payment is
+complete, so an unpaid change leaves the plan as it is. Fewer seats start at the
+end of the paid period, and the owner can undo them until then. The page reads
+prices, the card and the invoices from the provider when it opens, and the
+server stores none of them. Address, VAT number and card data go from the
+browser to the provider.
 
-Prices are without VAT. A deployment can add VAT, and the setting then applies
-to every purchase, change and preview, or to none of them. The provider
-calculates the VAT from the address of the customer, and the server shows those
-amounts. A change is rejected while the address is missing, and the page then
-opens the form for it.
+The provider is the seller. It calculates and adds the VAT, and sends the receipt
+to the buyer. Prices are without VAT. The server shows an amount with VAT only
+when the provider has returned it.
+
+### Editors and seats {#editors-and-seats}
+
+A plan has a price for each editor. An editor is a person who may change the voice
+or the terms, for the whole workspace or a part of it, and the owner is one. The
+same function counts the editors for the limit, the payment and the page, so the
+three always agree. Machine tokens take no seat.
+
+- A grant that would make more editors than the workspace has seats is rejected,
+  and nothing is written. When the editors cannot be counted, the grant is
+  rejected too.
+- A plan can include the owner as the only editor. The rights of other people are
+  then stored and have no effect, and return with a plan that has seats.
+- Each paid seat adds credits for the time that was paid. A paid invoice adds
+  them once, in whatever order and however often its events arrive.
 
 ## Implementation pages {#implementation-pages}
 

@@ -1,10 +1,11 @@
 // The paid plan of a workspace (/:ws/billing): what it costs, the next payment,
-// the card, and a change with its price. The server reads them from Stripe and
-// sets what a change costs and when it starts. This file maps its responses. An
-// amount is in the smallest unit of its currency, such as cents.
+// the card, the editors who take its seats, and a change with its price. The
+// server reads the payments from Stripe, which sells the plan and adds the VAT,
+// and sets when a change starts. This file maps its responses. An amount is in
+// the smallest unit of its currency, such as cents.
 
 /** A plan with a price that the owner subscribes to in the app. */
-export type PaidPlan = "pro" | "team";
+export type PaidPlan = "team";
 
 /** A plan of a workspace. */
 export type PlanId = "free" | PaidPlan | "enterprise";
@@ -14,8 +15,6 @@ export interface NextPayment {
   at: string;
   /** The total, with its VAT. */
   amount: number;
-  /** The VAT in the total. Absent without one. */
-  tax?: number;
 }
 
 /** A change that starts at the end of the paid period. */
@@ -40,7 +39,7 @@ export interface PaidSubscription {
   plan: PlanId;
   status: "active" | "trialing" | "past_due" | "unpaid" | "paused";
   seats: number;
-  /** The price per month, for all seats. */
+  /** The price per month, for all seats and without VAT. */
   amount: number;
   currency: string;
   /** The end of the paid period. */
@@ -67,70 +66,64 @@ export interface PaymentCard {
 export interface BillingAccount {
   /** Absent for a workspace that pays for no plan. */
   subscription?: PaidSubscription;
+  /** Absent when Stripe shares no card, also for a workspace that has one. */
   card?: PaymentCard;
-  /** The members who take a paid seat now. */
-  custodians: number;
-  /**
-   * The company on the invoices. Absent on a server that adds no VAT, and for a
-   * workspace that has bought nothing.
-   */
-  details?: BillingDetails;
+  /** The number of editors, each of whom takes a seat. */
+  editors: number;
 }
 
-/** The company on the invoices of a workspace. */
-export interface CompanyDetails {
+/** The people who take an editor's seat, and how many the workspace may have. */
+export interface EditorSeats {
+  editors: WorkspaceEditor[];
+  /** The number of editors that the plan has. Absent for a plan without a limit. */
+  limit?: number;
+  /** The seats the workspace pays for. Absent for one that pays for none, such as in a trial. */
+  paidSeats?: number;
+  /** The workspace is in the trial, in which a seat costs nothing. */
+  trial: boolean;
+  /** The workspace roles that make a person an editor. */
+  roles: string[];
+}
+
+/** A person who may change the voice or the terms, with the roles that allow it. */
+export interface WorkspaceEditor {
+  userId: string;
   name: string;
-  address: BillingAddress;
-  /** The number for VAT, or "". */
-  taxNumber: string;
+  /** The workspace role that allows it. Absent when only project roles do. */
+  role?: string;
+  projects: { projectId: string; projectName: string; role: string; team?: string }[];
 }
 
-export interface BillingDetails extends CompanyDetails {
-  /** The VAT cannot be calculated for the address. */
-  addressNeeded: boolean;
+export interface ServerEditorSeats {
+  editors?: {
+    user_id: string;
+    name: string;
+    role?: string;
+    projects?: { project_id: string; project_name: string; role: string; team?: string }[];
+  }[];
+  limit: number;
+  paid_seats?: number | null;
+  trial?: boolean;
+  roles?: string[];
 }
 
-export interface BillingAddress {
-  line1: string;
-  line2: string;
-  postalCode: string;
-  city: string;
-  state: string;
-  /** An ISO 3166 code of two letters, or "". */
-  country: string;
-}
-
-export interface ServerBillingDetails {
-  name: string;
-  address: {
-    line1: string;
-    line2: string;
-    postal_code: string;
-    city: string;
-    state: string;
-    country: string;
-  };
-  tax_number: string;
-  address_needed: boolean;
-}
-
-export function billingDetailsFromServer(body: ServerBillingDetails): BillingDetails {
-  const { postal_code: postalCode, ...address } = body.address;
+export function editorSeatsFromServer(body: ServerEditorSeats): EditorSeats {
   return {
-    name: body.name,
-    address: { ...address, postalCode },
-    taxNumber: body.tax_number,
-    addressNeeded: body.address_needed,
-  };
-}
-
-/** The body that saves the details. */
-export function billingDetailsToServer(details: CompanyDetails) {
-  const { postalCode: postal_code, ...address } = details.address;
-  return {
-    name: details.name,
-    address: { ...address, postal_code },
-    tax_number: details.taxNumber,
+    editors: (body.editors ?? []).map((e) => ({
+      userId: e.user_id,
+      name: e.name,
+      role: e.role || undefined,
+      projects: (e.projects ?? []).map((p) => ({
+        projectId: p.project_id,
+        projectName: p.project_name,
+        role: p.role,
+        team: p.team || undefined,
+      })),
+    })),
+    limit: body.limit < 0 ? undefined : body.limit,
+    paidSeats: body.paid_seats ?? undefined,
+    trial: body.trial ?? false,
+    roles: body.roles ?? [],
   };
 }
 
@@ -149,8 +142,7 @@ export interface ServerBillingAccount {
     open_invoice?: { amount: number } | null;
   } | null;
   card?: { brand: string; last4?: string; exp_month?: number; exp_year?: number } | null;
-  custodians?: number;
-  billing_details?: ServerBillingDetails | null;
+  editors?: number;
 }
 
 export function billingAccountFromServer(body: ServerBillingAccount): BillingAccount {
@@ -165,13 +157,7 @@ export function billingAccountFromServer(body: ServerBillingAccount): BillingAcc
           amount: sub.amount,
           currency: sub.currency,
           periodEnd: sub.period_end,
-          nextPayment: sub.next_payment
-            ? {
-                at: sub.next_payment.at,
-                amount: sub.next_payment.amount,
-                tax: sub.next_payment.tax || undefined,
-              }
-            : undefined,
+          nextPayment: sub.next_payment ?? undefined,
           cancelAt: sub.cancel_at ?? undefined,
           scheduled: sub.scheduled ?? undefined,
           waiting: sub.waiting
@@ -188,12 +174,11 @@ export function billingAccountFromServer(body: ServerBillingAccount): BillingAcc
     card: card
       ? { brand: card.brand, last4: card.last4, expMonth: card.exp_month, expYear: card.exp_year }
       : undefined,
-    custodians: body.custodians ?? 0,
-    details: body.billing_details ? billingDetailsFromServer(body.billing_details) : undefined,
+    editors: body.editors ?? 0,
   };
 }
 
-/** A plan and its seats. A plan without a price per seat has one seat. */
+/** A plan and its seats. */
 export interface PlanChoice {
   plan: PaidPlan;
   seats: number;
@@ -210,26 +195,15 @@ export interface PlanChangePreview extends PlanChoice {
   creditUsed: number;
   /** An amount already paid that lowers the next payments, with its VAT. */
   credit: number;
+  /** The AI credits that the workspace gets when the change starts. */
+  creditsNow: number;
+  /** The AI credits of each month after the change. */
+  monthlyCredits: number;
   /** The price per month after the change, for all seats and without VAT. */
   amount: number;
   currency: string;
-  /** Absent on a server that adds no VAT. */
-  tax?: PlanChangeTax;
   /** The time the amounts are for. The change needs it to cost the same. */
   prorationDate: number;
-}
-
-/** The VAT for a change of the plan. */
-export interface PlanChangeTax {
-  /**
-   * False before the first payment of a workspace without an address. The payment
-   * form then shows the VAT, and the amounts of the preview are without it.
-   */
-  known: boolean;
-  /** The VAT of the change that starts now. */
-  due: number;
-  /** The VAT per month after the change. */
-  monthly: number;
 }
 
 export interface ServerPlanChangePreview extends PlanChoice {
@@ -238,9 +212,10 @@ export interface ServerPlanChangePreview extends PlanChoice {
   due_now: number;
   credit_used?: number;
   credit: number;
+  credits_now?: number;
+  monthly_credits?: number;
   amount: number;
   currency: string;
-  tax?: PlanChangeTax | null;
   proration_date: number;
 }
 
@@ -253,9 +228,10 @@ export function planChangePreviewFromServer(body: ServerPlanChangePreview): Plan
     dueNow: body.due_now,
     creditUsed: body.credit_used ?? 0,
     credit: body.credit,
+    creditsNow: body.credits_now ?? 0,
+    monthlyCredits: body.monthly_credits ?? 0,
     amount: body.amount,
     currency: body.currency,
-    tax: body.tax ?? undefined,
     prorationDate: body.proration_date,
   };
 }
@@ -288,11 +264,8 @@ export function paymentOutcomeFromServer(body: ServerPaymentOutcome): PaymentOut
   return { status: body.status, clientSecret: body.client_secret };
 }
 
-/** What a payment form is for: the first payment of a plan, a credit pack, or a new card. */
-export type PaymentFormRequest =
-  | ({ kind: "plan" } & PlanChoice)
-  | { kind: "credit_pack" }
-  | { kind: "card" };
+/** What a payment form is for: the first payment of a plan, or a credit pack. */
+export type PaymentFormRequest = ({ kind: "plan" } & PlanChoice) | { kind: "credit_pack" };
 
 /** The body that opens a payment form. */
 export function paymentFormToServer(request: PaymentFormRequest, returnUrl: string) {
@@ -325,8 +298,8 @@ export interface BillingInvoice {
   total: number;
   currency: string;
   createdAt: string;
-  /** The address of the PDF. */
-  pdfUrl?: string;
+  /** Stripe's page of the invoice, with its PDF and its receipt. */
+  pageUrl?: string;
 }
 
 export interface ServerBillingInvoice {
@@ -337,7 +310,7 @@ export interface ServerBillingInvoice {
   currency: string;
   /** Unix seconds. */
   created: number;
-  invoice_pdf?: string;
+  hosted_url?: string;
 }
 
 export function billingInvoiceFromServer(body: ServerBillingInvoice): BillingInvoice {
@@ -348,7 +321,7 @@ export function billingInvoiceFromServer(body: ServerBillingInvoice): BillingInv
     total: body.total,
     currency: body.currency,
     createdAt: new Date(body.created * 1000).toISOString(),
-    pdfUrl: body.invoice_pdf || undefined,
+    pageUrl: body.hosted_url || undefined,
   };
 }
 
@@ -358,6 +331,4 @@ export const BILLING_REFUSALS = {
   cardDeclined: "card_declined",
   /** The amount changed after the preview, or the preview is too old. */
   previewOutdated: "preview_outdated",
-  /** The VAT cannot be calculated without the address of the company. */
-  addressNeeded: "address_needed",
 } as const;

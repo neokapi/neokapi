@@ -95,11 +95,11 @@ func TestPlanSyncAdapter_SyncWorkspacePlan(t *testing.T) {
 	}
 
 	adapter := auth.NewPlanSyncer(store)
-	err := adapter.SyncWorkspacePlan(t.Context(), "ws-1", "pro", "cus_123")
+	err := adapter.SyncWorkspacePlan(t.Context(), "ws-1", "team", "cus_123")
 	require.NoError(t, err)
 
 	updated := store.workspaces["ws-1"]
-	assert.Equal(t, "pro", updated.Plan)
+	assert.Equal(t, "team", updated.Plan)
 	assert.Equal(t, "cus_123", updated.StripeCustomerID)
 }
 
@@ -107,7 +107,7 @@ func TestPlanSyncAdapter_SyncWorkspacePlan_PreservesExistingCustomerID(t *testin
 	store := newMockAuthStoreForBilling()
 	store.workspaces["ws-1"] = &platauth.Workspace{
 		ID:               "ws-1",
-		Plan:             "pro",
+		Plan:             "team",
 		StripeCustomerID: "cus_existing",
 	}
 
@@ -124,7 +124,7 @@ func TestPlanSyncAdapter_SyncWorkspacePlan_WorkspaceNotFound(t *testing.T) {
 	store := newMockAuthStoreForBilling()
 
 	adapter := auth.NewPlanSyncer(store)
-	err := adapter.SyncWorkspacePlan(t.Context(), "ws-missing", "pro", "cus_123")
+	err := adapter.SyncWorkspacePlan(t.Context(), "ws-missing", "team", "cus_123")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "ws-missing")
 }

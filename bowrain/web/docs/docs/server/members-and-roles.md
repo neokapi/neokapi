@@ -2,7 +2,7 @@
 title: Members and roles
 description: Invite people to your workspace, choose what each of them may do, limit somebody to a language or a brand, and decide who may approve their own work.
 sidebar_position: 10
-keywords: [members, invite, roles, reviewer, translator, custodian, separation of duties, bowrain]
+keywords: [members, invite, roles, reviewer, translator, editor, separation of duties, bowrain]
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
@@ -35,7 +35,7 @@ it is used.
 | --- | --- | --- |
 | **Viewer** | Reads along | Read projects and their content |
 | **Member** | Works on the content | Create and edit projects, and push and pull content |
-| **Admin** | Runs the workspace with you | Manage members, settings, tokens and all projects |
+| **Admin** | Runs the workspace with you | Manage members, settings, tokens and all projects. Takes an [editor seat](/server/billing-and-credits#editors) |
 | **Owner** | Answers for it | Everything, with billing and deleting the workspace |
 
 You change a role, or remove somebody, in the same list. Only an owner can
@@ -56,7 +56,9 @@ A role in a project is more exact than the one in the workspace. Pick the projec
 | **Translator** | Write translations |
 | **Reviewer** | Write translations, and approve or reject them |
 | **Developer** | Write translations, edit the original, and manage files, runs, connectors and automation |
-| **Project Admin** | Everything in the project |
+| **Project Admin** | Everything in the project. Takes an [editor seat](/server/billing-and-credits#editors) |
+
+The list of roles shows what a role costs before you give it.
 
 Then limit it, if you want:
 
@@ -69,19 +71,17 @@ Then limit it, if you want:
 To change what a role gives, or to make your own, select **Edit roles** under **People**.
 [Permissions](/server/permissions) lists what each one covers.
 
-## Choose who looks after the voice and the terms {#custodians-and-points}
+## Choose who changes the voice and the terms {#editors}
 
-A **custodian** changes the voice or the terms of one part of the content, such as a
-brand. To make somebody one, give them a role in the project that has **Manage voice** or
+An **editor** may change the voice or the terms. The owner, workspace admins and project
+admins are editors for all of the content they reach. To make somebody an editor for one
+part of it, such as a brand, give them a role in the project that has **Manage voice** or
 **Manage terminology**, and limit it to that part.
 
-- [Your plan](/server/billing-and-credits#custodians) sets how many people can be
-  custodians, on Team together with the number of seats you pay for. Bowrain rejects one
-  more. Somebody who looks after several parts counts once.
-- The workspace owner can always decide, and uses no seat. A part that nobody else looks
-  after is left to the owner.
-- On a plan without custodian seats, custodians keep their role but cannot use it until
-  you have a plan with seats again.
+- Each editor takes [a seat](/server/billing-and-credits#editors), also when they look after
+  several parts. On Free, the owner is the only editor.
+- The owner can always change the voice and the terms. A part that nobody else looks after
+  is left to the owner.
 
 Choose at least two people, counting yourself, so that
 [changes that need a second person](/server/changes) do not wait.

@@ -4,10 +4,8 @@ import { t } from "@neokapi/i18n-react/runtime";
 import {
   BILLING_REFUSALS,
   type BillingAccount,
-  type BillingDetails,
   type BillingInvoice,
-  type CompanyDetails,
-  type PaidPlan,
+  type EditorSeats,
   type PaidSubscription,
   type PaymentCard,
   type PaymentForm,
@@ -35,12 +33,12 @@ import {
 import type { BillingOverview, BillingPlan, BillingPlansResponse } from "../../types/api";
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { ApiError } from "../../errors/ApiError";
-import { BillingDetailsDialog } from "./BillingDetailsDialog";
-import { countryName } from "./countries";
+import { EditorList } from "./EditorList";
 import { formatCredits, formatDay, formatMoney, monthText } from "./format";
 import { InvoiceTable } from "./InvoiceTable";
 import { PaymentPanel, type PaymentFormProps } from "./PaymentPanel";
-import { PlanChange } from "./PlanChange";
+import { PlanChange, type SeatPlan } from "./PlanChange";
+import { SellerNote } from "./SellerNote";
 import { SubscriptionBadge } from "./SubscriptionBadge";
 import { UsageBar } from "./UsageBar";
 
@@ -56,8 +54,8 @@ export interface BillingActions {
   pay: () => Promise<PaymentOutcome>;
   openForm: (request: PaymentFormRequest) => Promise<PaymentForm>;
   finishForm: (id: string) => Promise<PaymentOutcome>;
-  /** Replaces the company on the invoices, or fails with what is not correct. */
-  saveDetails: (details: CompanyDetails) => Promise<void>;
+  /** Opens Stripe's page to change the card. */
+  openCardPage: () => Promise<void>;
   /** Opens the confirmation of the card's bank, and fails when it is refused. */
   confirmWithBank: (clientSecret: string) => Promise<void>;
   /**
@@ -92,8 +90,8 @@ export interface BillingViewProps {
   /** Why the account could not be read. */
   accountError?: unknown;
   invoices?: BillingInvoice[];
-  /** The plan that is selected first, such as the one chosen on the website. */
-  wanted?: PaidPlan;
+  /** The people who take a seat. Absent while they load. */
+  seats?: EditorSeats;
   /** The payment form that the bank of a card sent the owner back from. */
   returnedForm?: string;
   actions: BillingActions;
@@ -105,7 +103,6 @@ export interface BillingViewProps {
 
 const planNames: Record<BillingPlan, string> = {
   free: "Free",
-  pro: "Pro",
   team: "Team",
   enterprise: "Enterprise",
 };
@@ -123,7 +120,7 @@ export function BillingView({
   account,
   accountError,
   invoices,
-  wanted,
+  seats,
   returnedForm,
   actions,
   children,
@@ -133,19 +130,23 @@ export function BillingView({
   const [failure, setFailure] = useState<Failure | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [payment, setPayment] = useState<PaymentFormRequest | null>(null);
   const [previewKey, setPreviewKey] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
   const status = useRef<HTMLDivElement>(null);
-  const ids = { plan: useId(), change: useId(), credits: useId(), invoices: useId() };
+  const ids = {
+    plan: useId(),
+    change: useId(),
+    editors: useId(),
+    credits: useId(),
+    invoices: useId(),
+  };
 
   const sub = account?.subscription;
   const inPage = mode === "page";
   const owner = mode === "page" || mode === "stripe" || mode === "browser";
   const settled = !sub || (!sub.cancelAt && !sub.scheduled && !sub.waiting && !unpaid(sub));
-  const sold = (plans?.plans ?? []).filter((p) => p.purchasable);
-  const addsVat = plans?.adds_vat ?? false;
+  const sold = plans?.plans.find((p): p is SeatPlan => p.purchasable && p.id === "team");
 
   // The focus follows what happened: to the result, or back to the button that
   // opened the payment form.
@@ -186,8 +187,6 @@ export function BillingView({
       } catch (error) {
         if (isRefusal(error, "previewOutdated")) {
           setFailure({ title: t("The amount has changed. Look at it again"), error: null });
-        } else if (isRefusal(error, "addressNeeded")) {
-          setEditing(true);
         } else {
           setFailure({ title, error });
         }
@@ -207,8 +206,7 @@ export function BillingView({
     try {
       await open();
     } catch (error) {
-      if (isRefusal(error, "addressNeeded")) setEditing(true);
-      else setFailure({ title: t("The page did not open"), error });
+      setFailure({ title: t("The page did not open"), error });
     } finally {
       setBusy(false);
     }
@@ -258,13 +256,7 @@ export function BillingView({
     void run(t("The change was not undone"), t("Your plan stays as it is"), actions.keep);
   const pay = () => void run(t("The payment did not go through"), t("Paid"), actions.pay);
 
-  const detailsSaved = () => {
-    setEditing(false);
-    setPreviewKey((n) => n + 1);
-    void run(t("The page could not be read again"), t("Your billing details are saved"), () =>
-      Promise.resolve({ status: "done" }),
-    );
-  };
+  const changeCard = () => void openPage(actions.openCardPage);
 
   const panel = (kind: PaymentFormRequest["kind"]) =>
     payment?.kind === kind &&
@@ -311,7 +303,7 @@ export function BillingView({
           amount={sub?.openInvoice && formatMoney(sub.openInvoice.amount, sub.currency)}
           busy={busy}
           onPay={inPage ? pay : undefined}
-          onNewCard={inPage ? () => openPayment({ kind: "card" }) : undefined}
+          onNewCard={inPage ? changeCard : undefined}
         />
       )}
 
@@ -376,13 +368,17 @@ export function BillingView({
                 />
               </Fact>
               {overview.subscription.status === "trialing" && overview.subscription.trialEndsAt && (
-                <Fact label={t("Trial ends")}>{formatDay(overview.subscription.trialEndsAt)}</Fact>
+                <Fact
+                  label={t("Trial ends")}
+                  help={t("Without a payment the workspace then moves to Free.")}
+                >
+                  {formatDay(overview.subscription.trialEndsAt)}
+                </Fact>
               )}
               {sub ? (
                 <PaidFacts
                   sub={sub}
-                  addsVat={addsVat}
-                  custodians={account.custodians}
+                  editors={account.editors}
                   perSeat={plans?.plans.find((p) => p.id === sub.plan)?.per_seat ?? false}
                   busy={busy}
                   onKeep={inPage ? keep : undefined}
@@ -397,45 +393,19 @@ export function BillingView({
                   </div>
                 )
               )}
-              {account && (sub || account.card) && (
+              {sub && (
                 <Fact
                   label={t("Card")}
                   action={
                     inPage && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={busy || payment?.kind === "card"}
-                        onClick={() => openPayment({ kind: "card" })}
-                      >
-                        {account.card ? t("Change card") : t("Add card")}
+                      <Button variant="outline" size="sm" disabled={busy} onClick={changeCard}>
+                        {t("Change card")}
+                        <ExternalLink aria-hidden />
                       </Button>
                     )
                   }
                 >
-                  {account.card ? <CardText card={account.card} /> : t("None")}
-                </Fact>
-              )}
-              {account?.details && (
-                <Fact
-                  label={t("Billing details")}
-                  action={
-                    mode !== "browser" && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        aria-label={
-                          account.details.addressNeeded ? undefined : t("Edit billing details")
-                        }
-                        onClick={() => setEditing(true)}
-                      >
-                        {account.details.addressNeeded ? t("Add address") : t("Edit")}
-                      </Button>
-                    )
-                  }
-                >
-                  <DetailsText details={account.details} />
+                  {account.card ? <CardText card={account.card} /> : t("Stored at Stripe")}
                 </Fact>
               )}
               {mode === "member" && (
@@ -447,34 +417,50 @@ export function BillingView({
             </dl>
           </CardContent>
         </Card>
-        {panel("card")}
       </section>
 
       {(mode === "page" || mode === "stripe") &&
         account &&
         settled &&
         overview.subscription.plan !== "enterprise" &&
-        sold.length > 0 && (
+        sold && (
           <section aria-labelledby={ids.change} className="space-y-3">
             <SectionHeading>
-              <span id={ids.change}>{sub ? t("Change plan") : t("Choose a plan")}</span>
+              <span id={ids.change}>
+                {sub ? t("Change the seats") : t("Subscribe to {plan}", { plan: sold.name })}
+              </span>
             </SectionHeading>
             <PlanChange
-              key={`${sub?.plan}/${sub?.seats}`}
-              plans={sold}
+              key={`${sub?.plan}/${sub?.seats}/${account.editors}`}
+              plan={sold}
               current={sub}
-              addsVat={addsVat}
-              custodians={account.custodians}
-              wanted={sub ? undefined : wanted}
+              editors={account.editors}
               previewKey={previewKey}
               onPreview={inPage ? actions.preview : undefined}
               onConfirm={confirmChange}
-              onAddAddress={() => setEditing(true)}
               busy={busy || payment?.kind === "plan"}
             />
             {panel("plan")}
           </section>
         )}
+
+      {seats && seats.editors.length > 0 && (
+        <section aria-labelledby={ids.editors} className="space-y-3">
+          <SectionHeading>
+            <span id={ids.editors}>{t("Editors")}</span>
+          </SectionHeading>
+          <Card>
+            <CardContent>
+              <p className="text-[11px] text-muted-foreground">
+                {t(
+                  "An editor may change the voice or the terms, for all of your content or a part of it. All other members are free.",
+                )}
+              </p>
+              <EditorList seats={seats} />
+            </CardContent>
+          </Card>
+        </section>
+      )}
 
       <section aria-labelledby={ids.credits} className="space-y-3">
         <SectionHeading>
@@ -520,7 +506,7 @@ export function BillingView({
                     </Button>
                   }
                 >
-                  {packText(pack, addsVat)}
+                  {packText(pack)}
                 </Fact>
               )}
             </dl>
@@ -536,7 +522,7 @@ export function BillingView({
           </SectionHeading>
           <Card>
             <CardContent>
-              <InvoiceTable invoices={invoices} addsVat={addsVat} />
+              <InvoiceTable invoices={invoices} />
             </CardContent>
           </Card>
         </section>
@@ -544,16 +530,6 @@ export function BillingView({
 
       {children}
 
-      {editing && (
-        <BillingDetailsDialog
-          details={account?.details}
-          onSave={async (details) => {
-            await actions.saveDetails(details);
-            detailsSaved();
-          }}
-          onClose={() => setEditing(false)}
-        />
-      )}
       {sub && (
         <CancelDialog
           open={cancelling}
@@ -612,16 +588,14 @@ function Fact({
 
 function PaidFacts({
   sub,
-  addsVat,
-  custodians,
+  editors,
   perSeat,
   busy,
   onKeep,
   onPay,
 }: {
   sub: PaidSubscription;
-  addsVat: boolean;
-  custodians: number;
+  editors: number;
   perSeat: boolean;
   busy: boolean;
   onKeep?: () => void;
@@ -637,23 +611,21 @@ function PaidFacts({
     <>
       <Fact label={t("Price")}>
         <span className="tabular-nums">
-          {monthText(formatMoney(sub.amount, sub.currency, true), addsVat)}
+          {monthText(formatMoney(sub.amount, sub.currency, true))}
         </span>
       </Fact>
       {perSeat && (
-        <Fact label={t("Custodian seats")}>
-          {t("{taken} of {seats} taken", { taken: custodians, seats: sub.seats })}
+        <Fact label={t("Editor seats")}>
+          {t("{taken} of {seats} taken", { taken: editors, seats: sub.seats })}
         </Fact>
       )}
       {sub.nextPayment && (
         <Fact label={t("Next payment")}>
           <span className="tabular-nums">
-            {[
-              formatDay(sub.nextPayment.at),
-              sub.nextPayment.tax
-                ? t("{amount} incl. VAT", { amount: money(sub.nextPayment.amount) })
-                : money(sub.nextPayment.amount),
-            ].join(" · ")}
+            {t("{amount} in total on {day}", {
+              amount: money(sub.nextPayment.amount),
+              day: formatDay(sub.nextPayment.at),
+            })}
           </span>
         </Fact>
       )}
@@ -664,7 +636,7 @@ function PaidFacts({
       )}
       {sub.scheduled && (
         <Fact label={t("Changes on {day}", { day: formatDay(sub.scheduled.at) })} action={undo}>
-          {changeText(sub.scheduled, money, addsVat)}
+          {changeText(sub.scheduled, money)}
         </Fact>
       )}
       {sub.waiting && (
@@ -681,7 +653,7 @@ function PaidFacts({
             )
           }
         >
-          {changeText(sub.waiting, money, addsVat)}
+          {changeText(sub.waiting, money)}
         </Fact>
       )}
     </>
@@ -691,12 +663,11 @@ function PaidFacts({
 function changeText(
   change: { plan: BillingPlan; seats: number; amount: number },
   money: (amount: number) => string,
-  addsVat: boolean,
 ): string {
   return [
     planNames[change.plan],
     change.plan === "team" && seatText(change.seats),
-    monthText(money(change.amount), addsVat),
+    monthText(money(change.amount)),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -704,34 +675,6 @@ function changeText(
 
 function seatText(count: number): string {
   return t("{count, plural, one {# seat} other {# seats}}", { count });
-}
-
-/** The company on the invoices, one fact on a line. */
-function DetailsText({ details }: { details: BillingDetails }) {
-  const { address } = details;
-  const place = [
-    address.line1,
-    address.line2,
-    [address.postalCode, address.city].filter(Boolean).join(" "),
-    address.state,
-    address.country && countryName(address.country),
-  ].filter(Boolean);
-  return (
-    <span className="block" data-testid="billing-details">
-      <span className="block">{details.name}</span>
-      {place.length > 0 && <span className="block text-muted-foreground">{place.join(", ")}</span>}
-      {details.taxNumber && (
-        <span className="block text-muted-foreground tabular-nums">
-          {t("Tax number {number}", { number: details.taxNumber })}
-        </span>
-      )}
-      {details.addressNeeded && (
-        <span className="block text-warning-ink">
-          {t("The address is missing or not complete. The VAT depends on it.")}
-        </span>
-      )}
-    </span>
-  );
 }
 
 function CardText({ card }: { card: PaymentCard }) {
@@ -776,10 +719,12 @@ function PaymentFailed({
       </AlertTitle>
       <AlertDescription className="space-y-3">
         <p>{t("Without a payment the workspace moves to Free.")}</p>
+        {onPay && <SellerNote />}
         {onPay && onNewCard && (
           <div className="flex flex-wrap gap-3">
             <Button variant="outline" size="sm" disabled={busy} onClick={onNewCard}>
               {t("Use another card")}
+              <ExternalLink aria-hidden />
             </Button>
             <Button size="sm" disabled={busy} onClick={onPay}>
               {amount ? t("Pay {amount}", { amount }) : t("Pay")}
@@ -831,21 +776,19 @@ function CancelDialog({
   );
 }
 
-function packText(pack: BillingPlansResponse["credit_pack"], addsVat: boolean): string {
+function packText(pack: BillingPlansResponse["credit_pack"]): string {
   const credits = t("{credits} credits", { credits: formatCredits(pack.credits) });
   if (!pack.price) return credits;
   const amount = formatMoney(pack.price.amount, pack.price.currency, true);
-  return `${credits} · ${addsVat ? t("{amount} excl. VAT", { amount }) : amount}`;
+  return `${credits} · ${t("{amount} plus VAT", { amount })}`;
 }
 
 function paymentTitle(request: PaymentFormRequest): string {
   switch (request.kind) {
     case "plan":
-      return t("Subscribe to {plan}", { plan: planNames[request.plan] });
+      return t("Pay for {plan}", { plan: planNames[request.plan] });
     case "credit_pack":
       return t("Buy credits");
-    case "card":
-      return t("New card");
   }
 }
 
@@ -853,17 +796,13 @@ function paymentSummary(
   request: PaymentFormRequest,
   plans: BillingPlansResponse,
 ): string | undefined {
-  if (request.kind === "credit_pack") return packText(plans.credit_pack, plans.adds_vat ?? false);
-  if (request.kind === "card") return undefined;
+  if (request.kind === "credit_pack") return packText(plans.credit_pack);
   const info = plans.plans.find((p) => p.id === request.plan);
   if (!info?.price) return undefined;
   const { amount, currency } = info.price;
-  return [
-    info.per_seat && seatText(request.seats),
-    monthText(formatMoney(amount * request.seats, currency), plans.adds_vat ?? false),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return [seatText(request.seats), monthText(formatMoney(amount * request.seats, currency))].join(
+    " · ",
+  );
 }
 
 function paymentMessage(request: PaymentFormRequest): string {
@@ -872,7 +811,5 @@ function paymentMessage(request: PaymentFormRequest): string {
       return t("Paid. You are on {plan}", { plan: planNames[request.plan] });
     case "credit_pack":
       return t("Paid. The credits are in your workspace");
-    case "card":
-      return t("Your new card is saved");
   }
 }

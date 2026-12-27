@@ -241,8 +241,8 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // UI shows no upgrade buttons rather than buttons that 503.
 //
 // publishable_key is for the payment form in the Billing page. It is empty on a
-// server without one, and the page then opens Stripe's own pages. With adds_vat,
-// the prices are without VAT and Stripe adds it.
+// server without one, and the page then opens Stripe's own pages. The prices are
+// without VAT, which Stripe adds.
 // GET /api/v1/:ws/billing/plans
 func (s *Server) HandleListPlans(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -260,7 +260,7 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 	ctx, cancel := context.WithTimeout(c.Request().Context(), planPriceTimeout)
 	defer cancel()
 	plans := make([]billing.PlanInfo, 0, len(billing.ValidPlans))
-	for _, p := range []billing.Plan{billing.PlanFree, billing.PlanPro, billing.PlanTeam, billing.PlanEnterprise} {
+	for _, p := range []billing.Plan{billing.PlanFree, billing.PlanTeam, billing.PlanEnterprise} {
 		purchasable := s.StripeClient != nil && s.priceForPlan(p) != ""
 		info := billing.DescribePlan(p, purchasable, p == current)
 		if purchasable {
@@ -281,7 +281,6 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 		"plans":           plans,
 		"credit_pack":     pack,
 		"publishable_key": publishableKey,
-		"adds_vat":        s.StripeClient.AddsTax(),
 	})
 }
 
@@ -304,14 +303,10 @@ func (s *Server) stripePrice(ctx context.Context, id string) *billing.Price {
 // and Enterprise is sold by hand. An unconfigured price yields "", which the
 // caller turns into "not purchasable", never into a call to Stripe.
 func (s *Server) priceForPlan(plan billing.Plan) string {
-	switch plan {
-	case billing.PlanPro:
-		return s.Config.StripeProPriceID
-	case billing.PlanTeam:
+	if plan == billing.PlanTeam {
 		return s.Config.StripeTeamPriceID
-	default:
-		return ""
 	}
+	return ""
 }
 
 // requireBillingOwner refuses anyone but the owner, who manages billing. An
@@ -358,7 +353,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 
 	plan := billing.Plan(req.Plan)
 	if !slices.Contains(billing.SelfServePlans, plan) {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "unknown plan: must be one of pro, team"})
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: errUnknownPlan})
 	}
 	priceID := s.priceForPlan(plan)
 	if priceID == "" {
@@ -367,15 +362,9 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 
-	// A per-seat plan is billed by the number of custodians, and at least
-	// billing.MinSeats.
-	seats := 1
-	if billing.PerSeatPlans[plan] {
-		var err error
-		seats, err = s.checkoutSeats(ctx, wsID, plan, req.Seats)
-		if err != nil {
-			return refusedOr(c, http.StatusBadRequest, err)
-		}
+	seats, err := s.checkoutSeats(ctx, wsID, req.Seats)
+	if err != nil {
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 
 	// Two requests at the same time could each find no subscription and open a
@@ -457,24 +446,20 @@ func withStripeCustomer[T any](s *Server, c *echo.Context, wsID, customerID stri
 	return do(customerID)
 }
 
-// checkoutSeats returns the number of seats to bill for a per-seat plan. A seat
-// is a custodian, and every other member is free, as is an owner, also one with
-// a role for a part of the content. Without a request it is the
-// number of custodians in the workspace, and at least billing.MinSeats. A request
-// may be for more, up to the custodians the plan includes.
-func (s *Server) checkoutSeats(ctx context.Context, wsID string, plan billing.Plan, requested int) (int, error) {
-	now, err := s.custodyIn(ctx, wsID)
+// checkoutSeats returns the number of seats to buy: one for each editor of the
+// workspace (principal.Editors), the owner among them. A request may be for more.
+func (s *Server) checkoutSeats(ctx context.Context, wsID string, requested int) (int, error) {
+	editors, err := s.editorsOf(ctx, wsID)
 	if err != nil {
-		return 0, fmt.Errorf("count the workspace's custodians: %w", err)
+		return 0, fmt.Errorf("count the workspace's editors: %w", err)
 	}
-	inUse := len(now.billed())
 	if requested == 0 {
-		requested = max(inUse, billing.MinSeats)
+		requested = max(len(editors), billing.MinSeats)
 	}
-	if requested < inUse {
-		return 0, refusal.Newf("seats (%d) is fewer than the workspace's current custodians (%d)", requested, inUse)
+	if requested < len(editors) {
+		return 0, refusal.Newf("seats (%d) is fewer than the workspace's editors (%d)", requested, len(editors))
 	}
-	return planSeats(plan, requested)
+	return planSeats(requested)
 }
 
 // HandleCreatePortal creates a Stripe Customer Portal session and returns the URL.

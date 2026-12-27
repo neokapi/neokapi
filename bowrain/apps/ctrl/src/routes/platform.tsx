@@ -33,7 +33,7 @@ import {
   type PlatformConfigUpdate,
 } from "../api";
 
-const PLANS = ["free", "pro", "team", "enterprise"] as const;
+const PLANS = ["free", "team", "enterprise"] as const;
 
 // Known gated features (mirrors billing.Feature). An instance-wide flag layers
 // OVER the plan matrix but UNDER per-workspace overrides.

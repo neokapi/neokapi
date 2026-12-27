@@ -42,7 +42,8 @@ import (
 //
 // Baseline is version 8 — above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; the next migration is version 9.
+// repaired. Version 9 adds the credits of an added seat once for its invoice.
+// Retired numbers are never reused; the next migration is version 10.
 var Migrations = []storage.Migration{
 	{
 		Version:     8,
@@ -188,6 +189,18 @@ var Migrations = []storage.Migration{
 				'Allocation period start (UTC). plan: calendar-month start (calendar-week Monday before the monthly-credits change); trial/purchased: non-expiring sentinel 1970-01-01. Column name is historical.';
 			COMMENT ON COLUMN credit_allocations.week_end IS
 				'Allocation period end, exclusive (UTC). plan: next month start; trial/purchased: non-expiring sentinel 9999-01-01. Column name is historical.';
+		`,
+	},
+	{
+		Version:     9,
+		Description: "the credits of added seats once for each invoice",
+		SQL: `
+			-- An invoice for added seats grants credits once, also when the second
+			-- delivery of its event comes in another month, and so finds another
+			-- allocation. The invoice id is in reference_id.
+			CREATE UNIQUE INDEX IF NOT EXISTS credit_ledger_seats_ref
+				ON credit_ledger (workspace_id, reference_id)
+				WHERE operation = 'seats' AND reference_id <> '';
 		`,
 	},
 }
@@ -635,9 +648,9 @@ func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (
 	return planRemaining + nonExpiringRemaining, nil
 }
 
-// chargedQuery and grantedQuery look a reference up in its partial unique
-// index (credit_ledger_usage_ref, credit_ledger_purchase_ref), which covers
-// only rows with a reference. A cached statement runs as a generic plan, where
+// chargedQuery, grantedQuery and seatsGrantedQuery look a reference up in its
+// partial unique index (credit_ledger_usage_ref, credit_ledger_purchase_ref,
+// credit_ledger_seats_ref), which covers only rows with a reference. A cached statement runs as a generic plan, where
 // the reference parameter has no known value, so each query states that the
 // reference is not empty; without that the planner cannot take the index.
 const (
@@ -645,6 +658,8 @@ const (
 		WHERE workspace_id = $1 AND operation = $2 AND reference_id = $3 AND reference_id <> '')`
 	grantedQuery = `SELECT EXISTS(SELECT 1 FROM credit_ledger
 		WHERE workspace_id = $1 AND reference_id = $2 AND reference_id <> '' AND operation = 'purchase')`
+	seatsGrantedQuery = `SELECT EXISTS(SELECT 1 FROM credit_ledger
+		WHERE workspace_id = $1 AND reference_id = $2 AND reference_id <> '' AND operation = 'seats')`
 )
 
 // GrantPurchasedCredits grants one purchased credit pack, exactly once per Stripe
@@ -713,6 +728,56 @@ func (s *PgBillingStore) GrantPurchasedCredits(ctx context.Context, workspaceID 
 
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit purchase: %w", err)
+	}
+	return true, nil
+}
+
+// GrantSeatCredits implements BillingStore. The added credits, their ledger entry
+// and their billing event are one transaction. The workspace's allowance of this
+// month is locked first, so the second of two deliveries at the same time finds
+// the entry of the first.
+func (s *PgBillingStore) GrantSeatCredits(ctx context.Context, workspaceID string, amount int64, invoiceID string) (bool, error) {
+	if invoiceID == "" {
+		return false, errors.New("grant the credits of seats: an invoice id is required")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
+
+	var allocID string
+	var total, used int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT id, credits_total, credits_used FROM credit_allocations
+		 WHERE workspace_id = $1 AND week_start = $2 AND source = $3 FOR UPDATE`,
+		workspaceID, MonthStart(time.Now()), SourcePlan).Scan(&allocID, &total, &used); err != nil {
+		return false, fmt.Errorf("read the allowance of this month: %w", err)
+	}
+	var already bool
+	if err := tx.QueryRowContext(ctx, seatsGrantedQuery, workspaceID, invoiceID).Scan(&already); err != nil {
+		return false, fmt.Errorf("check existing grant: %w", err)
+	}
+	if already {
+		return false, tx.Commit()
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE credit_allocations SET credits_total = credits_total + $1 WHERE id = $2`, amount, allocID); err != nil {
+		return false, fmt.Errorf("grant the credits of seats: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO credit_ledger (workspace_id, allocation_id, amount, balance_after, operation, reference_id)
+		 VALUES ($1, $2, $3, $4, 'seats', $5)`,
+		workspaceID, allocID, amount, total+amount-used, invoiceID); err != nil {
+		return false, fmt.Errorf("record the ledger entry of seats: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO billing_events (workspace_id, event_type, detail) VALUES ($1, 'seats_added', $2)`,
+		workspaceID, fmt.Sprintf("Seats added, +%d credits", amount)); err != nil {
+		return false, fmt.Errorf("record the event of seats: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit the credits of seats: %w", err)
 	}
 	return true, nil
 }

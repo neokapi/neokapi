@@ -22,8 +22,7 @@ func TestBilling_TakesAnOwnerWhoManagesTheWorkspace(t *testing.T) {
 	srv.BillingStore = &mockBillingStore{}
 	account := stripetest.New()
 	t.Cleanup(account.Close)
-	account.EnableTax()
-	srv.StripeClient = billing.NewStripeClient("sk_test_fake", billing.WithTax(), billing.WithStripeAPI(account.URL))
+	srv.StripeClient = billing.NewStripeClient("sk_test_fake", billing.WithStripeAPI(account.URL))
 	srv.WebhookHandler = billing.NewWebhookHandler(srv.BillingStore, "whsec_test")
 	srv.Config.StripeCreditPriceID = "price_credits"
 	for name, scopes := range map[string]string{
@@ -67,7 +66,7 @@ func TestBilling_TakesAnOwnerWhoManagesTheWorkspace(t *testing.T) {
 		{http.MethodPost, "/billing/cancel", http.StatusConflict},
 		{http.MethodPost, "/billing/keep", http.StatusConflict},
 		{http.MethodPost, "/billing/pay", http.StatusConflict},
-		{http.MethodPut, "/billing/details", http.StatusBadRequest},
+		{http.MethodPost, "/billing/card", http.StatusBadRequest},
 		{http.MethodPost, "/billing/payments", http.StatusBadRequest},
 		{http.MethodPost, "/billing/payments/finish", http.StatusBadRequest},
 	} {

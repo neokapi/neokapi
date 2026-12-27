@@ -161,6 +161,7 @@ var messages = map[string]string{
 	"insufficient permissions":           lacksPermission,
 	"insufficient project permissions":   lacksPermission,
 	"insufficient workspace permissions": lacksPermission,
+	"only_owner_edits":                   "On this workspace's plan, only the owner changes the voice and the terms. The Team plan has a seat for each editor.",
 
 	// Step-up / passkeys.
 	"elevation_required":                   "This action requires a recent security verification. Verify again to continue.",
@@ -203,7 +204,7 @@ var messages = map[string]string{
 	"claim_lookup_failed":        "The claim token could not be checked just now. This is temporary, so try again.",
 	// A stored grant that does not parse stays refused until someone repairs
 	// it, so this sentence names who can, rather than suggesting a retry.
-	"custodian_count_failed":       "The workspace's custodian seats could not be counted, so this membership was not granted. Try again.",
+	"editor_count_failed":          "The editors of this workspace could not be counted, so nothing was changed. Try again.",
 	"permissions_scope_unreadable": "Your stored access to this project can't be read. A workspace admin must repair your project membership before you can continue.",
 
 	// Server components not configured.
@@ -235,18 +236,14 @@ func MessageFor(code string, details map[string]any) string {
 				limit, detailOr(details, "current", limit))
 		}
 		return "A free workspace cannot have more projects. Get in touch if you need more."
-	case "custodian_limit_reached":
-		if limit, ok := details["limit"]; ok {
-			return fmt.Sprintf("This workspace's plan allows %v custodian(s) and this would make %v. A custodian governs a brand, product or channel; every other member is free.",
-				limit, detailOr(details, "current", limit))
-		}
-		return "This workspace has reached its plan's custodian limit."
-	case "custodian_seats_reached":
+	case "editor_limit_reached":
+		return "On this workspace's plan, only the owner changes the voice and the terms, and this role does both. The Team plan has a seat for each editor. Without it, give the person the role Member in the workspace or Developer in a project."
+	case "editor_seats_reached":
 		if paid, ok := details["paid"]; ok {
-			return fmt.Sprintf("This workspace pays for %v custodian seat(s), and this change needs %v. The workspace owner can add a seat under Billing. Members who are not custodians are free.",
-				paid, detailOr(details, "current", paid))
+			return fmt.Sprintf("This change needs %v editor seats, and the workspace pays for %v. The owner can add a seat on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
+				detailOr(details, "current", paid), paid)
 		}
-		return "This workspace has no free custodian seat. The workspace owner can add one under Billing."
+		return "This workspace has no free editor seat. The owner can add one on the Billing page."
 	case "upgrade_required":
 		if p, ok := details["minimum_plan"]; ok {
 			return fmt.Sprintf("This workspace's plan does not include this feature; it requires the %v plan or higher.", p)

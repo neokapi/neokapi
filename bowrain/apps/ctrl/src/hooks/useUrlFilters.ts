@@ -4,7 +4,7 @@ import type { FilterToken } from "@neokapi/ui";
 
 /**
  * Syncs FilterBar state (filters + search) with URL search params.
- * Each filter token becomes a query param (e.g. plan=pro&status=active).
+ * Each filter token becomes a query param (e.g. plan=team&status=active).
  * Free-text search is stored as ?q=... in the URL.
  *
  * @param filterKeys - The known filter keys (e.g. ["plan", "status"]).

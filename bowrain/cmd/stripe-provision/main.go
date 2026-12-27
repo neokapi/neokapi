@@ -1,7 +1,6 @@
 // Command stripe-provision creates (or confirms) the Stripe objects the Bowrain
-// billing code expects: the Pro and Team subscription prices, the credit-pack
-// price, the AI-token meter, the webhook endpoint, and the settings of the
-// customer portal.
+// billing code expects: the Team subscription price, the credit-pack price, the
+// AI-token meter, the webhook endpoint, and the settings of the customer portal.
 //
 // It is idempotent. Every object it owns is addressed by a stable key: prices by
 // `lookup_key`, products by metadata, the meter by `event_name`, the webhook by
@@ -23,15 +22,14 @@
 // The contracts it encodes are the ones the runtime reads, and they are not
 // cosmetic:
 //
-//   - Each subscription price carries metadata `bowrain_plan=pro|team`. It is what
+//   - The subscription price has metadata `bowrain_plan=team`. It is what
 //     billing.planFromSubscription reads to decide which plan a subscription is.
-//     Without it, plan detection falls back to guessing from the quantity.
 //   - The meter's event_name is `ai_token_usage`, matching billing.UsageHooks
 //     exactly. A meter created under any other name silently drops every event
 //     (meter events are fire-and-forget).
 //   - The prices are without VAT (`tax_behavior=exclusive`), and the products have
-//     the tax code of business software. Stripe Tax needs both when the server
-//     runs with STRIPE_TAX=true.
+//     the tax code of business software. Stripe is the seller (Managed Payments),
+//     sells only products with such a code, and adds the VAT to the price.
 //   - The webhook subscribes to exactly the events the handler dispatches. A
 //     missing customer.subscription.created means a new Team subscription is never
 //     reconciled from its price metadata.
@@ -55,14 +53,12 @@ import (
 // account, so "create if absent" is a single list call, and they survive a price
 // being renamed in the dashboard.
 const (
-	proLookupKey        = "bowrain_pro_monthly"
 	teamLookupKey       = "bowrain_team_monthly_seat"
 	creditPackLookupKey = "bowrain_credit_pack"
 
 	// Dollar amounts live in Stripe (DECISIONS L4) — which means this tool is the
 	// one place in the repo that states them, because it is the thing that puts
-	// them into Stripe. Pro $25/mo, Team $20/seat/mo, credit pack $5.
-	proMonthlyCents      = 2500
+	// them into Stripe. Team $20/seat/mo, credit pack $5.
 	teamPerSeatCents     = 2000
 	creditPackPriceCents = 500
 
@@ -115,10 +111,6 @@ func run() error {
 // of the server. Without a default portal configuration it does the rest first
 // and then returns an error with the step to do by hand.
 func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, live bool) error {
-	proProduct, err := ensureProduct(ctx, sc, "Bowrain Pro", "pro")
-	if err != nil {
-		return err
-	}
 	teamProduct, err := ensureProduct(ctx, sc, "Bowrain Team", "team")
 	if err != nil {
 		return err
@@ -131,16 +123,6 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 	// The `bowrain_plan` metadata on the PRICE (not the product) is what the
 	// webhook reads — Stripe puts the price on the subscription item, not the
 	// product.
-	proPrice, err := ensurePrice(ctx, sc, priceSpec{
-		lookupKey: proLookupKey,
-		product:   proProduct,
-		cents:     proMonthlyCents,
-		recurring: true,
-		metadata:  map[string]string{"bowrain_plan": string(billing.PlanPro)},
-	})
-	if err != nil {
-		return err
-	}
 	teamPrice, err := ensurePrice(ctx, sc, priceSpec{
 		lookupKey: teamLookupKey,
 		product:   teamProduct,
@@ -177,13 +159,12 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 		}
 	}
 
-	portalErr := ensurePortal(ctx, sc, wantedPortal(proProduct, proPrice, teamProduct, teamPrice))
+	portalErr := ensurePortal(ctx, sc, wantedPortal(teamProduct, teamPrice))
 	if portalErr != nil && !errors.Is(portalErr, errNoDefaultPortal) {
 		return portalErr
 	}
 
 	fmt.Println("\n--- Configuration ---")
-	fmt.Printf("STRIPE_PRO_PRICE_ID=%s\n", proPrice)
 	fmt.Printf("STRIPE_TEAM_PRICE_ID=%s\n", teamPrice)
 	fmt.Printf("STRIPE_CREDIT_PRICE_ID=%s\n", packPrice)
 	if webhookSecret != "" {
@@ -194,20 +175,17 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 		fmt.Println("STRIPE_WEBHOOK_SECRET=  (endpoint already existed: Stripe only reveals the signing secret at creation; read it from the dashboard, or delete and re-create the endpoint)")
 	}
 	fmt.Println("STRIPE_PUBLISHABLE_KEY=  (the publishable key, pk_…: in the dashboard under Developers > API keys)")
-	fmt.Println("STRIPE_TAX=  (true adds VAT to the prices, after the steps for Stripe Tax below; otherwise false)")
 
 	if env != "" {
-		printSSM(env, proPrice, teamPrice, packPrice, webhookSecret)
+		printSSM(env, teamPrice, packPrice, webhookSecret)
 	}
 
 	fmt.Println("\nSteps to do in the Stripe Dashboard:")
 	fmt.Println("  - Billing > Automatic collection: turn on smart retries, and cancel the")
 	fmt.Println("    subscription after the last retry. A workspace with a failed payment")
 	fmt.Println("    keeps its plan until Stripe cancels the subscription.")
-	fmt.Println("  - For VAT, Tax > Settings: enter the head office address of your company.")
-	fmt.Println("  - For VAT, Tax > Registrations: add the registration in your company's country,")
-	fmt.Println("    such as Norway. Stripe adds VAT only for the customers in a country with a")
-	fmt.Println("    registration. Set STRIPE_TAX=true after both steps.")
+	fmt.Println("  - Settings > Managed Payments: turn it on. Stripe is then the seller, and adds")
+	fmt.Println("    the VAT. Without it, Stripe rejects each payment form.")
 	if portalErr != nil {
 		return fmt.Errorf("%w. Open %s, press Save, and run this command again", portalErr, portalPage(live))
 	}
@@ -242,13 +220,9 @@ func ensureProduct(ctx context.Context, sc *stripe.Client, name, kind string) (s
 	return p.ID, nil
 }
 
-// ensureTaxCode sets the tax code of a product without one. Another code can be a
-// decision of the operator, so it is only reported.
+// ensureTaxCode sets the tax code of a product that has another one or none.
 func ensureTaxCode(ctx context.Context, sc *stripe.Client, p *stripe.Product) error {
-	if p.TaxCode != nil && p.TaxCode.ID != "" {
-		if p.TaxCode.ID != taxCode {
-			fmt.Printf("  WARNING: the tax code is %s, expected %s\n", p.TaxCode.ID, taxCode)
-		}
+	if p.TaxCode != nil && p.TaxCode.ID == taxCode {
 		return nil
 	}
 	fmt.Printf("  repairing: setting the tax code %s\n", taxCode)
@@ -320,15 +294,14 @@ func ensurePrice(ctx context.Context, sc *stripe.Client, spec priceSpec) (string
 	return p.ID, nil
 }
 
-// ensureWithoutTax makes an existing price one without VAT. Stripe sets this once
-// for a price, so a price with VAT in it is only reported.
+// ensureWithoutTax makes an existing price one without VAT. Stripe keeps this
+// setting of a price once it is set, so a price with VAT in it is an error.
 func ensureWithoutTax(ctx context.Context, sc *stripe.Client, p *stripe.Price) error {
 	switch p.TaxBehavior {
 	case stripe.PriceTaxBehaviorExclusive:
 		return nil
 	case stripe.PriceTaxBehaviorInclusive:
-		fmt.Println("  WARNING: the price has tax_behavior=inclusive, expected exclusive. Stripe cannot change it; create another price")
-		return nil
+		return fmt.Errorf("the price %s (%s) has the VAT in it (tax_behavior=inclusive), and Stripe cannot change that. Remove its lookup key in the Dashboard and run this command again, which then creates another price", p.ID, p.LookupKey)
 	}
 	fmt.Println("  repairing: setting tax_behavior=exclusive")
 	if _, err := sc.V1Prices.Update(ctx, p.ID, &stripe.PriceUpdateParams{TaxBehavior: stripe.String(string(stripe.PriceTaxBehaviorExclusive))}); err != nil {
@@ -441,13 +414,12 @@ func missingEvents(enabled []string) []string {
 // printSSM emits the commands that fill the placeholder parameters Terraform
 // created (epic 002 seeds them as "CHANGEME"; the server treats a placeholder as
 // "not configured", so billing stays off until these are run).
-func printSSM(env, proPrice, teamPrice, packPrice, webhookSecret string) {
+func printSSM(env, teamPrice, packPrice, webhookSecret string) {
 	fmt.Printf("\n--- Fill the SSM parameters for %s ---\n", env)
 	put := func(name, value string) {
 		fmt.Printf("aws ssm put-parameter --overwrite --type SecureString --name /bowrain/%s/%s --value %s\n", env, name, value)
 	}
 	put("stripe-secret-key", "$STRIPE_SECRET_KEY")
-	put("stripe-pro-price-id", proPrice)
 	put("stripe-team-price-id", teamPrice)
 	put("stripe-credit-price-id", packPrice)
 	if webhookSecret != "" {

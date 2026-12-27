@@ -81,7 +81,8 @@ func (g *granter) judgeBy(give platauth.ResolvedPermission, within func(give, ha
 }
 
 // callerGrants resolves what the caller holds on a project, or on the
-// workspace for an empty projectID, as the access middleware resolves it: the
+// workspace for an empty projectID, as the access middleware resolves it and
+// with what the plan suspends (callerWorkspace): the
 // project membership with the groups' bindings, or the workspace role with the
 // workspace's override of it, minus the deny rules that reach the caller,
 // narrowed by an API token's scopes.
@@ -123,9 +124,8 @@ func (s *Server) callerGrantsIn(c *echo.Context) (*callerStands, error) {
 	}
 	ctx := c.Request().Context()
 	role, _ := c.Get("workspace_role").(platauth.Role)
-	plan, _ := c.Get("workspace_plan").(string)
 	at, err := s.principals().InWorkspace(ctx, requestPrincipal(c, principal.Request{
-		UserID: workspace.UserID, WorkspaceID: workspace.WorkspaceID, Role: role, Plan: plan,
+		UserID: workspace.UserID, WorkspaceID: workspace.WorkspaceID, Role: role, Stored: true,
 	}))
 	if principal.Unresolved(err) {
 		return nil, permissionsUnavailable(c, err)
@@ -317,7 +317,7 @@ func (s *Server) standingWithinOf(c *echo.Context, t *taking, who func(ctx conte
 			return fmt.Errorf("read whom the change concerns: %w", err)
 		}
 		for _, user := range users {
-			at, err := (&principal.Resolver{Store: after}).InWorkspace(ctx, principal.Request{UserID: user, WorkspaceID: workspaceID})
+			at, err := (&principal.Resolver{Store: after}).InWorkspace(ctx, principal.Request{UserID: user, WorkspaceID: workspaceID, Stored: true})
 			if err != nil {
 				return fmt.Errorf("resolve what is left: %w", err)
 			}

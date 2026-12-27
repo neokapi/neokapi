@@ -1092,6 +1092,8 @@ export {
   ModelUsageTable,
   BillingView,
   BillingUnavailable,
+  editorSeatsKey,
+  useSeatPrice,
 } from "./components/billing";
 export type {
   SubscriptionBadgeProps,

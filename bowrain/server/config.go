@@ -212,17 +212,13 @@ type Config struct {
 	// Billing (Bowrain AD-018)
 	StripeSecretKey     string
 	StripeWebhookSecret string
-	StripeProPriceID    string
 	StripeTeamPriceID   string
 	StripeCreditPriceID string
 	// StripePublishableKey is the key the browser uses for the payment form in
 	// the Billing page. Without it the page opens Stripe's own pages.
 	StripePublishableKey string
-	// StripeTax adds VAT to the prices, which Stripe Tax calculates. The prices
-	// are without VAT.
-	StripeTax     bool
-	PostHogAPIKey string
-	PostHogHost   string
+	PostHogAPIKey        string
+	PostHogHost          string
 
 	// Admin control plane (Bowrain AD-018)
 	AdminOIDCIssuerURL    string

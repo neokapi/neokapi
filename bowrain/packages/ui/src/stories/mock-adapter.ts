@@ -94,6 +94,7 @@ import {
   sampleReviewPoint,
   emptyReviewContext,
 } from "./fixtures";
+import * as billing from "./billing/billingFixtures";
 
 /**
  * The block filters the server applies, run over the fixture blocks: a
@@ -1763,105 +1764,14 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     updateNotificationPreferences: async () => ({ preferences: [] }),
 
     // --- Billing (Bowrain AD-018) ---------------------------------------------------
-    billingGetOverview: async () => ({
-      subscription: {
-        plan: "pro" as const,
-        status: "active" as const,
-        seatCount: 3,
-        currentPeriodStart: new Date().toISOString(),
-        currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-      credits: {
-        creditsTotal: 2_000_000,
-        creditsUsed: 490_000,
-        creditsRemaining: 1_510_000,
-        resetsAt: new Date(Date.now() + 12 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-      spendableCredits: 1_510_000,
-      stripeCustomerId: "cus_mock",
-      stripeSubscriptionId: "sub_mock",
-    }),
-    billingGetPlans: async () => ({
-      plans: [
-        {
-          id: "free" as const,
-          name: "Free",
-          monthly_credits: 0, // no recurring allowance — one-time trial grant instead
-          max_markets: 2,
-          max_brands: 1,
-          max_custodians: 0,
-          per_seat: false,
-          purchasable: false,
-          current: false,
-        },
-        {
-          id: "pro" as const,
-          name: "Pro",
-          monthly_credits: 2_000_000,
-          max_markets: 5,
-          max_brands: 1,
-          max_custodians: 1,
-          per_seat: false,
-          purchasable: true,
-          current: true,
-          price: { amount: 2500, currency: "usd" },
-        },
-        {
-          id: "team" as const,
-          name: "Team",
-          monthly_credits: 8_000_000,
-          max_markets: 25,
-          max_brands: 3,
-          max_custodians: 5,
-          per_seat: true,
-          purchasable: true,
-          current: false,
-          price: { amount: 2000, currency: "usd" },
-        },
-        {
-          id: "enterprise" as const,
-          name: "Enterprise",
-          monthly_credits: -1,
-          max_markets: -1,
-          max_brands: -1,
-          max_custodians: -1,
-          per_seat: false,
-          purchasable: false,
-          current: false,
-        },
-      ],
-      credit_pack: {
-        credits: 200_000,
-        purchasable: true,
-        price: { amount: 500, currency: "usd" },
-      },
-      publishable_key: "pk_test_mock",
-    }),
-    billingGetAccount: async () => ({
-      subscription: {
-        plan: "pro" as const,
-        status: "active" as const,
-        seats: 1,
-        amount: 2500,
-        currency: "usd",
-        periodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-      card: { brand: "visa", last4: "4242", expMonth: 4, expYear: 2030 },
-      custodians: 1,
-    }),
+    billingGetOverview: async () => billing.overview("team", { seatCount: 3 }),
+    billingGetPlans: async () => billing.plans,
+    billingGetEditors: async () => billing.editorSeats(2, { paidSeats: 3 }),
+    billingGetAccount: async () => billing.account(billing.paid({ seats: 3 }), 2),
     billingGetInvoices: async () => [],
-    billingPreviewChange: async (_ws, choice) => ({
-      ...choice,
-      atOnce: true,
-      startsAt: new Date().toISOString(),
-      dueNow: 2000 * choice.seats,
-      creditUsed: 0,
-      credit: 0,
-      amount: 2000 * choice.seats,
-      currency: "usd",
-      prorationDate: Math.floor(Date.now() / 1000),
-    }),
-    billingSaveDetails: async () => {},
+    billingPreviewChange: async (_ws, choice) =>
+      billing.previewOf(billing.paid({ seats: 3 }))(choice),
+    billingOpenCardPage: async () => ({ url: "#" }),
     billingChangePlan: async () => ({ status: "done" as const }),
     billingCancelPlan: async () => ({ status: "done" as const }),
     billingKeepPlan: async () => ({ status: "done" as const }),

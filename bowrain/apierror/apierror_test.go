@@ -88,8 +88,8 @@ func TestMessageFor(t *testing.T) {
 		{
 			name:    "parametrized upgrade_required",
 			code:    "upgrade_required",
-			details: map[string]any{"feature": "connectors-git", "minimum_plan": "pro"},
-			want:    "This workspace's plan does not include this feature; it requires the pro plan or higher.",
+			details: map[string]any{"feature": "connectors-git", "minimum_plan": "team"},
+			want:    "This workspace's plan does not include this feature; it requires the team plan or higher.",
 		},
 		{
 			name:    "credits_exhausted with reset time",

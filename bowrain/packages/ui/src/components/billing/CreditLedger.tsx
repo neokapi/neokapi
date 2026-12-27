@@ -38,6 +38,7 @@ const operationLabels: Record<string, string> = {
   trial_grant: "Trial Credits",
   expire: "Expired",
   plan_reset: "Weekly Reset",
+  seats: "Seats Added",
 };
 
 export function operationLabel(operation: string): string {

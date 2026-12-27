@@ -332,11 +332,9 @@ func run() error {
 	// here means an unprovisioned deployment has no checkout surface.
 	cfg.StripeSecretKey = acceptSecretValue("STRIPE_SECRET_KEY", billing.IsStripeSecretKey, "sk_… or rk_…")
 	cfg.StripeWebhookSecret = acceptSecretValue("STRIPE_WEBHOOK_SECRET", billing.IsStripeWebhookSecret, "whsec_…")
-	cfg.StripeProPriceID = acceptSecretValue("STRIPE_PRO_PRICE_ID", billing.IsStripePriceID, "price_…")
 	cfg.StripeTeamPriceID = acceptSecretValue("STRIPE_TEAM_PRICE_ID", billing.IsStripePriceID, "price_…")
 	cfg.StripeCreditPriceID = acceptSecretValue("STRIPE_CREDIT_PRICE_ID", billing.IsStripePriceID, "price_…")
 	cfg.StripePublishableKey = acceptSecretValue("STRIPE_PUBLISHABLE_KEY", billing.IsStripePublishableKey, "pk_…")
-	cfg.StripeTax = acceptSecretValue("STRIPE_TAX", billing.IsSwitch, "true or false") == "true"
 	// Product analytics, by the same rule as the Stripe values above: the SSM
 	// parameter is seeded with the provisioning placeholder, and a placeholder
 	// that reads as configured builds a client around an invalid token whose

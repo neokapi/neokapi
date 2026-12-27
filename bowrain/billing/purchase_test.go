@@ -46,7 +46,7 @@ func TestOpenPlanPage_ByStatus(t *testing.T) {
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			srv, client := planPageAccount(t)
-			srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_pro", "pro", 1, tc.status))
+			srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, tc.status))
 
 			page, err := client.OpenPlanPage(t.Context(), teamOfThree)
 
@@ -67,7 +67,7 @@ func TestOpenPlanPage_ByStatus(t *testing.T) {
 // to change nor the place for a new one.
 func TestOpenPlanPage_FirstPaymentInProgress(t *testing.T) {
 	srv, client := planPageAccount(t)
-	srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_pro", "pro", 1, "incomplete"))
+	srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "incomplete"))
 
 	_, err := client.OpenPlanPage(t.Context(), teamOfThree)
 
@@ -80,7 +80,7 @@ func TestOpenPlanPage_FirstPaymentInProgress(t *testing.T) {
 // owner wants, and returns to Bowrain after it.
 func TestOpenPlanPage_ConfirmsTheWantedPlanAndSeats(t *testing.T) {
 	srv, client := planPageAccount(t)
-	id := srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_pro", "pro", 1, "active"))
+	id := srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "active"))
 
 	_, err := client.OpenPlanPage(t.Context(), teamOfThree)
 	require.NoError(t, err)
@@ -92,7 +92,7 @@ func TestOpenPlanPage_ConfirmsTheWantedPlanAndSeats(t *testing.T) {
 		"type": "subscription_update_confirm",
 		"subscription_update_confirm": stripetest.Object{
 			"subscription": id,
-			"items":        []any{stripetest.Object{"id": "si_price_pro", "price": "price_team", "quantity": int64(3)}},
+			"items":        []any{stripetest.Object{"id": "si_price_team", "price": "price_team", "quantity": int64(3)}},
 		},
 		"after_completion": stripetest.Object{
 			"type":     "redirect",
@@ -112,7 +112,7 @@ func TestOpenPlanPage_ShowsTheSubscription(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv, client := planPageAccount(t)
-			id := srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_pro", "pro", 1, "active"))
+			id := srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "active"))
 			srv.Update(id, change)
 
 			page, err := client.OpenPlanPage(t.Context(), teamOfThree)
@@ -129,9 +129,9 @@ func TestOpenPlanPage_ShowsTheSubscription(t *testing.T) {
 // With two open subscriptions, the change applies to the one the workspace has.
 func TestOpenPlanPage_ChangesTheWorkspacesSubscription(t *testing.T) {
 	srv, client := planPageAccount(t)
-	srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_pro", "pro", 1, "active"))
-	current := srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_pro", "pro", 1, "active"))
-	srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_pro", "pro", 1, "active"))
+	srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "active"))
+	current := srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "active"))
+	srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "active"))
 
 	req := teamOfThree
 	req.CurrentSubscriptionID = current

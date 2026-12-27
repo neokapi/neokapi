@@ -70,6 +70,7 @@ func initTestStoresOnDB(t *testing.T, srv *Server, db *storage.PgDB) {
 		require.NoError(t, err)
 		srv.AuthStore = as
 		srv.Services.Auth = service.NewAuthService(as, srv.Config.JWTSecret)
+		srv.Services.Auth.SetAdmission(srv.admitMember)
 	}
 	srv.TermProposals, err = termproposal.NewStore(t.Context(), db)
 	require.NoError(t, err)

@@ -87,7 +87,7 @@ func TestFunnel_TrialConverted(t *testing.T) {
 	// latest upserted sub, which is what a live trial looks like.
 	store.upsertedSubs = append(store.upsertedSubs, &Subscription{
 		WorkspaceID: "ws-1",
-		Plan:        PlanPro,
+		Plan:        PlanTeam,
 		Status:      "trialing",
 	})
 	handler := NewWebhookHandler(store, "whsec_test")
@@ -95,14 +95,14 @@ func TestFunnel_TrialConverted(t *testing.T) {
 	handler.SetEventTracker(tracker)
 
 	err := handler.handleCheckoutCompleted(t.Context(),
-		checkoutEvent(t, map[string]string{"workspace_id": "ws-1", "plan": "pro", "seats": "1"}))
+		checkoutEvent(t, map[string]string{"workspace_id": "ws-1", "plan": "team", "seats": "1"}))
 	require.NoError(t, err)
 
 	assert.Contains(t, tracker.names(), analytics.EventCheckoutCompleted)
 	props := tracker.find(analytics.EventTrialConverted)
 	require.NotNil(t, props, "trial_converted not captured for a trialing workspace")
 	assert.Equal(t, "ws-1", props["workspace_id"])
-	assert.Equal(t, "pro", props["plan"])
+	assert.Equal(t, "team", props["plan"])
 }
 
 // TestFunnel_CreditPackCheckout proves credit-pack checkouts emit

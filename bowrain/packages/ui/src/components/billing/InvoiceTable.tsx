@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { BillingInvoice } from "@neokapi/bowrain-client";
 import {
@@ -14,8 +14,6 @@ import { formatDay, formatMoney } from "./format";
 
 export interface InvoiceTableProps {
   invoices: BillingInvoice[];
-  /** The amounts have VAT in them. */
-  addsVat?: boolean;
 }
 
 function StatusCell({ status }: { status: BillingInvoice["status"] }) {
@@ -29,20 +27,18 @@ function StatusCell({ status }: { status: BillingInvoice["status"] }) {
   }
 }
 
-/** The invoices of a workspace, from the newest, each with its PDF. */
-export function InvoiceTable({ invoices, addsVat = false }: InvoiceTableProps) {
+/** The invoices of a workspace, from the newest, each with its page at Stripe. */
+export function InvoiceTable({ invoices }: InvoiceTableProps) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>{t("Date")}</TableHead>
           <TableHead className="hidden sm:table-cell">{t("Number")}</TableHead>
-          <TableHead className="text-right whitespace-normal">
-            {addsVat ? t("Total incl. VAT") : t("Amount")}
-          </TableHead>
+          <TableHead className="text-right">{t("Total")}</TableHead>
           <TableHead>{t("Status")}</TableHead>
           <TableHead className="text-right">
-            <span className="sr-only">{t("Download")}</span>
+            <span className="sr-only">{t("Invoice")}</span>
           </TableHead>
         </TableRow>
       </TableHeader>
@@ -60,16 +56,16 @@ export function InvoiceTable({ invoices, addsVat = false }: InvoiceTableProps) {
               <StatusCell status={invoice.status} />
             </TableCell>
             <TableCell className="text-right">
-              {invoice.pdfUrl && (
+              {invoice.pageUrl && (
                 <a
-                  href={invoice.pdfUrl}
+                  href={invoice.pageUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline"
-                  aria-label={t("PDF of invoice {number}", { number: invoice.number })}
+                  aria-label={t("Open invoice {number}", { number: invoice.number })}
                 >
-                  <Download className="size-3.5" aria-hidden />
-                  PDF
+                  {t("Open")}
+                  <ExternalLink className="size-3.5" aria-hidden />
                 </a>
               )}
             </TableCell>

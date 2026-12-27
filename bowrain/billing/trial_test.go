@@ -59,7 +59,7 @@ func TestSetupTrial(t *testing.T) {
 	require.Len(t, store.upsertedSubs, 1)
 	sub := store.upsertedSubs[0]
 	assert.Equal(t, "ws-trial", sub.WorkspaceID)
-	assert.Equal(t, PlanPro, sub.Plan)
+	assert.Equal(t, PlanTeam, sub.Plan)
 	assert.Equal(t, "trialing", sub.Status)
 	assert.Equal(t, 1, sub.SeatCount)
 	assert.Empty(t, sub.StripeCustomerID)

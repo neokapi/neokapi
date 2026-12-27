@@ -426,9 +426,9 @@ type Server struct {
 	// settling holds the projects a settle pass runs for on this instance.
 	settling sync.Map // map[string]struct{}
 
-	// custodyLocks has a lock per workspace for a change of its custodians, and
-	// the places for the database connections of those locks.
-	custodyLocks storage.KeyLocks
+	// seatLocks has a lock per workspace for a change of its editors, and the
+	// places for the database connections of those locks.
+	seatLocks storage.KeyLocks
 
 	// planSnapshots keeps the review plan's snapshots fresh; nil when the
 	// content store keeps none, and the plan then counts on each request.
@@ -517,7 +517,7 @@ func platformConfigDefaults(cfg Config) platformconfig.Defaults {
 		AIDefaultModel: cfg.PlatformModel,
 		AIBaseURL:      cfg.PlatformBaseURL,
 		SignupsOpen:    true, // signups open unless an admin closes them
-		DefaultPlan:    string(billing.PlanPro),
+		DefaultPlan:    string(billing.DefaultTrialPlan),
 		TrialDays:      billing.DefaultTrialDays,
 	}
 }
@@ -831,6 +831,7 @@ func NewServer(cfg Config) *Server {
 			s.Services = service.NewServices(s.ContentStore, connReg, formatReg, toolReg)
 			if s.AuthStore != nil && cfg.JWTSecret != "" {
 				s.Services.Auth = service.NewAuthService(s.AuthStore, cfg.JWTSecret)
+				s.Services.Auth.SetAdmission(s.admitMember)
 			}
 		}
 	}
@@ -1083,17 +1084,12 @@ func NewServer(cfg Config) *Server {
 
 	// Initialize Stripe client (Bowrain AD-018).
 	if cfg.StripeSecretKey != "" {
-		var opts []billing.StripeOption
-		if cfg.StripeTax {
-			opts = append(opts, billing.WithTax())
-		}
-		s.StripeClient = billing.NewStripeClient(cfg.StripeSecretKey, opts...)
+		s.StripeClient = billing.NewStripeClient(cfg.StripeSecretKey)
 		if s.BillingStore != nil {
 			// The Billing page applies its changes through it too, so it is there
 			// without a webhook secret, and then rejects every event.
 			s.WebhookHandler = billing.NewWebhookHandler(s.BillingStore, cfg.StripeWebhookSecret)
 			s.WebhookHandler.SetSubscriptionReader(s.StripeClient)
-			s.WebhookHandler.SetCardSetter(s.StripeClient)
 			// Wire plan syncer so webhooks update workspace.plan.
 			if s.AuthStore != nil {
 				s.WebhookHandler.SetPlanSyncer(s.planSyncer())
@@ -1575,7 +1571,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		wsSpecific.GET("/sod", s.HandleGetSoD)
 		wsSpecific.PUT("/sod", s.HandleSetSoD)
 
-		// API token routes (workspace-scoped, requires Pro+ plan).
+		// API token routes (workspace-scoped, for a plan with API access).
 		tokenGroup := wsSpecific.Group("/tokens")
 		tokenGroup.Use(billing.PlanGuard(billing.FeatureAPIAccess))
 		tokenGroup.POST("", s.HandleCreateToken)
@@ -1592,6 +1588,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.GET("/model-usage", s.HandleGetBillingModelUsage)
 		billingGroup.GET("/invoices", s.HandleGetInvoices)
 		billingGroup.GET("/account", s.HandleGetBillingAccount)
+		billingGroup.GET("/editors", s.HandleListEditors)
 		// A preview creates nothing in Stripe, and a payment that is complete must
 		// reach the workspace, so neither has a limit.
 		billingGroup.POST("/preview", s.HandlePreviewPlanChange)
@@ -1607,7 +1604,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.POST("/cancel", s.HandleCancelPlan, aiLimit)
 		billingGroup.POST("/keep", s.HandleKeepPlan, aiLimit)
 		billingGroup.POST("/pay", s.HandlePayInvoice, aiLimit)
-		billingGroup.PUT("/details", s.HandleSaveBillingDetails, aiLimit)
+		billingGroup.POST("/card", s.HandleOpenCardPage, aiLimit)
 	}
 
 	// Stripe webhook (no auth, signature-verified) (Bowrain AD-018).

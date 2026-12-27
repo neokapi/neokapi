@@ -44,16 +44,16 @@ import {
 } from "./languages.ts";
 import {
   billingAccountFromServer,
-  billingDetailsToServer,
   billingInvoiceFromServer,
+  editorSeatsFromServer,
   paymentFormFromServer,
   paymentFormToServer,
   paymentOutcomeFromServer,
   planChangePreviewFromServer,
   planChangeToServer,
   type BillingAccount,
-  type CompanyDetails,
   type BillingInvoice,
+  type EditorSeats,
   type PaymentForm,
   type PaymentFormRequest,
   type PaymentOutcome,
@@ -61,6 +61,7 @@ import {
   type PlanChoice,
   type ServerBillingAccount,
   type ServerBillingInvoice,
+  type ServerEditorSeats,
   type ServerPaymentForm,
   type ServerPaymentOutcome,
   type ServerPlanChangePreview,
@@ -575,15 +576,17 @@ export interface BowrainClient {
    * each language the caller may review. Open it with `deck(…, { pinned })`.
    */
   pinnedReview(scope: ProjectScope, id: string): Promise<PinnedReview>;
-  /** The workspace's paid plan, next payment and card. The owner only, like every billing call. */
+  /** The workspace's paid plan, next payment and card. The owner only, like each call about payments. */
   billingAccount(workspace: string): Promise<BillingAccount>;
   /** The newest invoices of the workspace. */
   billingInvoices(workspace: string): Promise<BillingInvoice[]>;
+  /** The workspace's editors and its seats. Each member may read it. */
+  editorSeats(workspace: string): Promise<EditorSeats>;
   /**
-   * Replaces the company on the invoices. It is rejected, with the reason, when the
-   * address or the tax number is not correct.
+   * The address of Stripe's page to change the card. The page leads back to
+   * `returnUrl`.
    */
-  saveBillingDetails(workspace: string, details: CompanyDetails): Promise<void>;
+  cardPage(workspace: string, returnUrl: string): Promise<string>;
   /** What a plan with its seats costs, and when it starts. Nothing changes. */
   previewPlanChange(workspace: string, choice: PlanChoice): Promise<PlanChangePreview>;
   /** Makes the change that a preview showed. */
@@ -837,11 +840,13 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       return (body.invoices ?? []).map(billingInvoiceFromServer);
     },
 
-    async saveBillingDetails(ws, details) {
-      await send(ROUTES.billing(ws, "details"), {
-        method: "PUT",
-        body: JSON.stringify(billingDetailsToServer(details)),
-      });
+    async editorSeats(ws) {
+      return editorSeatsFromServer(await get<ServerEditorSeats>(ROUTES.billing(ws, "editors")));
+    },
+
+    async cardPage(ws, returnUrl) {
+      return ((await post(ROUTES.billing(ws, "card"), { return_url: returnUrl })) as { url: string })
+        .url;
     },
 
     async previewPlanChange(ws, { plan, seats }) {

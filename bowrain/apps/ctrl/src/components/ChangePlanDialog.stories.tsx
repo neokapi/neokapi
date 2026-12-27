@@ -6,7 +6,7 @@ const meta: Meta<typeof ChangePlanDialog> = {
   title: "Ctrl/ChangePlanDialog",
   component: ChangePlanDialog,
   parameters: { layout: "fullscreen" },
-  args: { onOpenChange: fn(), workspaceId: "ws_acme", currentPlan: "pro" },
+  args: { onOpenChange: fn(), workspaceId: "ws_acme", currentPlan: "team" },
 };
 
 export default meta;

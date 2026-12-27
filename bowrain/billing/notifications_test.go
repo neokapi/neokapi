@@ -125,7 +125,7 @@ func TestNotifySubscriptionChanged(t *testing.T) {
 	n := &BillingNotifier{Sender: sender}
 
 	ctx := t.Context()
-	n.NotifySubscriptionChanged(ctx, "owner@example.com", "ws-4", PlanPro, "active")
+	n.NotifySubscriptionChanged(ctx, "owner@example.com", "ws-4", PlanTeam, "active")
 
 	require.Len(t, sender.calls, 1)
 	call := sender.calls[0]
@@ -135,7 +135,7 @@ func TestNotifySubscriptionChanged(t *testing.T) {
 	assert.Contains(t, call.Subject, "updated")
 
 	// Body should contain plan name
-	assert.Contains(t, call.Body, string(PlanPro))
+	assert.Contains(t, call.Body, string(PlanTeam))
 	// Body should contain status
 	assert.Contains(t, call.Body, "active")
 	// Body should contain billing link

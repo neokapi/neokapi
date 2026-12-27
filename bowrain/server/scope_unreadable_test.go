@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
-	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 )
 
@@ -79,12 +80,20 @@ func TestScopeUnreadable_RefusedWithItsOwnAnswer(t *testing.T) {
 	assert.Contains(t, answer.Message, "workspace admin must repair")
 }
 
-// A custodial grant is refused when the custodian seats cannot be counted,
-// here because another member's stored grant does not parse.
-func TestCustodianSeatGuard_RefusesWhenMembersCannotBeListed(t *testing.T) {
-	srv, owner, wsSlug, wsID, pid := newProjectMembersTestServer(t)
+// accessFails is an auth store that cannot read who may do what in a workspace.
+type accessFails struct{ auth.AuthStore }
+
+func (accessFails) WorkspaceAccess(context.Context, string) (*platauth.WorkspaceAccess, error) {
+	return nil, errors.New("connection refused")
+}
+
+// A role that makes somebody an editor is refused when the editors cannot be
+// counted. Another member's stored scope that does not parse does not stop the
+// count, because an editor of one part takes a seat like every other.
+func TestEditors_RefusedWhenTheyCannotBeCounted(t *testing.T) {
+	f := onTeam(t, 2)
+	srv, owner, wsSlug, wsID, pid := f.srv, f.owner, f.slug, f.ws, f.pid
 	ctx := t.Context()
-	setPlan(t, srv, wsID, billing.PlanPro)
 
 	newMember := func(email string) string {
 		u := &platauth.User{Email: email, Name: email}
@@ -102,13 +111,19 @@ func TestCustodianSeatGuard_RefusesWhenMembersCannotBeListed(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	damageScope(t, srv, pid, other)
 
-	rec = membersRequest(t, srv, http.MethodPost, members, owner, map[string]any{
+	grant := map[string]any{
 		"user_id": candidate, "role_id": roleIDNamed(t, srv, wsID, "project-admin"),
 		"coordinates": map[string]string{"brand": "acme"},
-	})
+	}
+	stored := srv.AuthStore
+	srv.AuthStore = accessFails{stored}
+	rec = membersRequest(t, srv, http.MethodPost, members, owner, grant)
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), codeCustodianCountFailed)
-
-	_, err := srv.AuthStore.GetProjectMembership(ctx, pid, candidate)
+	assert.Contains(t, rec.Body.String(), codeEditorCountFailed)
+	_, err := stored.GetProjectMembership(ctx, pid, candidate)
 	require.ErrorIs(t, err, sql.ErrNoRows)
+
+	srv.AuthStore = stored
+	rec = membersRequest(t, srv, http.MethodPost, members, owner, grant)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 }

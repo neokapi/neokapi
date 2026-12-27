@@ -35,6 +35,12 @@ type BillingStore interface {
 	// implementation for why the webhook's marker-rollback makes this necessary.
 	GrantPurchasedCredits(ctx context.Context, workspaceID string, amount int64, referenceID string) (granted bool, err error)
 
+	// GrantSeatCredits adds the credits of the seats that an invoice paid for to
+	// this month's allowance, once for an invoice. granted is false for an invoice
+	// that added them before. The workspace has the allowance already
+	// (EnsureMonthlyAllocation).
+	GrantSeatCredits(ctx context.Context, workspaceID string, amount int64, invoiceID string) (granted bool, err error)
+
 	// GrantTrialCredits grants the workspace's one-time trial credits
 	// (source='trial', non-expiring). At most one grant per workspace, EVER —
 	// keyed on the allocation table's unique constraint — so it is safe to call

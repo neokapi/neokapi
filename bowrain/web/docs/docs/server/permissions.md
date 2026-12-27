@@ -2,7 +2,7 @@
 title: Permissions
 description: Reference for workspace admins. Every permission and which role has it, API tokens, teams, deny rules, and the limits on what one member can give another.
 sidebar_position: 11
-keywords: [permissions, role templates, api token, deny rules, teams, role overrides, custodian, scope, bowrain]
+keywords: [permissions, role templates, api token, deny rules, teams, role overrides, editor, scope, bowrain]
 ---
 
 # Permissions
@@ -20,7 +20,7 @@ Reference for people who administer a workspace. To invite somebody and pick a r
 | Edit source | Editing the original | Developer |
 | Translate | Writing a translation, and asking for a new draft | Translator, Reviewer, Developer |
 | Review | Approving and rejecting | Reviewer |
-| Manage terminology | Terms. Limited to a part of the content, it makes the person a [custodian](/server/members-and-roles#custodians-and-points) | |
+| Manage terminology | Terms. The person takes an [editor seat](/server/billing-and-credits#editors) | |
 | Manage voice | Voice profiles and rules. The same applies | |
 | Manage content memory | Approved wording | |
 | Run flows | Starting runs and flows | Developer |
@@ -152,10 +152,11 @@ Only an owner changes the owner's role, and it always keeps **Manage members**. 
 can always see and remove deny rules and change role overrides, also when a rule binds
 them. That takes their own sign-in, or a token with full access.
 
-### Suspended custodians {#suspended-custodians}
+### Editors on Free {#editors-on-free}
 
-When a plan has no custodian seats, as after a trial, each request that would have used the
-permission adds an `authz.denied` entry with the effect `suspend` to the audit log.
+On Free, only the owner can change the voice and the terms. Other people keep a role that has
+these permissions, and Bowrain rejects their changes until the workspace is on Team again. Each
+rejected change adds an `authz.denied` entry with the effect `suspend` to the audit log.
 
 ## What you can give others {#what-you-can-give}
 

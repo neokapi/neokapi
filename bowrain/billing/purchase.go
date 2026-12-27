@@ -119,10 +119,6 @@ func (c *StripeClient) changePage(ctx context.Context, req PlanRequest, current 
 		url, err := c.createPortalSession(ctx, req.CustomerID, back, nil)
 		return PlanPage{Kind: PlanPageManage, URL: url}, err
 	}
-	// The page changes the subscription with the settings it has.
-	if err := c.taxSubscription(ctx, current); err != nil {
-		return PlanPage{}, err
-	}
 	url, err := c.createPortalSession(ctx, req.CustomerID, back, &stripe.BillingPortalSessionCreateFlowDataParams{
 		Type: stripe.String(string(stripe.BillingPortalSessionFlowTypeSubscriptionUpdateConfirm)),
 		SubscriptionUpdateConfirm: &stripe.BillingPortalSessionCreateFlowDataSubscriptionUpdateConfirmParams{

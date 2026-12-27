@@ -58,10 +58,7 @@ func checkoutRequestIn(t *testing.T, s *Server, wsID, body string) *httptest.Res
 // no longer exists — a body carrying only price_id names no plan and is rejected
 // without Stripe ever being called.
 func TestCreateCheckout_ClientSuppliedPriceIDIsRejected(t *testing.T) {
-	s := checkoutServer(t, Config{
-		StripeProPriceID:  "price_pro",
-		StripeTeamPriceID: "price_team",
-	})
+	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
 
 	rec := checkoutRequest(t, s, `{"price_id":"price_attacker_chose_this","success_url":"https://x/ok"}`)
 
@@ -70,9 +67,9 @@ func TestCreateCheckout_ClientSuppliedPriceIDIsRejected(t *testing.T) {
 }
 
 func TestCreateCheckout_UnknownPlanIsRejected(t *testing.T) {
-	s := checkoutServer(t, Config{StripeProPriceID: "price_pro"})
+	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
 
-	for _, plan := range []string{"", "free", "enterprise", "pro-plus", "TEAM"} {
+	for _, plan := range []string{"", "free", "enterprise", "pro", "TEAM"} {
 		rec := checkoutRequest(t, s, `{"plan":"`+plan+`","success_url":"https://x/ok"}`)
 		assert.Equal(t, http.StatusBadRequest, rec.Code, "plan %q must not be self-serve purchasable", plan)
 	}
@@ -81,7 +78,7 @@ func TestCreateCheckout_UnknownPlanIsRejected(t *testing.T) {
 // A plan whose price this deployment has not configured is not purchasable. It
 // must say so rather than send an empty price to Stripe.
 func TestCreateCheckout_UnconfiguredPlanIsNotPurchasable(t *testing.T) {
-	s := checkoutServer(t, Config{StripeProPriceID: "price_pro"}) // no team price
+	s := checkoutServer(t, Config{}) // no team price
 
 	rec := checkoutRequest(t, s, `{"plan":"team","success_url":"https://x/ok"}`)
 
@@ -90,9 +87,9 @@ func TestCreateCheckout_UnconfiguredPlanIsNotPurchasable(t *testing.T) {
 }
 
 func TestCreateCheckout_SuccessURLRequired(t *testing.T) {
-	s := checkoutServer(t, Config{StripeProPriceID: "price_pro"})
+	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
 
-	rec := checkoutRequest(t, s, `{"plan":"pro"}`)
+	rec := checkoutRequest(t, s, `{"plan":"team"}`)
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "success_url")
@@ -100,11 +97,11 @@ func TestCreateCheckout_SuccessURLRequired(t *testing.T) {
 
 // Only an owner may spend the workspace's money.
 func TestCreateCheckout_RequiresOwner(t *testing.T) {
-	s := checkoutServer(t, Config{StripeProPriceID: "price_pro"})
+	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
 
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodPost, "/billing/checkout",
-		strings.NewReader(`{"plan":"pro","success_url":"https://x/ok"}`))
+		strings.NewReader(`{"plan":"team","success_url":"https://x/ok"}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
@@ -148,25 +145,28 @@ func listPlans(t *testing.T, s *Server) *httptest.ResponseRecorder {
 // The client renders upgrade buttons from this endpoint, so "purchasable" must
 // mean the price actually exists in this deployment's configuration.
 func TestListPlans_PurchasableFollowsConfiguredPrices(t *testing.T) {
-	s := checkoutServer(t, Config{StripeProPriceID: "price_pro"}) // pro only
+	unsold := decodePlans(t, listPlans(t, checkoutServer(t, Config{})))
+	assert.False(t, unsold[billing.PlanTeam].Purchasable, "no team price configured")
 
-	plans := decodePlans(t, listPlans(t, s))
+	plans := decodePlans(t, listPlans(t, checkoutServer(t, Config{StripeTeamPriceID: "price_team"})))
 
-	assert.True(t, plans[billing.PlanPro].Purchasable)
-	assert.False(t, plans[billing.PlanTeam].Purchasable, "no team price configured")
+	assert.Len(t, plans, 3)
+	assert.True(t, plans[billing.PlanTeam].Purchasable)
 	assert.False(t, plans[billing.PlanFree].Purchasable, "free is the downgrade target, not a purchase")
 	assert.False(t, plans[billing.PlanEnterprise].Purchasable, "enterprise is sold by hand")
 
-	assert.Equal(t, int64(billing.ProMonthlyCredits), plans[billing.PlanPro].MonthlyCredits)
+	assert.Equal(t, int64(billing.TeamCreditsPerEditor), plans[billing.PlanTeam].MonthlyCredits)
 	assert.Equal(t, int64(0), plans[billing.PlanFree].MonthlyCredits, "free has no recurring allowance")
 	assert.True(t, plans[billing.PlanTeam].PerSeat)
+	assert.Equal(t, 1, plans[billing.PlanFree].MaxEditors)
+	assert.Equal(t, -1, plans[billing.PlanTeam].MaxEditors)
 }
 
 // With no Stripe at all (self-hosted, or prod before provisioning) nothing is
 // purchasable — the UI shows no upgrade buttons rather than buttons that 503.
 func TestListPlans_NoStripeMeansNothingPurchasable(t *testing.T) {
 	s := &Server{
-		Config:       Config{StripeProPriceID: "price_pro", StripeTeamPriceID: "price_team"},
+		Config:       Config{StripeTeamPriceID: "price_team"},
 		BillingStore: &mockBillingStore{},
 	}
 
@@ -178,7 +178,7 @@ func TestListPlans_NoStripeMeansNothingPurchasable(t *testing.T) {
 }
 
 func TestListPlans_MarksCurrentPlan(t *testing.T) {
-	s := checkoutServer(t, Config{StripeProPriceID: "price_pro", StripeTeamPriceID: "price_team"})
+	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
 	s.BillingStore = &mockBillingStore{
 		sub: &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: "active"},
 	}
@@ -186,5 +186,5 @@ func TestListPlans_MarksCurrentPlan(t *testing.T) {
 	plans := decodePlans(t, listPlans(t, s))
 
 	assert.True(t, plans[billing.PlanTeam].Current)
-	assert.False(t, plans[billing.PlanPro].Current)
+	assert.False(t, plans[billing.PlanFree].Current)
 }

@@ -39,7 +39,7 @@ afterEach(() => {
 describe("billingGetOverview", () => {
   it("maps the server's snake_case payload into the UI shape", async () => {
     mockFetch({
-      plan: "pro",
+      plan: "team",
       status: "active",
       credits_total: 2_000_000,
       credits_used: 123_000,
@@ -48,7 +48,7 @@ describe("billingGetOverview", () => {
       month_resets_at: "2026-08-01T00:00:00Z",
       subscription: {
         workspace_id: "ws-1",
-        plan: "pro",
+        plan: "team",
         status: "active",
         seat_count: 3,
         stripe_customer_id: "cus_123",
@@ -59,7 +59,7 @@ describe("billingGetOverview", () => {
 
     const overview = await adapter().billingGetOverview("acme");
 
-    expect(overview.subscription.plan).toBe("pro");
+    expect(overview.subscription.plan).toBe("team");
     expect(overview.subscription.seatCount).toBe(3);
     expect(overview.subscription.trialEndsAt).toBe("2026-07-25T00:00:00Z");
     // The credit card renders only when this is defined — it never was.
@@ -245,7 +245,7 @@ describe("the paid plan in the page", () => {
         period_end: "2027-02-01T00:00:00Z",
       },
       card: { brand: "visa", last4: "4242", exp_month: 4, exp_year: 2030 },
-      custodians: 1,
+      editors: 1,
     });
     const got = await adapter().billingGetAccount("acme");
     expect(got.subscription?.periodEnd).toBe("2027-02-01T00:00:00Z");
@@ -257,36 +257,40 @@ describe("the paid plan in the page", () => {
     expect(sent(invoices).url).toBe("http://server/api/v1/acme/billing/invoices");
   });
 
-  it("saves the company on the invoices", async () => {
-    const save = vi.fn(async () => new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", save);
-    await adapter().billingSaveDetails("acme", {
-      name: "Fjord AS",
-      address: {
-        line1: "Bryggen 2",
-        line2: "",
-        postalCode: "5003",
-        city: "Bergen",
-        state: "",
-        country: "NO",
-      },
-      taxNumber: "987654321MVA",
-    });
-    expect(sent(save as unknown as ReturnType<typeof mockFetch>)).toEqual({
-      url: "http://server/api/v1/acme/billing/details",
-      method: "PUT",
-      body: {
-        name: "Fjord AS",
-        address: {
-          line1: "Bryggen 2",
-          line2: "",
-          postal_code: "5003",
-          city: "Bergen",
-          state: "",
-          country: "NO",
+  it("reads the editors and the seats", async () => {
+    const request = mockFetch({
+      editors: [
+        { user_id: "u1", name: "Ada", role: "owner", projects: null },
+        {
+          user_id: "u2",
+          name: "Sam",
+          projects: [{ project_id: "p1", project_name: "Website", role: "Project Admin" }],
         },
-        tax_number: "987654321MVA",
-      },
+      ],
+      paid_seats: 3,
+      trial: false,
+      roles: ["owner", "admin"],
+    });
+    expect(await adapter().billingGetEditors("acme")).toMatchObject({
+      editors: [
+        { userId: "u1", role: "owner", projects: [] },
+        { userId: "u2", projects: [{ projectName: "Website", role: "Project Admin" }] },
+      ],
+      paidSeats: 3,
+      roles: ["owner", "admin"],
+    });
+    expect(sent(request).url).toBe("http://server/api/v1/acme/billing/editors");
+  });
+
+  it("opens Stripe's page to change the card", async () => {
+    const request = mockFetch({ url: "https://billing.stripe.com/p/2" });
+    expect(await adapter().billingOpenCardPage("acme", "https://app/x")).toEqual({
+      url: "https://billing.stripe.com/p/2",
+    });
+    expect(sent(request)).toEqual({
+      url: "http://server/api/v1/acme/billing/card",
+      method: "POST",
+      body: { return_url: "https://app/x" },
     });
   });
 
@@ -298,11 +302,14 @@ describe("the paid plan in the page", () => {
       starts_at: "2027-01-16T10:00:00Z",
       due_now: 1000,
       credit: 0,
+      credits_now: 1_500_000,
+      monthly_credits: 9_000_000,
       amount: 6000,
       currency: "usd",
       proration_date: 1800093600,
     });
     const confirmed = await adapter().billingPreviewChange("acme", { plan: "team", seats: 3 });
+    expect(confirmed).toMatchObject({ creditsNow: 1_500_000, monthlyCredits: 9_000_000 });
     expect(sent(preview)).toEqual({
       url: "http://server/api/v1/acme/billing/preview",
       method: "POST",
@@ -323,14 +330,16 @@ describe("the paid plan in the page", () => {
 
   it("opens a payment form and applies it", async () => {
     const open = mockFetch({ id: "cs_1", client_secret: "cs_1_secret" });
-    expect(await adapter().billingOpenPayment("acme", { kind: "card" }, "https://app/x")).toEqual({
+    expect(
+      await adapter().billingOpenPayment("acme", { kind: "credit_pack" }, "https://app/x"),
+    ).toEqual({
       id: "cs_1",
       clientSecret: "cs_1_secret",
     });
     expect(sent(open)).toEqual({
       url: "http://server/api/v1/acme/billing/payments",
       method: "POST",
-      body: { kind: "card", return_url: "https://app/x" },
+      body: { kind: "credit_pack", return_url: "https://app/x" },
     });
 
     const finish = mockFetch({ status: "done" });

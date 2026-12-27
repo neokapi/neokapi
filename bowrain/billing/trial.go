@@ -7,22 +7,26 @@ import (
 	"time"
 )
 
-// DefaultTrialDays is the default Pro trial period for new workspaces.
+// DefaultTrialPlan is the plan whose features a new workspace has during its
+// trial.
+const DefaultTrialPlan = PlanTeam
+
+// DefaultTrialDays is the default trial period for new workspaces.
 const DefaultTrialDays = 14
 
-// SetupTrial sets up a 14-day Pro trial for a new workspace, using the product
-// defaults (PlanPro, DefaultTrialDays). See SetupTrialWith for the config-driven
+// SetupTrial sets up the trial of a new workspace, using the product defaults
+// (DefaultTrialPlan, DefaultTrialDays). See SetupTrialWith for the config-driven
 // variant (ctrl-managed new-workspace plan/trial defaults).
 func SetupTrial(ctx context.Context, store BillingStore, workspaceID string, syncer ...WorkspacePlanSyncer) {
-	SetupTrialWith(ctx, store, workspaceID, PlanPro, DefaultTrialDays, syncer...)
+	SetupTrialWith(ctx, store, workspaceID, DefaultTrialPlan, DefaultTrialDays, syncer...)
 }
 
 // SetupTrialWith sets up a trial for a new workspace on the given plan and
 // duration. This is the config-driven entry point: callers pass the instance's
 // ctrl-managed new-workspace defaults (platformconfig DefaultPlan / TrialDays) so
-// an admin can change the plan and trial length without a redeploy. An invalid
-// plan falls back to PlanPro and a non-positive trialDays to DefaultTrialDays, so
-// a misconfigured value never breaks signup.
+// an admin can change the plan and trial length without a redeploy. An unknown
+// plan falls back to DefaultTrialPlan and a non-positive trialDays to
+// DefaultTrialDays, so a misconfigured value never breaks signup.
 //
 // The trial is local and card-free: no Stripe subscription exists for it, so
 // nothing in Stripe ends it. Its whole lifecycle is the trial_ends_at deadline
@@ -43,7 +47,7 @@ func SetupTrialWith(ctx context.Context, store BillingStore, workspaceID string,
 		return
 	}
 	if !ValidPlans[plan] {
-		plan = PlanPro
+		plan = DefaultTrialPlan
 	}
 	if trialDays <= 0 {
 		trialDays = DefaultTrialDays

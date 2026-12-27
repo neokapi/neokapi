@@ -12,7 +12,9 @@ import {
   ALL_OPERATIONS,
   operationLabel,
   ModelUsageTable,
+  editorSeatsKey,
   parseAppError,
+  useSeatPrice,
   type BillingActions,
   type BillingMode,
   type BillingOverview,
@@ -22,10 +24,10 @@ import {
   type RunnerUsage,
 } from "@neokapi/ui";
 import type { BillingAccount, BillingInvoice } from "@neokapi/bowrain-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@neokapi/i18n-react/runtime";
 import { usePlatform } from "../../platform";
-import { searchPlan } from "../intended-plan";
 import { SettingsPage } from "./settings-page";
 
 /** Ledger rows per page; the server caps the window at its own maximum. */
@@ -98,13 +100,13 @@ export function SettingsBillingRoute() {
   const api = useApi();
   const platform = usePlatform();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const ws = activeWorkspace?.slug ?? "";
   const isOwner = activeWorkspace?.role === "owner";
   const desktop = platform.kind === "desktop";
 
-  // `plan` is the one chosen on the website, which the index route passes on.
-  // `payment` is the payment form a bank sent the owner back from.
-  const search = useSearch({ strict: false }) as { plan?: unknown; payment?: unknown };
+  // The payment form that a bank sent the owner back from.
+  const search = useSearch({ strict: false }) as { payment?: unknown };
   const [returnedForm] = useState(
     typeof search.payment === "string" && search.payment ? search.payment : undefined,
   );
@@ -128,6 +130,7 @@ export function SettingsBillingRoute() {
   const [failed, setFailed] = useState<unknown>(null);
 
   const mode = modeOf(isOwner, desktop, overview, plans);
+  const editors = useSeatPrice(ws)?.seats;
   const readsAccount = mode === "page" || mode === "stripe" || mode === "browser";
 
   const readOverview = useCallback(async () => {
@@ -200,10 +203,11 @@ export function SettingsBillingRoute() {
         readOverview(),
         readInvoices().catch(() => {}),
         api.billingGetPlans(ws).then(setPlans, () => {}),
+        queryClient.invalidateQueries({ queryKey: editorSeatsKey(ws) }),
       ]);
       return !options?.settled || !waitsForPayment(got);
     },
-    [api, ws, readAccount, readInvoices, readOverview],
+    [api, queryClient, ws, readAccount, readInvoices, readOverview],
   );
 
   useEffect(() => {
@@ -244,7 +248,9 @@ export function SettingsBillingRoute() {
         // Stripe replaces the text in braces with the id of the form.
         api.billingOpenPayment(ws, request, `${page}?payment={CHECKOUT_SESSION_ID}`),
       finishForm: (id) => api.billingFinishPayment(ws, id),
-      saveDetails: (details) => api.billingSaveDetails(ws, details),
+      openCardPage: async () => {
+        window.location.href = (await api.billingOpenCardPage(ws, page)).url;
+      },
       confirmWithBank: async (clientSecret) => {
         const { confirmPayment } = await import("@neokapi/ui/components/billing/stripe.ts");
         await confirmPayment(publishableKey, clientSecret);
@@ -311,7 +317,7 @@ export function SettingsBillingRoute() {
         account={account ?? undefined}
         accountError={accountError}
         invoices={invoices}
-        wanted={searchPlan(search.plan)}
+        seats={editors}
         returnedForm={returnedForm}
         actions={actions}
       >

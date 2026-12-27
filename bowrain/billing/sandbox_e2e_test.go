@@ -19,19 +19,17 @@ import (
 // committed), e.g.:
 //
 //	BOWRAIN_SANDBOX_STRIPE_KEY=sk_test_… \
-//	BOWRAIN_SANDBOX_PRO_PRICE_ID=price_… \
 //	BOWRAIN_SANDBOX_TEAM_PRICE_ID=price_… \
 //	  go test ./billing/ -run TestSandboxE2E -v
 //
-// It creates real (throwaway) test-mode objects — a customer and two Checkout
-// Sessions — and logs their hosted-checkout URLs so a human can complete one with
-// card 4242 4242 4242 4242.
+// It creates real (throwaway) test-mode objects, a customer and a Checkout
+// Session, and logs the URL of its page so a person can complete it with card
+// 4242 4242 4242 4242.
 func TestSandboxE2E_RealCheckoutSessions(t *testing.T) {
 	key := os.Getenv("BOWRAIN_SANDBOX_STRIPE_KEY")
-	proPrice := os.Getenv("BOWRAIN_SANDBOX_PRO_PRICE_ID")
 	teamPrice := os.Getenv("BOWRAIN_SANDBOX_TEAM_PRICE_ID")
-	if !strings.HasPrefix(key, "sk_test_") || proPrice == "" || teamPrice == "" {
-		t.Skip("sandbox not configured: set BOWRAIN_SANDBOX_STRIPE_KEY (sk_test_…) + _PRO_/_TEAM_PRICE_ID")
+	if !strings.HasPrefix(key, "sk_test_") || teamPrice == "" {
+		t.Skip("sandbox not configured: set BOWRAIN_SANDBOX_STRIPE_KEY (sk_test_…) + BOWRAIN_SANDBOX_TEAM_PRICE_ID")
 	}
 	require.True(t, IsStripeSecretKey(key), "key must satisfy the app's own validation")
 
@@ -45,14 +43,6 @@ func TestSandboxE2E_RealCheckoutSessions(t *testing.T) {
 
 	const okURL = "https://app.bowrain.cloud/settings/billing?ok=1"
 	const cancelURL = "https://app.bowrain.cloud/settings/billing"
-
-	// Pro: single-seat subscription checkout, carrying the metadata the webhook
-	// routes on (workspace_id + plan) — the exact shape HandleCreateCheckout sends.
-	proURL, err := client.CreateCheckoutSessionWithOptions(ctx, cust, proPrice, okURL, cancelURL,
-		CheckoutOptions{Metadata: map[string]string{"workspace_id": "ws-sandbox", "plan": "pro"}})
-	require.NoError(t, err, "create Pro checkout session")
-	assert.Contains(t, proURL, "checkout.stripe.com", "Pro checkout URL")
-	t.Logf("Pro checkout (pay with 4242 4242 4242 4242): %s", proURL)
 
 	// Team: per-seat plan — the seat count rides as the subscription quantity.
 	teamURL, err := client.CreateCheckoutSessionWithOptions(ctx, cust, teamPrice, okURL, cancelURL,

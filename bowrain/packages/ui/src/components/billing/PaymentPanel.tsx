@@ -4,16 +4,15 @@ import { t } from "@neokapi/i18n-react/runtime";
 import type { PaymentForm, PaymentOutcome } from "@neokapi/bowrain-client";
 import { Button, Card, CardContent, Skeleton } from "@neokapi/ui-primitives";
 import { ErrorNotice } from "../../errors/ErrorNotice";
+import { SellerNote } from "./SellerNote";
 
 /** What a payment form needs, and what it reports. */
 export interface PaymentFormProps {
   publishableKey: string;
   clientSecret: string;
-  /** The fields are on the page. */
+  /** The form is on the page. */
   onReady: () => void;
-  /** The payment is on its way, or has a result. */
-  onSubmitting: (submitting: boolean) => void;
-  /** The person has paid, or the card is saved. */
+  /** The person has paid. */
   onPaid: () => void;
   onLoadFailed: (error: unknown) => void;
 }
@@ -46,6 +45,9 @@ type Step =
  * opens; the caller moves it back when the panel closes. It is a part of the
  * page and not a dialog, because the confirmation of a bank opens above the
  * page, where a dialog would keep the focus away from it.
+ *
+ * A panel that is closed during a payment does not stop it. The server then
+ * applies the payment from Stripe's event.
  */
 export function PaymentPanel({
   title,
@@ -60,7 +62,6 @@ export function PaymentPanel({
   const headingId = useId();
   const panel = useRef<HTMLElement>(null);
   const [state, setState] = useState<Step>({ step: "opening" });
-  const [submitting, setSubmitting] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   // The newest callbacks, so that a new render of the page opens no second form.
@@ -97,7 +98,7 @@ export function PaymentPanel({
     () => setState((s) => (s.step === "form" && !s.ready ? { ...s, ready: true } : s)),
     [],
   );
-  const busy = submitting || state.step === "finishing";
+  const busy = state.step === "finishing";
 
   return (
     <section
@@ -119,6 +120,7 @@ export function PaymentPanel({
                 {title}
               </h2>
               {summary && <p className="text-[11px] text-muted-foreground">{summary}</p>}
+              <SellerNote />
             </div>
             <Button
               variant="ghost"
@@ -166,7 +168,6 @@ export function PaymentPanel({
                 publishableKey={publishableKey}
                 clientSecret={state.form.clientSecret}
                 onReady={ready}
-                onSubmitting={setSubmitting}
                 onPaid={() => complete(state.form)}
                 onLoadFailed={failed}
               />

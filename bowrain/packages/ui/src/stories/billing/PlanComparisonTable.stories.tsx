@@ -13,49 +13,18 @@ type Story = StoryObj<typeof PlanComparisonTable>;
 
 const features: ComparisonFeature[] = [
   {
-    label: "Monthly AI Credits",
-    values: { free: "200K one-time", pro: "2M", team: "8M", enterprise: "Custom" },
+    label: "Monthly AI credits",
+    values: { free: "200K once", team: "3M for each editor", enterprise: "Custom" },
   },
-  {
-    label: "Projects",
-    values: { free: "1", pro: "10", team: "Unlimited", enterprise: "Unlimited" },
-  },
-  {
-    label: "Seats",
-    values: { free: "1", pro: "3", team: "Unlimited", enterprise: "Unlimited" },
-  },
-  {
-    label: "Git Connectors",
-    values: { free: false, pro: true, team: true, enterprise: true },
-  },
-  {
-    label: "Custom Connectors",
-    values: { free: false, pro: false, team: true, enterprise: true },
-  },
-  {
-    label: "API Access",
-    values: { free: false, pro: true, team: true, enterprise: true },
-  },
-  {
-    label: "Bring Your Own AI Key",
-    values: { free: true, pro: true, team: true, enterprise: true },
-  },
-  {
-    label: "SSO/SAML",
-    values: { free: false, pro: false, team: false, enterprise: true },
-  },
+  { label: "Editors", values: { free: "The owner", team: "Unlimited", enterprise: "Unlimited" } },
+  { label: "Markets", values: { free: "2", team: "25", enterprise: "Unlimited" } },
+  { label: "Brands", values: { free: "1", team: "3", enterprise: "Unlimited" } },
+  { label: "Git connectors", values: { free: false, team: true, enterprise: true } },
+  { label: "Custom connectors", values: { free: false, team: true, enterprise: true } },
+  { label: "Your own AI key", values: { free: true, team: true, enterprise: true } },
+  { label: "Single sign-on", values: { free: false, team: false, enterprise: true } },
 ];
 
-export const Default: Story = {
-  args: {
-    features,
-    recommendedPlan: "pro",
-  },
-};
+export const Default: Story = { args: { features } };
 
-export const TeamRecommended: Story = {
-  args: {
-    features,
-    recommendedPlan: "team",
-  },
-};
+export const EnterpriseRecommended: Story = { args: { features, recommendedPlan: "enterprise" } };

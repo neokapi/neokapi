@@ -9,6 +9,7 @@ import { WorkspaceProvider } from "../context/WorkspaceContext";
 import { TooltipProvider } from "@neokapi/ui-primitives";
 import type { ApiAdapter } from "../api/adapter";
 import type { Membership, Workspace } from "../types/api";
+import { editorSeats, plans } from "../stories/billing/billingFixtures";
 
 const members: Membership[] = [
   { user_id: "u1", workspace_id: "w", role: "owner", user: { id: "u1", name: "Ada Lovelace" } },
@@ -21,6 +22,8 @@ function renderMembers(role: Workspace["role"], over: Partial<ApiAdapter> = {}) 
     listMembers: vi.fn(async () => members),
     updateMemberRole: vi.fn(async () => undefined),
     removeMember: vi.fn(async () => undefined),
+    billingGetEditors: vi.fn(async () => editorSeats(1, { paidSeats: 1 })),
+    billingGetPlans: vi.fn(async () => plans),
     ...over,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -58,6 +61,22 @@ describe("WorkspaceMembers", () => {
       expect(api.updateMemberRole).toHaveBeenCalledWith("northsea", "u2", "viewer"),
     );
     expect(api.listMembers).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the price of a role that takes an editor seat", async () => {
+    const api = renderMembers("owner");
+    await row("Sam Okafor");
+    await waitFor(() => expect(api.billingGetPlans).toHaveBeenCalled());
+    const role = screen.getByRole("combobox", { name: "Role of Sam Okafor" });
+    expect(role).toHaveTextContent(/^Member$/);
+    await userEvent.click(role);
+    const price = "Takes an editor seat, $20 a month plus VAT";
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      `Owner${price}`,
+      `Admin${price}`,
+      "Member",
+      "Viewer",
+    ]);
   });
 
   it("keeps the only owner", async () => {

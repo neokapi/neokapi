@@ -11,7 +11,6 @@ import {
   Label,
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@neokapi/ui-primitives";
@@ -22,6 +21,8 @@ import { useAnalytics } from "../context/AnalyticsContext";
 import { AnalyticsEvents } from "../analytics-events";
 import { serverOrigin } from "../serverOrigin";
 import { ErrorNotice } from "../errors";
+import { RoleItem, SeatNote } from "./billing/SeatChoice";
+import { seatCost, useSeatPrice } from "./billing/seatPrice";
 import { SettingsSection } from "./SettingsSection";
 import { UserPlus, Trash2, Copy, Clock } from "./icons";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -30,9 +31,11 @@ interface InviteManagerProps {
   workspace: Workspace;
   /** Whether the server sends the invitation. Without that, it is a link to copy. */
   sendsEmail?: boolean;
+  /** Opens the Billing page. Absent for a person who cannot buy a seat. */
+  onOpenBilling?: () => void;
 }
 
-export function InviteManager({ workspace, sendsEmail = true }: InviteManagerProps) {
+export function InviteManager({ workspace, sendsEmail = true, onOpenBilling }: InviteManagerProps) {
   const api = useApi();
   const { capture } = useAnalytics();
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -106,6 +109,10 @@ export function InviteManager({ workspace, sendsEmail = true }: InviteManagerPro
   const isUsedUp = (inv: Invite) => inv.max_uses > 0 && inv.use_count >= inv.max_uses;
 
   const canManage = workspace.role === "owner" || workspace.role === "admin";
+  const seats = useSeatPrice(canManage ? workspace.slug : "");
+  const takesSeat = (invited: string) => seats?.seats.roles.includes(invited) ?? false;
+  const costOf = (invited: string) => (takesSeat(invited) ? seatCost(seats) : undefined);
+  const roles = { member: t("Member"), admin: t("Admin"), viewer: t("Viewer") };
 
   if (!canManage) return null;
 
@@ -252,14 +259,15 @@ export function InviteManager({ workspace, sendsEmail = true }: InviteManagerPro
               <Label className="text-muted-foreground">Role</Label>
               <Select value={role} onValueChange={setRole}>
                 <SelectTrigger className="mt-1" data-testid="invite-role-select">
-                  <SelectValue />
+                  <SelectValue>{roles[role as keyof typeof roles]}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="member">Member</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                  <SelectItem value="viewer">Viewer</SelectItem>
+                  {Object.entries(roles).map(([value, label]) => (
+                    <RoleItem key={value} value={value} label={label} cost={costOf(value)} />
+                  ))}
                 </SelectContent>
               </Select>
+              {takesSeat(role) && <SeatNote known={seats} onOpenBilling={onOpenBilling} />}
             </div>
             {!sendsEmail && (
               <p className="text-sm text-muted-foreground">

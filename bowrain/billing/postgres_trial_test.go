@@ -55,7 +55,7 @@ func TestSetupTrial_WritesDeadline(t *testing.T) {
 
 	sub, err := store.GetSubscription(ctx, "ws-1")
 	require.NoError(t, err)
-	assert.Equal(t, PlanPro, sub.Plan)
+	assert.Equal(t, PlanTeam, sub.Plan)
 	assert.Equal(t, "trialing", sub.Status)
 	require.NotNil(t, sub.TrialEndsAt, "a trial without an end date never ends")
 	assert.WithinDuration(t, time.Now().UTC().AddDate(0, 0, DefaultTrialDays), *sub.TrialEndsAt, time.Minute)
@@ -86,15 +86,15 @@ func TestExpireTrials_OnlyDueTrials(t *testing.T) {
 	past := time.Now().UTC().Add(-time.Hour)
 	future := time.Now().UTC().Add(72 * time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-expired", Plan: PlanPro, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-expired", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
 	}))
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-live", Plan: PlanPro, Status: "trialing", SeatCount: 1, TrialEndsAt: &future,
+		WorkspaceID: "ws-live", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &future,
 	}))
-	// A paying Pro customer is not a trial and must never be swept, even though
+	// A paying customer is not a trial and must never be swept, even though
 	// its plan matches.
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-paid", Plan: PlanPro, Status: "active", SeatCount: 1,
+		WorkspaceID: "ws-paid", Plan: PlanTeam, Status: "active", SeatCount: 1,
 		StripeCustomerID: "cus_paid", StripeSubscriptionID: "sub_paid",
 	}))
 
@@ -111,12 +111,12 @@ func TestExpireTrials_OnlyDueTrials(t *testing.T) {
 
 	live, err := store.GetSubscription(ctx, "ws-live")
 	require.NoError(t, err)
-	assert.Equal(t, PlanPro, live.Plan)
+	assert.Equal(t, PlanTeam, live.Plan)
 	assert.Equal(t, "trialing", live.Status)
 
 	paid, err := store.GetSubscription(ctx, "ws-paid")
 	require.NoError(t, err)
-	assert.Equal(t, PlanPro, paid.Plan)
+	assert.Equal(t, PlanTeam, paid.Plan)
 	assert.Equal(t, "active", paid.Status)
 }
 
@@ -128,7 +128,7 @@ func TestExpireTrials_IsIdempotent(t *testing.T) {
 
 	past := time.Now().UTC().Add(-time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanPro, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
 	}))
 
 	first, err := store.ExpireTrials(ctx, time.Now().UTC(), 100)
@@ -166,22 +166,22 @@ func TestExpireTrials_ConvertedTrialIsNotSwept(t *testing.T) {
 }
 
 // The sweep downgrades the workspace's cached plan (so authorization and the
-// monthly-credit grant stop treating it as Pro) and records the audit event.
+// monthly-credit grant stop treating it as Team) and records the audit event.
 func TestTrialSweeper_SyncsPlanAndRecordsEvent(t *testing.T) {
 	store := newTrialTestStore(t)
 	ctx := t.Context()
 
-	seedWorkspace(t, store, "ws-1", string(PlanPro))
+	seedWorkspace(t, store, "ws-1", string(PlanTeam))
 	past := time.Now().UTC().Add(-time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanPro, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
 	}))
 
 	NewTrialSweeper(store, time.Hour).sweep(ctx)
 
 	// The plan cache — what the hot path actually reads — must be Free now, or
-	// the workspace keeps Pro limits (and, once no longer trialing, would draw
-	// the Pro monthly allowance) for nothing.
+	// the workspace keeps Team limits (and, once no longer trialing, would draw
+	// the Team monthly allowance) for nothing.
 	assert.Equal(t, string(PlanFree), workspacePlan(t, store, "ws-1"))
 
 	events, err := store.ListBillingEvents(ctx, 10, 0, "trial_expired")
@@ -191,16 +191,16 @@ func TestTrialSweeper_SyncsPlanAndRecordsEvent(t *testing.T) {
 }
 
 // The cache downgrade is atomic with the subscription downgrade: ExpireTrials
-// updates both in one statement, so a workspace can never be left on the Pro
-// plan cache (and Pro limits) after its trial has ended.
+// updates both in one statement, so a workspace can never be left on the Team
+// plan cache (and Team limits) after its trial has ended.
 func TestExpireTrials_UpdatesPlanCacheAtomically(t *testing.T) {
 	store := newTrialTestStore(t)
 	ctx := t.Context()
 
-	seedWorkspace(t, store, "ws-1", string(PlanPro))
+	seedWorkspace(t, store, "ws-1", string(PlanTeam))
 	past := time.Now().UTC().Add(-time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanPro, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
 	}))
 
 	expired, err := store.ExpireTrials(ctx, time.Now().UTC(), 100)
@@ -221,7 +221,7 @@ func TestTrialSweeper_SweepsOnStartup(t *testing.T) {
 
 	past := time.Now().UTC().Add(-time.Hour)
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanPro, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
 	}))
 
 	// An interval far longer than the test: only the startup sweep can fire.
@@ -233,4 +233,32 @@ func TestTrialSweeper_SweepsOnStartup(t *testing.T) {
 	sub, err := store.GetSubscription(ctx, "ws-1")
 	require.NoError(t, err)
 	assert.Equal(t, PlanFree, sub.Plan)
+}
+
+// A row can have a plan that no longer exists. Its trial ends as every other does,
+// and the workspace moves to Free.
+func TestTrialSweeper_EndsATrialOfAPlanThatIsGone(t *testing.T) {
+	store := newTrialTestStore(t)
+	ctx := t.Context()
+	seedWorkspace(t, store, "ws-1", "pro")
+	past := time.Now().UTC().Add(-time.Hour)
+	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
+		WorkspaceID: "ws-1", Plan: "pro", Status: "trialing", SeatCount: 1, TrialEndsAt: &past,
+	}))
+	_, err := store.ExpireTrials(ctx, time.Now().UTC(), 100)
+	require.NoError(t, err)
+
+	sub, err := store.GetSubscription(ctx, "ws-1")
+	require.NoError(t, err)
+	assert.Equal(t, PlanFree, sub.Plan)
+	assert.Equal(t, "free", workspacePlan(t, store, "ws-1"))
+}
+
+// The default plan of new workspaces is a stored setting too.
+func TestSetupTrial_OfAPlanThatIsGone(t *testing.T) {
+	store := newTrialTestStore(t)
+	SetupTrialWith(t.Context(), store, "ws-1", "pro", 14)
+	sub, err := store.GetSubscription(t.Context(), "ws-1")
+	require.NoError(t, err)
+	assert.Equal(t, DefaultTrialPlan, sub.Plan)
 }

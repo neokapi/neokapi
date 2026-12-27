@@ -53,34 +53,36 @@ const overviewOf = (plan: string, seats: number, bought: boolean) => ({
 });
 
 const plansOf = (more: object = {}, purchasable = true) => ({
-  plans: ["pro", "team"].map((id) => ({
-    id,
-    name: id === "pro" ? "Pro" : "Team",
-    monthly_credits: 1,
-    max_markets: 1,
-    max_brands: 1,
-    max_custodians: id === "team" ? 5 : 1,
-    per_seat: id === "team",
-    current: false,
-    purchasable,
-    price: { amount: id === "pro" ? 2500 : 2000, currency: "usd" },
-  })),
+  plans: [
+    {
+      id: "team",
+      name: "Team",
+      monthly_credits: 1,
+      max_markets: 1,
+      max_brands: 1,
+      max_editors: -1,
+      per_seat: true,
+      current: false,
+      purchasable,
+      price: { amount: 2000, currency: "usd" },
+    },
+  ],
   credit_pack: { credits: 200_000, purchasable },
   ...more,
 });
 
-const paid = (plan: "pro" | "team", seats: number, more: Partial<PaidSubscription> = {}) => ({
-  plan,
+const paid = (seats: number, more: Partial<PaidSubscription> = {}) => ({
+  plan: "team" as const,
   status: "active" as const,
   seats,
-  amount: plan === "pro" ? 2500 : 2000 * seats,
+  amount: 2000 * seats,
   currency: "usd",
   ...more,
 });
 
 const accountOf = (subscription?: PaidSubscription): BillingAccount => ({
   subscription,
-  custodians: 1,
+  editors: 1,
 });
 
 /** The Billing page with an API that has only `answers`. */
@@ -114,12 +116,12 @@ function openPage(answers: Answers, platform: PlatformAdapter = webPlatform()) {
   return calls;
 }
 
-/** The billing page of a workspace on `plan`, with `seats` bought through Stripe or given. */
-function open(plan: "pro" | "team", seats: number, bought: boolean) {
+/** The billing page of a workspace on Team, with `seats` bought through Stripe or given. */
+function open(seats: number, bought: boolean) {
   return openPage({
-    billingGetOverview: async () => overviewOf(plan, seats, bought),
+    billingGetOverview: async () => overviewOf("team", seats, bought),
     billingGetPlans: async () => plansOf({}, false),
-    billingGetAccount: async () => accountOf(bought ? paid(plan, seats) : undefined),
+    billingGetAccount: async () => accountOf(bought ? paid(seats) : undefined),
     billingGetInvoices: async () => [],
   });
 }
@@ -129,18 +131,14 @@ describe("the seats on the billing page", () => {
     [1, "1 of 1 taken"],
     [3, "1 of 3 taken"],
   ])("shows the %i paid on Team", async (seats, text) => {
-    open("team", seats, true);
+    open(seats, true);
     expect(await screen.findByText(text)).toBeTruthy();
   });
 
-  it.each([
-    ["Team that was given", "team", false],
-    ["a plan with one price", "pro", true],
-  ] as const)("shows no number on %s", async (_, plan, bought) => {
-    open(plan, 1, bought);
+  it("shows no number on Team that was given", async () => {
+    open(1, false);
     await screen.findByText("Your plan");
-    if (bought) await screen.findByText("$25 a month");
-    expect(screen.queryByText(/custodian seat|taken/i)).toBeNull();
+    expect(screen.queryByText(/editor seat|taken/i)).toBeNull();
   });
 
   // A payment that was started and left stores the customer in Stripe.
@@ -148,7 +146,7 @@ describe("the seats on the billing page", () => {
     ["with a subscription", true],
     ["with a customer only", false],
   ])("shows the subscription at Stripe %s: %s", async (_, bought) => {
-    open("pro", 1, bought);
+    open(1, bought);
     await screen.findByText("Your plan");
     expect(screen.queryByRole("button", { name: "Manage at Stripe" }) !== null).toBe(bought);
   });
@@ -165,9 +163,9 @@ describe("a payment on the billing page", () => {
       expiresAt: "2027-01-17T00:00:00Z",
     };
     const accounts = [
-      accountOf(paid("team", 1, { waiting })),
-      accountOf(paid("team", 1, { waiting })),
-      accountOf(paid("team", 2)),
+      accountOf(paid(1, { waiting })),
+      accountOf(paid(1, { waiting })),
+      accountOf(paid(2)),
     ];
     let seats = 1;
     const calls = openPage({
@@ -189,12 +187,12 @@ describe("a payment on the billing page", () => {
   });
 
   it("removes the payment from the address", async () => {
-    search = { payment: "cs_1", plan: "pro" };
+    search = { payment: "cs_1", plan: "team" };
     openPage({});
     await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
     const [{ search: next, replace }] = navigate.mock.calls[0];
     expect(replace).toBe(true);
-    expect(next({ plan: "pro", payment: "cs_1" })).toEqual({ plan: "pro", payment: undefined });
+    expect(next({ plan: "team", payment: "cs_1" })).toEqual({ plan: "team", payment: undefined });
   });
 
   it("uses the pages of Stripe on a server without the key of the form", async () => {
@@ -219,6 +217,60 @@ describe("a payment on the billing page", () => {
   });
 });
 
+describe("the editors on the billing page", () => {
+  const seats = {
+    editors: [{ userId: "u1", name: "Ada", role: "owner", projects: [] }],
+    trial: false,
+    roles: ["owner", "admin"],
+  };
+
+  it("are listed for every member", async () => {
+    role = "member";
+    openPage({
+      billingGetOverview: async () => overviewOf("team", 3, true),
+      billingGetPlans: async () => plansOf(),
+      billingGetEditors: async () => seats,
+    });
+    expect((await screen.findByTestId("editor-list")).textContent).toContain("Ada");
+  });
+
+  it("are read again after a change of the plan", async () => {
+    search = { payment: "cs_1" };
+    const calls = openPage({
+      billingGetOverview: async () => overviewOf("team", 2, true),
+      billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
+      billingGetAccount: async () => accountOf(paid(2)),
+      billingGetInvoices: async () => [],
+      billingGetEditors: async () => seats,
+      billingFinishPayment: async () => ({ status: "done" }),
+    });
+    await screen.findByText("The payment is complete");
+    expect(calls.filter((c) => c === "billingGetEditors")).toHaveLength(2);
+  });
+});
+
+describe("the card", () => {
+  it("shows why Stripe's page did not open", async () => {
+    const user = userEvent.setup();
+    const openCard = vi.fn(async () => {
+      throw new Error("Stripe is not available");
+    });
+    openPage({
+      billingGetOverview: async () => overviewOf("team", 1, true),
+      billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
+      billingGetAccount: async () => accountOf(paid(1)),
+      billingGetInvoices: async () => [],
+      billingOpenCardPage: openCard,
+    });
+    await user.click(await screen.findByRole("button", { name: "Change card" }));
+    expect(openCard).toHaveBeenCalledWith(
+      "acme",
+      `${window.location.origin}/acme/settings/billing`,
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain("Stripe is not available");
+  });
+});
+
 describe("who changes the plan", () => {
   it("a member who is not the owner reads no payment details", async () => {
     role = "member";
@@ -236,9 +288,9 @@ describe("who changes the plan", () => {
     const openExternal = vi.fn();
     openPage(
       {
-        billingGetOverview: async () => overviewOf("pro", 1, true),
+        billingGetOverview: async () => overviewOf("team", 1, true),
         billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
-        billingGetAccount: async () => accountOf(paid("pro", 1)),
+        billingGetAccount: async () => accountOf(paid(1)),
         billingGetInvoices: async () => [],
       },
       {
@@ -255,7 +307,7 @@ describe("who changes the plan", () => {
 
   it("the owner keeps the page when the payment details cannot be read", async () => {
     openPage({
-      billingGetOverview: async () => overviewOf("pro", 1, true),
+      billingGetOverview: async () => overviewOf("team", 1, true),
       billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
       billingGetInvoices: async () => [],
     });

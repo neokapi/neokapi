@@ -1,11 +1,11 @@
 import type {
   BillingAccount,
   BillingInvoice,
-  CompanyDetails,
   ContextCard,
   ContextDecision,
   ContextDecisionResult,
   ContextItemRef,
+  EditorSeats,
   PaymentForm,
   PaymentFormRequest,
   PaymentOutcome,
@@ -14,6 +14,7 @@ import type {
   ReviewInvolvement,
   ServerBillingAccount,
   ServerBillingInvoice,
+  ServerEditorSeats,
   ServerPaymentForm,
   ServerPaymentOutcome,
   ServerPlanChangePreview,
@@ -22,8 +23,8 @@ import type {
 import {
   ROUTES as BOWRAIN_ROUTES,
   billingAccountFromServer,
-  billingDetailsToServer,
   billingInvoiceFromServer,
+  editorSeatsFromServer,
   feedQueryString,
   lensFromServer,
   normalizeFeedEntry,
@@ -3392,11 +3393,14 @@ export class RestApiAdapter implements ApiAdapter {
     return (invoices ?? []).map(billingInvoiceFromServer);
   }
 
-  async billingSaveDetails(workspaceSlug: string, details: CompanyDetails): Promise<void> {
-    await this.fetchJSON(`${this.billingEp(workspaceSlug)}/details`, {
-      method: "PUT",
-      body: JSON.stringify(billingDetailsToServer(details)),
-    });
+  async billingGetEditors(workspaceSlug: string): Promise<EditorSeats> {
+    return editorSeatsFromServer(
+      await this.fetchJSON<ServerEditorSeats>(`${this.billingEp(workspaceSlug)}/editors`),
+    );
+  }
+
+  billingOpenCardPage(workspaceSlug: string, returnUrl: string): Promise<{ url: string }> {
+    return this.postBilling(workspaceSlug, "card", { return_url: returnUrl });
   }
 
   private postBilling<T>(workspaceSlug: string, path: string, body: object = {}): Promise<T> {

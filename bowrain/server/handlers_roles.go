@@ -145,7 +145,13 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 		return err
 	}
 	if len(req.Permissions) > 0 {
-		release, err := s.guardRoleCustody(c, roleID, perms)
+		release, err := s.guardEditors(c, func(st *staffing) {
+			if role := st.access.Roles[roleID]; role != nil {
+				changed := *role
+				changed.Permissions = perms
+				st.access.Roles[roleID] = &changed
+			}
+		})
 		if err != nil {
 			return err
 		}

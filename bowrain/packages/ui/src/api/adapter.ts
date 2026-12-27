@@ -1,11 +1,11 @@
 import type {
   BillingAccount,
   BillingInvoice,
-  CompanyDetails,
   ContextCard,
   ContextDecision,
   ContextDecisionResult,
   ContextItemRef,
+  EditorSeats,
   PaymentForm,
   PaymentFormRequest,
   PaymentOutcome,
@@ -1493,7 +1493,7 @@ export interface ApiAdapter {
    * Start a subscription checkout. The client names a PLAN, never a price: the
    * server resolves the price, so a client can neither invent one nor pick a
    * cheaper one. `seats` applies to per-seat plans and defaults to the
-   * number of custodians in the workspace.
+   * number of editors in the workspace.
    */
   billingCreateCheckout(
     workspaceSlug: string,
@@ -1513,8 +1513,10 @@ export interface ApiAdapter {
   billingGetAccount(workspaceSlug: string): Promise<BillingAccount>;
   /** The newest invoices. */
   billingGetInvoices(workspaceSlug: string): Promise<BillingInvoice[]>;
-  /** Replaces the company on the invoices, or fails with what is not correct. */
-  billingSaveDetails(workspaceSlug: string, details: CompanyDetails): Promise<void>;
+  /** The workspace's editors and its seats. Each member may read it. */
+  billingGetEditors(workspaceSlug: string): Promise<EditorSeats>;
+  /** Stripe's page to change the card, which leads back to `returnUrl`. */
+  billingOpenCardPage(workspaceSlug: string, returnUrl: string): Promise<{ url: string }>;
   /** What a plan with its seats costs, and when it starts. Nothing changes. */
   billingPreviewChange(workspaceSlug: string, choice: PlanChoice): Promise<PlanChangePreview>;
   /** Makes the change that a preview showed. */

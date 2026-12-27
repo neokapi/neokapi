@@ -34,12 +34,8 @@ type SubscriptionReader interface {
 	// UnfinishedSubscriptions returns the customer's subscriptions that have not
 	// ended, the newest first, or ErrNoStripeCustomer.
 	UnfinishedSubscriptions(ctx context.Context, customerID string) ([]StripeSubscription, error)
-}
-
-// CardSetter uses the card of a completed payment form. StripeClient implements
-// it.
-type CardSetter interface {
-	UseCard(ctx context.Context, formID, subscriptionID string) (PaymentOutcome, error)
+	// SeatPayment returns what an invoice pays for the seats of a workspace.
+	SeatPayment(ctx context.Context, invoiceID string) (SeatPayment, error)
 }
 
 // WebhookHandler applies what happens in Stripe to a workspace: the webhook
@@ -58,7 +54,6 @@ type CardSetter interface {
 type WebhookHandler struct {
 	store         BillingStore
 	subs          SubscriptionReader
-	cards         CardSetter
 	planSyncer    WorkspacePlanSyncer
 	notifier      *BillingNotifier
 	tracker       EventTracker
@@ -79,11 +74,6 @@ func NewWebhookHandler(store BillingStore, webhookSecret string) *WebhookHandler
 // Without one, the state is what the event contains.
 func (h *WebhookHandler) SetSubscriptionReader(subs SubscriptionReader) {
 	h.subs = subs
-}
-
-// SetCardSetter configures what uses the card of a completed payment form.
-func (h *WebhookHandler) SetCardSetter(cards CardSetter) {
-	h.cards = cards
 }
 
 // SetPlanSyncer configures the workspace plan syncer. When set, webhook
@@ -137,18 +127,25 @@ func (h *WebhookHandler) Verifies() bool {
 // that changed the subscription calls it, so the workspace has the change before
 // the webhook event arrives.
 func (h *WebhookHandler) Sync(ctx context.Context, workspaceID, subscriptionID string) error {
-	before, after, err := h.applySubscription(ctx, workspaceID, StripeSubscription{ID: subscriptionID, WorkspaceID: workspaceID}, fromUpdate)
-	if err != nil || after == nil {
+	change, err := h.applySubscription(ctx, workspaceID, StripeSubscription{ID: subscriptionID, WorkspaceID: workspaceID}, fromUpdate)
+	if err != nil || change.after == nil {
 		return err
 	}
-	if after.Status == "canceled" {
-		return h.recordEnd(ctx, before, after)
+	if change.after.Status == "canceled" {
+		return h.recordEnd(ctx, change)
 	}
-	return nil
+	if h.subs == nil || change.latestInvoice == "" {
+		return nil
+	}
+	payment, err := h.subs.SeatPayment(ctx, change.latestInvoice)
+	if err != nil {
+		return err
+	}
+	return h.addSeatCredits(ctx, workspaceID, payment)
 }
 
-// FinishPayment applies a completed payment form to its workspace: the plan, the
-// credits or the card. The webhook event of the form does the same. Either may
+// FinishPayment applies a completed payment form to its workspace: the plan or
+// the credits. The webhook event of the form does the same. Either may
 // come first, and a second time changes nothing.
 func (h *WebhookHandler) FinishPayment(ctx context.Context, form FormState) (PaymentOutcome, error) {
 	outcome := PaymentOutcome{Status: PaymentDone}
@@ -160,8 +157,6 @@ func (h *WebhookHandler) FinishPayment(ctx context.Context, form FormState) (Pay
 		if form.Paid {
 			return outcome, h.addCreditPack(ctx, form.WorkspaceID, form.ID)
 		}
-	case PayCard:
-		return h.useCard(ctx, form.WorkspaceID, form.ID)
 	case PayPlan:
 		if form.SubscriptionID != "" {
 			return outcome, h.Sync(ctx, form.WorkspaceID, form.SubscriptionID)
@@ -181,35 +176,23 @@ func (h *WebhookHandler) addCreditPack(ctx context.Context, workspaceID, session
 	return nil
 }
 
-// useCard makes the card of a completed form the workspace's, and then applies
-// its subscription: the new card may have paid an open invoice.
-func (h *WebhookHandler) useCard(ctx context.Context, workspaceID, formID string) (PaymentOutcome, error) {
-	if h.cards == nil {
-		return PaymentOutcome{}, errors.New("no access to the cards in Stripe")
+// addSeatCredits adds the credits of the seats that an invoice paid for, once for
+// an invoice. An invoice that adds no seat adds none.
+func (h *WebhookHandler) addSeatCredits(ctx context.Context, workspaceID string, payment SeatPayment) error {
+	if payment.Credits <= 0 || payment.WorkspaceID != workspaceID {
+		return nil
 	}
-	outcome, subscriptionID, err := h.useCardLocked(ctx, workspaceID, formID)
-	if subscriptionID == "" {
-		return outcome, err
+	if _, err := EnsureMonthlyAllocation(ctx, h.store, workspaceID, PlanTeam); err != nil {
+		return fmt.Errorf("grant the allowance of this month: %w", err)
 	}
-	return outcome, errors.Join(err, h.Sync(ctx, workspaceID, subscriptionID))
-}
-
-func (h *WebhookHandler) useCardLocked(ctx context.Context, workspaceID, formID string) (PaymentOutcome, string, error) {
-	unlock, err := h.store.LockBilling(ctx, workspaceID)
+	granted, err := h.store.GrantSeatCredits(ctx, workspaceID, payment.Credits, payment.InvoiceID)
 	if err != nil {
-		return PaymentOutcome{}, "", err
+		return fmt.Errorf("grant the credits of the seats: %w", err)
 	}
-	defer unlock()
-	stored, err := h.store.GetSubscription(ctx, workspaceID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return PaymentOutcome{}, "", fmt.Errorf("read the workspace's subscription: %w", err)
+	if granted && h.creditsAdded != nil {
+		h.creditsAdded(ctx, workspaceID)
 	}
-	var subscriptionID string
-	if err == nil && stored != nil {
-		subscriptionID = stored.StripeSubscriptionID
-	}
-	outcome, err := h.cards.UseCard(ctx, formID, subscriptionID)
-	return outcome, subscriptionID, err
+	return nil
 }
 
 // HandleWebhook verifies the Stripe signature and processes the event.
@@ -332,21 +315,6 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 		return nil
 	}
 
-	// A new card. The owner's page did the same if it was open.
-	if sess.Metadata["type"] == string(PayCard) {
-		outcome, err := h.useCard(ctx, workspaceID, sess.ID)
-		if declined, ok := errors.AsType[*CardError](err); ok {
-			// Another delivery of the event would be declined too. The invoice stays
-			// open, and the Billing page shows it.
-			slog.InfoContext(ctx, "the new card did not pay the open invoice", "workspace", workspaceID, "error", declined)
-			return nil
-		}
-		if err == nil && outcome.Status == PaymentConfirm {
-			slog.InfoContext(ctx, "the bank of the new card asks for a confirmation of the open invoice", "workspace", workspaceID)
-		}
-		return err
-	}
-
 	if event.Type == "checkout.session.async_payment_succeeded" {
 		// The customer.subscription.updated event has the new state.
 		return nil
@@ -373,10 +341,11 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 		return nil
 	}
 
-	_, after, err := h.applySubscription(ctx, workspaceID, state, fromCheckout)
-	if err != nil || after == nil {
+	change, err := h.applySubscription(ctx, workspaceID, state, fromCheckout)
+	if err != nil || change.after == nil {
 		return err
 	}
+	after := change.after
 
 	h.track(workspaceID, analytics.EventCheckoutCompleted, map[string]any{
 		"workspace_id": workspaceID,
@@ -402,19 +371,28 @@ const (
 	fromPaymentFailure
 )
 
-// applySubscription applies the state of a subscription to its workspace and
-// returns the billing record before and after. After is nil when the event
-// changes nothing. See WebhookHandler for the rule.
-func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID string, state StripeSubscription, source eventSource) (before, after *Subscription, err error) {
+// recordChange is a change of a workspace's billing record.
+type recordChange struct {
+	before *Subscription
+	// after is nil when nothing changed.
+	after *Subscription
+	// latestInvoice is the invoice of the last payment or change of the
+	// subscription, when Stripe was asked for it.
+	latestInvoice string
+}
+
+// applySubscription applies the state of a subscription to its workspace. See
+// WebhookHandler for the rule.
+func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID string, state StripeSubscription, source eventSource) (recordChange, error) {
 	unlock, err := h.store.LockBilling(ctx, workspaceID)
 	if err != nil {
-		return nil, nil, err
+		return recordChange{}, err
 	}
 	defer unlock()
 
-	before, err = h.store.GetSubscription(ctx, workspaceID)
+	before, err := h.store.GetSubscription(ctx, workspaceID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, nil, fmt.Errorf("read the workspace's subscription: %w", err)
+		return recordChange{}, fmt.Errorf("read the workspace's subscription: %w", err)
 	}
 	stored := Subscription{WorkspaceID: workspaceID, Plan: PlanFree, Status: "active"}
 	if err == nil && before != nil {
@@ -426,18 +404,25 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 	if h.subs == nil {
 		next, applies = state, appliesFromEvent(stored, state, source)
 	} else if next, applies, err = h.currentInStripe(ctx, stored, state); err != nil {
-		return nil, nil, err
+		return recordChange{}, err
 	}
 	if !applies {
-		return before, nil, h.noteOtherSubscription(ctx, stored, next)
+		return recordChange{before: before}, h.noteOtherSubscription(ctx, stored, next)
 	}
 
-	after = recordOf(workspaceID, next)
+	after := recordOf(workspaceID, next)
 	if after.StripeCustomerID == "" {
 		after.StripeCustomerID = stored.StripeCustomerID
 	}
+	if stored.StripeSubscriptionID != "" && stored.SeatCount != after.SeatCount {
+		// The allowance of this month is for the seats before the change, and the
+		// invoice of the added seats has the credits of those.
+		if _, err := EnsureMonthlyAllocation(ctx, h.store, workspaceID, stored.Plan); err != nil {
+			return recordChange{}, fmt.Errorf("grant the allowance of this month: %w", err)
+		}
+	}
 	if err := h.store.UpsertSubscription(ctx, after); err != nil {
-		return nil, nil, fmt.Errorf("upsert subscription: %w", err)
+		return recordChange{}, fmt.Errorf("upsert subscription: %w", err)
 	}
 	h.syncPlan(ctx, workspaceID, after.Plan, after.StripeCustomerID)
 	// A purchase during the local trial, which needs no card, converts the trial
@@ -448,7 +433,7 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 			"plan":         string(after.Plan),
 		})
 	}
-	return before, after, nil
+	return recordChange{before: before, after: after, latestInvoice: next.LatestInvoiceID}, nil
 }
 
 // currentInStripe reads the subscription of an event from Stripe and returns the
@@ -570,15 +555,15 @@ func (h *WebhookHandler) noteOtherSubscription(ctx context.Context, stored Subsc
 }
 
 // planFromMetadata reads the plan the checkout handler stamped on the session.
-// An absent or unrecognized value falls back to Pro — the cheapest paid plan —
-// so a malformed event can never silently hand out a richer plan than was paid
-// for; the subscription event that follows corrects it from the price metadata.
+// An absent or unrecognized value is Team, the only plan that is sold through
+// Stripe. The subscription event that follows has the plan from the price's
+// metadata.
 func planFromMetadata(md map[string]string) Plan {
 	plan := Plan(md["plan"])
 	if ValidPlans[plan] && plan != PlanFree {
 		return plan
 	}
-	return PlanPro
+	return PlanTeam
 }
 
 // seatsFromMetadata reads the seat count the checkout handler stamped (the
@@ -601,12 +586,13 @@ func (h *WebhookHandler) handleSubscriptionUpdated(ctx context.Context, event st
 		slog.InfoContext(ctx, "a subscription event without workspace_id in the metadata", "type", event.Type, "subscription", state.ID)
 		return nil
 	}
-	before, after, err := h.applySubscription(ctx, state.WorkspaceID, state, fromUpdate)
-	if err != nil || after == nil {
+	change, err := h.applySubscription(ctx, state.WorkspaceID, state, fromUpdate)
+	if err != nil || change.after == nil {
 		return err
 	}
+	after := change.after
 	if after.Status == "canceled" {
-		return h.recordEnd(ctx, before, after)
+		return h.recordEnd(ctx, change)
 	}
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
 		WorkspaceID: after.WorkspaceID,
@@ -625,11 +611,11 @@ func (h *WebhookHandler) handleSubscriptionDeleted(ctx context.Context, event st
 		return nil
 	}
 	state.Status = stripe.SubscriptionStatusCanceled
-	before, after, err := h.applySubscription(ctx, state.WorkspaceID, state, fromDelete)
-	if err != nil || after == nil {
+	change, err := h.applySubscription(ctx, state.WorkspaceID, state, fromDelete)
+	if err != nil || change.after == nil {
 		return err
 	}
-	if after.Status != "canceled" {
+	if after := change.after; after.Status != "canceled" {
 		return h.store.RecordBillingEvent(ctx, &BillingEvent{
 			WorkspaceID: after.WorkspaceID,
 			EventType:   "subscription_updated",
@@ -637,7 +623,7 @@ func (h *WebhookHandler) handleSubscriptionDeleted(ctx context.Context, event st
 				state.ID, after.StripeSubscriptionID, after.Plan, after.Status, after.SeatCount),
 		})
 	}
-	return h.recordEnd(ctx, before, after)
+	return h.recordEnd(ctx, change)
 }
 
 // subscriptionOf reads the subscription in an event.
@@ -651,17 +637,18 @@ func subscriptionOf(event stripe.Event) (StripeSubscription, error) {
 
 // recordEnd records that the workspace's subscription ended and the workspace is
 // on Free.
-func (h *WebhookHandler) recordEnd(ctx context.Context, before, after *Subscription) error {
+func (h *WebhookHandler) recordEnd(ctx context.Context, change recordChange) error {
 	ended := PlanFree
-	if before != nil {
-		ended = before.Plan
+	if change.before != nil {
+		ended = change.before.Plan
 	}
-	h.track(after.WorkspaceID, analytics.EventSubscriptionCancelled, map[string]any{
-		"workspace_id": after.WorkspaceID,
+	workspaceID := change.after.WorkspaceID
+	h.track(workspaceID, analytics.EventSubscriptionCancelled, map[string]any{
+		"workspace_id": workspaceID,
 		"plan":         string(ended),
 	})
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
-		WorkspaceID: after.WorkspaceID,
+		WorkspaceID: workspaceID,
 		EventType:   "subscription_deleted",
 		Detail:      "Subscription canceled, downgraded to free",
 	})
@@ -688,6 +675,17 @@ func (h *WebhookHandler) handleInvoicePaid(ctx context.Context, event stripe.Eve
 	if workspaceID == "" {
 		slog.Info("invoice.paid: no workspace_id for invoice", "value", inv.ID)
 		return nil
+	}
+
+	payment := seatPaymentOf(&inv)
+	if h.subs != nil {
+		var err error
+		if payment, err = h.subs.SeatPayment(ctx, inv.ID); err != nil {
+			return err
+		}
+	}
+	if err := h.addSeatCredits(ctx, workspaceID, payment); err != nil {
+		return err
 	}
 
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
@@ -748,11 +746,12 @@ func (h *WebhookHandler) applyPaymentFailure(ctx context.Context, workspaceID st
 		if state.ID == "" {
 			return false, nil
 		}
-		_, after, err := h.applySubscription(ctx, workspaceID, state, fromPaymentFailure)
-		if err != nil || after == nil {
+		change, err := h.applySubscription(ctx, workspaceID, state, fromPaymentFailure)
+		if err != nil || change.after == nil {
 			return false, err
 		}
-		return after.Status == string(stripe.SubscriptionStatusPastDue) || after.Status == string(stripe.SubscriptionStatusUnpaid), nil
+		status := stripe.SubscriptionStatus(change.after.Status)
+		return status == stripe.SubscriptionStatusPastDue || status == stripe.SubscriptionStatusUnpaid, nil
 	}
 
 	unlock, err := h.store.LockBilling(ctx, workspaceID)
@@ -777,7 +776,9 @@ func (h *WebhookHandler) applyPaymentFailure(ctx context.Context, workspaceID st
 	return true, nil
 }
 
-// planFromSubscription determines the Plan from a Stripe subscription's price metadata.
+// planFromSubscription determines the plan from the metadata of the price of a
+// Stripe subscription. A price without a known plan is Team, the only plan that is
+// sold through Stripe.
 func planFromSubscription(sub *stripe.Subscription) Plan {
 	if sub.Items == nil || len(sub.Items.Data) == 0 {
 		return PlanFree
@@ -792,10 +793,5 @@ func planFromSubscription(sub *stripe.Subscription) Plan {
 			}
 		}
 	}
-
-	// Fallback: if quantity > 1, likely Team.
-	if item.Quantity > 1 {
-		return PlanTeam
-	}
-	return PlanPro
+	return PlanTeam
 }

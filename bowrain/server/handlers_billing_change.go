@@ -21,7 +21,6 @@ import (
 
 // Error codes that the Billing page handles.
 const (
-	codeAddressNeeded   = "address_needed"
 	codeCardDeclined    = "card_declined"
 	codePreviewOutdated = "preview_outdated"
 )
@@ -89,9 +88,6 @@ func billingErr(c *echo.Context, err error) error {
 	if errors.Is(err, billing.ErrPreviewOutdated) {
 		return apiErr(c, http.StatusConflict, codePreviewOutdated)
 	}
-	if errors.Is(err, billing.ErrAddressNeeded) {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: codeAddressNeeded, Message: "The VAT cannot be calculated without the company's address. Save the billing details first."})
-	}
 	if errors.Is(err, billing.ErrNoStripeSubscription) {
 		err = errNoPaidPlan
 	}
@@ -113,6 +109,8 @@ func (s *Server) billingReady(c *echo.Context) error {
 // HandleGetBillingAccount returns the paid plan of a workspace as Stripe has it:
 // its price, the next payment, the card, and a change or a cancellation that has
 // a date. It updates the workspace's plan when Stripe has another one.
+//
+// The card is null when Stripe gives none, which it may do as the seller.
 // GET /api/v1/:ws/billing/account
 func (s *Server) HandleGetBillingAccount(c *echo.Context) error {
 	if err := s.billingReady(c); err != nil {
@@ -120,7 +118,7 @@ func (s *Server) HandleGetBillingAccount(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
-	custody, err := s.custodyIn(ctx, wsID)
+	editors, err := s.editorsOf(ctx, wsID)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -139,7 +137,7 @@ func (s *Server) HandleGetBillingAccount(c *echo.Context) error {
 			s.syncSubscription(ctx, wsID, state.ID)
 		}
 	}
-	account.Custodians = len(custody.billed())
+	account.Editors = len(editors)
 	return c.JSON(http.StatusOK, account)
 }
 
@@ -152,8 +150,8 @@ type planChange struct {
 }
 
 // bindPlanChange reads the plan and the seats of a request. The owner may choose
-// fewer seats than the workspace has custodians: those keep their permissions,
-// and the next new one is refused.
+// fewer seats than the workspace has editors: those keep their permissions, and
+// the next new one is refused.
 func (s *Server) bindPlanChange(c *echo.Context) (planChange, string, error) {
 	var req planChange
 	if err := c.Bind(&req); err != nil {
@@ -163,18 +161,21 @@ func (s *Server) bindPlanChange(c *echo.Context) (planChange, string, error) {
 	if err != nil {
 		return req, "", err
 	}
-	req.Seats, err = planSeats(req.Plan, req.Seats)
+	req.Seats, err = planSeats(req.Seats)
 	if err != nil {
 		return req, "", answered(refusedOr(c, http.StatusBadRequest, err))
 	}
 	return req, priceID, nil
 }
 
+// errUnknownPlan refuses a plan that nobody can buy.
+const errUnknownPlan = "unknown plan: must be " + string(billing.PlanTeam)
+
 // purchasablePlan returns the price of a plan, or writes the response for one that
 // this server does not sell.
 func (s *Server) purchasablePlan(c *echo.Context, plan billing.Plan) (string, error) {
 	if !slices.Contains(billing.SelfServePlans, plan) {
-		return "", answered(c.JSON(http.StatusBadRequest, ErrorResponse{Error: "unknown plan: must be one of pro, team"}))
+		return "", answered(c.JSON(http.StatusBadRequest, ErrorResponse{Error: errUnknownPlan}))
 	}
 	priceID := s.priceForPlan(plan)
 	if priceID == "" {
@@ -183,17 +184,10 @@ func (s *Server) purchasablePlan(c *echo.Context, plan billing.Plan) (string, er
 	return priceID, nil
 }
 
-// planSeats returns the seats to bill for a plan: one for a plan without a price
-// per seat, and otherwise the wanted number, up to what the plan includes.
-func planSeats(plan billing.Plan, wanted int) (int, error) {
-	if !billing.PerSeatPlans[plan] {
-		return 1, nil
-	}
-	if wanted < billing.MinSeats {
-		return 0, refusal.Newf("seats must be %d or more", billing.MinSeats)
-	}
-	if limit := billing.GetLimit(plan, billing.LimitMaxCustodians); limit >= 0 && wanted > limit {
-		return 0, refusal.Newf("seats (%d) is more than the %d custodians the plan includes. Contact sales", wanted, limit)
+// planSeats checks a wanted number of seats.
+func planSeats(wanted int) (int, error) {
+	if wanted < billing.MinSeats || wanted > billing.MaxSeats {
+		return 0, refusal.Newf("seats must be from %d to %d", billing.MinSeats, billing.MaxSeats)
 	}
 	return wanted, nil
 }
@@ -221,7 +215,7 @@ func (s *Server) HandlePreviewPlanChange(c *echo.Context) error {
 	change := billing.ChangeRequest{SubscriptionID: sub.StripeSubscriptionID, Plan: req.Plan, PriceID: priceID, Seats: req.Seats}
 	var preview billing.ChangePreview
 	if change.SubscriptionID == "" {
-		preview, err = s.StripeClient.PreviewFirstPayment(ctx, sub.StripeCustomerID, change)
+		preview, err = s.StripeClient.PreviewFirstPayment(ctx, change)
 	} else {
 		preview, err = s.StripeClient.PreviewChange(ctx, change)
 	}
@@ -298,46 +292,37 @@ func (s *Server) HandlePayInvoice(c *echo.Context) error {
 	return c.JSON(http.StatusOK, outcome)
 }
 
-// HandleSaveBillingDetails replaces the name, the address and the tax number of
-// the company on the workspace's invoices.
-// PUT /api/v1/:ws/billing/details
-func (s *Server) HandleSaveBillingDetails(c *echo.Context) error {
+// HandleOpenCardPage opens the page at Stripe on which the owner changes the card
+// of the paid plan.
+// POST /api/v1/:ws/billing/card
+func (s *Server) HandleOpenCardPage(c *echo.Context) error {
 	if err := s.billingReady(c); err != nil {
 		return err
 	}
-	if !s.StripeClient.AddsTax() {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "this server adds no VAT"})
+	var body struct {
+		ReturnURL string `json:"return_url"`
 	}
-	var details billing.BillingDetails
-	if err := c.Bind(&details); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+	if err := c.Bind(&body); err != nil || body.ReturnURL == "" {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "return_url is required"})
 	}
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
-	unlock, err := s.BillingStore.LockBilling(ctx, wsID)
+	sub, err := s.paidSubscription(ctx, wsID)
+	if err != nil {
+		return billingErr(c, err)
+	}
+	url, err := s.StripeClient.CardPage(ctx, sub.StripeCustomerID, body.ReturnURL)
+	if errors.Is(err, billing.ErrNoStripeCustomer) {
+		return billingErr(c, errNoPaidPlan)
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
-	defer unlock()
-	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
-	if err != nil && !noSuch(err) {
-		return serverErr(c, err)
-	}
-	if err != nil || sub == nil {
-		sub = &billing.Subscription{}
-	}
-	_, err = withStripeCustomer(s, c, wsID, sub.StripeCustomerID, func(customerID string) (struct{}, error) {
-		return struct{}{}, s.StripeClient.SaveDetails(ctx, customerID, sub.StripeSubscriptionID, details)
-	})
-	if err != nil {
-		return refusedOr(c, http.StatusBadRequest, err)
-	}
-	return c.NoContent(http.StatusNoContent)
+	return c.JSON(http.StatusOK, map[string]string{"url": url})
 }
 
-// HandleOpenPayment creates the payment form for a plan, a credit pack or a new
-// card. The page shows it with Stripe.js, and the card's data goes from the
-// browser to Stripe.
+// HandleOpenPayment creates the payment form for a plan or a credit pack. The page
+// shows it with Stripe.js, and the card's data goes from the browser to Stripe.
 // POST /api/v1/:ws/billing/payments
 func (s *Server) HandleOpenPayment(c *echo.Context) error {
 	if err := s.billingReady(c); err != nil {
@@ -364,19 +349,16 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 		if err != nil {
 			return err
 		}
-		req.Plan, req.PriceID, req.Seats = body.Plan, priceID, 1
-		if billing.PerSeatPlans[body.Plan] {
-			if req.Seats, err = s.checkoutSeats(ctx, wsID, body.Plan, body.Seats); err != nil {
-				return refusedOr(c, http.StatusBadRequest, err)
-			}
+		req.Plan, req.PriceID = body.Plan, priceID
+		if req.Seats, err = s.checkoutSeats(ctx, wsID, body.Seats); err != nil {
+			return refusedOr(c, http.StatusBadRequest, err)
 		}
 	case billing.PayCredits:
 		if req.PriceID = s.Config.StripeCreditPriceID; req.PriceID == "" {
 			return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "credit pack purchases not configured"})
 		}
-	case billing.PayCard:
 	default:
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "unknown kind: must be one of plan, credit_pack, card"})
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "unknown kind: must be one of plan, credit_pack"})
 	}
 
 	unlock, err := s.BillingStore.LockBilling(ctx, wsID)
@@ -410,8 +392,8 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 	return c.JSON(http.StatusOK, form)
 }
 
-// HandleFinishPayment applies a payment form that the owner completed: the plan,
-// the credits or the card. The webhook event for the form does the same, also
+// HandleFinishPayment applies a payment form that the owner completed: the plan or
+// the credits. The webhook event for the form does the same, also
 // when the owner closed the page. Each of them may come first, and more than
 // once.
 // POST /api/v1/:ws/billing/payments/finish

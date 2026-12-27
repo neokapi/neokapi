@@ -41,7 +41,7 @@ func newTestServerWithWorkspace(t *testing.T, kind platauth.WorkspaceType) (*Ser
 	ctx := t.Context()
 	user := &platauth.User{ID: "test-user", Email: "test@example.com", Name: "Test"}
 	require.NoError(t, s.AuthStore.CreateUser(ctx, user))
-	ws := &platauth.Workspace{ID: "test-ws", Name: "Test", Slug: "test", Type: kind}
+	ws := &platauth.Workspace{ID: "test-ws", Name: "Test", Slug: "test", Type: kind, Plan: "team"}
 	require.NoError(t, s.AuthStore.CreateWorkspace(ctx, ws))
 	require.NoError(t, s.AuthStore.AddMember(ctx, ws.ID, user.ID, platauth.RoleOwner))
 

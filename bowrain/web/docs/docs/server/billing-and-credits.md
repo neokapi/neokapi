@@ -2,7 +2,7 @@
 title: Billing and credits
 description: What each plan includes, what uses AI credits, what happens when they run out, and how to change your plan.
 sidebar_position: 13
-keywords: [billing, plan, price, credits, trial, custodian seats, markets, brands, credit pack, top-up, invoice, payment, bowrain]
+keywords: [billing, plan, price, credits, trial, editor seats, markets, brands, credit pack, top-up, invoice, payment, bowrain]
 ---
 
 # Billing and credits
@@ -11,7 +11,7 @@ This page is for the owner of a workspace, who manages the plan in **Settings**,
 **Billing**.
 
 <!--
-Plan facts come from bowrain/billing/plans.go (PlanLimits, MonthlyCredits,
+Plan facts come from bowrain/billing/plans.go (PlanLimits, MonthlyAllowance,
 FreeTrialGrantCredits, CreditPackCredits, PlanFeatures, DefaultTrialDays). The
 landing renders the same facts from the generated
 bowrain/web/landing/src/generated/plans.json. When plans.go changes, update
@@ -20,27 +20,27 @@ this table in the same change.
 
 ## Plans {#plans}
 
-| | **Free** | **Pro** | **Team** | **Enterprise** |
-| --- | --- | --- | --- | --- |
-| Price | $0 | $25 / month | $20 / custodian / month | Custom |
-| Monthly AI credits | none (one-time 200K trial credits) | 2M | 8M | Unlimited |
-| Markets | 2 | 5 | 25 | Unlimited |
-| Brands | 1 | 1 | 3 | Unlimited |
-| Custodian seats | none | 1 | 5 | Unlimited |
-| Git connectors | no | Yes | Yes | Yes |
-| Custom connectors | no | no | Yes | Yes |
-| API access | Yes | Yes | Yes | Yes |
-| SSO / SAML | no | no | no | Yes |
-| Bring your own AI key | Yes | Yes | Yes | Yes |
+| | **Free** | **Team** | **Enterprise** |
+| --- | --- | --- | --- |
+| Price | $0 | $20 a month for each editor, plus VAT | Custom |
+| Monthly AI credits | none (200K trial credits, once) | 3M for each editor | Unlimited |
+| Editors | the owner | one for each seat you pay for | Unlimited |
+| All other members | free | free | free |
+| Markets | 2 | 25 | Unlimited |
+| Brands | 1 | 3 | Unlimited |
+| Git connectors | no | Yes | Yes |
+| Custom connectors | no | Yes | Yes |
+| API access | Yes | Yes | Yes |
+| SSO / SAML | no | no | Yes |
+| Bring your own AI key | Yes | Yes | Yes |
 
-The prices are without [VAT](#vat).
-
-Free is free forever. The owner subscribes to Pro and Team in the app. Enterprise is arranged
+Free is free forever. The owner subscribes to Team in the app. Enterprise is arranged
 directly and adds dedicated support, custom agreements and SLA terms.
 
 Three things are never metered, on any plan:
 
-- **Members.** Viewers, contributors, reviewers and machine tokens are free and uncapped.
+- **Members who are not editors.** Viewers, translators, reviewers and developers are free
+  and uncapped, and so are machine tokens.
 - **Checks.** Every check runs without limit.
 - **Where rules apply.** You can write different rules for as many products, channels and
   kinds of page as you need.
@@ -50,53 +50,61 @@ Three things are never metered, on any plan:
 A **market** is a name for a [group of languages](/server/terminology#markets). A **brand**
 has products, and a product has channels.
 
-### Custodians {#custodians}
+### Editors {#editors}
 
-A **custodian** is a member who may change the voice or the terms of a part of your
-content, such as a brand or a product. All other members are free, reviewers included.
+An **editor** is a person who may change the voice or the terms, for all of your content or
+for a part of it. The permissions are `manage_voice` and `manage_terms`, and one of them is
+enough.
 
-- The seat **comes from the permission**. A member is a custodian when their role has
-  `manage_voice` or `manage_terms` and is limited to a part of the content.
-- A person takes **one seat**, also with several parts or in several projects.
-- Bowrain **rejects a grant** that would make more custodians than your plan includes,
-  or on Team more than the [seats you pay for](#per-seat-pricing-on-team). The message
-  has both numbers. The same applies when you edit a role so that it makes custodians, or
-  restore an archived project that has some. On Team it also applies to an owner with such
-  a role who becomes a member.
-- When a plan includes no custodian seats, as after a lapsed trial, existing
-  custodian grants are suspended. The voice profile, terms and rules stay as
-  they are, and the grants return with the next plan that has seats. Each request that
-  uses a suspended grant, from the web app or from an agent through the server's MCP
-  endpoint, adds an `authz.denied` entry with the effect `suspend` to the audit log.
-- The workspace **owner is always a custodian, without a billed seat**, so approval
-  is always possible, even on Free.
-- A part of your content that nobody looks after is marked on its card under
-  [Where it applies](/server/context#profiles). Builds and runs continue there.
+| Editors | Free members |
+| --- | --- |
+| The owner | Viewers and members of the workspace |
+| Workspace admins | Observers, translators, reviewers and developers in a project |
+| Project admins | |
+| Everybody with a [role of your own](/server/permissions) that has one of the permissions | |
 
-See [Members and roles](/server/members-and-roles#custodians-and-points) for how to
-give someone a part of the content.
+An editor takes one seat, also with roles in several projects. **Billing** lists the
+editors by name, each with the role that makes them one.
+
+**On Team**, a workspace has as many editors as seats. Bowrain rejects a role that would
+make one more, and the message has both numbers. This also applies when you accept an
+invitation, change what a role gives, give a role to a team, or restore an archived
+project.
+
+**On Free**, only the owner is an editor. You cannot make somebody an admin or a project
+admin there. Give them the role **Member** in the workspace or **Developer** in a project, or
+subscribe to Team.
+
+When you create a project and there is no seat for you, you get the role **Developer** in it.
+
+**When a workspace moves from Team to Free**, the roles of all people stay as they are, but
+only the owner can change the voice and the terms. The other editors can do so again when the
+workspace is back on Team. A change that Bowrain rejects for this reason adds an
+`authz.denied` entry with the effect `suspend` to the audit log.
+
+See [Members and roles](/server/members-and-roles#editors) for how to give somebody a part
+of the content.
 
 ## What you pay on Team {#per-seat-pricing-on-team}
 
-On the Team plan you pay for each custodian, per month. Members who are not
-custodians are free, and so is the owner. The whole workspace shares the monthly
-credits.
+You pay $20 a month for each editor, and for at least one. The owner is the first. Each seat
+adds 3M AI credits a month, and the whole workspace shares them.
 
-At checkout you pay for the custodians the workspace has at that time, and for at
-least one. Team includes up to five custodians. Larger teams use the Enterprise
-plan.
-
-To add a custodian later, first add a seat:
+To add an editor, first add a seat:
 
 1. Open the workspace settings and choose **Billing**. You need to be the owner.
-2. Raise **Custodian seats**, up to five. The page shows the amount for the rest of the
-   period you paid for.
+2. Raise **Editor seats**. The page shows what you pay today and each month, and the credits
+   you get.
 3. Select **Change and pay**.
-4. Give the person the role for their part of the content.
+4. Give the person the role.
 
-When you reduce the seats, the lower price starts at the end of the period you paid
-for. The custodians you have keep their permissions. Bowrain rejects the next new one
-until the seats cover all of them.
+You pay for the new seat for the rest of the month you have paid for, and its credits are
+added at once for the same time. For example, with 15 of 30 days left, a seat costs $10 plus
+VAT and adds 1.5M credits.
+
+When you reduce the seats, the lower price starts at the end of the month you have paid
+for. You can go below the number of editors. The editors you have then keep their
+permissions, and Bowrain rejects a new one until the seats cover all of them.
 
 ## AI credits {#ai-credits}
 
@@ -121,9 +129,9 @@ Editing, reviewing, checks, and reading content memory or terms use no credits.
 
 | Order | Credits | When they end |
 | --- | --- | --- |
-| 1 | The monthly allowance of a paid plan | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits expire |
+| 1 | The monthly allowance of a paid plan, and the credits of seats you add during the month | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits expire |
 | 2 | The 200K trial credits each new workspace gets once | They do not expire, and they do not renew |
-| 3 | Credit packs: 200K credits for $5, a one-time purchase | They do not expire |
+| 3 | Credit packs: 200K credits for $5 plus VAT, a one-time purchase | They do not expire |
 
 To buy a pack, the owner selects **Buy credits**. Bowrain never buys one by itself.
 
@@ -143,21 +151,25 @@ checks and browsing.
 
 | Your plan | How AI work starts again |
 | --- | --- |
-| Free, or the trial | Buy a pack, subscribe to a paid plan, or add your own AI key |
-| Pro or Team | Wait for the 1st of the month, buy a pack, move to a higher plan, or add your own AI key |
+| Free, or the trial | Buy a pack, subscribe to Team, or add your own AI key |
+| Team | Wait for the 1st of the month, buy a pack, add a seat, or add your own AI key |
 | Enterprise | Credits are unlimited, so AI work never pauses |
 
 The owner of a paid workspace also gets an email when 80% of the monthly allowance is used.
 
 ## The trial {#trials}
 
-Every new workspace starts with 14 days of Pro, without a card. It has the limits and
-features of Pro, including one custodian seat. Its AI work uses the 200K trial credits. The
-monthly allowance of Pro starts with a paid subscription.
+A workspace that you add with **Create workspace** starts with 14 days of Team, without a
+card. It has the markets, the brands and the connectors of Team, and as many editors as you
+like. Its AI work uses the 200K trial credits. The monthly credits of Team start with a paid
+subscription.
+
+The personal workspace that you get when you sign up starts on Free, with the same 200K trial
+credits.
 
 You are not charged when the trial ends. The workspace moves to Free and keeps its remaining
-trial credits, voice profiles, terms and rules. Custodian grants are suspended until a plan
-with seats returns. You can subscribe before or after the trial ends.
+trial credits, voice profiles, terms, rules and roles. Only the owner can then change the
+voice and the terms. You can subscribe before or after the trial ends.
 
 ## Change or cancel your plan {#managing-your-subscription}
 
@@ -166,15 +178,13 @@ browser**.
 
 | To | Under **Billing** | It takes effect |
 | --- | --- | --- |
-| Subscribe | Select the plan, and pay | When the payment is complete |
-| Move from Pro to Team | Select **Team** and the seats, and confirm | When the payment is complete. The unused part of Pro lowers the price |
-| Add custodian seats | Raise **Custodian seats**, and confirm | When the payment is complete |
-| Move from Team to Pro, or reduce the seats | Select the plan or the seats, and confirm | At the end of the period you paid for |
+| Subscribe | Choose the seats, and pay | When the payment is complete |
+| Add editor seats | Raise **Editor seats**, and confirm | When the payment is complete |
+| Reduce the seats | Lower **Editor seats**, and confirm | At the end of the month you have paid for |
 | Undo a change that has not started | **Undo change** | At once |
-| Change the card | **Change card** | At once |
-| Change the company, its address or tax number | **Edit**, beside **Billing details** | On the next invoice |
-| Cancel | **Cancel plan** | At the end of the period you paid for |
-| Stay on the plan after you cancelled it | **Keep Pro** or **Keep Team** | At once |
+| Change the card | **Change card**, which opens a page of Stripe | At once |
+| Cancel | **Cancel plan** | At the end of the month you have paid for |
+| Stay on Team after you cancelled it | **Keep Team** | At once |
 
 Before you confirm a change, the page shows the amount to pay today, the new monthly
 amount and the day the change starts. If your bank needs a confirmation, its window opens
@@ -183,37 +193,39 @@ above the page.
 A workspace has one subscription, and each change applies to it. While a payment is open,
 or while a cancellation or a change waits for its date, complete or undo that first.
 
-You enter the card in a form of Stripe, and its number goes from your browser to Stripe.
-Bowrain shows only the type of the card, its last four digits and the month it expires.
-On a server without this form, the page opens Stripe's own pages for these steps.
+### Who you buy from {#seller}
 
-**Invoices** lists the newest invoices, each with its date, amount, status and PDF.
+You buy from Link, a company of Stripe, which sells Bowrain's plans and credits. The payment
+form in the app is from Stripe. You enter your address, your VAT number if you have one, and
+the card in it, and they go from your browser to Stripe.
+
+- The receipt comes from Link, with the name **Sold through Link**.
+- The row on your card statement starts with `LINK.COM*`.
+- You find your purchases at [link.com](https://link.com).
+
+On a server without this form, the page opens Stripe's own pages for these steps.
 
 ### VAT {#vat}
 
-The prices on this page and in the app are without VAT. For customers in Norway, VAT is added
-to each payment. Customers in other countries pay no Norwegian VAT.
+The prices on this page and in the app are without VAT. Link adds the VAT where it applies.
+It depends on your address and your VAT number. The payment form shows the total before you
+pay.
 
-**Your company's details.** When you subscribe or buy a credit pack, the payment form has
-fields for the address of your company, its name and its tax number. In Norway the tax number
-is the organisation number followed by `MVA`. Later you change them under **Billing**: select
-**Edit** beside **Billing details**. If the address is missing, the page shows **Add address**,
-and you add it before you change the plan.
+When you add a seat, the amount to pay today and the next payment under **Billing** have the
+VAT in them.
 
-**Where you see the VAT.** Before you confirm a change, the page shows the amount, the VAT and
-the total, for today and for each month. The next payment and the totals under **Invoices**
-include VAT. The PDF of an invoice has the VAT on a row of its own, with your company's details.
+**Invoices** lists the newest invoices, each with its date, its total and its status. **Open**
+shows the page of the invoice, where you can also download it.
 
 ### If a payment fails {#if-a-payment-fails}
 
 The subscription is marked **past due**, and the owner gets an email. **Billing** shows the
 amount. Select **Pay** to try the card again, or **Use another card** first. If the
-subscription is canceled, by you or by
-Stripe after repeated failed payments, the workspace moves to Free.
+subscription is canceled, by you or by Stripe after repeated failed payments, the workspace
+moves to Free.
 
 ## Related {#related}
 
-- [Members and roles](/server/members-and-roles#custodians-and-points): make somebody a
-  custodian
+- [Members and roles](/server/members-and-roles#editors): make somebody an editor
 - [How content stays up to date](/server/staying-up-to-date): choose when Bowrain drafts
 - [Why drafting waits](/server/runs#held-work)

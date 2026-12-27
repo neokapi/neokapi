@@ -7,7 +7,6 @@ import {
   Card,
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
   Skeleton,
@@ -17,6 +16,8 @@ import { useApi } from "../context/ApiContext";
 import { memberLabel, useWorkspaceMembers } from "../hooks/useMembersApi";
 import type { Membership, Workspace } from "../types/api";
 import { ErrorNotice } from "../errors";
+import { RoleItem } from "./billing/SeatChoice";
+import { editorSeatsKey, seatCost, useSeatPrice } from "./billing/seatPrice";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { SettingsSection } from "./SettingsSection";
 import { Users } from "./icons";
@@ -44,7 +45,15 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
   const isOwner = workspace.role === "owner";
   const manages = isOwner || workspace.role === "admin";
 
-  const settled = () => queryClient.invalidateQueries({ queryKey: ["members", workspace.slug] });
+  const seats = useSeatPrice(manages ? workspace.slug : "");
+  const costOf = (role: Role, userId: string) =>
+    seats?.seats.roles.includes(role) ? seatCost(seats, userId) : undefined;
+
+  const settled = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["members", workspace.slug] }),
+      queryClient.invalidateQueries({ queryKey: editorSeatsKey(workspace.slug) }),
+    ]);
   const changeRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: Role }) =>
       api.updateMemberRole(workspace.slug, id, role),
@@ -108,15 +117,18 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
                           className="w-28"
                           aria-label={t("Role of {name}", { name: memberLabel(m) })}
                         >
-                          <SelectValue />
+                          <SelectValue>{labels[m.role]}</SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           {(Object.keys(labels) as Role[])
                             .filter((role) => isOwner || role !== "owner")
                             .map((role) => (
-                              <SelectItem key={role} value={role}>
-                                {labels[role]}
-                              </SelectItem>
+                              <RoleItem
+                                key={role}
+                                value={role}
+                                label={labels[role]}
+                                cost={costOf(role, m.user_id)}
+                              />
                             ))}
                         </SelectContent>
                       </Select>

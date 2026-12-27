@@ -29,6 +29,8 @@ type recordingStore struct {
 	// grantedRefs mirrors the store's reference-keyed idempotency: a second grant
 	// for a session id already granted is a no-op (granted=false).
 	grantedRefs map[string]bool
+	// seatCredits has the credits of added seats, by invoice.
+	seatCredits map[string]int64
 
 	// processedEvents records Stripe event IDs that have been claimed, mirroring
 	// the processed_stripe_events table's ON CONFLICT DO NOTHING semantics.
@@ -64,6 +66,17 @@ func (r *recordingStore) RecordBillingEvent(_ context.Context, evt *BillingEvent
 	return nil
 }
 
+func (r *recordingStore) GrantSeatCredits(_ context.Context, _ string, amount int64, invoiceID string) (bool, error) {
+	if r.seatCredits == nil {
+		r.seatCredits = map[string]int64{}
+	}
+	if _, already := r.seatCredits[invoiceID]; already {
+		return false, nil
+	}
+	r.seatCredits[invoiceID] = amount
+	return true, nil
+}
+
 func (r *recordingStore) GrantCredits(_ context.Context, _ string, amount int64, _ string) error {
 	if r.grantErr != nil {
 		return r.grantErr
@@ -96,7 +109,7 @@ func (r *recordingStore) GetSubscription(_ context.Context, _ string) (*Subscrip
 	return &Subscription{
 		WorkspaceID:      "ws-1",
 		StripeCustomerID: "cus_test",
-		Plan:             PlanPro,
+		Plan:             PlanTeam,
 		Status:           "active",
 		SeatCount:        1,
 	}, nil
@@ -114,18 +127,18 @@ func TestPlanFromSubscription(t *testing.T) {
 			PlanFree,
 		},
 		{
-			"metadata bowrain_plan=pro",
+			"metadata bowrain_plan=team, one seat",
 			&stripe.Subscription{
 				Items: &stripe.SubscriptionItemList{
 					Data: []*stripe.SubscriptionItem{
 						{
-							Price:    &stripe.Price{Metadata: map[string]string{"bowrain_plan": "pro"}},
+							Price:    &stripe.Price{Metadata: map[string]string{"bowrain_plan": "team"}},
 							Quantity: 1,
 						},
 					},
 				},
 			},
-			PlanPro,
+			PlanTeam,
 		},
 		{
 			"metadata bowrain_plan=team",
@@ -156,7 +169,7 @@ func TestPlanFromSubscription(t *testing.T) {
 			PlanTeam, // quantity > 1 => team fallback
 		},
 		{
-			"no metadata quantity=1 defaults to pro",
+			"no metadata quantity=1 defaults to team",
 			&stripe.Subscription{
 				Items: &stripe.SubscriptionItemList{
 					Data: []*stripe.SubscriptionItem{
@@ -167,7 +180,7 @@ func TestPlanFromSubscription(t *testing.T) {
 					},
 				},
 			},
-			PlanPro,
+			PlanTeam,
 		},
 		{
 			"no metadata quantity>1 defaults to team",
@@ -192,7 +205,7 @@ func TestPlanFromSubscription(t *testing.T) {
 					},
 				},
 			},
-			PlanPro,
+			PlanTeam,
 		},
 	}
 
@@ -228,7 +241,7 @@ func TestHandleCheckoutCompleted(t *testing.T) {
 	assert.Equal(t, "ws-1", store.upsertedSubs[0].WorkspaceID)
 	assert.Equal(t, "cus_123", store.upsertedSubs[0].StripeCustomerID)
 	assert.Equal(t, "sub_456", store.upsertedSubs[0].StripeSubscriptionID)
-	assert.Equal(t, PlanPro, store.upsertedSubs[0].Plan) // default plan
+	assert.Equal(t, PlanTeam, store.upsertedSubs[0].Plan) // default plan
 	assert.Equal(t, "active", store.upsertedSubs[0].Status)
 
 	require.Len(t, store.recordedEvts, 1)
@@ -339,7 +352,7 @@ func TestHandleSubscriptionUpdated_MinSeatCount(t *testing.T) {
 		Items: &stripe.SubscriptionItemList{
 			Data: []*stripe.SubscriptionItem{
 				{
-					Price:    &stripe.Price{Metadata: map[string]string{"bowrain_plan": "pro"}},
+					Price:    &stripe.Price{Metadata: map[string]string{"bowrain_plan": "team"}},
 					Quantity: 0, // should clamp to 1
 				},
 			},

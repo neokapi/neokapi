@@ -36,7 +36,7 @@ export function formatCredits(value: number): string {
   }).format(value);
 }
 
-/** A formatted price per month. A server that adds VAT has prices without it. */
-export function monthText(amount: string, addsVat: boolean): string {
-  return addsVat ? t("{amount} a month excl. VAT", { amount }) : t("{amount} a month", { amount });
+/** A formatted price per month. The prices are without VAT, which the seller adds. */
+export function monthText(amount: string): string {
+  return t("{amount} a month plus VAT", { amount });
 }

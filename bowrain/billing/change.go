@@ -41,12 +41,14 @@ type ChangePreview struct {
 	// Credit is an amount already paid that lowers the next payments, with its
 	// VAT.
 	Credit int64 `json:"credit"`
+	// CreditsNow is the AI credits that the workspace gets when the change starts,
+	// and MonthlyCredits those of each month after it.
+	CreditsNow     int64 `json:"credits_now"`
+	MonthlyCredits int64 `json:"monthly_credits"`
 	// Amount is the price per month after the change, for all seats and without
 	// VAT.
 	Amount   int64  `json:"amount"`
 	Currency string `json:"currency"`
-	// Tax is nil on a server that adds no VAT.
-	Tax *ChangeTax `json:"tax"`
 	// ProrationDate is the time the amounts are for, in Unix seconds. The change
 	// uses the same time, so it costs the same.
 	ProrationDate int64 `json:"proration_date"`
@@ -103,9 +105,7 @@ var (
 // smaller plan and fewer seats start at the end of the paid period, because the
 // owner has paid for the current ones until then.
 //
-// The plans are compared by what they include. Team with one seat costs less
-// than Pro, and a move to it still starts at once: the unused part of Pro is a
-// credit.
+// The plans are compared by what they include, not by their price.
 func (s StripeSubscription) startsAtOnce(plan Plan, seats int) bool {
 	if plan != s.Plan {
 		return slices.Index(planOrder, plan) > slices.Index(planOrder, s.Plan)
@@ -168,12 +168,7 @@ func (c *StripeClient) PreviewChange(ctx context.Context, req ChangeRequest) (Ch
 	p := ChangePreview{
 		Plan: req.Plan, Seats: ch.seats, AtOnce: ch.atOnce, StartsAt: ch.state.PeriodEnd,
 		Amount: price.Amount * int64(ch.seats), Currency: price.Currency,
-	}
-	if c.tax {
-		p.Tax = &ChangeTax{Known: true}
-		if p.Tax.Monthly, err = c.monthlyTax(ctx, ch.state.CustomerID, ch.priceID, ch.seats); err != nil {
-			return ChangePreview{}, err
-		}
+		MonthlyCredits: MonthlyAllowance(req.Plan, ch.seats),
 	}
 	if !ch.atOnce {
 		return p, nil
@@ -187,48 +182,29 @@ func (c *StripeClient) PreviewChange(ctx context.Context, req ChangeRequest) (Ch
 	p.DueNow, p.Credit = inv.AmountDue, max(-inv.Total, 0)
 	if inv.Total > 0 {
 		p.CreditUsed = inv.Total - inv.AmountDue
-		if p.Tax != nil {
-			p.Tax.Due = taxOf(inv)
-		}
 	}
+	p.CreditsNow = seatCredits(inv, ch.state.PeriodStart, ch.state.PeriodEnd)
 	return p, nil
 }
 
 // PreviewFirstPayment returns what a plan costs a workspace that pays for none:
-// the first month is due at once. customerID is "" for a workspace that Stripe
-// does not have.
-func (c *StripeClient) PreviewFirstPayment(ctx context.Context, customerID string, req ChangeRequest) (ChangePreview, error) {
+// the first month is due at once. The amounts are without VAT, which the payment
+// form adds for the address the owner enters there.
+func (c *StripeClient) PreviewFirstPayment(ctx context.Context, req ChangeRequest) (ChangePreview, error) {
 	price, err := c.Price(ctx, req.PriceID)
 	if err != nil {
 		return ChangePreview{}, err
 	}
-	amount := price.Amount * int64(req.Seats)
-	p := ChangePreview{
+	amount, credits := price.Amount*int64(req.Seats), MonthlyAllowance(req.Plan, req.Seats)
+	return ChangePreview{
 		Plan: req.Plan, Seats: req.Seats, AtOnce: true, StartsAt: time.Now().UTC().Truncate(time.Second),
-		DueNow: amount, Amount: amount, Currency: price.Currency,
-	}
-	if !c.tax {
-		return p, nil
-	}
-	p.Tax = &ChangeTax{}
-	if customerID == "" {
-		return p, nil
-	}
-	tax, err := c.monthlyTax(ctx, customerID, req.PriceID, req.Seats)
-	if errors.Is(err, ErrAddressNeeded) || errors.Is(err, ErrNoStripeCustomer) {
-		return p, nil
-	}
-	if err != nil {
-		return ChangePreview{}, err
-	}
-	p.Tax = &ChangeTax{Known: true, Due: tax, Monthly: tax}
-	p.DueNow += tax
-	return p, nil
+		DueNow: amount, Amount: amount, Currency: price.Currency, CreditsNow: credits, MonthlyCredits: credits,
+	}, nil
 }
 
 // changeInvoice returns the invoice of a change that starts at once.
 func (c *StripeClient) changeInvoice(ctx context.Context, ch changing, at time.Time) (*stripe.Invoice, error) {
-	inv, err := c.previewInvoice(ctx, &stripe.InvoiceCreatePreviewParams{
+	inv, err := c.sc.V1Invoices.CreatePreview(ctx, &stripe.InvoiceCreatePreviewParams{
 		Subscription: stripe.String(ch.state.ID),
 		SubscriptionDetails: &stripe.InvoiceCreatePreviewSubscriptionDetailsParams{
 			Items: []*stripe.InvoiceCreatePreviewSubscriptionDetailsItemParams{{
@@ -239,7 +215,7 @@ func (c *StripeClient) changeInvoice(ctx context.Context, ch changing, at time.T
 			ProrationBehavior: stripe.String("always_invoice"),
 			ProrationDate:     new(at.Unix()),
 		},
-	}, true)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("preview the change: %w", err)
 	}
@@ -275,13 +251,7 @@ func (c *StripeClient) ChangePlan(ctx context.Context, req ChangeRequest) (Payme
 	if inv.AmountDue != req.DueNow {
 		return PaymentOutcome{}, ErrPreviewOutdated
 	}
-	if inv.AmountDue > 0 && paymentMethodOf(ch.sub) == nil {
-		return PaymentOutcome{}, errChangeNoCard
-	}
 	if err := c.releaseSchedule(ctx, ch.sub); err != nil {
-		return PaymentOutcome{}, err
-	}
-	if err := c.taxSubscription(ctx, ch.state); err != nil {
 		return PaymentOutcome{}, err
 	}
 	params := &stripe.SubscriptionUpdateParams{
@@ -295,6 +265,12 @@ func (c *StripeClient) ChangePlan(ctx context.Context, req ChangeRequest) (Payme
 		ProrationDate:     new(req.ProrationDate.Unix()),
 	}
 	sub, err := c.sc.V1Subscriptions.Update(ctx, ch.state.ID, params)
+	// Stripe can have a card that it does not share, so a missing one is a reason
+	// only for a request that Stripe rejects, and not for a declined card.
+	if serr, ok := errors.AsType[*stripe.Error](err); ok && serr.Type == stripe.ErrorTypeInvalidRequest &&
+		inv.AmountDue > 0 && paymentMethodOf(ch.sub) == nil {
+		return PaymentOutcome{}, errChangeNoCard
+	}
 	if err != nil {
 		return PaymentOutcome{}, paymentError(err, "change the subscription")
 	}
@@ -314,9 +290,6 @@ func (c *StripeClient) ChangePlan(ctx context.Context, req ChangeRequest) (Payme
 // scheduleChange makes a change start at the end of the paid period.
 func (c *StripeClient) scheduleChange(ctx context.Context, ch changing) error {
 	if err := c.releaseSchedule(ctx, ch.sub); err != nil {
-		return err
-	}
-	if err := c.taxSubscription(ctx, ch.state); err != nil {
 		return err
 	}
 	schedule, err := c.sc.V1SubscriptionSchedules.Create(ctx, &stripe.SubscriptionScheduleCreateParams{
@@ -349,7 +322,6 @@ func (c *StripeClient) scheduleChange(ctx context.Context, ch changing) error {
 			},
 		},
 	}
-	c.taxSchedule(params)
 	if _, err := c.sc.V1SubscriptionSchedules.Update(ctx, schedule.ID, params); err != nil {
 		return errors.Join(fmt.Errorf("schedule the change: %w", err), c.release(ctx, schedule.ID))
 	}
