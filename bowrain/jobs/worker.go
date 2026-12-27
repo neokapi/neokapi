@@ -1466,9 +1466,7 @@ func resolveProvider(ctx context.Context, deps *WorkerDeps, job *TranslationJob)
 	if job.IsPlatformProvider() {
 		platform := activePlatform(ctx, job.WorkspaceID, deps.Platform, deps.PlatformResolver)
 		if platform == nil {
-			return nil, errors.New("platform provider not configured " +
-				"(set BOWRAIN_PLATFORM_PROVIDER + key for self-hosted/local, " +
-				"or BOWRAIN_OPENAI_ENDPOINT for Azure OpenAI)")
+			return nil, errNoPlatformProvider
 		}
 		// Measured steerability (EV-4): when the workspace has NOT pinned a
 		// model (customer model choice), prefer a fresh, qualifying measured
