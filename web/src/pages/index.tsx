@@ -247,7 +247,7 @@ export default function Home(): ReactNode {
                 }}
               >
                 {
-                  "kapi runs on your machine, without an account. {bowrain}, built on neokapi, shares a project's terms, decisions and reviews with a team and its agents."
+                  "kapi runs on your machine, without an account. To work as a team, connect the project to {bowrain}, which is built on neokapi. You review together there, and everyone, agents included, uses the same terms and decisions."
                 }
               </Translate>
             </p>
