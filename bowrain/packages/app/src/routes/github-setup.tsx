@@ -1082,8 +1082,10 @@ function RepoRow({
       {importPhase === "failed" && (
         <div className="mt-2" data-testid={`import-failed-${repo.full_name}`}>
           <ErrorNotice
-            error={importStatus.data?.errors[0] ?? importStatus.error ?? undefined}
+            error={importStatus.data?.errors[0] ? undefined : importStatus.error}
             title="The import failed"
+            // The server's reason is shown whole: its end tells what to do.
+            hint={importStatus.data?.errors[0]}
             variant="inline"
             data-testid={`import-error-${repo.full_name}`}
           />

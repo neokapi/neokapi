@@ -163,7 +163,9 @@ func (c *FileConnector) Configure(config map[string]string) error {
 func (c *FileConnector) Close() error { return nil }
 
 // Fetch reads files from the filesystem, parses them with format readers,
-// and returns ContentItems containing the extracted blocks.
+// and returns ContentItems containing the extracted blocks. It returns none of
+// them when a kapi.yaml that applies to one of the files has redaction rules
+// (RedactedSourceError).
 func (c *FileConnector) Fetch(ctx context.Context, opts platconn.FetchOptions) ([]*platconn.ContentItem, error) {
 	paths := opts.Paths
 	if len(paths) == 0 {
@@ -175,6 +177,10 @@ func (c *FileConnector) Fetch(ctx context.Context, opts platconn.FetchOptions) (
 		for _, item := range items {
 			paths = append(paths, item.Path)
 		}
+	}
+
+	if err := c.checkRedactionAbove(paths); err != nil {
+		return nil, err
 	}
 
 	var result []*platconn.ContentItem
@@ -190,6 +196,11 @@ func (c *FileConnector) Fetch(ctx context.Context, opts platconn.FetchOptions) (
 		if item != nil {
 			result = append(result, item)
 		}
+	}
+	// Another fetch of a repository can bring a newer commit into the checkout
+	// while this one reads it, with files that newer rules cover.
+	if err := c.checkRedactionAbove(paths); err != nil {
+		return nil, err
 	}
 	return result, nil
 }

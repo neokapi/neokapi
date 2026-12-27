@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/neokapi/neokapi/bowrain/connector"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/safehttp"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -17,14 +18,14 @@ import (
 // settle the job row.
 //
 // Failure policy: a missing connector config (removed between enqueue and
-// execution) is terminal, because retrying cannot help. Every fetch failure is
-// retried through the shared attempt budget (RetryOrFail): mid-deploy network
-// blips, forge hiccups and rate limits are the failures the durable queue
-// exists to absorb. They are indistinguishable from permanent config errors
-// in git's stringly output, and the bounded budget keeps a genuinely broken
-// clone from looping forever. The last failure is recorded on the connector
-// row (ForgeIngest does that), so the status path surfaces it while retries
-// run and after they exhaust.
+// execution) and a project with redaction rules are terminal, because retrying
+// cannot help. Every other fetch failure is retried through the shared attempt
+// budget (RetryOrFail): mid-deploy network blips, forge hiccups and rate limits
+// are the failures the durable queue exists to absorb. They are
+// indistinguishable from permanent config errors in git's stringly output, and
+// the bounded budget keeps a genuinely broken clone from looping forever. The
+// last failure is recorded on the connector row (ForgeIngest does that), so the
+// status path surfaces it while retries run and after they exhaust.
 //
 // At-least-once is safe here: the ingest is idempotent (see ForgeIngest), so a
 // sweeper resurrection or broker redelivery at worst re-fetches the same tree.
@@ -53,14 +54,7 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 			// race, not an operational failure. Record and stop.
 			slog.InfoContext(ctx, "forge ingest: connector removed before ingest ran; dropping job",
 				"job_id", job.ID, "connector", connectorID)
-			_, _ = deps.JobStore.FailJob(ctx, job.ID, epoch, "connector no longer exists")
-			// Announce here rather than by returning an error. The row says
-			// failed, so somebody has to hear about it. But this is a race,
-			// not an outage, and routing it through the loop's failure branch
-			// would file a normal removal in Sentry.
-			job.Status = StatusFailed
-			publishJobFailed(deps.EventBus, job, "connector no longer exists")
-			return nil
+			return stopIngest(ctx, deps, job, epoch, "connector no longer exists")
 		}
 		err = fmt.Errorf("load connector config: %w", err)
 		return retryOrFail(ctx, deps, job, epoch, err.Error(), err)
@@ -80,6 +74,9 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 		EventBus: deps.EventBus,
 	}
 	if err := ForgeIngest(ctx, ingestDeps, params); err != nil {
+		if _, ok := errors.AsType[*connector.RedactedSourceError](err); ok {
+			return stopIngest(ctx, deps, job, epoch, SyncErrorText(err))
+		}
 		return retryOrFail(ctx, deps, job, epoch, err.Error(), err)
 	}
 
@@ -88,6 +85,22 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 	}
 	slog.InfoContext(ctx, "forge ingest: completed",
 		"job_id", job.ID, "connector", connectorID, "project", job.ProjectID, "source", params.Source)
+	return nil
+}
+
+// stopIngest ends an ingest that no retry can help, for a cause that is no
+// fault of the server: the connector is gone, or the project has redaction
+// rules. It announces the failure itself and returns nil, because the worker
+// loop reports every error it gets to Sentry.
+func stopIngest(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64, reason string) error {
+	failed, err := deps.JobStore.FailJob(ctx, job.ID, epoch, reason)
+	if err != nil {
+		return fmt.Errorf("stop ingest: %w", err)
+	}
+	if failed {
+		job.Status = StatusFailed
+		publishJobFailed(deps.EventBus, job, reason)
+	}
 	return nil
 }
 

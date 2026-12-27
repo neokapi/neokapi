@@ -156,7 +156,8 @@ else waits. A job over the share stays in the queue and starts a little later.
 Bowrain sends the provider your texts and the reviewers' notes as they are stored,
 and removes nothing from them. A project whose `kapi.yaml` has a
 [redaction policy](https://neokapi.github.io/framework/redaction#redaction-and-a-connected-project)
-can't be pushed: kapi stops before it sends anything. The policy does not cover
+can't be pushed: kapi stops before it sends anything. A sync from GitHub or GitLab
+[stops too](/server/connectors/github#redaction-rules). The policy does not cover
 content from other connectors, or what a reviewer writes in a note.
 
 ## Content delivery {#content-delivery}

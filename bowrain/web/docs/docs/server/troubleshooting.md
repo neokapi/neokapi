@@ -90,6 +90,9 @@ cause, such as an expired sign-in or a site that cannot be reached. Correct it, 
 the sync again: Bowrain does not repeat a failed sync by itself. Only what changed is
 transferred. See [Connectors](/server/connectors).
 
+If the error is about redaction rules, see
+[A project with redaction rules](/server/connectors/github#redaction-rules).
+
 ### A translation is missing from the pull request {#a-translation-is-missing-from-the-pull-request}
 
 The pull request lists each file that was left out, with the reason. Usually the original is

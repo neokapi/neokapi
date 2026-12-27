@@ -3,12 +3,16 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/billing"
+	"github.com/neokapi/neokapi/bowrain/connector"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bloblocal "github.com/neokapi/neokapi/bowrain/storage/localblob"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -462,6 +466,20 @@ func TestFetchContextScanRepo_URLPolicy(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
+}
+
+// A repository a scan leaves out because of its redaction rules has that reason.
+// Any other cause has one text without internal detail.
+func TestContextScanRepoSkipReason(t *testing.T) {
+	stopped := &connector.RedactedSourceError{Manifest: "docs/kapi.yaml", At: "defaults.redaction"}
+	assert.Equal(t, "docs/kapi.yaml of the repository has redaction rules, and a scan sends text to an AI model without applying them",
+		contextScanRepoSkipReason(fmt.Errorf("fetch: %w", refusal.From(stopped))))
+
+	unread := &connector.RedactedSourceError{Manifest: "kapi.yaml", Unread: errors.New("line 3: secret words")}
+	assert.Equal(t, "Bowrain cannot read the redaction setting in kapi.yaml of the repository", contextScanRepoSkipReason(unread))
+
+	assert.Equal(t, "the repository could not be read (only public https repositories are readable)",
+		contextScanRepoSkipReason(errors.New("dial tcp 10.0.0.5:443")))
 }
 
 // TestGatherContextScanSources_BudgetCap: once earlier sources fill the gather

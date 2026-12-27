@@ -1,6 +1,10 @@
 package project
 
-import "fmt"
+import (
+	"fmt"
+
+	"gopkg.in/yaml.v3"
+)
 
 // A recipe declares a redaction policy in three places: `defaults.redaction`
 // for the project, `redaction:` on a collection for the files its items claim,
@@ -79,6 +83,25 @@ func (p *KapiProject) DeclaredRedactions() []ResolvedRedaction {
 	return out
 }
 
+// validateRedaction checks every redaction declaration of the recipe, in recipe
+// order.
+func (p *KapiProject) validateRedaction() error {
+	if err := p.Defaults.Redaction.validateAt("defaults.redaction"); err != nil {
+		return err
+	}
+	for i, c := range p.Collections {
+		if err := c.Redaction.validateAt(fmt.Sprintf("collections[%d].redaction", i)); err != nil {
+			return err
+		}
+		for j, item := range c.Content {
+			if err := item.Redaction.validateAt(fmt.Sprintf("collections[%d].content[%d].redaction", i, j)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func resolvedRedaction(spec *RedactionSpec, at string) ResolvedRedaction {
 	if !spec.Enabled {
 		return ResolvedRedaction{At: at}
@@ -113,4 +136,30 @@ func (p *KapiProject) RefuseRedactedPush() error {
 		return &RedactedPushError{At: declared[0].At}
 	}
 	return nil
+}
+
+// RedactionUnreadError reports a manifest whose redaction setting cannot be
+// read: the manifest does not parse, or a declaration is not valid.
+type RedactionUnreadError struct{ Err error }
+
+func (e *RedactionUnreadError) Error() string {
+	return "the redaction setting in " + RecipeFileName + " cannot be read: " + e.Err.Error()
+}
+
+func (e *RedactionUnreadError) Unwrap() error { return e.Err }
+
+// CheckManifestRedaction applies the rule of RefuseRedactedPush to a manifest
+// read as bytes, for a server that reads a project's files itself. It returns a
+// *RedactedPushError when a declaration turns a redaction policy on, and a
+// *RedactionUnreadError when the setting cannot be read. A fault elsewhere in a
+// manifest that parses is not reported: it leaves the setting readable.
+func CheckManifestRedaction(data []byte) error {
+	var p KapiProject
+	if err := yaml.Unmarshal(data, &p); err != nil {
+		return &RedactionUnreadError{Err: RecipeYAMLError(err)}
+	}
+	if err := p.validateRedaction(); err != nil {
+		return &RedactionUnreadError{Err: err}
+	}
+	return p.RefuseRedactedPush()
 }

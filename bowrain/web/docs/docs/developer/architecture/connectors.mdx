@@ -103,6 +103,18 @@ With the GitHub App, the server mints a short-lived token per installation
 and records which workspace each installation belongs to, so no repository
 token is stored.
 
+The server stores the text of a repository without redacting it. A connector that
+reads files therefore returns nothing from a project whose `kapi.yaml` declares
+redaction, or has a redaction declaration it cannot read. This is the rule a push
+stops at, from one function of the framework. The check is part of the read, so it
+covers every start of a sync: the first import, a webhook, a fetch by a person or
+through the API, and a context scan of a repository. It covers each `kapi.yaml` in the
+folder of a file or above it. The impact report of a pull request applies the same
+check to the head commit, and to the base branch for a `kapi.yaml` the pull request
+changes. Such a stop is final: the job is not repeated, and the next push starts a
+new one. Content that is already stored stays. The working copy of the repository, which
+the check reads, stays in the server's temporary directory as after any sync.
+
 ## Implementation pages {#implementation-pages}
 
 - [Connectors](/developer/connectors): the interfaces, the built-in connectors, the registry, writing a connector

@@ -3,11 +3,14 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/connector"
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
@@ -173,6 +176,37 @@ func TestForgeIngestJob_FetchFailureRetriesThenFails(t *testing.T) {
 
 	assert.Empty(t, bus.published(), "a failed ingest must not announce a push")
 	assert.Equal(t, 2, fetcher.callCount())
+}
+
+// A project with redaction rules stops the ingest at once. No retry can help,
+// the reason is on the connector and on the job, and the people responsible for
+// the workspace are told.
+func TestForgeIngestJob_RedactionRulesStopItAtOnce(t *testing.T) {
+	stopped := &connector.RedactedSourceError{Manifest: "kapi.yaml", At: "defaults.redaction"}
+	fetcher := &fakeIngestFetcher{err: fmt.Errorf("fetch from conn1: %w", refusal.From(stopped))}
+	deps, cfgs, bus := newIngestFixture(t, fetcher)
+	seedIngestConnector(t, cfgs)
+	ctx := t.Context()
+
+	job := NewForgeIngestJob("ws1", "conn1", "proj1", "forge-webhook")
+	require.NoError(t, deps.JobStore.CreateJob(ctx, job))
+	require.NoError(t, processJobWithDeps(ctx, deps, job.ID), "a person's own setting is no fault of the server")
+	assert.Equal(t, 1, fetcher.callCount())
+
+	got, err := deps.JobStore.GetJob(ctx, job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, StatusFailed, got.Status)
+	assert.Equal(t, stopped.Error(), got.Error)
+
+	cfg, err := cfgs.Get(ctx, "ws1", "conn1")
+	require.NoError(t, err)
+	assert.Equal(t, stopped.Error(), cfg.LastError, "the reason alone, without the name of the operation")
+	assert.True(t, cfg.LastSyncAt.IsZero())
+
+	published := bus.published()
+	require.Len(t, published, 1)
+	assert.Equal(t, platev.EventFlowFailed, published[0].Type, "no push is announced")
+	assert.Contains(t, published[0].Data["error"], "kapi.yaml has redaction rules")
 }
 
 func TestForgeIngestJob_ConnectorRemovedIsTerminal(t *testing.T) {

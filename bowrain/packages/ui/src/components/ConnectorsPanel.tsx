@@ -444,16 +444,20 @@ function ConnectorRow({
           count: res.items_fetched,
         }),
       );
-      // The panel's status is one batch entry, not a per-connector one, so the
-      // invalidation has to reach the whole workspace prefix.
-      void queryClient.invalidateQueries({
-        queryKey: ["connector-status", workspaceSlug],
-      });
     },
     onError: (e) => setActionError(errorMessage(e)),
+    // A fetch that failed changes the status too. The panel's status is one
+    // batch entry, not a per-connector one, so the invalidation has to reach
+    // the whole workspace prefix.
+    onSettled: () =>
+      void queryClient.invalidateQueries({ queryKey: ["connector-status", workspaceSlug] }),
   });
 
   const busy = fetchMutation.isPending;
+  // The status repeats the error of a fetch started here, which is shown once.
+  const problems = [...new Set([actionError, ...(status?.errors ?? [])])].filter(
+    (problem): problem is string => !!problem,
+  );
   const needsSecrets = (connector.needs_secrets ?? []).length > 0;
 
   return (
@@ -532,12 +536,19 @@ function ConnectorRow({
       )}
 
       {feedback && <p className="text-muted-foreground mt-3 text-xs">{feedback}</p>}
-      {actionError && (
-        <p className="text-destructive mt-3 flex items-start gap-1.5 text-xs">
+      {problems.map((problem) => (
+        <p
+          key={problem}
+          className="text-destructive mt-3 flex items-start gap-1.5 text-xs"
+          data-testid={`connector-error-${connector.id}`}
+        >
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          <span>{actionError}</span>
+          {/* The reason can quote a file. */}
+          <span className="min-w-0 break-words" data-sensitive="">
+            {problem}
+          </span>
         </p>
-      )}
+      ))}
 
       <ContentBrowserSheet
         open={browseOpen}

@@ -62,6 +62,10 @@ drafts the translations, and leaves what needs a person in
 [let new content wait](/server/staying-up-to-date#draft-at-once-or-wait) until you
 start a run yourself.
 
+A sync from GitHub or GitLab stops when the `kapi.yaml` of the project has
+[redaction rules](/server/connectors/github#redaction-rules), because Bowrain stores the
+text it reads. It stores nothing new, and the connector shows the reason.
+
 ## Take translations to a website or a design {#taking-translations-out}
 
 Bowrain only reads from WordPress, HubSpot and Figma. It changes nothing there. A

@@ -48,6 +48,8 @@ config := map[string]string{
 }
 ```
 
+`Fetch` returns a `RedactedSourceError`, and no content, when a `kapi.yaml` in the folder of a file or above it declares redaction (`project.CheckManifestRedaction`). The git and forge connectors read files through this one, so the check covers them. It runs before the files are read and again after, because another fetch can bring a newer commit into a shared checkout meanwhile.
+
 ### GitConnector {#gitconnector}
 
 Clone/pull repositories and discover resource files via glob patterns:

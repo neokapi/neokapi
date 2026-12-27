@@ -630,8 +630,7 @@ func gatherContextScanSources(ctx context.Context, deps *ContextScanWorkerDeps, 
 			// skip reason.
 			slog.WarnContext(ctx, "brand-scan repository source failed",
 				"job_id", jobID, "repo", label, "error", err)
-			skip(string(contextscan.SourceRepo), label,
-				"the repository could not be read (only public https repositories are readable)")
+			skip(string(contextscan.SourceRepo), label, contextScanRepoSkipReason(err))
 		} else if strings.TrimSpace(text) == "" {
 			skip(string(contextscan.SourceRepo), label, "no markdown documentation found in the repository")
 		} else {
@@ -640,6 +639,19 @@ func gatherContextScanSources(ctx context.Context, deps *ContextScanWorkerDeps, 
 	}
 
 	return sources, skipped
+}
+
+// contextScanRepoSkipReason tells a person why a scan left out a repository.
+func contextScanRepoSkipReason(err error) string {
+	stopped, ok := errors.AsType[*connector.RedactedSourceError](err)
+	switch {
+	case !ok:
+		return "the repository could not be read (only public https repositories are readable)"
+	case stopped.Unread != nil:
+		return "Bowrain cannot read the redaction setting in " + stopped.Manifest + " of the repository"
+	default:
+		return stopped.Manifest + " of the repository has redaction rules, and a scan sends text to an AI model without applying them"
+	}
 }
 
 // contextScanAddressLabel names a page or a repository by its address up to
