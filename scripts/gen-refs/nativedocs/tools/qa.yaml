@@ -183,7 +183,7 @@ parameters:
     description: Report target characters outside a character set encoding.
     help: |
       Reports a finding when the target contains a character that the encoding
-      named by `charset` cannot represent.
+      set in `charset` cannot represent.
     values: "`true` / `false` (default `false`)"
   charset:
     description: Character set encoding the target is checked against.

@@ -36,7 +36,7 @@ func NewConfigCmd(a *App) *cobra.Command {
 			"  ai.model      default model for the AI provider\n\n" +
 			"An explicit --provider/--model flag, inline config, or kapi.yaml " +
 			"default always overrides these.\n\n" +
-			"Installed plugins claim their own key namespaces, reached through the same\n" +
+			"Installed plugins have their own key namespaces, reached through the same\n" +
 			"subcommands (e.g. `kapi config set bowrain.server.url https://…`); there is no\n" +
 			"separate per-plugin config command. `kapi config list` shows every namespace.\n\n" +
 			"Fields of kapi.yaml use the positional form: with one argument the key is\n" +

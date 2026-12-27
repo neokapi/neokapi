@@ -20,11 +20,11 @@ The decision protocol every kapi hook follows:
 
   - a decision is JSON on stdout, and the exit code stays 0, because the assistant
     reads a non-zero exit as a broken hook rather than as a denial;
-  - a denial names the hook and carries a reason the assistant can act on;
+  - a denial contains the name of the hook and a reason the assistant can act on;
   - when the guard could not run at all (an unreadable or malformed payload, a
     session directory that cannot be entered, a project that will not load) the
     hook allows the operation and emits {"systemMessage":"…"} on stdout plus the
-    same warning on stderr, naming the hook. kapi hooks fail open, but an
+    same warning on stderr, with the name of the hook. kapi hooks fail open, but an
     unheard hook is never silent: a guard that never ran must not look like a
     guard that passed.
 

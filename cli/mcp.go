@@ -32,7 +32,7 @@ func NewMCPCmd(a *App, implName string) *cobra.Command {
                 found or a person changed), context_session_summary,
                 check_file, and read_blocks, apply_edits and describe_format,
                 which read a document's blocks, write change sets back with
-                its structure kept, and say what a format supports
+                its structure kept, and list what a format supports
   content       check_text, voice_check, voice_rewrite, term-check,
                 detect_format, redact
   translation   translate, up, up_plan, stats

@@ -30,8 +30,8 @@ Examples:
   kapi memory audit --batch <batch-id> --limit 50  # cap rows
 
 Use "kapi memory stats" for global content-memory metrics (entry counts, per-locale
-breakdown). Audit is narrow by design: it answers "what did this
-merge do?".
+breakdown). Audit is narrow by design: it shows what one merge
+did.
 `,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			batch, _ := cmd.Flags().GetString("batch")

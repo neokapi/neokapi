@@ -69,7 +69,7 @@ func TestUpPlan_PricesWhatTheRunDrafts(t *testing.T) {
 	require.NoError(t, err, out)
 	_, _, ai := runCounts(t, out)
 	assert.Equal(t, 3, ai, "one draft per locale for the unit the record declines: %s", out)
-	assert.Contains(t, out, "plan: drafting 3 block(s) the content memory does not answer · 0 recycled · 3 AI",
+	assert.Contains(t, out, "plan: drafting 3 block(s) with no match in the content memory · 0 recycled · 3 AI",
 		"the header says so before the tokens burn: %s", out)
 	assert.NotContains(t, out, "not priced")
 
@@ -90,7 +90,7 @@ func TestUpPlan_PricesWhatTheRunDrafts(t *testing.T) {
 	assert.Contains(t, out2, "3 AI", "and the header says so before the tokens burn: %s", out2)
 	assert.Contains(t, out2, "re-drafting 3 stale block(s)",
 		"every locale recorded what it translated, so the rewrite is drift in all three")
-	assert.NotContains(t, out2, "does not answer",
+	assert.NotContains(t, out2, "no match",
 		"drift is named as drift, not as a pairing the corpus happens not to hold")
 }
 
@@ -109,7 +109,7 @@ func TestUpPlan_WithNoStoreSaysWhatItCannotPrice(t *testing.T) {
 
 	out, err := runUp(t, demoProviderApp(t), proj, "--plan")
 	require.NoError(t, err, out)
-	assert.Contains(t, out, "3 block(s) not priced: the content memory does not answer them")
+	assert.Contains(t, out, "3 block(s) not priced: they have no match in the content memory")
 	assert.NotContains(t, out, "Nothing to do")
 
 	// The run creates the store first, so its own line leaves nothing open.

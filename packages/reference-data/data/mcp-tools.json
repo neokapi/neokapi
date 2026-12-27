@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T22:26:02Z",
+  "generatedAt": "2026-12-27T00:48:51Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -314,7 +314,7 @@
     },
     {
       "name": "context_impact",
-      "description": "Say what a proposed governance change would do, without making it: which collections it re-governs, how many approvals would go stale (their governing context would no longer match, so the staleness gate would fail them) and an estimate of the tokens re-drafting them would take. `kind` is move (collection, to), voice (product, voice) or term_rule (term, replacement, scope, locale). Nothing is written. Constraint changes are not evaluable yet.",
+      "description": "Show what a proposed governance change would do, without making it: which collections it re-governs, how many approvals would go stale (their governing context would no longer match, so the staleness gate would fail them) and an estimate of the tokens re-drafting them would take. `kind` is move (collection, to), voice (product, voice) or term_rule (term, replacement, scope, locale). Nothing is written. Constraint changes are not evaluable yet.",
       "surface": "explore",
       "params": [
         {
@@ -381,7 +381,7 @@
     },
     {
       "name": "context_lens",
-      "description": "Summarise one kind of node of the project, within the same `where` filters context_map takes. `lens` is terms (concepts sized by the blocks that use them, shaded by the blocks that break the term and open suggestions; group_by status), voices (voice profiles sized by the blocks each governs, shaded by check findings, failing tone rules and suggestions), people (people, agents and tools sized by the decisions each recorded, shaded by reviews waiting on them and their suggestions; group_by kind) or time (a strip of days or weeks sized by operations, counted by kind). Each tile's `ref` opens with context_neighbours. A measure the project cannot answer is named in `unavailable`.",
+      "description": "Summarise one kind of node of the project, within the same `where` filters context_map takes. `lens` is terms (concepts sized by the blocks that use them, shaded by the blocks that break the term and open suggestions; group_by status), voices (voice profiles sized by the blocks each governs, shaded by check findings, failing tone rules and suggestions), people (people, agents and tools sized by the decisions each recorded, shaded by reviews waiting on them and their suggestions; group_by kind) or time (a strip of days or weeks sized by operations, counted by kind). Each tile's `ref` opens with context_neighbours. A measure that is not available is listed in `unavailable`.",
       "surface": "explore",
       "params": [
         {
@@ -430,7 +430,7 @@
     },
     {
       "name": "context_map",
-      "description": "Lay the project's content out on its points (product and channel): block counts and health per point. Set `zoom` with `point` to lay one point out by document or by kind. A health measure the project cannot answer is named in `unavailable` rather than reported as zero.",
+      "description": "Lay the project's content out on its points (product and channel): block counts and health per point. Set `zoom` with `point` to lay one point out by document or by kind. A health measure that is not available is listed in `unavailable` rather than reported as zero.",
       "surface": "explore",
       "params": [
         {
@@ -626,7 +626,7 @@
           "name": "comments",
           "type": "boolean",
           "required": false,
-          "description": "answer for the comments in the file rather than its content"
+          "description": "return what applies to the comments in the file rather than its content"
         },
         {
           "name": "format",

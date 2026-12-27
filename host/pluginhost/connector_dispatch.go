@@ -219,9 +219,9 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.Force, "force", false, "re-upload everything, even unchanged blocks")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would be uploaded without sending it")
 		flags.StringVar(&call.Stream, "stream", "", "stream to push to (default: the checkout's branch or CI branch)")
-		flags.BoolVar(&call.Preview, "preview", false, "push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: name it with --stream or --pr (default: the pull or merge request of the CI job)")
+		flags.BoolVar(&call.Preview, "preview", false, "push the content only, into a preview stream over main, with AI drafting off unless the pull request has the bowrain:draft label: set it with --stream or --pr (default: the pull or merge request of the CI job)")
 		flags.StringVar(&call.PullRequest, "pr", "", "GitHub pull request a --preview is for, as a number or owner/repo#<n>; its overlay is pr/<n>")
-		flags.BoolVar(&call.ReplaceSettings, "replace-settings", false, "send the languages, rules and other project settings in kapi.yaml in place of the server's, also when this checkout never took those; --dry-run names what they replace")
+		flags.BoolVar(&call.ReplaceSettings, "replace-settings", false, "send the languages, rules and other project settings in kapi.yaml in place of the server's, also when this checkout never took those; --dry-run lists what they replace")
 	case "pull":
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
@@ -323,7 +323,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 
 	case "push":
 		if call.PullRequest != "" && !call.Preview {
-			return errors.New("--pr names the pull request of a --preview push, and this push is no preview")
+			return errors.New("--pr is for a --preview push, and this push is not a preview")
 		}
 		if call.ReplaceSettings {
 			if call.Preview {
@@ -569,12 +569,12 @@ func resolveBundle(call *SourceConnectorCall) error {
 		return nil
 	}
 	if call.At != "" {
-		return errors.New("kapi pull did not run: --bundle and --at name two different sets of translations; give one")
+		return errors.New("kapi pull did not run: --bundle and --at are two different sets of translations; give one")
 	}
 	if call.Bundle == "latest" {
 		base := os.Getenv(BundleBaseEnvVar)
 		if base == "" {
-			return fmt.Errorf("kapi pull did not run: --bundle latest reads the stream's latest publication under the project's delivery root %s names, and it is not set. Set it, or give --bundle the root URL", BundleBaseEnvVar)
+			return fmt.Errorf("kapi pull did not run: --bundle latest reads the stream's latest publication under the project's delivery root, set in %s, and it is not set. Set it, or give --bundle the root URL", BundleBaseEnvVar)
 		}
 		call.Bundle = base
 	}
@@ -758,7 +758,7 @@ func printPushExtras(resp *pb.PushResponse) {
 		}
 	}
 	if in := resp.GetIngest(); in == connector.IngestQueued || in == connector.IngestUnknown {
-		fmt.Println("the server has not said yet that it applied this push. `kapi status` shows what became of it")
+		fmt.Println("the server has not confirmed yet that it applied this push. `kapi status` shows what became of it")
 	}
 	if a, r := resp.GetConceptsApplied(), resp.GetConceptRelationsApplied(); a > 0 || r > 0 {
 		fmt.Printf("applied %d concept edit(s) and %d relation edit(s) directly\n", a, r)
@@ -791,6 +791,6 @@ func printPullExtras(resp *pb.PullResponse) {
 	}
 	if d := resp.GetGovernanceDiverged(); len(d) > 0 {
 		fmt.Printf("the server governs these collections differently from this project's kapi.yaml: %s\n", strings.Join(d, ", "))
-		fmt.Println("kapi.yaml still decides locally. Reconcile them there rather than by pulling")
+		fmt.Println("kapi.yaml still applies locally. Reconcile them there rather than by pulling")
 	}
 }

@@ -105,7 +105,7 @@ func TestRedactAtIngest_Boundaries(t *testing.T) {
 		spec := &project.RedactionSpec{Enabled: true, Rules: "rules.yaml"}
 		err := RedactAtIngest(t.Context(), blocks, spec, t.TempDir(), "", "en")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "somewhere to keep the originals")
+		assert.Contains(t, err.Error(), "does not redact without a place to keep the originals")
 	})
 }
 

@@ -31,7 +31,7 @@ Each suggestion is filed as suggested by kapi and waits for you in "kapi context
 Checks report it and none fails on it until you keep it. Nothing else is
 written: not kapi.yaml, not a rules file. Without --ai no AI model is used.
 
---ai then asks the connected AI model about the same blocks, through
+--ai then sends the same blocks to the connected AI model, through
 term-extract and voice-infer, and files what it proposes the same way: the
 terms in the files, and voice measures such as how the reader is addressed
 and how long the sentences are. A term is filed only when it appears in two
@@ -39,12 +39,12 @@ or more blocks exactly as the model wrote it. In a project that binds
 a voice, no voice measures are filed. These suggestions are filed as
 suggested by kapi with the model's name. Without --ai the command needs no network; with it,
 kapi reaches the model's provider. With no AI provider configured, or no key
-for the one configured, --ai refuses before anything is filed; "kapi models
+for the one configured, --ai fails before anything is filed; "kapi models
 setup" connects one.
 
 Running it again files nothing new. A suggestion you dropped stays dropped,
 and one the files have changed is filed again as it now stands. --dry-run
-prints what it would file and records nothing; with --ai it still asks the
+prints what it would file and records nothing; with --ai it still calls the
 model.`,
 		Example: "  kapi context suggest\n" +
 			"  kapi context suggest --dry-run\n" +
@@ -80,7 +80,7 @@ model.`,
 		},
 	}
 	cmd.Flags().Bool("dry-run", false, "print what would be filed and record nothing")
-	cmd.Flags().Bool("ai", false, "then ask the connected AI model and file what it proposes")
+	cmd.Flags().Bool("ai", false, "then send the blocks to the connected AI model and file what it proposes")
 	AddProjectFlag(cmd)
 	return cmd
 }

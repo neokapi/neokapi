@@ -33,7 +33,7 @@ func NewInspectCmd(a *App) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:     "inspect [flags] [FILE...]",
-		Short:   "Read any format into content blocks, with the references and revisions an edit names",
+		Short:   "Read any format into content blocks, with the references and revisions for an edit",
 		GroupID: "advanced",
 		Long: `Read each file into one record per content block. Any format, whether a Word
 document, a JSON catalog, Markdown or HTML, yields the same shape, so an agent
@@ -59,11 +59,11 @@ apply:
   visibility  hidden for text the file does not show, such as a hidden
               sheet, column, row or slide
 
-Inside a project (the one -p names, or the one found from the working
-directory) a file is named by its project-relative path and read with the
-format and configuration kapi.yaml binds, and each declared translation is
-listed among the editions. A file outside the project is named by its absolute
-path. A bilingual file whose reader has to be told the language of the
+Inside a project (the one set with -p, or the one found from the working
+directory), "doc" is the project-relative path of the file, kapi reads it with
+the format and configuration in kapi.yaml, and each declared translation is
+listed among the editions. For a file outside the project, "doc" is its
+absolute path. A bilingual file whose reader needs the language of the
 translation it holds, such as a PO catalog, lists it with --target-lang. A
 source file whose comments are what kapi edits in it lists each comment, keyed
 as kapi check reports it (func/Parse).

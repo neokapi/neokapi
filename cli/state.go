@@ -82,8 +82,8 @@ The work directory is rebuilt here rather than taken, and the state directory
 the files came from is removed once they are in place and read back.
 
 kapi takes only this project's state. State recorded for another project is
-refused, so one project's vault and server sign-in stay out of another
-project's checkout. When kapi's record cannot say which project the state
+rejected, so one project's vault and server sign-in stay out of another
+project's checkout. When kapi's record does not show which project the state
 belongs to (an earlier kapi recorded it, or a kapi.yaml has no id), the vault and
 the sync state stay where they are unless --same-project is given. The sync
 state is bound to one server project, and comes across only to a kapi.yaml that
@@ -114,8 +114,8 @@ connects to that project; to a kapi.yaml that connects to none, only with
 		Use:   "path",
 		Short: "Print the directory that holds the checkout's state",
 		Long: `Print the directory that holds the checkout's own state. With --json the
-answer also names the parse cache directory, parse_cache: work/cache/docs in
-the state directory, or the directory KAPI_PARSE_CACHE_DIR names.
+output also has the parse cache directory, parse_cache: work/cache/docs in
+the state directory, or the directory set in KAPI_PARSE_CACHE_DIR.
 
 A CI workflow caches the parse cache only. It sets KAPI_PARSE_CACHE_DIR to a
 fixed directory and caches that, because the state directory changes with

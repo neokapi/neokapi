@@ -22,17 +22,17 @@ each such version as a conflict with its write and the command that settles it.
 stands, block by block, through the same checks kapi apply runs: a block the
 version added is added, one it removed is removed, and one whose text it
 changed takes the change. A block the document changed too is left for you,
-and kapi status lists it; a set_content to it through kapi apply decides it,
-keeping the current wording included. --discard WRITE drops the version and
+and kapi status lists it; a set_content to it through kapi apply settles it,
+also when it keeps the current wording. --discard WRITE drops the version and
 keeps the document as it stands, and after a rebase it keeps the current
 wording of every block left.
 
-DOC names the document as kapi status prints it (work.kpz!guide.md). Quote it
+DOC is the document as kapi status prints it (work.kpz!guide.md). Quote it
 in a shell that expands "!".
 
-Exit status: 0 when the version was settled or rebased; 2 when DOC names no
+Exit status: 0 when the version was settled or rebased; 2 when DOC is not a
 document of a .kpz or WRITE is not a version that did not land; 3 when the
-rebase's changes were refused, and nothing was settled.`,
+rebase's changes were rejected, and nothing was settled.`,
 		Example: `  kapi status
   kapi resolve 'work.kpz!guide.md' --rebase <write from kapi status>
   kapi resolve 'work.kpz!guide.md' --discard <write from kapi status>
@@ -43,8 +43,8 @@ rebase's changes were refused, and nothing was settled.`,
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&rebase, "rebase", "", "carry the version WRITE names over onto the document as it stands")
-	f.StringVar(&discard, "discard", "", "drop the version WRITE names and keep the document as it stands")
+	f.StringVar(&rebase, "rebase", "", "carry the version WRITE over onto the document as it stands")
+	f.StringVar(&discard, "discard", "", "drop the version WRITE and keep the document as it stands")
 	AddProjectFlag(cmd)
 	return cmd
 }

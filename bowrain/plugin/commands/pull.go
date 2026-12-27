@@ -44,7 +44,7 @@ terminology offline against the same governed vocabulary.
 Pull first reads the project's context: the rules, notes and decisions other
 members shared through the server. It then rewrites the project's rules files
 (.kapi/rules.md and the files beside it) when the context changed them, and
-names each file it wrote. When the context cannot be read, pull says why and
+lists each file it wrote. When the context cannot be read, pull prints why and
 goes on with the context this machine read last. --dry-run, --at and --bundle
 read no context.
 
@@ -60,7 +60,7 @@ tries them again on every later pull of their language. --fail-on-unwritten
 makes a pull that could not write one exit 1.
 
 Before a translation is written, pull checks it against its source: it must
-carry the source's inline codes and the plural or select it chooses by, its
+carry the source's inline codes, the argument of its plural or select, its
 placeholders, and its tags, links and template actions, and an ICU message
 must still parse. A translation may open a plural on an argument its source
 holds as a plain placeholder, and a plural may write only the forms its
@@ -82,21 +82,21 @@ machine's other one. Pull counts these too (rule "approved"). It writes the
 server's once somebody approves it or edits it there, or the source changes.
 
 So does a translation the server never had, such as one written in the file by
-hand (rule "unsent"). Pull asks the server about a hash of the wording. Enter
+hand (rule "unsent"). Pull sends the server a hash of the wording to check this. Enter
 the wording on the server to keep it, or remove it from the file and pull again
 to get the server's.
 
-When the server cannot be reached, or answers with a 5xx error, pull writes
+When the server cannot be reached, or returns a 5xx error, pull writes
 the translations of the last pull that reached it, through the same checks.
 With none recorded it writes nothing and every file keeps what it held. Pull
-says which it wrote ("level" in --json: live, last-known or source) and exits
-0; --fail-on-unwritten makes a pull that wrote none exit 1. --last-known names
-the file the last known translations are kept in, for a build to cache.
+shows which it wrote ("level" in --json: live, last-known or source) and exits
+0; --fail-on-unwritten makes a pull that wrote none exit 1. --last-known sets
+the file for the last known translations, for a build to cache.
 
 --bundle pulls the translations a published bundle holds, and reads nothing
 from the server: a build reads them from the delivery host, and needs no
 credentials for a public project. "latest" reads the stream's latest
-publication under the project's delivery root KAPI_BUNDLE_BASE names
+publication under the project's delivery root, set in KAPI_BUNDLE_BASE
 (<delivery host>/content/<workspace id>/<project id>); a root URL reads it
 under that root; a pointer or manifest URL or path reads that publication.
 Every record set is verified against its digest, and each translation goes
@@ -115,12 +115,12 @@ func runPull(cmd *cobra.Command, args []string) error {
 	}
 
 	if pullBundle != "" && pullAt != "" {
-		return errors.New("--bundle and --at name two different sets of translations; give one")
+		return errors.New("--bundle and --at are two different sets of translations; give one")
 	}
 	if pullBundle == "latest" {
 		base := os.Getenv(pluginhost.BundleBaseEnvVar)
 		if base == "" {
-			return fmt.Errorf("--bundle latest reads the stream's latest publication under the project's delivery root %s names, and it is not set", pluginhost.BundleBaseEnvVar)
+			return fmt.Errorf("--bundle latest reads the stream's latest publication under the project's delivery root, set in %s, and it is not set", pluginhost.BundleBaseEnvVar)
 		}
 		pullBundle = base
 	}

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T22:56:23Z",
+  "generatedAt": "2026-12-27T00:48:51Z",
   "kind": "tool",
   "entries": [
     {
@@ -2532,7 +2532,7 @@
           },
           "check_charset": {
             "description": "Report target characters outside a character set encoding.",
-            "help": "Reports a finding when the target contains a character that the encoding\nnamed by `charset` cannot represent.\n",
+            "help": "Reports a finding when the target contains a character that the encoding\nset in `charset` cannot represent.\n",
             "values": "`true` / `false` (default `false`)"
           },
           "check_code_difference": {

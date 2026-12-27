@@ -34,7 +34,7 @@ func NewUpCmd(a *App) *cobra.Command {
 		GroupID: "work",
 		Args:    cobra.NoArgs,
 		Long: `Bring the project up to date: kapi.yaml declares the languages, the flow, and
-the gates that decide shippable; kapi up runs the project's default flow
+the gates a language has to pass to ship; kapi up runs the project's default flow
 (defaults.flow) over every target language, looping until every gated locale is
 shippable or waits for review.
 
@@ -62,16 +62,16 @@ target-language files. Under 'defaults.materialize: on-converge' (or the
 into a run-local tree, and only a locale whose gated collections are all shippable
 has its files written where kapi.yaml points, and the files of a locale
 waiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to
-'kapi merge' and claims no gate.
+'kapi merge' and applies no gate.
 
 In a project connected to a server (a kapi.yaml with a server: block) the work
 happens on the Bowrain server by default, through the bowrain plugin, with your
 organization's keys, content memory and terms. This command pushes local
 changes, shows the server's progress, and pulls the translations it made.
 --local does the work on this machine and pushes the results when it ends.
-Without a bowrain plugin that reads the server: block, up fails and names the
+Without a bowrain plugin that reads the server: block, up fails and prints the
 version to install; --local then works here and pushes nothing. --server fails in
-a project with no server: block. The first line says where the work happens
+a project with no server: block. The first line shows where the work happens
 whenever kapi.yaml connects to a server. Without that block, up works on this
 machine alone.
 
@@ -89,7 +89,7 @@ gates (e.g. before a release tag).
 --passes 1 runs a single pass (the behavior of the bare 'kapi run');
 --passes N caps the loop at N passes.
 
---recycle-only fills the targets the content memory answers exactly and
+--recycle-only fills the targets with an exact match in the content memory and
 stops: one pass, no provider calls. Near matches and the rest of the work wait
 for a full run. Kapi Desktop runs the same pass when it reads a project's
 files.

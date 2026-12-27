@@ -21,9 +21,9 @@ func newContextNeighboursCmd(a *App) *cobra.Command {
 		Long: `List the one-step links of one node of the project's context graph, one shelf
 per kind of connection, each with its count and the first few items.
 
-A node is named kind:id:
+Write a node as kind:id:
 
-  block:<content key>      a block, as the other answers name it
+  block:<content key>      a block, as in the other answers
   concept:<id>             a concept in the terms store (term:<id> works too)
   point:<profile/channel>  a point; point: alone is the project default
   collection:<name>        a collection kapi.yaml declares
@@ -33,7 +33,7 @@ A node is named kind:id:
   person:<actor>           a person who recorded decisions
 
 The text output is a summary. --json gives every shelf with its page of items,
-and each item's ref is a node you can ask about next.`,
+and each item's ref is a node you can pass to the next call.`,
 		Example: "  kapi context neighbours term:c-memory\n" +
 			"  kapi context neighbours point:support/docs\n" +
 			"  kapi context neighbours concept:c-memory --relation used_in --offset 10 --json",
@@ -130,8 +130,8 @@ can be grouped by next.
   time     a strip of days, or weeks with --period week, sized by the
            operations on each and counted by kind
 
-A health measure the project cannot answer is listed as not shown, never as
-zero. The text output shows the largest tiles; --json lists every tile.`,
+A health measure that is not available for the project is listed as not shown,
+never as zero. The text output shows the largest tiles; --json lists every tile.`,
 		Example: "  kapi context map\n" +
 			"  kapi context map support/docs\n" +
 			"  kapi context map support/docs --by kind --json\n" +

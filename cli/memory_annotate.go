@@ -16,7 +16,7 @@ func newMemoryAnnotateCmd(a *App) *cobra.Command {
 Each occurrence of the text, in every language of an entry, becomes an entity
 placeholder of the given type, and the entry records the entity once with its
 wording in each language. A lookup can then match the entry for content that
-names a different entity of the same type in the same place.
+has a different entity of the same type in the same place.
 
 With no --entry, every entry whose text contains the text is annotated.
 Inside a project, each new entity is linked to the concept in the project's

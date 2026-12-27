@@ -38,15 +38,15 @@ suggestions disagree, or apply a rule more widely than where it was seen.
 A term or a voice that you and another member both changed comes first. You
 choose your version or theirs, and kapi push sends nothing until you have.
 
-Checks keep reporting a suggestion until someone answers it, so nothing here
+Checks keep reporting a suggestion until someone decides it, so nothing here
 has to be cleared.
 A rule you keep is in force from then on: checks fail on it unless it is
 advisory. Dropping a rule already in force takes it back out.
 
-In a terminal, review asks about each suggestion in turn. Elsewhere it lists
+In a terminal, review shows each suggestion in turn. Elsewhere it lists
 what is waiting, with the id each decision takes:
 
-  --keep <id>        keep a suggestion (repeatable); --use changes what it says
+  --keep <id>        keep a suggestion (repeatable); --use changes its wording
   --drop <id>        drop a suggestion or a rule (repeatable)
   --choose <id>      choose one side where two suggestions disagree, or one
                      version of what you and another member both changed
@@ -109,10 +109,10 @@ never in the project. --peek leaves it where it is.`,
 				return output.Print(cmd, res)
 			}
 			if of != "" {
-				return errors.New("--of says which term or voice --choose is about: name a version with --choose")
+				return errors.New("--of picks one term or voice for --choose: give a version with --choose")
 			}
 			if widenTo != "" || use != "" || cmd.Flags().Changed("advisory") || validFrom != "" || validTo != "" {
-				return errors.New("--widen-to, --use, --advisory, --valid-from and --valid-to change what --keep names: name it with --keep")
+				return errors.New("--widen-to, --use, --advisory, --valid-from and --valid-to change a kept suggestion: give it with --keep")
 			}
 
 			peek, _ := cmd.Flags().GetBool("peek")
@@ -148,7 +148,7 @@ never in the project. --peek leaves it where it is.`,
 	cmd.Flags().String("choose", "", "choose this side where two suggestions disagree, or this version of what two people changed")
 	cmd.Flags().String("of", "", "with --choose: only this term or voice, by id, where the version changed several")
 	cmd.Flags().String("widen-to", "", "with --keep: apply it more widely: \"project\", \"workspace\", or a part of where it was seen")
-	cmd.Flags().String("use", "", "with one --keep or --choose: change what the rule says to write instead")
+	cmd.Flags().String("use", "", "with one --keep or --choose: change the form writers should use instead")
 	cmd.Flags().Bool("advisory", false, "with --keep: make the rule report without failing a check (--advisory=false makes it fail)")
 	cmd.Flags().String("valid-from", "", "with --keep: the rule holds from this date (2006-01-02) or instant on")
 	cmd.Flags().String("valid-to", "", "with --keep: the rule holds until this date (2006-01-02) or instant, not including it")

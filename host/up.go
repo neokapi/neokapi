@@ -60,9 +60,9 @@ func formatPlanLine(plan UpPlanOutput) string {
 			return "plan: every language is up to date, so this run drafts nothing and verifies gates" + aside
 		}
 		if aside != "" {
-			return "plan: every block it could read has a committed target the content memory answers, so this run verifies gates" + aside
+			return "plan: every block it could read has a committed target with a match in the content memory, so this run verifies gates" + aside
 		}
-		return "plan: every block has a committed target the content memory answers, so this run verifies gates"
+		return "plan: every block has a committed target with a match in the content memory, so this run verifies gates"
 	}
 	// The kinds of work the run will do, then what it costs. Each kind is named
 	// on its own. A stale unit holds a translation of an earlier source, and
@@ -91,7 +91,7 @@ func formatPlanLine(plan UpPlanOutput) string {
 		if !plan.FlowDrafts {
 			doing = ""
 		}
-		work = append(work, fmt.Sprintf("%s%d block(s) the content memory does not answer", doing, t.Unanswered))
+		work = append(work, fmt.Sprintf("%s%d block(s) with no match in the content memory", doing, t.Unanswered))
 	}
 	// Stored AI translations are named the way the run's own per-locale line
 	// names them, and only when there are any: a run that serves nothing from
@@ -143,10 +143,10 @@ func AddUpFlags(cmd Command) {
 	cmd.Flags().Int("jobs", 0, "how many languages to catch up concurrently per pass (0 = defaults.jobs in kapi.yaml, else 4)")
 	cmd.Flags().Bool("no-extract", false, "skip the pre-pass source-drift check and block-store re-extraction")
 	cmd.Flags().Bool("no-checks", false, "skip the bound checks in the loop (produced blocks count as translated even when failing guardrails)")
-	cmd.Flags().Bool("recycle-only", false, "fill only the targets the content memory answers exactly, in one pass, with no provider calls")
+	cmd.Flags().Bool("recycle-only", false, "fill only the targets with an exact match in the content memory, in one pass, with no provider calls")
 	cmd.Flags().Bool("materialize", false, "after the loop, write target-language files from the project store for every shippable locale (forces defaults.materialize: on-converge)")
 	cmd.Flags().Bool("pre-review", false, "after the run, have the AI review tool score each translation awaiting review; a score is advisory and never approves a block")
-	cmd.Flags().String(redraftFlag, "", "what to do with stored AI translations made with an older prompt: keep (serve them) or redraft (translate them again); unset asks at a terminal and keeps elsewhere")
+	cmd.Flags().String(redraftFlag, "", "what to do with stored AI translations made with an older prompt: keep (serve them) or redraft (translate them again); unset prompts at a terminal and keeps elsewhere")
 	cmd.Flags().Bool("plan", false, "dry run: report pending work, content-memory leverage, and a token estimate per (collection, locale), with no provider calls and no writes")
 	cmd.Flags().Bool("json", false, "output the structured result as JSON")
 }

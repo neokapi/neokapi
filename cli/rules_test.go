@@ -210,7 +210,7 @@ func TestRulesDecidesByFlag(t *testing.T) {
 	assert.Equal(t, "dropped", statusOf(t, a, recipe, other), "dropping a kept rule takes it back out")
 
 	_, err := runRules(t, a, nil, "rules", "--use", "Sign In", "-p", recipe)
-	require.ErrorContains(t, err, "--use and --advisory change what --keep or --choose names")
+	require.ErrorContains(t, err, "--use and --advisory change a kept rule")
 
 	// The two rules are the kept name and "editor": dropping the editor rule
 	// took "redactor" out of the terms store and left the concept's preferred
