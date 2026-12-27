@@ -1642,6 +1642,8 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/ReviewRuns.tsx" \
 	--src "src/components/RuleExamples.tsx" \
 	--src "src/components/RunEditor.tsx" \
+	--src "src/components/Skeleton.tsx" \
+	--src "src/components/Spinner.tsx" \
 	--src "src/components/SplitLayout.tsx" \
 	--src "src/components/SwipeCard.tsx" \
 	--src "src/components/RunText.tsx" \

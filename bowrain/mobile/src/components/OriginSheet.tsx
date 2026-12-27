@@ -7,7 +7,7 @@ import type { ContextCard, ContextOrigin, ContextOriginPage } from "@neokapi/bow
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { memo, useCallback, useState, type ComponentProps } from "react";
-import { ActivityIndicator, FlatList, Modal, Pressable, Text, View } from "react-native";
+import { FlatList, Modal, Pressable, Text, View } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
@@ -21,6 +21,7 @@ import { SafeAreaView } from "./SafeArea";
 import { useOnline } from "../lib/online";
 import { useReadState } from "../lib/readState";
 import { MoreRows, QueryState } from "./List";
+import { ButtonSpinner } from "./Spinner";
 
 export interface OriginSheetProps {
   /** The card the sheet was opened from; null closes the sheet. */
@@ -249,7 +250,7 @@ export function OriginSheetBody({
         contentContainerClassName="gap-2 px-5 pb-8"
         ListEmptyComponent={
           read !== "ready" ? (
-            <QueryState query={items} size="inline" />
+            <QueryState query={items} shape="text-cards" size="inline" />
           ) : (
             <Text className="text-muted-foreground text-sm">
               Nothing it brought in is a card in this project.
@@ -263,11 +264,13 @@ export function OriginSheetBody({
             <Pressable
               testID="origin-more"
               accessibilityRole="button"
+              accessibilityLabel={items.isFetchingNextPage ? t("Show more") : undefined}
+              accessibilityState={{ busy: items.isFetchingNextPage }}
               onPress={() => void items.fetchNextPage()}
               className="items-center py-3"
             >
               {items.isFetchingNextPage ? (
-                <ActivityIndicator />
+                <ButtonSpinner />
               ) : (
                 <Text className="text-primary text-sm font-semibold">Show more</Text>
               )}

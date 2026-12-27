@@ -158,7 +158,11 @@ export default function PinnedCollectionScreen() {
         refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
         {!col ? (
-          <QueryState query={pinned} empty={t("This collection is no longer there")} />
+          <QueryState
+            query={pinned}
+            shape="detail"
+            empty={t("This collection is no longer there")}
+          />
         ) : (
           <>
             <View className="gap-2 px-5">
@@ -306,7 +310,9 @@ export default function PinnedCollectionScreen() {
                     )}
                   </>
                 ) : (
-                  <QueryState query={batch} />
+                  <View className="py-3">
+                    <QueryState query={batch} shape="lines" size="section" />
+                  </View>
                 )}
               </View>
             ) : null}

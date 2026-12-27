@@ -233,7 +233,7 @@ function TermBody({
             <Text className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
               Every language
             </Text>
-            <QueryState query={concept} size="inline" />
+            <QueryState query={concept} shape="lines" size="inline" />
             {[...languages.entries()].map(([lang, list]) => (
               <View key={lang} testID={`term-lang-${lang}`} className="gap-1">
                 <Text className="text-muted-foreground text-xs font-semibold">{lang}</Text>

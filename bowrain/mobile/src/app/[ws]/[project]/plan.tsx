@@ -212,7 +212,7 @@ export default function ReviewPlanScreen() {
     return (
       <View className="bg-background flex-1">
         <Stack.Screen options={{ title: t("Review plan") }} />
-        <QueryState query={plan} size="screen" />
+        <QueryState query={plan} shape="cards" size="screen" />
       </View>
     );
   }

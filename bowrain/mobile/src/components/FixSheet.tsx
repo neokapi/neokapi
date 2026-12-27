@@ -15,18 +15,9 @@ import {
   type FixReason,
 } from "@neokapi/bowrain-client";
 import type { Run } from "@neokapi/kapi-format";
-import { skipToken, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { hashKey, skipToken, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
-import {
-  ActivityIndicator,
-  BackHandler,
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { BackHandler, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { SafeAreaView } from "./SafeArea";
 
@@ -36,6 +27,8 @@ import { editable, fromSegments, RunEditor, toSegments, type Segment } from "./R
 import { markBusy } from "../lib/busy";
 import { RunText } from "./RunText";
 import { Section } from "./Section";
+import { Skeleton } from "./Skeleton";
+import { ButtonSpinner } from "./Spinner";
 import { fixKindLabel, reasonLabel } from "../lib/labels";
 import { MAX_DECISION_NOTE } from "@neokapi/contract-types";
 import { useOnline } from "../lib/online";
@@ -80,6 +73,13 @@ interface Draft {
 
 const draftFor = (mode: Draft["mode"]): Draft => ({ mode, ai: false, segments: null, note: "" });
 
+/** The query key of the ready-made fixes for a card, with a rewrite or without. */
+const fixesKey = (card: DeckCard | null, reason: FixReason | undefined, ai: boolean) =>
+  ["fixes", card?.key ?? null, card?.targetRevision, reason ?? "", ai] as const;
+
+const sameFixes = (a: readonly unknown[] | undefined, b: readonly unknown[]) =>
+  a !== undefined && hashKey(a) === hashKey(b);
+
 export function FixSheet({
   card,
   loadFixes,
@@ -101,9 +101,13 @@ export function FixSheet({
   }
   const { reason, ai } = draft;
   const fixes = useQuery({
-    queryKey: ["fixes", key, card?.targetRevision, reason ?? "", ai],
+    queryKey: fixesKey(card, reason, ai),
     queryFn: card ? ({ signal }) => loadFixes(card, reason, ai, signal) : skipToken,
     enabled: draft.mode === "fix",
+    // A rewrite adds to the fixes for the same text and reason, so they stay
+    // in place while it is written.
+    placeholderData: (before, query) =>
+      ai && sameFixes(query?.queryKey, fixesKey(card, reason, false)) ? before : undefined,
     // An offline reviewer still edits and rejects; fixes need the server.
     retry: false,
   });
@@ -182,6 +186,8 @@ function FixSheetBody({
 
   const online = useOnline();
   const read = useReadState(fixes);
+  // The fixes of the sheet stay while the server writes a rewrite.
+  const writing = ai && fixes.isPlaceholderData;
   const edited = segments ? fromSegments(segments) : null;
 
   return (
@@ -236,8 +242,8 @@ function FixSheetBody({
 
         {rejecting ? null : (
           <Section title="Ready-made fixes">
-            {read === "loading" || (read === "failed" && fixes.isFetching) ? (
-              <ActivityIndicator />
+            {read === "loading" && !fixes.data ? (
+              <Skeleton shape="text-cards" inset={false} />
             ) : null}
             {read === "away" ? (
               <Text testID="fix-away" className="text-muted-foreground">
@@ -275,15 +281,20 @@ function FixSheetBody({
                 {n}
               </Text>
             ))}
-            {fixes.data && !ai && online ? (
+            {fixes.data && (!ai || writing) && online ? (
               <Pressable
                 testID="fix-ask-ai"
                 accessibilityRole="button"
                 accessibilityHint="Uses AI credits."
+                accessibilityState={{ disabled: writing, busy: writing }}
+                disabled={writing}
                 onPress={() => onDraft({ ai: true })}
                 className="gap-0.5"
               >
-                <Text className="text-primary text-base">Suggest a rewrite</Text>
+                <View className="flex-row items-center gap-2">
+                  <Text className="text-primary text-base">Suggest a rewrite</Text>
+                  {writing ? <ButtonSpinner /> : null}
+                </View>
                 <Text className="text-muted-foreground text-xs">Uses AI credits.</Text>
               </Pressable>
             ) : null}

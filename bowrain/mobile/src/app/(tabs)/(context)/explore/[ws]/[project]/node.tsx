@@ -52,7 +52,7 @@ function PlaceMap({ ws, project, point }: { ws: string; project: string; point: 
     const ref = tileRef(tile);
     if (ref) openNode(ws, project, ref);
   };
-  if (!map.data) return <QueryState query={map} />;
+  if (!map.data) return <QueryState query={map} shape="map" />;
   if (tiles.length === 0) return null;
   const w = width - 32;
   return (
@@ -276,7 +276,7 @@ export default function NodeScreen() {
             </View>
           )
         ) : (
-          <QueryState query={answer} />
+          <QueryState query={answer} shape="detail" />
         )}
       </ScrollView>
     </View>

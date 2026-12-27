@@ -74,11 +74,7 @@ export function MoreLikeThis({
         />
       ))}
     >
-      {similar.data ? undefined : (
-        <View className="px-5">
-          <QueryState query={similar} size="inline" />
-        </View>
-      )}
+      {similar.data ? undefined : <QueryState query={similar} shape="shelf" size="section" />}
     </Shelf>
   );
 }

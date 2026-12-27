@@ -107,7 +107,7 @@ export function InContextView({
   const read = useReadState(ctx);
 
   if (read !== "ready" || !ctx.data) {
-    return <QueryState query={ctx} size="screen" />;
+    return <QueryState query={ctx} shape="document" size="screen" />;
   }
 
   const c = ctx.data;

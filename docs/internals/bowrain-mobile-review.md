@@ -457,7 +457,8 @@ Every screen takes what it shows from `useReadState`
 1. **Data on the phone** is shown, also while a refresh runs, after a refresh
    failed, and offline. The one exception is a refusal: when the server
    answers 403, 404 or 410, the kept data is no longer shown.
-2. **Loading**: a spinner, only while a request can run.
+2. **Loading**: a skeleton in the shape of the content, only while a request can
+   run. See [Loading and refreshing](#loading-and-refreshing).
 3. **Not on this phone**: the phone is offline and the data was never loaded
    or is no longer kept. The screen has no retry button, because it loads by
    itself once there is a connection.
@@ -849,19 +850,36 @@ background refetch would move the whole screen. Screens bind the control through
 `usePullRefresh` (`src/lib/pullRefresh.ts`), and a unit test fails on a
 screen that binds it to anything else.
 
-A first load shows placeholders in the shape of what replaces them, and a
-"loading more" row sits at the end of a list. On a project's screen each
-section fills in place as its own request answers. The header and the plan
-card keep their height while they load, and a failed plan says so in the
-card. The row for suggestions sits above the one for languages, because a
-translation is checked against the context a suggestion changes. Both are
-always there, with the count of what waits in a pill and one line of detail:
-what waits, that nothing does, that it is loading, or that its count could
-not be loaded. The activity strip shows only when there is activity, so it
-sits last and appears once the sections above it have their final height. In
-Content, the permissions decide which languages are listed, so the language
-rows appear when they answer and never vanish under a finger; each card's
-counts then fill in place, in a fixed shape.
+The rule for what a screen shows while it loads is the one of the web app and
+Kapi Desktop: see
+[Loading](../../packages/ui/docs/page-patterns.md#loading). A first load shows a
+skeleton in the shape of the content until the content is there. The shapes are
+in `src/components/Skeleton.tsx`, and `QueryState` takes one as a required
+argument. All skeletons on view have one pulse, which does not run when the
+system asks for reduced motion. A spinner is in a button the person pressed and
+at the end of a list while its next rows load (`src/components/Spinner.tsx`).
+`src/__tests__/loading.test.tsx` checks the first load of the screens, and fails
+when another file draws a spinner.
+
+A skeleton has a place for what is above the content too: the count over the
+documents, the next step on Home, the groups of the map. The review deck and a
+session of suggestions keep the place of their buttons (`ActionBarSpace`) while
+the first card loads. A skeleton alone on a screen is in a scroll view, which
+starts below the transparent header of iOS. Do not turn its scrolling off: iOS
+then leaves no space for the header.
+
+On a project's screen each section fills in place as its own request
+answers. The header and the plan card keep their height while they load, and
+the plan card shows when the plan could not be loaded. The row for
+suggestions sits above the one for languages, because a translation is
+checked against the context a suggestion changes. Both are always there,
+with the count of what waits in a pill and one line of detail: what waits,
+that nothing does, or that its count could not be loaded. While it loads, a
+grey bar is in the place of the line. The activity strip shows only when
+there is activity, so it sits last and appears once the sections above it
+have their final height. In Content, the permissions decide which languages
+are listed, so the language rows appear when they answer and never vanish
+under a finger; each card's counts then fill in place, in a fixed shape.
 
 The workspaces and projects lists wait for the inbox's first answer, because
 the inbox decides the next step above the workspaces, the order of the

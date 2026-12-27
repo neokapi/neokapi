@@ -31,7 +31,7 @@ export default function ReviewLanguagesPicker() {
     return (
       <View className="bg-background flex-1">
         <Stack.Screen options={{ title: t("Languages you review") }} />
-        <QueryState query={all} size="screen" />
+        <QueryState query={all} shape="sections" size="screen" />
       </View>
     );
   }

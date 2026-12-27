@@ -7,11 +7,12 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { serverHost } from "@neokapi/bowrain-client";
 import { Redirect, router, type Href } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Image, Platform, Pressable, Text, View } from "react-native";
+import { Image, Platform, Pressable, Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { SafeAreaView } from "../components/SafeArea";
+import { ButtonSpinner } from "../components/Spinner";
 import { useAuth } from "../lib/auth";
 import { waitingForSignIn } from "../lib/decisionStore";
 import { heldLink } from "../lib/exploreLink";
@@ -123,11 +124,13 @@ export default function SignIn() {
             testID="sign-in"
             accessibilityRole="button"
             disabled={busy}
+            accessibilityLabel={busy ? t("Sign in") : undefined}
+            accessibilityState={{ disabled: busy, busy }}
             onPress={start}
             className="bg-primary items-center rounded-2xl py-4 active:opacity-80"
           >
             {busy ? (
-              <ActivityIndicator color={String(primaryForeground)} />
+              <ButtonSpinner color={String(primaryForeground)} />
             ) : (
               <Text className="text-primary-foreground text-base font-semibold">Sign in</Text>
             )}

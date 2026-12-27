@@ -34,6 +34,12 @@ jest.mock("../lib/auth", () => {
   return { useAuth: () => ({ client }) };
 });
 
+/** What a screen reader reads for a card that is loading, which is busy. */
+function loadingLabel(testID: string): string | undefined {
+  const { accessibilityLabel, accessibilityState } = screen.getByTestId(testID).props;
+  return accessibilityState?.busy ? accessibilityLabel : undefined;
+}
+
 async function answer(method: string, value: unknown) {
   await waitFor(() => expect(mockPending.has(method)).toBe(true));
   await act(async () => mockPending.get(method)!.resolve(value));
@@ -100,13 +106,13 @@ describe("a project's first load", () => {
     expect(
       screen.getByTestId("project-header-loading", { includeHiddenElements: true }),
     ).toBeTruthy();
-    expect(screen.getByTestId("project-plan")).toHaveTextContent(/Loading/);
+    expect(loadingLabel("project-plan")).toBe("Review plan, Loading");
 
     await answer("projects", [project]);
     expect(await screen.findByTestId("project-header")).toBeTruthy();
     // The two lines are there from the start, each loading in one line.
-    expect(screen.getByTestId("project-context")).toHaveTextContent(/Loading/);
-    expect(screen.getByTestId("project-languages")).toHaveTextContent(/Loading/);
+    expect(loadingLabel("project-context")).toBe("Suggestions, Loading");
+    expect(loadingLabel("project-languages")).toBe("Languages, Loading");
 
     await answer("reviewPlan", { next: null });
     await waitFor(() =>
@@ -142,11 +148,11 @@ describe("a project's first load", () => {
     await fail("reviewPlan");
     mockPending.delete("reviewPlan");
     await fireEvent.press(await screen.findByTestId("plan-retry"));
-    // The retry asks again, and the card reads Loading until it answers. The
+    // The retry asks again, and the card is loading until it answers. The
     // query client renders the fetching state in a later tick than the call,
     // so the card is awaited; the request stays unanswered meanwhile.
     await waitFor(() => expect(mockPending.has("reviewPlan")).toBe(true));
-    await waitFor(() => expect(screen.getByTestId("project-plan")).toHaveTextContent(/Loading/));
+    await waitFor(() => expect(loadingLabel("project-plan")).toBe("Review plan, Loading"));
     expect(screen.queryByTestId("plan-retry")).toBeNull();
     await answer("reviewPlan", { next: null });
     await waitFor(() =>
@@ -197,7 +203,7 @@ describe("the languages of a project", () => {
     await answer("projects", [project]);
     await answer("reviewHome", inbox);
     expect(screen.queryByTestId("language-nb")).toBeNull();
-    expect(screen.getByTestId("languages-loading", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId("loading-cards")).toBeTruthy();
     await answer("permissions", { permissions: ["review"], languages: ["nb"] });
     await fireEvent.press(await screen.findByTestId("language-nb"));
     expect(screen.queryByTestId("language-de")).toBeNull();
