@@ -37,7 +37,7 @@ func TestEventsHoldNoNames(t *testing.T) {
 		t.Helper()
 		start := decodeJSON[venueauth.DeviceAuthResponse](t, form("/api/v1/auth/device/start", url.Values{"client_id": {"kapi-cli"}}))
 		verified := form("/api/v1/auth/device/verify", url.Values{
-			"user_code": {start.UserCode}, "email": {"ada@lovelace.example"}, "name": {"Ada Lovelace"},
+			"user_code": {start.UserCode}, "email": {"ottoline@lovelace.example"}, "name": {"Ottoline Lovelace"},
 		})
 		require.Equal(t, http.StatusFound, verified.Code, verified.Body.String())
 		return decodeJSON[struct {
@@ -67,7 +67,7 @@ func TestEventsHoldNoNames(t *testing.T) {
 		{ID: "b1", Text: "The merger closes on Friday", ItemName: "docs/price-list.md"},
 	})
 	call(http.MethodPost, "/api/v1/northwind/invites", `{"email":"bob@contoso.example","role":"member"}`)
-	call(http.MethodPost, "/api/v1/northwind/tokens", `{"name":"token of Ada","scopes":["*"]}`)
+	call(http.MethodPost, "/api/v1/northwind/tokens", `{"name":"token of Ottoline","scopes":["*"]}`)
 	call(http.MethodDelete, "/api/v1/northwind/"+project.ID, "")
 
 	events, err := json.Marshal(sent())
@@ -79,7 +79,8 @@ func TestEventsHoldNoNames(t *testing.T) {
 	} {
 		assert.Contains(t, got, `"event":"`+event+`"`)
 	}
-	for _, name := range []string{"@", "ada", "lovelace", "northwind", "fabrikam", "contoso", "closes", "price-list"} {
+	// Each word has a letter that a random id in hexadecimal cannot have.
+	for _, name := range []string{"@", "ottoline", "lovelace", "northwind", "fabrikam", "contoso", "closes", "price-list"} {
 		assert.NotContains(t, strings.ToLower(got), name)
 	}
 }
