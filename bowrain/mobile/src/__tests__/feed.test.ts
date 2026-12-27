@@ -28,15 +28,15 @@ function entry(over: Partial<FeedEntry>): FeedEntry {
   };
 }
 
-describe("who proposed what an entry approved", () => {
+describe("who suggested what an entry approved", () => {
   const by = (...proposed_by: NonNullable<FeedEntry["proposed_by"]>) =>
     proposedByline(entry({ kind: "context_change", proposed_by }), "en");
   it("names them, and the reader as you", () => {
     expect(by()).toBeUndefined();
-    expect(by({ id: "u2", name: "Bo" })).toBe("Proposed by Bo");
-    expect(by({ id: "u2", name: "Bo", viewer: true })).toBe("Proposed by you");
+    expect(by({ id: "u2", name: "Bo" })).toBe("Suggested by Bo");
+    expect(by({ id: "u2", name: "Bo", viewer: true })).toBe("Suggested by you");
     expect(by({ id: "u2", name: "Bo", viewer: true }, { id: "u3", name: "Cy" })).toBe(
-      "Proposed by Bo and Cy",
+      "Suggested by Bo and Cy",
     );
   });
   it("says that the owner approved their own work alone", () => {
@@ -66,10 +66,10 @@ describe("feed card sentences", () => {
         }),
         "en",
       ),
-    ).toBe("claude-code proposed 6 term rules");
+    ).toBe("claude-code suggested 6 term rules");
     const context = (counts: Record<string, number>) =>
       entrySentence(entry({ kind: "context_change", counts }), "en");
-    expect(context({ term_rule: 1, propose: 1 })).toBe("Ada proposed 1 term rule");
+    expect(context({ term_rule: 1, propose: 1 })).toBe("Ada suggested 1 term rule");
     expect(context({ term_rule: 3, keep: 1, propose: 2 })).toBe("Ada kept 1 term rule");
     expect(context({ term_rule: 1, renamed: 1 })).toBe("Ada changed the context");
     expect(countLabel({ key: "propose", n: 2 }, "en")).toBe("2 waiting for review");
@@ -104,9 +104,29 @@ describe("feed card sentences", () => {
         "en",
       ),
     ).toBe("Ada accepted 2 source approvals and declined 1 source approval in English");
-    expect(
-      entrySentence(entry({ kind: "change_set", state: "merged", name: "Checkout terms" }), "en"),
-    ).toBe("Ada merged Checkout terms");
+  });
+
+  it("words each step of a suggested change, by its name where it has one", () => {
+    const step = (state: string | undefined, name?: string) =>
+      entrySentence(entry({ kind: "change_set", state, name }), "en");
+    expect(step("created", "Checkout terms")).toBe("Ada suggested “Checkout terms”");
+    expect(step("submitted", "Checkout terms")).toBe("Ada suggested “Checkout terms”");
+    expect(step("approved", "Checkout terms")).toBe("Ada approved “Checkout terms”");
+    expect(step("rejected", "Checkout terms")).toBe("Ada rejected “Checkout terms”");
+    expect(step("merged", "Checkout terms")).toBe("Ada put “Checkout terms” into effect");
+    expect(step("abandoned", "Checkout terms")).toBe("Ada withdrew “Checkout terms”");
+    expect(step("superseded", "Checkout terms")).toBe("Ada replaced “Checkout terms”");
+    expect(step("returned", "Checkout terms")).toBe("“Checkout terms” waits for approval again");
+    expect(step("merged")).toBe("Ada put a change into effect");
+    expect(step("returned")).toBe("A change waits for approval again");
+    expect(step(undefined)).toBe("Ada suggested a change");
+  });
+
+  it("words a run that ended early", () => {
+    const run = (state: string) =>
+      entrySentence(entry({ kind: "convergence_activity", state, locales: ["nb"] }), "en");
+    expect(run("failed")).toBe("Ada could not finish drafting");
+    expect(run("canceled")).toBe("Ada stopped drafting");
   });
 
   it("says a push that stored nothing sent source approvals for review", () => {
@@ -141,7 +161,7 @@ describe("feed card sentences", () => {
     );
     expect(parked("provider_quota")).toBe("Ada stopped because the AI provider's quota ran out");
     expect(parked("needs_ai_key")).toBe(
-      "Ada stopped because the workspace's AI provider refused the request",
+      "Ada stopped because the workspace's AI provider rejected the request",
     );
     expect(parked("no_target_locales")).toBe(
       "Ada stopped because the project has no target languages",
@@ -236,9 +256,19 @@ describe("feed card sentences", () => {
     expect(added(20)).toBe("Ada added 20 collections");
   });
 
-  it("says how many times a folded card's actor acted", () => {
-    const run = entry({ kind: "convergence_activity", counts: { produced: 3 } });
-    expect(foldedSentence({ key: "k", entries: [run, run, run] }, "en")).toBe("Ada ran 3 times");
+  it("words several runs or context changes as one, and counts pushes", () => {
+    const run = (...locales: string[]) =>
+      entry({ kind: "convergence_activity", locales, counts: { produced: 3 } });
+    expect(foldedSentence({ key: "k", entries: [run("nb"), run("nb"), run("nb")] }, "en")).toBe(
+      "Ada drafted 9 translations in Norwegian Bokmål",
+    );
+    expect(foldedSentence({ key: "k", entries: [run("nb"), run("de")] }, "en")).toBe(
+      "Ada drafted 6 translations in 2 languages",
+    );
+    const rules = entry({ kind: "context_change", counts: { term_rule: 2, propose: 2 } });
+    expect(foldedSentence({ key: "k", entries: [rules, rules] }, "en")).toBe(
+      "Ada suggested 4 term rules",
+    );
     const push = entry({ counts: { blocks: 600 } });
     expect(foldedSentence({ key: "k", entries: [push, push] }, "en")).toBe(
       "Ada pushed 2 times, 1,200 texts",
@@ -283,7 +313,7 @@ describe("feed card sentences", () => {
   it("draws a server-sent name as text, never as a token", () => {
     expect(
       entrySentence(entry({ kind: "change_set", state: "merged", name: "{actor}" }), "en"),
-    ).toBe("Ada merged {actor}");
+    ).toBe("Ada put “{actor}” into effect");
     expect(entrySentence(entry({ counts: { blocks: 2 }, stream: "{count}" }), "en")).toBe(
       "Ada pushed 2 texts to {count}",
     );
@@ -299,22 +329,22 @@ describe("feed rows", () => {
   it("names the kind and its object on the primary line", () => {
     expect(entryTitle(entry({ stream: "main" }), "en")).toBe("Push · main");
     expect(entryTitle(entry({ kind: "convergence_activity", state: "converged" }), "en")).toBe(
-      "Run · converged",
+      "AI drafts · finished",
     );
     expect(
       entryTitle(
         entry({ kind: "convergence_activity", state: "parked", stall_reason: "quota_exceeded" }),
         "en",
       ),
-    ).toBe("Run · stopped");
+    ).toBe("AI drafts · stopped");
     expect(
       entryTitle(
         entry({ kind: "convergence_activity", state: "parked", stall_reason: "needs_person" }),
         "en",
       ),
-    ).toBe("Run · needs a person");
+    ).toBe("AI drafts · needs a person");
     expect(entryTitle(entry({ kind: "convergence_activity", state: "parked" }), "en")).toBe(
-      "Run · waiting for review",
+      "AI drafts · waiting for review",
     );
     expect(entryTitle(entry({ kind: "review_summary", locales: ["fr"] }), "en")).toBe(
       "Review · French",
@@ -327,11 +357,19 @@ describe("feed rows", () => {
     ).toBe("French · 90%");
   });
 
+  it("says where a suggested change stands", () => {
+    const title = (state: string) => entryTitle(entry({ kind: "change_set", state }), "en");
+    expect(title("submitted")).toBe("Change · suggested");
+    expect(title("merged")).toBe("Change · in effect");
+    expect(title("abandoned")).toBe("Change · withdrawn");
+    expect(title("returned")).toBe("Change · waiting for approval");
+  });
+
   it("keeps the meta line to the actor, one count and the time", () => {
     const meta = entryMeta(entry({ counts: { files: 3, blocks: 40 } }), "en");
     const parts = meta.split(" · ");
     expect(parts).toHaveLength(3);
-    expect(parts.slice(0, 2)).toEqual(["Ada", "40 blocks"]);
+    expect(parts.slice(0, 2)).toEqual(["Ada", "40 texts"]);
     expect(
       entryMeta(entry({ kind: "context_change", counts: { term_rule: 1, add: 1 } }), "en"),
     ).toContain("1 term rule");
