@@ -426,6 +426,38 @@ temporary directory, so no test reaches a developer's context. The resolution
 order is in
 [Note: Workspace storage](../../implementation/context/workspace-storage.md#where-the-workspace-is-stored).
 
+**A development build does not open your workspace.** A development build is
+one whose version was never published: it has no version, or it has a version
+from between two releases. It can migrate a store to a schema that no released
+kapi reads, so the platform's default place is reserved for published builds
+once one of them has used it.
+
+- Data at the default place is a person's, unless the data root contains the
+  development mark. A development build that finds data and no mark stops
+  before it opens, migrates or writes any of it. The error gives the two ways
+  to go on: another data root, or the setting that allows the build.
+- Where there is no data yet, a development build sets the mark first and then
+  creates the workspace. Later development builds open it again, so a CI
+  runner or a fresh clone works without any setting.
+- A published build removes the mark when it uses the data. The workspace is a
+  person's from then on.
+- The setting is an environment variable. No project manifest and no
+  configuration file can turn it on, so opening somebody else's project never
+  does.
+- A data root that a variable sets to another directory is open to every
+  build.
+
+The rule applies to every process that opens the workspace: the CLI, the
+daemons and plugins it starts, the MCP server and Kapi Desktop. It is in the
+framework, on the path every one of them opens the workspace through. Commands
+that use no workspace are not affected.
+
+A default directory of its own for development builds would need no mark. But
+the build would then run with an empty workspace beside your real
+configuration and sign-in, without an error, and a published plugin that a
+development build starts would use a different workspace from the process that
+started it.
+
 ## Consequences {#consequences}
 
 - **Clones and worktrees share authored context.** A second checkout of a

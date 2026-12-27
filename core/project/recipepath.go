@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/neokapi/neokapi/core/dataroot"
 )
 
 // ProjectEnvVar names a project recipe (kapi.yaml), or the directory holding
@@ -35,6 +37,10 @@ const NoProjectEnvVar = "KAPI_NO_PROJECT"
 // -p or KAPI_PROJECT, that holds no recipe is an error naming the path they
 // gave (a *NotAProjectError), so no command goes on to act on a project that
 // is not there.
+//
+// A development build that would open a person's own workspace gets the error
+// of dataroot.CheckBuild in place of a project, so it stops before it starts
+// on one.
 func ResolveRecipePath(explicit string) (string, error) {
 	return resolveRecipe(explicit, namedRecipe)
 }
@@ -48,6 +54,17 @@ func ResolveNewRecipePath(explicit string) (string, error) {
 }
 
 func resolveRecipe(explicit string, named func(given, source string) (string, error)) (string, error) {
+	recipe, err := findRecipe(explicit, named)
+	if err != nil || recipe == "" {
+		return "", err
+	}
+	if err := dataroot.CheckBuild(); err != nil {
+		return "", err
+	}
+	return recipe, nil
+}
+
+func findRecipe(explicit string, named func(given, source string) (string, error)) (string, error) {
 	if explicit != "" {
 		return named(explicit, "-p")
 	}

@@ -4,6 +4,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import {
   Button,
   EmptyState,
+  ErrorNotice,
   PageContainer,
   SectionHeading,
   SimpleTooltip,
@@ -18,6 +19,8 @@ import type { WorkspaceHome } from "../types/api";
 export interface OpenScreenProps {
   /** The workspace registry, whose projects are the recent folders. Null while it is read. */
   workspace: WorkspaceHome | null;
+  /** Why the workspace could not be read, when it could not. */
+  workspaceError?: unknown;
   /** Show the OS folder dialog and open the folder chosen. */
   onChooseFolder: () => void;
   /** Open a folder, a recipe or a file inside a folder, by path. */
@@ -47,6 +50,7 @@ interface RecentFolder {
  */
 export function OpenScreen({
   workspace,
+  workspaceError,
   onChooseFolder,
   onOpenPath,
   onTrySample,
@@ -97,7 +101,9 @@ export function OpenScreen({
           <div id="open-recent-heading" className="mb-1">
             <SectionHeading>{t("Recent folders")}</SectionHeading>
           </div>
-          {recent.length > 0 ? (
+          {workspaceError ? (
+            <ErrorNotice error={workspaceError} title={t("Your workspace could not be read")} />
+          ) : recent.length > 0 ? (
             <ul className="divide-y divide-border/50">
               {recent.map((folder) => (
                 <li key={folder.key}>

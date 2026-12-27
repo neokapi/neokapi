@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/preset"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
@@ -75,6 +76,11 @@ func InitProject(root string, opts InitOptions) (*InitResult, error) {
 // InitProjectContext is InitProject under ctx, which the recipe write commits
 // under.
 func InitProjectContext(ctx context.Context, root string, opts InitOptions) (*InitResult, error) {
+	// The project's state goes to the workspace, so a build that may not open
+	// it stops before the first file is written.
+	if err := dataroot.CheckBuild(); err != nil {
+		return nil, err
+	}
 	name := opts.Name
 	if name == "" {
 		name = filepath.Base(root)

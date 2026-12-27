@@ -19,6 +19,7 @@ import (
 	"time"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/format"
 	fmtschema "github.com/neokapi/neokapi/core/format/schema"
@@ -476,6 +477,9 @@ type TabInfo struct {
 // <folder>/kapi.yaml. The name is not stored in the YAML: the display name is
 // derived from the folder name. Users can override it later on the project page.
 func (a *App) NewProject(name, sourceLang string, targetLangs []string, savePath string) (*TabInfo, error) {
+	if err := dataroot.CheckBuild(); err != nil {
+		return nil, err
+	}
 	// Default save location: ~/KapiProjects/{name}/
 	if savePath == "" {
 		if name == "" {
@@ -595,7 +599,13 @@ func projectDisplayName(proj *project.KapiProject, path string) string {
 // there, held in memory until a person changes something it holds (see
 // ensureRecipe). A folder the workspace knows as a project whose recipe has
 // since gone is refused, as is a folder that is gone.
+//
+// A development build opens no project over a person's own workspace
+// (dataroot.CheckBuild): the tab would show the project without its context.
 func (a *App) OpenProject(path string) (*TabInfo, error) {
+	if err := dataroot.CheckBuild(); err != nil {
+		return nil, err
+	}
 	target, err := resolveOpenTarget(path)
 	if err != nil {
 		return nil, err
@@ -684,6 +694,9 @@ func (a *App) openFolder(recipe string) (*TabInfo, error) {
 	// The draft keeps its state under the data root, so the folder is left as
 	// it was found until its recipe is written.
 	stateDir := host.DraftStateDir(dir)
+	if err := dataroot.AdmitBuild(stateDir); err != nil {
+		return nil, err
+	}
 	proj, draft, err := draftRecipe(dir, draftID(stateDir), a.draftSourceLocale(), a.initFormats())
 	if err != nil {
 		return nil, err

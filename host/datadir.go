@@ -37,7 +37,7 @@ func NormalizeCheckoutPath(p string) string { return dataroot.NormalizePath(p) }
 // (core/workspace). It is created on first use, and a recipe carries no binding
 // to it, so moving a checkout or cloning it again reaches the same context.
 const (
-	WorkspacesDirName    = "workspaces"
+	WorkspacesDirName    = dataroot.WorkspacesDirName
 	DefaultWorkspaceName = "default"
 )
 

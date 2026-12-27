@@ -309,6 +309,8 @@ entries:
       - core/contextgraph/nodes.go
       # the backend conformance contract
       - core/workspace/workspacetest/conformance.go
+      # which builds open the workspace at the default place
+      - core/dataroot/devbuild.go
 
   - ad: context/block-state-and-decisions.md
     paths:
