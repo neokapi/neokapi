@@ -344,7 +344,7 @@ async function ensureBrandProfile(ws: string, token: string, name: string): Prom
     `/${ws}/voice-profiles`,
     {
       name,
-      description: "Acme's voice profile — clear, direct, no jargon.",
+      description: "Acme's voice profile: clear, direct, no jargon.",
       tone: {
         personality: ["clear", "direct"],
         formality: "neutral",

@@ -1,20 +1,14 @@
 ---
 title: Billing and credits
-description: Bowrain's plans, what each one meters (markets, brands, custodian seats, AI credits), the one-time trial grant, top-up packs, trials, and how to manage a subscription.
+description: What each plan includes, what uses AI credits, what happens when they run out, and how to change your plan.
 sidebar_position: 13
+keywords: [billing, plan, price, credits, trial, custodian seats, markets, brands, credit pack, top-up, invoice, payment, bowrain]
 ---
 
 # Billing and credits
 
-Each plan sets what a workspace can use, the scope of custody it includes and
-how many AI credits it gets each month. The workspace owner manages billing in
-**Settings**, under **Billing**.
-
-A plan sets:
-
-- the features the workspace can use;
-- the scope of custody it includes: markets, brands and custodian seats;
-- its monthly allowance of AI credits.
+This page is for the owner of a workspace, who manages the plan in **Settings**, under
+**Billing**.
 
 <!--
 Plan facts come from bowrain/billing/plans.go (PlanLimits, MonthlyCredits,
@@ -39,23 +33,20 @@ this table in the same change.
 | SSO / SAML | no | no | no | Yes |
 | Bring your own AI key | Yes | Yes | Yes | Yes |
 
-Free is free forever. Pro and Team are self-serve: a workspace owner subscribes
-to them from the app. Enterprise is arranged directly and adds SSO/SAML,
-dedicated support, custom agreements, and SLA terms.
+Free is free forever. The owner subscribes to Pro and Team in the app. Enterprise is arranged
+directly and adds dedicated support, custom agreements and SLA terms.
 
 Three things are never metered, on any plan:
 
-- **Members.** Viewers, contributors, reviewers and machine tokens are free and
-  uncapped, so you can invite everyone who reads the content.
-- **Checks.** Every check runs on every plan without limit, including Free.
-- **Where rules apply.** You can write different rules for as many products,
-  channels and kinds of page as you need. Markets and brands set the plan tier.
+- **Members.** Viewers, contributors, reviewers and machine tokens are free and uncapped.
+- **Checks.** Every check runs without limit.
+- **Where rules apply.** You can write different rules for as many products, channels and
+  kinds of page as you need.
 
 ### Markets and brands {#markets-and-brands}
 
-A **market** is a name for a group of languages (see
-[Context](/server/terminology#markets)). A **brand** has products, and a product has
-channels. Markets are the limit workspaces raise most often.
+A **market** is a name for a [group of languages](/server/terminology#markets). A **brand**
+has products, and a product has channels.
 
 ### Custodians {#custodians}
 
@@ -81,63 +72,6 @@ and contributors are not metered.
 See [Members and roles](/server/members-and-roles#custodians-and-points) for how to
 give someone a part of the content.
 
-## AI credits {#ai-credits}
-
-AI work in Bowrain is metered in credits. One credit equals one AI token,
-counting both the tokens sent to the model and the tokens it returns.
-
-Paid plans come with a monthly credit allowance. The balance resets on the 1st
-of each month at 00:00 UTC to the plan's full allowance, 2M on Pro and 8M on
-Team. Enterprise credits are unlimited. Unused monthly credits do not roll
-over.
-
-The Free plan has no recurring allowance. Instead, every new workspace receives
-a **one-time grant of 200K trial credits** when it is created. Trial credits
-never expire, but they also never renew. Once they are spent, a free workspace
-restores AI access by upgrading to a paid plan, buying a top-up pack, or
-bringing its own AI key.
-
-### What consumes credits {#what-consumes-credits}
-
-Credits are spent by the operations that call an AI model on your behalf:
-
-- **Drafting** in a run, whoever or whatever started it. A push, an uploaded file and
-  new content from a connected site start one without a second click, unless the
-  project [waits](/server/staying-up-to-date#draft-at-once-or-wait).
-- **Inline AI actions** in the editor.
-- **Context scans**, which read your content and draft a voice and terms.
-
-Editing, reviewing, running checks, and reading content memory or terms do not
-consume credits.
-
-### Bring your own AI key {#bring-your-own-ai-key}
-
-On any plan, you can configure Bowrain to run against your own AI provider key
-in **Settings**, under **Connections**. Work that runs on your own key uses no
-Bowrain credits. You pay your provider directly.
-
-### Top-up packs {#top-up-packs}
-
-If a workspace needs more credits, the owner can buy a credit pack: 200K
-credits for $5. A pack is a one-time purchase, and Bowrain never buys one
-automatically. Packs do not expire. Bowrain draws on them last, after the
-monthly plan allowance and any remaining trial credits, so a pack stays
-available across monthly resets until it is spent.
-
-### When credits run out {#when-credits-run-out}
-
-When the spendable balance (monthly allowance, plus remaining trial credits,
-plus any purchased packs) reaches zero, AI operations pause. Bowrain rejects
-each AI request and emails the workspace owner. Everything that does not call
-an AI model keeps working: editing, review, checks and browsing content.
-
-On a paid plan, AI access returns at the next monthly reset; at any time the
-owner can also buy a credit pack or upgrade the plan. Enterprise workspaces
-have unlimited credits and are never paused.
-
-The owner of a paid workspace also receives an email warning when the monthly
-allowance reaches 80% usage, before it is exhausted.
-
 ## Per-seat pricing on Team {#per-seat-pricing-on-team}
 
 The Team plan is priced per seat per month. The seat is the custodian seat
@@ -149,46 +83,89 @@ At checkout the quantity defaults to the number of custodians the workspace
 already has, and you cannot set it lower. Self-serve checkout covers up to 50
 seats. Larger teams use the Enterprise plan.
 
-## Trials {#trials}
+## AI credits {#ai-credits}
 
-Every new workspace starts on a 14-day Pro trial. No card is required to start
-it. During the trial the workspace has Pro limits and features, including one
-custodian seat, and its AI work draws on the one-time 200K trial credits every
-workspace receives at creation. The Pro monthly allowance starts with a paid
-subscription.
+One credit is one AI token. Both the tokens sent to the model and the tokens it returns
+count.
 
-The trial needs no card and has no Stripe subscription behind it, so you are
-not charged when it ends. The workspace moves to the Free plan with its
-remaining trial credits, voice profiles, terms and rules. Custodian grants are
-suspended until a plan with seats returns. To stay on Pro or move to Team,
-subscribe before or after the trial ends.
+### What uses credits {#what-consumes-credits}
 
-## Managing your subscription {#managing-your-subscription}
+| Uses credits | When it starts |
+| --- | --- |
+| Drafting translations in a run | By itself after a push, an uploaded file or new content from a connected site, unless the project [waits](/server/staying-up-to-date#draft-at-once-or-wait). Also when somebody starts a run |
+| Reading new content for terms, and proposing them in your languages | By itself, after a push or when a language is added. Also when somebody starts it |
+| A [context scan](/server/context-scan#credits-and-quota) | When somebody starts one |
+| **Suggest a rewrite** in the [phone app](/server/review-on-your-phone#fix-a-translation) | When somebody taps it |
+| An AI step in a flow that an [automation](/server/automation) runs | With the automation |
 
-Subscription management is owner-only and runs through Stripe.
+Editing, reviewing, checks, and reading content memory or terms use no credits.
 
-- **Subscribe.** From **Billing** in **Settings**, the owner starts
-  checkout for Pro or Team. Checkout opens a hosted Stripe page; on completion
-  the workspace moves to the new plan.
-- **Change plan.** Upgrades take effect immediately; downgrades apply at the end
-  of the current billing period.
-- **Billing portal.** The owner can open the Stripe customer portal to update
-  the payment method, change the plan, view invoices, or cancel. Past invoices
-  are also listed in the billing settings.
-- **Buy credits.** The owner can purchase a top-up pack at any time from the
-  same billing settings.
+**Billing** lists each use, with its date and the credits left.
+
+### Which credits are used first {#top-up-packs}
+
+| Order | Credits | When they end |
+| --- | --- | --- |
+| 1 | The monthly allowance of a paid plan | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits do not carry over |
+| 2 | The 200K trial credits each new workspace gets once | They do not end, and they do not renew |
+| 3 | Credit packs: 200K credits for $5, a one-time purchase | They do not end |
+
+To buy a pack, the owner selects **Buy credits**. Bowrain never buys one by itself.
+
+### Use your own AI key {#bring-your-own-ai-key}
+
+On any plan, you can add the key of your own AI provider in **Settings**, under
+**Connections**. Work that runs on your own key uses no Bowrain credits, and you pay the
+provider directly.
+
+Context scans and the reading of new content for terms always run on Bowrain's AI, so they
+use credits also when you have a key.
+
+### When credits run out {#when-credits-run-out}
+
+AI work pauses, and the owner gets an email. Everything else continues: editing, review,
+checks and browsing.
+
+| Your plan | How AI work starts again |
+| --- | --- |
+| Free, or the trial | Buy a pack, subscribe to a paid plan, or add your own AI key |
+| Pro or Team | Wait for the 1st of the month, buy a pack, move to a higher plan, or add your own AI key |
+| Enterprise | Credits are unlimited, so AI work never pauses |
+
+The owner of a paid workspace also gets an email when 80% of the monthly allowance is used.
+
+## The trial {#trials}
+
+Every new workspace starts with 14 days of Pro, without a card. It has the limits and
+features of Pro, including one custodian seat. Its AI work uses the 200K trial credits. The
+monthly allowance of Pro starts with a paid subscription.
+
+You are not charged when the trial ends. The workspace moves to Free and keeps its remaining
+trial credits, voice profiles, terms and rules. Custodian grants are suspended until a plan
+with seats returns. You can subscribe before or after the trial ends.
+
+## Change or cancel your plan {#managing-your-subscription}
+
+Only the owner can do this. The payment pages are Stripe's.
+
+| To | Under **Billing** | It takes effect |
+| --- | --- | --- |
+| Subscribe | Select the plan, and pay | When the payment is complete |
+| Move to a higher plan | **Manage Subscription** | At once |
+| Move to a lower plan | **Manage Subscription** | At the end of the period you paid for |
+| Change the card, or cancel | **Manage Subscription** | |
+
+Your invoices are under **Billing** and in **Manage Subscription**.
 
 ### If a payment fails {#if-a-payment-fails}
 
-When a recurring payment fails, the subscription is marked **past due** and the
-owner is emailed to update the payment method. Update it from the billing portal
-to keep the workspace on its plan. If the subscription is ultimately canceled,
-by you or by Stripe after repeated failed attempts, the workspace is downgraded
-to Free.
+The subscription is marked **past due**, and the owner gets an email. Update the card in
+**Manage Subscription** to stay on the plan. If the subscription is canceled, by you or by
+Stripe after repeated failed payments, the workspace moves to Free.
 
-## Next steps {#next-steps}
+## Related {#related}
 
-- [Workspaces](/server/workspaces): the unit a plan and its credits apply to.
-- [Members and roles](/server/members-and-roles): invite teammates and bind
-  custodians to points.
-- [Context](/server/context): the points, markets and profiles a plan bounds.
+- [Members and roles](/server/members-and-roles#custodians-and-points): make somebody a
+  custodian
+- [How content stays up to date](/server/staying-up-to-date): choose when Bowrain drafts
+- [Why drafting waits](/server/runs#held-work)
