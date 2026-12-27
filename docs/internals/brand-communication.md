@@ -37,10 +37,15 @@ verb for what happens, or make the reader the subject.
 | The memory answers a block. | The memory returns a match for the block. |
 | The command asks for a language. | The command prompts for a language. |
 | The app knows the project's languages. | The app reads the languages from `kapi.yaml`. |
+| Bowrain shares the terms with the team. | The team uses the same terms in Bowrain. |
 
 Verbs that fit a program: *read, write, return, accept, reject, require, check,
 send, store, start, stop*. Verbs that fit data and documents: *have, contain,
 list, show, set, identify, describe, apply to, refer to*.
+
+The list of verbs is not complete. The same applies to other verbs for what people
+do with each other, such as *share with*, *promise* and *trust*. Two programs can
+still share a cache.
 
 Pick the verb for what happens in the code. Replacing *names* with *identifies*
 throughout gives the same text with a different tic; often the sentence is
