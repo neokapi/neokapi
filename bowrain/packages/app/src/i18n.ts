@@ -1,4 +1,4 @@
-import { loadTranslations, setTranslations } from "@neokapi/i18n-react/runtime";
+import { setTranslations } from "@neokapi/i18n-react/runtime";
 
 /**
  * UI-locale plumbing for the shared Bowrain app (neokapi-i18n runtime mode).
@@ -54,7 +54,12 @@ export async function applyUILocale(locale: UILocale): Promise<void> {
     return;
   }
   try {
-    await loadTranslations(locale, `/translations/${locale}.json`);
+    // The file has the same name in every deployment, and the CDN sends it with
+    // a header that keeps it in the browser for a year. With "no-cache" the
+    // browser checks for a new version each time. An unchanged file is not sent
+    // again.
+    const response = await fetch(`/translations/${locale}.json`, { cache: "no-cache" });
+    setTranslations(locale, await response.json());
   } catch {
     // Catalog missing — keep rendering English source.
   }

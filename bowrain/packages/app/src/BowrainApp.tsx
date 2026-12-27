@@ -6,6 +6,7 @@ import { AnalyticsProvider, type ApiAdapter } from "@neokapi/ui";
 import { createBowrainRouter } from "./routes";
 import { applyUILocale, getStoredUILocale } from "./i18n";
 import { PlatformProvider, webPlatform, type PlatformAdapter } from "./platform";
+import { watchInput } from "./reload";
 import type { ProjectSearch } from "./routes/project-scope";
 import { AnalyticsEvents, PAGEVIEW_EVENT, featureFromRoutePattern } from "./analytics-events";
 
@@ -49,17 +50,21 @@ export function BowrainApp({ api, platform, queryClient, history }: BowrainAppPr
     createBowrainRouter({ queryClient: qc, api, analytics: plat.analytics }, { history }),
   );
 
-  // Subscribe the root to neokapi-i18n's translation store so the whole route
-  // tree re-renders when the dictionary changes (startup catalog load below,
-  // or the user switching language in User Settings). Mirrors kapi-desktop.
+  // Subscribe the root to neokapi-i18n's translation store, so it renders again
+  // when the user switches language in User Settings. Mirrors kapi-desktop.
   useNeokapi();
 
-  // Activate the persisted UI locale on mount. English is the source locale,
-  // so there is nothing to load (and no flash) in the default case; for other
-  // locales the tree renders English until the catalog resolves.
+  // Activate the persisted UI locale on mount. English is the source locale, so
+  // the first page is drawn at once. For another locale it is drawn when the
+  // catalog has loaded or failed to load. A route drawn earlier would stay in
+  // English, because the router does not draw it again.
+  const [textsReady, setTextsReady] = useState(() => getStoredUILocale() === "en");
   useEffect(() => {
-    void applyUILocale(getStoredUILocale());
+    void applyUILocale(getStoredUILocale()).finally(() => setTextsReady(true));
   }, []);
+
+  // A page reload for a new build is held while a changed field is on the page.
+  useEffect(() => watchInput(), []);
 
   // Route-pattern pageviews through the platform seam: one $pageview per
   // navigation carrying the matched route pattern (e.g. "/$workspace/p/$pid"),
@@ -126,7 +131,7 @@ export function BowrainApp({ api, platform, queryClient, history }: BowrainAppPr
           plat.analytics ? (event, props) => plat.analytics?.capture?.(event, props) : undefined
         }
       >
-        <RouterProvider router={router} context={{ queryClient: qc, api }} />
+        {textsReady && <RouterProvider router={router} context={{ queryClient: qc, api }} />}
       </AnalyticsProvider>
     </PlatformProvider>
   );
