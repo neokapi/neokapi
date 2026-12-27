@@ -6,10 +6,10 @@
 import "../global.css";
 import "../lib/translations";
 
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useMemo, type ReactElement, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactElement, type ReactNode } from "react";
 import { NeokapiProvider, t } from "@neokapi/i18n-react/runtime";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -80,7 +80,13 @@ function Screens() {
   // (sign-in.tsx). Removed while it is the focused screen, the stack falls back
   // to its anchor, (tabs), and the projects screen opens with "(tabs)" as its
   // workspace (#3652).
-  const signedIn = !!useAuth().session;
+  const { session, ended } = useAuth();
+  const signedIn = !!session;
+  // A session the server ends takes the screen on view with it, and the stack
+  // is left empty. A person who signs out is led on by Settings.
+  useEffect(() => {
+    if (ended === "refused") router.replace("/sign-in");
+  }, [ended]);
   useRenderRoute();
   return (
     <Stack

@@ -46,6 +46,41 @@ func TestConverge_RecycleOnlyFillsExactMatchesAndCallsNoProvider(t *testing.T) {
 	assert.Equal(t, recycleOnlyFlowName, out.Flow)
 }
 
+// A recycle-only pass writes the original text where the content memory has no
+// match. Neither the run nor the coverage counts that text as a translation. A
+// match that is the same in both languages counts, as any other match.
+func TestConverge_RecycleOnlyLeavesTheOriginalTextUncounted(t *testing.T) {
+	a, cmd, recipe := newFreshCheckoutProject(t)
+	dir := filepath.Dir(recipe)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "src", "en.json"),
+		[]byte(`{"greeting":"Hello world","farewell":"Goodbye for now","brand":"Compass"}`), 0o644))
+	readProjectContext(t, dir)
+	seedMemory(t, a, recipe, map[string]string{"Compass": "Compass"})
+
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	var out ConvergeOutput
+	require.NoError(t, a.RunDefaultFlowConverge(cmd, proj, recipe, ConvergeOptions{
+		MaxPasses: 1, noChecks: true, capture: &out, recycleOnly: true,
+	}))
+
+	target, err := os.ReadFile(filepath.Join(dir, "src", "nb.json"))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"greeting":"Hei verden","farewell":"Goodbye for now","brand":"Compass"}`, string(target))
+	require.NotNil(t, out.Produced)
+	assert.Equal(t, 2, *out.Produced)
+	require.Len(t, out.Locales, 1)
+	assert.Equal(t, 67, out.Locales[0].Pct["translated"], "two of three texts")
+
+	units, err := a.UnitsFromProject(proj, dir, "")
+	require.NoError(t, err)
+	cov, err := a.ComputeShipCoverage(t.Context(), proj, dir, units, nil)
+	require.NoError(t, err)
+	require.Len(t, cov, 1)
+	assert.Equal(t, 2, cov[0].AtLeast["translated"], "and a later read counts the same")
+	assert.Equal(t, 3, cov[0].Total)
+}
+
 // TestRecycleExactMatches_CountsWhatItFilled drives the surface-neutral entry
 // point over the same checkout: one exact match, one string the memory lacks.
 func TestRecycleExactMatches_CountsWhatItFilled(t *testing.T) {

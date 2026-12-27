@@ -12,11 +12,12 @@ import (
 )
 
 // textSeq is one run sequence as a text transform reads it: its own text
-// (model.SequenceText), in which every inline code has zero width, and where
-// its codes sit in that text.
+// (model.SequenceText), in which every inline code has zero width, where its
+// codes sit in that text, and which of it is marked no-translate.
 type textSeq struct {
-	text  []rune
-	codes []seqCode // in sequence order
+	text        []rune
+	codes       []seqCode // in sequence order
+	noTranslate [][2]int  // [start, end) in text, in sequence order
 }
 
 // seqCode is one inline code of a sequence: its offset in the sequence's own
@@ -46,7 +47,11 @@ func readSeq(runs []model.Run) textSeq {
 	for _, r := range runs {
 		switch {
 		case r.Text != nil:
+			start := len(ts.text)
 			ts.text = append(ts.text, []rune(r.Text.Text)...)
+			if r.Text.NoTranslate {
+				ts.noTranslate = append(ts.noTranslate, [2]int{start, len(ts.text)})
+			}
 		case r.Plural != nil, r.Select != nil:
 			ts.codes = append(ts.codes, seqCode{at: len(ts.text), kind: structureCode})
 		case r.PcOpen != nil:

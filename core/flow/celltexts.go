@@ -10,7 +10,7 @@ import (
 // each cell that repeats a text of its workbook has that text, in every language
 // the tools have left it in. A hidden cell can come before its text, and is held
 // back with what follows it until the text has come.
-func shownCells(parts <-chan *model.Part, cells bool) iter.Seq[*model.Part] {
+func shownCells(parts iter.Seq[*model.Part], cells bool) iter.Seq[*model.Part] {
 	return func(yield func(*model.Part) bool) {
 		if !cells {
 			for p := range parts {

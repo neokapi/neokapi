@@ -19,7 +19,7 @@ In the CLI, `kapi check <path>` checks authored content and `kapi check --ship`
 enforces project release gates. Checks also run inside `kapi up`'s loop: each pass runs the project's bound
 checks over what was produced. `kapi exec` runs a single check tool (`qa`,
 `term-check`, `voice-check`) on its own. See
-[Understanding the CLI layers](/kapi/direct-execution-layer).
+[Tools and flows](/kapi/direct-execution-layer).
 
 ## Checks are tests for AI output {#checks-are-tests-for-ai-output}
 
@@ -436,7 +436,7 @@ checkset):
   highlights come from these same rules, so a preview and a `kapi check`
   finding agree.
 - **Plain wording**: a file, a rule, a page or a program described as a person,
-  such as "the file says" (`wording.thing-as-person`). On for English content, and
+  such as `the file says` (`wording.thing-as-person`). On for English content, and
   a project changes it under
   [`defaults.wording`](/reference/project-manifest#wording). See the
   [Plain Wording reference](/reference/checks/plain-wording).
@@ -545,6 +545,6 @@ for the edit loop and its release checks.
 
 ## Related {#related}
 
-- [Ship gates &amp; CI](/kapi/recipes/ship-gates-and-ci): gate a pull request on a project's bound checks with GitHub Actions.
+- [Ship gates](/kapi/recipes/ship-gates-and-ci): set the bar for a release, and stop a pull request that does not meet it.
 - [Rule-based checks](/framework/checks/rule-checks): the full rule-based family.
 - [Check reference](/reference/checks): every rule id and its fix.

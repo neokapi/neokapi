@@ -72,7 +72,7 @@ export function Loop() {
             n={1}
             title="An agent writes a page"
             body={t(
-              "It writes “Login”, then finds that two other files say “Sign in”. It leaves a note for a person to settle.",
+              "It writes “Login”, then finds “Sign in” in two other files. It leaves a note for a person to settle.",
             )}
           >
             <Frame path="docs/billing.md" meta={t("Draft by an agent")}>
@@ -83,7 +83,7 @@ export function Loop() {
                     DRAFT,
                     "invoices",
                     "Login",
-                    "Two other files say Sign in",
+                    "Sign in is used in two other files",
                     "warning",
                   )}
                 />

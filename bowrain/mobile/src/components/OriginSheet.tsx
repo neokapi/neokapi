@@ -205,7 +205,7 @@ export function OriginSheetBody({
           <Animated.View entering={FadeIn.duration(180)} className="gap-2">
             <Text testID="origin-why-body" className="text-muted-foreground text-sm">
               An import puts a whole file in force at once. Each item it carried is its own card, so
-              you keep or retire it on what it says.
+              you can keep one and retire another.
             </Text>
             {author.host ? (
               <Text className="text-muted-foreground text-sm">

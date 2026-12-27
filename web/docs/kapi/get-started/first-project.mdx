@@ -10,71 +10,71 @@ import { ThemedImage, ThemedVideo } from "@neokapi/docs-shared";
 
 # Your first project
 
-By the end of this page, a folder of documents spells one word the same way
-everywhere, and every edit is checked for it. You set the rule once, and Kapi
-Desktop, the CLI and your assistant all check it.
+You set up a folder of documents, keep two writing rules, and fix the text that
+breaks them. Then your assistant follows the same rules. You need no AI model
+for this.
 
-A project is a `kapi.yaml` file in your repository. It lists the files kapi
-reads, and `kapi init` adds the files your coding assistant needs to use kapi.
-Your first project has one language. You can add more later.
+Use a folder of your own, such as the docs of a product. The example here is
+`acme-docs`, a git repository with six Markdown files. Most of them have
+*email*, and one has *e-mail*.
 
-The examples use `acme-docs`, a git repository with a `README.md` and five
-Markdown files under `docs/`. Most of the files have *email*, but two places
-have *e-mail*.
-
-Each step has a tab for Kapi Desktop and one for the CLI. Step 1 also has one
-for an assistant. Kapi Desktop and the CLI use the same project, so you can
-switch at any step. The tab you pick stays selected for the rest of the page.
+Pick Kapi Desktop or the command line. Both work on the same project, so you can
+change at any step.
 
 ## 1. Open the folder {#1-open-the-folder}
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-Install [Kapi Desktop](/kapi/get-started/installation#install-kapi-desktop) and
-open it. Click **Choose a folder**, or drop the folder on the window. To try
-the app first, click **Try with KapiMart**. It opens a sample project with
-rules, terms, and suggestions from an assistant for you to decide on.
+[Install Kapi Desktop](/kapi/get-started/installation), open it, and drop the
+folder on the window. To look around first, click **Try with KapiMart**, a sample
+store with content of its own.
 
 <ThemedImage
-  alt="The Open screen with Choose a folder and Try with KapiMart"
+  alt="The first screen of Kapi Desktop, with Choose a folder and Try with KapiMart"
   sources={{
     light: "/img/desktop/light/open.png",
     dark: "/img/desktop/dark/open.png",
   }}
 />
 
-Kapi Desktop doesn't change your files until you ask it to. The project opens
-on its **Home**, which step 2 covers. In this video you create a project
-with **New Project**, add a language and a set of files, and look at the plan
-before anything runs:
-
-<ThemedVideo
-  sources={{
-    light: "/video/kapi/kapi-desktop-projects-light.webm",
-    dark: "/video/kapi/kapi-desktop-projects-dark.webm",
-  }}
-  outdated="interface"
-  outdatedNote="The clip shows an earlier layout. In the app, the languages and the collections are under Settings, and the plan is under Content, on the Languages tab."
-/>
+The app reads the files and changes none of them.
 
 </TabItem>
-<TabItem value="agent" label="Agent (Claude)">
+<TabItem value="agent" label="Your agent">
 
-With the [Kapi skill or MCP server](/kapi/get-started/use-with-claude)
-connected, ask for the project:
+[Install the command line](/kapi/get-started/installation) and [connect your
+agent](/kapi/get-started/use-with-claude). Then ask for it:
 
 > Set kapi up for this project.
 
-Claude runs `kapi init` and shows you which files it will read. Commit the new
-files. Step 3, choosing your rules, is for you to do in a terminal or in Kapi
-Desktop.
+The agent runs `kapi init` and shows you which files kapi will read. You decide
+on the rules yourself, in step 2, in the app or in a terminal.
 
 </TabItem>
-<TabItem value="cli" label="CLI">
+<TabItem value="cli" label="Command line">
 
-This video runs every step of this page in a terminal, from `kapi init` to
-the commit of the rules files.
+[Install the command line](/kapi/get-started/installation). Then, in the folder:
+
+```text
+$ kapi init
+Initialized kapi project "acme-docs"
+  file:   /path/to/acme-docs/kapi.yaml
+  collections (proposed from the files here; edit kapi.yaml to change them):
+    README.md     markdown, 1 file
+    docs/**/*.md  markdown, 5 files
+  mcp:    .mcp.json (created: kapi mcp --project kapi.yaml)
+  skill:  .claude/skills/kapi (created: 1 file)
+  rules:  .kapi/rules.md (created)
+  rules:  AGENTS.md (created)
+  rules:  CLAUDE.md (created)
+```
+
+`kapi.yaml` lists the files kapi reads. To add more, run
+`kapi add "<pattern>"`. The other files are for your assistant, and [this
+table](/kapi/agent-files#files) lists them.
+
+This recording shows every step of this page:
 
 <ThemedVideo
   sources={{
@@ -83,410 +83,147 @@ the commit of the rules files.
   }}
 />
 
-[Install the CLI](/kapi/get-started/installation), then from the folder:
-
-```text
-$ kapi init
-Initialized kapi project "acme-docs"
-  file:   /path/to/acme-docs/kapi.yaml
-  collections (proposed from the files here; edit kapi.yaml to change them):
-    README.md  markdown, 1 file
-    docs/*.md  markdown, 5 files
-  mcp:    .mcp.json (created: kapi mcp --project kapi.yaml)
-  skill:  .claude/skills/kapi (created: 1 file)
-  rules:  .kapi/rules.md (created)
-  rules:  AGENTS.md (created)
-  rules:  CLAUDE.md (created)
-```
-
-`kapi init` looks at the files in the folder. It skips files listed in
-`.gitignore` and dependency and build folders. It groups the files it will
-read into collections: documents by folder, a file at the root on its own, and
-string catalogs for apps. To add more files, run `kapi add "<pattern>"`. If
-you run `kapi init` again, it keeps your collections and lists any files they
-don't cover yet. For a known app setup, `kapi init --preset react-i18next`
-(or `nextjs`, `vue-i18n`, …) sets up the catalog files before they exist. Run
-`kapi init --list-presets` to see them all.
-
-The last five lines show which files kapi wrote for your coding assistants.
-Step 6 explains how to check the setup.
-
-`kapi.yaml` is plain YAML:
-
-```yaml title="kapi.yaml"
-version: v1
-# This project's stable identity. It survives a rename, a move and a clone,
-# and everything kapi records about the project is keyed on it. Keep it.
-id: prj_fyvo35str3o4bv3aty766bj6w4
-name: acme-docs
-defaults:
-  source_language: en
-
-# Collections are the files kapi reads as content. kapi init proposed these
-# from the files it found. Edit them freely; 'kapi add <pattern>' adds more.
-collections:
-  # README.md: Markdown, at the root
-  - path: README.md
-    format: markdown
-  # docs/: 5 Markdown files
-  - path: "docs/*.md"
-    format: markdown
-```
-
-Commit `kapi.yaml` and the assistant files, including `.kapi/rules.md`.
-Keep the `id:` line. It lets your local checkouts share one
-[project store](/kapi/project-store). Each checkout keeps its own working
-state outside the repository. Run `kapi state path` to see where.
-
-A teammate who clones the repository gets `kapi.yaml` and assistant rules.
-To share the decisions behind those rules, follow step 7. See the
-[project manifest reference](/reference/project-manifest) for the fields of `kapi.yaml`.
-
-Like git, kapi finds the project from any folder inside it.
-
 </TabItem>
 </Tabs>
 
-## 2. See what applies {#2-see-what-applies}
+## 2. Keep the rules you want {#2-keep-the-rules-you-want}
+
+kapi compares how the files are written now and suggests rules. Nothing is a
+rule until you keep it.
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-The project opens on its **Home**. **Needs you** says how many suggestions wait
-for you. At the side are the number of files and the findings, which are what
-the checks found. The files are under **Content**.
-
-A new project has no rules yet. kapi looks at how your files are already
-written and suggests rules from that, without using an AI model. In
-`acme-docs`, one suggestion waits: *email*, used in 5 of 7 places.
-The two uses of *e-mail* show up as findings, but they don't fail anything
-yet. Open **Content** and click `docs/guide.md` to see each finding underlined
-on its words.
+The project opens on **Home**. Under **Needs you**, click **Suggested rules and
+terms**.
 
 <ThemedImage
-  alt="A project's Home: the first steps, Needs you, What changed, and the files and findings at the side"
-  sources={{
-    light: "/img/desktop/light/overview.png",
-    dark: "/img/desktop/dark/overview.png",
-  }}
-/>
-
-</TabItem>
-<TabItem value="cli" label="CLI">
-
-Run `kapi explain`, or just `kapi`, to see a summary of the project:
-
-```text
-$ kapi explain
-acme-docs · read 6 files just now
-
-  6 files · 18 blocks · 0 rules · 2 findings · kapi suggests 1
-
-Suggestions
-  Name  email, not e-mail, e mail  5 of 7 uses
-
-Files
-  docs/guide.md          5 blocks · 2 findings
-  docs/faq.md            3 blocks
-  docs/installation.md   3 blocks
-  docs/reference/api.md  3 blocks
-  docs/release-notes.md  2 blocks
-  README.md              2 blocks
-
-Decide with `kapi rules`. See a file with `kapi explain <path>`.
-```
-
-A new project has no rules yet. kapi looks at how your files are already
-written and suggests rules from that, without using an AI model. Here the
-files write *email* five times and *e-mail* twice. The two findings are the
-uses of *e-mail*. They don't fail anything yet. Run `kapi explain docs/guide.md`
-to see that file with each finding marked under its words.
-
-The last line shows the next step, in the order of this page: choose
-your rules, fix what fails, connect an assistant, and share the rules. Kapi
-Desktop shows the same list under **First steps** on the project's **Home**.
-
-</TabItem>
-</Tabs>
-
-## 3. Decide what becomes a rule {#3-decide-what-becomes-a-rule}
-
-<Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
-
-On **Home**, click the row under **Needs you** to open **Review**. For each
-suggestion you see which forms appear in your files, how many blocks have each
-one, what keeping it does, and a sentence where it was found. **Keep** (`a`)
-makes the marked form a rule. **Not a rule** (`r`) removes the suggestion.
-**Later** (`l`) keeps it as a suggestion for now.
-
-<ThemedImage
-  alt="The question about which spelling the project should use, with the options, what keeping one does, and the sentence it was seen in"
+  alt="Review with two suggestions, and the question which spelling the project should use: email, e-mail or another"
   sources={{
     light: "/img/desktop/light/decide.png",
     dark: "/img/desktop/dark/decide.png",
   }}
 />
 
-When you keep a suggestion, kapi saves it as a rule in the project's terms
-store and adds it to `.kapi/rules.md`, which `CLAUDE.md` and `AGENTS.md`
-load. Your assistant reads the rule there the next time it starts. In this video you
-decide suggestions in the KapiMart sample, then see the rules an assistant
-gets for one file, including the one you kept:
-
-<ThemedVideo
-  sources={{
-    light: "/video/kapi/kapi-desktop-context-light.webm",
-    dark: "/video/kapi/kapi-desktop-context-dark.webm",
-  }}
-  outdated="interface"
-  outdatedNote="The clip shows an earlier layout. In the app, the question about a suggestion is under Review, and Home shows how many wait."
-/>
-
-Only a person can keep or drop a suggestion. See
-[Growing context](/kapi/context-decisions) and [Review your assistant's
-suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions).
+You see how often each spelling is used, and which sentences would break the
+rule. Click **Keep** for a rule you want, **Not a rule** for one you do not, or
+**Later**.
 
 </TabItem>
-<TabItem value="cli" label="CLI">
+<TabItem value="cli" label="Command line">
 
-Run `kapi rules`. For each suggestion, it shows where the suggestion comes from
-and what keeping it does:
+`kapi explain` shows what kapi found. `kapi rules` goes through the suggestions
+one by one:
 
 ```text
 $ kapi rules
-[1/1] Which spelling should the project use?  #0rbnyk4bjm
-  * 1) email  5 blocks in 4 files
+[1/2] Which spelling should the project use?  #0wyvfjh5fg
+  * 1) email  5 blocks in 5 files
     2) e-mail  2 blocks in 1 file
     3) e mail  0 blocks in 0 files
     4) Other…
   If you keep "email": the other 2 forms become findings in 2 blocks. Applies to the whole project.
   Seen "Create a workspace, then invite your team by e-mail address." in docs/guide.md
-
-Decide with: kapi rules --keep <id>, --drop <id> or --later <id>
 ```
 
-Type your answer: `k` keeps the marked form, a number picks another form, `n`
-means it isn't a rule, and `l` leaves it for later. A suggestion you leave for
-later stays a suggestion. In a script or CI, where nobody can type an answer,
-`kapi rules` only lists the questions. Answer one by its id, for example
-`kapi rules --keep 0rbnyk4bjm`.
-
-When you keep a suggestion, kapi saves it as a rule in the project's terms
-store and adds it to `.kapi/rules.md`, which `CLAUDE.md` and `AGENTS.md`
-load. Your assistant reads the rule there the next time it starts:
-
-```
-Say this, not that:
-- email, not "e mail" or "e-mail"
-```
-
-Add `--advisory` to keep a rule that only reports and never fails a check.
-`kapi rules list` lists the project's rules, and `kapi rules drop <id>` removes
-one. Only a person can keep or drop a suggestion. See
-[Growing context](/kapi/context-decisions).
+Type `k` to keep the marked spelling, a number to pick another, `n` if it is not a
+rule, or `l` to decide later. In a script, answer by the id:
+`kapi rules --keep 0wyvfjh5fg`.
 
 </TabItem>
 </Tabs>
 
-## 4. Check {#4-check}
+A word rule that you keep fails a check. If you want it only to report, keep it on
+the command line with `--advisory`. [Decide on suggestions](/kapi/context-decisions)
+describes the other choices.
+
+## 3. Check, and fix what fails {#3-check-and-fix}
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-Before you kept the rule, *e-mail* was only reported. Now each use of it
-fails. Click **Run on everything** on **Home** to check the whole project.
-Click the findings count to see each finding with its rule and where it is,
-like a test report. **Open the document** shows the finding in its place, with
-the rule's wording under the text.
+On **Home**, click **Run on everything**. Then open `guide.md` under **Content**.
 
 <ThemedImage
-  alt="A document with a finding marked on its words, the rule's wording under the text and Fix beside it"
+  alt="The document guide.md with e-mail underlined in two places, the wording to use and a Fix button under each"
   sources={{
     light: "/img/desktop/light/reader.png",
     dark: "/img/desktop/dark/reader.png",
   }}
 />
 
-To fail a build on the same findings, run `kapi check` in CI. See
-[Ship gates & CI](/kapi/recipes/ship-gates-and-ci).
+Click **Fix** under a text, or **Fix all** at the side.
 
 </TabItem>
-<TabItem value="cli" label="CLI">
+<TabItem value="cli" label="Command line">
 
-Before you kept the rule, `kapi check` passed. Now it fails on each use of
-*e-mail*:
+`kapi check` lists what fails, with the file and the wording to use. It ends with
+exit code `3` when something fails, so it also works [in
+CI](/kapi/recipes/ship-gates-and-ci). `kapi fix --dry-run` shows what kapi can
+change for you, and `kapi fix` writes it:
 
-```text
-$ kapi check docs/guide.md
-  outcome  rule              location                                      message
-  FAILS    terms.vocabulary  docs/guide.md:getting-started/next-steps/p#2  Forbidden term "e-mail" found
-                                                                           ↳ Use "email" instead
-  FAILS    terms.vocabulary  docs/guide.md:getting-started/p               Forbidden term "e-mail" found
-                                                                           ↳ Use "email" instead
-
-FAIL configured checks: 2 failing, 0 reported · score 50/100
-  Coverage: 2 analyzer runs completed.
-  Context: docs/guide.md; voice none (project); terms loaded
-Error: quality gate failed
+```diff
+$ kapi fix --dry-run
+--- a/docs/guide.md
++++ b/docs/guide.md
+@@ -1,10 +1,10 @@
+ # Getting started
+ 
+-Create a workspace, then invite your team by e-mail address.
++Create a workspace, then invite your team by email address.
+ 
+ ## Next steps
+ 
+ Pick a plan that fits the size of your team.
+ 
+-Each person you invite gets an e-mail with a link to join.
++Each person you invite gets an email with a link to join.
+ 
+2 to fix in 1 file; nothing written (--dry-run)
+  docs/guide.md  2 to fix: e-mail → email, e-mail → email
 ```
-
-The `Context:` line shows which voice profile and terms were used. Run
-`kapi check` with no file name to check the whole project, or
-`kapi check --ship` to check the release rules. Both end with exit code `3`
-when something fails, so you can use them as a CI step. See
-[Ship gates & CI](/kapi/recipes/ship-gates-and-ci).
 
 </TabItem>
 </Tabs>
 
-## 5. Fix {#5-fix}
+The rest of each file stays as it was. A finding about tone, or on words with a
+link in them, has no automatic fix. Rewrite those words yourself.
+
+## 4. Connect your assistant {#4-connect-your-assistant}
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-In the document, click **Fix** under a text to replace the words with the
-rule's wording. **Fix all**, beside the text, fixes every finding in the
-document at once. The rest of the file stays exactly as it was.
-
-Some findings have no **Fix** button: findings about tone or style, and
-findings on words that contain a link or other formatting, which a plain
-replacement would remove. Click the text, then **Edit**, and write those words
-yourself.
+Open **Settings**, then **Assistants**, and click **Connect** beside the one you
+use.
 
 </TabItem>
-<TabItem value="cli" label="CLI">
+<TabItem value="cli" label="Command line">
 
-Run `kapi fix`. It replaces each failing word with the rule's wording, then
-checks the changed files again:
-
-```text
-$ kapi fix
-2 fixed in 1 file
-  docs/guide.md  2 fixed: e-mail → email, e-mail → email
-kapi check: no failing findings
-```
-
-The rest of each file stays exactly as it was. To see the changes without
-making them, run `kapi fix --dry-run`. Findings about tone or style, and
-findings on words that contain a link or a placeholder, can't be fixed
-automatically. `kapi fix` lists them so you can rewrite them yourself.
+`kapi init` connected Claude Code. For another assistant, run for example
+`kapi connect cursor`.
 
 </TabItem>
 </Tabs>
 
-## 6. Put an assistant on it {#6-put-an-assistant-on-it}
+Now give the assistant a writing task. It reads your rules when it starts, and
+checks each file it changes. It also suggests rules, from your files and from
+your changes to its drafts. They wait for you as in step 2. See [Connect your
+agent](/kapi/get-started/use-with-claude).
 
-<Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+## 5. Share the rules {#5-share-the-rules}
 
-Open **Settings** and go to **Assistants**. Each assistant has a row.
-`kapi init` already set up Claude Code, so its row shows **Connected**. Click
-**Connect** on another row to set up that assistant, the same as
-`kapi connect`. **Show what it reads** shows the rules files kapi writes,
-which `AGENTS.md` and `CLAUDE.md` load, and the rules for any file you pick,
-the same as `kapi context <path>`.
+Commit `kapi.yaml` and the files of your assistant. A colleague who clones the
+repository then gets the setup, and an assistant reads the same rules.
 
-<ThemedImage
-  alt="The Assistants page with a row per assistant, Claude Code connected, and a session listed under Sessions"
-  sources={{
-    light: "/img/desktop/light/assistants.png",
-    dark: "/img/desktop/dark/assistants.png",
-  }}
-/>
-
-See [Connect an assistant](/kapi/desktop/recipes/connect-an-assistant).
-
-</TabItem>
-<TabItem value="cli" label="CLI">
-
-`kapi connect` adds what an assistant needs to follow your rules: the rules
-files, with the line in `AGENTS.md` and `CLAUDE.md` that loads them, an MCP
-server entry for this project, and the kapi skill. `kapi init` already did this for Claude Code, so nothing
-changes here:
-
-```text
-$ kapi connect
-Claude Code   connected · rules, MCP server, skill
-  .mcp.json            kept
-  .claude/skills/kapi  kept
-  Edit hook            pending: in Claude Code, /plugin marketplace add neokapi/claude-plugins, then /plugin install kapi@neokapi-plugins
-  Stop hook            pending: in Claude Code, /plugin marketplace add neokapi/claude-plugins, then /plugin install kapi@neokapi-plugins
-Cursor        not connected: no .cursor/ folder here (kapi connect cursor adds it)
-VS Code       not connected: no .vscode/ folder here (kapi connect vscode adds it)
-Codex         not connected: no .codex/ folder here (kapi connect codex adds it)
-
-Project
-  kapi.yaml            kept
-  .kapi/rules.md       kept
-  AGENTS.md            kept
-  CLAUDE.md            kept
-
-See what an assistant reads for a file: kapi context <path> --explain
-```
-
-</TabItem>
-</Tabs>
-
-Now give the assistant a normal writing task. It reads the rules when it
-starts. Before it writes a file the rules files don't cover, it runs
-`kapi context <path>`, and it runs `kapi check` on each file it changes. The
-first time, Claude Code prompts you to approve the project's MCP server, so check
-`.mcp.json` as you would any file in a repository.
-
-While it works, the assistant also suggests rules: patterns it finds in your
-files, and wording you change in its drafts. These show up in `kapi rules`,
-and you decide on them as in step 3. See [Use with Claude](/kapi/get-started/use-with-claude).
-
-## 7. Share the rules {#7-share-the-rules}
-
-<Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
-
-Your rules are saved on this computer, linked to the project's `id:`, so every
-copy of the project here uses the same rules. Open **Settings** and go
-to **Sharing** to see who else can use them. Every project starts **On this
-Mac**. The second rung, a managed workspace, shares the rules through a
-server and shows the command that connects the project. Once it is connected,
-click **Sync now** to send your rules and get your team's.
-
-<ThemedImage
-  alt="The Sharing page with two rungs, On this Mac marked Current and the managed workspace"
-  sources={{
-    light: "/img/desktop/light/share.png",
-    dark: "/img/desktop/dark/share.png",
-  }}
-/>
-
-Commit the change to `kapi.yaml`, so everyone's copy connects to the same
-project on the server. See [Share context with your
-team](/kapi/desktop/recipes/share-context-with-your-team).
-
-</TabItem>
-<TabItem value="cli" label="CLI">
-
-Your rules are saved on this computer, linked to the project's `id:`, so every
-copy of the project here uses the same rules. To share them with your team,
-connect the project to a server:
-
-```bash
-kapi init --server
-```
-
-Commit the change to `kapi.yaml`, so everyone's copy connects to the same
-project on the server. After that, `kapi pull`, `kapi push`, `kapi up` and
-`kapi context sync` send your rules and get your team's. See
-[Sharing context](/kapi/context-portability).
-
-</TabItem>
-</Tabs>
-
-## Later: add languages {#later-add-languages}
-
-When you need another language, add it to `kapi.yaml` and run `kapi up`. See [Add languages](/kapi/get-started/add-languages).
+The record of who decided what stays on your computer. Every copy of the project
+on this computer uses it. To share it with your team too, connect the project to
+a server. See [Work as a team](/kapi/working-as-a-team).
 
 ## Next {#next}
 
-- [Growing context](/kapi/context-decisions): suggestions, decisions, and undoing an assistant's session.
-- [Projects](/kapi/projects): how projects work, and when you don't need one.
-- [Set up your brand guide in 10 minutes](/kapi/recipes/brand-guide-in-10-minutes): write a voice profile by hand.
+- [Write a voice profile](/kapi/recipes/brand-guide-in-10-minutes): set the tone
+  of your texts.
+- [Check your content](/kapi/recipes/verify-content): check only what you
+  changed, or everything in CI.
+- [Add languages](/kapi/get-started/add-languages): translate with the same rules.

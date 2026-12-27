@@ -15,6 +15,31 @@ type ShipGateRule struct {
 	Gate GateRef        `yaml:"gate" json:"gate"`
 }
 
+// UnmarshalYAML rejects a key a rule or its selector does not have. A selector
+// with a misspelled key, such as `locale:` for `locales:`, would otherwise
+// match every language.
+func (r *ShipGateRule) UnmarshalYAML(node *yaml.Node) error {
+	if err := knownKeys(node, "gate rule", "when", "gate"); err != nil {
+		return err
+	}
+	var raw struct {
+		When yaml.Node `yaml:"when"`
+	}
+	if err := node.Decode(&raw); err != nil {
+		return err
+	}
+	if err := knownKeys(&raw.When, "when", "locales", "collections"); err != nil {
+		return err
+	}
+	type alias ShipGateRule
+	var a alias
+	if err := node.Decode(&a); err != nil {
+		return err
+	}
+	*r = ShipGateRule(a)
+	return nil
+}
+
 // GateRef is a rule's gate value: either an inline threshold map
 // (`gate: {translated: 100}`) or a name into the `gates:` registry
 // (`gate: machine`).

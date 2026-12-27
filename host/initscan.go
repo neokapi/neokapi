@@ -32,7 +32,8 @@ import (
 //   - The format registry. A file whose built-in format carries documents
 //     (marked-up text, office documents, timed text) is content wherever it
 //     sits. Documents are grouped by top-level directory and extension, so a
-//     docs tree becomes `docs/**/*.md`.
+//     docs tree becomes `docs/**/*.md`. A folder of translated documents
+//     (`docs/fr/`) is left out of it (initlanguages.go).
 //   - The framework presets, for i18n catalogs. A catalog is a key/value file
 //     in a format also used for configuration, so it is proposed only where
 //     a preset's layout matches it or its path names the source language
@@ -55,8 +56,12 @@ type ProposedCollection struct {
 	// Reason is the one-line comment written above the entry: what it matched
 	// and why kapi reads it.
 	Reason string `json:"reason"`
-	// Files are the project-relative paths the glob matched, sorted.
+	// Files are the project-relative paths the glob matched, sorted, without
+	// the ones Exclude matches.
 	Files []string `json:"files"`
+	// Exclude are globs over the folders of translations that Path matches too.
+	// They belong under `defaults.exclude`, for the whole project.
+	Exclude []string `json:"exclude,omitempty"`
 
 	// signal is what marked a catalog as source content, for its comment.
 	signal catalogSignal
@@ -169,6 +174,7 @@ func ProposeCollections(root string, opts ProposeOptions) ([]ProposedCollection,
 	var catalogs []ProposedCollection
 	catalogIndex := map[string]int{}
 
+	translated := translatedFolders(files, opts.SourceLocale)
 	for _, rel := range files {
 		if claimed[rel] {
 			continue
@@ -179,6 +185,8 @@ func ProposeCollections(root string, opts ProposeOptions) ([]ProposedCollection,
 		}
 		ext := format.Ext(rel)
 		switch {
+		case documentFamilies[family] && folderOver(translated, rel) != "":
+			// A translation, not an original.
 		case documentFamilies[family]:
 			top, rest, nested := strings.Cut(rel, "/")
 			if !nested {
@@ -233,6 +241,8 @@ func ProposeCollections(root string, opts ProposeOptions) ([]ProposedCollection,
 			Format: g.format,
 			Reason: fmt.Sprintf("%s/: %s", g.dir, plural(len(g.files), displayName(opts.Formats, g.format)+" file", displayName(opts.Formats, g.format)+" files")),
 			Files:  g.files,
+
+			Exclude: excludedFrom(glob, translated, files),
 		})
 	}
 	for i := range catalogs {

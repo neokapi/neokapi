@@ -365,6 +365,7 @@ func NewRedactTool(cfg *RedactConfig) (*RedactTool, error) {
 // Process runs the streaming transform over each part (ApplyContext), then
 // flushes the sidecar vault (if any) once the input is drained.
 func (t *RedactTool) Process(ctx context.Context, in <-chan *model.Part, out chan<- *model.Part) error {
+	tool.Withholds(ctx)
 	if err := t.ValidateHandlers(); err != nil {
 		return err
 	}

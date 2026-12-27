@@ -9,7 +9,7 @@
 #   run <flow>    → one pass of one composed pipeline (process-only in a project)
 #   extract/merge → the bilingual interchange a human translator works in
 #
-# Pairs with the docs "Understanding the CLI layers" page
+# Pairs with the docs "Tools and flows" page
 # (/kapi/direct-execution-layer).
 #
 # Fully offline: recycle leverages the project's content memory, the composed

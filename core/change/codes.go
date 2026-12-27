@@ -124,7 +124,9 @@ func resolveTextCodes(parsed, ref, restorable []model.Run, report bool) ([]model
 // reconcileRuns gives each code of a runs payload its native form. A code
 // that names no data takes it from the code of the same id in the reference,
 // and must agree with that code's type and attributes: a payload that changes
-// an attribute is refused, since set_attribute changes them. A subblock
+// an attribute is refused, since set_attribute changes them. When the code of
+// that id has another type in the reference, and the payload's type is that of
+// the restorable one, the code is the restorable one. A subblock
 // reference is looked up by its id the same way, and must name the ref the
 // reference holds. A code that names its data, which only an in-process caller
 // can send, is kept as it is.
@@ -228,6 +230,11 @@ func (rc *reconciler) seq(runs []model.Run) ([]model.Run, *Error) {
 			}
 			return nil, &Error{Code: CodeUnsupported, Capability: "synthesize:" + codeKindName(r), Field: "runs",
 				Message: fmt.Sprintf("%s is a %s; no format here can write a new code yet", k, kind)}
+		}
+		if back, ok := rc.restIdx[k]; ok && codeType(r) != "" && codeType(r) != codeType(held) && codeType(r) == codeType(back) {
+			// The authoritative edition was edited, and its code of this id is
+			// another one than the content being replaced holds.
+			held = back
 		}
 		filled, err := fillCode(r, held)
 		if err != nil {

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -32,12 +31,8 @@ func TestRevisionE2E_RejectionReasonsSurviveAPullAndAPush(t *testing.T) {
 	commits := recordCommits(t)
 	s := newE2ESession(t)
 	c := s.checkout(t)
-	up(t, c)
 	s.push(t, c)
-
-	resp := s.call(t, http.MethodPost, "/api/v1/"+s.ws+"/"+s.pid+"/actions/main/pseudo-translate?item="+url.QueryEscape(arbSource),
-		`{"target_locale":"fr"}`)
-	require.Equal(t, http.StatusOK, resp.code, resp.body)
+	s.draftFrench(t)
 
 	pr, err := c.client.Pull(context.Background(), 0, nil, 0)
 	require.NoError(t, err)
@@ -54,7 +49,7 @@ func TestRevisionE2E_RejectionReasonsSurviveAPullAndAPush(t *testing.T) {
 	set := fmt.Sprintf(`{"schema":"kapi.change/v1","note":"Too formal for a greeting.","ops":[`+
 		`{"op":"decide","at":{"doc":%q,"block":%q,"edition":"fr"},"if_match":%q,"outcome":"reject","reasons":["tone","meaning"]}]}`,
 		arbSource, bid, drafted.translation)
-	resp = s.call(t, http.MethodPost, "/api/v1/"+s.ws+"/projects/"+s.pid+"/streams/main/changes", set)
+	resp := s.call(t, http.MethodPost, "/api/v1/"+s.ws+"/projects/"+s.pid+"/streams/main/changes", set)
 	require.Equal(t, http.StatusOK, resp.code, resp.body)
 	var res struct {
 		Ops []struct {

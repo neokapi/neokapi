@@ -65,8 +65,11 @@ func (a *App) RunFlow(ctx context.Context, cmd Command, flowName string) error {
 	concurrency, _ := cmd.Flags().GetInt("concurrency")
 
 	if explain, _ := cmd.Flags().GetBool("explain"); explain {
-		out, _ := cmd.Flags().GetString("output")
-		return explainBindings(cmd.OutOrStdout(), flowName, inputPaths, out)
+		sink, err := a.resolveRunSink(cmd, nil, inputPaths)
+		if err != nil {
+			return err
+		}
+		return explainBindings(cmd.OutOrStdout(), flowName, inputPaths, sink)
 	}
 
 	if err := refusePackWithoutKpz(cmd, inputPaths); err != nil {
@@ -96,8 +99,9 @@ func (a *App) RunFlow(ctx context.Context, cmd Command, flowName string) error {
 				return errors.New("--target-lang is required")
 			}
 		}
-		if IsKpzPath(outputFlag) {
-			return errKpzCreateWithExtract
+		sink, err := a.resolveRunSink(cmd, nil, inputPaths)
+		if err != nil {
+			return err
 		}
 		// A missing key refuses before any file is written, as `kapi up`
 		// refuses before its first pass. These files are named on the command
@@ -114,14 +118,14 @@ func (a *App) RunFlow(ctx context.Context, cmd Command, flowName string) error {
 		}
 		// A media file whose engine is not loaded gets no target, as in a
 		// convergence run: its speech or image text would never be read.
-		inputPaths, err := a.setAsideMediaWithoutEngine(cmd.ErrOrStderr(), inputPaths)
+		inputPaths, err = a.setAsideMediaWithoutEngine(cmd.ErrOrStderr(), inputPaths)
 		if err != nil {
 			return err
 		}
 		if len(inputPaths) == 1 {
-			return a.RunSingleFile(ctx, cmd, flowName, inputPaths[0])
+			return a.runSingleFile(ctx, cmd, flowName, inputPaths[0], sink)
 		}
-		return a.runMultipleFiles(ctx, cmd, flowName, inputPaths, concurrency, outputFlag)
+		return a.runMultipleFiles(ctx, cmd, flowName, inputPaths, concurrency, sink)
 	}
 
 	return errors.New("--input (-i) is required")
@@ -160,27 +164,15 @@ func (a *App) addFlowRunFlags(cmd Command) {
 	cmd.Flags().Bool(printOpsFlag, false, printOpsUsage)
 }
 
-// explainBindings resolves and prints the source → sink bindings for a flow run
-// without executing it (kapi run --explain). It mirrors the precedence used at
-// run time: an explicit -i/-o locator wins; with no -i the source is the project
-// store; with no -o a store source stays in the store (process-only) and a file
-// source writes a file. See AD-026.
-func explainBindings(w io.Writer, flowName string, inputPaths []string, outputFlag string) error {
+// explainBindings prints the source → sink bindings of a flow run without
+// executing it (kapi run --explain). With no -i the source is the project store.
+// sink is the one the run itself would use (resolveRunSink). See AD-026.
+func explainBindings(w io.Writer, flowName string, inputPaths []string, sink runSink) error {
 	var src flow.Locator
 	if len(inputPaths) > 0 {
 		src = flow.ParseLocator(inputPaths[0])
 	} else {
 		src = flow.Locator{Scheme: flow.SchemeStore}
-	}
-
-	var sink flow.Locator
-	switch {
-	case outputFlag != "":
-		sink = flow.ParseLocator(outputFlag)
-	case src.Kind() == flow.BindingStore:
-		sink = flow.Locator{Scheme: flow.SchemeStore}
-	default:
-		sink = flow.Locator{Scheme: flow.SchemeFile}
 	}
 
 	_, err := fmt.Fprintf(w, "flow %s: %s → %s\n", flowName, src.Explain(), sink.Explain())
@@ -193,9 +185,9 @@ func explainBindings(w io.Writer, flowName string, inputPaths []string, outputFl
 // One binding line per resolved input (explicit -i or content-derived), then
 // the locale pass(es) the run would execute. Plan only: no tool is built, no
 // store or content memory is opened, and nothing is written (#1295).
-func explainProjectFlowRun(w io.Writer, flowName string, inputPaths []string, outputFlag string, locales []string) error {
+func explainProjectFlowRun(w io.Writer, flowName string, inputPaths []string, sink runSink, locales []string) error {
 	for _, in := range inputPaths {
-		if err := explainBindings(w, flowName, []string{in}, outputFlag); err != nil {
+		if err := explainBindings(w, flowName, []string{in}, sink); err != nil {
 			return err
 		}
 	}
@@ -335,7 +327,17 @@ func builtinComposedFlows() []output.FlowInfo {
 	return composed
 }
 
+// RunSingleFile runs a flow over one file, with the sink that -o or the run's
+// place gives it.
 func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPath string) error {
+	sink, err := a.resolveRunSink(cmd, nil, []string{inputPath})
+	if err != nil {
+		return err
+	}
+	return a.runSingleFile(ctx, cmd, flowName, inputPath, sink)
+}
+
+func (a *App) runSingleFile(ctx context.Context, cmd Command, flowName, inputPath string, dest runSink) error {
 	// A check step in the chain needs somewhere to report, and the chain is
 	// built below, so the collector is armed first and read at the run's own
 	// output.
@@ -420,8 +422,12 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 	var runnerCache flow.PartCache
 	var runnerCacheKey string
 	if a.ProjectContext != nil {
-		if s := a.openProjectBlockStore(ctx); s != nil {
-			projStore = s
+		// A run that keeps nothing takes no project store: its steps would
+		// commit their work there.
+		if !dest.writesNothing() {
+			if s := a.openProjectBlockStore(ctx); s != nil {
+				projStore = s
+			}
 		}
 		closeCache, err := a.openParseCache(a.ProjectContext.ProjectDir)
 		if err != nil {
@@ -431,12 +437,14 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 		runnerCache, runnerCacheKey = a.runnerPartCache(a.ProjectContext.ProjectDir, mergedConfig)
 	}
 
-	// Process-only default in a project (AD-026 §3/§5): when a .kapi recipe is
-	// in scope AND the user did not pass an explicit -o, the run commits its
+	// A store sink (AD-026 §3/§5), the default in a project: the run commits its
 	// `targets/<locale>` overlays to the project store and emits no file.
-	// Materializing the localized files is then a separate `kapi merge`. An
-	// explicit -o (or no project) keeps the file-writing path below.
-	processOnly := a.ProjectContext != nil && projStore != nil && !cmd.Flags().Changed("output") && !a.convergeWriteFiles
+	// Materializing the translated files is then a separate `kapi merge`. A
+	// `none` sink emits no file either, and commits nothing.
+	processOnly := dest.commits() && projStore != nil
+	if dest.commits() && dest.declared && projStore == nil {
+		return errSinkNeedsStore
+	}
 	if processOnly {
 		// A merge writes nothing into a target in another language, so
 		// nothing is drafted for it.
@@ -444,7 +452,7 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 			return err
 		}
 	}
-	if processOnly && a.printOps != nil {
+	if (processOnly || dest.writesNothing()) && a.printOps != nil {
 		// Such a run writes no file, so it has no change set to print, and a
 		// run that prints writes nothing into the store either.
 		a.notePrintsNoFile(inputPath)
@@ -528,6 +536,7 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 		Store:           projStore,
 		ProjectRoot:     projRoot,
 		DetectFormat:    detectFormat,
+		WriterFormat:    dest.writerFormat(),
 		ConfigureReader: configureReader,
 		ConfigureWriter: configureWriter,
 		SeedBlockState:  a.readHook(projRoot),
@@ -537,10 +546,15 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 		TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(a.TargetLang)),
 		Home:            home,
 		Documents:       docs,
+		LeftOut:         warnKeptTexts(cmd.ErrOrStderr()),
 	})
 
-	if processOnly {
-		if err := runner.RunFileProcessOnly(ctx, flowName, flowTools, inputPath, a.TargetLang); err != nil {
+	if processOnly || dest.writesNothing() {
+		run := runner.RunFileProcessOnly
+		if !processOnly {
+			run = runner.RunFileDiscard
+		}
+		if err := run(ctx, flowName, flowTools, inputPath, a.TargetLang); err != nil {
 			if stopProgress != nil {
 				stopProgress()
 			}
@@ -564,7 +578,8 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 			return a.printFlowRun(cmd, output.FlowRunOutput{
 				FlowName:    flowName,
 				InputPath:   inputPath,
-				ProcessOnly: true,
+				ProcessOnly: processOnly,
+				Discarded:   !processOnly,
 			})
 		}
 		return nil
@@ -574,15 +589,14 @@ func (a *App) RunSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 	// content-item target (via core's ResolveTargetPath) when a .kapi project is
 	// in scope and no explicit -o was given, otherwise the ad-hoc template or
 	// the <basename>_<lang><ext> default.
-	outputFlag, _ := cmd.Flags().GetString("output")
-	outputPath, err := a.resolveOutputPath(inputPath, outputFlag)
+	outputPath, err := a.resolveOutputPath(inputPath, dest.Path)
 	if err != nil {
 		if stopProgress != nil {
 			stopProgress()
 		}
 		return err
 	}
-	if outputFlag != "" {
+	if dest.Path != "" {
 		// A destination the person named with -o may lie outside the project.
 		home.PermitOutside(outputPath)
 	}
@@ -768,7 +782,7 @@ func filePreviewIn(root, path string) string {
 	return string(head) + "\n... (truncated)"
 }
 
-func (a *App) runMultipleFiles(ctx context.Context, cmd Command, flowName string, inputPaths []string, concurrency int, outputTemplate string) error {
+func (a *App) runMultipleFiles(ctx context.Context, cmd Command, flowName string, inputPaths []string, concurrency int, dest runSink) error {
 	// One collector for the batch: the report covers the files this run's own
 	// output line covers.
 	defer a.beginFlowFindings(flowName)()
@@ -874,7 +888,7 @@ func (a *App) runMultipleFiles(ctx context.Context, cmd Command, flowName string
 				}
 			}
 
-			fmtName, nodes, err := a.processFlowFile(ctx, cmd, flowName, inputPath, outputTemplate, outputBase, recorder)
+			fmtName, nodes, err := a.processFlowFile(ctx, cmd, flowName, inputPath, dest, outputBase, recorder)
 
 			if tracePath != "" {
 				info.endUs = time.Since(batchStart).Microseconds()
@@ -1034,7 +1048,7 @@ var errSkippedFile = errors.New("skipped")
 // All formats, built-in and Mode-C plugin-backed, use the standard
 // read → process → write pipeline. Plugin-backed formats are routed
 // through their daemon transparently by the registered factories.
-func (a *App) processFlowFile(ctx context.Context, cmd Command, flowName, inputPath, outputTemplate, outputBase string, recorder *flow.TraceRecorder) (string, []flow.TraceNode, error) {
+func (a *App) processFlowFile(ctx context.Context, cmd Command, flowName, inputPath string, dest runSink, outputBase string, recorder *flow.TraceRecorder) (string, []flow.TraceNode, error) {
 	// The recipe's word on this file: the item whose glob claims it names the
 	// format to read it with and carries the format.config that says which of
 	// its leaves are content. Both are needed here, and the item is resolved
@@ -1091,14 +1105,14 @@ func (a *App) processFlowFile(ctx context.Context, cmd Command, flowName, inputP
 	// All formats use the standard read → process → write pipeline.
 	// Plugin-backed formats are routed through their Mode-C daemon
 	// transparently by the registered factories.
-	nodes, err := a.processFlowFileNative(ctx, cmd, flowName, inputPath, outputTemplate, outputBase, registryName, reader, mergedConfig, item, recorder)
+	nodes, err := a.processFlowFileNative(ctx, cmd, flowName, inputPath, dest, outputBase, registryName, reader, mergedConfig, item, recorder)
 	return fmtName, nodes, err
 }
 
 // processFlowFileNative uses the standard read → process → write pipeline.
 // When recorder is non-nil, tools are wrapped with TracingTool and reader/writer
 // events are recorded. Returns trace nodes (nil when recorder is nil).
-func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, inputPath, outputTemplate, outputBase, registryName string, reader format.DataFormatReader, mergedConfig map[string]any, item *project.ContentItem, recorder *flow.TraceRecorder) ([]flow.TraceNode, error) {
+func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, inputPath string, dest runSink, outputBase, registryName string, reader format.DataFormatReader, mergedConfig map[string]any, item *project.ContentItem, recorder *flow.TraceRecorder) ([]flow.TraceNode, error) {
 	// A project run hands back the pass's assembled chain: ONE slice, shared by
 	// every file in the batch, which runs its files concurrently. So the wrapping
 	// below builds this file's own slice rather than writing into that one: an
@@ -1128,27 +1142,30 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 	var projStore blockstore.Store
 	projRoot := ""
 	if a.ProjectContext != nil {
-		projStore = a.openProjectBlockStore(ctx)
+		if !dest.writesNothing() {
+			projStore = a.openProjectBlockStore(ctx)
+		}
 		projRoot = a.ProjectContext.ProjectDir
 	}
 
-	// Process-only default in a project (AD-026 §3/§5). RunSingleFile makes the
-	// same decision, so a batch and a one-file run of the same flow agree:
-	// with a recipe in scope and no explicit -o, the run commits its
+	// A store sink, the default in a project (AD-026 §3/§5), as in
+	// runSingleFile: the run commits its
 	// `targets/<locale>` overlays and emits no file, and `kapi merge`
 	// materializes afterwards. It is also what stops a run feeding itself. The
 	// ad-hoc destination below is a SIBLING of the input, which the collection
 	// glob that supplied that input re-tracks as source on the next run, so a
 	// writing batch inside a project doubles its own content every time.
-	processOnly := a.ProjectContext != nil && projStore != nil &&
-		!cmd.Flags().Changed("output") && !a.convergeWriteFiles
+	processOnly := dest.commits() && projStore != nil
+	if dest.commits() && dest.declared && projStore == nil {
+		return nil, errSinkNeedsStore
+	}
 	if processOnly {
 		// As in RunSingleFile.
 		if _, _, err := a.projectItemTargetPath(inputPath, a.TargetLang); isLeftOut(err) {
 			return nil, err
 		}
 	}
-	if processOnly && a.printOps != nil {
+	if (processOnly || dest.writesNothing()) && a.printOps != nil {
 		// As in RunSingleFile: nothing to print, and nothing written.
 		a.notePrintsNoFile(inputPath)
 		return nil, nil
@@ -1167,7 +1184,7 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 			})
 			flowTools[i] = flow.NewTracingTool(t, nodeID, recorder)
 		}
-		if !processOnly {
+		if !processOnly && !dest.writesNothing() {
 			traceNodes = append(traceNodes, flow.TraceNode{
 				ID: "writer", Type: flow.NodeWriter, Name: registryName, Label: registryName + " writer",
 			})
@@ -1185,6 +1202,7 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 		SeedBlockState: a.readHook(projRoot),
 		Home:           home,
 		Documents:      docs,
+		LeftOut:        warnKeptTexts(cmd.ErrOrStderr()),
 
 		TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(a.TargetLang)),
 	})
@@ -1195,8 +1213,11 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 		}
 		return traceNodes, nil
 	}
+	if dest.writesNothing() {
+		return traceNodes, runner.RunReaderDiscard(ctx, flowName, flowTools, inputPath, a.TargetLang, reader)
+	}
 
-	outputPath, err := a.resolveOutputPathFrom(inputPath, outputTemplate, outputBase)
+	outputPath, err := a.resolveOutputPathFrom(inputPath, dest.Path, outputBase)
 	if unnamedTarget(err) != nil {
 		// The file's name cannot fill the target template, or its target is a
 		// link out of the project. The batch passes over it and names it, and
@@ -1206,7 +1227,7 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 	if err != nil {
 		return traceNodes, err
 	}
-	if outputTemplate != "" {
+	if dest.Path != "" {
 		// A destination the person named with -o may lie outside the project.
 		home.PermitOutside(outputPath)
 	}
@@ -1214,7 +1235,10 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 	// Writer format defaults to the reader's format but a different output
 	// extension selects a different writer. See registry.WriterFormatFor,
 	// shared with the pull so both project cross-format targets identically.
-	writerFormatName := string(a.FormatReg.WriterFormatFor(registry.FormatID(registryName), inputPath, outputPath))
+	writerFormatName := string(dest.writerFormat())
+	if writerFormatName == "" {
+		writerFormatName = string(a.FormatReg.WriterFormatFor(registry.FormatID(registryName), inputPath, outputPath))
+	}
 	// Reader is pre-created and pre-configured by processFlowFile.
 	// Pass it via RunFileWithReaderWriter since format detection already happened.
 	writer, err := a.FormatReg.NewWriter(registry.FormatID(writerFormatName))
@@ -1833,22 +1857,30 @@ func (a *App) buildToolByName(toolName string, config map[string]any, cmd ...Com
 // a store per file. The grant itself is grantMemory, so a corpus reaches a tool
 // the same way whether it came from a flow step, a direct build, or a command
 // run over twenty files. The returned cleanup is always safe to call.
-func (a *App) MemoryGrantFor(toolName string, cmd Command) (func(map[string]any) map[string]any, func()) {
+//
+// A tool that requires a content memory writes the file back as it was without
+// one, so a run that has none is an error (ErrNoContentMemory), as is a content
+// memory that does not open. A tool that merely accepts one runs without it.
+func (a *App) MemoryGrantFor(toolName string, cmd Command) (func(map[string]any) map[string]any, func(), error) {
 	noop := func() {}
 	identity := func(c map[string]any) map[string]any { return c }
+	required := ToolRequires(a.ToolReg.Schema(registry.ToolID(toolName)), schema.RequiresMemory)
 
-	// Asked once, with an empty config, purely to resolve the store. A failure
-	// here is not fatal: a tool that merely accepts a corpus should still run,
-	// and one that requires it is a no-op rather than an error without it.
+	// Asked once, with an empty config, purely to resolve the store.
 	probe, cleanup, err := a.grantMemory(toolName, map[string]any{}, cmd)
-	if err != nil || probe == nil {
-		if cleanup != nil {
-			cleanup()
-		}
-		return identity, noop
-	}
 	if cleanup == nil {
 		cleanup = noop
+	}
+	if err != nil {
+		cleanup()
+		if required {
+			return nil, noop, fmt.Errorf("%s: %w", toolName, err)
+		}
+		return identity, noop, nil
+	}
+	if required && probe[corememory.ConfigKey] == nil {
+		cleanup()
+		return nil, noop, fmt.Errorf("%s: %w", toolName, ErrNoContentMemory)
 	}
 
 	granted := make(map[string]any, len(probe))
@@ -1867,8 +1899,12 @@ func (a *App) MemoryGrantFor(toolName string, cmd Command) (func(map[string]any)
 			}
 		}
 		return next
-	}, cleanup
+	}, cleanup, nil
 }
+
+// ErrNoContentMemory is the error of a command whose tool only reuses
+// translations, in a place that has none to reuse.
+var ErrNoContentMemory = errors.New("there is no content memory here, so nothing was written. Import translations with `kapi memory import <file>`, which keeps them in ./memory.db outside a project, or pass --memory <name or file>")
 
 // grantMemory puts a content memory in a tool's config when the tool asked for
 // one, and returns the config unchanged when it did not.
@@ -2018,7 +2054,9 @@ func (a *App) openTerms(cmd ...Command) (sqlterms.Store, func(), error) {
 // wins: a named resource (no path separators) resolves via KAPI_HOME, an
 // explicit file path is opened directly. When no flag is given but a project is
 // in scope, the project's own store is used, so `kapi recycle fr.json` leverages
-// the same content memory `kapi extract`/`kapi merge` use, with no flag.
+// the same content memory `kapi extract`/`kapi merge` use, with no flag. Outside
+// a project it is ./memory.db, the file `kapi memory import` writes there, when
+// that file exists.
 //
 // Returns (nil, noop, nil) when no content memory is in scope. This mirrors
 // openTerms and shares the project resolution with the `kapi memory`
@@ -2036,15 +2074,23 @@ func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 	var memoryPath string
 	switch {
 	case memoryValue == "":
-		// No flag: the project's own store.
-		root, err := a.projectRootFor(cmd)
+		// No flag: the project's own store, or the one of the folder.
+		sel, err := a.ResolveMemoryStore(cmd)
 		if err != nil {
 			return nil, nil, err
 		}
-		if root == "" {
-			return nil, noop, nil
+		if !sel.InProject() {
+			held, err := storage.Exists(sel.Path)
+			if err != nil {
+				return nil, nil, fmt.Errorf("open content memory %q: %w", sel.Path, err)
+			}
+			if !held {
+				return nil, noop, nil
+			}
+			memoryPath = sel.Path
+			break
 		}
-		db, err := a.ProjectDB(CmdContext(cmd), root)
+		db, err := a.ProjectDB(CmdContext(cmd), sel.Root)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -2062,6 +2108,16 @@ func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 		memoryPath, err = resolveNamedResource("memory", memoryValue)
 		if err != nil {
 			return nil, nil, fmt.Errorf("resolve content memory %q: %w", memoryValue, err)
+		}
+	}
+	if memoryValue != "" {
+		held, err := storage.Exists(memoryPath)
+		if err != nil {
+			return nil, nil, fmt.Errorf("open content memory %q: %w", memoryPath, err)
+		}
+		if !held {
+			// Opening it would create an empty one, and the run would reuse nothing.
+			return nil, nil, missingContentMemory(memoryValue)
 		}
 	}
 
@@ -2419,6 +2475,15 @@ func missingTermsStore(given string) error {
 	return fmt.Errorf("terms store %q does not exist; import terms into it with `kapi terms import <file> --name %s`, or list the named stores with `kapi terms list`", given, termtext.ShellArg(given))
 }
 
+// missingContentMemory is the error for a content memory that does not exist,
+// named as the caller gave it, with the command that creates it.
+func missingContentMemory(given string) error {
+	if strings.ContainsAny(given, "/\\") || strings.HasSuffix(given, ".db") {
+		return fmt.Errorf("content memory %q does not exist; import translations into it with `kapi memory import <file> --file %s`", given, termtext.ShellArg(given))
+	}
+	return fmt.Errorf("content memory %q does not exist; import translations into it with `kapi memory import <file> --name %s`, or list the named ones with `kapi memory list`", given, termtext.ShellArg(given))
+}
+
 // governedTermsPath returns the file behind the terms store a resolved
 // governance names, or "" when the project's own terms govern.
 //
@@ -2663,6 +2728,10 @@ func (a *App) runProjectStepsOver(ctx context.Context, cmd Command, flowName str
 	if err := refuseProjectFlowOverKpz(inputPaths); err != nil {
 		return err
 	}
+	sink, err := a.resolveRunSink(cmd, spec, inputPaths)
+	if err != nil {
+		return err
+	}
 	concurrency, _ := cmd.Flags().GetInt("concurrency")
 
 	// A flow whose every tool is monolingual reconciles the source alone, so it
@@ -2706,10 +2775,9 @@ func (a *App) runProjectStepsOver(ctx context.Context, cmd Command, flowName str
 	defer func() { a.projectFlowTools = origBuild }()
 
 	if len(inputPaths) == 1 {
-		return a.RunSingleFile(ctx, cmd, flowName, inputPaths[0])
+		return a.runSingleFile(ctx, cmd, flowName, inputPaths[0], sink)
 	}
-	outputFlag, _ := cmd.Flags().GetString("output")
-	return a.runMultipleFiles(ctx, cmd, flowName, inputPaths, concurrency, outputFlag)
+	return a.runMultipleFiles(ctx, cmd, flowName, inputPaths, concurrency, sink)
 }
 
 // refuseProjectFlowOverKpz refuses a project flow given a .kpz package. A
@@ -3214,7 +3282,7 @@ func reportFailedDrafts(cmd Command, tools []tool.Tool) {
 			continue
 		}
 		for _, f := range r.FailedDrafts() {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was rejected (%s)\n", f.Label(), f.Reason)
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was rejected (%s)\n", termtext.Plain(f.Label(), maxReason), termtext.Plain(f.Reason, maxReason))
 		}
 	}
 }

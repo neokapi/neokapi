@@ -1,222 +1,157 @@
 ---
 id: review-and-approve
-title: "Review & approve"
-description: "The human half of the loop: work the review queue in Kapi Desktop (inspect, edit, approve, reject) or drive the same worklist from the CLI or your assistant. Approvals are recorded in the project's store and raise the coverage a ship gate measures."
-hide_table_of_contents: true
+title: "Review and approve"
+description: "Read the translations that wait for you, approve or reject them, and see what the next draft of a rejected translation gets, in Kapi Desktop, with your agent or on the command line."
+keywords: [kapi, review, approve, reject, kapi status --review, kapi apply, decide, redraft, pre-review, established]
 ---
 
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
-import { PendingMedia, GatedLoopDiagram, ThemedImage } from "@neokapi/docs-shared";
+import { ThemedImage } from "@neokapi/docs-shared";
 
-# Review & approve
+# Review and approve
 
-**Goal:** take translations past the highest rung a machine can set. [`kapi up`](/kapi/recipes/translate-content) produces: it brings every block to *translated* and leaves the rest for review. A person approves it; an assistant can pre-review first, leaving a score and its reasons for the person to read. Each review is recorded in the project's store, bound to the revision of the exact translation it approves and of the source it approves it for, so editing either side drops the approval. The model is [the kapi loop](/kapi/convergence); the store is [the project store](/kapi/project-store).
-
-## Settle the source first {#settle-the-source-first}
-
-The loop has a gate before the target work: `kapi up` **settles your source and stops there until the source passes its bar**, so a source that is unchecked, off-brand or empty is not translated into every language and then redone when you fix it. A block whose source has not settled is *held*: kapi produces no translations for it, spends no AI on it, and reports it.
-
-<GatedLoopDiagram
-  nodes={[
-    {
-      kind: "phase",
-      role: "source",
-      label: "settle source",
-      steps: ["terminology + protect DNT", "voice check", "source checks"],
-    },
-    {
-      kind: "gate",
-      label: "source hold",
-      sub: "defaults.translate_after",
-      hold: "hold: settle your source first",
-    },
-    {
-      kind: "phase",
-      role: "translate",
-      label: "translate the ready blocks",
-      steps: ["recycle (memory-first)", "AI remainder"],
-    },
-    { kind: "done", label: "caught up" },
-  ]}
-  caption="kapi up settles the source, holds back any block below defaults.translate_after, and translates only the blocks that passed it. You settle the held blocks."
-/>
-
-The local source-settle loop, end to end:
-
-1. **Run.** `kapi up` settles each source block (terminology, voice, source checks), stamps it *written*, and holds any block whose checks fail (or, with `translate_after: established`, any block a person has not approved). The word rules and the voice are the ones `kapi check` applies to the file, so a source text with a forbidden word never reaches the AI. An advisory or suggested rule reports and holds nothing. Ready blocks translate; held blocks do not. The run lists the first held texts and what was found in them. A run that could translate nothing is reported as *held on source*.
-2. **See what's held.** `kapi status` shows source readiness alongside coverage; `kapi check --ship` enforces the same source bar and lists the blocks that fail it.
-3. **Settle.** Fix the flagged terms, voice findings, or source text, through the round-trip (`kapi apply`) or your editor, so the next check clears them. Approving a source block is a `decide` operation on the source, for the strict `established` level.
-4. **Re-run.** `kapi up` settles the source again and translates the newly cleared blocks, whether you corrected the text or changed the rule. Repeat until nothing is held.
-
-The level is `defaults.translate_after` in `kapi.yaml`:
-
-```yaml
-defaults:
-  translate_after: written   # the default: source must clear its automated
-                             # terminology, voice and source checks before translating
-```
-
-`written` is the default and requires the automated source checks to pass. `established` also requires a person to approve the source, for example for voice-critical or regulated content. `none` disables the hold and allows translation regardless of source state:
-
-```yaml
-defaults:
-  translate_after: none      # opt out: translate every block, settled or not
-```
-
-## Review the translations {#review-the-translations}
-
-Approving translations is the person's half of the loop. Work the queue in Kapi
-Desktop, through your assistant, or on the command line.
+A translation from your AI model waits until a person approves it. No model or agent
+can do that. The approval belongs to exactly this text: when the original or the
+translation changes, the translation waits again.
 
 <Tabs groupId="surface" queryString>
-<TabItem value="desktop" label="Desktop" default>
+<TabItem value="desktop" label="Kapi Desktop" default>
 
-**Review** is a list you work through from the keyboard:
-
-1. **Open the list.** Open **Review** in the rail and pick **Translations**, or click **waiting for review** under **Content → Languages**. A ship-gate cell under **Settings → Files** opens the same list for one collection and language. Next to the kinds, choose one language, or only the translations with findings.
+1. Open **Review** and pick **Translations**. You can choose one language, or only the
+   translations with findings.
+2. Read the translation in its document. **Both** shows it beside the original. The
+   findings of the checks are below it.
+3. Press `a` to approve, `r` to reject, `e` to edit or `l` for later. When you
+   reject, choose what is wrong and write a note for the next draft.
+4. **Approve all that pass** approves every translation without a finding. It shows
+   how many first.
 
 <ThemedImage
-  alt="The Review queue with every language in one list, one block's source and translation side by side, and its findings"
+  alt="Review in Kapi Desktop: a list of translations, and one of them in its file with the finding that a placeholder is missing and the buttons Edit, Later, Reject and Approve"
   sources={{
     light: "/img/desktop/light/review.png",
     dark: "/img/desktop/dark/review.png",
   }}
 />
 
-2. **Inspect.** You see the translation in its document. **Both** shows it beside the original, and **Open the document** opens the whole page. Below it are the check findings, what was approved before for this block and for the same words, and how the translation was written.
-3. **Decide.** `a` approves and `r` rejects. When you reject, you answer "What is wrong?", and the block drops back to draft for the next `up` pass to redo; see [what the next draft of a rejected block receives](#what-a-rejected-blocks-next-draft-is-told). `l` leaves it for later and `j`/`k` move.
-4. **Edit first when it needs a touch-up.** `e` opens the text in an editor above the document. Links, bold and placeholders stay in place as chips you type around, and a plural shows one field per form. Save, then approve; the record binds to the edited text. When someone changed the file after you opened the block, the save or the approval stops and shows the text as it is now, and you choose whether to apply yours over it. When the original changed, nothing is approved and you see the new one: read the translation against it, then decide. The **Changes** card lists who changed the block, where and when.
-5. **Batch the clean ones.** With **Translations** picked, **Approve all that pass** approves every block in the list that has no findings, so you read only the exceptions. It first shows how many it approves and how many stay. Each block is checked again as it is approved. A block whose translation or original changed since the list was read, or that has a new finding, stops the batch so you read it first.
-6. **Let the AI read first.** **AI pre-review…**, in the `⋯` menu, scores the pending blocks with your model before you look; each block then shows an AI review score. **Fix with AI** drafts a correction through the same save path as a manual edit.
+**Fix with AI** suggests a correction, **Retranslate…** asks what to change first, and
+**Explain** gives the reasons for the wording. Nothing is written until you click
+**Accept**.
 
-Approvals raise approved coverage immediately, and a language leaves **languages held back** when its gate clears.
-
-<PendingMedia kind="video" scene="harness/demos/kapi-desktop-review/demo.yaml">
-  The list narrowed to the French translations, one of them in its document with
-  the checks and the changes below it, an approval taken with the keyboard, and
-  the button that approves the ones no check flagged.
-</PendingMedia>
+If somebody changed the file after you opened the text, kapi writes nothing and shows
+you the text as it is now.
 
 </TabItem>
-<TabItem value="agent" label="Agent (Claude)">
+<TabItem value="agent" label="Your agent">
 
-Review in conversation when you are away from the desktop:
+```text
+What is waiting for review in French? Show me the ones with findings first.
+```
 
-> What's awaiting review in French? Show me the ones with findings first.
-
-The assistant reads `kapi status --review --json`, presents each block with its findings, and drafts your verdicts as `decide` operations for you to apply with `kapi apply`: a decision is a person's, so the assistant records a pre-review and you approve. You say "approve", "reject: the tone is off", or "fix the term and approve"; for the last one the target is edited through the round-trip first, and the approval records the revision of the new wording.
+The agent lists the translations and can correct them. It can also leave a score with
+its reasons for you to read. Approve in Kapi Desktop, or with the command on the
+**Command line** tab. kapi rejects an approval from an agent.
 
 </TabItem>
-<TabItem value="cli" label="CLI">
+<TabItem value="cli" label="Command line">
 
-The worklist, the read and the approval are one command each:
-
-```bash
-kapi status --review                  # blocks awaiting a person: file, key, locale
-kapi inspect src/locales/en/app.json --jsonl   # each block's editions, with the revision a decision uses
-kapi apply <<<'{"ops":[{"op":"decide","at":{"doc":"src/locales/en/app.json","block":"save.label","edition":"fr"},"if_match":"r:74dbfac2ed1c9d6e","outcome":"establish"}]}'
-```
-
-One queue lists every language. A translated block not yet approved is one row;
-a source block held back by your `translate_after` level is another, marked `source` in
-the locale column and `"is_source": true` in the JSON. Each row's `ref` in the JSON is the address a decision uses. `--lang` narrows the
-listing, and the source language is one of the choices:
+**1. See what is waiting.**
 
 ```bash
-kapi status --review --lang fr        # one language
-kapi status --review --lang fr,de     # several, comma-separated or repeated
-kapi status --review --lang en        # the source-language blocks
+kapi status --review              # every language
+kapi status --review --lang fr    # one language
 ```
 
-To have your model read first, run `kapi up --pre-review`. After the run, the
-AI review tool scores each translation awaiting review against the voice and
-terms that apply to its file, and `kapi up` reports how many it scored. The
-`ai` column of `kapi status --review` then shows each score. A score is
-advisory: it never approves a block, and editing the translation clears it. The
-model is the one `kapi up` uses for the project (see `kapi models setup`). In a
-project connected to a server, add `--local`.
+**2. Read a translation.** Each block has its translations under `editions`, with a
+revision in `rev`:
 
 ```bash
-kapi up --pre-review
-kapi status --review
+kapi inspect src/locales/en/app.json --jsonl
 ```
 
-A decision identifies the source document (the row's `relative` path), the block (its `key`) and the edition, and passes as `if_match` the revision `kapi inspect` lists for that edition, so it binds to the wording you read. If the translation changed since you read it, kapi rejects the decision as `stale` and returns the current text. `outcome` is `establish` or `reject`; a decision with no edition approves the source wording, which Kapi Desktop's Review page also does. Run from an assistant's shell, a decision is rejected unless `KAPI_ACTOR=person` is set to mark that a person is at the keyboard. The decision is recorded in the [project store](/kapi/project-store) and is durable at once, so every checkout of the project reads it and there is no second step. Read it back, with the evidence behind it, from `kapi context log`.
+**3. Decide.** Give the file of the original, the key and the language:
 
-To share the record with the rest of the team, run `kapi context sync`. See [Sharing context](/kapi/context-portability).
+```json title="decisions.json"
+{"ops": [
+  {"op": "decide", "at": {"doc": "src/locales/en/app.json", "block": "save", "edition": "fr"},
+   "if_match": "r:74dbfac2ed1c9d6e", "outcome": "establish"},
+  {"op": "decide", "at": {"doc": "src/locales/en/app.json", "block": "team", "edition": "fr"},
+   "if_match": "r:a64d0fd9742eb15d", "outcome": "reject", "reasons": ["tone"]}
+]}
+```
 
-Piping works at scale: `kapi inspect --jsonl` through your own filter into `kapi apply`, one `decide` operation per edition you accept. A `memory` operation is different: it stores a source→target pair for future recycle leverage and does **not** promote a block to reviewed.
+```bash
+kapi apply decisions.json
+```
+
+`establish` approves. The reasons for `reject` are `wrong_term`, `meaning`, `tone`,
+`placeholder` and `grammar`. When the text changed after you read it, kapi rejects the
+decision as `stale`. When you type the command yourself in the shell of an agent, set
+`KAPI_ACTOR=person`.
+
+To see who approved a translation:
+
+```bash
+kapi context neighbours "decision:src/locales/en/app.json|save|fr"
+```
 
 </TabItem>
 </Tabs>
 
+## Let your model read first {#pre-review}
+
+Your AI model can give each waiting translation a score, so that you start with the
+low ones. In Kapi Desktop, choose **AI pre-review…** in the `⋯` menu of **Review**. On
+the command line:
+
+```bash
+kapi up --pre-review
+```
+
+A score approves nothing. It disappears when the translation changes.
+
+## What happens after you reject {#what-a-rejected-blocks-next-draft-is-told}
+
+The next `kapi up` makes a new draft. Your model gets the rejected text, your reasons
+and your note, for the latest three rejections of this text.
+
+- **Your note goes to the AI provider.** [Redaction](/framework/redaction) replaces what
+  its rules match. Everything else is sent as you wrote it.
+- kapi never uses the wording you rejected again, from the content memory or from the
+  model.
+- After three rejections of the same original, kapi stops. `kapi status` lists the
+  text, and a person writes the translation.
+- A machine translation engine takes no instructions, so it does not get your note.
+
+## Draft one text again {#draft-one-block-again}
+
+You do not need to wait for the next run. In Kapi Desktop, use **Retranslate…**. On
+the command line:
+
+```bash
+kapi context redraft "decision:src/locales/en/app.json|team|fr"
+```
+
+It uses the rules as they are now and changes no other text. The new draft waits for
+review. It also works after three rejections. In a project with a server, add `--local`.
+
+## Approve the originals too {#settle-the-source-first}
+
+Some text must be right before anybody translates it, for example legal text. With
+`translate_after: established` in `kapi.yaml`, an original also waits in **Review**, and
+nothing is translated before a person approves it. See [The original comes
+first](/kapi/recipes/translate-content#original-first).
+
 :::note[Works with Bowrain]
-This recipe's worklist is in your checkout and its decisions in the project's own store: one reviewer, one working copy at a time. When several reviewers (or a reviewer alongside an agent) need one shared queue, with assignments, live presence and per-block history, that is what connecting the project to a Bowrain server adds. See the [Bowrain documentation](https://bowrain.cloud/docs/).
+Your approvals are on your machine. When several people review the same languages, a
+Bowrain server gives them one list, with assignments and a history for each text. See
+the [Bowrain documentation](https://bowrain.cloud/docs/).
 :::
 
 ## Next {#next}
 
-- [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): the `established` thresholds this state satisfies.
-- [The kapi loop](/kapi/convergence): produce / promote / release, kept separate.
-- [The project store](/kapi/project-store): the context store that contains the decision record, and the working data kapi rebuilds.
-
-## What the next draft of a rejected block receives {#what-a-rejected-blocks-next-draft-is-told}
-
-A rejection marks the block for another draft, and the next `kapi up` makes one.
-The content memory does not fill the block with the wording you rejected, and
-the drafting step receives what was rejected and why:
-
-- The rejected draft, while the translation file still contains it.
-- Your reasons, written out as words, and your note.
-- The latest three rejections of the block, oldest dropped.
-
-The note goes to the AI provider the flow drafts with. It is redacted under the
-project's redaction policy like the rest of the request, and
-`--explain-prompts` shows the prompt as it was sent. Redaction replaces a value the block
-withholds and text a rule matches, so anything else you type in a note is sent
-to the provider as you wrote it. The prompt quotes each note, truncates a long
-one, and places it after the project's terms and rules, which a note does not
-change. The term check after drafting checks the new draft the same way as any
-other.
-
-A draft that comes back in wording you already rejected is not kept. The block
-stays pending a new draft, `kapi up` reports how many such drafts the run
-made, and each one counts towards the limit below. A machine translation engine
-accepts no instructions: the block is drafted again without the reasons and
-note, and the run reports this once. A run whose flow cannot draft leaves the
-block pending, and `kapi status` reports it.
-
-Editing the note or reasons of a rejection you already made does not trigger a
-new draft. The block's next draft, made when the block next needs one, receives
-the note as it reads then. After three rejections of drafts of the
-same source, the loop drafts the block no more. `kapi status` and `kapi up` report
-it as waiting for a person to write the translation.
-
-The reasons and notes come from your review decisions only. A `kapi.yaml` that sets
-`review_feedback` on a step does not load.
-
-## Draft one block again {#draft-one-block-again}
-
-To have one block drafted again now, without waiting for the next `kapi up`,
-run `kapi context redraft`. Give a decision, which includes the language, or
-give the block's content key with `--locale`:
-
-```bash
-kapi context redraft 'decision:app/en.json|berth|nb'
-kapi context redraft block:5c2f64c7f21efd5fb5e3d6a499abe5eacb248ae6f6f0085387c9a056d10ef5fd --locale nb
-```
-
-The command runs one pass of the project's flow over the block's file, in that
-language. The block is drafted with the rules and terms in force now, its
-previous translation, and the reasons and notes of earlier rejections. The
-content memory and the drafts kapi keeps do not fill it, and no other block of
-the file is sent to the provider. A block that has had three drafts rejected
-is drafted too, because you asked for it.
-
-The new draft waits for review like any other, and the edit is recorded with
-the origin `flow:redraft`. The command prints the draft; `--json` returns it as
-data. In a project whose `kapi.yaml` declares a server, the command fails unless you
-pass `--local`, which drafts on this machine; the draft reaches the server with the
-next push. An assistant does the same through the `context_redraft`
-MCP tool, in the `review` tool set.
+- [Ship gates](/kapi/recipes/ship-gates-and-ci): how much must be approved before a
+  release.
+- [Share your rules](/kapi/context-portability): approvals travel with them.
+- [Send files to a translator](/kapi/bilingual-workflow).

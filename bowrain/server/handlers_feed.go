@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -427,13 +428,16 @@ func (s *Server) feedMemberNames(ctx context.Context, workspaceID string) func(s
 
 // shownActor is the name of who an activity row is by. A person shows under
 // the name their account carries now; the name the row recorded is kept for an
-// account that is no member, and for an agent or a tool. memberName is
-// feedMemberNames' lookup.
+// account that is no member, and for an agent or a tool. A row where an agent
+// or a tool has the name of the member it worked for recorded no name of its
+// own, and shows none. memberName is feedMemberNames' lookup.
 func shownActor(a *bstore.Activity, memberName func(string) string) string {
+	member := memberName(a.ActorID)
 	if a.ActorKind == "" || a.ActorKind == bstore.ActorKindPerson {
-		if name := memberName(a.ActorID); name != "" {
-			return name
-		}
+		return cmp.Or(member, a.ActorName)
+	}
+	if a.ActorName == member {
+		return ""
 	}
 	return a.ActorName
 }

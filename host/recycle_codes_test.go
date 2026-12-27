@@ -244,6 +244,8 @@ func TestRecycle_AFileKeepsItsOwnLinksAndImages(t *testing.T) {
 					[]project.Collection{{Name: "pages", Content: []project.ContentItem{{
 						Path: "en/*" + doc.ext, Target: "{lang}/*" + doc.ext, Format: &project.FormatSpec{Name: string(doc.format)},
 					}}}}, nil)
+				// The Word document has a sentence nobody translated.
+				gateAt(t, recipe, 50)
 				english := withLinks(readRuns(t, a, doc.format, doc.write(t, false, theirLink, theirImage)), "Start")
 				norwegian := withLinks(readRuns(t, a, doc.format, doc.write(t, true, tc.approvedLink, theirImage)), "Start")
 				approve(t, a, recipe, "approved", english, norwegian)

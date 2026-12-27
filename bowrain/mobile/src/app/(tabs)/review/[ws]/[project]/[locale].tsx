@@ -16,14 +16,10 @@ import { useCSSVariable } from "uniwind";
 
 import { QueryState } from "../../../../../components/List";
 import { useAuth } from "../../../../../lib/auth";
+import { collectionsRead } from "../../../../../lib/deckRead";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { readable } from "../../../../../lib/wide";
-import {
-  collectionParam,
-  collectionsKey,
-  decidedShare,
-  startCollection,
-} from "../../../../../lib/deckCollections";
+import { collectionParam, decidedShare, startCollection } from "../../../../../lib/deckCollections";
 import { languageLabel } from "../../../../../lib/feed";
 import { useReadState } from "../../../../../lib/readState";
 
@@ -116,11 +112,7 @@ export default function LanguageCollections() {
     locale: string;
   }>();
   const { client } = useAuth();
-  const list = useQuery({
-    queryKey: collectionsKey(ws, project, locale),
-    queryFn: ({ signal }) =>
-      client.with({ signal }).deckCollections({ workspace: ws, project }, locale),
-  });
+  const list = useQuery(collectionsRead(client, { workspace: ws, project }, locale));
   const read = useReadState(list);
   const { refetch } = list;
   const pull = usePullRefresh(refetch);

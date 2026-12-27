@@ -1,7 +1,7 @@
 ---
 id: kapi-kpz-workspace
 audience: developer
-target_doc: docs/kapi/recipes/resumable-workspace.mdx
+target_doc: docs/kapi/bilingual-workflow.mdx
 scenes:
   - id: kpz-workspace
     kind: terminal

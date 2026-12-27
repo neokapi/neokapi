@@ -164,7 +164,7 @@ func TestContextEvents_PushIsRecorded_Postgres(t *testing.T) {
 	assert.Equal(t, "push", data["source"])
 	assert.Equal(t, "agent", data["actor_kind"], "a push holding an agent's operations is an agent's")
 	assert.Equal(t, "s-parity", data["session"])
-	assert.Equal(t, "Test", data["actor_name"])
+	assert.Equal(t, "codex@build-01", data["actor_name"], "the agent has its own name, and the member is the event's actor")
 	assert.Equal(t, "7", data["count"])
 	counts := platev.ParseContextChange(data).Counts
 	assert.Equal(t, platev.ContextCounts{

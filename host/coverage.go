@@ -261,6 +261,9 @@ type reviewedEntry struct {
 	// producer's origin in the block history records it (model.Origin.Kind).
 	// Empty for a decision, which records who judged it, not how it was made.
 	producerKind string
+	// unmade says that a flow wrote the text and no step of the flow put a stamp
+	// on it, as it does for a text it has no translation for (unmadeByFlow).
+	unmade bool
 }
 
 // governingFingerprint reports what the record says governed the translation a
@@ -367,6 +370,7 @@ func writtenEntry(row history.Row) reviewedEntry {
 		status: model.TargetStatusTranslated, contentHash: row.ContentHash, basis: row.Basis,
 		revision: row.After, governing: row.Producer.ContextFingerprint,
 		producerKind: row.Producer.Kind,
+		unmade:       unmadeByFlow(row),
 	}
 }
 
@@ -783,6 +787,12 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 	tally := convergence.NewCoverageTally()
 	docs := a.documentIndexOrEmpty(ctx, root)
 	rf := a.newReviewFeedbackIndex(proj, root)
+	// A plan creates no store. A checkout without one has no terms and no record
+	// to read, and there the original text counts as a translation.
+	var identical *identicalTargetRule
+	if !existingStoresOnly(ctx) || projectStoreExists(root) {
+		identical = &identicalTargetRule{terms: a.newUnitTermRulesIn(ctx, proj, root), reviewed: reviewed, root: root, docs: docs}
+	}
 
 	for _, u := range units {
 		AdvanceProgress(ctx)
@@ -845,6 +855,8 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			tally.NoteUnpairedFile(s, u.DisplayPath)
 		}
 		recorded := reviewed.document(scope, blocks, u.Locale)
+		original := identical.document(u.SourcePath, blocks, u.Locale)
+		original.recorded = recorded
 		for _, b := range blocks {
 			if !b.Translatable {
 				continue
@@ -864,7 +876,14 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 				// written for it is checked all the same, above.
 				continue
 			}
-			read := recorded.apply(unitState(b, u.Locale), b)
+			base := unitState(b, u.Locale)
+			// A file that holds its own translations leaves a missing one out, so
+			// the original text there is what somebody wrote.
+			if base == string(model.TargetStatusTranslated) && !samePath(u.SourcePath, u.TargetPath) &&
+				original.holdsOriginal(b, model.LocaleID(a.SourceLocale())) {
+				base = ""
+			}
+			read := recorded.apply(base, b)
 			// The basis: a decision blessed a specific source, and if that
 			// source has been rewritten the translation under it renders a
 			// sentence the project no longer has. Derived on every read; the

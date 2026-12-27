@@ -24,13 +24,9 @@ import { fileName, humanize, placeName } from "../lib/where";
 import { InContextView, type LoadContainer } from "./InContextView";
 import { RunText } from "./RunText";
 import { SafeAreaView } from "./SafeArea";
+import { reviewContextKey } from "../lib/deckRead";
 import { useReadState } from "../lib/readState";
 import { QueryState } from "./List";
-
-/** The query key of one block's review context in one language. */
-export function reviewContextKey(scope: ProjectScope, blockId: string, locale: string) {
-  return ["review-context", scope.workspace, scope.project, blockId, locale] as const;
-}
 
 type Load = (card: DeckCard, signal?: AbortSignal) => Promise<ReviewContext>;
 

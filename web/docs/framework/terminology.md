@@ -98,9 +98,11 @@ kapi terms lookup "dashboard" -s en -t fr
 kapi terms export -o acme.terms.json                 # with the relations
 ```
 
-A CSV file holds pairs. A [terms bundle](/reference/serialization/terms) (`.terms.json`)
+A CSV file holds pairs. When its first row has the column names `source` and `target`,
+the columns can be in any order. A [terms bundle](/reference/serialization/terms) (`.terms.json`)
 also holds the definitions and the relations. The
-[import reference](/reference/commands/terms-import) lists every format.
+[import reference](/reference/commands/terms-import) lists every format and every
+column name.
 
 ## Terms or content memory {#terminology-and-content-memory}
 

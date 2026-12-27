@@ -195,6 +195,7 @@ func (*keptProvenance) TypeName() string { return keptProvenanceKey }
 // Process runs the restore and stamps back the provenance of each
 // translation it put back unchanged.
 func (t *UnredactTool) Process(ctx context.Context, in <-chan *model.Part, out chan<- *model.Part) error {
+	tool.Restores(ctx)
 	mid := make(chan *model.Part)
 	errc := make(chan error, 1)
 	go func() {

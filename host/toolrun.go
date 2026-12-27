@@ -644,11 +644,17 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 	// same-format round trip. For a cross-format conversion the source bytes
 	// are in the reader's format and would be echoed/re-parsed by a foreign
 	// writer, so the writer reconstructs from the content model instead.
+	//
+	// layout says that the writer writes over the layout of the input, from the
+	// source it gets here or from the skeleton below.
+	layout := false
 	if producesOutput && writer != nil && reader.Name() == writer.Name() {
 		if sps, ok := writer.(format.SourcePathSetter); ok && filepath.IsAbs(filePath) {
 			sps.SetSourcePath(filePath)
+			layout = true
 		} else if ocs, ok := writer.(format.OriginalContentSetter); ok {
 			ocs.SetOriginalContent(content)
+			layout = true
 		}
 		// Asked before a tool runs, so a refusal costs nothing.
 		if document.Edits() {
@@ -680,7 +686,12 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 		}
 		if store != nil {
 			defer store.Close()
+			layout = true
 		}
+	}
+	var kept *flow.LeftOut
+	if layout {
+		kept = &flow.LeftOut{}
 	}
 
 	doc := &model.RawDocument{
@@ -788,7 +799,7 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 	feedCtx, feedCancel := context.WithCancel(ctx)
 	defer feedCancel()
 
-	inCh, outCh, wait := executor.ExecuteWithChannels(ctx, f)
+	inCh, outCh, wait := executor.ExecuteWithChannels(kept.Context(ctx), f)
 
 	feedDone := make(chan struct{})
 	go func() {
@@ -814,8 +825,12 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 			recorder.Record("enter", "writer", key, nil)
 			recorder.Record("exit", "writer", key, nil)
 		}
-		out.leave(p)
 		outputParts = append(outputParts, p)
+	}
+	// The writer also gets the parts a step left out. The collector does not.
+	writtenParts := slices.Collect(kept.Restored(slices.Values(outputParts)))
+	for _, p := range writtenParts {
+		out.leave(p)
 	}
 
 	waitErr := wait()
@@ -833,6 +848,9 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 			cfg.AfterTool()
 		}
 		return fmt.Errorf("tool execution on %s: %w", filePath, waitErr)
+	}
+	if err := kept.Err(); err != nil {
+		return fmt.Errorf("tool execution on %s: %w", filePath, err)
 	}
 
 	if cfg.AfterTool != nil {
@@ -893,8 +911,8 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 			if err := writer.SetOutputWriter(bw); err != nil {
 				return fmt.Errorf("set output %s: %w", outputPath, err)
 			}
-			ch := make(chan *model.Part, len(outputParts))
-			for _, p := range outputParts {
+			ch := make(chan *model.Part, len(writtenParts))
+			for _, p := range writtenParts {
 				ch <- p
 			}
 			close(ch)
@@ -908,6 +926,9 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 		})
 		if err != nil {
 			return err
+		}
+		for _, line := range keptTextLines(kept.Texts()) {
+			warnf(progress, "warning: %s: %s\n", termtext.Path(filePath), line)
 		}
 
 		// Print the destination only when stderr is an interactive terminal:

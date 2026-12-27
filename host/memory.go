@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projectdb"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/memory/kmb"
 )
@@ -278,7 +279,8 @@ func ImportTMXFile(ctx context.Context, tm memory.Store, imp TMXImport) (memory.
 		OriginKey:     filepath.Base(imp.Path),
 		OriginAddedBy: "kapi memory import",
 		WarnFunc: func(msg string) {
-			fmt.Fprintf(os.Stderr, "warning: %s\n", msg)
+			// The message can hold ids from the imported file.
+			fmt.Fprintf(os.Stderr, "warning: %s\n", termtext.Plain(msg, 0))
 		},
 		// The CLI rebuilds the search and fuzzy side-tables itself, once,
 		// after the whole batch (import-dir) or the single file, with

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	clivenue "github.com/neokapi/neokapi/cli/venue"
@@ -732,6 +733,11 @@ func proposeCollections(cwd string, recipe *project.Recipe) ([]host.ProposedColl
 			Format: &coreproj.FormatSpec{Name: p.Format},
 			Target: p.Target,
 		})
+	}
+	for _, glob := range host.ProposedExcludes(proposed) {
+		if !slices.Contains(recipe.Defaults.Exclude, glob) {
+			recipe.Defaults.Exclude = append(recipe.Defaults.Exclude, glob)
+		}
 	}
 	return proposed, nil
 }

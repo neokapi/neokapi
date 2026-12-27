@@ -37,7 +37,7 @@ import { SafeAreaView } from "../../../components/SafeArea";
 
 import { ActionBar } from "../../../components/ActionBar";
 import { ContextSheet, type InContextActions } from "../../../components/ContextSheet";
-import { InContextView, reviewContainerKey } from "../../../components/InContextView";
+import { InContextView } from "../../../components/InContextView";
 import { Pane } from "../../../components/Pane";
 import { PagesList } from "../../../components/PagesList";
 import { DecisionNotices } from "../../../components/DecisionNotices";
@@ -70,23 +70,23 @@ import {
   type LoggedDecision,
   type WithdrawVars,
 } from "../../../lib/decisions";
-import {
-  collectionFromParam,
-  collectionParam,
-  collectionsKey,
-  nextCollection,
-} from "../../../lib/deckCollections";
+import { collectionFromParam, collectionParam, nextCollection } from "../../../lib/deckCollections";
 import { cardId, deckView, mergePages } from "../../../lib/deckView";
 import { opensOnPages } from "../../../lib/pages";
 import { useReading } from "../../../lib/reading";
 import { whereParts } from "../../../lib/where";
+import {
+  collectionsRead,
+  deckPagesRead,
+  deckRead,
+  reviewContainerKey,
+} from "../../../lib/deckRead";
+import { CARDS_AHEAD } from "../../../lib/loadAhead";
 import { deckColumn, isWide, READABLE } from "../../../lib/wide";
 import { useReadState } from "../../../lib/readState";
 import { QueryState, ReadNotice } from "../../../components/List";
 import { useOfflineText } from "../../../components/OfflineLine";
 import { useOnline } from "../../../lib/online";
-
-const PAGE = 50;
 
 /** How many cards wait visibly behind the top one. */
 const STACK = 2;
@@ -135,11 +135,7 @@ export default function DeckScreen() {
       ?.default_source_language ?? "";
 
   // The deck by page, which the screen opens on when the server has it.
-  const pages = useQuery({
-    queryKey: ["deck-pages", ws, project, locale, collection ?? null, sample],
-    queryFn: ({ signal }) =>
-      client.with({ signal }).deckPages(scope, locale, { collection, sample }),
-  });
+  const pages = useQuery(deckPagesRead(client, scope, locale, { collection, sample }));
   const refetchPages = pages.refetch;
   useFocusEffect(
     useCallback(() => {
@@ -173,29 +169,9 @@ export default function DeckScreen() {
       },
     });
 
-  const deck = useInfiniteQuery({
-    queryKey: [
-      "deck",
-      ws,
-      project,
-      locale,
-      collection ?? null,
-      rule ?? null,
-      pinned ?? null,
-      coauthored ?? null,
-    ],
-    queryFn: ({ pageParam, signal }) =>
-      client.with({ signal }).deck(scope, locale, {
-        limit: PAGE,
-        cursor: pageParam,
-        collection,
-        rule,
-        pinned,
-        coauthored,
-      }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextCursor,
-  });
+  const deck = useInfiniteQuery(
+    deckRead(client, scope, locale, { collection, rule, pinned, coauthored }),
+  );
 
   // The decisions made on this device in this deck: the cards they keep out
   // of it, the progress of this visit, and the one Undo takes back.
@@ -268,10 +244,11 @@ export default function DeckScreen() {
     });
   }, [counts?.agent, counts?.person, counts?.mine]);
 
-  // Read the next page before the deck runs out.
+  // Read the next page well before the deck runs out, so a session goes on
+  // when the connection is lost.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = deck;
   useEffect(() => {
-    if (view.swipe.length < 5 && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+    if (view.swipe.length < CARDS_AHEAD && hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [view.swipe.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // Cards the server has not classified yet arrive on a later request: ask
@@ -284,10 +261,7 @@ export default function DeckScreen() {
 
   // The language's collections: where each card's text ships, and the next
   // collection when this one runs out.
-  const collections = useQuery({
-    queryKey: collectionsKey(ws, project, locale),
-    queryFn: ({ signal }) => client.with({ signal }).deckCollections(scope, locale),
-  });
+  const collections = useQuery(collectionsRead(client, scope, locale));
   const whereOf = useCallback(
     (c: DeckCard) =>
       whereParts(collections.data?.collections.find((x) => x.collection_id === c.collectionId)),

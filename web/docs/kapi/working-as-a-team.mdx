@@ -1,10 +1,10 @@
 ---
-title: Working as a team
+title: Work as a team
 description: "Connect a kapi project to Bowrain so a team and its agents share terms, voice, decisions and reviews. What stays on your machine, what is shared, and how to connect a project."
 keywords: [kapi, team, Bowrain, share, connect, server, context, review, kapi init, kapi auth login, kapi context sync]
 ---
 
-# Working as a team
+# Work as a team
 
 kapi works on one machine and needs no account. To work on the same content
 with other people, connect the project to [Bowrain](https://bowrain.cloud), the
@@ -19,7 +19,7 @@ rules and terms, and the record of who decided what. After you connect it, these
 still stay on the machine they came from:
 
 - **Redacted values.** The originals are kept in a vault, and kapi neither shares
-  nor exports it. See [Sharing context](/kapi/context-portability#what-stays-on-this-machine).
+  nor exports it.
 - **Your sign-in and your AI provider keys.** Both are in your system's keychain,
   and `kapi.yaml` holds neither.
 - **Edits you have not sent.** Your files change on the server when you run
@@ -69,13 +69,13 @@ Commit `kapi.yaml` and your content files to git as before.
 Everyone else pulls the commit, installs the plugin and signs in. `kapi pull`
 then brings them the team's terms, decisions and translations.
 
-In Kapi Desktop, **Sharing**, a tab of **Settings**, shows the same
-connection and has **Sync now**. See
-[Share context with your team](/kapi/desktop/recipes/share-context-with-your-team).
+In Kapi Desktop, open **Settings** and select **Sharing** to see the connection.
+**Preview** shows how the project will look on Bowrain before you connect it.
 
-## Where to go next {#where-to-go-next}
+## Next {#where-to-go-next}
 
+- [Share your rules](/kapi/context-portability): sync only the rules, or move them in
+  one file without a server.
+- [kapi in CI](/kapi/convergence-in-ci): translate and check in your pipeline.
 - [Bowrain documentation](https://bowrain.cloud/docs/): the hosted service, and
   running the open-source server yourself.
-- [Sharing context](/kapi/context-portability): each `kapi context sync` option,
-  and how to move context in one file without a server.

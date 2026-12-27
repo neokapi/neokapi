@@ -60,13 +60,27 @@ back, because the source is read-only (see [Configuration reference](#configurat
 
 ### skip() {#skip}
 
-Drop the current Part. Downstream tools and the writer never see it.
+Leave the current Part out of the run. The steps after the script never receive
+it.
 
 ```javascript
 if (part.type === "block" && part.block.source[0].content.text === "") {
   skip();
 }
 ```
+
+What the output file holds for a text that you skip depends on its format:
+
+- **The format of the input.** The file keeps the text as the script received
+  it. kapi prints a warning with the number of each such text in the document.
+- **Another format.** The file is written without the text.
+
+A redact or unredact step after the script does not read a text that you skip.
+If the file would have to keep such a text, the run stops with an error and
+writes no file. Put the script after those steps, or emit the text.
+
+To empty a text, set it to `""` and emit the Part. For a source text, that needs
+`allow_source_mutation: true`.
 
 ### log(message) {#logmessage}
 
@@ -82,7 +96,7 @@ log("Processing block: " + part.block.id);
 | ------------------------------ | --------------------------------------------- |
 | No `emit()` or `skip()` called | Part passes through unchanged                 |
 | `emit(part)` called            | Only emitted parts are forwarded              |
-| `skip()` called                | Part is dropped                               |
+| `skip()` called                | Part is left out of the run ([skip()](#skip)) |
 | `emit()` called multiple times | All emitted parts are forwarded (one-to-many) |
 
 ### Function form {#function-form}
@@ -105,7 +119,7 @@ Inside `process`, `emit()`, `skip()`, and `log()` behave exactly as in the impli
 | ----------------------- | ----------------------------------------------- |
 | a part object           | that part is emitted                            |
 | an array of parts       | all are emitted (one-to-many)                   |
-| `null`                  | the part is dropped (equivalent to `skip()`)    |
+| `null`                  | the part is left out, as with `skip()`          |
 | nothing (`undefined`)   | the part passes through unchanged               |
 
 The function form works identically with `--code`, `--script-file`, and the YAML `code`/`script_file` config. It reads naturally for transforms that compute and return a result; the implicit-globals form is terser for simple filters. Source edits still require `allow_source_mutation` (see [Configuration reference](#configuration-reference)) in either form.

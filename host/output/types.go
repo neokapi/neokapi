@@ -367,6 +367,9 @@ type FlowRunOutput struct {
 	// the run landed `targets/<locale>` overlays in the project block store
 	// instead of writing an output file.
 	ProcessOnly bool `json:"process_only,omitempty"`
+	// Discarded reports a run whose output is `none`: the steps ran, and
+	// nothing is written.
+	Discarded bool `json:"discarded,omitempty"`
 	// ParseCacheOff is why the parse cache was off for the run, which then
 	// parsed every file; "" when it was on.
 	ParseCacheOff string `json:"parse_cache_off,omitempty"`
@@ -378,6 +381,11 @@ func (o FlowRunOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w,
 			"Committed overlays for %s to the project store. Run `kapi merge` to write target files.\n",
 			s.Accent.Render(filepath.Base(o.InputPath)))
+		return nil
+	}
+	if o.Discarded {
+		fmt.Fprintf(w, "Flow %s completed: read %s and wrote nothing\n",
+			s.Accent.Render(o.FlowName), o.InputPath)
 		return nil
 	}
 	if o.FilesProcessed > 0 {
@@ -1210,13 +1218,26 @@ type ResourceListOutput struct {
 	Total     int                 `json:"total"`
 }
 
+// noun is what the text output calls one resource of the list's kind, and
+// several.
+func (o ResourceListOutput) noun() (one, many string) {
+	switch o.Kind {
+	case "tm":
+		return "content memory", "content memories"
+	case "terms":
+		return "terms store", "terms stores"
+	}
+	return o.Kind, o.Kind
+}
+
 func (o ResourceListOutput) FormatText(w io.Writer) error {
+	one, many := o.noun()
 	if len(o.Resources) == 0 {
-		fmt.Fprintf(w, "No named %ss found.\n", o.Kind)
+		fmt.Fprintf(w, "No named %s found.\n", many)
 		return nil
 	}
 
-	Title(w, fmt.Sprintf("Named %ss:", o.Kind))
+	Title(w, fmt.Sprintf("Named %s:", many))
 
 	t := NewTable(w).Accent(0).Headers(
 		T("resources.header.name"), T("resources.header.size"),
@@ -1229,7 +1250,10 @@ func (o ResourceListOutput) FormatText(w io.Writer) error {
 	t.Render()
 
 	fmt.Fprintln(w)
-	Note(w, "Total: %d %s(s)", o.Total, o.Kind)
+	if o.Total != 1 {
+		one = many
+	}
+	Note(w, "Total: %d %s", o.Total, one)
 	return nil
 }
 

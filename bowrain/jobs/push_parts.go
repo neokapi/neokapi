@@ -171,7 +171,8 @@ func contextEventData(ctx context.Context, change platev.ContextChange, workspac
 	if change.Counts.Total() == 0 {
 		return nil
 	}
-	change.WorkspaceSlug, change.ActorName = workspaceSlug, actorName
+	change.WorkspaceSlug = workspaceSlug
+	change.BySignedIn(actorName)
 	return platev.StampTool(ctx, change.Data())
 }
 

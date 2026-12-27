@@ -95,24 +95,33 @@ func (s *ScriptTool) allowsSourceMutation() bool {
 	return c != nil && c.AllowSourceMutation
 }
 
-// Process runs the compiled JavaScript program for each Part from the input channel.
+// Process runs the compiled JavaScript program for each Part from the input
+// channel. A Part for which the script emits nothing leaves the run
+// (tool.LeftParts).
 func (s *ScriptTool) Process(ctx context.Context, in <-chan *model.Part, out chan<- *model.Part) error {
 	if err := s.init(); err != nil {
 		return err
 	}
 
+	left := tool.LeavingOut(ctx, s.Name())
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case part, ok := <-in:
 			if !ok {
+				left.Before(nil)
 				return nil
 			}
 			emitted, err := s.runScript(part)
 			if err != nil {
 				return fmt.Errorf("script: %w", err)
 			}
+			if len(emitted) == 0 {
+				left.Add(part)
+				continue
+			}
+			left.Before(emitted[0])
 			for _, p := range emitted {
 				select {
 				case out <- p:
@@ -205,8 +214,8 @@ func (s *ScriptTool) runScript(part *model.Part) ([]*model.Part, error) {
 	// Function form: if the script defined `function process(part) { … }`, call
 	// it for this Part. emit()/skip() inside it work exactly as in the globals
 	// form; as a convenience the return value is also honored — return a part
-	// (or an array of parts) to emit, return null to drop it, return nothing to
-	// pass it through unchanged.
+	// (or an array of parts) to emit, return null to drop it as skip() does,
+	// return nothing to pass it through unchanged.
 	if pv := s.vm.Get("process"); pv != nil {
 		if processFn, ok := goja.AssertFunction(pv); ok {
 			ret, err := processFn(goja.Undefined(), jsObj)
