@@ -291,3 +291,24 @@ func TestAnErrorWithAReport(t *testing.T) {
 	assert.JSONEq(t, `{"error": "push: nothing was sent", "code": "both_changed", "records": 1}`, out.String(),
 		"a script reads the same facts, and the error keeps a code of its own")
 }
+
+// The text names the stores in full, and the JSON kind stays.
+func TestResourceListOutput_NamesTheStores(t *testing.T) {
+	entry := ResourceListEntry{Name: "acme"}
+	for _, tt := range []struct{ kind, title, one, several, none string }{
+		{"terms", "Named terms stores:", "Total: 1 terms store\n", "Total: 2 terms stores\n", "No named terms stores found.\n"},
+		{"tm", "Named content memories:", "Total: 1 content memory\n", "Total: 2 content memories\n", "No named content memories found.\n"},
+	} {
+		t.Run(tt.kind, func(t *testing.T) {
+			text := func(entries ...ResourceListEntry) string {
+				var b bytes.Buffer
+				require.NoError(t, ResourceListOutput{Kind: tt.kind, Resources: entries, Total: len(entries)}.FormatText(&b))
+				return b.String()
+			}
+			assert.Equal(t, tt.none, text())
+			assert.Contains(t, text(entry), tt.title)
+			assert.Contains(t, text(entry), tt.one)
+			assert.Contains(t, text(entry, entry), tt.several)
+		})
+	}
+}

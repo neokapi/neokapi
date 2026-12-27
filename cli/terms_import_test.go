@@ -165,3 +165,30 @@ func TestTermsImport_AListForEachLanguage(t *testing.T) {
 		assert.GreaterOrEqual(t, terms.TermIndex(&concepts[0], list.translation, model.LocaleID(list.language)), 0, list.translation)
 	}
 }
+
+// The names in the first row of a CSV place its columns, with and without
+// --header.
+func TestTermsImport_ColumnsByName(t *testing.T) {
+	for name, flags := range map[string][]string{"with --header": {"--header"}, "without it": nil} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			csvPath, dbPath := filepath.Join(dir, "terms.csv"), filepath.Join(dir, "terms.db")
+			require.NoError(t, os.WriteFile(csvPath, []byte("definition,target,source\nA place to moor,poste,berth\n"), 0o600))
+			cmd := newTermsImportCmd(&App{})
+			AddResourceFlags(cmd)
+			var out bytes.Buffer
+			cmd.SetOut(&out)
+			cmd.SetErr(&out)
+			cmd.SetArgs(append([]string{csvPath, "-s", "en", "-t", "fr", "--file", dbPath}, flags...))
+			require.NoError(t, cmd.Execute())
+
+			concepts, err := openTermsFile(t, dbPath).Concepts(context.Background())
+			require.NoError(t, err)
+			require.Len(t, concepts, 1)
+			assert.Equal(t, "A place to moor", concepts[0].Definition)
+			require.Len(t, concepts[0].Terms, 2)
+			assert.Equal(t, "berth", concepts[0].Terms[0].Text)
+			assert.Equal(t, "poste", concepts[0].Terms[1].Text)
+		})
+	}
+}

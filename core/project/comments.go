@@ -195,13 +195,33 @@ func validateDirectives(field string, directives, inherited []string) error {
 }
 
 // knownKeys rejects a mapping key outside want, naming the mapping it sits in.
+// The keys an alias or a merge key (`<<`) brings in are checked too.
 func knownKeys(node *yaml.Node, field string, want ...string) error {
-	if node.Kind != yaml.MappingNode {
-		return nil
-	}
-	for i := 0; i < len(node.Content); i += 2 {
-		if key := node.Content[i]; !slices.Contains(want, key.Value) {
-			return fmt.Errorf("line %d: %s: unknown key %q (expected %s)", key.Line, field, key.Value, strings.Join(want, ", "))
+	pending, seen := []*yaml.Node{node}, map[*yaml.Node]bool{}
+	for len(pending) > 0 {
+		n := pending[0]
+		pending = pending[1:]
+		if n.Kind == yaml.AliasNode {
+			n = n.Alias
+		}
+		// An anchor can hold an alias of itself, which the decoder reports.
+		if n == nil || n.Kind != yaml.MappingNode || seen[n] {
+			continue
+		}
+		seen[n] = true
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			key, value := n.Content[i], n.Content[i+1]
+			if key.ShortTag() == "!!merge" {
+				if value.Kind == yaml.SequenceNode {
+					pending = append(pending, value.Content...)
+				} else {
+					pending = append(pending, value)
+				}
+				continue
+			}
+			if !slices.Contains(want, key.Value) {
+				return fmt.Errorf("line %d: %s: unknown key %q (expected %s)", key.Line, field, key.Value, strings.Join(want, ", "))
+			}
 		}
 	}
 	return nil

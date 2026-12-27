@@ -162,6 +162,10 @@ kapi terms import nb.csv -s en -t nb --header
 kapi terms import fr.csv -s en -t fr --header
 ```
 
+Give the columns the names `source` and `target` in the first row, and they can be in any
+order. The [command reference](/reference/commands/terms-import) lists the other names,
+such as `definition` and `status`.
+
 Each row of the second list adds its French translation to the concept that already has
 the English term. A term can have several translations in one language, in one file or in
 several. kapi prints how many terms it added, how many it changed and how many were

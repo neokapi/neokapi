@@ -1142,6 +1142,14 @@ default. When several rules match a (collection, locale) block, the rule
 constraining the **most axes** wins wholesale; among equal specificity, the
 earliest-listed wins.
 
+`kapi.yaml` fails to load when a rule or its `when:` has another key, such as
+`locale:` for `locales:`. The error gives the file, the line and the keys you can
+use:
+
+```text
+parse project manifest kapi.yaml: line 12: when: unknown key "locale" (expected locales, collections)
+```
+
 **Scoped rules**, where different scopes have different bars:
 
 ```yaml

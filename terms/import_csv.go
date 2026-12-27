@@ -15,7 +15,7 @@ import (
 // CSVImportOptions controls how CSV data is interpreted.
 type CSVImportOptions struct {
 	Delimiter    rune           // field delimiter (default: comma)
-	HasHeader    bool           // first row is header
+	HasHeader    bool           // first row is a header (a row of known column names is one without it)
 	SourceLocale model.LocaleID // locale for source column
 	TargetLocale model.LocaleID // locale for target column
 	Domain       string         // domain to assign to imported concepts
@@ -28,9 +28,14 @@ type CSVImportOptions struct {
 }
 
 // ImportCSV reads a CSV file of terms and imports them as concepts.
-// Bilingual (default): source_term, target_term[, domain][, definition][, status].
-// Monolingual (opts.Monolingual): term[, definition][, domain][, status] — one
-// term per concept in SourceLocale, with no translation pair.
+// Bilingual (default): source, target[, domain][, definition][, status]
+// [, term_source][, competitor_term][, advisory].
+// Monolingual (opts.Monolingual): term[, definition][, domain][, status]
+// [, term_source][, competitor_term][, advisory], one term per concept in
+// SourceLocale, with no translation pair.
+// This is the order of the columns in a file without their names. When the first
+// row holds the names, the columns can be in any order, and a column with another
+// name is ignored.
 // Each concept takes the id a concept_id column gives it, or ImportID of its
 // source term, so importing the same file again writes the same concepts.
 // The terms are added to those of the store (ImportResult).

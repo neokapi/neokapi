@@ -1210,13 +1210,26 @@ type ResourceListOutput struct {
 	Total     int                 `json:"total"`
 }
 
+// noun is what the text output calls one resource of the list's kind, and
+// several.
+func (o ResourceListOutput) noun() (one, many string) {
+	switch o.Kind {
+	case "tm":
+		return "content memory", "content memories"
+	case "terms":
+		return "terms store", "terms stores"
+	}
+	return o.Kind, o.Kind
+}
+
 func (o ResourceListOutput) FormatText(w io.Writer) error {
+	one, many := o.noun()
 	if len(o.Resources) == 0 {
-		fmt.Fprintf(w, "No named %ss found.\n", o.Kind)
+		fmt.Fprintf(w, "No named %s found.\n", many)
 		return nil
 	}
 
-	Title(w, fmt.Sprintf("Named %ss:", o.Kind))
+	Title(w, fmt.Sprintf("Named %s:", many))
 
 	t := NewTable(w).Accent(0).Headers(
 		T("resources.header.name"), T("resources.header.size"),
@@ -1229,7 +1242,10 @@ func (o ResourceListOutput) FormatText(w io.Writer) error {
 	t.Render()
 
 	fmt.Fprintln(w)
-	Note(w, "Total: %d %s(s)", o.Total, o.Kind)
+	if o.Total != 1 {
+		one = many
+	}
+	Note(w, "Total: %d %s", o.Total, one)
 	return nil
 }
 
