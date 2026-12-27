@@ -50,12 +50,12 @@ function TelemetryCard({ optOut }: { optOut: TelemetryOptOut }) {
       <CardHeader>
         <CardTitle>Usage statistics</CardTitle>
         <CardDescription>
-          Share anonymous usage statistics: page views and feature usage, never your content,
-          project names, or file paths.
+          Which pages and functions you use, linked to the number of your account, without your name
+          or email address. Your texts, file names and project names are never sent.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex items-center justify-between">
-        <span className="text-sm">Send anonymous usage statistics</span>
+        <span className="text-sm">Send usage statistics</span>
         <Switch
           checked={enabled}
           onCheckedChange={(checked) => {

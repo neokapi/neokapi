@@ -142,6 +142,9 @@ func drainPushJobs(t *testing.T, srv *Server, onBus bool) {
 		if onBus {
 			deps.EventBus = srv.EventBus
 		}
+		if srv.PostHogClient != nil {
+			deps.Tracker = srv.PostHogClient
+		}
 		if err := jobs.ProcessSyncPushJobForTest(t.Context(), deps, jobID); err != nil {
 			t.Logf("drainPushQueue: job %s failed: %v", jobID, err)
 		}

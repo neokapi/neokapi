@@ -21,7 +21,7 @@ import { initSentry, Sentry } from "./sentry";
 // this origin exactly as they found it.
 const platform = webPlatform({
   analytics: {
-    identify: (user) => identifyUser(user.id, { email: user.email, name: user.name }),
+    identify: (user) => identifyUser(user.id),
     reset: resetPostHog,
     capture: captureEvent,
     group: groupIdentify,

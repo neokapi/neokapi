@@ -137,9 +137,9 @@ export function captureEvent(event: string, properties?: Record<string, unknown>
 }
 
 /** Associate the session with a PostHog group (e.g. the server workspace). */
-export function groupAnalytics(type: string, key: string, props?: Record<string, unknown>): void {
+export function groupAnalytics(type: string, key: string): void {
   if (!initialized) return;
-  posthog.group(type, key, props);
+  posthog.group(type, key);
 }
 
 /** Identify by user id only — a local client never sends email or name. */

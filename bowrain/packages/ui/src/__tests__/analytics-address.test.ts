@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { changeTexts, pagesOnly, pathsOnly } from "../analytics/address";
+import { changeTexts, pagePatterns, pagesOnly, pathsOnly } from "../analytics/address";
 
 describe("pathsOnly", () => {
   it.each([
@@ -29,6 +29,23 @@ describe("pagesOnly", () => {
     ["/join/4f1c", "/join/*"],
   ])("cuts %s to %s", (text, page) => {
     expect(pagesOnly(text)).toBe(page);
+  });
+});
+
+describe("pagePatterns", () => {
+  it.each([
+    ["/ada/content", "<page>"],
+    ["https://app.test/ada/content", "https://app.test<page>"],
+    ["https://app.test", "https://app.test"],
+    ["https://github.com/lovelace/merger/pull/5", "https://github.com"],
+    [
+      "at https://app.test/ada, from https://mail.test/ada",
+      "at https://app.test<page> from https://mail.test",
+    ],
+    ["$direct", "$direct"],
+    ["Europe/Paris", "Europe/Paris"],
+  ])("tells %s as %s", (text, page) => {
+    expect(pagePatterns(text, "https://app.test", () => "<page>")).toBe(page);
   });
 });
 

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, it, expect } from "vite-plus/test";
 import { parsePassageLink } from "@neokapi/kapi-format";
 import { pagesOnly, pathsOnly } from "@neokapi/ui/analytics/address.ts";
+import { pagePattern } from "../page-pattern";
 import { AuthLayout } from "./auth-layout";
 import { createBowrainRouter } from "./index";
 import { pageTargets } from "./places";
@@ -39,6 +40,18 @@ it("keeps the file of every document's page out of analytics", () => {
   for (const path of documents) {
     const page = path.replace(/\$$/, "docs/merger.md").replace(/\$\w+/g, "x");
     expect(pagesOnly(page), `FILE_IN_PATH misses ${path}`).not.toContain("merger");
+  }
+});
+
+// The parts of a page's path that a route takes from its content are left out,
+// and every other one is there.
+it("tells analytics the pattern of every page", () => {
+  const paths = Object.keys(newRouter().routesByPath);
+  expect(paths).toEqual(expect.arrayContaining(["/$workspace/review", "/join/$code", "/pricing"]));
+  for (const path of paths) {
+    const page = path.replace(/\$$/, "docs/merger.md").replace(/\$\w+/g, "lovelace");
+    const pattern = path.replace(/\$(?!workspace)\w*/g, "*");
+    expect(pagePattern(pagesOnly(page)), `a word of ${path} is missing`).toBe(pattern);
   }
 });
 
