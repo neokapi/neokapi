@@ -44,9 +44,9 @@ SIM=<udid from the list>; xcrun simctl boot "$SIM"
 vpr ios --no-bundler --device "iPhone 17 Pro"   # prebuild into ios/ and pod install: 2 min
 ```
 
-With Xcode 27.2 this ends with `CommandError: No code signing certificates are
+With Xcode 27.3 this ends with `CommandError: No code signing certificates are
 available to use`, with `--device` and without it. Xcode 27's `xcrun devicectl
-list devices` lists the simulators too, and Expo CLI 58 reads every entry
+list devices` lists the simulators too, and Expo CLI 59 reads every entry
 there as a physical device, so the simulator is built for a phone. The cause
 is in Expo CLI, not in this repository. The prebuild and pods are done by
 then, so finish with Xcode:

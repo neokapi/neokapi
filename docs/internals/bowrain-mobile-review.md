@@ -653,10 +653,10 @@ app.
 
 | Part | Choice | Version | Why |
 | --- | --- | --- | --- |
-| Framework | Expo, development builds (not Expo Go) | SDK 57 (React Native 0.86, React 19.2); SDK 58 (React Native 0.88, released 2026-10-15) once its libraries settle | `create-expo-app` still starts on SDK 57; Expo Go is not for production work |
+| Framework | Expo, development builds (not Expo Go) | SDK 59 (React Native 0.89, React 19.3) | Expo Go is not for production work |
 | Engine | Hermes V1, New Architecture | default since React Native 0.84; the legacy architecture is gone since SDK 55 | nothing to choose |
 | Navigation | `expo-router` | follows the SDK | in the default template |
-| Card and gestures | `react-native-gesture-handler` and Reanimated 4 with `react-native-worklets` | Reanimated 4.3 to 4.5 | the card stack is about 150 lines; no third-party swiper |
+| Card and gestures | `react-native-gesture-handler` and Reanimated 4 with `react-native-worklets` | follows the SDK | the card stack is about 150 lines; no third-party swiper |
 | Haptics | `expo-haptics` | follows the SDK | on swipe commit |
 | Styling | Uniwind | current | Tailwind v4, the version Bowrain web uses, so the CSS tokens are shared; NativeWind v4 is on Tailwind v3 and v5 is still a release candidate |
 | Components | React Native Reusables | current | shadcn-style primitives on Uniwind |
@@ -1472,8 +1472,9 @@ The response is a `kapi.change-result/v1` object: `status` for the set,
 
 ## Sources
 
-- Expo SDK 57 and 58 changelogs: <https://expo.dev/changelog/sdk-57>,
-  <https://expo.dev/changelog/sdk-58>
+- Expo SDK 59 changelog: <https://expo.dev/changelog/sdk-59-beta>
+- React Native 0.89:
+  <https://reactnative.dev/blog/2026/12/09/react-native-0.89>
 - React Native 0.84 (Hermes V1):
   <https://reactnative.dev/blog/2026/02/11/react-native-0.84>
 - Reanimated 4 migration:
