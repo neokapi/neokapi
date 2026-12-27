@@ -215,6 +215,13 @@ tool chain. The built-in runner accepts named files and ad hoc package
 inputs. The project runner reads the project's collections or selected
 files. A project flow that requires files rejects a package as input.
 
+The sink comes from `-o`, then from the `sink:` of the flow. With neither, a
+run in a project uses `store`, and a run outside one uses `file`. A `sink:`
+holds a kind and no path, so a project cannot choose where a run writes
+outside it. The run and `--explain` use the same answer. A sink that the run
+cannot use, such as `store` outside a project or a format without a writer,
+stops both before a file is read.
+
 For example, given an English help page and an ad hoc workspace, the
 following invocations inspect a built-in flow without running a provider.
 
