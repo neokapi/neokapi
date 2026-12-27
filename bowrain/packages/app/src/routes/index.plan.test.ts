@@ -81,7 +81,7 @@ function indexBeforeLoad(b: Bootstrap) {
   const route = createBowrainRouter({ queryClient, api, analytics }).routesById["/"] as unknown as {
     options: { beforeLoad: (opts: unknown) => Promise<unknown> };
   };
-  return (search: { plan?: IntendedPlan; seats?: number }) =>
+  return (search: { plan?: IntendedPlan }) =>
     route.options.beforeLoad({ context: { queryClient, api, analytics }, search });
 }
 
@@ -124,12 +124,12 @@ describe("index route: the intended plan survives the identity-provider hop", ()
 
   it("stashes before awaiting anything, so a hung bootstrap cannot swallow it", () => {
     const run = indexBeforeLoad({ user: null, workspaces: "never" });
-    const pending = run({ plan: "pro", seats: 3 });
+    const pending = run({ plan: "pro" });
     void pending.catch(() => {});
 
     // Asserted synchronously: not one microtask has run, so this passes only
     // while the stash sits ahead of every await in `beforeLoad`.
-    expect(readIntendedPlan()).toEqual({ plan: "pro", seats: 3 });
+    expect(readIntendedPlan()).toEqual({ plan: "pro" });
   });
 
   it("reaches its own login redirect for an anonymous visitor", async () => {
@@ -146,11 +146,11 @@ describe("index route: the intended plan survives the identity-provider hop", ()
     // gets there without the workspaces fetch ever settling.
     expect(outcome).toBe("pending");
     expect(window.location.href).toBe("/api/v1/auth/login");
-    expect(readIntendedPlan()).toEqual({ plan: "pro", seats: undefined });
+    expect(readIntendedPlan()).toEqual({ plan: "pro" });
   });
 
   it("honours a stash carried back from the identity provider", async () => {
-    stashIntendedPlan({ plan: "team", seats: 5 });
+    stashIntendedPlan({ plan: "team" });
 
     const run = indexBeforeLoad({ user: ONBOARDED });
     const thrown = await thrownBy(run({}));
@@ -158,7 +158,7 @@ describe("index route: the intended plan survives the identity-provider hop", ()
     expect(thrown, "a returning buyer must land on billing, not the dashboard").toBeDefined();
     expect(thrown!.options.to).toBe("/$workspace/settings/billing");
     expect(thrown!.options.params).toEqual({ workspace: "acme" });
-    expect(thrown!.options.search).toEqual({ plan: "team", seats: 5 });
+    expect(thrown!.options.search).toEqual({ plan: "team" });
     expect(readIntendedPlan(), "consumed, so a later plain visit is not hijacked").toBeNull();
   });
 
@@ -167,7 +167,7 @@ describe("index route: the intended plan survives the identity-provider hop", ()
     const thrown = await thrownBy(run({ plan: "pro" }));
 
     expect(thrown!.options.to).toBe("/$workspace/settings/billing");
-    expect(thrown!.options.search).toEqual({ plan: "pro", seats: undefined });
+    expect(thrown!.options.search).toEqual({ plan: "pro" });
     expect(readIntendedPlan()).toBeNull();
   });
 
@@ -185,11 +185,11 @@ describe("index route: the intended plan survives the identity-provider hop", ()
       user: { ...ONBOARDED, onboarded_at: null },
       workspaces: [],
     });
-    const thrown = await thrownBy(run({ plan: "team", seats: 2 }));
+    const thrown = await thrownBy(run({ plan: "team" }));
 
     // /welcome consumes the stash once the workspace exists (WelcomeRoute).
     expect(thrown!.options.to).toBe("/welcome");
-    expect(readIntendedPlan()).toEqual({ plan: "team", seats: 2 });
+    expect(readIntendedPlan()).toEqual({ plan: "team" });
   });
 
   // The pre-auth leg is silent by design (#1940). On the web host `identify` is

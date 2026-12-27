@@ -13,35 +13,35 @@ import { ChevronDown } from "lucide-react";
 // Plan data
 // ---------------------------------------------------------------------------
 
-// Only capabilities the product actually has and actually gates. A feature listed
-// here that nothing enforces is a promise the code does not keep — a custom
-// MT-provider feature stayed listed for months after MT providers were removed
-// from the product, and Git connectors were listed as paid while every Free
-// workspace could use them (both fixed in epic 005).
+// Only capabilities the product has and gates. The numbers and flags mirror
+// billing/plans.go (PlanLimits, PlanFeatures, MonthlyCredits). Members, checks
+// and projects are not on this page because no plan is priced on them.
 const freePlanFeatures: PlanFeature[] = [
-  { label: "1 project", included: true },
+  { label: "2 markets, 1 brand", included: true },
+  { label: "Unlimited members", included: true },
   { label: "Bring your own AI key (no credits used)", included: true },
+  { label: "API access", included: true },
   { label: "Git connectors", included: false },
-  { label: "API access", included: false },
 ];
 
 const proPlanFeatures: PlanFeature[] = [
-  { label: "Up to 10 projects", included: true },
-  { label: "3 seats", included: true },
+  { label: "5 markets, 1 brand", included: true },
+  { label: "1 custodian", included: true },
   { label: "Git connectors", included: true },
-  { label: "API access", included: true },
-  { label: "SSO/SAML", included: false },
+  { label: "Custom connectors", included: false },
 ];
 
 const teamPlanFeatures: PlanFeature[] = [
   { label: "Everything in Pro", included: true },
-  { label: "Unlimited projects", included: true },
-  { label: "Unlimited seats", included: true },
+  { label: "25 markets, 3 brands", included: true },
+  { label: "Up to 5 custodians", included: true },
+  { label: "Custom connectors", included: true },
   { label: "SSO/SAML", included: false },
 ];
 
 const enterprisePlanFeatures: PlanFeature[] = [
   { label: "Everything in Team", included: true },
+  { label: "Unlimited markets, brands and custodians", included: true },
   { label: "SSO/SAML", included: true },
   { label: "Dedicated support", included: true },
   { label: "Custom agreements", included: true },
@@ -50,25 +50,36 @@ const enterprisePlanFeatures: PlanFeature[] = [
 
 const comparisonFeatures: ComparisonFeature[] = [
   {
-    // Numbers mirror billing/plans.go (MonthlyCredits / FreeTrialGrantCredits).
     label: "Monthly AI Credits",
-    values: { free: "200K one-time", pro: "2M", team: "8M", enterprise: "Custom" },
+    values: { free: "200K one-time", pro: "2M", team: "8M", enterprise: "Unlimited" },
   },
   {
-    label: "Projects",
-    values: { free: "1", pro: "10", team: "Unlimited", enterprise: "Unlimited" },
+    label: "Members",
+    values: { free: "Unlimited", pro: "Unlimited", team: "Unlimited", enterprise: "Unlimited" },
   },
   {
-    label: "Seats",
-    values: { free: "1", pro: "3", team: "Unlimited", enterprise: "Unlimited" },
+    label: "Custodians",
+    values: { free: false, pro: "1", team: "Up to 5", enterprise: "Unlimited" },
+  },
+  {
+    label: "Markets",
+    values: { free: "2", pro: "5", team: "25", enterprise: "Unlimited" },
+  },
+  {
+    label: "Brands",
+    values: { free: "1", pro: "1", team: "3", enterprise: "Unlimited" },
   },
   {
     label: "Git Connectors",
     values: { free: false, pro: true, team: true, enterprise: true },
   },
   {
+    label: "Custom Connectors",
+    values: { free: false, pro: false, team: true, enterprise: true },
+  },
+  {
     label: "API Access",
-    values: { free: false, pro: true, team: true, enterprise: true },
+    values: { free: true, pro: true, team: true, enterprise: true },
   },
   {
     label: "Bring your own AI key",
@@ -102,8 +113,8 @@ const faqItems = [
     a: "Yes. Upgrades take effect immediately. Downgrades apply at the end of your current billing period. You can manage your subscription from Workspace Settings > Billing.",
   },
   {
-    q: "How does seat-based pricing work?",
-    a: "The Team plan is priced per seat per month. You only pay for the seats you use, and credits are shared across all workspace members. Self-serve checkout covers up to 50 seats; beyond that, talk to us.",
+    q: "What do you pay for on the Team plan?",
+    a: "You pay $20 a month for each custodian, and for at least one. A custodian is a member who may change the voice or the terms of a part of your content, such as a brand or a product. Every other member is free, and so is the owner. The whole workspace shares the credits. Team includes up to five custodians. If you need more, talk to us about Enterprise.",
   },
   {
     q: "Do unused credits roll over?",
@@ -155,7 +166,7 @@ export function PricingRoute() {
           plan="free"
           name="Free"
           price="$0"
-          description="For an individual evaluating the platform or running a single project"
+          description="For trying the platform, or a small project"
           credits="200K one-time trial credits"
           features={freePlanFeatures}
           ctaLabel="Get Started"
@@ -176,7 +187,7 @@ export function PricingRoute() {
           plan="team"
           name="Team"
           price="$20"
-          period="seat/mo"
+          period="custodian/mo"
           description="For growing teams"
           credits="8M credits / month"
           features={teamPlanFeatures}
@@ -187,7 +198,7 @@ export function PricingRoute() {
           name="Enterprise"
           price="Custom"
           description="For large organizations"
-          credits="Custom credit allocation"
+          credits="Unlimited credits"
           features={enterprisePlanFeatures}
           ctaLabel="Contact Sales"
         />

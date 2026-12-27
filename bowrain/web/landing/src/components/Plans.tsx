@@ -33,8 +33,6 @@ type Marketing = {
   priceNote: string;
   cta: string;
   featured?: boolean;
-  /** Seat hint carried on the CTA for per-seat plans (server clamps to members). */
-  defaultSeats?: number;
   /** Feature bullets: hand-authored phrasing, generated numbers woven in. */
   features: (f: PlanFacts) => string[];
 };
@@ -83,10 +81,9 @@ const MARKETING: Record<PlanId, Marketing> = {
     name: t("Team"),
     description: t("For teams that need collaboration, shared review, and automation."),
     price: "$20",
-    priceNote: t("/seat/month"),
+    priceNote: t("/custodian/month"),
     cta: t("Start free trial"),
     featured: true,
-    defaultSeats: 3,
     features: (f) => [
       t("Everything in Pro, plus:"),
       t("{credits} AI credits / month", { credits: formatCredits(f.monthlyCredits) }),
@@ -94,7 +91,9 @@ const MARKETING: Record<PlanId, Marketing> = {
         markets: f.maxMarkets,
         brands: f.maxBrands,
       }),
-      t("Up to {custodians} custodians", { custodians: f.maxCustodians }),
+      t("Up to {custodians} custodians. Every other member is free", {
+        custodians: f.maxCustodians,
+      }),
       t("Custom connectors"),
       t("Priority support"),
     ],
@@ -119,8 +118,8 @@ const MARKETING: Record<PlanId, Marketing> = {
 };
 
 /**
- * CTA target for a tier. A self-serve paid tier carries `?plan=<id>` (Team also a
- * default `&seats=`) so the app pre-selects it after signup; Free lands at the app
+ * CTA target for a tier. A self-serve paid tier has `?plan=<id>` so the app
+ * pre-selects it after signup; Free lands at the app
  * root (no param needed), Enterprise opens a mailto. The self-serve set is read
  * from the generated catalog, so retiring or adding a self-serve plan flows
  * through automatically.
@@ -128,10 +127,7 @@ const MARKETING: Record<PlanId, Marketing> = {
 function ctaHref(id: PlanId, facts: PlanFacts): string {
   if (id === "enterprise") return `mailto:${CONTACT_EMAIL}`;
   if (!facts.selfServe) return SIGNUP_URL;
-  return signupUrl({
-    plan: id,
-    seats: facts.perSeat ? MARKETING[id].defaultSeats : undefined,
-  });
+  return signupUrl({ plan: id });
 }
 
 type Tier = {

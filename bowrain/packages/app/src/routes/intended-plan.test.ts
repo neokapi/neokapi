@@ -1,7 +1,6 @@
 import { describe, expect, it, beforeEach } from "vite-plus/test";
 import {
   searchPlan,
-  searchSeats,
   isIntendedPlan,
   stashIntendedPlan,
   readIntendedPlan,
@@ -31,21 +30,6 @@ describe("searchPlan", () => {
   });
 });
 
-describe("searchSeats", () => {
-  it("accepts the JSON-parsed number and a hand-typed string", () => {
-    expect(searchSeats(3)).toBe(3);
-    expect(searchSeats("5")).toBe(5);
-  });
-
-  it("rejects non-positive, non-integer, and junk", () => {
-    expect(searchSeats(0)).toBeUndefined();
-    expect(searchSeats(-2)).toBeUndefined();
-    expect(searchSeats(2.5)).toBeUndefined();
-    expect(searchSeats("abc")).toBeUndefined();
-    expect(searchSeats(undefined)).toBeUndefined();
-  });
-});
-
 describe("isIntendedPlan", () => {
   it("is a type guard for the self-serve ids", () => {
     expect(isIntendedPlan("pro")).toBe(true);
@@ -62,12 +46,12 @@ describe("intended-plan cookie survives the auth round-trip", () => {
     stashIntendedPlan({ plan: "pro" });
     // Simulates the app coming back up after the identity-provider redirect,
     // where the query string is gone but the cookie remains.
-    expect(readIntendedPlan()).toEqual({ plan: "pro", seats: undefined });
+    expect(readIntendedPlan()).toEqual({ plan: "pro" });
   });
 
-  it("carries a Team seat count through", () => {
-    stashIntendedPlan({ plan: "team", seats: 3 });
-    expect(readIntendedPlan()).toEqual({ plan: "team", seats: 3 });
+  it("ignores the seat count of an earlier version's cookie", () => {
+    document.cookie = `bowrain_intended_plan=${encodeURIComponent("plan=team&seats=3")}; path=/`;
+    expect(readIntendedPlan()).toEqual({ plan: "team" });
   });
 
   it("returns null when nothing is stashed", () => {

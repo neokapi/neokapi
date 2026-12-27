@@ -48,21 +48,32 @@ func custodialAuthoritySuspended(plan string) bool {
 	return bounded && limit == 0
 }
 
-// countCustodiansExcept counts the distinct people holding bounded custody
-// anywhere in the workspace, excluding the person the grant is for, whose
-// seat the caller adds back once.
+// custodians returns the ids of the people with bounded custody anywhere in the
+// workspace. Each is one seat, whatever the number of regions or projects.
 //
-// The count is of PEOPLE, not memberships: one custodian holding three regions
-// across two projects is one seat.
+// An owner is left out: the owner's authority reaches the whole workspace and
+// takes no seat, also when a project gives the owner a bounded role.
 //
-// A read that fails is an error, and the caller refuses the grant: a count
-// that skipped an unreadable member would let the workspace pass its
-// allowance. A role template that no longer exists grants nothing, so its
-// members hold no custody.
-func (s *Server) countCustodiansExcept(ctx context.Context, wsID, exceptUserID string) (int, error) {
+// A read that fails is an error: a count without an unreadable member would let
+// a grant pass the allowance, or bill too few seats. A role template that no
+// longer exists grants nothing, so its members have no custody.
+func (s *Server) custodians(ctx context.Context, wsID string) (map[string]bool, error) {
+	if s.AuthStore == nil || s.Services == nil || s.Services.Project == nil {
+		return nil, errors.New("no project service")
+	}
+	members, err := s.AuthStore.ListMembers(ctx, wsID)
+	if err != nil {
+		return nil, fmt.Errorf("list members of the workspace: %w", err)
+	}
+	owners := map[string]bool{}
+	for _, m := range members {
+		if m != nil && m.Role == platauth.RoleOwner {
+			owners[m.UserID] = true
+		}
+	}
 	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
-		return 0, fmt.Errorf("list projects: %w", err)
+		return nil, fmt.Errorf("list projects: %w", err)
 	}
 	holders := map[string]bool{}
 	for _, p := range projects {
@@ -71,10 +82,10 @@ func (s *Server) countCustodiansExcept(ctx context.Context, wsID, exceptUserID s
 		}
 		members, err := s.AuthStore.ListProjectMembers(ctx, p.ID)
 		if err != nil {
-			return 0, fmt.Errorf("list members of project %s: %w", p.ID, err)
+			return nil, fmt.Errorf("list members of project %s: %w", p.ID, err)
 		}
 		for _, m := range members {
-			if m == nil || m.UserID == "" || m.UserID == exceptUserID {
+			if m == nil || m.UserID == "" || owners[m.UserID] {
 				continue
 			}
 			rt, err := s.AuthStore.GetRoleTemplate(ctx, m.WorkspaceID, m.RoleID)
@@ -82,14 +93,14 @@ func (s *Server) countCustodiansExcept(ctx context.Context, wsID, exceptUserID s
 				continue
 			}
 			if err != nil {
-				return 0, fmt.Errorf("read role %s: %w", m.RoleID, err)
+				return nil, fmt.Errorf("read role %s: %w", m.RoleID, err)
 			}
 			if rt != nil && platauth.IsCustodian(rt.Permissions, platauth.CoordinateReach{}.Add(m.Coordinates)) {
 				holders[m.UserID] = true
 			}
 		}
 	}
-	return len(holders), nil
+	return holders, nil
 }
 
 // wouldBeCustodian reports whether a proposed membership is custody: a role that
@@ -136,14 +147,13 @@ func (s *Server) guardCustodianSeat(c *echo.Context, projectID, roleID string, c
 	if !custody {
 		return nil
 	}
-	if s.Services == nil || s.Services.Project == nil {
-		return custodianCountFailed(c, wsID, errors.New("no project service"))
-	}
-	others, err := s.countCustodiansExcept(ctx, wsID, targetUserID)
+	others, err := s.custodians(ctx, wsID)
 	if err != nil {
 		return custodianCountFailed(c, wsID, err)
 	}
-	if others+1 <= limit {
+	delete(others, targetUserID)
+	current := len(others) + 1
+	if current <= limit {
 		return nil
 	}
 	// apiErr writes the response and returns c.JSON's error, which is nil on
@@ -151,7 +161,7 @@ func (s *Server) guardCustodianSeat(c *echo.Context, projectID, roleID string, c
 	// through and grant the membership behind the 403, so the refusal returns
 	// the sentinel, as deny() does (see handlers_forge_setup.go).
 	_ = apiErr(c, http.StatusForbidden, "custodian_limit_reached", map[string]any{
-		"current": others + 1,
+		"current": current,
 		"limit":   limit,
 	})
 	return errAccessDenied
