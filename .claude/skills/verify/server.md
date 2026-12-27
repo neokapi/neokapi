@@ -82,7 +82,7 @@ E2E suites run against it with no override file:
 
 ```bash
 go test -tags "fts5,e2e" -count=1 ./bowrain/e2e/server/
-(cd host && go test -tags "fts5,e2e" -count=1 -run 'TestRevisionE2E' ./venue/source/)
+(cd host && go test -tags "fts5,e2e" -count=1 -run 'E2E' ./venue/source/)
 ```
 
 **A token through the real Keycloak.** This runs the browser sign-in with curl

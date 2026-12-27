@@ -48,7 +48,7 @@ go test -tags "fts5,e2e" -count=1 -v ./e2e/server/
 echo ""
 echo "Running checkout e2e tests..."
 cd "$ROOT_DIR/host"
-go test -tags "fts5,e2e" -count=1 -v -run 'TestRevisionE2E' ./venue/source/
+go test -tags "fts5,e2e" -count=1 -v -run 'E2E' ./venue/source/
 
 echo ""
 echo "All Bowrain server e2e tests passed!"

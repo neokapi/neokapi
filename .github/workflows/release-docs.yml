@@ -10,8 +10,9 @@ name: Release docs
 #                  branch. That PR keeps the NEXT channel's committed page
 #                  current; the stable site splices the same script at build
 #                  time, so it reads the release rather than a commit.
-#   stable-branch  On a GA tag, fast-forward `docs/stable` to it and redeploy
-#                  production from it. One branch serves both sites: the two
+#   stable-branch  On a GA tag, move `docs/stable` to it and redeploy
+#                  production from it. A change that only the branch has stops
+#                  the move. One branch serves both sites: the two
 #                  products version together and their GA tags have been cut on
 #                  the same commit, and the two docs builds share the packages,
 #                  the pseudo-locale action and the recipe that live beside
@@ -150,30 +151,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fast-forward docs/stable to ${{ needs.resolve.outputs.tag }}
-        run: |
-          set -euo pipefail
-          target="$(git rev-parse "refs/tags/${TAG}^{commit}")"
-          current="$(git ls-remote origin refs/heads/docs/stable | cut -f1)"
-
-          if [ -z "$current" ]; then
-            echo "::notice::docs/stable does not exist; creating it at ${TAG}"
-          elif [ "$current" = "$target" ]; then
-            echo "docs/stable is already at ${TAG} (${target})"
-            exit 0
-          else
-            git fetch --no-tags --quiet origin "+refs/heads/docs/stable:refs/remotes/origin/docs/stable"
-            # A cherry-picked docs fix sits on top of the previous tag, so the
-            # branch is normally ahead of it and behind this one. Anything else
-            # means someone put work on the branch that this tag would discard.
-            if ! git merge-base --is-ancestor "$current" "$target"; then
-              echo "::error::docs/stable (${current}) is not an ancestor of ${TAG} (${target}). Move it by hand, then redeploy."
-              exit 1
-            fi
-          fi
-
-          git push origin "${target}:refs/heads/docs/stable"
-          echo "docs/stable → ${TAG} (${target})"
+      # The branch may have fixes of its own. They must all be in the tag, or
+      # the step fails with the list of commits and nothing is redeployed. The
+      # push of GITHUB_TOKEN starts no workflow, so the dispatch below is the
+      # one redeployment.
+      - name: Move docs/stable to ${{ needs.resolve.outputs.tag }}
+        run: python3 scripts/move-docs-stable.py --tag "$TAG"
 
       - name: Redeploy production documentation
         run: |

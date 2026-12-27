@@ -4,8 +4,10 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 2 * * *" # Nightly at 2 AM UTC
-  # The Docker suites stay nightly, they need four images and a database, and a
-  # PR should not wait on them. Use workflow_dispatch to run the whole lane.
+  # The Docker suites run nightly: they need four images and a database, about
+  # 20 minutes. A pull request runs them only when it changes what the stack is
+  # built from (the Dockerfiles, the Keycloak realms, the stack's compose file).
+  # Use workflow_dispatch to run the whole lane.
   #
   # The two self-contained suites, the Kapi CLI and Playwright jobs, run
   # pre-merge: each once went red as a nightly-only job and stayed red unseen
@@ -23,6 +25,9 @@ on:
       - "bowrain/apps/bowrain/frontend/**"
       - "packages/i18n-react/**"
       - "packages/ui/**"
+      - "bowrain/docker/**"
+      - "bowrain/e2e/server/compose.yaml"
+      - "bowrain/e2e/rate-limits.env"
       - ".github/workflows/e2e.yml"
 
 permissions:
@@ -48,6 +53,7 @@ jobs:
     outputs:
       cli: ${{ steps.filter.outputs.cli }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      stack: ${{ steps.filter.outputs.stack }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -64,6 +70,15 @@ jobs:
               - 'bowrain/apps/bowrain/frontend/**'
               - 'packages/i18n-react/**'
               - 'packages/ui/**'
+              - '.github/workflows/e2e.yml'
+            stack:
+              - 'bowrain/docker/bowrain-server/**'
+              - 'bowrain/docker/bowrain-web/**'
+              - 'bowrain/docker/bowrain-worker/**'
+              - 'bowrain/docker/keycloak/**'
+              - 'bowrain/docker/nginx/**'
+              - 'bowrain/e2e/server/compose.yaml'
+              - 'bowrain/e2e/rate-limits.env'
               - '.github/workflows/e2e.yml'
 
   # ── Kapi CLI E2E (no Docker, no external services) ────────────────────────
@@ -150,7 +165,12 @@ jobs:
   # ── Build Docker images (prerequisites for Docker E2E) ───────────────────
   build-images:
     name: Build E2E Images
-    if: github.event_name != 'pull_request' # heavy: four Docker images, so nightly only
+    needs: changes
+    # Heavy: four Docker images. A pull request builds them only for a change
+    # to the stack, and hands them to the next job without pushing: the token
+    # of a Dependabot or fork pull request cannot write packages, and the `e2e`
+    # tags belong to the nightly run.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.stack == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       packages: write
@@ -203,7 +223,8 @@ jobs:
         with:
           context: .
           file: bowrain/docker/bowrain-server/Dockerfile
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
           tags: |
             ghcr.io/neokapi/bowrain-server:${{ steps.meta.outputs.tag }}
             ghcr.io/neokapi/bowrain-server:e2e
@@ -222,7 +243,8 @@ jobs:
         with:
           context: .
           file: bowrain/docker/bowrain-worker/Dockerfile
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
           tags: |
             ghcr.io/neokapi/bowrain-worker:${{ steps.meta.outputs.tag }}
             ghcr.io/neokapi/bowrain-worker:e2e
@@ -241,7 +263,8 @@ jobs:
         with:
           context: .
           file: bowrain/docker/bowrain-web/Dockerfile
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
           tags: |
             ghcr.io/neokapi/bowrain-web:${{ steps.meta.outputs.tag }}
             ghcr.io/neokapi/bowrain-web:e2e
@@ -282,7 +305,8 @@ jobs:
         with:
           context: .
           file: bowrain/docker/keycloak/Dockerfile
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
           tags: |
             ghcr.io/neokapi/bowrain-keycloak:${{ steps.meta.outputs.tag }}
             ghcr.io/neokapi/bowrain-keycloak:e2e
@@ -290,6 +314,28 @@ jobs:
           cache-from: type=gha,scope=bowrain-keycloak
           # Only a run on main saves the layer cache; any other ref reads it.
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=bowrain-keycloak' || '' }}
+
+      - name: Save the images of a pull request
+        if: github.event_name == 'pull_request'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -o pipefail
+          docker save \
+            "ghcr.io/neokapi/bowrain-server:$TAG" \
+            "ghcr.io/neokapi/bowrain-worker:$TAG" \
+            "ghcr.io/neokapi/bowrain-web:$TAG" \
+            "ghcr.io/neokapi/bowrain-keycloak:$TAG" \
+            | zstd -q -T0 -o "$RUNNER_TEMP/e2e-images.tar.zst"
+
+      - name: Upload the images of a pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-images
+          path: ${{ runner.temp }}/e2e-images.tar.zst
+          compression-level: 0
+          retention-days: 1
 
       # How many build steps came from the layer cache, per image. It reports
       # and never fails the job.
@@ -305,7 +351,9 @@ jobs:
   # it gates the workflow.
   bowrain-e2e:
     name: Bowrain E2E (Docker)
-    if: github.event_name != 'pull_request' # heavy: full Docker stack, so nightly only
+    # Runs whenever the images were built: nightly, on a dispatch, and on a pull
+    # request that changes the stack.
+    if: ${{ !cancelled() && needs.build-images.result == 'success' }}
     runs-on: ubuntu-latest
     needs: build-images
     timeout-minutes: 15
@@ -321,10 +369,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Download the images of a pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@v8
+        with:
+          name: e2e-images
+          path: ${{ runner.temp }}
+
+      - name: Load the images of a pull request
+        if: github.event_name == 'pull_request'
+        run: |
+          set -o pipefail
+          zstd -dcq "$RUNNER_TEMP/e2e-images.tar.zst" | docker load
+          rm "$RUNNER_TEMP/e2e-images.tar.zst"
+
       - name: Start E2E stack
         id: stack
         env:
-          # Pin to the per-commit tag pushed by build-images, the mutable :e2e
+          # Pin to the per-commit tag of build-images, the mutable :e2e
           # tag races when two workflow runs overlap.
           IMAGE_TAG: ${{ github.sha }}
         run: |
@@ -353,7 +415,7 @@ jobs:
       - name: Run checkout E2E tests
         if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         working-directory: host
-        run: go test -tags "fts5,e2e" -count=1 -v -run 'TestRevisionE2E' ./venue/source/
+        run: go test -tags "fts5,e2e" -count=1 -v -run 'E2E' ./venue/source/
         timeout-minutes: 5
 
       # A run on main saves the browsers; any other ref restores them.

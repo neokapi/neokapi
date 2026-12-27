@@ -49,6 +49,13 @@ Two safeguards keep the channels apart:
   `docs/next` outright. A page or an asset that leaves a site is deleted from
   the bucket by the next deploy of that channel.
 
+One deployment of a channel runs at a time. The concurrency group in
+`docs-kapi.yml` and `deploy-landing.yml` comes from the channel that is built,
+so a push to `docs/stable` and a dispatch with `ref: docs/stable` wait for each
+other. The two channels write to different places and can run together. GitHub
+keeps one waiting run per group: a newer one replaces it, and it builds the same
+branch in its newer state.
+
 ### The two channel-root files on the apex
 
 The apex CloudFront router (`modules/apex-site` in `bowrain-infra`) appends
@@ -95,13 +102,43 @@ links and the step records a warning. Redeploy after signing to update them.
 `release-docs.yml`'s `stable-branch` job runs on a GA tag of either product
 (`v1.2.0`, `bowrain-v1.2.0`) and does two things:
 
-1. Fast-forwards `docs/stable` to the tag's commit, with `contents: write` and
-   `GITHUB_TOKEN`. The `docs/*` refs carry no ruleset, so no deploy key is
-   involved. The push is refused when the branch tip is not an ancestor of the
-   tag, which means someone put work on the branch that the tag would discard.
+1. Moves `docs/stable` to the tag's commit with `scripts/move-docs-stable.py`,
+   `contents: write` and `GITHUB_TOKEN`. The `docs/*` refs have no ruleset, so
+   no deploy key is involved.
 2. Dispatches `docs-kapi.yml` and `deploy-landing.yml` from the default branch
    with `ref: docs/stable`. `workflow_dispatch` is one of the two events
    `GITHUB_TOKEN` may raise that still start a run.
+
+A push with `GITHUB_TOKEN` starts no workflow, so each site is deployed once.
+
+A docs fix that a person put on the branch is a commit of its own there, so the
+branch is often not an ancestor of the next tag. The script has three outcomes:
+
+| The branch | What happens |
+|---|---|
+| is an ancestor of the tag | a plain push |
+| has commits of its own, and the tag has every change they make | a push with `--force-with-lease` on the commit that was checked. The run's log lists the commits |
+| has a change that the tag does not have | nothing moves. The job fails and lists the commits and their files, and no site is deployed |
+
+A change counts as present when merging the branch into the tag alters nothing,
+or when the file's history on `main` had the whole change and `main` edited the
+file again later. A change that `main` took back counts as missing.
+
+When the job stops, look at the listed commits. If the site still needs them,
+move the branch to the tag and cherry-pick them again. If it does not, move the
+branch without them. Then redeploy by hand:
+
+```bash
+git fetch origin --tags
+old=$(git rev-parse origin/docs/stable)
+git checkout -B docs/stable v1.2.0
+git cherry-pick <sha>          # each commit the site still needs
+git push --force-with-lease=docs/stable:"$old" origin docs/stable
+```
+
+The job also stops when it runs again for a tag that the branch already has
+with fixes on top. The branch is right then, and a redeploy by hand publishes
+it.
 
 Prereleases leave the stable branch unchanged. The next channel tracks `main`.
 
@@ -136,8 +173,8 @@ files it touches match their path filters, which a `web/**` or
 `bowrain/web/docs/**` change does. Redeploy by hand otherwise.
 
 Keep the cherry-pick to documentation. The branch is a build input for two
-static sites; anything else on it ships nowhere and makes the next
-fast-forward fail.
+static sites, and anything else on it ships nowhere. A fix that is only on the
+branch stops the move at the next release, so land it on `main` as well.
 
 ## Redeploy production by hand
 
