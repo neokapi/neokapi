@@ -163,7 +163,8 @@ function Versions() {
     retry: false,
   });
   const built = (v: { version: string; commit: string; build_date: string }) =>
-    [v.version, v.commit, v.build_date].filter(Boolean).join(" · ");
+    // A version without a tag is the commit.
+    [...new Set([v.version, v.commit, v.build_date])].filter(Boolean).join(" · ");
   if (!server && !web) return null;
   return (
     <SettingsSection title={t("Versions")} icon={<Info size={14} />}>
