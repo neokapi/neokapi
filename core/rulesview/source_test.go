@@ -79,7 +79,7 @@ func TestSource_HoldsWhatAMatcherFinds(t *testing.T) {
 	for _, w := range words {
 		for _, caseSensitive := range []bool{false, true} {
 			re := FormMatcher([]string{w}, caseSensitive)
-			held := slices.Collect(source.holding([]string{w}))
+			held := slices.Collect(source.Holding([]string{w}))
 			found := false
 			for i, text := range texts {
 				if re.MatchString(text) {
@@ -105,11 +105,11 @@ func TestSource_HoldingInReadingOrder(t *testing.T) {
 	source := SourceOf(Wanted{Words: []string{"sign in", "sign on", "Sign on"}}, blocks)
 	require.Equal(t, 4, source.Len())
 	var keys []string
-	for b := range source.holding([]string{"sign in", "sign on", "Sign On"}) {
+	for b := range source.Holding([]string{"sign in", "sign on", "Sign On"}) {
 		keys = append(keys, b.Key)
 	}
 	assert.Equal(t, []string{"0", "1", "2", "4"}, keys)
-	assert.Empty(t, slices.Collect(source.holding([]string{"log in"})))
+	assert.Empty(t, slices.Collect(source.Holding([]string{"log in"})))
 	assert.Empty(t, slices.Collect(source.inFile("a.md")), "a file no suggestion was seen in is not read whole")
 }
 
@@ -138,7 +138,7 @@ func TestWanted_CoversWhatWasReadFor(t *testing.T) {
 	blocks := []Block{{Path: "a.md", Text: "First"}, {Path: "b.md", Text: "Please sign in."}, {Path: "b.md", Text: "Die Straße"}, {Path: "c.md", Text: "Nothing"}}
 	asked := Wanted{Words: []string{"sign in"}}
 	alone, more := SourceOf(asked, blocks), SourceOf(had, blocks)
-	assert.Equal(t, slices.Collect(alone.holding(asked.Words)), slices.Collect(more.holding(asked.Words)))
+	assert.Equal(t, slices.Collect(alone.Holding(asked.Words)), slices.Collect(more.Holding(asked.Words)))
 	assert.Less(t, alone.Size(), more.Size())
 	assert.Less(t, more.Size(), SourceOf(had, slices.Concat(blocks, blocks)).Size())
 }

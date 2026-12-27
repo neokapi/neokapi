@@ -1272,7 +1272,7 @@ func Load(path string) (*KapiProject, error) {
 // missing plugins.
 func LoadWithOptions(path string, opts LoadOptions) (*KapiProject, error) {
 	data, err := os.ReadFile(path)
-	if err != nil {
+	if data, err = OrDraft(path, data, err); err != nil {
 		return nil, fmt.Errorf("read project manifest: %w", err)
 	}
 

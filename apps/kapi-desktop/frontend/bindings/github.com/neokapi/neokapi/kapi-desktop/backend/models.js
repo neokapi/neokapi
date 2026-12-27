@@ -3090,7 +3090,8 @@ export class ContextFeedGroup {
         if (!("quiet" in $$source)) {
             /**
              * Quiet reports a group nothing has been added to for a while, which is
-             * when its summary is a count of finished work.
+             * when its summary is a count of finished work. A pass of kapi's own
+             * records everything as it ends, so its group is quiet at once.
              * @member
              * @type {boolean}
              */

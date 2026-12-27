@@ -467,7 +467,7 @@ func (c Counter) usesOf(scope contextop.Scope, forms []string, caseSensitive boo
 		if re == nil || c.Source == nil {
 			return
 		}
-		for b := range c.Source.holding(forms) {
+		for b := range c.Source.Holding(forms) {
 			if scope.CoversIn(c.Space, b.Coordinates) && re.MatchString(b.Text) && !yield(b, re) {
 				return
 			}

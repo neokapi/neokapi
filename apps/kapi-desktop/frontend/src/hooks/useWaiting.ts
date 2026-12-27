@@ -17,6 +17,8 @@ import { useInvalidateOnEvent } from "./useInvalidateOnEvent";
 export interface WaitingRead {
   /** Undefined until both reads answered. */
   counts?: QueueCounts;
+  /** The first look at the project runs, so the counts can still grow. */
+  looking?: boolean;
   error: Error | null;
 }
 
@@ -44,5 +46,5 @@ export function useWaiting(tabID: string, languages: boolean, given?: QueueCount
     [decisions, waiting],
   );
   if (given) return { counts: given, error: null };
-  return { counts, error: query.error ?? texts.error };
+  return { counts, looking: query.data?.looking, error: query.error ?? texts.error };
 }

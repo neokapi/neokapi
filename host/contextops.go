@@ -788,12 +788,14 @@ func (a *App) RecordContextCorrection(ctx context.Context, req ContextCorrectReq
 	return s.settled(ctx, written, before)
 }
 
-// ContextOperations reads a project's context history, newest first, or the
-// whole workspace's when the request asks for every project.
+// ContextOperations reads a project's context history, newest first, or that of
+// every project the workspace registers when the request asks for all of them.
 func (a *App) ContextOperations(ctx context.Context, req ContextLogRequest) (ContextOperationList, error) {
 	var (
 		ledger *contextop.Ledger
 		key    workspace.ProjectKey
+		// held is set for a read of every project.
+		held map[workspace.ProjectKey]bool
 	)
 	if req.AllProjects {
 		ws, err := a.Workspace(ctx)
@@ -801,6 +803,9 @@ func (a *App) ContextOperations(ctx context.Context, req ContextLogRequest) (Con
 			return ContextOperationList{}, err
 		}
 		ledger = a.contextLedger(ctx, ws)
+		if held, err = heldProjects(ctx, ws); err != nil {
+			return ContextOperationList{}, err
+		}
 	} else {
 		s, err := a.contextOps(ctx, req.Project)
 		if err != nil {
@@ -822,14 +827,20 @@ func (a *App) ContextOperations(ctx context.Context, req ContextLogRequest) (Con
 		Kinds:    req.Kinds,
 		Limit:    req.Limit,
 	}
-	if req.ID != "" {
-		// The limit applies to the rule's own history, not to the log it is
-		// read from.
+	if req.ID != "" || held != nil {
+		// The limit applies to the rule's own history, or to the projects the
+		// workspace holds, not to the log they are read from.
 		filter.Limit = 0
 	}
 	records, err := ledger.Records(ctx, filter)
 	if err != nil {
 		return ContextOperationList{}, err
+	}
+	if held != nil {
+		records = recordsOfHeld(records, held)
+		if req.ID == "" && req.Limit > 0 && len(records) > req.Limit {
+			records = records[:req.Limit]
+		}
 	}
 	if req.ID != "" {
 		subject, serr := ledger.Subject(ctx, req.ID)
@@ -861,6 +872,27 @@ func (a *App) ContextOperations(ctx context.Context, req ContextLogRequest) (Con
 		out.Operations = append(out.Operations, ContextOperation{Record: r, Caught: caught[r.ID]})
 	}
 	return out, nil
+}
+
+// heldProjects is the set of projects the workspace registers. The log can hold
+// records of others: a folder an app opened that has no recipe yet
+// (BindDraftProject), or a project that was removed.
+func heldProjects(ctx context.Context, ws *workspace.Workspace) (map[workspace.ProjectKey]bool, error) {
+	regs, err := ws.Projects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	held := make(map[workspace.ProjectKey]bool, len(regs))
+	for _, r := range regs {
+		held[r.Key] = true
+	}
+	return held, nil
+}
+
+// recordsOfHeld leaves out the records of projects the workspace does not
+// register, for a read of every project.
+func recordsOfHeld(records []contextop.Record, held map[workspace.ProjectKey]bool) []contextop.Record {
+	return slices.DeleteFunc(records, func(r contextop.Record) bool { return r.Project != "" && !held[r.Project] })
 }
 
 // narrows reports whether the request can leave out operations of the kinds it
@@ -1402,9 +1434,9 @@ func (s *contextOpsSession) checkedOut() bool { return s.recipe != "" }
 
 // refreshRulesFiles refreshes the project's rules files when the call changed
 // the rules in force (host/rulesfiles.go). A project with no checkout has no
-// files to refresh.
+// files to refresh, and nothing is written into the folder of a draft.
 func (s *contextOpsSession) refreshRulesFiles(ctx context.Context) {
-	if s.changed && s.checkedOut() {
+	if s.changed && s.checkedOut() && !project.IsDraft(s.recipe) {
 		s.app.refreshRulesFilesQuietly(ctx, s.recipe)
 	}
 }
@@ -1432,7 +1464,7 @@ func (a *App) contextOps(ctx context.Context, project string) (*contextOpsSessio
 
 // registeredContextProject reports whether project names a workspace key
 // rather than a path: nothing on disk has that name, and the registry holds
-// it.
+// it, or a draft is bound under it (BindDraftProject).
 func (a *App) registeredContextProject(ctx context.Context, project string) (workspace.ProjectKey, bool, error) {
 	if project == "" {
 		return "", false, nil
@@ -1449,12 +1481,13 @@ func (a *App) registeredContextProject(ctx context.Context, project string) (wor
 	if err != nil {
 		return "", false, err
 	}
-	return key, ok, nil
+	return key, ok || a.draftRecipePath(key) != "", nil
 }
 
 // contextOpsFor opens a registered project's context log by its key: through
 // a checkout on this machine when the registry lists a readable one of this
-// project, and over the workspace's stores alone otherwise.
+// project, and over the workspace's stores alone otherwise. A draft's log opens
+// through its folder.
 func (a *App) contextOpsFor(ctx context.Context, key workspace.ProjectKey) (*contextOpsSession, error) {
 	ws, err := a.Workspace(ctx)
 	if err != nil {
@@ -1465,6 +1498,9 @@ func (a *App) contextOpsFor(ctx context.Context, key workspace.ProjectKey) (*con
 		return nil, err
 	}
 	if !ok {
+		if recipe := a.draftRecipePath(key); recipe != "" {
+			return a.contextOpsAt(ctx, recipe)
+		}
 		return nil, fmt.Errorf("this workspace holds no project %q", key)
 	}
 	if recipe := registeredCheckout(reg); recipe != "" {
@@ -1521,8 +1557,9 @@ func (a *App) contextOpsAt(ctx context.Context, recipePath string) (*contextOpsS
 	key := workspace.ProjectKey(identity)
 	// The checkout an operation is recorded from is one this machine knows the
 	// project at, so every later reader of the log can type the project's axes
-	// from its recipe. A workspace opened for reading records nothing.
-	if !ws.Describe().ReadOnly {
+	// from its recipe. A workspace opened for reading records nothing, and a
+	// draft is registered once its recipe is on disk.
+	if !ws.Describe().ReadOnly && !project.IsDraft(resolved) {
 		_, _ = ws.Register(ctx, key, proj.Name, NormalizeCheckoutPath(filepath.Dir(resolved)))
 	}
 	return &contextOpsSession{

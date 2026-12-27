@@ -50,6 +50,8 @@ export interface NeedsYouProps {
   counts?: QueueCounts;
   /** Why the counts could not be read. */
   error?: unknown;
+  /** The first look at the project runs, so the counts can still grow. */
+  looking?: boolean;
   paused?: readonly PausedWork[];
   /** Draws a link to Review, narrowed to a kind and a language. */
   link: (to: QueueFilter, props: NeedsYouLinkProps) => ReactElement;
@@ -158,7 +160,27 @@ export function NeedsYouPaused({ title, detail, action }: Omit<PausedWork, "id">
   );
 }
 
-export function NeedsYou({ counts, error, paused = [], link }: NeedsYouProps): ReactElement {
+/** The first look at a project, in the place of what it finds. */
+export function LookingAtFiles() {
+  return (
+    <p
+      role="status"
+      data-slot="looking"
+      className="flex min-h-12 items-center gap-2.5 text-sm text-muted-foreground"
+    >
+      <LoadingSpinner size="sm" />
+      {t("Looking through your files")}
+    </p>
+  );
+}
+
+export function NeedsYou({
+  counts,
+  error,
+  looking = false,
+  paused = [],
+  link,
+}: NeedsYouProps): ReactElement {
   if (error || !counts) {
     return (
       <section data-slot="needs-you" className="space-y-2">
@@ -174,6 +196,14 @@ export function NeedsYou({ counts, error, paused = [], link }: NeedsYouProps): R
   const waiting = QUEUE_KINDS.flatMap((kind) =>
     counts.kinds.filter((k) => k.kind === kind && k.waiting > 0),
   );
+  if (looking && waiting.length === 0 && paused.length === 0) {
+    return (
+      <section data-slot="needs-you" className="space-y-2">
+        <SectionHeading>{t("Needs you")}</SectionHeading>
+        <LookingAtFiles />
+      </section>
+    );
+  }
   return (
     // One row says the number itself.
     <NeedsYouFrame total={waiting.length > 1 ? queueTotal(counts) : undefined}>

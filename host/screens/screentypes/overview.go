@@ -30,6 +30,9 @@ type OverviewSummaryDTO struct {
 	Suggested int `json:"suggested"`
 	Conflicts int `json:"conflicts"`
 	Awaiting  int `json:"awaiting"`
+	// Looking reports the first look at the project in progress: what it finds
+	// is not in Suggestions yet, so an empty list is not the answer.
+	Looking bool `json:"looking,omitempty"`
 	// TargetLanguages are the languages the recipe declares, canonical
 	// BCP-47; empty for a source-only project.
 	TargetLanguages []string `json:"target_languages"`

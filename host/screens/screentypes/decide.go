@@ -13,6 +13,9 @@ type RulesDecideViewDTO struct {
 	Rules     int `json:"rules"`
 	Suggested int `json:"suggested"`
 	Narrowed  int `json:"narrowed"`
+	// Looking reports the first look at the project in progress: more questions
+	// can follow, so an empty list is not the answer.
+	Looking bool `json:"looking,omitempty"`
 }
 
 // RuleDecisionDTO is one question.

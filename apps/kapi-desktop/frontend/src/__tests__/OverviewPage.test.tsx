@@ -19,6 +19,18 @@ import { DesktopGuide } from "../guide/DesktopGuide";
 import { HOME_FEED, NOTHING_WAITING, WAITING, convergenceRead } from "../stories/fixtures/home";
 import type { DeeperLookResult } from "../types/api";
 
+const { heard } = vi.hoisted(() => ({ heard: new Map<string, Set<() => void>>() }));
+vi.mock("../hooks/useWailsEvent", async () => {
+  const { useEffect } = await import("react");
+  const useWailsEvents = (names: readonly string[], callback: () => void) =>
+    useEffect(() => {
+      for (const n of names) heard.set(n, (heard.get(n) ?? new Set()).add(callback));
+      return () => names.forEach((n) => heard.get(n)?.delete(callback));
+    }, [names, callback]);
+  return { useWailsEvents, useWailsEvent: () => {} };
+});
+const emit = (name: string) => act(async () => heard.get(name)?.forEach((f) => f()));
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -155,7 +167,7 @@ describe("a project's Home", () => {
 
   it("counts what waits from the same reads as Review, without the texts' findings", async () => {
     vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_PENDING);
-    vi.spyOn(api, "runChecks").mockResolvedValue(null);
+    vi.spyOn(api, "runFirstChecks").mockResolvedValue(null);
     vi.spyOn(api, "rulesDecideView").mockResolvedValue({ decisions: [{}, {}] } as never);
     const counts = vi.spyOn(api, "reviewCounts").mockResolvedValue([
       { language: "en", pending: 3, source: true },
@@ -199,16 +211,49 @@ describe("a project's Home", () => {
 
   it("checks every file once for a tab with no findings yet, in the project's languages", async () => {
     vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_SOURCE_ONLY_UNCHECKED);
-    const run = vi.spyOn(api, "runChecks").mockResolvedValue(null);
+    const run = vi.spyOn(api, "runFirstChecks").mockResolvedValue(null);
+    const asked = vi.spyOn(api, "runChecks").mockResolvedValue(null);
     renderHome({}, { tabID: "t-auto", languages: false, given: undefined });
     await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     expect(run).toHaveBeenCalledWith("t-auto", { id: "", name: "", languages: [] });
+    expect(asked, "the app's own run is not the person's").not.toHaveBeenCalled();
+  });
+
+  it("takes the check step with a run the person asks for", async () => {
+    vi.spyOn(api, "overviewSummary").mockResolvedValue({
+      ...MAP_PENDING,
+      steps: [{ id: "check", done: false }],
+    });
+    const run = vi.spyOn(api, "runChecks").mockResolvedValue(null);
+    renderHome({}, { tabID: "t-step", given: undefined });
+    await userEvent.click(await screen.findByRole("button", { name: "Check the files" }));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not say that nothing waits while kapi looks through the files", async () => {
+    const summary = vi
+      .spyOn(api, "overviewSummary")
+      .mockResolvedValue({ ...MAP_SOURCE_ONLY_UNCHECKED, looking: true });
+    const questions = vi
+      .spyOn(api, "rulesDecideView")
+      .mockResolvedValue({ decisions: [], looking: true } as never);
+    vi.spyOn(api, "runFirstChecks").mockResolvedValue(null);
+    renderHome({}, { tabID: "t-looking", languages: false, given: undefined });
+    await waitFor(() => expect(slot("looking")).toHaveTextContent("Looking through your files"));
+    expect(slot("overview-counts"), "the files show at once").toHaveTextContent("files");
+    expect(screen.queryByText("Nothing waits for you")).toBeNull();
+
+    summary.mockResolvedValue(MAP_SOURCE_ONLY_UNCHECKED);
+    questions.mockResolvedValue({ decisions: [{}, {}] } as never);
+    await emit("workspace:changed");
+    await waitFor(() => expect(slots("needs-you-row")).toHaveLength(1));
+    expect(slot("looking")).toBeNull();
   });
 
   it("still knows of a running check, and of a failed one, when the person comes back", async () => {
     vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_SOURCE_ONLY_UNCHECKED);
     let fail!: (why: Error) => void;
-    const run = vi.spyOn(api, "runChecks").mockReturnValue(
+    const run = vi.spyOn(api, "runFirstChecks").mockReturnValue(
       new Promise((_, reject) => {
         fail = reject;
       }),
@@ -296,7 +341,7 @@ describe("the deeper look on the Overview", () => {
   it("runs with the connected model, reads the Overview again, and lets the result line go", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const summary = vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_PENDING);
-    vi.spyOn(api, "runChecks").mockResolvedValue(null);
+    vi.spyOn(api, "runFirstChecks").mockResolvedValue(null);
     const look = vi.spyOn(api, "deeperLook").mockResolvedValue(LOOKED);
     render(
       <OverviewPage

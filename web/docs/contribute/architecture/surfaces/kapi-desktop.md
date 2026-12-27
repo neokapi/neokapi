@@ -266,6 +266,13 @@ also registers projects, from `OpenProject` and `NewProject`, through
 look at it should not create the checkout's `work/store.db` inside somebody's
 checkout.
 
+A folder with no `kapi.yaml` opens too, and the app writes nothing into it. The
+backend holds a proposed `kapi.yaml` in memory (`host.BindDraftProject`), and
+every read answers from it as it does for a project. The app writes the file
+when a person first keeps a rule, connects an assistant or changes a setting,
+and the project registers then. What the workspace recorded for the folder
+before stays with the project.
+
 A registration contains the project's identity, its display name, the
 checkout paths where it has been seen on this machine, and its last-active
 time. Checkouts are a list and not a single field. So two worktrees or two
@@ -370,6 +377,22 @@ Home shows what the project needs from the person and what changed in it:
 The first steps of a new project, the plugin and sample notices and the conflicts
 a person decides ([below](#conflicts)) stand above these.
 
+Opening a project runs the pass over its files that the first `kapi explain` runs
+(`host.App.FirstLook`), unless it ran before. It uses no AI model and writes its
+suggestions to the workspace. The files show at once, and **Needs you** shows
+that the app is looking through them until the pass ends. Closing the project
+cancels the pass, and it runs when the project opens again.
+
+The first steps are done under these conditions:
+
+| Step | Done when |
+| --- | --- |
+| Decide what becomes a rule | a rule is in force, or a person kept or dropped a suggestion, and nothing waits |
+| Check the files | a person ran the checks on every file, `kapi check` ran with no file named, or an assistant's check of the project is recorded |
+| Fix what fails | the two steps above are done, and a run since the last decision finds nothing that fails |
+| Connect an assistant | an assistant is connected to the project |
+| Share the rules | `kapi.yaml` connects the project to a server |
+
 **Documents**, under Content, lists the content files, one row per file, the
 files with the most findings first.
 
@@ -382,7 +405,9 @@ run over fewer files leaves the count on Home unchanged. The tab keeps in
 memory the last run over every file and every target language. A narrower
 run, from the Checks page under the window's filter, does not replace it.
 Home starts a run itself the first time it opens a tab that has none
-in this session, and **Run on everything** runs it again. The findings count
+in this session (`RunFirstChecks`), after the pass over the files has ended. That
+run does not mark the step **Check the files** as done. **Run on everything**
+runs the checks again. The findings count
 opens the Checks page on that run (`LastProjectChecks`). So the count and the
 page match until a run under a filter that leaves out files or languages.
 

@@ -133,8 +133,8 @@ export function OverviewPage({
   const run = useMutation({
     mutationKey: runKey,
     gcTime: Infinity,
-    mutationFn: () =>
-      api.runChecks(tabID, {
+    mutationFn: (by: "person" | "app") =>
+      (by === "app" ? api.runFirstChecks : api.runChecks)(tabID, {
         id: "",
         name: "",
         languages: summary?.target_languages ?? [],
@@ -149,12 +149,13 @@ export function OverviewPage({
   const running = lastRun?.status === "pending";
 
   // A tab that has not been checked in this session is checked once, as soon
-  // as the files are read, so the findings count is there when the page is.
+  // as the files are read, so the findings count is there when the page is. This
+  // run is the app's own: it does not take the person's step "Check the files".
   useEffect(() => {
     if (given || !summary || syncing || running) return;
     if (summary.findings !== null || summary.files === 0 || autoChecked.has(tabID)) return;
     autoChecked.add(tabID);
-    run.mutate();
+    run.mutate("app");
   }, [given, summary, syncing, running, run, tabID]);
 
   const read = useConvergence(tabID, {}, languages && !given);
@@ -190,7 +191,7 @@ export function OverviewPage({
                 variant="outline"
                 data-slot="overview-run"
                 disabled={running || summary.files === 0}
-                onClick={() => run.mutate()}
+                onClick={() => run.mutate("person")}
               >
                 {running ? <LoadingSpinner size="sm" /> : <Play size={14} />}
                 {running ? <>Checking</> : <>Run on everything</>}
@@ -218,7 +219,7 @@ export function OverviewPage({
             {summary.steps && summary.steps.length > 0 && (
               <OverviewSteps
                 steps={summary.steps}
-                onRun={() => run.mutate()}
+                onRun={() => run.mutate("person")}
                 running={running}
                 onDismiss={given ? undefined : () => dismissSteps.mutate()}
                 onGuide={guide ? () => guide.start(GUIDE_IDS.project) : undefined}
@@ -229,7 +230,7 @@ export function OverviewPage({
               <Waiting
                 tabID={tabID}
                 languages={languages}
-                given={given?.waiting}
+                given={given}
                 paused={languages ? pausedWork(standing, onNavigate) : []}
                 onOpenReview={onOpenReview}
               />
@@ -271,14 +272,15 @@ function Waiting({
 }: {
   tabID: string;
   languages: boolean;
-  given?: QueueCounts;
+  given?: GivenOverview;
   paused: readonly PausedWork[];
   onOpenReview: (to: QueueFilter) => void;
 }) {
-  const { counts, error } = useWaiting(tabID, languages, given);
+  const { counts, looking, error } = useWaiting(tabID, languages, given?.waiting);
   return (
     <NeedsYou
       counts={counts}
+      looking={looking ?? given?.summary.looking}
       error={error}
       paused={paused}
       link={(to, props) => <button type="button" onClick={() => onOpenReview(to)} {...props} />}

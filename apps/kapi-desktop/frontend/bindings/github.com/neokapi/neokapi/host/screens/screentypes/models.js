@@ -886,6 +886,15 @@ export class OverviewSummaryDTO {
              */
             this["awaiting"] = 0;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Looking reports the first look at the project in progress: what it finds
+             * is not in Suggestions yet, so an empty list is not the answer.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["looking"] = undefined;
+        }
         if (!("target_languages" in $$source)) {
             /**
              * TargetLanguages are the languages the recipe declares, canonical
@@ -933,22 +942,22 @@ export class OverviewSummaryDTO {
      * @returns {OverviewSummaryDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField11_0 = $$createType8;
-        const $$createField12_0 = $$createType15;
-        const $$createField13_0 = $$createType17;
-        const $$createField14_0 = $$createType19;
+        const $$createField12_0 = $$createType8;
+        const $$createField13_0 = $$createType15;
+        const $$createField14_0 = $$createType17;
+        const $$createField15_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target_languages" in $$parsedSource) {
-            $$parsedSource["target_languages"] = $$createField11_0($$parsedSource["target_languages"]);
+            $$parsedSource["target_languages"] = $$createField12_0($$parsedSource["target_languages"]);
         }
         if ("file_rows" in $$parsedSource) {
-            $$parsedSource["file_rows"] = $$createField12_0($$parsedSource["file_rows"]);
+            $$parsedSource["file_rows"] = $$createField13_0($$parsedSource["file_rows"]);
         }
         if ("suggestions" in $$parsedSource) {
-            $$parsedSource["suggestions"] = $$createField13_0($$parsedSource["suggestions"]);
+            $$parsedSource["suggestions"] = $$createField14_0($$parsedSource["suggestions"]);
         }
         if ("steps" in $$parsedSource) {
-            $$parsedSource["steps"] = $$createField14_0($$parsedSource["steps"]);
+            $$parsedSource["steps"] = $$createField15_0($$parsedSource["steps"]);
         }
         return new OverviewSummaryDTO(/** @type {Partial<OverviewSummaryDTO>} */($$parsedSource));
     }
@@ -2092,6 +2101,15 @@ export class RulesDecideViewDTO {
              * @type {number}
              */
             this["narrowed"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Looking reports the first look at the project in progress: more questions
+             * can follow, so an empty list is not the answer.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["looking"] = undefined;
         }
 
         Object.assign(this, $$source);

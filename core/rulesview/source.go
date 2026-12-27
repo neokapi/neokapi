@@ -126,9 +126,9 @@ func (s *Source) Size() int {
 // inFile yields the blocks of a file in Wanted.Files, in reading order.
 func (s *Source) inFile(path string) iter.Seq[Block] { return s.at(s.files[path]) }
 
-// holding yields the blocks that may write any of forms, in reading order. The
+// Holding yields the blocks that may write any of forms, in reading order. The
 // forms are among Wanted.Words.
-func (s *Source) holding(forms []string) iter.Seq[Block] {
+func (s *Source) Holding(forms []string) iter.Seq[Block] {
 	var at []int
 	for _, f := range forms {
 		at = append(at, s.holds[wordingKey(f)]...)

@@ -69,6 +69,15 @@ project and a callback that opens one of them.
 Home counts the entries that Review lists, from the same response, so its
 numbers add up to the number beside Review.
 
+A host that still reads a project for the first time marks both responses as
+`looking`. A client then shows that the project is being read, and does not
+show an empty list as the answer.
+
+A first step of the Overview is done when somebody did it, or when the project
+shows that it was done before. The host computes this for each step
+(`screens.OverviewSteps`), so every client marks the same steps. A list with
+nothing in it is not a done step.
+
 A host can also implement `ProjectScreensPort`. The screen then reads the
 data and passes it to the view. A port supplies the reads of Decide and of a
 document's findings and rules. `OverviewPort` adds the read of the Overview,

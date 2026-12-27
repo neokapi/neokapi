@@ -267,6 +267,7 @@ func (a *App) RunCheck(cmd Command, args []string) error {
 		return err
 	}
 	prog.Done()
+	a.noteWholeCheck(cmd, args, report)
 	if err := output.Print(cmd, checkReport{Report: report, limit: output.TextLimit(cmd)}); err != nil {
 		return err
 	}

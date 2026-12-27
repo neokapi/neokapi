@@ -19,13 +19,11 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/check"
-	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/termtext"
-	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/screens"
 )
@@ -130,7 +128,8 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 		return nil, fmt.Errorf("load project: %w", err)
 	}
 	root := filepath.Dir(recipe)
-	a.lookFirstPass(ctx, recipe)
+	// A pass that cannot run leaves the Overview to count what the log holds.
+	_ = a.FirstLook(ctx, recipe)
 	pcmd := lookCommand(ctx, recipe)
 	a.applyProjectSourceLang(pcmd)
 
@@ -289,7 +288,9 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 		}
 		state := screens.OverviewStepState{
 			Awaiting:  out.Suggests,
+			Decided:   out.Rules > 0 || a.lookDecided(ctx, recipe),
 			Checked:   true,
+			Current:   true,
 			Failing:   out.Failing,
 			Connected: a.AssistantConnected(ctx, recipe, root),
 		}
@@ -383,14 +384,16 @@ var lookStepCommands = map[string]string{
 }
 
 // lookNext is the Overview's next command: adding content for a project with none
-// read, then the first step not done, then fixing what fails, and `kapi check`
-// when nothing is left.
+// read, then the first step with something to do, then fixing what fails, and
+// `kapi check` when nothing is left. Deciding and fixing have something to do
+// while they count something.
 func lookNext(m *LookProject) string {
 	if m.Source != nil {
 		return "kapi add <pattern>"
 	}
 	for _, st := range m.Steps {
-		if !st.Done {
+		counts := st.ID == screentypes.StepDecide || st.ID == screentypes.StepFix
+		if !st.Done && (st.Count > 0 || !counts) {
 			return lookStepCommands[st.ID]
 		}
 	}
@@ -402,43 +405,6 @@ func lookNext(m *LookProject) string {
 	default:
 		return "kapi check"
 	}
-}
-
-// lookFirstPass runs the suggestions pass (`kapi context suggest`) the first
-// time a project is looked at, so the Overview of a new project counts what the
-// files already do. It runs over a checkout with no suggestPassStampPath
-// stamp, in a project whose context log holds no rule and no suggestion that
-// answers. A project whose log holds one is stamped instead, so a later look
-// reads the stamp alone. A pass that cannot run leaves the Overview to count what
-// the log holds, and the Overview prints nothing about it either way.
-func (a *App) lookFirstPass(ctx context.Context, recipe string) {
-	ws, err := a.Workspace(ctx)
-	if err != nil || ws == nil || ws.Describe().ReadOnly {
-		return
-	}
-	identity, _ := recipeIdentity(recipe)
-	if identity == "" {
-		return
-	}
-	key, root := workspace.ProjectKey(identity), filepath.Dir(recipe)
-	if settled, err := suggestPassSettled(ctx, ws, key, root); err != nil || settled {
-		return
-	}
-	s, err := a.contextOps(ctx, recipe)
-	if err != nil || !s.checkedOut() {
-		return
-	}
-	records, err := s.ledger.Records(ctx, contextop.Filter{Project: s.key, Subjects: true})
-	if err != nil {
-		return
-	}
-	for _, r := range records {
-		if r.Status.Answers() {
-			_ = stampSuggestPass(ctx, ws, s.key, s.root)
-			return
-		}
-	}
-	_, _ = s.suggestFromFiles(ctx, false)
 }
 
 // lookCommand is the command the Overview and the Reader run the check and the

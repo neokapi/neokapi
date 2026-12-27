@@ -27,8 +27,7 @@ import (
 // than a read of the log alone.
 const rulesDecideTimeout = 2 * time.Minute
 
-// RulesDecideView reads the questions about the project a tab holds. A folder
-// without a kapi.yaml has nothing recorded and answers with no question.
+// RulesDecideView reads the questions about the project a tab holds.
 func (a *App) RulesDecideView(tabID string) (*screentypes.RulesDecideViewDTO, error) {
 	op, err := a.decideTab(tabID)
 	if err != nil {
@@ -39,9 +38,9 @@ func (a *App) RulesDecideView(tabID string) (*screentypes.RulesDecideViewDTO, er
 		ProjectName: projectDisplayName(op.Project, op.Path),
 		Decisions:   []screentypes.RuleDecisionDTO{},
 	}
-	if op.unsaved.Load() {
-		return out, nil
-	}
+	// Asked before the questions are read, so an answer that is not looking
+	// holds everything the look found.
+	out.Looking = op.looking()
 	ctx, cancel := context.WithTimeout(context.Background(), rulesDecideTimeout)
 	defer cancel()
 	// The last read's blocks are counted again while the source is unchanged,
