@@ -319,6 +319,37 @@ func TestApplyBlock_SetContentRuns(t *testing.T) {
 	})
 }
 
+// After an edit of the source, the code of an id can be another one than in the
+// translation it had: an anchor where a link was. A new translation takes the
+// source's code. The closing half of a self-closing element has no native
+// form, so it is looked up.
+func TestApplyBlock_SetContentRuns_SourceCodeChanged(t *testing.T) {
+	anchor := model.PcOpenR(model.PcOpenRun{ID: "1", Type: "fmt:html", Data: `<span id="setup" />`})
+	anchorEnd := model.PcCloseR(model.PcCloseRun{ID: "1", Type: "fmt:html"})
+	block := func() *model.Block {
+		b := model.NewRunsBlock("b", []model.Run{anchor, anchorEnd, model.TextR("Set up the shop.")})
+		b.SetTargetRuns("nb", []model.Run{
+			model.TextR("Les "),
+			model.PcOpenR(model.PcOpenRun{ID: "1", Type: "link:hyperlink", Data: "["}),
+			model.TextR("håndboka"),
+			model.PcCloseR(model.PcCloseRun{ID: "1", Type: "link:hyperlink", Data: "](/guide)"}),
+		})
+		return b
+	}
+	t.Run("a new translation holds the source's code", func(t *testing.T) {
+		b := block()
+		want := []model.Run{anchor, anchorEnd, model.TextR("Sett opp butikken.")}
+		requireApplied(t, apply(t, b, tool, setRuns("nb", editionRev(b, "nb"), want)))
+		assert.Equal(t, want, b.TargetRuns("nb"))
+	})
+	t.Run("a type that neither holds is refused", func(t *testing.T) {
+		b := block()
+		runs := []model.Run{anchor, model.PcCloseR(model.PcCloseRun{ID: "1", Type: "fmt:bold"}), model.TextR("Sett opp butikken.")}
+		err := requireRefused(t, apply(t, b, tool, setRuns("nb", editionRev(b, "nb"), runs))[0], change.CodeUnsupported)
+		assert.Equal(t, "set_attribute", err.Capability)
+	})
+}
+
 // The three position forms resolve to the same edit, and the result echoes
 // the run positions under RangeAnchor's attribution.
 func TestApplyBlock_ReplaceTextPositions(t *testing.T) {
