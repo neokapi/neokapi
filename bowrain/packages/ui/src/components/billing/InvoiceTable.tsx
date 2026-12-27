@@ -61,10 +61,10 @@ export function InvoiceTable({ invoices }: InvoiceTableProps) {
                   href={invoice.pageUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline"
+                  className="inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline max-sm:p-2"
                   aria-label={t("Open invoice {number}", { number: invoice.number })}
                 >
-                  {t("Open")}
+                  <span className="max-sm:hidden">{t("Open")}</span>
                   <ExternalLink className="size-3.5" aria-hidden />
                 </a>
               )}
