@@ -845,8 +845,9 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     },
 
     async cardPage(ws, returnUrl) {
-      return ((await post(ROUTES.billing(ws, "card"), { return_url: returnUrl })) as { url: string })
-        .url;
+      return (
+        (await post(ROUTES.billing(ws, "card"), { return_url: returnUrl })) as { url: string }
+      ).url;
     },
 
     async previewPlanChange(ws, { plan, seats }) {
