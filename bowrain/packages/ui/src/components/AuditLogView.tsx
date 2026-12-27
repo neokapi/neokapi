@@ -168,6 +168,7 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "forge.account.unlinked": "Unlinked an account on a code host",
   "forge.draft_label.refused": "Refused a request for drafts on a pull request",
   "platform_config.changed": "Changed the platform settings",
+  "account.internal_changed": "Changed the mark of an internal or test account",
   "content.access_changed": "Changed who may edit a text",
 };
 

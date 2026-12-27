@@ -419,6 +419,9 @@ const (
 	// configuration changes in the ctrl control plane, so every server and worker
 	// refreshes its cached settings without a redeploy (fan-out subscription).
 	EventPlatformConfigChanged EventType = "platform_config.changed"
+	// EventInternalAccountChanged records that an administrator of the instance
+	// marked an account as an internal or test one, or removed that mark.
+	EventInternalAccountChanged EventType = "account.internal_changed"
 )
 
 // Event is a typed message emitted by the system.

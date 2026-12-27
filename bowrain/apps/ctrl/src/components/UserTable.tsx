@@ -1,4 +1,4 @@
-import { cn } from "@neokapi/ui";
+import { Badge, cn } from "@neokapi/ui";
 import type { AdminUser } from "../types";
 
 interface UserTableProps {
@@ -32,8 +32,6 @@ export function UserTable({ users, loading, selectedUserId, onRowClick }: UserTa
           <tr className="border-b bg-muted/50">
             <th className="px-4 py-2 text-left font-medium">Email</th>
             <th className="px-4 py-2 text-left font-medium">Name</th>
-            <th className="px-4 py-2 text-right font-medium">Workspaces</th>
-            <th className="px-4 py-2 text-left font-medium">Last Login</th>
             <th className="px-4 py-2 text-left font-medium">Created</th>
           </tr>
         </thead>
@@ -47,12 +45,11 @@ export function UserTable({ users, loading, selectedUserId, onRowClick }: UserTa
                 selectedUserId === user.id && "bg-muted/50",
               )}
             >
-              <td className="px-4 py-2 font-medium">{user.email}</td>
-              <td className="px-4 py-2">{user.name}</td>
-              <td className="px-4 py-2 text-right tabular-nums">{user.workspace_count}</td>
-              <td className="px-4 py-2 text-muted-foreground">
-                {user.last_login ? new Date(user.last_login).toLocaleDateString() : "Never"}
+              <td className="px-4 py-2 font-medium">
+                <span className="mr-2">{user.email}</span>
+                {user.internal_account && <Badge variant="secondary">Internal or test</Badge>}
               </td>
+              <td className="px-4 py-2">{user.name}</td>
               <td className="px-4 py-2 text-muted-foreground">
                 {new Date(user.created_at).toLocaleDateString()}
               </td>

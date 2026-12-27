@@ -73,6 +73,10 @@ func (a stagedAudit) done(err error) {
 // auditEventOf is ev as the bus carries it, attributed to the caller.
 func (s *Server) auditEventOf(c *echo.Context, ev auditEvent) platev.Event {
 	actor, _ := c.Get("user_id").(string)
+	if actor == "" {
+		// The admin API has its own sign-in, without an account here.
+		actor, _ = c.Get("admin_email").(string)
+	}
 	name, _ := c.Get("name").(string)
 
 	data := ev.Data

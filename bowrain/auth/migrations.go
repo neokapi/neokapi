@@ -43,7 +43,7 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 // Version 12 has shipped, and the migration ledger pins it
 // (scripts/migrationguard), so a later schema change is a migration of its
 // own after the baseline: version 13 adds user_forge_accounts. The next
-// migration is version 16. Version 11 adds the coordinate columns that scope a
+// migration is version 18. Version 11 adds the coordinate columns that scope a
 // membership to a region of the context space, plus the workspace that a
 // membership is billed to. They reach an existing database through the ALTERs
 // beside each CREATE, and an existing database reads the baseline again only
@@ -400,6 +400,15 @@ var Migrations = []storage.Migration{
 				times_asked   INTEGER NOT NULL DEFAULT 0,
 				asked_session TEXT NOT NULL DEFAULT ''
 			);
+		`,
+	},
+	{
+		Version:     17,
+		Description: "the mark of an internal or test account",
+		SQL: `
+			-- Set in the admin site. Usage data of a marked account that said
+			-- yes gets a property, so that the figures can leave it out.
+			ALTER TABLE users ADD COLUMN IF NOT EXISTS internal_account BOOLEAN NOT NULL DEFAULT FALSE;
 		`,
 	},
 }

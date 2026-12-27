@@ -564,9 +564,9 @@ func (s *Server) HandleAdminListUsers(c *echo.Context) error {
 			if err2 != nil {
 				return c.JSON(http.StatusOK, map[string]any{"users": []any{}, "total": 0})
 			}
-			return c.JSON(http.StatusOK, map[string]any{"users": []*platauth.User{user}, "total": 1})
+			users = []*platauth.User{user}
 		}
-		return c.JSON(http.StatusOK, map[string]any{"users": users, "total": len(users)})
+		return s.answerAdminUsers(c, users)
 	}
 
 	// No query — return paginated list of all users.
@@ -576,14 +576,24 @@ func (s *Server) HandleAdminListUsers(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if users == nil {
-		users = []*platauth.User{}
-	}
+	return s.answerAdminUsers(c, users)
+}
 
-	return c.JSON(http.StatusOK, map[string]any{
-		"users": users,
-		"total": len(users),
-	})
+// answerAdminUsers writes a list of accounts, each with its mark.
+func (s *Server) answerAdminUsers(c *echo.Context, users []*platauth.User) error {
+	ids := make([]string, len(users))
+	for i, u := range users {
+		ids[i] = u.ID
+	}
+	internal, err := s.internalAccounts(c.Request().Context(), ids...)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	marked := make([]adminUser, len(users))
+	for i, u := range users {
+		marked[i] = adminUser{User: u, InternalAccount: internal[u.ID]}
+	}
+	return c.JSON(http.StatusOK, map[string]any{"users": marked, "total": len(marked)})
 }
 
 // HandleAdminGetUser returns detailed user info with workspace memberships.
@@ -605,9 +615,13 @@ func (s *Server) HandleAdminGetUser(c *echo.Context) error {
 	if err != nil {
 		workspaces = nil
 	}
+	internal, err := s.internalAccounts(ctx, userID)
+	if err != nil {
+		return serverErr(c, err)
+	}
 
 	return c.JSON(http.StatusOK, map[string]any{
-		"user":       user,
+		"user":       adminUser{User: user, InternalAccount: internal[userID]},
 		"workspaces": workspaces,
 	})
 }

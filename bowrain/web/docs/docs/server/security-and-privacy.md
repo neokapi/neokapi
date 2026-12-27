@@ -119,6 +119,7 @@ in the EU. The server sends its events to PostHog in the EU directly. This is al
 | An id of your account, of the workspace, of the project and of a text block | Your content, and file names and paths |
 | Languages, outcomes and counts | What you search for, or the text of what you click |
 | Your type of browser or app, the size of its window and your time zone | A recording of the screen |
+| A mark, if the administrators of the server marked your account as an internal or a test account | |
 
 As with every web request, your IP address reaches PostHog. For bowrain.cloud, PostHog is set
 to discard it and stores none with a new event.
