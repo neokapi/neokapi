@@ -335,12 +335,11 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 
-	// Default per-seat subscription quantity to current workspace membership.
-	// Reject a smaller quantity to avoid billing for fewer seats than are in use.
+	// A per-seat plan is billed by the number of custodians, and at least 1.
 	seats := 1
 	if billing.PerSeatPlans[plan] {
 		var err error
-		seats, err = s.checkoutSeats(ctx, wsID, req.Seats)
+		seats, err = s.checkoutSeats(ctx, wsID, plan, req.Seats)
 		if err != nil {
 			return refusedOr(c, http.StatusBadRequest, err)
 		}
@@ -395,34 +394,38 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 	})
 }
 
-// checkoutSeats resolves the seat count to bill for a per-seat plan: the
-// requested number, floored at the workspace's current member count (you cannot
-// buy fewer seats than you are using) and at 1.
-func (s *Server) checkoutSeats(ctx context.Context, wsID string, requested int) (int, error) {
-	members := 1
-	if s.AuthStore != nil {
-		m, err := s.AuthStore.ListMembers(ctx, wsID)
-		if err != nil {
-			return 0, fmt.Errorf("count the workspace's members: %w", err)
+// checkoutSeats returns the number of seats to bill for a per-seat plan. A seat
+// is a custodian, and every other member is free, as is an owner, also one with
+// a role for a part of the content. Without a request it is the
+// number of custodians in the workspace, and at least 1. A request may be for
+// more, up to the custodians the plan includes.
+func (s *Server) checkoutSeats(ctx context.Context, wsID string, plan billing.Plan, requested int) (int, error) {
+	custodians, err := s.custodians(ctx, wsID)
+	if err != nil {
+		return 0, fmt.Errorf("count the workspace's custodians: %w", err)
+	}
+	members, err := s.AuthStore.ListMembers(ctx, wsID)
+	if err != nil {
+		return 0, fmt.Errorf("list the workspace's owners: %w", err)
+	}
+	for _, m := range members {
+		if m != nil && m.Role == platauth.RoleOwner {
+			delete(custodians, m.UserID)
 		}
-		members = max(len(m), 1)
 	}
-	if requested == 0 {
-		return members, nil
+	inUse := max(len(custodians), 1)
+	seats := requested
+	if seats == 0 {
+		seats = inUse
 	}
-	if requested < members {
-		return 0, refusal.Newf("seats (%d) is fewer than the workspace's current members (%d)", requested, members)
+	if seats < inUse {
+		return 0, refusal.Newf("seats (%d) is fewer than the workspace's current custodians (%d)", seats, inUse)
 	}
-	if requested > maxCheckoutSeats {
-		return 0, refusal.Newf("seats (%d) exceeds the self-serve maximum (%d). Contact sales", requested, maxCheckoutSeats)
+	if limit := billing.GetLimit(plan, billing.LimitMaxCustodians); limit >= 0 && seats > limit {
+		return 0, refusal.Newf("seats (%d) is more than the %d custodians the plan includes. Contact sales", seats, limit)
 	}
-	return requested, nil
+	return seats, nil
 }
-
-// maxCheckoutSeats bounds a self-serve per-seat purchase. Beyond it the buyer is
-// an Enterprise conversation, and the cap keeps a fat-fingered (or hostile)
-// quantity from creating a five-figure subscription.
-const maxCheckoutSeats = 50
 
 // HandleCreatePortal creates a Stripe Customer Portal session and returns the URL.
 // POST /api/v1/:ws/billing/portal

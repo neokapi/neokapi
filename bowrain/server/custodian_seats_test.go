@@ -352,3 +352,92 @@ func planInfoJSON(t *testing.T, info billing.PlanInfo) string {
 	require.NoError(t, err)
 	return string(b)
 }
+
+// The Team plan bills custodians. Every other member is free, and so is an
+// owner, also one whose role in a project is limited to a region.
+func TestCheckoutSeats(t *testing.T) {
+	srv, _, _, wsID, pid := newProjectMembersTestServer(t)
+	ctx := t.Context()
+	admin := roleIDNamed(t, srv, wsID, "project-admin")
+	reviewer := roleIDNamed(t, srv, wsID, "reviewer")
+
+	add := func(email string, role platauth.Role, projectRole string, coords platauth.CoordinateFilter) {
+		u := &platauth.User{Email: email, Name: email}
+		require.NoError(t, srv.AuthStore.CreateUser(ctx, u))
+		require.NoError(t, srv.AuthStore.AddMember(ctx, wsID, u.ID, role))
+		if projectRole != "" {
+			require.NoError(t, srv.AuthStore.AddProjectMember(ctx, &platauth.ProjectMembership{
+				ProjectID: pid, UserID: u.ID, WorkspaceID: wsID, RoleID: projectRole, Coordinates: coords,
+			}))
+		}
+	}
+	seats := func(requested int) (int, error) {
+		return srv.checkoutSeats(ctx, wsID, billing.PlanTeam, requested)
+	}
+	acme := platauth.CoordinateFilter{"brand": "acme"}
+
+	for _, email := range []string{"one@example.com", "two@example.com", "three@example.com"} {
+		add(email, platauth.RoleMember, "", nil)
+	}
+	add("reviewer@example.com", platauth.RoleMember, reviewer, acme)
+	add("everywhere@example.com", platauth.RoleMember, admin, nil)
+	add("second-owner@example.com", platauth.RoleOwner, admin, acme)
+	got, err := seats(0)
+	require.NoError(t, err)
+	assert.Equal(t, 1, got, "no custodian: the smallest subscription")
+
+	add("custodian-one@example.com", platauth.RoleMember, admin, acme)
+	add("custodian-two@example.com", platauth.RoleMember, admin, platauth.CoordinateFilter{"brand": "other"})
+	got, err = seats(0)
+	require.NoError(t, err)
+	assert.Equal(t, 2, got)
+
+	got, err = seats(5)
+	require.NoError(t, err)
+	assert.Equal(t, 5, got, "more seats than custodians, up to what the plan includes")
+
+	// Both limits are refused before Stripe is called.
+	srv.StripeClient = billing.NewStripeClient("sk_test_fake")
+	srv.Config.StripeTeamPriceID = "price_team"
+	for seats, want := range map[string]string{
+		"1":    "fewer than the workspace's current custodians (2)",
+		"6":    "more than the 5 custodians the plan includes",
+		"5000": "more than the 5 custodians the plan includes",
+	} {
+		rec := checkoutRequestIn(t, srv, wsID, `{"plan":"team","seats":`+seats+`,"success_url":"https://x/ok"}`)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, seats)
+		assert.Contains(t, rec.Body.String(), want, seats)
+	}
+}
+
+// A count that cannot be established sells nothing.
+func TestCheckoutSeats_RefusesWithoutACount(t *testing.T) {
+	_, err := (&Server{}).checkoutSeats(t.Context(), "ws-1", billing.PlanTeam, 0)
+	assert.ErrorContains(t, err, "count the workspace's custodians")
+}
+
+// An owner with a role for a part of the content counts towards the limit, so
+// a later change from owner to member cannot bring the workspace over it.
+func TestCustodianSeatGuard_CountsAnOwnerWithABoundedRole(t *testing.T) {
+	srv, owner, wsSlug, wsID, pid := newProjectMembersTestServer(t)
+	ctx := t.Context()
+	setPlan(t, srv, wsID, billing.PlanPro)
+	admin := roleIDNamed(t, srv, wsID, "project-admin")
+
+	add := func(email string, role platauth.Role) string {
+		u := &platauth.User{Email: email, Name: email}
+		require.NoError(t, srv.AuthStore.CreateUser(ctx, u))
+		require.NoError(t, srv.AuthStore.AddMember(ctx, wsID, u.ID, role))
+		return u.ID
+	}
+	grant := func(userID string) *httptest.ResponseRecorder {
+		return membersRequest(t, srv, http.MethodPost, "/api/v1/"+wsSlug+"/"+pid+"/members", owner, map[string]any{
+			"user_id": userID, "role_id": admin, "coordinates": map[string]string{"brand": "acme"},
+		})
+	}
+	rec := grant(add("second-owner@example.com", platauth.RoleOwner))
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	rec = grant(add("member@example.com", platauth.RoleMember))
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "custodian_limit_reached")
+}

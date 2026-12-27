@@ -33,7 +33,6 @@ import {
 import { searchInstallationId, searchSetupAction, searchSetupState } from "./installation-id";
 import {
   searchPlan,
-  searchSeats,
   stashIntendedPlan,
   readIntendedPlan,
   clearIntendedPlan,
@@ -117,12 +116,11 @@ export const rootRoute = createRootRouteWithContext<RouterContext>()({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  // A landing CTA appends `?plan=<id>` (Team also `&seats=`) so a self-serve
-  // paid tier can be pre-selected after signup. Validate both against the known
-  // self-serve plans; ignore anything else (the server re-validates on checkout).
-  validateSearch: (search: Record<string, unknown>): { plan?: IntendedPlan; seats?: number } => ({
+  // A landing CTA appends `?plan=<id>` so a self-serve paid tier can be
+  // pre-selected after signup. Validate it against the known self-serve plans;
+  // ignore anything else (the server re-validates on checkout).
+  validateSearch: (search: Record<string, unknown>): { plan?: IntendedPlan } => ({
     plan: searchPlan(search.plan),
-    seats: searchSeats(search.seats),
   }),
   beforeLoad: async ({ context: { queryClient, api, analytics }, search }) => {
     // Carry the intended plan across the OIDC round-trip, BEFORE anything is
@@ -133,7 +131,7 @@ const indexRoute = createRoute({
     // provider. Anything stashed behind an await is therefore never stashed on
     // the only path that needs it. The plan depends on `search` alone, so it
     // does not have to wait for the bootstrap at all.
-    if (search.plan) stashIntendedPlan({ plan: search.plan, seats: search.seats });
+    if (search.plan) stashIntendedPlan({ plan: search.plan });
 
     // The campaign or referrer this visit arrived with, stashed for the same
     // round-trip and for the same reason: the visitor who needs it is the one
@@ -211,13 +209,13 @@ const indexRoute = createRoute({
     // clicked a landing CTA) or a stashed one (returned from OIDC without the
     // query string) routes to billing with the plan pre-selected instead of the
     // dashboard. Clear the stash so a later plain visit isn't hijacked.
-    const intended = search.plan ? { plan: search.plan, seats: search.seats } : readIntendedPlan();
+    const intended = search.plan ? { plan: search.plan } : readIntendedPlan();
     if (intended) {
       clearIntendedPlan();
       throw redirect({
         to: "/$workspace/settings/billing",
         params: { workspace: target.slug },
-        search: { plan: intended.plan, seats: intended.seats },
+        search: { plan: intended.plan },
         replace: true,
       });
     }
@@ -406,7 +404,7 @@ const workspaceRoute = createRoute({
     if (resolved.kind === "none") {
       // The index route already knows how to say "no workspaces"; hand over
       // rather than describing it a second time.
-      throw redirect({ to: "/", search: { plan: undefined, seats: undefined }, replace: true });
+      throw redirect({ to: "/", search: { plan: undefined }, replace: true });
     }
     if (resolved.kind === "fallback") {
       throw redirect({
@@ -936,12 +934,11 @@ const settingsAssistantRoute = createRoute({
 const settingsBillingRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "billing",
-  // `?plan`/`?seats` pre-select a plan when the user arrives from a landing CTA
+  // `?plan` pre-selects a plan when the user arrives from a landing CTA
   // (via the index route's plan passthrough) so the page can offer a one-click
   // "complete your upgrade".
-  validateSearch: (search: Record<string, unknown>): { plan?: IntendedPlan; seats?: number } => ({
+  validateSearch: (search: Record<string, unknown>): { plan?: IntendedPlan } => ({
     plan: searchPlan(search.plan),
-    seats: searchSeats(search.seats),
   }),
   pendingComponent: SettingsSkeleton,
   component: lazyRouteComponent(

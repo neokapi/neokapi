@@ -28,7 +28,7 @@ import {
 import { useSearch } from "@tanstack/react-router";
 import { t } from "@neokapi/i18n-react/runtime";
 import { usePlatform } from "../../platform";
-import { searchPlan, searchSeats, type IntendedPlan } from "../intended-plan";
+import { searchPlan, type IntendedPlan } from "../intended-plan";
 import { SettingsPage } from "./settings-page";
 
 function formatTokens(value: number): string {
@@ -72,16 +72,14 @@ function UsageBreakdownRow({ label, value }: { label: string; value: number }) {
  */
 function IntendedPlanBanner({
   plan,
-  seats,
   plans,
   isOwner,
   onUpgrade,
 }: {
   plan: IntendedPlan;
-  seats?: number;
   plans: BillingPlansResponse | null;
   isOwner: boolean;
-  onUpgrade: (plan: BillingPlan, seats?: number) => void;
+  onUpgrade: (plan: BillingPlan) => void;
 }) {
   const info = plans?.plans.find((p) => p.id === plan);
   const name = info?.name ?? plan.charAt(0).toUpperCase() + plan.slice(1);
@@ -97,7 +95,7 @@ function IntendedPlanBanner({
     if (isOwner) {
       body = `You selected ${name} on bowrain.cloud. One step left: continue to checkout to activate it for this workspace.`;
       action = (
-        <Button size="sm" onClick={() => onUpgrade(plan, seats)}>
+        <Button size="sm" onClick={() => onUpgrade(plan)}>
           Complete your {name} upgrade
         </Button>
       );
@@ -130,9 +128,8 @@ export function SettingsBillingRoute() {
 
   // Plan pre-selected on the landing page and carried here by the index route's
   // plan passthrough. The route already validated it; re-coerce defensively.
-  const rawSearch = useSearch({ strict: false }) as { plan?: unknown; seats?: unknown };
+  const rawSearch = useSearch({ strict: false }) as { plan?: unknown };
   const intendedPlan = searchPlan(rawSearch.plan);
-  const intendedSeats = searchSeats(rawSearch.seats);
 
   // Stripe portal/checkout URLs are external redirects. In the browser we
   // navigate the tab; in the desktop webview that would trap the user on
@@ -209,7 +206,7 @@ export function SettingsBillingRoute() {
   // shown — an upgrade button that silently does nothing is worse than one that
   // errors, because the customer concludes the product is broken and leaves.
   const handleUpgrade = useCallback(
-    async (plan: BillingPlan, seats?: number) => {
+    async (plan: BillingPlan) => {
       if (!ws) return;
       setCheckoutError(null);
       try {
@@ -218,7 +215,6 @@ export function SettingsBillingRoute() {
           plan,
           `${window.location.origin}/${ws}/settings/billing?success=true`,
           `${window.location.origin}/${ws}/settings/billing`,
-          seats,
         );
         openBilling(url);
       } catch (err) {
@@ -253,7 +249,6 @@ export function SettingsBillingRoute() {
           {intendedPlan && (
             <IntendedPlanBanner
               plan={intendedPlan}
-              seats={intendedSeats}
               plans={plans}
               isOwner={activeWorkspace.role === "owner"}
               onUpgrade={handleUpgrade}
@@ -312,7 +307,6 @@ export function SettingsBillingRoute() {
         {intendedPlan && (
           <IntendedPlanBanner
             plan={intendedPlan}
-            seats={intendedSeats}
             plans={plans}
             isOwner={isOwner}
             onUpgrade={handleUpgrade}
@@ -343,7 +337,7 @@ export function SettingsBillingRoute() {
               <SubscriptionBadge plan={subscription.plan} status={subscription.status} />
               {subscription.seatCount > 1 && (
                 <span className="text-sm text-muted-foreground">
-                  {subscription.seatCount} seats
+                  {subscription.seatCount} custodian seats
                 </span>
               )}
             </div>
@@ -372,7 +366,7 @@ export function SettingsBillingRoute() {
                 {upgradeable.map((plan) => (
                   <Button key={plan.id} size="sm" onClick={() => void handleUpgrade(plan.id)}>
                     {plan.current ? plan.name : `Switch to ${plan.name}`}
-                    {plan.per_seat ? " (per seat)" : ""}
+                    {plan.per_seat ? " (per custodian)" : ""}
                   </Button>
                 ))}
               </div>

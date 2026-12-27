@@ -26,7 +26,7 @@ export function WelcomeRoute() {
           void navigate({
             to: "/$workspace/settings/billing",
             params: { workspace: slug },
-            search: { plan: intended.plan, seats: intended.seats },
+            search: { plan: intended.plan },
             replace: true,
           });
           return;

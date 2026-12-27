@@ -1,7 +1,8 @@
 /**
  * Plan passthrough from the landing page. A visitor who clicks "Start free
- * trial" on a paid tier arrives at the app root with `?plan=<id>` (Team may add
- * `&seats=`), and the app pre-selects that plan on the billing page after signup.
+ * trial" on a paid tier arrives at the app root with `?plan=<id>`, and the app
+ * pre-selects that plan on the billing page after signup. There is no seat count
+ * in it: the server bills the custodians the workspace has.
  *
  * The plan must survive the OIDC round-trip: a brand-new visitor hits the app
  * unauthenticated, bounces to the identity provider, and returns to `/` with the
@@ -31,19 +32,8 @@ export function searchPlan(value: unknown): IntendedPlan | undefined {
   return isIntendedPlan(value) ? value : undefined;
 }
 
-/**
- * validateSearch coercer for an optional positive seat count. The router
- * JSON-parses search values, so a numeric `?seats=3` arrives as a number and a
- * hand-typed one as a string — accept both, reject anything non-positive.
- */
-export function searchSeats(value: unknown): number | undefined {
-  const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
-  return Number.isInteger(n) && n > 0 ? n : undefined;
-}
-
 export interface IntendedPlanSelection {
   plan: IntendedPlan;
-  seats?: number;
 }
 
 const COOKIE = "bowrain_intended_plan";
@@ -54,9 +44,7 @@ const COOKIE = "bowrain_intended_plan";
  * back from the identity provider but expires quickly if the user never returns.
  */
 export function stashIntendedPlan(sel: IntendedPlanSelection): void {
-  const parts = [`plan=${sel.plan}`];
-  if (sel.seats && sel.seats > 0) parts.push(`seats=${sel.seats}`);
-  document.cookie = `${COOKIE}=${encodeURIComponent(parts.join("&"))}; path=/; max-age=3600; SameSite=Lax`;
+  document.cookie = `${COOKIE}=${encodeURIComponent(`plan=${sel.plan}`)}; path=/; max-age=3600; SameSite=Lax`;
 }
 
 /** Read + validate the stashed intended plan, or null if none/invalid. */
@@ -69,7 +57,7 @@ export function readIntendedPlan(): IntendedPlanSelection | null {
   const params = new URLSearchParams(decodeURIComponent(raw));
   const plan = params.get("plan");
   if (!isIntendedPlan(plan)) return null;
-  return { plan, seats: searchSeats(params.get("seats") ?? undefined) };
+  return { plan };
 }
 
 /** Clear the stash once consumed (or when routing to billing). */

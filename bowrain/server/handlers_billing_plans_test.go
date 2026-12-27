@@ -32,12 +32,17 @@ func checkoutServer(t *testing.T, cfg Config) *Server {
 
 func checkoutRequest(t *testing.T, s *Server, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return checkoutRequestIn(t, s, "ws-1", body)
+}
+
+func checkoutRequestIn(t *testing.T, s *Server, wsID, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodPost, "/billing/checkout", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
-	c.Set("workspace_id", "ws-1")
+	c.Set("workspace_id", wsID)
 	c.Set("workspace_role", platauth.RoleOwner)
 	setCallerPermissions(c, platauth.PermAll)
 	require.NoError(t, s.HandleCreateCheckout(c))
@@ -88,33 +93,6 @@ func TestCreateCheckout_SuccessURLRequired(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "success_url")
-}
-
-// Seats are what a per-seat plan is billed on, so a workspace cannot buy fewer
-// seats than it already has members — that would under-bill it from day one.
-func TestCreateCheckout_SeatsBelowMemberCountRejected(t *testing.T) {
-	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
-	authStore := s.AuthStore.(*mockAuthStoreForBilling)
-	authStore.members["ws-1"] = []*platauth.Membership{
-		{UserID: "u1"}, {UserID: "u2"}, {UserID: "u3"},
-	}
-
-	rec := checkoutRequest(t, s, `{"plan":"team","seats":1,"success_url":"https://x/ok"}`)
-
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "fewer than the workspace's current members")
-}
-
-// A self-serve purchase is bounded: beyond the cap the buyer is a sales
-// conversation, and the cap stops a fat-fingered quantity creating a five-figure
-// subscription.
-func TestCreateCheckout_SeatsAboveCapRejected(t *testing.T) {
-	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
-
-	rec := checkoutRequest(t, s, `{"plan":"team","seats":5000,"success_url":"https://x/ok"}`)
-
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "self-serve maximum")
 }
 
 // Only an owner may spend the workspace's money.

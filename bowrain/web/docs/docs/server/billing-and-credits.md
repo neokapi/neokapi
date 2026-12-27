@@ -22,7 +22,7 @@ this table in the same change.
 
 | | **Free** | **Pro** | **Team** | **Enterprise** |
 | --- | --- | --- | --- | --- |
-| Price | $0 | $25 / month | $20 / seat / month | Custom |
+| Price | $0 | $25 / month | $20 / custodian / month | Custom |
 | Monthly AI credits | none (one-time 200K trial credits) | 2M | 8M | Unlimited |
 | Markets | 2 | 5 | 25 | Unlimited |
 | Brands | 1 | 1 | 3 | Unlimited |
@@ -50,20 +50,19 @@ has products, and a product has channels.
 
 ### Custodians {#custodians}
 
-A **custodian** is someone who may change the voice or the terms, for all of the
-workspace or for a part of it. Everyone else is a contributor, reviewers included,
-and contributors are not metered.
+A **custodian** is a member who may change the voice or the terms of a part of your
+content, such as a brand or a product. All other members are free, reviewers included.
 
-- The seat **comes from the permission**. A member with `manage_voice` or
-  `manage_terms` is a custodian, so the billed seat always matches what the person
-  can do.
+- The seat **comes from the permission**. A member is a custodian when their role has
+  `manage_voice` or `manage_terms` and is limited to a part of the content.
+- A person takes **one seat**, also with several parts or in several projects.
 - Bowrain **rejects a grant** that would exceed the plan's custodian allowance
   when it is made, and reports the count and the limit.
 - When a plan includes no custodian seats, as after a lapsed trial, existing
   custodian grants are suspended. The voice profile, terms and rules stay as
-  they are, and the grants return with the next plan that has seats. Each request that uses a suspended grant, from the web app or
-  from an agent through the server's MCP endpoint, adds an `authz.denied` entry
-  with the effect `suspend` to the audit log.
+  they are, and the grants return with the next plan that has seats. Each request that
+  uses a suspended grant, from the web app or from an agent through the server's MCP
+  endpoint, adds an `authz.denied` entry with the effect `suspend` to the audit log.
 - The workspace **owner is always a custodian, without a billed seat**, so approval
   is always possible, even on Free.
 - A part of your content that nobody looks after is marked on its card under
@@ -72,16 +71,15 @@ and contributors are not metered.
 See [Members and roles](/server/members-and-roles#custodians-and-points) for how to
 give someone a part of the content.
 
-## Per-seat pricing on Team {#per-seat-pricing-on-team}
+## What you pay on Team {#per-seat-pricing-on-team}
 
-The Team plan is priced per seat per month. The seat is the custodian seat
-described above: the subscription quantity is the number of custodians the
-workspace may hold, up to the plan's allowance of five. Members who are not
-custodians are free. The whole workspace shares the monthly credits.
+On the Team plan you pay for each custodian, per month. Members who are not
+custodians are free, and so is the owner. The whole workspace shares the monthly
+credits.
 
-At checkout the quantity defaults to the number of custodians the workspace
-already has, and you cannot set it lower. Self-serve checkout covers up to 50
-seats. Larger teams use the Enterprise plan.
+At checkout you pay for the custodians the workspace has at that time, and for at
+least one. Team includes up to five custodians. Larger teams use the Enterprise
+plan.
 
 ## AI credits {#ai-credits}
 
