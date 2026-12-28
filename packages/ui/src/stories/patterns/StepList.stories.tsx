@@ -6,7 +6,7 @@ import type { StepItem } from "../../components/ui/step-list";
 
 /**
  * A task of a few steps, one line each, with one step open at a time. A line has
- * a title and at most one short fact. The next step is open, and its button is
+ * a name and at most one short fact. The next step is open, and its button is
  * the one main button.
  */
 const meta: Meta<typeof StepList> = {
@@ -26,17 +26,17 @@ export default meta;
 type Story = StoryObj<typeof StepList>;
 
 const STEPS: StepItem[] = [
-  { id: "files", title: "Choose the files", state: "done", fact: "144 files" },
+  { id: "files", name: "Choose the files", state: "done", fact: "144 files" },
   {
     id: "terms",
-    title: "Terms and rules",
+    name: "Terms and rules",
     state: "next",
     fact: "14 to decide",
     children: <Button size="sm">Review terms and rules</Button>,
   },
   {
     id: "checks",
-    title: "Failed checks",
+    name: "Failed checks",
     state: "open",
     fact: "28 to fix",
     children: (
@@ -45,7 +45,7 @@ const STEPS: StepItem[] = [
       </Button>
     ),
   },
-  { id: "rest", title: "Approve the rest", state: "waiting", fact: "1,220 after step 2" },
+  { id: "rest", name: "Approve the rest", state: "waiting", fact: "1,220 after step 2" },
 ];
 
 export const Default: Story = { args: { steps: STEPS, progress: true } };
@@ -62,12 +62,12 @@ export const AllDone: Story = {
   args: { steps: STEPS.map((s) => ({ ...s, state: "done", fact: undefined })), progress: true },
 };
 
-/** Long titles are cut off, and the facts stay whole. */
+/** Long names are cut off, and the facts stay whole. */
 export const LongTitles: Story = {
   args: {
     steps: STEPS.map((s) => ({
       ...s,
-      title: `${s.title} in every product, channel and language of the workspace`,
+      name: `${s.name} in every product, channel and language of the workspace`,
     })),
   },
 };
@@ -76,13 +76,13 @@ export const LongTitles: Story = {
 export const Moving: Story = {
   render: function Moving() {
     const [done, setDone] = useState(0);
-    const titles = ["Connect a repository", "Choose the languages", "Invite your team"];
+    const names = ["Connect a repository", "Choose the languages", "Invite your team"];
     return (
       <StepList
         progress
-        steps={titles.map((title, i) => ({
-          id: title,
-          title,
+        steps={names.map((name, i) => ({
+          id: name,
+          name,
           state: i < done ? "done" : i === done ? "next" : "open",
           children: (
             <Button size="sm" onClick={() => setDone(i + 1)}>

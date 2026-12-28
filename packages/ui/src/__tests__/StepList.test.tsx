@@ -9,7 +9,7 @@ afterEach(cleanup);
 const steps = (...states: StepState[]): StepItem[] =>
   states.map((state, i) => ({
     id: `s${i + 1}`,
-    title: `Step ${i + 1}`,
+    name: `Step ${i + 1}`,
     state,
     children: <p>Inside {i + 1}</p>,
   }));
@@ -44,7 +44,7 @@ describe("StepList", () => {
   });
 
   it("draws a step without content as a line that does not open", () => {
-    render(<StepList steps={[{ id: "a", title: "Approve the rest", state: "waiting" }]} />);
+    render(<StepList steps={[{ id: "a", name: "Approve the rest", state: "waiting" }]} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("Approve the rest")).not.toBeNull();
   });

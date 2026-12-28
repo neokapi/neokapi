@@ -260,7 +260,7 @@ export const OneProject: Story = { args: { path: "/acme/review?project=help" } }
   widths. **`SettingsRow`** is one setting, label left and control right.
 - **`StatRow`** draws the overview's labelled counts in a row, with the warning
   ink for the one count that needs a person.
-- **`StepList`** draws a task of a few steps, one line each with a title and one
+- **`StepList`** draws a task of a few steps, one line each with a name and one
   short fact, and one step open at a time. The next step is open, and its button
   is the one `default` button. Use it for a plan, a set-up or an import, on every
   surface with the same step names. A step has no sentence that explains it: one

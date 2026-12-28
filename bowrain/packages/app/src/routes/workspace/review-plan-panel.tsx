@@ -295,7 +295,7 @@ export function ReviewPlanSteps({
   const steps: StepItem[] = [
     {
       id: "coordinates",
-      title: t("Where context applies"),
+      name: t("Where context applies"),
       state: stepState(plan, "coordinates", !toConfirm),
       fact:
         coordinates.confirmed && coordinates.changes.length > 0
@@ -345,7 +345,7 @@ export function ReviewPlanSteps({
     },
     {
       id: "context",
-      title: t("Terms and rules"),
+      name: t("Terms and rules"),
       state: stepState(
         plan,
         "context",
@@ -422,7 +422,7 @@ export function ReviewPlanSteps({
     },
     {
       id: "exceptions",
-      title: t("Failed checks"),
+      name: t("Failed checks"),
       state: stepState(
         plan,
         "exceptions",
@@ -457,7 +457,7 @@ export function ReviewPlanSteps({
     },
     {
       id: "interfaces",
-      title: t("Pages to read"),
+      name: t("Pages to read"),
       state: stepState(plan, "interfaces", pages === 0),
       fact:
         pages === 0
@@ -524,7 +524,7 @@ export function ReviewPlanSteps({
           : undefined;
     steps.push({
       id: "policy",
-      title: t("Approve the rest"),
+      name: t("Approve the rest"),
       state: stepState(plan, "policy", settleable === 0 && held === 0, held > 0),
       fact:
         held > 0

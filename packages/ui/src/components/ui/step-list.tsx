@@ -9,7 +9,7 @@ import { Progress } from "./progress";
 /**
  * StepList: a task of a few steps, one line each, with one step open at a time.
  *
- * A closed step shows its title and at most one short fact, such as "5 to
+ * A closed step shows its name and at most one short fact, such as "5 to
  * decide". The next step is open when the list appears, and holds the one main
  * button of the list. A person opens any other step to look ahead or back.
  *
@@ -25,7 +25,8 @@ export type StepState = "done" | "next" | "open" | "waiting" | "attention";
 
 export interface StepItem {
   id: string;
-  title: string;
+  /** What the person does, in their language. */
+  name: string;
   state: StepState;
   /** A few words at the end of the line. A done step often needs none. */
   fact?: React.ReactNode;
@@ -110,7 +111,7 @@ export function StepList({
                     : "font-medium",
                 )}
               >
-                {step.title}
+                {step.name}
               </span>
               {step.fact != null && (
                 <span
