@@ -27,7 +27,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { firstImportQueryOptions } from "../../queries";
 import { CreditsShort, ownAI, rounded } from "./credits";
 import { sourceRemedy } from "./drafting";
-import { EstimateLine, useRunEstimate } from "./run-now";
+import { CountedBefore, EstimateLine, useRunEstimate } from "./run-now";
 
 export interface FirstImportScope {
   ws: string;
@@ -48,7 +48,9 @@ function useFirstImportQuestion(scope: FirstImportScope, asked: boolean, onStart
   const queryClient = useQueryClient();
   const { capture } = useAnalytics();
   const waits = useQuery({ ...firstImportQueryOptions(api, ws, projectId), enabled: asked });
-  const estimate = useRunEstimate({ ws, projectId }, asked);
+  const { data, error } = useRunEstimate({ ws, projectId }, asked);
+  // Numbers that are being counted again can be from before the import.
+  const estimate = { data: data?.counting ? undefined : data, error };
   const start = useMutation({
     mutationFn: () => api.translateFirstImport(ws, projectId),
     onSuccess: () => {
@@ -153,6 +155,11 @@ function Numbers({ scope, question }: { scope: FirstImportScope; question: Quest
             </span>
           }
         />
+      )}
+      {estimate?.outdated && (
+        <div className="py-2">
+          <CountedBefore estimate={estimate} />
+        </div>
       )}
     </dl>
   );

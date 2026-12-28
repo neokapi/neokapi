@@ -3265,9 +3265,9 @@ export class RestApiAdapter implements ApiAdapter {
     projectId: string,
     stream?: string,
   ): Promise<ConvergenceEstimate> {
-    const query = stream ? `?stream=${encodeURIComponent(stream)}` : "";
+    const query = stream ? `&stream=${encodeURIComponent(stream)}` : "";
     return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/convergence/estimate${query}`,
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/estimate?wait=false${query}`,
     );
   }
 

@@ -178,7 +178,8 @@ export const olderPromptQueryOptions = (
 // The provider-free pre-flight estimate for the next convergence run of one
 // stream of a project (epic 019): fetched when the run-now consent dialog opens,
 // for the stream the dialog starts a run of. Short staleTime so a re-open
-// reflects a freshly-settled source or an added credit pack.
+// reflects a freshly-settled source or an added credit pack. The server returns
+// the counts it has, and they are read again until it has counted the texts.
 export const convergenceEstimateQueryOptions = (
   api: ApiAdapter,
   workspaceSlug: string,
@@ -189,6 +190,7 @@ export const convergenceEstimateQueryOptions = (
     queryKey: ["convergenceEstimate", workspaceSlug, projectId, stream ?? "main"],
     queryFn: () => api.estimateConvergence(workspaceSlug, projectId, stream),
     staleTime: 5_000,
+    refetchInterval: ({ state }) => (state.data?.counting && !state.error ? 2_000 : false),
   });
 
 /** How many files of a project's first import wait until a person starts their translation. */

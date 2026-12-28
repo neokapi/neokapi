@@ -21,7 +21,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Skeleton,
+  LoadingSpinner,
+  formatWhen,
   uiLocaleTag,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -59,6 +60,35 @@ export function EstimateLine({
       <dd className="shrink-0 font-medium tabular-nums">
         {typeof value === "number" ? formatCount(value) : value}
       </dd>
+    </div>
+  );
+}
+
+/** What stands in place of numbers the server does not have yet. */
+function BeingCounted() {
+  return (
+    <div role="status">
+      <LoadingSpinner size="sm" text={t("Being counted")} />
+    </div>
+  );
+}
+
+/** When the numbers were counted, where something changed since. */
+export function CountedBefore({ estimate }: { estimate: ConvergenceEstimate }) {
+  const { counted_at, counting, outdated } = estimate;
+  if (!counted_at || !(counting || outdated)) return null;
+  const { text, title } = formatWhen(counted_at, { relative: true });
+  return (
+    <div
+      role="status"
+      title={title}
+      className="flex items-center gap-2 text-xs text-muted-foreground"
+      data-slot="counted-before"
+    >
+      {counting && <LoadingSpinner size="sm" />}
+      {counting
+        ? t("Counted {when}, being counted again", { when: text })
+        : t("Counted {when}, changed since", { when: text })}
     </div>
   );
 }
@@ -119,7 +149,7 @@ export function useRunEstimate(
   // Says how much work the run would do, in buckets: never an exact credit
   // amount, a token count, or anything of the content.
   useEffect(() => {
-    if (!asked || !estimate) return;
+    if (!asked || !estimate || estimate.counting) return;
     const viaMemory = estimate.totals?.via_memory ?? 0;
     const viaAi = estimate.totals?.via_ai ?? 0;
     // Where billing is unconfigured (self-hosted) the estimate carries no
@@ -146,13 +176,15 @@ export function useRunNow(scope: ScreensScope): RunNow {
   const [open, setOpen] = useState(false);
   const estimateQuery = useRunEstimate(scope, open);
   const estimate = estimateQuery.data;
+  // Before the first count of a stream has ended, there are no numbers.
+  const counted = estimate?.counting && !estimate.counted_at ? undefined : estimate;
 
   const start = useMutation({
     mutationFn: () =>
       api.startConvergenceRun(ws, projectId, { trigger: "manual", stream, confirmed: true }),
     onSuccess: () => {
       capture(AnalyticsEvents.convergenceRunStarted, {
-        source_held: (estimate?.source.held ?? 0) > 0,
+        source_held: (counted?.source.held ?? 0) > 0,
       });
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["convergenceRuns", ws, projectId] });
@@ -171,15 +203,18 @@ export function useRunNow(scope: ScreensScope): RunNow {
           <DialogHeader>
             <DialogTitle>{t("Run now")}</DialogTitle>
           </DialogHeader>
-          {estimate ? (
-            <Estimate estimate={estimate} scope={scope} />
+          {counted ? (
+            <>
+              <Estimate estimate={counted} scope={scope} />
+              <CountedBefore estimate={counted} />
+            </>
           ) : estimateQuery.error ? (
             <ErrorNotice
               error={estimateQuery.error}
               title={t("What there is to draft could not be read")}
             />
           ) : (
-            <Skeleton className="h-24 w-full" />
+            <BeingCounted />
           )}
           {start.error && <ErrorNotice error={start.error} title={t("The run was not started")} />}
           <DialogFooter>
@@ -188,7 +223,7 @@ export function useRunNow(scope: ScreensScope): RunNow {
             </Button>
             <Button
               data-slot="run-now-confirm"
-              disabled={!estimate || estimate.totals.pending === 0 || start.isPending}
+              disabled={!counted || counted.totals.pending === 0 || start.isPending}
               onClick={() => start.mutate()}
             >
               {t("Run now")}
