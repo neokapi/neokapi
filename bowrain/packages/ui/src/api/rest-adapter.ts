@@ -342,6 +342,7 @@ interface ConnectorSyncStatusDTO {
 
 interface ConnectorStatusResponseDTO extends ConnectorSyncStatusDTO {
   last_delivery?: ConnectorLastDeliveryDTO;
+  files_not_read?: number;
 }
 
 /** The wire shape of `store.ConnectorLastDelivery`. */
@@ -372,6 +373,7 @@ function connectorSyncStatus(dto: ConnectorStatusResponseDTO): ConnectorSyncStat
       leftOut: dto.last_delivery.left_out,
       leftOutPaths: dto.last_delivery.left_out_paths,
     },
+    filesNotRead: dto.files_not_read,
   };
 }
 
@@ -1442,6 +1444,18 @@ export class RestApiAdapter implements ApiAdapter {
       statuses[id] = connectorSyncStatus(dto);
     }
     return { statuses, unknown: raw.unknown ?? [] };
+  }
+
+  async readConnectorFiles(
+    workspaceSlug: string,
+    projectId: string,
+    connectorId: string,
+    files: number,
+  ): Promise<{ files: number; files_not_read: number }> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/${encodeURIComponent(projectId)}/extraction/read`,
+      { method: "POST", body: JSON.stringify({ connector_id: connectorId, files }) },
+    );
   }
 
   async fetchConnector(

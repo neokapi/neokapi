@@ -95,6 +95,21 @@ describe("getConnectorStatus", () => {
     expect(status.itemCount).toBe(12);
     expect(status.wordCount).toBe(340);
     expect(status.errors).toEqual([]);
+    expect(status.filesNotRead).toBeUndefined();
+  });
+
+  it("maps the files its syncs left unread, and starts them", async () => {
+    mockFetch({ connector_id: "conn-1", last_sync: "", errors: null, files_not_read: 212 });
+    expect((await adapter().getConnectorStatus("acme", "conn-1")).filesNotRead).toBe(212);
+
+    const fetchMock = mockFetch({ files: 212, files_not_read: 0 }, 202);
+    await adapter().readConnectorFiles("acme", "proj-1", "conn-1", 212);
+    expect(fetchMock.mock.calls[0][0]).toBe("http://server/api/v1/acme/proj-1/extraction/read");
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      connector_id: "conn-1",
+      files: 212,
+    });
   });
 });
 

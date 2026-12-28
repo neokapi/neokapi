@@ -211,6 +211,18 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 
 	switch action.Type {
 	case "auto_translate":
+		// The event of a sync of a repository. The project's setting for new
+		// content (subscribeConvergeOnPush) drafts after it, and a rule beside
+		// it could have one text drafted, and paid, twice.
+		if ev.Data["connector_id"] != "" {
+			cancel()
+			s.appendAutomationLog(ctx, stepID, "info",
+				"Nothing is drafted: this rule does not apply to a sync of a repository. The project's setting for new content does.", nil)
+			if s.runManager != nil {
+				s.runManager.CompleteStep(ctx, stepID, nil)
+			}
+			return nil
+		}
 		items := ev.Data["items"]
 		pushID := ev.Data["push_id"]
 		wsSlug := ev.Data["workspace_slug"]
@@ -224,16 +236,31 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 		})
 
 	case "auto_extract":
+		// The jobs it starts end the step. With no job, it ends here.
+		done := func(err error) {
+			if s.runManager != nil {
+				s.runManager.CompleteStep(ctx, stepID, err)
+			}
+		}
+		if left := jobs.FilesLeftOut(ev.Data); len(left) > 0 {
+			s.runAction(actionCtx, action.Type, cancel, func() {
+				done(s.leaveFilesOut(actionCtx, ev.ProjectID, ev.Data["connector_id"], left))
+			})
+			return nil
+		}
 		items := ev.Data["items"]
 		pushID := ev.Data["push_id"]
 		wsSlug := ev.Data["workspace_slug"]
 		if items == "" || pushID == "" {
 			cancel()
+			done(nil)
 			return nil
 		}
 		itemNames := strings.Split(items, ",")
 		s.runAction(actionCtx, action.Type, cancel, func() {
-			s.triggerAutoExtract(actionCtx, ev.ProjectID, itemNames, pushID, wsSlug, stepID)
+			if s.triggerAutoExtract(actionCtx, ev.ProjectID, itemNames, pushID, wsSlug, stepID) == 0 {
+				done(nil)
+			}
 		})
 
 	case "notify":
@@ -616,46 +643,31 @@ func (s *Server) extractionOverUsageLimit(ctx context.Context, workspaceID strin
 // is refused once, in one line, and each file is held (jobs.HeldExtractionStore)
 // so the next trigger that finds the limit lifted does the work. A file is held
 // once however often it is pushed meanwhile.
-func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemNames []string, pushID, wsSlug, stepID string) {
+//
+// It returns how many jobs it started.
+func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemNames []string, pushID, wsSlug, stepID string) int {
 	if s.ExtractionJobStore == nil || s.ExtractionQueue == nil || s.ContentStore == nil {
-		return
+		return 0
 	}
 
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
 		slog.Info("auto-extract: failed to load project", "id", projectID, "error", err)
-		return
+		return 0
 	}
 
-	// Check opt-out.
-	if proj.Properties != nil && proj.Properties["auto_extract"] == "false" {
-		return
+	if !readsNewContent(proj) {
+		return 0
 	}
-
-	locale := string(proj.DefaultSourceLanguage)
-	model := "gpt-4o-mini"
-	if proj.Properties != nil && proj.Properties["extraction_model"] != "" {
-		model = proj.Properties["extraction_model"]
+	shared := s.extractionJob(ctx, proj, pushID)
+	if wsSlug != "" {
+		shared.WorkspaceSlug = wsSlug
 	}
-
-	if wsSlug == "" {
-		wsSlug = "_anon"
-	}
-
+	wsSlug = shared.WorkspaceSlug
 	newJob := func(itemName string) *jobs.ExtractionJob {
-		return &jobs.ExtractionJob{
-			ID:            id.New(),
-			WorkspaceSlug: wsSlug,
-			// The abuse cap and the credit deduction both go by the id.
-			WorkspaceID: proj.WorkspaceID,
-			ProjectID:   projectID,
-			ItemName:    itemName,
-			Locale:      locale,
-			PushID:      pushID,
-			StepID:      stepID,
-			Model:       model,
-			Status:      jobs.ExtractionStatusQueued,
-		}
+		job := *shared
+		job.ID, job.ItemName, job.StepID = id.New(), itemName, stepID
+		return &job
 	}
 	holder, _ := s.ExtractionJobStore.(jobs.HeldExtractionStore)
 
@@ -680,7 +692,7 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 		}
 		slog.Warn("extraction jobs: skipped, workspace over its AI usage limit",
 			"workspace", wsSlug, "project", projectID, "skipped", len(itemNames), "newly_held", held)
-		return
+		return 0
 	}
 
 	var jobIDs []string
@@ -734,6 +746,21 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 		} else if s.stepCompletionTracker != nil {
 			s.stepCompletionTracker.TrackStep(stepID, "", true)
 		}
+	}
+	return len(jobIDs)
+}
+
+// extractionJob is what the extraction jobs of a push have in common.
+func (s *Server) extractionJob(ctx context.Context, proj *store.Project, pushID string) *jobs.ExtractionJob {
+	return &jobs.ExtractionJob{
+		WorkspaceSlug: cmp.Or(s.workspaceSlugOf(ctx, proj.WorkspaceID), "_anon"),
+		// The abuse cap and the credit deduction both go by the id.
+		WorkspaceID: proj.WorkspaceID,
+		ProjectID:   proj.ID,
+		Locale:      string(proj.DefaultSourceLanguage),
+		PushID:      pushID,
+		Model:       cmp.Or(proj.Properties["extraction_model"], "gpt-4o-mini"),
+		Status:      jobs.ExtractionStatusQueued,
 	}
 }
 

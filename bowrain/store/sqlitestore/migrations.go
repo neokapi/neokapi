@@ -1848,6 +1848,23 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     77,
+		Description: "when an import of a connector last completed",
+		// Mirrors bowrain/store/migrations.go version 125.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			if err := addMissingColumns(ctx, tx, "connector_configs", []string{
+				"imported_at TEXT NOT NULL DEFAULT ''",
+			}); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE connector_configs SET imported_at = last_sync_at WHERE imported_at = ''`); err != nil {
+				return fmt.Errorf("mark synced connectors as imported: %w", err)
+			}
+			return nil
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	bstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	pgstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/ai/ner"
@@ -161,7 +162,12 @@ func (q *recordingReviewQueue) typed(kind string) []*ReviewQueueItem {
 // and the term the fake model reports.
 func newExtractionFixture(t *testing.T, blocks int) (bstore.ContentStore, string) {
 	t.Helper()
-	cs, err := pgstore.NewPostgresStoreFromDB(pgtest.NewTestDB(t))
+	return newExtractionFixtureOn(t, pgtest.NewTestDB(t), blocks)
+}
+
+func newExtractionFixtureOn(t *testing.T, db *storage.PgDB, blocks int) (bstore.ContentStore, string) {
+	t.Helper()
+	cs, err := pgstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
 
 	projectID := "extract-" + id.New()

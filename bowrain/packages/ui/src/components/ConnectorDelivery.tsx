@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { SimpleTooltip, When } from "@neokapi/ui-primitives";
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
 import type { ConnectorLastDelivery } from "../types/api";
@@ -63,7 +64,14 @@ function DeliveryOutcome({ delivery }: { delivery: ConnectorLastDelivery }) {
 }
 
 /** Where a connector stands: its last sync, what failed, and its last delivery. */
-export function ConnectorDelivery({ connector: c }: { connector: DeliveryConnectorStatus }) {
+export function ConnectorDelivery({
+  connector: c,
+  children,
+}: {
+  connector: DeliveryConnectorStatus;
+  /** What the page adds below, such as the files its syncs left unread. */
+  children?: ReactNode;
+}) {
   return (
     <div className="flex items-start gap-2 text-xs">
       <Plug className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
@@ -90,6 +98,7 @@ export function ConnectorDelivery({ connector: c }: { connector: DeliveryConnect
           </SimpleTooltip>
         )}
         {c.lastDelivery && <DeliveryOutcome delivery={c.lastDelivery} />}
+        {children}
       </div>
     </div>
   );

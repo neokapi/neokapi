@@ -229,10 +229,14 @@ func TestConnectorServiceFetch_TellsWhatItChanged(t *testing.T) {
 		}
 	}}, p.ID)
 	var told [][]string
-	svc.SetFetched(func(_ context.Context, _, projectID, stream string, changed []string) {
-		assert.Equal(t, p.ID, projectID)
-		assert.Equal(t, "main", stream)
-		told = append(told, changed)
+	var complete []bool
+	svc.SetFetched(func(_ context.Context, f Fetched) {
+		assert.Equal(t, "ws", f.WorkspaceID)
+		assert.Equal(t, "site", f.ConnectorID)
+		assert.Equal(t, p.ID, f.ProjectID)
+		assert.Equal(t, "main", f.Stream)
+		told = append(told, f.Changed)
+		complete = append(complete, f.Complete)
 	})
 	fetch := func() error {
 		_, err := svc.Fetch(ctx, "ws", "site", p.ID, connector.FetchOptions{})
@@ -246,4 +250,17 @@ func TestConnectorServiceFetch_TellsWhatItChanged(t *testing.T) {
 	home = "Welcome back"
 	require.NoError(t, fetch())
 	assert.Equal(t, [][]string{{"pages/home"}, {"pages/pricing"}, nil, {"pages/home"}}, told)
+	assert.Equal(t, []bool{false, true, true, true}, complete, "the first one failed partway")
+
+	// A sync returns the names, for the event of the caller, and tells no one.
+	home = "Welcome home"
+	read, changed, err := svc.Sync(ctx, "ws", "site", p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 3, read)
+	assert.Equal(t, []string{"pages/home"}, changed)
+	assert.Len(t, told, 4)
+	home, cs.refuse = "Hello", "pages/pricing"
+	_, changed, err = svc.Sync(ctx, "ws", "site", p.ID)
+	require.Error(t, err)
+	assert.Equal(t, []string{"pages/home"}, changed)
 }

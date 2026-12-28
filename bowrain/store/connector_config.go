@@ -70,6 +70,10 @@ type ConnectorConfig struct {
 	// LastDelivery is how the last delivery of a project's translations through
 	// this connector went (SetLastDelivery), or nil before the first.
 	LastDelivery *ConnectorLastDelivery
+	// ImportedAt is when an import of all content of the connector last
+	// completed (SetImported). It is zero before the first one, and again after
+	// a change of the repository or of the project (sameContent).
+	ImportedAt time.Time
 }
 
 // SecretsNeeded is an UnreadableSecretError for a connector that needs its
@@ -211,9 +215,10 @@ func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig)
 	// ON CONFLICT / RETURNING differences between PostgreSQL and SQLite).
 	if rowExists {
 		if _, err := s.db.ExecContext(ctx,
-			`UPDATE connector_configs SET type=$1, name=$2, config=$3, updated_at=$4
-			 WHERE workspace_id=$5 AND id=$6`,
-			cfg.Type, cfg.Name, configJSON, now, cfg.WorkspaceID, cfg.ID); err != nil {
+			`UPDATE connector_configs SET type=$1, name=$2, config=$3, updated_at=$4,
+			        imported_at = CASE WHEN $5 THEN imported_at ELSE '' END
+			 WHERE workspace_id=$6 AND id=$7`,
+			cfg.Type, cfg.Name, configJSON, now, sameContent(existingSealed, toStore), cfg.WorkspaceID, cfg.ID); err != nil {
 			return ConnectorConfig{}, fmt.Errorf("update connector config: %w", err)
 		}
 	} else {
@@ -327,7 +332,7 @@ func (s *ConnectorConfigStore) Get(ctx context.Context, workspaceID, configID st
 		fn(&o)
 	}
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery
+		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery, imported_at
 		 FROM connector_configs WHERE workspace_id=$1 AND id=$2`, workspaceID, configID)
 	cfg, err := s.scan(row, o.redact)
 	if err == nil && !o.redact {
@@ -343,7 +348,7 @@ func (s *ConnectorConfigStore) Get(ctx context.Context, workspaceID, configID st
 // REDACTED, the read that backs the connectors listing. Never returns secrets.
 func (s *ConnectorConfigStore) List(ctx context.Context, workspaceID string) ([]ConnectorConfig, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery
+		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery, imported_at
 		 FROM connector_configs WHERE workspace_id=$1 ORDER BY name, id`, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list connector configs: %w", err)
@@ -358,7 +363,7 @@ func (s *ConnectorConfigStore) List(ctx context.Context, workspaceID string) ([]
 // blank and listed in UnreadableSecrets, so that it holds up no other.
 func (s *ConnectorConfigStore) ListAll(ctx context.Context) ([]ConnectorConfig, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery
+		`SELECT id, workspace_id, type, name, config, created_at, updated_at, last_sync_at, last_error, last_delivery, imported_at
 		 FROM connector_configs ORDER BY workspace_id, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list all connector configs: %w", err)
@@ -380,6 +385,23 @@ func (s *ConnectorConfigStore) TouchLastSync(ctx context.Context, workspaceID, c
 		return fmt.Errorf("touch connector last_sync_at: %w", err)
 	}
 	return nil
+}
+
+// SetImported is TouchLastSync for an import of all content of the connector.
+func (s *ConnectorConfigStore) SetImported(ctx context.Context, workspaceID, configID string, t time.Time) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE connector_configs SET last_sync_at=$1, imported_at=$1, last_error='' WHERE workspace_id=$2 AND id=$3`,
+		t.UTC().Format(time.RFC3339), workspaceID, configID)
+	if err != nil {
+		return fmt.Errorf("set connector imported_at: %w", err)
+	}
+	return nil
+}
+
+// sameContent reports whether two configs of a connector bring the same content
+// to the same project.
+func sameContent(a, b map[string]string) bool {
+	return a["project_id"] == b["project_id"] && publicAddress(a["repo"]) == publicAddress(b["repo"])
 }
 
 // SetLastError records a sync failure on a connector, scoped to the workspace.
@@ -469,8 +491,8 @@ func (s *ConnectorConfigStore) scanRows(rows *sql.Rows, redact bool) ([]Connecto
 // blank and listed in UnreadableSecrets either way.
 func (s *ConnectorConfigStore) scan(sc storage.Scanner, redact bool) (ConnectorConfig, error) {
 	var cfg ConnectorConfig
-	var configJSON, createdStr, updatedStr, lastSyncStr, lastDelivery string
-	err := sc.Scan(&cfg.ID, &cfg.WorkspaceID, &cfg.Type, &cfg.Name, &configJSON, &createdStr, &updatedStr, &lastSyncStr, &cfg.LastError, &lastDelivery)
+	var configJSON, createdStr, updatedStr, lastSyncStr, lastDelivery, importedStr string
+	err := sc.Scan(&cfg.ID, &cfg.WorkspaceID, &cfg.Type, &cfg.Name, &configJSON, &createdStr, &updatedStr, &lastSyncStr, &cfg.LastError, &lastDelivery, &importedStr)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ConnectorConfig{}, ErrConnectorConfigNotFound
 	}
@@ -492,6 +514,11 @@ func (s *ConnectorConfigStore) scan(sc storage.Scanner, redact bool) (ConnectorC
 	if lastSyncStr != "" {
 		if cfg.LastSyncAt, perr = time.Parse(time.RFC3339, lastSyncStr); perr != nil {
 			return ConnectorConfig{}, fmt.Errorf("connector config %s: parse last_sync_at: %w", cfg.ID, perr)
+		}
+	}
+	if importedStr != "" {
+		if cfg.ImportedAt, perr = time.Parse(time.RFC3339, importedStr); perr != nil {
+			return ConnectorConfig{}, fmt.Errorf("connector config %s: parse imported_at: %w", cfg.ID, perr)
 		}
 	}
 	if lastDelivery != "" {

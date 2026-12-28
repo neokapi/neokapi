@@ -74,7 +74,7 @@ func newIngestFetcher(cs store.ContentStore, configs *bstore.ConnectorConfigStor
 
 // workerConnectorFetcher satisfies jobs.ConnectorFetcher: it instantiates the
 // connector from its persisted (decrypted) config on first use, then delegates
-// to ConnectorService.Fetch — the exact fetch+store the server runs. Instances
+// to ConnectorService.Sync, the exact fetch and store the server runs. Instances
 // are cached by the service across jobs; a config edit lands on the next
 // process (matching the server, where an update re-instantiates via its own
 // handler — the worker's cache is refreshed below on every job to keep the two
@@ -84,7 +84,7 @@ type workerConnectorFetcher struct {
 	configs *bstore.ConnectorConfigStore
 }
 
-func (f *workerConnectorFetcher) Fetch(ctx context.Context, workspaceID, connectorID, projectID string, opts platconn.FetchOptions) ([]*platconn.ContentItem, error) {
+func (f *workerConnectorFetcher) Sync(ctx context.Context, workspaceID, connectorID, projectID string) (int, []string, error) {
 	// Re-instantiate from the persisted config on every job: an ingest is a
 	// clone/pull anyway, so constructor cost is noise, and it guarantees the
 	// job always runs against the config as currently stored (secrets edits,
@@ -95,10 +95,10 @@ func (f *workerConnectorFetcher) Fetch(ctx context.Context, workspaceID, connect
 			// Fall back to a live instance if one exists (in-memory-only
 			// deployments); otherwise surface the lookup failure.
 			if _, lerr := f.svc.Connector(ctx, workspaceID, connectorID); lerr == nil {
-				return f.svc.Fetch(ctx, workspaceID, connectorID, projectID, opts)
+				return f.svc.Sync(ctx, workspaceID, connectorID, projectID)
 			}
 		}
-		return nil, err
+		return 0, nil, err
 	}
 	config := map[string]string{}
 	maps.Copy(config, cfg.Config)
@@ -107,9 +107,9 @@ func (f *workerConnectorFetcher) Fetch(ctx context.Context, workspaceID, connect
 	config["id"] = cfg.ID
 	_ = f.svc.RemoveConnector(workspaceID, cfg.ID)
 	if _, err := f.svc.AddConnector(workspaceID, cfg.Type, config); err != nil {
-		return nil, err
+		return 0, nil, err
 	}
-	return f.svc.Fetch(ctx, workspaceID, connectorID, projectID, opts)
+	return f.svc.Sync(ctx, workspaceID, connectorID, projectID)
 }
 
 // Assert the fetcher satisfies the worker dependency at compile time.

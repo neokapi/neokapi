@@ -424,6 +424,7 @@ collections.updated_at timestamp with time zone NOT NULL DEFAULT now()
 connector_configs.config text NOT NULL DEFAULT '{}'::text
 connector_configs.created_at text NOT NULL DEFAULT ''::text
 connector_configs.id text NOT NULL
+connector_configs.imported_at text NOT NULL DEFAULT ''::text
 connector_configs.last_delivery text NOT NULL DEFAULT ''::text
 connector_configs.last_error text NOT NULL DEFAULT ''::text
 connector_configs.last_sync_at text NOT NULL DEFAULT ''::text
@@ -651,6 +652,7 @@ event_claims.reported_at timestamp with time zone NULL
 event_claims.settled_at timestamp with time zone NULL
 extraction_jobs.attempts integer NOT NULL DEFAULT 0
 extraction_jobs.claim_epoch bigint NOT NULL DEFAULT 0
+extraction_jobs.connector_id text NOT NULL DEFAULT ''::text
 extraction_jobs.created_at timestamp with time zone NOT NULL DEFAULT now()
 extraction_jobs.done_blocks integer NOT NULL DEFAULT 0
 extraction_jobs.error text NOT NULL DEFAULT ''::text
@@ -2232,6 +2234,7 @@ CREATE INDEX idx_extraction_jobs_project ON public.extraction_jobs USING btree (
 CREATE INDEX idx_extraction_jobs_push_id ON public.extraction_jobs USING btree (push_id)
 CREATE INDEX idx_extraction_jobs_scope_processing ON public.extraction_jobs USING btree (project_id, item_name, locale) WHERE (status = 'processing'::text)
 CREATE INDEX idx_extraction_jobs_status ON public.extraction_jobs USING btree (status)
+CREATE INDEX idx_extraction_scanned_blocks_text ON public.extraction_scanned_blocks USING btree (project_id, settings, "right"(block_key, 64))
 CREATE INDEX idx_flow_definitions_project ON public.flow_definitions USING btree (project_id, name)
 CREATE INDEX idx_forge_installations_ws ON public.forge_installations USING btree (workspace_id)
 CREATE INDEX idx_group_bindings_group ON public.group_role_bindings USING btree (group_id)
@@ -2490,6 +2493,7 @@ CREATE UNIQUE INDEX idx_collections_default ON public.collections USING btree (p
 CREATE UNIQUE INDEX idx_connector_deliveries_running ON public.connector_deliveries USING btree (workspace_id, connector_id) WHERE (state = 'running'::text)
 CREATE UNIQUE INDEX idx_convergence_runs_one_active_stream ON public.convergence_runs USING btree (project_id, stream) WHERE (state = 'running'::text)
 CREATE UNIQUE INDEX idx_extraction_jobs_held_once ON public.extraction_jobs USING btree (project_id, item_name, locale) WHERE (status = 'held'::text)
+CREATE UNIQUE INDEX idx_extraction_jobs_left_out_once ON public.extraction_jobs USING btree (project_id, item_name, locale) WHERE (status = 'left_out'::text)
 CREATE UNIQUE INDEX idx_extraction_jobs_queued_once ON public.extraction_jobs USING btree (project_id, item_name, locale) WHERE (status = 'queued'::text)
 CREATE UNIQUE INDEX idx_items_id ON public.items USING btree (project_id, stream, id)
 CREATE UNIQUE INDEX idx_items_stream_name ON public.items USING btree (project_id, stream, name)

@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/edit"
+	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -157,6 +158,8 @@ func (s *Server) forgeIngest(ctx context.Context, cfg bstore.ConnectorConfig, ev
 				Repo:        ev.RepoPath,
 				Branch:      ev.Branch,
 				Source:      source,
+				SyncID:      id.New(),
+				FirstImport: cfg.ImportedAt.IsZero(),
 			})
 		})
 	}()

@@ -10,6 +10,7 @@ import {
   AnalyticsEvents,
   ConnectorDelivery,
   FeedView,
+  FilesNotRead,
   FirstRun,
   LanguageStanding,
   ProjectFormDialog,
@@ -417,7 +418,16 @@ function Delivery({ ws, projectId, stream }: ScreensScope) {
                   lastError: errors[errors.length - 1],
                   lastDelivery: status?.lastDelivery,
                 }}
-              />
+              >
+                {!!status?.filesNotRead && (
+                  <FilesNotRead
+                    workspaceSlug={ws}
+                    projectId={projectId}
+                    connectorId={c.id}
+                    files={status.filesNotRead}
+                  />
+                )}
+              </ConnectorDelivery>
             </li>
           );
         })}

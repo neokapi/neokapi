@@ -422,7 +422,12 @@ After its first delivery, a connector to a repository has `last_delivery` in its
 status: `at`, `outcome` (`opened`, `updated`, `unchanged` or `failed`), the number of
 `files` added or changed, the number `left_out`, and the first few of those as
 `left_out_paths`. The files are those of the project in `project_id`. `last_delivery`
-is absent once the connector is bound to another project.
+is absent once the connector is bound to another project. `files_not_read` is the number
+of files its syncs stored that are
+[not read for names and terms](/server/connectors/github#names-and-terms), and is absent
+when there are none. `POST …/<project>/extraction/read` with `connector_id` and `files`, the
+highest number of files to read, starts the reading. It takes the permission `translate`
+in the project, and returns `files` started and `files_not_read` left.
 [GitHub and GitLab](/server/connectors/github) has the delivery routes.
 
 ### Flows and automation {#flows-and-automation}

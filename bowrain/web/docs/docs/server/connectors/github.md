@@ -44,6 +44,26 @@ The reason is on the connector, under **Connections** in **Settings**.
 When you add rules to a project that is already connected, the next sync stops. What
 earlier syncs stored stays in the project until you delete it.
 
+### Names and terms in the files {#names-and-terms}
+
+After a sync, an AI reads the files that changed and suggests the names and terms it
+finds, as after `kapi push`. This uses [credits](/server/billing-and-credits#what-consumes-credits),
+or your own AI key. A file you moved without changing its text is not read again.
+
+Two kinds of sync wait for you, because they can bring a lot of files at once:
+
+- the first import of a repository, whatever its size
+- a sync in which more than 50 files changed, such as after you added a folder to `patterns`
+
+The files are stored, and runs work with them as usual. **Delivery** on the project's
+**Home** shows how many files are not read for names and terms, and so does the
+connector under **Connections** in **Settings**. Press **Read them** to start. You see
+the number of files again before anything is spent. You need to be allowed to
+[translate in the project](/server/permissions).
+
+A file that changes later is read then, also if you never started the others. After a
+sync that failed, you can start the reading once a sync succeeds.
+
 ## What a delivery writes {#what-a-delivery-writes}
 
 Each translated file is a copy of its source file on the branch, with the

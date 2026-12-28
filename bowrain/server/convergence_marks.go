@@ -31,7 +31,8 @@ func (o *convergenceOrchestrator) markWork(ctx context.Context, projectID, strea
 }
 
 // pushWork is the work a push event marks: each item it changed in every
-// language, or every item when it names none (a forge ingest).
+// language, or every item without a list: a sync of a repository that changed
+// nothing, or whose files are left out of what starts by itself (jobs.LeavesOut).
 func pushWork(data map[string]string) []bstore.WorkMark {
 	var marks []bstore.WorkMark
 	for item := range strings.SplitSeq(data["items"], ",") {

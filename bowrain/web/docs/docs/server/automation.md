@@ -59,7 +59,7 @@ An upload, a fetch from a website or a design, and the end of a flow start no ru
 | Action | What it does |
 | --- | --- |
 | **run flow** | Runs a [flow](#flows) over the project's content, and saves the results |
-| **auto translate** | Drafts the files of a push in every language. It needs a trigger that is a push |
+| **auto translate** | Drafts the files of a push in every language. It needs a trigger that is a push. After a sync of a [connected repository](/server/connectors/github) it does nothing: the project's setting for new content applies there |
 | **create review tasks** | Opens a review task for each language in which something waits |
 | **create source review** | Opens a task to review the original |
 | **notify** | Notifies the project's members in the app |

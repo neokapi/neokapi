@@ -442,10 +442,12 @@ const maxConnectorStatusBatch = 100
 
 // ConnectorStatusResponse is a connector's sync state, and how the last
 // delivery of its project's translations went. last_delivery is absent before
-// the first one.
+// the first one. files_not_read is how many files its syncs stored that are not
+// read for names and terms until a person starts it, absent when there are none.
 type ConnectorStatusResponse struct {
 	venueconn.SyncStatus
 	LastDelivery *bstore.ConnectorLastDelivery `json:"last_delivery,omitempty"`
+	FilesNotRead int                           `json:"files_not_read,omitempty"`
 }
 
 // ConnectorStatusBatchResponse answers the batched connector-status read.
@@ -530,7 +532,16 @@ func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe
 			cfg = &got
 		}
 	}
+	status, err := s.connectorSyncState(ctx, wsID, connID, cfg, probe)
+	if err == nil && cfg != nil {
+		status.FilesNotRead = s.filesLeftOut(ctx, *cfg)
+	}
+	return status, err
+}
 
+// connectorSyncState is connectorStatus without the files its syncs left out.
+// cfg is the connector's stored row, or nil without one.
+func (s *Server) connectorSyncState(ctx context.Context, wsID, connID string, cfg *bstore.ConnectorConfig, probe bool) (*ConnectorStatusResponse, error) {
 	if cfg != nil && (!probe || cfg.SecretsNeeded() != nil) {
 		return storedConnectorStatus(connID, cfg), nil
 	}
@@ -606,6 +617,17 @@ func (s *Server) touchConnectorLastSync(ctx context.Context, wsID, connID string
 	}
 	if err := s.ConnectorConfigStore.TouchLastSync(ctx, wsID, connID, time.Now().UTC()); err != nil {
 		slog.WarnContext(ctx, "record connector last-sync", "connector", connID, "error", err)
+	}
+}
+
+// setConnectorImported is touchConnectorLastSync for a fetch of all content of
+// the connector.
+func (s *Server) setConnectorImported(ctx context.Context, wsID, connID string) {
+	if s.ConnectorConfigStore == nil {
+		return
+	}
+	if err := s.ConnectorConfigStore.SetImported(ctx, wsID, connID, time.Now().UTC()); err != nil {
+		slog.WarnContext(ctx, "record connector import", "connector", connID, "error", err)
 	}
 }
 

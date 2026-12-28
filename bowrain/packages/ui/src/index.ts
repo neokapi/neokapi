@@ -274,6 +274,7 @@ export type {
 export { PreProcessSurface } from "./components/PreProcessSurface";
 export { ShipStateBadge, type ShipStateBadgeProps } from "./components/ShipStateBadge";
 export { ConnectorDelivery, type DeliveryConnectorStatus } from "./components/ConnectorDelivery";
+export { FilesNotRead, type FilesNotReadProps } from "./components/FilesNotRead";
 export { TargetEditor } from "./components/TargetEditor";
 export type {
   TargetEditorProps,

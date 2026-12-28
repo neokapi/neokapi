@@ -35,6 +35,9 @@ type ExtractionScanStore interface {
 	// the file's keys that are not in current, so the record holds the
 	// file's present blocks and no history.
 	MarkBlocksScanned(ctx context.Context, projectID, itemName, settings string, scanned, current []string) error
+	// FileWithTexts returns another file of the project in which an extraction
+	// under settings has read the text of every one of keys, or "".
+	FileWithTexts(ctx context.Context, projectID, itemName, settings string, keys []string) (string, error)
 	// RecordSkippedBlocks sets how many blocks the job did not send to the
 	// model because they had been read already.
 	RecordSkippedBlocks(ctx context.Context, id string, skipped int) error
