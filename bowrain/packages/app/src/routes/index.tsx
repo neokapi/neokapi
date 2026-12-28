@@ -917,10 +917,14 @@ const settingsBillingRoute = createRoute({
   path: "billing",
   // `?plan` pre-selects a plan when the user arrives from a landing CTA
   // (via the index route's plan passthrough) so that one click subscribes to it.
-  // `?payment` is the payment form that a bank sent the owner back from.
-  validateSearch: (search: Record<string, unknown>): { plan?: IntendedPlan; payment?: string } => ({
+  // `?payment` is the payment form that a bank sent the owner back from, and `?card`
+  // is the form for a new card.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { plan?: IntendedPlan; payment?: string; card?: string } => ({
     plan: searchPlan(search.plan),
     payment: typeof search.payment === "string" ? search.payment : undefined,
+    card: typeof search.card === "string" ? search.card : undefined,
   }),
   pendingComponent: SettingsSkeleton,
   component: lazyRoute(() => import("./workspace/settings-billing"), "SettingsBillingRoute"),

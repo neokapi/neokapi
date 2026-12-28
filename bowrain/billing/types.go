@@ -15,7 +15,7 @@ type Subscription struct {
 	CurrentPeriodStart   time.Time  `json:"current_period_start,omitzero"`
 	CurrentPeriodEnd     time.Time  `json:"current_period_end,omitzero"`
 	CancelAt             *time.Time `json:"cancel_at,omitempty"`
-	// TrialEndsAt is set only for the local, card-free Pro trial (SetupTrial):
+	// TrialEndsAt is set only for the local, card-free trial (StartTrial):
 	// it is the deadline the TrialSweeper downgrades on. Any Stripe-driven
 	// subscription write clears it — once a real subscription exists, the trial
 	// is over regardless of how much of it was left.

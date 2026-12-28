@@ -150,7 +150,7 @@ func (c *StripeClient) AccountOf(ctx context.Context, customerID, currentID stri
 	}
 	state := stripeSubscription(sub)
 	account := Account{
-		Card: cardOf(sub.DefaultPaymentMethod),
+		Card: cardOf(chargedCard(sub)),
 		Subscription: &AccountSubscription{
 			Plan:      state.Plan,
 			Status:    string(state.Status),
@@ -158,9 +158,6 @@ func (c *StripeClient) AccountOf(ctx context.Context, customerID, currentID stri
 			PeriodEnd: state.PeriodEnd,
 			CancelAt:  state.CancelAt,
 		},
-	}
-	if account.Card == nil && sub.Customer != nil && sub.Customer.InvoiceSettings != nil {
-		account.Card = cardOf(sub.Customer.InvoiceSettings.DefaultPaymentMethod)
 	}
 	out := account.Subscription
 	if len(sub.Items.Data) > 0 && sub.Items.Data[0].Price != nil {
@@ -247,6 +244,21 @@ func (c *StripeClient) customerAccount(ctx context.Context, customerID string) (
 		account.Card = cardOf(cust.InvoiceSettings.DefaultPaymentMethod)
 	}
 	return account, nil
+}
+
+// chargedCard returns the payment method that pays the invoices of a subscription.
+// After a change of the card the subscription still has the id of the one from
+// before, which is detached from the customer, and the default of the customer
+// pays.
+func chargedCard(sub *stripe.Subscription) *stripe.PaymentMethod {
+	own := sub.DefaultPaymentMethod
+	if own != nil && own.Customer != nil {
+		return own
+	}
+	if sub.Customer != nil && sub.Customer.InvoiceSettings != nil && sub.Customer.InvoiceSettings.DefaultPaymentMethod != nil {
+		return sub.Customer.InvoiceSettings.DefaultPaymentMethod
+	}
+	return own
 }
 
 func cardOf(pm *stripe.PaymentMethod) *PaymentCard {

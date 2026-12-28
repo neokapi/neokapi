@@ -56,12 +56,6 @@ const (
 	teamLookupKey       = "bowrain_team_monthly_seat"
 	creditPackLookupKey = "bowrain_credit_pack"
 
-	// Dollar amounts live in Stripe (DECISIONS L4) — which means this tool is the
-	// one place in the repo that states them, because it is the thing that puts
-	// them into Stripe. Team $20/seat/mo, credit pack $5.
-	teamPerSeatCents     = 2000
-	creditPackPriceCents = 500
-
 	meterEventName = "ai_token_usage"
 
 	// taxCode is Stripe's code for software as a service for a business.
@@ -126,7 +120,7 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 	teamPrice, err := ensurePrice(ctx, sc, priceSpec{
 		lookupKey: teamLookupKey,
 		product:   teamProduct,
-		cents:     teamPerSeatCents,
+		cents:     billing.PriceCents[billing.PlanTeam],
 		recurring: true,
 		metadata:  map[string]string{"bowrain_plan": string(billing.PlanTeam)},
 	})
@@ -136,7 +130,7 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 	packPrice, err := ensurePrice(ctx, sc, priceSpec{
 		lookupKey: creditPackLookupKey,
 		product:   packProduct,
-		cents:     creditPackPriceCents,
+		cents:     billing.CreditPackPriceCents,
 		recurring: false,
 		// The pack's credit size is the server's constant (billing.CreditPackCredits);
 		// stamping it here keeps the Stripe object self-describing for whoever reads

@@ -96,38 +96,36 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 		}
 	}
 
-	// Every new workspace receives its one-time trial credit grant (idempotent,
-	// once per workspace, ever): the AI credits it lives on until it converts
-	// to a paid plan with a monthly allowance.
-	billing.EnsureTrialGrant(ctx, s.BillingStore, w.ID)
-
-	// Set up the trial for new workspaces using the ctrl-managed new-workspace
-	// defaults (plan + trial length), so an admin can change them without a
-	// redeploy. Falls back to the product defaults (Team, 14 days) when unset.
-	// The trial grants plan FEATURES only; its credits are the grant above.
-	var planSyncer billing.WorkspacePlanSyncer
-	if s.AuthStore != nil {
-		planSyncer = s.planSyncer()
-	}
-	billing.SetupTrialWith(ctx, s.BillingStore, w.ID,
-		billing.Plan(s.PlatformConfig.DefaultPlan()), s.PlatformConfig.TrialDays(), planSyncer)
-
-	// The trial is local and card-free, so it never surfaces as a Stripe
-	// webhook. This call site is where trial_started is known (epic 018).
-	if s.BillingStore != nil {
-		props := analytics.Props(w.ID, "")
-		props["plan"] = s.PlatformConfig.DefaultPlan()
-		props["trial_days"] = s.PlatformConfig.TrialDays()
-		s.trackEvent(userID, analytics.EventTrialStarted, props)
-	}
-
-	// Re-read workspace to reflect synced plan in the response.
-	if updated, err := s.AuthStore.GetWorkspace(ctx, w.ID); err == nil {
-		w = updated
-	}
+	w = s.startPlan(ctx, userID, w)
 	w.Role = platauth.RoleOwner
 
 	return c.JSON(http.StatusCreated, w)
+}
+
+// startPlan gives a new workspace its one-time credits, and its trial when it is
+// the first workspace of the account userID. It returns the workspace with its
+// plan.
+func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Workspace) *platauth.Workspace {
+	if s.BillingStore == nil {
+		return w
+	}
+	billing.EnsureTrialGrant(ctx, s.BillingStore, w.ID)
+	trial := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
+	if !billing.StartTrial(ctx, s.BillingStore, userID, w.ID, trial, s.planSyncer()) {
+		return w
+	}
+	// Stripe has no trial of ours, so no webhook reports its start.
+	props := analytics.Props(w.ID, "")
+	props["plan"] = string(trial.Plan)
+	props["trial_days"] = trial.Days
+	s.trackEvent(userID, analytics.EventTrialStarted, props)
+
+	updated, err := s.AuthStore.GetWorkspace(ctx, w.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "read a workspace after the start of its trial", "id", w.ID, "error", err)
+		return w
+	}
+	return updated
 }
 
 func (s *Server) HandleListWorkspaces(c *echo.Context) error {

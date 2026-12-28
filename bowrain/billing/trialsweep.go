@@ -22,12 +22,11 @@ type TrialSweepStore interface {
 	RecordBillingEvent(ctx context.Context, event *BillingEvent) error
 }
 
-// TrialSweeper ends local Pro trials that have run out.
+// TrialSweeper ends local trials that have run out.
 //
 // Nothing else can end them: the trial is card-free, so there is no Stripe
 // subscription whose lifecycle events would downgrade the workspace. Without
-// this loop every signup keeps Pro limits forever, which is precisely the
-// state the platform was in before epic 005.
+// this loop every signup keeps the limits of the trial's plan forever.
 //
 // A trial that converts needs no sweeping — the checkout webhook overwrites plan
 // and status, and clears trial_ends_at, so the row no longer matches.

@@ -106,9 +106,13 @@ export function SettingsBillingRoute() {
   const desktop = platform.kind === "desktop";
 
   // The payment form that a bank sent the owner back from.
-  const search = useSearch({ strict: false }) as { payment?: unknown };
+  const search = useSearch({ strict: false }) as { payment?: string; card?: string };
   const [returnedForm] = useState(
-    typeof search.payment === "string" && search.payment ? search.payment : undefined,
+    search.card
+      ? { id: search.card, card: true }
+      : search.payment
+        ? { id: search.payment, card: false }
+        : undefined,
   );
 
   const [overview, setOverview] = useState<BillingOverview | null>(null);
@@ -230,7 +234,7 @@ export function SettingsBillingRoute() {
     if (!returnedForm) return;
     void navigate({
       to: ".",
-      search: (prev: Record<string, unknown>) => ({ ...prev, payment: undefined }),
+      search: (prev: Record<string, unknown>) => ({ ...prev, payment: undefined, card: undefined }),
       replace: true,
     });
   }, [navigate, returnedForm]);
@@ -246,11 +250,12 @@ export function SettingsBillingRoute() {
       pay: () => api.billingPayInvoice(ws),
       openForm: (request) =>
         // Stripe replaces the text in braces with the id of the form.
-        api.billingOpenPayment(ws, request, `${page}?payment={CHECKOUT_SESSION_ID}`),
+        api.billingOpenPayment(
+          ws,
+          request,
+          `${page}?${request.kind === "card" ? "card" : "payment"}={CHECKOUT_SESSION_ID}`,
+        ),
       finishForm: (id) => api.billingFinishPayment(ws, id),
-      openCardPage: async () => {
-        window.location.href = (await api.billingOpenCardPage(ws, page)).url;
-      },
       confirmWithBank: async (clientSecret) => {
         const { confirmPayment } = await import("@neokapi/ui/components/billing/stripe.ts");
         await confirmPayment(publishableKey, clientSecret);

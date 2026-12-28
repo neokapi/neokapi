@@ -53,7 +53,6 @@ const actions: BillingActions = {
   pay: fn(done),
   openForm: fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
   finishForm: fn(done),
-  openCardPage: fn(async () => {}),
   confirmWithBank: fn(async () => {}),
   refresh: fn(async () => true),
   openStripe: fn(async () => {}),

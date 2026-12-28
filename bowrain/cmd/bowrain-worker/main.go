@@ -953,7 +953,7 @@ func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, w
 
 // buildTrialSweeper constructs the trial-expiry sweeper. Unlike the billing
 // hooks, it is NOT gated on Stripe: the trial is granted locally at workspace
-// creation on any Postgres deployment (billing.SetupTrial from the workspace
+// creation on any Postgres deployment (billing.StartTrial from the workspace
 // handler), so on a deployment that never provisions Stripe the trial would still
 // be handed out and would still never end. Whoever grants it must expire it.
 //

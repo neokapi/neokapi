@@ -426,8 +426,8 @@ func TestBillingAccount_CancelAndKeep(t *testing.T) {
 	assert.NotEqual(t, sub, w.buy(t, "team", 1, stripetest.CardWorks), "the workspace buys a new subscription")
 }
 
-// After a failed payment the plan stays while Stripe tries again. The owner pays
-// the invoice with the card that they add on Stripe's page.
+// After a failed payment the plan stays while Stripe tries again. A new card pays
+// the open invoice.
 func TestBillingAccount_FailedPayment(t *testing.T) {
 	w := newStripeWorkspace(t)
 	sub := w.buy(t, "team", 1, stripetest.CardWorks)
@@ -443,8 +443,7 @@ func TestBillingAccount_FailedPayment(t *testing.T) {
 	w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team","seats":4}`), http.StatusConflict, "an invoice is not paid")
 	w.rejected(t, w.call(t, http.MethodPost, "pay", ""), http.StatusPaymentRequired, "Your card was declined.")
 
-	w.newCard(t, sub, "mastercard", "4444")
-	assert.Equal(t, billing.PaymentDone, read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "pay", "")).Status)
+	assert.Equal(t, billing.PaymentDone, w.newCard(t, "mastercard", "4444").Status)
 
 	account = w.account(t)
 	assert.Equal(t, "active", account.Subscription.Status)
@@ -454,38 +453,135 @@ func TestBillingAccount_FailedPayment(t *testing.T) {
 	assert.Equal(t, "paid", w.invoices(t)[0].Status)
 }
 
-// newCard changes the card of a subscription as the owner does on Stripe's page.
-func (w *stripeWorkspace) newCard(t *testing.T, sub, brand, last4 string) {
+// newCard changes the card of the workspace in the page.
+func (w *stripeWorkspace) newCard(t *testing.T, brand, last4 string) billing.PaymentOutcome {
 	t.Helper()
-	page := read[struct {
-		URL string `json:"url"`
-	}](t, w.call(t, http.MethodPost, "card", `{"return_url":"https://app.test/billing"}`))
-	assert.Contains(t, page.URL, "billing.stripe.com")
-	card := w.stripe.AddCard(w.stripe.Get(sub)["customer"].(string), brand, last4, stripetest.CardWorks)
-	w.stripe.Update(sub, stripetest.Object{"default_payment_method": card})
+	return read[billing.PaymentOutcome](t, w.finish(t, w.enterCard(t, brand, last4, stripetest.CardWorks)))
 }
 
-// The card is changed on Stripe's page, which has only that change and then leads
-// back. A planned change stays.
+// enterCard completes the form for a new card, which then has a result for each
+// payment, and returns the form's id. The page has not reported it to the server.
+func (w *stripeWorkspace) enterCard(t *testing.T, brand, last4 string, card stripetest.CardResult) string {
+	t.Helper()
+	form := w.openForm(t, `{"kind":"card","return_url":"https://app.test/billing"}`)
+	require.True(t, w.stripe.Pay(form.ID, brand, last4, stripetest.CardWorks))
+	intent := w.stripe.Get(w.stripe.Get(form.ID)["setup_intent"].(string))
+	w.stripe.Update(intent["payment_method"].(string), stripetest.Object{"test_result": string(card)})
+	return form.ID
+}
+
+// changes returns what the requests changed in Stripe since a request.
+func (w *stripeWorkspace) changesSince(n int) []string {
+	var paths []string
+	for _, r := range w.stripe.Requests()[n:] {
+		paths = append(paths, r.Path)
+	}
+	return paths
+}
+
+// A new card pays from then on, also a change that is planned. Stripe charges the
+// card of the subscription until the customer no longer has it, so that card is
+// detached after the new one is the customer's default.
 func TestBillingAccount_NewCard(t *testing.T) {
 	w := newStripeWorkspace(t)
-	w.rejected(t, w.call(t, http.MethodPost, "card", `{"return_url":"https://app.test/billing"}`), http.StatusConflict, "no paid plan")
 	sub := w.buy(t, "team", 3, stripetest.CardWorks)
 	read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 2)))
+	customer := w.subscription(t).StripeCustomerID
+	first := w.stripe.Get(sub)["default_payment_method"].(string)
 
-	w.newCard(t, sub, "mastercard", "8431")
+	form := w.openForm(t, `{"kind":"card","return_url":"https://app.test/billing"}`)
+	session := w.stripe.Get(form.ID)
+	assert.Equal(t, "setup", session["mode"])
+	assert.Equal(t, "embedded_page", session["ui_mode"])
+	assert.Nil(t, session["managed_payments"], "Stripe has no seller for a form without a payment")
+	w.rejected(t, w.finish(t, form.ID), http.StatusConflict, "not complete")
+	assert.Equal(t, "4242", w.account(t).Card.Last4, "a form that is closed halfway changes nothing")
+	assert.Equal(t, customer, w.stripe.Get(first)["customer"])
 
-	page := lastRequest(t, w.stripe, "/v1/billing_portal/sessions")
-	assert.Equal(t, w.subscription(t).StripeCustomerID, page["customer"])
-	assert.Equal(t, stripetest.Object{
-		"type":             "payment_method_update",
-		"after_completion": stripetest.Object{"type": "redirect", "redirect": stripetest.Object{"return_url": "https://app.test/billing"}},
-	}, page["flow_data"])
+	require.True(t, w.stripe.Pay(form.ID, "mastercard", "8431", stripetest.CardWorks))
+	before := len(w.stripe.Requests())
+	assert.Equal(t, billing.PaymentDone, read[billing.PaymentOutcome](t, w.finish(t, form.ID)).Status)
+	assert.Equal(t, []string{"/v1/customers/" + customer, "/v1/payment_methods/" + first + "/detach"}, w.changesSince(before))
 	assert.Equal(t, "8431", w.account(t).Card.Last4)
 	assert.NotNil(t, w.account(t).Subscription.Scheduled)
+
+	before = len(w.stripe.Requests())
+	w.event(t, "evt_card", "checkout.session.completed", w.stripe.Get(form.ID))
+	w.event(t, "evt_card_again", "checkout.session.completed", w.stripe.Get(form.ID))
+	assert.Empty(t, w.changesSince(before), "the event of the form changes nothing after the page")
+
 	w.stripe.Renew(sub, stripetest.CardWorks)
+	assert.Equal(t, "paid", w.invoices(t)[0].Status)
 	assert.Equal(t, "8431", w.account(t).Card.Last4)
 	assert.Equal(t, 2, w.account(t).Subscription.Seats)
+
+	w.newCard(t, "visa", "1881")
+	assert.Equal(t, "1881", w.account(t).Card.Last4)
+	w.event(t, "evt_late", "checkout.session.completed", w.stripe.Get(form.ID))
+	assert.Equal(t, "1881", w.account(t).Card.Last4, "a late event for an earlier card changes nothing")
+}
+
+// The webhook event stores the new card when the owner closes the page after the
+// form.
+func TestBillingAccount_NewCardWithoutThePage(t *testing.T) {
+	w := newStripeWorkspace(t)
+	w.buy(t, "team", 1, stripetest.CardWorks)
+	id := w.enterCard(t, "mastercard", "8431", stripetest.CardWorks)
+	assert.Equal(t, "4242", w.account(t).Card.Last4)
+	w.event(t, "evt_card", "checkout.session.completed", w.stripe.Get(id))
+	assert.Equal(t, "8431", w.account(t).Card.Last4)
+}
+
+// The change of the card can stop between its two steps. The new card is then the
+// customer's default, the old one still pays and is shown, and the event completes
+// the change.
+func TestBillingAccount_NewCardStopsHalfway(t *testing.T) {
+	w := newStripeWorkspace(t)
+	sub := w.buy(t, "team", 1, stripetest.CardWorks)
+	detach := "POST /v1/payment_methods/" + w.stripe.Get(sub)["default_payment_method"].(string) + "/detach"
+	id := w.enterCard(t, "mastercard", "8431", stripetest.CardWorks)
+
+	w.stripe.Fail(detach, stripetest.Failure{Status: http.StatusBadGateway, Type: "api_error", Message: "try again"})
+	assert.Equal(t, http.StatusInternalServerError, w.finish(t, id).Code)
+	assert.Equal(t, "4242", w.account(t).Card.Last4, "the card that Stripe charges")
+
+	w.stripe.Fail(detach, stripetest.Failure{})
+	w.event(t, "evt_card", "checkout.session.completed", w.stripe.Get(id))
+	assert.Equal(t, "8431", w.account(t).Card.Last4)
+}
+
+// The new card is stored also when its bank declines the open invoice, and the
+// event for it is processed.
+func TestBillingAccount_NewCardThatIsDeclined(t *testing.T) {
+	w := newStripeWorkspace(t)
+	sub := w.buy(t, "team", 1, stripetest.CardWorks)
+	w.stripe.Renew(sub, stripetest.CardDeclined)
+
+	id := w.enterCard(t, "mastercard", "0341", stripetest.CardDeclined)
+	w.event(t, "evt_card", "checkout.session.completed", w.stripe.Get(id))
+	assert.Equal(t, "0341", w.account(t).Card.Last4)
+	w.rejected(t, w.finish(t, id), http.StatusPaymentRequired, "card_declined")
+	assert.NotNil(t, w.account(t).Subscription.OpenInvoice)
+
+	assert.Equal(t, billing.PaymentDone, w.newCard(t, "visa", "1881").Status)
+	assert.Equal(t, "active", w.account(t).Subscription.Status)
+	assert.Nil(t, w.account(t).Subscription.OpenInvoice)
+}
+
+// A plan that is bought after the end of another one is paid with the card of its
+// own payment, also when the customer has a default card from before.
+func TestBillingAccount_CardOfTheNextPlan(t *testing.T) {
+	w := newStripeWorkspace(t)
+	sub := w.buy(t, "team", 1, stripetest.CardWorks)
+	w.newCard(t, "mastercard", "8431")
+	read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "cancel", ""))
+	w.stripe.Renew(sub, stripetest.CardWorks)
+	w.event(t, "evt_end", "customer.subscription.deleted", w.stripe.Get(sub))
+
+	w.buy(t, "team", 1, stripetest.CardWorks)
+	assert.Equal(t, "4242", w.account(t).Card.Last4)
+	w.newCard(t, "visa", "1881")
+	assert.Equal(t, "1881", w.account(t).Card.Last4)
 }
 
 // The amounts have the VAT for the address in the payment form, and the price per
@@ -544,9 +640,9 @@ func TestBillingAccount_RejectedRequests(t *testing.T) {
 	}
 	w.rejected(t, w.call(t, http.MethodPost, "change", `{"plan":"team","seats":2}`), http.StatusConflict, "no paid plan")
 	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"gift","return_url":"https://app.test/"}`), http.StatusBadRequest, "unknown kind")
-	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"card","return_url":"https://app.test/"}`), http.StatusBadRequest, "unknown kind")
+	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"card","return_url":"https://app.test/"}`), http.StatusConflict, "no paid plan")
 	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"plan","plan":"team"}`), http.StatusBadRequest, "return_url")
-	w.rejected(t, w.call(t, http.MethodPost, "card", `{}`), http.StatusBadRequest, "return_url")
+	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"card"}`), http.StatusBadRequest, "return_url")
 	w.Config.StripeTeamPriceID = ""
 	w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team","seats":2}`), http.StatusServiceUnavailable, "not purchasable")
 }

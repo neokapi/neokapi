@@ -66,7 +66,6 @@ func TestBilling_TakesAnOwnerWhoManagesTheWorkspace(t *testing.T) {
 		{http.MethodPost, "/billing/cancel", http.StatusConflict},
 		{http.MethodPost, "/billing/keep", http.StatusConflict},
 		{http.MethodPost, "/billing/pay", http.StatusConflict},
-		{http.MethodPost, "/billing/card", http.StatusBadRequest},
 		{http.MethodPost, "/billing/payments", http.StatusBadRequest},
 		{http.MethodPost, "/billing/payments/finish", http.StatusBadRequest},
 	} {

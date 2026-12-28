@@ -31,7 +31,6 @@ function actionsWith(more: Partial<BillingActions> = {}) {
     pay: vi.fn(done),
     openForm: vi.fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
     finishForm: vi.fn(done),
-    openCardPage: vi.fn(async () => {}),
     confirmWithBank: vi.fn(async () => {}),
     refresh: vi.fn(async () => true),
     openStripe: vi.fn(async () => {}),
@@ -320,6 +319,7 @@ describe("the first payment", () => {
     expect(panel).toHaveFocus();
     expect(panel).toHaveTextContent("1 seat · $20.00 a month plus VAT");
     expect(panel).toHaveTextContent("Sold through Link");
+    expect(panel).toHaveTextContent("Stripe's form can show the price in your currency.");
     expect(actions.openForm).toHaveBeenCalledWith({ kind: "plan", plan: "team", seats: 1 });
 
     await user.keyboard("{Escape}");
@@ -365,9 +365,15 @@ describe("a payment in the page", () => {
   });
 
   it("finishes the form that a bank sent the owner back from, once", async () => {
-    const { actions } = show({ returnedForm: "cs_9" });
+    const { actions } = show({ returnedForm: { id: "cs_9", card: false } });
     expect(await screen.findByText("The payment is complete")).toBeInTheDocument();
     expect(actions.finishForm).toHaveBeenCalledOnce();
+    expect(actions.finishForm).toHaveBeenCalledWith("cs_9");
+  });
+
+  it("finishes the form for a new card after the page of a bank", async () => {
+    const { actions } = show({ ...paying(paid()), returnedForm: { id: "cs_9", card: true } });
+    expect(await screen.findByText("Your new card is saved")).toBeInTheDocument();
     expect(actions.finishForm).toHaveBeenCalledWith("cs_9");
   });
 });
@@ -405,27 +411,48 @@ describe("the end of a plan", () => {
 });
 
 describe("the card", () => {
-  it("is changed on Stripe's page", async () => {
+  it("is changed in the page", async () => {
     const { user, actions } = show(paying(paid()));
     await user.click(screen.getByRole("button", { name: "Change card" }));
-    expect(actions.openCardPage).toHaveBeenCalledOnce();
+    const panel = await screen.findByRole("region", { name: "New card" });
+    expect(panel).toHaveTextContent("You pay nothing now");
+    expect(panel).not.toHaveTextContent("Sold through Link");
+    expect(actions.openForm).toHaveBeenCalledWith({ kind: "card" });
+    expect(screen.getByRole("button", { name: "Change card" })).toBeDisabled();
+
+    await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
+    expect(await screen.findByText("Your new card is saved")).toBeInTheDocument();
+    expect(actions.finishForm).toHaveBeenCalledWith("cs_1");
+    expect(actions.refresh).toHaveBeenCalled();
+  });
+
+  it("stays the same when the form is closed", async () => {
+    const { user, actions } = show(paying(paid()));
+    await user.click(screen.getByRole("button", { name: "Change card" }));
+    await screen.findByRole("region", { name: "New card" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("payment-panel")).toBeNull();
+    expect(screen.getByRole("button", { name: "Change card" })).toHaveFocus();
+    expect(actions.finishForm).not.toHaveBeenCalled();
+  });
+
+  it("can be stored again when the server did not answer", async () => {
+    const finishForm = vi
+      .fn<BillingActions["finishForm"]>()
+      .mockRejectedValueOnce(new Error("Bad gateway"))
+      .mockResolvedValueOnce({ status: "done" });
+    const { user } = show(paying(paid()), actionsWith({ finishForm }));
+    await user.click(screen.getByRole("button", { name: "Change card" }));
+    await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your new card is not in use yet");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Your new card is saved")).toBeInTheDocument();
   });
 
   it("can be changed when Stripe shares none of its details", async () => {
     show({ ...paying(paid()), account: { subscription: paid(), editors: 1 } });
     expect(screen.getByText("Stored at Stripe")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change card" })).toBeEnabled();
-  });
-
-  it("stays on the page with the reason when Stripe's page does not open", async () => {
-    const openCardPage = vi.fn(async () => {
-      throw new Error("Stripe is not available");
-    });
-    const { user } = show(paying(paid()), actionsWith({ openCardPage }));
-    await user.click(screen.getByRole("button", { name: "Change card" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("The page did not open");
-    expect(alert).toHaveTextContent("Stripe is not available");
   });
 });
 
@@ -437,9 +464,30 @@ describe("a failed payment", () => {
     const alert = screen.getByTestId("payment-failed");
     expect(alert).toHaveTextContent("The payment of $25.00 failed");
     await user.click(within(alert).getByRole("button", { name: "Use another card" }));
-    await waitFor(() => expect(actions.openCardPage).toHaveBeenCalledOnce());
+    const panel = await screen.findByRole("region", { name: "New card" });
+    expect(panel).toHaveTextContent("It pays the open $25.00 at once");
+    expect(actions.openForm).toHaveBeenCalledWith({ kind: "card" });
     await user.click(within(alert).getByRole("button", { name: "Pay $25.00" }));
     await waitFor(() => expect(actions.pay).toHaveBeenCalledOnce());
+  });
+
+  it("shows that the bank of the new card declined it too", async () => {
+    const finishForm = vi.fn(async () => {
+      throw refusal(402, {
+        error: "card_declined",
+        message: "Your card has insufficient funds.",
+      });
+    });
+    const { user, actions } = show(late(), actionsWith({ finishForm }));
+    await user.click(screen.getByRole("button", { name: "Use another card" }));
+    await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
+    const status = screen.getByTestId("billing-status");
+    await waitFor(() =>
+      expect(status).toHaveTextContent("Your new card is saved, and its bank declined the payment"),
+    );
+    expect(status).toHaveTextContent("Your card has insufficient funds.");
+    expect(screen.queryByTestId("payment-panel")).toBeNull();
+    expect(actions.refresh).toHaveBeenCalled();
   });
 
   it("is shown to a member without a button", () => {

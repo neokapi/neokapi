@@ -332,7 +332,7 @@ func TestPgCredits_MonthlyAllocation_SkipsFreeAndTrialing(t *testing.T) {
 	assert.Equal(t, 0, rows)
 
 	// A trial of Team: the workspace is on Team, and nobody has paid for it yet.
-	SetupTrial(ctx, store, "ws-trialing")
+	startTrial(t, store, "ws-trialing")
 	alloc, err = EnsureMonthlyAllocation(ctx, store, "ws-trialing", PlanTeam)
 	require.NoError(t, err)
 	assert.Nil(t, alloc, "a trialing subscription must not receive the paid monthly allowance")

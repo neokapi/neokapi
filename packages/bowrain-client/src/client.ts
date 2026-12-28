@@ -582,11 +582,6 @@ export interface BowrainClient {
   billingInvoices(workspace: string): Promise<BillingInvoice[]>;
   /** The workspace's editors and its seats. Each member may read it. */
   editorSeats(workspace: string): Promise<EditorSeats>;
-  /**
-   * The address of Stripe's page to change the card. The page leads back to
-   * `returnUrl`.
-   */
-  cardPage(workspace: string, returnUrl: string): Promise<string>;
   /** What a plan with its seats costs, and when it starts. Nothing changes. */
   previewPlanChange(workspace: string, choice: PlanChoice): Promise<PlanChangePreview>;
   /** Makes the change that a preview showed. */
@@ -842,12 +837,6 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
 
     async editorSeats(ws) {
       return editorSeatsFromServer(await get<ServerEditorSeats>(ROUTES.billing(ws, "editors")));
-    },
-
-    async cardPage(ws, returnUrl) {
-      return (
-        (await post(ROUTES.billing(ws, "card"), { return_url: returnUrl })) as { url: string }
-      ).url;
     },
 
     async previewPlanChange(ws, { plan, seats }) {

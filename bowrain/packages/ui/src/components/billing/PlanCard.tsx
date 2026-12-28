@@ -8,6 +8,7 @@ import {
   CardTitle,
   cn,
 } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import type { BillingPlan } from "../../types/api";
 import { Check, X } from "lucide-react";
 
@@ -101,7 +102,7 @@ export function PlanCard({
           disabled={current}
           onClick={onSelect}
         >
-          {current ? "Current Plan" : (ctaLabel ?? "Select")}
+          {current ? t("Current plan") : (ctaLabel ?? t("Select"))}
         </Button>
       </CardFooter>
     </Card>

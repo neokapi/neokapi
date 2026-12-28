@@ -54,8 +54,6 @@ export interface BillingActions {
   pay: () => Promise<PaymentOutcome>;
   openForm: (request: PaymentFormRequest) => Promise<PaymentForm>;
   finishForm: (id: string) => Promise<PaymentOutcome>;
-  /** Opens Stripe's page to change the card. */
-  openCardPage: () => Promise<void>;
   /** Opens the confirmation of the card's bank, and fails when it is refused. */
   confirmWithBank: (clientSecret: string) => Promise<void>;
   /**
@@ -81,6 +79,13 @@ export interface BillingActions {
  */
 export type BillingMode = "page" | "stripe" | "browser" | "member" | "unsold";
 
+/** A form of the page that was completed after a visit to a bank's page. */
+export interface ReturnedForm {
+  id: string;
+  /** The form stored a card and took no money. */
+  card: boolean;
+}
+
 export interface BillingViewProps {
   overview: BillingOverview;
   plans?: BillingPlansResponse;
@@ -92,8 +97,8 @@ export interface BillingViewProps {
   invoices?: BillingInvoice[];
   /** The people who take a seat. Absent while they load. */
   seats?: EditorSeats;
-  /** The payment form that the bank of a card sent the owner back from. */
-  returnedForm?: string;
+  /** The form that the bank of a card sent the owner back from. */
+  returnedForm?: ReturnedForm;
   actions: BillingActions;
   /** The usage, below the invoices. */
   children?: ReactNode;
@@ -231,11 +236,13 @@ export function BillingView({
   // The person comes back from the page of a bank, with the form to finish.
   const returned = useRef(returnedForm);
   useEffect(() => {
-    const id = returned.current;
+    const form = returned.current;
     returned.current = undefined;
-    if (!id) return;
-    void run(t("The payment did not go through"), t("The payment is complete"), () =>
-      actions.finishForm(id),
+    if (!form) return;
+    void run(
+      t("The payment did not go through"),
+      form.card ? t("Your new card is saved") : t("The payment is complete"),
+      () => actions.finishForm(form.id),
     );
   }, [actions, run]);
 
@@ -256,7 +263,19 @@ export function BillingView({
     void run(t("The change was not undone"), t("Your plan stays as it is"), actions.keep);
   const pay = () => void run(t("The payment did not go through"), t("Paid"), actions.pay);
 
-  const changeCard = () => void openPage(actions.openCardPage);
+  const changeCard = () => openPayment({ kind: "card" });
+
+  // The bank of the new card can decline an open invoice. The card is stored all the
+  // same, so the form has nothing left to do.
+  const declined = (error: unknown) => {
+    if (!isRefusal(error, "cardDeclined")) return false;
+    opener.current = null;
+    setPayment(null);
+    void run(t("Your new card is saved, and its bank declined the payment"), "", () =>
+      Promise.reject(error),
+    );
+    return true;
+  };
 
   const panel = (kind: PaymentFormRequest["kind"]) =>
     payment?.kind === kind &&
@@ -264,10 +283,12 @@ export function BillingView({
       <PaymentPanel
         key={JSON.stringify(payment)}
         title={paymentTitle(payment)}
-        summary={paymentSummary(payment, plans)}
+        summary={paymentSummary(payment, plans, sub)}
+        pays={kind !== "card"}
         publishableKey={plans.publishable_key}
         open={() => actions.openForm(payment)}
         finish={actions.finishForm}
+        onFailed={kind === "card" ? declined : undefined}
         onClose={() => setPayment(null)}
         onFinished={(outcome) => {
           opener.current = null;
@@ -398,9 +419,13 @@ export function BillingView({
                   label={t("Card")}
                   action={
                     inPage && (
-                      <Button variant="outline" size="sm" disabled={busy} onClick={changeCard}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy || payment?.kind === "card"}
+                        onClick={changeCard}
+                      >
                         {t("Change card")}
-                        <ExternalLink aria-hidden />
                       </Button>
                     )
                   }
@@ -417,6 +442,7 @@ export function BillingView({
             </dl>
           </CardContent>
         </Card>
+        {panel("card")}
       </section>
 
       {(mode === "page" || mode === "stripe") &&
@@ -724,7 +750,6 @@ function PaymentFailed({
           <div className="flex flex-wrap gap-3">
             <Button variant="outline" size="sm" disabled={busy} onClick={onNewCard}>
               {t("Use another card")}
-              <ExternalLink aria-hidden />
             </Button>
             <Button size="sm" disabled={busy} onClick={onPay}>
               {amount ? t("Pay {amount}", { amount }) : t("Pay")}
@@ -789,14 +814,24 @@ function paymentTitle(request: PaymentFormRequest): string {
       return t("Pay for {plan}", { plan: planNames[request.plan] });
     case "credit_pack":
       return t("Buy credits");
+    case "card":
+      return t("New card");
   }
 }
 
 function paymentSummary(
   request: PaymentFormRequest,
   plans: BillingPlansResponse,
+  sub?: PaidSubscription,
 ): string | undefined {
   if (request.kind === "credit_pack") return packText(plans.credit_pack);
+  if (request.kind === "card") {
+    return sub?.openInvoice
+      ? t("It pays the open {amount} at once, and each payment after that.", {
+          amount: formatMoney(sub.openInvoice.amount, sub.currency),
+        })
+      : t("It pays from the next payment. You pay nothing now.");
+  }
   const info = plans.plans.find((p) => p.id === request.plan);
   if (!info?.price) return undefined;
   const { amount, currency } = info.price;
@@ -811,5 +846,7 @@ function paymentMessage(request: PaymentFormRequest): string {
       return t("Paid. You are on {plan}", { plan: planNames[request.plan] });
     case "credit_pack":
       return t("Paid. The credits are in your workspace");
+    case "card":
+      return t("Your new card is saved");
   }
 }

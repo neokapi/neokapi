@@ -203,6 +203,50 @@ var Migrations = []storage.Migration{
 				WHERE operation = 'seats' AND reference_id <> '';
 		`,
 	},
+	{
+		Version:     10,
+		Description: "a workspace on the Pro plan is on Team",
+		SQL: `
+			UPDATE subscriptions SET plan = 'team' WHERE plan = 'pro';
+			-- The plan of a workspace is also in a table of auth, and the plan of a
+			-- new workspace in one of platform_config. All of them change together.
+			-- On a new database the two tables do not exist yet.
+			DO $$
+			BEGIN
+				IF to_regclass('workspaces') IS NOT NULL THEN
+					UPDATE workspaces SET plan = 'team' WHERE plan = 'pro';
+				END IF;
+				IF to_regclass('platform_config') IS NOT NULL THEN
+					UPDATE platform_config SET value = '"team"'
+						WHERE key = 'workspace.default_plan' AND value = '"pro"';
+				END IF;
+			END $$;
+		`,
+	},
+	{
+		Version:     11,
+		Description: "one trial for an account",
+		SQL: `
+			-- An account is here when it has created a workspace. Its row stays when
+			-- that workspace is deleted.
+			CREATE TABLE IF NOT EXISTS account_trials (
+				user_id    TEXT PRIMARY KEY,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			);
+			-- An account with a workspace already gets no other trial. The sign-up
+			-- creates a workspace, and marks the account as onboarded.
+			DO $$
+			BEGIN
+				IF to_regclass('users') IS NOT NULL AND to_regclass('workspace_members') IS NOT NULL THEN
+					INSERT INTO account_trials (user_id)
+						SELECT id FROM users WHERE onboarded_at IS NOT NULL
+						UNION
+						SELECT user_id FROM workspace_members WHERE role = 'owner'
+						ON CONFLICT DO NOTHING;
+				END IF;
+			END $$;
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -314,6 +358,42 @@ func (s *PgBillingStore) SetStripeCustomer(ctx context.Context, workspaceID, cus
 type ExpiredTrial struct {
 	WorkspaceID      string
 	StripeCustomerID string
+}
+
+// StartTrial implements BillingStore. Of two workspaces that one account creates at
+// the same time, the key of account_trials gives one the trial.
+func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Subscription) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
+
+	inserted := func(query string, args ...any) (bool, error) {
+		res, err := tx.ExecContext(ctx, query+" ON CONFLICT DO NOTHING", args...)
+		if err != nil {
+			return false, fmt.Errorf("start trial: %w", err)
+		}
+		n, err := res.RowsAffected()
+		return n > 0, err
+	}
+	first, err := inserted(`INSERT INTO account_trials (user_id) VALUES ($1)`, userID)
+	if err != nil || !first {
+		return false, err
+	}
+	created, err := inserted(
+		`INSERT INTO subscriptions
+			(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count,
+			 current_period_start, current_period_end, trial_ends_at, created_at, updated_at)
+		 VALUES ($1, $2, '', '', $3, $4, $5, $6, $6, $7, $8, $8)`,
+		id.New(), sub.WorkspaceID, string(sub.Plan), sub.Status, sub.SeatCount, time.Time{}, sub.TrialEndsAt, time.Now().UTC())
+	if err != nil || !created {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit trial: %w", err)
+	}
+	return true, nil
 }
 
 // ExpireTrials atomically downgrades expired trial subscriptions and their cached
@@ -1221,15 +1301,12 @@ func (s *PgBillingStore) GetPlatformMetrics(ctx context.Context) (*PlatformMetri
 		return nil, fmt.Errorf("active workspaces: %w", err)
 	}
 
-	// MRR from subscriptions: Pro=$25, Team=$20*seats.
+	// The revenue is the price of the paid seats. A plan without a subscription in
+	// Stripe is not paid: an administrator gave it.
 	err = s.db.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(
-			CASE plan
-				WHEN 'pro' THEN 25.0
-				WHEN 'team' THEN 20.0 * seat_count
-				ELSE 0
-			END
-		), 0) FROM subscriptions WHERE status = 'active'`).Scan(&m.MRR)
+		`SELECT COALESCE(SUM(seat_count), 0) * $2::numeric / 100 FROM subscriptions
+		  WHERE plan = $1 AND status = 'active' AND COALESCE(stripe_subscription_id, '') <> ''`,
+		string(PlanTeam), PriceCents[PlanTeam]).Scan(&m.MRR)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, fmt.Errorf("mrr: %w", err)
 	}

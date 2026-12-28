@@ -1515,8 +1515,6 @@ export interface ApiAdapter {
   billingGetInvoices(workspaceSlug: string): Promise<BillingInvoice[]>;
   /** The workspace's editors and its seats. Each member may read it. */
   billingGetEditors(workspaceSlug: string): Promise<EditorSeats>;
-  /** Stripe's page to change the card, which leads back to `returnUrl`. */
-  billingOpenCardPage(workspaceSlug: string, returnUrl: string): Promise<{ url: string }>;
   /** What a plan with its seats costs, and when it starts. Nothing changes. */
   billingPreviewChange(workspaceSlug: string, choice: PlanChoice): Promise<PlanChangePreview>;
   /** Makes the change that a preview showed. */

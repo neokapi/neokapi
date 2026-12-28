@@ -179,12 +179,10 @@ func CountBucket(n int) string {
 }
 
 // CreditBucket coarsens a credit amount into a bucket label so events never
-// carry an exact spend. The edges are anchored on the amounts the pricing model
-// already names — the one-time new-workspace grant and one purchased top-up
-// pack are both 200_000 credits (billing.FreeTrialGrantCredits /
-// billing.CreditPackCredits) — so "what fraction of first runs fits inside the
-// grant?" is read straight off the bucket boundary at 200k, and the buckets
-// below it say how much slack a smaller grant would still have.
+// carry an exact spend. Two edges are amounts of the pricing model: 200k is the
+// one-time grant of a new workspace (billing.FreeTrialGrantCredits), and 500k is
+// one credit pack (billing.CreditPackCredits). The share of first runs that fit
+// into the grant is the sum of the buckets up to 200k.
 func CreditBucket(credits int64) string {
 	switch {
 	case credits <= 0:
@@ -198,9 +196,9 @@ func CreditBucket(credits int64) string {
 	case credits <= 100_000:
 		return "50k_100k"
 	case credits <= 200_000:
-		return "100k_200k" // upper edge == the current grant / pack size
+		return "100k_200k" // the upper edge is the grant of a new workspace
 	case credits <= 500_000:
-		return "200k_500k"
+		return "200k_500k" // the upper edge is one credit pack
 	case credits <= 1_000_000:
 		return "500k_1m"
 	default:

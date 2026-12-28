@@ -10,11 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// trialRecordingStore embeds mockBillingStore and records calls made by SetupTrial.
+// trialRecordingStore embeds mockBillingStore and records the calls of StartTrial.
 type trialRecordingStore struct {
 	mockBillingStore
 
-	upsertedSubs   []*Subscription
+	trials         []*Subscription
+	startErr       error
 	recordedEvts   []*BillingEvent
 	grantedCredits []creditGrant
 }
@@ -25,9 +26,9 @@ type creditGrant struct {
 	source      string
 }
 
-func (s *trialRecordingStore) UpsertSubscription(_ context.Context, sub *Subscription) error {
-	s.upsertedSubs = append(s.upsertedSubs, sub)
-	return nil
+func (s *trialRecordingStore) StartTrial(_ context.Context, _ string, sub *Subscription) (bool, error) {
+	s.trials = append(s.trials, sub)
+	return s.startErr == nil, s.startErr
 }
 
 func (s *trialRecordingStore) RecordBillingEvent(_ context.Context, evt *BillingEvent) error {
@@ -37,7 +38,7 @@ func (s *trialRecordingStore) RecordBillingEvent(_ context.Context, evt *Billing
 
 func (s *trialRecordingStore) GetCurrentAllocation(_ context.Context, _ string) (*CreditAllocation, error) {
 	// Simulate no existing allocation, so a credit grant would be observable
-	// in grantedCredits if SetupTrial (wrongly) tried to make one.
+	// in grantedCredits if StartTrial (wrongly) made one.
 	return nil, errors.New("no allocation")
 }
 
@@ -50,55 +51,48 @@ func (s *trialRecordingStore) GrantCredits(_ context.Context, workspaceID string
 	return nil
 }
 
-func TestSetupTrial(t *testing.T) {
-	store := &trialRecordingStore{}
-	ctx := t.Context()
+// planRecorder is a WorkspacePlanSyncer that keeps the plans it wrote.
+type planRecorder struct{ plans []string }
 
-	SetupTrial(ctx, store, "ws-trial")
+func (p *planRecorder) SyncWorkspacePlan(_ context.Context, workspaceID, plan, _ string) error {
+	p.plans = append(p.plans, workspaceID+"="+plan)
+	return nil
+}
 
-	require.Len(t, store.upsertedSubs, 1)
-	sub := store.upsertedSubs[0]
-	assert.Equal(t, "ws-trial", sub.WorkspaceID)
+func TestStartTrial(t *testing.T) {
+	store, plans := &trialRecordingStore{}, &planRecorder{}
+
+	require.True(t, StartTrial(t.Context(), store, "u-1", "ws-1", NewTrial("team", 30), plans))
+
+	require.Len(t, store.trials, 1)
+	sub := store.trials[0]
+	assert.Equal(t, "ws-1", sub.WorkspaceID)
 	assert.Equal(t, PlanTeam, sub.Plan)
 	assert.Equal(t, "trialing", sub.Status)
 	assert.Equal(t, 1, sub.SeatCount)
+	require.NotNil(t, sub.TrialEndsAt)
+	assert.WithinDuration(t, time.Now().AddDate(0, 0, 30), *sub.TrialEndsAt, time.Minute)
 	assert.Empty(t, sub.StripeCustomerID)
 	assert.Empty(t, sub.StripeSubscriptionID)
-	assert.True(t, sub.CurrentPeriodStart.IsZero())
-	assert.True(t, sub.CurrentPeriodEnd.IsZero())
-	assert.Nil(t, sub.CancelAt)
-}
-
-// SetupTrial grants plan FEATURES only. It must NOT grant any plan credit
-// allocation: the trialing workspace's AI credits are its one-time trial grant
-// (EnsureTrialGrant at workspace creation), which is what bounds per-signup
-// cost exposure to FreeTrialGrantCredits instead of a paid-size allowance.
-func TestSetupTrial_GrantsNoPlanCredits(t *testing.T) {
-	store := &trialRecordingStore{}
-	ctx := t.Context()
-
-	SetupTrial(ctx, store, "ws-credits")
-
-	assert.Empty(t, store.grantedCredits, "a trial must not mint a plan credit allocation")
-}
-
-func TestSetupTrial_EventRecorded(t *testing.T) {
-	store := &trialRecordingStore{}
-	ctx := t.Context()
-
-	SetupTrial(ctx, store, "ws-event")
-
+	assert.Equal(t, []string{"ws-1=team"}, plans.plans)
+	assert.Empty(t, store.grantedCredits, "a trial has the features of its plan and not its monthly credits")
 	require.Len(t, store.recordedEvts, 1)
-	evt := store.recordedEvts[0]
-	assert.Equal(t, "ws-event", evt.WorkspaceID)
-	assert.Equal(t, "trial_started", evt.EventType)
-	assert.NotEmpty(t, evt.Detail)
-	assert.True(t, evt.CreatedAt.IsZero() || evt.CreatedAt.Before(time.Now().Add(time.Second)))
+	assert.Equal(t, "ws-1", store.recordedEvts[0].WorkspaceID)
+	assert.Equal(t, "trial_started", store.recordedEvts[0].EventType)
+	assert.Equal(t, "30-day team trial activated", store.recordedEvts[0].Detail)
 }
 
-func TestSetupTrial_NilStore(t *testing.T) {
-	// Must not panic when store is nil.
-	assert.NotPanics(t, func() {
-		SetupTrial(t.Context(), nil, "ws-nil")
-	})
+// Without a trial the workspace stays on Free, and nothing reports a trial.
+func TestStartTrial_NotStarted(t *testing.T) {
+	store, plans := &trialRecordingStore{startErr: errors.New("no database")}, &planRecorder{}
+	assert.False(t, StartTrial(t.Context(), store, "u-1", "ws-1", NewTrial("", 0), plans))
+	assert.False(t, StartTrial(t.Context(), store, "", "ws-1", NewTrial("", 0), plans), "nobody created it")
+	assert.False(t, StartTrial(t.Context(), nil, "u-1", "ws-1", NewTrial("", 0), plans), "a server without billing")
+	assert.Empty(t, plans.plans)
+	assert.Empty(t, store.recordedEvts)
+}
+
+func TestNewTrial(t *testing.T) {
+	assert.Equal(t, Trial{Plan: PlanEnterprise, Days: 5}, NewTrial("enterprise", 5))
+	assert.Equal(t, Trial{Plan: PlanTeam, Days: 14}, NewTrial("pro", 0), "a setting that cannot be used")
 }

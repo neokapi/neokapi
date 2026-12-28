@@ -1,0 +1,59 @@
+{
+  "_note": "GENERATED from bowrain/billing/plans.go by `go generate ./billing` in the bowrain module (directives in billing/gen.go). Do not edit by hand: change plans.go and generate the file again.",
+  "trialPlan": "team",
+  "trialDays": 14,
+  "trialGrantCredits": 200000,
+  "creditPack": {
+    "credits": 500000,
+    "priceCents": 500
+  },
+  "plans": [
+    {
+      "id": "free",
+      "name": "Free",
+      "priceCents": 0,
+      "monthlyCredits": 0,
+      "maxMarkets": 2,
+      "maxBrands": 1,
+      "maxEditors": 1,
+      "features": [
+        "api-access"
+      ],
+      "perSeat": false,
+      "selfServe": false
+    },
+    {
+      "id": "team",
+      "name": "Team",
+      "priceCents": 2000,
+      "monthlyCredits": 3000000,
+      "maxMarkets": 25,
+      "maxBrands": 3,
+      "maxEditors": -1,
+      "features": [
+        "connectors-git",
+        "connectors-custom",
+        "api-access"
+      ],
+      "perSeat": true,
+      "selfServe": true
+    },
+    {
+      "id": "enterprise",
+      "name": "Enterprise",
+      "priceCents": null,
+      "monthlyCredits": -1,
+      "maxMarkets": -1,
+      "maxBrands": -1,
+      "maxEditors": -1,
+      "features": [
+        "connectors-git",
+        "connectors-custom",
+        "api-access",
+        "sso-saml"
+      ],
+      "perSeat": false,
+      "selfServe": false
+    }
+  ]
+}

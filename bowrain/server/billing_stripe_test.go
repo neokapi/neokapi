@@ -54,6 +54,7 @@ func (w *stripeWorkspace) useStripe(opts ...billing.StripeOption) {
 	w.StripeClient = billing.NewStripeClient("sk_test_1", append(opts, billing.WithStripeAPI(w.stripe.URL))...)
 	w.WebhookHandler = billing.NewWebhookHandler(w.BillingStore, stripeTestSecret)
 	w.WebhookHandler.SetSubscriptionReader(w.StripeClient)
+	w.WebhookHandler.SetCardSetter(w.StripeClient)
 	w.WebhookHandler.SetPlanSyncer(w.planSyncer())
 }
 
@@ -206,7 +207,7 @@ func TestBilling_PaymentInProgress(t *testing.T) {
 // end.
 func TestBilling_CustomerDuringATrial(t *testing.T) {
 	w := newStripeWorkspace(t)
-	billing.SetupTrialWith(t.Context(), w.BillingStore, w.id, billing.PlanTeam, 14)
+	require.True(t, billing.StartTrial(t.Context(), w.BillingStore, "kari", w.id, billing.NewTrial("team", 14), w.planSyncer()))
 	before := w.subscription(t)
 
 	answerOf(t, w.checkout(t, "team"))

@@ -282,18 +282,6 @@ describe("the paid plan in the page", () => {
     expect(sent(request).url).toBe("http://server/api/v1/acme/billing/editors");
   });
 
-  it("opens Stripe's page to change the card", async () => {
-    const request = mockFetch({ url: "https://billing.stripe.com/p/2" });
-    expect(await adapter().billingOpenCardPage("acme", "https://app/x")).toEqual({
-      url: "https://billing.stripe.com/p/2",
-    });
-    expect(sent(request)).toEqual({
-      url: "http://server/api/v1/acme/billing/card",
-      method: "POST",
-      body: { return_url: "https://app/x" },
-    });
-  });
-
   it("changes the plan with the amount and the time of the preview", async () => {
     const preview = mockFetch({
       plan: "team",

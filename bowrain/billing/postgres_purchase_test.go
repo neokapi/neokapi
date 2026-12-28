@@ -7,10 +7,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The core money bug: a $5 pack must credit 200K exactly once, even though Stripe
+// The core money bug: a pack must add its credits exactly once, even though Stripe
 // delivers the webhook more than once and the handler rolls its idempotency
 // marker back on a partial failure. A grant keyed on the checkout session id is
-// what makes the second delivery a no-op instead of a second 200K.
+// what makes the second delivery a no-op instead of a second pack.
 func TestGrantPurchasedCredits_IdempotentOnReference(t *testing.T) {
 	store := newCreditTestStore(t)
 	ctx := t.Context()
@@ -34,7 +34,7 @@ func TestGrantPurchasedCredits_IdempotentOnReference(t *testing.T) {
 
 	balance, err := store.CheckCredits(ctx, ws)
 	require.NoError(t, err)
-	assert.Equal(t, int64(CreditPackCredits), balance, "one $5 pack is 200K credits, not a multiple of it")
+	assert.Equal(t, int64(CreditPackCredits), balance, "one pack, not a multiple of it")
 }
 
 // Distinct checkouts each grant — the idempotency is per session, not per

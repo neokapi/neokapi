@@ -216,7 +216,7 @@ describe("the client", () => {
     expect(invoices.request()).toMatchObject({ url: at("invoices"), method: "GET" });
   });
 
-  it("reads the editors and the page for the card", async () => {
+  it("reads the editors", async () => {
     const seats = recording({ editors: [], limit: 1, paid_seats: null, trial: false, roles: [] });
     expect(await seats.client.editorSeats("acme")).toEqual({
       editors: [],
@@ -225,16 +225,6 @@ describe("the client", () => {
       roles: [],
     });
     expect(seats.request()).toMatchObject({ url: at("editors"), method: "GET" });
-
-    const card = recording({ url: "https://billing.stripe.com/p/1" });
-    expect(await card.client.cardPage("acme", "https://app.example/billing")).toBe(
-      "https://billing.stripe.com/p/1",
-    );
-    expect(card.request()).toEqual({
-      url: at("card"),
-      method: "POST",
-      body: { return_url: "https://app.example/billing" },
-    });
   });
 
   it("previews a change and makes it", async () => {

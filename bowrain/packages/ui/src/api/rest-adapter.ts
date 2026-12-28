@@ -3399,10 +3399,6 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  billingOpenCardPage(workspaceSlug: string, returnUrl: string): Promise<{ url: string }> {
-    return this.postBilling(workspaceSlug, "card", { return_url: returnUrl });
-  }
-
   private postBilling<T>(workspaceSlug: string, path: string, body: object = {}): Promise<T> {
     return this.fetchJSON<T>(`${this.billingEp(workspaceSlug)}/${path}`, {
       method: "POST",

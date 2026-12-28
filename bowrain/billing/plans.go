@@ -66,7 +66,7 @@ var PlanFeatures = map[Plan]map[Feature]bool{
 // Every other member is free, and so are machine tokens. Markets and brands are
 // plan limits, not per-coordinate charges.
 //
-// Configure limits here; dollar prices are stored in Stripe (DECISIONS L4).
+// The prices are PriceCents and CreditPackPriceCents.
 // Named limits below let the compiler catch misspelled keys.
 const (
 	LimitMaxEditors = "max-editors"
@@ -83,7 +83,7 @@ const (
 // creation burning storage behind an account with no payment instrument — which
 // is also why it applies only to Free. A card is its own abuse control.
 //
-// Keep it out of PlanLimits, PlanInfo and LandingPlan. The moment a project
+// Keep it out of PlanLimits, PlanInfo and CatalogPlan. The moment a project
 // count appears beside markets and brands, customers start contorting their
 // project structure to fit the bill, which is exactly what dropping the old
 // max-projects meter was for.
@@ -131,13 +131,32 @@ var MonthlyCredits = map[Plan]int64{
 	PlanEnterprise: -1,
 }
 
-// CreditPackCredits is the credit grant for one purchased top-up pack. The pack
-// is $5 (the dollar amount lives in Stripe, DECISIONS L4); this is the credit
-// side of that same SKU, so it must stay in step with the price the provisioning
-// tool creates and with what the pricing page advertises. Packs do not expire —
-// they are drawn from only after the monthly plan allowance and the trial
-// grant (Epic 004; cascade order in credits.go).
-const CreditPackCredits = 200_000
+// PriceCents is the price of a plan for one month in US cents, without VAT. A
+// plan with a price per seat has it for each seat. Enterprise has no price here,
+// because it is sold by hand.
+//
+// These amounts and CreditPackPriceCents are the only place in the code with a
+// price. cmd/stripe-provision puts them into Stripe, and plans.json has them for
+// the pricing pages. A buyer pays the amount in Stripe (DECISIONS L4), and the
+// Billing page reads it there.
+var PriceCents = map[Plan]int64{
+	PlanFree: 0,
+	PlanTeam: 2000,
+}
+
+// One purchase of a credit pack adds CreditPackCredits for CreditPackPriceCents.
+// The credits do not expire. The workspace uses them after the monthly allowance
+// and the trial grant (the order is in credits.go).
+const (
+	CreditPackCredits    = 500_000
+	CreditPackPriceCents = 500
+)
+
+// CreditPackDollars returns what a number of credits costs at the price of a
+// credit pack.
+func CreditPackDollars(credits int64) float64 {
+	return float64(credits) / CreditPackCredits * CreditPackPriceCents / 100
+}
 
 // PerSeatPlans are the plans priced per seat: the quantity of the Stripe
 // subscription is the number of editors the workspace pays for, and each seat adds

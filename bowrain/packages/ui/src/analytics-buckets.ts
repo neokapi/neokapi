@@ -20,10 +20,9 @@ export function countBucket(n: number): string {
 }
 
 /**
- * Coarsens a credit amount — mirrors CreditBucket. The edges are anchored on
- * the amounts the pricing model already names: the one-time new-workspace grant
- * and one purchased top-up pack are both 200_000 credits, so "does this run fit
- * inside the grant?" is read straight off the boundary at 200k.
+ * Coarsens a credit amount, as CreditBucket does. Two edges are amounts of the
+ * pricing model: 200k is the one-time grant of a new workspace, and 500k is one
+ * credit pack. A run of at most 200k credits fits into the grant.
  */
 export function creditBucket(credits: number): string {
   if (!Number.isFinite(credits) || credits <= 0) return "0";
@@ -31,8 +30,8 @@ export function creditBucket(credits: number): string {
   if (credits <= 10_000) return "1k_10k";
   if (credits <= 50_000) return "10k_50k";
   if (credits <= 100_000) return "50k_100k";
-  if (credits <= 200_000) return "100k_200k"; // upper edge == the grant / pack size
-  if (credits <= 500_000) return "200k_500k";
+  if (credits <= 200_000) return "100k_200k"; // the upper edge is the grant
+  if (credits <= 500_000) return "200k_500k"; // the upper edge is one credit pack
   if (credits <= 1_000_000) return "500k_1m";
   return "gt_1m";
 }

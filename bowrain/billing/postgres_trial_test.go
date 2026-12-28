@@ -2,6 +2,9 @@ package billing
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,6 +28,12 @@ func newTrialTestStore(t *testing.T) *PgBillingStore {
 	return store
 }
 
+// startTrial starts the trial of a workspace that a new account creates.
+func startTrial(t *testing.T, store *PgBillingStore, workspaceID string) {
+	t.Helper()
+	require.True(t, StartTrial(t.Context(), store, "owner of "+workspaceID, workspaceID, NewTrial("", 0), nil))
+}
+
 // seedWorkspace inserts a workspace cache row so ExpireTrials's plan-cache sync
 // has something to update.
 func seedWorkspace(t *testing.T, store *PgBillingStore, id, plan string) {
@@ -44,14 +53,12 @@ func workspacePlan(t *testing.T, store *PgBillingStore, id string) string {
 	return plan
 }
 
-// SetupTrial must give the trial a deadline. Without one there is nothing for the
-// sweeper to act on and the trial is effectively permanent — which is what every
-// signup got before epic 005.
-func TestSetupTrial_WritesDeadline(t *testing.T) {
+// A trial has a deadline, which the sweeper acts on.
+func TestStartTrial_WritesDeadline(t *testing.T) {
 	store := newTrialTestStore(t)
 	ctx := t.Context()
 
-	SetupTrial(ctx, store, "ws-1")
+	startTrial(t, store, "ws-1")
 
 	sub, err := store.GetSubscription(ctx, "ws-1")
 	require.NoError(t, err)
@@ -63,12 +70,12 @@ func TestSetupTrial_WritesDeadline(t *testing.T) {
 
 // Verify that multiple workspaces can receive trials without Stripe customer
 // IDs. The partial unique index must allow multiple empty customer IDs.
-func TestSetupTrial_TwoWorkspacesBothGetTrials(t *testing.T) {
+func TestStartTrial_TwoWorkspacesBothGetTrials(t *testing.T) {
 	store := newTrialTestStore(t)
 	ctx := t.Context()
 
-	SetupTrial(ctx, store, "ws-1")
-	SetupTrial(ctx, store, "ws-2")
+	startTrial(t, store, "ws-1")
+	startTrial(t, store, "ws-2")
 
 	for _, ws := range []string{"ws-1", "ws-2"} {
 		sub, err := store.GetSubscription(ctx, ws)
@@ -147,7 +154,7 @@ func TestExpireTrials_ConvertedTrialIsNotSwept(t *testing.T) {
 	store := newTrialTestStore(t)
 	ctx := t.Context()
 
-	SetupTrial(ctx, store, "ws-1")
+	startTrial(t, store, "ws-1")
 
 	// What handleCheckoutCompleted writes on conversion.
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
@@ -255,10 +262,76 @@ func TestTrialSweeper_EndsATrialOfAPlanThatIsGone(t *testing.T) {
 }
 
 // The default plan of new workspaces is a stored setting too.
-func TestSetupTrial_OfAPlanThatIsGone(t *testing.T) {
+func TestStartTrial_OfAPlanThatIsGone(t *testing.T) {
 	store := newTrialTestStore(t)
-	SetupTrialWith(t.Context(), store, "ws-1", "pro", 14)
+	require.True(t, StartTrial(t.Context(), store, "u-1", "ws-1", NewTrial("pro", 14), nil))
 	sub, err := store.GetSubscription(t.Context(), "ws-1")
 	require.NoError(t, err)
 	assert.Equal(t, DefaultTrialPlan, sub.Plan)
+}
+
+// An account has one trial. Its next workspace starts on Free, also when it is
+// created at the same moment as the first one.
+func TestStartTrial_OnceForAnAccount(t *testing.T) {
+	store := newTrialTestStore(t)
+	ctx := t.Context()
+
+	var wg sync.WaitGroup
+	started := make([]bool, 6)
+	for i := range started {
+		wg.Go(func() {
+			started[i] = StartTrial(ctx, store, "kari", fmt.Sprintf("ws-%d", i), NewTrial("", 0), nil)
+		})
+	}
+	wg.Wait()
+
+	trials := 0
+	for i, ok := range started {
+		_, err := store.GetSubscription(ctx, fmt.Sprintf("ws-%d", i))
+		if ok {
+			trials++
+			require.NoError(t, err)
+			continue
+		}
+		require.ErrorIs(t, err, sql.ErrNoRows, "a workspace without a trial has no subscription")
+	}
+	assert.Equal(t, 1, trials)
+	assert.False(t, StartTrial(ctx, store, "kari", "later", NewTrial("", 0), nil))
+	assert.True(t, StartTrial(ctx, store, "ola", "olas", NewTrial("", 0), nil), "another account has its own trial")
+}
+
+// A workspace with a subscription keeps it, and the account keeps its trial.
+func TestStartTrial_KeepsASubscription(t *testing.T) {
+	store := newTrialTestStore(t)
+	ctx := t.Context()
+	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
+		WorkspaceID: "paid", Plan: PlanTeam, Status: "active", SeatCount: 3, StripeSubscriptionID: "sub_1",
+	}))
+
+	assert.False(t, StartTrial(ctx, store, "kari", "paid", NewTrial("", 0), nil))
+
+	sub, err := store.GetSubscription(ctx, "paid")
+	require.NoError(t, err)
+	assert.Equal(t, "active", sub.Status)
+	assert.Equal(t, 3, sub.SeatCount)
+	assert.True(t, StartTrial(ctx, store, "kari", "new", NewTrial("", 0), nil))
+}
+
+// An account that has a workspace, or had one from its sign-up, gets no trial with
+// the release that brings the rule. One that only accepted an invitation keeps it.
+func TestMigration_OneTrialForAnAccount(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	ctx := t.Context()
+	_, err := db.ExecContext(ctx, `
+		CREATE TABLE users (id TEXT PRIMARY KEY, onboarded_at TIMESTAMPTZ);
+		CREATE TABLE workspace_members (workspace_id TEXT, user_id TEXT, role TEXT);
+		INSERT INTO users VALUES ('signed-up', NOW()), ('older-owner', NULL), ('invited', NULL);
+		INSERT INTO workspace_members VALUES ('a', 'older-owner', 'owner'), ('b', 'older-owner', 'owner'), ('a', 'invited', 'member')`)
+	require.NoError(t, err)
+	store, err := NewPgBillingStore(db)
+	require.NoError(t, err)
+
+	for user, want := range map[string]bool{"signed-up": false, "older-owner": false, "invited": true} {
+		assert.Equal(t, want, StartTrial(ctx, store, user, "new of "+user, NewTrial("", 0), nil), user)
+	}
 }

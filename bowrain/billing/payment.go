@@ -19,6 +19,8 @@ const (
 	PayPlan PaymentKind = "plan"
 	// PayCredits is a credit pack.
 	PayCredits PaymentKind = "credit_pack"
+	// PayCard is a new card for the next payments. The form takes no money.
+	PayCard PaymentKind = "card"
 )
 
 // PaymentRequest is a payment form that the owner of a workspace opens.
@@ -47,6 +49,9 @@ var errHasPlan = refusal.New("the workspace has a paid plan. Change that plan in
 
 // OpenPaymentForm creates the Checkout session of a payment form.
 //
+// Stripe is the seller in each payment (createSession). It does not offer that for
+// a form that only stores a card, so that form has no seller: nobody buys in it.
+//
 // The caller has the billing lock of the workspace (BillingStore.LockBilling).
 func (c *StripeClient) OpenPaymentForm(ctx context.Context, req PaymentRequest) (PaymentForm, error) {
 	var params *stripe.CheckoutSessionCreateParams
@@ -71,6 +76,13 @@ func (c *StripeClient) OpenPaymentForm(ctx context.Context, req PaymentRequest) 
 	case PayCredits:
 		metadata["type"] = string(PayCredits)
 		params = paymentSession(req.PriceID)
+	case PayCard:
+		metadata["type"] = string(PayCard)
+		sess, err := c.openSession(ctx, cardSession(), req.CustomerID, metadata, inForm(req.ReturnURL))
+		if err != nil {
+			return PaymentForm{}, err
+		}
+		return PaymentForm{ID: sess.ID, ClientSecret: sess.ClientSecret}, nil
 	default:
 		return PaymentForm{}, fmt.Errorf("unknown payment %q", req.Kind)
 	}
@@ -136,15 +148,77 @@ func formState(sess *stripe.CheckoutSession) FormState {
 	return f
 }
 
-// CardPage returns the page at Stripe on which the owner changes the card that
-// pays the next invoices. Stripe is the seller, and only its own page can change
-// the payment method of such a subscription.
-func (c *StripeClient) CardPage(ctx context.Context, customerID, returnURL string) (string, error) {
-	return c.createPortalSession(ctx, customerID, returnURL, &stripe.BillingPortalSessionCreateFlowDataParams{
-		Type: stripe.String(string(stripe.BillingPortalSessionFlowTypePaymentMethodUpdate)),
-		AfterCompletion: &stripe.BillingPortalSessionCreateFlowDataAfterCompletionParams{
-			Type:     stripe.String(string(stripe.BillingPortalSessionFlowAfterCompletionTypeRedirect)),
-			Redirect: &stripe.BillingPortalSessionCreateFlowDataAfterCompletionRedirectParams{ReturnURL: stripe.String(returnURL)},
-		},
-	})
+// UseCard makes the card of a completed form pay the workspace's invoices, and
+// pays an invoice that is open. A second time changes nothing.
+//
+// Stripe is the seller of the subscription and rejects a change of its card. It
+// charges that card until the customer no longer has it, and then the default card
+// of the customer. So the new card becomes the default first, and only then is the
+// card from before detached.
+//
+// A card that the customer has added after this one stays.
+//
+// The caller has the billing lock of the workspace (BillingStore.LockBilling).
+func (c *StripeClient) UseCard(ctx context.Context, sessionID, subscriptionID string) (PaymentOutcome, error) {
+	done := PaymentOutcome{Status: PaymentDone}
+	params := &stripe.CheckoutSessionRetrieveParams{}
+	params.AddExpand("setup_intent.payment_method")
+	params.AddExpand("customer.invoice_settings.default_payment_method")
+	sess, err := c.sc.V1CheckoutSessions.Retrieve(ctx, sessionID, params)
+	if err != nil {
+		return PaymentOutcome{}, fmt.Errorf("read checkout session: %w", err)
+	}
+	if sess.SetupIntent == nil || sess.SetupIntent.PaymentMethod == nil || sess.Customer == nil {
+		return PaymentOutcome{}, fmt.Errorf("checkout session %s has no card", sessionID)
+	}
+	card := sess.SetupIntent.PaymentMethod
+	if card.Customer == nil {
+		// A later card has replaced this one.
+		return done, nil
+	}
+	var before *stripe.PaymentMethod
+	if sess.Customer.InvoiceSettings != nil {
+		before = sess.Customer.InvoiceSettings.DefaultPaymentMethod
+	}
+	if before != nil && before.Created > card.Created {
+		return done, nil
+	}
+	sub, err := c.subscriptionWithDetails(ctx, subscriptionID)
+	if errors.Is(err, ErrNoStripeSubscription) || err == nil && !stripeSubscription(sub).Open() {
+		return done, nil
+	}
+	if err != nil {
+		return PaymentOutcome{}, err
+	}
+	if before == nil || before.ID != card.ID {
+		_, err = c.sc.V1Customers.Update(ctx, sess.Customer.ID, &stripe.CustomerUpdateParams{
+			InvoiceSettings: &stripe.CustomerUpdateInvoiceSettingsParams{DefaultPaymentMethod: stripe.String(card.ID)},
+		})
+		if err != nil {
+			return PaymentOutcome{}, fmt.Errorf("set the customer's card: %w", err)
+		}
+	}
+	for _, old := range []*stripe.PaymentMethod{before, sub.DefaultPaymentMethod} {
+		if err := c.detachOther(ctx, old, card); err != nil {
+			return PaymentOutcome{}, err
+		}
+	}
+	// The invoice of a waiting change is paid when the owner asks for the change
+	// again, never by a new card.
+	if sub.PendingUpdate != nil {
+		return done, nil
+	}
+	return c.payLatest(ctx, sub)
+}
+
+// detachOther detaches a card from its customer, unless it is the card to keep or
+// is detached already.
+func (c *StripeClient) detachOther(ctx context.Context, old, keep *stripe.PaymentMethod) error {
+	if old == nil || old.Customer == nil || old.ID == keep.ID {
+		return nil
+	}
+	if _, err := c.sc.V1PaymentMethods.Detach(ctx, old.ID, nil); err != nil {
+		return fmt.Errorf("detach the card from before: %w", err)
+	}
+	return nil
 }

@@ -1,12 +1,10 @@
 package billing
 
-// The landing pricing page must never hand-duplicate the plan facts that live in
-// this package. plans.json is the committed bridge: `go generate ./...` writes
-// the Go-sourced facts (ids, names, credits, limits, per-seat/self-serve flags)
-// into the landing build, and plans_gen_test.go fails the build if the committed
-// file drifts from what plans.go would produce. To change a number: edit
-// plans.go, run `go generate ./...` in the bowrain module, commit the refreshed
-// JSON. This follows the repo's committed-JSON-not-runtime-export convention
-// (like providers/ai/models.json) — never a runtime `export` subcommand.
+// The pricing page of the website and the one of the app read prices, credits,
+// limits and features from plans.json, and never repeat them. To change a number,
+// change plans.go, run `go generate ./billing` in the bowrain module and commit
+// both files. plans_gen_test.go fails while a committed file differs from
+// plans.go.
 //
 //go:generate go run ./internal/genplans -out ../web/landing/src/generated/plans.json
+//go:generate go run ./internal/genplans -out ../packages/app/src/generated/plans.json

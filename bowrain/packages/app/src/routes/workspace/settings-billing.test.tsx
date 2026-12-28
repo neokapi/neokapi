@@ -250,9 +250,9 @@ describe("the editors on the billing page", () => {
 });
 
 describe("the card", () => {
-  it("shows why Stripe's page did not open", async () => {
+  it("is entered in the page, and a bank leads back to that form", async () => {
     const user = userEvent.setup();
-    const openCard = vi.fn(async () => {
+    const openForm = vi.fn(async () => {
       throw new Error("Stripe is not available");
     });
     openPage({
@@ -260,14 +260,29 @@ describe("the card", () => {
       billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
       billingGetAccount: async () => accountOf(paid(1)),
       billingGetInvoices: async () => [],
-      billingOpenCardPage: openCard,
+      billingOpenPayment: openForm,
     });
     await user.click(await screen.findByRole("button", { name: "Change card" }));
-    expect(openCard).toHaveBeenCalledWith(
+    expect(openForm).toHaveBeenCalledWith(
       "acme",
-      `${window.location.origin}/acme/settings/billing`,
+      { kind: "card" },
+      `${window.location.origin}/acme/settings/billing?card={CHECKOUT_SESSION_ID}`,
     );
     expect((await screen.findByRole("alert")).textContent).toContain("Stripe is not available");
+  });
+
+  it("is stored after the page of a bank", async () => {
+    search = { card: "cs_2" };
+    const finish = vi.fn(async () => ({ status: "done" as const }));
+    openPage({
+      billingGetOverview: async () => overviewOf("team", 1, true),
+      billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
+      billingGetAccount: async () => accountOf(paid(1)),
+      billingGetInvoices: async () => [],
+      billingFinishPayment: finish,
+    });
+    await screen.findByText("Your new card is saved");
+    expect(finish).toHaveBeenCalledWith("acme", "cs_2");
   });
 });
 

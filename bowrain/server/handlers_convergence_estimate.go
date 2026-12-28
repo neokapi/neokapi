@@ -47,7 +47,8 @@ type convergenceEstimateView struct {
 type convergenceCreditsView struct {
 	// EstimatedCredits is the credits the AI remainder would spend (≈ tokens).
 	EstimatedCredits int64 `json:"estimated_credits"`
-	// EstimatedUSD is the dollar cost at the pack rate ($5 = 200K credits).
+	// EstimatedUSD is what the credits cost at the price of a credit pack. The
+	// credits of a plan cost less.
 	EstimatedUSD float64 `json:"estimated_usd"`
 	// Balance is the workspace's spendable credit balance (plan + purchased).
 	Balance int64 `json:"balance"`
@@ -58,13 +59,6 @@ type convergenceCreditsView struct {
 	// zero-cost). It scales AI units by the balance/estimate ratio.
 	CoversAIUnits int `json:"covers_ai_units"`
 }
-
-// dollarsPerCreditPack is the pack price ($5) and its credit grant (200K): the
-// $/credit rate the estimate prices the AI remainder at.
-const (
-	creditPackUSD     = 5.0
-	creditPackCredits = float64(billing.CreditPackCredits) // 200_000
-)
 
 // buildConvergenceEstimate assembles the provider-free estimate for a run of
 // one stream of a project: source readiness + per-locale work (via
@@ -109,7 +103,7 @@ func (o *convergenceOrchestrator) creditsEstimate(ctx context.Context, proj *pla
 	credits := billing.TokensToCredits(est.Totals.TokenEstimate)
 	view := &convergenceCreditsView{
 		EstimatedCredits: credits,
-		EstimatedUSD:     float64(credits) / creditPackCredits * creditPackUSD,
+		EstimatedUSD:     billing.CreditPackDollars(credits),
 	}
 	balance, err := s.BillingStore.CheckCredits(ctx, proj.WorkspaceID)
 	if err != nil {

@@ -25,9 +25,10 @@ const (
 )
 
 // AddPrice creates a monthly price of a plan, or with an empty plan a one-time
-// price.
+// price, and its product.
 func (s *Server) AddPrice(id, plan string, amount int) {
-	price := Object{"id": id, "object": "price", "active": true, "unit_amount": amount, "currency": "usd", "type": "one_time", "tax_behavior": "exclusive"}
+	product := s.Create("products", Object{"object": "product", "active": true, "tax_code": "txcd_10103001"})
+	price := Object{"id": id, "object": "price", "active": true, "unit_amount": amount, "currency": "usd", "type": "one_time", "tax_behavior": "exclusive", "product": product}
 	if plan != "" {
 		price["metadata"] = Object{"bowrain_plan": plan}
 		price["type"], price["recurring"] = "recurring", Object{"interval": "month", "interval_count": 1}
@@ -67,6 +68,11 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 	customer := str(sess["customer"])
 	card := s.addCard(customer, brand, last4, result)
 	switch sess["mode"] {
+	case "setup":
+		sess["setup_intent"] = s.create("setup_intents", Object{
+			"object": "setup_intent", "status": "succeeded", "customer": customer, "payment_method": card,
+		})["id"]
+		sess["payment_status"] = "no_payment_required"
 	case "payment":
 		sess["payment_status"] = "paid"
 		amounts := withVAT(s.lineTotal(sess), s.vat)
@@ -198,9 +204,10 @@ func (s *Server) monthly(sub Object) int64 {
 	return s.amount(item["price"]) * whole(item["quantity"])
 }
 
-// cardOf returns the payment method that pays the invoices of a subscription.
+// cardOf returns the payment method that pays the invoices of a subscription: its
+// own while the customer has it, and otherwise the default of the customer.
 func (s *Server) cardOf(sub Object) string {
-	if card := str(sub["default_payment_method"]); card != "" {
+	if card := str(sub["default_payment_method"]); str(s.objects[card]["customer"]) != "" {
 		return card
 	}
 	settings, _ := s.objects[str(sub["customer"])]["invoice_settings"].(Object)
@@ -455,6 +462,16 @@ func (s *Server) act(kind, action string, o Object) (Object, *Failure) {
 		sub := s.objects[str(o["parent"].(Object)["subscription_details"].(Object)["subscription"])]
 		if sub != nil && sub["latest_invoice"] == o["id"] {
 			sub["pending_update"] = nil
+		}
+		return o, nil
+	case "payment_methods/detach":
+		customer := s.objects[str(o["customer"])]
+		if customer == nil {
+			return nil, invalid("The payment method you provided is not attached to a customer so detachment is impossible.")
+		}
+		o["customer"] = nil
+		if settings, _ := customer["invoice_settings"].(Object); settings["default_payment_method"] == o["id"] {
+			customer["invoice_settings"] = nil
 		}
 		return o, nil
 	case "subscription_schedules/release":

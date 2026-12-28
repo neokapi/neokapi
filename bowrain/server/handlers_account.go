@@ -18,7 +18,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/applink"
-	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/mailer"
 )
@@ -108,16 +107,15 @@ func (s *Server) HandleCompleteOnboarding(c *echo.Context) error {
 	if req.Slug == "" {
 		return apiErr(c, http.StatusBadRequest, "slug is required")
 	}
-	w, firstWorkspace, err := s.Services.Auth.CompleteOnboarding(c.Request().Context(), userID, req.Slug, strings.TrimSpace(req.DisplayName))
+	done, err := s.Services.Auth.CompleteOnboarding(c.Request().Context(), userID, req.Slug, strings.TrimSpace(req.DisplayName))
 	if err != nil {
 		return addressRefused(c, err)
 	}
-	// The personal workspace receives its one-time trial credit grant here —
-	// the onboarding path does not go through HandleCreateWorkspace. Idempotent
-	// (once per workspace, ever), so the idempotent re-onboarding case cannot
-	// double-grant.
-	billing.EnsureTrialGrant(c.Request().Context(), s.BillingStore, w.ID)
-	s.greetNewAccount(c, userID, w, firstWorkspace)
+	w := done.Workspace
+	if done.Created {
+		w = s.startPlan(c.Request().Context(), userID, w)
+	}
+	s.greetNewAccount(c, userID, w, done.First)
 	w.Role = platauth.RoleOwner
 	return c.JSON(http.StatusOK, w)
 }

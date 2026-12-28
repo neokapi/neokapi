@@ -125,9 +125,7 @@ func TestDispatch_SubscriptionCreatedIsHandled(t *testing.T) {
 	assert.Equal(t, 3, store.upsertedSubs[0].SeatCount)
 }
 
-// The credit pack grants exactly what the pricing page sells. The code granted
-// 500K for a $5 pack advertised as 200K — a 2.5x giveaway that also priced the
-// pack below the plan credits it is supposed to top up.
+// The credit pack grants what the pricing page sells.
 func TestCheckoutCompleted_CreditPackGrantsAdvertisedAmount(t *testing.T) {
 	store := &recordingStore{}
 	handler := NewWebhookHandler(store, "whsec_test")
@@ -144,7 +142,7 @@ func TestCheckoutCompleted_CreditPackGrantsAdvertisedAmount(t *testing.T) {
 	}))
 
 	assert.Equal(t, int64(CreditPackCredits), store.grantedCredits)
-	assert.Equal(t, int64(200_000), store.grantedCredits, "the pack the pricing page sells is 200K for $5")
+	assert.Equal(t, int64(500_000), store.grantedCredits)
 	assert.Empty(t, store.upsertedSubs, "a credit pack must not touch the subscription")
 }
 

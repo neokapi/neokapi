@@ -14,6 +14,8 @@ import (
 func planPageAccount(t *testing.T) (*stripetest.Server, *StripeClient) {
 	t.Helper()
 	srv := stripetest.New()
+	srv.AddPrice("price_team", "team", 2000)
+	srv.AddPrice("price_pack", "", 500)
 	t.Cleanup(srv.Close)
 	srv.Create("customers", stripetest.Object{"id": "cus_1"})
 	return srv, NewStripeClient("sk_test_1", WithStripeAPI(srv.URL))

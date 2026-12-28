@@ -264,8 +264,14 @@ export function paymentOutcomeFromServer(body: ServerPaymentOutcome): PaymentOut
   return { status: body.status, clientSecret: body.client_secret };
 }
 
-/** What a payment form is for: the first payment of a plan, or a credit pack. */
-export type PaymentFormRequest = ({ kind: "plan" } & PlanChoice) | { kind: "credit_pack" };
+/**
+ * What a payment form is for: the first payment of a plan, a credit pack, or a new
+ * card for the paid plan. The form for a card takes no money.
+ */
+export type PaymentFormRequest =
+  | ({ kind: "plan" } & PlanChoice)
+  | { kind: "credit_pack" }
+  | { kind: "card" };
 
 /** The body that opens a payment form. */
 export function paymentFormToServer(request: PaymentFormRequest, returnUrl: string) {

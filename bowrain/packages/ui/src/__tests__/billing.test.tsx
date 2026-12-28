@@ -337,7 +337,7 @@ describe("PlanCard", () => {
     expect(screen.queryByText("Recommended")).not.toBeInTheDocument();
   });
 
-  it("button shows 'Current Plan' and is disabled when current=true", () => {
+  it("button shows 'Current plan' and is disabled when current=true", () => {
     render(
       <PlanCard
         plan="team"
@@ -348,7 +348,7 @@ describe("PlanCard", () => {
         current
       />,
     );
-    const button = screen.getByRole("button", { name: "Current Plan" });
+    const button = screen.getByRole("button", { name: "Current plan" });
     expect(button).toBeInTheDocument();
     expect(button).toBeDisabled();
   });
@@ -405,7 +405,7 @@ describe("PlanCard", () => {
         onSelect={handleSelect}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Current Plan" }));
+    await user.click(screen.getByRole("button", { name: "Current plan" }));
     expect(handleSelect).not.toHaveBeenCalled();
   });
 

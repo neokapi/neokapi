@@ -1090,6 +1090,7 @@ func NewServer(cfg Config) *Server {
 			// without a webhook secret, and then rejects every event.
 			s.WebhookHandler = billing.NewWebhookHandler(s.BillingStore, cfg.StripeWebhookSecret)
 			s.WebhookHandler.SetSubscriptionReader(s.StripeClient)
+			s.WebhookHandler.SetCardSetter(s.StripeClient)
 			// Wire plan syncer so webhooks update workspace.plan.
 			if s.AuthStore != nil {
 				s.WebhookHandler.SetPlanSyncer(s.planSyncer())
@@ -1604,7 +1605,6 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.POST("/cancel", s.HandleCancelPlan, aiLimit)
 		billingGroup.POST("/keep", s.HandleKeepPlan, aiLimit)
 		billingGroup.POST("/pay", s.HandlePayInvoice, aiLimit)
-		billingGroup.POST("/card", s.HandleOpenCardPage, aiLimit)
 	}
 
 	// Stripe webhook (no auth, signature-verified) (Bowrain AD-018).

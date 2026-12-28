@@ -12,7 +12,7 @@ export interface PaymentFormProps {
   clientSecret: string;
   /** The form is on the page. */
   onReady: () => void;
-  /** The person has paid. */
+  /** The person has paid, or has entered the card. */
   onPaid: () => void;
   onLoadFailed: (error: unknown) => void;
 }
@@ -23,11 +23,15 @@ export interface PaymentPanelProps {
   title: string;
   /** One line about what the person pays for, such as "Team, 3 seats · $60 a month". */
   summary?: string;
+  /** False for a form that stores a card and takes no money. */
+  pays?: boolean;
   publishableKey: string;
   open: () => Promise<PaymentForm>;
-  /** Applies the paid form to the workspace. */
+  /** Applies the completed form to the workspace. */
   finish: (id: string) => Promise<PaymentOutcome>;
   onFinished: (outcome: PaymentOutcome) => void;
+  /** Returns true when the page shows the failure and has closed the panel. */
+  onFailed?: (error: unknown) => boolean;
   onClose: () => void;
   /** The form in place of Stripe's, for a story or a test. */
   Form?: React.ComponentType<PaymentFormProps>;
@@ -52,10 +56,12 @@ type Step =
 export function PaymentPanel({
   title,
   summary,
+  pays = true,
   publishableKey,
   open,
   finish,
   onFinished,
+  onFailed,
   onClose,
   Form = StripePaymentForm,
 }: PaymentPanelProps) {
@@ -65,8 +71,8 @@ export function PaymentPanel({
   const [attempt, setAttempt] = useState(0);
 
   // The newest callbacks, so that a new render of the page opens no second form.
-  const calls = useRef({ open, finish, onFinished });
-  calls.current = { open, finish, onFinished };
+  const calls = useRef({ open, finish, onFinished, onFailed });
+  calls.current = { open, finish, onFinished, onFailed };
 
   useEffect(() => {
     panel.current?.focus();
@@ -89,7 +95,9 @@ export function PaymentPanel({
     setState({ step: "finishing", form });
     calls.current.finish(form.id).then(
       (outcome) => calls.current.onFinished(outcome),
-      (error: unknown) => setState({ step: "unfinished", form, error }),
+      (error: unknown) => {
+        if (!calls.current.onFailed?.(error)) setState({ step: "unfinished", form, error });
+      },
     );
   }, []);
 
@@ -120,7 +128,14 @@ export function PaymentPanel({
                 {title}
               </h2>
               {summary && <p className="text-[11px] text-muted-foreground">{summary}</p>}
-              <SellerNote />
+              {pays && (
+                <>
+                  <SellerNote />
+                  <p className="text-[11px] text-muted-foreground">
+                    {t("Stripe's form can show the price in your currency.")}
+                  </p>
+                </>
+              )}
             </div>
             <Button
               variant="ghost"
@@ -143,7 +158,11 @@ export function PaymentPanel({
           {state.step === "unfinished" && (
             <ErrorNotice
               error={state.error}
-              title={t("The payment is complete, and the page could not be updated")}
+              title={
+                pays
+                  ? t("The payment is complete, and the page could not be updated")
+                  : t("Your new card is not in use yet")
+              }
               onRetry={() => complete(state.form)}
             />
           )}

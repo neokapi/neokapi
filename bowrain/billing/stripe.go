@@ -71,7 +71,7 @@ type CheckoutOptions struct {
 	// the seat count Stripe multiplies the per-seat price by. Zero means 1.
 	Quantity int64
 	// TrialDays puts the Stripe subscription into a trial. Nothing sets it: the
-	// trial of a new workspace is local and needs no card (billing.SetupTrial). See
+	// trial of an account is local and needs no card (billing.StartTrial). See
 	// AD-018.
 	TrialDays int64
 }
@@ -118,6 +118,15 @@ func paymentSession(priceID string) *stripe.CheckoutSessionCreateParams {
 	}
 }
 
+// cardSession has the parameters of a session that stores a card and takes no
+// money.
+func cardSession() *stripe.CheckoutSessionCreateParams {
+	return &stripe.CheckoutSessionCreateParams{
+		Mode:                      stripe.String(string(stripe.CheckoutSessionModeSetup)),
+		AllowedPaymentMethodTypes: stripe.StringSlice([]string{"card"}),
+	}
+}
+
 func sessionItem(priceID string, quantity int64) []*stripe.CheckoutSessionCreateLineItemParams {
 	return []*stripe.CheckoutSessionCreateLineItemParams{{Price: stripe.String(priceID), Quantity: new(quantity)}}
 }
@@ -145,15 +154,20 @@ func inForm(returnURL string) sessionPlace {
 	}
 }
 
-// createSession creates every Checkout session.
+// createSession creates the Checkout session of a payment.
 //
 // Stripe is the seller (Managed Payments): its form asks for the address and the
 // VAT number, adds the VAT to the price and sends the receipt. Stripe rejects a
 // session that sets any of that itself, or that limits the payment methods.
 func (c *StripeClient) createSession(ctx context.Context, params *stripe.CheckoutSessionCreateParams, customerID string, metadata map[string]string, place sessionPlace) (*stripe.CheckoutSession, error) {
+	params.ManagedPayments = &stripe.CheckoutSessionCreateManagedPaymentsParams{Enabled: new(true)}
+	return c.openSession(ctx, params, customerID, metadata, place)
+}
+
+// openSession creates a Checkout session of a customer.
+func (c *StripeClient) openSession(ctx context.Context, params *stripe.CheckoutSessionCreateParams, customerID string, metadata map[string]string, place sessionPlace) (*stripe.CheckoutSession, error) {
 	params.Customer = stripe.String(customerID)
 	params.Metadata = metadata
-	params.ManagedPayments = &stripe.CheckoutSessionCreateManagedPaymentsParams{Enabled: new(true)}
 	place(params)
 
 	sess, err := c.sc.V1CheckoutSessions.Create(ctx, params)

@@ -292,37 +292,9 @@ func (s *Server) HandlePayInvoice(c *echo.Context) error {
 	return c.JSON(http.StatusOK, outcome)
 }
 
-// HandleOpenCardPage opens the page at Stripe on which the owner changes the card
-// of the paid plan.
-// POST /api/v1/:ws/billing/card
-func (s *Server) HandleOpenCardPage(c *echo.Context) error {
-	if err := s.billingReady(c); err != nil {
-		return err
-	}
-	var body struct {
-		ReturnURL string `json:"return_url"`
-	}
-	if err := c.Bind(&body); err != nil || body.ReturnURL == "" {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "return_url is required"})
-	}
-	ctx := c.Request().Context()
-	wsID, _ := c.Get("workspace_id").(string)
-	sub, err := s.paidSubscription(ctx, wsID)
-	if err != nil {
-		return billingErr(c, err)
-	}
-	url, err := s.StripeClient.CardPage(ctx, sub.StripeCustomerID, body.ReturnURL)
-	if errors.Is(err, billing.ErrNoStripeCustomer) {
-		return billingErr(c, errNoPaidPlan)
-	}
-	if err != nil {
-		return serverErr(c, err)
-	}
-	return c.JSON(http.StatusOK, map[string]string{"url": url})
-}
-
-// HandleOpenPayment creates the payment form for a plan or a credit pack. The page
-// shows it with Stripe.js, and the card's data goes from the browser to Stripe.
+// HandleOpenPayment creates the payment form for a plan, for a credit pack, or for
+// a new card of a workspace with a paid plan. The page shows it with Stripe.js,
+// and the card's data goes from the browser to Stripe.
 // POST /api/v1/:ws/billing/payments
 func (s *Server) HandleOpenPayment(c *echo.Context) error {
 	if err := s.billingReady(c); err != nil {
@@ -357,8 +329,10 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 		if req.PriceID = s.Config.StripeCreditPriceID; req.PriceID == "" {
 			return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "credit pack purchases not configured"})
 		}
+	case billing.PayCard:
+		return s.openCardForm(c, req)
 	default:
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "unknown kind: must be one of plan, credit_pack"})
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "unknown kind: must be one of plan, credit_pack, card"})
 	}
 
 	unlock, err := s.BillingStore.LockBilling(ctx, wsID)
@@ -392,9 +366,27 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 	return c.JSON(http.StatusOK, form)
 }
 
-// HandleFinishPayment applies a payment form that the owner completed: the plan or
-// the credits. The webhook event for the form does the same, also
-// when the owner closed the page. Each of them may come first, and more than
+// openCardForm creates the form for a new card of the paid plan.
+func (s *Server) openCardForm(c *echo.Context, req billing.PaymentRequest) error {
+	ctx := c.Request().Context()
+	sub, err := s.paidSubscription(ctx, req.WorkspaceID)
+	if err != nil {
+		return billingErr(c, err)
+	}
+	req.CustomerID = sub.StripeCustomerID
+	form, err := s.StripeClient.OpenPaymentForm(ctx, req)
+	if errors.Is(err, billing.ErrNoStripeCustomer) {
+		return billingErr(c, errNoPaidPlan)
+	}
+	if err != nil {
+		return serverErr(c, err)
+	}
+	return c.JSON(http.StatusOK, form)
+}
+
+// HandleFinishPayment applies a payment form that the owner completed: the plan,
+// the credits or the card. The webhook event for the form does the same, also when
+// the owner closed the page. Each of them may come first, and more than
 // once.
 // POST /api/v1/:ws/billing/payments/finish
 func (s *Server) HandleFinishPayment(c *echo.Context) error {

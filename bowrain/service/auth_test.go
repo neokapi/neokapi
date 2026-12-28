@@ -219,15 +219,17 @@ func TestCompleteOnboardingReportsTheFirstTime(t *testing.T) {
 		u, err := svc.GetOrCreateUser(ctx, "dana@example.com", "Dana", "", "sub-dana", "en")
 		require.NoError(t, err)
 
-		ws, first, err := svc.CompleteOnboarding(ctx, u.ID, "dana", "Dana")
+		done, err := svc.CompleteOnboarding(ctx, u.ID, "dana", "Dana")
 		require.NoError(t, err)
-		assert.True(t, first, "the call that provisioned the workspace is the first")
-		assert.Equal(t, platauth.WorkspaceTypePersonal, ws.Type)
+		assert.True(t, done.First, "the call that provisioned the workspace is the first")
+		assert.True(t, done.Created)
+		assert.Equal(t, platauth.WorkspaceTypePersonal, done.Workspace.Type)
 
-		again, first, err := svc.CompleteOnboarding(ctx, u.ID, "dana", "Dana")
+		again, err := svc.CompleteOnboarding(ctx, u.ID, "dana", "Dana")
 		require.NoError(t, err)
-		assert.False(t, first, "onboarding is idempotent, and so is what hangs off it")
-		assert.Equal(t, ws.ID, again.ID)
+		assert.False(t, again.First, "onboarding is idempotent, and so is what hangs off it")
+		assert.False(t, again.Created)
+		assert.Equal(t, done.Workspace.ID, again.Workspace.ID)
 	})
 
 	t.Run("an account that predates the marker is not first", func(t *testing.T) {
@@ -244,10 +246,11 @@ func TestCompleteOnboardingReportsTheFirstTime(t *testing.T) {
 		require.NoError(t, store.AddMember(ctx, ws.ID, u.ID, platauth.RoleOwner))
 		require.Nil(t, u.OnboardedAt)
 
-		got, first, err := svc.CompleteOnboarding(ctx, u.ID, "otto-2", "Otto")
+		got, err := svc.CompleteOnboarding(ctx, u.ID, "otto-2", "Otto")
 		require.NoError(t, err)
-		assert.False(t, first, "the workspace was already there; the account is not new")
-		assert.Equal(t, ws.ID, got.ID)
+		assert.False(t, got.First, "the workspace was already there; the account is not new")
+		assert.False(t, got.Created)
+		assert.Equal(t, ws.ID, got.Workspace.ID)
 
 		after, err := store.GetUser(ctx, u.ID)
 		require.NoError(t, err)
@@ -310,15 +313,15 @@ func TestPersonalWorkspaceOfACoOwner(t *testing.T) {
 	require.NoError(t, err)
 	ola, err := svc.GetOrCreateUser(ctx, "ola@example.com", "Ola", "", "sub-ola", "en")
 	require.NoError(t, err)
-	first, _, err := svc.CompleteOnboarding(ctx, kari.ID, "kari", "A first name")
+	first, err := svc.CompleteOnboarding(ctx, kari.ID, "kari", "A first name")
 	require.NoError(t, err)
-	own, _, err := svc.CompleteOnboarding(ctx, ola.ID, "ola", "Ola")
+	own, err := svc.CompleteOnboarding(ctx, ola.ID, "ola", "Ola")
 	require.NoError(t, err)
-	require.NoError(t, store.AddMember(ctx, first.ID, ola.ID, platauth.RoleOwner))
+	require.NoError(t, store.AddMember(ctx, first.Workspace.ID, ola.ID, platauth.RoleOwner))
 
-	again, _, err := svc.CompleteOnboarding(ctx, ola.ID, "ola", "Ola")
+	again, err := svc.CompleteOnboarding(ctx, ola.ID, "ola", "Ola")
 	require.NoError(t, err)
-	assert.Equal(t, own.Slug, again.Slug)
+	assert.Equal(t, own.Workspace.Slug, again.Workspace.Slug)
 }
 
 // TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn covers a person whose only
@@ -337,8 +340,9 @@ func TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn(t *testing.T) {
 		return u.ID
 	}
 	kari, ola, per := person("kari"), person("ola"), person("per")
-	karis, _, err := svc.CompleteOnboarding(ctx, kari, "kari", "Kari")
+	made, err := svc.CompleteOnboarding(ctx, kari, "kari", "Kari")
 	require.NoError(t, err)
+	karis := made.Workspace
 	// People invite others some time after they made a workspace. Ola's own
 	// workspace is told from Kari's by that time.
 	_, err = db.ExecContext(ctx, `UPDATE workspaces SET created_at = created_at - interval '1 hour' WHERE id = $1`, karis.ID)
@@ -354,9 +358,10 @@ func TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn(t *testing.T) {
 	_, err = svc.ReadClaim(ctx, ola, "claim")
 	require.ErrorIs(t, err, ErrNoPersonalWorkspace)
 
-	olas, first, err := svc.CompleteOnboarding(ctx, ola, "ola", "Ola")
+	made, err = svc.CompleteOnboarding(ctx, ola, "ola", "Ola")
 	require.NoError(t, err)
-	assert.True(t, first)
+	assert.True(t, made.First)
+	olas := made.Workspace
 	assert.Equal(t, "ola", olas.Slug)
 	claim, err := svc.ReadClaim(ctx, ola, "claim")
 	require.NoError(t, err)
@@ -373,10 +378,11 @@ func TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn(t *testing.T) {
 	needs, err = svc.NeedsOnboarding(ctx, per)
 	require.NoError(t, err)
 	assert.False(t, needs)
-	again, first, err := svc.CompleteOnboarding(ctx, per, "per", "Per")
+	again, err := svc.CompleteOnboarding(ctx, per, "per", "Per")
 	require.NoError(t, err)
-	assert.False(t, first)
-	assert.Equal(t, karis.ID, again.ID)
+	assert.False(t, again.First)
+	assert.False(t, again.Created)
+	assert.Equal(t, karis.ID, again.Workspace.ID)
 	claim, err = svc.ReadClaim(ctx, per, "claim")
 	require.NoError(t, err)
 	assert.Equal(t, karis.ID, claim.Workspace.ID)
