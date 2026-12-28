@@ -789,7 +789,13 @@ function PaymentFailed({
         {amount ? t("The payment of {amount} failed", { amount }) : t("The last payment failed")}
       </AlertTitle>
       <AlertDescription className="space-y-3">
-        {!readOnly && <p>{t("Without a payment, the workspace becomes read-only.")}</p>}
+        {!readOnly && (
+          <p>
+            {t(
+              "Without a payment, the workspace becomes read-only. New monthly credits are added after the payment.",
+            )}
+          </p>
+        )}
         {onPay && <SellerNote />}
         {onPay && onNewCard && (
           <div className="flex flex-wrap gap-3">

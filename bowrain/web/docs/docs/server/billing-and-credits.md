@@ -277,8 +277,9 @@ The subscription is marked **past due**, and the owner gets an email. **Billing*
 amount. Select **Pay** to try the card again, or **Use another card**, which pays the amount
 at once.
 
-While Stripe repeats the payment, the workspace stays on Team. If the last try fails, the
-workspace is [read-only](#read-only) until you pay the open invoice.
+While Stripe repeats the payment, the workspace stays on Team, and you can use the credits
+you still have. The allowance of a new month is added after the payment. If the last try
+fails, the workspace is [read-only](#read-only) until you pay the open invoice.
 
 ## Related {#related}
 

@@ -262,6 +262,14 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 		assert.Empty(t, store.grantedSource, "a trialing subscription must not mint the paid monthly allocation")
 	})
 
+	t.Run("a payment that is due adds no new month", func(t *testing.T) {
+		store := &mockBillingStore{
+			sub: &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: "past_due", StripeSubscriptionID: "sub_1"},
+		}
+		run(store, "team")
+		assert.Empty(t, store.grantedSource)
+	})
+
 	t.Run("existing allocation grants nothing", func(t *testing.T) {
 		now := time.Now().UTC()
 		store := &mockBillingStore{
