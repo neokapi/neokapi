@@ -1741,9 +1741,11 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 // This path exists only in development and E2E; production builds the SPAs in
 // CI and serves them from the CDN, which owns their content policy. The
 // server's own policy is cleared here so the document behaves the same in both
-// places, see clearCSPForSPA.
+// places, see clearCSPForSPA. The rule that no copy is kept is for the answers of
+// the API, so it is cleared for these files too.
 func serveSPAFile(c *echo.Context, dir string) error {
 	clearCSPForSPA(c)
+	c.Response().Header().Del(echo.HeaderCacheControl)
 
 	reqPath := c.Param("*")
 	if reqPath == "" {
