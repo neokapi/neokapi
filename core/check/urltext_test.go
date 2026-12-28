@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/model"
 )
 
 func TestURLSpans(t *testing.T) {
@@ -168,7 +170,7 @@ func TestInURL(t *testing.T) {
 	assert.False(t, InURL(text, 32, 35))
 }
 
-func TestKeepInitialCapital(t *testing.T) {
+func TestKeepCapitals_InitialCapital(t *testing.T) {
 	tests := []struct {
 		words, replacement string
 		atSentence         bool
@@ -201,8 +203,55 @@ func TestKeepInitialCapital(t *testing.T) {
 		{"", "use", true, "use"},
 	}
 	for _, tt := range tests {
-		assert.Equal(t, tt.want, KeepInitialCapital(tt.words, tt.replacement, tt.atSentence),
+		asWritten := strings.HasPrefix(tt.words, "URL")
+		assert.Equal(t, tt.want, KeepCapitals(tt.words, tt.replacement, "en", tt.atSentence, asWritten),
 			"%q → %q at a sentence start: %v", tt.words, tt.replacement, tt.atSentence)
+	}
+}
+
+func TestKeepCapitals_WordsInCapitals(t *testing.T) {
+	tests := []struct {
+		words, replacement string
+		lang               model.LocaleID
+		asWritten          bool
+		want               string
+	}{
+		{"UTILIZE", "use", "en", false, "USE"},
+		{"E-MAIL", "email", "en", false, "EMAIL"},
+		{"IN ORDER TO", "to", "en", false, "TO"},
+		{"CLIENT BASE", "guest list", "en", false, "GUEST LIST"},
+		{"OK", "all right", "en", false, "ALL RIGHT"},
+		// The rule lists the acronym, or keeps the name.
+		{"TM", "content memory", "en", true, "content memory"},
+		{"KAPPI", "kapi", "en", true, "kapi"},
+		// A replacement with a capital of its own.
+		{"MAC OS", "macOS", "en", false, "macOS"},
+		{"LOGIN", "Sign in", "en", false, "Sign in"},
+		// The capitals of the language.
+		{"GASSE", "straße", "de", false, "STRASSE"},
+		{"STRAßE", "gasse", "de", false, "GASSE"},
+		{"VAZGEÇ", "iptal", "tr", false, "İPTAL"},
+		{"Vazgeç", "iptal", "tr", false, "İptal"},
+		{"CANCEL", "içinde", "tr-TR", false, "İÇİNDE"},
+		{"UTILIZE", "include", "", false, "INCLUDE"},
+		// A script with no capitals.
+		{"使用する", "使う", "ja", false, "使う"},
+		{"UTILIZE", "", "en", false, ""},
+	}
+	for _, tt := range tests {
+		for _, atSentence := range []bool{false, true} {
+			assert.Equal(t, tt.want, KeepCapitals(tt.words, tt.replacement, tt.lang, atSentence, tt.asWritten),
+				"%q → %q in %q, sentence start %v", tt.words, tt.replacement, tt.lang, atSentence)
+		}
+	}
+}
+
+func TestAllCapitals(t *testing.T) {
+	for words, want := range map[string]bool{
+		"UTILIZE": true, "OK": true, "E-MAIL": true, "IN ORDER TO": true, "H2SO4": true, "STRAßE": true, "ÉDITER": true,
+		"A": false, "Utilize": false, "UTILIZEs": false, "ß": false, "42": false, "使用": false, "": false,
+	} {
+		assert.Equal(t, want, AllCapitals(words), words)
 	}
 }
 
@@ -218,7 +267,7 @@ func TestSentenceStart(t *testing.T) {
 		{strings.Index(text, ": E") + 2, true},
 		{strings.LastIndex(text, "E-mail"), true},
 	} {
-		assert.Equal(t, tt.want, sentenceStart(text, tt.pos), "at %d", tt.pos)
+		assert.Equal(t, tt.want, SentenceStart(text, tt.pos), "at %d", tt.pos)
 	}
 }
 

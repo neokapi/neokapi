@@ -162,7 +162,7 @@ func TestFix(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			op := Fix(tc.f, tc.runs, tc.at, tc.rev)
+			op := Fix(tc.f, tc.runs, tc.at, tc.rev, "en")
 			if tc.want == "" {
 				assert.Nil(t, op)
 				return
@@ -189,7 +189,7 @@ func TestFix_KeepsTheCodesItIsOffered(t *testing.T) {
 	}
 	f := Finding{OriginalText: "read", Position: model.Anchor{Kind: model.AnchorRange, Start: model.RunPos{Run: 0, Offset: 6}, End: model.RunPos{Run: 0, Offset: 10}},
 		Metadata: map[string]string{"replacement": "follow"}}
-	op := Fix(f, runs, change.Ref{Doc: "a.html", Block: "p"}, "r:0123456789abcdef")
+	op := Fix(f, runs, change.Ref{Doc: "a.html", Block: "p"}, "r:0123456789abcdef", "en")
 	require.NotNil(t, op)
 	edit := op.Body.(*change.ReplaceText).Edits[0]
 	start, end := ownOffset(runs, edit.Range.Start), ownOffset(runs, edit.Range.End)

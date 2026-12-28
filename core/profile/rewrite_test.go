@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -49,7 +50,7 @@ func TestRewriteTermRules(t *testing.T) {
 				[]TermRule{{Term: "Globex"}},
 			),
 			text:     "Leverage Globex to utilize your content. Utilize it well.",
-			wantText: "Leverage Globex to use your content. use it well.",
+			wantText: "Leverage Globex to use your content. Use it well.",
 			wantChanges: []RewriteChange{
 				{Term: "utilize", Replacement: "use", List: "forbidden", Count: 2},
 			},
@@ -130,7 +131,7 @@ func TestRewriteTermRules(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := RewriteTermRules(CarriedRuleSets(tt.profile), tt.text)
+			got := RewriteTermRules(CarriedRuleSets(tt.profile), tt.text, "en")
 			assert.Equal(t, tt.wantText, got.Text)
 			assert.Equal(t, tt.wantChanges, got.Changes)
 			assert.Equal(t, tt.wantSkipped, got.Skipped)
@@ -153,7 +154,7 @@ func TestRewriteVocabulary_AgreesWithCheck(t *testing.T) {
 	hits := MatchCarriedTerms(p, text)
 	require.NotEmpty(t, hits)
 
-	got := RewriteTermRules(CarriedRuleSets(p), text)
+	got := RewriteTermRules(CarriedRuleSets(p), text, "en")
 	total := 0
 	for _, c := range got.Changes {
 		total += c.Count
@@ -188,7 +189,7 @@ func TestRewriteTermRulesBesideCharacterReferences(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.text, func(t *testing.T) {
-			got := RewriteTermRules(rules, tc.text)
+			got := RewriteTermRules(rules, tc.text, "en")
 			assert.Equal(t, tc.want, got.Text)
 			assert.Empty(t, got.Skipped)
 			assert.Len(t, MatchTermRulesInText(rules, tc.text), len(got.Changes))
@@ -202,10 +203,61 @@ func TestRewriteTermRulesBesideCharacterReferences(t *testing.T) {
 func TestRewriteHitsSkipsSpelled(t *testing.T) {
 	runs := []model.Run{model.TextR("the caf"), entity("1", "&eacute;"), model.TextR(" and utilize")}
 	text := model.RunsText(runs)
-	got := rewriteHits(text, MatchTermRulesInRuns(referenceRules, text, runs))
+	got := rewriteHits(text, MatchTermRulesInRuns(referenceRules, text, runs), "en")
 	assert.Equal(t, "the caf and use", got.Text)
 	assert.Equal(t, []RewriteSkip{{
 		Term: "café", List: "forbidden", Fails: true, Replacement: "coffee shop",
 		Matched: []string{"café"}, Count: 1, Reason: RewriteSkipCharacterReference,
 	}}, got.Skipped)
+}
+
+// The rewrite writes the replacement in the capitals of the words, as a fix
+// does, and keeps the letters of an acronym's replacement and of a name.
+func TestRewriteTermRules_KeepsCapitals(t *testing.T) {
+	sets := []TermRuleSet{{Rules: []TermRule{
+		{Term: "utilize", Replacement: "use"},
+		{Term: "TM", Replacement: "content memory"},
+		{Term: "translation memory", Forms: []string{"XTM"}, Replacement: "content memory"},
+		{Term: "kappi", Replacement: "kapi"},
+		{Term: "kapi", DoNotTranslate: true},
+		{Term: "iphone app", Replacement: "iPhone app"},
+	}}}
+	for text, want := range map[string]string{
+		"UTILIZE IT":             "USE IT",
+		"Utilize it.":            "Use it.",
+		"We utilize it.":         "We use it.",
+		"THE TM":                 "THE content memory",
+		"THE TRANSLATION MEMORY": "THE CONTENT MEMORY",
+		"START KAPPI":            "START kapi",
+	} {
+		assert.Equal(t, want, RewriteTermRules(sets, text, "en").Text, text)
+	}
+}
+
+func TestHitsToFindings_MarksAReplacementToWriteAsItIs(t *testing.T) {
+	sets := []TermRuleSet{{Rules: []TermRule{
+		{Term: "TM", Forms: []string{"TMs"}, Replacement: "content memory", ReplacementForms: []string{"content memories"}},
+		{Term: "translation memory", Forms: []string{"MT"}, Replacement: "content memory"},
+		{Term: "client", Forms: []string{"clients"}, Replacement: "guest", ReplacementForms: []string{"guests"}},
+		{Term: "kappi", Replacement: "kapi"},
+		{Term: "kapi", DoNotTranslate: true},
+	}}}
+	for text, asWritten := range map[string]bool{
+		"TM": true, "TMS": true, "TRANSLATION MEMORY": false, "CLIENTS": false, "KAPPI": true,
+		// Only words in capitals need the mark.
+		"kappi": false, "Client": false, "tm": false,
+	} {
+		findings := HitsToFindings(MatchTermRulesInText(sets, text), text, nil)
+		require.Len(t, findings, 1, text)
+		_, got := findings[0].Metadata[check.MetaAsWritten]
+		assert.Equal(t, asWritten, got, text)
+	}
+
+	// In a set whose forms are words of their own, only the acronym is one.
+	other := []TermRuleSet{{OtherWords: true, Rules: []TermRule{{Term: "TM", Forms: []string{"leverage"}, Replacement: "memory"}}}}
+	for text, asWritten := range map[string]bool{"TM": true, "LEVERAGE": false} {
+		findings := HitsToFindings(MatchTermRulesInText(other, text), text, nil)
+		require.Len(t, findings, 1, text)
+		assert.Equal(t, asWritten, findings[0].Metadata[check.MetaAsWritten] != "", text)
+	}
 }

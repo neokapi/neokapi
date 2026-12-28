@@ -154,7 +154,7 @@ func blockSourceFindings(ctx context.Context, b *model.Block, checks PointChecks
 		out = append(out, ItemFinding{
 			Finding: f,
 			Family:  VoiceFamily(f),
-			Fix:     check.Fix(f, b.SourceRuns(), change.Ref{Doc: doc, Block: change.BlockKey(b)}, rev),
+			Fix:     check.Fix(f, b.SourceRuns(), change.Ref{Doc: doc, Block: change.BlockKey(b)}, rev, source),
 		})
 	}
 	return out, nil
