@@ -27,7 +27,12 @@ import { useAuth } from "../../../lib/auth";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { reviewPlanKey } from "../../../lib/plan";
 import { ageLabel, languageLabel } from "../../../lib/feed";
-import { contextPlacesAction, planStepLabel } from "../../../lib/labels";
+import {
+  contextOpenFact,
+  contextPlacesAction,
+  planStepLabel,
+  termsMissingElsewhere,
+} from "../../../lib/labels";
 import { useReadState } from "../../../lib/readState";
 import { readable } from "../../../lib/wide";
 
@@ -261,9 +266,9 @@ export default function ReviewPlanScreen() {
           // missing in languages other reviewers decide.
           const others = (p.waiting ?? []).find((w) => w.reason === "other_languages");
           if (others && s.mine === 0) return waitFact(others, activeLocale());
-          return t(
-            "{count, plural, one {{count, number} context card} other {{count, number} context cards}}",
-            { count: s.count },
+          return (
+            contextOpenFact(p.context.waiting, (s.mine ?? s.count) - p.context.waiting) ||
+            termsMissingElsewhere(s.count)
           );
         }
         return t(
@@ -318,8 +323,31 @@ export default function ReviewPlanScreen() {
     );
     if (!line) return null;
     return (
-      <View testID="plan-context-proposals" className="pl-10">
-        <Text className="text-muted-foreground text-sm">{line}</Text>
+      <Text testID="plan-context-proposals" className="text-muted-foreground text-sm">
+        {line}
+      </Text>
+    );
+  };
+
+  // The terms missing in other people's languages, beside the person's own part.
+  const othersNote = (s: PlanStep): ReactNode => {
+    const elsewhere = s.state === "open" && s.mine ? s.count - s.mine : 0;
+    if (elsewhere <= 0) return null;
+    return (
+      <Text testID="plan-context-others" className="text-muted-foreground text-sm">
+        {termsMissingElsewhere(elsewhere)}
+      </Text>
+    );
+  };
+
+  const contextNote = (s: PlanStep): ReactNode => {
+    const others = othersNote(s);
+    const proposals = proposalsNote(s);
+    if (!others && !proposals) return null;
+    return (
+      <View className="gap-0.5 pl-10">
+        {others}
+        {proposals}
       </View>
     );
   };
@@ -478,11 +506,7 @@ export default function ReviewPlanScreen() {
               title={planStepLabel(level)}
               fact={fact(s)}
               note={
-                level === "policy"
-                  ? policyNote()
-                  : level === "context"
-                    ? proposalsNote(s)
-                    : undefined
+                level === "policy" ? policyNote() : level === "context" ? contextNote(s) : undefined
               }
             >
               {action(level)}

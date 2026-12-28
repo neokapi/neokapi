@@ -40,6 +40,8 @@ type Over = {
   quotaResetsAt?: string;
   keyState?: string;
   waiting?: number;
+  /** The part of the context step the person can decide. */
+  mine?: number;
   concepts?: number;
   auto?: { by?: string; by_name?: string; source?: string; skip?: string };
   last?: { at: string; approved: number; by?: string; by_name?: string; automatic?: boolean };
@@ -124,6 +126,7 @@ const plan = (over: Over = {}) =>
         level: "context",
         state: over.keyState ?? "open",
         count: 29,
+        mine: over.mine,
         scan: over.stepScan ?? over.scan,
         proposals: over.proposals,
         quota_resets_at: over.quotaResetsAt,
@@ -142,12 +145,31 @@ describe("review plan", () => {
     });
   });
 
+  it("tells the person's part of the context from what other reviewers decide", async () => {
+    mockPlan.mockResolvedValue(plan({ mine: 24 }));
+    await render(withTestProviders(<ReviewPlanScreen />));
+    expect(
+      await screen.findByText("9 suggestions · 15 terms missing in your languages"),
+    ).toBeTruthy();
+    expect(screen.getByText("5 terms missing in languages reviewed by others")).toBeTruthy();
+  });
+
+  it("has a fact for a context that only other reviewers can decide", async () => {
+    mockPlan.mockResolvedValue(plan({ mine: 0, waiting: 0 }));
+    await render(withTestProviders(<ReviewPlanScreen />));
+    expect(
+      await screen.findByText("29 terms missing in languages reviewed by others"),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("plan-context-others")).toBeNull();
+  });
+
   it("shows one row per step and the held translations", async () => {
     mockPlan.mockResolvedValue(plan());
     await render(withTestProviders(<ReviewPlanScreen />));
     expect(await screen.findByTestId("plan-coordinates-next")).toBeTruthy();
     expect(screen.getByText("Not confirmed yet")).toBeTruthy();
-    expect(screen.getByText("29 context cards")).toBeTruthy();
+    expect(screen.getByText("9 suggestions · 20 terms missing in your languages")).toBeTruthy();
+    expect(screen.queryByTestId("plan-context-others")).toBeNull();
     expect(screen.getByText("40 translations fail a check")).toBeTruthy();
     expect(screen.getByText("Read 34 of 300 pages")).toBeTruthy();
     expect(screen.getByText("800 translations clear every check")).toBeTruthy();

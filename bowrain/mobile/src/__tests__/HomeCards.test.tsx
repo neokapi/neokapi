@@ -150,7 +150,14 @@ describe("NextUpCard", () => {
   it("asks the person to check where their context applies", async () => {
     await render(
       <NextUpCard
-        next={{ kind: "step", project: website, step: step("coordinates"), waiting: [], more: 3 }}
+        next={{
+          kind: "step",
+          project: website,
+          step: step("coordinates"),
+          suggestions: 0,
+          waiting: [],
+          more: 3,
+        }}
         showWorkspace={false}
         onOpen={() => {}}
         onMore={() => {}}
@@ -171,6 +178,7 @@ describe("NextUpCard", () => {
           kind: "step",
           project: website,
           step: step("context", { count: 4 }),
+          suggestions: 4,
           waiting: [],
           more: 0,
         }}
@@ -179,7 +187,7 @@ describe("NextUpCard", () => {
       />,
     );
     expect(screen.getByText("Review context")).toBeTruthy();
-    expect(screen.getByText("4 context cards")).toBeTruthy();
+    expect(screen.getByText("4 suggestions")).toBeTruthy();
   });
 
   it("states what waits when no step can be acted on", async () => {
@@ -202,7 +210,8 @@ describe("NextUpCard", () => {
         next={{
           kind: "step",
           project: website,
-          step: step("context", { count: 9, mine: 2 }),
+          step: step("context", { count: 9, mine: 3 }),
+          suggestions: 1,
           waiting: [],
           more: 0,
         }}
@@ -210,7 +219,7 @@ describe("NextUpCard", () => {
         onOpen={() => {}}
       />,
     );
-    expect(screen.getByText("2 context cards")).toBeTruthy();
+    expect(screen.getByText("1 suggestion · 2 terms missing in your languages")).toBeTruthy();
   });
 
   it("names the languages whose terms other reviewers decide", async () => {
@@ -247,7 +256,13 @@ describe("WorkspaceCard", () => {
         onPress={onPress}
       />,
     );
-    expect(screen.getByText("12 translations · 4 suggestions")).toBeTruthy();
+    const line = screen.getByText("12 translations · 4 suggestions");
+    // A narrow card wraps the line between two parts, never inside one.
+    expect(String(line.props.children).split(" ")).toEqual([
+      "12\u00a0translations\u00a0·",
+      "4\u00a0suggestions",
+    ]);
+    expect(line.props.numberOfLines).toBeGreaterThan(1);
     await fireEvent.press(screen.getByTestId("workspace-acme"));
     expect(onPress).toHaveBeenCalledWith(ws);
   });

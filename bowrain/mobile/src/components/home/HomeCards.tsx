@@ -9,6 +9,7 @@ import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { languageLabel } from "../../lib/feed";
+import { suggestionsLabel } from "../../lib/labels";
 import { waitingTotal, type ProjectWaiting, type Waiting } from "../../lib/home";
 import { useLargeText } from "../../lib/textScale";
 import { LoadingLine, LoadingPill, NO_WORDS } from "../Skeleton";
@@ -21,16 +22,6 @@ const CARD = `bg-card border-border ${CARD_SHAPE}`;
 /** The card whose detail is open beside the list. */
 const OPEN_CARD = `bg-primary/10 border-primary ${CARD_SHAPE}`;
 
-/** The suggestions waiting: "3 suggestions". */
-function suggestions(count: number): string {
-  return t(
-    "{count, plural, one {{count, number} suggestion} other {{count, number} suggestions}}",
-    {
-      count,
-    },
-  );
-}
-
 /** What waits, in a line: "12 translations · 3 suggestions · 1 source approval". */
 export function waitingSummary(w: Waiting | undefined, unknown = false): string {
   if (unknown) return t("Not loaded");
@@ -41,7 +32,7 @@ export function waitingSummary(w: Waiting | undefined, unknown = false): string 
         count: w.translations,
       }),
     );
-  if (w?.context) parts.push(suggestions(w.context));
+  if (w?.context) parts.push(suggestionsLabel(w.context));
   if (w?.sources)
     parts.push(
       t(
@@ -50,6 +41,14 @@ export function waitingSummary(w: Waiting | undefined, unknown = false): string 
       ),
     );
   return parts.length ? parts.join(" · ") : t("Nothing waiting for you");
+}
+
+/** The line with each of its parts whole, so it wraps between two of them. */
+function wrapsBetweenParts(line: string): string {
+  return line
+    .split(" · ")
+    .map((part) => part.replaceAll(" ", "\u00a0"))
+    .join("\u00a0· ");
 }
 
 /** The translations waiting in a project: "12 translations in 2 languages". */
@@ -100,8 +99,8 @@ export const WorkspaceCard = memo(function WorkspaceCard({
         <Text className="text-foreground text-[17px] font-semibold" numberOfLines={2}>
           {workspace.name}
         </Text>
-        <Text className="text-muted-foreground text-sm" numberOfLines={1}>
-          {summary}
+        <Text className="text-muted-foreground text-sm" numberOfLines={3}>
+          {wrapsBetweenParts(summary)}
         </Text>
       </View>
       {unknown ? <UnknownPill /> : <CountPill count={count} />}
@@ -196,7 +195,7 @@ export const ProjectCard = memo(function ProjectCard({
             <View className="flex-row items-center gap-1.5">
               <Ionicons name="sparkles" size={14} color={String(prism)} />
               <Text className="text-foreground text-sm font-medium" numberOfLines={1}>
-                {suggestions(waiting.context)}
+                {suggestionsLabel(waiting.context)}
               </Text>
             </View>
           ) : (
@@ -248,7 +247,7 @@ export function ContextEntryCard({
   onPress: () => void;
   testID?: string;
 }) {
-  const heading = title ?? suggestions(count);
+  const heading = title ?? suggestionsLabel(count);
   // At the largest text sizes the row cannot hold the title beside the icon
   // and the count, so the title and the detail take a line of their own
   // under them, at full width and wrapping, rather than cutting a word. The

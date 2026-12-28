@@ -17,7 +17,12 @@ import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { languageLabel, listOf } from "../../lib/feed";
-import { contextPlacesAction, planStepLabel, planStepTitle } from "../../lib/labels";
+import {
+  contextOpenFact,
+  contextPlacesAction,
+  planStepLabel,
+  planStepTitle,
+} from "../../lib/labels";
 import { Monogram } from "./Monogram";
 
 /**
@@ -91,8 +96,11 @@ function resetDate(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "UTC" }).format(when);
 }
 
-/** The step's one fact for the Next card. */
-export function stepFact(step: PlanStep, language = "en"): string {
+/**
+ * The step's one fact for the Next card. The context step counts the project's
+ * `suggestions` with the missing terms, so its fact needs them to tell the two apart.
+ */
+export function stepFact(step: PlanStep, language: string, suggestions: number): string {
   switch (step.state) {
     case "done":
       return t("Done");
@@ -119,11 +127,8 @@ export function stepFact(step: PlanStep, language = "en"): string {
           );
     case "context":
       // The Next card is the person's step: their own count, which an
-      // older cached step does not carry.
-      return t(
-        "{count, plural, one {{count, number} context card} other {{count, number} context cards}}",
-        { count: step.mine ?? step.count },
-      );
+      // older cached step does not have.
+      return contextOpenFact(suggestions, (step.mine ?? step.count) - suggestions);
     case "exceptions":
       return t(
         "{count, plural, one {{count, number} to review} other {{count, number} to review}}",
@@ -166,7 +171,9 @@ export function stepValue(step: PlanStep): string {
   }
   if (step.level === "coordinates") return t("To confirm");
   if (step.level === "policy" && step.settle === "held") return t("Waits");
-  return t("{count, number}", { count: step.count });
+  // Terms are missing only in languages other people review.
+  if (step.level === "context" && step.mine === 0) return t("Waits");
+  return t("{count, number}", { count: step.mine ?? step.count });
 }
 
 /**
@@ -241,11 +248,14 @@ function StepRow({
  */
 export const PlanCard = memo(function PlanCard({
   project,
+  suggestions,
   showWorkspace,
   onStep,
   onSetup,
 }: {
   project: ReviewInboxProject;
+  /** The project's suggestions waiting for the person. */
+  suggestions: number;
   showWorkspace: boolean;
   onStep: (p: ReviewInboxProject, level: PlanLevel) => void;
   onSetup: (p: ReviewInboxProject) => void;
@@ -302,7 +312,7 @@ export const PlanCard = memo(function PlanCard({
             testID={`plan-card-${project.project}-fact`}
             className="text-muted-foreground text-sm"
           >
-            {stepFact(next, activeLocale())}
+            {stepFact(next, activeLocale(), suggestions)}
           </Text>
           <Pressable
             testID={`plan-card-${project.project}-next`}

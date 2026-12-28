@@ -297,6 +297,40 @@ export function planStepTitle(level: string): string {
   return phrase(PLAN_TITLES, level);
 }
 
+/** The suggestions waiting: "3 suggestions". */
+export function suggestionsLabel(count: number): string {
+  return t(
+    "{count, plural, one {{count, number} suggestion} other {{count, number} suggestions}}",
+    { count },
+  );
+}
+
+/**
+ * What the person can decide in the context: the suggestions, by the name and
+ * the number they have on Home and Review, then the terms without a word yet in
+ * a language they follow. Empty when neither is open.
+ */
+export function contextOpenFact(suggestions: number, missing: number): string {
+  const parts: string[] = [];
+  if (suggestions > 0) parts.push(suggestionsLabel(suggestions));
+  if (missing > 0)
+    parts.push(
+      t(
+        "{count, plural, one {{count, number} term missing in your languages} other {{count, number} terms missing in your languages}}",
+        { count: missing },
+      ),
+    );
+  return parts.join(" · ");
+}
+
+/** The terms missing in the languages the person does not follow. */
+export function termsMissingElsewhere(count: number): string {
+  return t(
+    "{count, plural, one {{count, number} term missing in languages reviewed by others} other {{count, number} terms missing in languages reviewed by others}}",
+    { count },
+  );
+}
+
 /** The button that opens the step on where context applies. */
 export function contextPlacesAction(changed: boolean): string {
   return changed ? t("See what changed") : t("Take a look");

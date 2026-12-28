@@ -71,7 +71,7 @@ import {
   type WithdrawVars,
 } from "../../../lib/decisions";
 import { collectionFromParam, collectionParam, nextCollection } from "../../../lib/deckCollections";
-import { cardId, deckView, mergePages } from "../../../lib/deckView";
+import { cardId, cardsToCome, deckView, mergePages } from "../../../lib/deckView";
 import { opensOnPages } from "../../../lib/pages";
 import { useReading } from "../../../lib/reading";
 import { whereParts } from "../../../lib/where";
@@ -229,9 +229,11 @@ export default function DeckScreen() {
   const view = useMemo(() => deckView(cards, new Set(decided), later), [cards, decided, later]);
   const top = view.swipe[0];
   const behind = view.swipe.slice(1, 1 + STACK);
-  const total = reviewed.length + view.swipe.length;
   const ordered = deck.data?.pages[0]?.ordered ?? true;
   const counts = deck.data?.pages[0]?.counts;
+  // With every page read, the cards themselves are the count.
+  const toCome = deck.hasNextPage ? cardsToCome(counts, cards) : 0;
+  const total = reviewed.length + view.swipe.length + toCome;
   // The deck by co-authorship. The counts do not depend on the filter, so
   // the last ones read stay on the toggle while another filter's deck loads.
   const [coCounts, setCoCounts] = useState<{ all: number; agent: number; mine: number }>();

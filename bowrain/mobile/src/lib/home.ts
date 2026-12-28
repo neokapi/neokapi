@@ -220,6 +220,8 @@ export type HomeStep =
       kind: "step";
       project: ReviewInboxProject;
       step: PlanStep;
+      /** The project's suggestions, which the context step is partly about. */
+      suggestions: number;
       waiting: PlanWait[];
       more: number;
     }
@@ -232,6 +234,17 @@ export type HomeStep =
       more: number;
     }
   | { kind: "waiting"; project: ReviewInboxProject; waiting: PlanWait[]; more: number };
+
+/** The suggestions waiting for the person in one project. */
+export function suggestionsIn(
+  home: ReviewHome | null | undefined,
+  p: Pick<ReviewInboxProject, "workspace" | "project">,
+): number {
+  const entry = (home?.context ?? []).find(
+    (c) => c.workspace === p.workspace && c.project === p.project,
+  );
+  return entry?.waiting ?? 0;
+}
 
 /** A project the person can act on: one to set up, or one whose plan names a next step. */
 function actionable(p: ReviewInboxProject): boolean {
@@ -274,5 +287,6 @@ export function homeStep(
     );
     if (entry) return { kind: "deck", project, step, entry, waiting, more: decks - 1 };
   }
-  return { kind: "step", project, step, waiting, more: decks };
+  const suggestions = suggestionsIn(home, project);
+  return { kind: "step", project, step, suggestions, waiting, more: decks };
 }
