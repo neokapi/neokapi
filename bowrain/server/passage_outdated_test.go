@@ -59,7 +59,9 @@ func TestReadPassage_AnApprovalBringsATranslationUpToDate(t *testing.T) {
 
 	send("writer", setText(en, source(), "Nothing to see here."))
 	assert.Equal(t, [2]bool{true, true}, standing(), "the approval was of the old source")
-	send("reviewer", decide(fr, french().Rev, change.OutcomeEstablish))
+	again := decide(fr, french().Rev, change.OutcomeEstablish)
+	again.Basis = source()
+	send("reviewer", again)
 	assert.Equal(t, [2]bool{false, false}, standing(), "approved again, for the new source")
 
 	send("writer", setText(en, source(), "Nothing at all."))
