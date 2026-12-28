@@ -10,6 +10,15 @@ const (
 	StepShare   = "share"
 )
 
+// The states of a project's assistants. An outdated assistant is connected: it
+// works, and `kapi connect` updates its files, which an older kapi wrote or
+// which fit other settings of the project.
+const (
+	AssistantConnected    = "connected"
+	AssistantOutdated     = "outdated"
+	AssistantNotConnected = "not_connected"
+)
+
 // OverviewStepDTO is one step of a first project: what it is, whether it is done,
 // and the count that says how much of it is left.
 type OverviewStepDTO struct {

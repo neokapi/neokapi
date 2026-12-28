@@ -71,6 +71,9 @@ type LookProject struct {
 	// desktop's Overview lists them. Empty for a project with no content read
 	// and for one that has taken the steps that stay done.
 	Steps []screentypes.OverviewStepDTO `json:"steps,omitempty"`
+	// Assistant is the state of the project's assistants: connected, outdated
+	// (connected, with files for `kapi connect` to update) or not_connected.
+	Assistant string `json:"assistant"`
 	// Next is the command to run next: the first step not done, or
 	// `kapi check` once every step is.
 	Next string `json:"next"`
@@ -147,7 +150,7 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 	useCheckFormats(pcmd, formats)
 	// The counts, the rules and the languages line are kept in the project
 	// snapshot and served again while nothing they are computed from has
-	// changed. The suggestions and the steps are read each time.
+	// changed. The suggestions, the steps and the assistant are read each time.
 	snap := a.openProjectSnapshot(ctx, snapshotInputs{
 		purpose: "explain", recipe: recipe,
 		files: a.lookInputFiles(proj, root, resolved),
@@ -276,6 +279,7 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 		return nil, err
 	}
 
+	out.Assistant = a.AssistantState(ctx, recipe, root)
 	if out.Source == nil {
 		if !served {
 			prog.Phase("counting rules", 0)
@@ -295,7 +299,7 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 			Checked:   true,
 			Current:   true,
 			Failing:   out.Failing,
-			Connected: a.AssistantConnected(ctx, recipe, root),
+			Connected: out.Assistant != screentypes.AssistantNotConnected,
 		}
 		if _, onServer, verr := project.RecipeVenue(recipe); verr == nil {
 			state.Shared = onServer
@@ -695,6 +699,9 @@ func (m *LookProject) FormatText(w io.Writer) error {
 	}
 
 	fmt.Fprintf(w, "\n%s\n", m.NextLine())
+	if m.Assistant == screentypes.AssistantOutdated {
+		fmt.Fprintln(w, "Update the assistant's files with `kapi connect`.")
+	}
 	return nil
 }
 

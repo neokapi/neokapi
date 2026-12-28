@@ -181,3 +181,24 @@ func TestInitCmd_translationProjectNamesTheToolSets(t *testing.T) {
 	require.Len(t, entries, 1)
 	assert.Equal(t, "SKILL.md", entries[0].Name())
 }
+
+// Another kapi init leaves a skill file a person changed as it is, and prints
+// how to get the current one.
+func TestInitCmd_keepsASkillFileAPersonChanged(t *testing.T) {
+	dir := t.TempDir()
+	runInit(t, dir)
+	skill := filepath.Join(dir, ".claude/skills/kapi/SKILL.md")
+	body, err := os.ReadFile(skill)
+	require.NoError(t, err)
+	mine := "---\nname: kapi\n---\n\nAsk Kim before a release.\n\n" + string(body)
+	require.NoError(t, os.WriteFile(skill, []byte(mine), 0o644))
+
+	out, errOut := runInit(t, dir)
+	assert.Empty(t, errOut)
+	assert.Contains(t, out, "skill:  .claude/skills/kapi (kept")
+	assert.Contains(t, out, "Kept .claude/skills/kapi/SKILL.md, because it was changed. "+
+		"To get the current version, delete the file and run `kapi connect` again.\n")
+	held, err := os.ReadFile(skill)
+	require.NoError(t, err)
+	assert.Equal(t, mine, string(held))
+}

@@ -172,12 +172,21 @@ Five properties apply to everything `kapi init` writes:
   exactly what kapi writes, except for its tool sets, kapi treats it as its own
   and updates it from `kapi.yaml`. kapi reads any other entry called kapi and
   does not write it.
-- **The skill directory contains what this binary ships.** `SKILL.md` is
-  refreshed. kapi recognises files that an earlier kapi copied there (reference
-  files from before the skill was one file) by their content. It compares them
-  with the embedded tree and with the closed list in
-  `host/skills/retired.sha256`, and removes them. Every other file stays, and
-  `kapi init` lists it.
+- **A skill file that a person changed stays unchanged.** kapi writes a mark
+  into each `SKILL.md`, with its version and a digest of the text. It replaces a
+  file only when the digest matches and the text differs from the one it ships.
+  It leaves a file of a newer kapi, and prints a line for each file it leaves.
+  Every command and app that writes the skill follows this rule through one
+  function. The [skill note](../../implementation/surfaces/agent-skill.md#mark)
+  describes the mark, and how kapi recognises files from before it. Any other
+  file in the directory stays, and `kapi init` lists it.
+
+An assistant is connected, outdated or not connected. **Outdated** means that
+its files are in place, and that an older release wrote one of them or the
+settings of the project changed since. An outdated assistant counts as
+connected, and `kapi explain` and Kapi Desktop show one hint to run
+`kapi connect`. A development build shows no hint for the skill, because its
+version is neither older nor newer than a release.
 
 ### The rules files {#the-rules-files}
 

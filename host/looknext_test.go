@@ -73,21 +73,25 @@ func TestLookNext(t *testing.T) {
 	}
 }
 
-func TestConnectHostInPlace(t *testing.T) {
+func TestConnectHostState(t *testing.T) {
 	kept := ConnectFile{Kind: ConnectMCP, Action: ConnectKept}
+	refreshed := ConnectFile{Kind: ConnectSkill, Action: ConnectUpdated, refreshed: true, outdated: true}
 	tests := []struct {
 		name  string
 		files []ConnectFile
-		want  bool
+		want  string
 	}{
-		{"every file kept", []ConnectFile{kept, {Kind: ConnectSkill, Action: ConnectKept}}, true},
-		{"a hook waiting for a person", []ConnectFile{kept, {Kind: ConnectHook, Action: ConnectPending}}, true},
-		{"a file to create", []ConnectFile{kept, {Kind: ConnectSkill, Action: ConnectCreated}}, false},
-		{"a file to update", []ConnectFile{{Kind: ConnectMCP, Action: ConnectUpdated}}, false},
+		{"every file kept", []ConnectFile{kept, {Kind: ConnectSkill, Action: ConnectKept}}, "connected"},
+		{"a hook waiting for a person", []ConnectFile{kept, {Kind: ConnectHook, Action: ConnectPending}}, "connected"},
+		{"a skill of an older release", []ConnectFile{kept, refreshed}, "outdated"},
+		{"a skill of a development build", []ConnectFile{kept, {Kind: ConnectSkill, Action: ConnectUpdated, refreshed: true}}, "connected"},
+		{"a file to create", []ConnectFile{kept, {Kind: ConnectSkill, Action: ConnectCreated}}, "not_connected"},
+		{"a file to create beside one to refresh", []ConnectFile{refreshed, {Kind: ConnectMCP, Action: ConnectCreated}}, "not_connected"},
+		{"a configuration with no server called kapi", []ConnectFile{{Kind: ConnectMCP, Action: ConnectUpdated}}, "not_connected"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, ConnectHost{Files: tt.files}.InPlace())
+			assert.Equal(t, tt.want, ConnectHost{Files: tt.files}.State())
 		})
 	}
 }

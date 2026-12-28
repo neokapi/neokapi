@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 // The skill kapi init writes is short on purpose: four habits, each in its CLI
@@ -17,27 +18,35 @@ import (
 // The recording habit carries what to record and what to leave alone, because
 // an agent that reaches kapi from the shell reads this file and nothing else
 // about it. The bound is 365 words for that reason.
+//
+// The file kapi writes into a project is read here too: with the mark at its end
+// it has the same front matter and the same text.
 func TestSkillIsShort(t *testing.T) {
-	body, err := fs.ReadFile(Tree(), "kapi/SKILL.md")
+	source, err := fs.ReadFile(Tree(), "kapi/SKILL.md")
 	require.NoError(t, err)
-	assert.Less(t, len(strings.Fields(string(body))), 365, "SKILL.md stays under 365 words")
-
-	front, _, ok := strings.Cut(strings.TrimPrefix(string(body), "---\n"), "\n---\n")
-	require.True(t, ok, "SKILL.md opens with front matter")
-	var description string
-	for line := range strings.SplitSeq(front, "\n") {
-		if d, ok := strings.CutPrefix(line, "description: "); ok {
-			description = d
-		}
-	}
-	require.NotEmpty(t, description)
-	assert.Less(t, len(description), 1024)
-
-	for _, want := range []string{
-		"context_read", "context_search", "context_note",
-		"context_session_summary", "check_file", "kapi help",
-	} {
-		assert.Contains(t, string(body), want)
+	assert.Less(t, len(strings.Fields(string(source))), 365, "SKILL.md stays under 365 words")
+	written := Stamp(source, "1.6.0")
+	require.NotEqual(t, string(source), string(written))
+	for name, body := range map[string][]byte{"the source": source, "the file in a project": written} {
+		t.Run(name, func(t *testing.T) {
+			head, ok := strings.CutPrefix(string(body), "---\n")
+			require.True(t, ok, "SKILL.md opens with front matter")
+			front, text, ok := strings.Cut(head, "\n---\n")
+			require.True(t, ok, "the front matter ends")
+			var fields map[string]string
+			require.NoError(t, yaml.Unmarshal([]byte(front), &fields))
+			assert.Equal(t, skillName, fields["name"])
+			assert.Len(t, fields, 2, "the front matter has a name and a description")
+			require.NotEmpty(t, fields["description"])
+			assert.Less(t, len(fields["description"]), 1024)
+			assert.True(t, strings.HasPrefix(text, "\n# kapi\n"), "the text follows")
+			for _, want := range []string{
+				"context_read", "context_search", "context_note",
+				"context_session_summary", "check_file", "kapi help",
+			} {
+				assert.Contains(t, text, want)
+			}
+		})
 	}
 }
 
@@ -105,5 +114,6 @@ func TestRetired(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, Retired(current))
 	assert.False(t, Retired([]byte("a person's own notes\n")))
+	assert.True(t, Retired([]byte(strings.ReplaceAll(string(current), "\n", "\r\n"))), "line endings make no difference")
 	assert.Greater(t, strings.Count(retiredList, "\n"), 30, "the list covers the releases that copied references")
 }

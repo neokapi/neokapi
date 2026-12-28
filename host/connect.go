@@ -98,6 +98,10 @@ type ConnectFile struct {
 	// Hook names the hook a ConnectHook entry is: ConnectHookEdit or
 	// ConnectHookStop. Empty for every other kind.
 	Hook string `json:"hook,omitempty"`
+	// refreshed and outdated are AgentWiringFile's: an updated file that
+	// already had kapi's own entry or skill, and whether a person should have it
+	// updated.
+	refreshed, outdated bool
 }
 
 // The hooks of the kapi Claude Code plugin that run kapi check.
@@ -362,8 +366,11 @@ func (a *App) ConnectHosts(ctx context.Context, cmd Command, opts ConnectOptions
 			if f.Host != h.host {
 				continue
 			}
-			cf := ConnectFile{Path: f.Path, Kind: ConnectFileKind(f.Kind), Action: connectWiringAction(f.Action)}
-			if f.Action == AgentWiringKept {
+			cf := ConnectFile{Path: f.Path, Kind: ConnectFileKind(f.Kind), Action: connectWiringAction(f.Action), refreshed: f.Refreshed, outdated: f.Outdated}
+			switch {
+			case len(f.Notes) > 0:
+				cf.Detail = strings.Join(f.Notes, " ")
+			case f.Action == AgentWiringKept:
 				cf.Detail = f.Detail
 			}
 			if f.Kind == AgentWiringMCP && h.host == AgentHostCodex && f.Action != AgentWiringKept {
@@ -590,6 +597,13 @@ func (r *ConnectResult) FormatText(w io.Writer) error {
 			fmt.Fprintf(&b, "  %-*s  %s\n", width, connectFileLabel(f), connectActionText(f, r.DryRun))
 		}
 	}
+	for _, h := range r.Hosts {
+		for _, f := range h.Files {
+			if f.Kind == ConnectSkill && f.Detail != "" {
+				b.WriteString("\n" + f.Detail + "\n")
+			}
+		}
+	}
 	if r.RulesNotice != "" {
 		b.WriteString("\n" + r.RulesNotice + "\n")
 	}
@@ -646,6 +660,9 @@ func connectActionText(f ConnectFile, dry bool) string {
 		text = "removed the section"
 	}
 	switch {
+	case f.Kind == ConnectSkill:
+		// Its detail is a line of its own, below the files.
+		return text
 	case f.Kind == ConnectHook && f.Action == ConnectKept && f.Path == "":
 		return text + " (" + f.Detail + ")"
 	case f.Kind == ConnectHook && f.Action == ConnectKept:

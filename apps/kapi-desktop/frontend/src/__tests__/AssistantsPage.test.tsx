@@ -7,6 +7,7 @@ import { api } from "../hooks/useApi";
 import {
   ASSISTANTS_CHECK_PENDING,
   ASSISTANTS_CLAUDE_CONNECTED,
+  ASSISTANTS_CLAUDE_OUTDATED,
   ASSISTANTS_HOSTS_FAILED,
   ASSISTANTS_NO_CHECKOUT,
   ASSISTANTS_NONE,
@@ -18,6 +19,7 @@ import {
   CONNECT_NOTHING_RESULT,
   PLUGIN_COMMANDS,
   SESSIONS_WITH_CHECKS,
+  UPDATE_CLAUDE_RESULT,
   session,
 } from "../stories/fixtures/assistants";
 import { checkCounts } from "../components/ContextFeed";
@@ -89,6 +91,22 @@ describe("the Assistants page", () => {
     expect(state("claude-code")).toBe("Connected · rules + check on every edit");
     expect(row("claude-code")!.querySelector("button")).toBeNull();
     expect(state("cursor")).toBe("Not connected");
+  });
+
+  it("keeps an assistant with files of an older version connected, and offers Update", async () => {
+    const connect = vi.spyOn(api, "connectAssistant").mockResolvedValue(UPDATE_CLAUDE_RESULT);
+    page(ASSISTANTS_CLAUDE_OUTDATED);
+    expect(row("claude-code")!.dataset.connected).toBe("true");
+    expect(state("claude-code")).toBe("Connected · files to update");
+    expect(connectButton("claude-code")).toBeNull();
+
+    await userEvent.click(within(row("claude-code")!).getByRole("button", { name: "Update" }));
+    expect(connect).toHaveBeenCalledWith("t1", "claude-code");
+    await waitFor(() =>
+      expect(
+        row("claude-code")!.querySelector("[data-slot='assistant-host-wrote']")?.textContent,
+      ).toBe(".claude/skills/kapi · updated"),
+    );
   });
 
   it("reads as not connected when the rules files are missing, and offers Connect", () => {

@@ -104,6 +104,14 @@ export const NothingWaits: Story = {
   args: { given: { ...GIVEN, summary: { ...MAP_ALL_KEPT, steps: [] }, waiting: NOTHING_WAITING } },
 };
 
+/** A connected assistant has files of an older kapi. */
+export const AssistantFilesToUpdate: Story = {
+  args: {
+    given: { ...GIVEN, summary: { ...MAP_ALL_KEPT, steps: [], assistant: "outdated" } },
+  },
+};
+export const AssistantFilesToUpdateDark: Story = { ...AssistantFilesToUpdate, globals: dark };
+
 /** The last run failed and no target folder is set, so the translations stand still. */
 export const WorkStandsStill: Story = {
   args: {

@@ -19,6 +19,8 @@ import (
 
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/version"
+	"github.com/neokapi/neokapi/host/skills"
 )
 
 // Wiring a project up for the coding agents that work in it.
@@ -46,10 +48,10 @@ import (
 // AN EXISTING ENTRY IS LEFT ALONE. A config file that already names a server
 // called kapi is read and not written, because someone chose what is in it.
 // The one exception is an entry exactly as kapi writes it, differing only in
-// its tool sets: that entry is kapi's own, and it follows the recipe. The skill
-// directory is kapi's own too, so the file the binary ships is refreshed there,
-// a file an earlier kapi copied there is removed, and anything else is left in
-// place and reported.
+// its tool sets: that entry is kapi's own, and it follows the recipe. A skill
+// file is kapi's own while its text is what kapi wrote (host/skillfile.go): it is
+// refreshed, or removed when this binary does not ship it. A skill file a person
+// changed, and any other file in the directory, is left in place and reported.
 
 // AgentHost names one coding-agent host a project can be wired for.
 type AgentHost string
@@ -107,8 +109,8 @@ const (
 	AgentWiringUpdated AgentWiringAction = "updated"
 	// AgentWiringUnchanged: the file already held exactly this.
 	AgentWiringUnchanged AgentWiringAction = "unchanged"
-	// AgentWiringKept: the file already names a server called kapi, so it was
-	// read and left as it is.
+	// AgentWiringKept: the file already names a server called kapi, or is a
+	// skill file kapi does not replace, so it was read and left as it is.
 	AgentWiringKept AgentWiringAction = "kept"
 )
 
@@ -135,6 +137,13 @@ type AgentWiringFile struct {
 	Path string `json:"path"`
 	// Action is what happened to it.
 	Action AgentWiringAction `json:"action"`
+	// Refreshed reports an updated file that already had kapi's own entry or
+	// skill. An updated file without it had neither before.
+	Refreshed bool `json:"-"`
+	// Outdated reports a refreshed file a person should have kapi update: an
+	// older release wrote it, or the settings of the project changed since. It
+	// is false where a development build is one of the two versions.
+	Outdated bool `json:"-"`
 	// Detail says what is in it, for a line a person reads: the server command
 	// for a config file, the file count for a skill directory.
 	Detail string `json:"detail,omitempty"`
@@ -144,6 +153,9 @@ type AgentWiringFile struct {
 	// Kept lists, for a skill directory, the files in it that kapi did not
 	// write and left in place, relative to the skill directory.
 	Kept []string `json:"kept,omitempty"`
+	// Notes are the lines a person reads about a skill file kapi left as it
+	// is: one that was changed since kapi wrote it, or that a newer kapi wrote.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // AgentWiringResult reports what WriteAgentWiring did.
@@ -168,8 +180,9 @@ type AgentWiringOptions struct {
 	// means the conventional name.
 	Recipe string
 	// Skills is the skill tree to copy into each host's skills directory: one
-	// directory per skill, each holding a SKILL.md. nil writes no skill, which
-	// is what a caller with no embedded copy passes.
+	// directory per skill, each holding a SKILL.md, every file Markdown, which
+	// takes the mark kapi writes at its end (skills.Stamp). nil writes no
+	// skill, which is what a caller with no embedded copy passes.
 	Skills fs.FS
 	// Retired reports whether a file found in a skill directory is one an
 	// earlier kapi copied there, judged by its content. Such a file is removed;
@@ -629,6 +642,7 @@ func upsertMCPServerEntry(w projectWrites, path, serversKey string, entry mcpSer
 			out.Action = AgentWiringUnchanged
 			return out, nil
 		}
+		out.Refreshed, out.Outdated = true, true
 	}
 
 	updated, merr := marshalMCPConfig(doc, serversKey, servers, entry)
@@ -712,7 +726,7 @@ func upsertCodexMCPServerEntry(w projectWrites, path string, entry mcpServerEntr
 				if werr := w.write(path, []byte(strings.Replace(string(raw), old, block, 1))); werr != nil {
 					return out, werr
 				}
-				out.Action = AgentWiringUpdated
+				out.Action, out.Refreshed, out.Outdated = AgentWiringUpdated, true, true
 			}
 			return out, nil
 		}
@@ -816,11 +830,11 @@ func describeMCPEntry(entry mcpServerEntry) string {
 // writeSkillTree copies the skill tree into a host's skills directory and
 // reports one entry per skill.
 //
-// The directory named for a skill belongs to that skill, so the files the
-// binary ships are written there whatever was in them: they are a copy of what
-// this binary documents, and a copy that lags the binary names commands the
-// binary may no longer have. A file an earlier kapi copied there and this one
-// no longer ships is removed; any other file is left where it is.
+// A file kapi wrote is replaced with the one this binary ships, because a copy
+// that lags the binary documents commands the binary may no longer have. A file
+// a person changed is left as it is (skillFileStateOf). A file an earlier kapi
+// copied there and this one no longer ships is removed; any other file is left
+// where it is.
 func writeSkillTree(w projectWrites, dir string, tree fs.FS, retired func([]byte) bool) ([]AgentWiringFile, error) {
 	names, err := fs.ReadDir(tree, ".")
 	if err != nil {
@@ -850,10 +864,11 @@ func writeSkillTree(w projectWrites, dir string, tree fs.FS, retired func([]byte
 // kapi left there, and reports what changed.
 func writeOneSkill(w projectWrites, dir string, skill fs.FS, retired func([]byte) bool) (AgentWiringFile, error) {
 	var (
-		out     AgentWiringFile
-		count   int
-		created int
-		updated int
+		out       AgentWiringFile
+		count     int
+		created   int
+		updated   int
+		leftAlone int
 	)
 	shipped := map[string]bool{}
 	err := fs.WalkDir(skill, ".", func(rel string, d fs.DirEntry, werr error) error {
@@ -876,17 +891,29 @@ func writeOneSkill(w projectWrites, dir string, skill fs.FS, retired func([]byte
 			created++
 		case herr != nil:
 			return fmt.Errorf("read %s: %w", target, herr)
-		case string(held) == string(body):
-			return nil
 		default:
+			switch state := skillFileStateOf(held, body, retired); state {
+			case skillFileCurrent:
+				return nil
+			case skillFileNewer, skillFileChanged:
+				leftAlone++
+				out.Notes = append(out.Notes, keptSkillFileNote(state, w.rel(target)))
+				return nil
+			case skillFileOlder:
+				out.Outdated = true
+			}
 			updated++
 		}
-		return w.write(target, body)
+		return w.write(target, stampSkillFile(body))
 	})
 	if err != nil {
 		return out, err
 	}
 
+	// A SKILL.md that stays may link to the files beside it, so they stay too.
+	if leftAlone > 0 {
+		retired = nil
+	}
 	out.Removed, out.Kept, err = sweepSkillDir(w, dir, shipped, retired)
 	if err != nil {
 		return out, err
@@ -900,7 +927,10 @@ func writeOneSkill(w projectWrites, dir string, skill fs.FS, retired func([]byte
 	case created > 0:
 		out.Action = AgentWiringCreated
 	case updated > 0 || len(out.Removed) > 0:
-		out.Action = AgentWiringUpdated
+		out.Action, out.Refreshed = AgentWiringUpdated, true
+		out.Outdated = out.Outdated || (len(out.Removed) > 0 && !version.IsDevBuild())
+	case leftAlone > 0:
+		out.Action = AgentWiringKept
 	default:
 		out.Action = AgentWiringUnchanged
 	}
@@ -937,7 +967,7 @@ func sweepSkillDir(w projectWrites, dir string, shipped map[string]bool, retired
 		if rerr != nil {
 			return fmt.Errorf("read %s: %w", p, rerr)
 		}
-		if retired != nil && retired(body) {
+		if retired != nil && (retired(body) || stamped(body)) {
 			if rmErr := w.remove(p); rmErr != nil {
 				return fmt.Errorf("remove %s: %w", p, rmErr)
 			}
@@ -960,6 +990,15 @@ func sweepSkillDir(w projectWrites, dir string, shipped map[string]bool, retired
 	}
 	return removed, kept, nil
 }
+
+// stamped reports a file kapi wrote and nobody changed since.
+func stamped(body []byte) bool {
+	_, _, owned := skills.Unstamp(body)
+	return owned
+}
+
+// rel is path relative to the project root, slash-separated.
+func (w projectWrites) rel(path string) string { return relSlash(w.root, path) }
 
 // walkDir walks the tree at dir beneath root through an os.Root opened on
 // root, so a directory link that leads out of root is not entered; fn

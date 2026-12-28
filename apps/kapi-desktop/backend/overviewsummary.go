@@ -268,8 +268,37 @@ func (a *App) OverviewSummary(tabID string) (*screentypes.OverviewSummaryDTO, er
 			return nil, err
 		}
 	}
+	out.Assistant = a.assistantState(ctx, op)
 	out.Steps = a.overviewSteps(ctx, op, out, check)
 	return out, nil
+}
+
+// assistantState is one state for the assistants of the tab's project:
+// outdated when one of them is, connected when at least one is. It is empty for
+// a tab with no checkout, which has no files to connect an assistant through,
+// and for a state that cannot be read.
+func (a *App) assistantState(ctx context.Context, op *openProject) string {
+	root, ok := projectRoot(op)
+	if !ok {
+		return ""
+	}
+	a.mu.RLock()
+	recipe := op.Path
+	a.mu.RUnlock()
+	hosts, err := a.assistantHosts(ctx, recipe, root)
+	if err != nil {
+		return ""
+	}
+	state := screentypes.AssistantNotConnected
+	for _, h := range hosts {
+		if h.Outdated {
+			return screentypes.AssistantOutdated
+		}
+		if h.Connected {
+			state = screentypes.AssistantConnected
+		}
+	}
+	return state
 }
 
 // overviewSteps reads the first project's steps for the Overview: none for a tab
@@ -300,13 +329,7 @@ func (a *App) overviewSteps(ctx context.Context, op *openProject, out *screentyp
 			}
 		}
 	}
-	if root, ok := projectRoot(op); ok {
-		if hosts, err := a.assistantHosts(ctx, recipe, root); err == nil {
-			for _, h := range hosts {
-				state.Connected = state.Connected || h.Connected
-			}
-		}
-	}
+	state.Connected = out.Assistant == screentypes.AssistantConnected || out.Assistant == screentypes.AssistantOutdated
 	if _, onServer, err := project.RecipeVenue(recipe); err == nil {
 		state.Shared = onServer
 	}

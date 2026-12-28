@@ -75,6 +75,22 @@ function renderHome(given: Partial<GivenOverview> = {}, over: Partial<OverviewPa
 }
 
 describe("a project's Home", () => {
+  it("shows one hint while a connected assistant has files to update", async () => {
+    const { onNavigate } = renderHome({ summary: { ...MAP_PENDING, assistant: "outdated" } });
+    const hint = slot("assistant-files")!;
+    expect(hint).toHaveTextContent("Update the assistant's files with kapi connect");
+    await userEvent.click(within(hint).getByRole("button", { name: "Open Assistants" }));
+    expect(onNavigate).toHaveBeenCalledWith("settings:assistants");
+  });
+
+  it.each(["connected", "not_connected", undefined] as const)(
+    "shows no hint for an assistant that is %s",
+    (assistant) => {
+      renderHome({ summary: { ...MAP_PENDING, assistant } });
+      expect(slot("assistant-files")).toBeNull();
+    },
+  );
+
   it("shows what needs the person, then what changed, with the numbers at the side", () => {
     renderHome({ summary: { ...MAP_PENDING, steps: [{ id: "decide", done: false, count: 5 }] } });
     const order = [

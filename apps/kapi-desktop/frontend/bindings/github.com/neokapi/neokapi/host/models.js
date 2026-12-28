@@ -312,8 +312,8 @@ export const AgentWiringAction = {
     AgentWiringUnchanged: "unchanged",
 
     /**
-     * AgentWiringKept: the file already names a server called kapi, so it was
-     * read and left as it is.
+     * AgentWiringKept: the file already names a server called kapi, or is a
+     * skill file kapi does not replace, so it was read and left as it is.
      */
     AgentWiringKept: "kept",
 };
@@ -387,6 +387,15 @@ export class AgentWiringFile {
              */
             this["kept"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Notes are the lines a person reads about a skill file kapi left as it
+             * is: one that was changed since kapi wrote it, or that a newer kapi wrote.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["notes"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -399,12 +408,16 @@ export class AgentWiringFile {
     static createFrom($$source = {}) {
         const $$createField5_0 = $$createType0;
         const $$createField6_0 = $$createType0;
+        const $$createField7_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("removed" in $$parsedSource) {
             $$parsedSource["removed"] = $$createField5_0($$parsedSource["removed"]);
         }
         if ("kept" in $$parsedSource) {
             $$parsedSource["kept"] = $$createField6_0($$parsedSource["kept"]);
+        }
+        if ("notes" in $$parsedSource) {
+            $$parsedSource["notes"] = $$createField7_0($$parsedSource["notes"]);
         }
         return new AgentWiringFile(/** @type {Partial<AgentWiringFile>} */($$parsedSource));
     }

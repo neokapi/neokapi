@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/host"
+	"github.com/neokapi/neokapi/host/skills"
 )
 
 // testSkills is a skill tree the shape of the real one: a directory named for
@@ -312,7 +313,7 @@ func TestAgentWiringNamesTheRecipeAndNotAPathToIt(t *testing.T) {
 }
 
 // TestAgentWiringRefreshesTheSkillItShips pins the one place the wiring
-// overwrites something: the files of the skill it carries.
+// overwrites something: the files of the skill kapi wrote before.
 //
 // The skill names commands and flags, so a copy that lags the binary teaches
 // an assistant a kapi this binary does not have. What the binary did not put
@@ -321,7 +322,7 @@ func TestAgentWiringRefreshesTheSkillItShips(t *testing.T) {
 	root, _ := wire(t, []host.AgentHost{host.AgentHostClaudeCode})
 
 	skill := filepath.Join(root, ".claude/skills/kapi")
-	require.NoError(t, os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("stale\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(skill, "SKILL.md"), skills.Stamp([]byte("stale\n"), "1.5.0"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(skill, "NOTES.md"), []byte("mine\n"), 0o644))
 
 	res, err := host.WriteAgentWiring(host.AgentWiringOptions{

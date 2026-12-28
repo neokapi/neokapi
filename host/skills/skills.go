@@ -64,10 +64,10 @@ var (
 	retiredSet  map[string]bool
 )
 
-// Retired reports whether body is a file some kapi release copied into a
-// project's skill directory: any file of the embedded skill tree, or one of
-// the earlier versions listed in retired.sha256. `kapi init` removes such a
-// file from a skill directory and keeps every other.
+// Retired reports whether body is a file kapi wrote into a project's skill
+// directory before such files had a mark (Stamp): any file of the embedded skill
+// tree, or one of the earlier versions listed in retired.sha256. Line endings
+// make no difference.
 func Retired(body []byte) bool {
 	retiredOnce.Do(func() {
 		retiredSet = map[string]bool{}
@@ -92,7 +92,7 @@ func Retired(body []byte) bool {
 }
 
 func digest(b []byte) string {
-	sum := sha256.Sum256(b)
+	sum := sha256.Sum256(normalize(b))
 	return hex.EncodeToString(sum[:])
 }
 
