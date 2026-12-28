@@ -13586,8 +13586,8 @@ packages:
   serialize-javascript@6.0.2:
     resolution: {integrity: sha512-Saa1xPByTTq2gdeFZYLLo+RFE35NHZkAbqZeWNd3BpzppeVisAqpDjcp8dyf6uIvEqJRd46jemmyA4iFIeVk8g==}
 
-  seroval-plugins@1.9.2:
-    resolution: {integrity: sha512-om5I0C5EGnCLYNjUbuP52vQjjP+3HPoeaw8WB2U6lmdbAY9SW9g7DyZVEzdJr60yzImfDSdEVwmE/cfB5G9S5w==}
+  seroval-plugins@1.9.3:
+    resolution: {integrity: sha512-zr3+HpbOASgyJNts3LSbLfTO0N7SHYrvy9CKar/XHV1ZcSarGZXy6BPXW9MN54gJImQxiDTQPU9sVIeZhiV+Bw==}
     engines: {node: '>=20'}
     peerDependencies:
       seroval: ^1.8.0
@@ -21324,7 +21324,7 @@ snapshots:
       cookie-es: 3.1.1
       isbot: 5.2.2
       seroval: 1.9.5
-      seroval-plugins: 1.9.2(seroval@1.9.5)
+      seroval-plugins: 1.9.3(seroval@1.9.5)
 
   '@tanstack/store@0.11.2': {}
 
@@ -29112,7 +29112,7 @@ snapshots:
     dependencies:
       randombytes: 2.1.0
 
-  seroval-plugins@1.9.2(seroval@1.9.5):
+  seroval-plugins@1.9.3(seroval@1.9.5):
     dependencies:
       seroval: 1.9.5
 
