@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/devenvtest"
 )
 
 // One convergence, one outcome.
@@ -70,7 +72,11 @@ func fingerprintStanding(t *testing.T, statusJSON string) string {
 // ship gate. Repeats catch a scheduling-dependent outcome too — the locales of a
 // pass converge concurrently — which is the other way one run could settle
 // differently from another.
+//
+// The first run starts with an empty workspace. Each later one is another
+// checkout of the project in the workspace that the earlier runs filled.
 func TestUp_OneConvergenceOneOutcome(t *testing.T) {
+	devenvtest.DataRoot(t)
 	modes := []struct {
 		name  string
 		flags []string
