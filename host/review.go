@@ -180,7 +180,7 @@ func (o reviewQueueOutput) FormatText(w io.Writer) error {
 		fmt.Fprintln(w, "Blocks marked `source` are the project's own source language. Approve source wording the same way, with no edition.")
 	}
 	if stale > 0 {
-		fmt.Fprintf(w, "%d block(s) marked `source changed` have a translation of an earlier text. `kapi up` translates them again. If a ship gate holds the new translation, `kapi merge` writes it to the file. To keep the earlier translation, set basis in the approval to the revision of the current text.\n", stale)
+		fmt.Fprintf(w, "%d block(s) marked `source changed` have a translation of an earlier text. `kapi up` translates them again. If a ship gate withholds the new translation, `kapi merge` writes it to the file. To keep the earlier translation, set basis in the approval to the revision of the current text.\n", stale)
 	}
 	if held > 0 {
 		fmt.Fprintf(w, "%d source block(s) are below the project's translate_after level, so the loop does not translate them yet.\n", held)

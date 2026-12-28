@@ -110,8 +110,9 @@ func (w *loopWrites) touching(doc, edition, rev string) []history.Row {
 	touched, ok := w.touched[doc]
 	if !ok {
 		touched = map[[2]string][]history.Row{}
-		// A history that cannot be read names no write.
-		rows, _ := w.hist.Document(w.ctx, doc)
+		// Without a history that can be read there is no write.
+		rows, err := w.hist.Document(w.ctx, doc)
+		w.note(err)
 		for _, r := range slices.Backward(rows) {
 			after, before := [2]string{r.Edition, r.After}, [2]string{r.Edition, r.Before}
 			touched[after] = append(touched[after], r)
@@ -244,7 +245,7 @@ func unclaimed(h *holders, texts []heldText) map[string]history.Row {
 // project does not translate so, or one that cannot be read. known gives, by
 // name, what the texts among them that have changed since are to be read as.
 func (a *App) documentTexts(ctx context.Context, root, rel string, edition model.EditionKey, known map[string]state.Reading) *heldTexts {
-	blocks, ok := a.translatedBlocks(ctx, root, rel, edition)
+	blocks, ok, _ := a.translatedBlocks(ctx, root, rel, edition)
 	if !ok {
 		return nil
 	}
@@ -264,20 +265,20 @@ func (a *App) readingWith(locale model.LocaleID, known map[string]state.Reading)
 
 // translatedBlocks reads the document at rel, a path in the project at root, with its
 // translations into edition. It is false for a document the project does not translate
-// so, or one that cannot be read.
-func (a *App) translatedBlocks(ctx context.Context, root, rel string, edition model.EditionKey) ([]*model.Block, bool) {
+// so, and for one that cannot be read, which has an error.
+func (a *App) translatedBlocks(ctx context.Context, root, rel string, edition model.EditionKey) ([]*model.Block, bool, error) {
 	locale := edition.Locale
 	if edition.Canonical() != model.Variant(locale).Canonical() {
-		return nil, false
+		return nil, false, nil
 	}
 	recipe := project.LayoutAt(root).RecipePath
 	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
 	if err != nil {
-		return nil, false
+		return nil, false, err
 	}
 	rf, ok := claimedSource(a.FormatReg, project.NewProjectContext(proj, recipe), filepath.ToSlash(rel))
 	if !ok {
-		return nil, false
+		return nil, false, nil
 	}
 	// A file that holds its translations in it has no other.
 	u := VerifyUnit{SourcePath: rf.Path, TargetPath: rf.Path, Locale: string(locale), Collection: rf.Collection, DisplayPath: rel, ProjectRoot: root}
@@ -285,10 +286,10 @@ func (a *App) translatedBlocks(ctx context.Context, root, rel string, edition mo
 	if rf.Item != nil && rf.Item.Target != "" {
 		units := a.unitsOfFileIn(proj, root, rf, []model.LocaleID{locale}, "")
 		if len(units) == 0 {
-			return nil, false
+			return nil, false, nil
 		}
 		u = units[0]
 	}
 	blocks, _, err := a.bilingualBlocks(ctx, u)
-	return blocks, err == nil
+	return blocks, err == nil, err
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/neokapi/neokapi/core/change"
@@ -48,6 +49,27 @@ type loopWrites struct {
 	// placed lists the documents whose texts are named by their place, once one
 	// was asked about (namesByPlace).
 	placed map[string]bool
+	// failed is the first error of a read of the history (readError).
+	failed atomic.Pointer[error]
+}
+
+// note keeps the first error of a read of the history.
+func (w *loopWrites) note(err error) {
+	if err != nil {
+		w.failed.CompareAndSwap(nil, &err)
+	}
+}
+
+// readError is the first error of a read of the history, or nil. Such a read
+// finds no change, so a caller that cannot go on without the changes looks here.
+func (w *loopWrites) readError() error {
+	if w == nil {
+		return nil
+	}
+	if err := w.failed.Load(); err != nil {
+		return fmt.Errorf("read the project's block history: %w", *err)
+	}
+	return nil
 }
 
 // revisionOf names an edition of a block in a document at one revision.
@@ -71,7 +93,9 @@ func (a *App) newLoopWrites(ctx context.Context, root string) *loopWrites {
 // open binds the project's block history, when the project has a store.
 func (w *loopWrites) open() *history.Store {
 	w.once.Do(func() {
-		if db := w.app.existingProjectDB(w.ctx, w.root); db != nil {
+		db, err := w.app.openExistingProjectDB(w.ctx, w.root)
+		w.note(err)
+		if db != nil {
 			w.hist = db.History()
 		}
 	})
@@ -128,6 +152,7 @@ func (w *loopWrites) at(doc, block, edition, rev string) (history.Row, bool) {
 		return r, true
 	}
 	r, found, err := w.hist.Wrote(w.ctx, doc, block, edition, rev)
+	w.note(err)
 	if err != nil || !found {
 		return latest, true
 	}
@@ -163,7 +188,8 @@ func (w *loopWrites) madeLocked(doc, edition string) writesOf {
 	at := [2]string{doc, edition}
 	of, ok := w.made[at]
 	if !ok {
-		rows, _ := w.hist.Made(w.ctx, doc, edition)
+		rows, err := w.hist.Made(w.ctx, doc, edition)
+		w.note(err)
 		of = indexWrites(rows)
 		w.made[at] = of
 	}
@@ -247,6 +273,7 @@ func (w *loopWrites) replacedSince(doc, block, locale string, read state.Reading
 	}
 	rows, err := w.hist.Document(w.ctx, doc)
 	if err != nil {
+		w.note(err)
 		return "", false
 	}
 	edition := localeEdition(locale)
@@ -335,6 +362,7 @@ func (w *loopWrites) rowsLocked(doc string) map[[2]string]history.Row {
 	if !ok {
 		rows = map[[2]string]history.Row{}
 		latest, err := w.hist.Latest(w.ctx, doc)
+		w.note(err)
 		if err == nil {
 			for _, r := range latest {
 				rows[[2]string{r.Block, r.Edition}] = r

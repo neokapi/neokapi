@@ -503,7 +503,7 @@ func (d *reviewedDocument) basisFor(b *model.Block) basisVerdict {
 // outdated reports whether the block's translation, as it reads, was made or
 // decided on for a source that has changed since. A translation written after
 // the change is not outdated, although the unit's decision still is: the unit
-// then waits for a person to look at the new one. The write is asked as well,
+// then waits for a person to look at the new one. The write is compared as well,
 // because a rejection keeps the basis of the approval before it, which was of
 // another translation.
 func (d *reviewedDocument) outdated(b *model.Block) bool {

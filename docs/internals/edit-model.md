@@ -407,7 +407,7 @@ A closed set, mapped once per transport.
 | `invalid` | the change set does not decode, fails its schema, or contradicts itself; an `insert_block` anchor outside the object the new key's path names | JSON pointer, or the field (`after`, `before`) | fix the change set | 2 | 400 |
 | `not_found` | the reference resolves to no document, block or edition, or a `find` matches nothing | up to three candidates (key, revision, first 80 characters); for a `find`, the `path` and text it searched and up to three near matches, which differ from it only in case, white space or punctuation (each with where it lies and the text around it) | retarget or re-read | 3 | 404 |
 | `ambiguous` | a key or a `find` matches more than one thing | the candidates | narrow it | 3 | 409 |
-| `stale` | `if_match` no longer holds, or `require_basis` and the basis moved; `field` says which. For an approval, subcode `earlier_original` (made for an earlier source) or `newer_edition` (a newer one is not written yet) | current revision and content | re-read, rebase, resend | 3 | 409 |
+| `stale` | `if_match` no longer holds, or `require_basis` and the basis moved; `field` is the one that moved. For an approval, subcode `earlier_original` (made for an earlier source) or `newer_edition` (a newer one is not written yet) | current revision and content | re-read, rebase, resend | 3 | 409 |
 | `doc_changed` | the document changed under the commit and one retry could not settle it (section 4.3) | new digest | resend | 3 | 409 |
 | `guard` | the result would drop, add or unbalance codes, or flatten structure; subcodes `codes_changed`, `structure_lost`, `bad_position`, `overlap` | expected and found | fix the content | 3 | 422 |
 | `gate_failed` | a failing rule finds a violation the edit introduces (section 8) | findings | fix the wording, or a person overrides | 3 | 422 |
@@ -714,6 +714,7 @@ An approval is the one operation that needs the basis without `require_basis`. A
 for an earlier source is approved only with the revision of the current source as `basis`;
 otherwise the approval is refused `stale`, subcode `earlier_original`. When a newer translation
 is ready and not in the document, it is refused with subcode `newer_edition` in any case.
+When the records of the translation cannot be read, it counts as made for an earlier source.
 
 ### 4.3 How each home commits
 

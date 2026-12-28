@@ -93,8 +93,9 @@ func (w *loopWrites) translations(doc, locale string) func() []state.UnitState {
 		if w == nil || w.open() == nil {
 			return nil
 		}
-		// A history that cannot be read says nothing, as one that is not there.
-		made, _ := w.hist.Translations(w.ctx, doc, localeEdition(locale))
+		// A history that cannot be read counts as one with no changes.
+		made, err := w.hist.Translations(w.ctx, doc, localeEdition(locale))
+		w.note(err)
 		out := make([]state.UnitState, 0, len(made))
 		for _, t := range made {
 			out = append(out, state.UnitState{
