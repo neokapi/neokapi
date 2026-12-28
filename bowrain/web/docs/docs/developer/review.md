@@ -115,7 +115,7 @@ the queue, the deck and the card of a suggestion share it.
 - The position comes from the database, so a change that another server writes counts at
   the next request too. Each server keeps a result of its own, and a new one starts with
   none.
-- The result holds nothing about the reader. Permissions, the terms in the terms store and
+- The result has no data about the reader. Permissions, the terms in the terms store and
   the proposals of the server are read for each request.
 - When a log refers to content that is not stored yet, or when a suggestion cannot be
   read, the server keeps nothing. That content can arrive without a new operation.
