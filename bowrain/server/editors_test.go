@@ -531,7 +531,7 @@ func TestCheckoutSeats(t *testing.T) {
 	f.srv.BillingStore = &mockBillingStore{}
 	rec := checkoutRequestIn(t, f.srv, f.ws, `{"plan":"team","seats":2,"success_url":"https://x/ok"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "seats (2) is fewer than the workspace's editors (3)")
+	assert.Contains(t, rec.Body.String(), "the workspace has 3 editors, so it needs at least 3 seats")
 }
 
 // A count that cannot be established sells nothing.

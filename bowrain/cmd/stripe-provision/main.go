@@ -109,7 +109,7 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 	if err != nil {
 		return err
 	}
-	packProduct, err := ensureProduct(ctx, sc, "Bowrain Credit Pack", "credit_pack")
+	packProduct, err := ensureProduct(ctx, sc, fmt.Sprintf("Bowrain Credits %dK", billing.CreditPackCredits/1000), "credit_pack")
 	if err != nil {
 		return err
 	}
@@ -198,7 +198,7 @@ func ensureProduct(ctx context.Context, sc *stripe.Client, name, kind string) (s
 		}
 		if p.Metadata["bowrain_type"] == kind {
 			fmt.Printf("product  %-20s exists  %s\n", kind, p.ID)
-			return p.ID, ensureTaxCode(ctx, sc, p)
+			return p.ID, repairProduct(ctx, sc, p, name)
 		}
 	}
 
@@ -214,14 +214,23 @@ func ensureProduct(ctx context.Context, sc *stripe.Client, name, kind string) (s
 	return p.ID, nil
 }
 
-// ensureTaxCode sets the tax code of a product that has another one or none.
-func ensureTaxCode(ctx context.Context, sc *stripe.Client, p *stripe.Product) error {
-	if p.TaxCode != nil && p.TaxCode.ID == taxCode {
+// repairProduct sets the name and the tax code of a product that has others. A buyer
+// sees the name in the payment form and on the invoice.
+func repairProduct(ctx context.Context, sc *stripe.Client, p *stripe.Product, name string) error {
+	params := &stripe.ProductUpdateParams{}
+	if p.Name != name {
+		fmt.Printf("  repairing: changing the name %q to %q\n", p.Name, name)
+		params.Name = stripe.String(name)
+	}
+	if p.TaxCode == nil || p.TaxCode.ID != taxCode {
+		fmt.Printf("  repairing: setting the tax code %s\n", taxCode)
+		params.TaxCode = stripe.String(taxCode)
+	}
+	if params.Name == nil && params.TaxCode == nil {
 		return nil
 	}
-	fmt.Printf("  repairing: setting the tax code %s\n", taxCode)
-	if _, err := sc.V1Products.Update(ctx, p.ID, &stripe.ProductUpdateParams{TaxCode: stripe.String(taxCode)}); err != nil {
-		return fmt.Errorf("set the tax code of product %s: %w", p.ID, err)
+	if _, err := sc.V1Products.Update(ctx, p.ID, params); err != nil {
+		return fmt.Errorf("repair product %s: %w", p.ID, err)
 	}
 	return nil
 }
@@ -250,13 +259,12 @@ func ensurePrice(ctx context.Context, sc *stripe.Client, spec priceSpec) (string
 			return "", fmt.Errorf("list prices for %s: %w", spec.lookupKey, err)
 		}
 		fmt.Printf("price    %-20s exists  %s (%s)\n", spec.lookupKey, p.ID, formatAmount(p.UnitAmount))
-		if got := p.Metadata["bowrain_plan"]; got != spec.metadata["bowrain_plan"] {
-			fmt.Printf("  WARNING: price metadata bowrain_plan=%q, expected %q, so plan detection will fall back to guessing\n",
-				got, spec.metadata["bowrain_plan"])
-		}
 		if p.UnitAmount != spec.cents {
 			fmt.Printf("  WARNING: price is %s, expected %s. Stripe prices are immutable; migrate deliberately if this is wrong\n",
 				formatAmount(p.UnitAmount), formatAmount(spec.cents))
+		}
+		if err := repairMetadata(ctx, sc, p, spec.metadata); err != nil {
+			return "", err
 		}
 		return p.ID, ensureWithoutTax(ctx, sc, p)
 	}
@@ -286,6 +294,25 @@ func ensurePrice(ctx context.Context, sc *stripe.Client, spec priceSpec) (string
 	}
 	fmt.Printf("price    %-20s created %s (%s)\n", spec.lookupKey, p.ID, formatAmount(spec.cents))
 	return p.ID, nil
+}
+
+// repairMetadata sets the metadata of a price that has another value or none. The
+// webhook reads the plan of a price from it.
+func repairMetadata(ctx context.Context, sc *stripe.Client, p *stripe.Price, want map[string]string) error {
+	wrong := map[string]string{}
+	for key, value := range want {
+		if got := p.Metadata[key]; got != value {
+			fmt.Printf("  repairing: changing the metadata %s from %q to %q\n", key, got, value)
+			wrong[key] = value
+		}
+	}
+	if len(wrong) == 0 {
+		return nil
+	}
+	if _, err := sc.V1Prices.Update(ctx, p.ID, &stripe.PriceUpdateParams{Metadata: wrong}); err != nil {
+		return fmt.Errorf("set the metadata of price %s: %w", p.ID, err)
+	}
+	return nil
 }
 
 // ensureWithoutTax makes an existing price one without VAT. Stripe keeps this

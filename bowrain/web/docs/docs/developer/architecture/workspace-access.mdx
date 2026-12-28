@@ -89,10 +89,11 @@ The owner confirms a change of the plan with its price. The server makes the
 change for exactly the amount and the time it showed, and rejects a
 confirmation that no longer matches. More seats start when their payment is
 complete, so an unpaid change leaves the plan as it is. Fewer seats start at the
-end of the paid period, and the owner can undo them until then. The page reads
-prices, the card and the invoices from the provider when it opens, and the
-server stores none of them. Address, VAT number and card data go from the
-browser to the provider.
+end of the paid period, and the owner can undo them until then. The server
+rejects fewer seats than the workspace has editors, in the first payment and in a
+later change. The page reads prices, the card and the invoices from the provider
+when it opens, and the server stores none of them. Address, VAT number and card
+data go from the browser to the provider.
 
 The provider is the seller. It calculates and adds the VAT, and sends the receipt
 to the buyer. Prices are without VAT. The server shows an amount with VAT only

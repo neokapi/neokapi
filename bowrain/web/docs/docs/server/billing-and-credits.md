@@ -105,8 +105,8 @@ added at once for the same time. For example, with 15 of 30 days left, a seat co
 VAT and adds 1.5M credits.
 
 When you reduce the seats, the lower price starts at the end of the month you have paid
-for. You can go below the number of editors. The editors you have then keep their
-permissions, and Bowrain rejects a new one until the seats cover all of them.
+for. Each editor takes a seat, so you cannot go below the number of editors. To reduce the
+seats further, first change the role of an editor in **People**.
 
 ## AI credits {#ai-credits}
 

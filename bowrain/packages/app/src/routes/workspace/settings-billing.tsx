@@ -281,8 +281,10 @@ export function SettingsBillingRoute() {
         if (!base) throw new Error(t("The address of the server is unknown"));
         platform.openExternal(`${base.replace(/\/$/, "")}/${ws}/settings/billing`);
       },
+      openPeople: () =>
+        void navigate({ to: "/$workspace/settings/people", params: { workspace: ws } }),
     };
-  }, [api, platform, publishableKey, refresh, ws]);
+  }, [api, navigate, platform, publishableKey, refresh, ws]);
 
   // Per-operation credit SPEND for the window, summed by the server. Rows are
   // whatever the deployment actually charged, so a newly-added operation shows

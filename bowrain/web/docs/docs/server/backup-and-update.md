@@ -116,7 +116,8 @@ version [can't use it](#running-an-older-version).
 
 In a release after 1.5.1, only the owner of a workspace on Free can change the voice and the
 terms. The current `compose.yaml` puts every workspace on Enterprise, without limits. If you
-keep an older `compose.yaml`, add this to the `environment` of `bowrain-server`:
+keep an older `compose.yaml`, a workspace is on Free after its trial. To avoid that, add
+this to the `environment` of `bowrain-server`:
 
 ```yaml
 BOWRAIN_WORKSPACE_PLAN: enterprise

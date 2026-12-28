@@ -35,6 +35,7 @@ function actionsWith(more: Partial<BillingActions> = {}) {
     refresh: vi.fn(async () => true),
     openStripe: vi.fn(async () => {}),
     openInBrowser: vi.fn(async () => {}),
+    openPeople: vi.fn(),
     ...more,
   };
 }
@@ -166,12 +167,12 @@ describe("a change of the seats", () => {
         prorationDate: 1_800_000_000,
       }),
     );
-    expect(await screen.findByText("You are on Team")).toBeInTheDocument();
+    expect(await screen.findByText("You have 3 seats now")).toBeInTheDocument();
     expect(screen.getByTestId("billing-status")).toHaveFocus();
   });
 
   it("starts fewer seats at the end of the paid period, without a payment", async () => {
-    const { user } = show(paying(team(), 2), actionsWith({ preview: vi.fn(previewOf(team())) }));
+    const { user } = show(paying(team()), actionsWith({ preview: vi.fn(previewOf(team())) }));
     await user.click(screen.getByRole("button", { name: "One seat less" }));
     expect(await screen.findByRole("button", { name: "Change on February 1, 2027" })).toBeEnabled();
     const effect = screen.getByTestId("plan-change-effect");
@@ -179,7 +180,35 @@ describe("a change of the seats", () => {
     expect(effect).toHaveTextContent("Price$20.00 plus VATAI credits3M");
     expect(effect).not.toHaveTextContent("Today");
     expect(screen.queryByTestId("seller-note")).toBeNull();
-    expect(screen.getByText(/Your editors keep their permissions/)).toBeInTheDocument();
+  });
+
+  it("does not go below the number of editors, and leads to their roles", async () => {
+    const { user, actions } = show(paying(paid({ seats: 4 }), 3));
+    expect(screen.getByText("3 editors now · at least 3 seats")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "One seat less" }));
+    expect(screen.getByRole("button", { name: "One seat less" })).toBeDisabled();
+    const field = screen.getByRole("spinbutton", { name: "Editor seats" });
+    await user.clear(field);
+    await user.type(field, "1");
+    await user.tab();
+    expect(field).toHaveValue(3);
+    await user.click(screen.getByRole("button", { name: "Open People" }));
+    expect(actions.openPeople).toHaveBeenCalledOnce();
+  });
+
+  // The seats were reduced at Stripe, on a page that does not have the editors.
+  it("keeps fewer seats than editors until the owner changes them", async () => {
+    const { user } = show(paying(team(), 3), actionsWith({ preview: vi.fn(previewOf(team())) }));
+    const field = screen.getByRole("spinbutton", { name: "Editor seats" });
+    expect(field).toHaveValue(2);
+    expect(screen.getByText(/A new editor needs a free seat/)).toBeInTheDocument();
+    await user.click(field);
+    await user.tab();
+    expect(field).toHaveValue(2);
+    expect(screen.queryByTestId("plan-change-effect")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    expect(field).toHaveValue(3);
+    expect(screen.queryByText(/A new editor needs a free seat/)).toBeNull();
   });
 
   it("shows the part that a credit pays", async () => {
@@ -214,7 +243,7 @@ describe("a change of the seats", () => {
     const { user } = show(paying(team()), actions);
     await user.click(screen.getByRole("button", { name: "One seat more" }));
     await user.click(await screen.findByRole("button", { name: /Change and pay/ }));
-    await screen.findByText("You are on Team");
+    await screen.findByText("You have 3 seats now");
     expect(actions.confirmWithBank).toHaveBeenCalledWith("pi_1_secret");
     expect(actions.refresh).toHaveBeenCalledWith({ settled: true });
     expect(actions.keep).not.toHaveBeenCalled();
@@ -279,7 +308,7 @@ describe("a change of the seats", () => {
     await user.click(screen.getByRole("button", { name: "One seat more" }));
     await user.click(await screen.findByRole("button", { name: /Change and pay/ }));
     expect(await screen.findByText(/The payment is not complete yet/)).toBeInTheDocument();
-    expect(screen.queryByText("You are on Team")).toBeNull();
+    expect(screen.queryByText("You have 3 seats now")).toBeNull();
   });
 });
 

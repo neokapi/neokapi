@@ -22,6 +22,8 @@ export interface PlanChangeProps {
   /** A number that changes when a preview must be read again. */
   previewKey?: number;
   onConfirm: (choice: PlanChoice, preview?: PlanChangePreview) => void;
+  /** Opens the page where the owner changes who is an editor. */
+  onOpenPeople: () => void;
   busy?: boolean;
 }
 
@@ -39,13 +41,12 @@ export function PlanChange({
   onPreview,
   previewKey = 0,
   onConfirm,
+  onOpenPeople,
   busy = false,
 }: PlanChangeProps) {
   const pays = current?.plan === plan.id;
-  // A workspace buys a seat for each editor it has. On the plan it can then have
-  // fewer: see the note below.
-  const least = plan.min_seats ?? 1;
-  const min = pays ? least : Math.max(editors, least);
+  // Each editor takes a seat. The server rejects fewer seats than editors.
+  const min = Math.max(editors, plan.min_seats ?? 1);
   const [seats, setSeats] = useState(pays ? current.seats : min);
   const ids = { seats: useId(), note: useId() };
   const choice: PlanChoice = { plan: plan.id, seats };
@@ -71,15 +72,28 @@ export function PlanChange({
           <p id={ids.note} className="mt-1.5 text-[11px] text-muted-foreground">
             {[
               t("{count, plural, one {# editor now} other {# editors now}}", { count: editors }),
-              least > 1 && t("at least {min}", "the fewest seats of a plan", { min: least }),
+              min > 1 &&
+                t("{count, plural, one {at least # seat} other {at least # seats}}", {
+                  count: min,
+                }),
             ]
               .filter(Boolean)
               .join(" · ")}
           </p>
-          {pays && seats < editors && (
+          {seats < min && (
             <p className="mt-1 text-[11px] text-warning-ink">
-              {t("Your editors keep their permissions. A new one needs a free seat.")}
+              {t("You have more editors than seats. A new editor needs a free seat.")}
             </p>
+          )}
+          {editors > 1 && (
+            <Button
+              variant="link"
+              size="sm"
+              className="mt-1 h-auto p-0 text-[11px]"
+              onClick={onOpenPeople}
+            >
+              {t("Open People")}
+            </Button>
           )}
         </SettingsRow>
 
