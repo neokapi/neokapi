@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
 )
 
 // outdatedFixture is a finished project whose greeting has changed since its
@@ -250,4 +251,30 @@ func TestApprove_ByTheKeyOfTheDocumentFindsNoDocument(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, change.OpRefused, res.Ops[0].Status)
 	assert.Equal(t, change.CodeNotFound, res.Ops[0].Error.Code)
+}
+
+// The rule holds for a project whose manifest has another name than kapi.yaml.
+func TestApprove_InAProjectWithAnotherManifest(t *testing.T) {
+	root := writeStalenessProjectWith(t, "")
+	f := &reapprovalFixture{app: &App{}, root: root, recipe: filepath.Join(root, "variant.yaml"),
+		ref: ReviewUnitRef{File: "locales/fr/app.json", Key: "greeting", Locale: "fr"}}
+	f.app.InitRegistries()
+	require.NoError(t, os.Rename(filepath.Join(root, project.RecipeFileName), f.recipe))
+	recordFlowWrite(t, f.app, f.recipe, "locales/en/app.json", "fr", model.Origin{Kind: model.OriginAI})
+	f.rewriteSource(t, "Goodbye")
+	svc, at, rev, err := readReviewUnit(t.Context(), f.app, f.recipe, f.ref)
+	require.NoError(t, err)
+	page, err := svc.Read(t.Context(), change.ReadRequest{Doc: at.Doc, Blocks: []string{at.Block}})
+	require.NoError(t, err)
+	approve := func(basis string) change.OpResult {
+		res, err := svc.Apply(t.Context(), change.Set{Ops: approveOp(at, rev, basis)}, reviewPerson)
+		require.NoError(t, err)
+		return res.Ops[0]
+	}
+	op := approve("")
+	require.Equal(t, change.OpRefused, op.Status)
+	assert.Equal(t, change.SubcodeEarlierOriginal, op.Error.Subcode)
+	assert.Contains(t, op.Error.Message, "was made for an earlier text", "the records are read")
+	op = approve(page.Blocks[0].Rev)
+	assert.Equal(t, change.OpApplied, op.Status, "%+v", op.Error)
 }

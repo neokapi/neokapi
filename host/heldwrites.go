@@ -245,7 +245,7 @@ func unclaimed(h *holders, texts []heldText) map[string]history.Row {
 // project does not translate so, or one that cannot be read. known gives, by
 // name, what the texts among them that have changed since are to be read as.
 func (a *App) documentTexts(ctx context.Context, root, rel string, edition model.EditionKey, known map[string]state.Reading) *heldTexts {
-	blocks, ok, _ := a.translatedBlocks(ctx, root, rel, edition)
+	blocks, ok, _ := a.translatedBlocks(ctx, root, project.LayoutAt(root).RecipePath, rel, edition)
 	if !ok {
 		return nil
 	}
@@ -263,15 +263,14 @@ func (a *App) readingWith(locale model.LocaleID, known map[string]state.Reading)
 	}
 }
 
-// translatedBlocks reads the document at rel, a path in the project at root, with its
-// translations into edition. It is false for a document the project does not translate
+// translatedBlocks reads the document at rel, a path in the project at root with the
+// manifest recipe, with its translations into edition. It is false for a document the project does not translate
 // so, and for one that cannot be read, which has an error.
-func (a *App) translatedBlocks(ctx context.Context, root, rel string, edition model.EditionKey) ([]*model.Block, bool, error) {
+func (a *App) translatedBlocks(ctx context.Context, root, recipe, rel string, edition model.EditionKey) ([]*model.Block, bool, error) {
 	locale := edition.Locale
 	if edition.Canonical() != model.Variant(locale).Canonical() {
 		return nil, false, nil
 	}
-	recipe := project.LayoutAt(root).RecipePath
 	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
 	if err != nil {
 		return nil, false, err
