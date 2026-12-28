@@ -47,6 +47,11 @@ func InitSentry(cfg SentryConfig) bool {
 		ServerName:       cfg.ServerName,
 		SampleRate:       sampleRate,
 		TracesSampleRate: cfg.TracesSampleRate,
+		// Applies the rate to every transaction. With the rate alone, sentry-go
+		// takes over the choice in a request's sentry-trace header. The web app
+		// records a tenth of its traces, so nine of ten of its requests would be
+		// missing here.
+		TracesSampler: func(sentry.SamplingContext) float64 { return cfg.TracesSampleRate },
 		// Necessary as well as the rate, and easy to miss: sentry-go drops
 		// EVERY transaction when this is false, whatever TracesSampleRate says
 		// (tracing.go, "Dropping transaction: EnableTracing is set to false").
