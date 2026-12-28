@@ -148,6 +148,11 @@ type reviewPointEntry struct {
 	// constraints are the length and modality constraints the recipe binds at
 	// the point; each unit combines them with its block's own facts.
 	constraints constraint.Constraint
+	// rules are the term rules of the point's translations. point.TermRules can
+	// be a shorter list for display (review.LeadTermRules).
+	rules []coreprofile.TermRule
+	// termsErr is why terms or rules could not be read.
+	termsErr error
 }
 
 // NewReviewPointResolver returns a resolver bound to one project.
@@ -230,6 +235,7 @@ func (r *ReviewPointResolver) resolve(ctx context.Context, collection, rel, loca
 
 		if tb, terr := r.app.projectTermsAt(ctx, r.cmd, point, abs); terr != nil {
 			e.point.Notes = append(e.point.Notes, "the vocabulary bound here could not be read: "+terr.Error())
+			e.termsErr = terr
 		} else {
 			e.terms = tb
 		}
@@ -255,8 +261,9 @@ func (r *ReviewPointResolver) resolve(ctx context.Context, collection, rel, loca
 	rules, err := r.app.GateTermRules(r.cmd, proj, root, locale, point)
 	if err != nil {
 		e.point.Notes = append(e.point.Notes, "the terms bound here could not be read: "+err.Error())
+		e.termsErr = cmp.Or(e.termsErr, err)
 	} else {
-		e.point.TermRules, e.point.TermsTotal = rules, len(rules)
+		e.rules, e.point.TermRules, e.point.TermsTotal = rules, rules, len(rules)
 	}
 	return e
 }
@@ -412,8 +419,9 @@ func reviewJudgement(ctx context.Context, checks *DocumentChecks, b *model.Block
 type UnitFinding struct {
 	check.Finding
 	// Target reports a finding on the translation (placeholder integrity, a
-	// word to avoid in its language, a protected term, a text nobody
-	// translated). A finding on the source comes from the terms and the voice.
+	// required term that is missing, a word to avoid in its language, a text
+	// nobody translated). A finding on the source comes from the terms and the
+	// voice.
 	Target bool
 }
 
@@ -426,10 +434,13 @@ type DocumentChecks struct {
 	sourceLang   string
 	locale       model.LocaleID
 	untranslated *untranslatedCheck
-	// avoided are the words the translation's language avoids, and avoidedErr
-	// why they could not be read.
-	avoided    *coretools.AvoidedWords
-	avoidedErr error
+	// required checks that a translation has the terms the point's rules
+	// require, protected terms included. It is nil when there are no rules.
+	required BlockProcessor
+	// avoided are the words the translation's language avoids.
+	avoided *coretools.AvoidedWords
+	// termsErr is why the terms could not be read.
+	termsErr error
 }
 
 // DocumentChecks returns the checkset for the source file at sourcePath.
@@ -447,19 +458,24 @@ func (r *ReviewPointResolver) document(ctx context.Context, entry reviewPointEnt
 	if r != nil && r.app != nil && r.cmd != nil {
 		identical = r.identity.resolve(ctx, r.app, r.cmd)
 	}
-	avoided, err := coretools.NewAvoidedWords(ctx, entry.terms, model.LocaleID(ResolveSourceLocale(sourceLang, "")), loc)
-	return &DocumentChecks{
+	source := model.LocaleID(ResolveSourceLocale(sourceLang, ""))
+	avoided, err := coretools.NewAvoidedWords(ctx, entry.terms, source, loc)
+	d := &DocumentChecks{
 		entry: entry, sourceLang: sourceLang, locale: loc,
 		untranslated: newUntranslatedCheck(identical, sourcePath, blocks, loc),
-		avoided:      avoided, avoidedErr: err,
+		avoided:      avoided, termsErr: cmp.Or(entry.termsErr, err),
 	}
+	if len(entry.rules) > 0 {
+		d.required = coretools.NewTermCheckTool(&coretools.TermCheckConfig{TermRules: entry.rules, SourceLocale: source, TargetLocale: loc})
+	}
+	return d
 }
 
 // Findings runs the checkers a translated unit is held to over b, a block of
 // the document: the terms and the voice on the source where either is bound,
 // and on the translation the placeholders of the source, the length limit, the
-// words its own language avoids (avoidedWordFindings), the terms the point
-// protects (ProtectedTerms), and whether anybody translated the text
+// terms its rules require (requiredTermFindings), the words its own language
+// avoids (avoidedWordFindings), and whether anybody translated the text
 // (untranslatedCheck).
 //
 // A checker that cannot run becomes a failing "checks did not complete"
@@ -513,30 +529,25 @@ func (d *DocumentChecks) Findings(ctx context.Context, b *model.Block) []UnitFin
 		}
 	}
 
+	// A unit with no translation yet is work to do and has nothing to judge.
+	written := model.RunsHaveContent(b.TargetRuns(loc))
+
 	// A word to avoid in the original is a finding on the original, above. The
 	// translation is checked for the words of its own language alone.
-	avoided, err := avoidedWordFindings(ctx, d.avoided, b, loc)
-	if err = cmp.Or(d.avoidedErr, err); err != nil {
+	var required []check.Finding
+	var err error
+	if written {
+		required, err = requiredTermFindings(ctx, d.required, b)
+	}
+	avoided, aerr := avoidedWordFindings(ctx, d.avoided, b, loc)
+	if err = cmp.Or(d.termsErr, err, aerr); err != nil {
 		fail("terms", err)
 	}
-	for _, f := range avoided {
+	for _, f := range slices.Concat(required, avoided) {
 		out = append(out, UnitFinding{Finding: f, Target: true})
 	}
 
-	if dnt := coreprofile.ProtectedTerms(entry.point.TermRules); len(dnt) > 0 {
-		cfg := coretools.NewDNTCheckConfig(loc)
-		cfg.Terms = dnt
-		if err := RunCheckTool(ctx, coretools.NewDNTCheckTool(cfg), b); err != nil {
-			fail("dnt-check", err)
-		} else {
-			for _, f := range FindingsFromBlock(b, true) {
-				out = append(out, UnitFinding{Finding: f, Target: true})
-			}
-		}
-	}
-
-	// A unit with no translation yet is work to do and has nothing to judge.
-	if model.RunsHaveContent(b.TargetRuns(loc)) {
+	if written {
 		found, err := d.untranslated.findings(ctx, b)
 		if err != nil {
 			fail("target-check", err)

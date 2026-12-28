@@ -532,6 +532,8 @@ Every surface that checks terminology uses the merged set and the words to avoid
 - the ship gate;
 - the loop checks behind `kapi status` and `kapi up`;
 - `kapi check` with a target;
+- the findings on a translation in Review
+  ([Context-centric review](../surfaces/context-centric-review.md));
 - the commit check of the change service
   ([Agent surfaces: MCP and skills](../surfaces/agent-surfaces.md#governance-at-commit)).
   It rejects an edit only for a failing violation that the edit introduces.

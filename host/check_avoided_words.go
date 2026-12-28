@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"maps"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
@@ -26,6 +27,23 @@ func avoidedWordFindings(ctx context.Context, words *coretools.AvoidedWords, b *
 		found[i].Position = model.Anchor{}
 	}
 	return found, err
+}
+
+// requiredTermFindings reports the terms that the translation of b has to
+// render and does not, with tc, a term-check for the translation's language. It
+// reports nothing for a nil tc, which is a language with no term rules. The
+// block's properties, where term-check records its results, are afterwards as
+// they were read.
+func requiredTermFindings(ctx context.Context, tc BlockProcessor, b *model.Block) ([]check.Finding, error) {
+	if tc == nil || b == nil {
+		return nil, nil
+	}
+	read := maps.Clone(b.Properties)
+	defer func() { b.Properties = read }()
+	if err := RunCheckTool(ctx, tc, b); err != nil {
+		return nil, err
+	}
+	return termCheckFindings(b), nil
 }
 
 // probeTranslationTerms gives the two halves of the terms check on a translation

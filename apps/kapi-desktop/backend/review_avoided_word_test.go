@@ -14,10 +14,10 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
-// Review reports a word that the translation's own language avoids, on the
-// translation, until it is corrected. The queue marks the row, so "Approve all
-// that pass" leaves it out.
-func TestReview_AWordToAvoidInATranslation(t *testing.T) {
+// Review reports a word that the translation's own language avoids and a term
+// that the translation does not render, on the translation, until it is
+// corrected. The queue marks the row, so "Approve all that pass" leaves it out.
+func TestReview_TheTermsOfATranslation(t *testing.T) {
 	root := t.TempDir()
 	french := filepath.Join(root, "locales", "fr.json")
 	write := func(path, body string) {
@@ -63,20 +63,25 @@ func TestReview_AWordToAvoidInATranslation(t *testing.T) {
 		return out
 	}
 
-	d, err := app.GetReviewUnit(tab.ID, "fr", filepath.Join("locales", "fr.json"), "empty")
-	require.NoError(t, err)
-	require.Len(t, d.Findings, 1)
-	f := d.Findings[0]
-	assert.Equal(t, `Forbidden term "panier d'achat" found (fr)`, f.Message)
-	assert.Equal(t, `Use "panier" instead`, f.Suggestion)
-	assert.True(t, f.Fails)
-	assert.Equal(t, "target", f.Field)
-	assert.Equal(t, "fr", f.Locale)
-	assert.Equal(t, map[string]bool{"empty": true, "look": false}, marked())
-
-	write(french, `{"empty":"Votre panier est vide","look":"Faites un tour"}`)
-	d, err = app.GetReviewUnit(tab.ID, "fr", filepath.Join("locales", "fr.json"), "empty")
-	require.NoError(t, err)
-	assert.Empty(t, d.Findings)
-	assert.Equal(t, map[string]bool{"empty": false, "look": false}, marked())
+	for _, tt := range []struct{ text, message, suggestion string }{
+		{"Votre panier d'achat est vide", `Forbidden term "panier d'achat" found (fr)`, `Use "panier" instead`},
+		{"Votre chariot est vide", `term "cart" found in source but required translation "panier" missing in target (concept cart, no forms declared in fr)`, ""},
+		{"Votre panier est vide", "", ""},
+	} {
+		write(french, `{"empty":"`+tt.text+`","look":"Faites un tour"}`)
+		d, err := app.GetReviewUnit(tab.ID, "fr", filepath.Join("locales", "fr.json"), "empty")
+		require.NoError(t, err)
+		assert.Equal(t, map[string]bool{"empty": tt.message != "", "look": false}, marked(), tt.text)
+		if tt.message == "" {
+			assert.Empty(t, d.Findings, tt.text)
+			continue
+		}
+		require.Len(t, d.Findings, 1, tt.text)
+		f := d.Findings[0]
+		assert.Equal(t, tt.message, f.Message)
+		assert.Equal(t, tt.suggestion, f.Suggestion)
+		assert.True(t, f.Fails, tt.text)
+		assert.Equal(t, "target", f.Field, tt.text)
+		assert.Equal(t, "fr", f.Locale, tt.text)
+	}
 }
