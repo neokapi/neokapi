@@ -145,7 +145,8 @@ func sourceFromPackage(root, exe string) Source {
 // CanSelfReplace reports whether the CLI may overwrite its own binary in place.
 // Managed installs never qualify. Direct installs qualify only when the binary
 // lives in a writable directory (a non-writable dir means a system-wide install
-// we shouldn't touch without elevation — nudge instead).
+// we shouldn't touch without elevation — nudge instead). A program at the path of
+// the Linux packages never qualifies without a known source.
 func CanSelfReplace(s Source) bool {
 	if s.Managed() {
 		return false
@@ -157,7 +158,14 @@ func CanSelfReplace(s Source) bool {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	return dirWritable(filepath.Dir(exe))
+	return !maybePackaged(s, exe) && dirWritable(filepath.Dir(exe))
+}
+
+// maybePackaged reports whether exe is at the path of the Linux packages with no
+// sign of where it came from. A package manager may own it, and root can write
+// there, so the program is left as it is.
+func maybePackaged(s Source, exe string) bool {
+	return s == SourceUnknown && exe == filepath.Join("/", packagedKapi)
 }
 
 // dirWritable reports whether dir is writable by the current process by

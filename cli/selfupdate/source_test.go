@@ -89,6 +89,25 @@ func TestCanSelfReplace(t *testing.T) {
 	}
 }
 
+// Root can write to /usr/bin, so the path itself keeps an update from replacing a
+// program that a package may own.
+func TestMaybePackaged(t *testing.T) {
+	packaged := filepath.Join("/", packagedKapi)
+	for _, tc := range []struct {
+		source Source
+		exe    string
+		want   bool
+	}{
+		{SourceUnknown, packaged, true},
+		{SourceUnknown, "/usr/local/bin/kapi", false},
+		{SourceTarball, packaged, false},
+	} {
+		if got := maybePackaged(tc.source, tc.exe); got != tc.want {
+			t.Errorf("maybePackaged(%q, %q) = %v, want %v", tc.source, tc.exe, got, tc.want)
+		}
+	}
+}
+
 func TestDirWritable(t *testing.T) {
 	dir := t.TempDir()
 	if !dirWritable(dir) {

@@ -51,6 +51,11 @@ func TestUpdateWindowsWingetNotice(t *testing.T) {
 	assert.Contains(t, got, "winget upgrade Neokapi.KapiCli")
 }
 
+// Without a known package manager the notice links to the page of the release.
+func TestUpdateDownloadNotice(t *testing.T) {
+	assert.Contains(t, downloadNotice("1.6.0"), "https://github.com/neokapi/neokapi/releases/tag/v1.6.0\n")
+}
+
 // --run is offered where kapi can start the package manager. apt and dnf ask for
 // a password, so there kapi prints the command alone, with and without --run.
 func TestManagedUpgradeOffersRunOnlyWhereItWorks(t *testing.T) {
