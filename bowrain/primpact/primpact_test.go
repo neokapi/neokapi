@@ -152,6 +152,19 @@ A link opens the project's current content.
 	assert.Equal(t, "4 blocks to translate, 1 block removed, 1 file not read", rep.Title())
 }
 
+// A kapi.yaml the report did without is no finding of its own: the note is in the
+// check, and a pull request that changes no content gets no comment for it.
+func TestReport_NotesAManifestItDidNotUse(t *testing.T) {
+	rep := Report{ManifestNotUsed: "site/kapi.yaml"}
+	assert.Contains(t, rep.CheckOutput().Summary, "Bowrain could not use <code>site/kapi.yaml</code> at the head of this pull request, because it is not valid.")
+	assert.Contains(t, rep.CheckOutput().Summary, "read without it")
+	assert.False(t, rep.Flagged())
+	rep.ManifestOfLastPush = true
+	assert.Contains(t, rep.CheckOutput().Summary, "read with the <code>kapi.yaml</code> of the last push")
+	assert.False(t, rep.Flagged())
+	assert.NotContains(t, Report{}.CheckOutput().Summary, "not valid")
+}
+
 // The table is bounded in texts, in the characters of each and in all, so a
 // report fits in one comment whatever the pull request holds.
 func TestReport_ListsABoundedNumberOfTexts(t *testing.T) {

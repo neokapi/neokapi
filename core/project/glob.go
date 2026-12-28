@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/neokapi/neokapi/core/ignore"
@@ -30,9 +31,19 @@ func MatchGlob(pattern, path string) bool {
 	return doublestar.MatchUnvalidated(pattern, path)
 }
 
-// validGlobs records, for each pattern MatchGlob has seen, whether it is a
-// valid doublestar pattern.
-var validGlobs sync.Map
+// validGlobs records, for each pattern MatchGlob was called with, whether it is
+// a valid doublestar pattern. On a server, a pattern can come from the manifest
+// of an unknown person, so the record is bounded: it starts again after
+// maxValidGlobs patterns, and a pattern longer than maxValidGlobLen is not kept.
+var (
+	validGlobs     sync.Map
+	validGlobCount atomic.Int64
+)
+
+const (
+	maxValidGlobs   = 4096
+	maxValidGlobLen = 1024
+)
 
 // validGlob reports whether pattern is a valid doublestar pattern.
 func validGlob(pattern string) bool {
@@ -40,6 +51,13 @@ func validGlob(pattern string) bool {
 		return v.(bool)
 	}
 	valid := doublestar.ValidatePattern(pattern)
+	if len(pattern) > maxValidGlobLen {
+		return valid
+	}
+	if validGlobCount.Add(1) > maxValidGlobs {
+		validGlobs.Clear()
+		validGlobCount.Store(1)
+	}
 	validGlobs.Store(pattern, valid)
 	return valid
 }
