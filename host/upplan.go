@@ -607,7 +607,7 @@ func (a *App) planRecord(ctx context.Context, basis *upPlanBasis, proj *project.
 	// A run that prints its change set, and a run of a named flow, draw on the
 	// memory as it stands.
 	if !run.allLocales && a.printOps == nil {
-		if read, err = a.readCommittedRecord(ctx, db, held, reviewed, proj, basis.projectPath, layout.Root); err != nil {
+		if read, err = a.readCommittedRecord(ctx, db, held, reviewed, proj, basis.projectPath, layout.Root, nil); err != nil {
 			return nil, fmt.Errorf("read the committed translations: %w", err)
 		}
 	}

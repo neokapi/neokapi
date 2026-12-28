@@ -857,7 +857,10 @@ func (p *editedLoop) merge() output.MergeStoreOutput {
 }
 
 // approves records a person's approval of the wording the file has.
-func (p *editedLoop) approves() {
+func (p *editedLoop) approves() { p.t.Helper(); p.decides(change.OutcomeEstablish) }
+
+// decides records a person's decision on the wording the file has.
+func (p *editedLoop) decides(outcome change.Outcome) {
 	p.t.Helper()
 	svc, err := p.a.ChangeService(p.t.Context(), ChangeServiceOptions{Project: p.recipe, Origin: "desktop"})
 	require.NoError(p.t, err)
@@ -867,7 +870,7 @@ func (p *editedLoop) approves() {
 	ref := page.Blocks[0].Ref
 	ref.Edition = model.EditionKey{Locale: "nb"}
 	res, err := svc.Apply(p.t.Context(), change.Set{Ops: []change.Op{{Kind: change.KindDecide, At: ref,
-		IfMatch: page.Blocks[0].Editions["nb"].Rev, Basis: page.Blocks[0].Rev, Body: &change.Decide{Outcome: change.OutcomeEstablish}}}}, changePerson)
+		IfMatch: page.Blocks[0].Editions["nb"].Rev, Basis: page.Blocks[0].Rev, Body: &change.Decide{Outcome: outcome}}}}, changePerson)
 	require.NoError(p.t, err)
 	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res.Ops)
 }

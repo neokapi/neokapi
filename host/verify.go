@@ -558,15 +558,18 @@ func (a *App) computeVerify(cmd Command, args []string) (verifyOutput, error) {
 	// --- ship gate (opt-in: the pre-release coverage bar) ----------------
 	// By default the ship gate is *not* evaluated here, coverage is the job of
 	// `kapi status`, and target drift is non-blocking. With --ship, a locale that
-	// doesn't clear its ship gate fails verify (exit 3), for a release/tag check.
-	if ship, _ := cmd.Flags().GetBool("ship"); ship && (proj.HasShipGates() || proj.HasSourceGate()) {
+	// doesn't ship fails verify (exit 3), for a release/tag check. A project
+	// without a ship gate has such locales too: outdated translations never ship
+	// (convergence.LocaleCoverage.Shippable). A run that named specific gates
+	// gets the ship gate only where the project declares one.
+	if ship, _ := cmd.Flags().GetBool("ship"); ship && (proj.HasShipGates() || proj.HasSourceGate() || !sel.explicit) {
 		shipUnits, err := a.resolveVerifyUnits(cmd, proj, root, args, localeFilter)
 		if err != nil {
 			return verifyOutput{}, err
 		}
-		if proj.HasShipGates() {
+		if targets := targetVerifyUnits(shipUnits); proj.HasShipGates() || (!sel.explicit && len(targets) > 0) {
 			PhaseProgress(cmd.Context(), "counting coverage", 0)
-			shipGate, err := a.verifyShip(cmd, proj, root, targetVerifyUnits(shipUnits), unread)
+			shipGate, err := a.verifyShip(cmd, proj, root, targets, unread)
 			if err != nil {
 				return verifyOutput{}, err
 			}
@@ -648,9 +651,10 @@ func (a *App) verifySourceGate(ctx context.Context, proj *project.KapiProject, r
 	return g, nil
 }
 
-// verifyShip evaluates the project's ship gates over per-locale coverage. A
-// locale that does not clear its gate produces one finding per unmet threshold
-// and fails the gate. It is the enforcing counterpart of `kapi status`.
+// verifyShip fails for each locale that does not ship, by the verdict that
+// `kapi status` shows (convergence.LocaleCoverage.Shippable), with a finding for
+// each reason: an unmet threshold of its ship gate, and what withholds a locale
+// with no ship gate as well.
 //
 // It runs the project's bound checks first, so the ship gate answers the same
 // guardrail question the checks gate in this very command answers: one invocation
@@ -668,6 +672,10 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 	}
 	g := verifyGateResult{Gate: gateShip, Pass: true}
 	for _, lc := range cov {
+		if lc.Shippable {
+			continue
+		}
+		g.Pass = false
 		scope := lc.Locale
 		if lc.Collection != "" {
 			scope = lc.Locale + "/" + lc.Collection
@@ -677,7 +685,6 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 		// threshold is a bar on how much is done, and this says some of what is
 		// done is wrong.
 		if lc.FailingChecks > 0 {
-			g.Pass = false
 			g.Findings = append(g.Findings, verifyFinding{
 				Gate:   gateShip,
 				Locale: lc.Locale,
@@ -692,7 +699,6 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 		// that some of what is done describes source the project has rewritten,
 		// and no bar makes that shippable.
 		if lc.Stale > 0 {
-			g.Pass = false
 			g.Findings = append(g.Findings, verifyFinding{
 				Gate:   gateShip,
 				Locale: lc.Locale,
@@ -702,10 +708,29 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 				Suggestion: "re-review the stale blocks (kapi status --review) or retranslate them",
 			})
 		}
+		if lc.RejectedAwaitingDraft > 0 {
+			g.Findings = append(g.Findings, verifyFinding{
+				Gate:   gateShip,
+				Locale: lc.Locale,
+				Fails:  true,
+				Message: fmt.Sprintf("%s: %d block(s) still have a translation that was rejected in review",
+					scope, lc.RejectedAwaitingDraft),
+				Suggestion: "run kapi up, which drafts them again",
+			})
+		}
+		if lc.RejectedLeftForPerson > 0 {
+			g.Findings = append(g.Findings, verifyFinding{
+				Gate:   gateShip,
+				Locale: lc.Locale,
+				Fails:  true,
+				Message: fmt.Sprintf("%s: %d block(s) had %d drafts rejected in review, and wait for a translation by a person",
+					scope, lc.RejectedLeftForPerson, tool.MaxRejections),
+				Suggestion: "write these translations (kapi status --review)",
+			})
+		}
 		// A file with a text its source no longer holds fails the gate too: every
 		// unit in it can be approved, and it is not a translation of the document.
 		if lc.OutdatedFiles > 0 {
-			g.Pass = false
 			g.Findings = append(g.Findings, verifyFinding{
 				Gate:   gateShip,
 				Locale: lc.Locale,
@@ -718,7 +743,6 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 		// A unit the terms govern with no terminology result fails the gate on
 		// the same footing: nothing checked whether its wording follows them.
 		if lc.TermsNotChecked > 0 {
-			g.Pass = false
 			g.Findings = append(g.Findings, verifyFinding{
 				Gate:   gateShip,
 				Locale: lc.Locale,
@@ -728,10 +752,6 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 				Suggestion: "write these targets in a format kapi can read back, so their terminology can be checked",
 			})
 		}
-		if !lc.Gated || lc.Shippable {
-			continue
-		}
-		g.Pass = false
 		for _, sf := range lc.Pending {
 			g.Findings = append(g.Findings, verifyFinding{
 				Gate:       gateShip,

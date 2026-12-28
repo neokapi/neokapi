@@ -61,7 +61,13 @@ func textsIn(blocks []*model.Block, read func(*model.Block) state.Reading) *held
 // another source is not its write.
 func (w *loopWrites) wroteIn(doc, block, edition string, read state.Reading, texts func() *heldTexts) (history.Row, bool) {
 	row, ok := w.wroteEdition(doc, block, edition, read)
-	if !ok || row.Block == block || row.After != read.Revision || read.HoldsBasis(row.Basis) {
+	if !ok || row.After != read.Revision {
+		if edit, found := w.renamedEdit(doc, block, edition, read, texts); found {
+			return edit, true
+		}
+		return row, ok
+	}
+	if row.Block == block || read.HoldsBasis(row.Basis) {
 		return row, ok
 	}
 	if held := texts(); held != nil && (reconcile.InList(block) || w.namesByPlace(doc)) {
@@ -75,6 +81,25 @@ func (w *loopWrites) wroteIn(doc, block, edition string, read state.Reading, tex
 		}
 	}
 	return w.last(doc, block, edition)
+}
+
+// renamedEdit is the edit without a source that left the translation read holds,
+// where the text had another name then. Only a text named by its place in the
+// document takes another name. The record does not show whose edit it is where
+// two texts have this translation, now or on record.
+func (w *loopWrites) renamedEdit(doc, block, edition string, read state.Reading, texts func() *heldTexts) (history.Row, bool) {
+	if w == nil || w.open() == nil || read.Revision == "" || read.Revision == model.AbsentRevision {
+		return history.Row{}, false
+	}
+	edits := w.editsWithoutSource(doc, edition, read.Revision)
+	if len(edits) == 0 || slices.ContainsFunc(edits, func(r history.Row) bool { return r.Block != edits[0].Block }) {
+		return history.Row{}, false
+	}
+	if !reconcile.InList(block) && !w.namesByPlace(doc) {
+		return history.Row{}, false
+	}
+	held := texts()
+	return edits[0], held != nil && len(held.byRev[read.Revision]) == 1
 }
 
 // namesByPlace reports whether the project claims a document and its format

@@ -411,6 +411,19 @@ func (s *Store) Made(ctx context.Context, doc, edition string) ([]Row, error) {
 	return scan(rows)
 }
 
+// Unsourced returns every change to one edition of a document that names no
+// source the text was made from, most recent first. A change that removed the
+// text is left out.
+func (s *Store) Unsourced(ctx context.Context, doc, edition string) ([]Row, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+from+`
+WHERE h.doc = ? AND h.edition = ? AND h.basis = '' AND h.after <> ?
+ORDER BY h.op DESC, h.block`, doc, edition, model.AbsentRevision)
+	if err != nil {
+		return nil, fmt.Errorf("history: read the changes of %s without a source: %w", doc, err)
+	}
+	return scan(rows)
+}
+
 // latestQuery is what Latest runs for a document (?1) and the editions named
 // after it, or every edition when editions is zero. The heads come first, so
 // each is one seek of the primary key rather than a scan of the document's

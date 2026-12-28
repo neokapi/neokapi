@@ -2,12 +2,15 @@ package host
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"path/filepath"
 	"slices"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/state"
 )
@@ -40,6 +43,14 @@ var _ change.Observer = (*editObserver)(nil)
 // each edition of the document, once per read, and nothing when the project
 // has no store or the document no recorded change.
 func (o *editObserver) Observe(ctx context.Context, doc change.DocInfo) change.Observation {
+	if r := o.read(ctx, doc); r != nil {
+		return r
+	}
+	return nil
+}
+
+// read is Observe for the editions named, or for every edition when none is.
+func (o *editObserver) read(ctx context.Context, doc change.DocInfo, editions ...string) *observedRead {
 	hist := o.hist.open(ctx)
 	if hist == nil {
 		return nil
@@ -48,7 +59,7 @@ func (o *editObserver) Observe(ctx context.Context, doc change.DocInfo) change.O
 	if !reconcile.IsDocumentKey(key) {
 		key = o.hist.docs.Key(key)
 	}
-	rows, err := hist.Latest(ctx, key)
+	rows, err := hist.Latest(ctx, key, editions...)
 	if err != nil || len(rows) == 0 {
 		return nil
 	}
@@ -68,9 +79,13 @@ type observedRead struct {
 	latest map[[2]string]history.Row
 	found  []observedChange
 	seen   map[[2]string]bool
+	// now holds the revision of each edition the read showed.
+	now map[[2]string]string
 	// made holds, by edition and by the revision each left, the changes that
 	// made the document's translations, once a change needed them.
 	made map[string]map[string][]history.Row
+	// writes holds the edits that name no source, once a change needed them.
+	writes *loopWrites
 }
 
 // observedChange is an edition whose revision the latest recorded change to
@@ -92,11 +107,15 @@ func (r *observedRead) Saw(b *model.Block, editions []model.EditionKey) {
 			continue
 		}
 		at := [2]string{block, string(text)}
+		rev := model.EditionRevision(b, k)
+		if r.now == nil {
+			r.now = map[[2]string]string{}
+		}
+		r.now[at] = rev
 		row, ok := r.latest[at]
 		if !ok || r.seen[at] {
 			continue
 		}
-		rev := model.EditionRevision(b, k)
 		if row.After == rev {
 			continue
 		}
@@ -144,11 +163,31 @@ func (r *observedRead) moved(ctx context.Context, f observedChange) bool {
 		r.made[f.at.Edition] = made
 	}
 	if f.at.Rev != model.AbsentRevision {
-		return len(made[f.at.Rev]) > 0
+		return len(made[f.at.Rev]) > 0 || r.movedEdit(ctx, f.at)
 	}
 	source := state.ReadSource(f.t.Block, model.LocaleID(r.o.hist.app.SourceLocale()))
 	before := made[f.t.BeforeRev]
 	return len(before) > 0 && !slices.ContainsFunc(before, func(row history.Row) bool { return source.HoldsBasis(row.Basis) })
+}
+
+// movedEdit reports whether an edit on record left the translation at another
+// name, where the text had that name and has another now. A new record here
+// would have the source the text has now, which can be another than the one the
+// edit was made for. Only a text named by its place in the document takes
+// another name, and where the read shows the translation at the other name as
+// well, two texts have it.
+func (r *observedRead) movedEdit(ctx context.Context, at history.Reach) bool {
+	if r.writes == nil {
+		r.writes = r.o.hist.app.newLoopWrites(ctx, r.o.hist.root)
+	}
+	if r.writes == nil || r.writes.open() == nil {
+		return false
+	}
+	left := func(e history.Row) bool {
+		return e.Block != at.Block && r.now[[2]string{e.Block, at.Edition}] != at.Rev
+	}
+	return slices.ContainsFunc(r.writes.editsWithoutSource(r.key, at.Edition, at.Rev), left) &&
+		(reconcile.InList(at.Block) || r.writes.namesByPlace(r.key))
 }
 
 // Done records, as one observed edit of the document, the editions whose
@@ -158,8 +197,52 @@ func (r *observedRead) moved(ctx context.Context, f observedChange) bool {
 // that change. A record that fails leaves the read as it was: the next read
 // finds the same transitions and records them.
 func (r *observedRead) Done(ctx context.Context) {
-	if len(r.found) == 0 {
+	if err := r.record(ctx); err != nil {
+		slog.Debug("record an edit made outside kapi", "doc", r.doc.Doc, "error", err)
+	}
+}
+
+// govern puts the governing context in force now on each edit of a translation.
+// Nothing checked the edit against it. A later draft of the text gets the edit
+// as its earlier version only while the same context is in force. Without a
+// context that can be resolved, an edit is recorded with none.
+func (r *observedRead) govern(ctx context.Context, edits []change.Transition) {
+	if reconcile.IsDocumentKey(r.doc.Doc) || !slices.ContainsFunc(edits, writesTranslation) {
 		return
+	}
+	app, root, recipe := r.o.hist.app, r.o.hist.root, r.o.hist.recipe
+	unresolved := func(err error) {
+		slog.Debug("resolve the governing context of an edit made outside kapi", "doc", r.doc.Doc, "error", err)
+	}
+	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		unresolved(err)
+		return
+	}
+	contexts, err := app.projectContextFingerprints(ctx, recipe, proj, root)
+	if err != nil {
+		unresolved(err)
+		return
+	}
+	defer contexts.close()
+	point := app.unitGovernancePoint(root, VerifyUnit{SourcePath: filepath.Join(root, filepath.FromSlash(r.doc.Doc))})
+	for i, t := range edits {
+		if !writesTranslation(t) || t.Block == nil {
+			continue
+		}
+		governing, err := contexts.forBlock(ctx, point, string(t.Ref.Edition.Locale), t.Block)
+		if err != nil {
+			unresolved(err)
+			return
+		}
+		edits[i].Governing = governing.fingerprint
+	}
+}
+
+// record is Done with the error of a record that failed.
+func (r *observedRead) record(ctx context.Context) error {
+	if len(r.found) == 0 {
+		return nil
 	}
 	ctx = context.WithoutCancel(ctx)
 	asks := make([]history.Reach, len(r.found))
@@ -168,8 +251,7 @@ func (r *observedRead) Done(ctx context.Context) {
 	}
 	reached, err := r.hist.Reached(ctx, r.key, asks)
 	if err != nil {
-		slog.Debug("read the changes an observed edit may repeat", "doc", r.doc.Doc, "error", err)
-		return
+		return fmt.Errorf("read the changes that the edit may repeat: %w", err)
 	}
 	var transitions []change.Transition
 	for _, f := range r.found {
@@ -178,14 +260,14 @@ func (r *observedRead) Done(ctx context.Context) {
 		}
 	}
 	if len(transitions) == 0 {
-		return
+		return nil
 	}
-	if _, err := r.o.rec.Record(ctx, change.Record{
+	r.govern(ctx, transitions)
+	_, err = r.o.rec.Record(ctx, change.Record{
 		Actor:       change.Actor{Kind: change.ActorKind(history.ActorExternal)},
 		Origin:      history.OriginObserved,
 		Docs:        []change.DocResult{{Doc: r.doc.Doc, Home: "file"}},
 		Transitions: transitions,
-	}); err != nil {
-		slog.Debug("record an edit made outside kapi", "doc", r.doc.Doc, "error", err)
-	}
+	})
+	return err
 }

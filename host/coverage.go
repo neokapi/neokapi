@@ -355,13 +355,33 @@ func (d *reviewedDocument) decision(b *model.Block) (reviewedEntry, bool) {
 
 // recordedWrite is the write that names the source of the block's translation,
 // as the record lookup grades it: the one that left the translation the block
-// holds, else the latest, which then describes another translation.
+// holds, else the latest, which then describes another translation. An edit that
+// names no source is one where it was beside an earlier source (besideEarlier).
 func (d *reviewedDocument) recordedWrite(b *model.Block) (reviewedEntry, bool) {
 	row, ok := d.write(b)
-	if !ok || !madeFromSource(row) || row.After == model.AbsentRevision {
+	if !ok || row.After == model.AbsentRevision || (!madeFromSource(row) && !d.besideEarlier(b, row)) {
 		return reviewedEntry{}, false
 	}
 	return writtenEntry(row), true
+}
+
+// besideEarlier reports whether the block's translation is an edit that names no
+// source and was beside another source than the one the block has now. The
+// translation is outdated then.
+//
+// An edit found beside the present source is not on record as made from it: the
+// source may have changed before a read found the edit. A copy of the source is
+// no translation of it, because a file can have one where a translation is
+// missing. Where the latest change left another translation beside the present
+// source, somebody put the edit back beside that source.
+func (d *reviewedDocument) besideEarlier(b *model.Block, row history.Row) bool {
+	read := d.reading(b)
+	if !editWithoutSource(row) || row.After != read.Revision || hadOriginal(row, read) ||
+		row.ContentHash == state.SourceHash(b.TargetText(model.LocaleID(d.locale))) {
+		return false
+	}
+	last, ok := d.index.loop.last(d.scope, blockKey(b), localeEdition(d.locale))
+	return !ok || last.After == read.Revision || !hadOriginal(last, read)
 }
 
 // writtenEntry is the record a write of a translation stands for.

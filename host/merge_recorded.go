@@ -136,18 +136,6 @@ func (d *reviewedDocument) edited(b *model.Block) bool {
 	return !recorded && outside
 }
 
-// earlierOriginal is the hash of the original that the block's translation is
-// for, where kapi read an edit of it beside another original than the present
-// one and nothing changed the translation since.
-func (d *reviewedDocument) earlierOriginal(b *model.Block) (string, bool) {
-	read := d.reading(b)
-	last, ok := d.index.loop.last(d.scope, blockKey(b), localeEdition(d.locale))
-	if !ok || last.After != read.Revision || last.Basis != "" || last.ContentHash == "" || !isEdit(last) || hadOriginal(last, read) {
-		return "", false
-	}
-	return last.ContentHash, true
-}
-
 // replacedBy is the change that left the translation that r replaced.
 func (d *reviewedDocument) replacedBy(r history.Row) (history.Row, bool) {
 	// The changes are oldest first.

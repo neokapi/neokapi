@@ -237,14 +237,15 @@ func silenceStderr() func() {
 }
 
 // hookBlockReason renders the failing gates' findings as the instruction fed
-// back to Claude. It mirrors what the assistant would see from `kapi check --ship`
-// so the guidance is consistent however the assistant arrives at it.
+// back to Claude. The gates are the ones `kapi check --ship` runs, without the
+// ship gate and the source gate: those are for a release, and a translation that
+// waits for its next draft never keeps a session open.
 func hookBlockReason(out verifyOutput) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "kapi check --ship has not passed yet: %d of %d gate(s) failing. ",
+	fmt.Fprintf(&b, "The kapi checks of this project have not passed yet: %d of %d gate(s) failing. ",
 		out.Summary.Failed, out.Summary.Gates)
 	b.WriteString("Fix the findings below in the affected files, then finish; ")
-	b.WriteString("kapi check --ship re-checks before you can stop.\n\n")
+	b.WriteString("the checks run again before you can stop.\n\n")
 
 	shown := 0
 	for _, g := range out.Gates {
@@ -274,7 +275,7 @@ func hookBlockReason(out verifyOutput) string {
 		fmt.Fprintf(&b, "  … and %d more.\n", out.Summary.Findings-shown)
 	}
 
-	b.WriteString("\nRun `kapi check --ship` to see the full report. ")
+	b.WriteString("\n`kapi check --ship` shows the full report. It also checks what a release needs, such as the ship gate. ")
 	b.WriteString("A finding on a source file means the source needs fixing too, not just the translation.")
 	return b.String()
 }

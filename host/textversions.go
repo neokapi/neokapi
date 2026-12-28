@@ -204,8 +204,8 @@ type versionedDocument struct {
 	byKey bool
 	// named holds the texts by key, and by id where no other has it as a key.
 	named map[string]*model.Block
-	// left holds the writes that left a translation and name its source, latest
-	// first: of each text by its name, and of all of them under "". Each
+	// left holds the writes that left a translation, with the source that each
+	// names or was beside, latest first: of each text by its name, and of all of them under "". Each
 	// translation is read once (leaving).
 	left map[string]map[string][]history.Row
 	// decided holds the sources of the decided translations, by the translation,
@@ -237,15 +237,16 @@ func newVersionedDocument(d *reviewedDocument, byKey bool) *versionedDocument {
 	return v
 }
 
-// leaving lists the writes that left the translation rev and name its source,
-// latest first: those under the name unit, or all of them for "".
+// leaving lists the writes that left the translation rev, with the source that
+// each names or was beside, latest first: those under the name unit, or all of
+// them for "".
 func (d *versionedDocument) leaving(rev, unit string) []history.Row {
 	of, read := d.left[rev]
 	if !read {
 		of = map[string][]history.Row{}
 		for _, r := range slices.Backward(d.index.loop.touching(d.scope, localeEdition(d.locale), rev)) {
 			d.looked++
-			if r.After == rev && madeFromSource(r) {
+			if r.After == rev && (madeFromSource(r) || editWithoutSource(r)) {
 				of[""] = append(of[""], r)
 				of[r.Block] = append(of[r.Block], r)
 			}
@@ -318,9 +319,9 @@ func (d *versionedDocument) said(b *model.Block) []saidVersion {
 }
 
 // madeFrom reports whether the entry is about the source that row was made
-// from: by its revision, or by its hash where the entry has none.
+// from: by its revision, or by its hash where one of them has no revision.
 func (e reviewedEntry) madeFrom(row history.Row) bool {
-	if e.basis != "" {
+	if e.basis != "" && row.Basis != "" {
 		return e.basis == row.Basis
 	}
 	return e.contentHash == "" || e.contentHash == row.ContentHash
