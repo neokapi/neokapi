@@ -84,7 +84,7 @@ type Op struct {
 	// revision of the authoritative edition the sender read beside the edition
 	// decided on, and under require_basis a decision is refused as stale when
 	// the authoritative edition moved. An approval of an edition made from an
-	// earlier authoritative edition needs it, whatever the envelope says.
+	// earlier authoritative edition needs it with or without require_basis.
 	Basis string
 	// Body holds the kind's own fields: *SetContent for set_content, and so
 	// on. Its concrete type always matches Kind.

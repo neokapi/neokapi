@@ -286,8 +286,18 @@ func (a *App) openCheckout(ctx context.Context, root string) (*checkoutStore, er
 // existingProjectDB returns nil when an optional read cannot open the store.
 // Reading an uninitialized checkout leaves it untouched.
 func (a *App) existingProjectDB(ctx context.Context, root string) *projectdb.DB {
-	db, _ := a.ProjectDB(withExistingStoresOnly(ctxOrBackground(ctx)), root)
+	db, _ := a.openExistingProjectDB(ctx, root)
 	return db
+}
+
+// openExistingProjectDB is existingProjectDB with the error of a store that is
+// there and cannot be opened. A project with no store has no error.
+func (a *App) openExistingProjectDB(ctx context.Context, root string) (*projectdb.DB, error) {
+	db, err := a.ProjectDB(withExistingStoresOnly(ctxOrBackground(ctx)), root)
+	if errors.Is(err, errNoProjectStore) {
+		return nil, nil
+	}
+	return db, err
 }
 
 // bindProjector builds the projector for a store just opened and routes the

@@ -133,7 +133,7 @@ const (
 	// result has the current one. Read both, and send its revision as basis.
 	SubcodeEarlierOriginal Subcode = "earlier_original"
 	// SubcodeNewerEdition: the edition was made for an earlier authoritative
-	// edition, and a newer one waits outside the document. Write that one
+	// edition, and the document does not have the newer one yet. Write that one
 	// first, and decide on it.
 	SubcodeNewerEdition Subcode = "newer_edition"
 )

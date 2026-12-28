@@ -47,7 +47,7 @@ func NewService(home *Home, reg *registry.FormatRegistry, opts ...change.Option)
 	return change.NewService(filehome.Formats{Registry: reg}, change.OneHome(home), append(base, opts...)...)
 }
 
-// RowStates answers from the rows a read has in hand, which record the status
+// RowStates reads the rows that a read already has, which record the status
 // of each edition and what it was made from.
 type RowStates struct{}
 
@@ -66,9 +66,13 @@ func (RowStates) Approves(b *model.Block, k model.EditionKey) bool {
 	return ok && e.Status == model.Status(model.TargetStatusEstablished)
 }
 
-// Outdated reads what the row says its translation was made from. A stream
-// that has a decision ledger answers from both (venue.TranslationStale). A new
-// translation replaces the one in the row, so none waits elsewhere.
-func (RowStates) Outdated(b *model.Block, k model.EditionKey) (outdated, replaced bool) {
-	return venue.TranslationStale(b, k, venue.UnitDecision{}, model.EditionRevision(b, model.EditionKey{})), false
+// Outdated compares what the row records about the original of its translation
+// with the original it has now. A stream that has a decision ledger reads both
+// (venue.TranslationStale).
+func (RowStates) Outdated(b *model.Block, k model.EditionKey) (bool, error) {
+	return venue.TranslationStale(b, k, venue.UnitDecision{}, model.EditionRevision(b, model.EditionKey{})), nil
 }
+
+// Replaced is false for every edition. A new translation replaces the one in the
+// row, so a stream has one translation of a text in each language.
+func (RowStates) Replaced(*model.Block, model.EditionKey) (bool, error) { return false, nil }

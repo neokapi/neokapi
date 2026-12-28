@@ -21,8 +21,8 @@ import (
 	"github.com/neokapi/neokapi/host/reviewdeck"
 )
 
-// outdatedCase is a way for the server to know that the original of a
-// translation has changed: the row records what the translation was made from,
+// outdatedCase is one of the two records that show that the original of a
+// translation has changed. The row records what the translation was made from,
 // or only the decision on it does.
 type outdatedCase struct {
 	name string
@@ -121,8 +121,8 @@ func TestApprovalOfATranslationWhoseOriginalChanged(t *testing.T) {
 	}
 }
 
-// A rejection and a withdrawal need no original: neither says that the
-// translation is right for it.
+// A rejection and a withdrawal need no original, because neither approves the
+// translation for it.
 func TestRejectionOfATranslationWhoseOriginalChangedNeedsNoOriginal(t *testing.T) {
 	s, wsID, owner := newRecheckHarness(t)
 	pid, ids := seedGovernedProject(t, s, wsID, []*model.Block{pendingFrBlock("b1", "Hello", "Bonjour")})
@@ -136,9 +136,9 @@ func TestRejectionOfATranslationWhoseOriginalChangedNeedsNoOriginal(t *testing.T
 	assert.Equal(t, model.TargetStatusDraft, targetStatus(t, s, pid, bid, "fr"))
 }
 
-// While the decision ledger cannot be read, the server cannot tell whether the
-// original of a translation has changed that does not record it. An approval
-// then needs the revision of the original that the person read.
+// While the decision ledger cannot be read, it is open whether the original of a
+// translation has changed that does not record it. An approval then needs the
+// revision of the original that the person read, and the message has the reason.
 func TestApprovalNeedsTheOriginalWhileDecisionsAreUnread(t *testing.T) {
 	s, wsID, owner := newRecheckHarness(t)
 	cs := &unreadStore{PostgresStore: s.ContentStore.(*bstore.PostgresStore)}
@@ -153,6 +153,8 @@ func TestApprovalNeedsTheOriginalWhileDecisionsAreUnread(t *testing.T) {
 	rec, res := sendChanges(t, s, pid, reviewer, change.Set{Ops: []change.Op{op}})
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Equal(t, change.SubcodeEarlierOriginal, res.Ops[0].Error.Subcode)
+	assert.Contains(t, res.Ops[0].Error.Message, errDecisionsUnread.Error())
+	assert.NotContains(t, rec.Body.String(), "connection reset", "the error of the store stays in the log")
 
 	op.Basis = served.SourceRevision
 	rec, _ = sendChanges(t, s, pid, reviewer, change.Set{Ops: []change.Op{op}})
@@ -294,7 +296,7 @@ func TestBulkReviewLeavesOutATextWhoseOriginalChanged(t *testing.T) {
 	assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, pid, hello, "fr"))
 }
 
-// The review deck deals a translation that was made for an earlier original
+// The review deck puts a translation that was made for an earlier original
 // with the cards that need a person at a desk, and gives the reason.
 func TestReviewDeck_ATranslationWhoseOriginalChangedNeedsACloserLook(t *testing.T) {
 	for _, tc := range outdatedCases {

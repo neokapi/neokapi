@@ -41,8 +41,8 @@ type docPlan struct {
 	// results is the change set's result list, shared with the service.
 	results []OpResult
 	want    Want
-	// states says where the document's derived editions stand, for an approval
-	// among the operations. Nil without one, or without a host that knows.
+	// states has the state of the document's derived editions, for an approval
+	// among the operations. Nil without one, or without the host's hook.
 	states DocumentStates
 
 	// passes counts the passes a home has made over the document, so the
@@ -358,26 +358,40 @@ func (p *docPlan) Edit(b *model.Block) ([]model.EditionKey, error) {
 // the content operations before it leave the block. Such an edition can still
 // be right, after a corrected typo for example, and only somebody who reads
 // both texts can tell. So the approval applies when its basis is the
-// authoritative edition as it reads. An edition with a newer one waiting
-// outside the document is refused in any case.
+// authoritative edition as it reads. An edition whose records cannot be read
+// counts as outdated. The approval is refused in any case where a newer
+// edition is stored outside the document, or where that cannot be read.
 func (p *docPlan) approvesOutdated(b *model.Block, i int) {
 	op := p.set.Ops[i]
 	auth := b.EditionKeyOf(b.Authoritative(model.AuthorityPolicy{}))
 	if p.states == nil || op.Body.(*Decide).Outcome != OutcomeEstablish || b.EditionKeyOf(op.At.Edition) == auth {
 		return
 	}
-	outdated, replaced := p.states.Outdated(b, op.At.Edition)
-	if !outdated || !replaced && holdsBasis(b, auth, p.info.SourceLocale, op.Basis) {
+	outdated, unread := p.states.Outdated(b, op.At.Edition)
+	if !outdated && unread == nil {
 		return
 	}
 	rev, label := model.EditionRevision(b, auth), editionLabel(b, op.At.Edition)
+	replaced, err := p.states.Replaced(b, op.At.Edition)
+	if err != nil {
+		p.refuse(i, &Error{Code: CodeUnreachable, Field: "at/edition",
+			Message: fmt.Sprintf("edition %s of block %s is not approved, because the stored editions could not be read and a newer one can be among them: %v", label, BlockKey(b), err)})
+		return
+	}
 	if replaced {
 		p.refuse(i, &Error{Code: CodeStale, Subcode: SubcodeNewerEdition, Field: "at/edition",
 			Message: fmt.Sprintf("edition %s of block %s was made for an earlier text, and a newer one is ready that the file does not have yet. Write the newer one with `kapi merge`, then review it", label, BlockKey(b))})
 		return
 	}
+	if holdsBasis(b, auth, p.info.SourceLocale, op.Basis) {
+		return
+	}
+	why := fmt.Sprintf("edition %s of block %s was made for an earlier text", label, BlockKey(b))
+	if unread != nil {
+		why = fmt.Sprintf("the records of edition %s of block %s could not be read (%v), so it can be one that was made for an earlier text", label, BlockKey(b), unread)
+	}
 	p.refuse(i, &Error{Code: CodeStale, Subcode: SubcodeEarlierOriginal, Field: "basis",
-		Message: fmt.Sprintf("edition %s of block %s was made for an earlier text. To approve it, read it beside the current text and give the revision of that text as basis: %s", label, BlockKey(b), rev)})
+		Message: fmt.Sprintf("%s. To approve it, read it beside the current text and give the revision of that text as basis: %s", why, rev)})
 	ed, _ := b.Edition(auth)
 	p.results[i].Current = currentOf(rev, ed.Runs)
 }

@@ -1579,7 +1579,7 @@ The response is a `kapi.change-result/v1` object: `status` for the set,
 | it landed | 200 | `applied` | every operation `applied` |
 | the translation moved after the card was read | 409 | `refused` | `error.code` `stale`, `error.field` `if_match`; `current` holds the text as it stands |
 | the source moved after the card was read | 409 | `refused` | `error.code` `stale`, `error.field` `basis` |
-| an approval names no source, and the source changed after the translation was made | 409 | `refused` | `error.code` `stale`, `error.subcode` `earlier_original`, `error.field` `basis`; `current` holds the source as it stands |
+| an approval has no `basis`, and the source changed after the translation was made | 409 | `refused` | `error.code` `stale`, `error.subcode` `earlier_original`, `error.field` `basis`; `current` holds the source as it stands |
 | a fix drops a placeholder the source holds | 422 | `refused` | `set_content` with `error.code` `gate_failed`: the placeholder check fails on the new wording |
 | a fix names a code neither edition holds, or unbalances a paired code | 422 | `refused` | `set_content` with `error.code` `guard`, `error.subcode` `codes_changed` |
 | a code in `runs` carries `data` | 400 | `refused` | the set's `error.code` `invalid`, with `error.pointer` naming the run |

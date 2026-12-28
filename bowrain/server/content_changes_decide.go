@@ -111,17 +111,24 @@ type streamDocumentStates struct {
 }
 
 // Outdated is venue.TranslationStale, the rule by which the review pages show
-// that the original of a translation has changed. When the ledger cannot be
-// read, the translation counts as outdated: the approval then needs the
-// revision of the original that its sender read.
-func (s streamDocumentStates) Outdated(b *model.Block, k model.EditionKey) (outdated, replaced bool) {
+// that the original of a translation has changed. It reads the ledger only for a
+// row that does not record the original, with one query for each such text.
+func (s streamDocumentStates) Outdated(b *model.Block, k model.EditionKey) (bool, error) {
 	source := venue.SourceRevision(b, s.d.proj.DefaultSourceLanguage)
 	if !needsDecision(b, k, source) {
-		return false, false
+		return false, nil
 	}
 	decision, err := s.decision(b, k)
-	return err != nil || venue.TranslationStale(b, k, decision, source), false
+	if err != nil {
+		slog.WarnContext(s.ctx, "read the decision on a translation failed", "project", s.d.proj.ID, "stream", s.d.stream, "error", err)
+		return false, errDecisionsUnread
+	}
+	return venue.TranslationStale(b, k, decision, source), nil
 }
+
+// errDecisionsUnread is the reason that the sender of an approval gets. The log
+// has the error of the store.
+var errDecisionsUnread = errors.New("the server could not read the earlier decisions on it")
 
 // decision reads the latest decision on edition k of b.
 func (s streamDocumentStates) decision(b *model.Block, k model.EditionKey) (venue.UnitDecision, error) {
