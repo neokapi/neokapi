@@ -140,7 +140,10 @@ Layered application configuration is in `host/config`, built on
 
 1. **Command flags**: one-off overrides.
 2. **Environment variables** (`KAPI_` prefix, dots replaced by underscores, so
-   `plugins.directory` reads from `KAPI_PLUGINS_DIRECTORY`).
+   `plugins.directory` reads from `KAPI_PLUGINS_DIRECTORY`). A variable sets
+   one setting. One with the name of a block, such as `KAPI_TELEMETRY`, hides
+   none of the settings in the block. No variable sets a value of the block
+   `telemetry:`, because it has the answer of the person who uses kapi.
 3. **The global config file**, at one fixed path. kapi does not search for it.
    `kapi config path` prints the resolved location.
 4. **Legacy config locations** (`$HOME/.config/kapi/kapi.yaml`,

@@ -17,6 +17,9 @@ import (
 // AppConfig holds application-level configuration loaded via Viper.
 type AppConfig struct {
 	v *viper.Viper
+	// set has the keys that Set has set, in lower case. They come before the
+	// environment variables.
+	set map[string]bool
 }
 
 // NewAppConfig creates a reader for kapi's app configuration: the global config
@@ -42,11 +45,6 @@ func NewAppConfig() *AppConfig {
 	v := viper.New()
 	v.SetConfigType("yaml")
 	v.SetConfigFile(GlobalConfigFilePath())
-	v.SetEnvPrefix("KAPI")
-	// Translate dots to underscores so dotted keys like "plugins.directory"
-	// resolve from env vars like KAPI_PLUGINS_DIRECTORY (not KAPI_PLUGINS.DIRECTORY).
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	v.AutomaticEnv()
 
 	// Set defaults
 	v.SetDefault(KeyFlowChannelBuffer, 64)
@@ -57,7 +55,35 @@ func NewAppConfig() *AppConfig {
 	v.SetDefault(KeyPluginsDirectory, pluginDir)
 	v.SetDefault(KeyPluginsRegistry, DefaultRegistryURL)
 
-	return &AppConfig{v: v}
+	return &AppConfig{v: v, set: map[string]bool{}}
+}
+
+// envName is the environment variable of a setting: KAPI_PLUGINS_DIRECTORY for
+// plugins.directory.
+func envName(key string) string {
+	return "KAPI_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+}
+
+// noVariable reports whether no environment variable sets key. The block
+// `telemetry:` has the answer of the person who uses kapi, and whoever sets a
+// variable can be somebody else.
+func noVariable(key string) bool {
+	return strings.HasPrefix(strings.ToLower(key), "telemetry.")
+}
+
+// read is the value of key: the one Set has set, else the one of its
+// environment variable (noVariable), else the one of the files and the defaults.
+//
+// viper's AutomaticEnv is not used here. With it, a variable with the name of a
+// whole block hides every setting in the block, as KAPI_TELEMETRY does to
+// telemetry.consent.
+func read[T any](c *AppConfig, key string, get func(v *viper.Viper, key string) T) T {
+	if val := os.Getenv(envName(key)); val != "" && !noVariable(key) && !c.set[strings.ToLower(key)] {
+		one := viper.New()
+		one.Set(key, val)
+		return get(one, key)
+	}
+	return get(c.v, key)
 }
 
 // NewOverlayAppConfig creates a config reader that layers app-specific config
@@ -171,51 +197,54 @@ func (c *AppConfig) mergeLegacyLayers() {
 	}
 }
 
-// Viper returns the underlying Viper instance for advanced access.
+// Viper returns the underlying Viper instance, for its defaults and its file.
+// Read a setting with the methods of AppConfig: they apply the environment
+// variables.
 func (c *AppConfig) Viper() *viper.Viper {
 	return c.v
 }
 
 // GetString returns a string config value.
 func (c *AppConfig) GetString(key string) string {
-	return c.v.GetString(key)
+	return read(c, key, (*viper.Viper).GetString)
 }
 
 // GetInt returns an integer config value.
 func (c *AppConfig) GetInt(key string) int {
-	return c.v.GetInt(key)
+	return read(c, key, (*viper.Viper).GetInt)
 }
 
 // GetBool returns a boolean config value.
 func (c *AppConfig) GetBool(key string) bool {
-	return c.v.GetBool(key)
+	return read(c, key, (*viper.Viper).GetBool)
 }
 
 // Set sets a config value.
 func (c *AppConfig) Set(key string, value any) {
 	c.v.Set(key, value)
+	c.set[strings.ToLower(key)] = true
 }
 
 // ChannelBuffer returns the configured channel buffer size.
 func (c *AppConfig) ChannelBuffer() int {
-	return c.v.GetInt(KeyFlowChannelBuffer)
+	return c.GetInt(KeyFlowChannelBuffer)
 }
 
 // PluginDirectory returns the configured plugin directory.
 func (c *AppConfig) PluginDirectory() string {
-	return c.v.GetString(KeyPluginsDirectory)
+	return c.GetString(KeyPluginsDirectory)
 }
 
 // Language returns the configured target locale for CLI/UI output
 // (BCP-47, e.g. "fr"). Empty when unset, the i18n.Resolve chain
 // then falls back to KAPI_LANG / LC_ALL / LANG.
 func (c *AppConfig) Language() string {
-	return c.v.GetString(KeyLanguage)
+	return c.GetString(KeyLanguage)
 }
 
 // RegistryURL returns the URL of the remote plugin registry.
 func (c *AppConfig) RegistryURL() string {
-	return c.v.GetString(KeyPluginsRegistry)
+	return c.GetString(KeyPluginsRegistry)
 }
 
 // UpdateChannel returns the release channel `kapi update` and the background
@@ -225,7 +254,7 @@ func (c *AppConfig) RegistryURL() string {
 // install tracks beta without configuration. The persisted preference outlives a
 // later update to a final (non-prerelease) version, see EnsureChannelPinned.
 func (c *AppConfig) UpdateChannel() string {
-	if ch := c.v.GetString(KeyUpdateChannel); ch != "" {
+	if ch := c.GetString(KeyUpdateChannel); ch != "" {
 		return ch // explicit KAPI_UPDATE_CHANNEL env or kapi.yaml update.channel
 	}
 	return channel.Resolve() // shared persisted preference, else inferred from build
@@ -304,7 +333,7 @@ func (c *AppConfig) Registries() []RegistryEntry {
 		}
 	}
 	// Fallback to single registry URL.
-	url := c.v.GetString(KeyPluginsRegistry)
+	url := c.GetString(KeyPluginsRegistry)
 	if url == "" {
 		url = DefaultRegistryURL
 	}
@@ -513,7 +542,7 @@ func GlobalConfigValues(appName ...string) (map[string]string, error) {
 // FormatEngine returns the configured default format engine ("native" or a
 // plugin name), or "" when unset.
 func (c *AppConfig) FormatEngine() string {
-	return strings.TrimSpace(c.v.GetString(KeyFormatsEngine))
+	return strings.TrimSpace(c.GetString(KeyFormatsEngine))
 }
 
 // FormatPriorities returns the configured format priority overrides.
@@ -522,7 +551,7 @@ func (c *AppConfig) FormatEngine() string {
 // MIME type or file extension.
 func (c *AppConfig) FormatPriorities() map[string]int {
 	result := make(map[string]int)
-	sub := c.v.GetStringMap("formats.priorities")
+	sub := read(c, KeyFormatsPriorities, (*viper.Viper).GetStringMap)
 	for name, val := range sub {
 		switch v := val.(type) {
 		case int:
