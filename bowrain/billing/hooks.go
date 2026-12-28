@@ -81,7 +81,7 @@ func (h *UsageHooks) checkCreditThresholds(ctx context.Context, workspaceID stri
 		return
 	}
 
-	// Warning: 80% of the weekly plan allowance consumed.
+	// Warning: 80% of the monthly plan allowance consumed.
 	alloc, err := h.Store.GetCurrentAllocation(ctx, workspaceID)
 	if err != nil || alloc == nil || alloc.CreditsTotal == 0 {
 		return

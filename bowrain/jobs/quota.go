@@ -15,7 +15,7 @@ import (
 //
 // Accounting model (Epic 004, hybrid AI providers and credits):
 //
-//   - Credits (bowrain/billing) are the single user-facing ledger. The weekly
+//   - Credits (bowrain/billing) are the single user-facing ledger. The monthly
 //     plan allowance + purchased top-up packs are what a workspace spends, sees,
 //     and is billed on. Deduction happens via billing.UsageHooks.DeductTokens.
 //   - This QuotaStore (the ai_usage / ai_quotas tables) is an INTERNAL ABUSE
@@ -66,7 +66,7 @@ type UsageSummary struct {
 // is an INTERNAL ABUSE CAP, not the product ledger, credits (bowrain/billing)
 // are the user-facing spend unit (Epic 004). It exists only to bound runaway or
 // abusive token usage (including on bring-your-own keys, which burn no credits);
-// it is deliberately set far above any normal weekly credit allowance so it
+// it is deliberately set far above any normal monthly credit allowance so it
 // never fires for legitimate use.
 const DefaultMonthlyQuota int64 = 10_000_000 // 10M tokens/month (abuse ceiling)
 
