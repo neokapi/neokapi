@@ -165,6 +165,11 @@ func TestWorkerBilling_PlatformDeductsThroughReload(t *testing.T) {
 	remaining, err := f.billing.CheckCredits(ctx, wsID)
 	require.NoError(t, err)
 	assert.Less(t, remaining, int64(1_000_000), "platform run via the reload path must deduct credits")
+
+	done, err := f.deps.JobStore.GetJob(ctx, job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1_000_000-remaining, billing.TokensToCredits(done.TokensUsed),
+		"the finished job has the tokens it was billed for")
 }
 
 // TestWorkerBilling_BYORecordsButDoesNotDeduct verifies that a workspace
