@@ -103,6 +103,34 @@ func TestTrialEndingEmail(t *testing.T) {
 	assert.Len(t, h.sends.messages(), 2)
 }
 
+// The worker has no mail settings, so a server with them sends its emails also when it
+// takes no payment.
+func TestBillingEmailLoop(t *testing.T) {
+	h, _ := billingEmailHarness(t)
+	s := h.srv
+	s.BillingStore = &billing.PgBillingStore{}
+	assert.Nil(t, s.billingEmailLoop(), "without the hooks of the server")
+
+	s.BillingHooks = &billing.UsageHooks{Store: s.BillingStore, Notifier: s.billingNotifier()}
+	loop := s.billingEmailLoop()
+	require.NotNil(t, loop)
+	assert.NotNil(t, loop.Credits)
+	assert.Nil(t, loop.Trials, "without Stripe, no trial ends")
+
+	s.StripeClient = billing.NewStripeClient("sk_test_none")
+	loop = s.billingEmailLoop()
+	assert.NotNil(t, loop.Credits)
+	assert.NotNil(t, loop.Trials)
+
+	s.Config.AppPublicURL = ""
+	assert.Nil(t, s.billingEmailLoop(), "an email needs the address of the app")
+	s.Config.AppPublicURL = "https://app.example.test"
+
+	s.Mailer = nil
+	s.BillingHooks.Notifier = s.billingNotifier()
+	assert.Nil(t, s.billingEmailLoop(), "without mail settings")
+}
+
 func TestDollars(t *testing.T) {
 	assert.Equal(t, "$20", dollars(2000))
 	assert.Equal(t, "$20.50", dollars(2050))

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -45,7 +46,9 @@ func (s *Server) HandleGetBilling(c *echo.Context) error {
 	ctx := c.Request().Context()
 	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
 	if err != nil {
-		// No subscription means free plan.
+		if !errors.Is(err, sql.ErrNoRows) {
+			return serverErr(c, err)
+		}
 		sub = &billing.Subscription{
 			WorkspaceID: wsID,
 			Plan:        billing.PlanFree,
