@@ -45,7 +45,7 @@ import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
 import type { UploadOutcome } from "../../passage-link";
 import { inProject, useProjectScope } from "../project-scope";
-import { DraftingLine, usePausedWork } from "./drafting";
+import { DraftingLine, useFirstImportAsked, usePausedWork } from "./drafting";
 import { feedCoordinates, type FeedSearch } from "./feed-address";
 import { useFeedLink } from "./feed-link";
 import type { ScreensScope } from "./project-screens-port";
@@ -405,6 +405,8 @@ function Delivery({ ws, projectId, stream }: ScreensScope) {
     staleTime: 30_000,
     retry: false,
   });
+  // The answer to that question starts the reading of the files too.
+  const asked = useFirstImportAsked({ ws, projectId, stream });
   if (connectors.length === 0) return null;
   return (
     <section className="space-y-2">
@@ -426,7 +428,7 @@ function Delivery({ ws, projectId, stream }: ScreensScope) {
                   lastDelivery: status?.lastDelivery,
                 }}
               >
-                {!!status?.filesNotRead && (
+                {!!status?.filesNotRead && !asked && (
                   <FilesNotRead
                     workspaceSlug={ws}
                     projectId={projectId}

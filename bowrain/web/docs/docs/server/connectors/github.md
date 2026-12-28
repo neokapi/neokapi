@@ -44,6 +44,26 @@ The reason is on the connector, under **Connections** in **Settings**.
 When you add rules to a project that is already connected, the next sync stops. What
 earlier syncs stored stays in the project until you delete it.
 
+### The first import {#first-import}
+
+The first import of a repository stores its files and translates none of them. Bowrain
+shows what the translation takes, on the page where you connected the repository:
+
+| Line | It shows |
+| --- | --- |
+| **Files** | The files that were imported. They are also read for [names and terms](#names-and-terms) |
+| **Texts to translate** | How many texts, in how many languages, and how many of them content memory has |
+| **Credits** | About how many [credits](/server/billing-and-credits#what-consumes-credits) AI needs for the rest, and how many you have. A translation on your workspace's own AI uses none |
+
+Press **Translate now** to start, or **Later**. The question stays until somebody starts
+the translation, and nothing is lost. You find it on the project's **Home**, and next to
+the connector under **Connections** in **Settings**. You need to be allowed to
+[translate in the project](/server/permissions).
+
+What you push after the first import is translated by itself, unless the project
+[waits for you](/server/staying-up-to-date#draft-at-once-or-wait). A push that changes a
+file of the first import translates that file, and the others go on waiting.
+
 ### Names and terms in the files {#names-and-terms}
 
 After a sync, an AI reads the files that changed and suggests the names and terms it
@@ -55,11 +75,11 @@ Two kinds of sync wait for you, because they can bring a lot of files at once:
 - the first import of a repository, whatever its size
 - a sync in which more than 50 files changed, such as after you added a folder to `patterns`
 
-The files are stored, and runs work with them as usual. **Delivery** on the project's
-**Home** shows how many files are not read for names and terms, and so does the
-connector under **Connections** in **Settings**. Press **Read them** to start. You see
-the number of files again before anything is spent. You need to be allowed to
-[translate in the project](/server/permissions).
+**Translate now** reads the files of a [first import](#first-import) too. For the others,
+**Delivery** on the project's **Home** shows how many files are not read for names and
+terms, and so does the connector under **Connections** in **Settings**. Press **Read
+them** to start. You see the number of files again before anything is spent. You need to
+be allowed to [translate in the project](/server/permissions).
 
 A file that changes later is read then, also if you never started the others. After a
 sync that failed, you can start the reading once a sync succeeds.

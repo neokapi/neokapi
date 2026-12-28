@@ -2284,6 +2284,9 @@ func (s *Server) registerConvergenceRoutes(g *echo.Group) {
 	g.POST("/:id/convergence/streams/:stream/runs", s.HandleStartConvergenceStreamRun)
 	g.POST("/:id/convergence/streams/:stream/needs-person/try-again", s.HandleTryNeedsPersonAgain)
 	g.POST("/:id/convergence/streams/:stream/recheck", s.HandleRecheckStream)
+	// The files of a first import, which wait for a person.
+	g.GET("/:id/convergence/first-import", s.HandleGetFirstImport)
+	g.POST("/:id/convergence/first-import", s.HandleTranslateFirstImport)
 	g.GET("/:id/convergence/older-prompt", s.HandleGetOlderPrompt)
 	g.POST("/:id/convergence/older-prompt/keep", s.HandleKeepOlderPrompt)
 	g.POST("/:id/convergence/streams/:stream/older-prompt/retranslate", s.HandleRetranslateOlderPrompt)

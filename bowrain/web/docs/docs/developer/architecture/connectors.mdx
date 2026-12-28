@@ -85,6 +85,29 @@ returns whether one of its texts changed, and a fetch marks work for those items
 alone. A fetch that fails partway still reports the items it changed, because the
 next one finds them unchanged.
 
+The first import of a repository is the exception: the server marks its files and
+starts no run for them. A whole repository in every language can use the credits of a
+month at once, and nobody has seen the number yet. So the files wait, a page shows how
+many there are and what their translation costs, and a person who may translate starts it.
+That is one question for the project, and the same start also begins the reading for
+names and terms below.
+
+- The files wait as [work on hold](/developer/architecture/convergence#gates-hold), recorded
+  in the transaction that stores them. An import that fails partway leaves the files it
+  stored waiting.
+- Until then nothing else drafts them. A changed term, a new language, a run
+  for other work and the check of the whole stream leave them out, and so do the numbers
+  such a run reports.
+- Whatever arrives later is translated as always. A sync that changes one of the waiting
+  files releases that file alone.
+- The start releases the files and opens the run in one transaction. When two people
+  start it at once, both get the same run.
+- In a project that waits for a person anyway, any run a person starts takes the files
+  too. The question is there for its numbers, and Home does not list it as paused work.
+
+A connector that completed an import before is not affected, and content that arrives by
+push, upload or fetch from another system starts a run as before.
+
 A sync of a repository is announced as a push is, with an id and the items it
 changed. The reading for names and terms, which works item by item, therefore does the
 same after a sync. A project's own rule that drafts after a push does nothing: the run

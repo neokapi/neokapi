@@ -1865,6 +1865,17 @@ var storeMigrations = []storage.Migration{
 			return nil
 		},
 	},
+	{
+		Version:     78,
+		Description: "the connector whose first import waits for a person",
+		// Mirrors bowrain/store/migrations.go version 126.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "convergence_work", []string{
+				"connector_id TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

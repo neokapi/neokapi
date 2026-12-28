@@ -3,6 +3,7 @@ package service
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -35,6 +36,8 @@ type ConnectorService struct {
 	useCheck ConnectorUseCheck
 	// fetched hears of what a fetch stored (see SetFetched).
 	fetched FetchedFunc
+	// storing runs before a fetch stores content (see SetStoring).
+	storing StoringFunc
 }
 
 // ConnectorUseCheck judges whether the caller ctx carries may use a connector
@@ -69,6 +72,29 @@ type FetchedFunc func(ctx context.Context, f Fetched)
 // surface asked for it. A fetch that fails partway calls it for what it stored.
 // Set it before the service is used.
 func (s *ConnectorService) SetFetched(fetched FetchedFunc) { s.fetched = fetched }
+
+// Storing is what a fetch is about to store on a project's stream.
+type Storing struct {
+	WorkspaceID string
+	ConnectorID string
+	ProjectID   string
+	Stream      string
+	// Items names every item the fetch read.
+	Items []string
+}
+
+// StoringFunc is called before a fetch stores content. An error ends the fetch
+// with nothing stored. What it returns, unless that is nil, is called once the
+// content is stored.
+type StoringFunc func(ctx context.Context, f Storing) (StoredFunc, error)
+
+// StoredFunc is called with the items whose texts a fetch changed, also when
+// it stopped partway.
+type StoredFunc func(ctx context.Context, changed []string) error
+
+// SetStoring sets what every Fetch and Sync calls around storing content. Set
+// it before the service is used.
+func (s *ConnectorService) SetStoring(storing StoringFunc) { s.storing = storing }
 
 // BoundProject is the project an active connector's config names, empty for a
 // connector bound to none.
@@ -278,7 +304,22 @@ func (s *ConnectorService) fetch(ctx context.Context, workspaceID, connectorID, 
 	if err != nil {
 		return nil, nil, fmt.Errorf("fetch from %s: %w", connectorID, err)
 	}
+	var stored StoredFunc
+	if s.storing != nil && len(items) > 0 {
+		f := Storing{WorkspaceID: workspaceID, ConnectorID: connectorID, ProjectID: projectID, Stream: fetchStream}
+		for _, item := range items {
+			if name := connector.ItemName(item); name != "" {
+				f.Items = append(f.Items, name)
+			}
+		}
+		if stored, err = s.storing(ctx, f); err != nil {
+			return nil, nil, err
+		}
+	}
 	changed, err = connector.StoreFetched(ctx, s.store, projectID, fetchStream, items)
+	if stored != nil {
+		err = errors.Join(err, stored(ctx, changed))
+	}
 	return items, changed, err
 }
 

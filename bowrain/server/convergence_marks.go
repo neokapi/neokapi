@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"slices"
 	"strings"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -31,13 +33,27 @@ func (o *convergenceOrchestrator) markWork(ctx context.Context, projectID, strea
 }
 
 // pushWork is the work a push event marks: each item it changed in every
-// language, or every item without a list: a sync of a repository that changed
-// nothing, or whose files are left out of what starts by itself (jobs.LeavesOut).
+// language, or every item without a list, which is a sync of a repository that
+// changed nothing. The files a sync leaves out of the reading for names and
+// terms (jobs.DataFilesLeftOut) are translated, so each is marked too.
 func pushWork(data map[string]string) []bstore.WorkMark {
 	var marks []bstore.WorkMark
-	for item := range strings.SplitSeq(data["items"], ",") {
+	mark := func(item string) {
 		if item = strings.TrimSpace(item); item != "" {
 			marks = append(marks, bstore.WorkMark{Item: item, Kind: bstore.WorkDraft, Source: true})
+		}
+	}
+	for item := range strings.SplitSeq(data["items"], ",") {
+		mark(item)
+	}
+	if left := data[jobs.DataFilesLeftOut]; left != "" {
+		var items []string
+		if err := json.Unmarshal([]byte(left), &items); err != nil {
+			slog.Warn("convergence: the files a sync left out cannot be read, so the whole stream is marked", "error", err)
+			return []bstore.WorkMark{{Kind: bstore.WorkDraft, Source: true}}
+		}
+		for _, item := range items {
+			mark(item)
 		}
 	}
 	if len(marks) == 0 {

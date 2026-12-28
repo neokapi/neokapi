@@ -594,6 +594,11 @@
       "identity": "7f7d499f8c4ace7256e53c5af31ead88",
       "names": ["when an import of a connector last completed"]
     },
+    "78": {
+      "description": "the connector whose first import waits for a person",
+      "identity": "63692fd521b952aa03968ce6a0953e3d",
+      "names": ["the connector whose first import waits for a person"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -737,6 +742,11 @@
       "description": "when an import of a connector last completed",
       "identity": "f32c3ca0325a82cd21c551e7a1be8f5d",
       "names": ["when an import of a connector last completed"]
+    },
+    "126": {
+      "description": "the connector whose first import waits for a person",
+      "identity": "0c34016857e100bdcd3f74de54d17e13",
+      "names": ["the connector whose first import waits for a person"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

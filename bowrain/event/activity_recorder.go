@@ -868,6 +868,9 @@ func convergenceRunSummary(data map[string]string) string {
 		return "canceled a run"
 	case "parked":
 		reason := data["stall_reason"]
+		if reason == "first_import" && produced > 0 {
+			return drafted + over // the run finished all of its own work
+		}
 		if stopped, ok := runStoppedSummaries[reason]; ok {
 			return stopped
 		}
@@ -906,6 +909,7 @@ var runStoppedSummaries = map[string]string{
 	"ai_unavailable":    "stopped because the AI service is unavailable",
 	"drive_panicked":    "stopped after repeated internal errors",
 	"source_not_ready":  "is waiting for the source text to be reviewed",
+	"first_import":      "left out the files of the first import",
 }
 
 // atoiOr parses s as an int, returning def when s is empty or invalid.

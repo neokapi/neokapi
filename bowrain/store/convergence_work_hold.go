@@ -241,13 +241,13 @@ func (s *ConvergenceRunStore) StoppedWork(ctx context.Context, projectIDs []stri
 
 // StreamHoldReason returns the reason the project's stream holds work for,
 // or "" when it holds none. Of several reasons it returns the one held
-// longest.
+// longest. A project that starts no run by itself holds no first import.
 func (s *ConvergenceRunStore) StreamHoldReason(ctx context.Context, projectID, stream string) (string, error) {
 	var reason string
 	err := s.db.QueryRowContext(ctx, `SELECT hold_reason FROM convergence_work
-		 WHERE project_id = $1 AND stream = $2 AND state = $3
+		 WHERE project_id = $1 AND stream = $2 AND state = $3 AND NOT (hold_reason = $4 AND `+manualProject+`)
 		 ORDER BY updated_at, item, locale LIMIT 1`,
-		projectID, RunStream(stream), WorkHeld).Scan(&reason)
+		projectID, RunStream(stream), WorkHeld, FirstImportHold).Scan(&reason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
