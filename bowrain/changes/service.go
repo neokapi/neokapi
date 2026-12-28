@@ -65,8 +65,9 @@ func (rowStates) Approves(b *model.Block, k model.EditionKey) bool {
 	return ok && e.Status == model.Status(model.TargetStatusEstablished)
 }
 
-// Outdated reports no edition, so the server takes an approval that gives no
-// basis. The review pages show what a translation was made from.
+// Outdated reports no edition, so the server accepts an approval of a
+// translation whose original has changed, with or without a basis. That is a
+// defect of the server: https://github.com/neokapi/neokapi/issues/5678.
 func (rowStates) Outdated(*model.Block, model.EditionKey) (outdated, replaced bool) {
 	return false, false
 }
