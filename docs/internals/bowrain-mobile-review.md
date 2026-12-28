@@ -297,9 +297,9 @@ languages waiting, as before.
 
 A review card shows the source above the translation by default. A compact
 control above the cards picks **Translation**, **Source** or **Both**, and the
-choice is kept on the device for each signed-in person (`lib/reading.ts`), so
-the context page follows it too; the context page falls back to the
-translation until the person chooses.
+choice is kept on the device for each signed-in person until they sign out
+(`lib/reading.ts`), so the context page follows it too; the context page falls
+back to the translation until the person chooses.
 
 The two sides never read alike. The source is in the muted ink and the sans
 face. The translation is in the translation token, the teal of the language
@@ -477,6 +477,18 @@ own (`src/lib/decisionStore.ts`), apart from the cached server responses:
 - Signing out removes the record, after a question when decisions wait. A
   session the server ended leaves it, and the decisions are sent when the same
   person signs in again.
+
+What the device keeps for the person is read and written through one module
+(`src/lib/savedData.ts`): the responses, the project and the pages opened last,
+the decisions, and the choice of what to read. The end of a session clears it in
+one step:
+
+- The app reads a value as absent from the moment its removal is requested, and
+  does not write it again until the next session starts.
+- The names of the values to remove are saved in the keychain before the session
+  is deleted there. A removal that fails is tried again until it succeeds, also
+  at the next start of the app. The names are then deleted from the keychain.
+- A session whose deletion was interrupted ends at the next start.
 
 Background sync on iOS is opportunistic, so the app does not rely on it. Each
 decision is its own change set, so one stale card does not hold back the rest.

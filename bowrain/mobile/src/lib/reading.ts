@@ -1,17 +1,17 @@
 // Which side of a block a person reads on review surfaces: the translation,
 // the source, or both, the source above the translation. Kept on the device
-// per signed-in person, so two people sharing a phone each keep their own,
-// and one choice holds on the deck's cards and on the context page.
-import Storage from "expo-sqlite/kv-store";
+// per signed-in person until they sign out, and one choice holds on the deck's
+// cards and on the context page.
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import { useSignedInUserId } from "./auth";
+import { readingKey, savedData } from "./savedData";
+
+export { readingKey };
 
 export type Reading = "translation" | "source" | "both";
 
 export const READINGS: readonly Reading[] = ["translation", "source", "both"];
-
-const PREFIX = "bowrain.reading.";
 
 const chosen = new Map<string, Reading>();
 const loaded = new Set<string>();
@@ -25,16 +25,11 @@ export function isReading(v: unknown): v is Reading {
   return v === "translation" || v === "source" || v === "both";
 }
 
-/** The storage key for one person; outside a session every reader shares one. */
-export function readingKey(userId: string | undefined): string {
-  return PREFIX + (userId || "anonymous");
-}
-
 async function load(key: string): Promise<void> {
   if (loaded.has(key)) return;
   loaded.add(key);
   try {
-    const stored = await Storage.getItem(key);
+    const stored = await savedData.getItem(key);
     if (isReading(stored) && !chosen.has(key)) {
       chosen.set(key, stored);
       emit();
@@ -49,7 +44,7 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-/** Forget every choice read or made in this run. For tests. */
+/** Forget every choice read or made in this run. */
 export function resetReadings(): void {
   chosen.clear();
   loaded.clear();
@@ -72,7 +67,7 @@ export function useReading(fallback: Reading): [Reading, (next: Reading) => void
     (next: Reading) => {
       chosen.set(key, next);
       emit();
-      Storage.setItem(key, next).catch(() => {
+      savedData.setItem(key, next).catch(() => {
         // The choice holds for this run.
       });
     },

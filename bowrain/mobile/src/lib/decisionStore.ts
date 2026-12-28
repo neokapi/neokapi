@@ -17,7 +17,6 @@
 // signs in again. Signing out removes it, after the question in signOut.ts.
 import type { BowrainClient, DeckCard, DeckCopy, ProjectScope } from "@neokapi/bowrain-client";
 import type { Mutation, QueryClient } from "@tanstack/react-query";
-import Storage from "expo-sqlite/kv-store";
 
 import {
   clearDecisions,
@@ -36,11 +35,10 @@ import {
   type QueuedStep,
   type WithdrawVars,
 } from "./decisions";
+import { DECISIONS_PREFIX, decisionsKey, savedData } from "./savedData";
 
 /** The version of the record's shape. Its entries are checked one by one whatever it is. */
 export const DECISIONS_VERSION = 1;
-
-const PREFIX = "bowrain.decisions:";
 
 /** The entries this version of the app could not read. */
 export const UNREADABLE_KEY = ["decisions-unreadable"] as const;
@@ -257,8 +255,6 @@ export function dismissUnreadable(qc: QueryClient): void {
   qc.setQueryData<UnreadableEntry[]>(UNREADABLE_KEY, []);
 }
 
-const keyOf = (o: RecordOwner) => `${PREFIX}${o.serverUrl}|${o.userId}`;
-
 /** The account of a session, or undefined until the server has confirmed it. */
 const accountOf = (o: DecisionOwner | null): RecordOwner | undefined =>
   o?.userId ? { serverUrl: o.serverUrl, userId: o.userId, email: o.email } : undefined;
@@ -322,7 +318,7 @@ export function createDecisionStore(qc: QueryClient): DecisionStore {
     const account = accountOf(session);
     if (!dirty || !account) return;
     dirty = false;
-    const key = keyOf(account);
+    const key = decisionsKey(account);
     const record: StoredDecisions = {
       version: DECISIONS_VERSION,
       owner: account,
@@ -336,7 +332,7 @@ export function createDecisionStore(qc: QueryClient): DecisionStore {
     );
     const text = JSON.stringify(record);
     writes = writes
-      .then(() => (empty ? Storage.removeItem(key) : Storage.setItem(key, text)))
+      .then(() => (empty ? savedData.removeItem(key) : savedData.setItem(key, text)))
       .catch(() => {
         // The device refused the write (a full disk): the next change tries again.
         dirty = true;
@@ -400,7 +396,7 @@ export function createDecisionStore(qc: QueryClient): DecisionStore {
    * read.
    */
   const read = (account: RecordOwner): ReadDecisions | undefined => {
-    const raw = Storage.getItemSync(keyOf(account));
+    const raw = savedData.getItemSync(decisionsKey(account));
     if (!raw) return undefined;
     const record = parseRecord(raw);
     if (!record) return unreadableRecord(raw);
@@ -437,7 +433,7 @@ export function createDecisionStore(qc: QueryClient): DecisionStore {
       const account = left;
       if (discard) left = undefined;
       await writes;
-      if (discard && account) await Storage.removeItem(keyOf(account));
+      if (discard && account) await savedData.removeItem(decisionsKey(account));
     },
     async flush() {
       write();
@@ -449,14 +445,18 @@ export function createDecisionStore(qc: QueryClient): DecisionStore {
 
 /** The decisions of an ended session that wait on this device, for the sign-in screen. */
 export function waitingForSignIn(serverUrl: string): { count: number; email?: string } | undefined {
-  for (const key of Storage.getAllKeysSync()) {
-    if (!key.startsWith(`${PREFIX}${serverUrl}|`)) continue;
-    const record = parseRecord(Storage.getItemSync(key));
-    if (!record) continue;
-    const { log } = readDecisions(record);
-    const count = log.filter((e) => e.phase === "held" || e.phase === "queued").length;
-    const email = isObject(record.owner) ? record.owner.email : undefined;
-    if (count > 0) return { count, email: isText(email) ? email : undefined };
+  try {
+    for (const key of savedData.getAllKeysSync()) {
+      if (!key.startsWith(`${DECISIONS_PREFIX}${serverUrl}|`)) continue;
+      const record = parseRecord(savedData.getItemSync(key));
+      if (!record) continue;
+      const { log } = readDecisions(record);
+      const count = log.filter((e) => e.phase === "held" || e.phase === "queued").length;
+      const email = isObject(record.owner) ? record.owner.email : undefined;
+      if (count > 0) return { count, email: isText(email) ? email : undefined };
+    }
+  } catch {
+    // The database cannot be read now. The person can sign in without this line.
   }
   return undefined;
 }
