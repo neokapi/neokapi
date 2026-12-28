@@ -45,8 +45,8 @@ The workspace has no AI credits left. Editing, review, pushing and pulling go on
 
 - **Wait**, on a paid plan. Credits return on the 1st of the month, 00:00 UTC. The trial
   credits of the Free plan do not return.
-- **Buy a credit pack**, or choose a higher plan. The owner does this under **Billing** in
-  **Settings**.
+- **Buy credits**, subscribe to Team, or add an editor seat on Team. The owner does this
+  under **Billing** in **Settings**.
 - **Use your own AI key.** An owner or admin adds it under **Connections**.
 
 See [Billing and credits](/server/billing-and-credits).

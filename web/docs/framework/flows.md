@@ -99,7 +99,16 @@ which step to move.
 | `kapi run <flow> -i a.json --target-lang fr` outside a project | A file beside it, `a_fr.json` |
 | The same with `-o out.json` | `out.json` |
 | The same with `-o 'out/{name}_{lang}.{ext}'`, for several files | One file each, such as `out/a_fr.json` |
+| The same with `-o a.xliff` | An XLIFF file for a translator. The extension sets the format |
+| The same with `-o none` | Nothing. The steps still run, so a model is called as usual |
 | `kapi run <flow> -i work.kpz --target-lang fr --pack` | The [package](/reference/serialization/project-archive), which contains documents and their translations |
+
+Add `--explain` to see where a run reads and writes before it starts:
+
+```bash
+$ kapi run translate-qa -i messages.json --target-lang fr --explain
+flow translate-qa: file(messages.json) → file
+```
 
 ## Related {#related-reading}
 

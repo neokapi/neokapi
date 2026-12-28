@@ -61,6 +61,9 @@ kapi check blog-post.md --pack marketing-blog
 kapi check blog-post.md --profile-file voice.yaml
 ```
 
+If the folder has a `terms.db` from [`kapi terms import`](/kapi/project-store#outside-a-project),
+the check uses your terms too, and prints `Using the terms in ./terms.db`.
+
 A long report is shortened to a summary with the first 50 findings. `--all` prints
 everything. `--json` gives a program [the full report](/framework/checks#the-report).
 
@@ -180,5 +183,7 @@ comments](/kapi/recipes/check-code-comments).
 - [Write a voice profile](/kapi/recipes/brand-guide-in-10-minutes): the rules for
   tone and style.
 - [How checks work](/framework/checks): every kind of check and the report.
+- [The grammar rule](/framework/checks/grammar-rule): find English sentences in
+  which a thing acts like a person.
 - [`kapi check`](/reference/commands/check) and [`kapi
   fix`](/reference/commands/fix): every option.

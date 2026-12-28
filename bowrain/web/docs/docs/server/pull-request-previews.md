@@ -117,7 +117,7 @@ that content memory does not cover are translated after the merge.
 
 To see drafts before the merge, somebody who manages the project turns drafting on:
 
-1. Link your GitHub account once, under **Account settings**, **GitHub account**.
+1. Link your GitHub account once, in **User Settings**, under **GitHub account**.
 2. Add the label `bowrain:draft` to the pull request. Removing it turns drafting off,
    whoever removes it.
 

@@ -209,15 +209,17 @@ content](/kapi/recipes/verify-content).
 project with one language you add the first language here: pick it under
 **Translate into** and click **Save Changes**.
 
-- When a file changes, the app fills in the translations that the [content
-  memory](#voice-and-terms) has for exactly the same text. It uses no AI model
-  for this. The page shows them as **recycled**.
-- **Translate**, with the number of blocks on the button, translates the rest
-  with your AI model. It is the same as `kapi up`. Then you approve the result
-  in [Review](#decide).
+- **Translate**, with the number of blocks on the button, writes the
+  translations. For exactly the same text it uses the one in the [content
+  memory](#voice-and-terms), and your AI model translates the rest. It is the
+  same as `kapi up`. Then you approve the result in [Review](#decide).
 - **Plan…** shows the work and an estimate of the tokens before anything runs.
-- **Languages held back** lists the languages that are not ready to ship, each
-  with the reason.
+- Click the number of languages **not shipping yet** to see each of them with the
+  reason.
+
+In a project with [`materialize: on-converge`](/kapi/convergence#materialize), the
+app also fills in the matches from the content memory by itself, when you open the
+project and when a file changes. It uses no AI model for this.
 
 See [Add languages](/kapi/get-started/add-languages).
 
@@ -282,6 +284,8 @@ from. Your keys stay in the keychain of the system.
 Code, Codex, Agent skills and Claude Desktop.
 
 - **Connect** writes the files that the assistant reads, like `kapi connect`.
+- **Update** is there when these files are from an older version of kapi. Click it
+  to write the current ones. Until then, the assistant stays connected.
 - **Show what it reads** shows those rules, and the rules for a file you pick.
 - **Sessions** lists what the assistants recorded.
 
