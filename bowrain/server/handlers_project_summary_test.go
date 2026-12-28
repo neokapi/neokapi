@@ -231,3 +231,18 @@ func TestProjectItemsReadNoBlocks(t *testing.T) {
 	assert.Zero(t, items[1].BlockCount, "an item holding no blocks counts none")
 	assert.Equal(t, map[string]int{"docs": 1, "": 1}, tally)
 }
+
+// The project list shows the totals alone. They come from the same aggregate,
+// and a file that holds no text counts as a file.
+func TestProjectSummaryReadsNoBlocks(t *testing.T) {
+	cs := &itemCountsOnlyStore{
+		items: []*platstore.Item{{ID: "i1", Name: "a.json", CollectionID: "docs"}, {ID: "i2", Name: "b.json"}, {ID: "i3", Name: "empty.json"}},
+		totals: map[string]platstore.ItemBlockTotals{
+			"a.json": {Blocks: 3, Words: 7},
+			"b.json": {Blocks: 2, Words: 4},
+		},
+	}
+	agg, err := editorBuildProjectSummary(t.Context(), cs, "p1", "main")
+	require.NoError(t, err)
+	assert.Equal(t, projectAggregates{itemCount: 3, blockCount: 5, wordCount: 11, itemCounts: map[string]int{"docs": 1, "": 2}}, agg)
+}

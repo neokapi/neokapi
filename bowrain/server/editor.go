@@ -1624,31 +1624,19 @@ type projectAggregates struct {
 	itemCounts map[string]int
 }
 
-// editorBuildProjectSummary computes a project's aggregates without
-// materializing (or shipping) the per-item array: item count, total block
-// count, translatable source words, and the per-collection tally. It uses
-// GetBlockStats, the same lightweight projection the translation dashboard
-// uses, instead of a full GetBlocks per item, so no targets, properties, or
-// overlays are deserialized.
+// editorBuildProjectSummary computes a project's aggregates without shipping
+// the per-item array: item count, total block count, translatable source words,
+// and the per-collection tally. The store counts the blocks of each item, so
+// neither a block nor a translation is read.
 func editorBuildProjectSummary(ctx context.Context, cs store.ContentStore, projID, stream string) (projectAggregates, error) {
-	items, err := cs.ListItems(ctx, projID, stream)
+	items, tally, err := editorBuildProjectItems(ctx, cs, projID, stream)
 	if err != nil {
-		return projectAggregates{}, fmt.Errorf("list items: %w", err)
+		return projectAggregates{}, err
 	}
-	agg := projectAggregates{itemCount: len(items), itemCounts: make(map[string]int, len(items))}
-	for _, item := range items {
-		agg.itemCounts[item.CollectionID]++
-	}
-
-	stats, err := cs.GetBlockStats(ctx, projID, stream)
-	if err != nil {
-		return projectAggregates{}, fmt.Errorf("get block stats: %w", err)
-	}
-	for _, bs := range stats {
-		agg.blockCount++
-		if bs.Translatable {
-			agg.wordCount += bs.SourceWords
-		}
+	agg := projectAggregates{itemCount: len(items), itemCounts: tally}
+	for _, it := range items {
+		agg.blockCount += it.BlockCount
+		agg.wordCount += it.WordCount
 	}
 	return agg, nil
 }
@@ -1673,10 +1661,9 @@ func editorBuildProjectInfo(ctx context.Context, cs store.ContentStore, proj *st
 
 // editorBuildProjectSummaryInfo builds the project's metadata shape: the
 // project's own fields, its collections and streams, and the aggregates,
-// everything except the per-item array. It costs one item listing plus one
-// block-stats projection, where the full builder costs a full block read per
-// item, so a project's surfaces that only need its name, locales, streams or
-// collections stay flat as the item count grows.
+// everything except the per-item array, so the answer to a surface that only
+// needs a project's name, locales, streams or collections stays small as the
+// item count grows.
 func editorBuildProjectSummaryInfo(ctx context.Context, cs store.ContentStore, proj *store.Project, stream string) (*ProjectInfoResponse, error) {
 	info := projectToInfoResponse(proj)
 

@@ -233,6 +233,10 @@ type BlockStore interface {
 	// of its translatable blocks, keyed by item name, in one aggregate. It
 	// decodes no block.
 	CountItemBlocks(ctx context.Context, projectID, stream string) (map[string]ItemBlockTotals, error)
+	// CountItemTranslations answers how many translatable blocks of each item
+	// have a translation in the locale, keyed by item name, in one aggregate.
+	// It counts what GetBlockStats lists: an item with none has no entry.
+	CountItemTranslations(ctx context.Context, projectID, stream, locale string) (map[string]int, error)
 	// ListBlockHashes reads the identity and hash columns of every block in
 	// the stream, ordered by item name and then block id, the order GetBlocks
 	// reads one item in. It decodes no block.

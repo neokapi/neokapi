@@ -601,6 +601,10 @@ func (s *EventEmittingStore) CountItemBlocks(ctx context.Context, projectID, str
 	return s.inner.CountItemBlocks(ctx, projectID, stream)
 }
 
+func (s *EventEmittingStore) CountItemTranslations(ctx context.Context, projectID, stream, locale string) (map[string]int, error) {
+	return s.inner.CountItemTranslations(ctx, projectID, stream, locale)
+}
+
 func (s *EventEmittingStore) ListBlockHashes(ctx context.Context, projectID, stream string) ([]store.BlockHashRow, error) {
 	return s.inner.ListBlockHashes(ctx, projectID, stream)
 }

@@ -1730,6 +1730,33 @@ func (s *SQLiteStore) CountItemBlocks(ctx context.Context, projectID, stream str
 	return out, legacy.Err()
 }
 
+// CountItemTranslations counts each item's translated blocks in SQL, as the
+// Postgres store does.
+func (s *SQLiteStore) CountItemTranslations(ctx context.Context, projectID, stream, locale string) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT b.item_name, count(*)
+		 FROM blocks b
+		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.name = b.item_name
+		 JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id
+		 WHERE b.project_id = ? AND b.stream = ? AND t.locale = ?
+			AND `+storeutil.SQLiteAsksForTranslation+` AND COALESCE(json_array_length(t.target_json, '$.runs'), 0) > 0
+		 GROUP BY b.item_name`, projectID, storeutil.DefaultStream(stream), locale)
+	if err != nil {
+		return nil, fmt.Errorf("count item translations: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var name string
+		var n int
+		if err := rows.Scan(&name, &n); err != nil {
+			return nil, fmt.Errorf("scan item translations: %w", err)
+		}
+		out[name] = n
+	}
+	return out, rows.Err()
+}
+
 // ListBlockHashes reads the stream's identity and hash columns in one query.
 func (s *SQLiteStore) ListBlockHashes(ctx context.Context, projectID, stream string) ([]platstore.BlockHashRow, error) {
 	stream = storeutil.DefaultStream(stream)
