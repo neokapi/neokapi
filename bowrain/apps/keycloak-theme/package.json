@@ -15,7 +15,6 @@
     "e2e": "vpx playwright test --config e2e/playwright.config.ts"
   },
   "dependencies": {
-    "@neokapi/docs-shared": "*",
     "@neokapi/ui": "*",
     "@tailwindcss/vite": "^4.3.5",
     "keycloakify": "^11.16.7",
