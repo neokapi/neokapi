@@ -1,24 +1,20 @@
-// One page of a language's deck: a component's strings, or a document walked
-// section by section. The page opens at its first waiting translation's
-// container; Next section moves to the container of the next translation
-// waiting in the document. Decisions go through the same queue as the deck's,
-// so Undo, offline sending and Reviewed treat them alike.
-import type { DeckCard, FixReason, ProjectScope, ReviewContainer } from "@neokapi/bowrain-client";
+// One page of a language's deck over the window (components/PageSections.tsx).
+// Decisions go through the same queue as the deck's, so Undo, offline sending
+// and Reviewed treat them alike.
+import type { DeckCard, FixReason, ProjectScope } from "@neokapi/bowrain-client";
 import type { Run } from "@neokapi/kapi-format";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
 
 import { DecisionNotices } from "../../../components/DecisionNotices";
 import { FixSheet } from "../../../components/FixSheet";
-import { InContextView } from "../../../components/InContextView";
+import { PageSections } from "../../../components/PageSections";
 import { SafeAreaView } from "../../../components/SafeArea";
 import { UndoSnackbar } from "../../../components/UndoSnackbar";
 import { useAuth } from "../../../lib/auth";
-import { reviewContainerKey } from "../../../lib/deckRead";
 import {
   hidesCard,
   holdDecision,
@@ -31,7 +27,6 @@ import {
   type DecisionKind,
   type WithdrawVars,
 } from "../../../lib/decisions";
-import { pageCard } from "../../../lib/pages";
 import { useOnline } from "../../../lib/online";
 
 export default function PageScreen() {
@@ -48,23 +43,11 @@ export default function PageScreen() {
   const qc = useQueryClient();
   const online = useOnline();
   const scope: ProjectScope = useMemo(() => ({ workspace: ws, project }), [ws, project]);
-  const [current, setCurrent] = useState(block);
-  const card = useMemo(
-    () => pageCard(current, locale, collection ?? ""),
-    [current, locale, collection],
-  );
   const load = useCallback(
     (c: DeckCard, signal?: AbortSignal) =>
       client.with({ signal }).reviewContainer(scope, c.blockId, c.locale),
     [client, scope],
   );
-  // The same query InContextView reads, for where the document goes next.
-  const container = useQuery<ReviewContainer>({
-    queryKey: reviewContainerKey(scope, current, locale),
-    queryFn: ({ signal }) => load(card, signal),
-    staleTime: 60_000,
-  });
-
   const log = useDecisionLog();
   const inPage = useCallback(
     (e: (typeof log)[number]) =>
@@ -106,35 +89,6 @@ export default function PageScreen() {
   );
   const [fixing, setFixing] = useState<DeckCard | null>(null);
 
-  const next = kind === "document" ? container.data?.nextWaiting : undefined;
-  const footer = container.data ? (
-    <View className="gap-3 pt-6">
-      {next ? (
-        <Pressable
-          testID="page-next"
-          accessibilityRole="button"
-          onPress={() => setCurrent(next)}
-          className="bg-primary items-center rounded-full px-6 py-3 active:opacity-80"
-        >
-          <Text className="text-primary-foreground text-base font-semibold">Next section</Text>
-        </Pressable>
-      ) : kind === "document" ? (
-        <Text className="text-muted-foreground text-center text-sm">
-          Nothing else waits in this document.
-        </Text>
-      ) : null}
-      <Pressable
-        testID="page-done"
-        accessibilityRole="button"
-        onPress={() => router.back()}
-        hitSlop={12}
-        className="items-center py-2"
-      >
-        <Text className="text-primary text-sm font-semibold">Back to pages</Text>
-      </Pressable>
-    </View>
-  ) : null;
-
   return (
     <SafeAreaView className="bg-background flex-1" edges={["bottom", "left", "right"]}>
       <Stack.Screen options={title ? { title } : {}} />
@@ -144,15 +98,15 @@ export default function PageScreen() {
         loadStanding={(v, signal) => readStanding(client.with({ signal }), v)}
         onSave={(c, runs, reasons) => record(c, "fix", { runs, reasons })}
       />
-      <InContextView
-        key={current}
-        card={card}
+      <PageSections
+        page={{ firstBlockId: block, kind, collectionId: collection ?? "" }}
         scope={scope}
+        locale={locale}
         load={load}
         decided={decided}
         onApprove={(c) => record(c, "approve")}
         onFix={(c) => setFixing(c)}
-        footer={footer}
+        onBack={() => router.back()}
         loadIndex={(collectionId, signal) =>
           client.with({ signal }).storyIndex(scope, collectionId)
         }

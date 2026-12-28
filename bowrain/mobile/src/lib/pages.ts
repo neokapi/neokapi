@@ -1,5 +1,14 @@
 // The deck by page: what the app needs to open a page's containers.
-import type { DeckCard } from "@neokapi/bowrain-client";
+import type { DeckCard, DeckPage } from "@neokapi/bowrain-client";
+
+/** What a page opens with. */
+export type OpenedPage = Pick<DeckPage, "firstBlockId" | "kind" | "collectionId">;
+
+/**
+ * A page's identity in the list. Its first waiting translation changes with
+ * every decision, and the document and component stay.
+ */
+export const pageKey = (p: DeckPage) => `${p.item}\u0000${p.component ?? ""}`;
 
 /**
  * The card a page review opens a container with. The container route reads

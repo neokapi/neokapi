@@ -1605,7 +1605,6 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/app/[[]ws[]]/[[]project[]]/context.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/coordinates.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/languages.tsx" \
-	--src "src/app/[[]ws[]]/[[]project[]]/page.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/pin.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/plan.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/reviewed.tsx" \
@@ -1633,6 +1632,7 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/OfflineLine.tsx" \
 	--src "src/components/OnlineOnly.tsx" \
 	--src "src/components/OriginSheet.tsx" \
+	--src "src/components/PageSections.tsx" \
 	--src "src/components/PagesList.tsx" \
 	--src "src/components/ProjectPicker.tsx" \
 	--src "src/components/ReadingToggle.tsx" \

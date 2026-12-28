@@ -47,7 +47,11 @@ export interface InContextViewProps {
   onFix: (card: DeckCard) => void;
   /** A correction is open beside the document, which only reads until it is closed. */
   fixing?: boolean;
-  /** Blocks decided in this session, so they read as decided. */
+  /**
+   * Blocks decided in this session, so they read as decided. An undone decision
+   * leaves the set, and its block waits again. Without the set, the view counts
+   * its own approvals.
+   */
   decided?: ReadonlySet<string>;
   /** Drawn below the units: where a page review goes next. */
   footer?: ReactNode;
@@ -111,8 +115,7 @@ export function InContextView({
   }
 
   const c = ctx.data;
-  const isDone = (u: ContainerUnit) =>
-    approved.has(u.blockId) || (decided?.has(u.blockId) ?? false);
+  const isDone = (u: ContainerUnit) => (decided ?? approved).has(u.blockId);
   const waiting = c.units.filter((u) => u.waiting && !isDone(u));
   const approve = (u: ContainerUnit) => {
     onApprove(cardOfUnit(u, card.locale, card.collectionId));
