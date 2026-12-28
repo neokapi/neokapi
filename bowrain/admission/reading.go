@@ -3,8 +3,10 @@ package admission
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -38,28 +40,73 @@ type Reading struct {
 	effects map[[2]string]Effect
 }
 
-// ReadWorkspace reads the logs of the workspace that project belongs to.
-func ReadWorkspace(ctx context.Context, tx platstore.ContextTx, project Project) (*Reading, error) {
+// Listed is the logs of a workspace as the store lists them on one transaction,
+// before any of them is read.
+type Listed struct {
+	tx      platstore.ContextTx
+	project Project
+	// projects are the projects whose logs are read. The first bound of them are
+	// the workspace's, and one after them is project itself, which is archived.
+	projects []Project
+	bound    int
+	// versions are the objects each log is read from, by project and name.
+	versions map[string]map[string]platstore.ObjectVersion
+}
+
+// ListWorkspace lists the logs of the workspace that project belongs to.
+func ListWorkspace(ctx context.Context, tx platstore.ContextTx, project Project) (*Listed, error) {
 	listed, err := tx.WorkspaceProjects(ctx, project.ID)
 	if err != nil {
 		return nil, err
 	}
-	projects := boundProjects(listed)
-	bound := len(projects)
+	l := &Listed{tx: tx, project: project, projects: boundProjects(listed)}
+	l.bound = len(l.projects)
 	// An archived project is not listed, and its log is asked about alone.
-	if project.Key != "" && !slices.ContainsFunc(projects, func(p Project) bool { return p.ID == project.ID }) {
-		projects = append(projects, project)
+	if project.Key != "" && !slices.ContainsFunc(l.projects, func(p Project) bool { return p.ID == project.ID }) {
+		l.projects = append(l.projects, project)
 	}
-	blobs := &keptObjects{ObjectReader: tx, kept: map[[2]string]*platstore.ContextObject{}}
+	l.versions, err = listLogs(ctx, tx, l.projects)
+	return l, err
+}
+
+// Position identifies what the logs hold: the projects, and the segments and
+// judgements of each. Two listings at one position read the same, as long as each
+// object that the logs refer to is there (Reading.Whole). Every write to a log
+// adds an object to it, so the position changes with it.
+func (l *Listed) Position() [sha256.Size]byte {
+	h := sha256.New()
+	for i, p := range l.projects {
+		fmt.Fprintf(h, "%q %q %t\n", p.ID, p.Key, i < l.bound)
+		objects := l.versions[p.ID]
+		for _, name := range slices.Sorted(maps.Keys(objects)) {
+			fmt.Fprintf(h, "%q %q %d\n", name, objects[name].SHA256, objects[name].PushedAt)
+		}
+	}
+	return [sha256.Size]byte(h.Sum(nil))
+}
+
+// Read reads the logs.
+func (l *Listed) Read(ctx context.Context) (*Reading, error) {
+	blobs := &keptObjects{ObjectReader: l.tx, kept: map[[2]string]*platstore.ContextObject{}}
 	r := &Reading{blobs: blobs, effects: map[[2]string]Effect{}}
-	if r.read, err = readLogs(ctx, tx, projects); err != nil {
+	var err error
+	if r.read, err = logsOf(ctx, l.tx, l.projects, l.versions); err != nil {
 		return nil, err
 	}
-	for _, l := range r.read {
-		r.logs = append(r.logs, l.admitted(blobs))
+	for _, log := range r.read {
+		r.logs = append(r.logs, log.admitted(blobs))
 	}
-	r.reach = &txReach{tx: tx, project: project.ID, logs: r.read[:bound:bound], blobs: blobs}
+	r.reach = &txReach{tx: l.tx, project: l.project.ID, logs: r.read[:l.bound:l.bound], blobs: blobs}
 	return r, nil
+}
+
+// ReadWorkspace reads the logs of the workspace that project belongs to.
+func ReadWorkspace(ctx context.Context, tx platstore.ContextTx, project Project) (*Reading, error) {
+	l, err := ListWorkspace(ctx, tx, project)
+	if err != nil {
+		return nil, err
+	}
+	return l.Read(ctx)
 }
 
 // sharedReading is the reading of the workspace's logs that the parts of one
@@ -86,6 +133,12 @@ func (s *sharedReading) read(ctx context.Context, project Project) (*Reading, er
 // Failed is the read the store failed, if any did. Without one, an error of
 // the reading is about what a log holds.
 func (r *Reading) Failed() error { return r.blobs.failed }
+
+// Whole reports whether every object that the reading asked for was there. A
+// write can refer to an object that the store does not hold. That object can
+// arrive later, and it changes what the logs read as without a change of their
+// position (Listed.Position).
+func (r *Reading) Whole() bool { return r.blobs.failed == nil && !r.blobs.missing }
 
 // Projects are the projects whose logs were read.
 func (r *Reading) Projects() []Project {
@@ -352,12 +405,13 @@ func nameOf(cp termtypes.Concept) string {
 	return cp.Terms[0].Text
 }
 
-// keptObjects reads each object of a project once, and keeps the first read
-// that the store failed.
+// keptObjects reads each object of a project once. It keeps the first read that
+// the store failed, and whether an object was missing.
 type keptObjects struct {
 	ObjectReader
-	kept   map[[2]string]*platstore.ContextObject
-	failed error
+	kept    map[[2]string]*platstore.ContextObject
+	failed  error
+	missing bool
 }
 
 func (k *keptObjects) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
@@ -367,7 +421,9 @@ func (k *keptObjects) GetContextObject(ctx context.Context, projectID, name stri
 	}
 	obj, err := k.ObjectReader.GetContextObject(ctx, projectID, name)
 	if err != nil {
-		if !errors.Is(err, platstore.ErrNoContextObject) && k.failed == nil {
+		if errors.Is(err, platstore.ErrNoContextObject) {
+			k.missing = true
+		} else if k.failed == nil {
 			k.failed = err
 		}
 		return nil, err

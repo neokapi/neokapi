@@ -79,14 +79,27 @@ type projectLog struct {
 
 // readLogs reads the logs of several projects on tx, listed with one query.
 func readLogs(ctx context.Context, tx platstore.ContextTx, projects []Project) ([]projectLog, error) {
+	versions, err := listLogs(ctx, tx, projects)
+	if err != nil {
+		return nil, err
+	}
+	return logsOf(ctx, tx, projects, versions)
+}
+
+// listLogs lists the segments and the judgements of several projects' logs, by
+// project and name.
+func listLogs(ctx context.Context, tx platstore.ContextTx, projects []Project) (map[string]map[string]platstore.ObjectVersion, error) {
 	ids := make([]string, len(projects))
 	for i, p := range projects {
 		ids[i] = p.ID
 	}
-	versions, err := tx.VersionsIn(ctx, ids, []string{workspace.RemoteLogDir, bstore.JudgedDir})
-	if err != nil {
-		return nil, err
-	}
+	return tx.VersionsIn(ctx, ids, []string{workspace.RemoteLogDir, bstore.JudgedDir})
+}
+
+// logsOf reads the logs of several projects from the objects that versions lists
+// (listLogs).
+func logsOf(ctx context.Context, tx platstore.ContextTx, projects []Project, versions map[string]map[string]platstore.ObjectVersion) ([]projectLog, error) {
+	var err error
 	out := make([]projectLog, len(projects))
 	for i, p := range projects {
 		segments := map[string]platstore.ObjectVersion{}

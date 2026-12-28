@@ -96,9 +96,20 @@ export const DesktopScene: React.FC<{
   // ── Camera: wide, ease in on the region, hold, ease out ──
   const shot = zoomPose(crop ?? beat.zoom, zoom ?? 1, geo);
   const readyFrame = beat.zoomAt ? Math.min(plan.playFrames, Math.round(((beat.zoomAt - beat.tStart) / plan.rate) * fps)) : 0;
-  const cam = cameraAt(frame, sceneDurationFrames, fps, shot, zoomPose(prevBeat?.zoom, 1, geo), zoomPose(nextBeat?.zoom, 1, geo), geo, readyFrame);
+  const before = beat.opens === "wide" ? null : zoomPose(prevBeat?.zoom, 1, geo);
+  const after = nextBeat?.opens === "wide" ? null : zoomPose(nextBeat?.zoom, 1, geo);
+  const cam = cameraAt(frame, sceneDurationFrames, fps, shot, before, after, geo, {
+    readyFrame,
+    holdEnd: !nextBeat,
+    fromPrev: beat.opens === "close",
+    intoNext: nextBeat?.opens === "close",
+  });
 
   const mark = highlight ?? beat.highlight ?? null;
+
+  // Close up, the picture box would cut the shadow into a dark band under the
+  // window, so the shadow fades out as the camera moves in.
+  const lift = Math.min(1, Math.max(0, (1.2 - cam.s) / 0.2));
 
   return (
     <AbsoluteFill style={{ background: theme.bgGrad, fontFamily: theme.fontSans }}>
@@ -153,7 +164,7 @@ export const DesktopScene: React.FC<{
             overflow: "hidden",
             background: theme.termBg,
             border: `1px solid ${theme.panelBorder}`,
-            boxShadow: "0 50px 120px rgba(0,0,0,0.65), 0 8px 28px rgba(0,0,0,0.45)",
+            boxShadow: `0 50px 120px rgba(0,0,0,${0.65 * lift}), 0 8px 28px rgba(0,0,0,${0.45 * lift})`,
           }}
         >
           {isWeb ? (

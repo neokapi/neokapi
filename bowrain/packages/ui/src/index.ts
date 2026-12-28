@@ -197,6 +197,7 @@ export { ListCapRow, type ListCapRowProps } from "./components/ListCapRow";
 export { WorkspaceIcon } from "./components/WorkspaceIcon";
 export { AccountMenu } from "./components/AccountMenu";
 export { ReadOnlyNotice, type ReadOnlyNoticeProps } from "./components/ReadOnlyNotice";
+export { ConnectAssistant } from "./components/ConnectAssistant";
 export { EmailSwitches } from "./components/EmailSwitches";
 export { SettingLine } from "./components/SettingLine";
 export { NotificationSettings } from "./components/NotificationSettings";
@@ -786,7 +787,6 @@ export {
   VoiceProfileList,
   VoiceIsSuggested,
   whoDecidesVoices,
-  VoiceMCPGuide,
   VoiceProfileWizard,
   StarterPackPicker,
   StarterPackCard,

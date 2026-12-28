@@ -3,7 +3,8 @@ import { AbsoluteFill, interpolate, staticFile, useVideoConfig } from "remotion"
 import { Audio } from "@remotion/media";
 import type { BeatsFile, CapturedArtifact, CaptionsFile, DemoCapture, NarrationManifest, Screencast } from "../types.ts";
 import { computeTiming, type SceneTiming } from "./timeline.ts";
-import { cardsOf, highlightText, mergeScenes, presentationBetween, transitionFrames, type SceneSpec } from "./scene-plan.ts";
+import { cardsOf, highlightText, mergeScenes, presentationBetween, sameArtifact, transitionFrames, type SceneSpec } from "./scene-plan.ts";
+import { scrollAnchors, typingOf } from "./terminal-reveal.ts";
 import { theme, setTheme, type ThemeMode } from "./components/theme.ts";
 import { AUDIO_FADE_FRAMES, sceneLayout, type SceneLayout } from "./components/layout.ts";
 import { narrationAudioFor } from "./components/NarrationAudio.tsx";
@@ -74,11 +75,23 @@ export const Demo: React.FC<DemoProps> = ({ id, capture, narration, beats, capti
       />
     ) : null;
 
+  const anchors = scrollAnchors(
+    scenes.map((s) => ({ kind: s.kind, marks: highlightText(s.highlight) ?? [] })),
+    timing.scenes,
+  );
+
   // The terminal scene, framed in the macOS window. Claude session or plain shell.
   const terminalScene = (scene: SceneSpec, t: SceneTiming, lay: SceneLayout) => (
     <TerminalWindow model={capture.meta.model} shell={shell} cwd={capture.cwd} layout={lay}>
       {shell ? (
-        <PlainTerminal events={capture.events} revealStart={t.revealStart} revealEnd={t.revealEnd} highlight={highlightText(scene.highlight)} />
+        <PlainTerminal
+          events={capture.events}
+          revealStart={t.revealStart}
+          revealEnd={t.revealEnd}
+          typing={typingOf(scene, t, capture.events, captions ?? null, fps)}
+          highlight={highlightText(scene.highlight)}
+          anchors={anchors[scenes.indexOf(scene)]}
+        />
       ) : (
         <ClaudeTerminal events={capture.events} model={capture.meta.model} revealStart={t.revealStart} revealEnd={t.revealEnd} highlight={highlightText(scene.highlight)} />
       )}
@@ -97,7 +110,9 @@ export const Demo: React.FC<DemoProps> = ({ id, capture, narration, beats, capti
         const art = (artifacts ?? []).find((a) => a.id === scene.artifact);
         // Artifact failed to capture: fall back to the terminal so the scene isn't blank.
         if (!art) return terminalScene(scene, t, lay);
-        return <ArtifactView demoId={id} artifact={art} layout={lay} highlight={scene.highlight?.box} />;
+        const marks = [scene.highlight?.box, ...[scene.highlight?.selector ?? []].flat().map((s) => art.boxes?.[s])].filter((b) => b !== undefined);
+        const [stayed, stays] = [sameArtifact(scenes[idx - 1], scene), sameArtifact(scene, scenes[idx + 1])];
+        return <ArtifactView demoId={id} artifact={art} layout={lay} marks={marks} enters={!stayed} moves={!stayed && !stays} />;
       }
       case "desktop": {
         const b = scene.beat ? beatById.get(scene.beat) : undefined;

@@ -15,6 +15,7 @@ export type SceneSpec = TimedScene & {
   zoom?: number;
   highlight?: BeatHighlight;
   through?: number;
+  enter?: string | string[];
   hold?: number;
 };
 
@@ -41,6 +42,7 @@ export function mergeScenes(narration: NarrationManifest, beats: BeatsFile | nul
       zoom: p.zoom,
       highlight: p.highlight,
       through: p.through,
+      enter: p.enter,
       hold: p.hold,
     };
   });
@@ -51,12 +53,19 @@ export function cardsOf(beats: BeatsFile | null, capture: DemoCapture): CardsSpe
   return beats?.cards ?? cardsFor({ title: capture.title, subtitle: capture.subtitle, brand: capture.brand });
 }
 
+/** Two scenes over one artifact: the picture stays, and the mark moves. */
+export function sameArtifact(a: TimedScene | undefined, b: TimedScene | undefined): boolean {
+  const shown = (s: TimedScene | undefined) => (s?.kind === "artifact" ? (s as SceneSpec).artifact : undefined);
+  return shown(a) !== undefined && shown(a) === shown(b);
+}
+
 /**
- * Frames two adjacent scenes overlap. A terminal following a terminal, or a
- * desktop beat following a desktop beat, is one continuous take and cuts;
- * every other boundary is a short transition.
+ * Frames two adjacent scenes overlap. A terminal following a terminal, a
+ * desktop beat following a desktop beat, or two scenes over one artifact are
+ * one continuous take and cut; every other boundary is a short transition.
  */
 export function transitionFrames(a: TimedScene, b: TimedScene): number {
+  if (sameArtifact(a, b)) return 0;
   if (a.kind === b.kind && (a.kind === "terminal" || a.kind === "desktop")) return 0;
   return TRANSITION_FRAMES;
 }

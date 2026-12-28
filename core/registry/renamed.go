@@ -9,6 +9,13 @@ var renamedTools = map[ToolID]ToolID{
 	"source-gate": "translate-after",
 }
 
+// RenamedTool returns the id that replaced name, and false when name is current
+// or no tool ever had it.
+func RenamedTool(name ToolID) (ToolID, bool) {
+	to, ok := renamedTools[name]
+	return to, ok
+}
+
 // RenamedToolError is the error for a flow step that names a renamed tool id,
 // or nil when name is current.
 func RenamedToolError(name ToolID) error {

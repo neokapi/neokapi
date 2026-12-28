@@ -40,6 +40,7 @@ export function beatsFor(m: DemoManifest, locale: string = "en"): BeatsFile {
     const highlight = highlightOf(n.highlight);
     if (highlight) out.highlight = highlight;
     if (n.through !== undefined) out.through = n.through;
+    if (n.enter !== undefined) out.enter = n.enter;
     return out;
   });
   const file: BeatsFile = { id: m.id, cards, scenes };

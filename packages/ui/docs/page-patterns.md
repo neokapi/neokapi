@@ -265,6 +265,11 @@ export const OneProject: Story = { args: { path: "/acme/review?project=help" } }
   line, where the person decides.
 - **`StatRow`** draws the overview's labelled counts in a row, with the warning
   ink for the one count that needs a person.
+- **`StepList`** draws a task of a few steps, one line each with a name and one
+  short fact, and one step open at a time. The next step is open, and its button
+  is the one `default` button. Use it for a plan, a set-up or an import, on every
+  surface with the same step names. A step has no sentence that explains it: one
+  help link in the header of the panel leads to the page in the docs.
 - **`ActorMark`** names who did something with two letters and a hue for each
   assistant host, and a neutral mark for a person or a sync.
 - **`KindIcon`** marks what kind of thing a digest row is: a name, a word, a

@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -23,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/model"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms"
@@ -71,20 +73,13 @@ func (sg suggestedTerm) appliesWhereHeld(cp termtypes.Concept) bool {
 }
 
 // suggestedInProject is the writes of terms that stand as suggestions in one
-// project's log, oldest first, with the log they were read from.
+// project's log, oldest first.
 type suggestedInProject struct {
-	key    workspace.ProjectKey
-	log    []admission.Entry
-	writes []suggestedTerm
-}
-
-// pushers names who pushed each operation of the log, by id.
-func (p suggestedInProject) pushers() map[string]platstore.Pusher {
-	out := make(map[string]platstore.Pusher, len(p.log))
-	for _, e := range p.log {
-		out[e.Op.ID] = e.PushedBy
-	}
-	return out
+	key workspace.ProjectKey
+	// pushers are who pushed each context operation of the log, by its id. A
+	// self-review of a write is one of them.
+	pushers map[string]platstore.Pusher
+	writes  []suggestedTerm
 }
 
 // self is the item a self-review of the write attests: the first concept it
@@ -113,7 +108,11 @@ func (sg suggestedTerm) self() contextop.ItemRef {
 // answer to a suggestion that stands as a suggestion itself is decided with the
 // one it answers. A write nobody can read, or whose effect nobody can, is left
 // out, and logged.
-func (s *Server) suggestedTerms(ctx context.Context, project *platstore.Project, effects func(projectID string, sg suggestedTerm) bool) (map[string]suggestedInProject, error) {
+//
+// To find what a write changes, the logs are replayed with it. The result is kept
+// for the next request (keptSuggested), which reads the position of the logs
+// first and replays them only when it changed.
+func (s *Server) suggestedTerms(ctx context.Context, project *platstore.Project, effects func(projectID string, sg suggestedTerm) bool) (_ suggestedByProject, err error) {
 	objects, ok := s.contextObjects()
 	if !ok || project == nil {
 		return nil, nil
@@ -122,54 +121,107 @@ func (s *Server) suggestedTerms(ctx context.Context, project *platstore.Project,
 	if !ok {
 		return nil, errNoContextTx
 	}
+	var out suggestedByProject
+	kept, whole := false, true
+	ctx, span := coreobserve.Start(ctx, "context.log", "context log: read suggested terms")
+	defer func() {
+		writes, read := out.count()
+		span.SetAttr("kept", oneIf(kept))
+		span.SetAttr("whole", oneIf(whole))
+		span.SetAttr("suggestions", strconv.Itoa(writes))
+		span.SetAttr("effects", strconv.Itoa(read))
+		span.End(err)
+	}()
 	key, err := objects.ContextKey(ctx, project.ID)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]suggestedInProject{}
 	err = txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-		logs, err := admission.ReadWorkspace(ctx, tx, admission.Project{ID: project.ID, Key: workspace.ProjectKey(key)})
+		listed, err := admission.ListWorkspace(ctx, tx, admission.Project{ID: project.ID, Key: workspace.ProjectKey(key)})
 		if err != nil {
 			return err
 		}
-		for _, p := range logs.Projects() {
-			in := suggestedInProject{key: p.Key}
-			var open []workspace.Op
-			var blobs projector.LogReader
-			in.log, open, blobs = logs.Log(p.ID)
-			for _, sg := range openTerms(ctx, p.ID, in.log, open, blobs) {
-				for _, held := range logs.Copies(p.ID, sg.op.ID) {
-					sg.heldBy = append(sg.heldBy, held.Project)
-				}
-				sg.lands, sg.points, err = logs.Lands(ctx, p.ID, sg.change)
-				if err == nil && effects(p.ID, sg) {
-					var effect admission.Effect
-					if effect, err = logs.EffectOf(ctx, p.ID, sg.op.ID); err == nil {
-						sg.effect = &effect
-					}
-				}
-				if failed := logs.Failed(); failed != nil {
-					return failed
-				}
-				if err != nil {
-					slog.ErrorContext(ctx, "read what a suggested term changes", "project", p.ID, "op", sg.op.ID, "error", err)
-					continue
-				}
-				in.writes = append(in.writes, sg)
-			}
-			if err := logs.Failed(); err != nil {
-				return err
-			}
-			if len(in.writes) > 0 {
-				out[p.ID] = in
+		at := position(listed.Position())
+		held, same := s.keptSuggested.of(project.WorkspaceID, at)
+		if same {
+			if out, kept = held.asked(effects); kept {
+				return nil
 			}
 		}
+		var all suggestedByProject
+		// The effects that others asked for stay with what is kept.
+		all, whole, err = readSuggested(ctx, listed, func(projectID string, sg suggestedTerm) bool {
+			return effects(projectID, sg) || held.hasEffect(projectID, sg.op.ID)
+		})
+		if err != nil {
+			return err
+		}
+		if whole {
+			s.keptSuggested.keep(project.WorkspaceID, at, all)
+		}
+		out, _ = all.asked(effects)
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read the suggested terms: %w", err)
 	}
 	return out, nil
+}
+
+// readSuggested reads the suggested terms from the logs, with the effect of each
+// write that effects names (Server.suggestedTerms). whole is false when a write
+// was left out or an object was missing, so that a later read of the same logs
+// can find more.
+func readSuggested(ctx context.Context, listed *admission.Listed, effects func(projectID string, sg suggestedTerm) bool) (out suggestedByProject, whole bool, err error) {
+	logs, err := listed.Read(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	out, whole = suggestedByProject{}, true
+	for _, p := range logs.Projects() {
+		log, open, blobs := logs.Log(p.ID)
+		in := suggestedInProject{key: p.Key}
+		for _, sg := range openTerms(ctx, p.ID, log, open, blobs) {
+			for _, held := range logs.Copies(p.ID, sg.op.ID) {
+				sg.heldBy = append(sg.heldBy, held.Project)
+			}
+			sg.lands, sg.points, err = logs.Lands(ctx, p.ID, sg.change)
+			if err == nil && effects(p.ID, sg) {
+				var effect admission.Effect
+				if effect, err = logs.EffectOf(ctx, p.ID, sg.op.ID); err == nil {
+					sg.effect = &effect
+				}
+			}
+			if failed := logs.Failed(); failed != nil {
+				return nil, false, failed
+			}
+			if err != nil {
+				slog.ErrorContext(ctx, "read what a suggested term changes", "project", p.ID, "op", sg.op.ID, "error", err)
+				whole = false
+				continue
+			}
+			in.writes = append(in.writes, sg)
+		}
+		if err := logs.Failed(); err != nil {
+			return nil, false, err
+		}
+		if len(in.writes) > 0 {
+			in.pushers = contextPushers(log)
+			out[p.ID] = in
+		}
+	}
+	return out, whole && logs.Whole(), nil
+}
+
+// contextPushers names who pushed each context operation of the log, by its id.
+func contextPushers(log []admission.Entry) map[string]platstore.Pusher {
+	out := map[string]platstore.Pusher{}
+	for _, e := range log {
+		if strings.HasPrefix(e.Op.Kind, contextop.OpKindPrefix) {
+			out[e.Op.ID] = e.PushedBy
+		}
+	}
+	return out
 }
 
 // openTerms is the writes of terms among the open suggestions of a project's
@@ -190,7 +242,12 @@ func openTerms(ctx context.Context, projectID string, log []admission.Entry, sug
 	if len(suggestions) == 0 {
 		return nil
 	}
-	by := suggestedInProject{log: log}.pushers()
+	by := make(map[string]platstore.Pusher, len(suggestions))
+	for _, e := range log {
+		if open[e.Op.ID] {
+			by[e.Op.ID] = e.PushedBy
+		}
+	}
 	var out []suggestedTerm
 	for _, op := range suggestions {
 		change, err := projector.TermsChangeOf(ctx, blobs, op)
@@ -253,7 +310,7 @@ func (s *Server) suggestedTermRows(ctx context.Context, p *queueProject, rv deck
 		return nil, nil
 	}
 	slices.SortFunc(records, func(a, b contextop.Record) int { return strings.Compare(a.ID, b.ID) })
-	src := deckSource{project: p.Project, key: in.key, records: records, pushers: in.pushers()}
+	src := deckSource{project: p.Project, key: in.key, records: records, pushers: in.pushers}
 	selfReviews := contextop.SelfReviews(records)
 	var out []queueRow
 	for _, sg := range in.writes {
@@ -725,7 +782,7 @@ func (s *Server) cardOfSuggested(ctx context.Context, project *platstore.Project
 // that brings the concept a term to use in the proposal's language, where its
 // card offers them a keep. Each is named with the operation of the write. A
 // proposal is shown again once the write is dropped.
-func (s *Server) settledBySuggestion(ctx context.Context, rv deckReviewer, wsID, wsSlug string, logs map[string]suggestedInProject, waiting map[termproposal.Pair]bool) (map[termproposal.Pair]string, error) {
+func (s *Server) settledBySuggestion(ctx context.Context, rv deckReviewer, wsID, wsSlug string, logs suggestedByProject, waiting map[termproposal.Pair]bool) (map[termproposal.Pair]string, error) {
 	out := map[termproposal.Pair]string{}
 	if !slices.ContainsFunc(slices.Collect(maps.Values(logs)), func(in suggestedInProject) bool {
 		return slices.ContainsFunc(in.writes, func(sg suggestedTerm) bool { return sg.effect != nil })
@@ -785,7 +842,7 @@ func (s *Server) settledBySuggestion(ctx context.Context, rv deckReviewer, wsID,
 
 // namedIn is the concepts an entry of the queue names: the first each write
 // puts, and those it removes.
-func namedIn(logs map[string]suggestedInProject) []string {
+func namedIn(logs suggestedByProject) []string {
 	named := map[string]bool{}
 	for _, in := range logs {
 		for _, sg := range in.writes {

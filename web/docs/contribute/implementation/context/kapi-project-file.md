@@ -448,12 +448,13 @@ settings shown above:
 
 - `flow` (string): the flow `kapi up` runs, a built-in name or a key in
   `flows:`. Empty means `kapi run` requires an explicit flow.
-- `materialize` (`manual` | `on-converge`): whether the update loop
-  delivers the target-language files. `manual`, the default, leaves delivery
-  to `kapi merge` or `kapi up --materialize`. `on-converge` writes a locale's
-  files only when all its gated scopes are shippable. It keeps the drafts of
-  the other locales in the workspace home (`core/workhome`) until a delivery
-  writes them.
+- `materialize` (`manual` | `on-converge`): whether the ship gate controls
+  the target-language files that the update loop writes. With `manual`, the
+  default, each pass writes a translation to its file as it makes it. With
+  `on-converge`, or `kapi up --materialize`, a pass drafts outside the files,
+  and the run writes a locale's files only when no scope of it is withheld. It
+  keeps the drafts of the other locales in the workspace home (`core/workhome`)
+  until a delivery writes them.
 - `jobs` (int): how many target languages one `kapi up` pass brings up to date
   concurrently; `up --jobs` overrides per run.
 - `translate_after` (`written` | `established` | `none`): the source status a
@@ -596,7 +597,11 @@ unknown blocks and ignores them. The plugin that owns a block decodes it from
 `Extras`. `KapiProject.KeyWarnings` reports an unknown key that is one edit
 away from a known field of the same struct, together with that field. So a
 typo such as `source:` for `source_language:` cannot silently load as a
-monolingual project. `requires:` (a map of plugin name to semver constraint)
+monolingual project. A key under `defaults:` that resembles a gate of the top
+level, such as `gate:`, gives a warning too. The host adds the warnings about
+tool presets (`project.PresetWarnings`). It compares each preset with the schema
+of the tool and with `ComponentSchema.Unlisted`, the settings that a tool reads
+and its schema leaves out. `requires:` (a map of plugin name to semver constraint)
 controls loading. A `kapi.yaml` with `requires: { myplugin: "^1.0" }` fails to load
 in a binary that has not registered the `myplugin` extension.
 

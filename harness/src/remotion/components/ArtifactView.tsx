@@ -21,18 +21,28 @@ export function fitArtifact(artifact: { width: number; height: number }, layout:
 
 /**
  * A captured artifact (rendered app, report card, document) in the picture
- * box, with a slow push-in, and a hand-drawn box around the region the scene
- * names.
+ * box, with a slow push-in, and a hand-drawn box around each region the scene
+ * marks. A picture that stays over several scenes slides in with the first one
+ * (`enters`) and stands still (`moves` is false).
  */
-export const ArtifactView: React.FC<{ demoId: string; artifact: CapturedArtifact; layout: SceneLayout; highlight?: ZoomRect }> = ({
+export const ArtifactView: React.FC<{
+  demoId: string;
+  artifact: CapturedArtifact;
+  layout: SceneLayout;
+  marks?: ZoomRect[];
+  enters?: boolean;
+  moves?: boolean;
+}> = ({
   demoId,
   artifact,
   layout,
-  highlight,
+  marks = [],
+  enters = true,
+  moves = true,
 }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
-  const intro = spring({ frame, fps, config: { damping: 200 } });
+  const intro = enters ? spring({ frame, fps, config: { damping: 200 } }) : 1;
   const rect = fitArtifact(artifact, layout);
 
   return (
@@ -55,13 +65,13 @@ export const ArtifactView: React.FC<{ demoId: string; artifact: CapturedArtifact
           style={{
             position: "absolute",
             inset: 0,
-            scale: String(interpolate(frame, [0, durationInFrames], [1, 1.03], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })),
+            scale: String(interpolate(frame, [0, durationInFrames], [1, moves ? 1.03 : 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })),
           }}
         >
           <Img src={staticFile(`${demoId}/${artifact.image}`)} style={{ display: "block", width: rect.w, height: rect.h }} />
-          {highlight ? (
-            <BoxMark left={highlight.x * rect.w} top={highlight.y * rect.h} width={highlight.w * rect.w} height={highlight.h * rect.h} />
-          ) : null}
+          {marks.map((m) => (
+            <BoxMark key={`${m.x},${m.y}`} left={m.x * rect.w} top={m.y * rect.h} width={m.w * rect.w} height={m.h * rect.h} />
+          ))}
         </div>
       </div>
     </AbsoluteFill>

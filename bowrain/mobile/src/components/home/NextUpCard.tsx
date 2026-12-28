@@ -14,6 +14,7 @@ import { useCSSVariable } from "uniwind";
 import { languageLabel } from "../../lib/feed";
 import { formatCount } from "../../lib/format";
 import type { HomeStep } from "../../lib/home";
+import { TITLE_SCALE, useLargeText } from "../../lib/textScale";
 import { LocaleBadge } from "./parts";
 import { PlanWaitingNote, stepFact } from "./PlanCard";
 import { ReviewMix } from "./ReviewMix";
@@ -49,6 +50,7 @@ export function NextUpCard({
     "--color-primary-foreground",
     "--color-primary",
   ]);
+  const { large } = useLargeText();
   const p = next.project;
   const where = showWorkspace ? `${p.projectName} · ${p.workspaceName}` : p.projectName;
 
@@ -89,6 +91,48 @@ export function NextUpCard({
       break;
   }
 
+  // At the largest text sizes the name has the card's full width, under the
+  // badge and the count, and wraps between its words.
+  const mark =
+    next.kind === "deck" ? (
+      <LocaleBadge locale={next.entry.locale} />
+    ) : (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="from-prism-4 to-prism-5 h-11 w-11 items-center justify-center rounded-xl bg-linear-to-br"
+      >
+        <Ionicons name={iconOf(next)} size={22} color="#ffffff" />
+      </View>
+    );
+  const name = (
+    <View className={large ? "gap-0.5" : "flex-1 gap-0.5"}>
+      <Text
+        testID="home-next-title"
+        className="text-foreground text-2xl font-bold"
+        maxFontSizeMultiplier={TITLE_SCALE}
+        numberOfLines={next.kind === "deck" && !large ? 2 : undefined}
+      >
+        {title}
+      </Text>
+      <Text className="text-muted-foreground text-sm" numberOfLines={large ? undefined : 1}>
+        {where}
+      </Text>
+    </View>
+  );
+  const count =
+    next.kind === "deck" ? (
+      <View className="items-end">
+        <Text
+          className="text-foreground text-3xl font-bold tabular-nums"
+          maxFontSizeMultiplier={TITLE_SCALE}
+        >
+          {formatCount(next.entry.waiting, activeLocale())}
+        </Text>
+        <Text className="text-muted-foreground text-xs">waiting</Text>
+      </View>
+    ) : null;
+
   return (
     <View
       testID="home-next"
@@ -102,39 +146,21 @@ export function NextUpCard({
         >
           {eyebrow}
         </Text>
-        <View className="flex-row items-center gap-3">
-          {next.kind === "deck" ? (
-            <LocaleBadge locale={next.entry.locale} />
-          ) : (
-            <View
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              className="from-prism-4 to-prism-5 h-11 w-11 items-center justify-center rounded-xl bg-linear-to-br"
-            >
-              <Ionicons name={iconOf(next)} size={22} color="#ffffff" />
+        {large ? (
+          <View className="gap-3">
+            <View testID="home-next-marks" className="flex-row items-center justify-between gap-3">
+              {mark}
+              {count}
             </View>
-          )}
-          <View className="flex-1 gap-0.5">
-            <Text
-              testID="home-next-title"
-              className="text-foreground text-2xl font-bold"
-              numberOfLines={next.kind === "deck" ? 2 : undefined}
-            >
-              {title}
-            </Text>
-            <Text className="text-muted-foreground text-sm" numberOfLines={1}>
-              {where}
-            </Text>
+            {name}
           </View>
-          {next.kind === "deck" ? (
-            <View className="items-end">
-              <Text className="text-foreground text-3xl font-bold tabular-nums">
-                {formatCount(next.entry.waiting, activeLocale())}
-              </Text>
-              <Text className="text-muted-foreground text-xs">waiting</Text>
-            </View>
-          ) : null}
-        </View>
+        ) : (
+          <View testID="home-next-marks" className="flex-row items-center gap-3">
+            {mark}
+            {name}
+            {count}
+          </View>
+        )}
         {next.kind === "deck" ? <ReviewMix testID="home-next-mix" mix={next.entry} /> : null}
         {fact ? (
           <Text testID="home-next-fact" className="text-muted-foreground text-sm">

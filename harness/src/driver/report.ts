@@ -288,7 +288,7 @@ export function renderDocxHtml(fragment: string, title: string, sub: string): st
   );
 }
 
-/** Minimal Markdown → HTML for rendering a translated doc as a styled article. */
+/** Minimal Markdown → HTML: a document as a page that fills the picture. */
 export function renderMarkdownDoc(md: string, title = "Document"): string {
   const lines = md.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
@@ -333,22 +333,18 @@ export function renderMarkdownDoc(md: string, title = "Document"): string {
     }
   }
   closeList();
-  return SHELL(
-    title,
-    `<div class="card" style="background:#fff;color:#1a1f2e;padding:48px 56px">
-       <style>
-         .doc h1.doch1 { font-size: 38px; margin-bottom: 18px; color:#0c1020 }
-         .doc h2 { font-size: 26px; margin: 26px 0 10px; color:#0c1020 }
-         .doc h3 { font-size: 20px; margin: 20px 0 8px; color:#0c1020 }
-         .doc p { font-size: 18px; line-height: 1.6; color:#33415a; margin: 10px 0 }
-         .doc ul { margin: 10px 0 10px 26px } .doc li { font-size: 18px; line-height: 1.7; color:#33415a }
-         .doc code { background:#eef1f7; color:#b5380f; padding:2px 7px; border-radius:6px; font-size:16px }
-         .doc strong { color:#0c1020 } .doc a { color:#ff7a45; text-decoration: none; font-weight:600 }
-         .doc blockquote { margin: 14px 0; padding: 10px 18px; border-left: 4px solid #ff7a45; background:#fff6f1; color:#5a4030; font-size:17px; line-height:1.55; border-radius:0 8px 8px 0 }
-       </style>
-       <div class="doc">${out.join("\n")}</div>
-     </div>`,
-  );
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>
+  body { margin: 0; padding: 40px 56px; background: #fff; font-family: -apple-system, "SF Pro Text", Inter, system-ui, sans-serif }
+  .doc h1.doch1 { font-size: 38px; margin: 0 0 18px; color:#0c1020 }
+  .doc h2 { font-size: 26px; margin: 26px 0 10px; color:#0c1020 }
+  .doc h3 { font-size: 20px; margin: 20px 0 8px; color:#0c1020 }
+  .doc p { font-size: 18px; line-height: 1.6; color:#33415a; margin: 10px 0 }
+  .doc ul { margin: 10px 0 10px 26px } .doc li { font-size: 18px; line-height: 1.7; color:#33415a }
+  .doc code { background:#eef1f7; color:#b5380f; padding:2px 7px; border-radius:6px; font-size:16px }
+  .doc strong { color:#0c1020 } .doc a { color:#ff7a45; text-decoration: none; font-weight:600 }
+  .doc blockquote { margin: 14px 0; padding: 10px 18px; border-left: 4px solid #ff7a45; background:#fff6f1; color:#5a4030; font-size:17px; line-height:1.55; border-radius:0 8px 8px 0 }
+</style></head><body><div class="doc">${out.join("\n")}</div></body></html>`;
 }
 
 function esc(s: unknown): string {

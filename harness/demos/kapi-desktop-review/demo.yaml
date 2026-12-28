@@ -1,6 +1,6 @@
 id: kapi-desktop-review
-title: Review a translation
-subtitle: Read each translation in its place, then approve it with one key.
+title: Check a translation before you use it
+subtitle: ""
 kind: use-case
 publishAs: kapi-desktop-review
 terminal: desktop
@@ -8,67 +8,67 @@ brand: desktop
 needsAi: false
 # One continuous narration read: uniform voice speed and tone across scenes.
 oneshot: true
+windowWidth: 1024
 aspects:
   - The review list
   - The translation in its place
-  - What helps you judge it
+  - Correct
   - Approve
-outro:
-  line: Open Review, and press A on a translation that reads right.
 
+# The store in fixtures/store has one page in English, French and German, and
+# one mistake in the French. The recorder copies it, reads its terms into the
+# app's workspace and opens it, all off camera.
 narration:
   - id: title
     kind: title
     text: >-
-      You'll read a translation in its place and approve it with one key.
+      You have new French texts for your store. Read them through before you use
+      them.
 
   - id: queue
     kind: desktop
     beat: queue
-    caption: Every translation to review.
+    hold: 7.6
     text: >-
-      Open Review and click Translations. The list on the left shows every
-      translation to review.
+      In Kapi Desktop, open Review, and click Translations. Then choose French.
 
-  - id: filters
+  - id: page
     kind: desktop
-    beat: filters
-    caption: Filter by language or by problem.
+    beat: page
     text: >-
-      Use the menus at the top to filter by language, or to show only
-      translations with problems.
+      Click the first one. It opens on its page, with the text around it. Click
+      Both to get the English next to it.
 
-  - id: open-unit
+  - id: note
     kind: desktop
-    beat: open-unit
-    caption: The translation in its place.
+    beat: note
     text: >-
-      Click a translation. You see it in its place, with the text around it.
-      Click Both to see the English beside it.
+      There's a problem with this one. Your store always calls the cart panier,
+      and here it's panier d'achat.
 
-  - id: checks
+  - id: edit
     kind: desktop
-    beat: checks
-    caption: What the checks found.
+    beat: edit
+    hold: 6.5
     text: >-
-      Problems found by the checks appear below the text.
+      Click Edit, correct it, and save.
 
-  - id: details
+  - id: next
     kind: desktop
-    beat: details
-    caption: Who changed it, and when.
+    beat: next
+    hold: 4.5
     text: >-
-      Further down, you see who changed this translation, and when.
+      The next one is fine, so press A to approve it.
 
-  - id: decide
+  - id: rest
     kind: desktop
-    beat: decide
-    caption: Approve with one key.
+    beat: rest
     text: >-
-      Press A to approve it, and the next translation opens. To approve all
-      translations without problems, click Approve all that pass.
+      If you don't want to read them all, click "Approve all that pass".
 
-  - id: outro
-    kind: outro
+  - id: approved
+    kind: desktop
+    beat: approved
+    hold: 4.5
     text: >-
-      Open Review and press A on each translation you approve.
+      That approves the ones where no problem was found.
