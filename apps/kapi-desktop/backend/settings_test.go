@@ -78,20 +78,20 @@ func TestSettingsPersistence(t *testing.T) {
 }
 
 func TestAppGetSettings(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	settings := app.GetSettings()
 	// Theme may have been changed by prior runs; just verify it's non-empty.
 	assert.NotEmpty(t, settings.Theme)
 }
 
 func TestAppSetTheme(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.SetTheme("light")
 	assert.Equal(t, "light", app.GetTheme())
 }
 
 func TestAppSaveSettings(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.SaveSettings(AppSettings{Theme: "light"})
 	settings := app.GetSettings()
 	assert.Equal(t, "light", settings.Theme)

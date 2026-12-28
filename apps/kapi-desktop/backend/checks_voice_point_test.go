@@ -106,7 +106,7 @@ func hasSuffix(s, suffix string) bool {
 }
 
 func TestChecksJudgeEachFileByItsOwnPointsVoice(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newTwoPointProject(t, app)
 
 	res, err := app.RunChecks(tab.ID, ProjectFilter{})
@@ -125,7 +125,7 @@ func TestChecksJudgeEachFileByItsOwnPointsVoice(t *testing.T) {
 }
 
 func TestAFindingNamesThePointItWasJudgedAt(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newTwoPointProject(t, app)
 
 	res, err := app.RunChecks(tab.ID, ProjectFilter{})
@@ -145,7 +145,7 @@ func TestAFindingNamesThePointItWasJudgedAt(t *testing.T) {
 }
 
 func TestVoiceResolverResolvesEachPointOnce(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newTwoPointProject(t, app)
 	op := app.getOpenProject(tab.ID)
 
@@ -170,7 +170,7 @@ func TestVoiceResolverResolvesEachPointOnce(t *testing.T) {
 }
 
 func TestVoiceResolverFallsBackToTheProjectPoint(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	op := app.getOpenProject(tab.ID)
 

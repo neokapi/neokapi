@@ -54,7 +54,7 @@ func TestAFileIsReadInItsCharset(t *testing.T) {
 				Defaults:    project.Defaults{SourceLanguage: "en", Encoding: tc.declared},
 				Collections: []project.Collection{{Path: "en.json"}},
 			}))
-			app := NewApp()
+			app := newTestApp(t)
 			tab, err := app.OpenProject(recipe)
 			require.NoError(t, err)
 			t.Cleanup(func() { app.CloseProject(tab.ID) })

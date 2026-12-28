@@ -15,7 +15,7 @@ func TestCreateSampleProjectActsAsPersonUnderAnAgentHost(t *testing.T) {
 	t.Setenv("KAPI_ACTOR", "agent")
 	t.Setenv("CLAUDECODE", "1")
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.CreateSampleProject("kapimart")
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })

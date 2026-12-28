@@ -13,7 +13,7 @@ import (
 )
 
 func TestVoiceEditTargetNamesTheStoredProfile(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -27,7 +27,7 @@ func TestVoiceEditTargetNamesTheStoredProfile(t *testing.T) {
 }
 
 func TestVoiceEditTargetNamesAProfilesOwnStoredProfile(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -41,7 +41,7 @@ func TestVoiceEditTargetNamesAProfilesOwnStoredProfile(t *testing.T) {
 }
 
 func TestVoiceEditRefusesAPackBinding(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 
 	op := app.getOpenProject(tab.ID)
@@ -59,7 +59,7 @@ func TestVoiceEditRefusesAPackBinding(t *testing.T) {
 }
 
 func TestSaveVoiceProfileWritesTheStore(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -97,7 +97,7 @@ func TestSaveVoiceProfileWritesTheStore(t *testing.T) {
 // A save the store already holds leaves the profile where it is, so a version
 // is kept for each edit a person actually made.
 func TestSaveVoiceProfileIsIdempotent(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -118,7 +118,7 @@ func TestSaveVoiceProfileIsIdempotent(t *testing.T) {
 }
 
 func TestSaveVoiceProfileRefusesABlockingProblem(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -142,7 +142,7 @@ func TestSaveVoiceProfileRefusesABlockingProblem(t *testing.T) {
 }
 
 func TestSaveVoiceProfileKeepsAToneOutsideTheUsualValues(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -161,7 +161,7 @@ func TestSaveVoiceProfileKeepsAToneOutsideTheUsualValues(t *testing.T) {
 // A point reading the voice bound coarser gets one of its own when someone
 // saves there, and the recipe says which profile governs it from then on.
 func TestSaveVoiceProfileGivesAPointItsOwnVoice(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 
 	op := app.getOpenProject(tab.ID)
@@ -198,7 +198,7 @@ func TestSaveVoiceProfileGivesAPointItsOwnVoice(t *testing.T) {
 }
 
 func TestValidateVoiceProfileMatchesTheCommand(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 
 	probs, err := app.ValidateVoiceProfile(coreprofile.VoiceProfile{})
 	require.NoError(t, err)
@@ -218,7 +218,7 @@ func TestValidateVoiceProfileMatchesTheCommand(t *testing.T) {
 }
 
 func TestVoiceFieldValuesMatchWhatValidationApplies(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	values := app.VoiceFieldValues()
 
 	assert.True(t, values["tone.formality"].Open, "a register outside the list is kept")
@@ -237,7 +237,7 @@ func TestVoiceFieldValuesMatchWhatValidationApplies(t *testing.T) {
 }
 
 func TestVoiceStarterPacksLoad(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 
 	names, err := app.VoiceStarterPacks()
 	require.NoError(t, err)
@@ -258,7 +258,7 @@ func TestVoiceStarterPacksLoad(t *testing.T) {
 // exist and left as it is by a save that changes nothing. A save edits no
 // hand-written file, so it creates no AGENTS.md or CLAUDE.md.
 func TestSaveVoiceProfileWritesTheRulesFiles(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -292,7 +292,7 @@ func TestSaveVoiceProfileWritesTheRulesFiles(t *testing.T) {
 // An editor that sends no constraints keeps the ones the stored profile
 // carries; an editor that sends an empty list clears them.
 func TestSaveVoiceProfilePreservesOmittedConstraints(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	res, err := app.ProjectVoice(tab.ID)
 	require.NoError(t, err)

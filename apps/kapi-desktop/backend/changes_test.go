@@ -105,7 +105,7 @@ func changeProjectOf(t *testing.T, app *App, files map[string]string, items []pr
 // through the desktop's Read and Apply bindings, over the project's file home.
 func TestChangeBindings_Conformance(t *testing.T) {
 	changetest.Run(t, func(t *testing.T) changetest.Env {
-		app := NewApp()
+		app := newTestApp(t)
 		catalog := func(lang, msgstr string) string {
 			return "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Language: " + lang + "\\n\"\n\nmsgid \"Hello there\"\nmsgstr \"" + msgstr + "\"\n"
 		}
@@ -190,7 +190,7 @@ func decideOp(ref change.Ref, rev string, outcome change.Outcome) change.Op {
 // unit the edit did not touch. The history names the person and the desktop,
 // and the review model reads the edit as a person's with no decision on it.
 func TestApply_EditsATranslationThroughItsFile(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newReviewProject(t, app)
 	fr := blockVia(t, app, tab.ID, "locales/fr-FR.json", "greeting")
 	require.Equal(t, change.Ref{Doc: "locales/en.json", Block: "greeting", Edition: model.EditionKey{Locale: "fr-FR"}}, fr.Ref,
@@ -227,7 +227,7 @@ func TestApply_EditsATranslationThroughItsFile(t *testing.T) {
 // names, as the review pane reads it from that file: the French of po/en.po is
 // po/fr.po's msgstr, and the English catalog keeps its bytes.
 func TestApply_EditsAPOCatalogsTranslationInItsTargetFile(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	catalog := func(lang, msgstr string) string {
 		return "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Language: " + lang + "\\n\"\n\nmsgid \"Hello there\"\nmsgstr \"" + msgstr + "\"\n"
 	}
@@ -263,7 +263,7 @@ func TestApply_EditsAPOCatalogsTranslationInItsTargetFile(t *testing.T) {
 // read: approve establishes, reject sends back to draft with the note, and an
 // edit after an approval leaves the unit to be approved again.
 func TestApply_DecideRecordsReviewDecisions(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newReviewProject(t, app)
 	file := filepath.Join("locales", "fr-FR.json")
 
@@ -307,7 +307,7 @@ func TestApply_DecideRecordsReviewDecisions(t *testing.T) {
 // A decision names the revision the reviewer read; one that changed since is
 // refused with the content now there, and nothing is recorded.
 func TestApply_ADecisionOnAChangedTranslationIsStale(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newReviewProject(t, app)
 	greeting := blockVia(t, app, tab.ID, "locales/fr-FR.json", "greeting")
 	require.NoError(t, os.WriteFile(filepath.Join(root, "locales", "fr-FR.json"),
@@ -327,7 +327,7 @@ func TestApply_ADecisionOnAChangedTranslationIsStale(t *testing.T) {
 // An edit made against a revision another writer has moved past is refused
 // with the current text, and the file keeps the other writer's change.
 func TestApply_AStaleEditCarriesTheCurrentText(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := changeProject(t, app, map[string]string{"en.json": `{"title": "Welcome"}` + "\n"}, []string{"en.json"}, "")
 	title := blockVia(t, app, tab, "en.json", "title")
 	require.NoError(t, os.WriteFile(filepath.Join(root, "en.json"), []byte(`{"title": "Welcome aboard"}`+"\n"), 0o644))
@@ -351,7 +351,7 @@ func TestApply_AStaleEditCarriesTheCurrentText(t *testing.T) {
 // the translation was written. The unit shows the translation of its own text,
 // and an edit to it leaves every other translation of the page alone.
 func TestApply_AnEditOfAnOutdatedPageStaysWithItsText(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	const source, target = "docs/harbor.md", "i18n/fr/harbor.md"
 	tab, root := changeProject(t, app, map[string]string{
 		source: "Moor the boat.\n\nUnload the crates.\n\nSign the list.\n",
@@ -397,7 +397,7 @@ func TestApply_AnEditOfAnOutdatedPageStaysWithItsText(t *testing.T) {
 // its source changes: the app says so, and the exact matches it fills when the
 // files change leave the translation as it is.
 func TestApply_ATypedTranslationIsOutdatedWhenItsSourceChanges(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	const source, target = "docs/harbor.md", "i18n/fr/harbor.md"
 	tab, root := changeProject(t, app, map[string]string{
 		source: "Moor the boat.\n\nUnload the crates.\n",
@@ -439,7 +439,7 @@ func TestApply_ATypedTranslationIsOutdatedWhenItsSourceChanges(t *testing.T) {
 // A formatted paragraph is edited in placeholder form, so its inline codes
 // survive the edit: the plain-text rewrite the desktop once had refused it.
 func TestApply_AFormattedParagraphKeepsItsCodes(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := changeProject(t, app, map[string]string{
 		"page.html": `<html><body><p>Please <b>utilize</b> the <a href="https://a.example/">guide</a>.</p></body></html>` + "\n",
 	}, []string{"page.html"}, "")
@@ -499,7 +499,7 @@ func wordBody(t *testing.T, path string) string {
 // words that stay. One that would move a word out of its bold is refused with
 // the reason.
 func TestApply_AWordEditKeepsTheFormattingAroundIt(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	const body = `<w:p><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">Press </w:t></w:r>` +
 		`<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Save </w:t></w:r><w:r><w:t>now.</w:t></w:r></w:p>`
 	tab, root := changeProject(t, app, map[string]string{"guide.docx": wordFile(t, body)}, []string{"guide.docx"}, "")
@@ -559,7 +559,7 @@ func pluralCatalog(t *testing.T) []byte {
 // A plural is edited one branch at a time, through the path a read lists for
 // it, and the other branches stay as they were.
 func TestApply_APluralBranch(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := changeProject(t, app, map[string]string{"catalog.kbf.json": string(pluralCatalog(t))}, []string{"catalog.kbf.json"}, "")
 	page := readVia(t, app, tab, change.ReadRequest{Doc: "catalog.kbf.json"})
 	var cart *change.BlockRead
@@ -599,7 +599,7 @@ func TestApply_APluralBranch(t *testing.T) {
 // it made stale, the languages the next run re-drafts; approving the source
 // is a decide on the revision the pane read.
 func TestApply_ASourceEditListsTheTranslationsItMadeStale(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newReviewProject(t, app)
 	fr := readCatalog(t, filepath.Join(root, "locales", "fr-FR.json"))["greeting"]
 
@@ -627,7 +627,7 @@ func TestApply_SaveAnywayRecordsTheOverriddenFindings(t *testing.T) {
 	// One workspace for the context the project reads in and for the
 	// desktop's engine, so the test can read the record the edit leaves.
 	wsRoot := t.TempDir()
-	app := NewApp()
+	app := newTestApp(t)
 	app.hostEngine().SetWorkspaceRoot(wsRoot)
 	tab, src := overrideProject(t, app, wsRoot, `{"greeting":"Please use the dashboard"}`)
 	root := filepath.Dir(filepath.Dir(src))
@@ -711,7 +711,7 @@ func overrideProject(t *testing.T, app *App, wsRoot, sourceJSON string) (tabID, 
 }
 
 func TestChangeBindings_Refusals(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := changeProject(t, app, map[string]string{"en.json": `{"title": "Welcome"}` + "\n"}, []string{"en.json"}, "")
 
 	t.Run("a change set that does not decode is a refused result with its error", func(t *testing.T) {

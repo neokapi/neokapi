@@ -18,7 +18,7 @@ func TestSampleOpensWithAReviewQueue(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, sample.Scaffold("kapimart", dir))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.OpenProject(filepath.Join(dir, "kapi.yaml"))
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })

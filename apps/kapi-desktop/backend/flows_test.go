@@ -31,7 +31,7 @@ func TestFlowStepLabels(t *testing.T) {
 
 func TestListUserFlows_StepChips(t *testing.T) {
 	isolateConfig(t)
-	app := NewApp()
+	app := newTestApp(t)
 	flows := app.ListUserFlows()
 	require.NotEmpty(t, flows)
 
@@ -47,7 +47,7 @@ func TestListUserFlows_StepChips(t *testing.T) {
 }
 
 func TestListFlows_StepsAndDefault(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "FlowSteps")
 	require.NoError(t, app.SaveFlow(tab.ID, "ship", &flow.StepsSpec{
 		Steps: []flow.FlowStep{{Tool: "recycle"}, {Tool: "translate", Label: "Translate"}},
@@ -73,7 +73,7 @@ func TestListFlows_StepsAndDefault(t *testing.T) {
 
 func TestAdoptUserFlowIntoProject(t *testing.T) {
 	isolateConfig(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "Adopt")
 
 	// Save a user flow, then adopt it into the project.
@@ -105,7 +105,7 @@ func TestAdoptUserFlowIntoProject(t *testing.T) {
 
 func TestAdoptUserFlowDedupesName(t *testing.T) {
 	isolateConfig(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "AdoptDup")
 
 	// Project already declares a flow named "Dup".
@@ -135,7 +135,7 @@ func TestAdoptUserFlowDedupesName(t *testing.T) {
 
 func TestAdoptBuiltInFlowIntoProject(t *testing.T) {
 	isolateConfig(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "AdoptBuiltin")
 
 	builtins := flowdef.BuiltInFlows()
@@ -152,7 +152,7 @@ func TestAdoptBuiltInFlowIntoProject(t *testing.T) {
 
 func TestAdoptUserFlowUnknownFlow(t *testing.T) {
 	isolateConfig(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "AdoptMissing")
 	_, err := app.AdoptUserFlowIntoProject(tab.ID, "does-not-exist")
 	assert.Error(t, err)
@@ -160,7 +160,7 @@ func TestAdoptUserFlowUnknownFlow(t *testing.T) {
 
 func TestAdoptUserFlowUnknownTab(t *testing.T) {
 	isolateConfig(t)
-	app := NewApp()
+	app := newTestApp(t)
 	require.NoError(t, app.SaveUserFlow(SaveUserFlowRequest{
 		ID:    "f1",
 		Name:  "F1",
@@ -174,7 +174,7 @@ func TestAdoptUserFlowUnknownTab(t *testing.T) {
 // its inline flows and the files in its flows_dir:, each name resolved the way
 // `kapi run` resolves it (an inline flow wins over the file of its name).
 func TestListFlows_IncludesFlowsDirFiles(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "FlowsDir")
 	require.NoError(t, app.SaveFlow(tab.ID, "guard", &flow.StepsSpec{
 		Steps: []flow.FlowStep{{Tool: "qa"}},

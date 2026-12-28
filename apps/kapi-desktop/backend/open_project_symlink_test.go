@@ -14,7 +14,7 @@ import (
 // the workspace registry holds the canonical path, the home opens by it, and
 // a project created under a linked folder would otherwise open twice.
 func TestOpenProjectDedupesThroughSymlinks(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	base := t.TempDir()
 	real := filepath.Join(base, "real")
 	require.NoError(t, sample.Scaffold("kapimart", real))

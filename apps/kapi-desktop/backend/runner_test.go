@@ -20,14 +20,14 @@ import (
 )
 
 func TestRunFlowBadTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	err := app.RunFlow("bad-tab", "test", []string{"file.json"}, []string{"fr"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
 }
 
 func TestRunFlowNotFound(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "RunTest")
 
 	err := app.RunFlow(tab.ID, "nonexistent", []string{"file.json"}, []string{"fr"})
@@ -36,7 +36,7 @@ func TestRunFlowNotFound(t *testing.T) {
 }
 
 func TestRunFlowNoInputs(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "RunTest2")
 	_ = app.SaveFlow(tab.ID, "qa", &flow.StepsSpec{
 		Steps: []flow.FlowStep{{Tool: "qa"}},
@@ -54,7 +54,7 @@ func TestRunFlowNoInputs(t *testing.T) {
 // pass resolved from tool cardinality (pseudo-translate → its default qps),
 // and the written output file.
 func TestRunFlowExecutesViaSharedOrchestrator(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "RunOrchestrated")
 
 	op := app.getOpenProject(tab.ID)
@@ -148,7 +148,7 @@ func TestRunFlowExecutesViaSharedOrchestrator(t *testing.T) {
 // TestRunTraces_EmptyBeforeAnyRun: nothing has run, so there is nothing to
 // list or replay.
 func TestRunTraces_EmptyBeforeAnyRun(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	assert.Nil(t, app.ListRunTraces())
 	assert.Nil(t, app.GetLastTrace("", ""))
 
@@ -172,7 +172,7 @@ func traceEvent(path, locale string, parts int) host.FlowRunEvent {
 // TestRetainTrace_KeepsTheLastFilesByCompletion: the retained set is the
 // newest maxRetainedTraces completions; the oldest goes first.
 func TestRetainTrace_KeepsTheLastFilesByCompletion(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.runState = newRunner()
 	app.runState.mu.Lock()
 	app.runState.resetTracesLocked("f", []flow.FlowStep{{Tool: "qa"}})
@@ -226,7 +226,7 @@ func TestRetainTrace_ByteCap(t *testing.T) {
 // TestRetainTrace_LocalePasses: a file run for two locales keeps one trace per
 // pass; the file's newest pass answers a lookup without a locale.
 func TestRetainTrace_LocalePasses(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.runState = newRunner()
 	app.runState.mu.Lock()
 	app.runState.resetTracesLocked("f", nil)
@@ -253,7 +253,7 @@ func TestRetainTrace_LocalePasses(t *testing.T) {
 // TestRunTraces_TruncatedFlagAndReset: a budget-cut trace is listed as such,
 // and a new run starts the record over for its own flow and steps.
 func TestRunTraces_TruncatedFlagAndReset(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.runState = newRunner()
 	app.runState.mu.Lock()
 	app.runState.resetTracesLocked("first", []flow.FlowStep{{Tool: "qa"}})
@@ -280,12 +280,12 @@ func TestRunTraces_TruncatedFlagAndReset(t *testing.T) {
 }
 
 func TestGetRunStateIdle(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	assert.Equal(t, "idle", app.GetRunState())
 }
 
 func TestCancelRunNoOp(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.CancelRun()
 }
 
@@ -301,7 +301,7 @@ func (w *waitForCancelTool) Process(ctx context.Context, _ <-chan *model.Part, _
 }
 
 func TestRunFlowCancelWaitsForTermination(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newConvergenceProject(t, app)
 	started := make(chan struct{})
 	app.toolReg.RegisterWithSchema("wait-for-cancel", func() tool.Tool {
@@ -354,7 +354,7 @@ func (w *ignoreCancelTool) Process(context.Context, <-chan *model.Part, chan<- *
 func TestCancelRunReturnsWhenTheRunIgnoresIt(t *testing.T) {
 	defer func(d time.Duration) { cancelWait = d }(cancelWait)
 	cancelWait = 50 * time.Millisecond
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newConvergenceProject(t, app)
 	started, release := make(chan struct{}), make(chan struct{})
 	app.toolReg.RegisterWithSchema("ignore-cancel", func() tool.Tool {
@@ -406,7 +406,7 @@ func TestFinishRunKeepsASuccessfulRunComplete(t *testing.T) {
 		{"failed", errors.New("tool stopped"), RunStateCanceled},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := NewApp()
+			app := newTestApp(t)
 			tab, _ := newConvergenceProject(t, app)
 			op := app.getOpenProject(tab.ID)
 			require.NotNil(t, op)
@@ -445,20 +445,20 @@ func TestRunEventTypes(t *testing.T) {
 }
 
 func TestGetRunEventsEmpty(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	events := app.GetRunEvents()
 	assert.Nil(t, events)
 }
 
 func TestGetRunEventsAfterInit(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.runState = newRunner()
 	events := app.GetRunEvents()
 	assert.Empty(t, events)
 }
 
 func TestEmitRunEventAccumulates(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.runState = newRunner()
 
 	app.emitRunEvent(RunEvent{Type: "state", FlowID: "translate", Message: "running"})
@@ -475,7 +475,7 @@ func TestEmitRunEventAccumulates(t *testing.T) {
 }
 
 func TestRunEventsResetOnNewRun(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.runState = newRunner()
 
 	// Simulate events from a previous run.
@@ -495,7 +495,7 @@ func TestRunEventsResetOnNewRun(t *testing.T) {
 }
 
 func TestGetRunEventsReturnsCopy(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.runState = newRunner()
 
 	app.emitRunEvent(RunEvent{Type: "state", FlowID: "test", Message: "running"})

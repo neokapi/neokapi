@@ -20,7 +20,7 @@ import (
 // of the developer's data root; this keeps the tests out of each other's.
 func newWorkspaceApp(t *testing.T) *App {
 	t.Helper()
-	app := NewApp()
+	app := newTestApp(t)
 	root := filepath.Join(t.TempDir(), "workspace")
 	app.hostEngine().SetWorkspaceRoot(root)
 	t.Cleanup(func() { app.shutdownEngine() })

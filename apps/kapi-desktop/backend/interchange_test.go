@@ -15,7 +15,7 @@ import (
 func TestApp_BindsNoStoreInterchangeMethod(t *testing.T) {
 	interchange := regexp.MustCompile(`^(Import|Export)(TMX|Terms)`)
 
-	typ := reflect.TypeOf(NewApp())
+	typ := reflect.TypeOf(newTestApp(t))
 	var found []string
 	for m := range typ.Methods() {
 		if interchange.MatchString(m.Name) {

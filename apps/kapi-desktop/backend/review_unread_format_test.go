@@ -26,7 +26,7 @@ func requireNoReaderIn(t *testing.T, warnings []check.Warning, file, format, plu
 // named in the data both return, and the readable translation is still listed.
 func TestReviewQueueSkipsTranslatedContentWithNoReader(t *testing.T) {
 	isolateCheckPlugins(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tabID := unreadCheckProject(t, app, `{"greeting":"Hello world"}`, true)
 
 	q, err := app.ReviewQueue(tabID, ProjectFilter{})

@@ -26,7 +26,7 @@ import (
 func previewRedactionProject(t *testing.T) (*App, string, string) {
 	t.Helper()
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "PreviewRedaction")
 	op := app.getOpenProject(tab.ID)
 	require.NotNil(t, op)

@@ -58,7 +58,7 @@ func newCoverageProject(t *testing.T, app *App) (*TabInfo, string) {
 }
 
 func TestGetProjectStatusNoDataYet(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newCoverageProject(t, app)
 
 	status, err := app.GetProjectStatus(tab.ID)
@@ -76,7 +76,7 @@ func TestGetProjectStatusNoDataYet(t *testing.T) {
 }
 
 func TestGetProjectStatusUnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	_, err := app.GetProjectStatus("nope")
 	assert.Error(t, err)
 }
@@ -84,7 +84,7 @@ func TestGetProjectStatusUnknownTab(t *testing.T) {
 // A fresh extract stamps the store with the running kapi version, so status is
 // not stale; the "no data yet" shell is never stale (nothing to mismatch).
 func TestGetProjectStatusStaleVersionStamp(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newCoverageProject(t, app)
 
 	// Before any extract: nothing extracted, so not stale.
@@ -132,7 +132,7 @@ func TestGetProjectStatusStaleVersionStamp(t *testing.T) {
 }
 
 func TestRunExtractPopulatesStoreAndCoverage(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newCoverageProject(t, app)
 
 	res, err := app.RunExtract(tab.ID)
@@ -165,7 +165,7 @@ func TestRunExtractPopulatesStoreAndCoverage(t *testing.T) {
 }
 
 func TestRunExtractThenCoverageWithTargets(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newCoverageProject(t, app)
 
 	_, err := app.RunExtract(tab.ID)
@@ -195,7 +195,7 @@ func TestRunExtractThenCoverageWithTargets(t *testing.T) {
 // into the block store: the file is the content, and a reading that waited for
 // the store reported a translated project as untouched (#2265).
 func TestCoverageCountsACommittedTargetWithoutARun(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newCoverageProject(t, app)
 
 	require.NoError(t, os.WriteFile(
@@ -215,7 +215,7 @@ func TestCoverageCountsACommittedTargetWithoutARun(t *testing.T) {
 // The committed target counts before anything has been extracted, as `kapi
 // status` counts it, and reading the status creates no store.
 func TestCoverageCountsACommittedTargetWithNoStore(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newCoverageProject(t, app)
 	require.NoError(t, os.WriteFile(
 		filepath.Join(root, "locales", "fr-FR.json"),
@@ -259,13 +259,13 @@ func TestProjectStatusTakesEachItemsLanguages(t *testing.T) {
 }
 
 func TestRunExtractUnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	_, err := app.RunExtract("nope")
 	assert.Error(t, err)
 }
 
 func TestRunExtractSkipsUnreadableFiles(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	root := t.TempDir()
 
 	// A .json that extracts fine plus an unknown-extension file the project
@@ -306,7 +306,7 @@ func TestProjectStoreIsOneHandleAndServesConcurrentReaders(t *testing.T) {
 	kapiPath := filepath.Join(dir, "test.kapi")
 	require.NoError(t, project.Save(kapiPath, &project.KapiProject{Version: project.CurrentVersion, Name: "Test"}))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 	op := app.getOpenProject(tab.ID)
 	require.NotNil(t, op)
@@ -350,7 +350,7 @@ func TestProjectStoreIsOneHandleAndServesConcurrentReaders(t *testing.T) {
 // file, and a read that created one would leave the next real command a store it
 // never wrote.
 func TestReadOnlySurfacesDoNotCreateTheStore(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newCoverageProject(t, app)
 
 	status, err := app.GetProjectStatus(tab.ID)

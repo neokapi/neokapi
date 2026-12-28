@@ -54,7 +54,7 @@ func (c *capturedConfigs) last(toolName string) map[string]any {
 func newGovernedReviewApp(t *testing.T, mock *aiprovider.MockProvider) (*App, *capturedConfigs) {
 	t.Helper()
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	t.Cleanup(func() {
 		if app.aiActivityStop != nil {
 			app.aiActivityStop()

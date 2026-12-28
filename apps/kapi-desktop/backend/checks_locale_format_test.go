@@ -41,7 +41,7 @@ func posixLocaleTab(t *testing.T, app *App) (tabID, root string) {
 // The Checks panel and the Outputs list find a translation where the project's
 // locale_format writes it: app/nb_NO.json, not app/nb-NO.json.
 func TestChecksAndOutputsFollowTheLocaleFormat(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, root := posixLocaleTab(t, app)
 
 	res, err := app.RunChecks(tabID, ProjectFilter{Languages: []string{"nb-NO"}})

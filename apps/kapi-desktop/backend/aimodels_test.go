@@ -88,7 +88,7 @@ func TestConvergenceModelChoiceUsesResolvedRecipe(t *testing.T) {
 		}
 	}
 	t.Setenv("KAPI_AI_PROVIDER", "")
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newConvergenceProject(t, app)
 	proj := app.getOpenProject(tab.ID).Project
 	kind := func() host.AISetupKind { return app.CheckAISetup(tab.ID, "", RunAIOptions{}).Kind }
@@ -119,7 +119,7 @@ func TestCheckAISetup_NamedProviderWithoutKey(t *testing.T) {
 	}
 	t.Setenv("KAPI_AI_PROVIDER", "")
 	t.Setenv("KAPI_AI_MODEL", "")
-	app := NewApp()
+	app := newTestApp(t)
 	app.aiConfig.Set(appconfig.KeyAIProvider, "ollama")
 	app.aiConfig.Set(appconfig.KeyAIModel, "llama3.2:3b")
 	tab, _ := newConvergenceProject(t, app)
@@ -147,7 +147,7 @@ func TestCheckAISetup_ExplicitProvider(t *testing.T) {
 	}
 	t.Setenv("KAPI_AI_PROVIDER", "")
 	t.Setenv("KAPI_AI_MODEL", "")
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newConvergenceProject(t, app)
 	proj := app.getOpenProject(tab.ID).Project
 	proj.Defaults.Flow = ""
