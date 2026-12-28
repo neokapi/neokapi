@@ -639,7 +639,9 @@ the file, the delivery reads the record of the text
 was approved for the present source, or edited for that source and not rejected
 since, by a person or by an agent. An edit made outside kapi counts when an
 earlier change to the same text is on record. An edit of a text without any
-record is replaced by the draft.
+record is replaced by the draft. The record of a pull has no author, so a
+translation that `kapi pull` brought counts as the draft of a run until it is
+approved.
 
 The recorder counts each edit that a run or a delivery replaced
 (`editRecorder.Record`, `unitWriteTally`): wording that an edit on record left,

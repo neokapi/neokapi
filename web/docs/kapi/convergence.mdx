@@ -176,8 +176,11 @@ or an agent edited or approved it for the present original. `kapi merge` shows h
 stored drafts it left out for that reason. To get the new draft, reject the translation in
 the file and run `kapi merge` again.
 
-Once the original changes, a new draft can replace the edit. The same happens to an edit
+Once the original changes, a new draft can replace the edit. `kapi up` also replaces an edit
 that lost a placeholder. The command that writes the file shows how many edits it replaced.
+
+A translation that `kapi pull` brought stays when somebody approved it on the server.
+Without an approval, a stored draft can replace it.
 
 ## Options {#running-the-loop-kapi-up}
 
