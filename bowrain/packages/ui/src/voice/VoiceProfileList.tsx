@@ -1,5 +1,6 @@
 import {
   Button,
+  ChangeButton,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -96,9 +97,9 @@ export function VoiceProfileList({
                 Compliance
               </Button>
             )}
-            <Button size="sm" onClick={onCreate}>
+            <ChangeButton size="sm" onClick={onCreate}>
               <Plus className="w-3.5 h-3.5 mr-1.5" /> New profile
-            </Button>
+            </ChangeButton>
           </>
         }
       />
@@ -126,13 +127,13 @@ export function VoiceProfileList({
             </p>
             <div className="flex items-center justify-center gap-3">
               {onScanVoice && (
-                <Button onClick={onScanVoice}>
+                <ChangeButton onClick={onScanVoice}>
                   <Sparkles className="w-3.5 h-3.5 mr-1.5" /> Scan your brand
-                </Button>
+                </ChangeButton>
               )}
-              <Button variant={onScanVoice ? "outline" : "default"} onClick={onCreate}>
+              <ChangeButton variant={onScanVoice ? "outline" : "default"} onClick={onCreate}>
                 <Plus className="w-3.5 h-3.5 mr-1.5" /> New profile
-              </Button>
+              </ChangeButton>
             </div>
             {onScanVoice && (
               <p className="text-xs text-muted-foreground">

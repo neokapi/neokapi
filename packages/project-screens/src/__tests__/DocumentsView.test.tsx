@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ChangesOff } from "@neokapi/ui-primitives";
 import {
   DocumentsView,
   share,
@@ -170,6 +171,23 @@ describe("the list of documents", () => {
     expect(onUpload).toHaveBeenLastCalledWith([file, file]);
     fireEvent.drop(page, drag(["text/plain"]));
     expect(onUpload).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes no file while changes are off, and shows the reason on the button", () => {
+    const onUpload = vi.fn();
+    const props = draw({ onUpload });
+    props.rerender(
+      <ChangesOff reason="The trial has ended">
+        <DocumentsView {...props} />
+      </ChangesOff>,
+    );
+    const button = screen.getByRole("button", { name: "Upload" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("title", "The trial has ended");
+    const page = document.querySelector("[data-slot='documents']")!;
+    const file = new File(["{}"], "app.json");
+    fireEvent.drop(page, { dataTransfer: { types: ["Files"], files: [file] } });
+    expect(onUpload).not.toHaveBeenCalled();
   });
 
   it("reads the next page on the press", async () => {

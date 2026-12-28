@@ -22,6 +22,7 @@ import {
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import {
   Button,
+  ChangeButton,
   EmptyState,
   Input,
   ListDetail,
@@ -236,10 +237,10 @@ export function MemorySection({ defaultSelected, defaultMarked }: MemorySectionP
           : count.isLoading && <SubtitleShape />
       }
       actions={
-        <Button size="sm" data-slot="memory-add" onClick={() => setAdding(true)}>
+        <ChangeButton size="sm" data-slot="memory-add" onClick={() => setAdding(true)}>
           <Plus size={13} />
           Add entry
-        </Button>
+        </ChangeButton>
       }
     />
   );
@@ -268,9 +269,9 @@ export function MemorySection({ defaultSelected, defaultMarked }: MemorySectionP
             "Each translation a reviewer approves is kept here, so every project in the workspace can reuse it.",
           )}
           action={
-            <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+            <ChangeButton size="sm" variant="outline" onClick={() => setAdding(true)}>
               Add entry
-            </Button>
+            </ChangeButton>
           }
         />
       </div>

@@ -11,7 +11,14 @@ import { Link } from "@tanstack/react-router";
 import { inProject } from "../project-scope";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
-import { Button, ErrorNotice, useApi, useCallerPermissions, useLocales } from "@neokapi/ui";
+import {
+  Button,
+  ChangeButton,
+  ErrorNotice,
+  useApi,
+  useCallerPermissions,
+  useLocales,
+} from "@neokapi/ui";
 import {
   Sheet,
   SheetContent,
@@ -492,9 +499,9 @@ export function ReviewPlanSteps({
               Review context
             </Link>
             {onScan && !scanning && (
-              <Button size="sm" variant="outline" disabled={busy} onClick={onScan}>
+              <ChangeButton size="sm" variant="outline" disabled={busy} onClick={onScan}>
                 Scan again
-              </Button>
+              </ChangeButton>
             )}
           </div>
         </Step>
@@ -630,12 +637,12 @@ export function ReviewPlanSteps({
                 </p>
               )}
               {settleNow && settleable > 0 && onSettle && (
-                <Button size="sm" variant="outline" disabled={busy} onClick={onSettle}>
+                <ChangeButton size="sm" variant="outline" disabled={busy} onClick={onSettle}>
                   {t(
                     "{count, plural, one {Approve the translation} other {Approve the # translations}}",
                     { count: settleable },
                   )}
-                </Button>
+                </ChangeButton>
               )}
             </>
           )}

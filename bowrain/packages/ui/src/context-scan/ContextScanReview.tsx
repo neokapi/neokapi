@@ -1,4 +1,13 @@
-import { Badge, Button, Card, Checkbox, Input, Label, Switch } from "@neokapi/ui-primitives";
+import {
+  Badge,
+  Button,
+  ChangeButton,
+  Card,
+  Checkbox,
+  Input,
+  Label,
+  Switch,
+} from "@neokapi/ui-primitives";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -429,12 +438,12 @@ function ContextScanReviewEditor({
         <div className="flex items-center justify-between gap-3">
           <div>
             {onRegenerate && (
-              <Button variant="outline" onClick={onRegenerate} disabled={approving}>
+              <ChangeButton variant="outline" onClick={onRegenerate} disabled={approving}>
                 <Wand2 className="w-3.5 h-3.5 mr-1.5" /> Regenerate
-              </Button>
+              </ChangeButton>
             )}
           </div>
-          <Button
+          <ChangeButton
             data-testid="context-scan-approve"
             onClick={handleApprove}
             disabled={!name.trim() || approving}
@@ -448,7 +457,7 @@ function ContextScanReviewEditor({
             ) : (
               "Approve and create profile"
             )}
-          </Button>
+          </ChangeButton>
         </div>
       </div>
 

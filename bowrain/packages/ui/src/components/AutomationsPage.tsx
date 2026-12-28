@@ -1,4 +1,4 @@
-import { Badge, Button, Card, SectionHeading, Switch } from "@neokapi/ui-primitives";
+import { Badge, Button, ChangeButton, Card, SectionHeading, Switch } from "@neokapi/ui-primitives";
 import { useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "../context/ApiContext";
@@ -140,9 +140,9 @@ export function AutomationsPage({ workspaceSlug, projectId }: AutomationsPagePro
               Automate actions when events occur in this project
             </p>
           </div>
-          <Button size="sm" onClick={handleNewRule}>
+          <ChangeButton size="sm" onClick={handleNewRule}>
             New Rule
-          </Button>
+          </ChangeButton>
         </div>
 
         {isLoading && <RowCardsShape />}

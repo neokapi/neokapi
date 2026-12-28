@@ -3,6 +3,7 @@ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   Button,
+  ChangeButton,
   ErrorNotice as InlineError,
   HistoryCard,
   JudgementCard,
@@ -447,6 +448,7 @@ function Waiting({
       id: "review-edit",
       label: t("Edit"),
       role: "other",
+      startsChange: true,
       shortcut: "e",
       onAct: () => onEditing(true),
     },
@@ -638,7 +640,7 @@ function Waiting({
         </div>
         {/* Outside what listens for a selection: pressing one of these ends it. */}
         <div data-slot="review-acts" className="flex flex-wrap items-center gap-1">
-          <Button
+          <ChangeButton
             size="xs"
             variant="ghost"
             disabled={chosen?.side !== "source"}
@@ -651,9 +653,9 @@ function Waiting({
           >
             <Tag aria-hidden />
             {t("Add a term")}
-          </Button>
+          </ChangeButton>
           {voiceProfileId && (
-            <Button
+            <ChangeButton
               size="xs"
               variant="ghost"
               title={chosen && `“${chosen.words}”`}
@@ -661,7 +663,7 @@ function Waiting({
             >
               <Wand2 aria-hidden />
               Suggest a rule
-            </Button>
+            </ChangeButton>
           )}
           {!structured && (
             <Button size="xs" variant="ghost" onClick={() => setOpen({ dialog: "source" })}>

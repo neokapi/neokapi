@@ -79,6 +79,12 @@ export {
 } from "./components/ui/avatar";
 export { Button, buttonVariants } from "./components/ui/button";
 export {
+  ChangeButton,
+  ChangeMenuItem,
+  ChangesOff,
+  useChangesOff,
+} from "./components/ui/change-button";
+export {
   Card,
   CardHeader,
   CardTitle,

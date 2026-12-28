@@ -36,6 +36,7 @@ import {
   type UploadFilesResult,
 } from "@neokapi/ui";
 import {
+  ChangeMenuItem,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -227,10 +228,10 @@ export function DocumentsRoute() {
                 {t("Preview")}
               </DropdownMenuItem>
               {removable(d) && (
-                <DropdownMenuItem variant="destructive" onClick={() => setRemoving(d.name)}>
+                <ChangeMenuItem variant="destructive" onClick={() => setRemoving(d.name)}>
                   <Trash2 aria-hidden />
                   {t("Remove")}
-                </DropdownMenuItem>
+                </ChangeMenuItem>
               )}
             </DropdownMenuContent>
           </DropdownMenu>

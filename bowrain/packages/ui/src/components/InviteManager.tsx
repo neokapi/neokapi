@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  ChangeButton,
   Card,
   Dialog,
   DialogContent,
@@ -124,13 +125,13 @@ export function InviteManager({ workspace, sendsEmail = true, onOpenBilling }: I
         icon={<UserPlus size={14} />}
         data-testid="invite-manager"
         action={
-          <Button
+          <ChangeButton
             size="sm"
             onClick={() => setShowInviteDialog(true)}
             data-testid="invite-open-dialog-btn"
           >
             Invite
-          </Button>
+          </ChangeButton>
         }
       >
         {error && (

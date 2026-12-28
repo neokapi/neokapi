@@ -6,7 +6,7 @@ import {
   type RouteComponent,
 } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Button, EmptyState, ItemCard, PageContainer, PageHeader, useApi } from "@neokapi/ui";
+import { ChangeButton, EmptyState, ItemCard, PageContainer, PageHeader, useApi } from "@neokapi/ui";
 import { t } from "@neokapi/i18n-react/runtime";
 import { projectsQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
@@ -19,9 +19,9 @@ export function NoProjects({ workspace }: { workspace: string }) {
     <EmptyState
       title={t("No projects yet")}
       action={
-        <Button onClick={() => void navigate({ to: "/$workspace", params: { workspace } })}>
+        <ChangeButton onClick={() => void navigate({ to: "/$workspace", params: { workspace } })}>
           {t("Create a project")}
-        </Button>
+        </ChangeButton>
       }
     />
   );

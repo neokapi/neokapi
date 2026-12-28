@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { One, Other, Plural, t } from "@neokapi/i18n-react/runtime";
-import { Button } from "@neokapi/ui-primitives";
+import { ChangeButton } from "@neokapi/ui-primitives";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { useCallerPermissions } from "../hooks/useCallerPermissions";
@@ -43,14 +43,14 @@ export function FilesNotRead({ workspaceSlug, projectId, connectorId, files }: F
           </Plural>
         </span>
         {can("translate") && (
-          <Button
+          <ChangeButton
             size="xs"
             variant="outline"
             disabled={read.isPending}
             onClick={() => setOpen(true)}
           >
             {files === 1 ? t("Read it") : t("Read them")}
-          </Button>
+          </ChangeButton>
         )}
       </div>
       {read.error && <ErrorNotice error={read.error} />}

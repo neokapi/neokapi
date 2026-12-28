@@ -22,6 +22,7 @@ const router = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({
   useSearch: () => search.value,
   useNavigate: () => router.navigate,
+  useLocation: () => ({ pathname: "/github/setup" }),
   Link: ({
     to,
     params,
@@ -105,6 +106,7 @@ function setup({
   const api = {
     listWorkspaces: vi.fn().mockImplementation(() => Promise.resolve([...workspaceList])),
     listProjects: vi.fn().mockImplementation(() => Promise.resolve(projects)),
+    getWorkspacePermissions: vi.fn().mockResolvedValue({ permissions: [], languages: [] }),
     githubSignInUrl: vi
       .fn()
       .mockResolvedValue({ url: "https://github.com/login/oauth/authorize?x" }),
@@ -206,6 +208,35 @@ describe("GithubSetupRoute setup_action=update", () => {
         }),
       ),
     );
+  });
+});
+
+describe("GithubSetupRoute in a read-only workspace", () => {
+  it("connects no repository, and shows why until another workspace is picked", async () => {
+    const { api } = setup({
+      workspaces: [ws("ada", "Ada Lovelace"), ws("acme", "Acme")],
+      overrides: {
+        getWorkspacePermissions: vi.fn().mockImplementation((slug: string) =>
+          Promise.resolve({
+            permissions: [],
+            languages: [],
+            ...(slug === "ada" && { read_only: { reason: "trial_ended" } }),
+          }),
+        ),
+      },
+    });
+    const connect = await screen.findByTestId("create-and-connect-acme/website");
+    await waitFor(() => expect(connect).toBeDisabled());
+    expect(connect).toHaveAttribute("title", "The trial of this workspace has ended");
+    expect(screen.getByTestId("read-only-notice")).toBeInTheDocument();
+    fireEvent.click(connect);
+    expect(api.createProject).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("workspace-card-acme"));
+    await waitFor(() =>
+      expect(screen.getByTestId("create-and-connect-acme/website")).toBeEnabled(),
+    );
+    expect(screen.queryByTestId("read-only-notice")).toBeNull();
   });
 });
 
