@@ -17,20 +17,23 @@ anybody opens them.
 ## Before the day
 
 - [ ] **Get Stripe's approval.** Activate the Stripe account for live payments, and turn on
-      Managed Payments there. Stripe has to approve the live account for it. Start with
-      this step: without the approval, Stripe rejects each payment form.
+      Managed Payments there. Stripe has to approve the live account for it, and that can
+      take days, so start with this step. Without the approval, Stripe rejects each payment
+      form.
 - [ ] **Put `bowrain-hq` on Enterprise.** In ctrl, open **Workspaces**, then the workspace,
-      then **Change Plan**. Our own workspace then has no trial that ends. Do it before the
-      switch.
-- [ ] **Speak with the accountant.** Ask how to book the payouts, the fees and the refunds.
-      The customer buys from Link, which adds the VAT and writes the invoice.
-- [ ] **Compare the seats.** In the Stripe sandbox, subscribe with several editors in the
-      workspace. The number of seats in the payment form, in **Billing** and in Stripe is
-      the same.
-- [ ] **Look at the phone app.** It has no price, no button and no link for a purchase, and
-      no sentence that leads to one (Apple's App Store Review Guidelines, 3.1.1). Look at a
-      read-only workspace, and at a workspace without AI credits. A new error code of the
-      server about payment needs a text of its own in `bowrain/mobile/src/lib/serverError.ts`.
+      then **Change Plan**. With a trial it becomes read-only 14 days after the switch, and
+      our own content stops there. Check that no other workspace of ours is without a plan.
+- [ ] **Speak with the accountant.** The accountant knows how to book the payouts, the fees
+      and the refunds. Stripe is the seller, and what arrives is income from Stripe.
+- [ ] **Practise the seats of an open payment form.** In test mode, the owner opens the form,
+      somebody adds or removes an editor meanwhile, and the owner pays. Write down what
+      Stripe charges and what **Billing** shows. Both have the number of seats at the moment
+      of the payment. If they don't, correct that before the day.
+- [ ] **Look at the phone app.** It has no price, and no button, link or sentence that leads
+      to a purchase (Apple's App Store Review Guidelines, 3.1.1). Two tests check the
+      texts: `bowrain/mobile/src/__tests__/serverError.test.ts` and
+      `TestPurchaseCodes_ThePhoneAppHasThemAll` in `bowrain/apierror`. Look yourself at a
+      read-only workspace, and at one without AI credits.
 - [ ] **Prepare the infrastructure.** Open the pull request with `STRIPE_PUBLISHABLE_KEY` in
       the infrastructure repository. A merge to `main` applies there by itself, so leave it
       open until step 1.
