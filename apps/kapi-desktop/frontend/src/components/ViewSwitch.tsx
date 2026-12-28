@@ -9,6 +9,7 @@ import type { ProjectHistory } from "../hooks/useProjectHistory";
 import { useJobFeed } from "../context/JobFeedContext";
 import { declaresTargetLanguages } from "../lib/languages";
 import { capturePageview } from "../analytics";
+import { heatmapScreen } from "../lib/heatmap";
 import { addressOf, analyticsRoute, pageOf, type Place, type TabFacts } from "../lib/places";
 import { documentOf, documentView, type OpenDocument } from "../lib/screenTargets";
 import { ActivityPage } from "./ActivityPage";
@@ -154,20 +155,21 @@ interface ViewSwitchProps {
 /**
  * Count a page view under the page's name (analyticsRoute), which never holds a
  * project's name or a file's path. `counted` is the last page counted, so the
- * same page of another project is not counted again.
+ * same page of another project is not counted again. Returns that name.
  */
 function usePageview(
   counted: RefObject<string | undefined>,
   place: Place,
   page: string | undefined,
   all: boolean,
-) {
+): string | undefined {
   const route = page || all ? analyticsRoute(place, page, all) : undefined;
   useEffect(() => {
     if (!route || counted.current === route) return;
     counted.current = route;
     capturePageview(route);
   }, [counted, route]);
+  return route;
 }
 
 /** The page on view, in the frame of its place. */
@@ -206,7 +208,7 @@ function AllProjectsPage({
   const address = addressOf(effectiveView);
   const { place } = address;
   const page = pageOf(address, null);
-  usePageview(counted, place, page, true);
+  const heatmap = heatmapScreen(usePageview(counted, place, page, true));
 
   // Home until two projects are registered: the ways in, and nothing to compare.
   if (place === "home" && page === "overview" && openScreen) {
@@ -268,7 +270,7 @@ function AllProjectsPage({
   })();
 
   return (
-    <PlaceFrame place={place} page={page} facts={null} onNavigate={navigate}>
+    <PlaceFrame place={place} page={page} facts={null} onNavigate={navigate} heatmap={heatmap}>
       {content}
     </PlaceFrame>
   );
@@ -329,7 +331,7 @@ function ProjectPage({
   const address = addressOf(effectiveView);
   const { place } = address;
   const page = pageOf(address, facts);
-  usePageview(counted, place, page, false);
+  const heatmap = heatmapScreen(usePageview(counted, place, page, false));
 
   // A check finding names the rule that fired and the point it is scoped to,
   // and opens Explore standing there. The pin holds until the person leaves
@@ -721,6 +723,7 @@ function ProjectPage({
           page={page}
           facts={facts}
           onNavigate={navigate}
+          heatmap={heatmap}
           actions={
             place === "settings" && (
               <Button

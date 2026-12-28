@@ -86,6 +86,7 @@ import type {
 } from "../types/api";
 import type { FlowTrace } from "@neokapi/flow-editor";
 import type { AtlasData } from "@neokapi/context-atlas";
+import type { ScreenClick } from "../lib/heatmap";
 
 type Backend = Record<string, (...args: unknown[]) => Promise<unknown>>;
 
@@ -637,6 +638,7 @@ export const api = {
   startTelemetry: () => call<boolean>("StartTelemetry"),
   reportUsage: (event: string, fields: Record<string, string>) =>
     call<void>("ReportUsage", event, fields),
+  reportClick: (click: ScreenClick) => call<void>("ReportClick", click),
   dismissSamples: () => call<void>("DismissSamples"),
   /** Hide the home's Start here steps; Settings brings them back. */
   dismissStartHere: () => call<void>("DismissStartHere"),

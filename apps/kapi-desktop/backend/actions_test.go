@@ -43,7 +43,7 @@ var notCounted = map[string][]string{
 	},
 	"the app calls it by itself": {
 		"AcknowledgeClose", "CancelClose", "ConfirmClose", "LoadPlugins", "MarkCheckoutStateShown",
-		"MarkProjectContextDigestSeen", "ReportUsage", "RunFirstChecks", "SaveSessionState", "ServiceShutdown",
+		"MarkProjectContextDigestSeen", "ReportClick", "ReportUsage", "RunFirstChecks", "SaveSessionState", "ServiceShutdown",
 		"ServiceStartup", "SetApplication", "SetLocale", "SetUnsavedTabs", "StartTelemetry", "SyncProjectStore",
 	},
 	"the app also calls it by itself, at a start or after another action, and the page view is reported": {
@@ -298,4 +298,43 @@ func TestAChangeSetIsCountedByWhatItDoes(t *testing.T) {
 		app.changesUsed(change.Set{Ops: []change.Op{tt.op, tt.op}}, "en")
 		assert.Equal(t, tt.want, app.usage.actions.Take())
 	}
+}
+
+// Clicks are kept only after a yes, and a no deletes those that wait.
+func TestClicksFollowTheAnswer(t *testing.T) {
+	app, srv := usageApp(t)
+	click := telemetry.Click{Screen: "document", X: 300, Y: 120, Width: 1280, Height: 800}
+	clicks := func() (n int) {
+		for _, stored := range storedUsage(t) {
+			n += strings.Count(stored, `"type":"click"`)
+		}
+		return n
+	}
+	report := func() { app.ReportUsage(telemetry.EventPageview, map[string]any{"route": "home"}) }
+
+	app.ReportClick(click) // before the answer
+	assert.NoDirExists(t, telemetry.SpoolDir())
+	require.NoError(t, app.SetTelemetryEnabled(true))
+	app.usage.sent = time.Now() // the events stay in the folder
+	report()
+	assert.Zero(t, clicks())
+
+	app.ReportClick(click)
+	app.ReportClick(telemetry.Click{Screen: "customer-acme", X: 300, Y: 120, Width: 1280, Height: 800})
+	assert.Zero(t, clicks(), "a click waits for the next event")
+	report()
+	assert.Equal(t, 1, clicks())
+
+	app.ReportClick(click)
+	require.NoError(t, app.SetTelemetryEnabled(false))
+	app.ReportClick(click)
+	assert.NoDirExists(t, telemetry.SpoolDir())
+	require.NoError(t, app.SetTelemetryEnabled(true))
+	report()
+	assert.Zero(t, clicks(), "nothing from before the no")
+
+	app.ReportClick(click)
+	app.reportUsageAtClose()
+	assert.Equal(t, 1, clicks())
+	assert.Empty(t, srv.events)
 }

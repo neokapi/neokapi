@@ -64,6 +64,9 @@ func TestAValueOutsideTheListIsNeverSent(t *testing.T) {
 		{EventFormatsUsed, "formats_written", []string{secret}, []any{"plugin"}},
 		{EventActionUsed, "action", secret, nil},
 		{EventActionUsed, "calls", secret, nil},
+		{EventHeatmap, "$heatmap_data", map[string]any{"https://" + secret: []any{}}, nil},
+		{EventHeatmap, "$viewport_width", secret, nil},
+		{EventHeatmap, "$viewport_height", secret, nil},
 	}
 	tested := map[string]bool{}
 	for _, tt := range tests {
@@ -157,6 +160,88 @@ func TestActionUseCountsUntilItIsTaken(t *testing.T) {
 	assert.Equal(t, map[string]int{"approve": 2, "run_checks": 1}, u.Take())
 	assert.Empty(t, u.Take())
 	assert.Zero(t, u.Age())
+}
+
+// clicksOf returns the $$heatmap events that wait to be sent, as PostHog reads
+// their properties.
+func clicksOf(t *testing.T) []map[string]any {
+	t.Helper()
+	var got []map[string]any
+	for _, file := range spooledIn(t, SpoolDir()) {
+		data, err := os.ReadFile(filepath.Join(SpoolDir(), file))
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), "acme")
+		var ev spooledEvent
+		require.NoError(t, json.Unmarshal(data, &ev))
+		require.Equal(t, EventHeatmap, ev.Event)
+		got = append(got, ev.Properties)
+	}
+	return got
+}
+
+// PostHog draws a point that has a number for x and y, a type and target_fixed,
+// in an event with a number for both sides of the window.
+func TestClicksAreGroupedByScreen(t *testing.T) {
+	cfg := answeredYes(t)
+	setBuildInfo(t, "phc_test", "")
+	var u ClickUse
+	at := func(screen string, x, y int) Click {
+		return Click{Screen: screen, X: x, Y: y, Width: 1280, Height: 803}
+	}
+	u.Add(at("document", 300, 121))
+	u.Add(at("document", 1279, 802))
+	u.Add(at("project", 20, 30))
+	for _, dropped := range []Click{
+		at("projects/"+secret, 20, 30), at("", 20, 30), at("checks", 20, 30),
+		at("home", -1, 30), at("home", 20, -1), at("home", 1280, 30), at("home", 20, 803),
+		{Screen: "home"}, {Screen: "home", X: 1, Y: 1, Width: 1 << 30, Height: 1 << 30},
+	} {
+		u.Add(dropped)
+	}
+	client := New(cfg, Options{Surface: SurfaceDesktop, Version: "1.0.0"})
+	u.Capture(client)
+	u.Capture(client)
+
+	point := func(x, y float64) map[string]any {
+		return map[string]any{"x": x, "y": y, "target_fixed": true, "type": "click"}
+	}
+	var data []any
+	for _, props := range clicksOf(t) {
+		data = append(data, props["$heatmap_data"])
+		assert.InDelta(t, 1280, props["$viewport_width"], 0)
+		assert.InDelta(t, 800, props["$viewport_height"], 0, "a multiple of 16")
+	}
+	assert.ElementsMatch(t, []any{
+		map[string]any{"https://kapi-desktop.invalid/document": []any{point(304, 128), point(1280, 800)}},
+		map[string]any{"https://kapi-desktop.invalid/project": []any{point(16, 32)}},
+	}, data)
+}
+
+func TestClicksHaveALimit(t *testing.T) {
+	cfg := answeredYes(t)
+	setBuildInfo(t, "phc_test", "")
+	var u ClickUse
+	for range maxClicks + 5 {
+		u.Add(Click{Screen: "home", X: 20, Y: 30, Width: 1280, Height: 800})
+	}
+	u.Capture(New(cfg, Options{Surface: SurfaceDesktop, Version: "1.0.0"}))
+	total := 0
+	for _, props := range clicksOf(t) {
+		points := props["$heatmap_data"].(map[string]any)["https://kapi-desktop.invalid/home"].([]any)
+		assert.LessOrEqual(t, len(points), maxClicksInEvent)
+		total += len(points)
+	}
+	assert.Equal(t, maxClicks, total)
+}
+
+func TestClicksWithoutAClientAreForgotten(t *testing.T) {
+	cfg := answeredYes(t)
+	setBuildInfo(t, "phc_test", "")
+	var u ClickUse
+	u.Add(Click{Screen: "home", X: 20, Y: 30, Width: 1280, Height: 800})
+	u.Capture(nil)
+	u.Capture(New(cfg, Options{Surface: SurfaceDesktop, Version: "1.0.0"}))
+	assert.Empty(t, clicksOf(t))
 }
 
 // docsPage tells people what kapi sends, so its tables list the events and

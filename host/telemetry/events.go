@@ -24,6 +24,7 @@ const (
 	EventFlowCompleted = "flow_run_completed"
 	EventFormatsUsed   = "formats_used"
 	EventActionUsed    = "app_action_used"
+	EventHeatmap       = "$$heatmap"
 )
 
 // Event is one event that a program may send. Capture drops an event that is
@@ -42,6 +43,9 @@ type Field struct {
 	Name string
 	// Values returns the whole list. It is nil for a count.
 	Values func() []string
+	// Clean makes the value that is sent for a field that is neither a count nor
+	// from a list. It returns nil when nothing is sent.
+	Clean func(value any) any
 	// Other is sent in place of a value that is not in the list. When it is
 	// empty, Capture leaves the value out.
 	Other string
@@ -95,6 +99,10 @@ var Events = []Event{
 	{
 		Name: EventActionUsed, Surface: SurfaceDesktop, When: "the app closes, or once a day while it stays open, once for each action that was used",
 		Fields: []Field{{Name: "action", Values: Actions}, {Name: "calls"}},
+	},
+	{
+		Name: EventHeatmap, Surface: SurfaceDesktop, When: "another page opens, a flow starts or ends, or the app closes, after clicks on a screen of HeatmapScreens",
+		Fields: []Field{{Name: "$heatmap_data", Clean: cleanClicks}, {Name: "$viewport_width"}, {Name: "$viewport_height"}},
 	},
 }
 
@@ -166,6 +174,8 @@ func sent(surface, name string, props map[string]any) (map[string]any, bool) {
 // clean returns the value that is sent for value, or nil when none is.
 func (f Field) clean(value any) any {
 	switch {
+	case f.Clean != nil:
+		return f.Clean(value)
 	case f.Values == nil:
 		if n, ok := value.(int); ok && n > 0 {
 			return n

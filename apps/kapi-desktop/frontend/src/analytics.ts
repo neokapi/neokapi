@@ -7,6 +7,7 @@
 // and a value that no list has is dropped. No analytics library runs in this
 // window, so nothing else is read from it.
 import { api } from "./hooks/useApi";
+import type { ScreenClick } from "./lib/heatmap";
 
 /** The events of this window. host/telemetry/events.go lists them with their fields. */
 type UsageEvent = "$pageview" | "flow_run_started" | "flow_run_completed" | "app_action_used";
@@ -29,9 +30,19 @@ export async function startUsageData(): Promise<boolean> {
 
 /** Report an event. The backend drops it when there is no yes. */
 export function captureEvent(event: UsageEvent, fields: Record<string, string> = {}): void {
-  // A report that fails is lost, and what the person does goes on: the async
-  // function turns every error into a rejection, which is dropped here.
-  const report = async () => api.reportUsage(event, fields);
+  send(async () => api.reportUsage(event, fields));
+}
+
+/** Report a click on one of the screens that have a heatmap (lib/heatmap.ts). */
+export function reportClick(click: ScreenClick): void {
+  send(async () => api.reportClick(click));
+}
+
+/**
+ * A report that fails is lost, and what the person does goes on: the async
+ * function turns every error into a rejection, which is dropped here.
+ */
+function send(report: () => Promise<unknown>): void {
   report().catch(() => undefined);
 }
 

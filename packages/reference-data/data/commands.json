@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T23:50:26Z",
+  "generatedAt": "2026-12-28T01:44:31Z",
   "commands": [
     {
       "id": "add",
@@ -9313,7 +9313,7 @@
       ],
       "use": "telemetry",
       "short": "Show or change whether kapi sends usage data (status, on, off)",
-      "long": "kapi sends usage data only after you say yes. You get the question in a terminal\nor in Kapi Desktop, and one answer counts for both. 'kapi telemetry on' and\n'kapi telemetry off' change it at any time.\n\nAfter a yes, kapi sends the name of the built-in command that ran and the names\nof the options you set, the built-in formats it read and wrote, the tools that\nan assistant called in 'kapi mcp', a coarse duration, the exit class, the kapi\nversion, the operating system and the architecture, with a random identifier.\nKapi Desktop sends the pages you open, the actions you use, such as \"approve\",\nand the built-in flows you run as well. Neither sends arguments, option values, file paths, file contents, or the names\nof your projects or of your own flows, formats and checks. The data goes to an\naddress of ours, and from there to PostHog in the EU.\n\nNothing is sent with KAPI_TELEMETRY=0 or DO_NOT_TRACK=1, in a CI environment,\nfrom a build made with -tags notelemetry, or from a build without a telemetry\nkey, such as one that you compile yourself.\n\nSee https://neokapi.github.io/reference/telemetry for every event and property.",
+      "long": "kapi sends usage data only after you say yes. You get the question in a terminal\nor in Kapi Desktop, and one answer counts for both. 'kapi telemetry on' and\n'kapi telemetry off' change it at any time.\n\nAfter a yes, kapi sends the name of the built-in command that ran and the names\nof the options you set, the built-in formats it read and wrote, the tools that\nan assistant called in 'kapi mcp', a coarse duration, the exit class, the kapi\nversion, the operating system and the architecture, with a random identifier.\nKapi Desktop sends the pages you open, the actions you use, such as \"approve\",\nthe built-in flows you run, and where you click on three of its screens as well.\nNeither sends arguments, option values, file paths, file contents, or the names\nof your projects or of your own flows, formats and checks. The data goes to an\naddress of ours, and from there to PostHog in the EU.\n\nNothing is sent with KAPI_TELEMETRY=0 or DO_NOT_TRACK=1, in a CI environment,\nfrom a build made with -tags notelemetry, or from a build without a telemetry\nkey, such as one that you compile yourself.\n\nSee https://neokapi.github.io/reference/telemetry for every event and property.",
       "groupID": "advanced",
       "examples": [
         "kapi telemetry status",
