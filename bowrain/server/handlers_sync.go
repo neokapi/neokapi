@@ -297,7 +297,7 @@ type pushCommitHead struct {
 // HandleSyncPushCommit finalizes a push by validating the manifest and enqueuing the worker job.
 // POST /sync/push/commit
 func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
-	manifestPtr, parts, err := readPushCommit(c)
+	manifestPtr, parts, digest, err := readPushCommit(c)
 	if err != nil {
 		if perr := s.requirePermission(c, platauth.PermManageFiles); perr != nil {
 			return perr
@@ -374,7 +374,10 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// comes before the checks below, because the first commit may have changed
 	// what they compare: the governance ref moves, and the worker removes the
 	// chunks it applied.
-	pushID, committed, err := s.pushOfUpload(c.Request().Context(), &manifest)
+	pushID, committed, err := s.pushOfUpload(c.Request().Context(), &manifest, digest)
+	if errors.Is(err, errOtherContent) {
+		return otherContentRefusal.write(c)
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -481,6 +484,8 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 			Model:         ref.Key,         // manifest blob key
 			PushID:        pushID,
 			Status:        jobs.StatusQueued,
+			// What CommitDigest returns: a push uses no AI provider.
+			ProviderConfigID: digest,
 			// The manifest already names the actor for the push-completed
 			// event; the row needs it too, so a push that fails reaches the
 			// person whose `kapi push` is waiting on it.
@@ -489,7 +494,11 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		if err := s.JobStore.CreateJob(c.Request().Context(), job); err != nil {
 			// The same commit may have made the job between the look above
 			// and this insert.
-			if same, committed, lookErr := s.pushOfUpload(c.Request().Context(), &manifest); lookErr == nil && committed {
+			same, committed, lookErr := s.pushOfUpload(c.Request().Context(), &manifest, digest)
+			if errors.Is(lookErr, errOtherContent) {
+				return otherContentRefusal.write(c)
+			}
+			if lookErr == nil && committed {
 				return accepted(same)
 			}
 			return apiErr(c, http.StatusInternalServerError, "failed to create push job")
@@ -506,6 +515,15 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	return accepted(pushID)
 }
 
+// errOtherContent is a commit whose upload was committed before with another
+// body.
+var errOtherContent = errors.New("the upload was already committed with other content")
+
+// otherContentRefusal is the response to it. The commit stores nothing, so the
+// sentence tells the person to push again, which makes a new upload.
+var otherContentRefusal = pushRefusal{http.StatusConflict, apiclient.PushUploadCommittedCode,
+	"this push was already committed with other content, and the new content was not stored: push again"}
+
 // pushOfUpload returns the id of the push that the commit m makes, and whether
 // an earlier commit of the same upload made it already.
 //
@@ -513,8 +531,9 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 // during the commit sends the commit again, and both make one push. The id
 // comes from the client, so an earlier push counts only when the same caller
 // made it to the same stream of the same project. In every other case, and
-// for a client that sends no id of init, the push gets a new id.
-func (s *Server) pushOfUpload(ctx context.Context, m *pushCommitManifest) (pushID string, committed bool, err error) {
+// for a client that sends no id of init, the push gets a new id. An earlier
+// push of the same upload with another digest is errOtherContent.
+func (s *Server) pushOfUpload(ctx context.Context, m *pushCommitManifest, digest string) (pushID string, committed bool, err error) {
 	if s.JobStore == nil || !id.Valid(m.UploadID) {
 		return id.New(), false, nil
 	}
@@ -528,6 +547,9 @@ func (s *Server) pushOfUpload(ctx context.Context, m *pushCommitManifest) (pushI
 	if job.ItemName != jobs.SyncPushItemName || job.ProjectID != m.ProjectID ||
 		job.Stream != m.Stream || job.CreatedBy != m.ActorID {
 		return id.New(), false, nil
+	}
+	if job.CommitDigest() != digest {
+		return "", false, errOtherContent
 	}
 	if job.Status != jobs.StatusQueued || s.JobQueue == nil {
 		return job.ID, true, nil

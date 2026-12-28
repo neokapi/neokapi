@@ -2,6 +2,8 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -56,23 +58,29 @@ func (*skippedJSON) UnmarshalJSON([]byte) error { return nil }
 type pushParts map[string][]byte
 
 // readPushCommit reads a commit body into the manifest the handler works on,
-// and the parts it passes on as sent.
-func readPushCommit(c *echo.Context) (*pushCommitManifest, pushParts, error) {
+// and the parts it passes on as sent. The digest is the SHA-256 of the body: a
+// commit that arrives again has the same one, whatever the server adds to it.
+func readPushCommit(c *echo.Context) (m *pushCommitManifest, parts pushParts, digest string, err error) {
 	req := c.Request()
 	mediaType, _, _ := strings.Cut(req.Header.Get(echo.HeaderContentType), ";")
 	if req.ContentLength == 0 || strings.TrimSpace(mediaType) != echo.MIMEApplicationJSON {
 		// Not a JSON body: bound as it always was, and encoded whole.
 		var whole pushManifestWhole
+		sum := sha256.New()
+		req.Body = io.NopCloser(io.TeeReader(req.Body, sum))
 		if err := c.Bind(&whole); err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
-		return fromWhole(&whole)
+		m, parts, err = fromWhole(&whole)
+		return m, parts, hex.EncodeToString(sum.Sum(nil)), err
 	}
 	body, err := readCommitBody(req.Body, req.ContentLength)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
-	return decodePushCommit(body)
+	m, parts, err = decodePushCommit(body)
+	sum := sha256.Sum256(body)
+	return m, parts, hex.EncodeToString(sum[:]), err
 }
 
 // decodePushCommit is readPushCommit over a JSON body already read. As

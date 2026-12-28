@@ -259,6 +259,12 @@ moved the freshness ref and removed the chunks. The job counts only when it is a
 push by the same caller to the same stream of the same project. For any other
 `upload_id`, the push gets a new id.
 
+The job of a push also stores the SHA-256 of the commit body, as the client
+sent it, in its `provider_config_id` column, which a push does not use
+otherwise. A second commit with another digest gets a 409
+`upload_already_committed`. What the server adds to the manifest, such as the
+name and the permissions of the caller, is not part of the digest.
+
 When the queue rejects the job of a commit, the server deletes the job and
 returns a 500. It keeps the job when the same commit arrived again in the
 meantime: that commit sets `resent_at` on the job before it sends the message
@@ -766,6 +772,7 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 | --- | --- | --- |
 | `client_too_old` | 426 | the route belongs to a retired protocol; the body contains `minimum_version` and `install` |
 | `governance_moved` | 409 | a compare-and-swap failed; the body contains `component` |
+| `upload_already_committed` | 409 | the upload was committed before with other content; the earlier push stays, and a new push sends the new content |
 | `stream_lookup_failed` | 503 | the server could not read the stream the request turns on; the request can be sent again |
 | `source_owner_lookup_failed` | 503 | the server could not read who owns the project's source, so it takes no change of it; the request can be sent again |
 | `claim_lookup_failed` | 503 | the server could not check the claim token of the request, which may still work; the request can be sent again |

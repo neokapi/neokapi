@@ -11,16 +11,20 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/venue"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 // preparedPush is a push whose content is uploaded and whose commit was not
@@ -73,23 +77,31 @@ func preparePush(t *testing.T, srv *Server, token, pid, text string) *preparedPu
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &init))
 	require.True(t, init.CommitOnce, "init states that a commit may arrive twice")
 	p.upload = init.UploadID
+	p.commit = p.commitOf(text)
+	return p
+}
 
+// commitOf uploads the text as the one chunk of the push and returns the
+// commit of it.
+func (p *preparedPush) commitOf(text string) []byte {
+	t := p.t
+	t.Helper()
 	b := &model.Block{ID: "b1", Translatable: true}
 	b.SetSourceText(text)
 	chunk, err := proto.Marshal(&pb.SyncChunk{ContentType: "blocks", RecordCount: 1,
 		Blocks: []*pb.SyncBlock{venue.BlockToProto(b, "en.json")}})
 	require.NoError(t, err)
-	rec = p.do(http.MethodPut, "/push/chunks/"+p.upload+"/0", chunk)
+	rec := p.do(http.MethodPut, "/push/chunks/"+p.upload+"/0", chunk)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	sum := sha256.Sum256(chunk)
-	p.commit, err = json.Marshal(map[string]any{
+	commit, err := json.Marshal(map[string]any{
 		"upload_id": p.upload,
 		"chunks": []map[string]any{{"index": 0, "content_type": "blocks",
 			"hash": hex.EncodeToString(sum[:]), "record_count": 1, "byte_size": len(chunk)}},
 		"items": []map[string]string{{"name": "en.json", "format": "json"}},
 	})
 	require.NoError(t, err)
-	return p
+	return commit
 }
 
 // A client whose connection broke during the commit does not know whether the
@@ -110,6 +122,71 @@ func TestPushCommit_ArrivingTwiceIsOnePush(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, pushed, 1)
 	assert.Equal(t, jobs.StatusCompleted, pushed[0].Status, pushed[0].Error)
+}
+
+// The server adds who pushed to what the client sent. A repeat with a new
+// token, or under a changed name, is still the same commit.
+func TestPushCommit_ArrivingAgainWithANewTokenIsOnePush(t *testing.T) {
+	srv, token := newTestServer(t)
+	p := preparePush(t, srv, token, createProject(t, srv, token), "Hello")
+	first := p.send()
+
+	user, err := srv.AuthStore.GetUser(t.Context(), "test-user")
+	require.NoError(t, err)
+	user.Name = "Changed"
+	p.token, err = platauth.GenerateToken(user, srv.Config.JWTSecret, time.Hour)
+	require.NoError(t, err)
+	require.NotEqual(t, token, p.token)
+
+	assert.Equal(t, first, p.send())
+}
+
+// An upload is one push of one content. Other content under the same upload
+// id is rejected, before the worker applied the push and after, and the push
+// stays as it is.
+func TestPushCommit_OtherContentOfTheSameUploadIsRejected(t *testing.T) {
+	srv, token := newTestServer(t)
+	pid := createProject(t, srv, token)
+	p := preparePush(t, srv, token, pid, "Hello")
+	first := p.send()
+	other := p.commitOf("World")
+
+	for _, when := range []string{"queued", "applied"} {
+		rec := p.do(http.MethodPost, "/push/commit", other)
+		require.Equal(t, http.StatusConflict, rec.Code, "%s: %s", when, rec.Body.String())
+		assert.Equal(t, apiclient.PushUploadCommittedCode, pushRefusalCode(t, rec.Body.Bytes()), when)
+		assert.Contains(t, rec.Body.String(), "push again", when)
+		drainPushQueue(t, srv)
+	}
+
+	job, err := srv.JobStore.GetJob(t.Context(), first)
+	require.NoError(t, err)
+	assert.Equal(t, jobs.StatusCompleted, job.Status, job.Error)
+	blocks, err := srv.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: pid, Stream: "main"})
+	require.NoError(t, err)
+	require.Len(t, blocks, 1)
+	assert.Equal(t, "Hello", blocks[0].SourceText())
+}
+
+// Two commits of one upload with different content that arrive at the same
+// moment make one push, and the other one is rejected.
+func TestPushCommit_OtherContentAtTheSameMomentIsRejected(t *testing.T) {
+	srv, token := newTestServer(t)
+	p := preparePush(t, srv, token, createProject(t, srv, token), "Hello")
+	commits := [][]byte{p.commit, p.commitOf("World")}
+	codes := make([]int, len(commits))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range commits {
+		wg.Go(func() {
+			<-start
+			codes[i] = p.do(http.MethodPost, "/push/commit", commits[i]).Code
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	assert.ElementsMatch(t, []int{http.StatusAccepted, http.StatusConflict}, codes)
 }
 
 // Commits of one upload that arrive at the same moment find no push yet, and

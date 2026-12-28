@@ -143,8 +143,9 @@ commit.
 item, and every part in the next section. The server returns 202 with a push
 id and applies the manifest in one transaction. A commit of the same upload
 that arrives again returns the same push id, and the server applies the push
-once. The checkout then polls the
-push's **status** until the push has been applied or has failed:
+once. A commit of the same upload with other content is rejected
+(`upload_already_committed`, 409), and the earlier push stays as it is. The
+checkout then polls the push's **status** until the push has been applied or has failed:
 
 - **applied**: the server stored the push. The checkout records what it sent
   only at this point, so the next push compares against the server's actual

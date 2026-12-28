@@ -109,6 +109,11 @@ func (j *TranslationJob) IsPlatformProvider() bool {
 // router still reads the way it does.
 const SyncPushItemName = "__sync_push__"
 
+// CommitDigest returns the SHA-256 of the commit body that made a sync push.
+// A push uses no AI provider, so its row stores the digest in the provider's
+// field, as it stores the key of the manifest in the model's.
+func (j *TranslationJob) CommitDigest() string { return j.ProviderConfigID }
+
 // Kind names what this job is, for the humans who read about it rather than
 // for the router. The queue carries four kinds of work on one table and tells
 // them apart by sentinel ItemNames; a notification that said "job failed" and
