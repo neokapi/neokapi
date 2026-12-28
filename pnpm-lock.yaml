@@ -301,9 +301,6 @@ importers:
       mutative:
         specifier: ^2.0.0
         version: 2.0.2
-      posthog-js:
-        specifier: ^1.467.3
-        version: 1.467.3(@types/react@19.3.4)(react@19.3.1)
       radix-ui:
         specifier: ^1.9.1
         version: 1.9.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -493,9 +490,6 @@ importers:
 
   bowrain/apps/keycloak-theme:
     dependencies:
-      '@neokapi/docs-shared':
-        specifier: '*'
-        version: link:../../../packages/docs-shared
       '@neokapi/ui':
         specifier: '*'
         version: link:../../packages/ui
