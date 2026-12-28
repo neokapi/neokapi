@@ -16,9 +16,7 @@
       "maxMarkets": 2,
       "maxBrands": 1,
       "maxEditors": 1,
-      "features": [
-        "api-access"
-      ],
+      "features": ["api-access"],
       "perSeat": false,
       "selfServe": false
     },
@@ -30,11 +28,7 @@
       "maxMarkets": 25,
       "maxBrands": 3,
       "maxEditors": -1,
-      "features": [
-        "connectors-git",
-        "connectors-custom",
-        "api-access"
-      ],
+      "features": ["connectors-git", "connectors-custom", "api-access"],
       "perSeat": true,
       "selfServe": true
     },
@@ -46,12 +40,7 @@
       "maxMarkets": -1,
       "maxBrands": -1,
       "maxEditors": -1,
-      "features": [
-        "connectors-git",
-        "connectors-custom",
-        "api-access",
-        "sso-saml"
-      ],
+      "features": ["connectors-git", "connectors-custom", "api-access", "sso-saml"],
       "perSeat": false,
       "selfServe": false
     }

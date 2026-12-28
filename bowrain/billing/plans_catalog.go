@@ -3,6 +3,7 @@ package billing
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 )
 
 // CatalogPlan is one plan in the committed catalog of the pricing pages
@@ -87,6 +88,9 @@ func BuildPlanCatalog() PlanCatalog {
 	}
 }
 
+// featureList is a list of features in indented JSON, with a line for each one.
+var featureList = regexp.MustCompile(`\[\s+"[^\[\]{}]*"\s+\]`)
+
 // MarshalPlanCatalog returns the bytes of plans.json: two spaces of indentation,
 // a newline at the end, and no HTML escaping. The generator writes them, and
 // plans_gen_test.go compares them with the committed files.
@@ -98,5 +102,9 @@ func MarshalPlanCatalog() ([]byte, error) {
 	if err := enc.Encode(BuildPlanCatalog()); err != nil {
 		return nil, err
 	}
-	return buf.Bytes(), nil
+	// The formatter of the repository keeps a short list on one line.
+	return featureList.ReplaceAllFunc(buf.Bytes(), func(list []byte) []byte {
+		features := bytes.Join(bytes.Fields(list[1:len(list)-1]), []byte(" "))
+		return append(append([]byte("["), features...), ']')
+	}), nil
 }
