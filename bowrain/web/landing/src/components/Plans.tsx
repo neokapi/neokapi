@@ -85,7 +85,7 @@ const MARKETING: Record<PlanId, Marketing> = {
     features: () => [
       t("Everything in Team, plus:"),
       t("Unlimited markets, brands and editors"),
-      t("Unlimited AI credits"),
+      t("Additional AI credits"),
       t("SSO / SAML"),
       t("Audit trails"),
       t("On-premise deployment option"),
