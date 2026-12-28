@@ -38,6 +38,29 @@ describe("RestApiAdapter.getCurrentUser", () => {
     expect(onSessionExpired).not.toHaveBeenCalled();
   });
 
+  it("returns the user when only the access token has expired", async () => {
+    const user = { id: "u1", email: "a@b.c", name: "Alice" };
+    let renewed = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/auth/refresh")) {
+        renewed = true;
+        return new Response("{}", { status: 200 });
+      }
+      return renewed
+        ? new Response(JSON.stringify(user), { status: 200 })
+        : new Response("", { status: 401 });
+    });
+    globalThis.fetch = fetchMock;
+
+    const adapter = new RestApiAdapter("https://api.example");
+    expect(await adapter.getCurrentUser()).toEqual(user);
+    expect(fetchMock.mock.calls.map(([input]) => String(input).split("/v1")[1])).toEqual([
+      "/auth/me",
+      "/auth/refresh",
+      "/auth/me",
+    ]);
+  });
+
   it("resolves to null on 4xx other than 401", async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(new Response("Not found", { status: 404 }));
 
