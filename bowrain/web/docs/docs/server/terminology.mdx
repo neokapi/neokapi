@@ -164,7 +164,16 @@ The import leaves a concept alone, and lists the row with the reason, when:
 - the row's id also identifies a concept in the workspace;
 - the row's term already belongs to a different concept;
 - a person edited the concept after it was last imported;
-- the same term appears in two rows of the file.
+- the same term appears in two rows of the file;
+- a term in the row has an unknown status.
+
+The other rows are imported. Any other error stops the import before anything is stored.
+The terms are then as they were, and you get an error with the text that nothing was
+imported. You can send the same file again.
+
+An edit that a person saves during an import waits until the import is stored, and is
+then applied to the terms as the import left them. If the import changed the same field,
+Bowrain shows the person the change instead of saving over it.
 
 To change concepts that are already in the workspace, export the terms as JSON, edit the
 file and import it back. A concept someone changed after the export is listed and keeps

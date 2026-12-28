@@ -384,12 +384,8 @@ func (t *testTermStore) DeleteConcept(ctx context.Context, id string) error {
 	return t.revisioned().DeleteConcept(ctx, id)
 }
 
-func (t *testTermStore) CreateImport(ctx context.Context, r sqlterms.ImportRecord) error {
-	return t.revisioned().CreateImport(ctx, r)
-}
-
-func (t *testTermStore) TouchImport(ctx context.Context, id, name, by string, at time.Time) (sqlterms.ImportRecord, error) {
-	return t.revisioned().TouchImport(ctx, id, name, by, at)
+func (t *testTermStore) WriteImport(ctx context.Context, src sqlterms.ImportSource, decide sqlterms.DecideImport) error {
+	return t.revisioned().WriteImport(ctx, src, decide)
 }
 
 func (t *testTermStore) GetImport(ctx context.Context, id string) (sqlterms.ImportRecord, bool, error) {

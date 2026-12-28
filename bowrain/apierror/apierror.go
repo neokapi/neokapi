@@ -92,6 +92,11 @@ const (
 	// part.
 	CodeContextUnread = "context_unread"
 
+	// CodeNothingImported is an import of terms that the server could not finish.
+	// All of an import is stored or none of it, and none of this one was. The same
+	// file can be sent again.
+	CodeNothingImported = "nothing_imported"
+
 	// CodeGovernanceMoved is a compare-and-swap failure on a stream's freshness
 	// ref: the write asserted the governance component it last observed, and
 	// that component had moved. Detail fields: "component", "expected",
@@ -301,6 +306,8 @@ func MessageFor(code string, details map[string]any) string {
 		return fmt.Sprintf("This workspace is now at %q. Put the new address in server.url of kapi.yaml.", detailOr(details, "address", ""))
 	case "wordings_pending":
 		return "The server is still reading the project's translations. Ask again in a moment."
+	case CodeNothingImported:
+		return "The import stopped because of an error on the server, and nothing of the file was imported. Import it again. If it stops again, quote the reference when you report it."
 	case CodePushInProgress:
 		return "A push is being applied to this stream. Nothing more was saved. Try again in a moment."
 	case CodeGovernanceMoved:

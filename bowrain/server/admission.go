@@ -189,15 +189,24 @@ func unguardedPrincipal(a requestActor, projectID string) principal.Principal {
 // admissionRefusal answers a write admission refused (*contextop.AdmitError),
 // and reports false for any other error.
 func admissionRefusal(c *echo.Context, err error) (error, bool) {
-	ae, ok := errors.AsType[*contextop.AdmitError](err)
+	status, resp, ok := admissionRefusalOf(err)
 	if !ok {
 		return nil, false
+	}
+	return c.JSON(status, resp), true
+}
+
+// admissionRefusalOf is the status and the body of admissionRefusal's answer.
+func admissionRefusalOf(err error) (int, ErrorResponse, bool) {
+	ae, ok := errors.AsType[*contextop.AdmitError](err)
+	if !ok {
+		return 0, ErrorResponse{}, false
 	}
 	status, code := http.StatusForbidden, contextOutsideReachCode
 	switch ae.Reason {
 	case contextop.RefusedBothChanged:
 		if both, ok := errors.AsType[*admission.BothChangedError](err); ok {
-			return c.JSON(http.StatusConflict, ErrorResponse{Error: both.Message(), Code: venue.CodeBothChanged}), true
+			return http.StatusConflict, ErrorResponse{Error: both.Message(), Code: venue.CodeBothChanged}, true
 		}
 	case contextop.RefusedRouted:
 		code = contextPinnedNamespaceCode
@@ -212,7 +221,7 @@ func admissionRefusal(c *echo.Context, err error) (error, bool) {
 	case contextop.RefusedActor:
 		code = contextForeignActorCode
 	}
-	return c.JSON(status, ErrorResponse{Error: ae.Error(), Details: ae.Op, Code: code}), true
+	return status, ErrorResponse{Error: ae.Error(), Details: ae.Op, Code: code}, true
 }
 
 // contextOperationOrderCode answers, with status 400, a chained write whose

@@ -1,11 +1,13 @@
 package server
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/apierror"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 )
 
 // requestID returns the per-request correlation ID set by
@@ -85,6 +87,10 @@ func (s *Server) httpErrorHandler(c *echo.Context, err error) {
 	human := apierror.MessageFor(message, nil)
 	if status >= http.StatusInternalServerError {
 		human = "The server encountered an unexpected error while handling this request. Quote the reference when reporting it."
+		if errors.Is(err, sqlterms.ErrNothingImported) {
+			code = apierror.CodeNothingImported
+			human = apierror.MessageFor(code, nil)
+		}
 	}
 
 	resp := ErrorResponse{
