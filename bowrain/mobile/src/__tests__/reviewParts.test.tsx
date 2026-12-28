@@ -185,6 +185,37 @@ beforeEach(() => {
   expoRouter.router.push.mockReset();
 });
 
+describe("a workspace that accepts no changes", () => {
+  const closed = { workspace: "acme", workspace_name: "Acme", message: "" };
+
+  it("is named above both parts, with why and what the owner can do", async () => {
+    mockHome.mockResolvedValue({ ...home, readOnly: [{ ...closed, reason: "trial_ended" }] });
+    await render(withTestProviders(<ReviewInbox />));
+    const line =
+      "Acme is read-only, because its trial has ended. The owner can subscribe in Bowrain on the web.";
+    expect(await screen.findByText(line)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("review-part-translations"));
+    expect(await screen.findByTestId("inbox-content")).toBeTruthy();
+    expect(screen.getByText(line)).toBeTruthy();
+  });
+
+  it("leads to the open invoice after a failed payment", async () => {
+    mockHome.mockResolvedValue({ ...home, readOnly: [{ ...closed, reason: "payment_failed" }] });
+    await render(withTestProviders(<ReviewInbox />));
+    expect(
+      await screen.findByText(
+        "Acme is read-only, because its last payment failed. The owner can pay the open invoice in Bowrain on the web.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("has no line for an inbox that an earlier version stored", async () => {
+    await render(withTestProviders(<ReviewInbox />));
+    expect(await screen.findByTestId("inbox-context")).toBeTruthy();
+    expect(screen.queryByText(/read-only/)).toBeNull();
+  });
+});
+
 describe("the Review tab's parts", () => {
   it("opens on suggestions while one waits, each card with its rule, its place and what a keep changes", async () => {
     await render(withTestProviders(<ReviewInbox />));

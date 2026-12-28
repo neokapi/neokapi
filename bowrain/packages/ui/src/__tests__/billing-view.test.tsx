@@ -18,6 +18,8 @@ import {
   paid,
   plans,
   previewOf,
+  readOnly,
+  unsold,
 } from "../stories/billing/billingFixtures";
 
 const done = async (): Promise<PaymentOutcome> => ({ status: "done" });
@@ -49,11 +51,13 @@ function OneButtonForm({ clientSecret, onPaid }: PaymentFormProps) {
   );
 }
 
+const inTrial = overview("team", { status: "trialing", trialEndsAt: "2027-01-24T09:00:00Z" });
+
 function show(props: Partial<BillingViewProps> = {}, actions = actionsWith()) {
   const user = userEvent.setup();
   render(
     <BillingView
-      overview={overview("free")}
+      overview={inTrial}
       plans={plans}
       mode="page"
       account={account(undefined, 1)}
@@ -92,18 +96,51 @@ describe("the plan of a workspace", () => {
     expect(screen.getByText("4242")).toBeInTheDocument();
   });
 
-  it("shows how many projects a workspace on Free can have", () => {
-    show();
+  it("shows how many projects the workspace can have when the server sends a limit", () => {
+    show({ plans: { ...unsold, free_project_limit: 3 }, mode: "unsold" });
     expect(screen.getByText("Projects").nextElementSibling).toHaveTextContent("Up to 3");
   });
 
-  it.each([
-    ["on Team, which has no limit", paying(paid()), plans],
-    ["when the server sends none", {}, { ...plans, free_project_limit: undefined }],
-  ])("shows no number of projects %s", (_, props, sent) => {
-    show({ ...props, plans: sent });
+  it("shows no number of projects without a limit", () => {
+    show();
     expect(screen.getByText("Your plan")).toBeInTheDocument();
     expect(screen.queryByText("Projects")).toBeNull();
+  });
+
+  it("shows the end of the trial and what follows it", () => {
+    show();
+    const end = screen.getByText("Trial ends").nextElementSibling;
+    expect(end).toHaveTextContent("January 24, 2027");
+    expect(end).toHaveTextContent("the workspace is read-only until you subscribe");
+    expect(screen.queryByText(/Payment is not open yet/)).toBeNull();
+  });
+
+  it("shows a trial without an end while payment is closed", () => {
+    show({
+      overview: { ...overview("team", { status: "trialing" }), paymentOpen: false },
+      plans: unsold,
+      mode: "unsold",
+      account: undefined,
+    });
+    expect(
+      screen.getByText("Payment is not open yet. Until then, your trial does not end."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Trial ends")).toBeNull();
+    expect(screen.queryByText("This server sells no plans")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Buy credits" })).toBeNull();
+  });
+
+  it.each([
+    ["trial_ended", "page", "read-only until you subscribe."],
+    ["no_subscription", "member", "read-only until the owner subscribes."],
+    ["payment_failed", "page", "read-only until the open invoice is paid."],
+  ] as const)("shows what a read-only workspace needs: %s, %s", (reason, mode, text) => {
+    show({ overview: readOnly(reason), mode });
+    const plan = screen.getByText("Plan").nextElementSibling;
+    expect(plan).toHaveTextContent("No plan");
+    expect(plan).toHaveTextContent(text);
+    expect(plan).toHaveTextContent("Nothing is deleted.");
+    expect(screen.queryByRole("button", { name: "Buy credits" })).toBeNull();
   });
 
   it("shows a plan of a name that is not sold any more", () => {
@@ -140,10 +177,15 @@ describe("the editors of a workspace", () => {
     ]);
   });
 
-  it("have no effect on Free, apart from the owner", () => {
-    show({ account: account(undefined, 2), seats: editorSeats(2, { limit: 1 }) });
-    expect(reasons()[0]).not.toContain("No effect on Free");
-    expect(reasons()[1]).toContain("No effect on Free");
+  it("have no effect on a plan with one editor, apart from the owner", () => {
+    show({ overview: overview("free"), mode: "unsold", seats: editorSeats(2, { limit: 1 }) });
+    expect(reasons()[0]).not.toContain("No effect on this plan");
+    expect(reasons()[1]).toContain("No effect on this plan");
+  });
+
+  it("are not marked in a read-only workspace, where nobody can change anything", () => {
+    show({ overview: readOnly("trial_ended"), seats: editorSeats(2, { limit: 1 }) });
+    expect(reasons().join()).not.toContain("No effect");
   });
 
   it("show no project that the reader may not open", () => {

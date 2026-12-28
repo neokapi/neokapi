@@ -1,6 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
+import type { ApiAdapter } from "../api/adapter";
+
+/** What the caller may do in the workspace `ws`. */
+export const workspacePermissionsQueryOptions = (api: ApiAdapter, ws: string) =>
+  queryOptions({
+    queryKey: ["caller-permissions", ws],
+    queryFn: () => api.getWorkspacePermissions(ws),
+    enabled: !!ws,
+    staleTime: 60_000,
+  });
 
 /**
  * What the caller may do in the workspace. A page that has not read it yet, or
@@ -9,12 +19,5 @@ import { useWorkspace } from "../context/WorkspaceContext";
 export function useWorkspacePermissions() {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
-  const ws = activeWorkspace?.slug ?? "";
-
-  return useQuery({
-    queryKey: ["caller-permissions", ws],
-    queryFn: () => api.getWorkspacePermissions(ws),
-    enabled: !!ws,
-    staleTime: 60_000,
-  });
+  return useQuery(workspacePermissionsQueryOptions(api, activeWorkspace?.slug ?? ""));
 }

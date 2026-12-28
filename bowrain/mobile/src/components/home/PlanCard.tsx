@@ -51,6 +51,8 @@ export function contextScanFact(
         : t("Waits for the AI limit to reset");
     case "waiting_credits":
       return t("Waits for AI credits: this workspace has none left");
+    case "read_only":
+      return t("Waits for a subscription: this workspace is read-only");
     case "no_ai":
       return t("Waits for an AI provider: this server has none set up");
     case "waiting_push":
@@ -82,6 +84,8 @@ export function contextProposalsFact(
         : t("Term proposals wait for the AI limit to reset");
     case "waiting_credits":
       return t("Term proposals wait for AI credits: this workspace has none left");
+    case "read_only":
+      return t("Term proposals wait for a subscription: this workspace is read-only");
     case "no_ai":
       return t("Term proposals wait for an AI provider: this server has none set up");
     default:

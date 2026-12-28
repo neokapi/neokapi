@@ -409,6 +409,8 @@ function stoppedSentence(reason: string, actor: Actor): ReactNode | undefined {
       });
     case "provider_quota":
       return tx("{actor} stopped because the AI provider's quota ran out", { actor });
+    case "read_only":
+      return tx("{actor} stopped because the workspace is read-only", { actor });
     case "no_target_locales":
       return tx("{actor} stopped because the project has no target languages", { actor });
     case "needs_person":

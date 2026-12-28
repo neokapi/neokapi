@@ -24,6 +24,8 @@ import {
   CardHeader,
   CardTitle,
   useApi,
+  ReadOnlyNotice,
+  useWorkspacePermissions,
   type User,
   type Place,
   type Workspace,
@@ -92,6 +94,24 @@ function ConnectedTopBar({
       onSettings={onSettings}
       connectionState={connectivity.state}
       onRetryConnection={connectivity.retry}
+    />
+  );
+}
+
+/** Why the workspace accepts no changes, above each page, until the owner subscribes. */
+function ReadOnlyStrip({ workspace }: { workspace: Workspace }) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { data } = useWorkspacePermissions();
+  if (!data?.read_only) return null;
+  const billing = `/${workspace.slug}/settings/billing`;
+  const subscribe = () =>
+    void navigate({ to: "/$workspace/settings/billing", params: { workspace: workspace.slug } });
+  return (
+    <ReadOnlyNotice
+      reason={data.read_only.reason}
+      owner={workspace.role === "owner"}
+      onSubscribe={pathname === billing ? undefined : subscribe}
     />
   );
 }
@@ -394,7 +414,14 @@ export function WorkspaceLayout() {
                 workspaceSlug={ws}
               />
             }
-            noticeSlot={serverMode === "server" && <UsageDataPrompt />}
+            noticeSlot={
+              serverMode === "server" && (
+                <>
+                  <ReadOnlyStrip workspace={activeWorkspace} />
+                  <UsageDataPrompt />
+                </>
+              )
+            }
             contentClassName={isSelfScrollingRoute ? "overflow-hidden" : "overflow-auto"}
           >
             <StreamProvider initialStream={stream} onStreamChange={handleStreamChange}>

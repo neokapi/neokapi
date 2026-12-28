@@ -7,7 +7,7 @@ import type {
   WorkspaceEditor,
 } from "@neokapi/bowrain-client";
 import type { BillingActions } from "../../components/billing/BillingView";
-import type { BillingOverview, BillingPlansResponse } from "../../types/api";
+import type { BillingOverview, BillingPlansResponse, WorkspaceReadOnly } from "../../types/api";
 
 // The amounts are examples. The server reads the real ones from Stripe.
 
@@ -19,18 +19,6 @@ const SEAT = { price: 2000, credits: 3_000_000 };
 
 export const plans: BillingPlansResponse = {
   plans: [
-    {
-      id: "free",
-      name: "Free",
-      monthly_credits: 0,
-      max_markets: 2,
-      max_brands: 1,
-      max_editors: 1,
-      per_seat: false,
-      purchasable: false,
-      current: false,
-      price: null,
-    },
     {
       id: "team",
       name: "Team",
@@ -45,9 +33,15 @@ export const plans: BillingPlansResponse = {
       price: { amount: SEAT.price, currency: "usd" },
     },
   ],
-  free_project_limit: 3,
   credit_pack: { credits: 500_000, purchasable: true, price: { amount: 500, currency: "usd" } },
   publishable_key: "pk_test_story",
+};
+
+/** What a server that takes no payments sells. */
+export const unsold: BillingPlansResponse = {
+  plans: plans.plans.map((plan) => ({ ...plan, purchasable: false, price: null })),
+  credit_pack: { ...plans.credit_pack, purchasable: false, price: null },
+  publishable_key: "",
 };
 
 export const card = { brand: "visa", last4: "4242", expMonth: 4, expYear: 2030 };
@@ -104,7 +98,13 @@ export function overview(
     },
     spendableCredits: total === 0 ? 140_000 : total * 0.65,
     stripeSubscriptionId: plan === "free" || trial ? undefined : "sub_1",
+    paymentOpen: true,
   };
+}
+
+/** The page of a workspace that accepts no changes, for `reason`. */
+export function readOnly(reason: WorkspaceReadOnly["reason"]): BillingOverview {
+  return { ...overview("free"), readOnly: { reason, message: "" } };
 }
 
 /** A subscription to Team. The next payment has 25 percent VAT in it. */

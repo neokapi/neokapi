@@ -63,6 +63,8 @@ function ScanWaiting({
     }
     case "waiting_credits":
       return <p>The scan for terms waits for AI credits: this workspace has none left.</p>;
+    case "read_only":
+      return <p>The scan for terms waits for a subscription: this workspace is read-only.</p>;
     case "no_ai":
       return <p>The scan for terms waits for an AI provider: this server has none set up.</p>;
     default:
@@ -97,6 +99,8 @@ function ProposalsState({
     }
     case "waiting_credits":
       return <p>Term proposals wait for AI credits: this workspace has none left.</p>;
+    case "read_only":
+      return <p>Term proposals wait for a subscription: this workspace is read-only.</p>;
     case "no_ai":
       return <p>Term proposals wait for an AI provider: this server has none set up.</p>;
   }

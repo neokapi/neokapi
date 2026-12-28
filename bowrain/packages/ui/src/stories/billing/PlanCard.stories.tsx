@@ -12,18 +12,6 @@ const meta: Meta<typeof PlanCard> = {
 export default meta;
 type Story = StoryObj<typeof PlanCard>;
 
-const free = {
-  plan: "free" as const,
-  name: "Free",
-  price: "$0",
-  credits: "200K trial credits, once for each account",
-  features: [
-    { label: "One editor, the owner", included: true },
-    { label: "Your own AI key", included: true },
-    { label: "Git connectors", included: false },
-  ],
-};
-
 const team = {
   plan: "team" as const,
   name: "Team",
@@ -51,10 +39,6 @@ const enterprise = {
   ],
 };
 
-export const Free: Story = {
-  args: { ...free, description: "For one person who sets the voice and the terms" },
-};
-
 export const TeamRecommended: Story = {
   args: { ...team, description: "For teams with one editor or more", recommended: true },
 };
@@ -67,8 +51,7 @@ export const CurrentPlan: Story = { args: { ...team, current: true } };
 
 export const AllPlans: Story = {
   render: () => (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16, maxWidth: 900 }}>
-      <PlanCard {...free} />
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 16, maxWidth: 640 }}>
       <PlanCard {...team} recommended />
       <PlanCard {...enterprise} />
     </div>

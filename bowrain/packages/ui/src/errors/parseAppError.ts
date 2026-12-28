@@ -188,8 +188,8 @@ function bothChangedError(both: BothChanged, err: ApiError): AppError {
   };
 }
 
-/** A change in a workspace whose trial or subscription has ended. */
-function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
+/** Why a workspace accepts no changes, and what its owner can do. */
+export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
   switch (obj.reason) {
     case "trial_ended":
       return {
