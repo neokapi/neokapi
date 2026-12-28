@@ -34,6 +34,11 @@ Open **Context**, then **Terms**. All projects of a workspace share one list.
 | **Forbidden** | Must not be used |
 | **Proposed** | Nobody has approved it yet |
 
+A translation with a forbidden word fails its checks. A deprecated word only reports: the
+card in **Review** shows it, and the translation can still be approved. Both apply in the
+regions of a language too, so a word that is forbidden in French is also forbidden in
+Canadian French.
+
 A name that stays the same everywhere is marked **Do not translate**, and needs no word
 in any language.
 
@@ -164,6 +169,9 @@ The import leaves a concept alone, and lists the row with the reason, when:
 To change concepts that are already in the workspace, export the terms as JSON, edit the
 file and import it back. A concept someone changed after the export is listed and keeps
 the change.
+
+After an import, Bowrain checks the approved translations against the concepts it wrote,
+as after an edit. One that has a word the import forbids goes back to **Review**.
 
 </details>
 

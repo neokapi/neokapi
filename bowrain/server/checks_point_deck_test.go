@@ -92,21 +92,23 @@ func assertOneVerdict(ctx context.Context, t *testing.T, srv *Server, proj *plat
 // that fails needs the desk.
 func TestReviewDeck_ARuleThatOnlyReports(t *testing.T) {
 	for name, tc := range map[string]struct {
+		status   model.TermStatus
 		advisory bool
 		group    reviewdeck.DeckGroup
 		failing  int
 		standing platstore.TermCompliance
 		note     string
 	}{
-		"a forbidden word": {false, reviewdeck.DeckDesk, 1, platstore.TermComplianceViolation, "uses a term the terms store rejects, or misses one it requires"},
-		"an advisory word": {true, reviewdeck.DeckCloser, 0, platstore.TermComplianceCompliant, `"dings" is not to be used in nb; use "duppeditt"`},
+		"a forbidden word": {model.TermForbidden, false, reviewdeck.DeckDesk, 1, platstore.TermComplianceViolation, "uses a term the terms store rejects, or misses one it requires"},
+		"an advisory word": {model.TermForbidden, true, reviewdeck.DeckCloser, 0, platstore.TermComplianceCompliant, `"dings" is not to be used in nb; use "duppeditt"`},
+		"a retired term":   {model.TermDeprecated, false, reviewdeck.DeckCloser, 0, platstore.TermComplianceCompliant, `"dings" is retired in nb; use "duppeditt"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tb := terms.NewInMemoryStore()
 			require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-dings", Advisory: tc.advisory, Terms: []termtypes.Term{
 				{Text: "gadget", Locale: "en", Status: model.TermPreferred},
 				{Text: "duppeditt", Locale: "nb", Status: model.TermPreferred},
-				{Text: "dings", Locale: "nb", Status: model.TermForbidden},
+				{Text: "dings", Locale: "nb", Status: tc.status},
 			}}))
 			b := model.NewBlock("b1", "The key is a chip.")
 			b.Translatable = true
@@ -122,11 +124,11 @@ func TestReviewDeck_ARuleThatOnlyReports(t *testing.T) {
 			assert.Equal(t, tc.standing, facts.TermCompliance)
 			require.Len(t, facts.Rules, 1)
 			assert.Equal(t, "dings", facts.Rules[0].Subject)
-			assert.Equal(t, !tc.advisory, facts.Rules[0].Fails)
+			assert.Equal(t, tc.failing > 0, facts.Rules[0].Fails)
 
 			gate := newTermGate("en", termSnapshot{terms: tb})
 			assert.Equal(t, []deckNote{{Kind: "term", Text: tc.note}}, (&Server{}).deckNotes(t.Context(), b, "a.txt", "nb", facts, gate, &platstore.Project{}, nil))
-			assert.Equal(t, tc.advisory, blockApproveBlocker(t.Context(), b, "a.txt", "nb", gate) == approveBlockerNone,
+			assert.Equal(t, tc.failing == 0, blockApproveBlocker(t.Context(), b, "a.txt", "nb", gate) == approveBlockerNone,
 				"a rule that only reports keeps no translation from automatic approval")
 		})
 	}

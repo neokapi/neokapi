@@ -15,8 +15,8 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
-	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -44,11 +44,9 @@ const reviewRecheckGroup = "review-recheck"
 
 // recheckOracle reports whether an established block's target for tgtLoc now
 // violates a governed change and must be pulled back. It receives the whole
-// stored block and the project's source locale. The presence direction reads
-// only the target text. The absence direction also needs the source text and
-// its locale, to know that the concept is used and which rendering it
-// mandates.
-type recheckOracle func(sb *venue.StoredBlock, srcLoc, tgtLoc model.LocaleID) bool
+// stored block: the presence direction reads only the target text, and the
+// absence direction also the source text, which uses the concept or does not.
+type recheckOracle func(sb *venue.StoredBlock, tgtLoc model.LocaleID) (bool, error)
 
 // subscribeReviewRecheck wires the re-check: a durable consumer group that
 // reacts to
@@ -67,13 +65,15 @@ type recheckOracle func(sb *venue.StoredBlock, srcLoc, tgtLoc model.LocaleID) bo
 //
 // One re-check answers for a burst of concept events (recheckQueue). The queue
 // hears each concept event from a fan-out subscription as it is published, so
-// the group's first delivery of a burst checks every concept in it.
+// the group's first delivery of a burst checks every concept in it, also when
+// they are written one after another, as an import does.
 func (s *Server) subscribeReviewRecheck() {
 	if s.EventBus == nil {
 		return
 	}
 	if s.recheckQueue == nil {
 		s.recheckQueue = newRecheckQueue()
+		s.recheckQueue.quiet, s.recheckQueue.sleep = recheckQuiet, s.stopping.sleep
 	}
 	s.EventBus.SubscribeAll(s.recheckQueue.note)
 	s.EventBus.SubscribeGroup(reviewRecheckGroup, s.handleReviewRecheckEvent)
@@ -102,15 +102,9 @@ func (s *Server) handleReviewRecheckEvent(ev platev.Event) error {
 		if s.recheckQueue == nil {
 			return s.recheckConceptViolations(ctx, ev.WorkspaceID, []string{conceptID}, ev.Actor)
 		}
-		covered, batch := s.recheckQueue.take(ev, ev.WorkspaceID, conceptID)
-		if covered {
-			return nil // a completed recheck already checked this change
-		}
-		if err := s.recheckConceptViolations(ctx, ev.WorkspaceID, batch.concepts, ev.Actor); err != nil {
-			return err
-		}
-		s.recheckQueue.cover(batch)
-		return nil
+		return s.recheckQueue.run(ev, ev.WorkspaceID, conceptID, func(concepts []string) error {
+			return s.recheckConceptViolations(ctx, ev.WorkspaceID, concepts, ev.Actor)
+		})
 	case EventVoiceRulePromoted, EventVoiceRuleAutoPromoted:
 		// Brand rule events stash the workspace id on ProjectID and the promoted
 		// term on Data["term"] (publishVoiceRuleEvent); WorkspaceID wins if a future
@@ -133,104 +127,98 @@ func (s *Server) handleReviewRecheckEvent(ev platev.Event) error {
 // recheckConceptViolations re-checks the workspace's established targets
 // against the changed concepts, in one pass over each project. A target that
 // violates any of them in either direction is demoted and its locale returned
-// to review. The oracle is the concept usage approach
-// (knowledge.Engine.ConceptUsage): a terms store holding one concept, matched
-// with LookupAll.
+// to review.
+//
+// The rules are those of the ship check (projectTermGate): the terms that apply in
+// the project, together with the rules its recipe declares. Each target is looked up
+// in them once, however many concepts changed, and it is pulled back when a rule it
+// breaks is one of a changed concept (changedTerms). So a target that breaks only
+// an older rule stays approved. No voice profile applies to a concept change.
 func (s *Server) recheckConceptViolations(ctx context.Context, wsID string, conceptIDs []string, actor string) error {
-	tb, err := s.workspaceTermsByID(ctx, wsID)
-	if err != nil || tb == nil {
-		slog.WarnContext(ctx, "review recheck: workspace terms unavailable", "workspace", wsID, "error", err)
-		if err == nil {
-			err = fmt.Errorf("no terms store for workspace %s", wsID)
-		}
-		return err
-	}
-	// A target can violate a concept that carries a forbidden or competitor term
-	// (by presence) or a preferred or approved term (by absence). A concept with
-	// neither, such as one whose definition changed, cannot be violated. Nor can
-	// a concept deleted between the event and this read.
-	type checked struct {
-		concept termtypes.Concept
-		// A terms store holding only this concept, as ConceptUsage uses
-		// behind GET /concepts/:cid/blast-radius, so a target that trips only
-		// an older, unrelated term is not swept up.
-		tb terms.Terminology
-	}
-	var changed []checked
-	for _, conceptID := range conceptIDs {
-		concept, ok, err := tb.GetConcept(ctx, conceptID)
+	oracleFor := func(proj *platstore.Project) (recheckOracle, error) {
+		gate, err := s.projectTermGate(ctx, proj, wsID)
 		if err != nil {
-			return fmt.Errorf("read concept %s: %w", conceptID, err)
+			return nil, err
 		}
-		if !ok || (!conceptHasForbiddenTerm(concept) && !conceptHasMandatedTerm(concept)) {
+		changed := changedTermsIn(gate.concepts, conceptIDs)
+		if changed == nil {
+			return nil, nil
+		}
+		return func(sb *venue.StoredBlock, tgtLoc model.LocaleID) (bool, error) {
+			// Terms are checked only in a language they govern (conceptsGovern).
+			if !gate.snapshotGoverns(tgtLoc) {
+				return false, nil
+			}
+			avoided, missed, err := jobs.BrokenTermRules(ctx, sb.Block, gate.tb, gate.mandatedCheck(tgtLoc))
+			return changed.broken(tgtLoc, avoided, missed), err
+		}, nil
+	}
+	return s.recheckWorkspaceTargets(ctx, wsID, conceptsReason(conceptIDs), oracleFor, actor)
+}
+
+// reasonConcepts is the most concepts the log lists by id for one re-check.
+const reasonConcepts = 5
+
+// conceptsReason is what the log shows as the reason of a re-check: the changed
+// concepts, or their number when there are many, as after an import.
+func conceptsReason(ids []string) string {
+	if len(ids) > reasonConcepts {
+		return fmt.Sprintf("%d concepts", len(ids))
+	}
+	return "concept:" + strings.Join(ids, ",")
+}
+
+// changedTerms are the changed concepts that apply in one project, by what a
+// broken rule shows of its concept.
+type changedTerms struct {
+	ids map[string]bool
+	// avoided are the words to avoid of these concepts, in lower case, for each
+	// language. A lookup reports a word that two concepts avoid once, for one of
+	// them, and that can be a concept that did not change.
+	avoided map[model.LocaleID]map[string]bool
+}
+
+// changedTermsIn returns the concepts of a project's terms that are in ids. It is
+// nil when none of them has a term that a target can violate: a forbidden or
+// competitor term by presence, or a preferred or approved one by absence. A concept
+// that was deleted, or that does not apply in the project, is not among them.
+func changedTermsIn(concepts []termtypes.Concept, ids []string) *changedTerms {
+	wanted := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		wanted[id] = true
+	}
+	c := changedTerms{ids: map[string]bool{}, avoided: map[model.LocaleID]map[string]bool{}}
+	for _, concept := range concepts {
+		if !wanted[concept.ID] || (!conceptHasForbiddenTerm(concept) && !conceptHasMandatedTerm(concept)) {
 			continue
 		}
-		cTB := terms.NewInMemoryStore()
-		if err := cTB.AddConcept(ctx, concept); err != nil {
-			return fmt.Errorf("build single-concept terms: %w", err)
+		c.ids[concept.ID] = true
+		for _, t := range concept.Terms {
+			// An advisory concept only reports, so its words take back no approval.
+			if concept.Advisory || (t.Status != model.TermForbidden && !t.CompetitorTerm) {
+				continue
+			}
+			if c.avoided[t.Locale] == nil {
+				c.avoided[t.Locale] = map[string]bool{}
+			}
+			c.avoided[t.Locale][strings.ToLower(t.Text)] = true
 		}
-		changed = append(changed, checked{concept: concept, tb: cTB})
 	}
-	if len(changed) == 0 {
+	if len(c.ids) == 0 {
 		return nil
 	}
-	// A target violates a concept when blockTermCompliance, against a store
-	// holding only that concept, says so: the predicate the ship gate and bulk
-	// approve-passing use. No voice profile applies to a concept change.
-	// Demoting a target that violates any changed concept is what checking the
-	// concepts one after another would do.
-	//
-	// A target is re-checked only in a locale the workspace terms govern
-	// (terms.RuleForConcept), and a project only against the concepts that
-	// apply in it (termscope.AppliesIn).
-	workspaceConcepts, err := tb.Concepts(ctx)
-	if err != nil {
-		return fmt.Errorf("read workspace concepts: %w", err)
-	}
-	oracleFor := func(proj *platstore.Project) recheckOracle {
-		var applies []terms.Terminology
-		for _, c := range changed {
-			if termscope.AppliesIn(c.concept, proj.ID) {
-				applies = append(applies, c.tb)
-			}
-		}
-		if len(applies) == 0 {
-			return nil
-		}
-		projectConcepts := termscope.Filter(workspaceConcepts, proj.ID)
-		governs := map[[2]model.LocaleID]bool{}
-		governed := func(srcLoc, tgtLoc model.LocaleID) bool {
-			key := [2]model.LocaleID{srcLoc, tgtLoc}
-			if g, ok := governs[key]; ok {
-				return g
-			}
-			g := false
-			for i := range projectConcepts {
-				if _, ok := terms.RuleForConcept(projectConcepts[i], srcLoc, tgtLoc); ok {
-					g = true
-					break
-				}
-			}
-			governs[key] = g
-			return g
-		}
-		return func(sb *venue.StoredBlock, srcLoc, tgtLoc model.LocaleID) bool {
-			if !governed(srcLoc, tgtLoc) {
-				return false
-			}
-			for _, cTB := range applies {
-				if blockTermCompliance(ctx, sb.Block, srcLoc, tgtLoc, cTB, nil) == platstore.TermComplianceViolation {
-					return true
-				}
-			}
-			return false
-		}
-	}
-	ids := make([]string, 0, len(changed))
-	for _, c := range changed {
-		ids = append(ids, c.concept.ID)
-	}
-	return s.recheckWorkspaceTargets(ctx, wsID, "concept:"+strings.Join(ids, ","), oracleFor, actor)
+	return &c
+}
+
+// broken reports whether one of the rules that a target in tgtLoc breaks
+// (jobs.BrokenTermRules) is a rule of a changed concept.
+func (c *changedTerms) broken(tgtLoc model.LocaleID, avoided []platstore.RuleTally, missed []coreprofile.TermRule) bool {
+	return slices.ContainsFunc(missed, func(r coreprofile.TermRule) bool { return c.ids[r.ConceptID] }) ||
+		slices.ContainsFunc(avoided, func(r platstore.RuleTally) bool {
+			return c.ids[r.ConceptID] || slices.ContainsFunc(terms.LookupLocales(tgtLoc), func(l model.LocaleID) bool {
+				return c.avoided[l][strings.ToLower(r.Subject)]
+			})
+		})
 }
 
 // recheckRuleViolations re-checks existing established targets against a
@@ -246,12 +234,10 @@ func (s *Server) recheckRuleViolations(ctx context.Context, wsID, profileID, ter
 	slug := s.workspaceSlug(ctx, "", wsID)
 	// The rules are read per project: a term limited to some projects of the
 	// workspace (termscope) re-checks only those.
-	var readErr error
-	oracleFor := func(proj *platstore.Project) recheckOracle {
+	oracleFor := func(proj *platstore.Project) (recheckOracle, error) {
 		rules, err := s.workspaceWordRules(ctx, slug, proj.ID, "")
 		if err != nil {
-			readErr = fmt.Errorf("read the word rules of workspace %s: %w", wsID, err)
-			return nil
+			return nil, fmt.Errorf("read the word rules of workspace %s: %w", wsID, err)
 		}
 		var promoted []coreprofile.TermRule
 		for _, r := range rules {
@@ -261,15 +247,14 @@ func (s *Server) recheckRuleViolations(ctx context.Context, wsID, profileID, ter
 			}
 		}
 		if len(promoted) == 0 {
-			return nil
+			return nil, nil
 		}
 		sets := voicescope.WordRuleSets(promoted)
-		return func(sb *venue.StoredBlock, _, tgtLoc model.LocaleID) bool {
-			return targetUsesRules(sets, sb.Block, tgtLoc)
-		}
+		return func(sb *venue.StoredBlock, tgtLoc model.LocaleID) (bool, error) {
+			return targetUsesRules(sets, sb.Block, tgtLoc), nil
+		}, nil
 	}
-	err := s.recheckWorkspaceTargets(ctx, wsID, "rule:"+profileID+":"+lowerTerm, oracleFor, actor)
-	return errors.Join(readErr, err)
+	return s.recheckWorkspaceTargets(ctx, wsID, "rule:"+profileID+":"+lowerTerm, oracleFor, actor)
 }
 
 // targetUsesRules reports whether the block's target in tgtLoc uses a term the
@@ -287,7 +272,7 @@ func targetUsesRules(sets []coreprofile.TermRuleSet, b *model.Block, tgtLoc mode
 // The scan is bounded to each project's "main" stream (the same bound the
 // dashboard ship-state pass and ConceptUsage's default walk apply); non-governed
 // projects are skipped because they have no review queue to pull work back into.
-func (s *Server) recheckWorkspaceTargets(ctx context.Context, wsID, reason string, oracleFor func(*platstore.Project) recheckOracle, actor string) error {
+func (s *Server) recheckWorkspaceTargets(ctx context.Context, wsID, reason string, oracleFor func(*platstore.Project) (recheckOracle, error), actor string) error {
 	if s.ContentStore == nil {
 		return nil
 	}
@@ -307,7 +292,11 @@ func (s *Server) recheckWorkspaceTargets(ctx context.Context, wsID, reason strin
 		if !workflowReviewEnabled(proj) {
 			continue
 		}
-		violates := oracleFor(proj)
+		violates, err := oracleFor(proj)
+		if err != nil {
+			failed = append(failed, fmt.Errorf("project %s: %w", proj.ID, err))
+			continue
+		}
 		if violates == nil {
 			continue
 		}
@@ -352,7 +341,9 @@ func (s *Server) recheckProjectTargets(ctx context.Context, proj *platstore.Proj
 					if strings.TrimSpace(sb.Block.TargetText(loc)) == "" {
 						continue
 					}
-					if !violates(sb, proj.DefaultSourceLanguage, loc) {
+					if back, err := violates(sb, loc); err != nil {
+						return err
+					} else if !back {
 						continue // still conforms
 					}
 					// Demote to draft, as a decide reject does (applyBlockReview):

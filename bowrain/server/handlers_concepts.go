@@ -1272,7 +1272,10 @@ func (s *Server) importConcepts(c *echo.Context, tb sqlterms.Store, rows []terms
 			return serverErr(c, err)
 		}
 	}
+	wrote, done := s.conceptsImported(c)
+	src.Wrote = wrote
 	report, err := sqlterms.ImportRows(ctx, tb, rows, src)
+	done()
 	if err != nil {
 		return serverErr(c, err)
 	}

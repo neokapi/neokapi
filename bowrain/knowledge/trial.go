@@ -199,7 +199,7 @@ func diffFindings(ctx context.Context, before, after terms.Terminology, locale m
 // across the two graphs.
 func forbiddenTerms(ctx context.Context, tb terms.Terminology, locale model.LocaleID, text string) (map[conceptTerm]TrialFinding, error) {
 	out := map[conceptTerm]TrialFinding{}
-	matches, err := tb.LookupAll(ctx, text, terms.LookupOptions{SourceLocale: locale})
+	matches, err := lookupIn(ctx, tb, locale, text)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func forbiddenTerms(ctx context.Context, tb terms.Terminology, locale model.Loca
 			Kind:        "term",
 			Rule:        m.Term.Text,
 			ConceptID:   m.Concept.ID,
-			Replacement: resolveReplacement(ctx, tb, m.Concept, locale),
+			Replacement: resolveReplacement(ctx, tb, m.Concept, m.Term.Locale),
 		}
 	}
 	return out, nil

@@ -92,7 +92,6 @@ var conceptWriters = map[string]conceptWriter{
 	"knowledge.WordsOp":                           {writerCopy, "TestEveryConceptWriterIsListed"},
 	"knowledge.(*Engine).seedConcept":             {writerCopy, "TestEveryConceptWriterIsListed"},
 	"knowledge.(*Engine).ConceptUsage":            {writerCopy, "TestEveryConceptWriterIsListed"},
-	"server.(*Server).recheckConceptViolations":   {writerCopy, "TestEveryConceptWriterIsListed"},
 	"jobs.termsInMemory":                          {writerCopy, "TestEveryConceptWriterIsListed"},
 }
 
