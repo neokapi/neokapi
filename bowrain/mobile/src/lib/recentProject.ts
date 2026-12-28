@@ -1,15 +1,14 @@
 // The project the person last opened, which Activity, Content and Context show until
 // they pick another. Kept on the device; signing out forgets it.
-import Storage from "expo-sqlite/kv-store";
 import { useSyncExternalStore } from "react";
+
+import { RECENT_PROJECT_KEY as KEY, savedData } from "./savedData";
 
 export interface RecentProject {
   ws: string;
   project: string;
   name?: string;
 }
-
-const KEY = "bowrain.recent-project";
 
 let current: RecentProject | null = null;
 const listeners = new Set<() => void>();
@@ -36,7 +35,7 @@ export function parseRecentProject(raw: string | null): RecentProject | null {
  */
 export function loadRecentProject(): void {
   try {
-    current = parseRecentProject(Storage.getItemSync(KEY));
+    current = parseRecentProject(savedData.getItemSync(KEY));
   } catch {
     current = null;
   }
@@ -61,7 +60,7 @@ export function setRecentProject(project: RecentProject | null): void {
   }
   current = next;
   emit();
-  const write = next ? Storage.setItem(KEY, JSON.stringify(next)) : Storage.removeItem(KEY);
+  const write = next ? savedData.setItem(KEY, JSON.stringify(next)) : savedData.removeItem(KEY);
   void write.catch(() => undefined);
 }
 

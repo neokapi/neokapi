@@ -40,6 +40,13 @@ import { readCallback } from "./callback";
 import { authRedirectPath, defaultServerUrl, signedOutRedirectUri } from "./config";
 import { createPkce } from "./pkce";
 import { serverReach } from "./reachability";
+import {
+  closeSavedData,
+  endSavedData,
+  hasEndedSession,
+  keysOfSession,
+  startSavedData,
+} from "./savedData";
 import { loadServerChoice } from "./serverChoice";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -79,18 +86,21 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+const deleteSession = () => SecureStore.deleteItemAsync(SESSION_KEY);
+
 async function loadSession(): Promise<Session | null> {
   try {
+    // The session ended in the last run, and the app closed before it was deleted.
+    if (hasEndedSession()) await endSavedData([], deleteSession);
     const raw = await SecureStore.getItemAsync(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as Session) : null;
+    if (raw) return JSON.parse(raw) as Session;
   } catch {
-    return null;
+    // Without a session that can be read, the person signs in again.
   }
-}
-
-async function saveSession(s: Session | null): Promise<void> {
-  if (s) await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(s));
-  else await SecureStore.deleteItemAsync(SESSION_KEY);
+  // Nothing of an earlier session is read or kept, except the decisions that
+  // wait for their person.
+  closeSavedData(keysOfSession(null, false));
+  return null;
 }
 
 /** How often the account of an unconfirmed session is asked for again. */
@@ -109,23 +119,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ended, setEnded] = useState<SessionEnd | null>(null);
   const [run, setRun] = useState(0);
   const sessionRef = useRef<Session | null>(null);
+  /** The session that ended last, until the next one starts. */
+  const endedRef = useRef<Session | null>(null);
+  /** The last save of the session. Its deletion waits for it, so that it stays deleted. */
+  const saving = useRef<Promise<void>>(Promise.resolve());
   const refreshing = useRef<Promise<string | null> | null>(null);
   const signingOut = useRef<Promise<void> | null>(null);
   const serverUrl = session?.serverUrl;
 
-  const update = useCallback(async (s: Session | null) => {
+  const update = useCallback(async (s: Session) => {
     sessionRef.current = s;
     setSession(s);
-    await saveSession(s);
+    saving.current = SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(s));
+    await saving.current;
   }, []);
 
-  const end = useCallback(
-    async (how: SessionEnd) => {
-      setEnded(how);
-      await update(null);
-    },
-    [update],
-  );
+  const end = useCallback(async (how: SessionEnd) => {
+    // The server can end the session while the person signs out, and the
+    // sign-out that follows is for that session.
+    const who = sessionRef.current ?? endedRef.current;
+    const saved = endSavedData(keysOfSession(who, how === "signed_out"), async () => {
+      await saving.current.catch(() => undefined);
+      await deleteSession();
+    });
+    endedRef.current = who;
+    sessionRef.current = null;
+    setEnded(how);
+    setSession(null);
+    await saved;
+  }, []);
 
   useEffect(() => {
     void Promise.all([loadSession(), loadServerChoice()]).then(([s]) => {
@@ -245,6 +267,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch {
         // The session stands without it, and the account is asked for again.
       }
+      await startSavedData();
+      endedRef.current = null;
       setEnded(null);
       setRun((n) => n + 1);
       await update(next);

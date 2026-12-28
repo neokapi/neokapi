@@ -4,6 +4,7 @@
 const mockStore = new Map<string, string>();
 
 jest.mock("expo-secure-store", () => ({
+  getItem: (k: string) => mockStore.get(`secure:${k}`) ?? null,
   getItemAsync: async (k: string) => mockStore.get(`secure:${k}`) ?? null,
   setItemAsync: async (k: string, v: string) => void mockStore.set(`secure:${k}`, v),
   deleteItemAsync: async (k: string) => void mockStore.delete(`secure:${k}`),
