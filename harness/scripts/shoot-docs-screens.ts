@@ -4,6 +4,7 @@
  *
  *   vpx tsx scripts/shoot-docs-screens.ts bowrain <out-root>
  *   vpx tsx scripts/shoot-docs-screens.ts desktop <out-root> [--storybook <url>]
+ *   vpx tsx scripts/shoot-docs-screens.ts app <out-root> [--page <url>]
  *
  * `bowrain` drives the Bowrain web app on the local stack (`make -C bowrain
  * stack-up-web`, then `make -C harness seed`) as the seeded owner and writes
@@ -15,9 +16,15 @@
  * kapi-storybook-build`) on a free local port. The docs set lives in
  * `web/static/img/desktop`.
  *
- * Every shot is 1360x900 CSS pixels at device scale factor 2, cropped to the
- * screen's content at full width, taken once data has loaded, with animations
- * and the caret disabled. The CDN publish targets (`make publish-cdn-images`,
+ * `app` drives Kapi Desktop itself: its page on its real backend, with the
+ * sample projects open in a throwaway home folder. The runbook
+ * (`docs/internals/regenerating-docs-assets.md`) lists how to start it.
+ * `--page` is the page's address, `http://localhost:5174/real.html` without it.
+ * It writes to the same folder as `desktop`.
+ *
+ * A shot is 1360x900 CSS pixels unless it sets its own size, at device scale
+ * factor 2, cropped to the screen's content at full width, taken once data has
+ * loaded, with animations and the caret disabled. The CDN publish targets (`make publish-cdn-images`,
  * `make publish-cdn-bowrain-images`) upload the results; this script only
  * writes files.
  */
@@ -93,16 +100,17 @@ async function waitSettled(page: Page, what: string, timeout = 20_000): Promise<
 /** Shoot the full width of the viewport from the top of `selector` to its
  *  bottom, clipped to the viewport. */
 async function shoot(page: Page, file: string, selector?: string): Promise<{ w: number; h: number }> {
+  const { width, height } = page.viewportSize() ?? { width: WIDTH, height: HEIGHT };
   let top = 0;
-  let bottom = HEIGHT;
+  let bottom = height;
   if (selector) {
     const box = await page.locator(selector).first().boundingBox();
     if (!box) throw new Error(`${path.basename(file)}: nothing matches ${selector}`);
     top = Math.max(0, Math.floor(box.y));
-    bottom = Math.min(HEIGHT, Math.ceil(box.y + box.height));
+    bottom = Math.min(height, Math.ceil(box.y + box.height));
     if (bottom - top < 100) {
       top = 0;
-      bottom = HEIGHT;
+      bottom = height;
     }
   }
   // No pointer, no hover and no focus ring in a docs image.
@@ -111,11 +119,11 @@ async function shoot(page: Page, file: string, selector?: string): Promise<{ w: 
   fs.mkdirSync(path.dirname(file), { recursive: true });
   await page.screenshot({
     path: file,
-    clip: { x: 0, y: top, width: WIDTH, height: bottom - top },
+    clip: { x: 0, y: top, width, height: bottom - top },
     animations: "disabled",
     caret: "hide",
   });
-  const size = { w: WIDTH * SCALE, h: (bottom - top) * SCALE };
+  const size = { w: width * SCALE, h: (bottom - top) * SCALE };
   console.log(`  ✓ ${path.relative(REPO_ROOT, file)} (${size.w}x${size.h})`);
   return size;
 }
@@ -151,13 +159,10 @@ type DesktopShot = {
 
 const DESKTOP_SHOTS: DesktopShot[] = [
   { name: "open", story: "components-openscreen--recent-folders", marker: '[data-slot="open-screen"]' },
-  { name: "overview", story: "pages-overviewpage--something-waits", marker: '[data-slot="needs-you"]' },
   { name: "decide", story: "components-contexthub--whats-new", heading: / · Decide$/ },
   { name: "reader", story: "project-screens-reader--findings-with-fixes", marker: '[data-slot="reader-blocks"]' },
   { name: "rules", story: "project-screens-rules--kept-by", marker: '[data-slot="kept-rules"]' },
-  { name: "assistants", story: "components-contexthub--assistants", heading: "Assistants" },
   { name: "share", story: "components-contexthub--share", heading: "Share", marker: '[data-slot="share-ladder"]' },
-  { name: "languages", story: "pages-reviewsetuppage--source-only", marker: '[data-slot="review-setup-page"]' },
   { name: "review", story: "project-reviewpage--queue", heading: "Review", marker: '[data-slot="review-actions"]' },
   {
     name: "context-home",
@@ -263,6 +268,128 @@ async function shootDesktop(outRoot: string, storybookUrl?: string, only?: strin
   }
 }
 
+// ── Kapi Desktop, the app on its real backend ────────────────────────────────
+
+/** A picture of the app: the project's tab, the way to the screen, and what
+ *  the screen must show. The window has the size of the picture. A narrow one
+ *  keeps the text readable at the width of a docs page. */
+type AppShot = {
+  name: string;
+  project: string;
+  open: (page: Page) => Promise<void>;
+  /** Every one of these must be visible. */
+  shows: string[];
+  width: number;
+  height: number;
+};
+
+/** Click an entry of the app's sidebar. */
+const sidebar = (page: Page, name: string) =>
+  page.locator("[data-slot='sidebar-item']", { hasText: name }).first().click();
+
+/** Click a tab under the title bar, such as Languages. */
+const subTab = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).first().click();
+
+const APP_SHOTS: AppShot[] = [
+  {
+    name: "project-home",
+    project: "KapiMart",
+    open: (page) => sidebar(page, "Home"),
+    shows: [
+      "text=Last read",
+      "[data-slot='needs-you']",
+      "text=/\\d+ failing/",
+      "[data-slot='overview-counts'] >> text=findings",
+      "text=Not shipping yet",
+    ],
+    width: 1180,
+    height: 900,
+  },
+  {
+    name: "languages-to-translate",
+    project: "compass",
+    open: async (page) => {
+      await sidebar(page, "Content");
+      await subTab(page, "Languages");
+    },
+    // On a Claude subscription, the run line has no estimate of the tokens.
+    shows: [
+      "text=blocks to translate",
+      "text=waiting for review",
+      "text=/\\d+ blocks recycled/",
+      "[data-slot='hero-subscription']",
+    ],
+    width: 1080,
+    height: 356,
+  },
+  {
+    name: "assistants-connected",
+    project: "compass",
+    open: async (page) => {
+      await sidebar(page, "Settings");
+      await subTab(page, "Assistants");
+    },
+    shows: [
+      "[data-host='claude-code'][data-connected]:not([data-outdated])",
+      "[data-host='cursor'][data-connected]",
+      "[data-host='claude-desktop'] [data-slot='assistant-host-connect']",
+    ],
+    width: 1080,
+    height: 700,
+  },
+  {
+    name: "atlas-nordics",
+    project: "KapiMart",
+    open: async (page) => {
+      await sidebar(page, "Context");
+      await subTab(page, "Explore");
+      await page.getByRole("button", { name: "Open the atlas" }).click();
+      await page.getByRole("tab", { name: "Map", exact: true }).click();
+    },
+    shows: ["text=Across this map", "text=Norway >> visible=true"],
+    width: 1180,
+    height: 1060,
+  },
+];
+
+async function shootApp(outRoot: string, url: string, only?: string[]): Promise<void> {
+  const shots = only?.length ? APP_SHOTS.filter((s) => only.includes(s.name)) : APP_SHOTS;
+  const browser = await chromium.launch();
+  try {
+    for (const theme of THEMES) {
+      for (const shot of shots) {
+        const context = await newContext(browser, theme);
+        const page = await context.newPage();
+        await page.setViewportSize({ width: shot.width, height: shot.height });
+        await page.goto(url, { waitUntil: "load" });
+        // The app opens the project it showed last. A click before that is
+        // lost, so the project's page has to be there first.
+        const home = page.locator("[data-slot='overview']");
+        await home.waitFor({ timeout: 60_000 });
+        await page.locator("[role='tab']", { hasText: shot.project }).first().click();
+        await home.locator("h1", { hasText: shot.project }).waitFor({ timeout: 60_000 });
+        await shot.open(page);
+        for (const selector of shot.shows) {
+          await page
+            .locator(selector)
+            .first()
+            .waitFor({ timeout: 60_000 })
+            .catch(async () => {
+              const seen = path.join(os.tmpdir(), `shoot-docs-screens-${shot.name}-${theme}.png`);
+              await page.screenshot({ path: seen });
+              throw new Error(`${shot.name}: nothing visible matches ${selector}; the screen is in ${seen}`);
+            });
+        }
+        await waitSettled(page, shot.name, 60_000);
+        await shoot(page, path.join(outRoot, theme, `${shot.name}.png`));
+        await context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
 // ── Bowrain web app, on the local stack ──────────────────────────────────────
 
 const BASE = () => process.env.BOWRAIN_BACKEND_URL || "http://localhost:8080";
@@ -332,6 +459,8 @@ interface WebShot {
   open: (c: WebCtx) => Promise<void>;
   /** The element the shot spans, top to bottom; the main pane by default. */
   crop?: string;
+  /** The height of the window, for a screen that needs more than the usual one. */
+  height?: number;
   /** A signed-out page. */
   anonymous?: boolean;
   /**
@@ -418,7 +547,8 @@ const WEB_SHOTS: WebShot[] = [
     },
   },
   {
-    name: "review-plan",
+    name: "review-plan-steps",
+    height: 1040,
     open: async (c) => {
       await go(c, `/review?project=${c.pid}`, '[data-slot="review-item"]');
       await c.page.getByRole("button", { name: "Review plan" }).click();
@@ -523,6 +653,7 @@ async function shootBowrain(outRoot: string, only?: string[]): Promise<void> {
           ]);
         }
         const page = await context.newPage();
+        if (shot.height) await page.setViewportSize({ width: WIDTH, height: shot.height });
         await page.addInitScript((m) => {
           try {
             localStorage.setItem("neokapi-theme", m);
@@ -551,14 +682,17 @@ async function main(): Promise<void> {
     const i = rest.indexOf(f);
     return i >= 0 ? rest[i + 1] : undefined;
   };
-  if (!out || (mode !== "bowrain" && mode !== "desktop")) {
-    console.error("usage: shoot-docs-screens.ts bowrain|desktop <out-root> [--storybook <url>] [--only a,b]");
+  if (!out || (mode !== "bowrain" && mode !== "desktop" && mode !== "app")) {
+    console.error(
+      "usage: shoot-docs-screens.ts bowrain|desktop|app <out-root> [--storybook <url>] [--page <url>] [--only a,b]",
+    );
     process.exit(2);
   }
   const outRoot = path.resolve(out);
   const only = flag("--only")?.split(",");
   console.log(`${mode} → ${path.relative(REPO_ROOT, outRoot) || outRoot}`);
   if (mode === "desktop") await shootDesktop(outRoot, flag("--storybook"), only);
+  else if (mode === "app") await shootApp(outRoot, flag("--page") ?? "http://localhost:5174/real.html", only);
   else await shootBowrain(outRoot, only);
 }
 
