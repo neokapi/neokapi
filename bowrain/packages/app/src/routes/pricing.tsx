@@ -63,12 +63,8 @@ function featureRow(label: string, feature: string): ComparisonFeature {
 
 function teamFeatures(): PlanFeature[] {
   return [
-    {
-      label: t(
-        "Only editors take a seat: they may change the voice and the terms. Translators, reviewers and everybody else are free",
-      ),
-      included: true,
-    },
+    { label: t("Only editors take a seat"), included: true },
+    { label: t("Everybody else is free"), included: true },
     { label: limitsText(team), included: true },
     { label: t("Unlimited projects"), included: true },
     { label: t("Unlimited members"), included: true },
