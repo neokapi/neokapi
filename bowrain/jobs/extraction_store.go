@@ -53,7 +53,12 @@ type ExtractionJobStore interface {
 	// translation job is: 'failed' is the terminal status the push aggregation
 	// and the step-completion tracker already read, so a cancelled extraction
 	// closes its step instead of leaving it to time out thirty minutes later.
-	CancelExtractionJob(ctx context.Context, id, reason string) (cancelled bool, err error)
+	//
+	// stepID is the automation step whose run is canceled. When a newer push
+	// joined the queued job (CreateExtractionJob), the job belongs to the step
+	// of that push. A cancel for the older step then changes nothing, and the
+	// file is read for the newer run.
+	CancelExtractionJob(ctx context.Context, id, stepID, reason string) (cancelled bool, err error)
 	// SweepStaleProcessing recovers jobs abandoned mid-processing. See
 	// JobStore.SweepStaleProcessing.
 	SweepStaleProcessing(ctx context.Context, olderThan time.Duration, maxAttempts int) (requeued []string, failed int, err error)
@@ -613,12 +618,12 @@ func (s *extractionJobStore) CompleteExtractionJob(ctx context.Context, id strin
 	return n == 1, nil
 }
 
-func (s *extractionJobStore) CancelExtractionJob(ctx context.Context, id, reason string) (bool, error) {
+func (s *extractionJobStore) CancelExtractionJob(ctx context.Context, id, stepID, reason string) (bool, error) {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE extraction_jobs
 		 SET status = 'failed', error = $1, claim_epoch = claim_epoch + 1, updated_at = NOW()
-		 WHERE id = $2 AND status IN ('queued', 'processing')`,
-		reason, id)
+		 WHERE id = $2 AND step_id = $3 AND status IN ('queued', 'processing')`,
+		reason, id, stepID)
 	if err != nil {
 		return false, fmt.Errorf("cancel extraction job: %w", err)
 	}
